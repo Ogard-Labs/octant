@@ -16,8 +16,8 @@ import {
 import type {
   ManagedWorktreeReceipt,
   ManagedWorktreeReceiptLookup,
-} from "../code/managedWorktreeReceiptStore";
-import { recognizedManagedTargetPath } from "../code/managedWorktreeService";
+} from "../checkout/managedWorktreeReceiptStore";
+import { recognizedManagedTargetPath } from "../checkout/managedWorktreeService";
 
 /**
  * The Canvas scope a managed child may write, decided by the host.

@@ -18,7 +18,7 @@ import {
   selectLinkedThreadRoute,
   type LinkedThreadRouteCandidate,
 } from "@octant/domain";
-import type { FolderlessThreadService } from "../chat/folderlessThreadService";
+import type { FolderlessThreadService } from "../folderless/folderlessThreadService";
 import { LinkedThreadService } from "./linkedThreadService";
 
 export interface LinkedThreadRuntimeOptions {

@@ -24,12 +24,12 @@ import {
   CheckoutAttachmentInvalid,
   CheckoutAttachmentStore,
   CheckoutAttachmentTooLarge,
-} from "../code/checkoutAttachmentStore";
+} from "../checkout/checkoutAttachmentStore";
 import {
   FolderAttachmentInvalid,
   FolderAttachmentStore,
   FolderAttachmentTooLarge,
-} from "../work/folderAttachmentStore";
+} from "../folder/folderAttachmentStore";
 import type { TurnAttachmentReferenceShape, TurnAttachmentStore } from "./turnAttachmentStore";
 
 /**

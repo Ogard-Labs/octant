@@ -4,8 +4,8 @@ import {
   renderTextWithPullRequestReferences,
   usePullRequestCatalog,
   usePullRequestThreadScope,
-} from "../code/PullRequestReferenceCatalog";
-import { pullRequestStateMark } from "../code/pullRequestState";
+} from "../checkout/PullRequestReferenceCatalog";
+import { pullRequestStateMark } from "../checkout/pullRequestState";
 import { Issue } from "../ui/icons";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { INLINE_REFERENCE_CLASS, InlineReferenceFace } from "../ui/InlineReference";

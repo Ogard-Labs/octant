@@ -24,7 +24,7 @@ import {
   type ThreadWithFolderGrant,
   type FolderTurnState,
 } from "@octant/contracts";
-import type { ReadCodeConversationInput } from "../code/codeOperationEventStore";
+import type { ReadCodeConversationInput } from "../checkout/codeOperationEventStore";
 
 /** Evidence reads load a whole body, so reject oversized references before reading. */
 export const MAX_PARENT_CONTEXT_SOURCE_BYTES = 256 * 1024;

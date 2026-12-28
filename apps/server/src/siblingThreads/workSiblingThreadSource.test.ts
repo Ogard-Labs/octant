@@ -5,7 +5,7 @@ import {
   type ThreadWithFolderGrant,
 } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
-import type { WorkBoardRuntimeActivity } from "../work/folderBoardService";
+import type { WorkBoardRuntimeActivity } from "../folder/folderBoardService";
 import { workSiblingThreadSource, type WorkSiblingThreadEvidence } from "./workSiblingThreadSource";
 
 const created = "2026-11-01T06:00:00.000Z";

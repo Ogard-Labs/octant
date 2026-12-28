@@ -3,7 +3,7 @@ import { decodeProjectId } from "@octant/contracts/projects";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
-import type { CodeCheckChoice } from "../code/checkoutThreadCommands";
+import type { CodeCheckChoice } from "../checkout/checkoutThreadCommands";
 import type { SnoozeCheckChoices } from "./ThreadSnooze";
 import { SnoozeDialog } from "./ThreadSnoozeDialog";
 

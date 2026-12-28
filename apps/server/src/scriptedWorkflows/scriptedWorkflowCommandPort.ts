@@ -19,8 +19,8 @@ import { Schema } from "effect";
 import {
   isRepositoryTestEnvironmentName,
   MAX_REPOSITORY_TEST_TIMEOUT_MS,
-} from "../code/repositoryTestProcessPort";
-import type { RepositoryTestProcessResult } from "../code/repositoryTestRunner";
+} from "../checkout/repositoryTestProcessPort";
+import type { RepositoryTestProcessResult } from "../checkout/repositoryTestRunner";
 import type { NativeHarnessCompositionOptions } from "../harness/nativeHarnessComposition";
 import type { ToolEgressRules } from "../harness/nativeHarnessEgressRules";
 import type { ToolEgressProxyEndpointRequest } from "../harness/nativeHarnessEgressProxy";

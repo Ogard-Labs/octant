@@ -17,7 +17,7 @@ import { openSqlite } from "../persistence/sqlitePort";
 import {
   hydrateFolderTurnProjectionFromJournal,
   FolderTurnProjection,
-} from "../work/folderTurnProjection";
+} from "../folder/folderTurnProjection";
 import {
   helperQuestionsSteeredInto,
   journalHelperQuestionSteered,

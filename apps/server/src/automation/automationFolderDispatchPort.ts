@@ -26,8 +26,8 @@ import {
   type FolderExternalInputReceipt,
   type StartFolderThreadTurnCommand,
 } from "@octant/contracts/folder-turns";
-import { sameWorkExternalInput, folderExternalInputReceipt } from "../work/workExternalInput";
-import { FolderTurnServiceError, type FolderTurnStartOptions } from "../work/folderTurnService";
+import { sameWorkExternalInput, folderExternalInputReceipt } from "../folder/workExternalInput";
+import { FolderTurnServiceError, type FolderTurnStartOptions } from "../folder/folderTurnService";
 import type {
   AutomationFolderDispatchPort,
   AutomationFirstTurnLaunchOutcome,

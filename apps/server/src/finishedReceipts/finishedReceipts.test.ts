@@ -1,9 +1,9 @@
 import { folderVerification, turnVerification, verificationNeeds } from "./turnVerification";
 import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { GitObservationPort } from "../code/gitObservationPort";
-import { GitMutationPort } from "../code/gitMutationPort";
-import { GitService } from "../code/gitService";
+import { GitObservationPort } from "../checkout/gitObservationPort";
+import { GitMutationPort } from "../checkout/gitMutationPort";
+import { GitService } from "../checkout/gitService";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -32,7 +32,7 @@ import {
 import { Schema } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import { approvedWorkingFolderChoices } from "../approvedWorkingFolders";
-import { RepositoryTestProcessPort } from "../code/repositoryTestProcessPort";
+import { RepositoryTestProcessPort } from "../checkout/repositoryTestProcessPort";
 import { createNativeHarnessShell } from "../harness/nativeHarnessShell";
 import type { NativeHarnessShellPort, NativeHarnessShellRun } from "../harness/nativeHarnessTools";
 import { createFakeSandboxConfinement } from "../process/fakeSandboxConfinement";

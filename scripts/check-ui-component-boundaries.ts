@@ -436,12 +436,15 @@ export const DIALOG_HEADER_EXCEPTIONS: Readonly<
     reason: "Design Studio twice and the design player, each with its own bar",
   },
   [`${WEB_SOURCE}/canvas/blocks/FlowBoard.tsx`]: { count: 1, reason: "a board at full size" },
-  [`${WEB_SOURCE}/code/CodeSearchDialog.tsx`]: { count: 1, reason: "a search field leads" },
-  [`${WEB_SOURCE}/code/plannerProposalReview.tsx`]: {
+  [`${WEB_SOURCE}/checkout/CodeSearchDialog.tsx`]: { count: 1, reason: "a search field leads" },
+  [`${WEB_SOURCE}/checkout/plannerProposalReview.tsx`]: {
     count: 1,
     reason: "the composer inside draws the heading",
   },
-  [`${WEB_SOURCE}/code/pullRequestMarkdown.tsx`]: { count: 2, reason: "a picture at full size" },
+  [`${WEB_SOURCE}/checkout/pullRequestMarkdown.tsx`]: {
+    count: 2,
+    reason: "a picture at full size",
+  },
   [`${WEB_SOURCE}/composer/AttachmentStrip.tsx`]: { count: 1, reason: "a picture at full size" },
   [`${WEB_SOURCE}/composer/ImagePreviewDialog.tsx`]: {
     count: 1,

@@ -10,7 +10,7 @@ import {
   type ProjectBootstrap,
 } from "@octant/contracts";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
-import { plainFolderCheckoutIdentity } from "./code/codeCheckoutRootResolver";
+import { plainFolderCheckoutIdentity } from "./checkout/codeCheckoutRootResolver";
 import { CheckoutEnvironmentService } from "./checkoutEnvironmentService";
 
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000801");

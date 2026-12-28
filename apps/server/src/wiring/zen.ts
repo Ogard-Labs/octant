@@ -1,8 +1,8 @@
 import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
-import { readToolEnabledTextView } from "../chat/folderlessToolAuthority";
+import { readToolEnabledTextView } from "../folderless/folderlessToolAuthority";
 import { hostAttachmentPicturesUnder } from "../image/attachmentPicture";
 import { randomUUID } from "node:crypto";
-import { assistantTranscript } from "../chat/assistantTranscript";
+import { assistantTranscript } from "../folderless/assistantTranscript";
 import { createFolderTurnRouteHandler } from "../folderTurnRoutes";
 import type { HubActScopeSlot } from "../hub/hubActScope";
 import { createNavigatorAssistantRouteHandler } from "../navigatorAssistant/navigatorAssistantRoutes";

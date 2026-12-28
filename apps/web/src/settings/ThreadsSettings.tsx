@@ -2,8 +2,8 @@ import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { SettingsSettingId } from "@octant/contracts";
 import type { ShellSettings } from "@octant/contracts/shell";
 import { effectiveThreadSettleRules } from "@octant/domain/thread-completion-policy";
-import { FolderlessSettingsView } from "../chat/FolderlessSettingsView";
-import { CheckoutSettingsView } from "../code/CheckoutSettingsView";
+import { FolderlessSettingsView } from "../folderless/FolderlessSettingsView";
+import { CheckoutSettingsView } from "../checkout/CheckoutSettingsView";
 import type { SettingsViewProps } from "../shell/SettingsView";
 import {
   REPLY_DETAIL_DESCRIPTIONS,
@@ -13,7 +13,7 @@ import {
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
-import { FolderSettingsView } from "../work/FolderSettingsView";
+import { FolderSettingsView } from "../folder/FolderSettingsView";
 import {
   NextMessageSuggestionsModeSetting,
   NextMessageSuggestionsSettings,

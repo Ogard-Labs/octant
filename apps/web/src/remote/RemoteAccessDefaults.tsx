@@ -18,8 +18,8 @@ import {
   projectAgentsMayWriteMemory,
 } from "@octant/domain/project-policy";
 import { useEffect, useId, useState } from "react";
-import { useFullAccessWarning } from "../code/FullAccessWarning";
-import { PERMISSION_MODE_OPTIONS } from "../code/PermissionModePicker";
+import { useFullAccessWarning } from "../checkout/FullAccessWarning";
+import { PERMISSION_MODE_OPTIONS } from "../checkout/PermissionModePicker";
 import {
   AGENT_MEMORY_WRITES_COPY,
   AGENT_MERGE_COPY,
@@ -33,7 +33,7 @@ import { useProjectController } from "../projects/useProjectController";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
-import { useFolderSettings } from "../work/useFolderSettings";
+import { useFolderSettings } from "../folder/useFolderSettings";
 
 const CODE_MODE_OPTIONS = PERMISSION_MODE_OPTIONS.map((option) => ({
   id: option.id,

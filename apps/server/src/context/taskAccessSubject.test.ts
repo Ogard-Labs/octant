@@ -10,8 +10,8 @@ import {
   type Project,
   type FolderThreadAccess,
 } from "@octant/contracts";
-import { CodeSessionAuthorityStore } from "../code/codeSessionAuthorityStore";
-import { FolderThreadProjection } from "../work/folderThreadProjection";
+import { CodeSessionAuthorityStore } from "../checkout/codeSessionAuthorityStore";
+import { FolderThreadProjection } from "../folder/folderThreadProjection";
 import { createTaskAccessSubjectReader } from "./taskAccessSubject";
 
 const windowId = decodeWindowId("82000000-0000-4000-8000-000000000001");

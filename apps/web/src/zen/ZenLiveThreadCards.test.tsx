@@ -9,7 +9,7 @@ import type { ZenSourceContext, ZenThreadCatalogEntry } from "@octant/contracts/
 import type { ZenLiveCardActivity } from "@octant/domain";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { createFolderlessThreadReadCursorStore } from "../chat/useFolderlessThreadController";
+import { createFolderlessThreadReadCursorStore } from "../folderless/useFolderlessThreadController";
 import { resolveZenLiveThreadCard } from "./ZenLiveThreadCards";
 
 const now = "2026-07-28T12:00:00.000Z";

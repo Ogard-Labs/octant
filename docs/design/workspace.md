@@ -6109,7 +6109,7 @@ only, with no telemetry and no copy kept by the shell.
   the person's login shell (`-l`), and its read roots add, read-only and only
   where they exist, the shell's rc and login files, the framework trees they
   source, and the tool homes PATH points into, each listed in
-  `apps/server/src/code/terminalProcessPort.ts`. The rest of the home stays
+  `apps/server/src/checkout/terminalProcessPort.ts`. The rest of the home stays
   enumerated as denied and writes stay in the bound root and the shell's own
   state directory. A file is named wherever a file is enough. A directory is
   granted only when the tool reads it as a tree: a framework (`~/.oh-my-zsh`,

@@ -29,7 +29,7 @@ import {
   type NativeHarnessShellPort,
   type NativeHarnessShellRun,
 } from "../harness/nativeHarnessTools";
-import type { GitObservationPort } from "../code/gitObservationPort";
+import type { GitObservationPort } from "../checkout/gitObservationPort";
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
 import type { ThreadFinishedReceiptStore } from "./finishedReceiptStore";
 import { verificationNeeds, type VerificationScope } from "./turnVerification";

@@ -16,7 +16,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { Effect } from "effect";
-import { RepositoryTestProcessPort } from "../code/repositoryTestProcessPort";
+import { RepositoryTestProcessPort } from "../checkout/repositoryTestProcessPort";
 import type { PersistenceService } from "../persistence/persistenceService";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import { ValidationEventStore } from "../validation/validationEventStore";
@@ -54,11 +54,11 @@ import {
   isAppleSimulatorInputKind,
   isDeviceLifecycleKind,
 } from "@octant/domain";
-import { resolveCodeCheckoutRoot } from "../code/codeCheckoutRootResolver";
-import type { ManagedWorktreeRepositoryPort } from "../code/managedWorktreeService";
-import type { ManagedWorktreeReceiptStore } from "../code/managedWorktreeReceiptStore";
-import type { ManagedWorktreeSetReceiptStore } from "../code/managedWorktreeSetReceiptStore";
-import type { ExternalLinkedWorktreeStore } from "../code/externalLinkedWorktreeStore";
+import { resolveCodeCheckoutRoot } from "../checkout/codeCheckoutRootResolver";
+import type { ManagedWorktreeRepositoryPort } from "../checkout/managedWorktreeService";
+import type { ManagedWorktreeReceiptStore } from "../checkout/managedWorktreeReceiptStore";
+import type { ManagedWorktreeSetReceiptStore } from "../checkout/managedWorktreeSetReceiptStore";
+import type { ExternalLinkedWorktreeStore } from "../checkout/externalLinkedWorktreeStore";
 import { MAX_JSON_REQUEST_BODY_SIZE, type ServerStart } from "./serverShape";
 import { scopeActsAsPerson, type AuthorityWiring } from "./authority";
 import type { AgentRunsWiring } from "./agentRuns";

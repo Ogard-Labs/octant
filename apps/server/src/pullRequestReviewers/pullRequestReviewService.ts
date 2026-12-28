@@ -87,12 +87,12 @@ import type {
 } from "@octant/plugin-host/ports/pull-request-reviewer";
 import type { ProviderDriver } from "@octant/provider-sdk/driver";
 import { Cause, Effect, Exit, Fiber, Schema, Stream } from "effect";
-import { deriveCodeFileId } from "../code/codeFileIdentity";
-import { retainedReviewTarget, type RetainedCodeReview } from "../code/codeReviewComparison";
+import { deriveCodeFileId } from "../checkout/codeFileIdentity";
+import { retainedReviewTarget, type RetainedCodeReview } from "../checkout/codeReviewComparison";
 import {
   decodePullRequestLinkEnvelopeEvent,
   type PullRequestLinkReader,
-} from "../code/pullRequestLinkService";
+} from "../checkout/pullRequestLinkService";
 import type { EventRegistry } from "../persistence/eventRegistry";
 import type { Journal } from "../persistence/journal";
 import { replayAggregateTypesInOrder } from "../persistence/journalHydration";

@@ -1,6 +1,6 @@
 import { decodeMentionableThreadId } from "@octant/contracts";
 import { useMemo } from "react";
-import type { FolderlessWorkspacePageThread } from "../chat/FolderlessWorkspace";
+import type { FolderlessWorkspacePageThread } from "../folderless/FolderlessWorkspace";
 import { NavigatorPanel } from "../navigator/NavigatorPanel";
 import type { ThreadUtilityDockContentProps } from "../shell/dockModuleContext";
 

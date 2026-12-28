@@ -7,7 +7,7 @@ import {
 import {
   readToolEnabledThreadWithoutFolder,
   readToolEnabledTextView,
-} from "./chat/folderlessToolAuthority";
+} from "./folderless/folderlessToolAuthority";
 import { AGENT_OAUTH_ROUTES } from "@octant/contracts/agent-access";
 import { createConversationInputRoutes } from "./attachments/conversationInputRoutes";
 import type { ConversationInputOwner } from "./attachments/conversationInputTransfer";
@@ -81,20 +81,20 @@ import {
   withStartupFailureReason,
 } from "./startupFailureReason";
 import { Effect, Scope } from "effect";
-import { WorkFileListingService } from "./work/workFileListingService";
-import { FolderThreadService } from "./work/folderThreadService";
+import { WorkFileListingService } from "./folder/workFileListingService";
+import { FolderThreadService } from "./folder/folderThreadService";
 import type { ThreadFolderStatusReader } from "./threadFolders/threadFolderService";
 import type { SidebarThreadStatusInput } from "@octant/domain/sidebar-thread-status-policy";
 import { threadShelf, threadWoke } from "@octant/domain/thread-completion-policy";
-import { FolderTurnService } from "./work/folderTurnService";
-import { workSessionKey } from "./work/folderTurnRuntime";
-import { CheckoutThreadService } from "./code/checkoutThreadService";
+import { FolderTurnService } from "./folder/folderTurnService";
+import { workSessionKey } from "./folder/folderTurnRuntime";
+import { CheckoutThreadService } from "./checkout/checkoutThreadService";
 import { ProjectHookService } from "./projectHooks/projectHookService";
 import { createProjectHookRunner } from "./projectHooks/projectHookRunner";
 import { createProjectHookRoutes } from "./projectHooks/projectHookRoutes";
 import { threadWorkingDirectoryCurrent } from "./threadWorkingDirectoryAuthority";
 import { createProjectHookJournal } from "./projectHooks/projectHookJournal";
-import { codeSessionKey } from "./code/codeOperationRuntime";
+import { codeSessionKey } from "./checkout/codeOperationRuntime";
 import { isRoutineHostScope } from "./routineHostScope";
 import { lowerScriptedWorkflowLevel } from "@octant/domain/scripted-workflow-policy";
 import type { ScriptedWorkflowLevel } from "@octant/contracts/scripted-workflows";
@@ -113,7 +113,7 @@ import {
 import { hasProjectedThreads } from "./persistence/shellProjection";
 import { startPlannerStatisticsRefresh } from "./persistence/plannerStatistics";
 import { makeClaudeLibraryPublishes } from "./claudeLibraryPublishes";
-import { assertReadableThreadWithoutFolder } from "./chat/folderlessThreadService";
+import { assertReadableThreadWithoutFolder } from "./folderless/folderlessThreadService";
 import { readFullDirectDevices } from "./persistence/remoteAccessProjection";
 import { createContinueOnDesktopRoutes } from "./continueOnDesktopRoutes";
 import { continuationResolver } from "./continuationDesign";
@@ -150,7 +150,7 @@ import {
   createHtmlVisualTools,
   type HtmlVisualToolDeps,
 } from "./canvas/htmlVisualTools";
-import { MAX_FOLDERLESS_ATTACHMENT_BYTES } from "./chat/folderlessAttachmentStore";
+import { MAX_FOLDERLESS_ATTACHMENT_BYTES } from "./folderless/folderlessAttachmentStore";
 import { MAX_CODE_FILE_BODY_SIZE } from "./checkoutThreadRoutes";
 import { existsSync, statSync } from "node:fs";
 import { homedir, hostname } from "node:os";
@@ -195,7 +195,7 @@ import {
 import {
   createCheckoutThreadMentionDirectory,
   ThreadMentionService,
-} from "./chat/threadMentionService";
+} from "./folderless/threadMentionService";
 import { FileMentionService } from "./fileMentionService";
 import { listHosts } from "@octant/domain";
 import { localHostDisplayName } from "./localHostDisplayName";
@@ -216,7 +216,7 @@ import { wireFoundations } from "./wiring/foundations";
 import { wireHarnessState } from "./wiring/harnessState";
 import { wireWorkRequestState } from "./wiring/workRequestState";
 import { wireCheckoutThreads } from "./wiring/checkoutThreads";
-import { threadHasWork } from "./code/threadCleanupWork";
+import { threadHasWork } from "./checkout/threadCleanupWork";
 import { wireBrowser } from "./wiring/browser";
 import { BROWSER_SECRET_CONSUMER } from "./browser/browserToolDefinition";
 import { browserSecretOrigin } from "./browser/browserToolOperations";
@@ -235,7 +235,7 @@ import {
 import { wireHarness } from "./wiring/harness";
 import { wireFolderlessThreads } from "./wiring/folderlessThreads";
 import { wireFolderThreads } from "./wiring/folderThreads";
-import { workAgentTerminalId } from "./work/workAgentTerminal";
+import { workAgentTerminalId } from "./folder/workAgentTerminal";
 import { wireContinuation } from "./wiring/continuation";
 import { wireZen } from "./wiring/zen";
 import { wireContext } from "./wiring/context";
@@ -255,7 +255,7 @@ import {
   createScriptedWorkflowWorkReceiver,
   type ScriptedWorkflowHost,
 } from "./scriptedWorkflows/scriptedWorkflowHost";
-import { hasThreadRecord } from "./code/leftoverCreationSweep";
+import { hasThreadRecord } from "./checkout/leftoverCreationSweep";
 import {
   createScriptedWorkflowsHostPort,
   refuseScriptedWorkflowToolInHostScope,

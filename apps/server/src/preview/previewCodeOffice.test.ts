@@ -34,19 +34,19 @@ import {
 } from "@octant/contracts/previews";
 import { decodeWorkArtifactId } from "@octant/contracts/work-artifacts";
 import { afterEach, expect, it, onTestFinished, vi } from "vitest";
-import { liveCodeTestSourcePort } from "../code/codeDirectoryPort";
-import { CodeContentStore } from "../code/codeContentStore";
+import { liveCodeTestSourcePort } from "../checkout/codeDirectoryPort";
+import { CodeContentStore } from "../checkout/codeContentStore";
 import {
   CodeOperationService,
   type CodeOperationServiceOptions,
-} from "../code/codeOperationService";
+} from "../checkout/codeOperationService";
 import {
   CheckoutThreadService,
   type CheckoutThreadPersistencePort,
-} from "../code/checkoutThreadService";
-import { createManagedWorktreeNodePorts } from "../code/managedWorktreeNodePorts";
-import { ManagedWorktreeReclaimService } from "../code/managedWorktreeReclaim";
-import type { ManagedWorktreeReceipt } from "../code/managedWorktreeReceiptStore";
+} from "../checkout/checkoutThreadService";
+import { createManagedWorktreeNodePorts } from "../checkout/managedWorktreeNodePorts";
+import { ManagedWorktreeReclaimService } from "../checkout/managedWorktreeReclaim";
+import type { ManagedWorktreeReceipt } from "../checkout/managedWorktreeReceiptStore";
 import { createExistingWorktreeCodeFileRootAuthority } from "../wiring/checkoutThreads";
 import {
   documentTask,
@@ -54,9 +54,9 @@ import {
   windowId,
   workspaceFor,
 } from "../documents/cloudDocumentScope.test-support";
-import { liveWorkFilesystem } from "../work/workFilesystemPort";
-import { WorkFilePreviewRefs } from "../work/workFilePreviewRefs";
-import type { WorkArtifactEntry } from "../work/workArtifactProjection";
+import { liveWorkFilesystem } from "../folder/workFilesystemPort";
+import { WorkFilePreviewRefs } from "../folder/workFilePreviewRefs";
+import type { WorkArtifactEntry } from "../folder/workArtifactProjection";
 import {
   packageBytes,
   sharedWorkbookParts,
@@ -67,8 +67,8 @@ import {
   substitute,
   wordParts,
   workbookParts,
-} from "../work/workOfficeRevisionFixtures";
-import { readWorkZip } from "../work/workZipPort";
+} from "../folder/workOfficeRevisionFixtures";
+import { readWorkZip } from "../folder/workZipPort";
 import { CodeFilePreviews } from "./codeFilePreviews";
 import { createOfficeScope } from "./previewOfficeScope";
 import { PreviewService, type PreviewAuthorityContext } from "./previewService";

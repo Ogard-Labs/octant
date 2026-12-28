@@ -10,10 +10,10 @@ import type {
 import type { DesktopComputerUsePort } from "../computerUse/desktopComputerUsePort";
 import type { ProviderInstance } from "@octant/contracts";
 import { Data, Effect } from "effect";
-import type { CodeOperationRuntime } from "../code/codeOperationRuntime";
-import type { TerminalLauncher } from "../code/terminalService";
-import type { FileHelperProcessTransport } from "../code/fileHelperProcessTransport";
-import type { ManagedWorktreeRepositoryPort } from "../code/managedWorktreeService";
+import type { CodeOperationRuntime } from "../checkout/codeOperationRuntime";
+import type { TerminalLauncher } from "../checkout/terminalService";
+import type { FileHelperProcessTransport } from "../checkout/fileHelperProcessTransport";
+import type { ManagedWorktreeRepositoryPort } from "../checkout/managedWorktreeService";
 import type { CheckoutThreadRouteService } from "../checkoutThreadRoutes";
 import type {
   ComputerUseNativeAdapter,

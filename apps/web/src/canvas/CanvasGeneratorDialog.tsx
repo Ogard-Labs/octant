@@ -12,7 +12,7 @@ import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogP
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
-import { selectedModelReadsImages } from "../work/composer/useFolderComposerImages";
+import { selectedModelReadsImages } from "../folder/composer/useFolderComposerImages";
 import {
   CANVAS_GENERATOR_KINDS,
   CANVAS_GENERATOR_LABELS,

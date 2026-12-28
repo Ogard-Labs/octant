@@ -4,7 +4,7 @@ import {
   PULL_REQUEST_PRESENTATION,
   THREAD_STATUS_PRESENTATION,
 } from "@octant/theme/status-presentation";
-import { pullRequestReference } from "../code/pullRequestListView";
+import { pullRequestReference } from "../checkout/pullRequestListView";
 import type { HomeListRow } from "./homeListModel";
 import { pullRequestCardStatus, type PullRequestCardRow } from "./pullRequests";
 import type { WorkingNowRow } from "./workingNow";

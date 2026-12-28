@@ -32,7 +32,7 @@ import { makeOpenAiCompatibleDriver } from "../providers/openAiCompatibleDriver"
 import type { CompatibleFetch } from "../providers/openAiCompatibleEndpoint";
 import { ProviderRuntimeRegistry } from "../providers/providerRuntimeRegistry";
 import { SpendCeilingService } from "../spendCeilingService";
-import { FolderThreadProjection } from "../work/folderThreadProjection";
+import { FolderThreadProjection } from "../folder/folderThreadProjection";
 import { createThreadTitleGenerator, threadTitleSubscriptionCredentials } from "./threadTitle";
 
 const now = decodeUtcTimestamp("2026-11-23T12:00:00.000Z");

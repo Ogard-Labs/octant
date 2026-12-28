@@ -68,7 +68,7 @@ import {
   type ZenFocusZoneRejectionCode,
 } from "@octant/domain";
 
-import { assistantTranscript } from "../chat/assistantTranscript";
+import { assistantTranscript } from "../folderless/assistantTranscript";
 import type { ZenEventStore } from "./zenEventStore";
 import type { ZenThreadCatalog } from "./zenThreadCatalog";
 

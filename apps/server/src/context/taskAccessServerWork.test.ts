@@ -15,8 +15,8 @@ import { ShieldServer } from "@octant/contracts/shield-servers";
 import { resolveGuardrail } from "@octant/domain/guardrail-policy";
 import { createTaskAccessSubjectReader } from "./taskAccessSubject";
 import { createTaskAccessFacts } from "./taskAccessFacts";
-import { CodeSessionAuthorityStore } from "../code/codeSessionAuthorityStore";
-import { FolderThreadProjection } from "../work/folderThreadProjection";
+import { CodeSessionAuthorityStore } from "../checkout/codeSessionAuthorityStore";
+import { FolderThreadProjection } from "../folder/folderThreadProjection";
 import { ServerProjectStore } from "../serverProjects/serverProjectStore";
 import {
   serverWorkBindingRevisionId,

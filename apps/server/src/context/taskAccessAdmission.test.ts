@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { createContextClient } from "@octant/client-runtime/context-client";
 import type { ThreadWithCheckout, Project } from "@octant/contracts";
-import { CodeSessionAuthorityStore } from "../code/codeSessionAuthorityStore";
+import { CodeSessionAuthorityStore } from "../checkout/codeSessionAuthorityStore";
 import { createTaskAccessSubjectReader } from "./taskAccessSubject";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { describe, expect, it, vi } from "vitest";

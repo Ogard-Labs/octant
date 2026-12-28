@@ -17,25 +17,25 @@ import {
   findObservedPresentWorktree,
   isProjectMainExistingWorktree,
   resolveCodeCheckoutRoot,
-} from "../code/codeCheckoutRootResolver";
-import type { ExternalLinkedWorktreeBinding } from "../code/externalLinkedWorktreeStore";
-import type { LoadedManagedWorktreeSet } from "../code/managedWorktreeSetReceiptStore";
-import type { RepositoryIdentityObservation } from "../code/repositoryIdentity";
+} from "../checkout/codeCheckoutRootResolver";
+import type { ExternalLinkedWorktreeBinding } from "../checkout/externalLinkedWorktreeStore";
+import type { LoadedManagedWorktreeSet } from "../checkout/managedWorktreeSetReceiptStore";
+import type { RepositoryIdentityObservation } from "../checkout/repositoryIdentity";
 import {
   deriveManagedWorktreeCheckoutId,
   recognizedManagedWorktreeCheckoutId,
-} from "../code/managedCheckoutThreadCreation";
+} from "../checkout/managedCheckoutThreadCreation";
 import {
   readyWorktreePath,
   type ManagedWorktreeReceipt,
   type ManagedWorktreeReceiptLookup,
-} from "../code/managedWorktreeReceiptStore";
+} from "../checkout/managedWorktreeReceiptStore";
 import {
   recognizedManagedChildWorkspacePath,
   recognizedManagedTargetPath,
   type ManagedWorktreeRepositoryPort,
   type ManagedWorktreeService,
-} from "../code/managedWorktreeService";
+} from "../checkout/managedWorktreeService";
 import type {
   AgentRunChildWorktreePort,
   AgentRunChildWorktreePrepareInput,

@@ -1,5 +1,5 @@
 import type { ProjectId } from "@octant/contracts/projects";
-import type { CheckoutProviderChoice } from "../code/checkoutThreadCreate";
+import type { CheckoutProviderChoice } from "../checkout/checkoutThreadCreate";
 
 /**
  * What a draft that named a Project resolves to. `unresolved-selection` is its

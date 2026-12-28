@@ -15,9 +15,9 @@ import {
   type WindowId,
 } from "@octant/contracts";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
-import type { FolderlessThreadServiceExecutionContext } from "../chat/folderlessThreadService";
-import type { CheckoutThreadServiceExecutionContext } from "../code/checkoutThreadService";
-import type { FolderThreadExecutionContext } from "../work/folderThreadService";
+import type { FolderlessThreadServiceExecutionContext } from "../folderless/folderlessThreadService";
+import type { CheckoutThreadServiceExecutionContext } from "../checkout/checkoutThreadService";
+import type { FolderThreadExecutionContext } from "../folder/folderThreadService";
 import type { UsageLimitStop } from "./usageLimitDefaults";
 
 export interface UsageLimitDefaultCommandPorts {

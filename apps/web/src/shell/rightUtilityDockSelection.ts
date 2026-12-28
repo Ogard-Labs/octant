@@ -5,8 +5,8 @@ import {
   decodeThreadBoardPullRequestIdentity,
   decodeWorkspaceTabId,
 } from "@octant/contracts";
-import { pullRequestRef } from "../code/projectPullRequestKey";
-import type { PullRequestIdentity } from "../code/PullRequestActionsMenu";
+import { pullRequestRef } from "../checkout/projectPullRequestKey";
+import type { PullRequestIdentity } from "../checkout/PullRequestActionsMenu";
 import {
   RIGHT_UTILITY_DOCK_SURFACES,
   type RightUtilityDockSurfaceId,

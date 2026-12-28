@@ -1,5 +1,5 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
-import type { ScriptedWorkflowPullRequestPort } from "../code/workflowPullRequestObservation";
+import type { ScriptedWorkflowPullRequestPort } from "../checkout/workflowPullRequestObservation";
 import { execFile } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";

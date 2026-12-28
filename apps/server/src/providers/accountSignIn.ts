@@ -242,7 +242,7 @@ const spawnSignIn: AccountSignInSpawn = (binaryPath, args, environment, cwd) => 
 /** Devin reads its one-time code from a TTY. Run only the confined CLI
  * command. No shell, raw output or interactive terminal is exposed. */
 async function devinSignInSpawn(): Promise<AccountSignInSpawn> {
-  const { spawnHostPty } = await import("../code/terminalProcessPort");
+  const { spawnHostPty } = await import("../checkout/terminalProcessPort");
   return (binaryPath, args, environment, cwd) => {
     if (!cwd) throw new Error("A separate account requires its own folder.");
     const env: Record<string, string> = {};

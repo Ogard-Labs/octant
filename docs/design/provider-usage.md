@@ -456,7 +456,7 @@ the turn runner reports `compacted` for the rest of a turn once the adapter's
 | Any other adapter | Not determined.                                                                                                                                                                                                                                                                                                                                                                                                            | absent                                                                                    | —                                                                                                                                 |
 
 From that the turn runner builds the parts (`octantWindowBreakdown` in
-`apps/server/src/code/checkoutTurnContext.ts`):
+`apps/server/src/checkout/checkoutTurnContext.ts`):
 
 - This turn's copy is estimated as sent, leaving out standing blocks the
   session already held: each context block's JSON at four

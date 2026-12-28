@@ -17,8 +17,8 @@ import {
   PullRequestContextMenu,
   PullRequestMoreMenu,
   usePullRequestActions,
-} from "../../code/PullRequestActionsMenu";
-import { pullRequestLabel } from "../../code/pullRequestListView";
+} from "../../checkout/PullRequestActionsMenu";
+import { pullRequestLabel } from "../../checkout/pullRequestListView";
 import { absoluteTimeFormatter } from "../../lib/relativeTime";
 import { useMinuteTick } from "../../polling/useMinuteTick";
 import { ProjectMark, ProjectNamed } from "../../projects/ProjectMark";

@@ -3,11 +3,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Schema } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CodeEvidenceStore } from "../code/codeEvidenceStore";
+import { CodeEvidenceStore } from "../checkout/codeEvidenceStore";
 import {
   CODE_OPERATION_EVENT_RECORDED,
   CodeOperationEventStore,
-} from "../code/codeOperationEventStore";
+} from "../checkout/codeOperationEventStore";
 import { AggregateHeadsProjection } from "../persistence/aggregateHeadsProjection";
 import {
   CheckoutThreadProjection,

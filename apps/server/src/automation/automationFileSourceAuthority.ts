@@ -9,7 +9,7 @@ import type {
   AutomationFileSourceReview,
   UtcTimestamp,
 } from "@octant/contracts";
-import type { WorkFilesystemPort } from "../work/workFilesystemPort";
+import type { WorkFilesystemPort } from "../folder/workFilesystemPort";
 import { revalidateAutomationAuthority } from "./automationAuthorityRevalidation";
 import {
   resolveAutomationAuthorityLiveFacts,

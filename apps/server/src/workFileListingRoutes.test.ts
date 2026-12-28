@@ -10,7 +10,7 @@ import {
 import { describe, expect, it, vi } from "vitest";
 import { approvedWorkingFolderChoices } from "./approvedWorkingFolders";
 import { createWorkFileListingRouteHandler } from "./workFileListingRoutes";
-import { WorkFilePreviewRefs } from "./work/workFilePreviewRefs";
+import { WorkFilePreviewRefs } from "./folder/workFilePreviewRefs";
 import { WindowAuthorityStore } from "./windowAuthorityStore";
 import { bindPrincipalRouteContext } from "./principalRouteContext";
 import { Schema } from "effect";

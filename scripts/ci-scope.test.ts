@@ -88,7 +88,7 @@ describe("pull request checks", () => {
     for (const path of [
       "apps/web/src/App.tsx",
       "packages/theme/src/color.ts",
-      "apps/server/src/chat/folderlessThreadService.ts",
+      "apps/server/src/folderless/folderlessThreadService.ts",
       "apps/server/src/serverConfig.test.ts",
       "apps/server/src/push/remotePushRateWindows.ts",
       "apps/web/src/debug/codeDebugWindowState.ts",
@@ -101,7 +101,7 @@ describe("pull request checks", () => {
       "scripts/package-linux-deb.ts",
     ]) {
       expect(
-        selectCiScope([path, "apps/server/src/chat/folderlessThreadService.ts"]).windows,
+        selectCiScope([path, "apps/server/src/folderless/folderlessThreadService.ts"]).windows,
         path,
       ).toBe(false);
     }
@@ -195,7 +195,9 @@ describe("test selection for a pull request", () => {
   });
 
   it("runs the server, process and native checks without testing the renderer", () => {
-    const { jobs, macos } = selectCiTests(["apps/server/src/chat/folderlessThreadService.ts"]);
+    const { jobs, macos } = selectCiTests([
+      "apps/server/src/folderless/folderlessThreadService.ts",
+    ]);
     expect(macos).toEqual({ desktop: false, server: true, recording: false });
     expect(jobs).toEqual(
       expect.arrayContaining([
@@ -270,7 +272,7 @@ describe("test selection for a pull request", () => {
   it.each([
     ["apps/web/public/icons.svg", "packages"],
     ["apps/web/src/styles/surface.css", "server-process"],
-    ["apps/web/src/code/plannerProposalAttempt.ts", "server"],
+    ["apps/web/src/checkout/plannerProposalAttempt.ts", "server"],
     ["apps/server/src/remoteRoutePolicy.ts", "packages"],
     ["apps/desktop/src/browserSurfaceHost.ts", "server-process"],
     ["apps/desktop/native/sandbox-scope/OctantSandboxScope.c", "sandbox-native"],

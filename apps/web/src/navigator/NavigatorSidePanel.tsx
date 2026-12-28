@@ -1,6 +1,6 @@
 import type { NavigatorAssistantModelRef, SettingsDeepLink } from "@octant/contracts";
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
-import type { FolderlessWorkspacePageThread } from "../chat/FolderlessWorkspace";
+import type { FolderlessWorkspacePageThread } from "../folderless/FolderlessWorkspace";
 import type { NavigatorConversationActivity, NavigatorConversationClients } from "./NavigatorPanel";
 import type { NavigatorAssistantController } from "./useNavigatorAssistant";
 

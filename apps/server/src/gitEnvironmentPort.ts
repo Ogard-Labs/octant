@@ -14,7 +14,7 @@ import {
   parseTreeNumstat,
   type GitStatusEntry,
   type GitTreeChange,
-} from "./code/gitObservationPort";
+} from "./checkout/gitObservationPort";
 import { countNewFileLines, type NewFileLines } from "./newFileLines";
 
 export type GitEnvironmentResult =

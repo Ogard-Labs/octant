@@ -2,7 +2,7 @@ import type {
   ThreadBoardPullRequestIdentity,
   ThreadBoardPullRequestSummaries as ThreadBoardPullRequestSummaryList,
 } from "@octant/contracts";
-import { stackPlaceSentence } from "../code/stackPlace";
+import { stackPlaceSentence } from "../checkout/stackPlace";
 import { GitPullRequest } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 

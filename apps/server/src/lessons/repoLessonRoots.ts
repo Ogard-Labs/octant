@@ -13,12 +13,12 @@ import {
 } from "@octant/contracts";
 import { assignedCodexHome, threadReachesCheckout } from "@octant/domain";
 import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
-import type { CodeFileRootAuthorityPort } from "../code/checkoutThreadService";
-import type { CodeSessionAuthorityStore } from "../code/codeSessionAuthorityStore";
+import type { CodeFileRootAuthorityPort } from "../checkout/checkoutThreadService";
+import type { CodeSessionAuthorityStore } from "../checkout/codeSessionAuthorityStore";
 import type { CheckoutThreadRouteService } from "../checkoutThreadRoutes";
 import type { PersistenceService } from "../persistence/persistenceService";
-import type { FolderThreadProjection } from "../work/folderThreadProjection";
-import { liveWorkFilesystem } from "../work/workFilesystemPort";
+import type { FolderThreadProjection } from "../folder/folderThreadProjection";
+import { liveWorkFilesystem } from "../folder/workFilesystemPort";
 import type { RepoLessonAdmission, RepoLessonRoot, RepoLessonScope } from "./repoLessonService";
 
 const ROOT_BRIEF = decodeCodeRelativePath("AGENTS.md");

@@ -50,7 +50,7 @@ import {
   detectHtmlInlineLayoutIssues,
   HTML_VISUAL_TOOL_NAME,
 } from "../canvas/htmlVisualTools";
-import { liveWorkFilesystem, type WorkFilesystemPort } from "../work/workFilesystemPort";
+import { liveWorkFilesystem, type WorkFilesystemPort } from "../folder/workFilesystemPort";
 
 const windowId = decodeWindowId("10000000-0000-4000-8000-000000000001");
 const projectId = decodeProjectId("20000000-0000-4000-8000-000000000001");

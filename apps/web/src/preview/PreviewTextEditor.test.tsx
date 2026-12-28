@@ -8,7 +8,7 @@ import { PreviewWorkspaceTab } from "./PreviewWorkspaceTab";
 import { buildChunk, buildManifest } from "./previewViewTestModel";
 import type { PreviewClient } from "@octant/client-runtime/preview-client";
 
-vi.mock("../code/MonacoEditorAdapter", () => ({
+vi.mock("../checkout/MonacoEditorAdapter", () => ({
   MonacoEditorAdapter: (props: { value: string; onChange: (text: string) => void }) => (
     <textarea
       className="resize-none"
@@ -18,7 +18,7 @@ vi.mock("../code/MonacoEditorAdapter", () => ({
     />
   ),
 }));
-vi.mock("../code/MonacoDiffAdapter", () => ({
+vi.mock("../checkout/MonacoDiffAdapter", () => ({
   MonacoDiffAdapter: (props: { original: string; modified: string }) => (
     <pre aria-label="Comparison">
       {props.original} → {props.modified}

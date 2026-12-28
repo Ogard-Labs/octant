@@ -26,7 +26,7 @@ import {
 import { hubActRefusal, type HubActScopePort } from "./hub/hubActScope";
 import { approvalAnswersRead, withoutApprovalAnswers } from "./approvalAnswersRead";
 import { WindowAuthorityError, type WindowAuthorityStore } from "./windowAuthorityStore";
-import type { WorkRequestApplicationService } from "./work/workRequestApplicationService";
+import type { WorkRequestApplicationService } from "./folder/workRequestApplicationService";
 
 const JSON_BODY_LIMIT = 1_048_576;
 const METHODS = "GET, POST, OPTIONS";

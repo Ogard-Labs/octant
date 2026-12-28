@@ -127,7 +127,7 @@ import { OCTANT_LOCAL_ACTOR_ID } from "./shellService";
 import {
   initializeGitRepository,
   type InitializeGitRepositoryResult,
-} from "./code/initializeGitRepository";
+} from "./checkout/initializeGitRepository";
 import type { ScratchFolderPort } from "./scratchFolders";
 
 const decodeActorId = Schema.decodeUnknownSync(ActorId);

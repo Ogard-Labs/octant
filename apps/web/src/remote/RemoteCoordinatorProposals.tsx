@@ -8,7 +8,7 @@ import {
   type CoordinatorProposalEntry,
 } from "@octant/client-runtime/coordinator-proposal-approval";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { requestedWorkerOptions } from "../code/plannerProposalReview";
+import { requestedWorkerOptions } from "../checkout/plannerProposalReview";
 import { OctantButton } from "../ui/base/OctantButton";
 
 /**

@@ -91,7 +91,7 @@ import {
 import type { EventEnvelope } from "@octant/contracts";
 import { coordinatorSender } from "../messageSender/messageSender";
 import type { InheritedExternalContentMark } from "../context/inheritedExternalContentMark";
-import { CODE_OPERATION_EVENT_RECORDED } from "../code/codeOperationEventStore";
+import { CODE_OPERATION_EVENT_RECORDED } from "../checkout/codeOperationEventStore";
 import { THREAD_MESSAGE_QUEUE_CHANGED } from "../messageQueue/threadMessageQueuePersistence";
 import { THREAD_MESSAGE_STEERED } from "../messageQueue/threadMessageSteeredRecord";
 import {

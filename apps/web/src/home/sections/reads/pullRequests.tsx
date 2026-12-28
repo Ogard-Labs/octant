@@ -9,7 +9,7 @@ import { relativeTimeLabel } from "../../../lib/relativeTime";
 import { useMinuteNow } from "../../../polling/useMinuteTick";
 import { OctantButton } from "../../../ui/base/OctantButton";
 import { buildCiFailureCard, type CiFailureCardRow } from "../../ciFailures";
-import type { PullRequestIdentity } from "../../../code/PullRequestActionsMenu";
+import type { PullRequestIdentity } from "../../../checkout/PullRequestActionsMenu";
 import { pullRequestListRow } from "../../homeListRows";
 import { gitlabHostsByProject, viewerLoginOf, type ViewerLogins } from "../../forgeLogins";
 import { buildPullRequestCard } from "../../pullRequestCard";

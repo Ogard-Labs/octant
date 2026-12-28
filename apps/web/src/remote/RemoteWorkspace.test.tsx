@@ -39,7 +39,7 @@ import { defaultShellSettings } from "@octant/domain";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { filesCloseScope, registerFilesCloseEntry } from "../code/filesCloseGuard";
+import { filesCloseScope, registerFilesCloseEntry } from "../checkout/filesCloseGuard";
 import { noticePill } from "../composer/composerNotices.test-support";
 import type { MachineChangeRevisions } from "../polling/useMachineChangeFeed";
 import { RemoteCodePullRequest } from "./RemoteThreadTools";
@@ -516,7 +516,7 @@ describe("RemoteWorkspace", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Files" }));
     const files = await screen.findByRole("region", { name: "Files" });
     await act(async () => {
-      await import("../code/CodeFilesViewer");
+      await import("../checkout/CodeFilesViewer");
     });
     expect(await within(files).findByRole("treeitem", { name: "README.md" })).toBeVisible();
     expect(list).toHaveBeenCalledWith(

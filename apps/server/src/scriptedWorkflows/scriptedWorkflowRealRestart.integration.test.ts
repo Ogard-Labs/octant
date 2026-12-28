@@ -8,7 +8,7 @@ import { Schema } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RESTART_CONTINUATION_PROMPT, restartContinuationId } from "../harness/restartContinuation";
 import { Journal } from "../persistence/journal";
-import { FolderTurnService } from "../work/folderTurnService";
+import { FolderTurnService } from "../folder/folderTurnService";
 import {
   ScriptedWorkflowEventStore,
   scriptedWorkflowThreadLinkId,

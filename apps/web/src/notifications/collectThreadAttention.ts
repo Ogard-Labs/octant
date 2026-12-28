@@ -4,7 +4,7 @@ import type { ThreadNavigationItem } from "../shell/navigationModel";
 import type {
   CodeProviderRequest,
   CheckoutThreadNavigationItem,
-} from "../code/useCheckoutThreadController";
+} from "../checkout/useCheckoutThreadController";
 import { limitResetsInWords } from "../projects/threadRowState";
 import { threadRest } from "../shell/shellModeRouting";
 import { approvalAsk } from "../transcript/approvalAsk";

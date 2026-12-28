@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { decodePreviewHostId } from "@octant/contracts/previews";
-import { WorkFilePreviewRefs } from "../work/workFilePreviewRefs";
+import { WorkFilePreviewRefs } from "../folder/workFilePreviewRefs";
 import { expect, it } from "vitest";
 import {
   decodeProject,
@@ -8,7 +8,7 @@ import {
   type FolderProject,
 } from "@octant/contracts";
 import { approvedWorkingFolderChoices } from "../approvedWorkingFolders";
-import { WorkArtifactProjection } from "../work/workArtifactProjection";
+import { WorkArtifactProjection } from "../folder/workArtifactProjection";
 import { workArtifactPreviewSource } from "./workFiles";
 
 const now = "2026-11-06T12:00:00.000Z";

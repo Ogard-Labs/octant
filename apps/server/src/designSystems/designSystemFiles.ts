@@ -27,7 +27,7 @@ import { projectExtraFolderRoots } from "@octant/domain/project-policy";
 import {
   liveWorkProjectStatusFilesystem,
   type WorkProjectStatusFilesystem,
-} from "../work/workProjectStatusFiles";
+} from "../folder/workProjectStatusFiles";
 
 export interface DesignSystemFilesystem extends WorkProjectStatusFilesystem {
   /** Entries of a directory; a symlink is reported as neither file nor directory. */

@@ -3633,7 +3633,7 @@ terminal opening where a canvas is refused. Under forced colours,
 palette colours (`CanvasText` at rest and `Highlight` on hover and drag, with
 `forced-color-adjust: none`) so their thumbs stay distinguishable alongside a
 plain pane's system scrollbar. The measurements are in
-`apps/web/src/code/scrollbarTreatment.ts`; the rules that shape and colour the
+`apps/web/src/checkout/scrollbarTreatment.ts`; the rules that shape and colour the
 thumb where no library option exists are in `styles/code.css` and name the
 library classes they hold on.
 

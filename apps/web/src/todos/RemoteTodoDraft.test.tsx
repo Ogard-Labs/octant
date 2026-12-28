@@ -37,7 +37,7 @@ vi.mock("../providers/useProviderController", () => ({
 vi.mock("../projects/useProjectController", () => ({
   useProjectController: () => ({ allProjects: [] }),
 }));
-vi.mock("../code/useCheckoutThreadController", () => ({
+vi.mock("../checkout/useCheckoutThreadController", () => ({
   useCheckoutThreadController: () => ({
     execute: api.executeCode,
     startThreadTurn: api.startCode,

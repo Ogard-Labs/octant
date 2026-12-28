@@ -21,7 +21,7 @@ import { ProjectReviewModule } from "../dockModules/ProjectReviewModule";
 import {
   PullRequestCatalogContext,
   type PullRequestCatalog,
-} from "../code/PullRequestReferenceCatalog";
+} from "../checkout/PullRequestReferenceCatalog";
 import { DockProjectPullRequestReviewTool } from "./DockProjectPullRequestReviewTool";
 
 const projectId = decodeProjectId("10000000-0000-4000-8000-000000000001");

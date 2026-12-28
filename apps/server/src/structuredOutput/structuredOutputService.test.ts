@@ -9,7 +9,7 @@ import {
   RealWorkflowHost,
   submitOutput,
 } from "../scriptedWorkflows/scriptedWorkflowRealHost.test-support";
-import { FolderTurnService } from "../work/folderTurnService";
+import { FolderTurnService } from "../folder/folderTurnService";
 import {
   StructuredOutputStore,
   createStructuredOutputHostPort,

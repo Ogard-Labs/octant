@@ -24,7 +24,7 @@ import type { ToolEgressRules } from "../harness/nativeHarnessEgressRules";
 import { createCommandCredentialPreparation } from "./commandCredentialPreparation";
 import { CommandCredentialBindings } from "./commandCredentialBindings";
 import { ToolCallAuthorityService } from "../toolCallAuthorityService";
-import { RepositoryTestProcessPort } from "../code/repositoryTestProcessPort";
+import { RepositoryTestProcessPort } from "../checkout/repositoryTestProcessPort";
 import {
   createCommandCredentialExecution,
   pinCommandExecutable,

@@ -94,8 +94,8 @@ import {
   type CanvasDesignAssetPorts,
   type CanvasDesignAssetVersionContext,
 } from "./canvas/canvasDesignAssets";
-import { liveWorkFilesystem } from "./work/workFilesystemPort";
-import { writeWorkZip } from "./work/workZipPort";
+import { liveWorkFilesystem } from "./folder/workFilesystemPort";
+import { writeWorkZip } from "./folder/workZipPort";
 import { CanvasProjection } from "./canvas/canvasProjection";
 import { CanvasService } from "./canvas/canvasService";
 import { CanvasLibraryService, registerCanvasLibraryEvents } from "./canvas/canvasLibraryService";

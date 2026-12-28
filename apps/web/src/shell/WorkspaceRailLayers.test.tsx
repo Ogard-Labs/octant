@@ -319,7 +319,10 @@ describe("WorkspaceRailLayers", () => {
     automationGate.enabled = true;
     // Resolve both Code chunks before timing queries against their rendered
     // content. The pane label appears before the nested workspace finishes loading.
-    await Promise.all([import("../code/CodeWorkspaceTab"), import("../code/CodeWorkspace")]);
+    await Promise.all([
+      import("../checkout/CodeWorkspaceTab"),
+      import("../checkout/CodeWorkspace"),
+    ]);
     const user = userEvent.setup();
     const definition = automationDefinitionFixture(automationCodeDraftFixture());
     const run = automationRunFixture(definition, {
@@ -486,7 +489,7 @@ describe("WorkspaceRailLayers", () => {
 
     await openMoreDestination(user, "Board");
     await act(async () => {
-      await import("../code/CheckoutBoard");
+      await import("../checkout/CheckoutBoard");
     });
     expect(await screen.findByRole("region", { name: "Thread board" })).toBeVisible();
     await waitFor(() => expect(queryBoard).toHaveBeenCalledWith({ version: 1 }));

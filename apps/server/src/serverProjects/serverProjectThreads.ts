@@ -11,8 +11,8 @@ import {
 import { decodeBindingRevisionId, type BindingRevisionId } from "@octant/contracts/projects";
 import type { ServerProject } from "@octant/contracts/server-projects";
 import type { WindowId } from "@octant/contracts/shell";
-import type { CodeCheckoutObservationPort } from "../code/checkoutThreadService";
-import { managedWorktreeHostScope } from "../code/managedWorktreeHostScope";
+import type { CodeCheckoutObservationPort } from "../checkout/checkoutThreadService";
+import { managedWorktreeHostScope } from "../checkout/managedWorktreeHostScope";
 import type {
   NativeHarnessComposition,
   ServerFileTools,

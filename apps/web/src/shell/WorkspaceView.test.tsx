@@ -35,14 +35,14 @@ import type { ThreadBrowserPages } from "./threadBrowserPages";
 // waits for the cards and never for the module.
 import "../threadActivity/ThreadBrowserCards";
 import { stubSurfaceDragHandle } from "../App.test-fixtures";
-import { createFolderlessThreadReadCursorStore } from "../chat/useFolderlessThreadController";
+import { createFolderlessThreadReadCursorStore } from "../folderless/useFolderlessThreadController";
 import { noticePill } from "../composer/composerNotices.test-support";
-import { createCheckoutThreadControllers } from "../code/checkoutThreadControllers";
-import { useCoordinatorWorkersPanel } from "../code/coordinatorWorkersPanelStore";
-import { runningProgramOf } from "../code/terminalRunningPrograms";
-import { publishRunningProgram } from "../code/terminalShellPrograms";
-import { writeTerminalSplits } from "../code/terminalSplits";
-import { busyTerminalPromptSnapshot } from "../code/busyTerminalPrompt";
+import { createCheckoutThreadControllers } from "../checkout/checkoutThreadControllers";
+import { useCoordinatorWorkersPanel } from "../checkout/coordinatorWorkersPanelStore";
+import { runningProgramOf } from "../checkout/terminalRunningPrograms";
+import { publishRunningProgram } from "../checkout/terminalShellPrograms";
+import { writeTerminalSplits } from "../checkout/terminalSplits";
+import { busyTerminalPromptSnapshot } from "../checkout/busyTerminalPrompt";
 import {
   agentBrowserCardContext,
   resetBrowserCardActivityForTests,
@@ -53,7 +53,7 @@ import {
   gitObservation,
   ids as codeIds,
   pullRequestReviewNone,
-} from "../code/CodeDeliveryPane.test-fixtures";
+} from "../checkout/CodeDeliveryPane.test-fixtures";
 
 const ids = {
   checkout: "10000000-0000-4000-8000-000000000001",
@@ -3577,7 +3577,7 @@ describe("WorkspaceView Chat surfaces", () => {
     render(<WorkspaceView {...props} />);
     // Only the tab's lazy module is needed for the unavailable state.
     await act(async () => {
-      await import("../chat/SideChatWorkspaceTab");
+      await import("../folderless/SideChatWorkspaceTab");
     });
 
     expect(await screen.findByText("Side Chat is not available on this computer.")).toBeVisible();

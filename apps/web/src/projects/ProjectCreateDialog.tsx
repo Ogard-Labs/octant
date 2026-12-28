@@ -8,7 +8,7 @@ import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { decodeProjectId, type ProjectId } from "@octant/contracts/projects";
 import { Download, FolderOpen } from "../ui/icons";
 import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
-import type { GithubCloneDestinationChoice } from "../code/GitHubRepositoryOnboarding";
+import type { GithubCloneDestinationChoice } from "../checkout/GitHubRepositoryOnboarding";
 import type { OctantHostBridge } from "../shell/hostBridge";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
@@ -24,7 +24,7 @@ import { FolderPicker } from "./FolderPicker";
 import { OctantAlert } from "../ui/base/OctantAlert";
 
 const GitHubRepositoryOnboardingFlow = lazy(() =>
-  import("../code/GitHubRepositoryOnboarding").then((module) => ({
+  import("../checkout/GitHubRepositoryOnboarding").then((module) => ({
     default: module.GitHubRepositoryOnboardingFlow,
   })),
 );

@@ -1103,7 +1103,9 @@ describe("Code operation contracts", () => {
       description: evidence,
       diff: evidence,
       commits: [{ oid: "a".repeat(40), messageHeadline: "feat: deliver", author: "octocat" }],
-      files: [{ path: "apps/web/src/code/CodePullRequestPane.tsx", additions: 12, deletions: 3 }],
+      files: [
+        { path: "apps/web/src/checkout/CodePullRequestPane.tsx", additions: 12, deletions: 3 },
+      ],
       checks: [{ name: "web tests", state: "pending" }],
       reviews: [{ author: "reviewer", state: "changes-requested", body: "Tighten the guardrail." }],
       comments: [{ author: "octocat", body: "Ready for review." }],

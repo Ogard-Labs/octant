@@ -2,7 +2,7 @@ import {
   type GhCommandPort,
   type GhCommandResult,
   validRepository,
-} from "../code/ghPullRequestPort";
+} from "../checkout/ghPullRequestPort";
 import { sanitizedEnvironment } from "./ghAuthenticationPort";
 import {
   prepareGhProfileEnvironment,

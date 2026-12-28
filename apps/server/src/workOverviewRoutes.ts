@@ -15,11 +15,11 @@ import { projectExtraFolderRoots, workProjectKeepsStatusFile } from "@octant/dom
 import { isLoopbackHostname } from "./shellRoutes";
 import { authenticateRouteWindowId } from "./principalRouteContext";
 import { WindowAuthorityError, type WindowAuthorityStore } from "./windowAuthorityStore";
-import { composeWorkOverviewProjection } from "./work/workOverviewComposer";
-import type { WorkArtifactProjection } from "./work/workArtifactProjection";
+import { composeWorkOverviewProjection } from "./folder/workOverviewComposer";
+import type { WorkArtifactProjection } from "./folder/workArtifactProjection";
 import type { FolderThreadRouteService } from "./folderThreadRoutes";
 import type { ProjectService } from "./projectService";
-import type { WorkProjectStatusReader } from "./work/workProjectStatusReader";
+import type { WorkProjectStatusReader } from "./folder/workProjectStatusReader";
 
 const METHODS = "GET, OPTIONS";
 const HEADERS = "content-type, x-octant-window-capability";

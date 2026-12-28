@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { decodeThreadId } from "@octant/contracts/thread-id";
 import { decodeCodeCheckoutId } from "@octant/contracts/checkout-threads";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { CodeContentStore } from "../code/codeContentStore";
+import { CodeContentStore } from "../checkout/codeContentStore";
 import { ServerCodeFiles } from "./serverCodeFiles";
 import { ServerConnection } from "./serverConnection";
 import { createServerRepositoryTests, discoverServerTests } from "./serverTests";

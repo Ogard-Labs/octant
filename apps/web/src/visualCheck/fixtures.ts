@@ -4,7 +4,7 @@ import type { ProviderUsageLimitsClient } from "@octant/client-runtime/provider-
 import type { UsageDashboardClient } from "@octant/client-runtime";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
 import type { PullRequestReviewClient } from "@octant/client-runtime";
-import type { CheckoutAttachmentReader } from "../code/CheckoutAttachmentGallery";
+import type { CheckoutAttachmentReader } from "../checkout/CheckoutAttachmentGallery";
 import {
   decodeAgentRunCenterSummary,
   decodeCheckoutAttachmentReference,

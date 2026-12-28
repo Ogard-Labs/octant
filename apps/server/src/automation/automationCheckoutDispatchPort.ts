@@ -32,7 +32,7 @@ import {
   automationTurnTask,
 } from "./automationFileContext";
 import { automationMessageSender } from "./automationMessageSender";
-import type { CodeOperationExecuteOptions } from "../code/codeOperationService";
+import type { CodeOperationExecuteOptions } from "../checkout/codeOperationService";
 import { automationPromptDigest } from "./automationAuthorityRevalidation";
 import { automationCodeOperationId } from "./automationRunIdentity";
 

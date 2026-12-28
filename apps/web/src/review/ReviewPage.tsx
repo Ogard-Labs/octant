@@ -1,5 +1,5 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
-import type { CodeCheckChoice } from "../code/checkoutThreadCommands";
+import type { CodeCheckChoice } from "../checkout/checkoutThreadCommands";
 import { DiffStat } from "../ui/DiffStat";
 import { SnoozeChoices } from "../projects/ThreadSnoozeDialog";
 import { useSnoozeDialog, type SnoozeTarget } from "../projects/ThreadSnooze";
@@ -24,9 +24,9 @@ import {
   type IconComponent,
 } from "../ui/icons";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { ParsedDiffFile } from "../code/unifiedDiff";
-import { useDiffDisplay } from "../code/diffDisplayMask";
-import { UnifiedDiffList } from "../code/UnifiedDiffList";
+import type { ParsedDiffFile } from "../checkout/unifiedDiff";
+import { useDiffDisplay } from "../checkout/diffDisplayMask";
+import { UnifiedDiffList } from "../checkout/UnifiedDiffList";
 import { useKeybindings } from "../keybindings/useKeybindings";
 import { PendingRequestRow } from "../pendingRequests/PendingRequestRow";
 import { pendingRequestKey } from "../pendingRequests/pendingRequests";

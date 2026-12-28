@@ -38,13 +38,13 @@ import { readRoutesForThreadId } from "../persistence/threadIdentity";
 import { ThreadReadPositionService } from "../threadReads/threadReadPositionService";
 import { decodeBrowserThreadId } from "@octant/contracts/browser-automation";
 import { LiveTurnRegistry } from "../liveTurn/liveTurnRegistry";
-import { CodeOperationApprovalStore } from "../code/codeOperationApprovalStore";
-import { CodeSessionAuthorityStore } from "../code/codeSessionAuthorityStore";
+import { CodeOperationApprovalStore } from "../checkout/codeOperationApprovalStore";
+import { CodeSessionAuthorityStore } from "../checkout/codeSessionAuthorityStore";
 import {
   type CodeActiveTurns,
   type CodeOperationRuntime,
   threadWithActiveTurnPosture,
-} from "../code/codeOperationRuntime";
+} from "../checkout/codeOperationRuntime";
 import { createRestrictedDeviceScope } from "../hostPersonScope";
 import { ProcessAuthorityClock } from "../processAuthorityClock";
 import {

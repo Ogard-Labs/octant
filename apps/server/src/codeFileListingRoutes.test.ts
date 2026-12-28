@@ -1,6 +1,6 @@
 import { decodeWindowId } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
-import { CheckoutThreadServiceError } from "./code/checkoutThreadService";
+import { CheckoutThreadServiceError } from "./checkout/checkoutThreadService";
 import {
   createCheckoutThreadRouteHandler,
   type CheckoutThreadRouteService,

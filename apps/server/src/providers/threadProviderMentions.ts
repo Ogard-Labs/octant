@@ -25,7 +25,7 @@ import {
 import { isProviderAllowedByProjectPolicy } from "@octant/domain";
 import { windowAdmitsProject, type WindowReach } from "@octant/domain/shell-policy";
 import type { ProviderDriver } from "@octant/provider-sdk/driver";
-import { isProjectMainExistingWorktree } from "../code/codeCheckoutRootResolver";
+import { isProjectMainExistingWorktree } from "../checkout/codeCheckoutRootResolver";
 import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
 import { createHostPersonScopes, createPersonProjectReach } from "../hostPersonScope";
 import { resolveBoundThreadWorkingDirectory } from "../threadWorkingDirectoryAuthority";

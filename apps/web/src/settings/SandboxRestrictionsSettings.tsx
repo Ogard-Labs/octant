@@ -12,7 +12,7 @@ import {
   publishSandboxRestrictionsSnapshot,
   sandboxRestrictionsScopeKey,
   useSandboxRestrictionsSnapshot,
-} from "../code/useSandboxRestrictionsSnapshot";
+} from "../checkout/useSandboxRestrictionsSnapshot";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";

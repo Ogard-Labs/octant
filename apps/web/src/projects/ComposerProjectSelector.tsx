@@ -28,7 +28,7 @@ import { OctantPopover } from "../ui/base/OctantPopover";
 import { ProjectMark } from "./ProjectMark";
 
 const GitHubRepositoryOnboardingFlow = lazy(() =>
-  import("../code/GitHubRepositoryOnboarding").then((module) => ({
+  import("../checkout/GitHubRepositoryOnboarding").then((module) => ({
     default: module.GitHubRepositoryOnboardingFlow,
   })),
 );

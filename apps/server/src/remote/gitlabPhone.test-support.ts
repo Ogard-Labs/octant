@@ -2,20 +2,20 @@ import { randomUUID } from "node:crypto";
 import { decodeThreadId, decodeProjectId, type EventActor } from "@octant/contracts";
 import { decodeForgeHost } from "@octant/contracts/forge-identity";
 import { vi } from "vitest";
-import { CodeProjectPullRequestService } from "../code/codeProjectPullRequestService";
-import { CodeProjectPullRequestActionService } from "../code/codeProjectPullRequestActionService";
+import { CodeProjectPullRequestService } from "../checkout/codeProjectPullRequestService";
+import { CodeProjectPullRequestActionService } from "../checkout/codeProjectPullRequestActionService";
 import {
   CodeProjectPullRequestSwitchService,
   pullRequestAutoFixRoutes,
-} from "../code/codeProjectPullRequestSwitchService";
-import { GitlabProjectMergeRequests } from "../code/gitlabProjectMergeRequests";
+} from "../checkout/codeProjectPullRequestSwitchService";
+import { GitlabProjectMergeRequests } from "../checkout/gitlabProjectMergeRequests";
 import {
   GitlabMergeRequestActions,
   journalGitlabMerge,
   journalGitlabMergeWhenReady,
   journalPullRequestActionV2,
-} from "../code/gitlabMergeRequestActions";
-import { PullRequestLinkService } from "../code/pullRequestLinkService";
+} from "../checkout/gitlabMergeRequestActions";
+import { PullRequestLinkService } from "../checkout/pullRequestLinkService";
 import type { CheckoutThreadRouteService } from "../checkoutThreadRoutes";
 import { createForgeRouter, type ForgeRouterWrites } from "../forges/forgeRouter";
 import { createGithubForgeBridge } from "../forges/githubForgeBridge";

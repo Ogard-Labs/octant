@@ -5,7 +5,7 @@ import {
   type SideTaskReportOwed,
   type ThreadWithFolderGrant,
 } from "@octant/contracts";
-import { FolderlessThreadServiceError } from "../chat/folderlessThreadService";
+import { FolderlessThreadServiceError } from "../folderless/folderlessThreadService";
 import {
   createFolderlessSideTaskReportDeliveryPort,
   createWorkSideTaskReportDeliveryPort,

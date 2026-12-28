@@ -109,7 +109,7 @@ export function selectCiTests(files: ReadonlyArray<string>): CiTests {
     if (path === "apps/web/public/icons.svg") affected.add("cli");
     if (path === "apps/server/src/remoteRoutePolicy.ts") affected.add("mobile");
     if (
-      path.startsWith("apps/web/src/code/plannerProposal") ||
+      path.startsWith("apps/web/src/checkout/plannerProposal") ||
       path.startsWith("apps/mobile/modules/octant-push/")
     )
       jobs.add("server");

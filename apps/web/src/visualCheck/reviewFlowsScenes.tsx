@@ -15,8 +15,8 @@ import type { ReviewFlowsView } from "@octant/contracts/review-flows";
 import { defaultShellSettings } from "@octant/domain/shell-policy";
 import CoordinatorModelRoutingDialog, {
   type CoordinatorModelRoutingDialogProps,
-} from "../code/CoordinatorModelRoutingDialog";
-import type { CheckoutThreadController } from "../code/useCheckoutThreadController";
+} from "../checkout/CoordinatorModelRoutingDialog";
+import type { CheckoutThreadController } from "../checkout/useCheckoutThreadController";
 import {
   modelRolePickerGroups,
   modelRoleProviderOptions,

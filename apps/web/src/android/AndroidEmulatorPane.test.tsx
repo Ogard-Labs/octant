@@ -2,7 +2,7 @@ import type { AndroidDiscoverySnapshot } from "@octant/contracts/android-toolcha
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { AndroidEmulatorPane } from "./AndroidEmulatorPane";
-import { ids } from "../code/CodeDeliveryPane.test-fixtures";
+import { ids } from "../checkout/CodeDeliveryPane.test-fixtures";
 
 const emulatorId = "Pixel_8_API_34";
 

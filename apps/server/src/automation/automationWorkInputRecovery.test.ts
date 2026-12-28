@@ -8,8 +8,8 @@ import {
   FOLDER_TURN_CAPABILITIES,
   type FolderTurnState,
 } from "@octant/contracts";
-import { FolderTurnProjection } from "../work/folderTurnProjection";
-import { folderExternalInputReceipt } from "../work/workExternalInput";
+import { FolderTurnProjection } from "../folder/folderTurnProjection";
+import { folderExternalInputReceipt } from "../folder/workExternalInput";
 import { automationFileContext, automationDispatchPromptText } from "./automationFileContext";
 import { automationPromptDigest } from "./automationAuthorityRevalidation";
 import {

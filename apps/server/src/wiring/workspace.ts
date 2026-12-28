@@ -18,7 +18,7 @@ import { Effect, Schema } from "effect";
 import {
   hydrateWorkProjectConversationsFromJournal,
   hydrateFolderSettingsFromJournal,
-} from "../work/folderThreadProjection";
+} from "../folder/folderThreadProjection";
 import { createThemeRouteHandler } from "../theme/themeRoutes";
 import { createGoalRouteHandler } from "../goal/goalRoutes";
 import {
@@ -41,11 +41,11 @@ import { ThemeService } from "../theme/themeService";
 import {
   resolveConnectedGitHubRepository,
   unconnectedRemotesHost,
-} from "../code/connectedRepository";
-import { createCodeBoardPlanProgressSource } from "../code/codeBoardPlanProgress";
+} from "../checkout/connectedRepository";
+import { createCodeBoardPlanProgressSource } from "../checkout/codeBoardPlanProgress";
 import { ContextHarnessService } from "../context/contextHarnessService";
 import { GitEnvironmentPort } from "../gitEnvironmentPort";
-import { GitObservationPort } from "../code/gitObservationPort";
+import { GitObservationPort } from "../checkout/gitObservationPort";
 import { GhRepositoryObservationPort } from "../github/ghRepositoryObservationPort";
 import { createOwnedGitContext, ManagedCloneProcessPort } from "../github/managedCloneProcessPort";
 import { ManagedCloneService } from "../github/managedCloneService";
@@ -62,8 +62,8 @@ import { readApprovalOutsideContent } from "../context/externalContentTaintProje
 import { isRoutineHostScope, ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import { createKeptImageGenerationChoices } from "../image/keptImageGenerationChoices";
 import { ProjectRootPort } from "../projectRootPort";
-import { WorkProjectStatusFiles } from "../work/workProjectStatusFiles";
-import { WorkProjectStatusReader } from "../work/workProjectStatusReader";
+import { WorkProjectStatusFiles } from "../folder/workProjectStatusFiles";
+import { WorkProjectStatusReader } from "../folder/workProjectStatusReader";
 import { createShellRouteHandler } from "../shellRoutes";
 import { createShellSettingsRouteHandler } from "../shellSettingsRoutes";
 import { createReplyDetailRouteHandler } from "../replyDetailRoutes";

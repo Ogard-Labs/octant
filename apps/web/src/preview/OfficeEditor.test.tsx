@@ -15,7 +15,7 @@ import {
   decodeFolderTurnState,
 } from "@octant/contracts";
 import { folderTurnCapabilityFacts } from "@octant/domain";
-import { FolderWorkspace } from "../work/FolderWorkspace";
+import { FolderWorkspace } from "../folder/FolderWorkspace";
 import {
   DocumentComposerProvider,
   DocumentPaneActive,

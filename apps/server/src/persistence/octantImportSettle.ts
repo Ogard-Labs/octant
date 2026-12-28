@@ -43,7 +43,7 @@ import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import {
   FolderTurnProjection,
   hydrateFolderTurnProjectionFromJournal,
-} from "../work/folderTurnProjection";
+} from "../folder/folderTurnProjection";
 import { AggregateHeadsProjection } from "./aggregateHeadsProjection";
 import {
   FolderlessThreadProjection,

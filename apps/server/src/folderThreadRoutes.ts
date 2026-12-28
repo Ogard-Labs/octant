@@ -62,7 +62,7 @@ import {
   TERMINAL_SESSION_LOCAL_ONLY,
 } from "./terminalSessions/terminalSessionAuthority";
 import { WindowAuthorityError, type WindowAuthorityStore } from "./windowAuthorityStore";
-import type { FolderThreadExecutionContext } from "./work/folderThreadService";
+import type { FolderThreadExecutionContext } from "./folder/folderThreadService";
 
 const JSON_BODY_LIMIT = 1_048_576;
 const METHODS = "GET, POST, OPTIONS";

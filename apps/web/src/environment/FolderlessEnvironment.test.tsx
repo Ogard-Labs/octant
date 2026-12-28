@@ -8,7 +8,7 @@ import {
 } from "@octant/contracts";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import type { FolderlessThreadController } from "../chat/useFolderlessThreadController";
+import type { FolderlessThreadController } from "../folderless/useFolderlessThreadController";
 import { FolderlessEnvironment } from "./FolderlessEnvironment";
 
 const now = "2026-07-28T16:00:00.000Z";

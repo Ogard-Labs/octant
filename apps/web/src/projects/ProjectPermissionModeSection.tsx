@@ -8,8 +8,8 @@ import { OctantButton } from "../ui/base/OctantButton";
 import type { PermissionMode } from "@octant/contracts/providers";
 import type { ProjectSummary } from "@octant/contracts/projects";
 import { useState } from "react";
-import { useFullAccessWarning } from "../code/FullAccessWarning";
-import { PERMISSION_MODE_OPTIONS } from "../code/PermissionModePicker";
+import { useFullAccessWarning } from "../checkout/FullAccessWarning";
+import { PERMISSION_MODE_OPTIONS } from "../checkout/PermissionModePicker";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { levelWithinProjectLimit } from "@octant/domain/guardrail-policy";
 

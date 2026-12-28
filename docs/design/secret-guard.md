@@ -407,27 +407,27 @@ the existing renderers receive the original text.
   project titles, working folders and message text, including hover text,
   the selected session and folded history. Check both folded whitespace
   and Markdown in titles derived from prompts. Withhold titles and entries
-  marked as clipped by the reader. The [native session view](../../apps/web/src/code/CodeNativeSession.tsx)
+  marked as clipped by the reader. The [native session view](../../apps/web/src/checkout/CodeNativeSession.tsx)
   also projects import progress, session IDs and branches. Withhold native
   titles and branches at their length limits and tool names close enough
   to the byte limit that another character might have been clipped. An
   earlier cut without a marker can still escape detection. Keep the original
   session, copy action and the selection passed to the handoff intact.
 
-The [transcript test](../../apps/web/src/chat/FolderlessTranscript.test.tsx)
+The [transcript test](../../apps/web/src/folderless/FolderlessTranscript.test.tsx)
 uses a key split across stored fragments in a fenced diff. The
 [rendering tests](../../apps/web/src/transcript/displayMask.test.tsx)
 exercise local detection, split markup, unfinished text and tool records.
 The [Chromium check](../../apps/web/src/visualCheck/threadReturn.test-support.ts)
 compares the original, masked and restored reply at wide and narrow widths. The
-[host retry test](../../apps/server/src/chat/folderlessThreadService.test.ts) checks
+[host retry test](../../apps/server/src/folderless/folderlessThreadService.test.ts) checks
 stored content and the prompt the provider receives. These checks cover
 specific text paths. A diff in a reply does not establish coverage of a
 file editor or a review pane.
 
 ### Terminal rendering
 
-The [terminal scope](../../apps/web/src/code/terminalDisplayMask.ts) opts in
+The [terminal scope](../../apps/web/src/checkout/terminalDisplayMask.ts) opts in
 separately. Project the launch folder and the text the terminal draws. Leave
 the PTY stream, parsed buffer, input, selection and scrollback intact.
 
@@ -454,7 +454,7 @@ the PTY stream, parsed buffer, input, selection and scrollback intact.
 
 ### Diff previews
 
-The [diff scope](../../apps/web/src/code/diffDisplayMask.ts) opts in separately
+The [diff scope](../../apps/web/src/checkout/diffDisplayMask.ts) opts in separately
 with `enabled: true` and optional local identities. Without it, or when disabled,
 the preview shows the original comparison.
 
@@ -474,8 +474,8 @@ the preview shows the original comparison.
   display copies, so changes between two masked values can look identical.
   The existing code block copies the code it displays.
 
-The [unified renderer tests](../../apps/web/src/code/UnifiedDiffList.test.tsx)
-and [review pane tests](../../apps/web/src/code/CodeDiffPane.test.tsx) cover
+The [unified renderer tests](../../apps/web/src/checkout/UnifiedDiffList.test.tsx)
+and [review pane tests](../../apps/web/src/checkout/CodeDiffPane.test.tsx) cover
 both layouts, review anchors and unchanged evidence bytes. This scope covers
 diff previews only. Editable files, provider checkpoints and separate note
 drafts require their own integration.

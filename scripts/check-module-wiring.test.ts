@@ -348,18 +348,18 @@ describe("findUnreachableModules", () => {
   it("treats a side-effect import from product code as real reachability", () => {
     const violations = findUnreachableModules([
       {
-        path: "apps/server/src/work/workMutationService.ts",
+        path: "apps/server/src/folder/workMutationService.ts",
         content: `import "./workFormatAdapters";`,
       },
       {
-        path: "apps/server/src/work/workFormatAdapters.ts",
+        path: "apps/server/src/folder/workFormatAdapters.ts",
         content: `import "./workImageAdapter";`,
       },
-      { path: "apps/server/src/work/workImageAdapter.ts", content: "export const a = 1;" },
+      { path: "apps/server/src/folder/workImageAdapter.ts", content: "export const a = 1;" },
     ]);
 
     expect(violations.map(({ path }) => path)).not.toContain(
-      "apps/server/src/work/workImageAdapter.ts",
+      "apps/server/src/folder/workImageAdapter.ts",
     );
   });
 

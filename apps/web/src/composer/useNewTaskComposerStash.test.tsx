@@ -7,7 +7,7 @@ import {
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { createRef, useState, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ThreadMentionChip } from "../chat/ThreadMentionPicker";
+import type { ThreadMentionChip } from "../folderless/ThreadMentionPicker";
 import type { ComposerStashDraft, ComposerStashLocation } from "./composerStashDraft";
 import type { ComposerDraftRecovery, SavedComposerDraft } from "./composerStashStore";
 import { useComposerStash } from "./useComposerStash";

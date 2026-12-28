@@ -14,7 +14,7 @@ import { createAppleToolchainRouteHandler } from "./appleToolchainRoutes";
 import {
   CodeOperationApprovalStore,
   CodeOperationApprovalUnavailableError,
-} from "./code/codeOperationApprovalStore";
+} from "./checkout/codeOperationApprovalStore";
 import { WindowAuthorityStore } from "./windowAuthorityStore";
 
 const secret = "desktop-secret";

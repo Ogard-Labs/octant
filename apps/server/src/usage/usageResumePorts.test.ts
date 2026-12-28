@@ -22,7 +22,7 @@ import {
 } from "@octant/contracts";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { openSqlite, type SqliteConnection } from "../persistence/sqlitePort";
-import { CheckoutThreadServiceError } from "../code/checkoutThreadService";
+import { CheckoutThreadServiceError } from "../checkout/checkoutThreadService";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import { createUsageResumePorts, type UsageResumePortDependencies } from "./usageResumePorts";
 

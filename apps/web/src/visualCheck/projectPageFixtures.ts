@@ -1,7 +1,7 @@
 import type { CodeBoardCard, CodeBoardView, CodePlannerView } from "@octant/contracts";
 import type { ProjectAvailability, ProjectSummary } from "@octant/contracts/projects";
 import { decodeWorkspaceLayoutNode, decodeWorkspaceTab } from "@octant/contracts/shell";
-import type { CheckoutThreadController } from "../code/useCheckoutThreadController";
+import type { CheckoutThreadController } from "../checkout/useCheckoutThreadController";
 import { CODE_PROJECT, RELEASE_NOTES, STOREFRONT, VISUAL_NOW } from "./fixtures";
 
 /**

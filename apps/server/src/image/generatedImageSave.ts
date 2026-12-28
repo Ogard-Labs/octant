@@ -5,15 +5,15 @@ import {
   type WindowId,
 } from "@octant/contracts";
 import { canonicalizeWorkRelativePath } from "@octant/domain";
-import type { CodeFileRootAuthorityPort } from "../code/checkoutThreadService";
+import type { CodeFileRootAuthorityPort } from "../checkout/checkoutThreadService";
 import { isProtectedSecretPath } from "../process/secretGuard";
-import { writeConfinedWorkFile } from "../work/workConfinedWrite";
+import { writeConfinedWorkFile } from "../folder/workConfinedWrite";
 import {
   liveWorkFilesystem,
   type WorkFileIdentity,
   type WorkFilesystemPort,
-} from "../work/workFilesystemPort";
-import { WorkResolutionService } from "../work/workResolutionService";
+} from "../folder/workFilesystemPort";
+import { WorkResolutionService } from "../folder/workResolutionService";
 
 export async function saveGeneratedCodeImage(
   input: {

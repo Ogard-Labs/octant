@@ -29,8 +29,8 @@ import {
 } from "@octant/domain";
 import { readCanvasPowerPointImport } from "@octant/domain/canvas-powerpoint-import";
 import { readCanvasWordImport } from "@octant/domain/canvas-word-import";
-import { getWorkFormatAdapter } from "../work/workFormatAdapter";
-import { liveWorkFilesystem } from "../work/workFilesystemPort";
+import { getWorkFormatAdapter } from "../folder/workFormatAdapter";
+import { liveWorkFilesystem } from "../folder/workFilesystemPort";
 import {
   wordParts,
   presentationParts,
@@ -42,8 +42,8 @@ import {
   sharedWorkbookParts,
   packageBytes,
   substitute,
-} from "../work/workOfficeRevisionFixtures";
-import { readWorkZip } from "../work/workZipPort";
+} from "../folder/workOfficeRevisionFixtures";
+import { readWorkZip } from "../folder/workZipPort";
 import { MAX_PREVIEW_CHUNK_TEXT_BYTES } from "./previewFormatBudget";
 import { PreviewService, type PreviewAuthorityContext } from "./previewService";
 import { buildReviewWorkbookFixture, buildXlsxFixture } from "./previewTestFixtures";

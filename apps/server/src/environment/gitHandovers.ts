@@ -10,7 +10,7 @@ import {
   type PersonalMoveResult,
 } from "@octant/contracts/thread-move-requests";
 import { projectExtraFolderRoots } from "@octant/domain";
-import type { CheckoutThreadService } from "../code/checkoutThreadService";
+import type { CheckoutThreadService } from "../checkout/checkoutThreadService";
 import {
   fetchHandover,
   handoverBranch,
@@ -18,8 +18,8 @@ import {
   handoverIdentity,
   handoverOrigin,
   publishHandover,
-} from "../code/gitHandoverBranch";
-import { cleanMoveCheckout } from "../code/managedWorktreeNodePorts";
+} from "../checkout/gitHandoverBranch";
+import { cleanMoveCheckout } from "../checkout/managedWorktreeNodePorts";
 import { writeFolderlessContent } from "../persistence/folderlessThreadProjection";
 import type { PersistenceService } from "../persistence/persistenceService";
 import { threadMoveHeld } from "../persistence/threadMoveOwnership";

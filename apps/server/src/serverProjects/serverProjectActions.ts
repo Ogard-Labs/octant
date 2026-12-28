@@ -16,11 +16,11 @@ import type {
   ProjectActionPlacementRequest,
   ProjectTerminalServiceOptions,
   ServerProjectActionPlacement,
-} from "../code/projectTerminalService";
+} from "../checkout/projectTerminalService";
 import {
   MAX_ACTION_SOURCE_BYTES,
   projectActionSuggestionsFromSources,
-} from "../code/projectActionSuggestions";
+} from "../checkout/projectActionSuggestions";
 import { ServerFileSystem, RESOLVE_INSIDE, withProtectedPaths } from "./serverFiles";
 import {
   SSH_KEY_CONFIRMATION_MESSAGE,

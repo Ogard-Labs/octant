@@ -34,12 +34,12 @@ import {
   THREAD_PURGE_RETAINED_SCOPES,
 } from "@octant/domain";
 import { afterEach, describe, expect, it } from "vitest";
-import { FolderlessAttachmentStore } from "./chat/folderlessAttachmentStore";
-import { FolderAttachmentStore } from "./work/folderAttachmentStore";
-import { CheckoutAttachmentStore } from "./code/checkoutAttachmentStore";
+import { FolderlessAttachmentStore } from "./folderless/folderlessAttachmentStore";
+import { FolderAttachmentStore } from "./folder/folderAttachmentStore";
+import { CheckoutAttachmentStore } from "./checkout/checkoutAttachmentStore";
 import { BrowserCaptureStore } from "./browser/browserCaptureStore";
 import { GeneratedImageStore } from "./image/generatedImageStore";
-import { recognizedManagedWorktreeRoots } from "./code/managedWorktreeService";
+import { recognizedManagedWorktreeRoots } from "./checkout/managedWorktreeService";
 import {
   readFolderlessThreadView,
   writeFolderlessContent,

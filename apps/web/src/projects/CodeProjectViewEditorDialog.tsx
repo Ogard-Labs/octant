@@ -26,7 +26,7 @@ import {
   type SharedProjectViews,
   type CodeProjectViewColor,
   type CodeProjectViewIcon,
-} from "../code/codeProjectViewModel";
+} from "../checkout/codeProjectViewModel";
 
 const CODE_PROJECT_VIEW_ICON_LABELS: Readonly<Record<CodeProjectViewIcon, string>> = {
   folder: "Folder",

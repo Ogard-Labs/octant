@@ -15,7 +15,7 @@ import {
   projects,
   providersWithToolModel,
 } from "../App.test-fixtures";
-import { GuardrailDefaultsContext } from "../code/GuardrailLevelIndicator";
+import { GuardrailDefaultsContext } from "../checkout/GuardrailLevelIndicator";
 import { readyPairedBridge } from "../host/pairedComputerTestBridge.test-support";
 import { createRemoteProductClients } from "../remote/remoteProductClients";
 import { RemoteTodoDraft } from "./RemoteTodoDraft";

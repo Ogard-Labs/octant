@@ -214,7 +214,7 @@ describe("interface typography contract", () => {
       ["environment.css", ".environment-row__path", "var(--oct-text-2xs)"],
       ["surface.css", ".oct-meta.oct-meta--mono", "var(--oct-text-2xs)"],
       ["surface.css", ".oct-meta .oct-meta--mono", "var(--oct-text-2xs)"],
-      ["chat.css", ".chat-rich-text code", "var(--oct-text-transcript-code)"],
+      ["conversation.css", ".chat-rich-text code", "var(--oct-text-transcript-code)"],
     ];
     for (const [file, selector, size] of runs) {
       const blocks = cssBlocks(readFileSync(resolve(cssRoot, file), "utf8")).filter(
@@ -237,7 +237,7 @@ describe("interface typography contract", () => {
     expect(modifier.map((block) => block.declarations).join("\n")).not.toMatch(/font-size/);
     // Inline code sets no line of its own height: the mono face's taller box
     // grew a reply line that held code by a pixel.
-    const inlineCode = cssBlocks(readFileSync(resolve(cssRoot, "chat.css"), "utf8")).filter(
+    const inlineCode = cssBlocks(readFileSync(resolve(cssRoot, "conversation.css"), "utf8")).filter(
       (candidate) => candidate.selector.trim() === ".chat-rich-text :not(pre) > code",
     );
     expect(inlineCode.map((block) => block.declarations).join("\n")).toContain("line-height: 1;");

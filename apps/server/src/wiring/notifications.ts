@@ -1,6 +1,6 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
-import { readToolEnabledThreadWithoutFolder } from "../chat/folderlessToolAuthority";
-import { projectConversationId } from "../code/projectConversationBinding";
+import { readToolEnabledThreadWithoutFolder } from "../folderless/folderlessToolAuthority";
+import { projectConversationId } from "../checkout/projectConversationBinding";
 import { randomUUID } from "node:crypto";
 import {
   decodeThreadId,
@@ -18,7 +18,7 @@ import {
   type LiveStatusRowInput,
 } from "@octant/domain/push-notification-policy";
 import { Effect } from "effect";
-import type { CodeOperationRuntime } from "../code/codeOperationRuntime";
+import type { CodeOperationRuntime } from "../checkout/codeOperationRuntime";
 import {
   COORDINATOR_ESCALATION_EVENT_NAMES,
   escalationWait,

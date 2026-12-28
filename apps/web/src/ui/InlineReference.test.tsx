@@ -1,11 +1,11 @@
 import { decodeProjectId } from "@octant/contracts";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { FolderlessRichText } from "../chat/FolderlessRichText";
+import { FolderlessRichText } from "../folderless/FolderlessRichText";
 import {
   PullRequestCatalogContext,
   type PullRequestCatalog,
-} from "../code/PullRequestReferenceCatalog";
+} from "../checkout/PullRequestReferenceCatalog";
 import { Markdown } from "../markdown/Markdown";
 import { TrackerReferenceProvider } from "../tracker/TrackerReferenceContext";
 import type { TrackerReferenceResolvePorts } from "../tracker/trackerReferenceResolve";

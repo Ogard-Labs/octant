@@ -7,7 +7,7 @@ import {
   type WindowId,
 } from "@octant/contracts";
 import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
-import type { GitObservationPort } from "../code/gitObservationPort";
+import type { GitObservationPort } from "../checkout/gitObservationPort";
 import type { Journal } from "../persistence/journal";
 import type { ShipCheckoutFacts } from "./shipService";
 

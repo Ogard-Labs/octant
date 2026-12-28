@@ -12,7 +12,7 @@ import type { GithubAssignedWorkPage } from "@octant/contracts";
 import type { AssignedLinearIssuesList } from "./loadAssignedLinearIssues";
 import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { Issue, Filter, Inbox } from "../ui/icons";
-import { pullRequestStateMark } from "../code/pullRequestState";
+import { pullRequestStateMark } from "../checkout/pullRequestState";
 import {
   useContext,
   useEffect,

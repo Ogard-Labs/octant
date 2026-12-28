@@ -20,8 +20,8 @@ import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { Effect } from "effect";
 import type { LiveTurnConnection } from "../liveTurn/liveTurnRegistry";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
-import { CheckoutThreadServiceError } from "../code/checkoutThreadService";
-import { FolderTurnServiceError } from "../work/folderTurnService";
+import { CheckoutThreadServiceError } from "../checkout/checkoutThreadService";
+import { FolderTurnServiceError } from "../folder/folderTurnService";
 import { agentResultDeliveryReceipt } from "./agentResultDeliveryBatch";
 import {
   agentResultDeliveryBatchPrompt,

@@ -5,7 +5,7 @@ import {
   type ThreadStream,
 } from "@octant/contracts/thread-route";
 import { threadRouteForStream } from "../persistence/threadIdentity";
-import { readToolEnabledThreadWithoutFolder } from "../chat/folderlessToolAuthority";
+import { readToolEnabledThreadWithoutFolder } from "../folderless/folderlessToolAuthority";
 import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { workspaceThreadProjectId, type HubActScopeSlot } from "../hub/hubActScope";
@@ -43,7 +43,7 @@ import { resolveBoundThreadWorkingDirectory } from "../threadWorkingDirectoryAut
 import { threadsFinishedBy } from "../threadArchiveWatch";
 import { folderlessImageScopeAllowedForWindow } from "../image/imageScopeAuthority";
 import { principalIsDirectlyPaired, type ClientPrincipal } from "../clientPrincipal";
-import { assertReadableThreadWithoutFolder } from "../chat/folderlessThreadService";
+import { assertReadableThreadWithoutFolder } from "../folderless/folderlessThreadService";
 import { windowAdmitsProject } from "@octant/domain/shell-policy";
 import { SessionCompactionService } from "../context/sessionCompaction";
 import {

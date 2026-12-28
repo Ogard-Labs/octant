@@ -1,7 +1,7 @@
 import { decodeAggregateVersion } from "@octant/contracts";
 import { decodeThreadId } from "@octant/contracts/thread-id";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { CheckoutThreadNavigationItem } from "../code/useCheckoutThreadController";
+import type { CheckoutThreadNavigationItem } from "../checkout/useCheckoutThreadController";
 import type { ThreadNavigationItem } from "../shell/navigationModel";
 import { couldNot } from "../shell/windowNotice";
 import { listedThreadSettle } from "./listedThreadSettle";

@@ -37,7 +37,7 @@ import type { CompatibleFetch } from "../providers/openAiCompatibleEndpoint";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import { recordOneShotUsage } from "../shield/shieldUsageLedger";
 import type { SpendCeilingService } from "../spendCeilingService";
-import type { FolderThreadProjection } from "../work/folderThreadProjection";
+import type { FolderThreadProjection } from "../folder/folderThreadProjection";
 
 const decodeCorrelationId = Schema.decodeUnknownSync(CorrelationId);
 const decodeEventId = Schema.decodeUnknownSync(EventId);

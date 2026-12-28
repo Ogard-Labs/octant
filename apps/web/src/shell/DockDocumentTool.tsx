@@ -9,7 +9,7 @@ import type { ThreadId } from "@octant/contracts/thread-id";
 import type { CodeCheckoutId, CodeRelativePath } from "@octant/contracts/checkout-threads";
 import { decodeCodeRelativePath } from "@octant/contracts/checkout-threads";
 import { useEffect, useState } from "react";
-import { useCodeFileChangeWatch, noticeTouches } from "../code/useCodeFileChangeWatch";
+import { useCodeFileChangeWatch, noticeTouches } from "../checkout/useCodeFileChangeWatch";
 import { MiddleTruncatedText } from "../lib/MiddleTruncatedText";
 import { Markdown } from "../markdown/Markdown";
 import { useFileDisplay } from "../privacy/displayMask";

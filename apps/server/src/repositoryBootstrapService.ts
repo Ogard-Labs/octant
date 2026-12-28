@@ -50,8 +50,8 @@ import {
   validateBootstrapRelativePath,
 } from "@octant/domain/repository-bootstrap-policy";
 import type { BindingReceiptStorePort } from "./bindingReceiptStore";
-import { gitGlobalExcludesArgs, listGitIgnoredEntries } from "./code/gitIgnoredEntries";
-import { runHostGit } from "./code/hostGitReads";
+import { gitGlobalExcludesArgs, listGitIgnoredEntries } from "./checkout/gitIgnoredEntries";
+import { runHostGit } from "./checkout/hostGitReads";
 import { secretGuardRefusal } from "./process/secretGuard";
 import type { ProjectRootPort } from "./projectRootPort";
 

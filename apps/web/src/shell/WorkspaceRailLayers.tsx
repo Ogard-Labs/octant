@@ -1,7 +1,7 @@
 import type { CanvasStart } from "@octant/domain/canvas-quick-starts";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import type { AutomationCenterProps } from "../automation/AutomationCenter";
-import type { GitlabPullRequestReads } from "../code/gitlabPullRequestReads";
+import type { GitlabPullRequestReads } from "../checkout/gitlabPullRequestReads";
 import type { AutomationClient } from "@octant/client-runtime";
 import type { IntegrationClient } from "@octant/client-runtime/integration-client";
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
@@ -24,11 +24,11 @@ import type {
   AutomationEditorCatalog,
   AutomationThreadTarget,
 } from "@octant/domain/automation-center-model";
-import type { CodeProjectPullRequestsProps } from "../code/CodeProjectPullRequests";
-import type { CheckoutThreadOpenTarget, CheckoutBoardProps } from "../code/CheckoutBoard";
+import type { CodeProjectPullRequestsProps } from "../checkout/CodeProjectPullRequests";
+import type { CheckoutThreadOpenTarget, CheckoutBoardProps } from "../checkout/CheckoutBoard";
 import type { LinearIssueThreadStart } from "../linear/LinearIssueBrowser";
-import { resolveUnconfirmedStep } from "../code/resolveUnconfirmedStep";
-import type { CodeBoardCoordinators } from "../code/codeBoardCoordinators";
+import { resolveUnconfirmedStep } from "../checkout/resolveUnconfirmedStep";
+import type { CodeBoardCoordinators } from "../checkout/codeBoardCoordinators";
 import type { GithubCatalogueReadResponse } from "@octant/contracts";
 import type { AssignedLinearIssuesList } from "../inbox/loadAssignedLinearIssues";
 import type { InboxAttentionItem } from "../inbox/inboxModel";
@@ -37,7 +37,7 @@ import type { InboxDecisionSource } from "../inbox/InboxView";
 import type { ThreadAttentionSignal } from "../notifications/threadAttention";
 import type { ThreadBoardProjectRef } from "../threadBoard/threadBoardGrouping";
 import type { BoardPendingRequestSource } from "../threadBoard/useBoardPendingRequests";
-import type { FolderBoardProps, FolderThreadOpenTarget } from "../work/FolderBoard";
+import type { FolderBoardProps, FolderThreadOpenTarget } from "../folder/FolderBoard";
 import type { ReviewPageProps } from "../review/ReviewPage";
 import type { ThreadBoardSource } from "../threadBoard/readThreadBoard";
 import type { SettleListed } from "../threadBoard/SettleThread";
@@ -72,7 +72,7 @@ const AgentsCenter = lazy(() =>
   import("../agents/AgentsCenter").then((module) => ({ default: module.AgentsCenter })),
 );
 const CodeProjectPullRequests = lazy(() =>
-  import("../code/CodeProjectPullRequests").then((module) => ({
+  import("../checkout/CodeProjectPullRequests").then((module) => ({
     default: module.CodeProjectPullRequests,
   })),
 );
@@ -93,7 +93,7 @@ const LinearIssueBrowser = lazy(() =>
   })),
 );
 const CheckoutBoard = lazy(() =>
-  import("../code/CheckoutBoard").then((module) => ({ default: module.CheckoutBoard })),
+  import("../checkout/CheckoutBoard").then((module) => ({ default: module.CheckoutBoard })),
 );
 
 export interface WorkspaceRailLayersProps {

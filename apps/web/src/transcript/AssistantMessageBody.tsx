@@ -3,7 +3,7 @@ import type { FolderlessMessagePart } from "@octant/contracts/folderless-threads
 import { resolveFolderlessMessageParts } from "@octant/domain/folderless-message-parts";
 import { ChevronRight } from "../ui/icons";
 import { memo, useContext, useMemo, type ToggleEvent } from "react";
-import { FolderlessRichText } from "../chat/FolderlessRichText";
+import { FolderlessRichText } from "../folderless/FolderlessRichText";
 import { useTranscriptDisplayMask } from "./displayMask";
 import { thinkingPreviewLine, useReplyDisclosures } from "./replyDetail";
 import { SelectionThreadSurface } from "./SelectionThread";

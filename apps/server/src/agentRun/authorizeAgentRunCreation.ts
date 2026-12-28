@@ -1,6 +1,6 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { readAgentThread } from "../threadReadAuthority";
-import { readToolEnabledThreadWithoutFolder } from "../chat/folderlessToolAuthority";
+import { readToolEnabledThreadWithoutFolder } from "../folderless/folderlessToolAuthority";
 import {
   decodeThreadId,
   type ThreadId,
@@ -33,7 +33,7 @@ import {
   folderAccessOf,
   type WindowReach,
 } from "@octant/domain";
-import type { CodeSessionAuthorityStore } from "../code/codeSessionAuthorityStore";
+import type { CodeSessionAuthorityStore } from "../checkout/codeSessionAuthorityStore";
 import type { PersistenceService } from "../persistence/persistenceService";
 import type { WindowAuthorityStore } from "../windowAuthorityStore";
 import type { WindowReachReader } from "../windowReach";

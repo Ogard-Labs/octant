@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { decodeThreadId, decodeProjectId, decodeUtcTimestamp } from "@octant/contracts";
-import type { PullRequestObservationDemand } from "../code/codeProjectPullRequestSwitchService";
-import { PullRequestLinkService } from "../code/pullRequestLinkService";
+import type { PullRequestObservationDemand } from "../checkout/codeProjectPullRequestSwitchService";
+import { PullRequestLinkService } from "../checkout/pullRequestLinkService";
 import {
   createWorkflowPullRequestObservation,
   type ScriptedWorkflowPullRequestPort,
-} from "../code/workflowPullRequestObservation";
+} from "../checkout/workflowPullRequestObservation";
 import { scriptedWorkflowThreadLinkId } from "./scriptedWorkflowEventStore";
 import { PROJECT_ID, ScriptedTestHarness } from "./scriptedTestScript.test-support";
 import {
@@ -17,7 +17,7 @@ import type {
   ForgePullRequestActivity,
   ForgePullRequestObservationEvidence,
   ForgePullRequestSwitchObservation,
-} from "../code/forgePullRequestPorts";
+} from "../checkout/forgePullRequestPorts";
 import {
   evaluateScriptedWorkflowPullRequestObservation,
   settleScriptedWorkflowPullRequestWait,

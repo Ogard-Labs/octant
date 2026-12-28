@@ -6,12 +6,12 @@ import type {
   PreviewTarget,
   WindowId,
 } from "@octant/contracts";
-import { readConfinedCodeFile } from "../code/codeConfinedFileRead";
-import type { CodeTestSourcePort } from "../code/codeDirectoryPort";
-import type { CodeFileMetadata } from "../code/codeFileService";
-import type { CodeOperationService } from "../code/codeOperationService";
-import type { CodeFileRootResolution } from "../code/checkoutThreadService";
-import { joinCodePath, resolveContainedPath } from "../code/codePathConfinement";
+import { readConfinedCodeFile } from "../checkout/codeConfinedFileRead";
+import type { CodeTestSourcePort } from "../checkout/codeDirectoryPort";
+import type { CodeFileMetadata } from "../checkout/codeFileService";
+import type { CodeOperationService } from "../checkout/codeOperationService";
+import type { CodeFileRootResolution } from "../checkout/checkoutThreadService";
+import { joinCodePath, resolveContainedPath } from "../checkout/codePathConfinement";
 import { FilePreviewRefs, type FilePreviewRefsOptions } from "./filePreviewRefs";
 
 interface CheckoutFile extends Pick<CodeFileRootResolution, "publication"> {

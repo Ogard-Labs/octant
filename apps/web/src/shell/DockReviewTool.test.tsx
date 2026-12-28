@@ -3,11 +3,11 @@ import type { CodeOperationResult } from "@octant/contracts/code-operations";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { MonacoDiffRuntime } from "../code/MonacoEditorAdapter";
+import type { MonacoDiffRuntime } from "../checkout/MonacoEditorAdapter";
 import type { CheckoutThreadView } from "@octant/contracts/checkout-threads";
 import { PhoneContinuationContext } from "../continuity/PhoneContinuation";
 import { DockReviewTool } from "./DockReviewTool";
-import { chooseReviewView, reviewViewIsOn } from "../code/reviewMenuTestHelpers";
+import { chooseReviewView, reviewViewIsOn } from "../checkout/reviewMenuTestHelpers";
 
 const DIFF = [
   "diff --git a/src/index.ts b/src/index.ts",

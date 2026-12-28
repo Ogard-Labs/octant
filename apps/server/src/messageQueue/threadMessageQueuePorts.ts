@@ -2,7 +2,7 @@ import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol"
 import {
   readToolEnabledThreadWithoutFolder,
   readToolEnabledTextView,
-} from "../chat/folderlessToolAuthority";
+} from "../folderless/folderlessToolAuthority";
 import { createHash } from "node:crypto";
 import {
   decodeThreadId,
@@ -33,7 +33,7 @@ import { Effect } from "effect";
 import type {
   FolderlessThreadService,
   FolderlessThreadServiceExecutionContext,
-} from "../chat/folderlessThreadService";
+} from "../folderless/folderlessThreadService";
 import type { CheckoutThreadRouteService } from "../checkoutThreadRoutes";
 import type { LiveTurnConnection } from "../liveTurn/liveTurnRegistry";
 import type { Journal } from "../persistence/journal";

@@ -26,15 +26,15 @@ import { readMoveThread } from "./moveThread";
 import type { PersistenceService } from "../persistence/persistenceService";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import type { ThreadExportService } from "../threadExportService";
-import type { FolderThreadProjection } from "../work/folderThreadProjection";
-import type { FolderThreadService } from "../work/folderThreadService";
+import type { FolderThreadProjection } from "../folder/folderThreadProjection";
+import type { FolderThreadService } from "../folder/folderThreadService";
 import {
   restoreScratchDocuments,
   scratchDocuments,
   validScratchDocuments,
 } from "./scratchDocuments";
 import { moveSpaceAvailable, shareableProjectName } from "./movePreflight";
-import type { FolderTurnService } from "../work/folderTurnService";
+import type { FolderTurnService } from "../folder/folderTurnService";
 import { moveAttachments } from "./moveAttachments";
 import { personalMoveHistory } from "./personalMoveHistory";
 

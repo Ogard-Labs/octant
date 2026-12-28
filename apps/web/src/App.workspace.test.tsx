@@ -56,8 +56,8 @@ import {
   filesClosePromptSnapshot,
   filesCloseScope,
   registerFilesCloseEntry,
-} from "./code/filesCloseGuard";
-import { createCheckoutThreadReadCursorStore } from "./code/checkoutThreadControllerState";
+} from "./checkout/filesCloseGuard";
+import { createCheckoutThreadReadCursorStore } from "./checkout/checkoutThreadControllerState";
 import { composerThreadDrafts } from "./composer/composerThreadDraftStore";
 import { newTaskTypedScope, newThreadDraftScope } from "./composer/useNewTaskPrompt";
 import { readLastModelChoice } from "./providers/modelChoiceMemory";

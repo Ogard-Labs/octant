@@ -18,9 +18,9 @@ import {
 } from "@octant/contracts";
 import { GIT_BRANCH_SHIP_TARGET_EXTENSION_ID } from "@octant/plugin-host/first-party-plugins";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CODE_OPERATION_EVENT_RECORDED } from "../code/codeOperationEventStore";
-import { GitObservationPort } from "../code/gitObservationPort";
-import { RepositoryTestProcessPort } from "../code/repositoryTestProcessPort";
+import { CODE_OPERATION_EVENT_RECORDED } from "../checkout/codeOperationEventStore";
+import { GitObservationPort } from "../checkout/gitObservationPort";
+import { RepositoryTestProcessPort } from "../checkout/repositoryTestProcessPort";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";

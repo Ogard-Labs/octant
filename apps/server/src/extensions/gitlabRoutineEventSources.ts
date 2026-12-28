@@ -3,7 +3,7 @@ import type { AutomationIntegrationEvent, ProjectId, UtcTimestamp } from "@octan
 import { asciiLowerCase } from "@octant/domain/forge-remote-identity";
 import type { ForgeChangeRequest } from "@octant/plugin-host/ports/forge";
 import type { IntegrationEventSourceProvider } from "@octant/plugin-host/ports/integration";
-import { mapConcurrentOrdered } from "../code/boundedReads";
+import { mapConcurrentOrdered } from "../checkout/boundedReads";
 import type { ForgeRouterWrites } from "../forges/forgeRouter";
 import { openedFilterValues, openedItemData } from "./openedItemData";
 

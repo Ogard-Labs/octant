@@ -35,7 +35,7 @@ import { createPhase1RuntimeRegistries } from "./persistence/runtimeRegistry";
 import {
   CodeProjectPullRequestSwitchService,
   pullRequestAutoFixRoutes,
-} from "./code/codeProjectPullRequestSwitchService";
+} from "./checkout/codeProjectPullRequestSwitchService";
 
 const hostId = "11111111-1111-4111-8111-111111111111";
 const deviceId = "22222222-2222-4222-8222-222222222222";

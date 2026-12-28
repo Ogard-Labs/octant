@@ -1,5 +1,5 @@
 import type { ComponentProps } from "react";
-import { CodeOverview } from "../code/CodeOverview";
+import { CodeOverview } from "../checkout/CodeOverview";
 import { ProjectOverview } from "../projects/ProjectOverview";
 import { CODE_PROJECT, codeProjectClient } from "./fixtures";
 import { PROJECT_PAGE_AVAILABILITY, PROJECT_PAGE_CONTROLLER } from "./projectPageFixtures";

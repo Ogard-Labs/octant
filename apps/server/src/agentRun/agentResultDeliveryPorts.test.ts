@@ -7,9 +7,9 @@ import {
   type AgentRun,
   type UtcTimestamp,
 } from "@octant/contracts";
-import { CheckoutThreadServiceError } from "../code/checkoutThreadService";
+import { CheckoutThreadServiceError } from "../checkout/checkoutThreadService";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
-import { FolderTurnServiceError } from "../work/folderTurnService";
+import { FolderTurnServiceError } from "../folder/folderTurnService";
 import {
   createCheckoutAgentResultDeliveryPort,
   createAgentResultSteering,

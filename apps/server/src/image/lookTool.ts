@@ -16,8 +16,8 @@ import {
   LOOK_TOOL_NAME,
   parseLookToolInput,
 } from "@octant/plugin-host/media-tools";
-import { readConfinedCodeFile } from "../code/codeConfinedFileRead";
-import { liveCodeTestSourcePort } from "../code/codeDirectoryPort";
+import { readConfinedCodeFile } from "../checkout/codeConfinedFileRead";
+import { liveCodeTestSourcePort } from "../checkout/codeDirectoryPort";
 import { sandboxToolPolicy, turnHoldsSandboxPolicy } from "../process/sandboxRuntimePolicy";
 import { secretGuardRefusal } from "../process/secretGuard";
 import {

@@ -38,9 +38,9 @@ import {
   type ProviderRuntimeEvent,
 } from "@octant/contracts";
 import type { ProviderConnection, ProviderDriver } from "@octant/provider-sdk/driver";
-import { FolderlessThreadService } from "../chat/folderlessThreadService";
-import { ResearchRouter } from "../chat/research/researchRouter";
-import { ThreadWorkService } from "../chat/threadWorkService";
+import { FolderlessThreadService } from "../folderless/folderlessThreadService";
+import { ResearchRouter } from "../folderless/research/researchRouter";
+import { ThreadWorkService } from "../folderless/threadWorkService";
 import { ContextHarnessService } from "../context/contextHarnessService";
 import { makeProviderCapacityScheduler } from "../context/contextRuntime";
 import { FOLDERLESS_SETTINGS_AGGREGATE_ID } from "../persistence/folderlessThreadProjection";

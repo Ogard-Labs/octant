@@ -66,18 +66,18 @@ import {
   OctantContextMenuTrigger,
 } from "../ui/base/OctantContextMenu";
 import { WorkspaceDragStatus, WorkspaceDropOverlay } from "./WorkspaceDropOverlay";
-import { ComposerThreadDropAnnouncer } from "../chat/composerThreadDrop";
+import { ComposerThreadDropAnnouncer } from "../folderless/composerThreadDrop";
 import type { WorkspaceSurfaceDragHandle } from "./useWorkspaceTabDrag";
 import { ProviderGlyph } from "../providers/ProviderGlyph";
 import { workspaceSurfaceTitle } from "./workspaceTabLifecycle";
-import { runningProgramMarkLabel, useRunningPrograms } from "../code/terminalRunningPrograms";
-import { PullRequestChip } from "../code/PullRequestChip";
-import { usePullRequestActions } from "../code/PullRequestActionsMenu";
+import { runningProgramMarkLabel, useRunningPrograms } from "../checkout/terminalRunningPrograms";
+import { PullRequestChip } from "../checkout/PullRequestChip";
+import { usePullRequestActions } from "../checkout/PullRequestActionsMenu";
 import {
   PullRequestCheckStatusIcon,
   PullRequestChecksPopover,
   describePullRequestChecks,
-} from "../code/PullRequestChecksPopover";
+} from "../checkout/PullRequestChecksPopover";
 import { PaneActionsPlaces } from "./PaneActionsPlaces";
 import { usePaneNameFold } from "./usePaneNameFold";
 import type { ThreadProviderIdentity } from "./navigationModel";

@@ -9,7 +9,7 @@ import type {
 } from "@octant/contracts/extension-rpc";
 import { filterSkillCatalogForScope, type SkillCatalog } from "@octant/plugin-host";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createCodeProfileSkillResolver } from "../code/codeProfileSkillResolver";
+import { createCodeProfileSkillResolver } from "../checkout/codeProfileSkillResolver";
 import { buildCatalogs } from "./folderlessExtensionResolver";
 import { SkillDiscoveryService } from "./skillDiscoveryService";
 import { extraSkillRootsFromSettings } from "./skillFolderRoots";

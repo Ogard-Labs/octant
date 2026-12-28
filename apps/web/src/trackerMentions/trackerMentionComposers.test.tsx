@@ -7,9 +7,9 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CheckoutComposerAdapter } from "../code/composer/CheckoutComposerAdapter";
-import { FolderComposerAdapter } from "../work/composer/FolderComposerAdapter";
-import { FolderWorkspace } from "../work/FolderWorkspace";
+import { CheckoutComposerAdapter } from "../checkout/composer/CheckoutComposerAdapter";
+import { FolderComposerAdapter } from "../folder/composer/FolderComposerAdapter";
+import { FolderWorkspace } from "../folder/FolderWorkspace";
 
 const projectId = "00000000-0000-0000-0000-000000000001" as ProjectId;
 const server = { serverUrl: "http://127.0.0.1:9", windowCapability: "cap" };

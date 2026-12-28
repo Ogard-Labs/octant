@@ -15,7 +15,7 @@ import {
   type AgentRunRoutingReceipt,
 } from "@octant/contracts";
 import { EventActor } from "@octant/contracts/events";
-import { createCheckoutThreadRestartContinuationAttempts } from "../code/checkoutThreadRestartContinuation";
+import { createCheckoutThreadRestartContinuationAttempts } from "../checkout/checkoutThreadRestartContinuation";
 import { RESTART_CONTINUATION_PROMPT } from "../harness/restartContinuation";
 import { AggregateHeadsProjection } from "../persistence/aggregateHeadsProjection";
 import { EventRegistry } from "../persistence/eventRegistry";

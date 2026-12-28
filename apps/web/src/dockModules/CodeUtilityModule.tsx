@@ -1,9 +1,9 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { Suspense } from "react";
-import { autoReviewFor } from "../code/autoReview";
+import { autoReviewFor } from "../checkout/autoReview";
 import { decodeThreadId, decodeWorkspaceTab, type WorkspaceTab } from "@octant/contracts";
-import CodeWorkspaceTab from "../code/CodeWorkspaceTab";
+import CodeWorkspaceTab from "../checkout/CodeWorkspaceTab";
 import { unavailable, loading } from "./moduleState";
 import { addedTerminalId, dockTabIds, workspaceDockTabId } from "./workspaceDockTab";
 import type { ThreadUtilityDockContentProps } from "../shell/dockModuleContext";

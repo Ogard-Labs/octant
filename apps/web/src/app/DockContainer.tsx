@@ -4,11 +4,11 @@ import { MarkdownFileActionsContext } from "../markdown/markdownLinkActions";
 import { ThreadUsageClientProvider } from "../usage/threadUsageClient";
 import { coordinatorWorkersOf } from "../agents/coordinatorWorkers";
 import { BOTTOM_TERMINAL_SLOT, dockTerminalSlot, TerminalSlot } from "../shell/terminalSlot";
-import { DockTerminalProgramKeyContext } from "../code/terminalRunningPrograms";
+import { DockTerminalProgramKeyContext } from "../checkout/terminalRunningPrograms";
 import { dockTerminalTabKey } from "../dockModules/workspaceDockTab";
-import { TerminalTabCloseContext } from "../code/terminalTabClose";
+import { TerminalTabCloseContext } from "../checkout/terminalTabClose";
 import { requestThreadControl } from "../composer/threadControlNavigation";
-import type { CodeReviewFileRequest } from "../code/codeReviewNavigation";
+import type { CodeReviewFileRequest } from "../checkout/codeReviewNavigation";
 import type { CitedFile } from "../markdown/citedFile";
 import { type ThreadId, decodeThreadId } from "@octant/contracts/thread-id";
 import { decodeBrowserThreadId } from "@octant/contracts/browser-automation";
@@ -43,12 +43,12 @@ import {
   type ReactNode,
 } from "react";
 import type { AgentRunViewRequest } from "../agents/AgentRunHierarchy";
-import type { createFolderlessThreadReadCursorStore } from "../chat/useFolderlessThreadController";
-import type { CheckoutThreadController } from "../code/useCheckoutThreadController";
+import type { createFolderlessThreadReadCursorStore } from "../folderless/useFolderlessThreadController";
+import type { CheckoutThreadController } from "../checkout/useCheckoutThreadController";
 import {
   useShownCheckoutThreadController,
   type CheckoutThreadControllers,
-} from "../code/checkoutThreadControllers";
+} from "../checkout/checkoutThreadControllers";
 import { HostPullRequestReviewModule } from "../dockModules/HostPullRequestReviewModule";
 import type { AgentResultReviewRequest } from "../gitHistory/SavedAgentReview";
 import { modelDisplayName } from "../providers/providerModelLabel";

@@ -8,7 +8,7 @@ import {
 import type { CodeComparisonChoice } from "@octant/domain";
 import { useRef, type ReactNode } from "react";
 import type { ComposerSuggestionOffer } from "../composer/useComposerSuggestionInput";
-import CodeComparisonDialog from "../code/composer/CodeComparisonDialog";
+import CodeComparisonDialog from "../checkout/composer/CodeComparisonDialog";
 import AttachmentFileDialog from "../composer/AttachmentFileDialog";
 import { AttachmentStrip, type StripAttachment } from "../composer/AttachmentStrip";
 import { OutsideContentProvider } from "../composer/OutsideContentNotice";

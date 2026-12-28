@@ -9,8 +9,8 @@ import {
   decodeProviderSessionId,
   type CodeOperationId,
 } from "@octant/contracts";
-import { CodeEvidenceStore } from "../code/codeEvidenceStore";
-import { CodeOperationEventStore } from "../code/codeOperationEventStore";
+import { CodeEvidenceStore } from "../checkout/codeEvidenceStore";
+import { CodeOperationEventStore } from "../checkout/codeOperationEventStore";
 import { writeFolderlessContent } from "../persistence/folderlessThreadProjection";
 import type { PersistenceService } from "../persistence/persistenceService";
 

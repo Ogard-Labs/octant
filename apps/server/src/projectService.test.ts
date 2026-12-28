@@ -26,11 +26,11 @@ import {
   type ProjectServiceOptions,
   ProjectService,
 } from "./projectService";
-import { WorkProjectStatusFiles } from "./work/workProjectStatusFiles";
+import { WorkProjectStatusFiles } from "./folder/workProjectStatusFiles";
 import { approvedWorkingFolderChoices, approvedWorkingFolderRoot } from "./approvedWorkingFolders";
 import { createScratchFolderPort, type ScratchFolderPort } from "./scratchFolders";
 import { eventActorForPrincipal } from "./principalEventActor";
-import { resolveCodeCheckoutRoot } from "./code/codeCheckoutRootResolver";
+import { resolveCodeCheckoutRoot } from "./checkout/codeCheckoutRootResolver";
 import { createExistingWorktreeCodeCheckoutObservation } from "./wiring/checkoutThreads";
 import { ProjectRootPort } from "./projectRootPort";
 

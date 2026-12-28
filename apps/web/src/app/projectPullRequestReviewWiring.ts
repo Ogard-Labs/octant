@@ -11,8 +11,8 @@ import type {
   ThreadBoardPullRequestIdentity,
 } from "@octant/contracts";
 import { decodeCodeOperationId } from "@octant/contracts/code-operations";
-import type { CodeLineNotesSendResult } from "../code/CodeLineNotes";
-import type { ProjectPullRequestReviewPaneProps } from "../code/ProjectPullRequestReviewPane";
+import type { CodeLineNotesSendResult } from "../checkout/CodeLineNotes";
+import type { ProjectPullRequestReviewPaneProps } from "../checkout/ProjectPullRequestReviewPane";
 
 export function pullRequestDescriptionDraft(
   checkoutThreadClient: CheckoutThreadClient,

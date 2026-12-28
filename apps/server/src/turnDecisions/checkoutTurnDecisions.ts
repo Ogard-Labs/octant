@@ -11,7 +11,7 @@ import {
   type WindowId,
 } from "@octant/contracts";
 import { parseTurnDecision, turnDecisionIsOpen, type TurnDecision } from "@octant/domain";
-import { MAX_CODE_OPERATION_REPLAY_LIMIT } from "../code/codeOperationEventStore";
+import { MAX_CODE_OPERATION_REPLAY_LIMIT } from "../checkout/codeOperationEventStore";
 import type { DecisionHistoryRead } from "./decisionHistory";
 import type { ProjectedCodeRuntimeWork } from "../persistence/checkoutThreadProjection";
 

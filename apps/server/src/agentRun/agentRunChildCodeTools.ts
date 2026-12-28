@@ -8,20 +8,20 @@ import type {
   ExternalContentIngestionResult,
   RecordExternalContentIngestionInput,
 } from "../context/externalContentIngestionStore";
-import { createAgentTerminal, type AgentTerminalLaunch } from "../code/agentTerminal";
-import { createAgentTerminalTools } from "../code/codeAppManagedTools";
+import { createAgentTerminal, type AgentTerminalLaunch } from "../checkout/agentTerminal";
+import { createAgentTerminalTools } from "../checkout/codeAppManagedTools";
 import {
   createCodeDebugAgentSessionApprovals,
   createCodeDebugAgentTools,
   type CodeDebugAgentToolsOptions,
-} from "../code/codeDebugAgentTools";
-import type { CodeDebugService } from "../code/codeDebugService";
+} from "../checkout/codeDebugAgentTools";
+import type { CodeDebugService } from "../checkout/codeDebugService";
 import {
   createCodeLanguageAgentTools,
   type CodeLanguageAgentToolsOptions,
-} from "../code/codeLanguageAgentTools";
-import type { CodeLanguageService } from "../code/codeLanguageService";
-import type { TerminalService } from "../code/terminalService";
+} from "../checkout/codeLanguageAgentTools";
+import type { CodeLanguageService } from "../checkout/codeLanguageService";
+import type { TerminalService } from "../checkout/terminalService";
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
 import { taintAppManagedToolResults } from "../providers/appManagedToolTaint";
 import type { AgentRunChildCheckoutThreads } from "./agentRunChildCheckoutThreads";

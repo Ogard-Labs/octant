@@ -7,8 +7,8 @@ import { bindPrincipalRouteContext } from "./principalRouteContext";
 import { MAX_HELD_STREAM_BLANK_LINES } from "./heldStream";
 import { WindowAuthorityStore } from "./windowAuthorityStore";
 import { createFolderTurnRouteHandler } from "./folderTurnRoutes";
-import { FolderTurnLiveStore } from "./work/folderTurnLiveStore";
-import { FolderTurnServiceError } from "./work/folderTurnService";
+import { FolderTurnLiveStore } from "./folder/folderTurnLiveStore";
+import { FolderTurnServiceError } from "./folder/folderTurnService";
 
 const capability = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000901");

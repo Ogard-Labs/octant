@@ -21,9 +21,9 @@ import {
 } from "@octant/theme/work-presentation";
 import type { StatusPresentation } from "@octant/theme/status-presentation";
 import { PROJECT_COORDINATOR_INTRO } from "../agents/coordinatorWorkers";
-import { coordinatorWorkerState } from "../code/coordinatorWorkerPanel";
-import { PullRequestChip } from "../code/PullRequestChip";
-import type { CheckoutThreadNavigationItem } from "../code/useCheckoutThreadController";
+import { coordinatorWorkerState } from "../checkout/coordinatorWorkerPanel";
+import { PullRequestChip } from "../checkout/PullRequestChip";
+import type { CheckoutThreadNavigationItem } from "../checkout/useCheckoutThreadController";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";

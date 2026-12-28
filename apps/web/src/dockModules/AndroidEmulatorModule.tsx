@@ -1,7 +1,7 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { decodeThreadId } from "@octant/contracts";
 import { AndroidEmulatorPane } from "../android/AndroidEmulatorPane";
-import { nativeCodeWorkspaceApprovals } from "../code/codeWorkspaceApprovals";
+import { nativeCodeWorkspaceApprovals } from "../checkout/codeWorkspaceApprovals";
 import { loading, unavailable } from "./moduleState";
 import type { ThreadUtilityDockContentProps } from "../shell/dockModuleContext";
 

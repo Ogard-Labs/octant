@@ -5,15 +5,15 @@ import {
   type CodeDirectoryPort,
   type CodeDirectoryStat,
   type CodeTestSourcePort,
-} from "./code/codeDirectoryPort";
+} from "./checkout/codeDirectoryPort";
 import {
   joinCodePath,
   parentCodePath,
   readContainedDirectoryNames,
   resolveContainedPath,
-} from "./code/codePathConfinement";
+} from "./checkout/codePathConfinement";
 import { decodeFileMentionPath, type FileMentionCandidate } from "@octant/contracts";
-import { readCheckoutCandidates } from "./code/checkoutCandidates";
+import { readCheckoutCandidates } from "./checkout/checkoutCandidates";
 
 const SKIPPED_DIRECTORIES: ReadonlySet<string> = new Set([".git", "node_modules"]);
 const MAX_LISTING_ENTRIES = 1_000;

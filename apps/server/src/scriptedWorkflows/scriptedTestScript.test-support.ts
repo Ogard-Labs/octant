@@ -18,7 +18,7 @@ import {
   type ScriptedWorkflowReceiverTurnEnd,
   type ScriptedWorkflowThreadWaitFacts,
 } from "@octant/domain/scripted-workflow-policy";
-import type { ScriptedWorkflowPullRequestPort } from "../code/workflowPullRequestObservation";
+import type { ScriptedWorkflowPullRequestPort } from "../checkout/workflowPullRequestObservation";
 import { deterministicUuid } from "../deterministicUuid";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";

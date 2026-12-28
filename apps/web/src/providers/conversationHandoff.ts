@@ -15,7 +15,7 @@ import {
   accountMoveSessionDisclosure,
   conversationHandoffDisclosure,
   omissionsDisclosure,
-} from "../code/providerSwitchHandoff";
+} from "../checkout/providerSwitchHandoff";
 import {
   handoffAccountOf,
   pendingTranscriptHandoff,

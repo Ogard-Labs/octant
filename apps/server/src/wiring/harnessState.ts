@@ -1,5 +1,5 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
-import { readToolEnabledThreadWithoutFolder } from "../chat/folderlessToolAuthority";
+import { readToolEnabledThreadWithoutFolder } from "../folderless/folderlessToolAuthority";
 import { randomUUID } from "node:crypto";
 import { decodeThreadId } from "@octant/contracts";
 import { approvalPostureOf, workApprovalPostureOf } from "@octant/domain";

@@ -22,13 +22,13 @@ import { workspaceContentStorageKey } from "./workspaceContentPersistence";
 import type { ContinuationMessage } from "@octant/contracts/continue-on-desktop";
 import { PhoneContinuationContext } from "../continuity/PhoneContinuation";
 import { ContinuityScreenContext } from "../continuity/continuityScreen";
-import type { CodeReviewFileRequest } from "../code/codeReviewNavigation";
+import type { CodeReviewFileRequest } from "../checkout/codeReviewNavigation";
 import type { CitedFile } from "../markdown/citedFile";
 import type { WorkspaceContentTabs } from "./workspaceContentTabs";
 import { chosenAutoReviewer } from "@octant/domain/guardrail-policy";
-import { autoReviewFor, type AutoReview } from "../code/autoReview";
-import { loadTerminalCloses } from "../code/terminalRunningPrograms";
-import { TerminalTabCloseContext } from "../code/terminalTabClose";
+import { autoReviewFor, type AutoReview } from "../checkout/autoReview";
+import { loadTerminalCloses } from "../checkout/terminalRunningPrograms";
+import { TerminalTabCloseContext } from "../checkout/terminalTabClose";
 import {
   discardNewTaskDraftForOverview,
   discardNewTaskDraftForPane,
@@ -52,7 +52,7 @@ import {
   OutsideContentProvider,
   type OutsideContentThread,
 } from "../composer/OutsideContentNotice";
-import { TaskAccessContext, type TaskAccessContextValue } from "../code/TaskAccessDetails";
+import { TaskAccessContext, type TaskAccessContextValue } from "../checkout/TaskAccessDetails";
 import {
   LOCAL_HOST_ID,
   decodeThreadId,
@@ -127,7 +127,7 @@ import {
 } from "../harness/modelRoleOptions";
 import { TabActivationProvider, type TabActivationRegistry } from "./TabActivation";
 import type { WorkspaceSurfaceDragHandle } from "./useWorkspaceTabDrag";
-import { nativeCodeWorkspaceApprovals } from "../code/codeWorkspaceApprovals";
+import { nativeCodeWorkspaceApprovals } from "../checkout/codeWorkspaceApprovals";
 import type { ThreadMoveRequest } from "../app/shellActions";
 import {
   Component,
@@ -147,27 +147,27 @@ import { buildModelPickerGroups, resolveStrict } from "@octant/domain";
 import type { FolderlessThreadClient } from "@octant/client-runtime/folderless-thread-client";
 import type { ThreadWithoutFolder, FolderlessTurnId } from "@octant/contracts/folderless-threads";
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
-import { useFolderlessThreadController } from "../chat/useFolderlessThreadController";
+import { useFolderlessThreadController } from "../folderless/useFolderlessThreadController";
 import type {
   FolderlessThreadController,
   FolderlessThreadReadCursorStore,
-} from "../chat/useFolderlessThreadController";
+} from "../folderless/useFolderlessThreadController";
 import type {
   CheckoutThreadController,
   CheckoutThreadRestOutcome,
-} from "../code/useCheckoutThreadController";
+} from "../checkout/useCheckoutThreadController";
 import {
   useShownCheckoutThreadController,
   type CheckoutThreadControllers,
-} from "../code/checkoutThreadControllers";
+} from "../checkout/checkoutThreadControllers";
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
 import type { CodeCheckoutId } from "@octant/contracts/checkout-threads";
 import type { FolderTurnId } from "@octant/contracts/folder-turns";
-import type { CodeOverviewSurfaceKind } from "../code/CodeOverview";
-import { codeSurfaceTitle } from "../code/codeSurfaces";
-import { buildWorkOverviewModel } from "../work/buildWorkOverviewModel";
-import type { WorkOverviewModel } from "../work/WorkOverview";
-import { useWorkOverviewController } from "../work/useWorkOverviewController";
+import type { CodeOverviewSurfaceKind } from "../checkout/CodeOverview";
+import { codeSurfaceTitle } from "../checkout/codeSurfaces";
+import { buildWorkOverviewModel } from "../folder/buildWorkOverviewModel";
+import type { WorkOverviewModel } from "../folder/WorkOverview";
+import { useWorkOverviewController } from "../folder/useWorkOverviewController";
 import type { WorkOverviewClient } from "@octant/client-runtime/work-overview-client";
 import type { WorkResearchClient } from "@octant/client-runtime/work-research-client";
 import type { GoalClient } from "@octant/client-runtime/goal-client";
@@ -183,7 +183,7 @@ const SubagentThread = lazy(() =>
   import("../agents/SubagentThread").then((module) => ({ default: module.SubagentThread })),
 );
 const SideChatWorkspaceTab = lazy(() =>
-  import("../chat/SideChatWorkspaceTab").then((module) => ({
+  import("../folderless/SideChatWorkspaceTab").then((module) => ({
     default: module.SideChatWorkspaceTab,
   })),
 );
@@ -205,17 +205,17 @@ const ThreadMoveRequestCards = lazy(() =>
   })),
 );
 const CoordinatorWorkerRequests = lazy(() =>
-  import("../code/CoordinatorWorkerRequests").then((module) => ({
+  import("../checkout/CoordinatorWorkerRequests").then((module) => ({
     default: module.CoordinatorWorkerRequests,
   })),
 );
 const WorkerEscalationCards = lazy(() =>
-  import("../code/WorkerEscalationCards").then((module) => ({
+  import("../checkout/WorkerEscalationCards").then((module) => ({
     default: module.WorkerEscalationCards,
   })),
 );
 const CoordinatorWorkerAskRows = lazy(() =>
-  import("../code/CoordinatorWorkerRequests").then((module) => ({
+  import("../checkout/CoordinatorWorkerRequests").then((module) => ({
     default: module.CoordinatorWorkerAskRows,
   })),
 );
@@ -226,18 +226,18 @@ import {
   CoordinatorWorkerCards,
   CoordinatorWorkersPanelSlot,
   type CoordinatorWorkersSource,
-} from "../code/CoordinatorWorkersPanel";
-import { coordinatorWorkerRows } from "../code/coordinatorWorkerPanel";
-import { workCoordinatorWorkerRows } from "../work/workCoordinatorWorkerPanel";
+} from "../checkout/CoordinatorWorkersPanel";
+import { coordinatorWorkerRows } from "../checkout/coordinatorWorkerPanel";
+import { workCoordinatorWorkerRows } from "../folder/workCoordinatorWorkerPanel";
 import type { ThreadNavigationItem } from "./navigationModel";
 import { modelDisplayName } from "../providers/providerModelLabel";
 import type {
   CoordinatorWorker,
   CoordinatorWorkerRequestSource,
-} from "../code/CoordinatorWorkerRequests";
+} from "../checkout/CoordinatorWorkerRequests";
 import { createThreadMessageQueueClient } from "../messageQueue/threadMessageQueueClient";
 import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-client";
-import { useWorkResearchController } from "../work/useWorkResearchController";
+import { useWorkResearchController } from "../folder/useWorkResearchController";
 import type { WorkMutationClient } from "@octant/client-runtime/work-mutation-client";
 import type { WorkRequestClient } from "@octant/client-runtime/work-request-client";
 import { isScratchProject, listedProjectNames } from "../projects/scratchProject";
@@ -267,12 +267,12 @@ import {
 import {
   PullRequestThreadScopeContext,
   pullRequestCatalogKey,
-} from "../code/PullRequestReferenceCatalog";
+} from "../checkout/PullRequestReferenceCatalog";
 import { openExternalUrl } from "./openExternalUrl";
 import { githubPullRequestUrl, projectRepositoryHost } from "../threadBoard/githubPullRequestUrl";
 import type { AppleToolchainClient } from "@octant/client-runtime/apple-toolchain-client";
-import type { WorkPromotionController } from "../work/useWorkPromotionController";
-import type { CheckoutProviderChoice } from "../code/checkoutThreadCreate";
+import type { WorkPromotionController } from "../folder/useWorkPromotionController";
+import type { CheckoutProviderChoice } from "../checkout/checkoutThreadCreate";
 import type { DraftThreadWorkspaceProps } from "./DraftThreadWorkspace";
 import { NewThreadLoading } from "./NewThreadLoading";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
@@ -301,28 +301,32 @@ function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
 }
 
 const CoordinatorProposalCards = lazy(() =>
-  import("../code/CoordinatorProposalCards").then((module) => ({
+  import("../checkout/CoordinatorProposalCards").then((module) => ({
     default: module.CoordinatorProposalCards,
   })),
 );
 const WorkCoordinatorProposalCards = lazy(() =>
-  import("../work/WorkCoordinatorProposalCards").then((module) => ({
+  import("../folder/WorkCoordinatorProposalCards").then((module) => ({
     default: module.WorkCoordinatorProposalCards,
   })),
 );
 const WorkProjectCoordinator = lazy(() =>
-  import("../work/WorkProjectCoordinator").then((module) => ({
+  import("../folder/WorkProjectCoordinator").then((module) => ({
     default: module.WorkProjectCoordinator,
   })),
 );
 const FolderlessWorkspace = lazy(() =>
-  import("../chat/FolderlessWorkspace").then((module) => ({ default: module.FolderlessWorkspace })),
+  import("../folderless/FolderlessWorkspace").then((module) => ({
+    default: module.FolderlessWorkspace,
+  })),
 );
 const FolderlessWelcome = lazy(() =>
-  import("../chat/FolderlessWelcome").then((module) => ({ default: module.FolderlessWelcome })),
+  import("../folderless/FolderlessWelcome").then((module) => ({
+    default: module.FolderlessWelcome,
+  })),
 );
 const FolderWorkspace = lazy(() =>
-  import("../work/FolderWorkspace").then((module) => ({
+  import("../folder/FolderWorkspace").then((module) => ({
     default: module.FolderWorkspace,
   })),
 );
@@ -345,7 +349,7 @@ const FolderEnvironment = lazy(() =>
   })),
 );
 const MemoryProjectOverview = lazy(() =>
-  import("../chat/MemoryProjectOverview").then(({ MemoryProjectOverview }) => ({
+  import("../folderless/MemoryProjectOverview").then(({ MemoryProjectOverview }) => ({
     default: MemoryProjectOverview,
   })),
 );
@@ -355,7 +359,7 @@ const CodeProjectWork = lazy(() =>
   })),
 );
 const CodeOverview = lazy(() =>
-  import("../code/CodeOverview").then(({ CodeOverview }) => ({ default: CodeOverview })),
+  import("../checkout/CodeOverview").then(({ CodeOverview }) => ({ default: CodeOverview })),
 );
 const ProjectCanvasInventory = lazy(() =>
   import("../projects/ProjectCanvasInventory").then(({ ProjectCanvasInventory }) => ({
@@ -366,15 +370,15 @@ const ProjectOverview = lazy(() =>
   import("../projects/ProjectOverview").then((module) => ({ default: module.ProjectOverview })),
 );
 const WorkOverview = lazy(() =>
-  import("../work/WorkOverview").then((module) => ({ default: module.WorkOverview })),
+  import("../folder/WorkOverview").then((module) => ({ default: module.WorkOverview })),
 );
 const WorkResearchPanel = lazy(() =>
-  import("../work/WorkResearchPanel").then((module) => ({ default: module.WorkResearchPanel })),
+  import("../folder/WorkResearchPanel").then((module) => ({ default: module.WorkResearchPanel })),
 );
 const WorkPromotionFlow = lazy(() =>
-  import("../work/WorkPromotionFlow").then((module) => ({ default: module.WorkPromotionFlow })),
+  import("../folder/WorkPromotionFlow").then((module) => ({ default: module.WorkPromotionFlow })),
 );
-const CodeWorkspaceTab = lazy(() => import("../code/CodeWorkspaceTab"));
+const CodeWorkspaceTab = lazy(() => import("../checkout/CodeWorkspaceTab"));
 const CanvasWorkspaceTab = lazy(() =>
   import("../canvas/CanvasWorkspaceTab").then((module) => ({
     default: module.CanvasWorkspaceTab,
@@ -385,7 +389,7 @@ const PreviewWorkspaceTab = lazy(() =>
     default: module.PreviewWorkspaceTab,
   })),
 );
-type CodeWorkspaceProps = import("../code/CodeWorkspace").CodeWorkspaceProps;
+type CodeWorkspaceProps = import("../checkout/CodeWorkspace").CodeWorkspaceProps;
 
 /**
  * A search hit's turn: the pane showing that thread brings it into view once.
@@ -947,9 +951,9 @@ export interface WorkspaceViewProps {
     import("@octant/contracts/checkout-threads").CheckoutThreadCommandResult | undefined
   >;
   readonly onDraftCreateCheckoutThread?: (
-    input: import("../code/composer/CheckoutComposerAdapter").CheckoutComposerSubmitInput,
+    input: import("../checkout/composer/CheckoutComposerAdapter").CheckoutComposerSubmitInput,
     projectId?: ProjectId,
-    plannerReview?: import("../code/plannerProposalCreation").PlannerProposalReview,
+    plannerReview?: import("../checkout/plannerProposalCreation").PlannerProposalReview,
   ) => boolean | void | Promise<boolean | void>;
   /**
    * Records a Code Project's remembered new-thread workspace habit
@@ -2619,7 +2623,7 @@ function renderCodeTab(
                     // The branch actions load on first use, so the first window
                     // load carries none of them.
                     onObserveBranchState: () =>
-                      import("../code/switchCodeBranch").then((loaded) =>
+                      import("../checkout/switchCodeBranch").then((loaded) =>
                         loaded.observeCodeBranchState(
                           checkoutThreadController.client,
                           () => globalThis.crypto.randomUUID(),
@@ -2627,7 +2631,7 @@ function renderCodeTab(
                         ),
                       ),
                     onPull: () =>
-                      import("../code/pullCodeBranch").then((loaded) =>
+                      import("../checkout/pullCodeBranch").then((loaded) =>
                         loaded.pullCodeBranch(
                           checkoutThreadController.client,
                           activeThread,
@@ -2637,7 +2641,7 @@ function renderCodeTab(
                         ),
                       ),
                     onSwitchBranch: (request) =>
-                      import("../code/switchCodeBranch").then((loaded) =>
+                      import("../checkout/switchCodeBranch").then((loaded) =>
                         loaded.switchCodeBranch(
                           checkoutThreadController.client,
                           () => globalThis.crypto.randomUUID(),

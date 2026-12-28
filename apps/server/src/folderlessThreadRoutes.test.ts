@@ -27,7 +27,7 @@ import { bindPrincipalRouteContext } from "./principalRouteContext";
 import {
   FolderlessThreadService,
   FolderlessThreadServiceError,
-} from "./chat/folderlessThreadService";
+} from "./folderless/folderlessThreadService";
 import type { AttachmentPicture } from "./image/attachmentPicture";
 
 const capability = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";

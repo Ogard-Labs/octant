@@ -18,7 +18,7 @@ import {
   type Project,
 } from "@octant/contracts";
 import { MAX_OPEN_WORKER_ESCALATIONS } from "@octant/domain";
-import { CODE_OPERATION_EVENT_RECORDED } from "../code/codeOperationEventStore";
+import { CODE_OPERATION_EVENT_RECORDED } from "../checkout/codeOperationEventStore";
 import {
   queuedMessageReached,
   readQueuedMessages,

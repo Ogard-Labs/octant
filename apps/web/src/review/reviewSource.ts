@@ -17,12 +17,12 @@ import {
   type WorkBoardCard,
 } from "@octant/contracts";
 import { activeFolderlessTurns } from "@octant/domain/folderless-thread-policy";
-import { observeCheckoutThreadDiff } from "../code/observeCheckoutThreadDiff";
+import { observeCheckoutThreadDiff } from "../checkout/observeCheckoutThreadDiff";
 import {
   readConversationEvidence,
   readConversationText,
-} from "../code/checkoutThreadControllerState";
-import { parseUnifiedDiff, type ParsedDiffFile } from "../code/unifiedDiff";
+} from "../checkout/checkoutThreadControllerState";
+import { parseUnifiedDiff, type ParsedDiffFile } from "../checkout/unifiedDiff";
 import type { ReviewCheckKind, ReviewEntry } from "./reviewModel";
 import { reviewEntryKey } from "./reviewModel";
 

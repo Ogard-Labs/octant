@@ -5,13 +5,13 @@ import { resolveAccountCompactionRules } from "@octant/domain/context-compaction
 import { workspaceThreadProjectId, type HubActScopeSlot } from "../hub/hubActScope";
 import { appToolLevelForThread } from "../providers/providerNativeSetup";
 import { openAdmittedSqlite, openSqlite } from "../persistence/sqlitePort";
-import { ChildWorktreeSourceService } from "../code/childWorktreeSourceService";
-import { GitObservationPort } from "../code/gitObservationPort";
+import { ChildWorktreeSourceService } from "../checkout/childWorktreeSourceService";
+import { GitObservationPort } from "../checkout/gitObservationPort";
 import {
   WorktreePreparationService,
   readWorktreeSetupReceipt,
-} from "../code/worktreePreparationService";
-import { RepositoryTestProcessPort } from "../code/repositoryTestProcessPort";
+} from "../checkout/worktreePreparationService";
+import { RepositoryTestProcessPort } from "../checkout/repositoryTestProcessPort";
 import { createLocalUsageHistoryCheckpointStore } from "../persistence/localUsageHistoryCheckpointStore";
 import { createLocalUsageHistoryLastReadStore } from "../persistence/localUsageHistoryLastReadStore";
 import {
@@ -83,30 +83,30 @@ import {
 import { Effect, Schema } from "effect";
 import { admittedBundledProviderDriverKinds } from "@octant/plugin-host";
 import { resolveBoundThreadWorkingDirectory } from "../threadWorkingDirectoryAuthority";
-import { attachWorkRequestRuntime } from "../work/workRequestRuntime";
+import { attachWorkRequestRuntime } from "../folder/workRequestRuntime";
 import type {
   CodeWorktreeBranchNamesPort,
   CodeWorktreeRefsPort,
   CodeWorktreeSourcePreviewPort,
-} from "../code/checkoutThreadService";
-import { resolveCodeCheckoutRoot } from "../code/codeCheckoutRootResolver";
+} from "../checkout/checkoutThreadService";
+import { resolveCodeCheckoutRoot } from "../checkout/codeCheckoutRootResolver";
 import {
   createManagedWorktreeNodePorts,
   listBranchNames,
   listWorktreeRefs,
   observeManagedWorktreeExecutionIdentity,
-} from "../code/managedWorktreeNodePorts";
+} from "../checkout/managedWorktreeNodePorts";
 import { resolveWorktreeSettingsForProject } from "@octant/domain/code-worktree-cleanup-policy";
-import { createCopyOnWriteClonePort } from "../code/copyOnWriteClone";
-import { WorktreeDependencyClones } from "../code/worktreeDependencyClones";
-import { ManagedWorktreeReclaimService } from "../code/managedWorktreeReclaim";
-import { ManagedWorktreeService } from "../code/managedWorktreeService";
-import { ManagedWorktreeSetService } from "../code/managedWorktreeSetService";
-import { ManagedRootGrantStore } from "../code/managedRootGrantStore";
-import { hasThreadRecord, rollBackLeftoverCreations } from "../code/leftoverCreationSweep";
-import { createManagedCheckoutThreadCreationPort } from "../code/managedCheckoutThreadCreation";
+import { createCopyOnWriteClonePort } from "../checkout/copyOnWriteClone";
+import { WorktreeDependencyClones } from "../checkout/worktreeDependencyClones";
+import { ManagedWorktreeReclaimService } from "../checkout/managedWorktreeReclaim";
+import { ManagedWorktreeService } from "../checkout/managedWorktreeService";
+import { ManagedWorktreeSetService } from "../checkout/managedWorktreeSetService";
+import { ManagedRootGrantStore } from "../checkout/managedRootGrantStore";
+import { hasThreadRecord, rollBackLeftoverCreations } from "../checkout/leftoverCreationSweep";
+import { createManagedCheckoutThreadCreationPort } from "../checkout/managedCheckoutThreadCreation";
 import { threadReachesCheckout } from "@octant/domain";
-import { GitMutationPort } from "../code/gitMutationPort";
+import { GitMutationPort } from "../checkout/gitMutationPort";
 import { createAgentRunChildWorktreePort } from "../agentRun/agentRunChildWorktreePort";
 import { isRoutineHostScope } from "../routineHostScope";
 import { makeOpenAiCompatibleDriver } from "../providers/openAiCompatibleDriver";
@@ -347,7 +347,7 @@ import {
   resolveModelContextWindow,
 } from "@octant/domain";
 import { textStorageDirectory } from "../attachments/threadAttachmentPaths";
-import { FolderlessAttachmentStore } from "../chat/folderlessAttachmentStore";
+import { FolderlessAttachmentStore } from "../folderless/folderlessAttachmentStore";
 import { MAX_JSON_REQUEST_BODY_SIZE, type ServerStart, ServerStartupFailed } from "./serverShape";
 import type { HarnessStateWiring } from "./harnessState";
 import type { AuthorityWiring } from "./authority";
@@ -2046,9 +2046,9 @@ export function wireProviders(deps: ProvidersDependencies) {
         : undefined;
     };
     const isPullRequestMergedRef: {
-      current?: import("../code/managedWorktreeService").PullRequestMergedPredicate;
+      current?: import("../checkout/managedWorktreeService").PullRequestMergedPredicate;
     } = {};
-    const isPullRequestMerged: import("../code/managedWorktreeService").PullRequestMergedPredicate =
+    const isPullRequestMerged: import("../checkout/managedWorktreeService").PullRequestMergedPredicate =
       (input) => isPullRequestMergedRef.current?.(input) ?? false;
     const managedWorktreeReclaim = new ManagedWorktreeReclaimService({
       receipts: managedWorktreeReceipts,
@@ -3248,7 +3248,7 @@ export function wireProviders(deps: ProvidersDependencies) {
       managedWorktreeSetService,
       managedWorktreeReclaim,
       bindPullRequestMergedPredicate: (
-        predicate: import("../code/managedWorktreeService").PullRequestMergedPredicate,
+        predicate: import("../checkout/managedWorktreeService").PullRequestMergedPredicate,
       ) => {
         isPullRequestMergedRef.current = predicate;
       },

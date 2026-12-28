@@ -1,8 +1,8 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import type { ThreadUtilityDockContentProps } from "../shell/dockModuleContext";
-import { gitlabPullRequestReads } from "../code/gitlabPullRequestReads";
-import { CodeProjectPullRequests } from "../code/CodeProjectPullRequests";
+import { gitlabPullRequestReads } from "../checkout/gitlabPullRequestReads";
+import { CodeProjectPullRequests } from "../checkout/CodeProjectPullRequests";
 import { unavailable } from "./moduleState";
 
 type Props = Pick<

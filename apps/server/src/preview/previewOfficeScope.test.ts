@@ -4,7 +4,7 @@ import { expect, it, vi } from "vitest";
 import { decodePreviewTarget, decodePreviewSourceVersion } from "@octant/contracts/previews";
 import { decodeThreadWithFolderGrant, type FolderThreadAccess } from "@octant/contracts";
 import { decodeWorkArtifactId } from "@octant/contracts/work-artifacts";
-import { type WorkArtifactEntry } from "../work/workArtifactProjection";
+import { type WorkArtifactEntry } from "../folder/workArtifactProjection";
 import {
   documentTask,
   workspaceFor,

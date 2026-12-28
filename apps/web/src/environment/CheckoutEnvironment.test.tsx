@@ -27,7 +27,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { decodeProjectExtraFolder } from "@octant/contracts/projects";
 import { describe, expect, it, vi } from "vitest";
-import { CodeCheckoutBar } from "../code/CodeCheckoutBar";
+import { CodeCheckoutBar } from "../checkout/CodeCheckoutBar";
 import { worktreeMoveRefusalMessage } from "../shell/WorkspaceView";
 import { CheckoutEnvironment } from "./CheckoutEnvironment";
 import { setProjectDeveloperControls } from "../projects/projectDeveloperControls";

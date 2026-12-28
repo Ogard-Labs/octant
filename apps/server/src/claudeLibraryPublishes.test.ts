@@ -2,7 +2,7 @@ import type { CodeOperationEventFrame, FolderTurnState } from "@octant/contracts
 import { describe, expect, it } from "vitest";
 import { foldClaudePublishes } from "@octant/domain";
 import { makeClaudeLibraryPublishes } from "./claudeLibraryPublishes";
-import { summarizeThreadHistory } from "./code/codeOperationEventStore";
+import { summarizeThreadHistory } from "./checkout/codeOperationEventStore";
 
 const project = "20000000-0000-4000-8000-000000000001" as never;
 const page = {

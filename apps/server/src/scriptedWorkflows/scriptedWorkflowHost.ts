@@ -23,22 +23,22 @@ import { defaultDeliveryBranchIntent } from "@octant/domain/code-worktree-source
 import type {
   CodeCutOffOperationSettlement,
   CodeOperationObservation,
-} from "../code/codeOperationObservation";
-import type { CodeOperationEventStore } from "../code/codeOperationEventStore";
-import type { CodeOperationRuntime } from "../code/codeOperationRuntime";
-import type { CodeOperationExecuteOptions } from "../code/codeOperationService";
-import { readCodeProviderTurnRecordedState } from "../code/codeProviderTurnRecordedState";
+} from "../checkout/codeOperationObservation";
+import type { CodeOperationEventStore } from "../checkout/codeOperationEventStore";
+import type { CodeOperationRuntime } from "../checkout/codeOperationRuntime";
+import type { CodeOperationExecuteOptions } from "../checkout/codeOperationService";
+import { readCodeProviderTurnRecordedState } from "../checkout/codeProviderTurnRecordedState";
 import {
   checkoutThreadRestartHold,
   checkoutThreadRestartResumability,
   prepareCheckoutContinuation,
-} from "../code/checkoutThreadRestartContinuation";
-import type { ScriptedWorkflowPullRequestPort } from "../code/workflowPullRequestObservation";
+} from "../checkout/checkoutThreadRestartContinuation";
+import type { ScriptedWorkflowPullRequestPort } from "../checkout/workflowPullRequestObservation";
 import type {
   CheckoutThreadService,
   CheckoutThreadServiceExecutionContext,
-} from "../code/checkoutThreadService";
-import type { CodeUnboundCreationRecovery } from "../code/managedCheckoutThreadCreation";
+} from "../checkout/checkoutThreadService";
+import type { CodeUnboundCreationRecovery } from "../checkout/managedCheckoutThreadCreation";
 import { releaseQueueBehindRestartContinuation } from "../harness/restartContinuation";
 import type { ThreadMessageQueueService } from "../messageQueue/threadMessageQueueService";
 import type { ProjectedCodeRuntimeWork } from "../persistence/checkoutThreadProjection";
@@ -46,8 +46,8 @@ import type { Journal } from "../persistence/journal";
 import { INCOMING_MOVE, moveHead } from "../persistence/threadMoveOwnership";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import type { StructuredOutputStore } from "../structuredOutput/structuredOutputService";
-import type { FolderThreadService } from "../work/folderThreadService";
-import type { FolderTurnService } from "../work/folderTurnService";
+import type { FolderThreadService } from "../folder/folderThreadService";
+import type { FolderTurnService } from "../folder/folderTurnService";
 import type { ScriptedWorkflowWorkReceiver } from "./scriptedWorkflowAgentLaunchPort";
 import {
   scriptedWorkflowTurnOwner,

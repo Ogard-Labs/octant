@@ -23,7 +23,7 @@ import {
   MAX_RESTART_CONTINUATIONS_CUT_OFF,
   QUIT_HOLD_DETAIL,
   type CheckoutThreadRestartContinuationAttempts,
-} from "../code/checkoutThreadRestartContinuation";
+} from "../checkout/checkoutThreadRestartContinuation";
 import { RESTART_CONTINUATION_PROMPT, restartContinuationId } from "./restartContinuation";
 
 /** A Chat attempt or Work turn this start found the previous host still running. */

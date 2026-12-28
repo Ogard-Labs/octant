@@ -37,10 +37,10 @@ import {
   type FolderTurnLookupResult,
 } from "@octant/contracts";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
-import type { FolderlessThreadService } from "../chat/folderlessThreadService";
+import type { FolderlessThreadService } from "../folderless/folderlessThreadService";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import { parentThreadsACommitMayFree } from "../sideTasks/sideTaskReportDeliveryService";
-import { sanitizeRequestText } from "../work/workRequestRuntime";
+import { sanitizeRequestText } from "../folder/workRequestRuntime";
 import type { HelperQuestionNote } from "./childPendingRequests";
 
 export interface HelperQuestionEntry {

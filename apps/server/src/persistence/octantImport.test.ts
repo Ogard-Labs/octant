@@ -56,7 +56,7 @@ import { readProviderInstances } from "../providers/providerProjection";
 import {
   FolderTurnProjection,
   hydrateFolderTurnProjectionFromJournal,
-} from "../work/folderTurnProjection";
+} from "../folder/folderTurnProjection";
 import {
   FOLDERLESS_SETTINGS_AGGREGATE_ID,
   readFolderlessSettings,

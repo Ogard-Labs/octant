@@ -29,11 +29,11 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import type { FolderlessWorkspacePageThread } from "../chat/FolderlessWorkspace";
+import type { FolderlessWorkspacePageThread } from "../folderless/FolderlessWorkspace";
 import {
   useFolderlessThreadController,
   type FolderlessThreadReadCursorStore,
-} from "../chat/useFolderlessThreadController";
+} from "../folderless/useFolderlessThreadController";
 import { ComposerModelPicker } from "../providers/ComposerModelPicker";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
@@ -47,7 +47,9 @@ import type {
 // The thread workspace is the largest thing either Navigator front shows, and
 // neither shows it until Navigator has a model and a conversation.
 const FolderlessWorkspace = lazy(() =>
-  import("../chat/FolderlessWorkspace").then((module) => ({ default: module.FolderlessWorkspace })),
+  import("../folderless/FolderlessWorkspace").then((module) => ({
+    default: module.FolderlessWorkspace,
+  })),
 );
 
 /**

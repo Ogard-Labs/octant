@@ -21,7 +21,7 @@ import {
 import type { ConnectorAppHostRequest } from "@octant/contracts/connector-apps";
 import type { ProviderConnection } from "@octant/provider-sdk/driver";
 import { AGENT_PLUGINS_MCP_SCHEMA } from "@octant/plugin-host/agent-plugins";
-import { CheckoutTurnRunner } from "../code/checkoutTurnRunner";
+import { CheckoutTurnRunner } from "../checkout/checkoutTurnRunner";
 import { EXTERNAL_CONTENT_FRAME_CLOSE } from "../context/externalContentFraming";
 import type { ExternalContentIngestionResult } from "../context/externalContentIngestionStore";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";

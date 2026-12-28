@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { decodeThreadId } from "@octant/contracts";
-import { FolderAttachmentStore } from "../work/folderAttachmentStore";
+import { FolderAttachmentStore } from "../folder/folderAttachmentStore";
 import { ConversationInputTransfer } from "./conversationInputTransfer";
 
 const directories: string[] = [];

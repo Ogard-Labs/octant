@@ -7,9 +7,9 @@ import type {
   ManagedCheckoutThreadCreationInput,
   ManagedCheckoutThreadCreationPort,
   ManagedCheckoutThreadPreparation,
-} from "../code/checkoutThreadService";
+} from "../checkout/checkoutThreadService";
 import { parseGithubRemote } from "@octant/domain/github-remote-identity";
-import { repositoryFromRemote } from "../work/workPromotionProjectPort";
+import { repositoryFromRemote } from "../folder/workPromotionProjectPort";
 import type { ServerAddress, ServerCall, ServerConnection } from "./serverConnection";
 import { createServerGitService } from "./serverGit";
 import { CHECK_SERVER_FILTERS, SERVER_READ_GIT } from "./serverGitReads";

@@ -18,7 +18,7 @@ import {
   MAX_RESTART_CONTINUATIONS_CUT_OFF,
   QUIT_HOLD_DETAIL,
   type CheckoutThreadRestartContinuationAttempts,
-} from "../code/checkoutThreadRestartContinuation";
+} from "../checkout/checkoutThreadRestartContinuation";
 import { restartContinuationId } from "../harness/restartContinuation";
 import type { CoordinatorService } from "./coordinatorService";
 import type { OpenCoordinatorWake } from "./coordinatorWakeJournal";

@@ -23,13 +23,13 @@ import type {
   StructuredOutputOwner,
   StructuredOutputStore,
 } from "../structuredOutput/structuredOutputService";
-import { FolderThreadServiceError } from "../work/folderThreadService";
+import { FolderThreadServiceError } from "../folder/folderThreadService";
 import {
   FOLDER_THREAD_MARKED_DONE_TURN_REFUSAL,
   FolderTurnServiceError,
   type FolderTurnAdmission,
   type FolderTurnStartOptions,
-} from "../work/folderTurnService";
+} from "../folder/folderTurnService";
 import {
   scriptedWorkflowAttemptThreadId,
   scriptedWorkflowThreadLinkId,

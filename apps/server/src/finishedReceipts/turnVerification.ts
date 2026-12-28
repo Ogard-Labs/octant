@@ -1,7 +1,7 @@
 import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { FinishedReceiptRecorded } from "@octant/contracts";
-import type { GitObservationPort } from "../code/gitObservationPort";
+import type { GitObservationPort } from "../checkout/gitObservationPort";
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
 
 type ScreenshotSource = NonNullable<

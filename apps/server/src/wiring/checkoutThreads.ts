@@ -5,21 +5,21 @@ import {
   readManagedWorktreeThreads,
   readSettledThreadsWithCheckout,
 } from "../persistence/checkoutThreadProjection";
-import { hasThreadRecord } from "../code/leftoverCreationSweep";
+import { hasThreadRecord } from "../checkout/leftoverCreationSweep";
 import { scriptedWorkflowTurnOwner } from "../scriptedWorkflows/scriptedWorkflowOwnership";
 import { isRecognisedGithubHost } from "@octant/domain/github-remote-identity";
 import { helperModelRolesSetUp } from "@octant/domain/thread-helper-model-policy";
-import { checkoutThreadTurns } from "../code/codeForkPoint";
+import { checkoutThreadTurns } from "../checkout/codeForkPoint";
 import { copyThreadConnectorApps } from "../persistence/threadConnectorAppStore";
-import { projectReportsReader } from "../code/projectReports";
+import { projectReportsReader } from "../checkout/projectReports";
 import type { HubActScopeSlot } from "../hub/hubActScope";
 import { createXcodeDerivedData } from "../apple/xcodeDerivedData";
-import { scanHostWorktrees } from "../code/hostWorktreeDiscovery";
-import { octantOwnedWorktreePaths, removeHostWorktree } from "../code/hostWorktreeRemoval";
+import { scanHostWorktrees } from "../checkout/hostWorktreeDiscovery";
+import { octantOwnedWorktreePaths, removeHostWorktree } from "../checkout/hostWorktreeRemoval";
 import { createDiskCleanupRouteHandler } from "../diskCleanupRoutes";
 import { createArchivedWorktreeRouteHandler } from "../archivedWorktreeRoutes";
-import { createArchivedWorktrees } from "../code/archivedWorktrees";
-import { cleanedUpWorktreeOf, createCleanedUpWorktrees } from "../code/cleanedUpWorktrees";
+import { createArchivedWorktrees } from "../checkout/archivedWorktrees";
+import { cleanedUpWorktreeOf, createCleanedUpWorktrees } from "../checkout/cleanedUpWorktrees";
 import {
   hasAutomaticWorktreeCleanup,
   resolveWorktreeSettingsForProject,
@@ -27,40 +27,40 @@ import {
 import {
   cachedDiffStatsFromHistory,
   ownPullRequestsFromHistory,
-} from "../code/checkoutThreadMetadataService";
-import { threadDeliversPullRequest } from "../code/mergedThreadPutAway";
-import { WorktreeReclaimSweep } from "../code/worktreeReclaimSweep";
-import type { ThreadCleanupWorkOptions } from "../code/threadCleanupWork";
+} from "../checkout/checkoutThreadMetadataService";
+import { threadDeliversPullRequest } from "../checkout/mergedThreadPutAway";
+import { WorktreeReclaimSweep } from "../checkout/worktreeReclaimSweep";
+import type { ThreadCleanupWorkOptions } from "../checkout/threadCleanupWork";
 import {
   CODE_PROJECT_PULL_REQUEST_STACK_REBASE_RECORDED,
   decodeThreadWorkingDirectory,
   type ThreadUnlinkedPullRequest,
   type ThreadTouchedIssue,
 } from "@octant/contracts";
-import type { ThreadSummaryRead } from "../code/codeOperationEventStore";
-import { CodeProjectPullRequestStackRebaseService } from "../code/codeProjectPullRequestStackRebase";
-import { StackRebaseGitPort } from "../code/stackRebaseGitPort";
+import type { ThreadSummaryRead } from "../checkout/codeOperationEventStore";
+import { CodeProjectPullRequestStackRebaseService } from "../checkout/codeProjectPullRequestStackRebase";
+import { StackRebaseGitPort } from "../checkout/stackRebaseGitPort";
 import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
-import { LineAttribution } from "../code/lineAttribution";
+import { LineAttribution } from "../checkout/lineAttribution";
 import {
   THREAD_RETENTION_EVENT_NAMES,
   decodeThreadRetentionThreadPurged,
 } from "@octant/contracts/thread-retention";
-import { GitHistoryPort } from "../code/gitHistoryPort";
+import { GitHistoryPort } from "../checkout/gitHistoryPort";
 import {
   findObservedPresentWorktree,
   observedCheckoutHeadMatches,
   plainFolderCheckoutIdentity,
   resolveCodeCheckoutRoot,
-} from "../code/codeCheckoutRootResolver";
-import { discoverExternalLinkedWorktrees } from "../code/externalLinkedWorktreeDiscovery";
-import type { ExternalLinkedWorktreeStore } from "../code/externalLinkedWorktreeStore";
+} from "../checkout/codeCheckoutRootResolver";
+import { discoverExternalLinkedWorktrees } from "../checkout/externalLinkedWorktreeDiscovery";
+import type { ExternalLinkedWorktreeStore } from "../checkout/externalLinkedWorktreeStore";
 import {
   deriveExistingWorktreeCheckoutId,
   MINIMUM_GIT_VERSION,
   type RepositoryIdentityObservation,
-} from "../code/repositoryIdentity";
-import { discoverProjectRepositories } from "../code/projectRepositoryDiscovery";
+} from "../checkout/repositoryIdentity";
+import { discoverProjectRepositories } from "../checkout/projectRepositoryDiscovery";
 export { deriveExistingWorktreeCheckoutId, plainFolderCheckoutIdentity };
 import { createHash, randomUUID } from "node:crypto";
 import { CODE_HOME_DELIVERY_OBSERVED } from "@octant/contracts/code-home-activity";
@@ -96,29 +96,29 @@ import {
 import {
   createCheckoutThreadExtraFolderResolver,
   withProjectExtraFolders,
-} from "../code/codeProjectFolderRoot";
+} from "../checkout/codeProjectFolderRoot";
 import { Effect } from "effect";
-import { FolderAttachmentStore } from "../work/folderAttachmentStore";
+import { FolderAttachmentStore } from "../folder/folderAttachmentStore";
 import { resolveBoundThreadWorkingDirectory } from "../threadWorkingDirectoryAuthority";
-import { CodeContentStore } from "../code/codeContentStore";
+import { CodeContentStore } from "../checkout/codeContentStore";
 import {
   readThreadRepositoryDiff,
   updateThreadRepositoryIndex,
-} from "../code/threadRepositoryDiff";
-import { observeThreadRepository } from "../code/threadRepositoryIdentity";
-import { CheckoutAttachmentStore } from "../code/checkoutAttachmentStore";
-import { CodeFileService } from "../code/codeFileService";
-import { CodeFileListingService } from "../code/codeFileListingService";
-import { CodeFileWatchService } from "../code/codeFileWatchService";
-import { CodeSearchService } from "../code/codeSearchService";
-import { RepositoryTestDiscoveryService } from "../code/repositoryTestDiscoveryService";
+} from "../checkout/threadRepositoryDiff";
+import { observeThreadRepository } from "../checkout/threadRepositoryIdentity";
+import { CheckoutAttachmentStore } from "../checkout/checkoutAttachmentStore";
+import { CodeFileService } from "../checkout/codeFileService";
+import { CodeFileListingService } from "../checkout/codeFileListingService";
+import { CodeFileWatchService } from "../checkout/codeFileWatchService";
+import { CodeSearchService } from "../checkout/codeSearchService";
+import { RepositoryTestDiscoveryService } from "../checkout/repositoryTestDiscoveryService";
 import {
   type CodeCheckoutObservationPort,
   type CodeFileRootAuthorityPort,
   type CheckoutThreadServiceOptions,
   type CodeWorktreeBranchSuggestionPort,
   CheckoutThreadService,
-} from "../code/checkoutThreadService";
+} from "../checkout/checkoutThreadService";
 import type { CompletedThreadArchiveInput } from "../completedThreadArchiveSweep";
 import type { InactiveSettleInput } from "../inactiveThreadSettleSweep";
 import {
@@ -130,7 +130,7 @@ import {
   gitlabCreatesFromHistory,
   touchedIssuesFromHistory,
   type CheckoutThreadKnownPullRequest,
-} from "../code/checkoutThreadMetadataService";
+} from "../checkout/checkoutThreadMetadataService";
 import {
   type CodeProjectPullRequestDetailPort,
   type CodeProjectPullRequestListPort,
@@ -138,8 +138,8 @@ import {
   CodeProjectPullRequestService,
   type PullRequestSnapshotListener,
   journalPullRequestMerge,
-} from "../code/codeProjectPullRequestService";
-import { CodeCheckoutFetchCadence } from "../code/codeCheckoutFetchCadence";
+} from "../checkout/codeProjectPullRequestService";
+import { CodeCheckoutFetchCadence } from "../checkout/codeCheckoutFetchCadence";
 import {
   GitlabMergeRequestActions,
   journalGitlabMerge,
@@ -147,53 +147,53 @@ import {
   journalPullRequestActionV2,
   replayGitlabMergeWhenReady,
   type GitlabAgentStanding,
-} from "../code/gitlabMergeRequestActions";
-import { standingMergeAllowanceFor } from "../code/standingMergeAllowance";
+} from "../checkout/gitlabMergeRequestActions";
+import { standingMergeAllowanceFor } from "../checkout/standingMergeAllowance";
 import { gitlabRoutineEventSources } from "../extensions/gitlabRoutineEventSources";
-import { GitlabProjectMergeRequests } from "../code/gitlabProjectMergeRequests";
-import { CodeProjectPullRequestCadence } from "../code/codeProjectPullRequestCadence";
-import { CodeProjectPullRequestSnapshotStore } from "../code/codeProjectPullRequestSnapshotStore";
+import { GitlabProjectMergeRequests } from "../checkout/gitlabProjectMergeRequests";
+import { CodeProjectPullRequestCadence } from "../checkout/codeProjectPullRequestCadence";
+import { CodeProjectPullRequestSnapshotStore } from "../checkout/codeProjectPullRequestSnapshotStore";
 import {
   CodeProjectPullRequestActionService,
   journalPullRequestAction,
   type CodeProjectPullRequestActionForge,
-} from "../code/codeProjectPullRequestActionService";
-import type { ForgePullRequestActionPort } from "../code/forgePullRequestPorts";
+} from "../checkout/codeProjectPullRequestActionService";
+import type { ForgePullRequestActionPort } from "../checkout/forgePullRequestPorts";
 import { createForgeRouter, type ForgeRouter } from "../forges/forgeRouter";
 import { createGithubForgeBridge } from "../forges/githubForgeBridge";
 import {
   PullRequestLinkService,
   collectLegacyPullRequestLinks,
   type PullRequestLinkSwitchReconciler,
-} from "../code/pullRequestLinkService";
-import { createFileHelperProcessTransport } from "../code/fileHelperProcessTransport";
-import { FileOperationPort } from "../code/fileOperationPort";
+} from "../checkout/pullRequestLinkService";
+import { createFileHelperProcessTransport } from "../checkout/fileHelperProcessTransport";
+import { FileOperationPort } from "../checkout/fileOperationPort";
 import {
   assessWorktreeLocation,
   createManagedWorktreeNodePorts,
-} from "../code/managedWorktreeNodePorts";
+} from "../checkout/managedWorktreeNodePorts";
 import {
   createImportedCheckoutThreadProvenance,
   createImportedCodeWorktreePort,
-} from "../code/importedCodeWorktree";
-import { readImportedWorktreeKeys } from "../code/importedWorktreeRecords";
+} from "../checkout/importedCodeWorktree";
+import { readImportedWorktreeKeys } from "../checkout/importedWorktreeRecords";
 import {
   expandWorktreeLocation,
   type ManagedWorktreeRepositoryPort,
-} from "../code/managedWorktreeService";
-import { ManagedWorktreeReceiptStore } from "../code/managedWorktreeReceiptStore";
+} from "../checkout/managedWorktreeService";
+import { ManagedWorktreeReceiptStore } from "../checkout/managedWorktreeReceiptStore";
 import {
   RESTORE_WAIT_MS,
   type ManagedWorktreeReclaimService,
-} from "../code/managedWorktreeReclaim";
+} from "../checkout/managedWorktreeReclaim";
 import {
   readyWorktreeSet,
   type ManagedWorktreeSetReceiptStore,
-} from "../code/managedWorktreeSetReceiptStore";
+} from "../checkout/managedWorktreeSetReceiptStore";
 import { CheckoutEnvironmentService } from "../checkoutEnvironmentService";
-import { GitMutationPort } from "../code/gitMutationPort";
-import { GitObservationPort } from "../code/gitObservationPort";
-import { GitService } from "../code/gitService";
+import { GitMutationPort } from "../checkout/gitMutationPort";
+import { GitObservationPort } from "../checkout/gitObservationPort";
+import { GitService } from "../checkout/gitService";
 import type { PersistenceService } from "../persistence/persistenceService";
 import { createProjectRouteHandler } from "../projectRoutes";
 import { createAgentProfileRouteHandler } from "../agentProfileRoutes";
@@ -207,7 +207,7 @@ import { ProjectCustomIconStore } from "../projectIconStore";
 import { ProviderFolderScanService } from "../providerFolderScanService";
 import { ProjectService } from "../projectService";
 import { CodeProjectAccess } from "../codeProjectAccess";
-import type { CodeOperationRuntime } from "../code/codeOperationRuntime";
+import type { CodeOperationRuntime } from "../checkout/codeOperationRuntime";
 import { MAX_JSON_REQUEST_BODY_SIZE, type ServerStart } from "./serverShape";
 import type { AuthorityWiring } from "./authority";
 import type { AgentRunsWiring } from "./agentRuns";

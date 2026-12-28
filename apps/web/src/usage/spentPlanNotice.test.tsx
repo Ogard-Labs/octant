@@ -4,11 +4,11 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { FolderlessWelcome } from "../chat/FolderlessWelcome";
-import { CheckoutComposerAdapter } from "../code/composer/CheckoutComposerAdapter";
+import { FolderlessWelcome } from "../folderless/FolderlessWelcome";
+import { CheckoutComposerAdapter } from "../checkout/composer/CheckoutComposerAdapter";
 import { noticePill } from "../composer/composerNotices.test-support";
 import { NOW, planUsage } from "../home/sections/HomeSectionsView.test-fixtures";
-import { FolderComposerAdapter } from "../work/composer/FolderComposerAdapter";
+import { FolderComposerAdapter } from "../folder/composer/FolderComposerAdapter";
 import { PlanUsageProvider } from "./PlanUsageContext";
 
 const projectId = "00000000-0000-0000-0000-000000000001" as ProjectId;

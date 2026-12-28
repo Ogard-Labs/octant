@@ -28,7 +28,7 @@ import {
   CoordinatorWorkersToggle,
   WorkerOfStrip,
   type CoordinatorModelRoutingSource,
-} from "../code/CoordinatorWorkersPanel";
+} from "../checkout/CoordinatorWorkersPanel";
 import {
   modelRolePickerGroups,
   modelRoleProviderOptions,
@@ -41,11 +41,11 @@ import { AgentProfileNamesProvider } from "../agentProfile/AgentProfileNames";
 import type {
   FolderlessThreadController,
   createFolderlessThreadReadCursorStore,
-} from "../chat/useFolderlessThreadController";
-import type { CheckoutThreadControllerRegistry } from "../code/checkoutThreadControllers";
-import type { CoordinatorWorkerRequestSource } from "../code/CoordinatorWorkerRequests";
-import type { CheckoutProviderChoice } from "../code/checkoutThreadCreate";
-import type { CheckoutThreadController } from "../code/useCheckoutThreadController";
+} from "../folderless/useFolderlessThreadController";
+import type { CheckoutThreadControllerRegistry } from "../checkout/checkoutThreadControllers";
+import type { CoordinatorWorkerRequestSource } from "../checkout/CoordinatorWorkerRequests";
+import type { CheckoutProviderChoice } from "../checkout/checkoutThreadCreate";
+import type { CheckoutThreadController } from "../checkout/useCheckoutThreadController";
 import { ComposerContextMeterShortcut } from "../context/composerContextMeterReading";
 import {
   ComposerContextMeterProvider,
@@ -74,8 +74,8 @@ import { ThreadStatsDetailDialog, ThreadStatsProvider } from "../threadStats/thr
 import type { useThreadTurnMetrics } from "../threadStats/useThreadTurnMetrics";
 import { OutputLimitContinueProvider } from "../transcript/outputLimitNote";
 import { ToolStepSettingsContext } from "../transcript/toolStepSettings";
-import type { useWorkPromotionController } from "../work/useWorkPromotionController";
-import type { useFolderThreadNavigation } from "../work/useFolderThreadNavigation";
+import type { useWorkPromotionController } from "../folder/useWorkPromotionController";
+import type { useFolderThreadNavigation } from "../folder/useFolderThreadNavigation";
 import type { useZenController } from "../zen/useZenController";
 import type { createLaunchedShellClients } from "./createLaunchedShellClients";
 import type { ShellActions } from "./shellActions";

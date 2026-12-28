@@ -3,7 +3,7 @@ import { THREAD_STREAM_BY_ROUTE } from "@octant/contracts/thread-route";
 import { hasThreadFolder } from "@octant/domain/thread-policy";
 import { projectGithubLaunch, ProjectGithubLoginUnavailable } from "../github/projectGithubLaunch";
 import type { ProjectGithubAccounts } from "../github/projectGithubAccounts";
-import { readToolEnabledTextView } from "../chat/folderlessToolAuthority";
+import { readToolEnabledTextView } from "../folderless/folderlessToolAuthority";
 import { createRepoLessonModel } from "../lessons/repoLessonModel";
 import type { TurnsAnsweredElsewhere } from "../automation/turnsAnsweredElsewhere";
 import type { ThreadSecretService } from "../threadSecrets/threadSecretService";
@@ -67,18 +67,18 @@ import {
 } from "@octant/contracts";
 import { Schema } from "effect";
 import type { PersistenceService } from "../persistence/persistenceService";
-import { ResearchRouter } from "../chat/research/researchRouter";
+import { ResearchRouter } from "../folderless/research/researchRouter";
 import { WebSearchSettingsService } from "../webSearch/webSearchSettingsService";
 import {
   makeCloudMachineCredentialBrokerClient,
   makeWebSearchCredentialBrokerClient,
 } from "../providers/credentialBrokerClient";
-import { ThreadWorkService } from "../chat/threadWorkService";
+import { ThreadWorkService } from "../folderless/threadWorkService";
 import {
   checkoutTurnAutoApproveReader,
   checkoutTurnExecutionPolicyReader,
-} from "../code/checkoutTurnExecutionPolicy";
-import { RepositoryTestProcessPort } from "../code/repositoryTestProcessPort";
+} from "../checkout/checkoutTurnExecutionPolicy";
+import { RepositoryTestProcessPort } from "../checkout/repositoryTestProcessPort";
 import { nativeHarnessRecoveryBlockers } from "../harness/nativeHarnessRecovery";
 import { newestFolderlessAttemptSession } from "../harness/nativeHarnessJournalLookup";
 import {
@@ -99,15 +99,15 @@ import {
 import {
   resolveCodeCheckoutRoot,
   resolveCodeCheckoutRootPathSync,
-} from "../code/codeCheckoutRootResolver";
-import { managedThreadFolder } from "../code/managedCheckoutThreadCreation";
+} from "../checkout/codeCheckoutRootResolver";
+import { managedThreadFolder } from "../checkout/managedCheckoutThreadCreation";
 import { createScriptedWorkflowCommandPort } from "../scriptedWorkflows/scriptedWorkflowCommandPort";
 import {
   createWindowsFullAccessShellPort,
   windowsScriptFileName,
   windowsScriptText,
 } from "../harness/windowsFullAccessShell";
-import { terminalShellFor } from "../code/terminalShell";
+import { terminalShellFor } from "../checkout/terminalShell";
 import { createNativeHarnessRoutingRouteHandler } from "../harness/nativeHarnessRoutingRoutes";
 import { createHostImageDescriber, modelLabelOf, windowSeesProject } from "./imageDescriber";
 import { createHostWorktreeBranchSuggester } from "./worktreeBranchSuggester";

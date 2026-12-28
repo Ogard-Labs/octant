@@ -8,7 +8,7 @@ import { decodeCodeOperationId } from "@octant/contracts";
 import {
   checkoutThreadFailure,
   providerAnswerOutcome,
-} from "../code/checkoutThreadControllerState";
+} from "../checkout/checkoutThreadControllerState";
 import { approvedOnlyInThread } from "../pendingRequests/pendingRequests";
 import type { ApprovalDecision, ApprovalPendingRequest } from "./needsYouCommands";
 

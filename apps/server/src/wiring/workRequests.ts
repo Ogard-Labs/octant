@@ -22,21 +22,21 @@ import type { ClientPrincipal } from "../clientPrincipal";
 import { createWorkOverviewRouteHandler } from "../workOverviewRoutes";
 import { createDesignSystemRouteHandler } from "../designSystemRoutes";
 import { DesignSystemFiles } from "../designSystems/designSystemFiles";
-import { joinFolderBoardPullRequests } from "../code/threadBoardPullRequestJoin";
+import { joinFolderBoardPullRequests } from "../checkout/threadBoardPullRequestJoin";
 import {
   composeWorkBoardEvidence,
   type WorkBoardRuntimeActivity,
   type WorkBoardThread,
   FolderBoardService,
-} from "../work/folderBoardService";
-import { WorkPromotionApplicationService } from "../work/workPromotionApplicationService";
-import { createWorkPromotionCheckoutThreadPort } from "../work/folderPromotionCheckoutThreadPort";
-import { WorkPromotionEventStore } from "../work/workPromotionEventStore";
-import { createWorkPromotionProjectPort } from "../work/workPromotionProjectPort";
-import { WorkPromotionProjection } from "../work/workPromotionProjection";
-import { WorkPromotionService } from "../work/workPromotionService";
+} from "../folder/folderBoardService";
+import { WorkPromotionApplicationService } from "../folder/workPromotionApplicationService";
+import { createWorkPromotionCheckoutThreadPort } from "../folder/folderPromotionCheckoutThreadPort";
+import { WorkPromotionEventStore } from "../folder/workPromotionEventStore";
+import { createWorkPromotionProjectPort } from "../folder/workPromotionProjectPort";
+import { WorkPromotionProjection } from "../folder/workPromotionProjection";
+import { WorkPromotionService } from "../folder/workPromotionService";
 import { createWorkPromotionRouteHandler } from "../workPromotionRoutes";
-import { WorkRequestApplicationService } from "../work/workRequestApplicationService";
+import { WorkRequestApplicationService } from "../folder/workRequestApplicationService";
 import { createWorkRequestRouteHandler } from "../workRequestRoutes";
 import { createActiveWorkRouteHandler } from "../activeWork/activeWorkRoutes";
 import {
@@ -71,7 +71,7 @@ import {
   listChildPendingRequests,
   windowMayListChildThread,
 } from "../agentRun/childPendingRequests";
-import { listWorkFolderTopLevel } from "../work/workProjectStatusReader";
+import { listWorkFolderTopLevel } from "../folder/workProjectStatusReader";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import { listFolderTurnDecisions, folderTurnDecision } from "../turnDecisions/folderTurnDecisions";
 import { DecisionReviews, type DecisionReviewDependencies } from "../turnDecisions/decisionReviews";

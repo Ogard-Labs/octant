@@ -295,7 +295,7 @@ rest of the thread.
 
 ## Verification
 
-`apps/server/src/code/terminalBrowserGrantService.test.ts` covers the grant, the
+`apps/server/src/checkout/terminalBrowserGrantService.test.ts` covers the grant, the
 endpoint, the hostile requests (wrong token, wrong path, foreign `Host`, browser
 `Origin`, after switch-off, after the terminal closed, after the thread was
 archived or completed, another thread's context, Plan), and that the token and
@@ -311,8 +311,8 @@ address reaches stdout or stderr.
 `scripts/package-desktop.test.ts` covers the launcher's mode and that a moved
 app runs its fixed scoped terminal script through the separate runtime; `packages/cli/src/terminalLauncher.test.ts`
 that the shipped `octant` runs `octant mcp` and nothing else;
-`apps/server/src/code/terminalService.test.ts`,
-`apps/server/src/code/terminalProcessPort.test.ts`, and
+`apps/server/src/checkout/terminalService.test.ts`,
+`apps/server/src/checkout/terminalProcessPort.test.ts`, and
 `apps/server/src/serverConfig.test.ts` that only a launch carrying the launcher
 gets the `PATH` entry and the read-only grants, and which grants those are.
 Native validation must exercise the current scoped command under the real Code
@@ -321,14 +321,14 @@ Frameworks access derived from the actual host runtime path. A mismatched
 launcher cannot nominate another app. The earlier primary-app Node-mode launcher result does not
 establish this separate-runtime path. A terminal with a Browser grant must list
 its granted tools; one without a grant gets no launcher.
-`apps/server/src/code/codeOperationService.test.ts` covers the start and switch-off
+`apps/server/src/checkout/codeOperationService.test.ts` covers the start and switch-off
 commands, the launcher given only to a granted terminal, and the live grant an attach reports, `apps/server/src/checkoutThreadRoutes.test.ts`
 that a paired device's start with a grant reaches the host as an agent (which the
 host refuses), and `apps/server/src/persistence/threadPurge.test.ts` the purge.
-`apps/web/src/code/CodeTerminalPane.test.tsx` covers the switch (confirmation,
+`apps/web/src/checkout/CodeTerminalPane.test.tsx` covers the switch (confirmation,
 restart with the grant, the on state from the host's answer, switch-off without a
 restart, a refusal, and no switch in Plan or on a terminal the window cannot
-restart), and `apps/web/src/code/TerminalBrowserApprovalPrompt.test.tsx` the
+restart), and `apps/web/src/checkout/TerminalBrowserApprovalPrompt.test.tsx` the
 approval card's wording and scope.
 
 ## Terminal Browser grant

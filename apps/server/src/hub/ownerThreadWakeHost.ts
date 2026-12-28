@@ -7,7 +7,7 @@ import type {
   Project,
   ThreadId,
 } from "@octant/contracts";
-import type { CheckoutThreadService } from "../code/checkoutThreadService";
+import type { CheckoutThreadService } from "../checkout/checkoutThreadService";
 
 export type OwnerThreadWakeRefusalKind = "not-found" | "not-a-worker" | "wake-stale" | "refused";
 export type OwnerThreadWakeRead =

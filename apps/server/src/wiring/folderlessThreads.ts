@@ -24,12 +24,12 @@ import {
 } from "@octant/contracts";
 import { ExtensionProviderFamily } from "@octant/contracts/extensions";
 import { Effect, Schema } from "effect";
-import { FolderlessThreadService } from "../chat/folderlessThreadService";
+import { FolderlessThreadService } from "../folderless/folderlessThreadService";
 import {
   readToolEnabledThreadWithoutFolder,
   readToolEnabledTextView,
-} from "../chat/folderlessToolAuthority";
-import { createToolsOffFolderlessHost } from "../chat/toolsOffThreadService";
+} from "../folderless/folderlessToolAuthority";
+import { createToolsOffFolderlessHost } from "../folderless/toolsOffThreadService";
 import { createFolderlessThreadRouteHandler } from "../folderlessThreadRoutes";
 import {
   composerThreadProjectId,
@@ -46,13 +46,13 @@ import {
   createCheckpointCodePort,
 } from "../checkpoint/threadCheckpointPorts";
 import { ThreadCheckpointService } from "../checkpoint/threadCheckpointService";
-import { WorkFileListingService } from "../work/workFileListingService";
-import { liveWorkFilesystem } from "../work/workFilesystemPort";
-import { FolderThreadService } from "../work/folderThreadService";
-import { FolderTurnService } from "../work/folderTurnService";
-import { attachWorkRequestRuntime } from "../work/workRequestRuntime";
+import { WorkFileListingService } from "../folder/workFileListingService";
+import { liveWorkFilesystem } from "../folder/workFilesystemPort";
+import { FolderThreadService } from "../folder/folderThreadService";
+import { FolderTurnService } from "../folder/folderTurnService";
+import { attachWorkRequestRuntime } from "../folder/workRequestRuntime";
 import { JournalNavigatorAssistantBindingStore } from "../navigatorAssistant/navigatorAssistantBindingStore";
-import { MAX_FOLDERLESS_ATTACHMENT_BYTES } from "../chat/folderlessAttachmentStore";
+import { MAX_FOLDERLESS_ATTACHMENT_BYTES } from "../folderless/folderlessAttachmentStore";
 import { createThreadImageAgentTools } from "../image/imageAgentTools";
 import { hostAttachmentPicturesUnder } from "../image/attachmentPicture";
 import { createThreadVideoAgentTools } from "../video/videoAgentTools";
@@ -60,8 +60,8 @@ import { attachedImageSources } from "../image/threadImageSourcePorts";
 import { createLinkedThreadRouteHandler } from "../linkedThread/linkedThreadRoutes";
 import { createLinkedThreadRuntime } from "../linkedThread/linkedThreadRuntime";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
-import { withheldFromSideChat } from "../chat/sideChatToolScope";
-import { SideChatSidecarStore } from "../chat/sideChatSidecarStore";
+import { withheldFromSideChat } from "../folderless/sideChatToolScope";
+import { SideChatSidecarStore } from "../folderless/sideChatSidecarStore";
 import {
   createFolderlessSideChatFactory,
   createFolderlessThreadMentionDirectory,
@@ -72,17 +72,17 @@ import {
   threadMentionContextResolver,
   sideChatReturnContextResolver,
   ThreadMentionService,
-} from "../chat/threadMentionService";
-import { ThreadDialogueService } from "../chat/threadDialogueService";
+} from "../folderless/threadMentionService";
+import { ThreadDialogueService } from "../folderless/threadDialogueService";
 import {
   createSideChatSourceStateReader,
   resolveSideChatSourceContext,
-} from "../chat/sideChatSource";
+} from "../folderless/sideChatSource";
 import {
   createSideChatSourceTools,
   createSideChatWorkFileReader,
   type SideChatFileSource,
-} from "../chat/sideChatSourceTools";
+} from "../folderless/sideChatSourceTools";
 import { createThreadMentionRouteHandler } from "../threadMentionRoutes";
 import { createTrackerMentionProjects } from "../trackerMentions/trackerMentionProjects";
 import { createTrackerMentionSearch } from "../trackerMentions/trackerMentionSearch";
@@ -103,7 +103,7 @@ import { createBrowserAppManagedTools } from "../browser/browserAppManagedTools"
 import type { BrowserWiring } from "./browser";
 import { createCanvasAgentTools } from "../canvas/canvasAgentTools";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
-import type { AppManagedToolSet } from "../chat/folderlessTurnRunner";
+import type { AppManagedToolSet } from "../folderless/folderlessTurnRunner";
 import { combineAppManagedToolSets } from "../providers/appManagedToolSet";
 import { taintAppManagedToolResults } from "../providers/appManagedToolTaint";
 import { describeTurnImages, type ImageDescriber } from "../harness/imageDescription";

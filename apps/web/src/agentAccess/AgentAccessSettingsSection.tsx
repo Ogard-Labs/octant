@@ -20,7 +20,7 @@ import {
 } from "@octant/contracts";
 import { accessLevelName } from "@octant/domain/access-level-names";
 import { useCallback, useId, useRef, useState, type RefObject } from "react";
-import { useFullAccessWarning } from "../code/FullAccessWarning";
+import { useFullAccessWarning } from "../checkout/FullAccessWarning";
 import { failureMessage } from "../lib/failureMessage";
 import { useVisibleRefresh } from "../polling/useVisibleRefresh";
 import { SettingRow, SettingsSection, SettingsState } from "../settings/primitives";

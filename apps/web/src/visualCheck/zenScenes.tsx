@@ -12,7 +12,7 @@ import {
 import { DEFAULT_THEME_SETTINGS } from "@octant/contracts/theme";
 import type { ReactNode } from "react";
 import { ThreadSubagentsContext, TurnSubagentRows } from "../agents/threadSubagents";
-import { CodeTerminalPane } from "../code/CodeTerminalPane";
+import { CodeTerminalPane } from "../checkout/CodeTerminalPane";
 import { ComposerInput } from "../composer/ComposerInput";
 import { ThreadComposer } from "../composer/ThreadComposer";
 import { ThemeSettingsProvider } from "../theme/ThemeSettingsProvider";

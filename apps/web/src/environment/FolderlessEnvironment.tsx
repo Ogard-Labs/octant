@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { Link, MessagesSquare, Paperclip, type IconComponent, NotebookPen } from "../ui/icons";
 import type { FolderlessThreadView } from "@octant/contracts/folderless-threads";
-import type { FolderlessThreadController } from "../chat/useFolderlessThreadController";
+import type { FolderlessThreadController } from "../folderless/useFolderlessThreadController";
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
 import { EnvironmentSubagents } from "./EnvironmentSubagents";
 import { ThreadEnvironmentPanel } from "./ThreadEnvironmentPanel";

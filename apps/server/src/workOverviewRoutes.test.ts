@@ -19,8 +19,8 @@ import {
 } from "@octant/contracts/work-artifacts";
 import { WindowAuthorityStore } from "./windowAuthorityStore";
 import { createWorkOverviewRouteHandler } from "./workOverviewRoutes";
-import { WorkArtifactProjection } from "./work/workArtifactProjection";
-import "./work/workFormatAdapters";
+import { WorkArtifactProjection } from "./folder/workArtifactProjection";
+import "./folder/workFormatAdapters";
 
 const capability = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000801");

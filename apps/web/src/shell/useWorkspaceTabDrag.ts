@@ -24,7 +24,7 @@ import {
 import {
   measureComposerThreadDropZones,
   setActiveComposerThreadDropKey,
-} from "../chat/composerThreadDrop";
+} from "../folderless/composerThreadDrop";
 import { lightSidebarRowDropZone, type SidebarRowDropState } from "../projects/sidebarRowDrop";
 
 export interface WorkspaceSurfaceDragState {

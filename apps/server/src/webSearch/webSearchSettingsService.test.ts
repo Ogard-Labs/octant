@@ -10,7 +10,7 @@ import { rebuildProjection } from "../persistence/projection";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
 import { openSqlite } from "../persistence/sqlitePort";
 import { sessionNativeSetup } from "../providers/providerNativeSetup";
-import { ResearchRouter } from "../chat/research/researchRouter";
+import { ResearchRouter } from "../folderless/research/researchRouter";
 import { decideHarnessProviderSearch } from "@octant/domain";
 import {
   MIGRATED_SEARXNG_ENTRY_ID,

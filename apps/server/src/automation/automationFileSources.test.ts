@@ -1,4 +1,4 @@
-import { folderExternalInputReceipt } from "../work/workExternalInput";
+import { folderExternalInputReceipt } from "../folder/workExternalInput";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, mkdir, realpath, rm, writeFile, rename } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -16,7 +16,7 @@ import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
 import { openSqlite } from "../persistence/sqlitePort";
-import { liveWorkFilesystem, type WorkFilesystemPort } from "../work/workFilesystemPort";
+import { liveWorkFilesystem, type WorkFilesystemPort } from "../folder/workFilesystemPort";
 import { AutomationEventStore } from "./automationEventStore";
 import { AutomationProjection } from "./automationProjection";
 import { hydrateAutomationProjection } from "./automationProjection";
@@ -54,7 +54,7 @@ import {
 } from "@octant/contracts/folder-turns";
 import { createAutomationClient } from "../../../../packages/client-runtime/src/automationClient";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
-import { FolderTurnProjection } from "../work/folderTurnProjection";
+import { FolderTurnProjection } from "../folder/folderTurnProjection";
 import {
   AutomationDispatchService,
   buildAutomationAuthorityFactsFromHost,

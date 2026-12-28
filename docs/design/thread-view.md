@@ -345,7 +345,7 @@ start a configured manual check. Paired devices read the results.
 See [Workspace: Project hooks](workspace.md#project-hooks).
 
 The rest of the thread view is one set of recipes in `octant.css` and the
-reply prose in `chat.css`, worn by Chat, Work, and Code alike; a mode positions
+reply prose in `conversation.css`, worn by Chat, Work, and Code alike; a mode positions
 them and repaints nothing. The scroll frame (`transcript-scroll`) keeps 20px
 between rows. It grows from nothing (`flex: 1 1 0%`), never from the height of
 what it holds, so the cards that ask above the composer keep their own height

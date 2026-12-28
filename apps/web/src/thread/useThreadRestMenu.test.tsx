@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { decodeAggregateVersion } from "@octant/contracts";
 import { decodeProjectId } from "@octant/contracts/projects";
 import type { ThreadRestRow } from "../app/threadRestRowActions";
-import { FolderlessThreadActionsMenu } from "../chat/FolderlessThreadActionsMenu";
+import { FolderlessThreadActionsMenu } from "../folderless/FolderlessThreadActionsMenu";
 import { ThreadSnoozeHost, ThreadSnoozeProvider } from "../projects/ThreadSnooze";
 import { ThreadRestMenuContext } from "../shell/draftHeaderTools";
 import { ThreadHeaderActionsMenu } from "./ThreadHeaderActionsMenu";

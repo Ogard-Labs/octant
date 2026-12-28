@@ -14,7 +14,7 @@ import { decodeCodeOperationResult } from "@octant/contracts/code-operations";
 import { decodeCodeRepositoryTestDefinition } from "@octant/contracts/code-test-definitions";
 import type { HostResourceSnapshot } from "@octant/contracts/host-resources";
 import type { ReactNode } from "react";
-import { CodeTestPane, type CodeTestPaneProps } from "../code/CodeTestPane";
+import { CodeTestPane, type CodeTestPaneProps } from "../checkout/CodeTestPane";
 import { codeDebugThreadKey, CodeDebugWindowState } from "../debug/codeDebugWindowState";
 import { RunDebugPanel } from "../debug/RunDebugPanel";
 import { VitalsView } from "../dockModules/VitalsModule";

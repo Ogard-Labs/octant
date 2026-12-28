@@ -8,7 +8,7 @@ import type {
   ThreadWithFolderGrant,
 } from "@octant/contracts";
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
-import type { CodePlannerToolPort } from "../code/codePlannerTools";
+import type { CodePlannerToolPort } from "../checkout/codePlannerTools";
 import type { createThreadsTools } from "./siblingThreadTools";
 
 /** Asks the person on the caller's thread; the answers a card ends in. */

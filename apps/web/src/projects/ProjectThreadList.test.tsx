@@ -1,6 +1,6 @@
 import { INDEFINITE_SNOOZE_UNTIL } from "@octant/domain";
 import { ThreadSnoozeHost, ThreadSnoozeProvider } from "./ThreadSnooze";
-import { sidebarThreadsWithWorkers } from "../code/coordinatorWorkerListing";
+import { sidebarThreadsWithWorkers } from "../checkout/coordinatorWorkerListing";
 import { describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";

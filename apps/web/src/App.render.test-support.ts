@@ -24,7 +24,7 @@ const paneBoundary = vi.hoisted(() => ({
 // for it: "opens nothing for a link to an archived Project" timed out in a full
 // local run of this file and passed alone. No test here draws an editor; a tab
 // that asks for one gets the adapters' own "Couldn't load" notice.
-vi.mock("./code/monacoRuntime", () => {
+vi.mock("./checkout/monacoRuntime", () => {
   const notLoaded = () => {
     throw new Error("This file does not load the editor runtime.");
   };
@@ -49,14 +49,18 @@ vi.mock("./app/ThreadPaneContainer", async (original) => {
 const folderlessThreadBoundary = vi.hoisted(() => ({
   observing: false,
   renders: 0,
-  latest: undefined as import("./chat/FolderlessWorkspace").FolderlessWorkspaceProps | undefined,
+  latest: undefined as
+    | import("./folderless/FolderlessWorkspace").FolderlessWorkspaceProps
+    | undefined,
 }));
-vi.mock("./chat/FolderlessWorkspace", async (original) => {
-  const actual = await original<typeof import("./chat/FolderlessWorkspace")>();
+vi.mock("./folderless/FolderlessWorkspace", async (original) => {
+  const actual = await original<typeof import("./folderless/FolderlessWorkspace")>();
   const { createElement } = await import("react");
   return {
     ...actual,
-    FolderlessWorkspace: (props: import("./chat/FolderlessWorkspace").FolderlessWorkspaceProps) => {
+    FolderlessWorkspace: (
+      props: import("./folderless/FolderlessWorkspace").FolderlessWorkspaceProps,
+    ) => {
       if (folderlessThreadBoundary.observing) {
         folderlessThreadBoundary.renders += 1;
         folderlessThreadBoundary.latest = props;
@@ -163,7 +167,7 @@ beforeAll(async () => {
     import("./onboarding/FirstRunOnboarding"),
     import("./shell/SettingsView"),
     import("./shell/ThreadSearchOverlay"),
-    import("./work/FolderWorkspace"),
+    import("./folder/FolderWorkspace"),
   ]);
   // Cold chunks on a busy runner can near the 10 s hook default.
 }, 30_000);

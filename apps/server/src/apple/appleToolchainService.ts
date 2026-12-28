@@ -64,7 +64,7 @@ import {
   type DeviceInputGuard,
   type ScreenField,
 } from "../deviceScreen";
-import { defaultTemporaryDirectory } from "../code/repositoryTestProcessPort";
+import { defaultTemporaryDirectory } from "../checkout/repositoryTestProcessPort";
 import { MAX_APPLE_ARTIFACT_BYTES } from "./appleRuntimeStore";
 import {
   describedSimulatorApps,

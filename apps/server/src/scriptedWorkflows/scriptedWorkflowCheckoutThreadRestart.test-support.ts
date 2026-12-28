@@ -3,7 +3,7 @@ import { vi } from "vitest";
 import {
   CodeOperationEventStore,
   type AppendCodeOperationEventInput,
-} from "../code/codeOperationEventStore";
+} from "../checkout/codeOperationEventStore";
 import type { RealWorkflowHost } from "./scriptedWorkflowRealHost.test-support";
 
 /*

@@ -23,7 +23,7 @@ import { openConfinedPathSync } from "../confinedPathOpen";
 import type { PersistenceService } from "../persistence/persistenceService";
 import { isRoutineHostScope } from "../routineHostScope";
 import { physicalDirectoryIdentity } from "../threadWorkingDirectoryAuthority";
-import type { WorkArtifactProjection } from "../work/workArtifactProjection";
+import type { WorkArtifactProjection } from "../folder/workArtifactProjection";
 import type { PreviewTarget } from "@octant/contracts/previews";
 
 function physicalFileIdentity(path: string): string | undefined {

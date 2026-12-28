@@ -8,7 +8,7 @@ import {
 import type { ProviderRegistrySnapshot } from "@octant/contracts/providers";
 import { buildModelPickerGroups } from "@octant/domain";
 import { vi } from "vitest";
-import { createFolderlessThreadReadCursorStore } from "../chat/useFolderlessThreadController";
+import { createFolderlessThreadReadCursorStore } from "../folderless/useFolderlessThreadController";
 import type { NavigatorConversationClients } from "./NavigatorPanel";
 
 const now = "2026-08-15T08:00:00.000Z";

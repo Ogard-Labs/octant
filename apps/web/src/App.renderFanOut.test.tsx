@@ -93,8 +93,8 @@ vi.mock("./shell/WorkspaceView", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./shell/WorkspaceView")>();
   return { ...actual, WorkspaceView: profiled(actual.WorkspaceView, "threadPane") };
 });
-vi.mock("./code/CheckoutWorkspace", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("./code/CheckoutWorkspace")>();
+vi.mock("./checkout/CheckoutWorkspace", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./checkout/CheckoutWorkspace")>();
   return {
     ...actual,
     CheckoutWorkspace: profiled(actual.CheckoutWorkspace, "transcript"),

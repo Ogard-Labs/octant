@@ -29,7 +29,7 @@ import {
   type SupportBundleProviderFact,
 } from "@octant/domain";
 import { redactHostRuntimeText, type HostRuntimeDiagnostics } from "@octant/host-runtime";
-import type { LanguageServerDiagnosticsSnapshot } from "./code/codeLanguageService";
+import type { LanguageServerDiagnosticsSnapshot } from "./checkout/codeLanguageService";
 import type { Journal } from "./persistence/journal";
 import type { SqliteConnection } from "./persistence/sqlitePort";
 import { OCTANT_LOCAL_ACTOR_ID } from "./shellService";

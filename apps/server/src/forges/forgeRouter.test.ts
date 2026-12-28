@@ -17,9 +17,9 @@ import {
   decodeWindowId,
   type ThreadId,
 } from "@octant/contracts";
-import type { GhCommandPort } from "../code/ghPullRequestPort";
-import { GitlabMergeRequestActions } from "../code/gitlabMergeRequestActions";
-import { gitlabRespond } from "../code/pullRequestExtendedGitlab";
+import type { GhCommandPort } from "../checkout/ghPullRequestPort";
+import { GitlabMergeRequestActions } from "../checkout/gitlabMergeRequestActions";
+import { gitlabRespond } from "../checkout/pullRequestExtendedGitlab";
 import { createGithubForgeBridge, type GithubForgeBridgePorts } from "./githubForgeBridge";
 import type { ForgeRequestCredential } from "./forgeHostPort";
 import { createForgeRouter } from "./forgeRouter";

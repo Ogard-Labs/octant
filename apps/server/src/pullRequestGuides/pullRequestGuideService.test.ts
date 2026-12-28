@@ -21,7 +21,7 @@ import {
 } from "@octant/contracts";
 import { Schema } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { PullRequestLinkService } from "../code/pullRequestLinkService";
+import { PullRequestLinkService } from "../checkout/pullRequestLinkService";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";

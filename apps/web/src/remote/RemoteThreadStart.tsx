@@ -16,8 +16,8 @@ import {
   levelWithinProjectLimit,
   folderThreadAccessOfPermissionMode,
 } from "@octant/domain/guardrail-policy";
-import { useFullAccessWarning } from "../code/FullAccessWarning";
-import { PERMISSION_MODE_OPTIONS } from "../code/PermissionModePicker";
+import { useFullAccessWarning } from "../checkout/FullAccessWarning";
+import { PERMISSION_MODE_OPTIONS } from "../checkout/PermissionModePicker";
 import type { ThreadWithCheckout } from "@octant/contracts/checkout-threads";
 import { DEFAULT_CODE_NEW_THREAD_WORKSPACE } from "@octant/contracts/projects";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
@@ -52,8 +52,8 @@ import {
   useRef,
   useState,
 } from "react";
-import { planCheckoutThreadCreate } from "../code/checkoutThreadCreate";
-import type { useCheckoutThreadController } from "../code/useCheckoutThreadController";
+import { planCheckoutThreadCreate } from "../checkout/checkoutThreadCreate";
+import type { useCheckoutThreadController } from "../checkout/useCheckoutThreadController";
 import { ComposerStashControls } from "../composer/ComposerStashControls";
 import type { ComposerStashSubmission } from "../composer/useComposerStash";
 import { useNewTaskComposerStash } from "../composer/useNewTaskComposerStash";

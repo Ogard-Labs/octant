@@ -1,9 +1,9 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { hostAttachmentPicturesUnder } from "../image/attachmentPicture";
-import { CodeBranchesToPushService } from "../code/codeBranchesToPushService";
-import { projectConversationId } from "../code/projectConversationBinding";
+import { CodeBranchesToPushService } from "../checkout/codeBranchesToPushService";
+import { projectConversationId } from "../checkout/projectConversationBinding";
 import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
-import { terminalShellFor } from "../code/terminalShell";
+import { terminalShellFor } from "../checkout/terminalShell";
 import {
   resolveBoundThreadWorkingDirectory,
   threadWorkingDirectoryCurrent,
@@ -57,11 +57,11 @@ import {
 import {
   resolveCodeCheckoutRoot,
   resolveCodeCheckoutRootPathSync,
-} from "../code/codeCheckoutRootResolver";
+} from "../checkout/codeCheckoutRootResolver";
 import {
   initializeWorktreeSubmodules,
   observeCheckoutSubmodules,
-} from "../code/managedWorktreeSubmodules";
+} from "../checkout/managedWorktreeSubmodules";
 import { threadReachesCheckout } from "@octant/domain";
 import { CodeHomeActivityService } from "../activityHistory/codeHomeActivityService";
 import {
@@ -70,31 +70,34 @@ import {
 } from "../activityHistory/codeHomeForgeRead";
 import { activityHistoryHeld, readActivityFacts } from "../persistence/activityHistoryProjection";
 import { createPairedMergeUnlockSlot } from "../hub/pairedMergeUnlock";
-import { createCodeEditDiagnostics } from "../code/codeEditDiagnostics";
+import { createCodeEditDiagnostics } from "../checkout/codeEditDiagnostics";
 import type { HubActScopeSlot } from "../hub/hubActScope";
-import { createCodeLanguageAgentTools } from "../code/codeLanguageAgentTools";
+import { createCodeLanguageAgentTools } from "../checkout/codeLanguageAgentTools";
 import {
   createCodeDebugAgentSessionApprovals,
   createCodeDebugAgentTools,
-} from "../code/codeDebugAgentTools";
-import { CodeDebugService } from "../code/codeDebugService";
+} from "../checkout/codeDebugAgentTools";
+import { CodeDebugService } from "../checkout/codeDebugService";
 import {
   DEBUG_ATTACH_RECEIPT_SUPERVISOR,
   DEBUG_SESSION_RECEIPT_SUPERVISOR,
   DebugAdapterProcessPort,
-} from "../code/debugAdapterProcess";
-import { createLiveDebugAttachTargetInspector } from "../code/debugAttachTargetInspector";
-import { DebugConfigurationApprovalStore } from "../code/debugConfigurationApprovals";
-import { createDebugSessionEgress } from "../code/debugSessionEgress";
-import { DebugSessionRecords } from "../code/debugSessionRecords";
-import { CodeToolchainRegistry } from "../code/codeToolchainRegistry";
-import { CodeLanguageService, type CodeLanguageServerComponent } from "../code/codeLanguageService";
-import { LanguageServerApprovalStore } from "../code/languageServerApprovals";
-import { createLanguageServerEgress } from "../code/languageServerEgress";
+} from "../checkout/debugAdapterProcess";
+import { createLiveDebugAttachTargetInspector } from "../checkout/debugAttachTargetInspector";
+import { DebugConfigurationApprovalStore } from "../checkout/debugConfigurationApprovals";
+import { createDebugSessionEgress } from "../checkout/debugSessionEgress";
+import { DebugSessionRecords } from "../checkout/debugSessionRecords";
+import { CodeToolchainRegistry } from "../checkout/codeToolchainRegistry";
+import {
+  CodeLanguageService,
+  type CodeLanguageServerComponent,
+} from "../checkout/codeLanguageService";
+import { LanguageServerApprovalStore } from "../checkout/languageServerApprovals";
+import { createLanguageServerEgress } from "../checkout/languageServerEgress";
 import { readThreadExternalContentTaint } from "../context/externalContentTaintProjection";
-import { LanguageServerProcessPort } from "../code/languageServerProcess";
-import { managedThreadFolder } from "../code/managedCheckoutThreadCreation";
-import { projectTypeScriptServerBinary } from "../code/projectTypeScriptToolchain";
+import { LanguageServerProcessPort } from "../checkout/languageServerProcess";
+import { managedThreadFolder } from "../checkout/managedCheckoutThreadCreation";
+import { projectTypeScriptServerBinary } from "../checkout/projectTypeScriptToolchain";
 import { EXTENSION_AGGREGATE_TYPE } from "../persistence/extensionProjection";
 import { readDeviceRegistration } from "../persistence/remoteAccessProjection";
 import {
@@ -109,10 +112,13 @@ import {
   createCodeOperationApprovalRouteHandler,
   createDeviceCodeOperationApprovalRouteHandler,
 } from "../codeOperationApprovalRoutes";
-import { suggestProjectActions, suggestRepositoryConfig } from "../code/projectActionSuggestions";
-import { ProjectTerminalService } from "../code/projectTerminalService";
-import { resolvePrintedPathTarget } from "../code/printedPathTarget";
-import { folderThreadStillHoldsShell } from "../work/folderThreadShellHold";
+import {
+  suggestProjectActions,
+  suggestRepositoryConfig,
+} from "../checkout/projectActionSuggestions";
+import { ProjectTerminalService } from "../checkout/projectTerminalService";
+import { resolvePrintedPathTarget } from "../checkout/printedPathTarget";
+import { folderThreadStillHoldsShell } from "../folder/folderThreadShellHold";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import { createLocalServerRouteHandler } from "../localServerRoutes";
 import { createRemoteServerGrantLocalRouteHandler } from "../remoteServerGrantLocalRoutes";
@@ -140,7 +146,7 @@ import {
   createCheckoutThreadExtraFolderResolver,
   pathInResolvedRoot,
   withProjectExtraFolders,
-} from "../code/codeProjectFolderRoot";
+} from "../checkout/codeProjectFolderRoot";
 import type { CodeRuntimeWiring } from "./codeRuntime";
 import type { HarnessStateWiring } from "./harnessState";
 import { serverCodeCheckout, serverThreadOf } from "../serverProjects/serverProjectThreads";

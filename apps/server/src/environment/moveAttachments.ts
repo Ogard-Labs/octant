@@ -9,7 +9,7 @@ import { removeImageMetadata } from "../attachments/imageMetadataRemoval";
 import {
   MAX_FOLDERLESS_ATTACHMENT_BYTES,
   sanitizeFolderlessAttachmentDisplayName,
-} from "../chat/folderlessAttachmentStore";
+} from "../folderless/folderlessAttachmentStore";
 export function attachmentBytes(file: MovedAttachment) {
   return "text" in file ? Buffer.from(file.text) : Buffer.from(file.imageBase64, "base64");
 }

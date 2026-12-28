@@ -20,7 +20,7 @@ import {
   MAX_RESTART_CONTINUATIONS_CUT_OFF,
   QUIT_HOLD_DETAIL,
   type CheckoutThreadRestartContinuationAttempts,
-} from "../code/checkoutThreadRestartContinuation";
+} from "../checkout/checkoutThreadRestartContinuation";
 import { RESTART_CONTINUATION_PROMPT, restartContinuationId } from "../harness/restartContinuation";
 import { AGENT_RUN_RESTART_INTERRUPTED_REASON } from "./agentRunPersistenceService";
 

@@ -5,13 +5,13 @@ import {
   decodeProviderRuntimeEvent,
   decodeFolderTurnAccepted,
 } from "@octant/contracts";
-import { CodeEvidenceStore } from "../code/codeEvidenceStore";
-import { CodeOperationEventStore } from "../code/codeOperationEventStore";
-import { CodeRuntimeWorkRecorder } from "../code/codeRuntimeWorkRecorder";
+import { CodeEvidenceStore } from "../checkout/codeEvidenceStore";
+import { CodeOperationEventStore } from "../checkout/codeOperationEventStore";
+import { CodeRuntimeWorkRecorder } from "../checkout/codeRuntimeWorkRecorder";
 import { LiveTurnRegistry } from "../liveTurn/liveTurnRegistry";
 import { MachineChangeFeed } from "../machineChangeFeed";
-import { FolderTurnLiveStore } from "../work/folderTurnLiveStore";
-import { FolderTurnProjection } from "../work/folderTurnProjection";
+import { FolderTurnLiveStore } from "../folder/folderTurnLiveStore";
+import { FolderTurnProjection } from "../folder/folderTurnProjection";
 import type { PersistenceService } from "../persistence/persistenceService";
 import type { ScaleFixtureSummary } from "./scaleFixture";
 

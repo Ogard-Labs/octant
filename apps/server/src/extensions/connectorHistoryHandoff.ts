@@ -27,7 +27,7 @@ import {
 import { activeFolderlessTurns } from "@octant/domain";
 import { randomUUID } from "node:crypto";
 import { Schema } from "effect";
-import { CODE_OPERATION_EVENT_RECORDED } from "../code/codeOperationEventStore";
+import { CODE_OPERATION_EVENT_RECORDED } from "../checkout/codeOperationEventStore";
 import { readAggregateVersion } from "../persistence/folderlessThreadProjection";
 import type { Journal } from "../persistence/journal";
 import type { SqliteConnection } from "../persistence/sqlitePort";

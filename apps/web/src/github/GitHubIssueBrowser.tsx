@@ -31,8 +31,8 @@ import {
   Search,
   SquarePen,
 } from "../ui/icons";
-import "../code/pull-request-page.css";
-import { GitHubRepositoryPicker } from "../code/GitHubRepositoryPicker";
+import "../checkout/pull-request-page.css";
+import { GitHubRepositoryPicker } from "../checkout/GitHubRepositoryPicker";
 import { absoluteTimeFormatter, relativeTimeLabel } from "../lib/relativeTime";
 import { useDebouncedValue } from "../lib/useDebouncedValue";
 import { Markdown } from "../markdown/Markdown";

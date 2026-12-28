@@ -9,11 +9,11 @@ import {
   PullRequestContextMenu,
   PullRequestMoreMenu,
   usePullRequestActions,
-} from "../code/PullRequestActionsMenu";
-import { pullRequestStateMark } from "../code/pullRequestState";
+} from "../checkout/PullRequestActionsMenu";
+import { pullRequestStateMark } from "../checkout/pullRequestState";
 import { issueForgeState } from "../ui/forgeState";
 import { StatusGlyph } from "../ui/StatusGlyph";
-import { stackJoin, stackPlaceWords } from "../code/stackPlace";
+import { stackJoin, stackPlaceWords } from "../checkout/stackPlace";
 import {
   touchedIssueKey,
   touchedIssuePlace,

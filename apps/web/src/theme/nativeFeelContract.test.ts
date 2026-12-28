@@ -68,10 +68,10 @@ const DISPLAY_TIGHTENING: ReadonlyArray<readonly [rule: string, why: string]> = 
   ["styles/octant.css .quote", "a pulled quote, 24px and up"],
   ["onboarding/first-run.css .first-run__step-title", "the setup step heading, 20px and up"],
   // Headings of 22px that open a page, a pane or a reply.
-  ["styles/chat.css .chat-rich-text h1", "a reply's first heading, 22px"],
-  ["styles/chat.css .chat-transcript__empty h2", "an empty thread's heading, 22px"],
+  ["styles/conversation.css .chat-rich-text h1", "a reply's first heading, 22px"],
+  ["styles/conversation.css .chat-transcript__empty h2", "an empty thread's heading, 22px"],
   [
-    "code/pull-request-page.css .pr-detail .pr-detail__title",
+    "checkout/pull-request-page.css .pr-detail .pr-detail__title",
     "the shared pull request and issue page title, 22px",
   ],
   ["styles/canvas.css .canvas-view__header h1", "an artifact document's title, 22px"],
@@ -88,12 +88,12 @@ const DISPLAY_TIGHTENING: ReadonlyArray<readonly [rule: string, why: string]> = 
     "a second heading in an artifact wearing a look, 22px",
   ],
   [
-    "styles/chat-project-overview.css .chat-project-overview__quick-start h2",
+    "styles/memory-project-overview.css .chat-project-overview__quick-start h2",
     "the Project page's prompt heading, 22px",
   ],
-  ["styles/code-overview.css .code-overview__card h2", "a Project page card's heading, 22px"],
+  ["styles/checkout-overview.css .code-overview__card h2", "a Project page card's heading, 22px"],
   [
-    "styles/code-overview.css .code-overview__toolbar .project-overview__name",
+    "styles/checkout-overview.css .code-overview__toolbar .project-overview__name",
     "a Project's name heading its page, 22px",
   ],
   [
@@ -242,7 +242,7 @@ describe("native feel", () => {
       ["ui/inline-reference.css", ".inline-reference"],
       // A file a reply cites, in its prose: the link it was written as,
       // opened in Files rather than the browser.
-      ["styles/chat.css", ".markdown-cited-file"],
+      ["styles/conversation.css", ".markdown-cited-file"],
       // The questionnaire's own styles move with the questionnaire's redesign.
       ["styles/octant.css", ".questionnaire__checkbox"],
       ["styles/octant.css", ".questionnaire-summary summary"],

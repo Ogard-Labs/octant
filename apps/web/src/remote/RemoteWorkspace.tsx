@@ -22,18 +22,18 @@ import { CanvasWorkspaceTab } from "../canvas/CanvasWorkspaceTab";
 import {
   createFolderlessThreadReadCursorStore,
   useFolderlessThreadController,
-} from "../chat/useFolderlessThreadController";
+} from "../folderless/useFolderlessThreadController";
 import { ThreadAsksContext } from "../transcript/threadAsks";
-import { CheckoutWorkspace } from "../code/CheckoutWorkspace";
-import { createCheckoutThreadReadCursorStore } from "../code/checkoutThreadControllerState";
-import { useCheckoutThreadController } from "../code/useCheckoutThreadController";
+import { CheckoutWorkspace } from "../checkout/CheckoutWorkspace";
+import { createCheckoutThreadReadCursorStore } from "../checkout/checkoutThreadControllerState";
+import { useCheckoutThreadController } from "../checkout/useCheckoutThreadController";
 import type { MachineChangeRevisions } from "../polling/useMachineChangeFeed";
 import { createThreadReadSync, type ThreadReadSync } from "../threads/threadReadSync";
 import { RemoteAccessDefaults, RemoteFolderlessGenerationDefaults } from "./RemoteAccessDefaults";
 import { RemoteCoordinatorProposals } from "./RemoteCoordinatorProposals";
 import { RemoteProjectTools } from "./RemoteProjectTools";
 import { RemoteCodeFiles } from "./RemoteCodeFiles";
-import { confirmFilesClose, filesCloseScope } from "../code/filesCloseGuard";
+import { confirmFilesClose, filesCloseScope } from "../checkout/filesCloseGuard";
 import {
   RemoteCodePullRequest,
   RemoteCodeReview,
@@ -56,7 +56,7 @@ import type { RemoteShellSettingsPort } from "./useRemoteShellSettings";
 import { useAppleProjects } from "../apple/useAppleProjects";
 import { useDeviceApprovals } from "./deviceApprovals";
 import type { CitedFile } from "../markdown/citedFile";
-import type { CodeReviewFileRequest } from "../code/codeReviewNavigation";
+import type { CodeReviewFileRequest } from "../checkout/codeReviewNavigation";
 import {
   RemoteCheckoutThreadStart,
   type RemoteCheckoutThreadStartProps,
@@ -70,8 +70,8 @@ import { OctantButton } from "../ui/base/OctantButton";
 import "../styles/machine-connections-map.css";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
-import { createFolderThreadReadCursorStore } from "../work/folderThreadReadCursors";
-import { useFolderThreadNavigation } from "../work/useFolderThreadNavigation";
+import { createFolderThreadReadCursorStore } from "../folder/folderThreadReadCursors";
+import { useFolderThreadNavigation } from "../folder/useFolderThreadNavigation";
 import {
   canvasClientFor,
   externalContentClientFor,
@@ -103,7 +103,7 @@ import { ThreadNoticesWithoutWindow } from "../shell/threadNotices";
 import { ToolCallRecordsClientContext } from "../transcript/toolCallRecordsReader";
 
 const RemoteHarnessQuestions = lazy(() => import("./RemoteHarnessQuestions"));
-const RemoteCoordinatorPlaybooksPanel = lazy(() => import("../code/CoordinatorPlaybooksPanel"));
+const RemoteCoordinatorPlaybooksPanel = lazy(() => import("../checkout/CoordinatorPlaybooksPanel"));
 
 const RemoteDesktopPane = lazy(async () => ({
   default: (await import("../desktop/DesktopPane")).DesktopPane,
@@ -265,10 +265,12 @@ export function RemoteWorkspace(rawProps: RemoteWorkspaceProps) {
 const QUIET_READING: ReplyDetailReading = { defaultLevel: "low", threads: [] };
 
 const FolderlessWorkspace = lazy(() =>
-  import("../chat/FolderlessWorkspace").then((module) => ({ default: module.FolderlessWorkspace })),
+  import("../folderless/FolderlessWorkspace").then((module) => ({
+    default: module.FolderlessWorkspace,
+  })),
 );
 const FolderWorkspace = lazy(() =>
-  import("../work/FolderWorkspace").then((module) => ({
+  import("../folder/FolderWorkspace").then((module) => ({
     default: module.FolderWorkspace,
   })),
 );

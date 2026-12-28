@@ -13,8 +13,8 @@ import {
   WindowControlsContainer,
   type WindowControlsContainerProps,
 } from "../app/WindowControlsContainer";
-import { CodeDiffPane } from "../code/CodeDiffPane";
-import { CodeTerminalPane } from "../code/CodeTerminalPane";
+import { CodeDiffPane } from "../checkout/CodeDiffPane";
+import { CodeTerminalPane } from "../checkout/CodeTerminalPane";
 import {
   ComposerContextMeterGate,
   ComposerContextMeterProvider,
@@ -77,7 +77,7 @@ import {
   createCodeProjectView,
   readProjectViewState,
   writeProjectViewState,
-} from "../code/codeProjectViewModel";
+} from "../checkout/codeProjectViewModel";
 import type { ThreadTaskProgress } from "../transcript/ThreadTasksPanel";
 import { usePublishThreadTaskList } from "../transcript/threadTaskLists";
 import { ThreadActivityPictureInPicture } from "../threadActivity/ThreadActivityPictureInPicture";

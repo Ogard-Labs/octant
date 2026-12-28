@@ -15,7 +15,7 @@ import type { ExtensionClient } from "@octant/client-runtime/extension-client";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
 import type { ThreadPendingRequest, WaitingAsk } from "@octant/contracts/pending-requests";
 import { decodeProjectMemoryProposalId } from "@octant/contracts/projects";
-import { providerAnswerOutcome } from "../code/checkoutThreadControllerState";
+import { providerAnswerOutcome } from "../checkout/checkoutThreadControllerState";
 
 /** Rows the Needs you card lists before it says "+N more". */
 export const NEEDS_YOU_ROW_LIMIT = 5;

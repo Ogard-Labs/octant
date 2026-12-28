@@ -13,7 +13,7 @@ import { DocumentQuoteScope } from "../preview/DocumentQuote";
 import { PreviewShell } from "../preview/PreviewShell";
 import { usePreviewController } from "../preview/usePreviewController";
 import { OctantSelectField } from "../ui/base/OctantSelect";
-import { noticeTouches, useCodeFileChangeWatch } from "../code/useCodeFileChangeWatch";
+import { noticeTouches, useCodeFileChangeWatch } from "../checkout/useCodeFileChangeWatch";
 import type { LocalDocument } from "../shell/writtenDocuments";
 
 type Props = Pick<

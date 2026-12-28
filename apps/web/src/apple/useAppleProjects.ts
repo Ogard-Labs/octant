@@ -3,7 +3,7 @@ import { decodeAppleProjectPath } from "@octant/contracts/apple-toolchain";
 import type { CodeFileListingClient } from "@octant/client-runtime";
 import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { documentIsVisible } from "../polling/documentVisibility";
-import { useCodeFileListingController } from "../code/useCodeFileListingController";
+import { useCodeFileListingController } from "../checkout/useCodeFileListingController";
 
 export interface AppleProjectEntry {
   /** Checkout-relative path, exactly as the host listed it. */

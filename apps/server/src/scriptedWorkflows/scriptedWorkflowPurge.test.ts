@@ -9,7 +9,7 @@ import {
   type ProviderUsageLimit,
   type FolderTurnState,
 } from "@octant/contracts";
-import { ManagedWorktreeService } from "../code/managedWorktreeService";
+import { ManagedWorktreeService } from "../checkout/managedWorktreeService";
 import { deterministicUuid } from "../deterministicUuid";
 import { readAggregateVersion } from "../persistence/folderlessThreadProjection";
 import { makePersistenceLive, Persistence } from "../persistence/persistenceService";

@@ -54,9 +54,9 @@ import {
 import {
   CheckoutAttachmentGallery,
   type CheckoutAttachmentReader,
-} from "../code/CheckoutAttachmentGallery";
+} from "../checkout/CheckoutAttachmentGallery";
 import type { CheckoutAttachmentReference, CodeProjectPullRequestView } from "@octant/contracts";
-import { projectFreshnessFor } from "../code/CodeProjectPullRequests";
+import { projectFreshnessFor } from "../checkout/CodeProjectPullRequests";
 import { CodeCheckoutProvider, type CodeCheckoutFacts } from "./CodeCheckoutContext";
 import { EnvironmentGitGroup } from "./EnvironmentGitGroup";
 import { EnvironmentGroup, EnvironmentItem, EnvironmentRow } from "./EnvironmentGroup";
@@ -81,7 +81,7 @@ import type { OctantHostBridge } from "../shell/hostBridge";
 import { EnvironmentGoal } from "./EnvironmentGoal";
 import { EnvironmentSubagents } from "./EnvironmentSubagents";
 import { EnvironmentRoutines } from "./EnvironmentRoutines";
-import { ThreadPullRequestReviewerSection } from "../code/PullRequestReviewerSettings";
+import { ThreadPullRequestReviewerSection } from "../checkout/PullRequestReviewerSettings";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogHeader } from "../ui/base/OctantDialogParts";
@@ -105,8 +105,11 @@ const LinkedIssuesDialog = lazy(() =>
 const ShipPanel = lazy(() =>
   import("../ship/ShipPanel").then((module) => ({ default: module.ShipPanel })),
 );
-import type { PullCodeBranchOutcome } from "../code/pullCodeBranch";
-import type { CodeBranchPreviewOutcome, SwitchCodeBranchOutcome } from "../code/switchCodeBranch";
+import type { PullCodeBranchOutcome } from "../checkout/pullCodeBranch";
+import type {
+  CodeBranchPreviewOutcome,
+  SwitchCodeBranchOutcome,
+} from "../checkout/switchCodeBranch";
 
 type CheckoutWorkspaceTab = Extract<
   WorkspaceTab,

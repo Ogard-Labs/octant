@@ -11,8 +11,8 @@ import {
   decodeProviderServiceLimits,
 } from "@octant/contracts";
 import { deriveCatalogEpoch, type CapabilityCatalogEntry } from "./capabilityCatalog";
-import { observeWorkContext, publishWorkContext } from "../work/workContextInspection";
-import { planFolderTurnContext } from "../work/folderTurnContext";
+import { observeWorkContext, publishWorkContext } from "../folder/workContextInspection";
+import { planFolderTurnContext } from "../folder/folderTurnContext";
 import { decodeThreadId } from "@octant/contracts";
 import { ContextHarnessService } from "./contextHarnessService";
 import { purgeContextSubjectContent } from "../persistence/contextProjection";

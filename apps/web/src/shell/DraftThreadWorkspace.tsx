@@ -9,9 +9,9 @@ import {
 } from "@octant/client-runtime/typed-composer-text";
 import { decodeThreadWorkingDirectory, type ThreadWorkingFolderChoice } from "@octant/contracts";
 import { ApprovedWorkingFolderControl } from "../environment/ApprovedWorkingFolderControl";
-import { serverCheckoutThreadProviderGroups } from "../code/composer/serverCheckoutComposer";
+import { serverCheckoutThreadProviderGroups } from "../checkout/composer/serverCheckoutComposer";
 import { useDraftModelOptions } from "../providers/useDraftModelOptions";
-import type { AutoReview } from "../code/autoReview";
+import type { AutoReview } from "../checkout/autoReview";
 import {
   NewTaskDraftsContext,
   NewTaskDraftScopeContext,
@@ -29,7 +29,7 @@ import {
   composerProviderMentions,
   useComposerAtMenu,
 } from "../composer/useComposerAtMenu";
-import { useExtensionDraftSelections } from "../chat/useExtensionDraftSelections";
+import { useExtensionDraftSelections } from "../folderless/useExtensionDraftSelections";
 import { providerFamilyForThread } from "../providers/providerFamily";
 import type { ExtensionSelection } from "@octant/contracts/extensions";
 import {
@@ -96,9 +96,9 @@ import { joinDefaultFolderDisplayPath } from "../settings/defaultFolderDisplay";
 import {
   CheckoutComposerAdapter,
   type CheckoutComposerSubmitInput,
-} from "../code/composer/CheckoutComposerAdapter";
-import { useWorktreeRemoteFacts } from "../code/composer/useWorktreeRemoteFacts";
-import { FolderComposerAdapter } from "../work/composer/FolderComposerAdapter";
+} from "../checkout/composer/CheckoutComposerAdapter";
+import { useWorktreeRemoteFacts } from "../checkout/composer/useWorktreeRemoteFacts";
+import { FolderComposerAdapter } from "../folder/composer/FolderComposerAdapter";
 import { pickerHasReadyInstance } from "../providers/pickerReadiness";
 import { ComposerModelPicker } from "../providers/ComposerModelPicker";
 import { useDraftAgentsChoice } from "../providers/agentsModelSettings";

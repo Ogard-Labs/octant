@@ -1,6 +1,6 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { FolderlessThreadClient } from "@octant/client-runtime/folderless-thread-client";
-import { autoReviewFor } from "../code/autoReview";
+import { autoReviewFor } from "../checkout/autoReview";
 import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type { WorkMutationClient } from "@octant/client-runtime/work-mutation-client";
 import type { WorkRequestClient } from "@octant/client-runtime/work-request-client";
@@ -13,21 +13,23 @@ import { buildModelPickerGroups } from "@octant/domain";
 import type { ZenLiveCardActivity } from "@octant/domain";
 import { lazy, Suspense, useCallback, useMemo, type ReactNode } from "react";
 const FolderlessWorkspace = lazy(() =>
-  import("../chat/FolderlessWorkspace").then((module) => ({ default: module.FolderlessWorkspace })),
+  import("../folderless/FolderlessWorkspace").then((module) => ({
+    default: module.FolderlessWorkspace,
+  })),
 );
 import {
   useFolderlessThreadController,
   type FolderlessThreadReadCursorStore,
-} from "../chat/useFolderlessThreadController";
+} from "../folderless/useFolderlessThreadController";
 import {
   useCheckoutThreadController,
   type CheckoutThreadReadCursorStore,
-} from "../code/useCheckoutThreadController";
+} from "../checkout/useCheckoutThreadController";
 import { useThreadActivityRevision } from "../polling/ThreadActivityRevisions";
 import type { ProviderController } from "../providers/useProviderController";
 import { OctantButton } from "../ui/base/OctantButton";
 const FolderWorkspace = lazy(() =>
-  import("../work/FolderWorkspace").then((module) => ({
+  import("../folder/FolderWorkspace").then((module) => ({
     default: module.FolderWorkspace,
   })),
 );
@@ -35,7 +37,7 @@ import type { ZenLiveThreadCard } from "./ZenThreadElement";
 import { OctantAlert } from "../ui/base/OctantAlert";
 
 const ZenCheckoutWorkspace = lazy(() =>
-  import("../code/CheckoutWorkspace").then(({ CheckoutWorkspace }) => ({
+  import("../checkout/CheckoutWorkspace").then(({ CheckoutWorkspace }) => ({
     default: CheckoutWorkspace,
   })),
 );

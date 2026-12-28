@@ -21,7 +21,7 @@ const engine = vi.hoisted(() => ({
 
 // The terminal engine draws on a canvas, so a caret of its own stands in for
 // it. Everything above the engine is the shell's own.
-vi.mock("./code/xtermRuntime", () => ({
+vi.mock("./checkout/xtermRuntime", () => ({
   loadPromptIconFont: async () => undefined,
   mount: (element: HTMLElement, options: { readonly interceptKey?: Intercept }) => {
     const caret = document.createElement("textarea");

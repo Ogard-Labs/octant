@@ -2,7 +2,7 @@ import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { hasThreadCheckout, hasThreadFolder } from "@octant/domain/thread-policy";
 import { readAgentThread } from "../threadReadAuthority";
-import { readToolEnabledTextView } from "../chat/folderlessToolAuthority";
+import { readToolEnabledTextView } from "../folderless/folderlessToolAuthority";
 import { directSetup } from "../hub/directSetup";
 import { directSignIn } from "../hub/directSignIn";
 import type { NavigatorStopSlot } from "../navigatorAssistant/navigatorTools";
@@ -12,7 +12,7 @@ import { createOwnerApprovalHost } from "../hub/ownerApprovalHost";
 import { createOwnerApprovalJournal } from "../hub/ownerApprovalJournal";
 import type { WorkRequestStateWiring } from "./workRequestState";
 import type { ScriptedWorkflowAttachment } from "../scriptedWorkflows/scriptedWorkflowHost";
-import { CheckoutThreadService } from "../code/checkoutThreadService";
+import { CheckoutThreadService } from "../checkout/checkoutThreadService";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { homedir, hostname, networkInterfaces } from "node:os";
@@ -47,11 +47,11 @@ import {
 import { Schema } from "effect";
 import { decodeBrowserThreadId } from "@octant/contracts/browser-automation";
 import { REMOTE_ACCESS_PROTOCOL_VERSION } from "@octant/contracts/remote-access";
-import { recognizedManagedWorktreeRoots } from "../code/managedWorktreeService";
+import { recognizedManagedWorktreeRoots } from "../checkout/managedWorktreeService";
 import {
   recognizedManagedWorktreeSetRoots,
   type ManagedWorktreeSetReceiptStore,
-} from "../code/managedWorktreeSetReceiptStore";
+} from "../checkout/managedWorktreeSetReceiptStore";
 import {
   purgeThreadArtifacts,
   removeMirrorFiles,
@@ -180,7 +180,7 @@ import { createProviderCredentialCopyBroker } from "../hub/ownerCredentialBroker
 import { createOwnerPostureHost } from "../hub/ownerPostureHost";
 import { createOwnerThreadWakeHost } from "../hub/ownerThreadWakeHost";
 import { createPeerCredentialRouteHandler } from "../hub/peerCredentialRoutes";
-import type { ManagedWorktreeReceiptStore } from "../code/managedWorktreeReceiptStore";
+import type { ManagedWorktreeReceiptStore } from "../checkout/managedWorktreeReceiptStore";
 import type { LiveTurnRegistry } from "../liveTurn/liveTurnRegistry";
 import { createComputerLinkJournal } from "../environment/computerLinkJournal";
 import { MoveCheckpoints, MOVE_CHECKPOINT_INTERVAL } from "../environment/moveCheckpoints";
@@ -218,7 +218,7 @@ import {
   createPeerThreadsHostPort,
   type HostSiblingThreadsSlot,
 } from "../siblingThreads/hostSiblingThreadSource";
-import type { FolderlessThreadService } from "../chat/folderlessThreadService";
+import type { FolderlessThreadService } from "../folderless/folderlessThreadService";
 import { OwnerUnlockService } from "../hub/ownerUnlock";
 import { PairedMergeUnlockService } from "../hub/pairedMergeUnlock";
 import { hubActScopeFromHost, type HubActScopeSlot } from "../hub/hubActScope";

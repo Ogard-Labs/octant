@@ -10,8 +10,8 @@ import type {
   ForgeCiRerunResult,
   ForgeCiMissingLogReason,
   ForgePullRequestSwitchPort,
-} from "../code/forgePullRequestPorts";
-import { MAX_PULL_REQUEST_CI_RERUNS } from "../code/pullRequestCiPort";
+} from "../checkout/forgePullRequestPorts";
+import { MAX_PULL_REQUEST_CI_RERUNS } from "../checkout/pullRequestCiPort";
 import { redactHostSecrets } from "../process/secretRedaction";
 
 export type CiPlan = Extract<ForgeCiRerunPlan, { status: "planned" }>;

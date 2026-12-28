@@ -27,16 +27,16 @@ import { codeWorktreeReceiptId } from "../automation/threadRoutineDraft";
 import {
   CodeProjectPullRequestSwitchService,
   type PullRequestObservationDemand,
-} from "../code/codeProjectPullRequestSwitchService";
-import type { ForgePullRequestSwitchObservation } from "../code/forgePullRequestPorts";
-import { createManagedWorktreeNodePorts } from "../code/managedWorktreeNodePorts";
-import { PullRequestLinkService } from "../code/pullRequestLinkService";
-import { RepositoryTestProcessPort } from "../code/repositoryTestProcessPort";
-import { deriveExistingWorktreeCheckoutId } from "../code/repositoryIdentity";
+} from "../checkout/codeProjectPullRequestSwitchService";
+import type { ForgePullRequestSwitchObservation } from "../checkout/forgePullRequestPorts";
+import { createManagedWorktreeNodePorts } from "../checkout/managedWorktreeNodePorts";
+import { PullRequestLinkService } from "../checkout/pullRequestLinkService";
+import { RepositoryTestProcessPort } from "../checkout/repositoryTestProcessPort";
+import { deriveExistingWorktreeCheckoutId } from "../checkout/repositoryIdentity";
 import {
   createWorkflowPullRequestObservation,
   type ScriptedWorkflowPullRequestPort,
-} from "../code/workflowPullRequestObservation";
+} from "../checkout/workflowPullRequestObservation";
 import { ScriptedWorkflowBindings } from "./scriptedWorkflowBindings";
 import { createScriptedWorkflowCommandPort } from "./scriptedWorkflowCommandPort";
 import {

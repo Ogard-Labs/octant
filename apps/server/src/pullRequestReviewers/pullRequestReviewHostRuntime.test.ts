@@ -36,9 +36,9 @@ import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-
 import type { ProviderDriver } from "@octant/provider-sdk/driver";
 import { Effect, Queue, Schema, Stream } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
-import { CodeOperationService } from "../code/codeOperationService";
-import type { GhCommandPort } from "../code/ghPullRequestPort";
-import { ReviewFindingService } from "../code/reviewFindingService";
+import { CodeOperationService } from "../checkout/codeOperationService";
+import type { GhCommandPort } from "../checkout/ghPullRequestPort";
+import { ReviewFindingService } from "../checkout/reviewFindingService";
 import { TurnMetricsStore } from "../metrics/turnMetricsStore";
 import { Journal } from "../persistence/journal";
 import { MIGRATIONS, applyMigrations } from "../persistence/migrations";

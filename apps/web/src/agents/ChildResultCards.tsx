@@ -9,7 +9,7 @@ import {
   type ChildResultBlock,
 } from "@octant/domain/child-result-delivery";
 import { useContext, useEffect, useId, useState, type ReactNode } from "react";
-import { FolderlessRichText } from "../chat/FolderlessRichText";
+import { FolderlessRichText } from "../folderless/FolderlessRichText";
 import { modelDisplayName } from "../providers/providerModelLabel";
 import { OctantButton } from "../ui/base/OctantButton";
 import { ResultDisclosure } from "./AgentRunResults";

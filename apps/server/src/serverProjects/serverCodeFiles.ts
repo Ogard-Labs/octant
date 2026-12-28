@@ -14,16 +14,16 @@ import {
   type CodeRelativePath,
 } from "@octant/contracts/checkout-threads";
 import { classifyPathContainment } from "@octant/domain";
-import type { CodeConfinedFileRead } from "../code/codeConfinedFileRead";
-import type { CodeContentStore } from "../code/codeContentStore";
-import { deriveCodeFileId } from "../code/codeFileIdentity";
+import type { CodeConfinedFileRead } from "../checkout/codeConfinedFileRead";
+import type { CodeContentStore } from "../checkout/codeContentStore";
+import { deriveCodeFileId } from "../checkout/codeFileIdentity";
 import { sniffBinaryImageMediaType } from "../fileImagePreview";
 import {
   MAX_EDITABLE_CODE_FILE_BYTES,
   type CodeFileMetadata,
   type CodeFileOpenResult,
   type CodeFileSaveResult,
-} from "../code/codeFileService";
+} from "../checkout/codeFileService";
 import type { ServerAddress, ServerCall, ServerConnection } from "./serverConnection";
 import { RESOLVE_INSIDE, serverCredentialPathRefusal, withProtectedPaths } from "./serverFiles";
 import { listServerDirectory } from "./serverDirectoryListing";

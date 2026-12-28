@@ -7,7 +7,7 @@ import { type FolderBoundRoute, THREAD_STREAM_BY_ROUTE } from "@octant/contracts
 import {
   readToolEnabledThreadWithoutFolder,
   readToolEnabledTextView,
-} from "../chat/folderlessToolAuthority";
+} from "../folderless/folderlessToolAuthority";
 import {
   documentToolsForTurn,
   type ResolveDocumentAgentBinding,
@@ -27,9 +27,9 @@ import type { ScriptedWorkflowToolSource } from "../scriptedWorkflows/scriptedWo
 import { turnScopeCurrent } from "../turnScope";
 import { lowerScriptedWorkflowLevel } from "@octant/domain/scripted-workflow-policy";
 import { helperModelRolesSetUp } from "@octant/domain/thread-helper-model-policy";
-import { resolveCodeCheckoutRoot } from "../code/codeCheckoutRootResolver";
+import { resolveCodeCheckoutRoot } from "../checkout/codeCheckoutRootResolver";
 import { connectorAppNotesContext } from "../persistence/threadConnectorAppNoteStore";
-import { CheckoutThreadService } from "../code/checkoutThreadService";
+import { CheckoutThreadService } from "../checkout/checkoutThreadService";
 import { createCredentialTool } from "../credentials/credentialTool";
 import {
   closeSecretCardsOnMessage,
@@ -38,7 +38,7 @@ import {
   folderThreadSecrets,
   type ThreadSecretTurnFacts,
 } from "./threadSecrets";
-import { cleanedUpWorktreeOf } from "../code/cleanedUpWorktrees";
+import { cleanedUpWorktreeOf } from "../checkout/cleanedUpWorktrees";
 import { workspaceThreadProjectId, type HubActScopeSlot } from "../hub/hubActScope";
 import { eventActorForPrincipal } from "../principalEventActor";
 import { createProductFeedbackTurnPort } from "../browser/productFeedbackTurnPort";
@@ -51,7 +51,7 @@ import { threadWorkingDirectoryCurrent } from "../threadWorkingDirectoryAuthorit
 import { decodeComputerUseOwner } from "@octant/contracts/computer-use-plugin";
 import { randomUUID } from "node:crypto";
 import { createCoordinatorCountStore } from "../coordinator/coordinatorCountStore";
-import { WorkMessageWake } from "../work/workMessageWake";
+import { WorkMessageWake } from "../folder/workMessageWake";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import { mkdirSync, rmSync } from "node:fs";
 import { lstat } from "node:fs/promises";
@@ -98,9 +98,9 @@ import { launchCredentialsKey } from "../providers/providerOwnChannels";
 import { OutlivingSessions, type RuntimeTurnStarter } from "../providers/outlivingSessions";
 import { createRestartCutOffTasks } from "../providers/restartCutOffTasks";
 import { readJournaledSessionHistory } from "../providers/nativeSessionHistory";
-import { createWorkSessionRouteHandler } from "../work/workSessionRoutes";
-import { stopKeptSessionsOfChangedFolderThreads } from "../work/workKeptSessions";
-import { checkoutThreadTurns } from "../code/codeForkPoint";
+import { createWorkSessionRouteHandler } from "../folder/workSessionRoutes";
+import { stopKeptSessionsOfChangedFolderThreads } from "../folder/workKeptSessions";
+import { checkoutThreadTurns } from "../checkout/codeForkPoint";
 import { SERVER_WORK_RUNTIME_NOT_HARNESS } from "../serverProjects/serverProjectThreads";
 import {
   bindServerFolderTurn,
@@ -108,7 +108,7 @@ import {
   serverWorkProjectOf,
 } from "../serverProjects/serverFolderThreads";
 import { ThreadMessageQueueService } from "../messageQueue/threadMessageQueueService";
-import { threadWithActiveTurnPosture } from "../code/codeOperationRuntime";
+import { threadWithActiveTurnPosture } from "../checkout/codeOperationRuntime";
 import { createPersonSteering } from "../messageQueue/deviceSteering";
 import { createThreadMessageQueuePort } from "../messageQueue/threadMessageQueuePorts";
 import { journalThreadMessageSteered } from "../messageQueue/threadMessageSteeredRecord";
@@ -129,21 +129,21 @@ import { type ThreadWakeupModePort, threadWakeupSender } from "../wakeups/thread
 import { startEventLoopLagDetector } from "../eventLoopLag";
 import { admittedParentWorkContext } from "../agentRun/agentRunParentContext";
 import { readImportedConversationHistoryWithForkAncestors } from "../agentRun/importedConversationHistory";
-import { FolderTurnFileObserver } from "../work/folderTurnFileObserver";
+import { FolderTurnFileObserver } from "../folder/folderTurnFileObserver";
 import {
   FolderThreadService,
   FolderThreadServiceError,
   folderTurnFailed,
-} from "../work/folderThreadService";
-import { WorkCoordinatorService } from "../work/workCoordinatorService";
-import { FolderTurnRuntime, workSessionKey, workSessionTerms } from "../work/folderTurnRuntime";
-import { FolderTurnService, wakeupTurnOutcome } from "../work/folderTurnService";
-import { withWorkflowLifecycle } from "../work/folderThreadWorkflowHook";
-import { WorkflowEventStore } from "../work/workflowEventStore";
-import { WorkflowProjection } from "../work/workflowProjection";
-import { WorkflowService } from "../work/workflowService";
+} from "../folder/folderThreadService";
+import { WorkCoordinatorService } from "../folder/workCoordinatorService";
+import { FolderTurnRuntime, workSessionKey, workSessionTerms } from "../folder/folderTurnRuntime";
+import { FolderTurnService, wakeupTurnOutcome } from "../folder/folderTurnService";
+import { withWorkflowLifecycle } from "../folder/folderThreadWorkflowHook";
+import { WorkflowEventStore } from "../folder/workflowEventStore";
+import { WorkflowProjection } from "../folder/workflowProjection";
+import { WorkflowService } from "../folder/workflowService";
 import { resolveBoundThreadWorkingDirectory } from "../threadWorkingDirectoryAuthority";
-import { attachWorkRequestRuntime } from "../work/workRequestRuntime";
+import { attachWorkRequestRuntime } from "../folder/workRequestRuntime";
 import { createPlanProposalTools } from "../plan/planProposalTools";
 import { createGoalLoopRouteHandler } from "../goal/goalLoopRoutes";
 import { GoalLoopEventStore } from "../goal/goalLoopEventStore";
@@ -151,12 +151,12 @@ import { GoalLoopService } from "../goal/goalLoopService";
 import { chargeGoalForRound } from "../goal/goalLoopCharge";
 import { GoalLoopScheduler } from "../goal/goalLoopScheduler";
 import { createGoalLoopWorkRoundRunner } from "../goal/goalLoopWorkRoundRunner";
-import { FolderTurnUsageStore } from "../work/folderTurnUsageStore";
+import { FolderTurnUsageStore } from "../folder/folderTurnUsageStore";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import {
   threadMentionContextResolver,
   sideChatReturnContextResolver,
-} from "../chat/threadMentionService";
+} from "../folderless/threadMentionService";
 import { createFileMentionRouteHandler } from "../fileMentionRoutes";
 import { pinFileMentionExtraRoots, pinFileMentionRoot } from "../fileMentionIo";
 import { fileMentionContextBlocks, FileMentionService } from "../fileMentionService";
@@ -187,7 +187,7 @@ import {
   createReportFinishedTool,
   observeFolderFinishedDiff,
 } from "../finishedReceipts/finishedReceiptTools";
-import { createFolderThreadMentionDirectory } from "../chat/threadMentionService";
+import { createFolderThreadMentionDirectory } from "../folderless/threadMentionService";
 import { createThreadsTools } from "../siblingThreads/siblingThreadTools";
 import type { FolderThreadsToolsFor } from "../siblingThreads/threadsToolCaller";
 import {
@@ -243,7 +243,7 @@ import {
 import {
   boardRuntimeActivityFromTurnsAndSignals,
   type WorkBoardRuntimeActivity,
-} from "../work/folderBoardService";
+} from "../folder/folderBoardService";
 import { createCanvasAgentTools } from "../canvas/canvasAgentTools";
 import { createThreadFolderTools } from "../threadFolders/threadFolderTools";
 import { saveGeneratedImageUnder, writeConfinedNewFileUnder } from "../image/generatedImageSave";
@@ -256,8 +256,8 @@ import { attachedImageSources, workspaceImageSources } from "../image/threadImag
 import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
 import { describeTurnImages, type ImageDescriber } from "../harness/imageDescription";
 import { lookToolForThread } from "../image/lookTool";
-import { prepareProjectTerminalProtections } from "../code/projectTerminalProtections";
-import { terminalShellFor } from "../code/terminalShell";
+import { prepareProjectTerminalProtections } from "../checkout/projectTerminalProtections";
+import { terminalShellFor } from "../checkout/terminalShell";
 import type { ProviderRuntimeNetworkPort } from "../network/providerRuntimeNetwork";
 import {
   createWorkTerminalTools,
@@ -265,7 +265,7 @@ import {
   workAgentTerminalId,
   type WorkTerminalCeiling,
   type WorkTerminalStart,
-} from "../work/workAgentTerminal";
+} from "../folder/workAgentTerminal";
 import { providerTakesFileNatively, supportsConversationInput } from "./conversationInputs";
 import { modelLabelOf } from "./imageDescriber";
 import { combineAppManagedToolSets } from "../providers/appManagedToolSet";
@@ -297,7 +297,7 @@ import type { FolderlessThreadWiring } from "./folderlessThreads";
 import type { CanvasWiring } from "./canvas";
 import type { HarnessStateWiring } from "./harnessState";
 import type { WorkRequestStateWiring } from "./workRequestState";
-import { folderTurnToolLevel } from "../work/folderTurnToolLevel";
+import { folderTurnToolLevel } from "../folder/folderTurnToolLevel";
 
 import type { ProjectHookService } from "../projectHooks/projectHookService";
 import type { ThreadRuntimeScratch } from "../providers/providerRuntimeScratch";

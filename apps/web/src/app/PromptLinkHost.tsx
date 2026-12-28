@@ -21,7 +21,7 @@ import type { providerGroupsForProject } from "../projects/providerGroupsForProj
 import { matchLinkedModel } from "../providers/linkedModelSelection";
 import { NewThreadProjectList } from "../shell/NewThreadProjectList";
 import { OctantToast } from "../ui/base/OctantToast";
-import type { CheckoutThreadController } from "../code/useCheckoutThreadController";
+import type { CheckoutThreadController } from "../checkout/useCheckoutThreadController";
 import type { ShellActions } from "./shellActions";
 
 /** The model a link chose, for the draft it opened only. */

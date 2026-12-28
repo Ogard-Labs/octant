@@ -5,7 +5,7 @@ import {
   createWorkResearchRouteHandler,
   type WorkResearchRouteDependencies,
 } from "./workResearchRoutes";
-import type { WorkResearchBriefEntry } from "./work/workResearchProjection";
+import type { WorkResearchBriefEntry } from "./folder/workResearchProjection";
 
 const capability = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000901");

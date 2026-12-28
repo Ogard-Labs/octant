@@ -18,7 +18,7 @@ import type { CloudDocumentContext } from "@octant/contracts/cloud-documents";
 import { activePaneContext } from "@octant/domain/shell-policy";
 import { Schema } from "effect";
 import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
-import type { CodeFileRootResolution } from "../code/checkoutThreadService";
+import type { CodeFileRootResolution } from "../checkout/checkoutThreadService";
 import type { PersistenceService } from "../persistence/persistenceService";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import { physicalDirectoryIdentity } from "../threadWorkingDirectoryAuthority";

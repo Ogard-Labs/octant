@@ -9,7 +9,7 @@ import {
   decodeLinearIssueListPage,
 } from "@octant/contracts/linear-issues";
 import type { ReactNode } from "react";
-import { CodeGitPane } from "../code/CodeGitPane";
+import { CodeGitPane } from "../checkout/CodeGitPane";
 import { GitHubIssueBrowser } from "../github/GitHubIssueBrowser";
 import { LinearIssueBrowser } from "../linear/LinearIssueBrowser";
 import { drawn } from "./surfaceScenes";

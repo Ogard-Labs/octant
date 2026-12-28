@@ -1,14 +1,14 @@
 import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { decodeThreadId } from "@octant/contracts/thread-id";
 import { pullRequestDescriptionDraft } from "./projectPullRequestReviewWiring";
-import { projectPullRequestKey } from "../code/projectPullRequestKey";
+import { projectPullRequestKey } from "../checkout/projectPullRequestKey";
 import type { FolderBoundRoute, ThreadRoute } from "@octant/contracts/thread-route";
 import type { WorkflowRunTarget } from "../automation/workflows/workflowRunsAccess";
 import { workflowClientOnDemand } from "../automation/workflows/workflowClientOnDemand";
 import type { PendingRequestRead } from "../pendingRequests/usePendingRequests";
-import { gitlabPullRequestReads } from "../code/gitlabPullRequestReads";
+import { gitlabPullRequestReads } from "../checkout/gitlabPullRequestReads";
 import type { ProjectId } from "@octant/contracts/projects";
-import type { CodeCheckChoice } from "../code/checkoutThreadCommands";
+import type { CodeCheckChoice } from "../checkout/checkoutThreadCommands";
 import type { ThreadWithCheckout } from "@octant/contracts/checkout-threads";
 import {
   decodeUtcTimestamp,
@@ -35,7 +35,7 @@ import {
 import type { AgentProfile } from "@octant/contracts/agent-profile";
 import type { CheckoutThreadBootstrap } from "@octant/contracts/checkout-threads";
 import type { ThreadNavigationItem } from "../shell/navigationModel";
-import type { CheckoutProviderChoice } from "../code/checkoutThreadCreate";
+import type { CheckoutProviderChoice } from "../checkout/checkoutThreadCreate";
 import type { ServerCheckoutProject, ServerFolderProject } from "../projects/serverProjectEntries";
 import type { WindowId } from "@octant/contracts/shell";
 import { localHostDisplayName } from "@octant/client-runtime";
@@ -66,10 +66,10 @@ import type { createReviewSource } from "../review/reviewSource";
 import type { OctantHostBridge } from "../shell/hostBridge";
 import type { useShellController } from "../shell/useShellController";
 import { WorkspaceRailLayers, type WorkspaceRailLayersProps } from "../shell/WorkspaceRailLayers";
-import type { useFolderThreadNavigation } from "../work/useFolderThreadNavigation";
-import type { CheckoutThreadController } from "../code/useCheckoutThreadController";
-import { codeBoardCoordinators, coordinatorTitleByWorker } from "../code/codeBoardCoordinators";
-import { workerListingFor } from "../code/coordinatorWorkerListing";
+import type { useFolderThreadNavigation } from "../folder/useFolderThreadNavigation";
+import type { CheckoutThreadController } from "../checkout/useCheckoutThreadController";
+import { codeBoardCoordinators, coordinatorTitleByWorker } from "../checkout/codeBoardCoordinators";
+import { workerListingFor } from "../checkout/coordinatorWorkerListing";
 import type { createLaunchedShellClients } from "./createLaunchedShellClients";
 import type { HomePageContainerProps, HomeThreadStart } from "./HomePageContainer";
 import type { HomeSources } from "./homeStart";

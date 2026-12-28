@@ -13,12 +13,12 @@ import { EventActor } from "@octant/contracts/events";
 import { decodePreviewHostId } from "@octant/contracts/previews";
 import { WindowAuthorityStore } from "./windowAuthorityStore";
 import { createWorkMutationRouteHandler } from "./workMutationRoutes";
-import { WorkArtifactProjection } from "./work/workArtifactProjection";
-import type { WorkFilesystemPort } from "./work/workFilesystemPort";
-import { workFilesystemFixture } from "./work/workFilesystemFixture";
-import { WorkMutationService } from "./work/workMutationService";
-import { WorkResolutionService } from "./work/workResolutionService";
-import "./work/workFormatAdapters";
+import { WorkArtifactProjection } from "./folder/workArtifactProjection";
+import type { WorkFilesystemPort } from "./folder/workFilesystemPort";
+import { workFilesystemFixture } from "./folder/workFilesystemFixture";
+import { WorkMutationService } from "./folder/workMutationService";
+import { WorkResolutionService } from "./folder/workResolutionService";
+import "./folder/workFormatAdapters";
 
 const capability = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000811");

@@ -278,7 +278,7 @@ describe("surface language", () => {
   });
 
   it("gives a reply's running text a 24px line at the medium reading size and a 16px list indent without touching its size", () => {
-    const chat = read("styles/chat.css");
+    const chat = read("styles/conversation.css");
     expect(read("styles/octant.css")).toMatch(
       /\.shell\[data-transcript-text-size="medium"\] \{[^}]*--oct-transcript-font-size: 15px;/,
     );

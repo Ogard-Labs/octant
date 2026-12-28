@@ -2,7 +2,7 @@ import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { hasThreadCheckout, hasThreadFolder, threadRoute } from "@octant/domain/thread-policy";
 import { readAgentThread } from "../threadReadAuthority";
-import { projectConversationId } from "../code/projectConversationBinding";
+import { projectConversationId } from "../checkout/projectConversationBinding";
 import { eligibleTerminalSessionFolders } from "../terminalSessions/terminalSessionScopes";
 import { personalMoveHistory } from "../environment/personalMoveHistory";
 import { HistoricalMovedThreadHistory } from "../hub/historicalMovedThreads";
@@ -58,8 +58,8 @@ import { LinearPersonIssuePort } from "../issueActions/linearPersonIssuePort";
 import { createGitlabRouteHandler } from "../gitlabRoutes";
 import { createGitlabForgeHost } from "../forges/gitlabForgeHost";
 import type { ForgeAccountSources } from "../forges/forgeAccounts";
-import type { GitlabMergeRequestReads } from "../code/gitlabProjectMergeRequests";
-import { GitObservationPort } from "../code/gitObservationPort";
+import type { GitlabMergeRequestReads } from "../checkout/gitlabProjectMergeRequests";
+import { GitObservationPort } from "../checkout/gitObservationPort";
 import {
   createBrokerSecretVault,
   createUnavailableSecretVault,
@@ -69,7 +69,7 @@ import { createFileLinearAccountIndexStore } from "../integration/linearAccountI
 import { createAzureIntegration } from "../plugins/azure/azureIntegration";
 import type { IntegrationPullRequestMergeSource } from "@octant/plugin-host/ports/integration";
 import { contributeGithubPullRequestMerges } from "../plugins/github/githubPullRequestMergeIntegration";
-import type { ForgePullRequestSwitchPort } from "../code/forgePullRequestPorts";
+import type { ForgePullRequestSwitchPort } from "../checkout/forgePullRequestPorts";
 import { ForgeAdapterRegistry } from "../forges/forgeAdapterRegistry";
 import { createForgeRouter } from "../forges/forgeRouter";
 import { createGithubForgeBridge } from "../forges/githubForgeBridge";
@@ -80,7 +80,7 @@ import {
   integrationActivitySourceSlot,
   integrationSourceSlot,
 } from "../integration/integrationHostPort";
-import { createGhCommandPort, type GhCommandPort } from "../code/ghPullRequestPort";
+import { createGhCommandPort, type GhCommandPort } from "../checkout/ghPullRequestPort";
 import { createLinearIntegrationService } from "../integration/integrationService";
 import { createIntegrationRouteHandler } from "../integrationRoutes";
 import { makeCredentialBrokerClient } from "../providers/credentialBrokerClient";
@@ -117,7 +117,7 @@ import {
   createShieldRuntimeNetworkReviewer,
   shieldAllowsNetwork,
 } from "../shield/shieldNetworkReview";
-import { threadOfActiveSession } from "../code/codeOperationRuntime";
+import { threadOfActiveSession } from "../checkout/codeOperationRuntime";
 
 export type IntegrationsDependencies = Pick<ServerStart, "options" | "persistence"> &
   Pick<AuthorityWiring, "windowAuthorityStore" | "codeActiveTurns"> &

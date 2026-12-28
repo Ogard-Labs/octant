@@ -22,11 +22,11 @@ import {
   type ToolActionAuthority,
   type ThreadWithFolderGrant,
 } from "@octant/contracts";
-import { withheldFromSideChat } from "../chat/sideChatToolScope";
+import { withheldFromSideChat } from "../folderless/sideChatToolScope";
 import { combineAppManagedToolSets, type AppManagedToolSet } from "../providers/appManagedToolSet";
 import { ToolCallAuthorityService } from "../toolCallAuthorityService";
 import { createNativeHarnessAuthority } from "./nativeHarnessAuthority";
-import { RepositoryTestProcessPort } from "../code/repositoryTestProcessPort";
+import { RepositoryTestProcessPort } from "../checkout/repositoryTestProcessPort";
 import { createNativeHarnessShell } from "./nativeHarnessShell";
 import type { NativeHarnessShellPort, NativeHarnessShellRun } from "./nativeHarnessTools";
 import { createNativeHarnessComposition } from "./nativeHarnessComposition";

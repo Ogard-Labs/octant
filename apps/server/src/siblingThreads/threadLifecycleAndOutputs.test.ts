@@ -63,7 +63,7 @@ import {
   createFolderThreadLifecyclePort,
   type FolderThreadLifecycleDeps,
 } from "./folderThreadLifecycleService";
-import { runAllowedWorktreeMove } from "../code/agentWorktreeMove";
+import { runAllowedWorktreeMove } from "../checkout/agentWorktreeMove";
 import {
   createCrossProjectLaunch,
   createCrossProjectLaunchHost,

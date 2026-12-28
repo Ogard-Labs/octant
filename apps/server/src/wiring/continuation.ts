@@ -3,7 +3,7 @@ import { type FolderBoundRoute, type ThreadStream } from "@octant/contracts/thre
 import {
   readToolEnabledThreadWithoutFolder,
   readToolEnabledTextView,
-} from "../chat/folderlessToolAuthority";
+} from "../folderless/folderlessToolAuthority";
 import {
   storedUsageLimitDefaultRecords,
   UsageLimitDefaults,
@@ -41,13 +41,13 @@ import {
   checkoutThreadRestartResumability,
   continueCheckoutTurnsCutOffByRestart,
   createCheckoutThreadRestartContinuationAttempts,
-} from "../code/checkoutThreadRestartContinuation";
-import { CheckoutThreadServiceError } from "../code/checkoutThreadService";
+} from "../checkout/checkoutThreadRestartContinuation";
+import { CheckoutThreadServiceError } from "../checkout/checkoutThreadService";
 import {
   releaseQueueBehindRestartContinuation,
   restartContinuationId,
 } from "../harness/restartContinuation";
-import { QUIT_HOLD_DETAIL } from "../code/checkoutThreadRestartContinuation";
+import { QUIT_HOLD_DETAIL } from "../checkout/checkoutThreadRestartContinuation";
 import {
   continueThreadTurnsCutOffByRestart,
   HOLD_DETAIL,
@@ -58,16 +58,16 @@ import {
   FolderlessThreadServiceError,
   type FolderlessAttemptCutOffByRestart,
   type FolderlessThreadService,
-} from "../chat/folderlessThreadService";
-import { FolderTurnServiceError, type FolderTurnService } from "../work/folderTurnService";
-import type { FolderTurnCutOffByRestart } from "../work/folderTurnProjection";
+} from "../folderless/folderlessThreadService";
+import { FolderTurnServiceError, type FolderTurnService } from "../folder/folderTurnService";
+import type { FolderTurnCutOffByRestart } from "../folder/folderTurnProjection";
 import type { GoalLoopService } from "../goal/goalLoopService";
 import type { SqliteConnection } from "../persistence/sqlitePort";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import { consumePersonQuit } from "../personQuit";
 import { uncertainToolCallHold, type ToolEffectLedger } from "../toolEffects/toolEffectLedger";
 import type { HarnessWiring } from "./harness";
-import { createFolderlessAgentResultDeliveryPort } from "../chat/folderlessAgentResultDeliveryPort";
+import { createFolderlessAgentResultDeliveryPort } from "../folderless/folderlessAgentResultDeliveryPort";
 import { UsageResumeService } from "../usage/usageResumeService";
 import { ThreadWakeupService } from "../wakeups/threadWakeupService";
 import {
@@ -88,7 +88,7 @@ import {
   createCheckoutAgentResultDeliveryPort,
   createFolderAgentResultDeliveryPort,
 } from "../agentRun/agentResultDeliveryPorts";
-import { CheckoutThreadService } from "../code/checkoutThreadService";
+import { CheckoutThreadService } from "../checkout/checkoutThreadService";
 import { SideTaskReportFailureWake } from "../sideTasks/sideTaskReportFailureWake";
 import { SideTaskReportDeliveryService } from "../sideTasks/sideTaskReportDeliveryService";
 import {

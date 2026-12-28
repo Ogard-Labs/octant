@@ -21,8 +21,8 @@ import {
 import type {
   CodeOperationObservation,
   CodeOperationObservedRecord,
-} from "../code/codeOperationObservation";
-import { CheckoutThreadServiceError } from "../code/checkoutThreadService";
+} from "../checkout/codeOperationObservation";
+import { CheckoutThreadServiceError } from "../checkout/checkoutThreadService";
 import type {
   OwnedOutputAdmission,
   StructuredOutputOwner,

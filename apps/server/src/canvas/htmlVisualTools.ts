@@ -29,9 +29,9 @@ import type { CanvasKeptImageOutcome } from "./canvasKeptImageStore";
 import { sniffGeneratedImageMediaType } from "../image/generatedImageStore";
 import { isProtectedSecretPath } from "../process/secretGuard";
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
-import { readConfinedWorkFile } from "../work/workConfinedRead";
-import { liveWorkFilesystem, type WorkFilesystemPort } from "../work/workFilesystemPort";
-import { resolveContainedWorkPath } from "../work/workPathConfinement";
+import { readConfinedWorkFile } from "../folder/workConfinedRead";
+import { liveWorkFilesystem, type WorkFilesystemPort } from "../folder/workFilesystemPort";
+import { resolveContainedWorkPath } from "../folder/workPathConfinement";
 
 export { HTML_VISUAL_TOOL_DEFINITION, HTML_VISUAL_TOOL_NAME, detectHtmlInlineLayoutIssues };
 export type HtmlPreviewOutcome = PlatformHtmlPreviewOutcome;

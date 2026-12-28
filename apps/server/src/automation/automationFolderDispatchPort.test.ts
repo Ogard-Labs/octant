@@ -8,8 +8,8 @@ import type {
   UtcTimestamp,
   WindowId,
 } from "@octant/contracts";
-import { folderExternalInputReceipt } from "../work/workExternalInput";
-import { FolderTurnProjection } from "../work/folderTurnProjection";
+import { folderExternalInputReceipt } from "../folder/workExternalInput";
+import { FolderTurnProjection } from "../folder/folderTurnProjection";
 import {
   AUTOMATION_FOLLOW_UP_TURN_HEADING,
   decodeAutomationThreadId,
@@ -17,7 +17,7 @@ import {
   decodeStartFolderThreadTurnCommand,
   FOLDER_TURN_CAPABILITIES,
 } from "@octant/contracts";
-import { FolderTurnServiceError } from "../work/folderTurnService";
+import { FolderTurnServiceError } from "../folder/folderTurnService";
 import { webhookEventData } from "@octant/domain";
 import { initialAutomationEventCheckpoint } from "./automationEventSourceState";
 import { automationFileContext, automationDispatchPromptText } from "./automationFileContext";

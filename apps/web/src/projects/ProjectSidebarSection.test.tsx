@@ -13,7 +13,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import userEvent from "@testing-library/user-event";
 import { useRef, useState } from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { SharedProjectViews } from "../code/codeProjectViewModel";
+import type { SharedProjectViews } from "../checkout/codeProjectViewModel";
 import { HostNetworkNameContext } from "../platform";
 import { writeShowsArchivedThreads } from "../shell/activityViewModel";
 import type { ThreadNavigationItem } from "../shell/navigationModel";

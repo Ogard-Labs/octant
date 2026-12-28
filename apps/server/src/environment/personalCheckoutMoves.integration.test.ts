@@ -40,18 +40,18 @@ import { expect, it, onTestFinished, vi } from "vitest";
 import { createFakeSandboxConfinement } from "../process/fakeSandboxConfinement";
 import { holdSecretValue } from "../process/secretRedaction";
 import { BindingReceiptStore } from "../bindingReceiptStore";
-import * as boundedGit from "../code/boundedGit";
-import { CodeContentStore } from "../code/codeContentStore";
-import { CheckoutThreadService } from "../code/checkoutThreadService";
-import { GitMutationPort } from "../code/gitMutationPort";
+import * as boundedGit from "../checkout/boundedGit";
+import { CodeContentStore } from "../checkout/codeContentStore";
+import { CheckoutThreadService } from "../checkout/checkoutThreadService";
+import { GitMutationPort } from "../checkout/gitMutationPort";
 import {
   createManagedCheckoutThreadCreationPort,
   managedThreadFolder,
-} from "../code/managedCheckoutThreadCreation";
-import { ManagedRootGrantStore } from "../code/managedRootGrantStore";
-import { createManagedWorktreeNodePorts } from "../code/managedWorktreeNodePorts";
-import { ManagedWorktreeReceiptStore } from "../code/managedWorktreeReceiptStore";
-import { ManagedWorktreeService } from "../code/managedWorktreeService";
+} from "../checkout/managedCheckoutThreadCreation";
+import { ManagedRootGrantStore } from "../checkout/managedRootGrantStore";
+import { createManagedWorktreeNodePorts } from "../checkout/managedWorktreeNodePorts";
+import { ManagedWorktreeReceiptStore } from "../checkout/managedWorktreeReceiptStore";
+import { ManagedWorktreeService } from "../checkout/managedWorktreeService";
 import { ExternalContentIngestionStore } from "../context/externalContentIngestionStore";
 import { readThreadExternalContentTaint } from "../context/externalContentTaintProjection";
 import {
@@ -65,7 +65,7 @@ import { isRoutineHostScope } from "../routineHostScope";
 import { ThreadExportService } from "../threadExportService";
 import type { ThreadHandOffProviderPort } from "../threadHandOffService";
 import { inspectMovedCheckoutTurn, personalCheckoutMoves } from "./personalCheckoutMoves";
-import { WorktreePreparationService } from "../code/worktreePreparationService";
+import { WorktreePreparationService } from "../checkout/worktreePreparationService";
 import { personalMoveHistory } from "./personalMoveHistory";
 import { PersonalThreadMoves } from "./personalThreadMoves";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";

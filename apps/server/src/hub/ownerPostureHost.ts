@@ -12,9 +12,9 @@ import type {
   Project,
   ThreadWithFolderGrant,
 } from "@octant/contracts";
-import type { CheckoutThreadService } from "../code/checkoutThreadService";
+import type { CheckoutThreadService } from "../checkout/checkoutThreadService";
 import type { ProjectService } from "../projectService";
-import type { FolderThreadService } from "../work/folderThreadService";
+import type { FolderThreadService } from "../folder/folderThreadService";
 
 export type OwnerPostureRefusalKind =
   | "not-found"

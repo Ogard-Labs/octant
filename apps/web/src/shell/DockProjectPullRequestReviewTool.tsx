@@ -1,4 +1,4 @@
-import { pullRequestRowStateMark } from "../code/pullRequestState";
+import { pullRequestRowStateMark } from "../checkout/pullRequestState";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { ToolUnavailable, toolCannotOpen } from "./ToolUnavailable";
 import { GitPullRequest } from "../ui/icons";
@@ -33,19 +33,19 @@ import type {
 } from "@octant/contracts";
 import { derivePullRequestStacks } from "@octant/domain/pull-request-stack-policy";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { CodeLineNotesSendResult } from "../code/CodeLineNotes";
+import type { CodeLineNotesSendResult } from "../checkout/CodeLineNotes";
 import {
   pullRequestCatalogKey,
   usePullRequestCatalog,
   type HeldPullRequestFact,
-} from "../code/PullRequestReferenceCatalog";
-import type { CheckoutThreadRestOutcome } from "../code/useCheckoutThreadController";
+} from "../checkout/PullRequestReferenceCatalog";
+import type { CheckoutThreadRestOutcome } from "../checkout/useCheckoutThreadController";
 import { githubPullRequestUrl } from "../threadBoard/githubPullRequestUrl";
-import type { ProjectPullRequestPersonAction } from "../code/ProjectPullRequestActions";
+import type { ProjectPullRequestPersonAction } from "../checkout/ProjectPullRequestActions";
 import {
   ProjectPullRequestReviewPane,
   type ProjectPullRequestReviewPaneProps,
-} from "../code/ProjectPullRequestReviewPane";
+} from "../checkout/ProjectPullRequestReviewPane";
 import { OctantAlert } from "../ui/base/OctantAlert";
 
 export interface DockProjectPullRequestReviewToolProps {

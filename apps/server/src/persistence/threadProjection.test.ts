@@ -12,10 +12,10 @@ import {
 } from "./shellProjection";
 import { migrateStoreWithBackup } from "./migrationBackup";
 import { type ThreadRoute, THREAD_STREAM_BY_ROUTE } from "@octant/contracts/thread-route";
-import { selectedThreadRepositories } from "../code/threadRepositorySelections";
+import { selectedThreadRepositories } from "../checkout/threadRepositorySelections";
 import { readAgentThread } from "../threadReadAuthority";
 import { readThreadRoutes } from "./threadIdentity";
-import { FolderThreadProjection } from "../work/folderThreadProjection";
+import { FolderThreadProjection } from "../folder/folderThreadProjection";
 import { randomUUID } from "node:crypto";
 import { decodeThreadId, type Thread } from "@octant/contracts/thread";
 import { threadRoute } from "@octant/domain/thread-policy";

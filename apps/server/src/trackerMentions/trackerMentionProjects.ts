@@ -1,6 +1,6 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ProjectBootstrap, WindowId } from "@octant/contracts";
-import { resolveConnectedGitHubRepository } from "../code/connectedRepository";
+import { resolveConnectedGitHubRepository } from "../checkout/connectedRepository";
 import type { TrackerMentionSearchSources } from "./trackerMentionSearch";
 
 /** A Work Project's remotes are asked once a minute, not on every keystroke. */

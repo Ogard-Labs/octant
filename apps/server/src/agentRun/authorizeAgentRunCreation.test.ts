@@ -32,7 +32,7 @@ import {
 } from "@octant/domain";
 import { describe, expect, it, vi } from "vitest";
 import { WINDOW_AUTHORITY_TTL_MS, WindowAuthorityStore } from "../windowAuthorityStore";
-import { CodeSessionAuthorityStore } from "../code/codeSessionAuthorityStore";
+import { CodeSessionAuthorityStore } from "../checkout/codeSessionAuthorityStore";
 import { createNativeHarnessComposition } from "../harness/nativeHarnessComposition";
 import { codeParentActiveTurnFrom } from "../wiring/authority";
 import { authorizeScopedAgentRunCreation } from "../wiring/agentRuns";

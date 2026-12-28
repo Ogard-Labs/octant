@@ -12,7 +12,7 @@ import {
   type UtcTimestamp,
   type WindowId,
 } from "@octant/contracts";
-import { FolderlessThreadServiceError } from "../chat/folderlessThreadService";
+import { FolderlessThreadServiceError } from "../folderless/folderlessThreadService";
 import { automationMessageSender } from "./automationMessageSender";
 import { automationFolderlessSubmissionId } from "./automationRunIdentity";
 import type {

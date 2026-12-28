@@ -39,7 +39,7 @@ import {
   type ProviderProjectFolderObservation,
 } from "@octant/provider-sdk";
 import type { BindingReceiptStorePort } from "./bindingReceiptStore";
-import { commonOfLinkedWorktree } from "./code/hostWorktreeDiscovery";
+import { commonOfLinkedWorktree } from "./checkout/hostWorktreeDiscovery";
 import type { ProjectRootPort } from "./projectRootPort";
 import type { ProjectServiceApi } from "./projectService";
 

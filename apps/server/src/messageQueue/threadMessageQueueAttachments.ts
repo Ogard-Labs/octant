@@ -17,9 +17,9 @@ import {
   MAX_FOLDERLESS_ATTACHMENT_BYTES,
   MAX_FOLDERLESS_ATTACHMENT_DISPLAY_NAME_LENGTH,
   type FolderlessAttachmentStore,
-} from "../chat/folderlessAttachmentStore";
-import type { CheckoutAttachmentStore } from "../code/checkoutAttachmentStore";
-import type { FolderAttachmentStore } from "../work/folderAttachmentStore";
+} from "../folderless/folderlessAttachmentStore";
+import type { CheckoutAttachmentStore } from "../checkout/checkoutAttachmentStore";
+import type { FolderAttachmentStore } from "../folder/folderAttachmentStore";
 import type {
   ManagedAttachmentQueueResult,
   QueuedAttachmentRelease,

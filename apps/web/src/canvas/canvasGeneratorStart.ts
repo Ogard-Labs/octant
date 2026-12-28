@@ -7,7 +7,7 @@ import type { ProjectId } from "@octant/contracts/projects";
 import type { Dispatch, SetStateAction } from "react";
 import type { LinkedModels } from "../app/PromptLinkHost";
 import type { ShellActions } from "../app/shellActions";
-import type { FolderlessThreadController } from "../chat/useFolderlessThreadController";
+import type { FolderlessThreadController } from "../folderless/useFolderlessThreadController";
 import { fitAttachmentImage } from "../composer/attachmentImageFit";
 import { afterDraftKept } from "../composer/newThreadDrafts";
 import { newThreadDraftScope, type NewTaskDrafts } from "../composer/useNewTaskPrompt";

@@ -1,6 +1,6 @@
 import type { WebSearchBackendFailure, WebSearchBackendKind } from "@octant/contracts";
-import { stripMarkup, type SearxngFetch } from "../chat/research/searxngClient";
-import { validateSearxngEndpoint } from "../chat/research/searxngEndpoint";
+import { stripMarkup, type SearxngFetch } from "../folderless/research/searxngClient";
+import { validateSearxngEndpoint } from "../folderless/research/searxngEndpoint";
 
 /**
  * The search APIs of the vendors Octant's own `web-search` can send a query to.

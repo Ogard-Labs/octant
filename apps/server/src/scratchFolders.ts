@@ -20,7 +20,7 @@ import {
 } from "@octant/domain/scratch-folder-cleanup-policy";
 import type { WorktreeCleanupChoices } from "@octant/domain/code-worktree-cleanup-policy";
 import { childProcessEnvironment } from "./childProcessEnvironment";
-import type { TerminalService } from "./code/terminalService";
+import type { TerminalService } from "./checkout/terminalService";
 
 const execFileAsync = promisify(nodeExecFile);
 

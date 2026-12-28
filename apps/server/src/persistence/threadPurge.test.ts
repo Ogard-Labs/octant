@@ -50,13 +50,13 @@ import {
   hydrateAgentMessageProjectionFromJournal,
 } from "../agentMessage/agentMessageProjection";
 import { BrowserCaptureStore } from "../browser/browserCaptureStore";
-import { FolderlessAttachmentStore } from "../chat/folderlessAttachmentStore";
+import { FolderlessAttachmentStore } from "../folderless/folderlessAttachmentStore";
 import { ExternalContentIngestionStore } from "../context/externalContentIngestionStore";
 import { readThreadExternalContentTaint } from "../context/externalContentTaintProjection";
-import { CheckoutAttachmentStore } from "../code/checkoutAttachmentStore";
-import { LanguageServerApprovalStore } from "../code/languageServerApprovals";
-import { DebugConfigurationApprovalStore } from "../code/debugConfigurationApprovals";
-import { DebugSessionRecords } from "../code/debugSessionRecords";
+import { CheckoutAttachmentStore } from "../checkout/checkoutAttachmentStore";
+import { LanguageServerApprovalStore } from "../checkout/languageServerApprovals";
+import { DebugConfigurationApprovalStore } from "../checkout/debugConfigurationApprovals";
+import { DebugSessionRecords } from "../checkout/debugSessionRecords";
 import {
   CODE_DEBUG_CONFIGURATION_AGGREGATE,
   CODE_DEBUG_EGRESS_AGGREGATE,
@@ -67,7 +67,7 @@ import {
   decodeCodeDebugSessionId,
 } from "@octant/contracts/code-debug";
 import { GeneratedImageStore } from "../image/generatedImageStore";
-import { FolderAttachmentStore } from "../work/folderAttachmentStore";
+import { FolderAttachmentStore } from "../folder/folderAttachmentStore";
 import { purgeThreadContent, writeFolderlessContent } from "./folderlessThreadProjection";
 import { readThreadToolCallRecords, writeThreadToolCallPart } from "./threadToolCallRecordStore";
 import { flushDerivedViews, Journal } from "./journal";
@@ -83,7 +83,7 @@ import { openSqlite, type SqliteConnection } from "./sqlitePort";
 import { purgeThreadArtifacts } from "./threadArtifactPurge";
 import { THREAD_STREAM_BY_ROUTE } from "./threadIdentity";
 import { erasePurgedProjectData, erasePurgedThread } from "./threadPurge";
-import { recognizedManagedWorktreeRoots } from "../code/managedWorktreeService";
+import { recognizedManagedWorktreeRoots } from "../checkout/managedWorktreeService";
 import { ThreadCheckpointProjection } from "./threadCheckpointProjection";
 import { ThreadRetentionService } from "../threadRetentionService";
 

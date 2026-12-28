@@ -19,7 +19,7 @@ import {
 } from "@octant/domain";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { OctantHostBridge } from "../shell/hostBridge";
-import type { CheckoutThreadController } from "../code/useCheckoutThreadController";
+import type { CheckoutThreadController } from "../checkout/useCheckoutThreadController";
 import type { DeviceInputIntent } from "../device/deviceInput";
 import {
   deviceActorWord,

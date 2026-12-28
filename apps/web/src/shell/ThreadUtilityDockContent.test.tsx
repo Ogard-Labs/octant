@@ -14,7 +14,7 @@ import { decodeBindingRevisionId } from "@octant/contracts/projects";
 // about 750ms for Files on its own, which left the default 1s wait no margin.
 configure({ asyncUtilTimeout: 5000 });
 
-vi.mock("../code/CodeWorkspaceTab", () => ({
+vi.mock("../checkout/CodeWorkspaceTab", () => ({
   default: (props: { readonly tab: { readonly kind: string; readonly projectPath?: string } }) => (
     <p>{`${props.tab.kind}:${props.tab.projectPath ?? "none"}`}</p>
   ),

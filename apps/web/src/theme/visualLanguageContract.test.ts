@@ -101,7 +101,7 @@ describe("the public-block visual language", () => {
 
   it("keeps the find bar below the transcript's edge fade", () => {
     // The find bar sits below the transcript's edge fade so it is never dimmed.
-    const chat = readFileSync(join(webRoot, "styles/chat.css"), "utf8");
+    const chat = readFileSync(join(webRoot, "styles/conversation.css"), "utf8");
     expect(chat).toMatch(/\.transcript-find \{[^}]*top: var\(--oct-space-3\);/);
   });
 
@@ -563,7 +563,7 @@ describe("the public-block visual language", () => {
       [browser, ".browser-find"],
       [read("styles/debug.css"), ".run-debug__toolbar"],
       [read("styles/code.css"), ".code-delivery-pane__toolbar"],
-      [read("code/pull-request-page.css"), ".pr-detail__bar"],
+      [read("checkout/pull-request-page.css"), ".pr-detail__bar"],
     ] as const) {
       expect(rule(source, selector), selector).toMatch(
         /[^-](?:min-)?height:\s*var\(--oct-pane-header-h\);/,
@@ -1502,17 +1502,17 @@ describe("the public-block visual language", () => {
 
   it("keeps one transcript rhythm across Chat, Work, and Code", () => {
     const system = readFileSync(join(webRoot, "styles/octant.css"), "utf8");
-    const chat = readFileSync(join(webRoot, "styles/chat.css"), "utf8");
+    const chat = readFileSync(join(webRoot, "styles/conversation.css"), "utf8");
     const styles = readFileSync(join(webRoot, "styles.css"), "utf8");
     const transcripts = [
-      "chat/FolderlessTranscript.tsx",
-      "work/FolderWorkspace.tsx",
-      "code/CheckoutWorkspace.tsx",
+      "folderless/FolderlessTranscript.tsx",
+      "folder/FolderWorkspace.tsx",
+      "checkout/CheckoutWorkspace.tsx",
     ].map((path) => readFileSync(join(webRoot, path), "utf8"));
     const composers = [
-      "chat/FolderlessComposer.tsx",
-      "work/FolderWorkspace.tsx",
-      "code/CheckoutWorkspace.tsx",
+      "folderless/FolderlessComposer.tsx",
+      "folder/FolderWorkspace.tsx",
+      "checkout/CheckoutWorkspace.tsx",
     ].map((path) => readFileSync(join(webRoot, path), "utf8"));
 
     // The bubble, its time, the reply, the composer frame, its controls, and
@@ -1556,7 +1556,7 @@ describe("the public-block visual language", () => {
   });
 
   it("keeps running text at a measure that follows the width the person chose, and nothing else", () => {
-    const chat = readFileSync(join(webRoot, "styles/chat.css"), "utf8");
+    const chat = readFileSync(join(webRoot, "styles/conversation.css"), "utf8");
     const octant = readFileSync(join(webRoot, "styles/octant.css"), "utf8");
     // A cap on the wrapper kept tables narrow, so only running text carries
     // one; tables, code and receipts take the whole column.
@@ -1730,9 +1730,9 @@ describe("the public-block visual language", () => {
 
   it("leads a start screen's strip with where the thread will run, and keeps no row of its own above or below the box", () => {
     for (const path of [
-      "chat/FolderlessWelcome.tsx",
-      "work/composer/FolderComposerAdapter.tsx",
-      "code/composer/CheckoutComposerAdapter.tsx",
+      "folderless/FolderlessWelcome.tsx",
+      "folder/composer/FolderComposerAdapter.tsx",
+      "checkout/composer/CheckoutComposerAdapter.tsx",
       "shell/DraftThreadWorkspace.tsx",
     ]) {
       const source = readFileSync(join(webRoot, path), "utf8");
@@ -1795,7 +1795,7 @@ describe("the public-block visual language", () => {
     const terminal = code.match(/\.code-terminal-pane__actions-trigger\s*\{[^}]+\}/)?.[0] ?? "";
     expect(terminal).toContain("width: var(--oct-rail-button-h);");
     expect(terminal).toContain("height: var(--oct-rail-button-h);");
-    for (const file of ["code/CodeFileExplorer.tsx", "work/WorkFilesPanel.tsx"]) {
+    for (const file of ["checkout/CodeFileExplorer.tsx", "folder/WorkFilesPanel.tsx"]) {
       const source = readFileSync(join(webRoot, file), "utf8");
       expect(source).toMatch(/<OctantIconButton[^>]*label="Refresh files"/s);
     }
@@ -2323,7 +2323,7 @@ describe("the public-block visual language", () => {
       }
 
       const palette = readFileSync(join(webRoot, "styles", "palette.css"), "utf8");
-      const chat = readFileSync(join(webRoot, "styles", "chat.css"), "utf8");
+      const chat = readFileSync(join(webRoot, "styles", "conversation.css"), "utf8");
       const rule = (source: string, selector: string) =>
         source.match(
           new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\>]/g, "\\$&")} \\{([^}]*)\\}`),
@@ -2834,8 +2834,11 @@ describe("shared recipes against the global stylesheets", () => {
     // Each card wears the recipe in its markup ...
     for (const [file, mark] of [
       ["ui/base/OctantAlert.tsx", '"callout--row" : "octant-card"'],
-      ["code/ProjectPullRequestPage.tsx", "code-pr-review__merge-confirmation octant-card"],
-      ["code/ProjectPullRequestReviewPane.tsx", "code-pr-review__merge-confirmation octant-card"],
+      ["checkout/ProjectPullRequestPage.tsx", "code-pr-review__merge-confirmation octant-card"],
+      [
+        "checkout/ProjectPullRequestReviewPane.tsx",
+        "code-pr-review__merge-confirmation octant-card",
+      ],
       ["ui/shadcn/card.tsx", 'default: "octant-card"'],
     ] as const) {
       expect(readFileSync(join(webRoot, file), "utf8"), file).toContain(mark);
@@ -2843,7 +2846,7 @@ describe("shared recipes against the global stylesheets", () => {
     // ... and its own rule lays it out without repainting it.
     for (const [file, selector] of [
       ["styles/octant.css", ".callout"],
-      ["code/project-pull-request-review.css", ".code-pr-review__merge-confirmation"],
+      ["checkout/project-pull-request-review.css", ".code-pr-review__merge-confirmation"],
     ] as const) {
       const css = strip(readFileSync(join(webRoot, file), "utf8"));
       const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

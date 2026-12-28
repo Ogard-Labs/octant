@@ -1,5 +1,5 @@
 import type { CanvasStart } from "@octant/domain/canvas-quick-starts";
-import type { CodeReviewFileRequest } from "../code/codeReviewNavigation";
+import type { CodeReviewFileRequest } from "../checkout/codeReviewNavigation";
 import type { CitedFile } from "../markdown/citedFile";
 import type { OwnerUnlockNotGiven } from "@octant/client-runtime";
 import type { EnvironmentSelection } from "@octant/client-runtime/environment-selection";
@@ -40,8 +40,8 @@ import type { UsageQueryFilter } from "@octant/contracts/usage-rpc";
 import type { ZenSourceContext } from "@octant/contracts/zen";
 import type { Dispatch, SetStateAction } from "react";
 import type { AgentRunViewRequest } from "../agents/AgentRunHierarchy";
-import type { FolderlessThreadController } from "../chat/useFolderlessThreadController";
-import type { CheckoutThreadController } from "../code/useCheckoutThreadController";
+import type { FolderlessThreadController } from "../folderless/useFolderlessThreadController";
+import type { CheckoutThreadController } from "../checkout/useCheckoutThreadController";
 import type { ThreadRestRow, ThreadRestOutcome } from "./threadRestRowActions";
 import type { NewTaskCreateFromSelection } from "../composer/useNewTaskPrompt";
 import type { RepositoryIssueRow } from "@octant/client-runtime/github-issues-across-repositories";

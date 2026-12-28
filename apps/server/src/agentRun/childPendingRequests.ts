@@ -22,7 +22,7 @@ import {
 import { recordHelperWordsIngestion } from "./agentRunDelegation";
 import type { NativeHarnessApprovalStore } from "../harness/nativeHarnessApprovals";
 import type { NativeHarnessQuestionStore } from "../harness/nativeHarnessQuestions";
-import { sanitizeRequestText, sanitizedQuestionnaire } from "../work/workRequestRuntime";
+import { sanitizeRequestText, sanitizedQuestionnaire } from "../folder/workRequestRuntime";
 import {
   windowCanAccessCheckoutProject,
   windowCanAccessFolderProject,

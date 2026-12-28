@@ -1,4 +1,4 @@
-import { WorkerOfStrip } from "../code/CoordinatorWorkersPanel";
+import { WorkerOfStrip } from "../checkout/CoordinatorWorkersPanel";
 import {
   decodePaneId,
   decodeWorkspaceLayoutNode,

@@ -3,8 +3,8 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, realpathSync } from "node:fs";
 import { basename, dirname, join, sep } from "node:path";
 import { decodeThreadId, decodeProjectId } from "@octant/contracts";
-import type { ExternalLinkedWorktreeStore } from "../code/externalLinkedWorktreeStore";
-import { managedWorktreeHostScope } from "../code/managedWorktreeHostScope";
+import type { ExternalLinkedWorktreeStore } from "../checkout/externalLinkedWorktreeStore";
+import { managedWorktreeHostScope } from "../checkout/managedWorktreeHostScope";
 import type { ToolEgressRules } from "../harness/nativeHarnessEgressRules";
 import {
   ProviderRuntimeNetwork,

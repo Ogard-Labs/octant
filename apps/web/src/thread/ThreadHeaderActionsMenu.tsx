@@ -4,8 +4,8 @@ import type { ThreadVideoArchiveDownload } from "@octant/contracts/thread-export
 import type { ThreadHandOffOutcome } from "@octant/contracts/thread-hand-off";
 import { useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { SHARE_AS_LINK_LEAD } from "../chat/shareAsLink";
-import { ShareAsLinkSteps } from "../chat/ShareAsLinkSteps";
+import { SHARE_AS_LINK_LEAD } from "../folderless/shareAsLink";
+import { ShareAsLinkSteps } from "../folderless/ShareAsLinkSteps";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantMenu } from "../ui/base/OctantMenu";

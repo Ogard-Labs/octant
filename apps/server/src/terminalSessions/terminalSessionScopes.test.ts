@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CodeCheckoutIdentity, ThreadWithCheckout, Project } from "@octant/contracts";
-import type { ManagedWorktreeReceipt } from "../code/managedWorktreeReceiptStore";
+import type { ManagedWorktreeReceipt } from "../checkout/managedWorktreeReceiptStore";
 import { eligibleTerminalSessionFolders } from "./terminalSessionScopes";
 
 const project = {

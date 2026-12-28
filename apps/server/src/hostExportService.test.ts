@@ -35,9 +35,9 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { plainFolderCheckoutIdentity } from "./code/codeCheckoutRootResolver";
-import { CodeEvidenceStore } from "./code/codeEvidenceStore";
-import { CodeOperationEventStore } from "./code/codeOperationEventStore";
+import { plainFolderCheckoutIdentity } from "./checkout/codeCheckoutRootResolver";
+import { CodeEvidenceStore } from "./checkout/codeEvidenceStore";
+import { CodeOperationEventStore } from "./checkout/codeOperationEventStore";
 import {
   createLiveHostExportService,
   HostExportService,

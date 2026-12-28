@@ -2,7 +2,7 @@ import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
 import { lstat } from "node:fs/promises";
 import { join } from "node:path";
-import { repositoryFilterCommands, runHostGit } from "../code/hostGitReads";
+import { repositoryFilterCommands, runHostGit } from "../checkout/hostGitReads";
 import type { NativeHarnessTurnScope } from "../harness/nativeHarnessTurnObserver";
 
 export const MOVE_CHECKPOINT_AGE = 7 * 86_400_000;

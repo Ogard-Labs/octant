@@ -27,7 +27,7 @@ import {
   type SpeechSynthesisVoice,
 } from "@octant/contracts";
 import { resolveSpeechEndpoint } from "@octant/domain";
-import { createManagedWorktreeNodePorts } from "../code/managedWorktreeNodePorts";
+import { createManagedWorktreeNodePorts } from "../checkout/managedWorktreeNodePorts";
 import type { ServiceOfferAnswer } from "../offers/serviceOfferDecision";
 import { ServiceOfferService } from "../offers/serviceOfferService";
 import { applyProtectedFilesChoice, currentProtectedFilesChoice } from "../process/secretGuard";

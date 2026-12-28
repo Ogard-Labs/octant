@@ -11,7 +11,7 @@ import {
   decodeThreadId,
 } from "@octant/contracts";
 import { it, expect, vi } from "vitest";
-import { liveCodeTestSourcePort } from "../code/codeDirectoryPort";
+import { liveCodeTestSourcePort } from "../checkout/codeDirectoryPort";
 import { CodeFilePreviews } from "./codeFilePreviews";
 import { buildPdfFixture } from "./previewTestFixtures";
 import { PreviewService } from "./previewService";

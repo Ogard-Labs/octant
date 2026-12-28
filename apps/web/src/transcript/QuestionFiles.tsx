@@ -5,8 +5,8 @@ import {
   type HarnessQuestionFile,
 } from "@octant/contracts";
 import { useMemo, useRef } from "react";
-import { isTextContent } from "../chat/composerAttachmentCapability";
-import { pastedImageName } from "../chat/composerImagePaste";
+import { isTextContent } from "../folderless/composerAttachmentCapability";
+import { pastedImageName } from "../folderless/composerImagePaste";
 import { AttachmentStrip } from "../composer/AttachmentStrip";
 import { attachmentMediaType } from "../composer/attachmentMediaType";
 import { useStagedFileAttachments } from "../composer/useStagedFileAttachments";

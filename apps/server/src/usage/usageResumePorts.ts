@@ -50,10 +50,10 @@ import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-
 import { effectiveAgentRunExecutionTarget } from "@octant/domain";
 import { copiedMessageSender } from "@octant/domain/message-sender-policy";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
-import type { FolderlessThreadServiceExecutionContext } from "../chat/folderlessThreadService";
-import type { CodeOperationExecuteOptions } from "../code/codeOperationService";
-import { readCodeProviderTurnRecordedState } from "../code/codeProviderTurnRecordedState";
-import { CheckoutThreadServiceError } from "../code/checkoutThreadService";
+import type { FolderlessThreadServiceExecutionContext } from "../folderless/folderlessThreadService";
+import type { CodeOperationExecuteOptions } from "../checkout/codeOperationService";
+import { readCodeProviderTurnRecordedState } from "../checkout/codeProviderTurnRecordedState";
+import { CheckoutThreadServiceError } from "../checkout/checkoutThreadService";
 import type { Journal } from "../persistence/journal";
 import { readAggregateVersion } from "../persistence/folderlessThreadProjection";
 import type { ProjectedCodeRuntimeWork } from "../persistence/checkoutThreadProjection";

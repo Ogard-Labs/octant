@@ -3,7 +3,7 @@ import {
   agentThreadMessageHeader,
   agentThreadMessageWakePrompt,
 } from "@octant/domain/agent-thread-message";
-import { FolderlessRichText } from "../chat/FolderlessRichText";
+import { FolderlessRichText } from "../folderless/FolderlessRichText";
 import {
   ThreadReferencesContext,
   type ThreadReferenceLists,

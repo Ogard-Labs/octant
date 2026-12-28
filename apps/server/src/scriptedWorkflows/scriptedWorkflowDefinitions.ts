@@ -38,12 +38,12 @@ import {
   type CodeDirectoryPort,
   type CodeDirectoryStat,
   type CodeTestSourcePort,
-} from "../code/codeDirectoryPort";
+} from "../checkout/codeDirectoryPort";
 import {
   isAbsolutePosixPath,
   joinCodePath,
   readContainedDirectoryNames,
-} from "../code/codePathConfinement";
+} from "../checkout/codePathConfinement";
 import type { ScriptedWorkflowDescription } from "./scriptedWorkflowActivations";
 import { reviewScriptedWorkflowCommands } from "./scriptedWorkflowCommandDeclaration";
 import {

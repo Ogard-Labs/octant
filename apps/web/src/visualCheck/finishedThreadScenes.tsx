@@ -13,7 +13,7 @@ import {
 import type { ReactNode } from "react";
 import type { ActiveWorkHost } from "../activeWork/useActiveWork";
 import { AgentsCenter } from "../agents/AgentsCenter";
-import { CheckoutBoard } from "../code/CheckoutBoard";
+import { CheckoutBoard } from "../checkout/CheckoutBoard";
 import { InboxView, type InboxDecisionSource } from "../inbox/InboxView";
 import type { PendingRequestAnswerClients } from "../pendingRequests/pendingRequests";
 import { useNarrowViewport } from "../shell/useShellPresentation";

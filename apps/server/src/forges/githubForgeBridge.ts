@@ -10,15 +10,15 @@ import type {
   ForgePullRequestPort,
   ForgePullRequestSwitchPort,
   ForgePullRequestViewedPort,
-} from "../code/forgePullRequestPorts";
-import { GhPullRequestActionPort } from "../code/ghPullRequestActionPort";
+} from "../checkout/forgePullRequestPorts";
+import { GhPullRequestActionPort } from "../checkout/ghPullRequestActionPort";
 import {
   createGhCommandPort,
   GhPullRequestPort,
   type GhCommandPort,
-} from "../code/ghPullRequestPort";
-import { GhPullRequestSwitchPort } from "../code/ghPullRequestSwitchPort";
-import { GhPullRequestViewedPort } from "../code/ghPullRequestViewedPort";
+} from "../checkout/ghPullRequestPort";
+import { GhPullRequestSwitchPort } from "../checkout/ghPullRequestSwitchPort";
+import { GhPullRequestViewedPort } from "../checkout/ghPullRequestViewedPort";
 
 export type DeliveryTargetResolver = (
   threadId: ThreadId,

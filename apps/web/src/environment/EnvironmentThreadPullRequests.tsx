@@ -9,15 +9,20 @@ import {
   PullRequestContextMenu,
   PullRequestMoreMenu,
   usePullRequestActions,
-} from "../code/PullRequestActionsMenu";
+} from "../checkout/PullRequestActionsMenu";
 import {
   PullRequestCheckStatusIcon,
   PullRequestChecksPopover,
   describePullRequestChecks,
-} from "../code/PullRequestChecksPopover";
+} from "../checkout/PullRequestChecksPopover";
 import { CHECK_PRESENTATION, REVIEW_PRESENTATION } from "@octant/theme/status-presentation";
-import { pullRequestStateMark } from "../code/pullRequestState";
-import { stackJoin, stackPlaceSentence, stackPlaceWords, type StackJoin } from "../code/stackPlace";
+import { pullRequestStateMark } from "../checkout/pullRequestState";
+import {
+  stackJoin,
+  stackPlaceSentence,
+  stackPlaceWords,
+  type StackJoin,
+} from "../checkout/stackPlace";
 import { githubPullRequestUrl } from "../threadBoard/githubPullRequestUrl";
 import { ArrowUpRight, Ellipsis } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";

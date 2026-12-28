@@ -23,12 +23,12 @@ import {
 } from "@octant/contracts";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
-import { CheckoutThreadServiceError } from "../code/checkoutThreadService";
-import { FolderTurnServiceError } from "../work/folderTurnService";
+import { CheckoutThreadServiceError } from "../checkout/checkoutThreadService";
+import { FolderTurnServiceError } from "../folder/folderTurnService";
 import {
   FolderlessThreadServiceError,
   type FolderlessThreadService,
-} from "../chat/folderlessThreadService";
+} from "../folderless/folderlessThreadService";
 import { sideTaskReportDeliveryPrompt } from "./sideTaskReportDeliveryPrompt";
 
 /**

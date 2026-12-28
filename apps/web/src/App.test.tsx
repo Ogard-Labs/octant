@@ -66,7 +66,7 @@ import {
 } from "@octant/contracts/folderless-threads";
 import { App } from "./App";
 import { troubleshootingAccount } from "./support/troubleshooting.test-fixtures";
-import { createCheckoutThreadReadCursorStore } from "./code/checkoutThreadControllerState";
+import { createCheckoutThreadReadCursorStore } from "./checkout/checkoutThreadControllerState";
 import { composerThreadDrafts } from "./composer/composerThreadDraftStore";
 import { writeThreadArrangement } from "./shell/activityViewModel";
 import { CREATE_HOST_LAST_HEALTHY_STORAGE_KEY } from "./shell/createHostPreference";
@@ -306,7 +306,7 @@ describe("App", () => {
     // The fake clock measures reply commits, not the nested workspace imports.
     await Promise.all([
       import("./environment/FolderlessEnvironment"),
-      import("./chat/FolderlessWorkspace"),
+      import("./folderless/FolderlessWorkspace"),
     ]);
     vi.useFakeTimers();
     let view: ReturnType<typeof render> | undefined;
@@ -564,9 +564,9 @@ describe("App", () => {
     async (source) => {
       await Promise.all([
         import("./environment/CheckoutEnvironment"),
-        import("./code/CodeWorkspaceTab"),
-        import("./code/CodeWorkspace"),
-        import("./code/CodeOverview"),
+        import("./checkout/CodeWorkspaceTab"),
+        import("./checkout/CodeWorkspace"),
+        import("./checkout/CodeOverview"),
         import("./projects/ProjectOverview"),
       ]);
       const user = userEvent.setup();
@@ -845,8 +845,8 @@ describe("App", () => {
       }));
       await Promise.all([
         import("./environment/CheckoutEnvironment"),
-        import("./code/CodeWorkspaceTab"),
-        import("./code/CodeWorkspace"),
+        import("./checkout/CodeWorkspaceTab"),
+        import("./checkout/CodeWorkspace"),
       ]);
       const user = userEvent.setup();
       const base = codes();

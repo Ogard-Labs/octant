@@ -1,7 +1,7 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { decodeThreadId } from "@octant/contracts";
 import type { PersistenceService } from "../persistence/persistenceService";
-import type { FolderThreadProjection } from "../work/folderThreadProjection";
+import type { FolderThreadProjection } from "../folder/folderThreadProjection";
 import type { WorkspaceWiring } from "./workspace";
 
 /**

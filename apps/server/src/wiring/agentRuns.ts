@@ -5,7 +5,7 @@ import type { ProjectGithubAccounts } from "../github/projectGithubAccounts";
 import {
   readToolEnabledThreadWithoutFolder,
   readToolEnabledTextView,
-} from "../chat/folderlessToolAuthority";
+} from "../folderless/folderlessToolAuthority";
 import type { ComputerLinksPort } from "../environment/computerLinkRequests";
 import {
   enabledModes,
@@ -35,7 +35,7 @@ import { HostResourceBudget } from "../process/hostResourceBudget";
 import { conversationInputSource, supportsConversationInput } from "./conversationInputs";
 import { prepareConversationInputs } from "../attachments/conversationInputs";
 import { observedChildren } from "../agentRun/agentObservedChildren";
-import type { ThreadSummaryRead } from "../code/codeOperationEventStore";
+import type { ThreadSummaryRead } from "../checkout/codeOperationEventStore";
 import { StructuredOutputStore } from "../structuredOutput/structuredOutputService";
 import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
@@ -84,11 +84,11 @@ import {
 } from "../agentRun/agentRunChildTools";
 import { isRoutineHostScope } from "../routineHostScope";
 import { stableCodeFileId } from "./checkoutThreads";
-import { readFolderlessThreadView } from "../chat/folderlessThreadService";
-import { FolderThreadProjection } from "../work/folderThreadProjection";
+import { readFolderlessThreadView } from "../folderless/folderlessThreadService";
+import { FolderThreadProjection } from "../folder/folderThreadProjection";
 import { awaitsLeadApproval } from "../harness/leadApprovalAttention";
-import { ManagedWorktreeReceiptStore } from "../code/managedWorktreeReceiptStore";
-import { ManagedWorktreeSetReceiptStore } from "../code/managedWorktreeSetReceiptStore";
+import { ManagedWorktreeReceiptStore } from "../checkout/managedWorktreeReceiptStore";
+import { ManagedWorktreeSetReceiptStore } from "../checkout/managedWorktreeSetReceiptStore";
 import {
   makeProviderCapacityScheduler,
   makeUnobservedProviderCapacityFacts,
@@ -177,7 +177,7 @@ import {
   runningManagedRunName,
   type ThreadUnfinishedWorkPorts,
 } from "../sideTasks/threadUnfinishedWork";
-import { runningProviderChild } from "../code/checkoutThreadMetadataService";
+import { runningProviderChild } from "../checkout/checkoutThreadMetadataService";
 import {
   recordSideTaskReportIngestion,
   type SideTaskReportAdmission,
@@ -205,8 +205,8 @@ import { type ConfiguredProviderDriverOptions, makeConfiguredProviderDriver } fr
 import type { ServerStart } from "./serverShape";
 import type { AuthorityWiring } from "./authority";
 import type { WindowReachReader } from "../windowReach";
-import type { ExternalLinkedWorktreeStore } from "../code/externalLinkedWorktreeStore";
-import type { ManagedWorktreeRepositoryPort } from "../code/managedWorktreeService";
+import type { ExternalLinkedWorktreeStore } from "../checkout/externalLinkedWorktreeStore";
+import type { ManagedWorktreeRepositoryPort } from "../checkout/managedWorktreeService";
 import type { FoundationsWiring } from "./foundations";
 import type { HarnessStateWiring } from "./harnessState";
 import type { ThreadRuntimeScratch } from "../providers/providerRuntimeScratch";

@@ -4,7 +4,7 @@ import {
   MERGE_WHEN_READY_OFFER,
   PULL_REQUEST_HANDOFF_HEADING,
 } from "@octant/domain/code-pull-request-switch-policy";
-import { RowWatchHandoff, ThreadWatchHandoff } from "../code/PullRequestHandoff";
+import { RowWatchHandoff, ThreadWatchHandoff } from "../checkout/PullRequestHandoff";
 import { githubPullRequestUrl } from "../threadBoard/githubPullRequestUrl";
 import {
   AutomationSummary,
@@ -45,25 +45,28 @@ import { useState, type ReactNode } from "react";
 import { BrowserCaptureList } from "../browser/BrowserCaptureList";
 import { BrowserWorkspace } from "../browser/BrowserWorkspace";
 import { BrowserPagesContext, type BrowserPages } from "../shell/browserPages";
-import { CodeDiffPane } from "../code/CodeDiffPane";
-import { CodeProjectPullRequests } from "../code/CodeProjectPullRequests";
-import { CodeFilesViewer } from "../code/CodeFilesViewer";
-import { CodeTerminalPane } from "../code/CodeTerminalPane";
-import { ProjectPullRequestReviewPane } from "../code/ProjectPullRequestReviewPane";
+import { CodeDiffPane } from "../checkout/CodeDiffPane";
+import { CodeProjectPullRequests } from "../checkout/CodeProjectPullRequests";
+import { CodeFilesViewer } from "../checkout/CodeFilesViewer";
+import { CodeTerminalPane } from "../checkout/CodeTerminalPane";
+import { ProjectPullRequestReviewPane } from "../checkout/ProjectPullRequestReviewPane";
 import { DockProjectPullRequestReviewTool } from "../shell/DockProjectPullRequestReviewTool";
-import { PullRequestActionsContext, type PullRequestActions } from "../code/PullRequestActionsMenu";
+import {
+  PullRequestActionsContext,
+  type PullRequestActions,
+} from "../checkout/PullRequestActionsMenu";
 import {
   PullRequestCatalogContext,
   type PullRequestCatalog,
-} from "../code/PullRequestReferenceCatalog";
-import { CheckoutTurnChangedFilesCard } from "../code/CheckoutTurnChangedFilesCard";
+} from "../checkout/PullRequestReferenceCatalog";
+import { CheckoutTurnChangedFilesCard } from "../checkout/CheckoutTurnChangedFilesCard";
 import { ComposerInput } from "../composer/ComposerInput";
 import { ThreadComposer } from "../composer/ThreadComposer";
 import {
   FollowUpSuggestionContext,
   type ComposerOffers,
 } from "../followUps/FollowUpSuggestionChips";
-import { PermissionModePicker } from "../code/PermissionModePicker";
+import { PermissionModePicker } from "../checkout/PermissionModePicker";
 import { HomeSectionsView } from "../home/sections/HomeSectionsView";
 import { HomeWidgetGallery } from "../home/sections/HomeWidgetGallery";
 import type { HomeReadSources } from "../home/sections/reads/sources";
@@ -1599,7 +1602,7 @@ const SCENE_PULL_REQUEST_DETAIL_VIEW = decodeCodeProjectPullRequestDetailView({
         deletions: 18,
       },
       {
-        path: "apps/web/src/code/PullRequestActionsMenu.tsx",
+        path: "apps/web/src/checkout/PullRequestActionsMenu.tsx",
         additions: 112,
         deletions: 0,
       },

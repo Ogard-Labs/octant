@@ -21,8 +21,8 @@ import {
   type ThreadUsageLimitContinuation,
   type UtcTimestamp,
 } from "@octant/contracts";
-import type { FolderlessThreadServiceExecutionContext } from "../chat/folderlessThreadService";
-import type { CodeOperationExecuteOptions } from "../code/codeOperationService";
+import type { FolderlessThreadServiceExecutionContext } from "../folderless/folderlessThreadService";
+import type { CodeOperationExecuteOptions } from "../checkout/codeOperationService";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { openSqlite, type SqliteConnection } from "../persistence/sqlitePort";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";

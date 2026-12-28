@@ -45,9 +45,9 @@ import {
   isArchivedThreadsLimit,
   type ArchivedThreadsPosition,
 } from "./archivedThreadsPage";
-import { MAX_FOLDERLESS_ATTACHMENT_BYTES } from "./chat/folderlessAttachmentStore";
-import { locateHostOnlyCitedFile, readCitedHostFile } from "./code/citedFile";
-import { MAX_EDITABLE_CODE_FILE_BYTES } from "./code/codeFileService";
+import { MAX_FOLDERLESS_ATTACHMENT_BYTES } from "./folderless/folderlessAttachmentStore";
+import { locateHostOnlyCitedFile, readCitedHostFile } from "./checkout/citedFile";
+import { MAX_EDITABLE_CODE_FILE_BYTES } from "./checkout/codeFileService";
 import { CitedHostContentStore } from "./fileImagePreview";
 import { principalActsAsHostPerson, WINDOW_CAPABILITY_HEADER } from "./clientPrincipal";
 import { secretGuardRefusal } from "./process/secretGuard";
@@ -60,8 +60,8 @@ import {
 import {
   FolderlessThreadServiceError,
   type FolderlessThreadService,
-} from "./chat/folderlessThreadService";
-import type { ToolsOffThreadService } from "./chat/toolsOffThreadService";
+} from "./folderless/folderlessThreadService";
+import type { ToolsOffThreadService } from "./folderless/toolsOffThreadService";
 import {
   MACHINE_CHANGE_CAPACITY_FALLBACK_MS,
   type MachineChangeWaitOutcome,

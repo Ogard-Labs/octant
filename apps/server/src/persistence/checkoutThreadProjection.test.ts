@@ -47,7 +47,7 @@ import {
 import { Journal } from "./journal";
 import { ThreadLinkedIssueStore } from "../trackerIssues/threadLinkedIssueStore";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
-import { CodeOperationEventStore } from "../code/codeOperationEventStore";
+import { CodeOperationEventStore } from "../checkout/codeOperationEventStore";
 import { keptRowsOf } from "./keptRows";
 import { makePersistenceLive, Persistence, type PersistenceService } from "./persistenceService";
 import { erasePurgedThread } from "./threadPurge";

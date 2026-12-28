@@ -8,8 +8,8 @@ import type {
   ProviderExecutionPolicy,
 } from "@octant/contracts";
 import { useEffect, useState } from "react";
-import { CodeTerminalPane } from "../code/CodeTerminalPane";
-import { composerModeMenu, useHasComposerModeMenu } from "../code/composerModeMenu";
+import { CodeTerminalPane } from "../checkout/CodeTerminalPane";
+import { composerModeMenu, useHasComposerModeMenu } from "../checkout/composerModeMenu";
 
 type TerminalResult = Extract<CodeOperationResult, { readonly kind: "terminal-state" }>;
 

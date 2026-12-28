@@ -12,7 +12,7 @@ import {
   GIT_BRANCH_SHIP_TARGET_EXTENSION_ID,
 } from "@octant/plugin-host/first-party-plugins";
 import { Effect } from "effect";
-import { RepositoryTestProcessPort } from "../code/repositoryTestProcessPort";
+import { RepositoryTestProcessPort } from "../checkout/repositoryTestProcessPort";
 import { isFirstPartyIntegrationEffective } from "../github/githubIntegrationEffective";
 import { makeThreadSecretCredentialBrokerClient } from "../providers/credentialBrokerClient";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";

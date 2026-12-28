@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { TerminalService } from "../code/terminalService";
+import { TerminalService } from "../checkout/terminalService";
 import { ServerConnection } from "./serverConnection";
 import {
   ServerTerminalRefusalError,

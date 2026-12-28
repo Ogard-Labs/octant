@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { decodeCheckoutThreadView, decodeProject, decodeWindowId } from "@octant/contracts";
-import { createManagedWorktreeNodePorts } from "../code/managedWorktreeNodePorts";
+import { createManagedWorktreeNodePorts } from "../checkout/managedWorktreeNodePorts";
 import {
   createExistingWorktreeCodeFileRootAuthority,
   deriveExistingWorktreeCheckoutId,

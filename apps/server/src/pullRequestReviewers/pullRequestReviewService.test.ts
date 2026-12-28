@@ -33,7 +33,7 @@ import { settleSpendCeilingReservation } from "@octant/domain";
 import { Effect, Queue, Schema, Stream } from "effect";
 import type { ProviderDriver } from "@octant/provider-sdk/driver";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { PullRequestLinkService } from "../code/pullRequestLinkService";
+import { PullRequestLinkService } from "../checkout/pullRequestLinkService";
 import { TurnMetricsStore } from "../metrics/turnMetricsStore";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";

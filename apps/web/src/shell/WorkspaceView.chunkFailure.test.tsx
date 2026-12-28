@@ -2,14 +2,14 @@ import type { WorkspaceTab } from "@octant/contracts/shell";
 import { render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("../code/CodeWorkspaceTab", () => ({
+vi.mock("../checkout/CodeWorkspaceTab", () => ({
   default: () => {
     throw new Error("chunk unavailable");
   },
 }));
 
 import { WorkspaceView, type WorkspaceViewProps } from "./WorkspaceView";
-import { createCheckoutThreadControllers } from "../code/checkoutThreadControllers";
+import { createCheckoutThreadControllers } from "../checkout/checkoutThreadControllers";
 import { stubSurfaceDragHandle } from "../App.test-fixtures";
 
 const ids = {

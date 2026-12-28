@@ -1,5 +1,5 @@
 import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
-import { readToolEnabledThreadWithoutFolder } from "../chat/folderlessToolAuthority";
+import { readToolEnabledThreadWithoutFolder } from "../folderless/folderlessToolAuthority";
 import {
   decodeThreadId,
   type ThreadId,

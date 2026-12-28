@@ -18,7 +18,7 @@ import {
   type WindowId,
 } from "@octant/contracts";
 import { decideProfileToolConstraint, isToolAllowedByAllowlist } from "@octant/domain";
-import type { CodePlannerToolPort } from "../code/codePlannerTools";
+import type { CodePlannerToolPort } from "../checkout/codePlannerTools";
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
 import type { SideTaskStore } from "./sideTaskStore";
 

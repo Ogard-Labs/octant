@@ -9,7 +9,7 @@ import type {
 import { automationFollowUpTurnPrompt } from "@octant/contracts";
 import { automationPromptDigest } from "./automationAuthorityRevalidation";
 import { automationMessageSender } from "./automationMessageSender";
-import { FolderlessThreadServiceError } from "../chat/folderlessThreadService";
+import { FolderlessThreadServiceError } from "../folderless/folderlessThreadService";
 import {
   createAutomationFolderlessDispatchPort,
   type AutomationFolderlessThreadService,

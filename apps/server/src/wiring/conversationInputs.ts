@@ -1,6 +1,6 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
-import { readToolEnabledThreadWithoutFolder } from "../chat/folderlessToolAuthority";
+import { readToolEnabledThreadWithoutFolder } from "../folderless/folderlessToolAuthority";
 import { ConversationInputTransfer } from "../attachments/conversationInputTransfer";
 import type { ProviderRuntimeRegistry } from "../providers/providerRuntimeRegistry";
 import { decodeProviderInstanceId, isAcpAgentKind } from "@octant/contracts";
@@ -14,12 +14,12 @@ import {
 import type { ConversationInputReference } from "@octant/contracts/conversation-inputs";
 import { attachmentMediaTypeToModality } from "@octant/provider-sdk/chat-conformance";
 import { textStorageDirectory } from "../attachments/threadAttachmentPaths";
-import { FolderlessAttachmentStore } from "../chat/folderlessAttachmentStore";
-import { readFolderlessThreadView } from "../chat/folderlessThreadService";
-import { CheckoutAttachmentStore } from "../code/checkoutAttachmentStore";
+import { FolderlessAttachmentStore } from "../folderless/folderlessAttachmentStore";
+import { readFolderlessThreadView } from "../folderless/folderlessThreadService";
+import { CheckoutAttachmentStore } from "../checkout/checkoutAttachmentStore";
 import type { PersistenceService } from "../persistence/persistenceService";
-import { FolderAttachmentStore } from "../work/folderAttachmentStore";
-import type { FolderThreadProjection } from "../work/folderThreadProjection";
+import { FolderAttachmentStore } from "../folder/folderAttachmentStore";
+import type { FolderThreadProjection } from "../folder/folderThreadProjection";
 
 export function supportsConversationInput(
   observed: ProviderObservedState | undefined,

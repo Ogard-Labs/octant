@@ -4,9 +4,9 @@ import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
 import type { AgentRunResultPacket, AgentRunReviewResponse } from "@octant/contracts";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { agentResultWorkspaceLabel } from "../agents/AgentRunResults";
-import { parseUnifiedDiff } from "../code/unifiedDiff";
-import { useDiffDisplay } from "../code/diffDisplayMask";
-import { UnifiedDiffList } from "../code/UnifiedDiffList";
+import { parseUnifiedDiff } from "../checkout/unifiedDiff";
+import { useDiffDisplay } from "../checkout/diffDisplayMask";
+import { UnifiedDiffList } from "../checkout/UnifiedDiffList";
 import { OctantButton } from "../ui/base/OctantButton";
 
 export interface AgentResultReviewRequest {

@@ -7,7 +7,7 @@ import {
   type ProjectId,
   type WindowId,
 } from "@octant/contracts";
-import type { WorkResearchBriefEntry } from "./work/workResearchProjection";
+import type { WorkResearchBriefEntry } from "./folder/workResearchProjection";
 import { authenticateProjectRequest } from "./projectBindingRoutes";
 import type { PersistenceService } from "./persistence/persistenceService";
 import type { ProjectService } from "./projectService";

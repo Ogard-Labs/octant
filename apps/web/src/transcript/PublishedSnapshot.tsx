@@ -3,7 +3,7 @@ import { importCanvasHtmlPage } from "@octant/domain";
 import { useMemo } from "react";
 import { DesignBlock } from "../canvas/blocks/DesignBlock";
 import type { DesignRunRuntime } from "../canvas/blocks/designRunningFrame";
-import { FolderlessRichText } from "../chat/FolderlessRichText";
+import { FolderlessRichText } from "../folderless/FolderlessRichText";
 
 type Snapshot = NonNullable<ThreadPublishedPage["snapshot"]>;
 

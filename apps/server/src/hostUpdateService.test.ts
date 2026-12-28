@@ -78,9 +78,9 @@ import { openSqlite, type SqliteConnection } from "./persistence/sqlitePort";
 import { createRemoteRoutePolicy } from "./remoteRoutePolicy";
 import { createHeadlessBuilds } from "./shield/headlessBuilds";
 import { WindowAuthorityStore } from "./windowAuthorityStore";
-import { WorkRequestEventStore } from "./work/workRequestEventStore";
-import { WorkRequestProjection } from "./work/workRequestProjection";
-import { WorkRequestService } from "./work/workRequestService";
+import { WorkRequestEventStore } from "./folder/workRequestEventStore";
+import { WorkRequestProjection } from "./folder/workRequestProjection";
+import { WorkRequestService } from "./folder/workRequestService";
 
 const decodeAggregateId = Schema.decodeUnknownSync(AggregateId);
 const TARGET =

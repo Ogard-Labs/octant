@@ -22,7 +22,7 @@ import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
 import { openSqlite, type SqliteConnection } from "../persistence/sqlitePort";
-import { liveWorkFilesystem } from "../work/workFilesystemPort";
+import { liveWorkFilesystem } from "../folder/workFilesystemPort";
 import { readCanvasDesignAssetFile, type CanvasDesignAssetPorts } from "./canvasDesignAssets";
 import { CanvasEventStore } from "./canvasEventStore";
 import { CanvasProjection } from "./canvasProjection";

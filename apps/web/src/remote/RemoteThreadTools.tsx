@@ -27,13 +27,13 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
-import type { CheckoutThreadController } from "../code/useCheckoutThreadController";
-import type { CodeReviewFileRequest } from "../code/codeReviewNavigation";
-import { CodeRepositoryPicker } from "../code/CodeRepositoryPicker";
+import type { CheckoutThreadController } from "../checkout/useCheckoutThreadController";
+import type { CodeReviewFileRequest } from "../checkout/codeReviewNavigation";
+import { CodeRepositoryPicker } from "../checkout/CodeRepositoryPicker";
 import {
   defaultGitCheckoutId,
   reachableGitRepositoriesForThread,
-} from "../code/threadRepositories";
+} from "../checkout/threadRepositories";
 import type { CodeFileListingClient } from "@octant/client-runtime";
 import type { AppleProjectEntry } from "../apple/useAppleProjects";
 import { BrowserDownloadsPanel } from "../browser/BrowserDownloadsPanel";
@@ -52,10 +52,12 @@ import type { DeviceApprovals } from "./deviceApprovals";
 import type { RemoteShellSettingsPort } from "./useRemoteShellSettings";
 
 const AppleWorkbenchSurface = lazy(() =>
-  import("../code/CodeWorkspace").then((module) => ({ default: module.AppleWorkbenchSurface })),
+  import("../checkout/CodeWorkspace").then((module) => ({ default: module.AppleWorkbenchSurface })),
 );
 const CodePullRequestPane = lazy(() =>
-  import("../code/CodePullRequestPane").then((module) => ({ default: module.CodePullRequestPane })),
+  import("../checkout/CodePullRequestPane").then((module) => ({
+    default: module.CodePullRequestPane,
+  })),
 );
 const DockReviewTool = lazy(() =>
   import("../shell/DockReviewTool").then((module) => ({ default: module.DockReviewTool })),
@@ -67,7 +69,7 @@ const VitalsPanel = lazy(() =>
   import("../dockModules/VitalsModule").then((module) => ({ default: module.VitalsPanel })),
 );
 const CodeTerminalPane = lazy(() =>
-  import("../code/CodeTerminalPane").then((module) => ({ default: module.CodeTerminalPane })),
+  import("../checkout/CodeTerminalPane").then((module) => ({ default: module.CodeTerminalPane })),
 );
 
 type TerminalResult = Extract<CodeOperationResult, { readonly kind: "terminal-state" }>;

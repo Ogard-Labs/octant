@@ -33,8 +33,11 @@ import {
   type PrincipalKind,
 } from "@octant/domain";
 import { Option, Schema } from "effect";
-import type { SearxngFetch } from "../chat/research/searxngClient";
-import { SearxngEndpointRejected, validateSearxngEndpoint } from "../chat/research/searxngEndpoint";
+import type { SearxngFetch } from "../folderless/research/searxngClient";
+import {
+  SearxngEndpointRejected,
+  validateSearxngEndpoint,
+} from "../folderless/research/searxngEndpoint";
 import { readAggregateVersion } from "../persistence/folderlessThreadProjection";
 import type { Journal } from "../persistence/journal";
 import type { SqliteConnection } from "../persistence/sqlitePort";

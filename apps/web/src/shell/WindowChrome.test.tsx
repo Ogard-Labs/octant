@@ -26,7 +26,7 @@ function renderChrome(overrides: Partial<React.ComponentProps<typeof WindowChrom
 
 const rootStyles = readFileSync(resolve(process.cwd(), "src/styles.css"), "utf8")
   .replace('@import "./styles/shell.css";', "")
-  .replace('@import "./styles/chat.css";', "")
+  .replace('@import "./styles/conversation.css";', "")
   .replace('@import "./styles/code.css";', "");
 const shellStyles = readFileSync(resolve(process.cwd(), "src/styles/shell.css"), "utf8");
 const surfaceStyles = readFileSync(resolve(process.cwd(), "src/styles/surface.css"), "utf8");

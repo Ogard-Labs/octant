@@ -21,7 +21,7 @@ import {
   type ThreadRepositoryResult,
 } from "@octant/contracts/checkout-threads";
 import { decodeBindingReceiptId } from "@octant/contracts/projects";
-import { filesCloseScope, registerFilesCloseEntry } from "../code/filesCloseGuard";
+import { filesCloseScope, registerFilesCloseEntry } from "../checkout/filesCloseGuard";
 import type { OctantHostBridge } from "../shell/hostBridge";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";

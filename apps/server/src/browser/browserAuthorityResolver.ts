@@ -1,5 +1,5 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
-import { readToolEnabledThreadWithoutFolder } from "../chat/folderlessToolAuthority";
+import { readToolEnabledThreadWithoutFolder } from "../folderless/folderlessToolAuthority";
 import { windowAdmitsProject } from "@octant/domain/shell-policy";
 import { createHash } from "node:crypto";
 import {
@@ -13,7 +13,7 @@ import {
   type WindowId,
 } from "@octant/contracts";
 import { Schema } from "effect";
-import type { FolderThreadProjection } from "../work/folderThreadProjection";
+import type { FolderThreadProjection } from "../folder/folderThreadProjection";
 import type { PersistenceService } from "../persistence/persistenceService";
 import { isRoutineHostScope } from "../routineHostScope";
 import type { WindowReachReader } from "../windowReach";

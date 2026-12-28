@@ -5,8 +5,8 @@ import { unavailable } from "./moduleState";
 import { ReviewWorkspace } from "../gitHistory/ReviewWorkspace";
 import { decodeThreadId } from "@octant/contracts";
 import { Suspense } from "react";
-import type { CodeLineNotesSendResult } from "../code/CodeLineNotes";
-import type { CheckoutThreadController } from "../code/useCheckoutThreadController";
+import type { CodeLineNotesSendResult } from "../checkout/CodeLineNotes";
+import type { CheckoutThreadController } from "../checkout/useCheckoutThreadController";
 
 type Props = Pick<
   ThreadUtilityDockContentProps,

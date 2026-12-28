@@ -1,7 +1,7 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ProjectSummary } from "@octant/contracts/projects";
-import { coordinatorThreads } from "../code/coordinatorWorkerListing";
+import { coordinatorThreads } from "../checkout/coordinatorWorkerListing";
 import { isScratchProject } from "../projects/scratchProject";
 import type { ServerCheckoutProjects } from "../projects/serverProjectEntries";
 import type { ThreadNavigationItem } from "../shell/navigationModel";

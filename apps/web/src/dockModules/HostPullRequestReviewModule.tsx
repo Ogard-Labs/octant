@@ -1,6 +1,6 @@
 import { lazy, Suspense } from "react";
 import type { HostPullRequestReviewProps } from "../app/HostPullRequestReview";
-import { projectPullRequestKey } from "../code/projectPullRequestKey";
+import { projectPullRequestKey } from "../checkout/projectPullRequestKey";
 import { DockModuleBoundary } from "../shell/DockModuleBoundary";
 import { loading } from "./moduleState";
 const Review = lazy(() =>

@@ -54,8 +54,8 @@ import {
   makeOpenAiCompatibleEndpoint,
   requestGeneration,
 } from "../providers/openAiCompatibleEndpoint";
-import { createLanguageServerEgress } from "../code/languageServerEgress";
-import { RepositoryTestProcessPort } from "../code/repositoryTestProcessPort";
+import { createLanguageServerEgress } from "../checkout/languageServerEgress";
+import { RepositoryTestProcessPort } from "../checkout/repositoryTestProcessPort";
 import { ToolCallAuthorityService } from "../toolCallAuthorityService";
 import { NativeHarnessApprovalStore } from "./nativeHarnessApprovals";
 import {

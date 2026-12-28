@@ -6,7 +6,7 @@ const colorizeCode = vi.hoisted(() =>
   vi.fn((_code: string, _tag: string) => Promise.resolve<string | undefined>(undefined)),
 );
 // The editor's engine does not run in jsdom; the block reads its HTML.
-vi.mock("../code/monacoRuntime", () => ({ colorizeCode }));
+vi.mock("../checkout/monacoRuntime", () => ({ colorizeCode }));
 
 // jsdom ships no clipboard; each case defines exactly the one it wants and
 // puts the original back so the next case starts from the host's own state.

@@ -18,9 +18,9 @@ import {
 import { createFolderlessThreadClient } from "@octant/client-runtime/folderless-thread-client";
 import { createCheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import { createFolderTurnClient } from "@octant/client-runtime/folder-turn-client";
-import { FolderTurnLiveStore } from "../work/folderTurnLiveStore";
-import { CodeEvidenceStore } from "../code/codeEvidenceStore";
-import { CodeOperationEventStore } from "../code/codeOperationEventStore";
+import { FolderTurnLiveStore } from "../folder/folderTurnLiveStore";
+import { CodeEvidenceStore } from "../checkout/codeEvidenceStore";
+import { CodeOperationEventStore } from "../checkout/codeOperationEventStore";
 import {
   MAX_CODE_EVIDENCE_BATCH_ITEMS,
   MAX_FOLDER_TRANSCRIPT_TURNS,

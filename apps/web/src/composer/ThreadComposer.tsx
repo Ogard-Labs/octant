@@ -1,4 +1,4 @@
-import { useSandboxRestrictionsNotice } from "../code/SandboxRestrictionsNotice";
+import { useSandboxRestrictionsNotice } from "../checkout/SandboxRestrictionsNotice";
 import { ComposerFollowUpSuggestions } from "../followUps/FollowUpSuggestionChips";
 import {
   ComposerNoticeSinkProvider,
@@ -59,7 +59,7 @@ import {
 import {
   focusComposerThreadDrop,
   useActiveComposerThreadDropKey,
-} from "../chat/composerThreadDrop";
+} from "../folderless/composerThreadDrop";
 
 const ComposerContextMeter = lazy(() =>
   import("../context/ComposerContextMeter").then((module) => ({

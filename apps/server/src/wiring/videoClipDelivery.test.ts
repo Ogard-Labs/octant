@@ -21,12 +21,12 @@ import { contextKeyForProject, defaultWindowWorkspace } from "@octant/domain";
 import { CREATE_VIDEO_TOOL_NAME } from "@octant/plugin-host/media-tools";
 import { Effect } from "effect";
 import { expect, it, vi } from "vitest";
-import * as codeOperationRuntime from "../code/codeOperationRuntime";
+import * as codeOperationRuntime from "../checkout/codeOperationRuntime";
 import { Persistence, makePersistenceLive } from "../persistence/persistenceService";
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
 import { startOctantServer } from "../server";
 import type { VideoJobService } from "../video/videoJobService";
-import * as folderTurnService from "../work/folderTurnService";
+import * as folderTurnService from "../folder/folderTurnService";
 import * as code from "./codeRuntime";
 import * as work from "./folderThreads";
 

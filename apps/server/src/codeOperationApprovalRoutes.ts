@@ -18,7 +18,7 @@ import {
   type ClientPrincipal,
 } from "./clientPrincipal";
 import { WindowAuthorityError, type WindowAuthorityStore } from "./windowAuthorityStore";
-import { CodeOperationApprovalUnavailableError } from "./code/codeOperationApprovalStore";
+import { CodeOperationApprovalUnavailableError } from "./checkout/codeOperationApprovalStore";
 import { androidActionActingAs } from "./androidToolchainRoutes";
 import { appleActionActingAs } from "./appleToolchainRoutes";
 

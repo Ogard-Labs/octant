@@ -8,7 +8,7 @@ import type {
 } from "@octant/contracts";
 import { decodeThreadId, decodeFolderTurnRequestId } from "@octant/contracts";
 import type { GoalLoopRoundOutcome } from "./goalLoopService";
-import type { FolderTurnUsageStore } from "../work/folderTurnUsageStore";
+import type { FolderTurnUsageStore } from "../folder/folderTurnUsageStore";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 
 /** The Work turn surface the runner drives, narrowed to what a round needs. */

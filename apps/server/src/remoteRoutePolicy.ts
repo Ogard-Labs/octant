@@ -82,7 +82,7 @@ import { PAIRED_DEVICE_ADMINISTRATION_ROUTES } from "./remote/localDeviceAdminis
 import { PAIRED_DEVICE_ACCESS_ACTIVITY_ROUTES } from "./remote/accessActivityRoutes";
 import { THREAD_LIST_PATH } from "@octant/contracts/thread-list";
 import { PAIRED_THREAD_SECRETS_PATH } from "./threadSecrets/threadSecretRoutes";
-import { MAX_EDITABLE_CODE_FILE_BYTES } from "./code/codeFileService";
+import { MAX_EDITABLE_CODE_FILE_BYTES } from "./checkout/codeFileService";
 import { withAdmissionRelease } from "./remote/remoteAdmissionPolicy";
 import { carriesWebSocketUpgrade } from "./webSocketRelay";
 

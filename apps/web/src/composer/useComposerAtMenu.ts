@@ -32,14 +32,14 @@ import type { ComposerAgentScope } from "./agentMenu";
 import { Bot, File, Folder, Globe, Monitor, Plug, Sparkles } from "../ui/icons";
 import { filterOctantCommands } from "../palette/commandModel";
 import { useOctantCommands } from "../palette/CommandRegistry";
-import { readPathMentionQuery, type PathMentionCandidate } from "../code/pathMentions";
+import { readPathMentionQuery, type PathMentionCandidate } from "../checkout/pathMentions";
 import { useThreadNativeSetupServices } from "../providers/ThreadNativeSetupContext";
 import { OctantListbox, OctantListboxOption, useOctantListbox } from "../ui/base/OctantListbox";
 import type { ComposerInputElement } from "./ComposerInput";
 import {
   SERVER_THREAD_UNAVAILABLE_ROW,
   type ServerConnectorReach,
-} from "../chat/useServerConnectorReach";
+} from "../folderless/useServerConnectorReach";
 const SubagentModelPicker = lazy(() =>
   import("./SubagentModelPicker").then((module) => ({ default: module.SubagentModelPicker })),
 );

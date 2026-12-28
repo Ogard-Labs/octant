@@ -1,9 +1,9 @@
 import { THREAD_ROUTE, MOVE_FIELD, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
-import { movedThreadBranchIntent } from "../code/leftoverCreationSweep";
-import type { CodeOperationRuntime } from "../code/codeOperationRuntime";
-import type { CodeOperationServiceOptions } from "../code/codeOperationService";
-import type { WorktreePreparationService } from "../code/worktreePreparationService";
+import { movedThreadBranchIntent } from "../checkout/leftoverCreationSweep";
+import type { CodeOperationRuntime } from "../checkout/codeOperationRuntime";
+import type { CodeOperationServiceOptions } from "../checkout/codeOperationService";
+import type { WorktreePreparationService } from "../checkout/worktreePreparationService";
 import { INCOMING_MOVE, moveHead, threadMoveHeld } from "../persistence/threadMoveOwnership";
 import { basename, dirname } from "node:path";
 import {
@@ -25,17 +25,17 @@ import {
 } from "@octant/contracts/thread-move-requests";
 import { projectExtraFolderRoots } from "@octant/domain";
 import { hasThreadCheckout } from "@octant/domain/thread-policy";
-import type { CheckoutThreadService } from "../code/checkoutThreadService";
-import { GitMutationPort } from "../code/gitMutationPort";
+import type { CheckoutThreadService } from "../checkout/checkoutThreadService";
+import { GitMutationPort } from "../checkout/gitMutationPort";
 import { resolveWorktreeSettingsForProject } from "@octant/domain/code-worktree-cleanup-policy";
-import { expandWorktreeLocation, isInsidePath } from "../code/managedWorktreeService";
+import { expandWorktreeLocation, isInsidePath } from "../checkout/managedWorktreeService";
 import {
   movePreflightMessage,
   moveSpaceAvailable,
   journalEstimate,
   shareableProjectName,
 } from "./movePreflight";
-import { assessWorktreeLocation, cleanMoveCheckout } from "../code/managedWorktreeNodePorts";
+import { assessWorktreeLocation, cleanMoveCheckout } from "../checkout/managedWorktreeNodePorts";
 import {
   moveFileModes,
   moveFileTrees,
@@ -44,7 +44,7 @@ import {
   restoredInventory,
   restoredMoveFiles,
   type NewFileSelection,
-} from "../code/moveWorkingChanges";
+} from "../checkout/moveWorkingChanges";
 import type { PersistenceService } from "../persistence/persistenceService";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import type { ThreadExportService } from "../threadExportService";

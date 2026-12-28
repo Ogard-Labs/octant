@@ -103,8 +103,8 @@ import { withToolFamilyHelp, type AppManagedToolSet } from "../providers/appMana
 import { taintAppManagedToolResults } from "../providers/appManagedToolTaint";
 import { createAgentMessageOperations } from "../agentMessage/agentMessageTools";
 import type { AgentMessageService } from "../agentMessage/agentMessageService";
-import { readPlannerBoard, type CodePlannerToolPort } from "../code/codePlannerTools";
-import type { WorktreeMoveAnswer } from "../code/agentWorktreeMove";
+import { readPlannerBoard, type CodePlannerToolPort } from "../checkout/codePlannerTools";
+import type { WorktreeMoveAnswer } from "../checkout/agentWorktreeMove";
 import type {
   ConnectorHistoryHandoffSource,
   ConnectorHistoryPolicy,

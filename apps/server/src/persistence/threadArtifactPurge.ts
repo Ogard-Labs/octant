@@ -2,12 +2,12 @@ import { lstat, readdir, readFile, realpath, rm } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import type { ThreadRoute, ThreadPurgeKeptFile } from "@octant/contracts";
 import { createArtifactMirrorFilePort } from "../canvas/artifactMirrorFilePort";
-import { keepImportedWorktreeRecord } from "../code/importedWorktreeRecords";
-import { THREAD_INDEX_DIRECTORY } from "../code/managedWorktreeReceiptStore";
+import { keepImportedWorktreeRecord } from "../checkout/importedWorktreeRecords";
+import { THREAD_INDEX_DIRECTORY } from "../checkout/managedWorktreeReceiptStore";
 import {
   recognizedManagedWorktreeSetRoots,
   WORKTREE_SET_RECEIPTS_DIRECTORY,
-} from "../code/managedWorktreeSetReceiptStore";
+} from "../checkout/managedWorktreeSetReceiptStore";
 import { gitLinkedWorktreeMetadataPaths } from "../process/gitSeatbeltLaunch";
 import type { SqliteConnection } from "./sqlitePort";
 import { listThreadFileAnchors } from "./threadPurge";

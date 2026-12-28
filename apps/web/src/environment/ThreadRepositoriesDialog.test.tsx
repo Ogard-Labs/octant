@@ -13,7 +13,7 @@ import {
   confirmFilesClose,
   filesClosePromptSnapshot,
   filesCloseScope,
-} from "../code/filesCloseGuard";
+} from "../checkout/filesCloseGuard";
 import ThreadRepositoriesDialog, { type RepositoryControls } from "./ThreadRepositoriesDialog";
 
 const threadId = decodeThreadId("00000000-0000-4000-8000-000000000701");

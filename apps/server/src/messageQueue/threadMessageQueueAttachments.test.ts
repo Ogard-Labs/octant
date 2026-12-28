@@ -13,9 +13,9 @@ import {
   type FolderlessAttachment,
 } from "@octant/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { FolderlessAttachmentStore } from "../chat/folderlessAttachmentStore";
-import { CheckoutAttachmentStore } from "../code/checkoutAttachmentStore";
-import { FolderAttachmentStore } from "../work/folderAttachmentStore";
+import { FolderlessAttachmentStore } from "../folderless/folderlessAttachmentStore";
+import { CheckoutAttachmentStore } from "../checkout/checkoutAttachmentStore";
+import { FolderAttachmentStore } from "../folder/folderAttachmentStore";
 import {
   createThreadMessageQueueAttachments,
   type ThreadMessageQueueAttachmentOptions,

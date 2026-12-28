@@ -68,7 +68,7 @@ import {
 import {
   FolderTurnProjection,
   hydrateFolderTurnProjectionFromJournal,
-} from "../work/folderTurnProjection";
+} from "../folder/folderTurnProjection";
 import { createAutomationFolderDispatchPort } from "./automationFolderDispatchPort";
 import {
   decodeStartFolderThreadTurnCommand,

@@ -2,7 +2,7 @@ import { THREAD_ROUTES, THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/t
 import { decodeThreadId, type ThreadId } from "@octant/contracts/thread-id";
 import type { FirstSendAttempt, FirstSendSource } from "./composer/firstSendStore";
 import type { FirstSendIdentity } from "./composer/firstSend";
-import { CheckoutTurnAttributionRevealContext } from "./code/checkoutTurnAttributionReveal";
+import { CheckoutTurnAttributionRevealContext } from "./checkout/checkoutTurnAttributionReveal";
 import {
   ComposerArtifactHostContext,
   type ComposerArtifactHost,
@@ -22,13 +22,13 @@ import { OctantEmpty } from "./ui/base/OctantEmpty";
 import { AgentThreadAttributionProvider } from "./agentAccess/agentThreadAttribution";
 import { QuestionnaireDraftsProvider } from "./transcript/questionnaireDrafts";
 import type { PreparationTarget } from "./projects/WorktreePreparationDialog";
-import { WorktreeLaunchContext, type WorktreeLaunch } from "./code/worktreeLaunchContext";
-import { requestCodeSearch } from "./code/codeSearchRequest";
-import type { trackWorktreeLaunch } from "./code/WorktreeLaunchProgress";
-import type { CodeReviewFileRequest } from "./code/codeReviewNavigation";
+import { WorktreeLaunchContext, type WorktreeLaunch } from "./checkout/worktreeLaunchContext";
+import { requestCodeSearch } from "./checkout/codeSearchRequest";
+import type { trackWorktreeLaunch } from "./checkout/WorktreeLaunchProgress";
+import type { CodeReviewFileRequest } from "./checkout/codeReviewNavigation";
 import type { CitedFile } from "./markdown/citedFile";
 import { SidebarThreadTabsContext, type SidebarThreadTabs } from "./shell/sidebarThreadTabs";
-import { autoReviewFor } from "./code/autoReview";
+import { autoReviewFor } from "./checkout/autoReview";
 import {
   createTabActivationRegistry,
   TabActivationProvider,
@@ -94,7 +94,7 @@ import {
   listEligibleImageProfiles,
 } from "@octant/domain";
 import { SpeechCapabilityProvider } from "./voice/SpeechCapabilityContext";
-import { providerTerminalOffer } from "./code/providerTerminalOffer";
+import { providerTerminalOffer } from "./checkout/providerTerminalOffer";
 import { threadAccessOf, folderAccessOf } from "@octant/domain/guardrail-policy";
 import type { ComputerUseClient } from "@octant/client-runtime/computer-use-client";
 import {
@@ -106,12 +106,12 @@ import { threadPaneActions } from "./app/threadPaneActions";
 import { useNewThreadDraftSession } from "./app/useNewThreadDraftSession";
 import { useRailPins } from "./app/useRailPins";
 import { readerPresentation, useWorkspaceReaders } from "./app/useWorkspaceReaders";
-import { useFolderSettings } from "./work/useFolderSettings";
-import { draftFolderMode } from "./work/draftFolderThreadAccess";
-import { folderThreadAccessOfMode } from "./work/workPermissionModes";
+import { useFolderSettings } from "./folder/useFolderSettings";
+import { draftFolderMode } from "./folder/draftFolderThreadAccess";
+import { folderThreadAccessOfMode } from "./folder/workPermissionModes";
 import { recordFirstRunMode } from "./onboarding/recordFirstRunMode";
 import { createFirstRunSessionImportClient } from "./onboarding/firstRunSessionImportClient";
-import { GuardrailDefaultsContext, guardrailDefaultsOf } from "./code/GuardrailLevelIndicator";
+import { GuardrailDefaultsContext, guardrailDefaultsOf } from "./checkout/GuardrailLevelIndicator";
 import { useAppUpdateReadyNotice } from "./settings/useAppUpdateReadyNotice";
 import {
   FolderTurnClientFailure,
@@ -238,7 +238,7 @@ import {
   type CodeTerminalId,
 } from "@octant/contracts/checkout-threads";
 import { decodeCodeOperationId } from "@octant/contracts/code-operations";
-import type { CheckoutComposerSubmitInput } from "./code/composer/CheckoutComposerAdapter";
+import type { CheckoutComposerSubmitInput } from "./checkout/composer/CheckoutComposerAdapter";
 import { decodeContextSubjectRef, type ContextHealth } from "@octant/contracts/context";
 import {
   decodeBrowserContextId,
@@ -253,7 +253,7 @@ import {
   type FolderThreadCommand,
   type AggregateVersion,
 } from "@octant/contracts";
-import { pastedImageName } from "./chat/composerImagePaste";
+import { pastedImageName } from "./folderless/composerImagePaste";
 import {
   markInteraction,
   markInteractionAfterPaint,
@@ -377,16 +377,16 @@ import { MarkdownLinkActionsContext } from "./markdown/markdownLinkActions";
 import {
   TerminalOpenerInputsContext,
   type TerminalOpenerInputs,
-} from "./code/terminalOpenerInputs";
+} from "./checkout/terminalOpenerInputs";
 import {
   PullRequestActionsContext,
   type PullRequestActions,
   type PullRequestIdentity,
-} from "./code/PullRequestActionsMenu";
+} from "./checkout/PullRequestActionsMenu";
 import {
   PullRequestCatalogContext,
   buildPullRequestCatalog,
-} from "./code/PullRequestReferenceCatalog";
+} from "./checkout/PullRequestReferenceCatalog";
 import { githubPullRequestUrl, projectRepositoryHost } from "./threadBoard/githubPullRequestUrl";
 import { useDesktopWindowAuthority } from "./shell/useDesktopWindowAuthority";
 import { buildInboxAttentionItems } from "./inbox/inboxModel";
@@ -513,7 +513,7 @@ import {
   combinedThreadListing,
 } from "./shell/shellModeRouting";
 import { listedSearchThreads, type ThreadSearchHit } from "./shell/threadSearchViewModel";
-import { useWorkPromotionController } from "./work/useWorkPromotionController";
+import { useWorkPromotionController } from "./folder/useWorkPromotionController";
 import type { FirstRunHandoffProject } from "./onboarding/firstRunHandoffModel";
 import {
   describeDiscoveryNotice,
@@ -524,7 +524,7 @@ import {
   useFirstRunOnboardingController,
   type FirstRunOnboardingOutcome,
 } from "./onboarding/useFirstRunOnboardingController";
-import { projectPullRequestKey } from "./code/projectPullRequestKey";
+import { projectPullRequestKey } from "./checkout/projectPullRequestKey";
 import { closeOpenMenus } from "./ui/base/OctantMenu";
 import { OctantToast } from "./ui/base/OctantToast";
 import { OctantDialogPresence } from "./ui/base/OctantDialogPresence";
@@ -588,7 +588,7 @@ const NewThreadProjectList = lazy(() =>
   })),
 );
 const BusyTerminalClosePrompt = lazy(() =>
-  import("./code/BusyTerminalDialog").then((module) => ({
+  import("./checkout/BusyTerminalDialog").then((module) => ({
     default: module.BusyTerminalClosePrompt,
   })),
 );
@@ -636,7 +636,7 @@ import {
 } from "./providers/agentsModelSettings";
 import { useDiscoveryController } from "./providers/useDiscoveryController";
 import { useProviderBootstrap } from "./providers/useProviderBootstrap";
-import { useArchivedFolderlessThreadSearch } from "./chat/useArchivedFolderlessThreadSearch";
+import { useArchivedFolderlessThreadSearch } from "./folderless/useArchivedFolderlessThreadSearch";
 import { archiveReaderOf } from "./app/archiveReader";
 import { useArchivedModeThreads } from "./app/useArchivedModeThreads";
 import { useThreadSearchShortcut } from "./shell/useThreadSearchShortcut";
@@ -645,8 +645,8 @@ import type { ThreadSearchClient } from "@octant/client-runtime/thread-search-cl
 import {
   createFolderlessThreadReadCursorStore,
   useFolderlessThreadController,
-} from "./chat/useFolderlessThreadController";
-import { useAutomaticFolderlessDefault } from "./chat/useAutomaticFolderlessDefault";
+} from "./folderless/useFolderlessThreadController";
+import { useAutomaticFolderlessDefault } from "./folderless/useAutomaticFolderlessDefault";
 import { ShellFrame } from "./shell/ShellFrame";
 import { HomePinningContext, useHomePinningPort } from "./home/homePinningContext";
 import { useRepositoryPullRequests } from "./environment/useRepositoryPullRequests";
@@ -697,7 +697,7 @@ import {
 } from "./shell/dockEnvironmentCard";
 import { describeUtilityTabs } from "./shell/utilityTabs";
 import { sidebarRowMode, threadDragSurface } from "./shell/threadDragSurface";
-import { deliverComposerThreadDrop } from "./chat/composerThreadDrop";
+import { deliverComposerThreadDrop } from "./folderless/composerThreadDrop";
 import {
   CoordinatorBoundsDialog,
   LazyHostNoticeToasts,
@@ -764,42 +764,45 @@ import { ThreadNotesProvider } from "./threadNotes/ThreadNotes";
 import { useThreadMeters } from "./context/useThreadMeters";
 import type { ComposerCompaction } from "./context/composerContextMeterScope";
 import type { ContextInspectorSnapshot } from "@octant/contracts/context-rpc";
-import { confirmFilesClose, filesCloseScope } from "./code/filesCloseGuard";
-import { FilesClosePrompt } from "./code/FilesClosePrompt";
+import { confirmFilesClose, filesCloseScope } from "./checkout/filesCloseGuard";
+import { FilesClosePrompt } from "./checkout/FilesClosePrompt";
 import { WindowAskHost } from "./shell/WindowAskHost";
 import { HostNotices, addHostNotice, removeHostNotice, type HostNotice } from "./shell/HostNotices";
 import {
   loadTerminalCloses,
   runningProgramOf,
   useBusyTerminalQuestionAsked,
-} from "./code/terminalRunningPrograms";
-import type { DockTerminalEnds } from "./code/terminalTabShells";
-import { useDesktopFilesClose } from "./code/useDesktopFilesClose";
+} from "./checkout/terminalRunningPrograms";
+import type { DockTerminalEnds } from "./checkout/terminalTabShells";
+import { useDesktopFilesClose } from "./checkout/useDesktopFilesClose";
 import { PrepareShutdownContext } from "./environment/threadMove/prepareShutdownContext";
 import {
   createCheckoutThreadReadCursorStore,
   useCheckoutThreadController,
-} from "./code/useCheckoutThreadController";
+} from "./checkout/useCheckoutThreadController";
 import { createCoveredReads } from "./threads/coveredReads";
 import { createThreadReadSync } from "./threads/threadReadSync";
-import { coordinatorThreads, sidebarThreadsWithWorkers } from "./code/coordinatorWorkerListing";
+import { coordinatorThreads, sidebarThreadsWithWorkers } from "./checkout/coordinatorWorkerListing";
 import { readCoordinatorFilter, writeCoordinatorFilter } from "./shell/coordinatorFilter";
 import {
   CheckoutThreadControllerSlots,
   createCheckoutThreadControllers,
   useCheckoutThreadShellFacts,
   useOpenCheckoutThreadProviderRequests,
-} from "./code/checkoutThreadControllers";
-import { planCheckoutThreadCreate, type CheckoutProviderChoice } from "./code/checkoutThreadCreate";
+} from "./checkout/checkoutThreadControllers";
+import {
+  planCheckoutThreadCreate,
+  type CheckoutProviderChoice,
+} from "./checkout/checkoutThreadCreate";
 import {
   setCheckoutThreadCoordinator,
   setCheckoutThreadCoordinatorBounds,
-} from "./code/checkoutThreadCommands";
+} from "./checkout/checkoutThreadCommands";
 import type { CoordinatorDraftChoices } from "./shell/CoordinatorOption";
 import {
   createPlannerProposalTask,
   type PlannerProposalReview,
-} from "./code/plannerProposalCreation";
+} from "./checkout/plannerProposalCreation";
 import type { ZenClient } from "@octant/client-runtime/zen-client";
 import { useZenController } from "./zen/useZenController";
 import type { ZenLiveThreadClients } from "./zen/ZenLiveThreadCards";
@@ -807,8 +810,8 @@ import { resolveZenTerminalPinTarget, zenPinnedThreadIds } from "./zen/zenThread
 import { useAppleProjects } from "./apple/useAppleProjects";
 import { useThemeController } from "./theme/useThemeController";
 import { useAgentProfiles } from "./agentProfile/useAgentProfiles";
-import { useFolderThreadNavigation, workLastTurnTimes } from "./work/useFolderThreadNavigation";
-import { createFolderThreadReadCursorStore } from "./work/folderThreadReadCursors";
+import { useFolderThreadNavigation, workLastTurnTimes } from "./folder/useFolderThreadNavigation";
+import { createFolderThreadReadCursorStore } from "./folder/folderThreadReadCursors";
 import { resolveThreadExportClient } from "./thread/threadExport";
 import {
   drawnThreadToOpen,
@@ -878,7 +881,7 @@ import {
   currentPendingRead,
   waitingDecisions,
 } from "./decisions/decisionAccess";
-import { coordinatorTitleByWorker } from "./code/codeBoardCoordinators";
+import { coordinatorTitleByWorker } from "./checkout/codeBoardCoordinators";
 import { failureMessage } from "./lib/failureMessage";
 import { useDebouncedValue } from "./lib/useDebouncedValue";
 import {
@@ -11526,7 +11529,7 @@ function LaunchedShell(
         command.kind === THREAD_COMMAND.checkout.createManaged &&
         input.presentation !== undefined
       ) {
-        const { trackWorktreeLaunch } = await import("./code/WorktreeLaunchProgress");
+        const { trackWorktreeLaunch } = await import("./checkout/WorktreeLaunchProgress");
         worktreeLaunch = trackWorktreeLaunch(
           {
             threadId: command.threadId,

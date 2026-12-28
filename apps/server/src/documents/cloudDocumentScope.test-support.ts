@@ -14,7 +14,7 @@ import {
 } from "@octant/contracts";
 import type { CloudDocumentContext } from "@octant/contracts/cloud-documents";
 import { contextKeyForProject, defaultWindowWorkspace } from "@octant/domain";
-import { plainFolderCheckoutIdentity } from "../code/codeCheckoutRootResolver";
+import { plainFolderCheckoutIdentity } from "../checkout/codeCheckoutRootResolver";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 
 export const now = "2026-12-23T12:00:00.000Z";

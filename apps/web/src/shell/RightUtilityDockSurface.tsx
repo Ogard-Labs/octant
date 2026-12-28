@@ -5,7 +5,7 @@ import {
   terminalTabLabel,
   DockTerminalProgramKeyContext,
   useRunningPrograms,
-} from "../code/terminalRunningPrograms";
+} from "../checkout/terminalRunningPrograms";
 import type { OctantMenuItem } from "../ui/base/OctantMenu";
 import { ChevronLeft, X } from "../ui/icons";
 import { useSidebarDrawerViewport } from "./useShellPresentation";

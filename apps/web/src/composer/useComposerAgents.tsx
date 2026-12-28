@@ -10,7 +10,7 @@ import {
 } from "@octant/domain/agent-mentions";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { useAgentLabels } from "../providers/ThreadNativeSetupContext";
-import type { PathMentionQuery } from "../code/pathMentions";
+import type { PathMentionQuery } from "../checkout/pathMentions";
 import {
   localAgentCatalog,
   useAgentCatalog,

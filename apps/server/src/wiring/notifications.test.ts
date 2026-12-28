@@ -23,7 +23,7 @@ import type { PushDeliveryTransport } from "../automation/pushDeliveryTransport"
 import { createRecordingPushDeliveryTransport } from "../automation/pushDeliveryTransport.test-support";
 import { createPushNotificationTokenStore } from "../remote/pushNotificationTokenStore";
 import { RemotePushRateWindows } from "../push/remotePushRateWindows";
-import { WorkCoordinatorProjection } from "../work/workCoordinatorProjection";
+import { WorkCoordinatorProjection } from "../folder/workCoordinatorProjection";
 import { wireThreadNotifications, type ThreadNotificationDependencies } from "./notifications";
 import type { LiveTurnFacts } from "../liveTurn/liveTurnRegistry";
 

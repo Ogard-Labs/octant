@@ -19,7 +19,7 @@ import {
   type FolderThreadCommandResult,
 } from "@octant/contracts";
 import { defaultDeliveryBranchIntent } from "@octant/domain/code-worktree-source-policy";
-import type { FolderlessThreadService } from "../chat/folderlessThreadService";
+import type { FolderlessThreadService } from "../folderless/folderlessThreadService";
 import type { InheritedExternalContentMark } from "../context/inheritedExternalContentMark";
 
 export type FollowUpCreationOutcome =

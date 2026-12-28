@@ -2,7 +2,7 @@ import { decodeWorkspaceTab, type WorkspaceLayoutNode } from "@octant/contracts"
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useRef, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { XtermTerminalAdapter, type XtermAdapterRuntime } from "../code/XtermTerminalAdapter";
+import { XtermTerminalAdapter, type XtermAdapterRuntime } from "../checkout/XtermTerminalAdapter";
 import {
   createTerminalCycle,
   listThreadTerminals,

@@ -13,7 +13,7 @@ import {
 } from "@octant/contracts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { approvedWorkingFolderChoices } from "../approvedWorkingFolders";
-import { locateWorkCitedFile } from "../code/citedFile";
+import { locateWorkCitedFile } from "../checkout/citedFile";
 import { canvasProjectFileRoot } from "./canvasProjectFileRoot";
 import { searchCanvasProjectFiles } from "./canvasProjectFiles";
 

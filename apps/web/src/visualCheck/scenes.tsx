@@ -65,9 +65,12 @@ import { AutomationCenter } from "../automation/AutomationCenter";
 import { AutomationEventSourceStatus } from "../automation/AutomationEventSourceStatus";
 import { RoutineEventFields } from "../automation/RoutineEventFields";
 import { initialRoutineScheduleState } from "@octant/domain/routine-schedule-form";
-import { CodeWhereControl } from "../code/composer/CodeWhereControl";
-import { PermissionModePicker } from "../code/PermissionModePicker";
-import { PullRequestActionsContext, type PullRequestActions } from "../code/PullRequestActionsMenu";
+import { CodeWhereControl } from "../checkout/composer/CodeWhereControl";
+import { PermissionModePicker } from "../checkout/PermissionModePicker";
+import {
+  PullRequestActionsContext,
+  type PullRequestActions,
+} from "../checkout/PullRequestActionsMenu";
 import { ComposerAttachButton } from "../composer/ComposerAttachButton";
 import { ComposerMark } from "../composer/ComposerMark";
 import type { ComposerSuggestionOffer } from "../composer/useComposerSuggestionInput";

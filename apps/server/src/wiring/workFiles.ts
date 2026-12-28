@@ -1,8 +1,8 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { CodeFilePreviews } from "../preview/codeFilePreviews";
-import { CheckoutThreadService } from "../code/checkoutThreadService";
+import { CheckoutThreadService } from "../checkout/checkoutThreadService";
 import { approvedWorkingFolderId, approvedWorkingFolderRoot } from "../approvedWorkingFolders";
-import type { ProjectTerminalService } from "../code/projectTerminalService";
+import type { ProjectTerminalService } from "../checkout/projectTerminalService";
 import type { PreviewTarget } from "@octant/contracts/previews";
 import {
   decodeThreadId,
@@ -15,19 +15,19 @@ import {
 import { randomUUID } from "node:crypto";
 import { createWorkMutationRouteHandler } from "../workMutationRoutes";
 import { createWorkFileListingRouteHandler } from "../workFileListingRoutes";
-import { WorkFileListingService } from "../work/workFileListingService";
-import { WorkFilePreviewRefs } from "../work/workFilePreviewRefs";
-import { liveWorkFilesystem } from "../work/workFilesystemPort";
-import { WorkMutationEventStore } from "../work/workMutationEventStore";
-import type { WorkArtifactEntry } from "../work/workArtifactProjection";
-import { WorkMutationService } from "../work/workMutationService";
-import { WorkResolutionService } from "../work/workResolutionService";
+import { WorkFileListingService } from "../folder/workFileListingService";
+import { WorkFilePreviewRefs } from "../folder/workFilePreviewRefs";
+import { liveWorkFilesystem } from "../folder/workFilesystemPort";
+import { WorkMutationEventStore } from "../folder/workMutationEventStore";
+import type { WorkArtifactEntry } from "../folder/workArtifactProjection";
+import { WorkMutationService } from "../folder/workMutationService";
+import { WorkResolutionService } from "../folder/workResolutionService";
 import { createWorkResearchRouteHandler } from "../workResearchRoutes";
-import { WorkResearchService } from "../work/workResearchService";
-import { WorkResearchEventStore } from "../work/workResearchEventStore";
-import type { FolderThreadProjection } from "../work/folderThreadProjection";
-import { WorkResearchProjection } from "../work/workResearchProjection";
-import { createWorkResearchSourcePort } from "../work/workResearchSourcePort";
+import { WorkResearchService } from "../folder/workResearchService";
+import { WorkResearchEventStore } from "../folder/workResearchEventStore";
+import type { FolderThreadProjection } from "../folder/folderThreadProjection";
+import { WorkResearchProjection } from "../folder/workResearchProjection";
+import { createWorkResearchSourcePort } from "../folder/workResearchSourcePort";
 import { saveGeneratedCodeImage, saveGeneratedImageUnder } from "../image/generatedImageSave";
 import { createImageRouteHandler } from "../image/imageRoutes";
 import { createVideoRouteHandler } from "../video/videoRoutes";

@@ -14,7 +14,7 @@ import { homeOutline, homeChoicesOf } from "../home/homeOutline";
 import { HomePage } from "../home/HomePage";
 import { sharePullRequestRead } from "../home/pullRequests";
 import type { HomeLinearIssueRow } from "../home/useStartListRows";
-import type { GitlabPullRequestReads } from "../code/gitlabPullRequestReads";
+import type { GitlabPullRequestReads } from "../checkout/gitlabPullRequestReads";
 import { boardFactsByThread, threadProvider } from "../home/workingNow";
 import { useHomeBoard } from "../home/useHomeBoard";
 import type { ThreadProviderIdentity } from "../shell/navigationModel";

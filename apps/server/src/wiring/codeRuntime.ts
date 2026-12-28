@@ -10,15 +10,15 @@ import {
 import { threadMoveHeld } from "../persistence/threadMoveOwnership";
 import { olderFollowUpSenders } from "../automation/automationMessageSender";
 import { snoozeRaisedHand } from "@octant/domain/thread-completion-policy";
-import { selectedThreadRepositories } from "../code/threadRepositorySelections";
+import { selectedThreadRepositories } from "../checkout/threadRepositorySelections";
 import {
   documentToolsForTurn,
   type ResolveDocumentAgentBinding,
 } from "../documents/cloudDocumentAgentTools";
 import { createCloudDocumentJournal } from "../documents/cloudDocumentJournal";
-import { createThreadRepositoryTools } from "../code/threadRepositoryTools";
+import { createThreadRepositoryTools } from "../checkout/threadRepositoryTools";
 import { inspectMovedCheckoutTurn } from "../environment/personalCheckoutMoves";
-import { projectConversationId } from "../code/projectConversationBinding";
+import { projectConversationId } from "../checkout/projectConversationBinding";
 import { connectorAppKeeper } from "../persistence/threadConnectorAppStore";
 import { scriptedWorkflowTurnOwner } from "../scriptedWorkflows/scriptedWorkflowOwnership";
 import { connectorAppNotesContext } from "../persistence/threadConnectorAppNoteStore";
@@ -30,12 +30,12 @@ import { redactSecretsAndPrivateKeys } from "@octant/domain/secret-shaped-text-p
 import { redactHostSecrets } from "../process/secretRedaction";
 import { isProtectedSecretPath } from "../process/secretGuard";
 import { textNamesProtectedPath } from "../threadToolCallRecorder";
-import { cleanedUpWorktreeOf } from "../code/cleanedUpWorktrees";
+import { cleanedUpWorktreeOf } from "../checkout/cleanedUpWorktrees";
 import { decodeBrowserThreadId, decodeProviderInstanceId, type ProjectId } from "@octant/contracts";
-import { ownPullRequestsFromHistory } from "../code/checkoutThreadMetadataService";
-import { createWorkflowPullRequestObservation } from "../code/workflowPullRequestObservation";
-import { splitRepositoryName } from "../code/pullRequestLinkService";
-import { MergedThreadPutAway, threadDeliversPullRequest } from "../code/mergedThreadPutAway";
+import { ownPullRequestsFromHistory } from "../checkout/checkoutThreadMetadataService";
+import { createWorkflowPullRequestObservation } from "../checkout/workflowPullRequestObservation";
+import { splitRepositoryName } from "../checkout/pullRequestLinkService";
+import { MergedThreadPutAway, threadDeliversPullRequest } from "../checkout/mergedThreadPutAway";
 import { LinkedIssueWriteBack } from "../trackerIssues/linkedIssueWriteBack";
 import {
   linkedIssueUpdatePort,
@@ -57,14 +57,17 @@ import {
 } from "@octant/domain";
 import { codeProjectAgentsMayUpdateIssues } from "@octant/domain/project-policy";
 import { accessWithinProjectLimit } from "@octant/domain/guardrail-policy";
-import { resolveConnectedGitHubRepository } from "../code/connectedRepository";
+import { resolveConnectedGitHubRepository } from "../checkout/connectedRepository";
 import {
   physicalDirectoryIdentity,
   threadWorkingDirectoryCurrent,
 } from "../threadWorkingDirectoryAuthority";
 import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
 import { rememberModelBinding } from "../browser/browserAppManagedTools";
-import { projectForgeChoicesFor, standingMergeAllowanceFor } from "../code/standingMergeAllowance";
+import {
+  projectForgeChoicesFor,
+  standingMergeAllowanceFor,
+} from "../checkout/standingMergeAllowance";
 import { decodeComputerUseOwner } from "@octant/contracts/computer-use-plugin";
 import { chosenAutoReviewer } from "@octant/domain/guardrail-policy";
 import { randomUUID } from "node:crypto";
@@ -96,10 +99,13 @@ import type { NativeHarnessEditDiagnosticsPort } from "../harness/nativeHarnessT
 import { Effect } from "effect";
 import { createProductFeedbackTurnPort } from "../browser/productFeedbackTurnPort";
 import { resolveBoundThreadWorkingDirectory } from "../threadWorkingDirectoryAuthority";
-import { attachWorkRequestRuntime } from "../work/workRequestRuntime";
-import { isProjectMainExistingWorktree } from "../code/codeCheckoutRootResolver";
-import { CheckoutThreadService, CheckoutThreadServiceError } from "../code/checkoutThreadService";
-import { managedWorktreeHostScope } from "../code/managedWorktreeHostScope";
+import { attachWorkRequestRuntime } from "../folder/workRequestRuntime";
+import { isProjectMainExistingWorktree } from "../checkout/codeCheckoutRootResolver";
+import {
+  CheckoutThreadService,
+  CheckoutThreadServiceError,
+} from "../checkout/checkoutThreadService";
+import { managedWorktreeHostScope } from "../checkout/managedWorktreeHostScope";
 import {
   beginUnconfirmedStepSettlement,
   type CodeOperationRuntime,
@@ -107,17 +113,17 @@ import {
   type CodeStoppedTurn,
   type CodeTrackerToolInput,
   createCodeOperationRuntime,
-} from "../code/codeOperationRuntime";
+} from "../checkout/codeOperationRuntime";
 import { combineAppManagedToolSets } from "../providers/appManagedToolSet";
-import { CodePlannerService } from "../code/codePlannerService";
+import { CodePlannerService } from "../checkout/codePlannerService";
 import {
   CodeProjectPullRequestSwitchService,
   pullRequestAutoFixRoutes,
-} from "../code/codeProjectPullRequestSwitchService";
+} from "../checkout/codeProjectPullRequestSwitchService";
 import {
   CodeProjectPullRequestImplementationThreadService,
   createNodePullRequestImplementationThreadGitPort,
-} from "../code/codeProjectPullRequestImplementationThreadService";
+} from "../checkout/codeProjectPullRequestImplementationThreadService";
 import { PullRequestReviewerRegistry } from "../pullRequestReviewers/pullRequestReviewerRegistry";
 import { createPullRequestReviewHostRuntime } from "../pullRequestReviewers/pullRequestReviewHostRuntime";
 import { createPullRequestReviewRouteHandler } from "../pullRequestReviewers/pullRequestReviewRoutes";
@@ -136,7 +142,7 @@ import { PullRequestGuideService } from "../pullRequestGuides/pullRequestGuideSe
 import type {
   ForgePullRequestSwitchPort,
   ForgePullRequestViewedPort,
-} from "../code/forgePullRequestPorts";
+} from "../checkout/forgePullRequestPorts";
 import {
   SECOND_MODEL_PULL_REQUEST_REVIEWER_DISPLAY_NAME,
   SECOND_MODEL_PULL_REQUEST_REVIEWER_ID,
@@ -147,13 +153,13 @@ import {
   SECOND_MODEL_PULL_REQUEST_REVIEWER_COMPONENT_ID,
 } from "@octant/plugin-host/first-party-plugins";
 import { isFirstPartyIntegrationEffective } from "../github/githubIntegrationEffective";
-import type { PullRequestWatchPort } from "../code/pullRequestWatchPort";
+import type { PullRequestWatchPort } from "../checkout/pullRequestWatchPort";
 import {
   createPullRequestExtendedPort,
   githubOwnerAndName,
-} from "../code/pullRequestExtendedService";
-import type { CodePullRequestExtendedPort } from "../code/pullRequestExtendedPort";
-import type { PullRequestCiPort } from "../code/pullRequestCiPort";
+} from "../checkout/pullRequestExtendedService";
+import type { CodePullRequestExtendedPort } from "../checkout/pullRequestExtendedPort";
+import type { PullRequestCiPort } from "../checkout/pullRequestCiPort";
 import { CHECKOUT_THREAD_MOVED_TO_WORKTREE, decodeThreadMovedToWorktree } from "@octant/contracts";
 import { createThreadPullRequestMergeObserver } from "../wakeups/threadPullRequestMerge";
 import { isRoutineHostScope, ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
@@ -168,11 +174,11 @@ import { INHERITED_MARK_REFUSAL } from "../context/inheritedExternalContentMark"
 import {
   createCodeProfileSkillResolver,
   createStoredCodeProfileSkillTextLoader,
-} from "../code/codeProfileSkillResolver";
-import { MAX_CODE_OPERATION_REPLAY_LIMIT } from "../code/codeOperationEventStore";
-import { CheckoutThreadMetadataService } from "../code/checkoutThreadMetadataService";
-import { boardBranchConflicts, type BoardConflictAccess } from "../code/boardBranchConflicts";
-import { previewBoardBranches } from "../code/boardBranchPreview";
+} from "../checkout/codeProfileSkillResolver";
+import { MAX_CODE_OPERATION_REPLAY_LIMIT } from "../checkout/codeOperationEventStore";
+import { CheckoutThreadMetadataService } from "../checkout/checkoutThreadMetadataService";
+import { boardBranchConflicts, type BoardConflictAccess } from "../checkout/boardBranchConflicts";
+import { previewBoardBranches } from "../checkout/boardBranchPreview";
 import {
   boardMembers,
   boardRuntimeActivityFromWorks,
@@ -182,29 +188,29 @@ import {
   readsAsCoordinator,
   threadListBoardCards,
   threadListBoardEntries,
-} from "../code/checkoutBoardService";
-import { CodeFollowUpService } from "../code/codeFollowUpService";
-import { runAllowedWorktreeMove } from "../code/agentWorktreeMove";
-import { FailingChecksFollowUps } from "../code/failingChecksFollowUps";
-import { RepositoryTestProcessPort } from "../code/repositoryTestProcessPort";
-import { TerminalProcessPort } from "../code/terminalProcessPort";
-import { terminalShellFor } from "../code/terminalShell";
+} from "../checkout/checkoutBoardService";
+import { CodeFollowUpService } from "../checkout/codeFollowUpService";
+import { runAllowedWorktreeMove } from "../checkout/agentWorktreeMove";
+import { FailingChecksFollowUps } from "../checkout/failingChecksFollowUps";
+import { RepositoryTestProcessPort } from "../checkout/repositoryTestProcessPort";
+import { TerminalProcessPort } from "../checkout/terminalProcessPort";
+import { terminalShellFor } from "../checkout/terminalShell";
 import type { CheckoutThreadRouteService } from "../checkoutThreadRoutes";
-import { GitMutationPort } from "../code/gitMutationPort";
-import { checkoutThreadTurns } from "../code/codeForkPoint";
+import { GitMutationPort } from "../checkout/gitMutationPort";
+import { checkoutThreadTurns } from "../checkout/codeForkPoint";
 import { seedCodeForkHarnessSession } from "../harness/nativeHarnessFork";
 import {
   githubReadToolSetIfEffective,
   linearReadToolSetIfEffective,
 } from "../github/githubIntegrationEffective";
-import { TerminalBrowserGrantService } from "../code/terminalBrowserGrantService";
+import { TerminalBrowserGrantService } from "../checkout/terminalBrowserGrantService";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import {
   createCheckoutThreadMentionDirectory,
   threadMentionContextResolver,
   sideChatReturnContextResolver,
   ThreadMentionService,
-} from "../chat/threadMentionService";
+} from "../folderless/threadMentionService";
 import { fileMentionContextBlocks, FileMentionService } from "../fileMentionService";
 import {
   codeSiblingThreadSource,
@@ -329,14 +335,14 @@ import {
 } from "../providers/turnBudget";
 import { OutlivingSessions, type RuntimeTurnStarter } from "../providers/outlivingSessions";
 import { createRestartCutOffTasks } from "../providers/restartCutOffTasks";
-import { createCodePullRequestWaitRouteHandler } from "../code/codePullRequestWaitRoutes";
-import { createCodeSessionRouteHandler } from "../code/codeSessionRoutes";
+import { createCodePullRequestWaitRouteHandler } from "../checkout/codePullRequestWaitRoutes";
+import { createCodeSessionRouteHandler } from "../checkout/codeSessionRoutes";
 import {
   codeSessionKey,
   codeSessionTerms,
   type FirstRunSessionSource,
-} from "../code/codeOperationRuntime";
-import { stopKeptSessionsOfChangedCheckoutThreads } from "../code/codeKeptSessions";
+} from "../checkout/codeOperationRuntime";
+import { stopKeptSessionsOfChangedCheckoutThreads } from "../checkout/codeKeptSessions";
 
 /** The providers whose own sessions first run may bring in. */
 const FIRST_RUN_SESSION_DRIVER_KINDS: ReadonlySet<string> = new Set([
@@ -562,7 +568,7 @@ import {
   serverProjectOf,
   serverThreadOf,
 } from "../serverProjects/serverProjectThreads";
-import type { GitService } from "../code/gitService";
+import type { GitService } from "../checkout/gitService";
 import { createServerGitService } from "../serverProjects/serverGit";
 import { transferServerAttachments } from "../serverProjects/serverAttachments";
 import { serverTerminalLogin } from "../serverProjects/serverTerminal";

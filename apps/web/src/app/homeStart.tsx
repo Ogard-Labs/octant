@@ -26,7 +26,7 @@ import { useMemo } from "react";
 import { useRetainedRecord } from "../polling/useRetainedRecord";
 import type { FolderThreadClient } from "@octant/client-runtime/folder-thread-client";
 import type { BoardEntry } from "../threadBoard/readThreadBoard";
-import type { CheckoutThreadNavigationItem } from "../code/useCheckoutThreadController";
+import type { CheckoutThreadNavigationItem } from "../checkout/useCheckoutThreadController";
 import type {
   HomeReadSources,
   HomeGitlabPullRequests,

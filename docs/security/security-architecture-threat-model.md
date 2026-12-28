@@ -327,7 +327,7 @@ governed by external stacks.
   (allowlisted apps, visible stop, process ownership), `packages/domain/src/checkoutThreadPolicy.ts`
   (actor × posture × operation; `pr-mutation` denied unconditionally; Plan denies every mutation),
   `packages/domain/src/workConfinementPolicy.ts` with
-  `apps/server/src/work/workMutationService.ts` (canonical relative paths, traversal and
+  `apps/server/src/folder/workMutationService.ts` (canonical relative paths, traversal and
   symlink-escape rejection, `/` root rejected), and
   `apps/server/src/threadWorkingDirectoryAuthority.ts` for working-directory authority.
 
@@ -579,7 +579,7 @@ governed by external stacks.
   environments.
 - **Worktree and workspace isolation.** Code children require a verified isolated worktree receipt
   (`AgentRunWorkspaceService`, `admitAgentRunWorkspace`); Chat tools use
-  isolated scratch areas (`apps/server/src/chat/folderlessScratchStore.ts`).
+  isolated scratch areas (`apps/server/src/folderless/folderlessScratchStore.ts`).
   Work children must match the current Project root and binding revision.
 - **Browser and computer-use confinement.** Per-thread isolated browser contexts with
   deny-by-default origin allowlists and credential-field protection
@@ -592,7 +592,7 @@ governed by external stacks.
 - **Sandbox profiles for every tool subprocess.** The Seatbelt launch pattern used for provider
   processes extends to every Octant-spawned tool subprocess that can execute arbitrary code:
   shell commands (`apps/server/src/shellService.ts`), the project-confined test runner
-  (`apps/server/src/code/repositoryTestProcessPort.ts`), and Git helper invocations. Each profile
+  (`apps/server/src/checkout/repositoryTestProcessPort.ts`), and Git helper invocations. Each profile
   confines writes to exactly one bound root (the thread's Work root, Code worktree, or scratch
   area) plus a private temp directory, and enumerates deny rules for the remainder of the user
   home, exactly as the provider profiles do. Module: a shared profile builder extracted to

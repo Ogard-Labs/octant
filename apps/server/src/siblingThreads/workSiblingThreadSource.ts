@@ -8,8 +8,8 @@ import {
   type WindowId,
   type ThreadWithFolderGrant,
 } from "@octant/contracts";
-import type { ThreadMentionDirectory } from "../chat/threadMentionService";
-import type { WorkBoardRuntimeActivity } from "../work/folderBoardService";
+import type { ThreadMentionDirectory } from "../folderless/threadMentionService";
+import type { WorkBoardRuntimeActivity } from "../folder/folderBoardService";
 import type { SiblingThreadSnapshot, SiblingThreadSource } from "./siblingThreadTools";
 
 /**

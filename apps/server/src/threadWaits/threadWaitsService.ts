@@ -27,7 +27,7 @@ import {
   type ThreadWaits,
   type ThreadWorkingSubagentWait,
 } from "@octant/contracts/thread-waits";
-import type { ThreadPullRequestWaitSource } from "../code/codePullRequestWaitRoutes";
+import type { ThreadPullRequestWaitSource } from "../checkout/codePullRequestWaitRoutes";
 import type { LiveTasks } from "../providers/outlivingSessions";
 import type { SideTaskChildStanding } from "../sideTasks/threadUnfinishedWork";
 import type { AgentRunParentSummaryEntry } from "../agentRun/agentRunProjection";

@@ -8,7 +8,7 @@ import {
   type WindowReach,
 } from "@octant/domain/shell-policy";
 import type { PersistenceService } from "./persistence/persistenceService";
-import type { FolderThreadProjection } from "./work/folderThreadProjection";
+import type { FolderThreadProjection } from "./folder/folderThreadProjection";
 
 /** Reads what one window shows now, or undefined for a scope that shows nothing here. */
 export type WindowReachReader = (windowId: WindowId) => WindowReach | undefined;

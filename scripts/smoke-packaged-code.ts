@@ -64,7 +64,7 @@ async function main(): Promise<void> {
           "x",
           "vitest",
           "run",
-          "apps/server/src/code/checkoutThreadLifecycle.integration.test.ts",
+          "apps/server/src/checkout/checkoutThreadLifecycle.integration.test.ts",
         ]);
         return;
       case "authenticated-web-authority":

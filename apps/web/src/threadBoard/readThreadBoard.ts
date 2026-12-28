@@ -7,7 +7,7 @@ import type {
   WorkBoardQuery,
   WorkBoardView,
 } from "@octant/contracts";
-import type { CodeBoardCoordinators } from "../code/codeBoardCoordinators";
+import type { CodeBoardCoordinators } from "../checkout/codeBoardCoordinators";
 import type { ThreadBoardGroupableCard } from "./threadBoardGrouping";
 
 /**

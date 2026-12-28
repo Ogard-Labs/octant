@@ -29,7 +29,7 @@ import { AutomationProjection } from "./automationProjection";
 import { createAutomationRouteHandler, type AutomationRouteDependencies } from "./automationRoutes";
 import { prepareAutomationFileDefinition } from "./automationFileSourceAuthority";
 import { buildAutomationRunForOccurrence } from "./automationRunIdentity";
-import { liveWorkFilesystem } from "../work/workFilesystemPort";
+import { liveWorkFilesystem } from "../folder/workFilesystemPort";
 import {
   AUTOMATION_TEST_IDS,
   AUTOMATION_TEST_NOW,

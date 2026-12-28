@@ -30,7 +30,7 @@ person confirms it.
 - **Host PATH presets and custom adapters.** Extension packages for debug
   adapters (`octant-debug-adapter.json`) are retired; historical journal
   records remain decodable and resolve as `host-prohibited`. Instead,
-  `apps/server/src/code/codeToolchainRegistry.ts` detects built-in host PATH
+  `apps/server/src/checkout/codeToolchainRegistry.ts` detects built-in host PATH
   presets (`debugpy-adapter`, `js-debug-adapter`/`vscode-js-debug`, `dlv dap`,
   `lldb-dap`/`lldb-vscode`/`codelldb`) without auto-installing anything, and
   loads host-owner custom debug adapters from `CheckoutSettings.codeToolchains`,

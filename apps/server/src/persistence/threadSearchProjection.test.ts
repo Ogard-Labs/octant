@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { CANVAS_SCHEMA_VERSION } from "@octant/contracts";
-import { CodeEvidenceStore } from "../code/codeEvidenceStore";
+import { CodeEvidenceStore } from "../checkout/codeEvidenceStore";
 import { writeFolderlessContent } from "./folderlessThreadProjection";
 import { Journal } from "./journal";
 import { applyMigrations, MIGRATIONS } from "./migrations";

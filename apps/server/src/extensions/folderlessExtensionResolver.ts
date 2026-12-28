@@ -29,9 +29,9 @@ import {
   sourceQualifiedSkillId,
   type ExtensionAddressingCatalog,
 } from "@octant/plugin-host";
-import type { FolderlessExtensionSelectionContextResolver } from "../chat/folderlessThreadService";
-import { FolderlessThreadServiceError } from "../chat/folderlessThreadService";
-import type { AppManagedToolSet } from "../chat/folderlessTurnRunner";
+import type { FolderlessExtensionSelectionContextResolver } from "../folderless/folderlessThreadService";
+import { FolderlessThreadServiceError } from "../folderless/folderlessThreadService";
+import type { AppManagedToolSet } from "../folderless/folderlessTurnRunner";
 import {
   deriveCatalogEpoch,
   type CapabilityActiveScope,

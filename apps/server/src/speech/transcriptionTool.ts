@@ -18,8 +18,8 @@ import {
   TRANSCRIBE_MEDIA_TOOL_PLUGIN,
   TRANSCRIBE_TOOL_NAME,
 } from "@octant/plugin-host/media-tools";
-import { readConfinedCodeFile } from "../code/codeConfinedFileRead";
-import { liveCodeTestSourcePort } from "../code/codeDirectoryPort";
+import { readConfinedCodeFile } from "../checkout/codeConfinedFileRead";
+import { liveCodeTestSourcePort } from "../checkout/codeDirectoryPort";
 import type { ServiceOfferAnswer } from "../offers/serviceOfferDecision";
 import type { ServiceOfferService } from "../offers/serviceOfferService";
 import { isProtectedSecretPath } from "../process/secretGuard";

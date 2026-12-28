@@ -9,7 +9,7 @@ const dock = read("dock.css");
 const settings = read("settings.css");
 const octant = read("octant.css");
 const surface = read("surface.css");
-const chat = read("chat.css");
+const chat = read("conversation.css");
 const projectThreads = read("project-threads.css");
 const components = read("components.css");
 const code = read("code.css");
@@ -23,7 +23,7 @@ const toast = source("ui/base/OctantToast.tsx");
 const splitWorkspace = source("shell/SplitWorkspace.tsx");
 const everyStylesheet = [
   "agents-center.css",
-  "chat.css",
+  "conversation.css",
   "environment.css",
   "octant.css",
   "shell.css",

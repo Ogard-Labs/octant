@@ -7,7 +7,7 @@ import type {
 import { providerAccountMoveTargets, type PickerGroup } from "@octant/domain";
 import { ChevronDown } from "../ui/icons";
 import { useState } from "react";
-import { MoveToAccountDialog } from "../chat/MoveToAccountDialog";
+import { MoveToAccountDialog } from "../folderless/MoveToAccountDialog";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantMenu } from "../ui/base/OctantMenu";

@@ -6,7 +6,7 @@ import type {
   ProjectId,
 } from "@octant/contracts";
 import { buildCiFailureFollowUpDraft } from "@octant/domain/code-follow-up-policy";
-import { pullRequestReference } from "../code/pullRequestListView";
+import { pullRequestReference } from "../checkout/pullRequestListView";
 import { viewerLoginOf, type ViewerLogins } from "./forgeLogins";
 
 /** Rows the card lists. Further failures stay off the start screen. */

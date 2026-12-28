@@ -17,7 +17,7 @@ import {
   defaultWorkPermissionModeFor,
   folderAccessOf,
 } from "@octant/domain/guardrail-policy";
-import type { CodeSessionAuthorityStore } from "../code/codeSessionAuthorityStore";
+import type { CodeSessionAuthorityStore } from "../checkout/codeSessionAuthorityStore";
 import type { TaskAccessSubjectFacts } from "./taskAccessFacts";
 
 export interface TaskAccessSubjectDependencies {

@@ -12,8 +12,8 @@ import {
   THREAD_WAKEUP_CHANGED,
   THREAD_WAKEUP_TURN_HEADING,
 } from "@octant/contracts";
-import { PullRequestLinkService } from "../code/pullRequestLinkService";
-import { createPullRequestExtendedPort } from "../code/pullRequestExtendedService";
+import { PullRequestLinkService } from "../checkout/pullRequestLinkService";
+import { createPullRequestExtendedPort } from "../checkout/pullRequestExtendedService";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import { scheduleMergeOnHost } from "./pullRequestMergeTool";
 import {
@@ -26,7 +26,7 @@ import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { settleOctantInFlightWork } from "../persistence/octantImportSettle";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
 import { openSqlite, type SqliteConnection } from "../persistence/sqlitePort";
-import { wakeupTurnOutcome } from "../work/folderTurnService";
+import { wakeupTurnOutcome } from "../folder/folderTurnService";
 import {
   ThreadWakeupService,
   threadWakeupSender,

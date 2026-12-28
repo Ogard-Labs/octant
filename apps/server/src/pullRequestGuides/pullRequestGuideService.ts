@@ -54,7 +54,7 @@ import { Schema } from "effect";
 import {
   decodePullRequestLinkEnvelopeEvent,
   type PullRequestLinkReader,
-} from "../code/pullRequestLinkService";
+} from "../checkout/pullRequestLinkService";
 import type { EventRegistry } from "../persistence/eventRegistry";
 import type { Journal } from "../persistence/journal";
 import { replayAggregateTypesInOrder } from "../persistence/journalHydration";

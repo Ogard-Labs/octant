@@ -12,8 +12,8 @@ import {
 } from "@octant/contracts";
 import { Effect } from "effect";
 import { afterAll, expect, it } from "vitest";
-import { CodeEvidenceStore } from "../code/codeEvidenceStore";
-import { CodeOperationEventStore } from "../code/codeOperationEventStore";
+import { CodeEvidenceStore } from "../checkout/codeEvidenceStore";
+import { CodeOperationEventStore } from "../checkout/codeOperationEventStore";
 import {
   makePersistenceLive,
   Persistence,

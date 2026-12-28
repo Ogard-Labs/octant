@@ -10,7 +10,7 @@ import { decideGithubCatalogueRead } from "@octant/domain";
 import {
   DEFAULT_GITHUB_REPOSITORY_PAGE_SIZE,
   loadGithubRepositories,
-} from "../code/githubRepositoriesReadAhead";
+} from "../checkout/githubRepositoriesReadAhead";
 import { describeGithubRemediation } from "@octant/client-runtime/github-remediation";
 
 const DEFAULT_GITHUB_HOST = "github.com";

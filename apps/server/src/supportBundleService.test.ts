@@ -328,7 +328,7 @@ describe("exportSupportBundle", () => {
     const base = store();
     const { PassThrough } = await import("node:stream");
     const { LanguageServerConnection, MAX_LANGUAGE_SERVER_LOG_MESSAGE_LENGTH } =
-      await import("./code/languageServerConnection");
+      await import("./checkout/languageServerConnection");
     const fromServer = new PassThrough();
     const toServer = new PassThrough();
     const recorded: Array<{

@@ -98,10 +98,10 @@ import { BrowserFlowsSection } from "../browser/BrowserFlowsSection";
 import { BrowserProfilesSection } from "../browser/BrowserProfilesSection";
 import { BrowserExtensionsSection } from "../browser/BrowserExtensionsSection";
 import type { BrowserAutomationClient } from "@octant/client-runtime/browser-automation-client";
-import type { FolderlessThreadController } from "../chat/useFolderlessThreadController";
-import type { CheckoutThreadController } from "../code/useCheckoutThreadController";
-import { CheckoutSettingsView } from "../code/CheckoutSettingsView";
-import { CodeWorktreeSettingsSection } from "../code/CodeWorktreeSettingsSection";
+import type { FolderlessThreadController } from "../folderless/useFolderlessThreadController";
+import type { CheckoutThreadController } from "../checkout/useCheckoutThreadController";
+import { CheckoutSettingsView } from "../checkout/CheckoutSettingsView";
+import { CodeWorktreeSettingsSection } from "../checkout/CodeWorktreeSettingsSection";
 import { UsageDashboard } from "../usage/UsageDashboard";
 import { ProviderUsageHistoryWorkspace } from "../usage/ProviderUsageHistoryWorkspace";
 import { TurnDiagnosticsWorkspace } from "../usage/TurnDiagnosticsWorkspace";
@@ -230,7 +230,7 @@ import {
 } from "@octant/domain";
 import { SidebarRowDetailsSettings } from "../settings/SidebarRowDetailsSettings";
 import { ThreadGroupsSettings } from "../settings/ThreadGroupsSettings";
-import type { FolderSettingsController } from "../work/useFolderSettings";
+import type { FolderSettingsController } from "../folder/useFolderSettings";
 import {
   AppBackgroundSettings,
   type BackgroundImageLibrary,
@@ -299,7 +299,7 @@ import {
 import { ApplicationIdentity } from "./ApplicationIdentity";
 import { SettingsPages } from "./SettingsPages";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
-import { TerminalSettings } from "../code/TerminalSettings";
+import { TerminalSettings } from "../checkout/TerminalSettings";
 import "../styles/settings.css";
 import "../styles/settings-specialty.css";
 import "../styles/extensions-settings.css";

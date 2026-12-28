@@ -33,16 +33,16 @@ import { parseUnifiedDiff } from "@octant/domain";
 import type { PullRequestReviewSummaryCommentResult } from "@octant/plugin-host/ports/pull-request-reviewer";
 import type { ProviderDriver } from "@octant/provider-sdk/driver";
 import { Schema } from "effect";
-import { deriveCodeFileId } from "../code/codeFileIdentity";
-import type { CodeOperationService } from "../code/codeOperationService";
+import { deriveCodeFileId } from "../checkout/codeFileIdentity";
+import type { CodeOperationService } from "../checkout/codeOperationService";
 import type {
   ForgePullRequestActionPort,
   ForgePullRequestPort,
-} from "../code/forgePullRequestPorts";
-import type { GhCommandPort } from "../code/ghPullRequestPort";
+} from "../checkout/forgePullRequestPorts";
+import type { GhCommandPort } from "../checkout/ghPullRequestPort";
 import { createForgeRouter, type ForgeRouter } from "../forges/forgeRouter";
 import { createGithubForgeBridge } from "../forges/githubForgeBridge";
-import type { PullRequestLinkReader } from "../code/pullRequestLinkService";
+import type { PullRequestLinkReader } from "../checkout/pullRequestLinkService";
 import type { Journal } from "../persistence/journal";
 import type { SqliteConnection } from "../persistence/sqlitePort";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";

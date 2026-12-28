@@ -9,7 +9,7 @@ import { Suspense, useEffect, useRef } from "react";
 import { lazyOr } from "../lib/lazyOr";
 import type { FirstRunOnboardingProps } from "../onboarding/FirstRunOnboarding";
 import type { ThreadSearchOverlayProps } from "./ThreadSearchOverlay";
-import type { CodeSearchDialogProps } from "../code/CodeSearchDialog";
+import type { CodeSearchDialogProps } from "../checkout/CodeSearchDialog";
 
 // First run is shown once per install; its wizard stays out of the first bundle.
 const ThreadSearchOverlay = lazyOr<ThreadSearchOverlayProps>(
@@ -23,7 +23,7 @@ const FirstRunOnboarding = lazyOr<FirstRunOnboardingProps>(
 // Quick-open mounts only while a checkout thread is in view, so a window that
 // never shows one never loads it.
 const CodeSearchDialog = lazyOr<CodeSearchDialogProps>(
-  async () => (await import("../code/CodeSearchDialog")).CodeSearchDialog,
+  async () => (await import("../checkout/CodeSearchDialog")).CodeSearchDialog,
   () => null,
 );
 import { CommandPalette } from "../palette/CommandPalette";

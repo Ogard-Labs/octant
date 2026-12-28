@@ -18,7 +18,7 @@ import {
 import { PENDING_REQUEST_SERVICE_OFFERS_MEDIA_TYPE } from "@octant/contracts/pending-requests";
 import { defaultWindowWorkspace } from "@octant/domain";
 import { windowAdmitsProject } from "@octant/domain/shell-policy";
-import { assertReadableThreadWithoutFolder } from "../chat/folderlessThreadService";
+import { assertReadableThreadWithoutFolder } from "../folderless/folderlessThreadService";
 import {
   createRemoteDevicePrincipal,
   principalActsAsHostPerson,

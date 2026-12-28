@@ -5,8 +5,8 @@ import {
   THREAD_PROTOCOL,
 } from "@octant/contracts/thread-protocol";
 import { advertiseListChanges, listChangesQuery, ListChanges } from "./listChanges";
-import { isThreadRepositoryCommand } from "./code/threadRepositorySelections";
-import type { CheckWaitSession } from "./code/codeCheckWaits";
+import { isThreadRepositoryCommand } from "./checkout/threadRepositorySelections";
+import type { CheckWaitSession } from "./checkout/codeCheckWaits";
 import type { ThreadRoute } from "@octant/contracts";
 import { codeOperationEventEndsOperation } from "@octant/domain/code-operation-end-policy";
 import type { ThreadReadState } from "@octant/domain/thread-read-policy";
@@ -27,14 +27,14 @@ import {
   decodeCodeChangesSinceMessageResult,
   type CodeChangesSinceMessageQuery,
 } from "@octant/contracts/code-changes-since-message";
-import type { CodeOperationRuntime } from "./code/codeOperationRuntime";
+import type { CodeOperationRuntime } from "./checkout/codeOperationRuntime";
 import {
   decodeCodeLineAttributionQuery,
   decodeCodeLineAttributionResult,
   type CodeLineAttributionQuery,
 } from "@octant/contracts/code-operations";
 import type { EventActor } from "@octant/contracts";
-import { requiresLiveCodeReviewAuthority } from "./code/codeReviewAuthority";
+import { requiresLiveCodeReviewAuthority } from "./checkout/codeReviewAuthority";
 import {
   decodeActivityQuery,
   encodeActivityView,
@@ -42,7 +42,7 @@ import {
   type ActivityView,
 } from "@octant/contracts/code-home-activity";
 import { decodeCodeBranchesToPushView } from "@octant/contracts/code-branches-to-push";
-import type { CodeBranchesToPushReadOutcome } from "./code/codeBranchesToPushService";
+import type { CodeBranchesToPushReadOutcome } from "./checkout/codeBranchesToPushService";
 import {
   decodeCodeProviderFileReviewCall,
   decodeCodeProviderFileReviewResult,
@@ -50,7 +50,7 @@ import {
   type CodeProviderFileReviewResult,
 } from "@octant/contracts/code-provider-file-review";
 import type { CodeReviewFinding } from "@octant/contracts";
-import type { CodeOperationExecuteOptions } from "./code/codeOperationService";
+import type { CodeOperationExecuteOptions } from "./checkout/codeOperationService";
 import {
   attachmentPictureResponse,
   decodeAttachmentPictureSize,
@@ -270,25 +270,25 @@ import {
   decodeCodeDebugStartResult,
 } from "@octant/contracts/code-debug";
 import { Schema } from "effect";
-import type { GitlabSwitchTarget } from "./code/codeProjectPullRequestSwitchService";
+import type { GitlabSwitchTarget } from "./checkout/codeProjectPullRequestSwitchService";
 import {
   FORGE_ACCOUNTS_PATH,
   readForgeAccounts,
   type ForgeAccountSources,
 } from "./forges/forgeAccounts";
-import type { CodeDebugService } from "./code/codeDebugService";
-import type { CodeLanguageService } from "./code/codeLanguageService";
+import type { CodeDebugService } from "./checkout/codeDebugService";
+import type { CodeLanguageService } from "./checkout/codeLanguageService";
 import type {
   CheckoutThreadService,
   CheckoutThreadServiceExecutionContext,
-} from "./code/checkoutThreadService";
-import type { ThreadListBoardCard } from "./code/checkoutBoardService";
-import type { FileIdentity } from "./code/fileOperationPort";
+} from "./checkout/checkoutThreadService";
+import type { ThreadListBoardCard } from "./checkout/checkoutBoardService";
+import type { FileIdentity } from "./checkout/fileOperationPort";
 import type {
   ProjectTerminalService,
   ProjectTerminalDeviceBinding,
-} from "./code/projectTerminalService";
-import { MAX_EDITABLE_CODE_FILE_BYTES } from "./code/codeFileService";
+} from "./checkout/projectTerminalService";
+import { MAX_EDITABLE_CODE_FILE_BYTES } from "./checkout/codeFileService";
 import type { PairedMergeUnlockPort } from "./hub/pairedMergeUnlock";
 import { hubActRefusal, type HubActScopePort } from "./hub/hubActScope";
 import {

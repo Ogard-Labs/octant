@@ -1,6 +1,6 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { AGENT_MEMORY_WRITES_COPY, OWN_TOOLCHAIN_COPY } from "./projectAuthorityCopy";
-import "../styles/code-overview.css";
+import "../styles/checkout-overview.css";
 import "../styles/project-overview.css";
 import type { KeyProviderDriverKinds, PermissionMode } from "@octant/contracts/providers";
 import type { DesignSystemChoice } from "@octant/contracts/design-systems";
@@ -68,11 +68,11 @@ import type { ExtraFolderChange, ProjectChange } from "./useProjectController";
 import { ProjectDesktopRecipeSection } from "./ProjectDesktopRecipeSection";
 import { ProjectAutoReviewerSection } from "./ProjectAutoReviewerSection";
 import { KeptGenerationChoice } from "./KeptGenerationChoice";
-import { ProjectPullRequestReviewerSection } from "../code/PullRequestReviewerSettings";
+import { ProjectPullRequestReviewerSection } from "../checkout/PullRequestReviewerSettings";
 import {
   codeProjectReviewFlows,
   type CodeProjectReviewFlowsSettings,
-} from "../code/codeProjectReviewFlows";
+} from "../checkout/codeProjectReviewFlows";
 
 const LazyProjectGithubLogin = lazy(() =>
   import("./ProjectGithubLogin").then((module) => ({ default: module.ProjectGithubLogin })),

@@ -22,7 +22,7 @@ const helper: Check = {
      bun scripts/build-code-file-helper.ts --destination "$OCTANT_CODE_FILE_HELPER_PATH"
      test -x "$OCTANT_CODE_FILE_HELPER_PATH"
      bun run --cwd apps/server test:unit -- \\
-       src/code/checkoutThreadService.test.ts src/canvas/noProjectCanvas.integration.test.ts \\
+       src/checkout/checkoutThreadService.test.ts src/canvas/noProjectCanvas.integration.test.ts \\
        -t "private thread folders and repository selections|No project Markdown itinerary"`,
   ],
 };

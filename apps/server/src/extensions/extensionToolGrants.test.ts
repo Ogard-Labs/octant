@@ -34,7 +34,7 @@ import type { ExtensionLifecycleEvent } from "@octant/contracts/extension-events
 import { AGENT_PLUGINS_MCP_SCHEMA } from "@octant/plugin-host/agent-plugins";
 import { Schema } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CodeOperationEventStore } from "../code/codeOperationEventStore";
+import { CodeOperationEventStore } from "../checkout/codeOperationEventStore";
 import { ExternalContentIngestionStore } from "../context/externalContentIngestionStore";
 import { ExternalContentClearStore } from "../context/externalContentClearStore";
 import {

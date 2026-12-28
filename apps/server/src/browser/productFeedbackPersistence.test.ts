@@ -10,7 +10,7 @@ import {
 } from "@octant/contracts";
 import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
-import { CodeEvidenceStore } from "../code/codeEvidenceStore";
+import { CodeEvidenceStore } from "../checkout/codeEvidenceStore";
 import { ExternalContentIngestionStore } from "../context/externalContentIngestionStore";
 import { readThreadExternalContentTaint } from "../context/externalContentTaintProjection";
 import { Journal } from "../persistence/journal";

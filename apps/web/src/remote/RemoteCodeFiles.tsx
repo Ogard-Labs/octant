@@ -1,15 +1,15 @@
-import { CheckoutTurnAttributionRevealContext } from "../code/checkoutTurnAttributionReveal";
+import { CheckoutTurnAttributionRevealContext } from "../checkout/checkoutTurnAttributionReveal";
 import type { CodeFileListingClient } from "@octant/client-runtime";
 import { lazy, Suspense, type ContextType } from "react";
 import type { CitedFile } from "../markdown/citedFile";
-import type { CheckoutThreadController } from "../code/useCheckoutThreadController";
+import type { CheckoutThreadController } from "../checkout/useCheckoutThreadController";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { RemoteThreadToolPanel } from "./RemoteThreadTools";
-import { FilesClosePrompt } from "../code/FilesClosePrompt";
-import { confirmFilesClose, filesCloseScope } from "../code/filesCloseGuard";
+import { FilesClosePrompt } from "../checkout/FilesClosePrompt";
+import { confirmFilesClose, filesCloseScope } from "../checkout/filesCloseGuard";
 
 const CodeFilesViewer = lazy(() =>
-  import("../code/CodeFilesViewer").then((module) => ({ default: module.CodeFilesViewer })),
+  import("../checkout/CodeFilesViewer").then((module) => ({ default: module.CodeFilesViewer })),
 );
 
 /**

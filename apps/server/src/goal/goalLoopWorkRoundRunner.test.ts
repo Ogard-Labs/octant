@@ -4,7 +4,7 @@ import type { WindowId, FolderTurnLookupResult, FolderTurnStreamFrame } from "@o
 import { decodeFolderTurnRequestId, decodeFolderTurnId } from "@octant/contracts";
 import type { GoalLoopFolderTurnPort } from "./goalLoopWorkRoundRunner";
 import { createGoalLoopWorkRoundRunner } from "./goalLoopWorkRoundRunner";
-import { FolderTurnUsageStore } from "../work/folderTurnUsageStore";
+import { FolderTurnUsageStore } from "../folder/folderTurnUsageStore";
 import { isRoutineHostScope, ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 
 /** A local window that happens to be open while the loop runs. */

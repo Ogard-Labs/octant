@@ -21,13 +21,13 @@ import {
 import { prepareAdmittedControlWorkspace } from "../agentRun/agentRunControlService";
 import { AgentRunWorkspaceReceiptStore } from "../agentRun/agentRunWorkspaceReceiptStore";
 import { AgentRunWorkspaceService } from "../agentRun/agentRunWorkspaceService";
-import { ManagedRootGrantStore } from "../code/managedRootGrantStore";
+import { ManagedRootGrantStore } from "../checkout/managedRootGrantStore";
 import {
   createManagedWorktreeNodePorts,
   observeManagedWorktreeExecutionIdentity,
-} from "../code/managedWorktreeNodePorts";
-import { ManagedWorktreeReceiptStore } from "../code/managedWorktreeReceiptStore";
-import { managedTargetPath, ManagedWorktreeService } from "../code/managedWorktreeService";
+} from "../checkout/managedWorktreeNodePorts";
+import { ManagedWorktreeReceiptStore } from "../checkout/managedWorktreeReceiptStore";
+import { managedTargetPath, ManagedWorktreeService } from "../checkout/managedWorktreeService";
 import { AggregateHeadsProjection } from "../persistence/aggregateHeadsProjection";
 import { EventRegistry } from "../persistence/eventRegistry";
 import { Journal } from "../persistence/journal";

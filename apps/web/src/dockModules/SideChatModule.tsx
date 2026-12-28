@@ -1,6 +1,6 @@
 import "./side-chat-dock.css";
 import type { ThreadUtilityDockContentProps } from "../shell/dockModuleContext";
-import { SideChatWorkspaceTab } from "../chat/SideChatWorkspaceTab";
+import { SideChatWorkspaceTab } from "../folderless/SideChatWorkspaceTab";
 import { decodeMentionableThreadId, type WorkspaceTab } from "@octant/contracts";
 import { dockTabIds } from "./workspaceDockTab";
 

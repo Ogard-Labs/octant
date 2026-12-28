@@ -22,7 +22,7 @@ import { expect, it, vi } from "vitest";
 import { makePersistenceLive, Persistence } from "../persistence/persistenceService";
 import { OCTANT_CAPABILITY_ECHO_TOOL_NAME } from "../providers/openAiToolEncoding";
 import { startOctantServer, type ServeOptions } from "../server";
-import { liveWorkFileWatchPort } from "../work/workFileWatchPort";
+import { liveWorkFileWatchPort } from "../folder/workFileWatchPort";
 
 const modelId = "hook-fixture:latest";
 const personPrompt = "Start the Project hook test.";

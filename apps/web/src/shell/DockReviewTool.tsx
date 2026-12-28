@@ -5,19 +5,19 @@ import {
   ReviewStatusChips,
   type CodeLocalReviewStatus,
   type CodeReviewLineSelection,
-} from "../code/CodeLocalReview";
-import { CheckoutTurnReviewTool } from "../code/CheckoutTurnReviewTool";
+} from "../checkout/CodeLocalReview";
+import { CheckoutTurnReviewTool } from "../checkout/CheckoutTurnReviewTool";
 import {
   CodeLineNotes,
   type CodeLineNoteAnchor,
   type CodeLineNotesSendResult,
-} from "../code/CodeLineNotes";
-import { CodeMessageReview } from "../code/CodeMessageReview";
+} from "../checkout/CodeLineNotes";
+import { CodeMessageReview } from "../checkout/CodeMessageReview";
 import type {
   CodeReviewFileRequest,
   CodeReviewPathRequest,
   CodeMessageReviewRequest,
-} from "../code/codeReviewNavigation";
+} from "../checkout/codeReviewNavigation";
 import type { CodeFileListingClient } from "@octant/client-runtime";
 import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type { ThreadId } from "@octant/contracts/thread-id";
@@ -30,17 +30,17 @@ import type {
 } from "@octant/contracts/checkout-threads";
 import { threadReachesCheckout } from "@octant/domain";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { CodeDiffPane, type CodeDiffProjection } from "../code/CodeDiffPane";
+import { CodeDiffPane, type CodeDiffProjection } from "../checkout/CodeDiffPane";
 import {
   defaultGitCheckoutId,
   reachableGitRepositoriesForThread,
   type CodeRepositoryOption,
-} from "../code/threadRepositories";
-import type { MonacoDiffRuntime } from "../code/MonacoEditorAdapter";
-import { nativeCodeWorkspaceApprovals } from "../code/codeWorkspaceApprovals";
-import { observeCheckoutThreadDiff } from "../code/observeCheckoutThreadDiff";
-import { useCodeDiffIgnoreWhitespace } from "../code/codeDiffWhitespacePreference";
-import { useCodeFileChangeWatch } from "../code/useCodeFileChangeWatch";
+} from "../checkout/threadRepositories";
+import type { MonacoDiffRuntime } from "../checkout/MonacoEditorAdapter";
+import { nativeCodeWorkspaceApprovals } from "../checkout/codeWorkspaceApprovals";
+import { observeCheckoutThreadDiff } from "../checkout/observeCheckoutThreadDiff";
+import { useCodeDiffIgnoreWhitespace } from "../checkout/codeDiffWhitespacePreference";
+import { useCodeFileChangeWatch } from "../checkout/useCodeFileChangeWatch";
 import type { OctantHostBridge } from "./hostBridge";
 
 type CodeGitApprovalRequest = (

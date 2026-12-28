@@ -5,9 +5,9 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { FolderlessComposer } from "../chat/FolderlessComposer";
+import { FolderlessComposer } from "../folderless/FolderlessComposer";
 import { TrackerReferenceComposerHints } from "../tracker/TrackerReferenceComposerHints";
-import { useThreadMentions } from "../chat/useThreadMentions";
+import { useThreadMentions } from "../folderless/useThreadMentions";
 import { listsOf } from "../threadReferences/threadReferenceLists.test-support";
 import {
   ThreadReferencesContext,

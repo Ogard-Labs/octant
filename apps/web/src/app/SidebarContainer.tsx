@@ -29,13 +29,13 @@ import type {
   FolderlessThreadController,
   FolderlessThreadRestOutcome,
   createFolderlessThreadReadCursorStore,
-} from "../chat/useFolderlessThreadController";
-import { deliverComposerThreadDrop } from "../chat/composerThreadDrop";
-import { projectViewEnvironmentOptionsFromHosts } from "../code/codeProjectViewModel";
+} from "../folderless/useFolderlessThreadController";
+import { deliverComposerThreadDrop } from "../folderless/composerThreadDrop";
+import { projectViewEnvironmentOptionsFromHosts } from "../checkout/codeProjectViewModel";
 import type {
   CheckoutThreadControllerStatus,
   CheckoutThreadReadCursorStore,
-} from "../code/useCheckoutThreadController";
+} from "../checkout/useCheckoutThreadController";
 import {
   checkoutThreadCoordinatorActions,
   RESTART_ACT,
@@ -90,11 +90,11 @@ import {
 } from "../thread/threadExport";
 import { ThreadVideoArchiveConfirmation } from "../thread/ThreadVideoArchiveConfirmation";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
-import { SHARE_AS_LINK_LEAD } from "../chat/shareAsLink";
+import { SHARE_AS_LINK_LEAD } from "../folderless/shareAsLink";
 import type { ThreadVideoArchiveDownload } from "@octant/contracts/thread-export";
 import { threadHandOffMessage, type resolveThreadHandOffClient } from "../thread/threadHandOff";
 import { OctantAlert } from "../ui/base/OctantAlert";
-import type { useFolderThreadNavigation } from "../work/useFolderThreadNavigation";
+import type { useFolderThreadNavigation } from "../folder/useFolderThreadNavigation";
 import type { ShellActions, ThreadMoveRequest } from "./shellActions";
 import type { ShellNavigationModel } from "./shellNavigationModel";
 import type { RailPins } from "./useRailPins";
@@ -103,7 +103,7 @@ const NO_TRACE_ACT = "leave the thread out of memory";
 
 // The steps and their stylesheet load with the question, not with the window.
 const ShareAsLinkSteps = lazy(() =>
-  import("../chat/ShareAsLinkSteps").then(({ ShareAsLinkSteps }) => ({
+  import("../folderless/ShareAsLinkSteps").then(({ ShareAsLinkSteps }) => ({
     default: ShareAsLinkSteps,
   })),
 );

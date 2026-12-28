@@ -8,8 +8,8 @@ import {
   type SiblingThreadState,
   type WindowId,
 } from "@octant/contracts";
-import type { ThreadMentionDirectory } from "../chat/threadMentionService";
-import { boardRuntimeActivityFromWorks } from "../code/checkoutBoardService";
+import type { ThreadMentionDirectory } from "../folderless/threadMentionService";
+import { boardRuntimeActivityFromWorks } from "../checkout/checkoutBoardService";
 import type { ProjectedCodeRuntimeWork } from "../persistence/checkoutThreadProjection";
 import type { SiblingThreadSnapshot, SiblingThreadSource } from "./siblingThreadTools";
 

@@ -14,7 +14,7 @@ import {
 import { decodeThreadFolderState } from "@octant/contracts/thread-folders";
 import { defaultWindowWorkspace } from "@octant/domain/shell-policy";
 import { joinThreadFolders } from "@octant/domain/thread-folder-catalog";
-import { createFolderlessThreadReadCursorStore } from "../chat/useFolderlessThreadController";
+import { createFolderlessThreadReadCursorStore } from "../folderless/useFolderlessThreadController";
 import { buildInboxAttentionItems } from "../inbox/inboxModel";
 import type { AssignedLinearIssuesList } from "../inbox/loadAssignedLinearIssues";
 import type { NavigatorConversationClients } from "../navigator/NavigatorPanel";

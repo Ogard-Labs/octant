@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { writeWorkZip } from "../work/workZipPort";
+import { writeWorkZip } from "../folder/workZipPort";
 import { parseDocument } from "./previewDocumentChunker";
 import {
   MAX_PREVIEW_CHUNK_TEXT_BYTES,

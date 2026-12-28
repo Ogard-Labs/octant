@@ -99,8 +99,8 @@ import {
   readScriptedWorkflowCommand,
   scriptedWorkflowCommandConfirmation,
 } from "./scriptedWorkflowCommandRequest";
-import type { ForgePullRequestSwitchObservation } from "../code/forgePullRequestPorts";
-import type { ScriptedWorkflowPullRequestPort } from "../code/workflowPullRequestObservation";
+import type { ForgePullRequestSwitchObservation } from "../checkout/forgePullRequestPorts";
+import type { ScriptedWorkflowPullRequestPort } from "../checkout/workflowPullRequestObservation";
 import {
   evaluateScriptedWorkflowPullRequestObservation,
   settleScriptedWorkflowPullRequestWait,

@@ -18,10 +18,10 @@ import {
 } from "@octant/contracts";
 import type { ScriptedWorkflowRunEvent } from "@octant/contracts/scripted-workflows";
 import { changeProjectLifecycle } from "@octant/domain/project-policy";
-import { CodeOperationEventStore } from "../code/codeOperationEventStore";
+import { CodeOperationEventStore } from "../checkout/codeOperationEventStore";
 import { ProviderService } from "../providers/providerService";
-import { FolderThreadProjection } from "../work/folderThreadProjection";
-import { FolderTurnService, FolderTurnServiceError } from "../work/folderTurnService";
+import { FolderThreadProjection } from "../folder/folderThreadProjection";
+import { FolderTurnService, FolderTurnServiceError } from "../folder/folderTurnService";
 import { Gate, type ScriptedTestScript } from "./scriptedTestScript.test-support";
 import { scriptedWorkflowChildRunId } from "./scriptedWorkflowChildRun";
 import { ExternalContentClearStore } from "../context/externalContentClearStore";

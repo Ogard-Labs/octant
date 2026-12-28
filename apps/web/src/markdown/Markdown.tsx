@@ -9,7 +9,7 @@ import {
   usePullRequestCatalog,
   usePullRequestThreadScope,
   type HeldPullRequestFact,
-} from "../code/PullRequestReferenceCatalog";
+} from "../checkout/PullRequestReferenceCatalog";
 import { MarkdownFileActionsContext, MarkdownLinkActionsContext } from "./markdownLinkActions";
 import type { MarkdownNode } from "./parseMarkdownTree";
 import { citedFileFromCode, citedFileFromHref, type CitedFile } from "./citedFile";

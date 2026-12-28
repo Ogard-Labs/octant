@@ -6,8 +6,8 @@ import type { ThreadId } from "@octant/contracts/thread-id";
 import type { CodeCheckoutId } from "@octant/contracts/checkout-threads";
 import type { CodeOperationId, CodeOperationResult } from "@octant/contracts/code-operations";
 import type { WorkspaceTab } from "@octant/contracts/shell";
-import type { CodeDiffProjection } from "../code/CodeDiffPane";
-import type { CodeFilesViewerProps } from "../code/CodeFilesViewer";
+import type { CodeDiffProjection } from "../checkout/CodeDiffPane";
+import type { CodeFilesViewerProps } from "../checkout/CodeFilesViewer";
 import type { OctantHostBridge } from "../shell/hostBridge";
 import { VISUAL_NOW } from "./fixtures";
 

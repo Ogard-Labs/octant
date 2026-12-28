@@ -21,7 +21,7 @@ import {
   type CodeAppleToolPort,
   type CodeAppManagedToolsOptions,
   type CodeDeviceApprovalEffect,
-} from "../code/codeAppManagedTools";
+} from "../checkout/codeAppManagedTools";
 import type {
   AndroidExecutionContext,
   AndroidToolchainService,

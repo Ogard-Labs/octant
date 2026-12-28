@@ -14,9 +14,9 @@ import type {
   CodeCutOffOperationSettlement,
   CodeOperationObservation,
   CodeOperationObservedRecord,
-} from "../code/codeOperationObservation";
-import type { CodeOperationExecuteOptions } from "../code/codeOperationService";
-import { CheckoutThreadServiceError } from "../code/checkoutThreadService";
+} from "../checkout/codeOperationObservation";
+import type { CodeOperationExecuteOptions } from "../checkout/codeOperationService";
+import { CheckoutThreadServiceError } from "../checkout/checkoutThreadService";
 import { StructuredOutputStore } from "../structuredOutput/structuredOutputService";
 import {
   PROJECT_ID,

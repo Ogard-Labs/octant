@@ -51,7 +51,7 @@ import type {
 } from "@octant/provider-sdk/driver";
 import { heldTurnContext } from "../providers/heldTurnContext";
 import { decodeSpendCeilingReservationId, type SpendCeilingService } from "../spendCeilingService";
-import { FOLDER_TURN_SAFE_INPUT_TOKENS } from "../work/folderTurnContext";
+import { FOLDER_TURN_SAFE_INPUT_TOKENS } from "../folder/folderTurnContext";
 import {
   ContextHarnessError,
   contextSourceKey,

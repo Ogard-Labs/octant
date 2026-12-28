@@ -1,7 +1,7 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
-import { readToolEnabledThreadWithoutFolder } from "../chat/folderlessToolAuthority";
+import { readToolEnabledThreadWithoutFolder } from "../folderless/folderlessToolAuthority";
 import { createDesktopComputerUsePort } from "../computerUse/desktopComputerUsePort";
-import { resolveCodeCheckoutRoot } from "../code/codeCheckoutRootResolver";
+import { resolveCodeCheckoutRoot } from "../checkout/codeCheckoutRootResolver";
 import {
   createComputerUseToolService,
   type ComputerUseThreadAsk,

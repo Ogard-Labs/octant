@@ -51,7 +51,11 @@ import type {
   PreviewTargetKind,
 } from "@octant/contracts/previews";
 import { createShellClient, type ShellClient } from "@octant/client-runtime/shell-client";
-import { confirmFilesClose, filesCloseScope, filesCloseTabScope } from "../code/filesCloseGuard";
+import {
+  confirmFilesClose,
+  filesCloseScope,
+  filesCloseTabScope,
+} from "../checkout/filesCloseGuard";
 import type { FolderBoundRoute, ThreadRoute } from "@octant/contracts/thread-route";
 import { THREAD_SCOPE_LABELS } from "./threadScopeLabels";
 import {

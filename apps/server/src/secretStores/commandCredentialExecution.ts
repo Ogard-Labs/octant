@@ -12,8 +12,8 @@ import {
   type CommandCredentialBinding,
   type CommandCredentialReceipt,
 } from "@octant/contracts/command-credentials";
-import type { RepositoryTestProcessInput } from "../code/repositoryTestProcessPort";
-import type { RepositoryTestProcessResult } from "../code/repositoryTestRunner";
+import type { RepositoryTestProcessInput } from "../checkout/repositoryTestProcessPort";
+import type { RepositoryTestProcessResult } from "../checkout/repositoryTestRunner";
 import type { CommandCredentialContext } from "./commandCredentialBindings";
 import type { SecretStoreBrokerClient } from "./secretStoreBrokerClient";
 import { COMMAND_CREDENTIAL_RECIPIENT_BOOTSTRAP } from "../process/pinnedRecipientBootstrap";

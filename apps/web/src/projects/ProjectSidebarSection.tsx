@@ -117,7 +117,7 @@ import {
   type ProjectViewEnvironment,
   type ProjectViewFilters,
   type ProjectViewMode,
-} from "../code/codeProjectViewModel";
+} from "../checkout/codeProjectViewModel";
 import {
   SidebarRowLayoutContext,
   SidebarRowPropertiesContext,

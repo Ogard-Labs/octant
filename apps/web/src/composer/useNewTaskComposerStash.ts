@@ -19,7 +19,7 @@ import {
   type NewTaskCreateFromSelection,
 } from "./useNewTaskPrompt";
 import type { ComposerStashBinding } from "./useComposerStash";
-import type { ThreadMentionChip } from "../chat/ThreadMentionPicker";
+import type { ThreadMentionChip } from "../folderless/ThreadMentionPicker";
 
 export interface ComposerStashSource {
   readonly current: NewTaskCreateFromSelection | undefined;

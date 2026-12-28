@@ -11,9 +11,9 @@ import {
 import { OCTANT_CREDENTIAL_TOOL } from "@octant/contracts/credential-request";
 import { isToolAllowedByAllowlist } from "@octant/domain";
 import type { PersistenceService } from "../persistence/persistenceService";
-import type { CodeFileRootAuthorityPort } from "../code/checkoutThreadService";
-import type { CodeSessionAuthorityStore } from "../code/codeSessionAuthorityStore";
-import type { CodeOperationRuntime } from "../code/codeOperationRuntime";
+import type { CodeFileRootAuthorityPort } from "../checkout/checkoutThreadService";
+import type { CodeSessionAuthorityStore } from "../checkout/codeSessionAuthorityStore";
+import type { CodeOperationRuntime } from "../checkout/codeOperationRuntime";
 import type { CommandCredentialContext } from "./commandCredentialBindings";
 import { sandboxCommandState } from "../process/sandboxRuntimePolicy";
 

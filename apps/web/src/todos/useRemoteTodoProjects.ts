@@ -11,7 +11,7 @@ import type { ThreadNavigationItem } from "../shell/navigationModel";
 import { buildFolderlessThreadNavigation } from "../shell/navigationModel";
 import { documentIsVisible, scheduleVisibleInterval } from "../polling/documentVisibility";
 import { samePollingData } from "../polling/samePollingData";
-import { buildFolderThreadNavigation } from "../work/useFolderThreadNavigation";
+import { buildFolderThreadNavigation } from "../folder/useFolderThreadNavigation";
 
 export interface RemoteTodoProject {
   readonly hostId: string;

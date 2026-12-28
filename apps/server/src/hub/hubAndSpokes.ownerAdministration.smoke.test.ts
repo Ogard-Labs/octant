@@ -14,13 +14,13 @@ import { join } from "node:path";
 import { Persistence, makePersistenceLive } from "../persistence/persistenceService";
 import { ProjectService } from "../projectService";
 import { BindingReceiptStore } from "../bindingReceiptStore";
-import { CheckoutThreadService } from "../code/checkoutThreadService";
-import { CodeContentStore } from "../code/codeContentStore";
-import { FolderThreadService } from "../work/folderThreadService";
+import { CheckoutThreadService } from "../checkout/checkoutThreadService";
+import { CodeContentStore } from "../checkout/codeContentStore";
+import { FolderThreadService } from "../folder/folderThreadService";
 import {
   FolderThreadProjection,
   hydrateFolderThreadProjectionFromJournal,
-} from "../work/folderThreadProjection";
+} from "../folder/folderThreadProjection";
 import { createOwnerPostureHost } from "./ownerPostureHost";
 import { createOwnerThreadWakeHost } from "./ownerThreadWakeHost";
 import {

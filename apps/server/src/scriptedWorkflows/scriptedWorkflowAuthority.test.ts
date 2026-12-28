@@ -16,7 +16,7 @@ import type {
 } from "@octant/contracts/scripted-workflows";
 import { Schema } from "effect";
 import { decodeFolderTurnFailure } from "@octant/contracts";
-import { FolderTurnServiceError } from "../work/folderTurnService";
+import { FolderTurnServiceError } from "../folder/folderTurnService";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ClientPrincipal } from "../clientPrincipal";
 import {

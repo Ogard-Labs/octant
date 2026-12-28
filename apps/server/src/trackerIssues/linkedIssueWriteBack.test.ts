@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { GhCommandPort } from "../code/ghPullRequestPort";
+import type { GhCommandPort } from "../checkout/ghPullRequestPort";
 import { GhIssueWritePort } from "../github/ghIssueWritePort";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";

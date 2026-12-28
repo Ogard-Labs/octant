@@ -13,16 +13,16 @@ import {
 } from "@octant/contracts";
 import { createHash } from "node:crypto";
 import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
-import { resolveConnectedGitHubRepository } from "../code/connectedRepository";
+import { resolveConnectedGitHubRepository } from "../checkout/connectedRepository";
 import { sameGithubProfile } from "../github/projectGithubAccounts";
 import {
   decodeIntegrationPullRequestMergeFact,
   type IntegrationPullRequestMergeSource,
   type IntegrationPullRequestMergeFact,
 } from "@octant/plugin-host/ports/integration";
-import type { GitObservationPort } from "../code/gitObservationPort";
+import type { GitObservationPort } from "../checkout/gitObservationPort";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
-import type { GitlabMergeRequestActions } from "../code/gitlabMergeRequestActions";
+import type { GitlabMergeRequestActions } from "../checkout/gitlabMergeRequestActions";
 import type { PullRequestMergeObservation } from "./threadWakeupService";
 
 interface GitlabIdentity {

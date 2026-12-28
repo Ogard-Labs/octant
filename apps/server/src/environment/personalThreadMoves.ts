@@ -39,12 +39,12 @@ import {
 } from "@octant/domain/folderless-thread-policy";
 import { requestedMoveContinuation, resolveMoveComputer } from "@octant/domain/thread-move-prompt";
 import { hasThreadCheckout, isFolderlessThread, threadRoute } from "@octant/domain/thread-policy";
-import type { FolderlessThreadService } from "../chat/folderlessThreadService";
+import type { FolderlessThreadService } from "../folderless/folderlessThreadService";
 import {
   restoredInventory,
   type NewFileSelection,
   type selectNewFiles,
-} from "../code/moveWorkingChanges";
+} from "../checkout/moveWorkingChanges";
 import {
   readFolderlessContent,
   writeFolderlessContent,

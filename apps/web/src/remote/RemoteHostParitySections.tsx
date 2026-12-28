@@ -27,7 +27,7 @@ import type { ProviderController } from "../providers/useProviderController";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArtifactMirrorSettings } from "../artifacts/ArtifactMirrorSettings";
 import { useArtifactMirror } from "../artifacts/useArtifactMirror";
-import type { CheckoutSettingsUpdate } from "../code/CheckoutSettingsView";
+import type { CheckoutSettingsUpdate } from "../checkout/CheckoutSettingsView";
 import { useProviderController } from "../providers/useProviderController";
 import { AutomaticModelSettings } from "../settings/AutomaticModelSettings";
 import { SyncSettingsSection } from "../settings/SyncSettingsSection";

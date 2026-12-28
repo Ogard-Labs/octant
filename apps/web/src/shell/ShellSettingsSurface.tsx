@@ -6,7 +6,7 @@ import type { SandboxSettingsScope } from "../settings/SandboxRestrictionsSettin
 import type { ServerProjectRelayedPreviewOpener } from "../settings/ServerProjectPreviewTunnel";
 import type { AgentGrantClient } from "@octant/client-runtime/agent-grant-client";
 import { lazy, Suspense, type RefObject } from "react";
-import type { FolderSettingsController } from "../work/useFolderSettings";
+import type { FolderSettingsController } from "../folder/useFolderSettings";
 import type { AgentRunSettingsClient } from "@octant/client-runtime/agent-run-settings-client";
 import type { BrowserAutomationClient } from "@octant/client-runtime/browser-automation-client";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
@@ -50,8 +50,8 @@ import type {
 } from "@octant/contracts";
 import type { ServerProject } from "@octant/contracts/server-projects";
 import type { ShellSettings } from "@octant/contracts/shell";
-import type { FolderlessThreadController } from "../chat/useFolderlessThreadController";
-import type { CheckoutThreadController } from "../code/useCheckoutThreadController";
+import type { FolderlessThreadController } from "../folderless/useFolderlessThreadController";
+import type { CheckoutThreadController } from "../checkout/useCheckoutThreadController";
 import type { DiscoveryController } from "../providers/useDiscoveryController";
 import type { ProviderController } from "../providers/useProviderController";
 import type { ThemeController } from "../theme/useThemeController";

@@ -26,7 +26,7 @@ import { ZenElementIcon, ZenSurface } from "./ZenSurface";
 // thread workspace and its stream are stood in for, so a test decides when a
 // turn is running.
 const navigatorChat = vi.hoisted(() => ({ running: false }));
-vi.mock("../chat/useFolderlessThreadController", () => ({
+vi.mock("../folderless/useFolderlessThreadController", () => ({
   createFolderlessThreadReadCursorStore: () => ({}),
   useFolderlessThreadController: () => ({
     status: "ready",
@@ -37,7 +37,7 @@ vi.mock("../chat/useFolderlessThreadController", () => ({
     },
   }),
 }));
-vi.mock("../chat/FolderlessWorkspace", () => ({
+vi.mock("../folderless/FolderlessWorkspace", () => ({
   FolderlessWorkspace: () => <p>Navigator conversation</p>,
 }));
 

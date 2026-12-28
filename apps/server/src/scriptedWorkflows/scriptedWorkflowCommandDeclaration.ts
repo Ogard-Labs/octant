@@ -5,12 +5,12 @@ import {
   readScriptedWorkflowDuration,
 } from "@octant/domain/scripted-workflow-policy";
 import { Schema } from "effect";
-import type { CodePathPort } from "../code/codeDirectoryPort";
-import { joinCodePath } from "../code/codePathConfinement";
+import type { CodePathPort } from "../checkout/codeDirectoryPort";
+import { joinCodePath } from "../checkout/codePathConfinement";
 import {
   isRepositoryTestEnvironmentName,
   MAX_REPOSITORY_TEST_TIMEOUT_MS,
-} from "../code/repositoryTestProcessPort";
+} from "../checkout/repositoryTestProcessPort";
 import { scriptedWorkflowJsonHoldsSecret } from "./scriptedWorkflowRedaction";
 
 const isDirectory = Schema.is(ProjectActionDirectory);

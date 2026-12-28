@@ -3,11 +3,11 @@ import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   readToolEnabledThreadWithoutFolder,
   readToolEnabledTextView,
-} from "../chat/folderlessToolAuthority";
+} from "../folderless/folderlessToolAuthority";
 import { workBindingReceiptId, codeWorktreeReceiptId } from "../automation/threadRoutineDraft";
-import { plainFolderCheckoutIdentity } from "../code/codeCheckoutRootResolver";
-import { deriveExistingWorktreeCheckoutId } from "../code/repositoryIdentity";
-import type { ManagedWorktreeRepositoryPort } from "../code/managedWorktreeService";
+import { plainFolderCheckoutIdentity } from "../checkout/codeCheckoutRootResolver";
+import { deriveExistingWorktreeCheckoutId } from "../checkout/repositoryIdentity";
+import type { ManagedWorktreeRepositoryPort } from "../checkout/managedWorktreeService";
 import type { ScriptedWorkflowEngine } from "../scriptedWorkflows/scriptedWorkflowEngine";
 import { ScriptedWorkflowBindings } from "../scriptedWorkflows/scriptedWorkflowBindings";
 import {
@@ -29,7 +29,7 @@ import {
   integrationEventSources as combineIntegrationEventSources,
   lateIntegrationEventSources,
 } from "../integration/integrationEventSources";
-import { joinWorkPath } from "../work/workPathConfinement";
+import { joinWorkPath } from "../folder/workPathConfinement";
 import {
   isPermanentAutomationAuthorityFailure,
   revalidateAutomationAuthority,
@@ -45,7 +45,7 @@ import {
 } from "../automation/automationFileSourceAuthority";
 import { captureAutomationDefinitionSnapshot } from "../automation/automationRunIdentity";
 import { readAutomationFileSourceActivity } from "../automation/automationFileSourceActivity";
-import { liveWorkFilesystem } from "../work/workFilesystemPort";
+import { liveWorkFilesystem } from "../folder/workFilesystemPort";
 import { prepareAutomationCodeFileInput } from "../automation/automationCodeFileInput";
 import {
   automationFileContext,
@@ -57,7 +57,7 @@ import {
   prepareAutomationEventDefinition,
 } from "../automation/automationEventSources";
 import type { IntegrationEventSourceProvider } from "@octant/plugin-host/ports/integration";
-import { liveWorkFileWatchPort } from "../work/workFileWatchPort";
+import { liveWorkFileWatchPort } from "../folder/workFileWatchPort";
 import type { HarnessWiring } from "./harness";
 import {
   AUTOMATION_WEBHOOK_ENDPOINT_FILTER,
@@ -111,7 +111,7 @@ import {
   folderTurnDecisionHistory,
 } from "../turnDecisions/folderTurnDecisions";
 import { DecisionHistory } from "../turnDecisions/decisionHistory";
-import type { WorkRequestService } from "../work/workRequestService";
+import type { WorkRequestService } from "../folder/workRequestService";
 import type { ThreadRoutineDraftInput } from "../automation/threadRoutineDraft";
 import {
   type CompletedThreadArchiveInput,
@@ -161,7 +161,7 @@ import { combineAppManagedToolSets } from "../providers/appManagedToolSet";
 import { readThreadExternalContentTaint } from "../context/externalContentTaintProjection";
 import { buildThreadRoutineDraft } from "../automation/threadRoutineDraft";
 import { isRoutineHostScope, ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
-import { CheckoutThreadService } from "../code/checkoutThreadService";
+import { CheckoutThreadService } from "../checkout/checkoutThreadService";
 import {
   resolveAutomationAuthorityLiveFacts,
   type ResolveAutomationAuthorityLiveFactsDeps,

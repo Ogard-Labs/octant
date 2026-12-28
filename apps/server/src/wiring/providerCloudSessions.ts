@@ -7,7 +7,7 @@ import { makeConfiguredProviderDriver, type ProvidersWiring } from "./providers"
 import type { ProviderCredentialResolver } from "../providers/credentialBrokerClient";
 import type { ServerStart } from "./serverShape";
 import type { CodeProjectAccess } from "../codeProjectAccess";
-import type { CodeSessionAuthorityStore } from "../code/codeSessionAuthorityStore";
+import type { CodeSessionAuthorityStore } from "../checkout/codeSessionAuthorityStore";
 import type { SpendCeilingService } from "../spendCeilingService";
 import type { WindowAuthorityStore } from "../windowAuthorityStore";
 import {

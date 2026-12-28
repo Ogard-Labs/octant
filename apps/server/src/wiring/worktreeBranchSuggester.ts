@@ -12,8 +12,8 @@ import {
   type TurnUsage,
 } from "@octant/contracts";
 import { threadTitleEndpointSource } from "@octant/domain/automatic-model-policy";
-import type { CodeWorktreeBranchSuggestionPort } from "../code/checkoutThreadService";
-import { suggestWorktreeBranchWords } from "../code/worktreeBranchSuggestion";
+import type { CodeWorktreeBranchSuggestionPort } from "../checkout/checkoutThreadService";
+import { suggestWorktreeBranchWords } from "../checkout/worktreeBranchSuggestion";
 import type { PersistenceService } from "../persistence/persistenceService";
 import type { ProviderRuntimeRegistry } from "../providers/providerRuntimeRegistry";
 import { recordUnplannedUsage } from "../shield/shieldUsageLedger";

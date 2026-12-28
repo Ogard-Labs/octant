@@ -1,13 +1,13 @@
 import { decodeCodeEvidenceContentId } from "@octant/contracts/checkout-threads";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { HostFileView, type HostFileAnswer } from "../code/HostFileView";
+import { HostFileView, type HostFileAnswer } from "../checkout/HostFileView";
 import { PreviewShell } from "../preview/PreviewShell";
 import { buildChunk, buildManifest } from "../preview/previewViewTestModel";
 import { ProfileEditor } from "../profile/ProfileEditor";
 import { FileDisplayMaskContext, SettingsDisplayMaskContext } from "./displayMask";
 
-vi.mock("../code/MonacoEditorAdapter", () => ({
+vi.mock("../checkout/MonacoEditorAdapter", () => ({
   MonacoEditorAdapter: (props: { ariaLabel: string; value: string; modelUri: string }) => (
     <pre aria-label={props.ariaLabel} data-model={props.modelUri}>
       {props.value}

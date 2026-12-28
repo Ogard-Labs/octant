@@ -15,7 +15,7 @@ import {
   type AutomaticModelJob,
 } from "@octant/domain/automatic-model-policy";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
-import type { CheckoutSettingsUpdate } from "../code/CheckoutSettingsView";
+import type { CheckoutSettingsUpdate } from "../checkout/CheckoutSettingsView";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { SettingRow, SettingsSection, SettingsState } from "./primitives";

@@ -94,7 +94,7 @@ import {
   createProviderRuntimeLifecyclePort,
   ProviderRuntimeRegistry,
 } from "./providerRuntimeRegistry";
-import { draftGitText } from "../code/codeGitDraftService";
+import { draftGitText } from "../checkout/codeGitDraftService";
 import { makeContextSummaryGenerator } from "../context/contextSummaryGenerator";
 import { completeOnceOutcome } from "../harness/nativeHarnessSingleShot";
 import { makeThreadHandOffCompletion } from "../threadHandOffCompletion";

@@ -54,8 +54,8 @@ import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
 import { openSqlite } from "../persistence/sqlitePort";
-import { FolderTurnProjection } from "../work/folderTurnProjection";
-import { folderExternalInputReceipt } from "../work/workExternalInput";
+import { FolderTurnProjection } from "../folder/folderTurnProjection";
+import { folderExternalInputReceipt } from "../folder/workExternalInput";
 import { HubTestNetwork, startHubTestHost, type HubTestHost } from "./hubHost.test-support";
 import { startPublicEntrance } from "./publicEntrance";
 

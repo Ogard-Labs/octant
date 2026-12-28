@@ -2,7 +2,7 @@ import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { Schema } from "effect";
 import { DeviceId, RemoteSessionId, decodeStableHostId } from "@octant/contracts/remote-access";
 import { AGENT_ACCESS_ORIGIN } from "./clientPrincipal";
-import { codeLanguageReferencesFixture } from "./code/codeLanguageReferencesTestFixtures";
+import { codeLanguageReferencesFixture } from "./checkout/codeLanguageReferencesTestFixtures";
 import {
   HELD_STREAM_MEDIA_TYPE,
   decodeCodeCheckoutIdentity,
@@ -30,8 +30,8 @@ import {
   MAX_CODE_NDJSON_LINE_BYTES,
   createCheckoutThreadRouteHandler,
 } from "./checkoutThreadRoutes";
-import { CodeOperationSnapshotRequiredError } from "./code/codeOperationService";
-import { ProjectTerminalService } from "./code/projectTerminalService";
+import { CodeOperationSnapshotRequiredError } from "./checkout/codeOperationService";
+import { ProjectTerminalService } from "./checkout/projectTerminalService";
 import type { CheckoutThreadRouteService } from "./checkoutThreadRoutes";
 
 const capability = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";

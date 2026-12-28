@@ -55,14 +55,14 @@ import {
   documentDeliveryInstructions,
   offersCanvasTool,
 } from "../canvas/canvasDeliveryInstructions";
-import { THREAD_DIALOGUE_TOOL_DEFINITION } from "../chat/threadDialogueService";
+import { THREAD_DIALOGUE_TOOL_DEFINITION } from "../folderless/threadDialogueService";
 import {
   androidDefinition,
   appleDefinition,
   pullRequestDefinition,
   terminalDefinition,
-} from "../code/codeAppManagedTools";
-import { threadRepositoryToolDefinition } from "../code/threadRepositoryTools";
+} from "../checkout/codeAppManagedTools";
+import { threadRepositoryToolDefinition } from "../checkout/threadRepositoryTools";
 import { REPORT_FINISHED_TOOL_DEFINITION } from "../finishedReceipts/finishedReceiptTools";
 import { followUpSuggestionInstructionsFor } from "../followUps/followUpSuggestionInstructions";
 import { githubReadDefinition, githubUpdateDefinition } from "../github/githubReadToolService";
@@ -81,8 +81,8 @@ import { codexDynamicTools } from "../providers/codexDriver";
 import { encodeChatCompletionsTools, encodeResponsesTools } from "../providers/openAiToolEncoding";
 import { threadsToolDefinition } from "../siblingThreads/siblingThreadTools";
 import { sideTaskDefinition } from "../sideTasks/sideTaskTools";
-import { WORK_ARTIFACT_INSTRUCTIONS } from "../work/folderTurnContext";
-import { STATUS_UPKEEP_INSTRUCTION } from "../work/folderTurnService";
+import { WORK_ARTIFACT_INSTRUCTIONS } from "../folder/folderTurnContext";
+import { STATUS_UPKEEP_INSTRUCTION } from "../folder/folderTurnService";
 import { turnDecisionInstructions } from "../turnDecisions/turnDecisionInstructions";
 import { GEMINI_OMNI_FLASH } from "../video/geminiVideoAdapter";
 import { RUNWAY_GEN4_TURBO, RUNWAY_GEN45 } from "../video/runwayVideoAdapter";

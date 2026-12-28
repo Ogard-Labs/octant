@@ -55,7 +55,7 @@ import {
 } from "./image/attachmentPicture";
 import { isLoopbackHostname } from "./shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "./windowAuthorityStore";
-import { FolderTurnServiceError, type FolderTurnStartOptions } from "./work/folderTurnService";
+import { FolderTurnServiceError, type FolderTurnStartOptions } from "./folder/folderTurnService";
 
 const JSON_BODY_LIMIT = 1_048_576;
 const METHODS = "GET, POST, PUT, DELETE, OPTIONS";

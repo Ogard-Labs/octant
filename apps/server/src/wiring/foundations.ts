@@ -18,11 +18,11 @@ import {
   deriveToolHostId,
   ServerBrowserAuthorityResolver,
 } from "../browser/browserAuthorityResolver";
-import { CodeEvidenceStore } from "../code/codeEvidenceStore";
-import { CodeOperationEventStore } from "../code/codeOperationEventStore";
-import { ExternalLinkedWorktreeStore } from "../code/externalLinkedWorktreeStore";
-import { createManagedWorktreeNodePorts } from "../code/managedWorktreeNodePorts";
-import { readCodeSessionConversation } from "../code/codeSessionConversation";
+import { CodeEvidenceStore } from "../checkout/codeEvidenceStore";
+import { CodeOperationEventStore } from "../checkout/codeOperationEventStore";
+import { ExternalLinkedWorktreeStore } from "../checkout/externalLinkedWorktreeStore";
+import { createManagedWorktreeNodePorts } from "../checkout/managedWorktreeNodePorts";
+import { readCodeSessionConversation } from "../checkout/codeSessionConversation";
 import { readThreadExternalContentTaint } from "../context/externalContentTaintProjection";
 import { requireJournalHydration } from "../persistence/journalHydration";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
@@ -37,8 +37,8 @@ import { HostDrain } from "../hostDrain";
 import { readSystemMemory, type SystemMemorySample } from "../hostMemorySignal";
 import { readHostMemoryLimits } from "../persistence/hostMemoryLimitsProjection";
 import { ProviderRuntimeRegistry } from "../providers/providerRuntimeRegistry";
-import { WorkArtifactProjection } from "../work/workArtifactProjection";
-import { hydrateWorkArtifactProjectionFromJournal } from "../work/workPromotionProjectPort";
+import { WorkArtifactProjection } from "../folder/workArtifactProjection";
+import { hydrateWorkArtifactProjectionFromJournal } from "../folder/workPromotionProjectPort";
 import {
   admittedParentCodeContext,
   type AdmittedParentCodeContextInput,
@@ -47,20 +47,20 @@ import { readImportedConversationHistoryWithForkAncestors } from "../agentRun/im
 import {
   hydrateFolderThreadProjectionFromJournal,
   FolderThreadProjection,
-} from "../work/folderThreadProjection";
+} from "../folder/folderThreadProjection";
 import {
   hydrateWorkCoordinatorProjectionFromJournal,
   WorkCoordinatorProjection,
-} from "../work/workCoordinatorProjection";
+} from "../folder/workCoordinatorProjection";
 import {
   hydrateFolderTurnProjectionFromJournal,
   settleFolderTurnsCutOffByRestart,
   FolderTurnProjection,
-} from "../work/folderTurnProjection";
+} from "../folder/folderTurnProjection";
 import {
   keepFolderTurnSnapshots,
   readFolderTurnSnapshot,
-} from "../work/folderTurnProjectionSnapshot";
+} from "../folder/folderTurnProjectionSnapshot";
 import type { ServerStart } from "./serverShape";
 import { createWindowReachReader, type ZenDeskSlot } from "../windowReach";
 import {

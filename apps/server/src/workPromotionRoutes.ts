@@ -18,7 +18,7 @@ import { WindowAuthorityError, type WindowAuthorityStore } from "./windowAuthori
 import {
   WorkPromotionApplicationError,
   type WorkPromotionApplicationService,
-} from "./work/workPromotionApplicationService";
+} from "./folder/workPromotionApplicationService";
 
 const JSON_BODY_LIMIT = 1_048_576;
 const METHODS = "GET, POST, OPTIONS";

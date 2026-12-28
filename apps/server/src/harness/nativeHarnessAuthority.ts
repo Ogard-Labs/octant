@@ -14,7 +14,7 @@ import { folderAccessOf } from "@octant/domain";
 import { ServerBrowserAuthorityResolver } from "../browser/browserAuthorityResolver";
 import type { PersistenceService } from "../persistence/persistenceService";
 import { ToolCallAuthorityService } from "../toolCallAuthorityService";
-import type { FolderThreadProjection } from "../work/folderThreadProjection";
+import type { FolderThreadProjection } from "../folder/folderThreadProjection";
 
 const decodeToolRootId = Schema.decodeUnknownSync(ToolRootId);
 const decodeToolWorktreeId = Schema.decodeUnknownSync(ToolWorktreeId);

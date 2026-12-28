@@ -1,7 +1,7 @@
 import { issueForgeState } from "../ui/forgeState";
 // Linear reads on the page Issues draws: the same header, list, filter bar
 // and reading column, so the two trackers are one design.
-import "../code/pull-request-page.css";
+import "../checkout/pull-request-page.css";
 import "../styles/github.css";
 import "../styles/linear-issues.css";
 import type { ProjectLinearTarget } from "@octant/contracts";

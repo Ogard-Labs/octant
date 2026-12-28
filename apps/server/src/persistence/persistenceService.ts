@@ -217,7 +217,7 @@ import type { AgentRunProjection } from "../agentRun/agentRunProjection";
 import type { AutomationProjection } from "../automation/automationProjection";
 import type { CanvasProjection } from "../canvas/canvasProjection";
 import type { GithubCloneProjection } from "./githubCloneProjection";
-import { scanFolderTurns, type ScannedFolderTurns } from "../work/folderTurnProjection";
+import { scanFolderTurns, type ScannedFolderTurns } from "../folder/folderTurnProjection";
 import type { ImageJobProjection } from "../image/imageJobProjection";
 import type { VideoJobProjection } from "../video/videoJobProjection";
 import type { DesktopLeaseProjection } from "../computerUse/desktopLeaseProjection";

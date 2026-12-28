@@ -34,7 +34,7 @@ import {
   filesCloseScope,
   filesCloseTabScope,
   registerFilesCloseEntry,
-} from "../code/filesCloseGuard";
+} from "../checkout/filesCloseGuard";
 import { decodeAgentRunId, decodeAgentRunParentThreadId } from "@octant/contracts/agent-run";
 import { useShellController } from "./useShellController";
 import { SHELL_SETTINGS_WRITTEN } from "./shellSettingsNotifications";

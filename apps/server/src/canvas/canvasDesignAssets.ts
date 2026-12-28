@@ -31,9 +31,9 @@ import {
 } from "@octant/domain";
 import { sniffGeneratedImageMediaType } from "../image/generatedImageStore";
 import { isProtectedSecretPath } from "../process/secretGuard";
-import { readConfinedWorkFile } from "../work/workConfinedRead";
-import type { WorkFilesystemPort } from "../work/workFilesystemPort";
-import { joinWorkPath, resolveContainedWorkPath } from "../work/workPathConfinement";
+import { readConfinedWorkFile } from "../folder/workConfinedRead";
+import type { WorkFilesystemPort } from "../folder/workFilesystemPort";
+import { joinWorkPath, resolveContainedWorkPath } from "../folder/workPathConfinement";
 
 /**
  * What one source read produced: the bytes, or why there are none. A port

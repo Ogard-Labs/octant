@@ -15,7 +15,7 @@ import {
 } from "@octant/contracts";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { PickerGroup } from "@octant/domain";
-import { selectedModelReadsImages } from "../work/composer/useFolderComposerImages";
+import { selectedModelReadsImages } from "../folder/composer/useFolderComposerImages";
 
 /**
  * Stages a picture on a Canvas's owning thread, the way that thread's own
