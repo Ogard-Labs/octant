@@ -336,12 +336,15 @@ such.
   artifact and version each was of, its digest and its size. A change of it that was read and not
   taken in yet goes too, and nothing later waits for that one. A later version comes as any other,
   with what it shows.
-- **From that moment** nothing of it goes out or is taken in, also where that was about to happen and
-  only waited for the service. What had left the computer already may get there.
+- **From that moment** nothing of it goes out or is taken in, also where that was about to happen
+  and only waited for the service. What had left the computer already may get there. What the
+  service had before and [lost](#backup-and-restore) may still go back to it for as long as it is
+  here, since nobody could check the files around it otherwise.
 - **What the disk did not let go of then** goes before anything else is read or sent, and what was
-  left when Octant stopped in the middle goes when it starts the next time. So nothing that was said
-  of the artifact goes out after that either. For as long as the disk takes nothing, sync stands
-  still and [says so](#where-it-appears).
+  left when Octant stopped in the middle goes when it starts the next time, since its own database
+  has word of it at once. So nothing that was said of the artifact goes out after that either. For
+  as long as the disk takes nothing, or does not say which libraries there are, sync stands still
+  and [says so](#where-it-appears).
 - **An older backup of Octant's own database** knows nothing of what came later, and that was not
   deleted. Once such a backup is put back, all that this computer has sent or read since comes
   again, from the library here or from the service. So does what was deleted for good after the
@@ -921,7 +924,8 @@ that: it has a right to the rows of all that gave it their keys as it is.
   entries](artifact-replica-sync.md#artifact-sync-publish-and-pull) today. The service had all of
   that before, so it goes back also while its thread is in Plan. What no computer has any more, as
   when the only one that had it deleted the artifact for good, is
-  [missing](#what-is-held-back-is-noticed).
+  [missing](#what-is-held-back-is-noticed). A computer that comes later can then miss what was sent
+  just before and after it too, as [below](#threats), until those artifacts are changed.
 
 ## Threats
 
@@ -1158,9 +1162,10 @@ the library.
   good, no name of a file that it showed is left there, whoever is signed in, nothing that was
   signed of it goes out, nothing else waits for it, and a later version brings its pictures again.
   That holds where Octant stops at that moment, where some of it was about to be signed, sent or
-  taken in, and where its disk is full, which the person is told. An older backup of its own
-  database deletes nothing, also where not every library could be gone through, and brings back what
-  was deleted for good after it, as one version and with its pictures, and with a word of what the
+  taken in, and where its disk is full or does not say which libraries there are, which the person
+  is told. What the service lost goes back to it all the same. An older backup of its own database
+  deletes nothing, also where not every library could be gone through, and brings back what was
+  deleted for good after it, as one version and with its pictures, and with a word of what the
   service does not hand out. What was sent in the place of something that never was comes back too.
 - **Deleting one artifact, and what takes room,** are tested as [the allowances
   say](connect-allowances.md#verification).

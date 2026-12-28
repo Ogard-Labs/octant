@@ -30,6 +30,8 @@ afterEach(async () => {
 const HOUR_MS = 60 * 60_000;
 const EVERYTHING = { kind: "turn-on", send: "everything" } as const;
 const NEW_ONLY = { kind: "turn-on", send: "new" } as const;
+/** This computer itself cannot go on. */
+const FAILING = { standing: "trouble", problem: "library-failed" };
 
 /** Computers that all have the library on, and nothing in it. */
 async function on(...names: ReadonlyArray<string>) {
@@ -290,11 +292,10 @@ describe("a library that is on", () => {
     const keeping = vi.spyOn(LibraryStore.prototype, "put").mockImplementation(() => {
       throw new Error("The disk is full.");
     });
-    const failing = { standing: "trouble", problem: "library-failed" };
     // Whatever else goes on beside that has nothing to write, and says nothing of it.
     for (const _ of [1, 2]) {
       await laptop.look();
-      expect(laptop.library.status()).toMatchObject(failing);
+      expect(laptop.library.status()).toMatchObject(FAILING);
     }
     keeping.mockRestore();
     await laptop.look();
@@ -450,6 +451,32 @@ describe("an artifact that a person deletes on one computer for good", () => {
     expect(laptop.standing()).toBe("in-step");
   });
 
+  it("does not come back where Octant stopped while the library was busy with something else", async () => {
+    const { hosts, service } = await on("Studio", "Laptop");
+    const [studio, laptop] = hosts as [Host, Host];
+    const canvasId = randomUUID();
+    await studio.write("Offer", { canvasId });
+    await settleHosts(studio, laptop);
+    const syncing = vi.spyOn(laptop.sync, "sync").mockResolvedValue(undefined);
+    await studio.write("Final offer", { canvasId });
+    await studio.write("Notes");
+    await laptop.look();
+    syncing.mockRestore();
+    let goOn = () => undefined as void;
+    service.holds = new Promise((resolve) => (goOn = resolve));
+    laptop.library.soon();
+    await turnOver();
+    laptop.purge(canvasId);
+    laptop.library.stop();
+    goOn();
+    expect(laptop.libraryText()).toContain("Final offer");
+    laptop.restart();
+    await settleHosts(studio, laptop);
+    expect(laptop.synced()).toEqual(["Notes"]);
+    expect(laptop.libraryText().toLowerCase()).not.toContain("offer");
+    expect(laptop.standing()).toBe("in-step");
+  });
+
   it("does not come back where Octant stopped as a version of it got there", async () => {
     const { hosts } = await on("Studio", "Laptop");
     const [studio, laptop] = hosts as [Host, Host];
@@ -559,28 +586,98 @@ describe("an artifact that a person deletes on one computer for good", () => {
     service.down = "unreachable";
     await studio.write("Offer", { canvasId });
     await studio.library.idle();
-    const forgets = vi.spyOn(LibraryStore.prototype, "forgetArtifacts").mockImplementation(() => {
+    const isFull = () => {
       throw new Error("The disk is full.");
-    });
+    };
+    const forgets = vi.spyOn(LibraryStore.prototype, "forgetArtifacts").mockImplementation(isFull);
+    const writes = vi.spyOn(Journal.prototype, "append").mockImplementation(isFull);
     studio.purge(canvasId);
+    writes.mockRestore();
     service.down = undefined;
     await settleHosts(studio, laptop);
     expect(laptop.synced()).toEqual([]);
-    const failing = { standing: "trouble", problem: "library-failed" };
-    expect(studio.library.status()).toMatchObject(failing);
+    expect(studio.library.status()).toMatchObject(FAILING);
     expect(await studio.refusal({ kind: "list-room" })).toBe("library-failed");
     // Said as soon as it is known, and not only once something else was tried.
     studio.restart();
     await studio.library.idle();
     studio.purge(randomUUID());
     await turnOver();
-    expect(studio.library.status()).toMatchObject(failing);
+    expect(studio.library.status()).toMatchObject(FAILING);
     forgets.mockRestore();
     await studio.write("Notes");
     await settleHosts(studio, laptop);
     expect(laptop.synced()).toEqual(["Notes"]);
     expect(studio.libraryText()).not.toContain("Offer");
     expect(studio.standing()).toBe("in-step");
+  });
+
+  it("does not go out where the disk did not say which libraries there are", async () => {
+    const { hosts, service } = await on("Studio", "Laptop");
+    const [studio, laptop] = hosts as [Host, Host];
+    const canvasId = randomUUID();
+    service.down = "unreachable";
+    await studio.write("Offer", { canvasId });
+    await studio.library.idle();
+    service.down = undefined;
+    await studio.whileLibrariesHide(async () => {
+      studio.purge(canvasId);
+      await settleHosts(studio, laptop);
+      expect(laptop.synced()).toEqual([]);
+      expect(studio.library.status()).toMatchObject(FAILING);
+    });
+    await settleHosts(studio, laptop);
+    expect(laptop.synced()).toEqual([]);
+    expect(studio.libraryText()).not.toContain("Offer");
+    expect(studio.standing()).toBe("in-step");
+  });
+
+  it.each([
+    ["", false],
+    [", also as it starts again", true],
+  ] as const)(
+    "does not come back where the disk did not say which libraries there are%s",
+    async (_, hasStopped) => {
+      const { hosts } = await on("Studio", "Laptop");
+      const [studio, laptop] = hosts as [Host, Host];
+      const canvasId = randomUUID();
+      const syncing = vi.spyOn(laptop.sync, "sync").mockResolvedValue(undefined);
+      await studio.write("Offer", { canvasId });
+      await studio.write("Notes");
+      await laptop.look();
+      syncing.mockRestore();
+      expect(laptop.libraryText()).toContain("Offer");
+      await laptop.whileLibrariesHide(async () => {
+        laptop.purge(canvasId);
+        if (hasStopped) laptop.restart();
+        await laptop.look();
+        expect(laptop.synced()).toEqual([]);
+        expect(laptop.library.status()).toMatchObject(FAILING);
+      });
+      await settleHosts(studio, laptop);
+      expect(laptop.synced()).toEqual(["Notes"]);
+      expect(laptop.libraryText()).not.toContain("Offer");
+      expect(laptop.standing()).toBe("in-step");
+    },
+  );
+
+  it("still goes back to a service that lost it, with what was sent before it and after", async () => {
+    const { hosts, service } = await on("Studio", "Laptop");
+    const [studio, laptop] = hosts as [Host, Host];
+    const canvasId = randomUUID();
+    const putBack = service.backup();
+    await studio.write("Launch");
+    await studio.write("Offer", { canvasId });
+    await studio.write("Notes");
+    await studio.library.idle();
+    putBack();
+    // The first of them is about to go back. Nobody could check the others without this one.
+    service.whileItWaits = () => studio.purge(canvasId);
+    await settleHosts(studio, laptop);
+    expect(laptop.synced()).toEqual(["Launch", "Notes", "Offer"]);
+    expect(studio.synced()).toEqual(["Launch", "Notes"]);
+    expect(studio.libraryText()).not.toContain("Offer");
+    expect([studio.standing(), laptop.standing()]).toEqual(["in-step", "in-step"]);
   });
 
   it("does not take along what is read only after that", async () => {

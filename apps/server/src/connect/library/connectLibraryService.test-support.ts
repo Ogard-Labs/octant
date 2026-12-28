@@ -4,7 +4,7 @@
 // what those show is in maps, by its name.
 
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { copyFileSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -356,6 +356,16 @@ export class TestHost {
       rmSync(join(this.#folder, "artifact-enclosures"), { recursive: true });
       for (const all of [this.pictures, this.files, this.videos]) all.clear();
     });
+  }
+  /** Its disk opens every library for so long, and does not say which there are. */
+  async whileLibrariesHide(run: () => Promise<void>): Promise<void> {
+    const folder = join(this.#folder, "library");
+    chmodSync(folder, 0o300);
+    try {
+      await run();
+    } finally {
+      chmodSync(folder, 0o700);
+    }
   }
   stop(): void {
     this.library.stop();

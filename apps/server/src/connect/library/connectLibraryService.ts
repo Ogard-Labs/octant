@@ -264,6 +264,8 @@ export class ConnectLibraryService {
   #turn: Promise<unknown> = Promise.resolve();
   /** Until the library has let go of it, which waits for whatever goes on there right now. */
   readonly #leaving = new Set<Leaving>();
+  /** What was not done in every library here yet, which waits for its turn and for the disk. */
+  readonly #owedInAll = new Set<ForgetsIn>();
   /** What the disk did not let go of in a library here, by where that lies. */
   readonly #owed = new Map<string, ReadonlyArray<ForgetsIn>>();
   /** Something went wrong on this computer itself, which the library says once it is opened anew. */
@@ -443,7 +445,7 @@ export class ConnectLibraryService {
   /** Whatever is still to be forgotten goes first, since it might go out otherwise. */
   #next<A>(run: () => Promise<A>): Promise<A | "library-failed"> {
     return this.#inTurn(async () => {
-      this.#forgetOwed();
+      await this.#forgetOwed();
       return await run();
     });
   }
@@ -493,7 +495,7 @@ export class ConnectLibraryService {
     this.#isDue = true;
     void this.#inTurn(async () => {
       this.#isDue = false;
-      this.#forgetOwed();
+      await this.#forgetOwed();
       await this.#look();
     }).then(() => this.#sync());
   }
@@ -1457,14 +1459,22 @@ export class ConnectLibraryService {
     const deleted = new Set(canvasIds);
     if (deleted.size === 0) return;
     const before = this.#changesOf(deleted);
-    const leaving: Leaving = { canvasIds: deleted, changes: before?.changes ?? new Set() };
+    const changes = new Set(before?.all.map(({ kept }) => kept.file.digest));
+    const leaving: Leaving = { canvasIds: deleted, changes };
     this.#leaving.add(leaving);
     void this.#inEachStore(({ path, store }) => {
       store.forgetArtifacts(deleted, {
-        cameSince: ({ file }) => before?.path === path && !before.changes.has(file.digest),
+        cameSince: ({ file }) => before?.path === path && !changes.has(file.digest),
         goes: this.#saysGone(),
       });
     }).then(() => this.#leaving.delete(leaving));
+    try {
+      // At once, since Octant may stop before the library has its turn.
+      const goes = this.#saysGone();
+      for (const { kept, number, row } of before?.all ?? []) goes(kept, row, number);
+    } catch {
+      // The library has it said as well, before it lets go of anything.
+    }
   }
 
   /** Whether it is one of those. What they show goes by the artifact alone. */
@@ -1474,21 +1484,24 @@ export class ConnectLibraryService {
     );
   }
 
-  /** What the library of whoever is signed in has of these, by the digests of the files. */
-  #changesOf(
-    canvasIds: ReadonlySet<string>,
-  ): { readonly path: string; readonly changes: ReadonlySet<string> } | undefined {
+  /** The changes to these that the library of whoever is signed in has. */
+  #changesOf(canvasIds: ReadonlySet<string>):
+    | {
+        readonly path: string;
+        readonly all: ReadonlyArray<{ kept: KeptLockedFile; row: string; number: number }>;
+      }
+    | undefined {
     try {
       const opened = this.#open();
       if (opened === undefined) return undefined;
-      const changes = new Set<string>();
-      for (const files of opened.store.rows.values()) {
-        for (const kept of files.values()) {
-          if (kept.kind !== "locked" || !canvasIds.has(kept.about?.canvasId ?? "")) continue;
-          changes.add(kept.file.digest);
-        }
-      }
-      return { path: opened.path, changes };
+      const all = [...opened.store.rows].flatMap(([row, files]) =>
+        [...files].flatMap(([number, kept]) =>
+          kept.kind === "locked" && canvasIds.has(kept.about?.canvasId ?? "")
+            ? [{ kept, row, number }]
+            : [],
+        ),
+      );
+      return { path: opened.path, all };
     } catch {
       // It does not open, so nothing comes to it either.
       return undefined;
@@ -1537,20 +1550,25 @@ export class ConnectLibraryService {
    * any more. Answers whether it was done in all of them.
    */
   async #inEachStore(run: ForgetsIn): Promise<boolean> {
-    const isAll = await this.#inTurn(async () => {
-      let isDone = true;
+    this.#owedInAll.add(run);
+    await this.#inTurn(() => this.#forgetInAll());
+    return !this.#owedInAll.has(run) && ![...this.#owed.values()].flat().includes(run);
+  }
+
+  /** Nothing else goes on before the disk says which libraries there are: one may be in use. */
+  async #forgetInAll(): Promise<void> {
+    for (const run of this.#owedInAll) {
       for (const path of librariesIn(this.#options.folder)) {
-        if (this.#stopped) return false;
-        if (!this.#inStoreAt(path, run)) isDone = false;
+        if (this.#stopped) return;
+        this.#inStoreAt(path, run);
         await turnOver();
       }
-      return isDone;
-    });
-    return isAll === true;
+      this.#owedInAll.delete(run);
+    }
   }
 
   /** Where it cannot be done now, that is done before anything else once the library is in use. */
-  #inStoreAt(path: string, run: ForgetsIn): boolean {
+  #inStoreAt(path: string, run: ForgetsIn): void {
     const account = this.#host?.account();
     const isNow = account !== undefined && this.#pathOf(account) === path;
     try {
@@ -1558,7 +1576,7 @@ export class ConnectLibraryService {
       const opened = isNow ? this.#open() : undefined;
       if (opened !== undefined) {
         this.#forgetIn(opened, [run]);
-        return true;
+        return;
       }
       const store = new LibraryStore(path);
       try {
@@ -1566,12 +1584,10 @@ export class ConnectLibraryService {
       } finally {
         store.close();
       }
-      return true;
     } catch {
       this.#owed.set(path, [...(this.#owed.get(path) ?? []), run]);
       // What is in memory may be ahead of the disk now, so it is read anew.
       if (isNow) this.#close();
-      return false;
     }
   }
 
@@ -1582,7 +1598,8 @@ export class ConnectLibraryService {
     opened.engine?.enclosures.forget();
   }
 
-  #forgetOwed(): void {
+  async #forgetOwed(): Promise<void> {
+    await this.#forgetInAll();
     const opened = this.#owed.size === 0 ? undefined : this.#open();
     const owed = this.#owed.get(opened?.path ?? "");
     if (opened === undefined || owed === undefined) return;

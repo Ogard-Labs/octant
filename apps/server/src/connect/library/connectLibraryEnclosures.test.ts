@@ -911,7 +911,10 @@ describe("room", SLOW, () => {
     }
   });
 
-  it("keeps it there too where the library could not be gone through as Octant started", async () => {
+  it.each([
+    ["took nothing", false],
+    ["did not say which libraries there are", true],
+  ] as const)("keeps it there too where the disk %s as Octant started", async (_, isHidden) => {
     const { hosts, service } = await on("Studio", "Laptop");
     const [studio, laptop] = hosts as [Host, Host];
     const putBack = studio.backup();
@@ -919,12 +922,18 @@ describe("room", SLOW, () => {
     const large = madePicture(studio, picture(400_000));
     const version = await studio.write("Launch", { shows: [large.block] });
     await settleHosts(studio, laptop);
-    const forgets = vi.spyOn(LibraryStore.prototype, "forgetArtifacts").mockImplementation(() => {
-      throw new Error("The disk is full.");
-    });
-    studio.restart(putBack);
-    await studio.library.idle();
-    forgets.mockRestore();
+    const starts = async () => {
+      studio.restart(putBack);
+      await studio.library.idle();
+    };
+    if (isHidden) await studio.whileLibrariesHide(starts);
+    else {
+      const forgets = vi.spyOn(LibraryStore.prototype, "forgetArtifacts").mockImplementation(() => {
+        throw new Error("The disk is full.");
+      });
+      await starts();
+      forgets.mockRestore();
+    }
     service.mostBytes *= 10;
     await settleHosts(studio, laptop);
     for (const host of [studio, laptop]) {
