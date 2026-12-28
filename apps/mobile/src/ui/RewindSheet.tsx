@@ -8,8 +8,10 @@ import {
   type RewindFileScope,
 } from "@octant/client-runtime";
 import { MOBILE_COPY } from "../copy";
-import { mobileSpacing, mobileTypography } from "../theme/tokens";
-import { radii, useTheme } from "../../design-system";
+import { ToolButton } from "./ToolButton";
+import { SwitchRow } from "./SwitchRow";
+import { MIN_TAP_TARGET } from "./touchTarget";
+import { radii, space, typography, useTheme } from "../../design-system";
 import { BottomSheet } from "./BottomSheet";
 import { t, tShared } from "../language/translate";
 
@@ -66,34 +68,36 @@ export function RewindSheet(props: RewindSheetProps) {
   const styles = useMemo(
     () =>
       StyleSheet.create({
-        body: { paddingHorizontal: mobileSpacing.md, gap: mobileSpacing.sm },
+        body: { paddingHorizontal: space.md, gap: space.sm },
         text: {
           color: colors.textSecondary,
-          fontSize: mobileTypography.body.fontSize,
+          fontSize: typography.body.fontSize,
           lineHeight: 20,
         },
         meta: {
           color: colors.textTertiary,
-          fontSize: mobileTypography.meta.fontSize,
+          fontSize: typography.meta.fontSize,
           lineHeight: 16,
         },
         section: {
           color: colors.textPrimary,
-          fontSize: mobileTypography.caption.fontSize,
+          fontSize: typography.caption.fontSize,
           fontWeight: "600",
         },
         path: {
           color: colors.textPrimary,
-          fontSize: mobileTypography.caption.fontSize,
+          fontSize: typography.caption.fontSize,
           lineHeight: 18,
         },
         error: {
           color: colors.danger,
-          fontSize: mobileTypography.caption.fontSize,
+          fontSize: typography.caption.fontSize,
           lineHeight: 18,
         },
-        scopes: { flexDirection: "row", flexWrap: "wrap", gap: mobileSpacing.xs },
+        scopes: { flexDirection: "row", flexWrap: "wrap", gap: space.xs },
         scope: {
+          minHeight: MIN_TAP_TARGET,
+          justifyContent: "center",
           paddingVertical: 8,
           paddingHorizontal: 12,
           borderRadius: radii.pill,
@@ -103,7 +107,7 @@ export function RewindSheet(props: RewindSheetProps) {
         scopeOn: { backgroundColor: colors.send, borderColor: colors.send },
         scopeLabel: {
           color: colors.textPrimary,
-          fontSize: mobileTypography.caption.fontSize,
+          fontSize: typography.caption.fontSize,
           fontWeight: "500",
         },
         scopeLabelOn: { color: colors.sendLabel },
@@ -111,24 +115,9 @@ export function RewindSheet(props: RewindSheetProps) {
           flexDirection: "row",
           justifyContent: "flex-end",
           flexWrap: "wrap",
-          gap: mobileSpacing.sm,
-          paddingTop: mobileSpacing.sm,
+          gap: space.sm,
+          paddingTop: space.sm,
         },
-        button: {
-          paddingVertical: 10,
-          paddingHorizontal: 16,
-          borderRadius: radii.pill,
-          borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.glassStroke,
-        },
-        danger: { borderColor: colors.danger },
-        buttonLabel: {
-          color: colors.textPrimary,
-          fontWeight: "600",
-          fontSize: mobileTypography.detail.fontSize,
-        },
-        dangerLabel: { color: colors.danger },
-        disabled: { opacity: 0.5 },
       }),
     [colors],
   );
@@ -158,6 +147,7 @@ export function RewindSheet(props: RewindSheetProps) {
             {scopes.map((candidate) => (
               <Pressable
                 accessibilityRole="radio"
+                disabled={props.busy}
                 accessibilityState={{ selected: candidate === chosen }}
                 key={candidate}
                 onPress={() => {
@@ -214,18 +204,14 @@ export function RewindSheet(props: RewindSheetProps) {
                 ) : null}
               </>
             ) : null}
-            <Pressable
-              accessibilityRole="checkbox"
-              accessibilityState={{ checked: wholeFolder }}
+            <SwitchRow
+              label={t("Restore the whole folder")}
+              inset={false}
               disabled={props.busy}
-              onPress={() => setWholeFolder(!wholeFolder)}
-              style={[styles.scope, wholeFolder ? styles.scopeOn : null]}
+              value={wholeFolder}
+              onValueChange={setWholeFolder}
               testID="mobile-rewind-folder"
-            >
-              <Text style={[styles.scopeLabel, wholeFolder ? styles.scopeLabelOn : null]}>
-                {t("Restore the whole folder")}
-              </Text>
-            </Pressable>
+            />
             <Text style={styles.meta}>
               {wholeFolder
                 ? t("This also overwrites your edits and work from other threads.")
@@ -251,32 +237,28 @@ export function RewindSheet(props: RewindSheetProps) {
           </Text>
         )}
         <View style={styles.actions}>
-          <Pressable
-            accessibilityRole="button"
+          <ToolButton
+            label={MOBILE_COPY.rewindCancel}
             disabled={props.busy}
             onPress={props.onClose}
-            style={[styles.button, props.busy ? styles.disabled : null]}
             testID="mobile-rewind-cancel"
-          >
-            <Text style={styles.buttonLabel}>{MOBILE_COPY.rewindCancel}</Text>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            disabled={props.busy || !ready}
+          />
+          <ToolButton
+            destructive
+            busy={props.busy}
+            disabled={!ready}
             onPress={() => props.onRewind(chosen, wholeFolder ? "folder" : "thread")}
-            style={[styles.button, styles.danger, props.busy || !ready ? styles.disabled : null]}
             testID="mobile-rewind-confirm"
-          >
-            <Text style={[styles.buttonLabel, styles.dangerLabel]}>
-              {props.busy
+            label={
+              props.busy
                 ? MOBILE_COPY.rewindBusy
                 : !takesConversation
                   ? t("Restore files")
                   : takesFiles
                     ? MOBILE_COPY.rewindConfirmFiles
-                    : MOBILE_COPY.rewindConfirm}
-            </Text>
-          </Pressable>
+                    : MOBILE_COPY.rewindConfirm
+            }
+          />
         </View>
       </ScrollView>
     </BottomSheet>

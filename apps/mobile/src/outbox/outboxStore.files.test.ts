@@ -92,6 +92,29 @@ const only = (store: OutboxStore) => store.read().outbox.messages[0];
 afterEach(() => vi.useRealTimers());
 
 describe("files that wait with their message", () => {
+  it("retains the sealed file for Undo and releases it only after the deletion expires", async () => {
+    const at = world();
+    const { store, close } = at.open();
+    await settle();
+    await store.keepWithFiles(message("1"), [file("a")]);
+    const entry = only(store);
+    if (!entry) throw new Error("Expected the queued message");
+    vi.useFakeTimers();
+    store.discard(entry);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(at.shelf.names()).toEqual(["a.sealed"]);
+    store.undoDiscard(entry.id);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(only(store)).toEqual(entry);
+    expect(at.shelf.names()).toEqual(["a.sealed"]);
+    store.discard(entry);
+    await vi.advanceTimersByTimeAsync(6100);
+    expect(only(store)).toBeUndefined();
+    expect(at.shelf.names()).toEqual([]);
+    expect(at.log).toEqual([]);
+    close();
+  });
+
   it("replaces only the refused file, keeps the message and order across restart, and waits for Send again", async () => {
     const at = world();
     const { store, close } = at.open();

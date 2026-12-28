@@ -7,6 +7,8 @@ import { AppearanceBackgroundPanel } from "../appearance/AppearanceBackgroundPan
 import { useAppearance } from "../appearance/AppearanceContext";
 import type { AppearancePreferences } from "../appearance/AppearanceStore";
 import { themeName } from "../appearance/lookOptions";
+import { TEXT_SIZE_COPY } from "../appearance/textSizeCopy";
+import { useWideScreenSettings } from "../settings/useWideScreenSettings";
 import { TextSizeSection } from "../appearance/TextSizeSection";
 import { NavigationSettings } from "../navigation/NavigationSettings";
 import { ConnectPanel } from "../connect/ConnectPanel";
@@ -15,7 +17,7 @@ import { useConnectStatus } from "../connect/useConnectStatus";
 import { MOBILE_COPY, MOBILE_SCREEN_TITLES } from "../copy";
 import { MOBILE_THREAD_ARRANGEMENTS } from "../inbox/threadArrangement";
 import { useThreadViews } from "../inbox/useThreadViews";
-import { useTheme } from "../../design-system";
+import { space, typography, useTheme } from "../../design-system";
 import { ANDROID_NEW_BUTTON_TOP_OFFSET } from "../navigation/NewButton";
 import { ScreenBody } from "../navigation/ScreenBody";
 import { ScreenHeader } from "../navigation/ScreenHeader";
@@ -50,7 +52,6 @@ import { ThreadSettings } from "../settings/ThreadSettings";
 import { VoiceSettings } from "../settings/VoiceSettings";
 import { mobileShareStagingFs } from "../share/mobileShareStaging";
 import { clearAllStagedShares } from "../share/shareStagingStore";
-import { mobileSpacing, mobileTypography } from "../theme/tokens";
 import { ChoiceRow } from "../ui/ChoiceRow";
 import type { MobileIconName } from "../ui/IconButton";
 import { KeyboardScroll } from "../ui/KeyboardScroll";
@@ -82,14 +83,7 @@ export type SettingsPage =
     }
   | SearchTarget
   | {
-      readonly kind:
-        | "threads"
-        | "voice"
-        | "navigation"
-        | "keyboard"
-        | "connect"
-        | "privacy"
-        | "about";
+      readonly kind: "threads" | "voice" | "keyboard" | "connect" | "privacy" | "about";
     };
 
 interface SettingsTopicRow {
@@ -321,12 +315,13 @@ export function HostsScreen(props: {
   });
   const page = props.entryMode === "manage" ? props.page : undefined;
   const onStage = useContext(OnWorkbenchStage);
+  const wide = useWideScreenSettings();
   const insets = useContext(SafeAreaInsetsContext);
   // Android phone tabs overlay the scroll view. Let the final row scroll past New too.
   const paddingBottom =
     Platform.OS === "android" && !onStage && page?.kind === "computer"
       ? (insets?.bottom ?? 0) + ANDROID_NEW_BUTTON_TOP_OFFSET
-      : mobileSpacing.xl;
+      : space.xl;
   const pageHost =
     page?.kind === "computer" ? hosts.find((host) => host.hostId === page.hostId) : undefined;
   const wanted = searchWords(search);
@@ -351,23 +346,23 @@ export function HostsScreen(props: {
       StyleSheet.create({
         hostsShell: { flex: 1 },
         body: {
-          paddingTop: mobileSpacing.sm,
+          paddingTop: space.sm,
           paddingBottom,
         },
         sectionBody: {
           color: colors.textSecondary,
-          fontSize: mobileTypography.detail.fontSize,
+          fontSize: typography.detail.fontSize,
           lineHeight: 18,
-          paddingHorizontal: mobileSpacing.md + mobileSpacing.md,
-          marginBottom: mobileSpacing.md,
+          paddingHorizontal: space.md + space.md,
+          marginBottom: space.md,
           width: "100%",
           maxWidth: 720,
           alignSelf: "center",
         },
         gutter: {
-          gap: mobileSpacing.md,
-          marginBottom: mobileSpacing.sm,
-          paddingHorizontal: mobileSpacing.md,
+          gap: space.md,
+          marginBottom: space.sm,
+          paddingHorizontal: space.md,
           width: "100%",
           maxWidth: 720,
           alignSelf: "center",
@@ -399,7 +394,7 @@ export function HostsScreen(props: {
       {notificationKeyKept ? (
         <Text style={styles.sectionBody} testID="mobile-notification-key-kept">
           {t(
-            "This phone could not delete its notification key for that computer. Octant will try again the next time it opens.",
+            "This device could not delete its notification key for that computer. Octant will try again the next time it opens.",
           )}
         </Text>
       ) : null}
@@ -435,7 +430,7 @@ export function HostsScreen(props: {
     props.onOpenPage === undefined ? undefined : () => props.onOpenPage?.(page);
   const waitsForConnect =
     connectStanding === "waiting" || connectStanding === "confirm" || connectStanding === "stopped";
-  const thisPhone: ReadonlyArray<SettingsTopicRow> = [
+  const thisDevice: ReadonlyArray<SettingsTopicRow> = [
     {
       id: "general",
       icon: "options-outline",
@@ -484,7 +479,7 @@ export function HostsScreen(props: {
       id: "keyboard",
       icon: "keypad-outline",
       tone: colors.paletteGreen,
-      onPress: open({ kind: "keyboard" }),
+      onPress: wide || searching ? open({ kind: "keyboard" }) : undefined,
     },
     {
       id: "privacy",
@@ -525,7 +520,7 @@ export function HostsScreen(props: {
   ];
   // While searching, a row says which of its settings was found.
   const topicGroups = [
-    { title: MOBILE_COPY.settingsTopics, rows: thisPhone },
+    { title: MOBILE_COPY.settingsTopics, rows: thisDevice },
     { title: MOBILE_COPY.settingsAcross, rows: across },
     { title: undefined, rows: about },
   ].flatMap(({ title, rows }) => {
@@ -537,6 +532,10 @@ export function HostsScreen(props: {
       return [
         {
           ...row,
+          value:
+            target?.kind === "appearance" && target.only === "text"
+              ? TEXT_SIZE_COPY.value(preferences.interfaceTextSize ?? 1)
+              : row.value,
           onPress: target === undefined ? row.onPress : open(target),
           label: topic.label,
           detail: settings.length === 0 ? row.detail : settings.join(", "),
@@ -577,7 +576,9 @@ export function HostsScreen(props: {
                 ? page.section === undefined
                   ? (pageHost?.label ?? MOBILE_SCREEN_TITLES.settings)
                   : COMPUTER_SECTIONS[page.section]
-                : SETTINGS_TOPICS[page.kind].label
+                : page.kind === "appearance" && page.only === "text"
+                  ? TEXT_SIZE_COPY.title
+                  : SETTINGS_TOPICS[page.kind].label
         }
         {...(page?.kind === "computer" && page.section !== undefined
           ? { subtitle: pageHost?.label }
@@ -622,19 +623,17 @@ export function HostsScreen(props: {
           ) : (
             <>
               {props.entryMode === "scan" ? null : connectBeside}
-              <View style={styles.gutter}>
-                <PairingPanel
-                  registry={registry}
-                  deviceKeyStore={deviceKeyStore}
-                  bridge={bridge}
-                  openScanner={props.entryMode === "scan"}
-                  onPaired={(paired) => {
-                    void refreshHosts();
-                    if (asksNotifications) setJustPaired(paired);
-                    else props.onPaired();
-                  }}
-                />
-              </View>
+              <PairingPanel
+                registry={registry}
+                deviceKeyStore={deviceKeyStore}
+                bridge={bridge}
+                openScanner={props.entryMode === "scan"}
+                onPaired={(paired) => {
+                  void refreshHosts();
+                  if (asksNotifications) setJustPaired(paired);
+                  else props.onPaired();
+                }}
+              />
               {props.entryMode === "scan" ? connectBeside : null}
             </>
           )
@@ -642,10 +641,16 @@ export function HostsScreen(props: {
           page.only === "text" ? (
             <TextSizeSection />
           ) : (
-            <AppearanceBackgroundPanel sample={offlineDemo} />
+            <AppearanceBackgroundPanel
+              sample={offlineDemo}
+              onOpenText={open({ kind: "appearance", only: "text" })}
+            />
           )
         ) : page?.kind === "general" ? (
-          <GeneralSettings only={page.only} />
+          <GeneralSettings
+            only={page.only}
+            onOpenKeyboard={wide ? undefined : open({ kind: "keyboard" })}
+          />
         ) : page?.kind === "notifications" ? (
           <NotificationSettings
             hosts={hosts}
@@ -661,9 +666,9 @@ export function HostsScreen(props: {
         ) : page?.kind === "voice" ? (
           <VoiceSettings computers={voiceComputers} refreshKey={healthRefreshKey} />
         ) : page?.kind === "navigation" ? (
-          <NavigationSettings />
+          <NavigationSettings showWide={page.showWide === true} />
         ) : page?.kind === "keyboard" ? (
-          <KeyboardSettings />
+          <KeyboardSettings demo={offlineDemo} />
         ) : page?.kind === "about" ? (
           <AboutSettings />
         ) : page?.kind === "connect" ? (
@@ -718,7 +723,7 @@ export function HostsScreen(props: {
             {environment.kind === "mock" ? (
               <ListSection
                 footer={t(
-                  "This sample workspace lives on this phone. Nothing you do here reaches a computer.",
+                  "This sample workspace lives on this device. Nothing you do here reaches a computer.",
                 )}
                 testID="mobile-hosts-mock-notice"
               >
@@ -789,8 +794,14 @@ export function HostsScreen(props: {
                             }`
                       }
                       detailTone={tone === "neutral" ? undefined : healthTint[tone]}
-                      icon="desktop-outline"
-                      iconTone={tone === "neutral" ? colors.paletteBlue : healthTint[tone]}
+                      icon={status?.kind === "stale" ? "time-outline" : "desktop-outline"}
+                      iconTone={
+                        status?.kind === "stale"
+                          ? colors.textSecondary
+                          : tone === "neutral"
+                            ? colors.paletteBlue
+                            : healthTint[tone]
+                      }
                       key={host.hostId}
                       label={host.label}
                       last={index === computerRows.length - 1 && !offersAdd}

@@ -71,6 +71,15 @@ describe("crossing the column width", () => {
     expect(phoneFromPad(wide).routes).toEqual([{ name: "threadsRoot" }, ...pages]);
   });
 
+  it("retains the Overview scope behind an ordinary thread when unfolding and folding", () => {
+    const pages = [
+      { name: "activity", params: { viewId: "work", computer: "studio", status: "working" } },
+      { name: "thread", params: { row } },
+    ];
+    const wide = padFromPhone({ place: "threads", pages });
+    expect(wide.pages).toEqual(pages);
+    expect(phoneFromPad(wide).routes).toEqual([{ name: "threadsRoot" }, ...pages]);
+  });
   it("keeps a selected Activity view under its decision when the tab becomes a page and back", () => {
     const rootParams = { viewId: "work" };
     const thread = { name: "thread", params: { row, review: { items: [row], position: 0 } } };

@@ -54,6 +54,12 @@ describe("phone artifact discovery", () => {
     });
   });
 
+  it("distinguishes tables from project folders", () => {
+    for (const kind of ["table", "spreadsheet"] as const) {
+      expect(artifactCaption({ kind, title: "Budget" }).icon).toBe("grid");
+    }
+  });
+
   it("uses a plain preview caption without duplicating the title or loading markup", () => {
     expect(
       artifactCaption({

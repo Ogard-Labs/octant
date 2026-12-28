@@ -5,6 +5,7 @@ import android.appwidget.AppWidgetManager
 import android.os.Bundle
 import android.widget.ArrayAdapter
 import android.widget.ListView
+import android.widget.TextView
 
 /** Only the immutable header intent opens this local, per-widget choice. */
 class OctantWidgetFilterActivity : Activity() {
@@ -16,16 +17,21 @@ class OctantWidgetFilterActivity : Activity() {
     val selection = OctantStatusWidget.selected(this, id)
     val checked = options.indexOfFirst { it?.id == selection }
     val labels = options.map { it?.label ?: OutsideWords.text("All threads") }
-    setTitle(OutsideWords.text(if (choices.isEmpty()) "Open Octant to load saved views" else "Choose view"))
     setFinishOnTouchOutside(true)
-    setContentView(ListView(this).apply {
-      choiceMode = ListView.CHOICE_MODE_SINGLE
-      adapter = ArrayAdapter(context, android.R.layout.simple_list_item_single_choice, labels)
-      if (checked >= 0) setItemChecked(checked, true)
+    setContentView(R.layout.octant_widget_picker)
+    val heading = OutsideWords.text(if (choices.isEmpty()) "Open Octant to load saved views" else "Choose view")
+    title = heading
+    findViewById<TextView>(R.id.octant_picker_heading).text = heading
+    findViewById<ListView>(R.id.octant_picker_choices).apply {
+      adapter = ArrayAdapter(context, R.layout.octant_widget_choice, labels)
+      if (checked >= 0) {
+        setItemChecked(checked, true)
+        setSelection(checked)
+      }
       setOnItemClickListener { _, _, position, _ ->
         OctantStatusWidget.select(context, id, options[position]?.id)
         finish()
       }
-    })
+    }
   }
 }

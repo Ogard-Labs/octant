@@ -39,6 +39,8 @@ vi.mock("../../design-system", async () => ({
   ...(await import("../../design-system/GlassChip")),
   ...(await import("../../design-system/GlassSurface")),
 }));
+vi.mock("expo-file-system", () => ({ File: vi.fn(), Paths: {} }));
+vi.mock("../ui/ImagePreviewModal", () => ({ ImagePreviewModal: () => null }));
 vi.mock("expo-blur", () => ({ BlurView: () => null }));
 vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 
@@ -238,6 +240,7 @@ function createTransport(options?: {
 async function mountPanel(props: {
   readonly transport: MobileRemoteTransport;
   readonly actsAsHostPerson: boolean;
+  readonly checkoutId?: string;
 }) {
   const container = document.createElement("div");
   document.body.appendChild(container);
@@ -250,6 +253,9 @@ async function mountPanel(props: {
         null,
         createElement(BrowserSurfacePanel, {
           actsAsHostPerson: props.actsAsHostPerson,
+          downloadScope: props.checkoutId
+            ? { mode: "code", checkoutId: props.checkoutId }
+            : undefined,
           mode: "code",
           reach: "interactive",
           threadId,
@@ -307,7 +313,7 @@ describe("BrowserSurfacePanel paired hold", () => {
         { ...saved, threadId: leaseId, path: "downloads/other-thread.csv" },
       ],
     });
-    const container = await mountPanel({ transport, actsAsHostPerson: true });
+    const container = await mountPanel({ transport, actsAsHostPerson: true, checkoutId: actionId });
     const find = (id: string) => container.querySelector<HTMLElement>(`[data-testid="${id}"]`);
     const browser = find("mobile-browser-surface");
     if (!browser) throw new Error("Expected a browser page");
@@ -316,6 +322,14 @@ describe("BrowserSurfacePanel paired hold", () => {
       "installers are blocked",
     );
     expect(find("mobile-browser-download-8")).toBeNull();
+    expect(find("mobile-browser-download-preview-0")).toBeNull();
+    expect(find("mobile-browser-download-preview-1")).toBeNull();
+    expect(find("mobile-browser-download-preview-2")).toBeTruthy();
+    await act(async () => find("mobile-browser-download-preview-2")?.click());
+    expect(find("mobile-browser-download-path-2")?.textContent).toContain("downloads/file.csv");
+    expect(find("mobile-browser-download-path-2")?.textContent).toContain(
+      "Files could not be read",
+    );
     await act(async () => find("mobile-browser-download-0")?.click());
     expect(find("mobile-browser-download-path-0")?.textContent).toContain("Invoices");
     expect(find("mobile-browser-download-path-0")?.textContent).toContain("downloads/file.csv");

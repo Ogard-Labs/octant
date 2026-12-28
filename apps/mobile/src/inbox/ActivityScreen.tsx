@@ -65,6 +65,10 @@ const empty = {
 
 export function ActivityScreen(props: {
   readonly viewId: string | undefined;
+  readonly computer: string | undefined;
+  readonly status: ActivityState | undefined;
+  readonly onSelectComputer: (id: string | undefined) => void;
+  readonly onSelectStatus: (status: ActivityState | undefined) => void;
   readonly onSelectView: (id: string | undefined) => void;
   readonly onOpenPullRequest: (params: MobilePullRequestRouteParams) => void;
   readonly onOpenThread: (row: MobileInboxRow, review?: DecisionReview) => void;
@@ -83,8 +87,11 @@ export function ActivityScreen(props: {
   const { current, rows, collection, choices, computers, project, offered, todoProjects } =
     useActivityRows(collectionId);
   const [expanded, setExpanded] = useState<boolean>();
-  const [computer, selectComputer] = useState<string>();
-  const [status, selectStatus] = useState<ActivityState>();
+  const { computer, onSelectComputer: selectComputer, onSelectStatus: selectStatus } = props;
+  const status =
+    props.status && (props.status === "asking" || !omitted?.includes(props.status))
+      ? props.status
+      : undefined;
   useFollowThreadList();
   useFocusEffect(
     useCallback(() => {
@@ -117,10 +124,16 @@ export function ActivityScreen(props: {
   const width = useFrameSize((frame) => frame.width, true);
   const fontScale = useTextScale();
   const room = width / fontScale;
-  const columns = Math.min(states.length, room >= 312 ? 4 : room >= 228 ? 2 : 1);
+  const tileStates = states.filter(
+    (state) => state !== "failed" || activity.counts.failed > 0 || status === state,
+  );
+  const columns = Math.min(
+    tileStates.length,
+    room >= 428 ? 4 : room >= 312 && tileStates.length === 3 ? 3 : room >= 228 ? 2 : 1,
+  );
   const decisions = activity.groups.find((g) => g.id === "asking")?.rows ?? [];
   const review = decisions.length > 0 && (status === undefined || status === "asking");
-  const showComputers = expanded ?? ((room >= 520 && !review) || current.size === 0);
+  const showComputers = expanded ?? current.size === 0;
   const unavailable = collectionId !== undefined && !collection && !project;
   const overview = !!(project || collection);
   const scope = computers.filter((h) => computer === undefined || computer === h.hostId);
@@ -137,8 +150,6 @@ export function ActivityScreen(props: {
   const selected = computers.find((h) => h.hostId === computer);
   const available = computer === undefined ? current.size > 0 : current.has(computer);
   const clear = () => {
-    selectComputer(undefined);
-    selectStatus(undefined);
     selectCollection(undefined);
   };
   const namesComputer = useMemo(
@@ -183,13 +194,13 @@ export function ActivityScreen(props: {
         actions={[
           {
             icon: "options-outline",
-            label: t("Customize activity"),
+            label: t("Customize overview"),
             testID: "mobile-activity-customize",
             onPress: () => setCustomizing(true),
           },
           {
             icon: "refresh-outline",
-            label: t("Refresh activity"),
+            label: t("Refresh overview"),
             disabled: loading,
             onPress: () => void refresh(),
             testID: "mobile-refresh-activity",
@@ -203,63 +214,38 @@ export function ActivityScreen(props: {
         items={items}
         namesComputer={namesComputer}
         onOpen={(row) => props.onOpenThread(row)}
-        footer={review ? projectOverview : undefined}
+        footer={
+          <>
+            {review ? projectOverview : null}
+            {!overview && !omitted?.includes("pullRequests") && !status && pulls.length ? (
+              <>
+                <GroupHeading
+                  label={t`Pull requests · ${pulls.length}`}
+                  folded={!showPulls}
+                  onToggle={() => togglePulls(!showPulls)}
+                  testID="mobile-activity-pulls"
+                />
+                {showPulls
+                  ? pulls.map((entry, index) => (
+                      <ActivityPullRow
+                        {...links}
+                        key={entry.key}
+                        entry={entry}
+                        last={index === pulls.length - 1}
+                      />
+                    ))
+                  : null}
+              </>
+            ) : null}
+          </>
+        }
         header={
           <>
-            <View style={styles.controls}>
-              {review ? (
-                <ToolButton
-                  primary
-                  testID="mobile-activity-review"
-                  label={
-                    decisions.length === 1
-                      ? t("Review decision")
-                      : t`Review ${decisions.length} decisions`
-                  }
-                  onPress={() => {
-                    const first = decisions[0];
-                    if (first) props.onOpenThread(first, startReview(decisions, collectionId));
-                  }}
-                />
-              ) : null}
-              {!status && scope.length > 0 ? (
-                <ActivityBriefing
-                  {...links}
-                  viewId={collectionId}
-                  groups={visible}
-                  briefing={briefing}
-                  pulls={pulls}
-                  current={currentScope}
-                  computerCount={scope.length}
-                  offline={offline}
-                  hidden={omitted}
-                  onOpenComputer={props.onOpenComputer}
-                />
-              ) : null}
-              {focus.ready && !needsFocusHelp ? (
-                <ToolButton
-                  label={
-                    showFocus
-                      ? t("Hide focus")
-                      : focus.restricted
-                        ? t`${focusLabel} focus`
-                        : t("Focus")
-                  }
-                  accessibilityLabel={showFocus ? t("Hide focus") : t`${focusLabel} focus`}
-                  testID="mobile-activity-focus"
-                  onPress={() => setShowFocus(!showFocus)}
-                />
-              ) : null}
-            </View>
-            {showFocus || needsFocusHelp || focus.editing ? <FocusProfiles /> : null}
-            {!collectionId ? (
-              <OutboxEntry place="activity" onOpenThread={props.onOpenThread} />
-            ) : null}
             {choices.length || offered.length || collectionId ? (
               <View style={styles.scope}>
                 <ChoicePill
                   look="filter"
-                  title={t("Activity view")}
+                  title={t("Overview")}
                   neutral="all"
                   selected={collectionId ?? "all"}
                   testID="mobile-activity-collection"
@@ -288,7 +274,6 @@ export function ActivityScreen(props: {
                   ]}
                   onSelect={(id) => {
                     selectCollection(id === "all" ? undefined : id);
-                    selectComputer(undefined);
                   }}
                 />
                 {computer || status || collectionId ? (
@@ -320,26 +305,6 @@ export function ActivityScreen(props: {
                 text={t("Some project filters are unavailable. Only matching activity is shown.")}
                 last
               />
-            ) : null}
-            {!overview && !omitted?.includes("pullRequests") && !status && pulls.length ? (
-              <>
-                <GroupHeading
-                  label={t`Pull requests · ${pulls.length}`}
-                  folded={!showPulls}
-                  onToggle={() => togglePulls(!showPulls)}
-                  testID="mobile-activity-pulls"
-                />
-                {showPulls
-                  ? pulls.map((entry, index) => (
-                      <ActivityPullRow
-                        {...links}
-                        key={entry.key}
-                        entry={entry}
-                        last={index === pulls.length - 1}
-                      />
-                    ))
-                  : null}
-              </>
             ) : null}
             {computers.length > 0 ? (
               <GroupHeading
@@ -414,7 +379,7 @@ export function ActivityScreen(props: {
               : null}
             {available ? (
               <View style={[styles.tiles, projectOverview && !review && styles.spaceBelow]}>
-                {states.map((state) => (
+                {tileStates.map((state) => (
                   <View
                     key={state}
                     style={{
@@ -439,6 +404,57 @@ export function ActivityScreen(props: {
                 ))}
               </View>
             ) : null}
+            {!collectionId ? (
+              <OutboxEntry place="activity" onOpenThread={props.onOpenThread} />
+            ) : null}
+            <View style={styles.controls}>
+              {review ? (
+                <ToolButton
+                  primary
+                  testID="mobile-activity-review"
+                  label={
+                    decisions.length === 1
+                      ? t("Review decision")
+                      : t`Review ${decisions.length} decisions`
+                  }
+                  onPress={() => {
+                    const first = decisions[0];
+                    if (first) props.onOpenThread(first, startReview(decisions, collectionId));
+                  }}
+                />
+              ) : null}
+
+              {!status && scope.length > 0 ? (
+                <ActivityBriefing
+                  {...links}
+                  viewId={collectionId}
+                  groups={visible}
+                  briefing={briefing}
+                  pulls={pulls}
+                  current={currentScope}
+                  computerCount={scope.length}
+                  offline={offline}
+                  hidden={omitted}
+                  onOpenComputer={props.onOpenComputer}
+                />
+              ) : null}
+              {focus.ready && !needsFocusHelp ? (
+                <ToolButton
+                  label={
+                    showFocus
+                      ? t("Hide focus")
+                      : focus.restricted
+                        ? t`${focusLabel} focus`
+                        : t("Focus")
+                  }
+                  accessibilityLabel={showFocus ? t("Hide focus") : t`${focusLabel} focus`}
+                  testID="mobile-activity-focus"
+                  onPress={() => setShowFocus(!showFocus)}
+                />
+              ) : null}
+            </View>
+            {showFocus || needsFocusHelp || focus.editing ? <FocusProfiles /> : null}
+
             {review ? null : projectOverview}
             {!hostsLoaded || (!focus.ready && !focus.error) || (loading && !available) ? (
               <SkeletonRows rows={3} />
@@ -455,7 +471,7 @@ export function ActivityScreen(props: {
                         : status
                           ? empty[status]
                           : activity.groups.length
-                            ? t("Other activity is hidden. Customize activity to see more.")
+                            ? t("Other activity is hidden. Customize overview to see more.")
                             : t("No active threads.")
                 }
               />
@@ -465,7 +481,7 @@ export function ActivityScreen(props: {
       />
       <BottomSheet
         visible={customizing}
-        title={t("Customize activity")}
+        title={t("Customize overview")}
         onClose={() => setCustomizing(false)}
       >
         <ScrollView>

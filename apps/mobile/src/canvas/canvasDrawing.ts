@@ -2,12 +2,14 @@ import type {
   CanvasChartBlock,
   CanvasDiagramBlock,
   CanvasMapBlock,
+  CanvasSwimlaneBlock,
 } from "@octant/contracts/canvas";
 import { CANVAS_DIAGRAM_ICON_PATHS } from "@octant/domain/canvas-diagram-icons";
 import {
   layoutCanvasDiagram,
   canvasDiagramNodeContent,
 } from "@octant/domain/canvas-diagram-layout";
+import { layoutCanvasSwimlane } from "@octant/domain";
 import { layoutCanvasMap } from "@octant/domain/canvas-map-layout";
 import {
   drawCanvasExportChart,
@@ -26,7 +28,7 @@ import {
 import { chartSeriesColors } from "@octant/theme";
 import type { ThemeColors, ThemeScheme } from "../../design-system";
 
-type Block = CanvasChartBlock | CanvasDiagramBlock | CanvasMapBlock;
+type Block = CanvasChartBlock | CanvasDiagramBlock | CanvasMapBlock | CanvasSwimlaneBlock;
 export function canvasDrawingUri(svg: string): string {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg.replace(/[\uD800-\uDFFF]/gu, "\uFFFD"))}`;
 }
@@ -51,6 +53,50 @@ function markerColor(tone: string | undefined, colors: ThemeColors) {
   if (tone === "success") return paint(colors.success);
   if (tone === "neutral") return paint(colors.textSecondary);
   return paint(colors.accent);
+}
+
+/** Keep the author's stop numbers. Give unnumbered stops a free number in source order. */
+export function numberedStops<T extends { readonly order?: number | undefined }>(
+  markers: readonly T[],
+) {
+  const reserved = new Set(markers.map((marker) => marker.order));
+  const used = new Set<number>();
+  let next = 1;
+  return markers
+    .map((marker) => {
+      while (reserved.has(next)) next++;
+      const number = marker.order !== undefined && !used.has(marker.order) ? marker.order : next++;
+      used.add(number);
+      return { marker, number };
+    })
+    .sort((a, b) => a.number - b.number);
+}
+
+// Keep a crowded stop legible without moving its geographic endpoint.
+function pinPosition(
+  point: { x: number; y: number },
+  pins: readonly { x: number; y: number }[],
+  width: number,
+  height: number,
+) {
+  const free = (x: number, y: number) =>
+    !pins.some((pin) => (pin.x - x) ** 2 + (pin.y - y) ** 2 < 36 ** 2);
+  let best = {
+    x: Math.min(width - 18, Math.max(18, point.x)),
+    y: Math.min(height - 18, Math.max(18, point.y)),
+  };
+  if (free(best.x, best.y)) return best;
+  let distance = Infinity;
+  for (let y = 18; y <= height - 18; y += 36) {
+    for (let x = 18; x <= width - 18; x += 36) {
+      const d = (x - point.x) ** 2 + (y - point.y) ** 2;
+      if (d < distance && free(x, y)) {
+        best = { x, y };
+        distance = d;
+      }
+    }
+  }
+  return best;
 }
 
 function mapDrawing(block: CanvasMapBlock, colors: ThemeColors) {
@@ -84,30 +130,39 @@ function mapDrawing(block: CanvasMapBlock, colors: ThemeColors) {
       `<polyline points="${points}" fill="none" stroke="${markerColor(route.tone, colors)}" stroke-width="3" stroke-linejoin="round"${route.style === "dashed" ? ' stroke-dasharray="6 4"' : ""}/>`,
     );
   }
-  for (const marker of layout.markers) {
+  const pins: { x: number; y: number; marker: (typeof layout.markers)[number]; number: number }[] =
+    [];
+  for (const { marker, number } of numberedStops(layout.markers)) {
     if (!marker.inBounds) continue;
-    const { x, y } = marker;
-    const left = x > width * 0.65;
-    parts.push(
-      `<circle cx="${round(x)}" cy="${round(y)}" r="10" fill="${markerColor(marker.tone, colors)}" stroke="${background}" stroke-width="2"/>`,
-    );
-    if (marker.order !== undefined)
+    const { x, y } = pinPosition(marker, pins, width, height);
+    pins.push({ x, y, marker, number });
+    if (x !== marker.x || y !== marker.y) {
       parts.push(
-        svgText(x, y + 3, String(marker.order), {
-          size: 10,
-          anchor: "middle",
-          fill: background,
+        `<path d="M${round(marker.x)} ${round(marker.y)}L${round(x)} ${round(y)}" stroke="${text}" stroke-width="1.5"/>`,
+      );
+    }
+  }
+  for (const { marker, number, x, y } of pins) {
+    parts.push(
+      `<circle cx="${round(x)}" cy="${round(y)}" r="16" fill="${background}" stroke="${markerColor(marker.tone, colors)}" stroke-width="3"/>`,
+      svgText(x, y + 6, String(number), { size: 18, anchor: "middle", fill: text, weight: 600 }),
+    );
+    // The numbered key holds every name. Label sparse maps directly as well.
+    if (
+      pins.length <= 2 &&
+      pins.every((pin) => pin.marker === marker || Math.abs(pin.y - y) > 36)
+    ) {
+      const left = x > width / 2;
+      parts.push(
+        svgText(x + (left ? -23 : 23), y + 5, fit(marker.label, 22), {
+          anchor: left ? "end" : "start",
+          fill: text,
+          halo: background,
+          size: 16,
           weight: 600,
         }),
       );
-    parts.push(
-      svgText(
-        x + (left ? -14 : 14),
-        Math.max(16, Math.min(height - 16, y + 4)),
-        fit(marker.label, 24),
-        { anchor: left ? "end" : "start", fill: text, size: 13, weight: 600 },
-      ),
-    );
+    }
   }
   parts.push(
     `<path d="M12 ${height - 24}v4h${round(layout.scaleBar.widthPx)}v-4" fill="none" stroke="${text}" stroke-width="2"/>`,
@@ -181,6 +236,64 @@ function diagramDrawing(block: CanvasDiagramBlock, colors: ThemeColors) {
   return { width, height, markup: parts.join("") };
 }
 
+function swimlaneDrawing(block: CanvasSwimlaneBlock, colors: ThemeColors) {
+  const { width, height, lanes, steps, connections } = layoutCanvasSwimlane(block);
+  const ink = paint(colors.textPrimary);
+  const muted = paint(colors.textSecondary);
+  const divider = paint(colors.hairlineStrong);
+  const accent = paint(colors.accent);
+  const ground = paint(colors.surfaceSolid);
+  const surface = paint(colors.surfaceElevatedSolid);
+  const parts: string[] = [];
+  for (const lane of lanes) {
+    parts.push(
+      `<rect x="${lane.x}" y="${lane.y}" width="${lane.width}" height="${lane.height}" fill="none" stroke="${divider}"/>`,
+      `<path d="M${lane.x + lane.headerWidth} ${lane.y}v${lane.height}" stroke="${divider}"/>`,
+      svgText(lane.x + 10, lane.y + lane.height / 2 + 5, fit(lane.label, 14), {
+        fill: ink,
+        weight: 600,
+        size: 14,
+      }),
+    );
+  }
+  for (const connection of connections) {
+    const [from, to] = connection.points;
+    if (!from || !to) continue;
+    const angle = (Math.atan2(to.y - from.y, to.x - from.x) * 180) / Math.PI;
+    parts.push(
+      `<path d="M${from.x} ${from.y}L${to.x} ${to.y}" stroke="${muted}" stroke-width="1.5"/>`,
+      `<path d="M0 0L-8 -4L-8 4Z" transform="translate(${to.x} ${to.y}) rotate(${angle})" fill="${muted}"/>`,
+    );
+    if (connection.label) {
+      const vertical = from.x === to.x;
+      parts.push(
+        svgText(
+          connection.labelX + (vertical ? 8 : 0),
+          connection.labelY + (vertical ? 8 : -3),
+          fit(connection.label, vertical ? 10 : 4),
+          { anchor: vertical ? "start" : "middle", fill: ink, halo: ground, size: 12 },
+        ),
+      );
+    }
+  }
+  for (const step of steps) {
+    const { x, y, width: w, height: h } = step;
+    const shape = step.decision
+      ? `polygon points="${x} ${y + h / 2} ${x + 12} ${y} ${x + w - 12} ${y} ${x + w} ${y + h / 2} ${x + w - 12} ${y + h} ${x + 12} ${y + h}"`
+      : `rect x="${x}" y="${y}" width="${w}" height="${h}" rx="6"`;
+    parts.push(
+      `<${shape} stroke="${step.decision ? accent : divider}" stroke-width="1.5" fill="${surface}"/>`,
+      svgText(x + w / 2, y + h / 2 + 5, fit(step.label, step.decision ? 16 : 20), {
+        anchor: "middle",
+        fill: ink,
+        size: 14,
+        weight: 500,
+      }),
+    );
+  }
+  return { width, height, markup: parts.join("") };
+}
+
 /** A local, static picture. No document HTML, scripting, remote images or tile requests. */
 export function canvasDrawing(
   block: Block,
@@ -190,6 +303,7 @@ export function canvasDrawing(
 ): Picture | undefined {
   let drawing: Pick<CanvasExportDrawing, "width" | "height" | "markup" | "legend"> | undefined;
   if (block.kind === "diagram") drawing = diagramDrawing(block, colors);
+  else if (block.kind === "swimlane") drawing = swimlaneDrawing(block, colors);
   else if (block.kind === "map") drawing = mapDrawing(block, colors);
   else {
     const palette = (

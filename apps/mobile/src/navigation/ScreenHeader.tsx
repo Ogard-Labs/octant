@@ -56,6 +56,7 @@ const BESIDE_BACK = 82;
 
 /** What a list's name opens, in the bar and over the sidebar alike. */
 export interface PlaceTitleMenu {
+  readonly showAlternative?: boolean;
   /** What a screen reader hears before the name. */
   readonly spoken: string;
   readonly sections: ReadonlyArray<MoreMenuSection>;
@@ -63,6 +64,7 @@ export interface PlaceTitleMenu {
 }
 
 export interface ScreenHeaderAction {
+  readonly startsSection?: boolean | undefined;
   readonly label: string;
   readonly icon: MobileIconName;
   readonly onPress: () => void;
@@ -197,6 +199,12 @@ export function ScreenHeader(props: {
   const ordinary = barActions(actions ?? [], props.place === true, barWidth);
   const { buttons } = ordinary;
   const menu = [...select, ...ordinary.menu];
+  const groups: ScreenHeaderAction[][] = [];
+  for (const action of menu) {
+    const previous = groups.at(-1);
+    if (action.startsSection || !previous) groups.push([action]);
+    else previous.push(action);
+  }
   const items = buttons.length + (menu.length === 0 ? 0 : 1);
   const [menuOpen, setMenuOpen] = useState(false);
   // The tab bar takes an iPad bar's centre only where there is one. A page on
@@ -275,7 +283,8 @@ export function ScreenHeader(props: {
     titleMenu: titleMenu?.sections.map((section) =>
       section.items.map(({ id, label, checked }) => ({ id, label, checked })),
     ),
-    actions: actions?.map(({ label, icon, disabled, testID }) => ({
+    actions: actions?.map(({ label, icon, disabled, testID, startsSection }) => ({
+      startsSection,
       label,
       icon,
       disabled,
@@ -319,6 +328,7 @@ export function ScreenHeader(props: {
       opens === undefined ? undefined : (
         <TitleMenu
           maxWidth={room}
+          showAlternative={opens.showAlternative}
           sections={opens.sections}
           spoken={opens.spoken}
           style={styles.place}
@@ -332,6 +342,13 @@ export function ScreenHeader(props: {
       const symbol = systemSymbol(action.icon);
       return symbol === undefined ? {} : { icon: { type: "sfSymbol" as const, name: symbol } };
     };
+    const menuItem = (action: ScreenHeaderAction) => ({
+      type: "action" as const,
+      label: action.label,
+      ...icon(action),
+      ...(action.disabled === undefined ? {} : { disabled: action.disabled }),
+      onPress: () => run(action.label),
+    });
     const barItems = (): NativeStackHeaderItem[] => [
       ...buttons.map((action): NativeStackHeaderItem => ({
         type: "button",
@@ -352,13 +369,15 @@ export function ScreenHeader(props: {
               icon: { type: "sfSymbol" as const, name: "ellipsis" as const },
               identifier: "mobile-header-more",
               menu: {
-                items: menu.map((action) => ({
-                  type: "action" as const,
-                  label: action.label,
-                  ...icon(action),
-                  ...(action.disabled === undefined ? {} : { disabled: action.disabled }),
-                  onPress: () => run(action.label),
-                })),
+                items:
+                  groups.length === 1
+                    ? menu.map(menuItem)
+                    : groups.map((group) => ({
+                        type: "submenu" as const,
+                        inline: true,
+                        label: "",
+                        items: group.map(menuItem),
+                      })),
               },
             },
           ]),
@@ -410,6 +429,8 @@ export function ScreenHeader(props: {
                       items={menu.map((action) => ({
                         id: action.testID ?? action.label,
                         label: action.label,
+                        icon: action.icon,
+                        startsSection: action.startsSection,
                         disabled: action.disabled === true,
                         onPress: () => run(action.label),
                       }))}
@@ -462,7 +483,7 @@ export function ScreenHeader(props: {
               placeholder: search.placeholder,
               // A round button in the bar that opens into the field. The system
               // would otherwise put it in a bottom bar, where the places are.
-              ...(leading
+              ...(ios
                 ? { placement: "integratedButton" as const, allowToolbarIntegration: false }
                 : {}),
               ref: searchBar,
@@ -524,21 +545,17 @@ export function ScreenHeader(props: {
       label={MOBILE_COPY.screenMoreActions}
       onClose={() => setMenuOpen(false)}
       open={menuOpen}
-      sections={[
-        {
-          id: "page",
-          items: menu.map((action) => ({
-            id: action.testID ?? action.label,
-            label: action.label,
-            icon: action.icon,
-            disabled: action.disabled === true,
-            onPress: () =>
-              handlers.current.actions
-                ?.find((current) => current.label === action.label)
-                ?.onPress(),
-          })),
-        },
-      ]}
+      sections={groups.map((group, index) => ({
+        id: index === 0 ? "page" : "page-" + index,
+        items: group.map((action) => ({
+          id: action.testID ?? action.label,
+          label: action.label,
+          icon: action.icon,
+          disabled: action.disabled === true,
+          onPress: () =>
+            handlers.current.actions?.find((current) => current.label === action.label)?.onPress(),
+        })),
+      }))}
       testID="mobile-header-more"
     />
   );

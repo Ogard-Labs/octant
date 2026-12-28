@@ -74,6 +74,9 @@ export interface OutboxApi {
   /** The message on its way now, and how far it is. */
   readonly progress?: OutboxProgress | undefined;
   readonly remove: (id: string) => void;
+  readonly deleting: ReadonlySet<string> | undefined;
+  readonly discard: (message: WaitingMessage) => void;
+  readonly undoDiscard: (id: string) => void;
   readonly tryAgain: (message: WaitingMessage) => void;
 }
 
@@ -206,7 +209,7 @@ export function OutboxProvider(props: {
   const [store] = useState(
     () => props.store ?? (live ? (liveStore ??= createLiveStore()) : createDemoStore()),
   );
-  const { outbox, progress, unsaved } = useSyncExternalStore(store.subscribe, store.read);
+  const { outbox, progress, unsaved, deleting } = useSyncExternalStore(store.subscribe, store.read);
   useEffect(() => store.attach(), [store]);
   useEffect(() => phoneFiles.noteWaiting(waitingFileBytes(outbox)), [outbox]);
   // Stay in the same sheet when the place moves between one and two columns.
@@ -297,6 +300,9 @@ export function OutboxProvider(props: {
       },
       progress,
       remove: (id) => store.remove(id),
+      deleting,
+      discard: (message) => store.discard(message),
+      undoDiscard: (id) => store.undoDiscard(id),
       tryAgain: (message) => {
         const pairing = pairings.get(message.hostId);
         if (
@@ -309,7 +315,7 @@ export function OutboxProvider(props: {
         store.tryAgain(message.id, pairing);
       },
     }),
-    [messages, openAt, outbox, pairings, progress, store, toolsOff, unsaved],
+    [deleting, messages, openAt, outbox, pairings, progress, store, toolsOff, unsaved],
   );
   return <Context.Provider value={value}>{props.children}</Context.Provider>;
 }

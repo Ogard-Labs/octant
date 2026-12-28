@@ -138,11 +138,7 @@ import {
 import { useSidebarWidth, type SidebarWidth } from "./SidebarWidth";
 import { OpenBesideContext } from "../inbox/openBeside";
 import { computersLinkOpening, deepLinkRefusal, threadRowForScreen } from "./deepLinkNavigation";
-import {
-  KeyboardShortcutsProvider,
-  phonePlace,
-  useKeyboardShortcutDispatch,
-} from "./keyboardShortcuts";
+import { KeyboardShortcutsProvider, useKeyboardShortcutDispatch } from "./keyboardShortcuts";
 import { NativeKeyboardScope } from "../ui/NativeKeyboardScope";
 import { PadWorkbench } from "./PadWorkbench";
 import { FOOT_EDGES, pageEdges } from "./pageEdges";
@@ -529,7 +525,6 @@ function ThreadsRoute(props: ScreenProps<"threadsRoot">) {
     <PlaceColumns
       list={(openThread) => (
         <ThreadsScreen
-          onOpenOverview={() => navigation.push("overview")}
           arrangement={shell.arrangement}
           role={shell.role}
           onOpenActivity={(viewId) => navigation.push("activity", { viewId })}
@@ -643,12 +638,18 @@ function ArchivedRoute({ navigation }: ScreenProps<"archived">) {
 function ActivityRoute({
   navigation,
   route,
-}: ScreenProps<"activity"> | ScreenProps<"activityRoot">) {
+}: ScreenProps<"activity"> | ScreenProps<"activityRoot"> | ScreenProps<"overview">) {
   return (
     <ActivityScreen
       key={route.params?.viewId}
       viewId={route.params?.viewId}
-      onSelectView={(viewId) => navigation.setParams({ viewId })}
+      computer={route.params?.computer}
+      status={route.params?.status}
+      onSelectView={(viewId) =>
+        navigation.setParams({ viewId, computer: undefined, status: undefined })
+      }
+      onSelectComputer={(computer) => navigation.setParams({ computer })}
+      onSelectStatus={(status) => navigation.setParams({ status })}
       onOpenComputer={(hostId) =>
         navigation.push("settingsTopic", { page: { kind: "computer", hostId } })
       }
@@ -703,7 +704,7 @@ function ThreadRoute({ navigation, route }: ScreenProps<"thread">) {
                   : t("Next")
                 : step.pending
                   ? t("Leave for later")
-                  : t("Back to Activity"),
+                  : t("Back to Overview"),
               onPress: () => {
                 if (step.next)
                   navigation.replace("thread", { row: step.next.row, review: step.next.queue });
@@ -899,7 +900,7 @@ function PlaceStack(props: { readonly place: Destination }) {
           <Stack.Screen component={SettingsRoute} name="settingsTopic" options={ROOT_OPTIONS} />
           <Stack.Screen component={PairRoute} name="pair" />
           {props.place === "todos" ? null : <Stack.Screen component={TodosRoute} name="todos" />}
-          <Stack.Screen component={OverviewRoute} name="overview" />
+          <Stack.Screen component={ActivityRoute} name="overview" />
           {props.place === "artifacts" ? null : (
             <Stack.Screen component={ArtifactsScreen} name="artifacts" />
           )}
@@ -1069,7 +1070,7 @@ function PadStageStack() {
       <PadStage.Screen component={SettingsRoute} name="settingsTopic" />
       <PadStage.Screen component={PairRoute} name="pair" />
       <PadStage.Screen component={TodosRoute} name="todos" />
-      <PadStage.Screen component={OverviewRoute} name="overview" />
+      <PadStage.Screen component={ActivityRoute} name="overview" />
       <PadStage.Screen component={ArtifactsScreen} name="artifacts" />
       <PadStage.Screen component={AutomationsRoute} name="automations" />
       <PadStage.Screen component={AutomationRoute} name="automation" />
@@ -1501,7 +1502,15 @@ function PlacesShell({
           params: { focusSearch: searchRequests.current },
         });
       }}
-      onSelectPlace={(place) => navigation.navigate(phonePlace(place))}
+      onSelectPlace={(place) =>
+        place === "home"
+          ? navigation.navigate("threads", {
+              screen: "activity",
+              initial: false,
+              params: { viewId: undefined },
+            })
+          : navigation.navigate(place)
+      }
     >
       <PlacesShellInner newDisabled={newDisabled} onNew={openNewThread} />
       <GoToAnything

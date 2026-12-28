@@ -52,6 +52,8 @@ describe("the phone's places", () => {
   it("puts the tabs away on a thread and on the New thread page, which end in a reply field, and keeps them on a place and its lists", () => {
     expect(screenHidesTabs("thread")).toBe(true);
     expect(screenHidesTabs("newThread")).toBe(true);
+    for (const screen of ["pullRequest", "issue", "automation", "automationEditor"])
+      expect(screenHidesTabs(screen)).toBe(true);
     for (const screen of [
       "home",
       "threads",

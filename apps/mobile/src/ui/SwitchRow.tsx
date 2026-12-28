@@ -7,15 +7,18 @@ import { ThemeSwitch } from "./ThemeSwitch";
 export function SwitchRow(props: {
   readonly label: string;
   readonly value: boolean;
+  readonly disabled?: boolean;
+  readonly inset?: boolean;
   readonly onValueChange: (value: boolean) => void;
   readonly testID: string;
 }) {
   const { colors } = useTheme();
   return (
-    <View style={styles.row}>
+    <View style={[styles.row, props.inset === false ? { paddingHorizontal: 0 } : null]}>
       <Text style={[styles.label, { color: colors.textPrimary }]}>{props.label}</Text>
       <ThemeSwitch
         accessibilityLabel={props.label}
+        disabled={props.disabled === true}
         onValueChange={props.onValueChange}
         testID={props.testID}
         value={props.value}

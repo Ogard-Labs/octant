@@ -13,6 +13,8 @@ import {
   type LayoutChangeEvent,
   type TextInputInstance,
 } from "react-native";
+import { IconButton } from "../ui/IconButton";
+import { MIN_TAP_TARGET } from "../ui/touchTarget";
 import { Text, TextInput } from "../ui/Text";
 import { fonts, radii, space, typography, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
@@ -203,38 +205,41 @@ export function TerminalView(props: TerminalViewProps) {
                 : ""
               : `${String(Math.min(findMatchPos, matchedRowIndices.length - 1) + 1)}/${String(matchedRowIndices.length)}`}
           </Text>
-          <Pressable
+          <IconButton
             accessibilityLabel={t("Previous match")}
-            accessibilityRole="button"
+            name="arrow-up"
+            variant="ghost"
+            size={MIN_TAP_TARGET}
+            iconSize={18}
+            color={palette.foreground}
             disabled={matchedRowIndices.length === 0}
             onPress={() => stepMatch(-1)}
-            style={styles.findButton}
             testID="mobile-terminal-find-prev"
-          >
-            <Text style={[styles.findButtonLabel, { color: palette.foreground }]}>↑</Text>
-          </Pressable>
-          <Pressable
+          />
+          <IconButton
             accessibilityLabel={t("Next match")}
-            accessibilityRole="button"
+            name="arrow-down"
+            variant="ghost"
+            size={MIN_TAP_TARGET}
+            iconSize={18}
+            color={palette.foreground}
             disabled={matchedRowIndices.length === 0}
             onPress={() => stepMatch(1)}
-            style={styles.findButton}
             testID="mobile-terminal-find-next"
-          >
-            <Text style={[styles.findButtonLabel, { color: palette.foreground }]}>↓</Text>
-          </Pressable>
-          <Pressable
+          />
+          <IconButton
             accessibilityLabel={t("Close find")}
-            accessibilityRole="button"
+            name="close"
+            variant="ghost"
+            size={MIN_TAP_TARGET}
+            iconSize={18}
+            color={palette.foreground}
             onPress={() => {
               setFindOpen(false);
               setFindQuery("");
             }}
-            style={styles.findButton}
             testID="mobile-terminal-find-close"
-          >
-            <Text style={[styles.findButtonLabel, { color: palette.foreground }]}>✕</Text>
-          </Pressable>
+          />
         </View>
       ) : null}
       <Pressable
@@ -561,6 +566,7 @@ const styles = StyleSheet.create({
   },
   findInput: {
     flex: 1,
+    minWidth: 0,
     minHeight: 30,
     fontFamily: fonts.mono,
     fontSize: typography.detail.fontSize,
@@ -568,15 +574,5 @@ const styles = StyleSheet.create({
   findCount: {
     fontFamily: fonts.mono,
     fontSize: typography.meta.fontSize,
-  },
-  findButton: {
-    minWidth: 28,
-    minHeight: 28,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  findButtonLabel: {
-    fontFamily: fonts.mono,
-    fontSize: typography.detail.fontSize,
   },
 });

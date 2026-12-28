@@ -111,7 +111,17 @@ function OutboxMessages(props: {
 }) {
   const { hosts, health } = useMobileSession();
   const { rows, hostLabel, lastStanding } = useMobileThreads();
-  const { editStart, messages, progress, remove, tryAgain, repairFile, unsaved } = useOutbox();
+  const {
+    editStart,
+    messages,
+    progress,
+    discard,
+    deleting,
+    undoDiscard,
+    tryAgain,
+    repairFile,
+    unsaved,
+  } = useOutbox();
   const { colors } = useTheme();
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: space.lg }}>
@@ -195,7 +205,9 @@ function OutboxMessages(props: {
                       editStart(message);
                     }
               }
-              onDelete={(message) => remove(message.id)}
+              deleting={deleting}
+              onUndo={undoDiscard}
+              onDelete={discard}
               onRepair={canRetry && host?.keyId === first.pairing.keyId ? repairFile : undefined}
               onTryAgain={canRetry ? tryAgain : undefined}
             />

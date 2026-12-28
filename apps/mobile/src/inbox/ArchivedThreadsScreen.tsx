@@ -202,9 +202,9 @@ export function ArchivedThreadsScreen(props: {
           />
         ) : null}
         {loading && rows.length === 0 ? <SkeletonRows /> : null}
-        {!loading && rows.length === 0 && !unread ? (
+        {!loading && rows.length === 0 && (!unread || offline) ? (
           <EmptyPlace
-            icon="folder-outline"
+            icon={offline ? "desktop-outline" : "archive-outline"}
             text={[
               offline
                 ? t("Connect to read archived threads.")
@@ -223,20 +223,18 @@ export function ArchivedThreadsScreen(props: {
             }
           />
         ) : null}
-        {!loading && rows.length === 0 && unread ? (
-          <>
-            <EmptyPlace
-              icon="alert-circle-outline"
-              text={[MOBILE_COPY.archivedUnread, scope].join("\n")}
-            />
-            <ListRow
-              icon="refresh-outline"
-              label={MOBILE_COPY.archivedTryAgain}
-              last
-              onPress={() => setAttempt((count) => count + 1)}
-              testID="mobile-archived-try-again"
-            />
-          </>
+        {!loading && rows.length === 0 && unread && !offline ? (
+          <EmptyPlace
+            icon="alert-circle-outline"
+            text={[MOBILE_COPY.archivedUnread, scope].join("\n")}
+            actions={[
+              {
+                label: MOBILE_COPY.archivedTryAgain,
+                onPress: () => setAttempt((count) => count + 1),
+                testID: "mobile-archived-try-again",
+              },
+            ]}
+          />
         ) : null}
         {rows.length > 0 ? (
           <ThreadGroup
@@ -249,6 +247,7 @@ export function ArchivedThreadsScreen(props: {
         ) : null}
         {cursors.size > 0 ? (
           <ListRow
+            icon="chevron-down"
             disabled={loading}
             label={MOBILE_COPY.archivedMore}
             last

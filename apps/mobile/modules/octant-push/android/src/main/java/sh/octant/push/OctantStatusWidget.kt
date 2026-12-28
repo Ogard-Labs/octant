@@ -1,23 +1,18 @@
 package sh.octant.push
 
-import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.text.format.DateFormat
 import android.util.AtomicFile
-import android.util.SizeF
 import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import java.io.File
-import java.io.IOException
 import java.util.Date
 import org.json.JSONObject
 
@@ -75,17 +70,11 @@ class OctantStatusWidget : AppWidgetProvider() {
 
     private fun cache(context: Context) = AtomicFile(File(context.cacheDir, "octant-widget-snapshot.json"))
 
-    private fun read(cache: AtomicFile): String? = try {
-      cache.readFully().toString(Charsets.UTF_8)
-    } catch (_: IOException) {
-      null
-    }
-
     @Synchronized
     internal fun choices(context: Context, id: Int): List<WidgetChoice>? {
       OctantOutsideWords.load(context)
       if (!installed(context, id)) return null
-      val json = read(cache(context)) ?: return emptyList()
+      val json = readWidgetCache(cache(context)) ?: return emptyList()
       return LiveStatusNotificationParser.parseWidgetSnapshot(
         json, OctantForgottenHosts.read(context), removedThrough,
       )?.choices.orEmpty()
@@ -105,7 +94,7 @@ class OctantStatusWidget : AppWidgetProvider() {
         return snapshotJson == null
       }
 
-      val json = snapshotJson ?: read(cache)
+      val json = snapshotJson ?: readWidgetCache(cache)
       val forgotten = OctantForgottenHosts.read(context)
       val snapshot = json?.let {
         LiveStatusNotificationParser.parseWidgetSnapshot(it, forgotten + listOfNotNull(removeHost), removedThrough)
@@ -137,14 +126,8 @@ class OctantStatusWidget : AppWidgetProvider() {
       return saved && (snapshotJson == null || snapshot != null)
     }
 
-    private fun schedule(context: Context, deadline: Long?) {
-      val alarms = context.getSystemService(AlarmManager::class.java) ?: return
-      val intent = Intent(context, OctantStatusWidget::class.java).setAction(REDRAW)
-      val flags = if (deadline == null) PendingIntent.FLAG_NO_CREATE else PendingIntent.FLAG_UPDATE_CURRENT
-      val pending = PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_IMMUTABLE or flags)
-        ?: return
-      if (deadline == null) alarms.cancel(pending) else alarms.set(AlarmManager.RTC, deadline, pending)
-    }
+    private fun schedule(context: Context, deadline: Long?) =
+      redrawWidgetAt(context, Intent(context, OctantStatusWidget::class.java).setAction(REDRAW), deadline)
 
     private fun layout(
       context: Context, id: Int, view: WidgetView?, unavailable: Boolean, now: Long, options: Bundle,
@@ -160,17 +143,7 @@ class OctantStatusWidget : AppWidgetProvider() {
         val limit = ((height - 40) / rowHeight).toInt().coerceIn(1, 6)
         return views(context, picker, view, unavailable, now, limit, width >= 180)
       }
-      // Newer launchers give actual sizes for each orientation. The two
-      // minimum dimensions can otherwise describe different orientations.
-      if (Build.VERSION.SDK_INT >= 31) {
-        @Suppress("DEPRECATION") // The typed overload needs API 33.
-        val sizes = options.getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES)
-        if (!sizes.isNullOrEmpty()) return RemoteViews(sizes.associateWith { sized(it.width, it.height) })
-      }
-      return sized(
-        options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH).toFloat(),
-        options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT).toFloat(),
-      )
+      return widgetLayout(options, ::sized)
     }
 
     private fun views(
@@ -181,7 +154,7 @@ class OctantStatusWidget : AppWidgetProvider() {
       views.setImageViewResource(R.id.octant_widget_icon, context.applicationInfo.icon)
       views.setViewVisibility(R.id.octant_widget_icon, if (showTime) View.VISIBLE else View.GONE)
       views.setTextViewTextSize(R.id.octant_widget_filter, TypedValue.COMPLEX_UNIT_SP, if (showTime) 14f else 12f)
-      val background = if (unavailable) picker else open(context, view?.deepLink ?: "octant://threads")
+      val background = if (unavailable) picker else openOctant(context, view?.deepLink ?: "octant://threads")
       views.setOnClickPendingIntent(R.id.octant_widget, background)
       val label = view?.label ?: OutsideWords.text(if (unavailable) "Choose view" else "All threads")
       views.setOnClickPendingIntent(R.id.octant_widget_picker, picker)
@@ -208,21 +181,15 @@ class OctantStatusWidget : AppWidgetProvider() {
       for (thread in view.rows.take(limit)) {
         val row = RemoteViews(context.packageName, R.layout.octant_status_row)
         val (title, detail) = thread.text(now)
+        val stale = LiveStatusNotificationParser.isRowOutOfDate(thread.row.status, thread.host.staleAt, now)
+        row.setImageViewResource(R.id.octant_widget_status, statusGlyph(thread.row.status, stale))
         row.setTextViewText(R.id.octant_widget_title, title)
         row.setTextViewText(R.id.octant_widget_detail, detail)
-        row.setOnClickPendingIntent(R.id.octant_widget_row, open(context, thread.deepLink))
+        row.setOnClickPendingIntent(R.id.octant_widget_row, openOctant(context, thread.deepLink))
         views.addView(R.id.octant_widget_rows, row)
       }
       return views
     }
-
-    private fun open(context: Context, link: String): PendingIntent =
-      PendingIntent.getActivity(
-        context, 0,
-        Intent(Intent.ACTION_VIEW, Uri.parse(link)).setPackage(context.packageName)
-          .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
-        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-      )
 
     // Rebuild V1 from checked fields only. Never persist the raw bridge
     // argument, which can contain forgotten computers or unknown fields.
@@ -253,15 +220,7 @@ class OctantStatusWidget : AppWidgetProvider() {
           mapOf("id" to it.id, "name" to it.name, "hosts" to it.hosts.map(::hostFields))
         },
       ))
-      val output = try { cache.startWrite() } catch (_: IOException) { return false }
-      return try {
-        output.write(json.toString().toByteArray(Charsets.UTF_8))
-        cache.finishWrite(output)
-        true
-      } catch (_: IOException) {
-        cache.failWrite(output)
-        false
-      }
+      return saveWidgetCache(cache, json)
     }
   }
 }

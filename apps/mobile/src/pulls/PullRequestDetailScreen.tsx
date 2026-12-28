@@ -2364,7 +2364,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                 {open && review !== undefined && mergeability !== undefined ? (
                   <>
                     <ListRow
-                      icon="reader-outline"
+                      icon={STATUS_GLYPH_ICONS[review.glyph]}
                       label={review.label}
                       iconColor={forgeStatusInk(review.tone, colors)}
                       labelTone={forgeStatusInk(review.tone, colors)}
@@ -3014,6 +3014,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                     <ListRow
                       key={file.path}
                       label={file.path}
+                      ellipsizeMode="middle"
                       accessory={reviewed.has(file.path) ? "check" : "chevron"}
                       accessibilityLabel={
                         reviewed.has(file.path)

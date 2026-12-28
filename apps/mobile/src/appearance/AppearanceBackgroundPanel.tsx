@@ -21,7 +21,7 @@ import { SURFACE_OPTIONS } from "./lookOptions";
 import { ThemeSourceSection } from "./PairedTheme";
 import { ThemeBuilderSheet } from "./ThemeBuilderSheet";
 import { ThemeEditorSlot, type ThemeEditor } from "./themeEditor";
-import { TextSizeSection } from "./TextSizeSection";
+import { TEXT_SIZE_COPY } from "./textSizeCopy";
 import { ThemeSection } from "./ThemeSection";
 import { persistWallpaperFile } from "./wallpaperFile";
 import { t, tShared } from "../language/translate";
@@ -65,7 +65,10 @@ async function readAsDataUri(uri: string): Promise<string> {
  * `sample` is the demo, whose look is forgotten with it: a photo would stay
  * behind on the phone, and its computers have no palette to follow.
  */
-export function AppearanceBackgroundPanel(props: { readonly sample?: boolean }) {
+export function AppearanceBackgroundPanel(props: {
+  readonly sample?: boolean;
+  readonly onOpenText?: (() => void) | undefined;
+}) {
   const appearance = useAppearance();
   const { preferences } = appearance;
   const { colors, increasedContrast, reduceTransparency, scheme } = useTheme();
@@ -175,6 +178,34 @@ export function AppearanceBackgroundPanel(props: { readonly sample?: boolean }) 
 
   return (
     <View style={styles.panel} testID="mobile-appearance-panel">
+      <ListSection
+        footer={MOBILE_COPY.themeSystemHelp}
+        title={MOBILE_COPY.appearanceModeSectionTitle}
+      >
+        <View style={styles.segmentRow}>
+          <SegmentedControl
+            onSelect={(id) => run(() => appearance.setColorSchemePreference(id))}
+            optionTestID={(id) => `mobile-appearance-theme-${id}`}
+            options={THEME_OPTIONS}
+            selected={preferences.colorSchemePreference}
+            testID="mobile-appearance-theme-row"
+          />
+        </View>
+      </ListSection>
+
+      {props.onOpenText ? (
+        <ListSection>
+          <ListRow
+            label={TEXT_SIZE_COPY.title}
+            value={TEXT_SIZE_COPY.value(preferences.interfaceTextSize ?? 1)}
+            accessory="chevron"
+            onPress={props.onOpenText}
+            last
+            testID="mobile-appearance-text-size"
+          />
+        </ListSection>
+      ) : null}
+
       {preferences.themeSource === undefined ? (
         <ThemeSection
           onCreate={() => openEditor(undefined)}
@@ -263,35 +294,18 @@ export function AppearanceBackgroundPanel(props: { readonly sample?: boolean }) 
         </Text>
       ) : null}
 
-      <ListSection
-        footer={
-          picture === "plain"
-            ? MOBILE_COPY.backgroundEffectPlainHelp
-            : MOBILE_COPY.backgroundEffectHelp
-        }
-        title={MOBILE_COPY.backgroundEffectTitle}
-      >
-        <EffectControls
-          effect={effect}
-          onChange={(next) => run(() => appearance.setEffect(next))}
-          testIDPrefix="mobile-appearance"
-        />
-      </ListSection>
-
-      <ListSection
-        footer={MOBILE_COPY.themeSystemHelp}
-        title={MOBILE_COPY.appearanceModeSectionTitle}
-      >
-        <View style={styles.segmentRow}>
-          <SegmentedControl
-            onSelect={(id) => run(() => appearance.setColorSchemePreference(id))}
-            optionTestID={(id) => `mobile-appearance-theme-${id}`}
-            options={THEME_OPTIONS}
-            selected={preferences.colorSchemePreference}
-            testID="mobile-appearance-theme-row"
+      {picture !== "plain" ? (
+        <ListSection
+          footer={MOBILE_COPY.backgroundEffectHelp}
+          title={MOBILE_COPY.backgroundEffectTitle}
+        >
+          <EffectControls
+            effect={effect}
+            onChange={(next) => run(() => appearance.setEffect(next))}
+            testIDPrefix="mobile-appearance"
           />
-        </View>
-      </ListSection>
+        </ListSection>
+      ) : null}
 
       <ListSection
         footer={
@@ -313,8 +327,6 @@ export function AppearanceBackgroundPanel(props: { readonly sample?: boolean }) 
           />
         </View>
       </ListSection>
-
-      <TextSizeSection />
 
       {editing === undefined ? null : (
         <ThemeBuilderSheet

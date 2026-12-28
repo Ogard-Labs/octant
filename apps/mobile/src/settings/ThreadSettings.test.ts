@@ -155,6 +155,7 @@ it("sets where replies start on the computer chosen and on no other", async () =
   const [studio, laptop] = [computer("a"), computer("b")];
   state.sources = [studio.source, laptop.source];
   await open();
+  expect(host.textContent).toContain("Overview shows");
   expect(seen("mobile-reply-detail-a").dataset.selected).toBe("medium");
   await press("mobile-reply-detail-b-answers");
   expect(seen("mobile-reply-detail-b").dataset.selected).toBe("answers");

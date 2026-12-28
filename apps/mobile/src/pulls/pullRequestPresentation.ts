@@ -821,7 +821,11 @@ export function pullRequestChecks(listed: ListedChecks | undefined, observed?: O
     unknown: MOBILE_COPY.pullRequestChecksUnknown,
   };
   const label =
-    meter === undefined ? words[summary] : MOBILE_COPY.pullRequestChecksCount(passed, total);
+    meter === undefined
+      ? words[summary]
+      : failed && (!partial || (row?.failingChecks?.length === failed && failed + passed === total))
+        ? t`${failed} failed of ${total}`
+        : MOBILE_COPY.pullRequestChecksCount(passed, total);
   return {
     label,
     tone,

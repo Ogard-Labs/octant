@@ -28,8 +28,8 @@ export function artifactCount(list: ArtifactLibraryListing) {
 const kinds: Record<ArtifactLibraryEntry["kind"], readonly [string, MobileIconName]> = {
   document: [t("Document"), "document-text-outline"],
   chart: [t("Chart"), "bar-chart-outline"],
-  table: [t("Table"), "grid-outline"],
-  spreadsheet: [t("Spreadsheet"), "grid-outline"],
+  table: [t("Table"), "grid"],
+  spreadsheet: [t("Spreadsheet"), "grid"],
   plan: [t("Plan"), "list-outline"],
   dashboard: [t("Dashboard"), "stats-chart-outline"],
   deck: [t("Slides"), "albums-outline"],

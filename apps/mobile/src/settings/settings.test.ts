@@ -15,6 +15,8 @@ const find = (topic: (typeof SETTINGS_TOPICS)[keyof typeof SETTINGS_TOPICS], tex
 describe("a search of Settings", () => {
   it("names the settings that answer it", () => {
     expect(find(threads, "density")).toEqual(["Row density"]);
+    expect(find(threads, "activity")).toEqual(["Overview shows"]);
+    expect(find(threads, "overview")).toEqual(["Overview shows"]);
     expect(find(appearance, "  Horizon ")).toEqual(["Theme"]);
     expect(find(privacy, "face id")).toContain("App lock");
   });

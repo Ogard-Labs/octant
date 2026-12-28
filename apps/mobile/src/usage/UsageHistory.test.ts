@@ -113,6 +113,10 @@ describe("usage history on the phone", () => {
       Node.DOCUMENT_POSITION_FOLLOWING,
     );
     expect(container.textContent).toContain("Touch a day for its figures.");
+    expect(find("mobile-usage-history-totals")?.textContent).toContain("Totals · Whole period");
+    expect(find("mobile-usage-history-breakdown")?.textContent).toContain(
+      "Breakdown · Whole period",
+    );
     expect(container.textContent).toContain("API-equivalent estimate");
     expect(container.textContent).toContain("not a subscription invoice");
     await press("mobile-usage-history-computer");

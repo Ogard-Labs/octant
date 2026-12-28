@@ -41,7 +41,7 @@ export function hasProviderMark(driverKind: string): boolean {
 
 /** The provider's mark in its colour; a provider with none draws nothing. */
 export function ProviderMark(props: { readonly driverKind: string; readonly size: number }) {
-  const { colors } = useTheme();
+  const { colors, accentStyle } = useTheme();
   const mark = MARKS[props.driverKind];
   if (mark === undefined) return null;
   return (
@@ -51,7 +51,11 @@ export function ProviderMark(props: { readonly driverKind: string; readonly size
       resizeMode="contain"
       source={mark}
       style={{ width: props.size, height: props.size }}
-      tintColor={PROVIDER_GLYPH_COLOR_FALLBACKS[props.driverKind] ?? colors.textSecondary}
+      tintColor={
+        accentStyle === "mono"
+          ? colors.textSecondary
+          : (PROVIDER_GLYPH_COLOR_FALLBACKS[props.driverKind] ?? colors.textSecondary)
+      }
     />
   );
 }

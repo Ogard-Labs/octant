@@ -41,7 +41,13 @@ export function mockArtifactLibrary(now: string) {
     readonly title: string;
     readonly blocks: ReadonlyArray<unknown>;
   }> = [
-    { kind: "dashboard", title: "Service health", blocks: opsDashboardExampleBlocks() },
+    {
+      kind: "dashboard",
+      title: "Service health",
+      blocks: opsDashboardExampleBlocks().map((block) =>
+        block.blockId === "ops-latency-trend" ? { ...block, unit: "ms" } : block,
+      ),
+    },
     {
       kind: "table",
       title: "Launch checklist",

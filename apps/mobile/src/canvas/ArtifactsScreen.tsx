@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
-import { View } from "react-native";
-import { useIsFocused, useRoute } from "@react-navigation/native";
+import { Platform, View } from "react-native";
+import { useIsFocused, usePreventRemove, useRoute } from "@react-navigation/native";
 import { space } from "../../design-system";
 import { useMobileThreadActions } from "../inbox/MobileThreadsContext";
 import { t } from "../language/translate";
+import { useHidePlaceTabs } from "../navigation/hidePlaceTabs";
 import { ScreenBody } from "../navigation/ScreenBody";
 import { ScreenHeader } from "../navigation/ScreenHeader";
 import { hostHealthIsStale } from "../pulls/pullRequestPresentation";
@@ -12,7 +13,35 @@ import { ChoicePill } from "../ui/ChoicePill";
 import { EmptyPlace } from "../ui/EmptyPlace";
 import { ListRow } from "../ui/NativeChrome";
 import { MIN_TAP_TARGET } from "../ui/touchTarget";
-import { CanvasLibrarySheet } from "./CanvasLibrarySheet";
+import { CanvasLibrarySheet, type ArtifactHeaderState } from "./CanvasLibrarySheet";
+
+function ArtifactHeader({
+  query,
+  setQuery,
+  onBack,
+  place,
+  subtitle,
+}: ArtifactHeaderState & {
+  readonly place: boolean;
+  readonly subtitle: string | undefined;
+}) {
+  const focused = useIsFocused();
+  const reading = onBack !== undefined;
+  useHidePlaceTabs(reading);
+  usePreventRemove(focused && reading, () => onBack?.());
+  return (
+    <ScreenHeader
+      key={reading ? "detail" : "library"}
+      place={place}
+      title={t("Artifacts")}
+      subtitle={subtitle}
+      {...(!reading &&
+        Platform.OS !== "web" && {
+          search: { placeholder: t("Search artifacts"), text: query, onChangeText: setQuery },
+        })}
+    />
+  );
+}
 
 /** One paired library at a time. Never move an open item onto another computer. */
 export function ArtifactsScreen() {
@@ -39,6 +68,7 @@ export function ArtifactsScreen() {
   const computerPicker =
     hosts.length > 1 || (host === undefined && hosts.length > 0) ? (
       <ChoicePill
+        look="filter"
         title={t("Computer")}
         selected={host?.hostId ?? ""}
         options={hosts.map((entry) => ({ id: entry.hostId, label: entry.label }))}
@@ -46,15 +76,13 @@ export function ArtifactsScreen() {
         testID="mobile-artifact-host"
       />
     ) : null;
+  const place = route.name === "artifactsRoot";
+  const subtitle = hosts.length === 1 ? host?.label : undefined;
   return (
     <ScreenBody style={{ flex: 1 }} testID="mobile-artifacts">
-      <ScreenHeader
-        place={route.name === "artifactsRoot"}
-        title={t("Artifacts")}
-        subtitle={hosts.length === 1 ? host?.label : undefined}
-      />
       {unavailable ? (
         <>
+          <ScreenHeader place={place} title={t("Artifacts")} subtitle={subtitle} />
           {computerPicker && (
             <View
               style={{
@@ -94,6 +122,7 @@ export function ArtifactsScreen() {
             standing?.accessLevel,
           ])}
           embedded
+          renderHeader={(state) => <ArtifactHeader {...state} place={place} subtitle={subtitle} />}
           computerPicker={computerPicker}
           offlineDemo={demo}
           computerLabel={host.label}
