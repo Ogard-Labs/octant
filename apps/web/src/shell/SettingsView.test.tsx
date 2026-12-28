@@ -4239,17 +4239,22 @@ describe("every Settings row at rest", () => {
       navigateTo(page);
       for (const row of document.querySelectorAll<HTMLElement>("[data-testid='setting-row']")) {
         const id = row.dataset.settingId ?? "";
-        const sentence =
-          row
-            .querySelector(
-              ":scope > .setrow-hint > span, :scope > .setrow-note > .setrow-hint > span",
-            )
-            ?.textContent?.trim() ?? "";
-        if (sentence !== "") read += 1;
-        if (LONG_ROW_SENTENCES.has(id)) continue;
-        const twoSentences = /[.!?]\s+[A-Z(]/.test(sentence);
-        if (twoSentences || sentence.length > ROW_SENTENCE_LIMIT) {
-          long.push(`${page} › ${id}: ${sentence}`);
+        const words = row.querySelector(
+          ":scope > .setrow-hint > span, :scope > .setrow-note > .setrow-hint > span",
+        );
+        // Transparency holds two sentences and the stylesheet draws one of them,
+        // so each is held to the limit on its own.
+        const either = words?.querySelectorAll(
+          ".settings-view__effective-words, .settings-view__effective-note",
+        );
+        const drawn = either === undefined || either.length === 0 ? [words] : [...either];
+        for (const sentence of drawn.map((part) => part?.textContent?.trim() ?? "")) {
+          if (sentence !== "") read += 1;
+          if (LONG_ROW_SENTENCES.has(id)) continue;
+          const twoSentences = /[.!?]\s+[A-Z(]/.test(sentence);
+          if (twoSentences || sentence.length > ROW_SENTENCE_LIMIT) {
+            long.push(`${page} › ${id}: ${sentence}`);
+          }
         }
       }
     }
