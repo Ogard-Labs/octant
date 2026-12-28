@@ -38,7 +38,9 @@ const computers = { laptop: "unavailable" };
 const outbox = {
   messages: [] as ReadonlyArray<WaitingMessage>,
   unsaved: false,
-  remove: vi.fn(),
+  discard: vi.fn(),
+  undoDiscard: vi.fn(),
+  deleting: new Set<string>(),
   tryAgain: vi.fn(),
   repairFile: vi.fn(),
 };
@@ -73,7 +75,11 @@ vi.mock("../inbox/MobileThreadsContext", () => ({
   }),
 }));
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  outbox.deleting.clear();
+  vi.restoreAllMocks();
+  vi.clearAllMocks();
+});
 
 it.each(["inbox", "activity"] as const)(
   "opens a blocked attachment first from %s and lets the person repair only that send",
@@ -127,7 +133,7 @@ it.each(["inbox", "activity"] as const)(
         alert.mock.calls[1]?.[2]?.find((button) => button.style === "destructive")?.onPress?.(),
       );
       expect(outbox.repairFile).toHaveBeenCalledWith(blocked, file, undefined);
-      expect(outbox.remove).not.toHaveBeenCalled();
+      expect(outbox.discard).not.toHaveBeenCalled();
       expect(outbox.tryAgain).not.toHaveBeenCalled();
     } finally {
       outbox.messages = [];
@@ -197,7 +203,16 @@ it("shows only a nonempty Outbox, links the exact thread and never retries an un
       MOBILE_COPY.outboxDeleteSent,
       expect.any(Array),
     );
-    expect(outbox.remove).not.toHaveBeenCalled();
+    expect(outbox.discard).not.toHaveBeenCalled();
+    await click("mobile-outbox-delete-blocked");
+    expect(outbox.discard).toHaveBeenCalledWith(refused);
+    outbox.deleting.add(refused.id);
+    await render();
+    expect(node.querySelector('[data-testid="mobile-outbox-retry-blocked"]')).toBeNull();
+    await click("mobile-outbox-undo-blocked");
+    expect(outbox.undoDiscard).toHaveBeenCalledWith(refused.id);
+    outbox.deleting.clear();
+    await render();
     await click("mobile-outbox-retry-blocked");
     expect(outbox.tryAgain).toHaveBeenCalledWith(refused);
     await click("mobile-outbox-open-maybe");

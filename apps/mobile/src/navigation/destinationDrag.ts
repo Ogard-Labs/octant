@@ -8,7 +8,8 @@ export function destinationDrag(heights: ReadonlyArray<number>, from: number, tr
   let to = from;
   let crossed = 0;
   for (let index = from + step; index >= 0 && index < heights.length; index += step) {
-    const height = heights[index]!;
+    const height = heights[index];
+    if (height === undefined) break;
     if (distance < crossed + height / 2) return { to, offset: travel };
     crossed += height;
     to = index;

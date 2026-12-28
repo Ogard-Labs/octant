@@ -241,7 +241,7 @@ These rules hold for every phase and are not reopened by any slice:
   the draft if they changed. A completed push remains completed when creation
   needs another attempt.
 - **System shortcuts.** On iOS, Siri and Shortcuts open Projects, start
-  an unsent Chat draft or open Overview for decisions. Android offers
+  an unsent draft or open Overview for decisions. Android offers
   these destinations as Quick Settings tiles. Queue an iOS launch request
   in memory until the app subscribes. On iOS 18 and later, Control Center
   and Lock Screen controls can also open a saved view in a push-enabled
@@ -945,11 +945,11 @@ These rules hold for every phase and are not reopened by any slice:
   active terminal or remote device visible. Drop pending input when its
   session or control state changes. Browser downloads show the location
   reported by the computer or the reason it refused the file. Opening a
-  receipt leaves the page in place. Only an eligible interactive Code or Work
-  session can offer Preview for a supported Workspace download. Recheck its
-  entry in Downloads and the original size and digest before display. Work
-  PDFs use extracted text. Selected folders and unsupported files retain the
-  computer location. The receipt never grants file access.
+  receipt leaves the page in place. Only an eligible interactive session with a
+  folder or Git checkout offers Preview for a supported workspace download.
+  Recheck the entry in Downloads and the original size and digest before
+  display. Folder PDF previews use extracted text. Other locations and
+  unsupported files retain the computer location. The receipt never grants file access.
 - **Sheets and review tools.** Align Thread views sections and controls to
   one 16-point inset. Keep the pane selector above the pane's scrolling
   tools. An open diff has a single virtualized scroll area. Group Insert

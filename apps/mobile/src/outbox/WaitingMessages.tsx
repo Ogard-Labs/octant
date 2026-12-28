@@ -84,7 +84,10 @@ export function WaitingMessages(props: {
     const action = (id: string, label: string, onPress: () => void) => (
       <Pressable
         accessibilityRole="button"
-        style={styles.target}
+        style={[
+          styles.target,
+          props.preview && (id === "delete" || id === "undo") && { marginStart: "auto" },
+        ]}
         testID={`mobile-outbox-${id}-${message.id}`}
         onPress={onPress}
       >
