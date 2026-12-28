@@ -19,10 +19,17 @@ person waits, and leaves a page they have chosen or started using in place.
 **Skip setup** is always available outside an active import or save, as long as
 the host can record the outcome.
 
-The rail opens **First thread**, **Providers**, **Project** and, when available,
-**Model** directly. None of them is required and none is counted. Each setup
+The rail lists the steps in the order they are taken: **Providers**,
+**Project**, **Model** when a model is available, then **First thread**, and
+opens each of them directly. A green tick in place of its icon marks a step
+whose answer is ready to use, **No Project** included; the page you are on has
+the accent disc. The accessible name says "Ready." for the tick, on the open
+page too. First thread is where the steps lead, so it is never ticked
+(2026-12-28). None of them is required and none is counted. Each setup
 page has one way on, **Continue**, which returns to the draft choices, and so
-does setting up a provider in Settings or adding one in the dialog. Every page
+does setting up a provider in Settings or adding one in the dialog. **Change**
+and **Continue** move focus to the new page's heading, so Tab goes on from
+there and a second Enter answers nothing. Every page
 has the same footer: Skip setup and the page's action, both 28px as a dialog's
 answers are. The host saves the outcome only when the person
 finishes or skips.
@@ -33,12 +40,12 @@ Project or thirty, and a long name ends in an ellipsis, without taking any
 width from the sentence. A Project added from the step becomes the chosen one.
 
 The readiness view is drawn in Settings' grouped rows. What a thread needs
-is one group of rows: the model, which names its provider, and the Project,
-each ending in **Change**, or in **Set up** while it is missing (the
-ordinary 28px button with 12px sides, so every one in the list is as
-wide). Hosts that allow private drafts start with **No Project** and offer a
+is one group of rows: the Project, the model, which names its provider, and the
+access new threads start with, each ending in **Change**, or in **Set up** while
+it is missing (the ordinary 28px button with 12px sides, so every one in the
+list is as wide). Hosts that allow private drafts start with **No Project** and offer a
 folder as an option ([First run](#first-run)). Updates is a switch row right
-under the group, then comes the access new threads start with. **Your other
+under the group. **Your other
 devices** is one row that opens signing in to
 [Octant Connect](octant-connect.md#where-it-appears),
 in a window on that computer. **Optional setup** is one
@@ -1543,11 +1550,15 @@ Sending the first message creates the private folder and starts the turn.
 If the person leaves the final step while settings are being saved, setup stays
 open and the draft is not opened.
 
-**Your first thread** shows, under the heading **Access**, the
-[access](../architecture.md#security-and-authority) new threads start with: Auto,
-Ask first, Accept edits, Plan and Full access, in that order, each a row that
-leads with the level's own icon, has the Access menu's line and ends in a check
-when it is the chosen one, as that menu's rows do. Auto is selected and
+**Your first thread** shows the
+[access](../architecture.md#security-and-authority) new threads start with as one
+row under the Project and the model: **Access**, the level and what it means
+("Ask first: you approve each command and edit"), and **Change**. Change opens
+the composer's Access menu over the dialog, headed "Access for new threads":
+Auto, Ask first, Accept edits, Plan and Full access, in that order. The menu
+floats, so no choice is cut by the footer, and Escape closes it without leaving
+setup (2026-12-28; as five rows on the page, the third was cut in two). The row
+shows once a model is available. Auto is selected and
 marked Recommended where the provider's reviewer or
 [Octant Shield](shield.md#octant-shield-1) is available. Otherwise Ask first
 is selected and Auto shows the reason it is unavailable. Full access reads
@@ -1586,8 +1597,8 @@ lives in Settings › General, Appearance in Settings › Appearance, and
 Navigator's models in a section of Settings › Navigator & background tasks. No display name is inferred from the OS account. Continue retains
 compact recent-task rows and their status and Git cues.
 
-The rail uses an icon and a short label for each destination, and the current
-page is marked. **Model** appears only when a provider can answer and the
+The rail uses an icon and a short label for each destination
+([First-run steps](#first-run-steps)). **Model** appears only when a provider can answer and the
 selected workspace has a selectable model. Losing the last available model
 while the picker is open returns to **Providers**. The default model follows
 the selected folder's original kind. A model chosen on **Model** updates that
@@ -1612,8 +1623,9 @@ creation surface as New thread. Git initialization stays an explicit choice.
 A newly added folder becomes the first task's Project. Where supported,
 **No Project** clears the folder selection.
 
-The readiness view shows the model with its provider and the Project in
-Settings rows. **Change** opens the corresponding page. A missing prerequisite
+The readiness view shows the Project, the model with its provider and the
+access in Settings rows. **Change** opens the corresponding page, or the access
+choices. A missing prerequisite
 gets a **Set up** button and the heading names what is missing. The primary
 action offers **Start a thread** when the model and destination are usable.
 Answers still write through to the settings

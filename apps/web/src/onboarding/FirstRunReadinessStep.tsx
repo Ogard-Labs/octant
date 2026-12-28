@@ -10,7 +10,8 @@ export interface FirstRunReadinessStepProps {
   readonly prompt: string | undefined;
   readonly onChoosePrompt: (prompt: string | undefined) => void;
   readonly options: ReactNode;
-  readonly permissions: ReactNode;
+  /** The access new threads start with, the last row of what a thread needs. */
+  readonly access: ReactNode;
   readonly onChange: (target: "project" | "model") => void;
   readonly children: ReactNode;
   readonly computerUse: ReactNode;
@@ -157,6 +158,7 @@ export function FirstRunReadinessStep(props: FirstRunReadinessStepProps) {
               </li>
             );
           })}
+          {props.access}
           {props.handoff.ready && props.handoff.project ? (
             <li>
               <FirstRunOption
@@ -218,8 +220,6 @@ export function FirstRunReadinessStep(props: FirstRunReadinessStepProps) {
           </ul>
         </section>
       )}
-
-      {props.permissions}
 
       {props.connect}
 

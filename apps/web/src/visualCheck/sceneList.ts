@@ -178,6 +178,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     open: '.workspace-pane__header-tools [data-dock-tool="environment"]',
   },
   { id: "first-run", narrow: true },
+  { id: "first-run-no-provider" },
   { id: "code-side-panel", narrow: true },
   // A Word paragraph edited beside its thread, refused because the file changed.
   { id: "office-preview", waitFor: '.preview-document [data-selected="true"]' },

@@ -1440,21 +1440,37 @@ export const FIRST_RUN_SETUP = {
   onUpdateProviderCli: async () => false,
 };
 
+const FIRST_RUN_DISCOVERY = {
+  scanning: false,
+  snapshot: {
+    status: "completed",
+    candidates: FIRST_RUN_PROVIDERS.filter((provider) => provider.installed),
+    searchedDirectories: FIRST_RUN_PROVIDERS.map((provider) => ({
+      driverKind: provider.driverKind,
+      directories: ["/opt/octant-example/bin"],
+    })),
+  } as unknown as DiscoverySnapshot,
+};
+
 export const FIRST_RUN_READINESS = summarizeFirstRunReadiness({
   providerStatus: "ready",
   instances: FIRST_RUN_SETUP.instances,
   observedByInstance: FIRST_RUN_SETUP.observedByInstance,
-  discovery: {
-    scanning: false,
-    snapshot: {
-      status: "completed",
-      candidates: FIRST_RUN_PROVIDERS.filter((provider) => provider.installed),
-      searchedDirectories: FIRST_RUN_PROVIDERS.map((provider) => ({
-        driverKind: provider.driverKind,
-        directories: ["/opt/octant-example/bin"],
-      })),
-    } as unknown as DiscoverySnapshot,
-  },
+  discovery: FIRST_RUN_DISCOVERY,
+});
+
+/** The same computer with every provider off: nothing can answer yet. */
+export const FIRST_RUN_SETUP_WITHOUT_PROVIDER = {
+  ...FIRST_RUN_SETUP,
+  instances: FIRST_RUN_SETUP.instances.map((instance) => ({ ...instance, enabled: false })),
+  observedByInstance: new Map<ProviderInstanceId, ProviderObservedState>(),
+};
+
+export const FIRST_RUN_READINESS_WITHOUT_PROVIDER = summarizeFirstRunReadiness({
+  providerStatus: "ready",
+  instances: FIRST_RUN_SETUP_WITHOUT_PROVIDER.instances,
+  observedByInstance: FIRST_RUN_SETUP_WITHOUT_PROVIDER.observedByInstance,
+  discovery: FIRST_RUN_DISCOVERY,
 });
 
 // --- Model picker ----------------------------------------------------------
