@@ -893,7 +893,7 @@ describe("Home's sections", () => {
       rerenderSections(ORDER, listed, { arranged: true });
       expect(
         within(section("recent-work")).getByText(
-          "Shown when the sidebar is hidden and nothing above it has a thread.",
+          "Your latest threads show here when neither Home nor the sidebar lists any.",
         ),
       ).toBeVisible();
     });

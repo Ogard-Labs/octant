@@ -1237,8 +1237,9 @@ way in and back to Customize Home on the way out.
 
 Every section stands in its column while the page is arranged, as wide and with
 the rows it has on Home; one with nothing in it says why in its one empty
-sentence. What a section holds stays in view but out of reach, so a drag or a press
-never opens a row. Each heading adds two controls and moves nothing:
+sentence. What a section holds stays in view at full strength but out of reach, so
+a drag or a press never opens a row; dimmed, a section that is shown looked hidden
+(2026-12-28). Each heading adds two controls and moves nothing:
 
 - a **grip** in the margin before the name ("Arrange {name}"). A section is
   dragged by its grip or its heading onto the place of another, in either
@@ -1248,7 +1249,9 @@ never opens a row. Each heading adds two controls and moves nothing:
   to the side column** or **Move to the main column**. The activity strip's menu
   also holds where its counts come from (**History from**: Your GitHub account
   or Recorded by Octant). After a move, focus stays with the section.
-- **Hide** ("Hide {name}") at the heading's end. Focus then goes to the next
+- **Hide** ("Hide {name}") at the heading's end, an open eye while the section is
+  shown (2026-12-28; a crossed-out one on every section read as a page with
+  everything hidden). Focus then goes to the next
   section's grip, else the previous one's, else Add a widget. A hidden section
   reads nothing and is offered again in the gallery.
 

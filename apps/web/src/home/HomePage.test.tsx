@@ -342,7 +342,9 @@ describe("arranging Home", () => {
     expect(sectionOrder()).toEqual(["recent-work", "new-issues", "activity"]);
     for (const name of ["Recent work", "New issues"]) {
       expect(screen.getByRole("button", { name: `Arrange ${name}` })).toBeVisible();
-      expect(screen.getByRole("button", { name: `Hide ${name}` })).toBeVisible();
+      const hide = screen.getByRole("button", { name: `Hide ${name}` });
+      // The section is shown, so its eye is open; a crossed-out one says hidden.
+      expect(hide.querySelector(".octant-icon-eye")).not.toBeNull();
     }
 
     await user.click(screen.getByRole("button", { name: "Done" }));
