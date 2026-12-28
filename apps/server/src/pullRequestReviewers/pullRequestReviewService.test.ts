@@ -671,7 +671,7 @@ describe("second-model pull request reviewer service", () => {
       ),
     ).resolves.toEqual({
       ...refusal,
-      message: "This window cannot access that Code Project.",
+      message: "This window cannot access that Project.",
     });
     await expect(
       service.updateThreadOverride(
@@ -682,7 +682,7 @@ describe("second-model pull request reviewer service", () => {
       ),
     ).resolves.toEqual({
       ...refusal,
-      message: "This window cannot access that Code thread's Project.",
+      message: "This window cannot access that thread's Project.",
     });
     expect(h.journalAppends()).toBe(appendsBefore);
     expect(projectForge).not.toHaveBeenCalled();
