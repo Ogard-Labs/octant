@@ -556,7 +556,7 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
         return response(
           {
             category: "unauthorized",
-            message: "A Code Project's access grant is decided on the host.",
+            message: "A Code Project's access grant is decided on the computer itself.",
           },
           403,
           origin,
@@ -581,7 +581,7 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
         return response(
           {
             category: "unauthorized",
-            message: "A Project's Strict default is turned off on the host.",
+            message: "A Project's Strict default is turned off on the computer itself.",
           },
           403,
           origin,
@@ -597,7 +597,7 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
         return response(
           {
             category: "unauthorized",
-            message: "A Project's actions are set on the host.",
+            message: "A Project's actions are set on the computer itself.",
           },
           403,
           origin,
@@ -630,7 +630,7 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
         return response(
           {
             category: "unauthorized",
-            message: "A Code Project's desktop recipe is set on the host.",
+            message: "A Code Project's desktop recipe is set on the computer itself.",
           },
           403,
           origin,
@@ -644,7 +644,7 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
         return response(
           {
             category: "unauthorized",
-            message: "A Project's Linear binding is set on the host.",
+            message: "A Project's Linear binding is set on the computer itself.",
           },
           403,
           origin,
@@ -696,7 +696,7 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
         return response(
           {
             category: "unauthorized",
-            message: "A Project's trust in a provider's own setup is set on the host.",
+            message: "A Project's trust in a provider's own setup is set on the computer itself.",
           },
           403,
           origin,
@@ -731,7 +731,7 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
         return response(
           {
             category: "unauthorized",
-            message: "Whether a Project uses its own toolchain is set on the host.",
+            message: "Whether a Project uses its own toolchain is set on the computer itself.",
           },
           403,
           origin,
@@ -757,16 +757,16 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
             category: "unauthorized",
             message:
               command.kind === "change-code-project-agent-merge"
-                ? "Whether agents may merge is set on the host."
+                ? "Whether agents may merge is set on the computer itself."
                 : command.kind === "change-code-project-agent-pull-request-comments"
-                  ? "Whether agents may comment on pull requests is set on the host."
+                  ? "Whether agents may comment on pull requests is set on the computer itself."
                   : command.kind === "change-code-project-agent-default-branch-push"
-                    ? "Whether agents may push to the default branch is set on the host."
+                    ? "Whether agents may push to the default branch is set on the computer itself."
                     : command.kind === "change-code-project-issue-updates"
-                      ? "Whether Octant and agents update issues is set on the host."
+                      ? "Whether Octant and agents update issues is set on the computer itself."
                       : command.kind === "change-project-cross-project-thread-reads"
-                        ? "Whether agents in other Projects may read threads here is set on the host."
-                        : "Whether agents may write Project memory without asking is set on the host.",
+                        ? "Whether agents in other Projects may read threads here is set on the computer itself."
+                        : "Whether agents may write Project memory without asking is set on the computer itself.",
           },
           403,
           origin,
@@ -781,7 +781,10 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
         (!principalActsAsHostPerson(principal) || isAgentGrantSession(principal))
       ) {
         return response(
-          { category: "unauthorized", message: "A Project's highest level is set on the host." },
+          {
+            category: "unauthorized",
+            message: "A Project's highest level is set on the computer itself.",
+          },
           403,
           origin,
         );
@@ -936,7 +939,7 @@ async function changeIcon(input: {
   const principal = readPrincipalRouteContext(request)?.principal;
   if (principal !== undefined && !principalActsAsHostPerson(principal)) {
     return response(
-      { category: "unauthorized", message: "A Project's icon is chosen on the host." },
+      { category: "unauthorized", message: "A Project's icon is chosen on the computer itself." },
       403,
       origin,
     );

@@ -308,10 +308,11 @@ describe("ProjectOverview", () => {
       else expect(toggle).not.toBeChecked();
       // The switch covers new issues and ones that are not linked, so neither
       // text says linked issues only. The line names the two levels the switch
-      // does not decide; the spoken text adds the asks Strict keeps.
+      // does not decide and that Strict still asks for a new issue; the spoken
+      // text adds the other asks Strict keeps.
       expect(
         screen.getByText(
-          "Let agents create, move, close and comment on GitHub and Linear issues without asking you. With Plan access they never do, and with Full access they never ask.",
+          "Let agents create, move, close and comment on GitHub and Linear issues without asking you. With Strict on they still ask before they create one. With Plan access they never do, and with Full access they never ask.",
         ),
       ).toBeVisible();
       expect(toggle).toHaveAccessibleDescription(

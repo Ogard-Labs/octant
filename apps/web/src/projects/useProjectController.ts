@@ -616,10 +616,10 @@ export function useProjectController(options: ProjectControllerOptions) {
       },
       keep
         ? enabled
-          ? "Octant now moves this Project's linked issues as their threads progress."
+          ? "Octant now keeps this Project's linked issues up to date."
           : "Octant no longer changes this Project's linked issues."
         : enabled
-          ? "Agents may now create and update issues without asking."
+          ? "Agents may now create and update issues without asking, except where Strict asks."
           : "Below Full access, agents now ask before they create or update an issue.",
     );
   }

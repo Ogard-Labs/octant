@@ -59,7 +59,8 @@ export function LinkedIssuesDialog(props: LinkedIssuesDialogProps) {
       <OctantDialogHeader title="Linked issues" titleId={titleId} />
       <p id={descriptionId}>
         A pull request this thread opens names the issues linked here as fixed. When the Project
-        keeps linked issues up to date, Octant moves them to In Progress, In Review and Done.
+        keeps linked issues up to date, Octant moves Linear issues to In Progress, In Review and
+        Done, and closes GitHub issues when their pull request merges.
       </p>
       {props.linkedIssues.length === 0 ? (
         <p>No issue is linked to this thread.</p>

@@ -4208,9 +4208,11 @@ repository, `owner/repo#12`, or a Linear identifier such as `ENG-12`, which
 the host resolves through the Linear plugin). The row opens a lazily loaded
 dialog that lists the links with **Unlink**. Links are journaled as
 `thread.issue-linked@1` and `thread.issue-unlinked@1` on their own
-`thread-linked-issues` aggregate; only a person may change them, at a window
-on the host or on a device they paired (a device only the hub introduced is
-refused, since a link decides what the host's tracker accounts may write).
+`thread-linked-issues` aggregate. A person changes them at a window on the
+host or on a device they paired (a device only the hub introduced is refused,
+since a link decides what the host's tracker accounts may write), and the
+thread's agent through its issue tools, held by **Agents may create and update
+issues** below.
 A change refreshes the Code navigation, so an open dialog shows it at once.
 
 Each Code Project's Pull requests settings menu has two switches, the first off

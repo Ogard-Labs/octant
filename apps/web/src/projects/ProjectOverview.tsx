@@ -1496,7 +1496,8 @@ function LinkedIssueSettings(props: {
           <h3>Agents may create and update issues</h3>
           <p title={AGENT_ISSUE_UPDATES_COPY}>
             Let agents create, move, close and comment on GitHub and Linear issues without asking
-            you. With Plan access they never do, and with Full access they never ask.
+            you. With Strict on they still ask before they create one. With Plan access they never
+            do, and with Full access they never ask.
           </p>
           <span className="sr-only" id={agentsId}>
             {AGENT_ISSUE_UPDATES_COPY}
