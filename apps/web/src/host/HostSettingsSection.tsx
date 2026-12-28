@@ -635,9 +635,9 @@ export function HostDataSettingsSection({
                   </OctantFieldError>
                 )
               }
+              label={<OctantFieldLabel htmlFor={backupLabelId}>Name (optional)</OctantFieldLabel>}
               onAdd={() => void runBackup()}
             >
-              <OctantFieldLabel htmlFor={backupLabelId}>Name (optional)</OctantFieldLabel>
               <OctantInput
                 {...(backupLabelValid
                   ? {}

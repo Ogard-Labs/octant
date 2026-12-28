@@ -784,7 +784,11 @@ describe("HostSettingsSection", () => {
 
     const label = await screen.findByLabelText("Name (optional)");
     // It is named on the page, not by its placeholder, which goes once a name is typed.
-    expect(screen.getByText("Name (optional)")).toBeVisible();
+    const name = screen.getByText("Name (optional)");
+    expect(name).toBeVisible();
+    // The name stands over the field, not on its line, whose width the row's
+    // sentence would pay for.
+    expect(name.nextElementSibling).toContainElement(label);
     // The field shows the form a name takes and underlines no word as misspelt.
     expect(label).toHaveAttribute("placeholder", "before-upgrade");
     expect(label).toHaveAttribute("spellcheck", "false");

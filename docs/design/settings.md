@@ -372,9 +372,10 @@ While off, links to any of its four limits open the switch in Experimental. **Da
 **Your data**, one section of four rows: **Data folder**, **Backup** (its
 sentence names the newest backup's date and size once there is one, read from
 the backups on the computer and not from the last button press; a field
-labelled **Name (optional)** on its line, 180px as every Settings field, its placeholder the form a name takes
+with **Name (optional)** over it in the row label's size, 180px as every Settings field, its placeholder the form a name takes
 ("before-upgrade") and no spelling marks, with **Create backup** beside it (named by
-its placeholder alone, the field read as filled in, 2026-12-28), and
+its placeholder alone, the field read as filled in, and with its name on the line the
+row's sentence lost a hundred pixels, 2026-12-28), and
 a name the host would refuse said in red under the field, whose edge stays red while
 the person types in it: a name is lowercase letters, digits and dashes and starts with a
 letter or a digit, since it becomes part of a file's name), **Restore** and **Export
