@@ -486,6 +486,16 @@ export function MachineConnectionsMap({
     window.addEventListener("pointerup", onRelease);
     return () => window.removeEventListener("pointerup", onRelease);
   }, []);
+  // A computer that is removed, or that the search leaves out, takes its trace
+  // along: nothing says that the pointer or the focus left what is not drawn.
+  const drawn = (trace: Traced | undefined) =>
+    trace === undefined ||
+    ("path" in trace
+      ? paths.includes(trace.path)
+      : matchingPeers.some((node) => node.id === trace.computer));
+  if (!drawn(pointed)) setPointed(undefined);
+  if (!drawn(focused)) setFocused(undefined);
+  if (!drawn(tapped)) setTapped(undefined);
   const traced = pointed ?? focused ?? tapped;
   const traces = (node: MachineConnectionNode, way: MachineConnectionWay) =>
     traced !== undefined &&

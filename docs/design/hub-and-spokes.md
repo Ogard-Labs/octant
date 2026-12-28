@@ -844,7 +844,8 @@ otherwise.
     until a second tap there or a press elsewhere, since under a finger they
     showed only while it was down. A tap on the name selects the computer as
     well, and the lines come and go with its tick; the card's own buttons leave
-    them drawn (2026-12-28).
+    them drawn (2026-12-28). A computer that is removed, or that the search
+    leaves out, dims nothing (2026-12-28).
   - A computer's card names it and says the way it is reached now. Its details
     open on the card: every path with its state, why it is trusted, its
     address, **Review link** and **Disconnect**. A map too narrow for lines

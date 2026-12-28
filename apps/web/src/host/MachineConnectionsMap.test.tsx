@@ -114,6 +114,24 @@ const SEVERAL_PATHS: MachineConnectionMapInput = {
   roster: [],
 };
 
+/** The same two and a third computer that is reached over one path alone. */
+const SEVERAL_PATHS_AND_LAN: MachineConnectionMapInput = {
+  ...SEVERAL_PATHS,
+  registry: [
+    ...SEVERAL_PATHS.registry,
+    {
+      hostId: "desk",
+      displayName: "Desk PC",
+      origin: "https://192.168.1.41:8443",
+      state: "ready",
+      routes: {
+        origins: ["https://192.168.1.41:8443"],
+        activeOrigin: "https://192.168.1.41:8443",
+      },
+    },
+  ],
+};
+
 function hubBridge() {
   const calls: Array<{ readonly operation: HubAdministrationOperation; readonly body: unknown }> =
     [];
@@ -1030,6 +1048,83 @@ describe("MachineConnectionsMap", () => {
     expect(otherPaths()).toEqual(["tailscale away", "tailscale home"]);
     await user.click(title);
     expect(otherPaths()).toEqual([]);
+  });
+
+  it.each([
+    [
+      "tapped",
+      (home: HTMLElement) => userEvent.setup().pointer({ keys: "[TouchA]", target: home }),
+    ],
+    ["pointed at", async (home: HTMLElement) => void fireEvent.pointerEnter(home)],
+    [
+      "reached by keyboard",
+      async (home: HTMLElement) => {
+        document.documentElement.dataset.octantInput = "keyboard";
+        act(() => within(home).getByRole("checkbox").focus());
+        delete document.documentElement.dataset.octantInput;
+      },
+    ],
+  ] as const)(
+    "dims no line for a computer that was %s and has left the map",
+    async (_way, trace) => {
+      const { container, rerender } = render(<MachineConnectionsMap fixture={SEVERAL_PATHS} />);
+      const lines = () =>
+        [...container.querySelectorAll<SVGPathElement>('path[data-line][data-shown="true"]')]
+          .map(({ dataset }) =>
+            [dataset.path, dataset.computer ?? "trunk", dataset.dim === "true" && "dimmed"]
+              .filter(Boolean)
+              .join(" "),
+          )
+          .toSorted();
+      const away = ["connect away", "connect trunk"];
+      const ofHome = [
+        "connect away dimmed",
+        "connect home",
+        "connect trunk",
+        "lan home",
+        "lan trunk",
+        "tailscale home",
+        "tailscale trunk",
+      ];
+      await trace(screen.getByLabelText("Home Mac map node"));
+      expect(lines()).toEqual(ofHome);
+
+      // Left out by the search, with the pointer and the focus where they were.
+      const search = screen.getByRole("searchbox", { name: "Find a computer" });
+      fireEvent.change(search, { target: { value: "away" } });
+      expect(screen.queryByLabelText("Home Mac map node")).toBeNull();
+      expect(lines()).toEqual(away);
+
+      // Back on the map, it is traced again only when someone asks for it.
+      fireEvent.change(search, { target: { value: "" } });
+      expect(lines()).toEqual([...away, "lan home", "lan trunk"]);
+      await trace(screen.getByLabelText("Home Mac map node"));
+      expect(lines()).toEqual(ofHome);
+      // Removed.
+      rerender(
+        <MachineConnectionsMap
+          fixture={{ ...SEVERAL_PATHS, registry: SEVERAL_PATHS.registry.slice(0, 1) }}
+        />,
+      );
+      expect(screen.queryByLabelText("Home Mac map node")).toBeNull();
+      expect(lines()).toEqual(away);
+    },
+  );
+
+  it("dims no line for a path that has left the map", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<MachineConnectionsMap fixture={SEVERAL_PATHS_AND_LAN} />);
+    const dimmed = () => container.querySelectorAll('path[data-line][data-dim="true"]').length;
+    await user.pointer({
+      keys: "[TouchA]",
+      target: screen.getByRole("listitem", { name: /^Tailscale:/ }),
+    });
+    expect(dimmed()).toBeGreaterThan(0);
+    fireEvent.change(screen.getByRole("searchbox", { name: "Find a computer" }), {
+      target: { value: "Desk" },
+    });
+    expect(screen.queryByRole("listitem", { name: /^Tailscale:/ })).toBeNull();
+    expect(dimmed()).toBe(0);
   });
 
   it("starts direct pairing when dragging this computer onto a hub-introduced member", async () => {
