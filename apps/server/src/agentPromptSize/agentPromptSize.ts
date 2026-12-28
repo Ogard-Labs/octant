@@ -125,14 +125,14 @@ export const AGENT_PROMPT_RUNTIMES = [
 ] as const;
 export type AgentPromptRuntime = (typeof AGENT_PROMPT_RUNTIMES)[number];
 
-/** A thread's lead in each mode, and a child run in each mode. */
+/** Measure the lead and a child separately for each thread binding. */
 export const AGENT_PROMPT_CONTEXTS = [
-  THREAD_ROUTE.text,
-  THREAD_ROUTE.folder,
-  THREAD_ROUTE.checkout,
-  "chat-child",
-  "work-child",
-  "code-child",
+  "text",
+  "folder",
+  "checkout",
+  "text-child",
+  "folder-child",
+  "checkout-child",
 ] as const;
 export type AgentPromptContext = (typeof AGENT_PROMPT_CONTEXTS)[number];
 
@@ -316,12 +316,12 @@ const ALL_MEDIA = [
 
 const CHILD_MEDIA = [CREATE_IMAGE_MEDIA_TOOL_PLUGIN, LOOK_MEDIA_TOOL_PLUGIN];
 
-/** The `octant_*` tools (and Chat's search) the widest turn of a context carries. */
+/** The Octant tools and search available on the widest turn in this context. */
 function octantTools(context: AgentPromptContext): ReadonlyArray<ProviderToolDefinition> {
   switch (context) {
-    case THREAD_ROUTE.text:
+    case "text":
       return [
-        ...leadTools(context),
+        ...leadTools(modeOf(context)),
         BROWSER_TOOL_DEFINITION,
         ...mediaTools(THREAD_ROUTE.text, ALL_MEDIA),
         canvasTool(THREAD_ROUTE.text, "thread"),
@@ -335,9 +335,9 @@ function octantTools(context: AgentPromptContext): ReadonlyArray<ProviderToolDef
         threadsToolDefinition(["help", "list", "read", "wait"], "host"),
         NAVIGATOR_TOOL_DEFINITION,
       ];
-    case THREAD_ROUTE.folder:
+    case "folder":
       return [
-        ...leadTools(context),
+        ...leadTools(modeOf(context)),
         ...mediaTools(THREAD_ROUTE.folder, ALL_MEDIA),
         canvasTool(THREAD_ROUTE.folder, "thread"),
         BROWSER_TOOL_DEFINITION,
@@ -356,9 +356,9 @@ function octantTools(context: AgentPromptContext): ReadonlyArray<ProviderToolDef
         // A window's or Full-paired device's turn carries it while Workflows is on.
         WORKFLOWS_TOOL_DEFINITION,
       ];
-    case THREAD_ROUTE.checkout:
+    case "checkout":
       return [
-        ...leadTools(context),
+        ...leadTools(modeOf(context)),
         SEND_TO_USER_TOOL_DEFINITION,
         // A coordinator's turn carries its playbooks.
         PLAYBOOKS_TOOL_DEFINITION,
@@ -410,9 +410,9 @@ function octantTools(context: AgentPromptContext): ReadonlyArray<ProviderToolDef
         routinesDefinition,
         REPORT_FINISHED_TOOL_DEFINITION,
       ];
-    case "chat-child":
+    case "text-child":
       return [PAST_THREADS_TOOL_DEFINITION, projectMemoryDefinition, SEND_TO_USER_TOOL_DEFINITION];
-    case "work-child":
+    case "folder-child":
       return [
         PAST_THREADS_TOOL_DEFINITION,
         SEND_TO_USER_TOOL_DEFINITION,
@@ -445,7 +445,7 @@ function octantTools(context: AgentPromptContext): ReadonlyArray<ProviderToolDef
           "help",
         ]),
       ];
-    case "code-child":
+    case "checkout-child":
       return [
         PAST_THREADS_TOOL_DEFINITION,
         SEND_TO_USER_TOOL_DEFINITION,
@@ -490,9 +490,9 @@ function octantTools(context: AgentPromptContext): ReadonlyArray<ProviderToolDef
 }
 
 function modeOf(context: AgentPromptContext): ThreadRoute {
-  return context === THREAD_ROUTE.text || context === "chat-child"
+  return context === "text" || context === "text-child"
     ? THREAD_ROUTE.text
-    : context === THREAD_ROUTE.folder || context === "work-child"
+    : context === "folder" || context === "folder-child"
       ? THREAD_ROUTE.folder
       : THREAD_ROUTE.checkout;
 }
@@ -509,11 +509,7 @@ export function promptTools(context: AgentPromptContext): ReadonlyArray<Provider
   const questions = harnessTools(modeOf(context), false)
     .filter((tool) => tool.name === "ask-user")
     .map((tool) => ({ ...tool, name: OCTANT_ASK_USER_TOOL }));
-  return [
-    ...own,
-    ...questions,
-    ...(context === THREAD_ROUTE.text ? [WEB_SEARCH_TOOL_DEFINITION] : []),
-  ];
+  return [...own, ...questions, ...(context === "text" ? [WEB_SEARCH_TOOL_DEFINITION] : [])];
 }
 
 function runtimeTools(
@@ -673,12 +669,12 @@ function byRuntimeAndContext<T>(
   read: (runtime: AgentPromptRuntime, context: AgentPromptContext) => T,
 ): Readonly<Record<AgentPromptRuntime, Readonly<Record<AgentPromptContext, T>>>> {
   const forRuntime = (runtime: AgentPromptRuntime) => ({
-    [THREAD_ROUTE.text]: read(runtime, THREAD_ROUTE.text),
-    [THREAD_ROUTE.folder]: read(runtime, THREAD_ROUTE.folder),
-    [THREAD_ROUTE.checkout]: read(runtime, THREAD_ROUTE.checkout),
-    "chat-child": read(runtime, "chat-child"),
-    "work-child": read(runtime, "work-child"),
-    "code-child": read(runtime, "code-child"),
+    text: read(runtime, "text"),
+    folder: read(runtime, "folder"),
+    checkout: read(runtime, "checkout"),
+    "text-child": read(runtime, "text-child"),
+    "folder-child": read(runtime, "folder-child"),
+    "checkout-child": read(runtime, "checkout-child"),
   });
   return {
     claude: forRuntime("claude"),
