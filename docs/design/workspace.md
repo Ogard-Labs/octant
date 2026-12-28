@@ -3416,7 +3416,10 @@ measure inside it. It holds requests alone. The threads that came to an end
 stand under it in a list of their own, [Finished](#inbox-finished). With nothing
 to answer and finished threads listed, the line under the title says "Nothing needs
 you" and the page opens on Finished: a heading with a 0 over an empty part came first
-(maintainer decision, 2026-12-27). A count of 0 is not drawn on a tab. With neither it
+(maintainer decision, 2026-12-27). When only other computers ask, their rows stand
+right under Needs you, each naming its computer; the **Other computers** heading
+divides the list only when this computer asks too (2026-12-28; Needs you had a count
+over an empty part before). A count of 0 is not drawn on a tab. With neither it
 is a page with nothing on it, the `OctantEmpty` line centred under the tabs, with
 **Start a thread**. With no
 other source connected, Needs you is the list's heading rather than a tab to

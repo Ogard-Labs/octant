@@ -384,7 +384,8 @@ export function InboxView(props: InboxViewProps) {
   );
   const showFinished = filter === "all" || filter === "finished";
   const finishedCount = showFinished ? finished.threads.length : 0;
-  const showSections = visibleSections.length > 0 || (paired?.asks.length ?? 0) > 0;
+  const pairedAsks = (paired?.asks.length ?? 0) + (paired?.waiting?.length ?? 0) > 0;
+  const showSections = visibleSections.length > 0 || pairedAsks;
   const counts = {
     ...requestCounts,
     all: requestCounts.all + pairedWaiting.length,
@@ -411,6 +412,8 @@ export function InboxView(props: InboxViewProps) {
     waiting.filter((item) => matchesInboxFilter(item, filter)),
     projectNames,
   );
+  // Only other computers ask: their rows are what Needs you counts.
+  const pairedAlone = groups.length === 0 && visibleSections.length === 0;
   const choices = new Set(
     groups
       .flatMap((group) => group.items)
@@ -772,10 +775,10 @@ export function InboxView(props: InboxViewProps) {
             ))
           )}
           {access && (showSections || pairedUnavailable) ? (
-            <div className="decisions-view">
+            <div className="decisions-view" data-alone={pairedAlone ? "true" : undefined}>
               <DecisionSections {...access} groups={visibleSections} rows={rows} />
-              {paired && (paired.asks.length > 0 || pairedUnavailable) ? (
-                <PairedDecisionCards paired={paired} now={now} />
+              {paired && (pairedAsks || pairedUnavailable) ? (
+                <PairedDecisionCards alone={pairedAlone} paired={paired} now={now} />
               ) : null}
             </div>
           ) : null}

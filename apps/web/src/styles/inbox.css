@@ -90,6 +90,11 @@
   margin-block-start: var(--oct-space-6);
 }
 
+/* The only rows of Needs you stand right under its heading, as the others do. */
+.inbox-card__body > .decisions-view[data-alone="true"] {
+  margin-block-start: 0;
+}
+
 /* The filters are quiet chips: no track behind them, the chosen one takes the
    control fill. */
 .inbox-card__filters {

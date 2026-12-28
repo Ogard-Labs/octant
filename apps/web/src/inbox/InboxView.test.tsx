@@ -460,6 +460,7 @@ describe("InboxView triage", () => {
     const deferred = screen.getByRole("region", { name: "Later" });
     expect(deferred).toHaveTextContent(later.text);
     expect(within(deferred).getByRole("button", { name: later.threadTitle })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Other computers" })).toBeVisible();
     const remote = within(screen.getByRole("region", { name: "Other computers" }));
     expect(remote.getByText("Not connected")).toBeVisible();
     expect(remote.getAllByText(decision.threadTitle)).toHaveLength(2);
@@ -495,6 +496,19 @@ describe("InboxView triage", () => {
     expect(screen.getByRole("tab", { name: "Needs you" })).toBeVisible();
 
     const waiting = [{ ...host, title: "Current title", threadId: decision.threadId }];
+    // Only the other computer asks: its row stands right under Needs you, whose
+    // count is its own, with no second heading to leave the first one empty.
+    rerender(
+      <InboxView
+        {...props}
+        decisionAccess={{ ...access, paired: { asks: [], waiting, onOpen: paired.onOpen } }}
+      />,
+    );
+    expect(screen.getByRole("tab", { name: /Needs you/ })).toHaveTextContent("1");
+    expect(
+      within(screen.getByRole("region", { name: "Other computers" })).getByText("Current title"),
+    ).toBeVisible();
+    expect(screen.queryByRole("heading", { name: "Other computers" })).toBeNull();
     rerender(
       <InboxView {...props} decisionAccess={{ ...access, paired: { ...paired, asks, waiting } }} />,
     );
