@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { MAX_PROVIDER_TOOL_RESULT_BYTES } from "@octant/contracts";
 import {
   decideProfileToolConstraint,
@@ -474,7 +475,7 @@ export function createSubmitOutputTools(input: {
   );
   const port: PlatformToolHostPort = {
     turn: {
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       inPlan: () => false,
       fullAccess: () => true,
       allowed: () => true,

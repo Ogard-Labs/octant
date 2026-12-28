@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type {
   ProviderFailure,
   ProviderInstanceId,
@@ -66,7 +67,7 @@ export interface ContextSummaryGeneratorOptions {
   readonly providerInstanceId: ProviderInstanceId;
   readonly scratchRoot: string;
   readonly sessionId: ProviderSessionId;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   /**
    * Receives the provider's own usage report for the maintenance request, so
    * the caller can reconcile the capacity it reserved against what was really

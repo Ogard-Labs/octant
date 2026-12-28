@@ -389,7 +389,7 @@ function readHandoff(
 }
 
 /**
- * Shared inline handoff boundary for Chat, Work, and Code transcripts: a full-width
+ * Shared inline handoff boundary for folderless, folder, and checkout transcripts: a full-width
  * hairline with the transition's icon, label, and source-to-target models with their
  * provider marks, followed by the host's disclosure note when context was carried.
  * The composer draws the same boundary ahead of a message that will start a new

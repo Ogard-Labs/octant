@@ -1,8 +1,8 @@
 import type {
-  CodeThread,
+  ThreadWithCheckout,
   ProviderInstanceId,
   ProviderModelId,
-  WorkThread,
+  ThreadWithFolderGrant,
 } from "@octant/contracts";
 import type { ProviderDriver } from "@octant/provider-sdk/driver";
 import type { ShieldCall } from "@octant/domain/shield-judge-policy";
@@ -12,7 +12,7 @@ import { createHostShield, type HostShieldDependencies } from "./hostShield";
 
 const threadId = "00000000-0000-4000-8000-000000000061";
 const providerInstanceId = "00000000-0000-4000-8000-0000000000e6";
-const thread = (fields: Partial<CodeThread> = {}) =>
+const thread = (fields: Partial<ThreadWithCheckout> = {}) =>
   ({
     id: threadId,
     lifecycle: "active",
@@ -22,7 +22,7 @@ const thread = (fields: Partial<CodeThread> = {}) =>
     executionPolicy: "approval-gated",
     autoApprove: true,
     ...fields,
-  }) as unknown as CodeThread;
+  }) as unknown as ThreadWithCheckout;
 
 const command = (text: string): ShieldCall => ({
   tool: "bash",
@@ -35,9 +35,12 @@ const command = (text: string): ShieldCall => ({
   workingDirectory: "/Users/dev/app",
 });
 
-function hostShieldWith(stored: CodeThread, overrides: Partial<HostShieldDependencies> = {}) {
+function hostShieldWith(
+  stored: ThreadWithCheckout,
+  overrides: Partial<HostShieldDependencies> = {},
+) {
   return createHostShield({
-    readCodeThread: () => stored,
+    readThreadWithCheckout: () => stored,
     providerCapabilities: () => ({ harnessAutoReview: "unsupported" }),
     routesApprovals: () => true,
     catalog: () => [
@@ -65,8 +68,8 @@ describe("Octant Shield as the host wires it", () => {
     expect(decision).toMatchObject({ verdict: "allow", rule: "read-only-git" });
   });
 
-  it("reviews a Work thread at Auto as it reviews a Code thread, and leaves its other levels alone", async () => {
-    const work = (access: WorkThread["access"]) =>
+  it("reviews a folder thread at Auto as it reviews a checkout thread, and leaves its other levels alone", async () => {
+    const work = (access: ThreadWithFolderGrant["access"]) =>
       ({
         id: threadId,
         lifecycle: "active",
@@ -74,12 +77,15 @@ describe("Octant Shield as the host wires it", () => {
         providerInstanceId,
         modelId: "big-model",
         access,
-      }) as unknown as WorkThread;
-    const shieldFor = (access: WorkThread["access"], running?: WorkThread["access"]) =>
+      }) as unknown as ThreadWithFolderGrant;
+    const shieldFor = (
+      access: ThreadWithFolderGrant["access"],
+      running?: ThreadWithFolderGrant["access"],
+    ) =>
       hostShieldWith(thread(), {
-        readCodeThread: () => undefined,
-        readWorkThread: () => work(access),
-        ...(running === undefined ? {} : { readWorkTurnAccess: () => running }),
+        readThreadWithCheckout: () => undefined,
+        readThreadWithFolderGrant: () => work(access),
+        ...(running === undefined ? {} : { readFolderTurnAccess: () => running }),
       });
     const review = (shield: ReturnType<typeof hostShieldWith>) =>
       shield.review({ threadId, call: command("git status"), boundRoot: "/Users/dev/app" });
@@ -244,7 +250,7 @@ describe("Octant Shield as the host wires it", () => {
     expect(admit).toHaveBeenCalledWith(
       expect.objectContaining({
         threadId,
-        threadType: "code-thread",
+        threadType: "thread.checkout",
         countsAsTurn: false,
         skipTurnAndRunTimeCeiling: true,
       }),
@@ -350,8 +356,8 @@ describe("Octant Shield as the host wires it", () => {
     expect(resolveDriver).not.toHaveBeenCalled();
   });
 
-  describe("on a Work thread", () => {
-    const work = (access: WorkThread["access"] = "auto") =>
+  describe("on a folder thread", () => {
+    const work = (access: ThreadWithFolderGrant["access"] = "auto") =>
       ({
         id: threadId,
         lifecycle: "active",
@@ -359,7 +365,7 @@ describe("Octant Shield as the host wires it", () => {
         providerInstanceId,
         modelId: "big-model",
         access,
-      }) as unknown as WorkThread;
+      }) as unknown as ThreadWithFolderGrant;
     const review = (shield: ReturnType<typeof hostShieldWith>) =>
       shield.review({ threadId, call: command("git status"), boundRoot: "/Users/dev/app" });
 
@@ -376,8 +382,8 @@ describe("Octant Shield as the host wires it", () => {
       for (const [label, driverKind] of Object.entries(kinds)) {
         const routes = shieldRoutesApprovals(driverKind);
         const shield = hostShieldWith(thread(), {
-          readCodeThread: () => undefined,
-          readWorkThread: () => work(),
+          readThreadWithCheckout: () => undefined,
+          readThreadWithFolderGrant: () => work(),
           routesApprovals: () => routes,
         });
         const decision = await review(shield);
@@ -390,8 +396,8 @@ describe("Octant Shield as the host wires it", () => {
     it("leaves a runtime's own reviewer in charge until the person chose Shield", async () => {
       const shieldFor = (chosen: "octant-shield" | undefined) =>
         hostShieldWith(thread(), {
-          readCodeThread: () => undefined,
-          readWorkThread: () => work(),
+          readThreadWithCheckout: () => undefined,
+          readThreadWithFolderGrant: () => work(),
           providerCapabilities: () => ({ harnessAutoReview: "supported" }),
           chosenReviewer: () => chosen,
         });

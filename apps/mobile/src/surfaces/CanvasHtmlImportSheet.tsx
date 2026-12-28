@@ -3,7 +3,7 @@ import { ScrollView, StyleSheet, View } from "react-native";
 import { Text, TextInput } from "../ui/Text";
 import {
   importMobileCanvasHtml,
-  mobileChatCanvasHtmlImport,
+  mobileFolderlessCanvasHtmlImport,
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
 import { CANVAS_HTML_IMPORT_MAX_BYTES, type CanvasHtmlImportResult } from "@octant/contracts";
@@ -28,7 +28,7 @@ export interface CanvasHtmlImportSheetProps {
   readonly threadId: string;
   readonly threadTitle: string;
   readonly canImport: boolean;
-  /** The Chat thread's Project, or undefined for a thread in none. */
+  /** The text thread's Project, or undefined for a thread in none. */
   readonly projectId: string | undefined;
   /** Picks and reads a file; the phone's document picker when absent. */
   readonly pickFile?: () => Promise<PickedHtmlPage>;
@@ -37,7 +37,7 @@ export interface CanvasHtmlImportSheetProps {
 const TOO_LARGE = MOBILE_COPY.canvasImportTooLarge(CANVAS_HTML_IMPORT_MAX_BYTES / 1024);
 
 /**
- * Brings one HTML page into a new Canvas from a Chat thread, as the paired
+ * Brings one HTML page into a new Canvas from a text thread, as the paired
  * browser's Import HTML does: a file from the phone or pasted markup, and a
  * title. The host decides everything that matters (the size bound, the frame
  * the page is drawn in, what is taken out, and whether this device may create
@@ -100,7 +100,7 @@ export function CanvasHtmlImportSheet(props: CanvasHtmlImportSheetProps) {
     try {
       const result = await importMobileCanvasHtml(
         props.transport,
-        mobileChatCanvasHtmlImport({
+        mobileFolderlessCanvasHtmlImport({
           requestId: globalThis.crypto.randomUUID(),
           threadId: props.threadId,
           projectId: props.projectId,

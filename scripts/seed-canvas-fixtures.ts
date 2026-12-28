@@ -1,3 +1,9 @@
+import {
+  THREAD_ROUTE,
+  PROJECT_CREATION,
+  THREAD_WORKSPACE,
+  THREAD_COMMAND,
+} from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import {
   chmodSync,
@@ -14,7 +20,7 @@ import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import {
   decodeCanvasActor,
-  decodeChatSettings,
+  decodeFolderlessSettings,
   decodeProjectId,
   decodeProviderInstanceId,
   decodeProviderModelId,
@@ -38,12 +44,12 @@ import { Effect, Queue, Schema, Stream } from "effect";
 import type { ProviderDriver } from "@octant/provider-sdk/driver";
 import { CanvasEventStore } from "../apps/server/src/canvas/canvasEventStore";
 import { CanvasService } from "../apps/server/src/canvas/canvasService";
-import { ChatService } from "../apps/server/src/chat/chatService";
-import { ResearchRouter } from "../apps/server/src/chat/research/researchRouter";
-import { ThreadWorkService } from "../apps/server/src/chat/threadWorkService";
+import { FolderlessThreadService } from "../apps/server/src/folderless/folderlessThreadService";
+import { ResearchRouter } from "../apps/server/src/folderless/research/researchRouter";
+import { ThreadWorkService } from "../apps/server/src/folderless/threadWorkService";
 import { ContextHarnessService } from "../apps/server/src/context/contextHarnessService";
 import { makeProviderCapacityScheduler } from "../apps/server/src/context/contextRuntime";
-import { CHAT_SETTINGS_AGGREGATE_ID } from "../apps/server/src/persistence/chatProjection";
+import { FOLDERLESS_SETTINGS_AGGREGATE_ID } from "../apps/server/src/persistence/folderlessThreadProjection";
 import {
   Persistence,
   makePersistenceLive,
@@ -53,8 +59,8 @@ import { ProjectService } from "../apps/server/src/projectService";
 import { OCTANT_LOCAL_ACTOR_ID } from "../apps/server/src/shellService";
 
 /**
- * Seeds one scratch data directory with a Chat Project and, for each requested
- * fixture, a Chat thread that holds one settled turn and the Canvas that turn
+ * Seeds one scratch data directory with a memory Project and, for each requested
+ * fixture, a text thread that holds one settled turn and the Canvas that turn
  * left behind. Everything goes through the host's own services and journal, so a
  * rendered check that needs a finished turn can run without a provider.
  *
@@ -533,13 +539,13 @@ async function seedInto(input: {
   const clock = makeClock();
   const uuid = randomUUID;
 
-  const existingSettings = persistence.readChatSettings();
+  const existingSettings = persistence.readFolderlessSettings();
   if (existingSettings?.settings.defaultProviderInstanceId === undefined) {
     // A directory may already hold settings without a default provider (a host
     // opened on it once), so the update keeps them and follows their version.
     // Research stays off: the scripted provider cannot route a research turn.
     const currentVersion = existingSettings?.aggregateVersion ?? 0;
-    const settings = decodeChatSettings({
+    const settings = decodeFolderlessSettings({
       defaultResearchRouting: "automatic",
       defaultPersonalityInstructions: "Be concise.",
       ...existingSettings?.settings,
@@ -550,12 +556,12 @@ async function seedInto(input: {
       updatedAt: clock(),
     });
     persistence.journal.append({
-      aggregate: { aggregateType: "chat-settings", aggregateId: CHAT_SETTINGS_AGGREGATE_ID },
+      aggregate: { aggregateType: "text-settings", aggregateId: FOLDERLESS_SETTINGS_AGGREGATE_ID },
       expectedVersion: currentVersion,
       events: [
         {
           eventId: uuid(),
-          eventName: "chat.settings-updated@1",
+          eventName: "text.settings-updated@1",
           eventVersion: 1,
           correlationId: uuid(),
           actor: { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },
@@ -582,12 +588,12 @@ async function seedInto(input: {
     clock,
   });
   let projectId = persistence
-    .readProjects({ type: "chat", lifecycle: "active" })
+    .readProjects({ type: THREAD_ROUTE.text, lifecycle: "active" })
     .find((project) => project.name === PROJECT_NAME)?.id;
   if (projectId === undefined) {
     const created = uuid();
     await projects.executeProject(decodeWindowId(uuid()), {
-      kind: "create-chat-project",
+      kind: PROJECT_CREATION.createMemory,
       projectId: created,
       expectedVersion: 0,
       name: PROJECT_NAME,
@@ -598,7 +604,7 @@ async function seedInto(input: {
   const seededProjectId = projectId;
   const existingThread = (name: CanvasFixtureName) =>
     persistence
-      .readChatThreads()
+      .readThreadsWithoutFolder()
       .find(
         (thread) =>
           thread.lifecycle === "active" &&
@@ -608,7 +614,7 @@ async function seedInto(input: {
       );
   const hasCanvas = (threadId: string): boolean =>
     persistence.canvasProjection.byThread({
-      mode: "chat",
+      mode: THREAD_ROUTE.text,
       threadId,
       projectId: seededProjectId,
     }).length > 0;
@@ -622,7 +628,7 @@ async function seedInto(input: {
   let reply = "";
   const driver = scriptedDriver({ reply: () => reply, clock });
   const contextHarness = new ContextHarnessService({ persistence, uuid, clock });
-  const chat = new ChatService({
+  const textThreads = new FolderlessThreadService({
     persistence,
     dataDirectory: input.dataDirectory,
     uuid,
@@ -671,30 +677,33 @@ async function seedInto(input: {
     // thread with the same title.
     let thread = existingThread(name);
     if (thread === undefined) {
-      const created = await chat.execute({
-        kind: "create-chat-thread",
+      const created = await textThreads.execute({
+        kind: THREAD_COMMAND.text.create,
         hostId: "local",
         title: fixture.title,
         projectId,
       });
-      if (created.kind !== "thread-created") throw new Error("Expected a created Chat thread.");
+      if (created.kind !== "thread-created") throw new Error("Expected a created text thread.");
       thread = created.thread;
     }
     const threadKey = thread.id;
-    if (chat.read(threadKey).turns.length === 0) {
+    if (textThreads.read(threadKey).turns.length === 0) {
       reply = fixture.reply;
-      await chat.execute({
-        kind: "send-chat-turn",
+      await textThreads.execute({
+        kind: THREAD_COMMAND.text.sendTurn,
         threadId: threadKey,
         expectedVersion: thread.version,
         prompt: fixture.prompt,
       });
     }
-    const outcome = await settled(() => chat.read(threadKey).turns[0]?.attempts[0]?.outcome);
+    const outcome = await settled(() => textThreads.read(threadKey).turns[0]?.attempts[0]?.outcome);
     if (outcome !== "completed") throw new Error(`The seeded turn ended as ${outcome}.`);
 
     const threadId = String(threadKey);
-    const workspace = { kind: "chat-virtual", projectId: decodeProjectId(projectId) } as const;
+    const workspace = {
+      kind: THREAD_WORKSPACE.text,
+      projectId: decodeProjectId(projectId),
+    } as const;
     const result = canvases.create(
       {
         schemaVersion: 1,
@@ -702,15 +711,15 @@ async function seedInto(input: {
         requestId: uuid(),
         intent: "blank",
         hostId: "local",
-        mode: "chat",
+        mode: THREAD_ROUTE.text,
         workspace,
         originThreadId: threadId,
         title: fixture.title,
         sourceManifest: [],
         requestedAuthority: noAuthority,
       },
-      { mode: "chat", projectId, hostId: "local", workspace, originThreadId: threadId },
-      { id: projectId, type: "chat", lifecycle: "active" },
+      { mode: THREAD_ROUTE.text, projectId, hostId: "local", workspace, originThreadId: threadId },
+      { id: projectId, type: THREAD_ROUTE.text, lifecycle: "active" },
       fixture.blocks,
       decodeCanvasActor({ kind: "agent", actorId: uuid() }),
       fixture.presentation,

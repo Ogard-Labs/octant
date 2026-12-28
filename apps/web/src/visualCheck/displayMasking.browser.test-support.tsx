@@ -4,9 +4,9 @@ import { decodeSafeNetworksView } from "@octant/contracts/safe-networks";
 import { decodeSecretStoresResult } from "@octant/contracts/secret-stores";
 import type { ShieldServer, MemberInstallResult } from "@octant/contracts/shield-servers";
 import { createRoot } from "react-dom/client";
-import { XtermTerminalAdapter, type TerminalOutputSink } from "../code/XtermTerminalAdapter";
-import { TerminalDisplayMaskContext } from "../code/terminalDisplayMask";
-import "../code/code-terminal-pane.css";
+import { XtermTerminalAdapter, type TerminalOutputSink } from "../checkout/XtermTerminalAdapter";
+import { TerminalDisplayMaskContext } from "../checkout/terminalDisplayMask";
+import "../checkout/code-terminal-pane.css";
 import { ComposerContextMeter } from "../context/ComposerContextMeter";
 import {
   ComposerContextMeterGate,

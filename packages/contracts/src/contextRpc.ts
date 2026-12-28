@@ -116,7 +116,7 @@ export type ContextInspectorResult = typeof ContextInspectorResult.Type;
 /**
  * What a window shows about compacting a thread: whether the server offers it
  * now, the thread's latest compaction, and who would compact it. Every thread
- * kind answers, including a Code thread, whose context the host never plans
+ * kind answers, including a checkout thread, whose context the host never plans
  * and whose inspector read therefore answers `not-planned`.
  */
 export const ContextCompactionState = Schema.Struct({

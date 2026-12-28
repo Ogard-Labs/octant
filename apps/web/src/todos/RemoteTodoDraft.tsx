@@ -1,3 +1,4 @@
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   readRemoteSessionStanding,
   RESTRICTED_REMOTE_SESSION,
@@ -8,15 +9,15 @@ import { decodeStableHostId } from "@octant/contracts/remote-access";
 import {
   LOCAL_HOST_ID,
   decodeMentionableThreadId,
-  decodeCodeAttachmentId,
-  decodeCodeAttachmentMediaType,
-  decodeChatAttachmentId,
-  decodeChatSubmissionId,
-  decodeWorkAttachmentId,
-  decodeWorkAttachmentMediaType,
-  decodeWorkThreadId,
-  decodeWorkTurnId,
-  decodeWorkTurnRequestId,
+  decodeCheckoutAttachmentId,
+  decodeCheckoutAttachmentMediaType,
+  decodeFolderlessAttachmentId,
+  decodeFolderlessSubmissionId,
+  decodeFolderAttachmentId,
+  decodeFolderAttachmentMediaType,
+  decodeThreadId,
+  decodeFolderTurnId,
+  decodeFolderTurnRequestId,
   decodeThreadWorkingDirectory,
 } from "@octant/contracts";
 import type { ProjectSummary } from "@octant/contracts/projects";
@@ -28,10 +29,10 @@ import { useContext, useEffect, useMemo, useState } from "react";
 import { useProviderController } from "../providers/useProviderController";
 import { firstSelectableProviderSelection } from "../providers/firstSelectableProviderSelection";
 import { useProjectController } from "../projects/useProjectController";
-import { GuardrailDefaultsContext } from "../code/GuardrailLevelIndicator";
-import { useCodeController } from "../code/useCodeController";
-import { planCodeThreadCreate } from "../code/codeThreadCreate";
-import type { CodeComposerSubmitInput } from "../code/composer/CodeComposerAdapter";
+import { GuardrailDefaultsContext } from "../checkout/GuardrailLevelIndicator";
+import { useCheckoutThreadController } from "../checkout/useCheckoutThreadController";
+import { planCheckoutThreadCreate } from "../checkout/checkoutThreadCreate";
+import type { CheckoutComposerSubmitInput } from "../checkout/composer/CheckoutComposerAdapter";
 import type { ComposerStashTodo } from "../composer/composerStashDraft";
 import { ComposerStashScopeContext } from "../composer/ComposerStashControls";
 import { NewTaskDraftsContext, NewTaskDraftScopeContext } from "../composer/useNewTaskPrompt";
@@ -84,10 +85,13 @@ export function RemoteTodoDraft(props: {
     () => createRemoteExtensionClient(props.bridge, standing),
     [props.bridge, standing],
   );
-  const mode = props.project?.type ?? props.thread?.mode ?? "chat";
+  const mode = props.project?.type ?? props.thread?.mode ?? THREAD_ROUTE.text;
   const providers = useProviderController({ client: clients.provider });
   const projects = useProjectController({ activeMode: mode, client: clients.project });
-  const code = useCodeController({ client: clients.code, navigationRefreshMs: 0 });
+  const checkoutThread = useCheckoutThreadController({
+    client: clients[THREAD_ROUTE.checkout],
+    navigationRefreshMs: 0,
+  });
   const groups = useMemo(
     () =>
       buildModelPickerGroups({
@@ -168,22 +172,24 @@ export function RemoteTodoDraft(props: {
       setThread(value);
     }
   };
-  const createCode = async (input: CodeComposerSubmitInput): Promise<boolean> => {
-    if (project?.type !== "code" || model === undefined || !props.connected) return false;
+  const createCode = async (input: CheckoutComposerSubmitInput): Promise<boolean> => {
+    if (project?.type !== THREAD_ROUTE.checkout || model === undefined || !props.connected)
+      return false;
 
     setBusy(true);
     setError(undefined);
     let durable = false;
     try {
-      const prepared = await code.execute({
+      const prepared = await checkoutThread.execute({
         kind: "prepare-code-project-checkout",
         projectId: project.id,
       });
       if (prepared?.kind !== "checkout-prepared")
         return refuseCreate(
-          code.lastExecuteError.current?.message ?? "The Project's checkout could not be prepared.",
+          checkoutThread.lastExecuteError.current?.message ??
+            "The Project's checkout could not be prepared.",
         );
-      const plan = planCodeThreadCreate({
+      const plan = planCheckoutThreadCreate({
         composer: input,
         prepared,
         projectId: project.id,
@@ -194,26 +200,27 @@ export function RemoteTodoDraft(props: {
         title: pairedTodoThreadTitle(input.prompt),
       });
       if (plan.kind === "rejected") return refuseCreate(plan.message);
-      const created = await code.execute(plan.command);
+      const created = await checkoutThread.execute(plan.command);
       if (created?.kind !== "thread-created" && created?.kind !== "managed-thread-created")
         return refuseCreate(
-          code.lastExecuteError.current?.message ?? "That computer refused to create the thread.",
+          checkoutThread.lastExecuteError.current?.message ??
+            "That computer refused to create the thread.",
         );
       durable = true;
       await link(String(created.thread.id));
       const attachmentIds = [];
       for (const file of input.images ?? []) {
-        const attachmentId = decodeCodeAttachmentId(crypto.randomUUID());
-        await clients.code.putAttachment({
+        const attachmentId = decodeCheckoutAttachmentId(crypto.randomUUID());
+        await clients[THREAD_ROUTE.checkout].putAttachment({
           threadId: created.thread.id,
           attachmentId,
           displayName: file.name,
-          mediaType: decodeCodeAttachmentMediaType(file.type),
+          mediaType: decodeCheckoutAttachmentMediaType(file.type),
           bytes: new Uint8Array(await file.arrayBuffer()),
         });
         attachmentIds.push(attachmentId);
       }
-      const started = await code.startThreadTurn({
+      const started = await checkoutThread.startThreadTurn({
         threadId: created.thread.id,
         checkoutId:
           created.kind === "managed-thread-created"
@@ -267,18 +274,18 @@ export function RemoteTodoDraft(props: {
     );
     if (selectedProjectId !== undefined && selectedProject === undefined)
       return refuseCreate("The selected Project is no longer available.");
-    if (mode !== "chat" && selectedProject === undefined)
+    if (mode !== THREAD_ROUTE.text && selectedProject === undefined)
       return refuseCreate("The Project is no longer available.");
     if (selectedProject !== undefined && selectedProject.type !== mode)
-      return refuseCreate("The selected Project is not available in this mode.");
-    if (selectedProject?.type === "code") return false;
+      return refuseCreate("Choose a different Project for this thread.");
+    if (selectedProject?.type === THREAD_ROUTE.checkout) return false;
 
     setBusy(true);
     setError(undefined);
     try {
-      if (mode === "chat") {
-        const created = await clients.chat.execute({
-          kind: "create-chat-thread",
+      if (mode === THREAD_ROUTE.text) {
+        const created = await clients[THREAD_ROUTE.text].execute({
+          kind: THREAD_COMMAND.text.create,
           title: pairedTodoThreadTitle(prompt),
           ...(selectedProject === undefined ? {} : { projectId: selectedProject.id }),
         });
@@ -286,8 +293,8 @@ export function RemoteTodoDraft(props: {
           return refuseCreate("That computer refused to create the thread.");
         await link(String(created.thread.id));
         try {
-          const selected = await clients.chat.execute({
-            kind: "change-chat-provider",
+          const selected = await clients[THREAD_ROUTE.text].execute({
+            kind: THREAD_COMMAND.text.changeProvider,
             threadId: created.thread.id,
             expectedVersion: created.thread.version,
             providerInstanceId: model.providerInstanceId,
@@ -300,9 +307,9 @@ export function RemoteTodoDraft(props: {
           }
           const attachmentIds = [];
           for (const file of images ?? []) {
-            const attachment = await clients.chat.upload({
+            const attachment = await clients[THREAD_ROUTE.text].upload({
               threadId: created.thread.id,
-              attachmentId: decodeChatAttachmentId(crypto.randomUUID()),
+              attachmentId: decodeFolderlessAttachmentId(crypto.randomUUID()),
               displayName: file.name,
               mediaType: file.type,
               bytes: new Uint8Array(await file.arrayBuffer()),
@@ -312,11 +319,11 @@ export function RemoteTodoDraft(props: {
           const currentVersion =
             attachmentIds.length === 0
               ? selected.thread.version
-              : (await clients.chat.thread(selected.thread.id)).thread.version;
-          const submissionId = decodeChatSubmissionId(crypto.randomUUID());
+              : (await clients[THREAD_ROUTE.text].thread(selected.thread.id)).thread.version;
+          const submissionId = decodeFolderlessSubmissionId(crypto.randomUUID());
           try {
-            const sent = await clients.chat.execute({
-              kind: "send-chat-turn",
+            const sent = await clients[THREAD_ROUTE.text].execute({
+              kind: THREAD_COMMAND.text.sendTurn,
               threadId: selected.thread.id,
               expectedVersion: currentVersion,
               submissionId,
@@ -325,7 +332,7 @@ export function RemoteTodoDraft(props: {
             });
             if (sent.kind !== "turn-created") keepUnsentPrompt(prompt);
           } catch {
-            const confirmed = await clients.chat
+            const confirmed = await clients[THREAD_ROUTE.text]
               .thread(created.thread.id)
               .then((view) =>
                 view.turns.some(
@@ -340,10 +347,10 @@ export function RemoteTodoDraft(props: {
         } catch {
           keepUnsentPrompt(prompt);
         }
-      } else if (selectedProject?.type === "work") {
-        const created = await clients.workThread.execute({
-          kind: "create-work-thread",
-          threadId: decodeWorkThreadId(crypto.randomUUID()),
+      } else if (selectedProject?.type === THREAD_ROUTE.folder) {
+        const created = await clients.folderThread.execute({
+          kind: THREAD_COMMAND.folder.create,
+          threadId: decodeThreadId(crypto.randomUUID()),
           projectId: selectedProject.id,
           bindingRevisionId: selectedProject.bindingRevisionId,
           title: pairedTodoThreadTitle(prompt),
@@ -359,20 +366,20 @@ export function RemoteTodoDraft(props: {
         try {
           const attachmentIds = [];
           for (const file of images ?? []) {
-            const attachmentId = decodeWorkAttachmentId(crypto.randomUUID());
-            await clients.workTurn.putAttachment({
+            const attachmentId = decodeFolderAttachmentId(crypto.randomUUID());
+            await clients.folderTurn.putAttachment({
               threadId: created.thread.id,
               attachmentId,
               displayName: file.name,
-              mediaType: decodeWorkAttachmentMediaType(file.type),
+              mediaType: decodeFolderAttachmentMediaType(file.type),
               bytes: new Uint8Array(await file.arrayBuffer()),
             });
             attachmentIds.push(attachmentId);
           }
-          const started = await clients.workTurn.startFirstTurn({
-            kind: "start-work-thread-turn",
-            requestId: decodeWorkTurnRequestId(crypto.randomUUID()),
-            turnId: decodeWorkTurnId(crypto.randomUUID()),
+          const started = await clients.folderTurn.startFirstTurn({
+            kind: THREAD_COMMAND.folder.startTurn,
+            requestId: decodeFolderTurnRequestId(crypto.randomUUID()),
+            turnId: decodeFolderTurnId(crypto.randomUUID()),
             threadId: created.thread.id,
             prompt,
             ...(_computer === undefined ? {} : { computerUseSelection: _computer }),
@@ -431,7 +438,7 @@ export function RemoteTodoDraft(props: {
         />
       </>
     );
-  if (project === undefined && mode !== "chat")
+  if (project === undefined && mode !== THREAD_ROUTE.text)
     return <OctantAlert tone="warning">The Project is no longer available.</OctantAlert>;
   return (
     <>
@@ -451,7 +458,7 @@ export function RemoteTodoDraft(props: {
               {...(project === undefined
                 ? {}
                 : { projectId: project.id, projectName: project.name })}
-              {...(project === undefined || project.type === "chat"
+              {...(project === undefined || project.type === THREAD_ROUTE.text
                 ? {}
                 : { projectRoot: project.binding.canonicalRoot })}
               projects={project === undefined ? [] : [project]}
@@ -464,9 +471,9 @@ export function RemoteTodoDraft(props: {
                   })}
               onSelectProvider={select}
               onCreateThread={create}
-              onCreateCodeThread={createCode}
-              codeExecute={code.execute}
-              codeSettings={code.bootstrap?.settings ?? null}
+              onCreateCheckoutThread={createCode}
+              codeExecute={checkoutThread.execute}
+              checkoutSettings={checkoutThread.bootstrap?.settings ?? null}
               onCancel={props.onClose}
               creating={busy || !props.connected}
               {...(error === undefined ? {} : { errorMessage: error })}

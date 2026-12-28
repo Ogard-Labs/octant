@@ -1101,16 +1101,16 @@ on a Mac.
   `apps/desktop/src/simulatorDeviceHelper.test.ts`, and
   `apps/desktop/src/simulatorDeviceBroker.test.ts`, the bounds and policy by
   `packages/domain/src/appleToolchainPolicy.test.ts`, and posture and parsing by
-  `apps/server/src/code/codeAppManagedTools.test.ts`.
+  `apps/server/src/checkout/codeAppManagedTools.test.ts`.
 - Agent claims, handoff, idle expiry, child cleanup and stale input have
   fake-backend coverage in `apps/server/src/deviceOwnership.test.ts`,
-  `apps/server/src/code/codeAppManagedTools.test.ts` and
+  `apps/server/src/checkout/codeAppManagedTools.test.ts` and
   `apps/server/src/agentRun/agentRunChildDevices.test.ts`. On a live device,
   check refusal from a second thread, pane input from a person, a fresh read
   before typing and reuse following shutdown.
 - When a device action asks is decided in
   `packages/domain/src/appleToolchainPolicy.test.ts` and driven through a turn
-  in `apps/server/src/code/codeOperationRuntime.test.ts`; who counts as the
+  in `apps/server/src/checkout/codeOperationRuntime.test.ts`; who counts as the
   person is in `apps/server/src/wiring/authority.test.ts`.
 - Holds, pinches, folds and pasted text are covered by
   `apps/desktop/src/managedSimulatorHelpers.test.ts`,

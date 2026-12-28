@@ -30,7 +30,7 @@ export function sidebarDestinationArrangeable(id: SidebarDestinationId): boolean
  * What a destination waits for before the sidebar draws it, wherever it is
  * placed. The places come from features and services a person may not have:
  * listed as shown with nothing said, Issues and Linear stood in a list the
- * sidebar did not match. Linear is read only while a Code thread is in front.
+ * sidebar did not match. Linear is read only while a general thread is in front.
  */
 export function sidebarDestinationWait(
   id: SidebarDestinationId,
@@ -56,7 +56,7 @@ export function sidebarDestinationWait(
         return "Appears once Linear is turned on";
       }
       return sources.linearIssues === false
-        ? "Appears with Code threads once Linear is connected"
+        ? "Appears with general threads once Linear is connected"
         : undefined;
     default:
       return undefined;

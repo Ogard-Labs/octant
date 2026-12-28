@@ -8,16 +8,16 @@ import {
   CorrelationId,
   EventId,
   EventName,
-  WorkThreadForkOrigin,
+  FolderForkOrigin,
   decodeAggregateVersion,
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeCodeOperationId,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeEventActor,
   decodeProviderInstanceId,
   decodeUtcTimestamp,
   decodeWindowId,
-  decodeWorkThread,
+  decodeThreadWithFolderGrant,
   type WindowId,
 } from "@octant/contracts";
 import {
@@ -26,31 +26,33 @@ import {
   type ExtensionEffectiveSnapshot,
 } from "@octant/contracts/extension-rpc";
 import type { ConnectorAccessMode } from "@octant/contracts/extension-events";
-import { EXTENSION_TOOL_GRANT_EVENT_NAMES } from "@octant/contracts/extension-events";
+import {
+  EXTENSION_TOOL_GRANT_AGGREGATE,
+  EXTENSION_TOOL_GRANT_EVENT_NAMES,
+} from "@octant/contracts/extension-events";
 import type { ExtensionLifecycleEvent } from "@octant/contracts/extension-events";
 import { AGENT_PLUGINS_MCP_SCHEMA } from "@octant/plugin-host/agent-plugins";
 import { Schema } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CodeOperationEventStore } from "../code/codeOperationEventStore";
+import { CodeOperationEventStore } from "../checkout/codeOperationEventStore";
 import { ExternalContentIngestionStore } from "../context/externalContentIngestionStore";
 import { ExternalContentClearStore } from "../context/externalContentClearStore";
 import {
   readApprovalOutsideContent,
   readThreadExternalContentTaint,
 } from "../context/externalContentTaintProjection";
-import { readAggregateVersion } from "../persistence/chatProjection";
+import { readAggregateVersion } from "../persistence/folderlessThreadProjection";
 import {
   EXTENSION_AGGREGATE_TYPE,
   EXTENSION_LIFECYCLE_EVENT,
 } from "../persistence/extensionProjection";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
-import { ExtensionToolGrantProjection } from "../persistence/extensionToolGrantProjection";
 import {
-  catchUpProjection,
-  ProjectionRegistry,
-  rebuildProjection,
-} from "../persistence/projection";
+  ExtensionToolGrantProjection,
+  extensionToolGrantId,
+} from "../persistence/extensionToolGrantProjection";
+import { catchUpProjection, rebuildProjection } from "../persistence/projection";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
 import { openSqlite } from "../persistence/sqlitePort";
 import { isRoutineHostScope, ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
@@ -505,10 +507,10 @@ function codeHistoryEvents(host: ReturnType<typeof openHost>) {
   });
 }
 
-function settleCodeTurn(events: CodeOperationEventStore, threadId: string) {
+function settleCheckoutTurn(events: CodeOperationEventStore, threadId: string) {
   const operationId = decodeCodeOperationId(randomUUID());
   events.append({
-    threadId: decodeCodeThreadId(threadId),
+    threadId: decodeThreadId(threadId),
     operationId,
     expectedCursor: 0,
     event: { kind: "operation-state", state: "completed" },
@@ -516,7 +518,7 @@ function settleCodeTurn(events: CodeOperationEventStore, threadId: string) {
   return operationId;
 }
 
-function settleWorkTurn(
+function settleFolderTurn(
   host: ReturnType<typeof openHost>,
   threadId: string,
   carriedFrom?: { threadId: string; requestId: string },
@@ -539,7 +541,7 @@ function settleWorkTurn(
     },
     expectedVersion: decodeAggregateVersion(0),
     events: [
-      pending("work.turn-accepted@1", {
+      pending("thread.folder.turn-accepted@1", {
         kind: "turn-accepted",
         requestId,
         threadId,
@@ -568,7 +570,7 @@ function settleWorkTurn(
         },
         acceptedAt: now,
       }),
-      pending("work.turn-updated@1", {
+      pending("thread.folder.turn-updated@1", {
         kind: "turn-updated",
         requestId,
         threadId,
@@ -810,8 +812,11 @@ describe("selected Google tool references", () => {
     };
     const thread =
       mode === "work"
-        ? decodeWorkThread({ ...base, access: access === "approval-gated" ? "ask-first" : access })
-        : decodeCodeThread({
+        ? decodeThreadWithFolderGrant({
+            ...base,
+            access: access === "approval-gated" ? "ask-first" : access,
+          })
+        : decodeThreadWithCheckout({
             ...base,
             executionPolicy: access,
             toolConstraints,
@@ -1236,7 +1241,7 @@ describe("a connector with a saved access choice", () => {
     const ingest = () =>
       host.unprompted({ threadId: threadOne, projectId: projectA, fullAccessTurn: true });
     await ingest();
-    const throughOperationId = settleCodeTurn(codeHistoryEvents(host), threadOne);
+    const throughOperationId = settleCheckoutTurn(codeHistoryEvents(host), threadOne);
     const policy = createConnectorHistoryPolicy({
       connection: host.connection,
       access: host.connectorAccess,
@@ -1325,7 +1330,7 @@ describe("a connector with a saved access choice", () => {
       connectorBinding: () => "sha256:" + "a".repeat(64),
     });
     const events = codeHistoryEvents(host);
-    const parentPoint = settleCodeTurn(events, threadOne);
+    const parentPoint = settleCheckoutTurn(events, threadOne);
     const policy = createConnectorHistoryPolicy({
       connection: host.connection,
       access: host.connectorAccess,
@@ -1339,15 +1344,15 @@ describe("a connector with a saved access choice", () => {
     const allows = () => policy.allows(threadOne, historyProvider);
     await host.setAccess("allow");
     await host.unprompted({ threadId: threadTwo, projectId: projectA, fullAccessTurn: true });
-    const throughOperationId = settleCodeTurn(events, threadTwo);
+    const throughOperationId = settleCheckoutTurn(events, threadTwo);
     expect(allows()).toBe(true);
     events.append({
-      threadId: decodeCodeThreadId(threadOne),
+      threadId: decodeThreadId(threadOne),
       operationId: decodeCodeOperationId(randomUUID()),
       expectedCursor: 0,
       event: {
         kind: "fork-context-delivered",
-        forkThreadId: decodeCodeThreadId(threadTwo),
+        forkThreadId: decodeThreadId(threadTwo),
         throughOperationId,
         mergeOperationId: decodeCodeOperationId(randomUUID()),
         messages: 1,
@@ -1387,7 +1392,7 @@ describe("a connector with a saved access choice", () => {
     const host = openHost(temporaryDirectory(), {
       connectorBinding: () => "sha256:" + "a".repeat(64),
     });
-    const throughOperationId = settleCodeTurn(codeHistoryEvents(host), threadOne);
+    const throughOperationId = settleCheckoutTurn(codeHistoryEvents(host), threadOne);
     await host.setAccess("allow");
     await host.unprompted({ threadId: threadOne, projectId: projectA, fullAccessTurn: true });
     const policy = createConnectorHistoryPolicy({
@@ -1400,7 +1405,7 @@ describe("a connector with a saved access choice", () => {
             chat: () => undefined,
             code: (id) =>
               String(id) === threadTwo
-                ? { forkedFrom: { threadId: decodeCodeThreadId(threadOne), throughOperationId } }
+                ? { forkedFrom: { threadId: decodeThreadId(threadOne), throughOperationId } }
                 : undefined,
             work: () => undefined,
           },
@@ -1416,12 +1421,15 @@ describe("a connector with a saved access choice", () => {
     const host = openHost(temporaryDirectory(), {
       connectorBinding: () => "sha256:" + "a".repeat(64),
     });
-    const clean = settleWorkTurn(host, threadOne);
+    const clean = settleFolderTurn(host, threadOne);
     await host.setAccess("allow");
     await host.unprompted({ threadId: threadOne, projectId: projectA, fullAccessTurn: true });
-    const withConnector = settleWorkTurn(host, threadOne);
-    const copiedClean = settleWorkTurn(host, threadTwo, { threadId: threadOne, requestId: clean });
-    const copiedConnector = settleWorkTurn(host, threadTwo, {
+    const withConnector = settleFolderTurn(host, threadOne);
+    const copiedClean = settleFolderTurn(host, threadTwo, {
+      threadId: threadOne,
+      requestId: clean,
+    });
+    const copiedConnector = settleFolderTurn(host, threadTwo, {
       threadId: threadOne,
       requestId: withConnector,
     });
@@ -1446,7 +1454,7 @@ describe("a connector with a saved access choice", () => {
               const parent = parents.get(String(id));
               return parent === undefined
                 ? undefined
-                : { forkedFrom: Schema.decodeUnknownSync(WorkThreadForkOrigin)(parent) };
+                : { forkedFrom: Schema.decodeUnknownSync(FolderForkOrigin)(parent) };
             },
           },
           threadId,
@@ -2272,25 +2280,6 @@ describe("an MCP tool a person always allows in a Project", () => {
       MIGRATIONS.filter((migration) => migration.version < 98),
       () => now,
     );
-    const runtime = createPhase1RuntimeRegistries();
-    // The table as it stood then cannot hold a row as it is written now, so
-    // the grant reaches the journal alone, as an upgraded host finds it.
-    const journal = new Journal({
-      connection,
-      registry: runtime.events,
-      projections: runtime.projections
-        .all()
-        .filter((projection) => !(projection instanceof ExtensionToolGrantProjection))
-        .reduce((registry, projection) => registry.register(projection), new ProjectionRegistry()),
-      clock: () => now,
-    });
-    const grants = new ExtensionToolGrantStore({
-      journal,
-      connection,
-      uuid: randomUUID,
-      clock: () => now,
-      actor: { kind: "local-user", actorId } as never,
-    });
     const subject = {
       projectId: projectA,
       extensionId,
@@ -2298,16 +2287,44 @@ describe("an MCP tool a person always allows in a Project", () => {
       componentId: "mcp-notes",
       mcpToolName: "search",
     };
-    expect(
-      grants.record({
-        ...subject,
-        version: "1.0.0",
-        digest: `sha256:${"c".repeat(64)}`,
-        definitionDigest: `sha256:${"d".repeat(64)}`,
-      }),
-    ).toBe("recorded");
-
+    // A v97 store records this grant in the journal alone. Seed it in
+    // that schema, then let the upgraded host catch up its projection.
+    connection
+      .prepare(`INSERT INTO event_journal (
+        event_id, aggregate_type, aggregate_id, aggregate_version, event_name,
+        event_version, correlation_id, actor_kind, actor_id, occurred_at, payload_json
+      ) VALUES (?, ?, ?, 1, ?, 1, ?, 'local-user', ?, ?, ?)`)
+      .run(
+        randomUUID(),
+        EXTENSION_TOOL_GRANT_AGGREGATE,
+        projectA,
+        EXTENSION_TOOL_GRANT_EVENT_NAMES.recorded,
+        randomUUID(),
+        actorId,
+        now,
+        JSON.stringify({
+          grantId: extensionToolGrantId(subject),
+          ...subject,
+          version: "1.0.0",
+          digest: `sha256:${"c".repeat(64)}`,
+          definitionDigest: `sha256:${"d".repeat(64)}`,
+        }),
+      );
     applyMigrations(connection, MIGRATIONS, () => now);
+    const runtime = createPhase1RuntimeRegistries();
+    const journal = new Journal({
+      connection,
+      registry: runtime.events,
+      projections: runtime.projections,
+      clock: () => now,
+    });
+    const grants = new ExtensionToolGrantStore({
+      journal,
+      connection,
+      uuid: randomUUID,
+      clock: () => now,
+      actor: decodeEventActor({ kind: "local-user", actorId }),
+    });
     catchUpProjection({
       connection,
       journal,

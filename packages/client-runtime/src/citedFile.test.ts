@@ -61,8 +61,8 @@ describe("a file a reply links", () => {
 
 describe("a file a reply names in inline code", () => {
   it("reads a path with a folder, with or without a line", () => {
-    expect(citedFileFromCode("apps/server/src/codeRoutes.ts:3217")).toEqual({
-      path: "apps/server/src/codeRoutes.ts",
+    expect(citedFileFromCode("apps/server/src/checkoutThreadRoutes.ts:3217")).toEqual({
+      path: "apps/server/src/checkoutThreadRoutes.ts",
       line: 3217,
     });
     expect(citedFileFromCode("/tmp/report.html")).toEqual({ path: "/tmp/report.html" });

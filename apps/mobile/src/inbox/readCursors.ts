@@ -1,3 +1,4 @@
+import { THREAD_ROUTES } from "@octant/contracts/thread-protocol";
 import type { MobileInboxRow } from "@octant/client-runtime";
 import { threadReadsUnread } from "@octant/domain/thread-read-policy";
 
@@ -168,8 +169,7 @@ export function listedThreadsByHostMode(
 ): ReadonlyMap<string, ReadonlySet<string>> {
   const listed = new Map<string, Set<string>>();
   for (const hostId of hostIds)
-    for (const mode of ["chat", "work", "code"] as const)
-      listed.set(`${hostId}:${mode}`, new Set());
+    for (const mode of THREAD_ROUTES) listed.set(`${hostId}:${mode}`, new Set());
   for (const row of rows) listed.get(modeKey(row))?.add(row.threadId);
   return listed;
 }

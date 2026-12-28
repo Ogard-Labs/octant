@@ -1,8 +1,9 @@
+import { THREAD_PROTOCOL, THREAD_ROUTE } from "./threadProtocol";
 import { Schema } from "effect";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { CodeCheckoutId, CodeThreadId } from "./code";
+import { ThreadId } from "./threadId";
+import { CodeCheckoutId } from "./checkoutThreads";
 import { ProjectId } from "./projects";
-import { WorkThreadId } from "./workThreads";
 
 const brandedUuid = <B extends string>(brand: Parameters<typeof Schema.brand<B>>[0]) =>
   Schema.String.pipe(Schema.check(Schema.isGUID()), Schema.brand<B>(brand));
@@ -64,18 +65,18 @@ export const MAX_FILE_MENTION_CHARACTERS = 8_000;
 
 /**
  * The thread whose bound root a file mention resolves against. Chat is not a
- * variant: Chat Projects have no filesystem authority, so this surface cannot
+ * variant: memory Projects have no filesystem authority, so this surface cannot
  * even be expressed there.
  */
 export const FileMentionScope = Schema.Union([
   Schema.Struct({
-    mode: Schema.Literal("code"),
-    threadId: CodeThreadId,
+    mode: Schema.Literal(THREAD_ROUTE.checkout),
+    threadId: ThreadId,
     checkoutId: CodeCheckoutId,
   }),
   Schema.Struct({
-    mode: Schema.Literal("work"),
-    threadId: WorkThreadId,
+    mode: Schema.Literal(THREAD_ROUTE.folder),
+    threadId: ThreadId,
   }),
 ]);
 export type FileMentionScope = typeof FileMentionScope.Type;
@@ -127,7 +128,7 @@ export type UnavailableFileMention = typeof UnavailableFileMention.Type;
 export const FolderMentionScope = Schema.Union([
   FileMentionScope,
   Schema.Struct({
-    mode: Schema.Literals(["code-draft", "work-draft"]),
+    mode: Schema.Literals([THREAD_PROTOCOL.checkoutDraft, THREAD_PROTOCOL.folderDraft]),
     projectId: ProjectId,
   }),
 ]);

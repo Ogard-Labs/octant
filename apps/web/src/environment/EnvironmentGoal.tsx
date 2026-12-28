@@ -13,7 +13,7 @@ export interface EnvironmentGoalProps {
 }
 
 /**
- * A Code thread's goal, shown only once one exists. The lead sets the goal and
+ * A checkout thread's goal, shown only once one exists. The lead sets the goal and
  * its criteria and records each check's outcome; the thread's person reads the
  * ledger here and revises it elsewhere, so this surface offers no controls.
  * A thread without a goal, or a host that cannot be read, shows nothing rather

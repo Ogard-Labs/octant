@@ -105,7 +105,7 @@ describe("SpendCeilingCommand", () => {
     expect(
       decodeSpendCeilingCommand({
         kind: "set-spend-ceiling",
-        scope: { kind: "thread", threadType: "chat-thread", threadId: ids.thread },
+        scope: { kind: "thread", threadType: "thread.text", threadId: ids.thread },
         expectedVersion: 0,
         policy: { tokenBudget: 8_000 },
         window: { kind: "lifetime" },

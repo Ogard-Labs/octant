@@ -11,9 +11,9 @@ import { describe, expect, it, vi } from "vitest";
 import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import { ProjectDesktopRecipeSection } from "./ProjectDesktopRecipeSection";
 
-type CodeProjectSummary = Extract<ProjectSummary, { readonly type: "code" }>;
+type CheckoutProjectSummary = Extract<ProjectSummary, { readonly type: "code" }>;
 
-function project(desktopRecipe?: DesktopRecipe): CodeProjectSummary {
+function project(desktopRecipe?: DesktopRecipe): CheckoutProjectSummary {
   const summary = decodeProjectSummary({
     id: "80000000-0000-4000-8000-000000000001",
     type: "code",
@@ -405,7 +405,11 @@ describe("ProjectDesktopRecipeSection", () => {
       />,
     );
     expect(await screen.findByRole("button", { name: "Set recipe" })).toBeVisible();
-    expect(screen.getByText(/^Set a recipe, and the Desktop tool .*can start a/)).toBeVisible();
+    expect(
+      screen.getByText(
+        /^Set a recipe, and agents in this Project can use the Desktop tool to start a/,
+      ),
+    ).toBeVisible();
   });
 
   it("offers nothing to set when the host offers no provider", async () => {

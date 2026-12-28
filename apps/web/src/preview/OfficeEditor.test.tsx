@@ -9,13 +9,13 @@ import { FileDisplayMaskContext } from "../privacy/displayMask";
 import { useRef, type ReactNode } from "react";
 import {
   decodeCodeCheckoutId,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeCodeRelativePath,
-  decodeWorkThread,
-  decodeWorkTurnState,
+  decodeThreadWithFolderGrant,
+  decodeFolderTurnState,
 } from "@octant/contracts";
-import { workTurnCapabilityFacts } from "@octant/domain";
-import { WorkThreadWorkspace } from "../work/WorkThreadWorkspace";
+import { folderTurnCapabilityFacts } from "@octant/domain";
+import { FolderWorkspace } from "../folder/FolderWorkspace";
 import {
   DocumentComposerProvider,
   DocumentPaneActive,
@@ -49,7 +49,7 @@ const wordChunks = (lines: readonly string[]) =>
   );
 const paragraphs = wordChunks(["Draft", "Notes"]);
 
-const threadId = decodeCodeThreadId("10000000-0000-4000-8000-000000000001");
+const threadId = decodeThreadId("10000000-0000-4000-8000-000000000001");
 const checkoutId = decodeCodeCheckoutId("20000000-0000-4000-8000-000000000002");
 const inBothModes = it.each(["work", "code"] as const);
 function forMode(mode: "work" | "code", manifest: PreviewManifest): PreviewManifest {
@@ -57,7 +57,7 @@ function forMode(mode: "work" | "code", manifest: PreviewManifest): PreviewManif
     ? manifest
     : {
         ...manifest,
-        target: { ...manifest.target, boundCodeThreadId: threadId },
+        target: { ...manifest.target, checkoutThreadId: threadId },
       };
 }
 
@@ -78,7 +78,7 @@ function fixture(
     text,
   };
   const subject = {
-    ...(target.boundCodeThreadId
+    ...(target.checkoutThreadId
       ? { mode: "code" as const, checkoutId }
       : { mode: "work" as const }),
     projectId: target.projectId,
@@ -808,7 +808,7 @@ it("keeps local proposals when refreshed account choices remount the viewer and 
 });
 
 function reportThread(access: "plan" | "ask-first", version = access === "plan" ? 2 : 1) {
-  return decodeWorkThread({
+  return decodeThreadWithFolderGrant({
     id: "10000000-0000-4000-8000-000000000001",
     projectId: word.target.projectId,
     title: "Report",
@@ -823,10 +823,10 @@ function reportThread(access: "plan" | "ask-first", version = access === "plan" 
   });
 }
 
-it("withdraws editing when the active Work thread enters Plan but keeps quoting available", async () => {
+it("withdraws editing when the active folder thread enters Plan but keeps quoting available", async () => {
   const threadClient = { execute: vi.fn() } as never;
   const pane = (thread: ReturnType<typeof reportThread>) => (
-    <WorkThreadWorkspace
+    <FolderWorkspace
       initialThread={thread}
       threadClient={threadClient}
       threadId={thread.id}
@@ -846,7 +846,7 @@ it("withdraws editing when the active Work thread enters Plan but keeps quoting 
 
 it("waits for a running Plan turn to end after the default changes to Ask first", async () => {
   const thread = reportThread("plan");
-  const turn = decodeWorkTurnState({
+  const turn = decodeFolderTurnState({
     requestId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
     threadId: thread.id,
     turnId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
@@ -863,7 +863,7 @@ it("waits for a running Plan turn to end after the default changes to Ask first"
     status: "running",
     prompt: "Review the report",
     transcript: [{ role: "user", text: "Review the report" }],
-    capabilities: workTurnCapabilityFacts("plan"),
+    capabilities: folderTurnCapabilityFacts("plan"),
     version: 1,
     acceptedAt: thread.createdAt,
     updatedAt: thread.updatedAt,
@@ -880,7 +880,7 @@ it("waits for a running Plan turn to end after the default changes to Ask first"
     })),
   };
   const pane = (initialThread: typeof thread, client: typeof running | typeof completed) => (
-    <WorkThreadWorkspace
+    <FolderWorkspace
       changeRevision={0}
       initialThread={initialThread}
       threadClient={threadClient}
@@ -928,7 +928,7 @@ it.each(["before", "after"])(
     const { user, grants } = fixture(
       word,
       paragraphs,
-      <WorkThreadWorkspace
+      <FolderWorkspace
         changeRevision={0}
         initialThread={thread}
         threadClient={{ execute: vi.fn() } as never}
@@ -976,7 +976,7 @@ it.each(["ended", "snapshot-required"])(
     const { user, text } = fixture(
       word,
       paragraphs,
-      <WorkThreadWorkspace
+      <FolderWorkspace
         changeRevision={0}
         initialThread={thread}
         threadClient={{ execute: vi.fn() } as never}

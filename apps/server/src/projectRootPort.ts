@@ -1,7 +1,8 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { realpath, stat } from "node:fs/promises";
 import type { CanonicalProjectBinding, ProjectType } from "@octant/contracts";
 
-type BoundProjectType = Exclude<ProjectType, "chat">;
+type BoundProjectType = Exclude<ProjectType, typeof THREAD_ROUTE.text>;
 interface DirectoryStat {
   isDirectory(): boolean;
 }

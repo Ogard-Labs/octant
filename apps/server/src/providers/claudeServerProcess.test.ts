@@ -14,11 +14,11 @@ import { join } from "node:path";
 import { query, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { Effect } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
-import { decodeWindowId, type CodeThread } from "@octant/contracts";
+import { decodeWindowId, type ThreadWithCheckout } from "@octant/contracts";
 import type { ServerProject } from "@octant/contracts/server-projects";
 import { ServerConnection } from "../serverProjects/serverConnection";
 import {
-  bindServerCodeTurn,
+  bindServerCheckoutTurn,
   SERVER_PLACEMENT_STRICT_REFUSAL,
   serverCodeCheckout,
 } from "../serverProjects/serverProjectThreads";
@@ -129,8 +129,8 @@ function bind(
     providerInstanceId: "00000000-0000-4000-8000-0000000000ef",
     modelId: "claude-sonnet",
     executionPolicy: "approval-gated",
-  } as unknown as CodeThread;
-  return bindServerCodeTurn(
+  } as unknown as ThreadWithCheckout;
+  return bindServerCheckoutTurn(
     {
       store: {
         codeProject: (id) => (id === String(project.id) ? project : undefined),

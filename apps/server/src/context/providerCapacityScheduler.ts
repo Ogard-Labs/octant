@@ -474,7 +474,7 @@ export class ProviderCapacityScheduler {
       readAtMs <= heldAtMs
     ) {
       // The reading is older, but the work it came with still names how it
-      // runs: a Chat turn keeps its two requests at once even when a scheduled
+      // runs: a folderless turn keeps its two requests at once even when a scheduled
       // reading kept the enforcement a compaction seeded.
       if (input.enforcement !== undefined) this.#adoptEnforcement(held, input.enforcement);
       return false;
@@ -966,9 +966,9 @@ export class ProviderCapacityScheduler {
    * longer refuses once none of its exhausted windows still holds, each by its
    * own rule (its reset time passed, or, with none, the next scheduled reading
    * was due since the facts were received), until newer facts say otherwise. If the
-   * provider then refuses a request, that refusal is its own answer. Only a Chat turn refreshed facts, so an exhausted window held every
+   * provider then refuses a request, that refusal is its own answer. Only a folderless turn refreshed facts, so an exhausted window held every
    * routine run, managed child and compaction past its reset until the person
-   * happened to send a Chat turn on that provider.
+   * happened to send a folderless turn on that provider.
    */
   #withoutLapsedEvidence(
     limits: ProviderServiceLimits,

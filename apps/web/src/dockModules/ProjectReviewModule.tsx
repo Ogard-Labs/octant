@@ -1,4 +1,4 @@
-import { projectPullRequestKey } from "../code/projectPullRequestKey";
+import { projectPullRequestKey } from "../checkout/projectPullRequestKey";
 import { lazy, Suspense } from "react";
 import type { DockProjectPullRequestReviewToolProps } from "../shell/DockProjectPullRequestReviewTool";
 import { DockModuleBoundary } from "../shell/DockModuleBoundary";

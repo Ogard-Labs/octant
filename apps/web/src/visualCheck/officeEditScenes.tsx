@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { PreviewClient } from "@octant/client-runtime/preview-client";
 import { decodeContentSha256 } from "@octant/contracts/previews";
 import { useEffect, useRef, useState } from "react";
@@ -12,7 +13,7 @@ import { drawn } from "./surfaceScenes";
 
 /**
  * A paragraph of a Word file on this computer, edited from the Document tool
- * beside its Work thread and refused at Save because the file changed: the
+ * beside its folder thread and refused at Save because the file changed: the
  * words as they were, as they are now, the proposal and the notice over it,
  * with the changed file behind the dialog.
  */
@@ -31,7 +32,7 @@ const MANIFEST = buildManifest({
   bounds: { blocks: PARAGRAPHS.length },
 });
 const SUBJECT = {
-  mode: "work",
+  mode: THREAD_ROUTE.folder,
   projectId: MANIFEST.target.projectId,
   threadId: "10000000-0000-4000-8000-000000000001",
 } as const;

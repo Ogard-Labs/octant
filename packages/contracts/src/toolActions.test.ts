@@ -55,7 +55,7 @@ describe("ToolActionRequest", () => {
   });
 
   it("allows unfiled Chat authority while rejecting filesystem fields", () => {
-    const chatAuthority = {
+    const folderlessThreadAuthority = {
       hostId: ids.host,
       mode: "chat",
       providerInstanceId: authority.providerInstanceId,
@@ -64,14 +64,14 @@ describe("ToolActionRequest", () => {
     expect(
       decodeToolActionRequest({
         ...request,
-        authority: chatAuthority,
+        authority: folderlessThreadAuthority,
         approval: { kind: "not-required" },
       }),
-    ).toMatchObject({ authority: chatAuthority });
+    ).toMatchObject({ authority: folderlessThreadAuthority });
     expect(() =>
       decodeToolActionRequest({
         ...request,
-        authority: { ...chatAuthority, rootId: ids.root },
+        authority: { ...folderlessThreadAuthority, rootId: ids.root },
       }),
     ).toThrow();
     expect(() =>

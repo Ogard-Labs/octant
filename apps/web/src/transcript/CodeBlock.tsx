@@ -196,7 +196,7 @@ export function useColorizedLines(
       }
       const seq = ++requestSeqRef.current;
       const cacheResult = !hasPrefixRef.current;
-      void import("../code/monacoRuntime")
+      void import("../checkout/monacoRuntime")
         .then((runtime) => runtime.colorizeCode(request.code, request.language, request.colors))
         .then((html) => {
           if (unmountedRef.current || seq !== requestSeqRef.current || html === undefined) return;

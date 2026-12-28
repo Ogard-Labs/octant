@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { act } from "react";
@@ -172,7 +173,7 @@ async function renderPanel(
   panelTransport: MobileRemoteTransport = transport,
   authenticator: BiometricAuthenticator = confirming(),
   watchingOnly = false,
-  mode?: "chat" | "work" | "code",
+  mode?: ThreadRoute,
   more: Partial<NativeHarnessSessionPanelProps> = {},
 ): Promise<HTMLElement> {
   vi.mocked(loadMobileNativeHarnessSession).mockResolvedValue(view);

@@ -1,4 +1,4 @@
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   decodeMultiModelPoolCandidate,
   decodeMultiModelRoutingVendorId,
@@ -50,7 +50,7 @@ export type ComposerPoolModel =
 export interface BuildComposerPoolModelInput {
   readonly snapshot: ProviderRegistrySnapshot | undefined;
   readonly hostId: HostId;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly current?:
     | {
         readonly providerInstanceId: ProviderInstanceId;
@@ -212,7 +212,7 @@ export function poolRejectionLabel(reason: MultiModelCandidateRejectionReason): 
 function candidateFacts(
   candidate: MultiModelPoolCandidate,
   snapshot: ProviderRegistrySnapshot,
-  mode: OctantMode,
+  mode: ThreadRoute,
 ): MultiModelCandidateRuntimeFacts {
   const instance = snapshot.instances.find(
     (entry) => String(entry.id) === String(candidate.providerInstanceId),

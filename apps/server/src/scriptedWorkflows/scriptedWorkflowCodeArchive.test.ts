@@ -7,7 +7,7 @@ import { scriptedWorkflowNewThreadId } from "./scriptedWorkflowEventStore";
 import { heldReply, RealWorkflowHost } from "./scriptedWorkflowRealHost.test-support";
 
 /*
- * A Code Project archived or erased on each side of each of Code's barriers,
+ * A checkout Project archived or erased on each side of each of Code's barriers,
  * on the real host: Code's own creation, its controller and its result append
  * are real, and the real live-fact reader reads the Project's own record. The
  * change lands inside the call Code makes at the barrier, so it commits
@@ -54,13 +54,13 @@ async function codeHost(): Promise<RealWorkflowHost> {
 }
 
 /**
- * Archives or unarchives the Code Project in the journal, in the same
+ * Archives or unarchives the checkout Project in the journal, in the same
  * synchronous step the Project service commits it with, so the change can
  * land inside one of Code's synchronous barrier calls.
  */
 function setProjectLifecycle(host: RealWorkflowHost, lifecycle: "active" | "archived"): void {
   const persistence = host.boot.persistence;
-  const project = persistence.readProject(decodeProjectId(host.codeProjectId));
+  const project = persistence.readProject(decodeProjectId(host.checkoutProjectId));
   if (project === undefined) throw new Error("the Project is missing");
   const next = changeProjectLifecycle(project, lifecycle, new Date().toISOString() as UtcTimestamp);
   persistence.journal.append({
@@ -82,7 +82,7 @@ function setProjectLifecycle(host: RealWorkflowHost, lifecycle: "active" | "arch
 
 function eraseProject(host: RealWorkflowHost) {
   return host.boot.json("/api/host-control/thread-purge", "POST", {
-    scope: { kind: "project", projectId: host.codeProjectId },
+    scope: { kind: "project", projectId: host.checkoutProjectId },
     confirm: true,
   });
 }
@@ -131,7 +131,7 @@ async function arrive(host: RealWorkflowHost, row: Row, column: Column): Promise
     }
     releaseBarrier = host.engine.ownership.raiseBarrier({
       kind: "project",
-      projectId: host.codeProjectId,
+      projectId: host.checkoutProjectId,
     });
     // The route's purge raises its own barrier; ours stands until it answers.
     erasing = eraseProject(host).finally(() => releaseBarrier?.());
@@ -178,7 +178,7 @@ function neverRunning(host: RealWorkflowHost, operationId: string): void {
   );
 }
 
-describe("a Code Project archived on either side of each Code barrier", () => {
+describe("a checkout Project archived on either side of each Code barrier", () => {
   it.each(ROWS.map((row) => ({ row })))(
     "archive at $row",
     async ({ row }) => {
@@ -188,7 +188,7 @@ describe("a Code Project archived on either side of each Code barrier", () => {
       const threadId = scriptedWorkflowNewThreadId(runId, 1, 1);
 
       if (row === "running") {
-        // An accepted Code turn runs to its end, which is recorded.
+        // An accepted checkout turn runs to its end, which is recorded.
         await host.settle(runId);
         expect(host.names(runId)).not.toContain("turn-ended");
         cell.held.release({ kind: "text", text: "Labelled it." });
@@ -249,7 +249,7 @@ describe("a Code Project archived on either side of each Code barrier", () => {
   );
 });
 
-describe("a Code Project erased on either side of each Code barrier", () => {
+describe("a checkout Project erased on either side of each Code barrier", () => {
   /**
    * What the run, Code and the provider held when the purge found the Project
    * quiet, before it erased the Project's threads and worktrees.
@@ -300,7 +300,7 @@ describe("a Code Project erased on either side of each Code barrier", () => {
       expect(host.engine.store.projection.definition(cell.definitionId)).toBeUndefined();
 
       if (row === "running") {
-        // An accepted Code turn is interrupted by identity before the erasure.
+        // An accepted checkout turn is interrupted by identity before the erasure.
         expect(seen?.requests).toBe(1);
         expect(seen?.turnEnds[0]?.payload.outcome).toBe("stopped");
         expect(host.provider.requestsMarked(MARKER)).toHaveLength(1);
@@ -343,7 +343,7 @@ describe("the first new Code claim after its Project is unarchived", () => {
       WAIT,
     );
     const fx = host.workflowService();
-    fx.held.add(host.codeProjectId);
+    fx.held.add(host.checkoutProjectId);
 
     // An archived Project is a fact no approval can hold.
     const archivedSheet = fx.service.revision(fx.window, runId);

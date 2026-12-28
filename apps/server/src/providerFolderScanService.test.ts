@@ -17,7 +17,7 @@ import {
   decodeProject,
   decodeProjectId,
   decodeWindowId,
-  type CodeProject,
+  type CheckoutProject,
   type EventActor,
   type Project,
   type ProviderInstance,
@@ -155,7 +155,7 @@ function createFakeProjectService(receipts: BindingReceiptStore, now: () => numb
     readonly windowId: WindowId;
     readonly name: string;
     readonly canonicalRoot: string;
-    readonly project: CodeProject;
+    readonly project: CheckoutProject;
     readonly command: Record<string, unknown>;
     readonly actor: EventActor | undefined;
   }> = [];
@@ -177,21 +177,21 @@ function createFakeProjectService(receipts: BindingReceiptStore, now: () => numb
         projectType: "code",
         now: now(),
       });
-      const timestamp = "2026-11-21T10:00:00.000Z" as CodeProject["createdAt"];
-      const project: CodeProject = {
+      const timestamp = "2026-11-21T10:00:00.000Z" as CheckoutProject["createdAt"];
+      const project: CheckoutProject = {
         id: decodeProjectId(command.projectId),
         name: command.name,
         type: "code",
         lifecycle: "active",
         pinned: false,
-        rank: "0/1" as CodeProject["rank"],
-        version: 1 as CodeProject["version"],
+        rank: "0/1" as CheckoutProject["rank"],
+        version: 1 as CheckoutProject["version"],
         createdAt: timestamp,
         updatedAt: timestamp,
         binding,
         bindingHistory: [
           {
-            revisionId: randomUUID() as CodeProject["bindingHistory"][number]["revisionId"],
+            revisionId: randomUUID() as CheckoutProject["bindingHistory"][number]["revisionId"],
             revision: 1,
             currentBinding: binding,
             actor: { kind: "local-user", actorId: "octant-local-user" as never },
@@ -215,7 +215,7 @@ function createFakeProjectService(receipts: BindingReceiptStore, now: () => numb
   return {
     service,
     created,
-    activeCodeProjects: (): ReadonlyArray<Project> => created.map((entry) => entry.project),
+    activeCheckoutProjects: (): ReadonlyArray<Project> => created.map((entry) => entry.project),
   };
 }
 
@@ -266,7 +266,7 @@ describe("ProviderFolderScanService", () => {
       discoveryPorts: BUILTIN_PROVIDER_FOLDER_DISCOVERY_PORTS,
       env: {},
       readProviderInstances: () => [],
-      readCodeProjects: () => projects,
+      readCheckoutProjects: () => projects,
       isHostStrict: () => false,
       bindingReceiptStore: receipts,
       projectRootPort: new ProjectRootPort(),
@@ -383,7 +383,7 @@ describe("ProviderFolderScanService", () => {
         XDG_DATA_HOME: xdgDataHome,
       },
       readProviderInstances: () => [],
-      readCodeProjects: () => fakeProjects.activeCodeProjects(),
+      readCheckoutProjects: () => fakeProjects.activeCheckoutProjects(),
       isHostStrict: () => false,
       bindingReceiptStore: receipts,
       projectRootPort: new ProjectRootPort(),
@@ -432,7 +432,7 @@ describe("ProviderFolderScanService", () => {
     expect(statSync(claudeFile).mtimeMs).toBe(claudeBeforeMtime);
   });
 
-  it("imports only the ticked folders as Code Projects", async () => {
+  it("imports only the ticked folders as checkout Projects", async () => {
     const home = makeTempDir("octant-import-home-");
     const repoOne = join(home, "code", "one");
     const repoTwo = join(home, "code", "two");
@@ -474,7 +474,7 @@ describe("ProviderFolderScanService", () => {
       discoveryPorts: BUILTIN_PROVIDER_FOLDER_DISCOVERY_PORTS,
       env: {},
       readProviderInstances: () => [registeredInstance],
-      readCodeProjects: () => fakeProjects.activeCodeProjects(),
+      readCheckoutProjects: () => fakeProjects.activeCheckoutProjects(),
       isHostStrict: () => false,
       bindingReceiptStore: receipts,
       projectRootPort: new ProjectRootPort(),
@@ -555,7 +555,7 @@ describe("ProviderFolderScanService", () => {
       discoveryPorts: BUILTIN_PROVIDER_FOLDER_DISCOVERY_PORTS,
       env: {},
       readProviderInstances: () => [],
-      readCodeProjects: () => [],
+      readCheckoutProjects: () => [],
       isHostStrict: () => false,
       bindingReceiptStore: receipts,
       projectRootPort: new ProjectRootPort(),
@@ -575,7 +575,7 @@ describe("ProviderFolderScanService", () => {
       discoveryPorts: BUILTIN_PROVIDER_FOLDER_DISCOVERY_PORTS,
       env: {},
       readProviderInstances: () => [],
-      readCodeProjects: () => [],
+      readCheckoutProjects: () => [],
       isHostStrict: () => false,
       bindingReceiptStore: receipts,
       projectRootPort: new ProjectRootPort(),
@@ -596,7 +596,7 @@ describe("ProviderFolderScanService", () => {
       discoveryPorts: BUILTIN_PROVIDER_FOLDER_DISCOVERY_PORTS,
       env: {},
       readProviderInstances: () => [],
-      readCodeProjects: () => [],
+      readCheckoutProjects: () => [],
       isHostStrict: () => false,
       bindingReceiptStore: receipts,
       projectRootPort: new ProjectRootPort(),
@@ -634,7 +634,7 @@ describe("ProviderFolderScanService", () => {
       discoveryPorts: BUILTIN_PROVIDER_FOLDER_DISCOVERY_PORTS,
       env: {},
       readProviderInstances: () => [],
-      readCodeProjects: () => [],
+      readCheckoutProjects: () => [],
       isHostStrict: () => strict,
       bindingReceiptStore: receipts,
       projectRootPort: new ProjectRootPort(),
@@ -711,7 +711,7 @@ describe("ProviderFolderScanService", () => {
         PI_CODING_AGENT_SESSION_DIR: customPiSessions,
       },
       readProviderInstances: () => [registeredCodex],
-      readCodeProjects: () => [],
+      readCheckoutProjects: () => [],
       isHostStrict: () => false,
       bindingReceiptStore: receipts,
       projectRootPort: new ProjectRootPort(),
@@ -764,7 +764,7 @@ describe("ProviderFolderScanService", () => {
         env,
         discoveryPorts: BUILTIN_PROVIDER_FOLDER_DISCOVERY_PORTS,
         readProviderInstances: () => [],
-        readCodeProjects: () => [],
+        readCheckoutProjects: () => [],
         isHostStrict: () => false,
         bindingReceiptStore: receipts,
         projectRootPort: new ProjectRootPort(),
@@ -799,7 +799,7 @@ describe("ProviderFolderScanService", () => {
       discoveryPorts: BUILTIN_PROVIDER_FOLDER_DISCOVERY_PORTS,
       env: {},
       readProviderInstances: () => [],
-      readCodeProjects: () => fakeProjects.activeCodeProjects(),
+      readCheckoutProjects: () => fakeProjects.activeCheckoutProjects(),
       isHostStrict: () => false,
       requireGitRepository: () => requireGit,
       bindingReceiptStore: receipts,
@@ -864,7 +864,7 @@ describe("ProviderFolderScanService", () => {
       discoveryPorts: BUILTIN_PROVIDER_FOLDER_DISCOVERY_PORTS,
       env: {},
       readProviderInstances: () => [],
-      readCodeProjects: () => fakeProjects.activeCodeProjects(),
+      readCheckoutProjects: () => fakeProjects.activeCheckoutProjects(),
       isHostStrict: () => false,
       bindingReceiptStore: receipts,
       projectRootPort: new ProjectRootPort(),
@@ -947,7 +947,7 @@ describe("ProviderFolderScanService", () => {
       discoveryPorts: BUILTIN_PROVIDER_FOLDER_DISCOVERY_PORTS,
       env: {},
       readProviderInstances: () => [],
-      readCodeProjects: () => [],
+      readCheckoutProjects: () => [],
       isHostStrict: () => false,
       bindingReceiptStore: receipts,
       projectRootPort: new ProjectRootPort(),
@@ -990,7 +990,7 @@ describe("ProviderFolderScanService", () => {
       discoveryPorts: BUILTIN_PROVIDER_FOLDER_DISCOVERY_PORTS,
       env: {},
       readProviderInstances: () => [],
-      readCodeProjects: () => [],
+      readCheckoutProjects: () => [],
       isHostStrict: () => {
         strictChecks += 1;
         return strictChecks > 2;
@@ -1016,7 +1016,7 @@ describe("ProviderFolderScanService", () => {
       discoveryPorts: BUILTIN_PROVIDER_FOLDER_DISCOVERY_PORTS,
       env: {},
       readProviderInstances: () => [],
-      readCodeProjects: () => [],
+      readCheckoutProjects: () => [],
       isHostStrict: () => strict,
       bindingReceiptStore: receipts,
       projectRootPort,
@@ -1058,7 +1058,7 @@ describe("ProviderFolderScanService", () => {
       discoveryPorts: BUILTIN_PROVIDER_FOLDER_DISCOVERY_PORTS,
       env: {},
       readProviderInstances: () => [],
-      readCodeProjects: () => [],
+      readCheckoutProjects: () => [],
       isHostStrict: () => false,
       bindingReceiptStore: receipts,
       projectRootPort: new ProjectRootPort(),
@@ -1132,7 +1132,7 @@ describe("ProviderFolderScanService", () => {
         }
         return [];
       },
-      readCodeProjects: () => [],
+      readCheckoutProjects: () => [],
       isHostStrict: () => false,
       bindingReceiptStore: receipts,
       projectRootPort: new ProjectRootPort(),
@@ -1193,7 +1193,7 @@ describe("ProviderFolderScanService", () => {
       discoveryPorts: BUILTIN_PROVIDER_FOLDER_DISCOVERY_PORTS,
       env: {},
       readProviderInstances: () => [],
-      readCodeProjects: () => [],
+      readCheckoutProjects: () => [],
       isHostStrict: () => false,
       bindingReceiptStore: receipts,
       projectRootPort: new ProjectRootPort(),
@@ -1236,7 +1236,7 @@ describe("ProviderFolderScanService", () => {
       discoveryPorts: BUILTIN_PROVIDER_FOLDER_DISCOVERY_PORTS,
       env: {},
       readProviderInstances: () => [],
-      readCodeProjects: () => [],
+      readCheckoutProjects: () => [],
       isHostStrict: () => false,
       bindingReceiptStore: receipts,
       projectRootPort: new ProjectRootPort(),
@@ -1332,7 +1332,7 @@ describe("ProviderFolderScanService", () => {
       env: {},
       discoveryPorts: [brokenPort, customPort],
       readProviderInstances: () => [],
-      readCodeProjects: () => [],
+      readCheckoutProjects: () => [],
       isHostStrict: () => false,
       bindingReceiptStore: receipts,
       projectRootPort: new ProjectRootPort(),
@@ -1397,7 +1397,7 @@ describe("ProviderFolderScanService", () => {
         discoveryPorts: BUILTIN_PROVIDER_FOLDER_DISCOVERY_PORTS,
         env: {},
         readProviderInstances: () => [],
-        readCodeProjects: () => [],
+        readCheckoutProjects: () => [],
         isHostStrict: () => false,
         bindingReceiptStore: receipts,
         projectRootPort: new ProjectRootPort(),

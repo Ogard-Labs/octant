@@ -1050,7 +1050,7 @@ describe("runtime Project resolution", () => {
       ({ id, type: "code", lifecycle: "active", binding: { canonicalRoot: root } }) as never;
     const persistence = {
       readProjects: () => [project(projectId, outer), project(otherProjectId, inner)],
-      readCodeThread: (threadId: unknown) =>
+      readThreadWithCheckout: (threadId: unknown) =>
         String(threadId) === "00000000-0000-4000-8000-0000000000c1"
           ? ({ projectId: otherProjectId } as never)
           : undefined,
@@ -1072,7 +1072,7 @@ describe("runtime Project resolution", () => {
     for (const folder of [legacy, own]) mkdirSync(folder, { recursive: true });
     const persistence = {
       readProjects: () => [],
-      readCodeThread: (threadId: unknown) =>
+      readThreadWithCheckout: (threadId: unknown) =>
         String(threadId) === threadOf ? ({ projectId: otherProjectId } as never) : undefined,
     };
     vi.stubEnv("OCTANT_KEYCHAIN_SERVICE_FAMILY", "octant-nightly-test-data");

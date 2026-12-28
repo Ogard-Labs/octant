@@ -1,9 +1,9 @@
-import type { CodeWorktreeRef } from "@octant/contracts/code";
+import type { CodeWorktreeRef } from "@octant/contracts/checkout-threads";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CodeBranchSelector } from "../code/composer/CodeBranchSelector";
-import { CodeWhereControl } from "../code/composer/CodeWhereControl";
+import { CodeBranchSelector } from "../checkout/composer/CodeBranchSelector";
+import { CodeWhereControl } from "../checkout/composer/CodeWhereControl";
 import { KEYBINDINGS_STORAGE_KEY } from "../keybindings/useKeybindings";
 import {
   ComposerControlProvider,

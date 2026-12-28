@@ -18,7 +18,7 @@ export const classifyWorkSourceAvailability: typeof classifySourceAvailability =
     : classifySourceAvailability(current, known);
 
 /**
- * The host rejects Plan before admitting a Work thread mutation. Admitted
+ * The host rejects Plan before admitting a folder thread mutation. Admitted
  * mutations are either `full` (the user is acting directly) or `approval-gated` (an agent
  * is acting and the user must approve side effects). Destructive and lossy
  * changes require explicit approval regardless of posture.
@@ -215,7 +215,7 @@ export function classifyDestructiveChange(input: {
       return {
         change: "destructive",
         requiresApproval: true,
-        notice: "Deletion removes the artifact from the confined Work root",
+        notice: "Deleting this artifact removes it from the thread’s folder.",
       };
     case "transform": {
       const from = input.format;
@@ -252,9 +252,9 @@ export function classifyDestructiveChange(input: {
 const INHERENTLY_LIMITED_WORK_FORMATS: ReadonlyArray<WorkArtifactFormat> = ["docx", "xlsx", "pptx"];
 
 const INHERENT_LIMIT_NOTICES: Readonly<Record<string, string>> = {
-  docx: "In formatted documents, Work can revise one stretch of text with the same formatting per paragraph, including in tables. Open the file externally for other edits.",
-  xlsx: "In formatted workbooks, Work can revise only supported first-sheet values. Open the file externally to recalculate formulas and refresh charts or pivots.",
-  pptx: "In presentations with existing layouts, Work can revise only title and body text. Open the file externally for other edits.",
+  docx: "In formatted documents, Octant can revise one stretch of text with the same formatting per paragraph, including in tables. Open the file externally for other edits.",
+  xlsx: "In formatted workbooks, Octant can revise only supported first-sheet values. Open the file externally to recalculate formulas and refresh charts or pivots.",
+  pptx: "In presentations with existing layouts, Octant can revise only title and body text. Open the file externally for other edits.",
 };
 
 /**
@@ -272,7 +272,7 @@ export function classifyWorkFidelity(
   if (exceedsBudget) {
     return {
       level: "limited",
-      notice: notice ?? "Configured Work budget exceeded; content may be truncated",
+      notice: notice ?? "This document exceeds the configured limit. Some content may be missing.",
     };
   }
   if (INHERENTLY_LIMITED_WORK_FORMATS.includes(format)) {

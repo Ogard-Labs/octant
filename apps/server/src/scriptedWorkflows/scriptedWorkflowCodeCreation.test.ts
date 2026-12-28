@@ -131,7 +131,7 @@ describe("a Code step's thread creation on the real host", () => {
       });
     });
     const origin = await loggedOrigin(host);
-    const definitionId = host.enable("code-step", "auto", PERSON, host.codeProjectId);
+    const definitionId = host.enable("code-step", "auto", PERSON, host.checkoutProjectId);
     const runId = await host.startRun(definitionId);
     cancelRun = runId;
     cancelAt = scriptedWorkflowNewThreadId(runId, 1, 1);

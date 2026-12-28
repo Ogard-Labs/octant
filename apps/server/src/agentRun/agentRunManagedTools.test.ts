@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { describe, expect, it, vi } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -117,7 +118,7 @@ function tool(
     runs?: ReadonlyArray<AgentRun>;
     summary?: ReadonlyArray<AgentRunParentSummaryEntry>;
     authorizeCancel?: (run: AgentRun) => boolean;
-    mode?: "chat" | "work" | "code";
+    mode?: ThreadRoute;
     ingestion?: "recorded" | "refused";
     strict?: boolean;
     childMarked?: boolean;
@@ -355,7 +356,7 @@ describe("agents managed tools", () => {
     const guide = set.definitions.find((tool) => tool.name === "octant_agents")?.description;
     expect(guide).toContain("separate worktree");
     expect(tool({ mode: "work" }).set.definitions[0]?.description).toContain(
-      "Work shares a folder",
+      "Helpers share this folder",
     );
     expect(guide).toContain("Plan stays read-only");
     expect(guide).toContain("replies, not files");

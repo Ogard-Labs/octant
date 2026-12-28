@@ -304,7 +304,7 @@
 
 .zen-el
   .zen-thread-element__surface[data-shows]:not([data-shows~="conversation"])
-  :is(.transcript-scroll, .transcript-jump-anchor, .chat-workspace__conversation) {
+  :is(.transcript-scroll, .transcript-jump-anchor, .conversation-workspace__conversation) {
   padding-block: 0;
   visibility: hidden;
 }
@@ -344,7 +344,7 @@
     [data-shows~="composer"],
     [data-shows~="conversation"]
   )
-  :is(.transcript-scroll, .chat-workspace__conversation) {
+  :is(.transcript-scroll, .conversation-workspace__conversation) {
   flex-grow: 0;
 }
 
@@ -397,7 +397,7 @@
 
 .zen-el
   .zen-thread-element__surface[data-measured]
-  :is(.transcript-scroll, .chat-workspace__conversation) {
+  :is(.transcript-scroll, .conversation-workspace__conversation) {
   flex: none;
   height: 0;
   padding-block: 0;

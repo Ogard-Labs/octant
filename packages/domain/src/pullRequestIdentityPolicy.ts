@@ -11,8 +11,8 @@ import {
   type CodePullRequestLinkDisplayUpdated,
   type CodePullRequestLinkForgeIdsBackfilled,
   type CodePullRequestLinkMergedInto,
-  type CodePullRequestLinkThreadAttached,
-  type CodeThreadId,
+  type CheckoutPullRequestLinkThreadAttached,
+  type ThreadId,
   type GithubPullRequestNodeId,
   type GithubRepositoryNodeId,
   type ProjectId,
@@ -54,7 +54,7 @@ export interface PullRequestLinkRecord {
   readonly repositoryName: string;
   readonly pullRequestNodeId?: GithubPullRequestNodeId;
   readonly baseRepositoryNodeId?: GithubRepositoryNodeId;
-  readonly threadIds: ReadonlyArray<CodeThreadId>;
+  readonly threadIds: ReadonlyArray<ThreadId>;
   readonly linkedAt: string;
   /** Monotonic creation order from replay sequence, used to break equal-timestamp ties. */
   readonly createdOrder: number;
@@ -66,7 +66,7 @@ export interface PullRequestLinkRecord {
 export interface PullRequestLinkCreatedIdentity {
   readonly linkId: PullRequestLinkId;
   readonly projectId: ProjectId;
-  readonly threadIds: ReadonlyArray<CodeThreadId>;
+  readonly threadIds: ReadonlyArray<ThreadId>;
   readonly repository: {
     readonly forge: string;
     readonly host: string;
@@ -95,7 +95,7 @@ export interface PullRequestLinkDisplayIdentity {
 /** The link events apply functions see: created and display-updated in their neutral form. */
 export type PullRequestLinkJournalEvent =
   | { readonly kind: "created"; readonly payload: PullRequestLinkCreatedIdentity }
-  | { readonly kind: "thread-attached"; readonly payload: CodePullRequestLinkThreadAttached }
+  | { readonly kind: "thread-attached"; readonly payload: CheckoutPullRequestLinkThreadAttached }
   | {
       readonly kind: "forge-ids-backfilled";
       readonly payload: CodePullRequestLinkForgeIdsBackfilled;
@@ -106,7 +106,7 @@ export type PullRequestLinkJournalEvent =
 /** The link events as `@1` writes them. */
 export type PullRequestLinkV1JournalEvent =
   | { readonly kind: "created"; readonly payload: CodePullRequestLinkCreated }
-  | { readonly kind: "thread-attached"; readonly payload: CodePullRequestLinkThreadAttached }
+  | { readonly kind: "thread-attached"; readonly payload: CheckoutPullRequestLinkThreadAttached }
   | {
       readonly kind: "forge-ids-backfilled";
       readonly payload: CodePullRequestLinkForgeIdsBackfilled;
@@ -1139,9 +1139,9 @@ function formatList(items: ReadonlyArray<string>): string {
 }
 
 function appendUniqueThreads(
-  existing: ReadonlyArray<CodeThreadId>,
-  incoming: ReadonlyArray<CodeThreadId>,
-): ReadonlyArray<CodeThreadId> {
+  existing: ReadonlyArray<ThreadId>,
+  incoming: ReadonlyArray<ThreadId>,
+): ReadonlyArray<ThreadId> {
   const result = [...existing];
   const seen = new Set(existing.map((id) => String(id)));
   for (const threadId of incoming) {

@@ -173,7 +173,7 @@ describe("revalidateAutomationAuthority", () => {
     ).toMatchObject({ authorAuthorized: true, waitAuthorAuthorized: false });
   });
 
-  it("never runs a Work routine saved without the shell and Git every Work turn now holds", () => {
+  it("never runs a Work routine saved without the shell and Git every folder turn now holds", () => {
     const withoutShell = {
       filesystem: true,
       shell: false,

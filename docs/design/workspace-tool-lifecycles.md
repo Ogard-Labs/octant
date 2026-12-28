@@ -270,11 +270,11 @@ alert line under the section, and, until a paired device uses the same controls
 **The Pull requests reading pane.** The destination and the dock size the
 review to the pane. The tab bar stays above the scrolling content. Summary,
 Changes, Timeline and, where the host offers it, Guide occupy the leading
-edge. The trailing actions are Open chat where available and one More pull
+edge. The trailing actions are Open thread where available and one More pull
 request actions menu, which holds Open on GitHub, Copy link, Refresh, and
 Close or Reopen: four icons and Merge beside the tabs wrapped the bar onto
 three rows at 1440 wide, so the bar keeps one row at every width (under 720px
-Open chat keeps only its icon). Open chat and the menu are 28px, as every
+Open thread keeps only its icon). Open thread and the menu are 28px, as every
 control on the page, and the menu's glyph stands on the content's trailing
 edge, the edge Merge status's card runs to. The header groups the state, linked repository and
 number, title, author, age, branches (head → base) and file and line counts.
@@ -737,7 +737,7 @@ page's picture with the thread, and, in a Work or Code thread's Browser, a
 **Draw on page** item (a pen-line icon after it) that keeps the same capture,
 shows it still in place of the page, and floats a drawing bar ("Drawing tools":
 Select, Pen, Box, Arrow, Text, one ink control, one stroke toggle, Undo, Redo,
-Delete, then **Add to chat** and **Discard drawing**) over its bottom centre; **Add to chat** puts the
+Delete, then **Add to thread** and **Discard drawing**) over its bottom centre; **Add to thread** puts the
 marked-up picture in that thread's composer as an ordinary image and sends
 nothing, and a thread that kept screenshots shows a
 _Browser captures_ strip in its transcript beside the generated images, and a

@@ -1,4 +1,4 @@
-import { decodeCodeThread, type CodePlannerView } from "@octant/contracts";
+import { decodeThreadWithCheckout, type CodePlannerView } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
 import {
   approveCoordinatorProposalBatch,
@@ -14,7 +14,7 @@ const CHECKOUT_ID = "10000000-0000-4000-8000-000000000004";
 const BINDING_ID = "10000000-0000-4000-8000-000000000005";
 
 function coordinatorThread() {
-  return decodeCodeThread({
+  return decodeThreadWithCheckout({
     id: COORDINATOR_ID,
     projectId: PROJECT_ID,
     bindingRevisionId: BINDING_ID,
@@ -125,7 +125,7 @@ describe("coordinator proposal batch actions", () => {
           proposal: { ...firstWorker.proposal, status: "confirmed" },
           creation: {
             kind: "managed-thread-created",
-            thread: decodeCodeThread({
+            thread: decodeThreadWithCheckout({
               ...coordinator,
               id: command.creation.threadId,
               title: command.creation.title,
@@ -200,7 +200,7 @@ describe("coordinator proposal batch actions", () => {
           proposal: { ...firstWorker.proposal, id: command.proposalId, status: "confirmed" },
           creation: {
             kind: "managed-thread-created",
-            thread: decodeCodeThread({
+            thread: decodeThreadWithCheckout({
               ...coordinator,
               id: command.creation.threadId,
               title: command.creation.title,

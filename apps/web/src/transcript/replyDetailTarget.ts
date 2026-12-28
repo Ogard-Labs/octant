@@ -1,4 +1,5 @@
-import type { OctantMode } from "@octant/contracts/modes";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ReplyDetailThread } from "@octant/domain/reply-detail-policy";
 
 /**
@@ -9,18 +10,18 @@ import type { ReplyDetailThread } from "@octant/domain/reply-detail-policy";
  * change a thread the person cannot see.
  */
 export function replyDetailThreadInFront(input: {
-  readonly activeMode: OctantMode;
-  readonly chatThreadId: string | undefined;
-  readonly workThreadId: string | undefined;
-  readonly codeThreadId: string | undefined;
+  readonly activeMode: ThreadRoute;
+  readonly folderlessThreadId: string | undefined;
+  readonly folderThreadId: string | undefined;
+  readonly checkoutThreadId: string | undefined;
   readonly covered: boolean;
 }): ReplyDetailThread | undefined {
   if (input.covered) return undefined;
   const threadId =
-    input.activeMode === "chat"
-      ? input.chatThreadId
-      : input.activeMode === "work"
-        ? input.workThreadId
-        : input.codeThreadId;
+    input.activeMode === THREAD_ROUTE.text
+      ? input.folderlessThreadId
+      : input.activeMode === THREAD_ROUTE.folder
+        ? input.folderThreadId
+        : input.checkoutThreadId;
   return threadId === undefined ? undefined : { mode: input.activeMode, threadId };
 }

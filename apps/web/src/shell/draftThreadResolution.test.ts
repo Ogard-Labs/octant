@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   codeUnavailableMessage,
   resolveDraftProject,
-  resolveWorkDraftChoice,
-  resolveWorkDraftProject,
+  resolveFolderDraftChoice,
+  resolveFolderDraftProject,
   resolveWorkProviderChoice,
   unresolvedDraftProjectMessage,
 } from "./draftThreadResolution";
@@ -42,7 +42,7 @@ describe("resolveWorkProviderChoice with Work's default", () => {
     label: "Preferred",
   };
 
-  it("starts a new Work thread on the default from Settings when nothing was picked", () => {
+  it("starts a new folder thread on the default from Settings when nothing was picked", () => {
     expect(
       resolveWorkProviderChoice([first, preferred], undefined, undefined, {
         defaultProviderInstanceId: preferred.instanceId,
@@ -138,7 +138,7 @@ describe("codeUnavailableMessage", () => {
   });
 });
 
-describe("resolveWorkDraftChoice", () => {
+describe("resolveFolderDraftChoice", () => {
   const first = {
     instanceId: "90000000-0000-4000-8000-000000000001" as never,
     modelId: "gpt-5" as never,
@@ -157,13 +157,13 @@ describe("resolveWorkDraftChoice", () => {
 
   it("offers no model until the host has said what Work's default is", () => {
     expect(
-      resolveWorkDraftChoice({ choices: [first, preferred], settingsStatus: "loading" }),
+      resolveFolderDraftChoice({ choices: [first, preferred], settingsStatus: "loading" }),
     ).toBeUndefined();
   });
 
   it("keeps a model remembered from Chat or Code from overriding Work's default", () => {
     expect(
-      resolveWorkDraftChoice({
+      resolveFolderDraftChoice({
         choices: [first, preferred],
         settingsStatus: "ready",
         defaults,
@@ -172,9 +172,9 @@ describe("resolveWorkDraftChoice", () => {
     ).toEqual(preferred);
   });
 
-  it("lets a pick made in the Work composer win over the default", () => {
+  it("lets a pick made in the folder composer win over the default", () => {
     expect(
-      resolveWorkDraftChoice({
+      resolveFolderDraftChoice({
         choices: [first, preferred],
         settingsStatus: "ready",
         defaults,
@@ -185,7 +185,7 @@ describe("resolveWorkDraftChoice", () => {
 
   it("keeps the shared choice on a host without Work settings", () => {
     expect(
-      resolveWorkDraftChoice({
+      resolveFolderDraftChoice({
         choices: [preferred, first],
         settingsStatus: "unsupported",
         sharedSelection: chatPick,
@@ -194,13 +194,13 @@ describe("resolveWorkDraftChoice", () => {
   });
 });
 
-describe("resolveWorkDraftProject", () => {
+describe("resolveFolderDraftProject", () => {
   const local = { id: projectId };
   const server = { projectId: otherProjectId, name: "Notes" };
 
-  it("finds a Work Project on a server that the Project catalog does not hold", () => {
+  it("finds a folder Project on a server that the Project catalog does not hold", () => {
     expect(
-      resolveWorkDraftProject({
+      resolveFolderDraftProject({
         draftProjectId: otherProjectId,
         serverProjects: [server],
         candidates: [local],
@@ -211,7 +211,7 @@ describe("resolveWorkDraftProject", () => {
 
   it("still refuses a chosen Project that is in neither catalog", () => {
     expect(
-      resolveWorkDraftProject({
+      resolveFolderDraftProject({
         draftProjectId: otherProjectId,
         serverProjects: [],
         candidates: [local],

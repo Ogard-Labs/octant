@@ -238,7 +238,7 @@ export function formatMobileCloneStatus(status: MobileCloneRunStatus): string {
     case "running":
       return status.progressMessage ?? t("Cloning…");
     case "completed":
-      return status.addedProject ? t("Added as Code Project") : t("Cloned to disk");
+      return status.addedProject ? t("Added as Project") : t("Cloned to disk");
     case "cloned-without-project":
       return t("Cloned · not added as a Project");
     case "failed":

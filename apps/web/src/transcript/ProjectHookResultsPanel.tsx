@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import type { ProjectHookResults, ProjectHookThread } from "@octant/contracts";
-import type { CodeClient } from "@octant/client-runtime";
+import type { CheckoutThreadClient } from "@octant/client-runtime";
 import { OctantButton } from "../ui/base/OctantButton";
 
 export function ProjectHookResultsPanel(
   props: ProjectHookThread & {
-    readonly client: Pick<CodeClient, "readProjectHooks" | "runProjectHook"> | undefined;
+    readonly client: Pick<CheckoutThreadClient, "readProjectHooks" | "runProjectHook"> | undefined;
     readonly readOnly: boolean;
   },
 ) {

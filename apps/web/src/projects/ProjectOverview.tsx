@@ -1,10 +1,11 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   AGENT_ISSUE_UPDATES_COPY,
   AGENT_MEMORY_WRITES_COPY,
-  CHAT_AGENT_MEMORY_WRITES_COPY,
   OWN_TOOLCHAIN_COPY,
+  TEXT_AGENT_MEMORY_WRITES_COPY,
 } from "./projectAuthorityCopy";
-import "../styles/code-overview.css";
+import "../styles/checkout-overview.css";
 import "../styles/project-overview.css";
 import type { KeyProviderDriverKinds, PermissionMode } from "@octant/contracts/providers";
 import type { DesignSystemChoice } from "@octant/contracts/design-systems";
@@ -72,11 +73,11 @@ import type { ExtraFolderChange, ProjectChange } from "./useProjectController";
 import { ProjectDesktopRecipeSection } from "./ProjectDesktopRecipeSection";
 import { ProjectAutoReviewerSection } from "./ProjectAutoReviewerSection";
 import { KeptGenerationChoice } from "./KeptGenerationChoice";
-import { ProjectPullRequestReviewerSection } from "../code/PullRequestReviewerSettings";
+import { ProjectPullRequestReviewerSection } from "../checkout/PullRequestReviewerSettings";
 import {
   codeProjectReviewFlows,
   type CodeProjectReviewFlowsSettings,
-} from "../code/codeProjectReviewFlows";
+} from "../checkout/codeProjectReviewFlows";
 
 const LazyProjectGithubLogin = lazy(() =>
   import("./ProjectGithubLogin").then((module) => ({ default: module.ProjectGithubLogin })),
@@ -120,7 +121,7 @@ type ProjectPagePart = "threads" | "memory" | "settings";
 export interface ProjectOverviewProps {
   readonly allowRootRelink?: boolean;
   readonly availability?: ProjectAvailability;
-  readonly chatOverview?: ReactNode;
+  readonly memoryProjectOverview?: ReactNode;
   readonly connectionStale?: boolean;
   readonly codeOverview?: ReactNode;
   readonly canvasInventory?: ReactNode;
@@ -131,7 +132,7 @@ export interface ProjectOverviewProps {
   readonly hostId?: string;
   readonly memoryProjects?: ReadonlyArray<ProjectSummary>;
   readonly onArchive: (projectId: ProjectId) => void;
-  /** Opens the modal to clone this local Code Project onto another paired computer. */
+  /** Opens the modal to clone this local checkout Project onto another paired computer. */
   readonly onAddToAnotherComputer?: (projectId: ProjectId) => void;
   readonly onMemoryChanged?: () => void;
   readonly onNewThread?: () => void;
@@ -164,13 +165,13 @@ export interface ProjectOverviewProps {
     projectId: ProjectId,
     enabled: boolean,
   ) => Promise<boolean>;
-  /** Sets which key providers run as themselves in this Work or Code Project. */
+  /** Sets which key providers run as themselves in this folder or checkout Project. */
   readonly onNativeProvidersChange?: (
     projectId: ProjectId,
     providers: KeyProviderDriverKinds,
   ) => Promise<boolean>;
   readonly onOpenSandboxRestrictions?: () => void;
-  /** Sets the mode this Code Project's new threads start in; absent follows Settings. */
+  /** Sets the mode this checkout Project's new threads start in; absent follows Settings. */
   readonly onPermissionModeChange?: (
     projectId: ProjectId,
     permissionMode: PermissionMode | undefined,
@@ -182,7 +183,7 @@ export interface ProjectOverviewProps {
     projectId: ProjectId,
     accessLimit: ProjectAccessLimit | undefined,
   ) => Promise<boolean>;
-  /** Sets who answers this Code Project's prompts at Auto; absent follows Settings. */
+  /** Sets who answers this checkout Project's prompts at Auto; absent follows Settings. */
   readonly onAutoReviewerChange?: (
     projectId: ProjectId,
     autoReviewer: AutoReviewer | undefined,
@@ -215,13 +216,13 @@ export interface ProjectOverviewProps {
     projectId: ProjectId,
     target: import("@octant/contracts").ProjectLinearTarget | null,
   ) => Promise<boolean>;
-  /** Absent when the host cannot accept the change; a Code Project's recipe is then not shown. */
+  /** Absent when the host cannot accept the change; a checkout Project's recipe is then not shown. */
   readonly onDesktopRecipeChange?: (
     projectId: ProjectId,
     recipe: DesktopRecipe | null,
     key?: DesktopRecipeKeyChange,
   ) => Promise<boolean>;
-  /** Absent when the host cannot accept the change; a Code Project's actions are then not shown. */
+  /** Absent when the host cannot accept the change; a checkout Project's actions are then not shown. */
   readonly onHooksChange?: (projectId: ProjectId, hooks: ProjectHooks) => Promise<boolean>;
   readonly onActionsChange?: (
     projectId: ProjectId,
@@ -233,12 +234,12 @@ export interface ProjectOverviewProps {
   /** Absent when the host cannot accept the change; the setting is then not shown. */
   readonly onWorkStatusFileChange?: (projectId: ProjectId, enabled: boolean) => Promise<boolean>;
   /**
-   * Runs this Code Project's language services from its own toolchain. The
+   * Runs this checkout Project's language services from its own toolchain. The
    * host accepts it only from a window on its own machine.
    */
   readonly onOwnToolchainChange?: (projectId: ProjectId, enabled: boolean) => Promise<boolean>;
   /**
-   * A Code Project's two issue switches. They are here as well as in
+   * A checkout Project's two issue switches. They are here as well as in
    * the Pull requests menu, which lists only Projects with a GitHub
    * repository, so a Project working on Linear issues alone reaches them.
    */
@@ -266,7 +267,7 @@ export interface ProjectOverviewProps {
   /** Absent when the window cannot reach the host's model roles; the Models section is then not shown. */
   readonly modelRoles?: Omit<ProjectModelRolesSectionProps, "projectId" | "disabled">;
   /**
-   * The Code settings a Code Project's own Review flows choice is read from
+   * The Code settings a checkout Project's own Review flows choice is read from
    * and saved through. The choice is shown under Models once the window has
    * read those settings. Absent where the page has none to read.
    */
@@ -305,22 +306,24 @@ export function ProjectOverview(props: ProjectOverviewProps) {
     <ProjectMark name={props.project.name} projectId={String(props.project.id)} size={20} />
   );
   const connectionStale = props.connectionStale === true;
-  // Review flows reach only a Code Project's coordinators and workers.
+  // Review flows reach only a checkout Project's coordinators and workers.
   const reviewFlows =
-    props.project.type === "code" && props.reviewFlowsSettings !== undefined
+    props.project.type === THREAD_ROUTE.checkout && props.reviewFlowsSettings !== undefined
       ? codeProjectReviewFlows(props.reviewFlowsSettings, props.project.id)
       : undefined;
   const allowRootRelink = props.allowRootRelink !== false;
   const { onAddExtraFolder, onRemoveExtraFolder } = props;
-  const unavailable = props.project.type !== "chat" && props.availability?.status === "unavailable";
+  const unavailable =
+    props.project.type !== THREAD_ROUTE.text && props.availability?.status === "unavailable";
   const unavailableTitle = archived ? "Unavailable while archived" : "Relink required";
   const unavailableReason =
     props.availability?.status === "unavailable"
       ? reasonBeyondTitle(unavailableTitle, props.availability.reason)
       : undefined;
-  const boundMode = props.project.type === "code" ? "code" : "work";
+  const boundMode =
+    props.project.type === THREAD_ROUTE.checkout ? THREAD_ROUTE.checkout : THREAD_ROUTE.folder;
   const canRelink =
-    props.project.type !== "chat" && !archived && !connectionStale && allowRootRelink;
+    props.project.type !== THREAD_ROUTE.text && !archived && !connectionStale && allowRootRelink;
   // Relink and Archive are occasional; New thread is the page's one action.
   // An unavailable root is the exception: choosing a new one is then the
   // remedy, so it stays beside New thread instead of waiting in the menu.
@@ -352,7 +355,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
   const contextAddToAnotherComputer = useContext(AddRepositoryToComputerContext);
   const onAddToAnotherComputer = props.onAddToAnotherComputer ?? contextAddToAnotherComputer;
   const canAddToAnotherComputer =
-    props.project.type === "code" &&
+    props.project.type === THREAD_ROUTE.checkout &&
     !archived &&
     !connectionStale &&
     !unavailable &&
@@ -364,7 +367,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
       : []),
     ...(canRelink && !unavailable ? [{ label: "Relink folder", value: "relink" }] : []),
     {
-      label: props.project.type === "chat" ? "Archive" : "Archive Project",
+      label: props.project.type === THREAD_ROUTE.text ? "Archive" : "Archive Project",
       value: "archive",
     },
   ];
@@ -495,7 +498,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
 
   async function relink() {
     const operation = ++relinkGeneration.current;
-    if (props.project.type === "chat") {
+    if (props.project.type === THREAD_ROUTE.text) {
       setRelinkFailed(true);
       setRelinkStatus("Folder selection is unavailable.");
       return;
@@ -650,7 +653,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
           {picking &&
           props.folderBrowseClient !== undefined &&
           props.hostId !== undefined &&
-          props.project.type !== "chat" ? (
+          props.project.type !== THREAD_ROUTE.text ? (
             <FolderPicker
               client={props.folderBrowseClient}
               hostId={props.hostId}
@@ -702,43 +705,46 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                 </OctantAlert>
               )}
               {/*
-              Chat and Code Projects already get a threads list from their own
-              overview: Chat's can also create a thread and expand the full list in
-              the sidebar; Code's sessions list carries the host-reported board facts
-              plus open, rename, and pin. Rendering the shared section too showed the
-              same threads twice from two different fetches, so the mode's richer
-              list owns the page and the generic section stands down.
+              Memory and checkout Projects already have a thread list in their
+              overview. Keep the create and expand actions for memory Projects
+              and the board details, rename and pin actions for checkouts.
+              Rendering the shared section too would fetch and show each list twice.
             */}
               <div className="project-overview__primary">
-                {(props.project.type === "chat" && props.chatOverview !== undefined) ||
-                (props.project.type === "code" && props.codeOverview !== undefined) ? null : (
+                {(props.project.type === THREAD_ROUTE.text &&
+                  props.memoryProjectOverview !== undefined) ||
+                (props.project.type === THREAD_ROUTE.checkout &&
+                  props.codeOverview !== undefined) ? null : (
                   <ProjectThreadsSection project={props.project} />
                 )}
-                {props.project.type === "chat" && props.chatOverview !== undefined ? (
-                  props.chatOverview
-                ) : props.project.type === "code" && props.codeOverview !== undefined ? (
+                {props.project.type === THREAD_ROUTE.text &&
+                props.memoryProjectOverview !== undefined ? (
+                  props.memoryProjectOverview
+                ) : props.project.type === THREAD_ROUTE.checkout &&
+                  props.codeOverview !== undefined ? (
                   <ProjectSettingRowSlotContext.Provider value={modeRows}>
                     <ProjectDecisionsWaitingContext.Provider value={setWaiting}>
                       {props.codeOverview}
                     </ProjectDecisionsWaitingContext.Provider>
                   </ProjectSettingRowSlotContext.Provider>
-                ) : props.project.type === "work" && props.workOverview !== undefined ? (
+                ) : props.project.type === THREAD_ROUTE.folder &&
+                  props.workOverview !== undefined ? (
                   <div className="project-overview__stack">
                     {props.workOverview}
                     {props.workPromotion}
                   </div>
-                ) : props.project.type === "work" ? (
+                ) : props.project.type === THREAD_ROUTE.folder ? (
                   props.workPromotion
                 ) : null}
               </div>
-              {props.project.type !== "chat" ? (
+              {props.project.type !== THREAD_ROUTE.text ? (
                 <section
                   className="project-overview__context project-overview__repo"
                   aria-label="Project binding"
                 >
                   <header className="project-overview__card-header">
                     <h2 className="project-overview__card-title">
-                      {props.project.type === "code" && developerControls
+                      {props.project.type === THREAD_ROUTE.checkout && developerControls
                         ? "Repository"
                         : "Folders"}
                     </h2>
@@ -794,7 +800,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                             onRemoveExtraFolder(props.project.id, canonicalRoot),
                         })}
                     {...(() => {
-                      if (props.project.type !== "code") return {};
+                      if (props.project.type !== THREAD_ROUTE.checkout) return {};
                       const list =
                         props.projectClient?.listRepositories ??
                         (projectRepositoriesClient === undefined
@@ -850,7 +856,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                 <ProjectOverviewGroup label="Agents">
                   {props.onAgentMemoryWritesChange === undefined ? null : (
                     <AgentMemoryWritesSetting
-                      chat={props.project.type === "chat"}
+                      memoryOnly={props.project.type === THREAD_ROUTE.text}
                       disabled={archived || connectionStale}
                       enabled={props.project.agentMemoryWrites !== "disabled"}
                       onChange={(enabled) =>
@@ -865,10 +871,11 @@ export function ProjectOverview(props: ProjectOverviewProps) {
               <ProjectOverviewGroup label="Agents and models">
                 {/* The Code overview draws Coordinator and workers here, first
                   among the settings; it opens itself while a proposal waits. */}
-                {props.project.type === "code" && props.codeOverview !== undefined ? (
+                {props.project.type === THREAD_ROUTE.checkout &&
+                props.codeOverview !== undefined ? (
                   <div className="project-overview__mode-rows" ref={setModeRows} />
                 ) : null}
-                {props.project.type !== "chat" &&
+                {props.project.type !== THREAD_ROUTE.text &&
                 (props.modelRoles !== undefined || reviewFlows !== undefined) ? (
                   <ProjectOverviewInspector
                     key={`${String(props.project.id)}-models`}
@@ -894,7 +901,8 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                     )}
                   </ProjectOverviewInspector>
                 ) : null}
-                {props.project.type !== "chat" && props.onProviderPolicyChange !== undefined ? (
+                {props.project.type !== THREAD_ROUTE.text &&
+                props.onProviderPolicyChange !== undefined ? (
                   <ProjectOverviewInspector
                     key={`${String(props.project.id)}-providers`}
                     label="Provider access"
@@ -910,7 +918,8 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                     />
                   </ProjectOverviewInspector>
                 ) : null}
-                {props.project.type !== "chat" && props.onNativeProvidersChange !== undefined ? (
+                {props.project.type !== THREAD_ROUTE.text &&
+                props.onNativeProvidersChange !== undefined ? (
                   <ProjectOverviewInspector
                     key={`${String(props.project.id)}-native-providers`}
                     label="Trusted providers"
@@ -945,7 +954,8 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                     })}
               </ProjectOverviewGroup>
               <ProjectOverviewGroup label="Access and limits">
-                {props.project.type !== "chat" && props.onPermissionModeChange !== undefined ? (
+                {props.project.type !== THREAD_ROUTE.text &&
+                props.onPermissionModeChange !== undefined ? (
                   <ProjectOverviewInspector
                     key={`${String(props.project.id)}-mode`}
                     label="Default access"
@@ -967,7 +977,8 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                     />
                   </ProjectOverviewInspector>
                 ) : null}
-                {props.project.type !== "chat" && props.onAccessLimitChange !== undefined ? (
+                {props.project.type !== THREAD_ROUTE.text &&
+                props.onAccessLimitChange !== undefined ? (
                   <ProjectOverviewInspector
                     key={`${String(props.project.id)}-access-limit`}
                     label="Highest access"
@@ -982,7 +993,8 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                     />
                   </ProjectOverviewInspector>
                 ) : null}
-                {props.project.type !== "chat" && props.onAutoReviewerChange !== undefined ? (
+                {props.project.type !== THREAD_ROUTE.text &&
+                props.onAutoReviewerChange !== undefined ? (
                   <ProjectOverviewInspector
                     key={`${String(props.project.id)}-auto-reviewer`}
                     label="Auto reviewer"
@@ -997,7 +1009,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                     />
                   </ProjectOverviewInspector>
                 ) : null}
-                {props.project.type === "chat" ||
+                {props.project.type === THREAD_ROUTE.text ||
                 props.onCrossProjectThreadReadsChange === undefined ? null : (
                   <CrossProjectThreadReadsSetting
                     disabled={archived || connectionStale}
@@ -1022,14 +1034,14 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                 )}
               </ProjectOverviewGroup>
               <ProjectOverviewGroup label="Tools and checks">
-                {props.project.type === "code" ? (
+                {props.project.type === THREAD_ROUTE.checkout ? (
                   <DeveloperToolsSetting
                     disabled={false}
                     enabled={developerControls}
                     local
                     onChange={(enabled) => setProjectDeveloperControls(props.project.id, enabled)}
                   />
-                ) : props.project.type === "work" &&
+                ) : props.project.type === THREAD_ROUTE.folder &&
                   props.onWorkDeveloperToolsChange !== undefined ? (
                   <DeveloperToolsSetting
                     disabled={archived || connectionStale}
@@ -1039,8 +1051,8 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                     }
                   />
                 ) : null}
-                {((props.project.type === "code" && developerControls) ||
-                  (props.project.type === "work" &&
+                {((props.project.type === THREAD_ROUTE.checkout && developerControls) ||
+                  (props.project.type === THREAD_ROUTE.folder &&
                     props.project.developerTools?.enabled === true)) &&
                 props.onActionsChange !== undefined ? (
                   <ProjectOverviewInspector
@@ -1060,7 +1072,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                     />
                   </ProjectOverviewInspector>
                 ) : null}
-                {props.project.type !== "chat" && props.onHooksChange !== undefined ? (
+                {props.project.type !== THREAD_ROUTE.text && props.onHooksChange !== undefined ? (
                   <ProjectOverviewInspector
                     label="Hooks"
                     summary="Checks and prompts for this Project"
@@ -1084,7 +1096,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                     />
                   </ProjectOverviewInspector>
                 ) : null}
-                {props.project.type === "code" &&
+                {props.project.type === THREAD_ROUTE.checkout &&
                 developerControls &&
                 props.onOwnToolchainChange !== undefined ? (
                   <OwnToolchainSetting
@@ -1093,7 +1105,8 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                     onChange={(enabled) => props.onOwnToolchainChange?.(props.project.id, enabled)}
                   />
                 ) : null}
-                {(props.project.type === "code" || props.project.type === "work") &&
+                {(props.project.type === THREAD_ROUTE.checkout ||
+                  props.project.type === THREAD_ROUTE.folder) &&
                 props.onDesktopRecipeChange !== undefined ? (
                   <ProjectOverviewInspector
                     key={`${String(props.project.id)}-desktop-recipe`}
@@ -1112,7 +1125,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                     />
                   </ProjectOverviewInspector>
                 ) : null}
-                {props.project.type === "work" &&
+                {props.project.type === THREAD_ROUTE.folder &&
                 props.project.origin !== "default-folder" &&
                 props.onWorkStatusFileChange !== undefined ? (
                   <WorkStatusFileSetting
@@ -1125,7 +1138,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                 ) : null}
               </ProjectOverviewGroup>
               <ProjectOverviewGroup label="Issues and pull requests">
-                {props.project.type === "code" &&
+                {props.project.type === THREAD_ROUTE.checkout &&
                 props.projectClient?.githubLogins &&
                 props.onGithubProfileChange &&
                 (props.project.connectedRepository || props.project.githubProfile) ? (
@@ -1149,7 +1162,8 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                     </Suspense>
                   </ProjectOverviewInspector>
                 ) : null}
-                {props.linearClient === undefined || props.project.type === "chat" ? null : (
+                {props.linearClient === undefined ||
+                props.project.type === THREAD_ROUTE.text ? null : (
                   <ProjectOverviewInspector
                     key={`${String(props.project.id)}-linear-target`}
                     label="Linear"
@@ -1177,7 +1191,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                     </Suspense>
                   </ProjectOverviewInspector>
                 )}
-                {props.project.type === "code" &&
+                {props.project.type === THREAD_ROUTE.checkout &&
                 developerControls &&
                 props.onCodeIssueUpdatesChange !== undefined ? (
                   <LinkedIssueSettings
@@ -1189,7 +1203,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                     }
                   />
                 ) : null}
-                {props.project.type === "code" &&
+                {props.project.type === THREAD_ROUTE.checkout &&
                 developerControls &&
                 props.pullRequestReviewClient !== undefined ? (
                   <ProjectOverviewInspector
@@ -1207,7 +1221,8 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                 ) : null}
               </ProjectOverviewGroup>
               <ProjectOverviewGroup label="Design">
-                {props.projectClient === undefined || props.project.type === "chat" ? null : (
+                {props.projectClient === undefined ||
+                props.project.type === THREAD_ROUTE.text ? null : (
                   <ProjectOverviewInspector
                     key={`${String(props.project.id)}-design-system`}
                     label="Design system"
@@ -1232,7 +1247,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                     key={`${String(props.project.id)}-brand-kit`}
                     label="Brand kit"
                     summary={
-                      props.project.type === "chat"
+                      props.project.type === THREAD_ROUTE.text
                         ? "Colors and fonts your designs can use"
                         : "Colors and fonts for designs without a DESIGN.md"
                     }
@@ -1373,12 +1388,12 @@ function CrossProjectThreadReadsSetting(props: {
 /**
  * Whether this Project's agents write its memory without the person confirming
  * each change. Full access never asks and Plan never writes, whatever the
- * switch says, and the line under the name says both. A Chat Project's threads
+ * switch says, and the line under the name says both. A memory Project's threads
  * have neither level, so there the line names none.
  */
 function AgentMemoryWritesSetting(props: {
-  readonly chat: boolean;
   readonly disabled: boolean;
+  readonly memoryOnly: boolean;
   readonly enabled: boolean;
   readonly onChange: (enabled: boolean) => Promise<boolean> | undefined;
 }) {
@@ -1386,7 +1401,7 @@ function AgentMemoryWritesSetting(props: {
   // be refused as a version conflict, so the switch waits.
   const { pending, failed, run } = useSettingToggleFeedback();
   const descriptionId = useId();
-  const rule = props.chat ? CHAT_AGENT_MEMORY_WRITES_COPY : AGENT_MEMORY_WRITES_COPY;
+  const rule = props.memoryOnly ? TEXT_AGENT_MEMORY_WRITES_COPY : AGENT_MEMORY_WRITES_COPY;
   return (
     <section className="project-overview-inspector">
       <div className="project-overview-inspector__row">
@@ -1394,7 +1409,7 @@ function AgentMemoryWritesSetting(props: {
           <h3>Agent memory writes</h3>
           <p title={rule}>
             Let agents save to this Project&apos;s memory without asking you.
-            {props.chat
+            {props.memoryOnly
               ? null
               : " With Plan access they never do, and with Full access they never ask."}
           </p>
@@ -1416,7 +1431,7 @@ function AgentMemoryWritesSetting(props: {
 }
 
 /**
- * A Code Project's choice to run language services from its own copy of a
+ * A checkout Project's choice to run language services from its own copy of a
  * toolchain. The line says what on does and when nobody is asked first. The
  * full rule, that it runs the repository's code included, stays attached via
  * title and aria-describedby.
@@ -1580,9 +1595,9 @@ function reasonBeyondTitle(title: string, reason: string): string | undefined {
 }
 
 function authorityCopy(type: ProjectSummary["type"]): string {
-  if (type === "chat")
-    return "Chats here share what this Project remembers. They get no access to this computer by themselves.";
-  if (type === "work")
+  if (type === THREAD_ROUTE.text)
+    return "Threads here share what this Project remembers. They get no access to this computer by themselves.";
+  if (type === THREAD_ROUTE.folder)
     return "Threads work in these folders. Each thread’s access setting decides whether it may go outside them.";
   return "Each thread’s access setting controls file changes and commands.";
 }

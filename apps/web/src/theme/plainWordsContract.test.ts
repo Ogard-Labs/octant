@@ -139,11 +139,14 @@ const TASK_NOT_A_THREAD: ReadonlyArray<{ readonly where: RegExp; readonly text: 
   { where: /^plan\/ThreadTaskViewer\.tsx:/, text: /^Task progress$/ },
   { where: /^providers\/providerSettingsPresentation\.ts:/, text: /^Task progress$/ },
   { where: /^harness\/NativeHarnessSessionCard\.tsx:/, text: /^(Tasks|Lead tasks)$/ },
-  { where: /^code\/CodeThreadBoard\.tsx:/, text: /^… of … tasks$/ },
+  { where: /^checkout\/CheckoutBoard\.tsx:/, text: /^… of … tasks$/ },
   { where: /^canvas\/(blocks\/PlanBlock|CanvasWorkspaceTab)\.tsx:/, text: /\btasks?\b/i },
   // Background processes / live tasks inside a thread and internal background jobs.
-  { where: /^code\/ThreadBackgroundWork(Details)?\.tsx:/, text: /\btasks?\b/i },
-  { where: /^(code\/codeSessionClient|work\/workSessionClient)\.ts:/, text: /\blive tasks\b/i },
+  { where: /^checkout\/ThreadBackgroundWork(Details)?\.tsx:/, text: /\btasks?\b/i },
+  {
+    where: /^(checkout\/codeSessionClient|folder\/workSessionClient)\.ts:/,
+    text: /\blive tasks\b/i,
+  },
   {
     where: /^settings\/StalledTurnSettings\.tsx:/,
     text: /Background work is something like a dev server/,
@@ -155,9 +158,9 @@ const TASK_NOT_A_THREAD: ReadonlyArray<{ readonly where: RegExp; readonly text: 
       /^(remote\/RemoteHostSettings\.tsx|settings\/(octantSettingsNavigation\.ts|ProviderComputerPicker\.tsx)|shell\/SettingsView\.tsx):/,
     text: /\bbackground tasks?\b/,
   },
-  // Remote provider cloud jobs (explicitly separate from the local Code thread).
+  // Remote provider cloud jobs (explicitly separate from the local checkout thread).
   {
-    where: /^(code\/ProviderCloudSessions|settings\/harness\/ProviderCloudOptIn)\.tsx:/,
+    where: /^(checkout\/ProviderCloudSessions|settings\/harness\/ProviderCloudOptIn)\.tsx:/,
     text: /\btasks?\b/i,
   },
   // The prompt/assignment text for an automation run, subagent, coordinator, or new thread.
@@ -186,7 +189,7 @@ const HOST_NOT_OCTANT_COMPUTER: ReadonlyArray<{ readonly where: RegExp; readonly
   { where: /^settings\/SafeNetworksSettings\.tsx:/, text: /^(Host|Trusting a host adds it to )/ },
   {
     where:
-      /^(code\/codeLanguageEditor\.ts|extensions\/ExtensionsSettingsView\.tsx|projects\/projectAuthorityCopy\.ts):/,
+      /^(checkout\/codeLanguageEditor\.ts|extensions\/ExtensionsSettingsView\.tsx|projects\/projectAuthorityCopy\.ts):/,
     text: /\breach(?:es only)? the hosts\b/i,
   },
   // Loopback hosts for model API endpoints.
@@ -240,10 +243,10 @@ const SERVER_NOT_OCTANT_COMPUTER: ReadonlyArray<{ readonly where: RegExp; readon
     // Remote servers and Server Projects (SSH targets and headless fleet upgrades).
     {
       where:
-        /^(projects\/(ComposerProjectSelector|ServerProjectsSidebarGroup|ProjectActionRunDialog)|code\/(CodeCheckoutBar|CodeThreadWorkspace|CodeWorkspace|composer\/CodeComposerAdapter)|automation\/AutomationDefinitionEditor|dockModules\/VitalsModule|remote\/(RemoteProjectTools|RemoteThreadTools)|zen\/ZenProjectTerminalCard)\.tsx:/,
+        /^(projects\/(ComposerProjectSelector|ServerProjectsSidebarGroup|ProjectActionRunDialog)|checkout\/(CodeCheckoutBar|CheckoutWorkspace|CodeWorkspace|composer\/CheckoutComposerAdapter)|automation\/AutomationDefinitionEditor|dockModules\/VitalsModule|remote\/(RemoteProjectTools|RemoteThreadTools)|zen\/ZenProjectTerminalCard)\.tsx:/,
       text: /\bservers?\b/i,
     },
-    { where: /^code\/composer\/serverCodeComposer\.ts:/, text: /\bservers?\b/i },
+    { where: /^checkout\/composer\/serverCheckoutComposer\.ts:/, text: /\bservers?\b/i },
     { where: /^composer\/ComposerPlace\.tsx:/, text: /^On a server: / },
     { where: /^App\.tsx:/, text: /^Active server checkout$/ },
     { where: /^app\/SidebarContainer\.tsx:/, text: /^Projects on your servers$/ },
@@ -268,7 +271,7 @@ const SERVER_NOT_OCTANT_COMPUTER: ReadonlyArray<{ readonly where: RegExp; readon
     { where: /^desktop\/DesktopPreview\.tsx:/, text: /\bdev[- ]server\b/i },
     {
       where:
-        /^(environment\/(CodeThreadEnvironment|LocalServersGroup|ThreadEnvironmentPanel)\.tsx|environment\/useLocalServersController\.ts|home\/(runningServices\.ts|sections\/reading\.ts|sections\/reads\/services\.tsx)|host\/PairedComputerThreadServers\.tsx):/,
+        /^(environment\/(CheckoutEnvironment|LocalServersGroup|ThreadEnvironmentPanel)\.tsx|environment\/useLocalServersController\.ts|home\/(runningServices\.ts|sections\/reading\.ts|sections\/reads\/services\.tsx)|host\/PairedComputerThreadServers\.tsx):/,
       text: /\bservers?\b/i,
     },
     { where: /^settings\/StalledTurnSettings\.tsx:/, text: /\bdev server\b/i },
@@ -291,7 +294,7 @@ const SERVER_NOT_OCTANT_COMPUTER: ReadonlyArray<{ readonly where: RegExp; readon
     // Language servers and the bundled TypeScript server.
     {
       where:
-        /^(code\/(CodeEditPreviews|CodeReferences|CodeSettingsView|CodeToolchainsSettings|MonacoEditorAdapter)\.tsx|code\/(codeLanguageEditor|useCodeLanguageServices)\.ts):/,
+        /^(checkout\/(CodeEditPreviews|CodeReferences|CheckoutSettingsView|CodeToolchainsSettings|MonacoEditorAdapter)\.tsx|checkout\/(codeLanguageEditor|useCodeLanguageServices)\.ts):/,
       text: /\bservers?\b/i,
     },
     // External OpenCode runs its own server, distinct from the computer running Octant.
@@ -323,7 +326,7 @@ const SERVER_NOT_OCTANT_COMPUTER: ReadonlyArray<{ readonly where: RegExp; readon
 
 // The Settings panels whose sentences were rewritten to one plain voice.
 const SETTINGS_IN_PLAIN_WORDS =
-  /^(agents\/AgentRunSettingsPanel|browser\/BrowserUploadsAndDownloadsSettings|chat\/ChatSettingsView|code\/(CodeSettingsView|TerminalSettings)|connect\/ConnectThreadSettingsRows|host\/(AutomationNotificationSettings|PhoneNotificationSettings)|settings\/(AppUpdateSettings|AutomaticModelSettings|BackgroundHostSettings|BlockedToolsSettings|BuiltInFeatureSwitches|CompactionSettings|ComputerPreferences|DesktopNotificationSettings|ExperimentalSettings|HostUpdateManagementPanel|ImageGenerationSettingsView|LimitsSettingsPage|OctantInstructionsSettings|OctantLimitsSettings|OpenInApplicationSettings|ProtectedFilesSettings|SafeNetworksSettings|SandboxRestrictionsSettings|SkillFolderSettings|StalledTurnSettings|ThreadsSettings|TurnSendSettings|VideoGenerationSettingsView|VoiceSettingsView|WhatYouAllowedSettings|WorkflowsSettings)|voice\/MicrophonePicker|work\/WorkSettingsView)\.tsx:/;
+  /^(agents\/AgentRunSettingsPanel|browser\/BrowserUploadsAndDownloadsSettings|checkout\/(CheckoutSettingsView|TerminalSettings)|connect\/ConnectThreadSettingsRows|folder\/FolderSettingsView|folderless\/FolderlessSettingsView|host\/(AutomationNotificationSettings|PhoneNotificationSettings)|settings\/(AppUpdateSettings|AutomaticModelSettings|BackgroundHostSettings|BlockedToolsSettings|BuiltInFeatureSwitches|CompactionSettings|ComputerPreferences|DesktopNotificationSettings|ExperimentalSettings|HostUpdateManagementPanel|ImageGenerationSettingsView|LimitsSettingsPage|OctantInstructionsSettings|OctantLimitsSettings|OpenInApplicationSettings|ProtectedFilesSettings|SafeNetworksSettings|SandboxRestrictionsSettings|SkillFolderSettings|StalledTurnSettings|ThreadsSettings|TurnSendSettings|VideoGenerationSettingsView|VoiceSettingsView|WhatYouAllowedSettings|WorkflowsSettings)|voice\/MicrophonePicker)\.tsx:/;
 
 function sentencesSaying(
   word: RegExp,
@@ -404,6 +407,14 @@ describe("the interface says things in plain words", () => {
   // DESIGN.md, Voice: thread, never "task" when it means a thread.
   it("calls threads thread, never task", () => {
     expect(sentencesSaying(/\btasks?\b/i, TASK_NOT_A_THREAD)).toEqual([]);
+  });
+
+  it("names threads and their actions without the host's internal modes", () => {
+    expect(
+      sentencesSaying(
+        /\b(?:(?<!Side )Chat|Work|(?<!Claude |Kimi |Qwen |VS )Code) (?:threads?|Projects?|drafts?|turns?)\b|\b(?:New chat|Open chat|(?:Add(?: selection)?|Attach) to chat)\b|\b(?:Chat, Work (?:and|or) Code|Work (?:and|or) Code)\b/,
+      ),
+    ).toEqual([]);
   });
 
   // DESIGN.md, Voice: Agents, never "subagent", "helper", or "child agent" for

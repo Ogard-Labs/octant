@@ -1,4 +1,5 @@
-import type { OctantMode } from "@octant/contracts/modes";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   acpAgentProfile,
   isAcpAgentKind,
@@ -216,7 +217,7 @@ export function pickerCatalogs(group: PickerGroup): ReadonlyArray<string> {
   return [...seen].sort((a, b) => a.localeCompare(b));
 }
 
-export type PickerSectionId = "tool-capable" | "chat-and-analysis-only" | "all-models";
+export type PickerSectionId = "tool-capable" | "without-tools" | "all-models";
 
 export interface PickerSection {
   readonly id: PickerSectionId;
@@ -351,7 +352,7 @@ export interface ModelPickerInput {
   readonly instances: ReadonlyArray<ProviderInstance>;
   readonly observedByInstance: ReadonlyMap<ProviderInstanceId, ProviderObservedState>;
   readonly providerOrder?: ReadonlyArray<ProviderInstanceId> | undefined;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly currentSelection?: ModelPickerSelection | undefined;
   readonly hiddenModels?: ReadonlyArray<HiddenProviderModelRef> | undefined;
   readonly hostId?: string | undefined;
@@ -503,13 +504,13 @@ function manualModelOrderOf(instance: ProviderInstance): ReadonlyArray<ProviderM
 
 function sectionModels(
   models: ReadonlyArray<ProviderModel>,
-  mode: OctantMode,
+  mode: ThreadRoute,
   driverKind: ProviderDriverKind,
   verifiedToolModelIds: ReadonlyArray<ProviderModelId>,
   providerCarriesTools: boolean,
 ): ReadonlyArray<PickerSection> {
-  if (mode === "chat") {
-    // A Chat turn on a provider that already carries Octant tools needs no
+  if (mode === THREAD_ROUTE.text) {
+    // A folderless turn on a provider that already carries Octant tools needs no
     // per-model proof, so only the others are offered one.
     const allModels = models.map((model) =>
       toPickerModel(model, driverKind, verifiedToolModelIds, providerCarriesTools),
@@ -517,15 +518,15 @@ function sectionModels(
     return allModels.length === 0 ? [] : [{ id: "all-models", label: "Models", models: allModels }];
   }
   const toolCapable: PickerModel[] = [];
-  const chatOnly: PickerModel[] = [];
+  const withoutTools: PickerModel[] = [];
   for (const model of models) {
     const picker = toPickerModel(model, driverKind, verifiedToolModelIds, false);
     if (picker.toolCapable) {
       toolCapable.push(picker);
     } else {
-      chatOnly.push({
+      withoutTools.push({
         ...picker,
-        unavailableReason: chatOnlyReason(model, picker.toolsVerifiable === true),
+        unavailableReason: toolsUnavailableReason(model, picker.toolsVerifiable === true),
       });
     }
   }
@@ -533,11 +534,11 @@ function sectionModels(
   if (toolCapable.length > 0) {
     sections.push({ id: "tool-capable", label: "Tool-capable", models: toolCapable });
   }
-  if (chatOnly.length > 0) {
+  if (withoutTools.length > 0) {
     sections.push({
-      id: "chat-and-analysis-only",
-      label: "Chat and analysis only",
-      models: chatOnly,
+      id: "without-tools",
+      label: "Conversation and analysis only",
+      models: withoutTools,
     });
   }
   return sections;
@@ -562,22 +563,22 @@ function toPickerModel(
   };
 }
 
-function chatOnlyReason(model: ProviderModel, verifiable: boolean): string {
+function toolsUnavailableReason(model: ProviderModel, verifiable: boolean): string {
   const toolSupport = resolveCapabilitySupport(
     (model.capabilityEvidence ?? []).filter(({ capability }) => capability === "tool-calling"),
   );
   if (toolSupport === "unsupported") {
     return verifiable
       ? "This model was reported without tool calling. It can chat and analyze; verify tools to check it yourself."
-      : "This model does not support tool calling. It can chat and analyze, but cannot execute Code or Work tools.";
+      : "This model can chat and analyze, but cannot use tools.";
   }
   if (toolSupport === "unavailable") {
     return verifiable
-      ? "Chat only: tool calling has not been verified for this model. Verify tools to use it for Code or Work."
+      ? "Tool calling has not been verified for this model. Verify tools before using them."
       : "Tool calling has not been verified for this model. Run a capability check before using it for tool work.";
   }
   return verifiable
-    ? "Chat only: tool calling is not verified for this model. Verify tools to use it for Code or Work."
+    ? "Tool calling has not been verified for this model. Verify tools before using them."
     : "Tool calling is not verified for this provider instance. It can chat and analyze only.";
 }
 
@@ -760,7 +761,7 @@ export function modelCanTakeDelegatedWork(
 }
 
 /**
- * The choices a started Code thread can actually take. Its conversation lives
+ * The choices a started checkout thread can actually take. Its conversation lives
  * in the provider session it opened, so the host refuses a turn on another
  * provider, and on another model unless the provider can carry the session
  * over. Offering those choices let a person switch and then have every later
@@ -787,13 +788,13 @@ export function startedThreadPickerGroups(
 }
 
 /**
- * The choices a started Code thread can take. Its own provider keeps the
+ * The choices a started checkout thread can take. Its own provider keeps the
  * session, so only the models that provider can carry the session on to are
  * offered from it. Any other provider starts a new session with a disclosed
  * text handoff of the thread's own conversation, so every other provider
  * stays offered, including when the thread's own provider is gone.
  */
-export function startedCodeThreadPickerGroups(
+export function startedCheckoutThreadPickerGroups(
   groups: ReadonlyArray<PickerGroup>,
   selection: ModelPickerSelection,
 ): ReadonlyArray<PickerGroup> {
@@ -804,7 +805,7 @@ export function startedCodeThreadPickerGroups(
 }
 
 /**
- * The choices a started Chat or Work thread can take. A provider that keeps
+ * The choices a started text or folder thread can take. A provider that keeps
  * the conversation itself holds the thread's session, so only the models it
  * can carry that session on to are offered from it. Every other provider is
  * offered: one that keeps its own session starts a new session with a
@@ -820,7 +821,7 @@ export function startedConversationPickerGroups(
     (candidate) => String(candidate.instance.id) === String(selection.providerInstanceId),
   );
   if (current !== undefined && providerKeepsConversation(current.instance.driverKind)) {
-    return startedCodeThreadPickerGroups(groups, selection);
+    return startedCheckoutThreadPickerGroups(groups, selection);
   }
   return groups;
 }

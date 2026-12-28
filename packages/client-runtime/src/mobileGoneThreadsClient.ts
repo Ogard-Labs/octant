@@ -1,19 +1,18 @@
-import { CodeNavigation, decodeHostAnswer, WorkThreadBootstrap } from "@octant/contracts";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import {
+  CheckoutThreadNavigation,
+  decodeHostAnswer,
+  FolderThreadBootstrap,
+} from "@octant/contracts";
 import { Schema } from "effect";
 import type { MobileInboxMode, MobileRemoteTransport } from "./mobileInboxClient";
+import { isGoneThreadReply } from "@octant/contracts/thread-responses";
 
-const decodeWork = decodeHostAnswer(WorkThreadBootstrap);
-const decodeCode = decodeHostAnswer(CodeNavigation);
+const decodeFolder = decodeHostAnswer(FolderThreadBootstrap);
+const decodeCheckout = decodeHostAnswer(CheckoutThreadNavigation);
 const decodeArchived = decodeHostAnswer(
   Schema.Struct({ archived: Schema.Array(Schema.Struct({ type: Schema.String })) }),
 );
-// The host answers a deleted or missing Chat thread with these words and no
-// code of its own (`assertReadableChatThread` in the server's chatService).
-// Other words leave the draft in place, so new wording only keeps drafts longer.
-const CHAT_GONE: ReadonlySet<unknown> = new Set([
-  "Chat thread was not found.",
-  "Chat thread is being deleted.",
-]);
 
 export interface MobileThreadRef {
   readonly mode: MobileInboxMode;
@@ -31,27 +30,28 @@ export async function readMobileGoneThreads(
   const gone = new Set<string>();
   const get = (path: string, query?: string) =>
     transport.authenticatedFetch({ method: "GET", path, ...(query ? { query } : {}) });
-  // No Chat list holds archived Chats, so each is asked for by itself, one turn of it.
-  const chats = asked
-    .filter((thread) => thread.mode === "chat")
+  // The folderless route has no archive list. Ask for one turn from each thread.
+  const folderless = asked
+    .filter((thread) => thread.mode === THREAD_ROUTE.text)
     .map(async ({ threadId }) => {
       const path = `/api/chat/threads/${encodeURIComponent(threadId)}/window`;
       const response = await get(path, "?limit=1");
       if (response.status !== 400) return;
       const body = (await response.json()) as { readonly message?: unknown };
-      if (CHAT_GONE.has(body.message)) gone.add(`chat:${threadId}`);
+      if (isGoneThreadReply(body.message)) gone.add(`${THREAD_ROUTE.text}:${threadId}`);
     });
-  const listed = (["work", "code"] as const).map(async (mode) => {
+  const listed = ([THREAD_ROUTE.folder, THREAD_ROUTE.checkout] as const).map(async (mode) => {
     const wanted = asked.filter((thread) => thread.mode === mode);
     if (wanted.length === 0) return;
     let response = await get(
-      mode === "work" ? "/api/work/threads/bootstrap" : "/api/code/navigation",
+      mode === THREAD_ROUTE.folder ? "/api/work/threads/bootstrap" : "/api/code/navigation",
     );
     // A host that predates the navigation read answers 404.
-    if (mode === "code" && response.status === 404) response = await get("/api/code/bootstrap");
+    if (mode === THREAD_ROUTE.checkout && response.status === 404)
+      response = await get("/api/code/bootstrap");
     if (!response.ok) return;
     const body: unknown = await response.json();
-    const { threads } = mode === "work" ? decodeWork(body) : decodeCode(body);
+    const { threads } = mode === THREAD_ROUTE.folder ? decodeFolder(body) : decodeCheckout(body);
     const lifecycles = new Map(threads.map((thread) => [String(thread.id), thread.lifecycle]));
     let hidden: boolean | undefined;
     for (const { threadId } of wanted) {
@@ -66,6 +66,6 @@ export async function readMobileGoneThreads(
       gone.add(`${mode}:${threadId}`);
     }
   });
-  await Promise.allSettled([...chats, ...listed]);
+  await Promise.allSettled([...folderless, ...listed]);
   return gone;
 }

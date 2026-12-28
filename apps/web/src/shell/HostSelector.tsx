@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { HostHealth, HostId, HostIdentity } from "@octant/contracts/host";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { localHostDisplayName } from "@octant/client-runtime";
@@ -65,7 +66,7 @@ function resolveHosts(hosts: ReadonlyArray<HostIdentity> | undefined): ReadonlyA
       hostId: LOCAL_HOST_ID,
       displayName: localHostDisplayName(),
       health: "connecting",
-      capabilities: ["chat", "work", "code"],
+      capabilities: [THREAD_ROUTE.text, THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
     },
   ];
 }

@@ -76,7 +76,7 @@ Strict approval, even with reviewer changes. A numbered update sends the body
 as written.
 
 When a GitHub pull request is created from the thread's primary checkout,
-the existing `code.operation-event-recorded@1` result records `openedBy` as
+the existing `thread.checkout.operation-event-recorded@1` result records `openedBy` as
 `person` for the person's Create or `agent` for a tool call. The summary keeps
 the first recorded opener alongside the latest result. Older events replay
 with the opener unknown. Only a matching repository, number and delivery
@@ -295,11 +295,11 @@ hold for every action in it:
   `code-pull-request-link` stream (`PullRequestLinkService`) is the single forge
   identity owner—recording links on creation or first observation, backfilling
   missing forge IDs idempotently once, updating display fields via
-  `code.pull-request-link-display-updated@1` when an observation reports a
+  `checkout.pull-request-link-display-updated@1` when an observation reports a
   renamed or transferred owner/name while preserving the link, threads, watches,
   and switches, and reconciling duplicate pre-backfill links resolving to the
   same PR node ID within a Project by keeping the earliest link, appending
-  `code.pull-request-link-merged-into@1` to the later link without deleting
+  `checkout.pull-request-link-merged-into@1` to the later link without deleting
   journal history, moving its linked threads to the survivor, keeping Merge when
   ready, Auto-fix, and pull-request watch ON only when ON in both links, turning
   mixed switches OFF, and notifying affected threads naming each disabled switch
@@ -350,9 +350,9 @@ hold for every action in it:
   that host, names no repository.
 
   The journal keeps `@1` wherever the identity fits it and adds `@2` where a
-  nested path cannot: `code.pull-request-link-created@2`,
-  `code.pull-request-link-display-updated@2`,
-  `code.project-pull-request-merge-recorded@2`, `…-action-recorded@2`,
+  nested path cannot: `checkout.pull-request-link-created@2`,
+  `checkout.pull-request-link-display-updated@2`,
+  `checkout.project-pull-request-merge-recorded@2`, `…-action-recorded@2`,
   `…-stack-rebase-recorded@2`, and `@2` of the Merge when ready, Auto-fix and
   watch switch records, whose target is `{ projectId, repositoryPath, number }`.
   A writer appends `@1` when the repository is on `github` with one owner and
@@ -862,7 +862,7 @@ hold for every action in it:
       The phone keeps the forge, host, full repository path and number
       together for navigation, stored reviews, confirmations and actions.
       Each review, comment or state change attempt is journaled as
-      `code.project-pull-request-action-recorded@2`, refusals included, with
+      `checkout.project-pull-request-action-recorded@2`, refusals included, with
       the host the Project resolved and no text; a Project whose GitLab host
       cannot be found without asking `glab` again records nothing, since
       there is no repository to name. The outcome carries no message, so
@@ -981,7 +981,7 @@ hold for every action in it:
   host holds there too; an extended merge the person declined sends nothing.
   Its merge, stack and Merge when ready records name the thread's agent as the
   actor, not the person's window. GitHub's merge record
-  (`code.project-pull-request-merge-recorded@1`) has no field for which stored
+  (`checkout.project-pull-request-merge-recorded@1`) has no field for which stored
   choice allowed an agent's merge, so on the extended path that is not yet
   recorded. Rationale: the Project switch covers
   every thread in that Project; a routine's choice covers only the thread one
@@ -1245,7 +1245,7 @@ on **Merge when ready** and **Auto-fix** for a Code thread's pull request
   device can merge yet, one the host knows only through the hub's roster
   included: the merge routes are in no remote action catalogue, so the host
   refuses such a device before it reads the switch below, with an unlock or
-  without one. The same merge sent as a Code operation is refused from it too,
+  without one. The same merge sent as a checkout operation is refused from it too,
   where **Agents may merge** used to let it through (2026-12-28;
   [Hub and spokes: owner devices](hub-and-spokes.md#owner-devices)).
   **Owner unlock before a phone or browser merges** is a host switch, off by
@@ -1383,7 +1383,7 @@ on **Merge when ready** and **Auto-fix** for a Code thread's pull request
     Outcomes are `rebased`, `up-to-date`, `refused`, `conflict`,
     `push-refused`, `timed-out`, `unavailable`, and `busy`.
   - **Journal.** Every attempt that passes authorization appends
-    `code.project-pull-request-stack-rebase-recorded@1` on its own aggregate,
+    `checkout.project-pull-request-stack-rebase-recorded@1` on its own aggregate,
     read by no projection: the Project, repository, base branch and tip, each
     layer's number, head repository, branch, and old and new head, the result,
     and the actor (the person, or the device paired as the person). A run
@@ -1453,7 +1453,7 @@ on **Merge when ready** and **Auto-fix** for a Code thread's pull request
   Every command then names its host itself; for an active Enterprise profile,
   `prepareGhProfileEnvironment` sets `GH_HOST` to that host again.
 - **Record.** Every attempt that reaches the server merge path appends one
-  `code.project-pull-request-merge-recorded@1` event, as its own aggregate,
+  `checkout.project-pull-request-merge-recorded@1` event, as its own aggregate,
   before the outcome returns: the local user as actor, the Project, the
   repository, the number, the method, the approved head SHA, and the result
   (merged, refused with its reason, unavailable with its reason, or failed as
@@ -1496,7 +1496,7 @@ pull-request tool under the rule in "Merging on the person's say". A device
 the host's own person paired at Full acts here as a local window does and is
 journaled as that device; a device paired below Full, a hub-introduced device
 and an agent grant are refused before anything decodes. Every attempt that reaches
-the server appends `code.project-pull-request-action-recorded@1` as its own
+the server appends `checkout.project-pull-request-action-recorded@1` as its own
 aggregate before the answer returns: the local user, the Project, the
 repository, the number, the action, the label names, the length of a comment
 (never its text), and the result.
@@ -2065,12 +2065,12 @@ CI or reviewers should be woken, not left polling; maintainer request,
   and any approval are journaled on the thread.
 - **Record.** Every switch change and every wake appends one event on the
   `code-project-pull-request-switches` aggregate type, each its own aggregate:
-  `code.project-pull-request-merge-when-ready-recorded@1` (enabled with method
+  `checkout.project-pull-request-merge-when-ready-recorded@1` (enabled with method
   and head, disabled, merged, turned off by the forge),
-  `code.project-pull-request-auto-fix-recorded@1` (enabled, disabled, woke
+  `checkout.project-pull-request-auto-fix-recorded@1` (enabled, disabled, woke
   with the head, failure identities, attempt, and whether the turn started,
   was refused, or was never sent because the mark was refused; stopped with
-  its reason), and `code.project-pull-request-watch-recorded@1` (enabled with
+  its reason), and `checkout.project-pull-request-watch-recorded@1` (enabled with
   its baseline signals, disabled, woke with the head, signal identities, wake
   number, and result; stopped with its reason). A merge or close journals
   `woke` with its one `merged` (keyed by the merge commit, or the head when

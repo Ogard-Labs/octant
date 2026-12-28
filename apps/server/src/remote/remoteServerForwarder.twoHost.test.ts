@@ -30,10 +30,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   decodeEventActor,
   decodeWindowId,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeLocalServerPort,
   decodeRemoteServerGrantId,
-  type CodeThread,
+  type ThreadWithCheckout,
   type RemoteServerGrantSource,
 } from "@octant/contracts";
 import { decodeStableHostId } from "@octant/contracts/remote-access";
@@ -93,7 +93,7 @@ const nowIso = new Date(nowMs).toISOString();
 const HOSTNAME = "192.168.1.20";
 const PORT = 9443;
 const ORIGIN = `https://${HOSTNAME}:${PORT}`;
-const threadId = decodeCodeThreadId("77777777-7777-4777-8777-777777777777");
+const threadId = decodeThreadId("77777777-7777-4777-8777-777777777777");
 const OWNED = `lsn_${"0".repeat(31)}1`;
 const NOT_OWNED = `lsn_${"0".repeat(31)}2`;
 
@@ -241,7 +241,7 @@ async function startHost(
     ],
   ]);
   const holding: { value: LocalListenerHolding } = { value: "held" };
-  const threads = new Map<string, Pick<CodeThread, "lifecycle" | "executionPolicy">>([
+  const threads = new Map<string, Pick<ThreadWithCheckout, "lifecycle" | "executionPolicy">>([
     [String(threadId), { lifecycle: "active", executionPolicy: "approval-gated" }],
   ]);
   const grants = new RemoteServerGrantService({
@@ -251,7 +251,7 @@ async function startHost(
     readThread: (id) => threads.get(String(id)),
     readOpenGrants: () => readOpenRemoteServerGrants(connection),
     confirmEndpoint: async () => holding.value,
-    isCodeEnabled: () => true,
+    areCheckoutThreadsEnabled: () => true,
     journal,
     hostActor: decodeEventActor({
       kind: "system",

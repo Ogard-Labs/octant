@@ -28,7 +28,7 @@ it.each(["Transcribe", "Don't transcribe"])(
     const offerId = "00000000-0000-4000-8000-000000000021";
     const offer = {
       kind: "transcribe",
-      threadKind: "work-thread",
+      threadKind: "thread.folder",
       scopeId: threadId,
       offerId,
       requestedAt: "2026-10-15T06:00:00.000Z",
@@ -57,7 +57,7 @@ it.each(["Transcribe", "Don't transcribe"])(
               transport: { hostId: "studio", authenticatedFetch },
               authenticator: { hasDeviceCredential: async () => true, authenticate },
               threadId,
-              threadKind: "work-thread",
+              threadKind: "thread.folder",
               inProject: true,
             }),
           }),
@@ -93,7 +93,7 @@ it.each(["Narrate", "Don't narrate"])(
     const offerId = "00000000-0000-4000-8000-000000000023";
     const offer = {
       kind: "narrate",
-      threadKind: "work-thread",
+      threadKind: "thread.folder",
       scopeId: threadId,
       offerId,
       requestedAt: "2026-10-15T06:00:00.000Z",
@@ -125,7 +125,7 @@ it.each(["Narrate", "Don't narrate"])(
               transport: { hostId: "studio", authenticatedFetch },
               authenticator: { hasDeviceCredential: async () => true, authenticate },
               threadId,
-              threadKind: "work-thread",
+              threadKind: "thread.folder",
               inProject: true,
             }),
           }),
@@ -160,7 +160,7 @@ it("hides Don't ask again on the phone narration card when the access level alwa
   const offerId = "00000000-0000-4000-8000-000000000024";
   const offer = {
     kind: "narrate",
-    threadKind: "work-thread",
+    threadKind: "thread.folder",
     scopeId: threadId,
     offerId,
     requestedAt: "2026-10-15T06:00:00.000Z",
@@ -195,7 +195,7 @@ it("hides Don't ask again on the phone narration card when the access level alwa
               authenticate: async () => "confirmed" as const,
             },
             threadId,
-            threadKind: "work-thread",
+            threadKind: "thread.folder",
             inProject: true,
           }),
         }),
@@ -224,7 +224,7 @@ it.each([false, true])(
     const offer = {
       kind: "generate",
       offerId,
-      threadKind: "chat-thread",
+      threadKind: "thread.text",
       scopeId: threadId,
       prompt: "A blue sailboat",
       revision: false,
@@ -282,7 +282,7 @@ it.each([false, true])(
               transport,
               authenticator,
               threadId,
-              threadKind: "chat-thread",
+              threadKind: "thread.text",
               inProject: false,
             }),
           }),
@@ -291,7 +291,7 @@ it.each([false, true])(
       expect(authenticatedFetch.mock.calls[0]?.[0]).toMatchObject({
         method: "GET",
         path: "/api/offers",
-        query: `?threadKind=chat-thread&scopeId=${threadId}&referenceImages=1&transcription=1&narration=1&iconSets=1&video=1`,
+        query: `?threadKind=thread.text&scopeId=${threadId}&referenceImages=1&transcription=1&narration=1&iconSets=1&video=1`,
       });
       if (references) {
         expect(node.textContent).toContain(
@@ -339,7 +339,7 @@ it("discloses a signed-in screenshot and its recipient before approving a video"
   const offer = {
     kind: "video-generate",
     offerId: "00000000-0000-4000-8000-000000000025",
-    threadKind: "work-thread",
+    threadKind: "thread.folder",
     scopeId: threadId,
     prompt: "A sailboat on the water",
     images: [
@@ -382,7 +382,7 @@ it("discloses a signed-in screenshot and its recipient before approving a video"
           children: createElement(ServiceOfferCard, {
             transport: { hostId: "studio", authenticatedFetch },
             threadId,
-            threadKind: "work-thread",
+            threadKind: "thread.folder",
             inProject: true,
           }),
         }),
@@ -401,7 +401,7 @@ it("discloses a signed-in screenshot and its recipient before approving a video"
 const waitingThreadId = "00000000-0000-4000-8000-000000000020";
 const waitingOffer = {
   kind: "narrate",
-  threadKind: "work-thread",
+  threadKind: "thread.folder",
   scopeId: waitingThreadId,
   offerId: "00000000-0000-4000-8000-000000000023",
   requestedAt: "2026-10-15T06:00:00.000Z",
@@ -440,7 +440,7 @@ async function renderOffers(
                 authenticate: async () => "confirmed" as const,
               },
               threadId: waitingThreadId,
-              threadKind: "work-thread",
+              threadKind: "thread.folder",
               inProject: true,
             }),
           }),

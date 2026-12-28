@@ -30,7 +30,7 @@ const artifactHash = "b".repeat(64);
 const queuedJob = {
   id: ids.job,
   status: "queued",
-  threadKind: "chat-thread",
+  threadKind: "thread.text",
   scopeId: ids.scope,
   profileInstanceId: ids.profile,
   modelId: "gpt-image-2",
@@ -239,7 +239,7 @@ describe("image generation invocation requests", () => {
   it("accepts an enqueue request without image bytes in the prompt fields", () => {
     expect(
       decodeImageGenerationEnqueueRequest({
-        threadKind: "chat-thread",
+        threadKind: "thread.text",
         scopeId: ids.scope,
         profileInstanceId: ids.profile,
         modelId: "gpt-image-2",
@@ -253,7 +253,7 @@ describe("image generation invocation requests", () => {
   it("rejects an enqueue request that names a filesystem path", () => {
     expect(() =>
       decodeImageGenerationEnqueueRequest({
-        threadKind: "chat-thread",
+        threadKind: "thread.text",
         scopeId: "../escape",
         profileInstanceId: ids.profile,
         modelId: "gpt-image-2",

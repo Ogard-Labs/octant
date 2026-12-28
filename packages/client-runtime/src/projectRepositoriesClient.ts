@@ -1,7 +1,7 @@
 import {
   decodeHostAnswer,
   type CodeCheckoutId,
-  type CodeThreadId,
+  type ThreadId,
   type ProjectId,
 } from "@octant/contracts";
 import {
@@ -20,12 +20,12 @@ export interface ProjectRepositoriesClientOptions {
 export interface ProjectRepositoriesClient {
   list(projectId: ProjectId, signal?: AbortSignal): Promise<ProjectRepositoriesList>;
   listCheckoutSubmodules?(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     checkoutId: CodeCheckoutId,
     signal?: AbortSignal,
   ): Promise<CheckoutSubmodulesView>;
   retryCheckoutSubmodules?(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     checkoutId: CodeCheckoutId,
     signal?: AbortSignal,
   ): Promise<RetryCheckoutSubmodulesResult>;
@@ -33,7 +33,7 @@ export interface ProjectRepositoriesClient {
 
 /**
  * Client for discovering Git repositories, `.code-workspace` entries, and
- * checkout submodule status/init inside a Code Project's already-granted
+ * checkout submodule status/init inside a checkout Project's already-granted
  * folders. Kept outside `projectClient` so its schemas load lazily rather than
  * in the initial renderer bundle.
  */

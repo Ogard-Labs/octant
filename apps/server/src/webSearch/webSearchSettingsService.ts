@@ -29,13 +29,16 @@ import {
   decideWebSearchSettings,
   eligibleWebSearchBackends,
   webSearchBackendEligibility,
-  webSearchSettingsFromChatAddress,
+  webSearchSettingsFromFolderlessAddress,
   type PrincipalKind,
 } from "@octant/domain";
 import { Option, Schema } from "effect";
-import type { SearxngFetch } from "../chat/research/searxngClient";
-import { SearxngEndpointRejected, validateSearxngEndpoint } from "../chat/research/searxngEndpoint";
-import { readAggregateVersion } from "../persistence/chatProjection";
+import type { SearxngFetch } from "../folderless/research/searxngClient";
+import {
+  SearxngEndpointRejected,
+  validateSearxngEndpoint,
+} from "../folderless/research/searxngEndpoint";
+import { readAggregateVersion } from "../persistence/folderlessThreadProjection";
 import type { Journal } from "../persistence/journal";
 import type { SqliteConnection } from "../persistence/sqlitePort";
 import {
@@ -86,7 +89,7 @@ export interface WebSearchSettingsServiceOptions {
   readonly clock: () => string;
   readonly uuid: () => string;
   /** The SearXNG address Chat settings hold, read until the person saves a list. */
-  readonly readChatSearxngBaseUrl: () => string | undefined;
+  readonly readFolderlessSearxngBaseUrl: () => string | undefined;
   /** The credential broker's web search namespace; absent, no keyed vendor can search. */
   readonly keys?: WebSearchKeyStore;
   readonly fetch?: SearxngFetch;
@@ -138,7 +141,7 @@ export class WebSearchSettingsService {
   readonly #journal: Journal;
   readonly #clock: () => string;
   readonly #uuid: () => string;
-  readonly #readChatSearxngBaseUrl: () => string | undefined;
+  readonly #readFolderlessSearxngBaseUrl: () => string | undefined;
   readonly #keys: WebSearchKeyStore | undefined;
   readonly #fetch: SearxngFetch | undefined;
   readonly #log: (line: string) => void;
@@ -166,7 +169,7 @@ export class WebSearchSettingsService {
     this.#journal = options.journal;
     this.#clock = options.clock;
     this.#uuid = options.uuid;
-    this.#readChatSearxngBaseUrl = options.readChatSearxngBaseUrl;
+    this.#readFolderlessSearxngBaseUrl = options.readFolderlessSearxngBaseUrl;
     this.#keys = options.keys;
     this.#fetch = options.fetch;
     this.#log = options.log ?? ((line) => console.warn(line));
@@ -200,8 +203,8 @@ export class WebSearchSettingsService {
     const saved = readSavedWebSearchSettings(this.#connection);
     if (saved !== undefined) return { settings: saved, source: "saved" };
     return {
-      settings: webSearchSettingsFromChatAddress(
-        this.#readChatSearxngBaseUrl(),
+      settings: webSearchSettingsFromFolderlessAddress(
+        this.#readFolderlessSearxngBaseUrl(),
         MIGRATED_SEARXNG_ENTRY_ID,
       ),
       source: "migrated",
@@ -249,10 +252,10 @@ export class WebSearchSettingsService {
    * given: a Chat settings save is checked against the address it is saving,
    * which reaches the list only while no list was saved.
    */
-  readyWithChatAddress(searxngBaseUrl: string | undefined): boolean {
+  readyWithFolderlessAddress(searxngBaseUrl: string | undefined): boolean {
     const saved = readSavedWebSearchSettings(this.#connection);
     const settings =
-      saved ?? webSearchSettingsFromChatAddress(searxngBaseUrl, MIGRATED_SEARXNG_ENTRY_ID);
+      saved ?? webSearchSettingsFromFolderlessAddress(searxngBaseUrl, MIGRATED_SEARXNG_ENTRY_ID);
     return eligibleWebSearchBackends(settings).some((entry) => this.#keyReady(entry));
   }
 

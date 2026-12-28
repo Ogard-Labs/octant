@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useContext, useMemo, useSyncExternalStore } from "react";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
 import { askFollow, HostNoticesContext, type HostNotices } from "../runtime/hostNotices";
@@ -131,7 +132,7 @@ const byNotices = new WeakMap<
 function sharedFor(
   notices: HostNotices,
   transport: MobileRemoteTransport,
-  mode: "chat" | "code",
+  mode: typeof THREAD_ROUTE.text | typeof THREAD_ROUTE.checkout,
   threadId: string,
   intervalMs: number,
 ): SharedThreadAsks {
@@ -164,7 +165,7 @@ function sharedFor(
  */
 export function useThreadAsks(
   transport: MobileRemoteTransport,
-  mode: "chat" | "code",
+  mode: typeof THREAD_ROUTE.text | typeof THREAD_ROUTE.checkout,
   threadId: string,
   intervalMs: number = THREAD_ASKS_INTERVAL_MS,
 ): PolledResource<ThreadPendingRequestsSnapshot> {

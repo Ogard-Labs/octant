@@ -231,7 +231,7 @@ describe("turn metrics store", () => {
     expect(store.summarize({ modelId: "model-a" }, everything)?.turnCount).toBe(1);
     expect(store.summarize({ mode: "work" }, everything)?.turnCount).toBe(1);
     expect(store.summarize({ from: "2026-10-07T00:00:00.000Z" }, everything)?.turnCount).toBe(1);
-    expect(store.summarize({ subjectAggregateType: "chat-thread" }, everything)).toBeUndefined();
+    expect(store.summarize({ subjectAggregateType: "thread.text" }, everything)).toBeUndefined();
   });
 
   it("returns the recent tail but totals every turn", () => {

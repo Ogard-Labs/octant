@@ -1,9 +1,10 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { BotActivity } from "../bots/botStatus";
 import type { EnvironmentSelection } from "@octant/client-runtime/environment-selection";
 import type { FederatedHostState } from "@octant/client-runtime";
 import { EnvironmentFilter } from "./EnvironmentFilter";
 import type { SettingsDeepLink } from "@octant/contracts";
-import type { ShellSettings, WindowWorkspace } from "@octant/contracts/shell";
+import type { ShellSettings } from "@octant/contracts/shell";
 import { defaultShellSettings } from "@octant/domain/shell-policy";
 import type { ResolvedSidebarBackground } from "@octant/theme/backgrounds";
 import { NewThreadButton } from "./NewThreadButton";
@@ -82,20 +83,10 @@ export interface ShellSidebarProps {
     readonly localHostId?: string;
     readonly onSelectionChange: (next: EnvironmentSelection) => void;
   };
-  readonly chatErrorMessage?: string;
-  /**
-   * Mode navigation is actions only. Thread rows for every mode are rendered by
-   * `projectSection`, which groups them under their Project; a second list here
-   * would show the same threads twice.
-   */
-  readonly chatNavigation?: Pick<SidebarNavigationProps, "actions">;
-  readonly chatStatus?: "loading" | "disconnected" | "conflict-reload";
-  readonly codeNavigation?: {
-    readonly actions: SidebarNavigationProps["actions"];
-  };
-  readonly workNavigation?: {
-    readonly actions: SidebarNavigationProps["actions"];
-  };
+  readonly textThreadErrorMessage?: string;
+  /** One set of actions for the entire sidebar. The Project section owns all thread rows. */
+  readonly navigation?: Pick<SidebarNavigationProps, "actions">;
+  readonly textThreadStatus?: "loading" | "disconnected" | "conflict-reload";
   readonly onAddFolder: () => void;
   readonly onOpenArchive?: () => void;
   /** A page of the account menu (the Archive or Settings) is open: the face marks it. */
@@ -112,9 +103,8 @@ export interface ShellSidebarProps {
   readonly onOpenSettings: (deepLink?: SettingsDeepLink) => void;
   /** Absent on a window that cannot enter Zen, which keeps the row off the menu. */
   readonly onOpenZen?: () => void;
-  readonly onRetryChat?: () => void;
+  readonly onRetryTextThreads?: () => void;
   readonly settings: ShellSettings;
-  readonly workspace: WindowWorkspace;
   readonly projectSection: ReactNode;
   /** The all-Projects collection shown as a second left sidebar. */
   readonly projectsDirectory?: ReactNode;
@@ -167,8 +157,6 @@ export interface ShellSidebarProps {
   /** The host's own key for Settings; absent where no key opens it. */
   readonly settingsShortcut?: string;
 }
-
-const NEW_THREAD_DESTINATIONS = new Set(["new-chat", "new-code-thread", "new-work-thread"]);
 
 export function ShellSidebar(props: ShellSidebarProps) {
   const searchShortcut = useActionShortcut("thread-search");
@@ -224,46 +212,30 @@ export function ShellSidebar(props: ShellSidebarProps) {
       content.scrollTop = browseScrollTop.current;
     }
   }, [searching]);
-  const activeMode = props.workspace.activeMode;
-  const chatReady = activeMode === "chat" && props.chatNavigation !== undefined;
-  const codeReady = activeMode === "code" && props.codeNavigation !== undefined;
-  const workReady = activeMode === "work" && props.workNavigation !== undefined;
-  const codeActions = codeReady ? props.codeNavigation.actions : {};
-  const workActions = workReady ? props.workNavigation.actions : {};
+  const navigationActions = props.navigation?.actions ?? {};
   // Every place the plugins contribute, whichever kind of thread is in front.
   const sidebarContributions = resolveSidebarContributions(
-    "code",
+    THREAD_ROUTE.checkout,
     props.firstPartyPluginsEffective ?? hostFirstPartyPluginsEffective,
   );
-  const chatStatusMessage = !props.settings.chatEnabled
+  const textThreadStatusMessage = !props.settings.textThreadsEnabled
     ? undefined
-    : (props.chatErrorMessage ??
-      (props.chatStatus === "loading"
+    : (props.textThreadErrorMessage ??
+      (props.textThreadStatus === "loading"
         ? "Connecting to load threads…"
-        : props.chatStatus === "conflict-reload"
+        : props.textThreadStatus === "conflict-reload"
           ? "Reloading threads…"
-          : props.chatStatus === "disconnected"
+          : props.textThreadStatus === "disconnected"
             ? "Some threads are unavailable."
             : undefined));
-  const navigationActions = {
-    ...(chatReady ? props.chatNavigation.actions : {}),
-    ...codeActions,
-    ...workActions,
-  };
   const navigationInput: SidebarNavigationInput = {
-    activeMode,
     inbox: navigationActions.inbox === undefined ? "unavailable" : "available",
     todos: navigationActions.todos === undefined ? "unavailable" : "available",
     artifactLibrary: props.artifactLibraryAvailable === false ? "unavailable" : "available",
     imageLibrary: props.imageLibraryAvailable === true ? "available" : "unavailable",
     automationsEnabled: props.automationsEnabled ?? AUTOMATION_CENTER_NAVIGATION_ENABLED,
     agentsCenterEnabled: props.agentsCenterEnabled ?? AGENTS_CENTER_NAVIGATION_ENABLED,
-    createThread:
-      chatReady ||
-      codeActions["new-code-thread"] !== undefined ||
-      workActions["new-work-thread"] !== undefined
-        ? "available"
-        : "unavailable",
+    createThread: navigationActions["new-thread"] === undefined ? "unavailable" : "available",
     plugins: "available",
     projects: "available",
     pullRequests:
@@ -297,7 +269,6 @@ export function ShellSidebar(props: ShellSidebarProps) {
             : { todos: props.todosCount }),
         };
   const destinationLayout = layoutSidebarDestinations({
-    activeMode,
     customization: props.settings.sidebarDestinations,
     input: navigationInput,
     moreEnabled: props.settings.sidebarMoreEnabled,
@@ -306,9 +277,10 @@ export function ShellSidebar(props: ShellSidebarProps) {
   // list: a row under it said the same thing with the same icon (maintainer,
   // 2026-12-03). Inbox and Board are rows or rail places. The stored switch
   // for the former tiles is ignored (maintainer decision, 2026-12-07).
-  const newThreadId = destinationLayout.rows.find((id) => NEW_THREAD_DESTINATIONS.has(id));
-  const newThread = newThreadId === undefined ? undefined : navigationActions[newThreadId];
-  const destinationRows = destinationLayout.rows.filter((id) => !NEW_THREAD_DESTINATIONS.has(id));
+  const newThread = destinationLayout.rows.includes("new-thread")
+    ? navigationActions["new-thread"]
+    : undefined;
+  const destinationRows = destinationLayout.rows.filter((id) => id !== "new-thread");
   const secondaryActions = destinationLayout.menu.flatMap((descriptor) => {
     const action = navigationActions[descriptor.id];
     return action === undefined ? [] : [{ ...descriptor, onSelect: action }];
@@ -488,7 +460,7 @@ export function ShellSidebar(props: ShellSidebarProps) {
                 newThread === undefined ? null : (
                   <NewThreadButton
                     label="New thread"
-                    navigationId={newThreadId}
+                    navigationId="new-thread"
                     onNewThread={newThread}
                     className="sidebar__new-thread"
                   />
@@ -618,25 +590,26 @@ export function ShellSidebar(props: ShellSidebarProps) {
                 {...(scopeOverRows ? { scope: scopeRow } : {})}
               />
             </div>
-            {chatStatusMessage === undefined ? null : (
+            {textThreadStatusMessage === undefined ? null : (
               <div
                 className="project-nav__status sidebar__chat-status"
                 role={
-                  props.chatErrorMessage !== undefined || props.chatStatus === "disconnected"
+                  props.textThreadErrorMessage !== undefined ||
+                  props.textThreadStatus === "disconnected"
                     ? "alert"
                     : "status"
                 }
               >
-                <span>{chatStatusMessage}</span>
-                {props.chatStatus === "disconnected" ? (
-                  <OctantButton onClick={props.onRetryChat} type="button" variant="ghost">
+                <span>{textThreadStatusMessage}</span>
+                {props.textThreadStatus === "disconnected" ? (
+                  <OctantButton onClick={props.onRetryTextThreads} type="button" variant="ghost">
                     Retry connection
                   </OctantButton>
                 ) : null}
-                {props.chatErrorMessage === undefined ? null : (
+                {props.textThreadErrorMessage === undefined ? null : (
                   <OctantButton
                     onClick={() =>
-                      props.onOpenSettings({ section: "code", setting: "chat-default-model" })
+                      props.onOpenSettings({ section: "threads", setting: "text-default-model" })
                     }
                     type="button"
                     variant="ghost"

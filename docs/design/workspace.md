@@ -179,9 +179,8 @@ tool (its folder row), under
 The desktop opens conversations from one persistent sidebar. Its
 [header](workspace-presentation.md#sidebar) contains **New thread** and
 **Search threads**. The rail, stage, pane headers and optional right dock
-keep their places. The server retains the thread kinds and their layouts
-([architecture](../architecture.md#modes-chat-work-and-code)). Opening a
-row activates its original route and permissions.
+keep their places. The server stores [one thread record](../architecture.md#one-thread-and-its-bindings).
+Opening a row restores its layout and route and rechecks permissions.
 
 A window has one foreground page over its workspace. Opening a page replaces
 the previous one and clears a selected pull request review. A late dismissal
@@ -2324,7 +2323,7 @@ mark leads the tabs as before. The Project keeps its width (capped at a fixed ch
 not a share of the header) and the title truncates first (it shrinks much
 faster, down to a floor of about 24 characters; a mark or chip the handle would
 then cut is not drawn); a
-Work or Code thread started with no Project has the folder and **No Project** in
+thread started with no Project in a folder of its own has the folder and **No Project** in
 that place, as in the sidebar, never the name of the folder made for it
 (2026-12-28), and any other thread without a Project has its title alone. A pane that shows a Project's own
 page, or a Code Project's conversation, is named by the Project alone: the
@@ -2372,9 +2371,8 @@ thread always opens beside it, so the row keeps the way back to the
 conversation.
 
 A thread row drags out of the sidebar the same way from either arrangement,
-the list or the Project tree. The row retains its original thread kind.
-Dropping a different kind on a pane opens the thread in its own layout,
-following the same host checks as a click.
+the list or the Project tree. Dropping a row on a pane opens the thread
+in its own layout, following the same host checks as a click.
 
 **Moving tabs and showing them side by side.** A tab drags the way a pane's
 title row does, through the same drop rules: dropped on another pane's edge it
@@ -2506,16 +2504,14 @@ Navigation mounts only the current matching
 row in addition to the ordinary viewport. This trades incremental first-search
 latency for responsive input and bounded mounted content in long histories.
 
-In a Work or Code thread, selecting text inside one assistant reply offers
-"Add to chat" and "New thread from selection" as small actions under the reply
-and in the reply's right-click menu. Add to chat puts the selection in this
-thread's composer as a quote chip, as Chat's Add to chat does
+Selecting text inside one assistant reply offers **Add to thread**.
+It puts the selection in this thread's composer as a quote chip
 ([Thread view](thread-view.md#quotes-recalled-prompts-and-large-pastes)).
-New thread from selection opens the new-thread draft in the same Project and
-mode with the selection prefilled as a Markdown block quote. It is a draft
-only: nothing is sent until the person sends it, and the new thread has exactly
-the authority a new thread in that Project has. A Project that is archived or
-unknown opens nothing.
+Where available, **New thread from selection** sits beside it under the
+reply and in the right-click menu. It opens a draft in the same Project
+with the selection prefilled as a Markdown block quote. It preserves the
+original binding. Nothing is sent until the person sends it. A Project
+that is archived or unknown opens nothing.
 
 ## File editing
 
@@ -3786,7 +3782,7 @@ to Refresh, and GitLab has no background cadence. The folder Octant makes for a
 thread started with no Project is not a Project the person chose, so without a
 GitHub or GitLab remote, or while its remotes cannot be read, it is left out of
 the page and of every count on it; with one it stands there as **No Project**
-(2026-12-28). With no Code Project at all the page's one button is **Add
+(2026-12-28). With no checkout Project at all the page's one button is **Add
 Project**, which opens the same dialog as on Projects. Where no listed Project has a
 remote Octant can read, the page is one empty state that names them: "Storefront
 has no GitHub or GitLab remote", "Storefront and Atlas have no …", or "None of
@@ -4013,10 +4009,10 @@ under the cursor. Only placement is held: each held slot shows the card's newest
 content, a card the host no longer lists keeps its slot with its last content,
 and a newly listed card joins the end of its column. Leaving the board applies
 the host's placement. Touch and keyboard use never hold, because neither hovers.
-An empty Board says “No open threads in Work or Code” once, in the page's one
-empty box, and draws no lane. Its sentence says what the Board lists, since the
-sidebar beside it may list settled threads and Chats: “Each one shows here until
-you settle it, and Chats stay in the sidebar.” (2026-12-28).
+An empty Board says “No open threads” once, in the page's one empty box, and draws
+no lane. Its sentence says what the Board lists, since the sidebar beside it may
+list settled threads and text conversations: “Each one shows here until you settle
+it, and text conversations stay in the sidebar.” (2026-12-28).
 A ready, unfiltered Board offers **New thread** when the window can
 open the usual draft. It sends nothing. A filtered Board offers **Clear
 filters** instead. Clearing the filters returns focus to **Search threads**.
@@ -4206,7 +4202,7 @@ thread's agent through its issue tools, held by **Agents may create and update
 issues** below.
 A change refreshes the Code navigation, so an open dialog shows it at once.
 
-Each Code Project's Pull requests settings menu has two switches, the first off
+Each checkout Project's Pull requests settings menu has two switches, the first off
 by default and the second on, set only by the host's own person. Project Overview shows them
 too, for a Project the Pull requests menu does not list (one working on
 Linear issues with no GitHub repository):
@@ -4797,15 +4793,17 @@ source measures identically on macOS and Linux with Bun 1.4.4.
 
 Host list and thread reads have their own budgets, recorded in
 `scripts/scale-budget.json` and checked in CI by the `threadLists.scale` smoke
-on a seeded store of 6,000 threads (2,000 each of Chat, Work and Code, 30%
-archived, a few long transcripts and 28 live runs). For each read the phone or
-a window makes (the three navigation reads, the first archived Code and Work
-pages, a Code thread's record, window and operation events, a Work thread and
-its newest-turns window, a Chat thread and its window, and the Chat and Work
-inbox bootstraps the phone's list loads, and the bounded thread list a phone
-that acts as the person reads instead)
-the budget names response bytes, SQLite statements and the query plan of every
-statement. The scheduled `scale-evidence` job in
+on a seeded store of 6,000 threads. It has 2,000 threads without a folder,
+2,000 with a folder grant and 2,000 with a checkout. Thirty percent are
+archived. The fixture includes long transcripts and 28 live runs.
+
+The test covers navigation, archived pages, individual threads, recent turns,
+checkout operation events and the phone’s inbox and bounded thread list.
+It checks response bytes, SQLite statement counts and query plans with and
+without planner statistics. Measurement keys remain stable across upgrades.
+A renamed table changes the SQL fingerprint. Verify that the query still
+uses the same operations and indexes before updating the recorded plan.
+The scheduled `scale-evidence` job in
 [Maintenance](../../.github/workflows/maintenance.yml) reports wall time.
 It never gates a change (maintainer decision, 2026-12-13). Only the
 maintainer raises a budget; a change that exceeds one fails until the
@@ -5230,7 +5228,9 @@ signalling that the window can open a requested thread or destination.
 The last focused window also supplies the mode, thread ID, title and optional
 Project name for its two shortcuts. It can refresh labels and remove rows
 while in the background. Both the preload and shell bound these labels.
-Native display masking applies before shortening them.
+Native display masking applies before shortening them. Identify a thread
+in the menu by its title and available Project name. Keep the stored mode
+for routing when the person opens the row.
 
 [Fleet activity](approvals.md#pending-requests-and-turn-decisions) answers
 a local window or a device the host's own person paired. Titles never enter
@@ -5312,7 +5312,7 @@ whole, so any save before then, first run's included, stored it as on without
 anyone choosing it. The host turns such a stored value off once, at start. It
 treats the value as inherited only when the journal never recorded the setting
 off and first recorded it on before that date.
-The correction is an ordinary `code.settings-updated@1` event from the system
+The correction is an ordinary `checkout.settings-updated@1` event from the system
 actor. A person who turns the setting on afterwards keeps it, as does one who had
 turned it off and on again. A first save made after that date by a build that
 still had the old default looks like a choice, so it stays on.
@@ -5425,8 +5425,8 @@ access. The owner can review and stage changes on ordinary Git roots.
   is refused at the next turn, as for every bound root
   ([Thread lifecycle](thread-lifecycle.md#mode-and-capability-invariants)).
 - **Turn into Project.** `promote-scratch-project` removes the scratch mark
-  and assigns the new name in `project.scratch-promoted@1`. The Project and
-  thread kinds, folder, binding revision, history, trust, hooks and access stay
+  and assigns the new name in `project.scratch-promoted@1`. The Project,
+  thread ID, folder, binding revision, history, trust, hooks and access stay
   the same. The host rechecks the Code folder before promotion. Only an explicit
   **Initialise Git** runs `git init` in the verified bound folder first. A
   failure journals nothing. In Work the window then turns the Project's
@@ -5926,8 +5926,8 @@ only, with no telemetry and no copy kept by the shell.
   asking, the Project, and the binding revision are checked before every
   command, and a shell that cannot be picked up answers only the window or
   device session that opened it. Its lifecycle is journaled on its own
-  `project-terminal` aggregate (`code.project-terminal-started@1`,
-  `code.project-terminal-ended@1`); its output stays in the host's bounded
+  `project-terminal` aggregate (`checkout.project-terminal-started@1`,
+  `checkout.project-terminal-ended@1`); its output stays in the host's bounded
   in-memory transcript and is never journaled, because it belongs to no
   thread's record. Archiving the Project or relinking its root ends every one of
   its terminals as `authority-revoked` at once, and a command that finds the
@@ -5935,7 +5935,7 @@ only, with no telemetry and no copy kept by the shell.
   ends a terminal still recorded as running as `host-restarted`, since its
   process did not survive.
 - **Provider terminals.** A Code thread's `start-terminal`, and a Work task's
-  Project terminal `start` (with its `workThreadId`), may ask for
+  Project terminal `start` (with its `folderThreadId`), may ask for
   `program: "provider"`. The host then resolves the thread's provider's own
   command-line program with the account binary, folder and launch environment
   its turns use at the thread's Strict value, and runs it in place of the
@@ -5949,7 +5949,7 @@ only, with no telemetry and no copy kept by the shell.
   its managed home;
   [Provider runtimes](runtime-acp.md#the-home-an-acp-agent-runs-on)),
   with its host sign-in folder's variables, and no API key. A Work task's start journals `program: "provider"` on
-  `code.project-terminal-started@1` (optional; absent is a shell), and a Zen
+  `checkout.project-terminal-started@1` (optional; absent is a shell), and a Zen
   card pinned for it records the same, with the program's name, from the
   host's answer. A Work task's runs
   by the same rule below in mode `work`, at the task's own level rather than
@@ -6156,7 +6156,7 @@ only, with no telemetry and no copy kept by the shell.
   the person's login shell (`-l`), and its read roots add, read-only and only
   where they exist, the shell's rc and login files, the framework trees they
   source, and the tool homes PATH points into, each listed in
-  `apps/server/src/code/terminalProcessPort.ts`. The rest of the home stays
+  `apps/server/src/checkout/terminalProcessPort.ts`. The rest of the home stays
   enumerated as denied and writes stay in the bound root and the shell's own
   state directory. A file is named wherever a file is enough. A directory is
   granted only when the tool reads it as a tree: a framework (`~/.oh-my-zsh`,

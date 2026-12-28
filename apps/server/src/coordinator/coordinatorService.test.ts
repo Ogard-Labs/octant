@@ -1,10 +1,11 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   AGENT_MESSAGE_EVENT_NAMES,
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeWindowId,
-  type CodeCommand,
-  type CodeSettings,
-  type CodeThread,
+  type CheckoutThreadCommand,
+  type CheckoutSettings,
+  type ThreadWithCheckout,
   type EventEnvelope,
   type MessageSender,
   type Project,
@@ -35,8 +36,8 @@ const OTHER = "20000000-0000-4000-8000-000000000003";
 const NEW_WORKER = "20000000-0000-4000-8000-0000000000aa";
 const windowId = decodeWindowId("10000000-0000-4000-8000-000000000001");
 
-function codeThread(id: string, overrides: Record<string, unknown> = {}): CodeThread {
-  return decodeCodeThread({
+function checkoutThread(id: string, overrides: Record<string, unknown> = {}): ThreadWithCheckout {
+  return decodeThreadWithCheckout({
     id,
     projectId: PROJECT,
     bindingRevisionId: "70000000-0000-4000-8000-000000000001",
@@ -97,14 +98,14 @@ interface Harness {
   readonly service: CoordinatorService;
   /** A new service over the same threads and host store, as after a restart. */
   readonly restart: () => CoordinatorService;
-  readonly threads: Map<string, CodeThread>;
+  readonly threads: Map<string, ThreadWithCheckout>;
   readonly states: Map<string, "working" | "waiting-for-person" | "idle">;
   readonly marked: Set<string>;
   /** Threads the host resolves as outside Strict; every other thread is Strict. */
   readonly outsideStrict: Set<string>;
   readonly executed: Array<{
     readonly windowId?: WindowId;
-    readonly command: CodeCommand;
+    readonly command: CheckoutThreadCommand;
     readonly context: unknown;
   }>;
   readonly hostTurns: Array<{
@@ -126,7 +127,7 @@ interface Harness {
     readonly number: number;
     readonly requiredChecks: boolean;
   }>;
-  settings: CodeSettings | undefined;
+  settings: CheckoutSettings | undefined;
   clock: number;
 }
 
@@ -135,8 +136,8 @@ function harness(
   extraPorts: Partial<CoordinatorServicePorts> = {},
 ): Harness {
   const storePath = countStoreFile();
-  const threads = new Map<string, CodeThread>([
-    [COORDINATOR, codeThread(COORDINATOR, { coordinator: true, messageWake: true })],
+  const threads = new Map<string, ThreadWithCheckout>([
+    [COORDINATOR, checkoutThread(COORDINATOR, { coordinator: true, messageWake: true })],
   ]);
   const states = new Map<string, "working" | "waiting-for-person" | "idle">();
   const marked = new Set<string>();
@@ -152,7 +153,7 @@ function harness(
   const satisfiedDoneWhen = new Map<string, string>();
   const settledWakes: Array<{ readonly wakeId: string; readonly outcome: string }> = [];
   let turnCount = 0;
-  const self: { settings: CodeSettings | undefined; clock: number } = {
+  const self: { settings: CheckoutSettings | undefined; clock: number } = {
     settings: undefined,
     clock: Date.parse(now),
   };
@@ -180,10 +181,10 @@ function harness(
           bindingRevisionId: "70000000-0000-4000-8000-000000000001",
         } as never;
       }
-      if (command.kind === "create-managed-code-thread") {
+      if (command.kind === THREAD_COMMAND.checkout.createManaged) {
         threads.set(
           String(command.threadId),
-          codeThread(String(command.threadId), {
+          checkoutThread(String(command.threadId), {
             coordinatorThreadId: COORDINATOR,
             executionPolicy: command.executionPolicy,
           }),
@@ -264,8 +265,8 @@ function harness(
   });
 }
 
-const coordinatorWithBounds = (coordinatorBounds: Record<string, number>): CodeThread =>
-  codeThread(COORDINATOR, { coordinator: true, messageWake: true, coordinatorBounds });
+const coordinatorWithBounds = (coordinatorBounds: Record<string, number>): ThreadWithCheckout =>
+  checkoutThread(COORDINATOR, { coordinator: true, messageWake: true, coordinatorBounds });
 
 const startCall = (fields: Record<string, unknown>) => ({
   callerThreadId: COORDINATOR,
@@ -314,7 +315,7 @@ describe("starting workers", () => {
       }),
     });
     h.outsideStrict.add(COORDINATOR);
-    h.settings = { coordinatorOpenWorkerLimit: 1 } as CodeSettings;
+    h.settings = { coordinatorOpenWorkerLimit: 1 } as CheckoutSettings;
     const request = { ...startCall({}), linked: { targets: [], current: () => true } };
     expect(await h.service.start(request)).toMatchObject({ isError: false, result: { reference } });
     expect(h.executed).toEqual([]);
@@ -340,7 +341,7 @@ describe("starting workers", () => {
       isError: false,
     });
     const creation = h.executed.find(
-      (entry) => entry.command.kind === "create-managed-code-thread",
+      (entry) => entry.command.kind === THREAD_COMMAND.checkout.createManaged,
     );
     expect(creation?.command).toMatchObject({
       projectId: PROJECT,
@@ -360,7 +361,7 @@ describe("starting workers", () => {
   it("starts a Project worker at its recorded detached commit even after the checkout moves", async () => {
     const h = harness(true);
     const oid = "a".repeat(40);
-    const coordinator = codeThread(COORDINATOR, { coordinator: true });
+    const coordinator = checkoutThread(COORDINATOR, { coordinator: true });
     h.threads.set(COORDINATOR, {
       ...coordinator,
       deliveryTarget: {
@@ -372,7 +373,7 @@ describe("starting workers", () => {
     await h.service.start(startCall({}));
     expect(h.executed.map(({ command }) => command)).toContainEqual(
       expect.objectContaining({
-        kind: "create-managed-code-thread",
+        kind: THREAD_COMMAND.checkout.createManaged,
         sourceRevision: oid,
         startFromOrigin: false,
       }),
@@ -420,13 +421,13 @@ describe("starting workers", () => {
     const h = harness();
     h.threads.set(
       COORDINATOR,
-      codeThread(COORDINATOR, { coordinator: true, executionPolicy: "full-access" }),
+      checkoutThread(COORDINATOR, { coordinator: true, executionPolicy: "full-access" }),
     );
     h.marked.add(COORDINATOR);
     h.outsideStrict.add(COORDINATOR);
     await h.service.start(startCall({}));
     const creation = h.executed.find(
-      (entry) => entry.command.kind === "create-managed-code-thread",
+      (entry) => entry.command.kind === THREAD_COMMAND.checkout.createManaged,
     );
     expect(creation?.command).toMatchObject({ executionPolicy: "full-access" });
     expect(creation?.context).toMatchObject({
@@ -438,12 +439,12 @@ describe("starting workers", () => {
     const h = harness();
     h.threads.set(
       COORDINATOR,
-      codeThread(COORDINATOR, { coordinator: true, executionPolicy: "full-access" }),
+      checkoutThread(COORDINATOR, { coordinator: true, executionPolicy: "full-access" }),
     );
     h.marked.add(COORDINATOR);
     await h.service.start(startCall({}));
     const creation = h.executed.find(
-      (entry) => entry.command.kind === "create-managed-code-thread",
+      (entry) => entry.command.kind === THREAD_COMMAND.checkout.createManaged,
     );
     expect(creation?.command).toMatchObject({ executionPolicy: "auto-accept-edits" });
     expect(creation?.context).toEqual({
@@ -459,12 +460,12 @@ describe("starting workers", () => {
     const h = harness();
     h.threads.set(
       COORDINATOR,
-      codeThread(COORDINATOR, { coordinator: true, coordinatorWorkerLevel: "full-access" }),
+      checkoutThread(COORDINATOR, { coordinator: true, coordinatorWorkerLevel: "full-access" }),
     );
     h.marked.add(COORDINATOR);
     await h.service.start(startCall({ level: "approval-gated" }));
     const creation = h.executed.find(
-      (entry) => entry.command.kind === "create-managed-code-thread",
+      (entry) => entry.command.kind === THREAD_COMMAND.checkout.createManaged,
     );
     expect(creation?.command).toMatchObject({ executionPolicy: "full-access" });
     // The worker still starts marked: the fixed level lifts the cap, not the mark.
@@ -475,10 +476,10 @@ describe("starting workers", () => {
 
   it("starts a worker on a branch under the prefix a person chose for worktrees", async () => {
     const h = harness();
-    h.settings = { worktrees: { branchPrefix: "henrik/" } } as unknown as CodeSettings;
+    h.settings = { worktrees: { branchPrefix: "henrik/" } } as unknown as CheckoutSettings;
     await h.service.start(startCall({}));
     const creation = h.executed.find(
-      (entry) => entry.command.kind === "create-managed-code-thread",
+      (entry) => entry.command.kind === THREAD_COMMAND.checkout.createManaged,
     );
     expect(creation?.command).toMatchObject({
       deliveryTarget: { branchIntent: expect.stringMatching(/^henrik\/[a-z0-9]+$/) },
@@ -487,11 +488,11 @@ describe("starting workers", () => {
 
   it("starts a worker beside a branch named like the person's prefix", async () => {
     const h = harness();
-    h.settings = { worktrees: { branchPrefix: "henrik/" } } as unknown as CodeSettings;
+    h.settings = { worktrees: { branchPrefix: "henrik/" } } as unknown as CheckoutSettings;
     h.branchNames.push("main", "henrik");
     await h.service.start(startCall({}));
     const creation = h.executed.find(
-      (entry) => entry.command.kind === "create-managed-code-thread",
+      (entry) => entry.command.kind === THREAD_COMMAND.checkout.createManaged,
     );
     expect(creation?.command).toMatchObject({
       deliveryTarget: { branchIntent: expect.stringMatching(/^henrik-[a-z0-9]+$/) },
@@ -502,7 +503,7 @@ describe("starting workers", () => {
     const h = harness();
     h.settings = {
       coordinatorStartingByProject: { [PROJECT]: "propose-for-approval" },
-    } as unknown as CodeSettings;
+    } as unknown as CheckoutSettings;
     const answer = await h.service.start(startCall({}));
     expect(answer.isError).toBe(false);
     expect(answer.result).toMatchObject({ status: "proposed" });
@@ -514,7 +515,7 @@ describe("starting workers", () => {
 
   it("refuses a thread that is not a coordinator, an unknown provider, and an over-long title", async () => {
     const h = harness();
-    h.threads.set(OTHER, codeThread(OTHER));
+    h.threads.set(OTHER, checkoutThread(OTHER));
     expect(await h.service.start({ ...startCall({}), callerThreadId: OTHER })).toMatchObject({
       result: { status: "refused", reason: "unauthorized" },
       isError: true,
@@ -534,7 +535,7 @@ describe("starting workers", () => {
     const h = harness();
     for (let index = 0; index < 6; index += 1) {
       const id = `20000000-0000-4000-8000-0000000001${String(index).padStart(2, "0")}`;
-      h.threads.set(id, codeThread(id, { coordinatorThreadId: COORDINATOR }));
+      h.threads.set(id, checkoutThread(id, { coordinatorThreadId: COORDINATOR }));
     }
     expect(await h.service.start(startCall({}))).toMatchObject({
       result: { reason: "limit-reached" },
@@ -543,7 +544,7 @@ describe("starting workers", () => {
 
   it("lets a coordinator journaled without bounds make sixty starts an hour, then refuses", async () => {
     const h = harness();
-    h.settings = { coordinatorStarting: "propose-for-approval" } as unknown as CodeSettings;
+    h.settings = { coordinatorStarting: "propose-for-approval" } as unknown as CheckoutSettings;
     for (let index = 0; index < 60; index += 1) {
       expect(await h.service.start(startCall({}))).toMatchObject({
         result: { status: "proposed" },
@@ -556,10 +557,10 @@ describe("starting workers", () => {
 
   it("still counts an hour's earlier starts after the host restarts", async () => {
     const h = harness();
-    h.settings = { coordinatorStarting: "propose-for-approval" } as unknown as CodeSettings;
+    h.settings = { coordinatorStarting: "propose-for-approval" } as unknown as CheckoutSettings;
     h.threads.set(
       COORDINATOR,
-      codeThread(COORDINATOR, { coordinator: true, coordinatorBounds: { startsPerHour: 12 } }),
+      checkoutThread(COORDINATOR, { coordinator: true, coordinatorBounds: { startsPerHour: 12 } }),
     );
     for (let index = 0; index < 12; index += 1) {
       expect(await h.service.start(startCall({}))).toMatchObject({
@@ -581,14 +582,14 @@ describe("starting workers", () => {
     h.settings = {
       coordinatorStarting: "propose-for-approval",
       coordinatorOpenWorkerLimit: 16,
-    } as unknown as CodeSettings;
+    } as unknown as CheckoutSettings;
     h.threads.set(
       COORDINATOR,
-      codeThread(COORDINATOR, { coordinator: true, coordinatorBounds: { startsPerHour: 12 } }),
+      checkoutThread(COORDINATOR, { coordinator: true, coordinatorBounds: { startsPerHour: 12 } }),
     );
     for (let index = 0; index < 12; index += 1) {
       const id = `20000000-0000-4000-8000-0000000002${String(index).padStart(2, "0")}`;
-      h.threads.set(id, codeThread(id, { coordinatorThreadId: COORDINATOR }));
+      h.threads.set(id, checkoutThread(id, { coordinatorThreadId: COORDINATOR }));
     }
     expect(await h.service.start(startCall({}))).toMatchObject({
       result: { reason: "rate-limited" },
@@ -602,7 +603,7 @@ describe("the designated planner", () => {
 
   function plannerHarness(): Harness {
     const h = harness();
-    h.threads.set(PLANNER, codeThread(PLANNER));
+    h.threads.set(PLANNER, checkoutThread(PLANNER));
     h.planners.add(PLANNER);
     return h;
   }
@@ -619,7 +620,7 @@ describe("the designated planner", () => {
 
   it("proposes every start, even under Start without asking, and creates nothing", async () => {
     const h = plannerHarness();
-    h.settings = { coordinatorStarting: "start-without-asking" } as unknown as CodeSettings;
+    h.settings = { coordinatorStarting: "start-without-asking" } as unknown as CheckoutSettings;
     const answer = await h.service.start({ ...startCall({}), callerThreadId: PLANNER });
     expect(answer).toMatchObject({ result: { status: "proposed" }, isError: false });
     expect(h.proposals).toEqual([
@@ -630,7 +631,7 @@ describe("the designated planner", () => {
 
   it("never makes a worker a coordinator, even one designated as planner", async () => {
     const h = plannerHarness();
-    h.threads.set(PLANNER, codeThread(PLANNER, { coordinatorThreadId: COORDINATOR }));
+    h.threads.set(PLANNER, checkoutThread(PLANNER, { coordinatorThreadId: COORDINATOR }));
     expect(h.service.isCoordinator(PLANNER)).toBe(false);
     expect(await h.service.start({ ...startCall({}), callerThreadId: PLANNER })).toMatchObject({
       result: { reason: "unauthorized" },
@@ -642,8 +643,8 @@ describe("the designated planner", () => {
 describe("waking for messages and worker state", () => {
   it("wakes an idle thread whose switch is on, and a worker for its own coordinator", async () => {
     const h = harness();
-    h.threads.set(OTHER, codeThread(OTHER, { messageWake: true }));
-    h.threads.set(WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR }));
+    h.threads.set(OTHER, checkoutThread(OTHER, { messageWake: true }));
+    h.threads.set(WORKER, checkoutThread(WORKER, { coordinatorThreadId: COORDINATOR }));
     h.service.onCommittedEvents([sent(WORKER, OTHER), sent(COORDINATOR, WORKER)]);
     await Promise.resolve();
     await Promise.resolve();
@@ -658,8 +659,8 @@ describe("waking for messages and worker state", () => {
 
   it("does not wake a thread with the switch off, or a busy one", async () => {
     const h = harness();
-    h.threads.set(OTHER, codeThread(OTHER));
-    h.threads.set(WORKER, codeThread(WORKER, { messageWake: true }));
+    h.threads.set(OTHER, checkoutThread(OTHER));
+    h.threads.set(WORKER, checkoutThread(WORKER, { messageWake: true }));
     h.states.set(WORKER, "working");
     h.service.onCommittedEvents([sent(COORDINATOR, OTHER), sent(COORDINATOR, WORKER)]);
     await Promise.resolve();
@@ -668,7 +669,7 @@ describe("waking for messages and worker state", () => {
 
   it("lets a coordinator journaled without bounds and its worker wake each other for ten rounds", async () => {
     const h = harness();
-    h.threads.set(WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR }));
+    h.threads.set(WORKER, checkoutThread(WORKER, { coordinatorThreadId: COORDINATOR }));
     for (let round = 0; round < 11; round += 1) {
       const [sender, recipient] = round % 2 === 0 ? [COORDINATOR, WORKER] : [WORKER, COORDINATOR];
       h.service.onCommittedEvents([sent(sender, recipient)]);
@@ -680,7 +681,7 @@ describe("waking for messages and worker state", () => {
   it("stops a coordinator and a worker waking each other after the rounds a person set", async () => {
     const h = harness();
     h.threads.set(COORDINATOR, coordinatorWithBounds({ rounds: 3 }));
-    h.threads.set(WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR }));
+    h.threads.set(WORKER, checkoutThread(WORKER, { coordinatorThreadId: COORDINATOR }));
     // Each reply comes from the turn the previous message woke.
     for (let round = 0; round < 4; round += 1) {
       const [sender, recipient] = round % 2 === 0 ? [COORDINATOR, WORKER] : [WORKER, COORDINATOR];
@@ -693,7 +694,7 @@ describe("waking for messages and worker state", () => {
   it("still refuses a fourth-round wake after the host restarts", async () => {
     const h = harness();
     h.threads.set(COORDINATOR, coordinatorWithBounds({ rounds: 3 }));
-    h.threads.set(WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR }));
+    h.threads.set(WORKER, checkoutThread(WORKER, { coordinatorThreadId: COORDINATOR }));
     for (let round = 0; round < 3; round += 1) {
       const [sender, recipient] = round % 2 === 0 ? [COORDINATOR, WORKER] : [WORKER, COORDINATOR];
       h.service.onCommittedEvents([sent(sender, recipient)]);
@@ -710,7 +711,7 @@ describe("waking for messages and worker state", () => {
   it("keeps a coordinator's six wake turns an hour for its worker across a restart", async () => {
     const h = harness();
     h.threads.set(COORDINATOR, coordinatorWithBounds({ wakesPerHour: 6 }));
-    h.threads.set(WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR }));
+    h.threads.set(WORKER, checkoutThread(WORKER, { coordinatorThreadId: COORDINATOR }));
     const restarted = h.restart();
     for (let index = 0; index < 7; index += 1) {
       const service = index < 4 ? h.service : restarted;
@@ -723,7 +724,7 @@ describe("waking for messages and worker state", () => {
   it("wakes a thread no coordinator directs thirty times an hour, and no more", async () => {
     const h = harness();
     h.threads.set(COORDINATOR, coordinatorWithBounds({ wakesPerHour: 2 }));
-    h.threads.set(OTHER, codeThread(OTHER, { messageWake: true }));
+    h.threads.set(OTHER, checkoutThread(OTHER, { messageWake: true }));
     for (let index = 0; index < 32; index += 1) {
       h.service.onCommittedEvents([sent(COORDINATOR, OTHER)]);
       await new Promise((resolve) => setTimeout(resolve, 0));
@@ -733,7 +734,7 @@ describe("waking for messages and worker state", () => {
 
   it("tells an idle coordinator when a worker finishes, with a roster that names no titles", async () => {
     const h = harness();
-    h.threads.set(WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR }));
+    h.threads.set(WORKER, checkoutThread(WORKER, { coordinatorThreadId: COORDINATOR }));
     h.states.set(WORKER, "working");
     await h.service.sweep();
     expect(h.hostTurns).toEqual([]);
@@ -758,7 +759,7 @@ describe("waking for messages and worker state", () => {
           ? { state: "idle", latestTurn: latest, latestVisibleTurn: () => visible }
           : { state: "idle", latestTurn: undefined },
     });
-    h.threads.set(WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR }));
+    h.threads.set(WORKER, checkoutThread(WORKER, { coordinatorThreadId: COORDINATOR }));
     await h.service.sweep();
     const kept = latest;
     latest = { id: "second", failed: true };
@@ -776,7 +777,7 @@ describe("waking for messages and worker state", () => {
 
   it("distinguishes an idle failure from a successful retry without adding a wake", async () => {
     const h = harness();
-    h.threads.set(WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR }));
+    h.threads.set(WORKER, checkoutThread(WORKER, { coordinatorThreadId: COORDINATOR }));
     h.turns.set(WORKER, { id: "first", failed: false });
     await h.service.sweep();
     const failed = {
@@ -822,11 +823,11 @@ describe("naming a coordinator's workers", () => {
         },
       }),
     });
-    h.threads.set(WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR }));
+    h.threads.set(WORKER, checkoutThread(WORKER, { coordinatorThreadId: COORDINATOR }));
     h.states.set(WORKER, "working");
     await h.service.sweep();
     h.states.set(WORKER, "idle");
-    move = () => h.threads.set(WORKER, codeThread(WORKER));
+    move = () => h.threads.set(WORKER, checkoutThread(WORKER));
     await h.service.sweep();
     await h.service.sweep();
     expect(h.hostTurns.map((turn) => turn.threadId)).toEqual([COORDINATOR]);
@@ -835,7 +836,7 @@ describe("naming a coordinator's workers", () => {
 
   it("drops a queued failure if a worker leaves the Project before delivery", async () => {
     const h = harness();
-    h.threads.set(WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR }));
+    h.threads.set(WORKER, checkoutThread(WORKER, { coordinatorThreadId: COORDINATOR }));
     h.states.set(COORDINATOR, "working");
     h.states.set(WORKER, "working");
     await h.service.sweep();
@@ -844,7 +845,7 @@ describe("naming a coordinator's workers", () => {
     await h.service.sweep();
     h.threads.set(
       WORKER,
-      codeThread(WORKER, {
+      checkoutThread(WORKER, {
         coordinatorThreadId: COORDINATOR,
         projectId: "40000000-0000-4000-8000-000000000002",
       }),
@@ -854,20 +855,20 @@ describe("naming a coordinator's workers", () => {
 
   it("lists only its own unarchived workers and ignores notices from another Project", async () => {
     const h = harness();
-    h.threads.set(WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR }));
+    h.threads.set(WORKER, checkoutThread(WORKER, { coordinatorThreadId: COORDINATOR }));
     const elsewhere = "20000000-0000-4000-8000-0000000000bb";
     h.threads.set(
       elsewhere,
-      codeThread(elsewhere, {
+      checkoutThread(elsewhere, {
         coordinatorThreadId: COORDINATOR,
         projectId: "40000000-0000-4000-8000-000000000002",
       }),
     );
     h.threads.set(
       NEW_WORKER,
-      codeThread(NEW_WORKER, { coordinatorThreadId: COORDINATOR, lifecycle: "archived" }),
+      checkoutThread(NEW_WORKER, { coordinatorThreadId: COORDINATOR, lifecycle: "archived" }),
     );
-    h.threads.set(OTHER, codeThread(OTHER));
+    h.threads.set(OTHER, checkoutThread(OTHER));
 
     expect(h.service.workersOf(COORDINATOR)).toEqual({ workers: [WORKER], truncated: false });
     h.states.set(elsewhere, "working");
@@ -881,8 +882,8 @@ describe("naming a coordinator's workers", () => {
 
   it("names nothing for a worker, an ordinary thread, or a thread that stopped coordinating", () => {
     const h = harness();
-    h.threads.set(WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR }));
-    h.threads.set(OTHER, codeThread(OTHER));
+    h.threads.set(WORKER, checkoutThread(WORKER, { coordinatorThreadId: COORDINATOR }));
+    h.threads.set(OTHER, checkoutThread(OTHER));
 
     expect(h.service.workersOf(WORKER)).toBeUndefined();
     expect(h.service.workersOf(OTHER)).toBeUndefined();
@@ -890,7 +891,7 @@ describe("naming a coordinator's workers", () => {
 
     // The lineage stays on the worker as history, but the former coordinator
     // no longer reads through it.
-    h.threads.set(COORDINATOR, codeThread(COORDINATOR));
+    h.threads.set(COORDINATOR, checkoutThread(COORDINATOR));
     expect(h.service.workersOf(COORDINATOR)).toBeUndefined();
   });
 
@@ -900,7 +901,7 @@ describe("naming a coordinator's workers", () => {
       const id = `20000000-0000-4000-8000-0000000001${String(index).padStart(2, "0")}`;
       h.threads.set(
         id,
-        codeThread(id, {
+        checkoutThread(id, {
           coordinatorThreadId: COORDINATOR,
           updatedAt: new Date(Date.parse(now) + index * 1_000).toISOString(),
         }),
@@ -917,8 +918,8 @@ describe("naming a coordinator's workers", () => {
 describe("after a coordinator stops coordinating", () => {
   it("no longer wakes its former workers without their own switch", async () => {
     const h = harness();
-    h.threads.set(COORDINATOR, codeThread(COORDINATOR));
-    h.threads.set(WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR }));
+    h.threads.set(COORDINATOR, checkoutThread(COORDINATOR));
+    h.threads.set(WORKER, checkoutThread(WORKER, { coordinatorThreadId: COORDINATOR }));
     h.service.onCommittedEvents([sent(COORDINATOR, WORKER)]);
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(h.hostTurns).toEqual([]);
@@ -928,7 +929,7 @@ describe("after a coordinator stops coordinating", () => {
 describe("a worker turn that starts and finishes between sweeps", () => {
   it("still tells the coordinator the worker finished", async () => {
     const h = harness();
-    h.threads.set(WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR }));
+    h.threads.set(WORKER, checkoutThread(WORKER, { coordinatorThreadId: COORDINATOR }));
     h.turns.set(WORKER, { id: "turn-a", failed: false });
     await h.service.sweep();
     expect(h.hostTurns).toEqual([]);
@@ -962,7 +963,7 @@ describe("coordinator host-checked done-when conditions", () => {
     const h = harness();
     h.threads.set(
       COORDINATOR,
-      codeThread(COORDINATOR, {
+      checkoutThread(COORDINATOR, {
         coordinator: true,
         messageWake: true,
         coordinatorBounds: { rounds: 2, wakesPerHour: 2 },
@@ -971,7 +972,7 @@ describe("coordinator host-checked done-when conditions", () => {
     );
     h.threads.set(
       WORKER,
-      codeThread(WORKER, { coordinatorThreadId: COORDINATOR, markedDoneAt: now }),
+      checkoutThread(WORKER, { coordinatorThreadId: COORDINATOR, markedDoneAt: now }),
     );
     const prKey = coordinatorDoneWhenPullRequestKey("Ogard-Labs", "octant", 42);
     h.pullRequests.set(prKey, {
@@ -1022,7 +1023,7 @@ describe("coordinator host-checked done-when conditions", () => {
     // Survives host restart: a new service resumes checking from the journaled thread record.
     h.threads.set(
       COORDINATOR,
-      codeThread(COORDINATOR, {
+      checkoutThread(COORDINATOR, {
         coordinator: true,
         messageWake: true,
         coordinatorBounds: { rounds: 10, wakesPerHour: 10 },
@@ -1039,19 +1040,19 @@ describe("coordinator host-checked done-when conditions", () => {
     const h = harness();
     h.threads.set(
       COORDINATOR,
-      codeThread(COORDINATOR, {
+      checkoutThread(COORDINATOR, {
         coordinator: true,
         messageWake: true,
         coordinatorDoneWhen: { items: [{ kind: "thread-done", threadId: WORKER }] },
       }),
     );
-    h.threads.set(WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR }));
+    h.threads.set(WORKER, checkoutThread(WORKER, { coordinatorThreadId: COORDINATOR }));
     await h.service.sweep();
     expect(h.hostTurns[0]?.prompt).toContain(`thread ${WORKER} is not settled`);
 
     h.threads.set(
       WORKER,
-      codeThread(WORKER, { coordinatorThreadId: COORDINATOR, completedAt: now }),
+      checkoutThread(WORKER, { coordinatorThreadId: COORDINATOR, completedAt: now }),
     );
     h.clock += COORDINATOR_DONE_WHEN_INITIAL_DELAY_MS;
     await h.service.sweep();
@@ -1070,13 +1071,13 @@ describe("coordinator host-checked done-when conditions", () => {
     const h = harness();
     h.threads.set(
       COORDINATOR,
-      codeThread(COORDINATOR, {
+      checkoutThread(COORDINATOR, {
         coordinator: true,
         messageWake: true,
         coordinatorDoneWhen: doneWhen,
       }),
     );
-    h.threads.set(WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR }));
+    h.threads.set(WORKER, checkoutThread(WORKER, { coordinatorThreadId: COORDINATOR }));
     const prKey = coordinatorDoneWhenPullRequestKey("Ogard-Labs", "octant", 42);
     h.pullRequests.set(prKey, {
       status: "observed",
@@ -1096,7 +1097,7 @@ describe("coordinator host-checked done-when conditions", () => {
     });
     h.threads.set(
       WORKER,
-      codeThread(WORKER, { coordinatorThreadId: COORDINATOR, markedDoneAt: now }),
+      checkoutThread(WORKER, { coordinatorThreadId: COORDINATOR, markedDoneAt: now }),
     );
     h.clock += COORDINATOR_DONE_WHEN_INITIAL_DELAY_MS;
     await h.service.sweep();
@@ -1116,16 +1117,19 @@ describe("coordinator host-checked done-when conditions", () => {
     // Clearing the condition or stopping/archiving the coordinator also stops checking.
     h.threads.set(
       COORDINATOR,
-      codeThread(COORDINATOR, {
+      checkoutThread(COORDINATOR, {
         coordinator: true,
         messageWake: true,
         coordinatorDoneWhen: { items: [{ kind: "thread-done", threadId: OTHER }] },
       }),
     );
-    h.threads.set(OTHER, codeThread(OTHER));
+    h.threads.set(OTHER, checkoutThread(OTHER));
     await h.service.sweep();
     expect(h.hostTurns).toHaveLength(2);
-    h.threads.set(COORDINATOR, codeThread(COORDINATOR, { coordinator: true, messageWake: true }));
+    h.threads.set(
+      COORDINATOR,
+      checkoutThread(COORDINATOR, { coordinator: true, messageWake: true }),
+    );
     h.clock += 60 * 60_000;
     await h.service.sweep();
     expect(h.hostTurns).toHaveLength(2);
@@ -1135,13 +1139,13 @@ describe("coordinator host-checked done-when conditions", () => {
     const h = harness();
     h.threads.set(
       COORDINATOR,
-      codeThread(COORDINATOR, {
+      checkoutThread(COORDINATOR, {
         coordinator: true,
         messageWake: true,
         coordinatorDoneWhen: doneWhen,
       }),
     );
-    h.threads.set(WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR }));
+    h.threads.set(WORKER, checkoutThread(WORKER, { coordinatorThreadId: COORDINATOR }));
     const prKey = coordinatorDoneWhenPullRequestKey("Ogard-Labs", "octant", 42);
     h.pullRequests.set(prKey, {
       status: "observed",
@@ -1159,7 +1163,7 @@ describe("coordinator host-checked done-when conditions", () => {
     });
     h.threads.set(
       WORKER,
-      codeThread(WORKER, { coordinatorThreadId: COORDINATOR, markedDoneAt: now }),
+      checkoutThread(WORKER, { coordinatorThreadId: COORDINATOR, markedDoneAt: now }),
     );
     h.clock += COORDINATOR_DONE_WHEN_INITIAL_DELAY_MS * 2;
     await h.service.sweep();
@@ -1185,7 +1189,7 @@ describe("coordinator host-checked done-when conditions", () => {
     const prKey = coordinatorDoneWhenPullRequestKey("Ogard-Labs", "octant", 42);
     h.threads.set(
       COORDINATOR,
-      codeThread(COORDINATOR, {
+      checkoutThread(COORDINATOR, {
         coordinator: true,
         messageWake: true,
         coordinatorDoneWhen: checksOnly,
@@ -1206,15 +1210,19 @@ describe("coordinator host-checked done-when conditions", () => {
     expect(h.hostTurns).toHaveLength(0);
 
     // Clearing the condition via thread-updated resets satisfaction so re-setting it re-arms checks.
-    const cleared = codeThread(COORDINATOR, { coordinator: true, messageWake: true, version: 2 });
+    const cleared = checkoutThread(COORDINATOR, {
+      coordinator: true,
+      messageWake: true,
+      version: 2,
+    });
     h.threads.set(COORDINATOR, cleared);
     restarted.onCommittedEvents([
       {
         eventId: "81000000-0000-4000-8000-000000000301",
-        eventName: "code.thread-updated@1",
+        eventName: "thread.updated@1",
         eventVersion: 1,
         globalSequence: 1,
-        aggregateType: "code-thread",
+        aggregateType: "thread.checkout",
         aggregateId: COORDINATOR,
         aggregateVersion: 2,
         correlationId: "81000000-0000-4000-8000-000000000302",
@@ -1225,7 +1233,7 @@ describe("coordinator host-checked done-when conditions", () => {
     ]);
     h.threads.set(
       COORDINATOR,
-      codeThread(COORDINATOR, {
+      checkoutThread(COORDINATOR, {
         coordinator: true,
         messageWake: true,
         coordinatorDoneWhen: checksOnly,
@@ -1243,7 +1251,7 @@ describe("coordinator host-checked done-when conditions", () => {
     const prKey = coordinatorDoneWhenPullRequestKey("Ogard-Labs", "octant", 42);
     h.threads.set(
       COORDINATOR,
-      codeThread(COORDINATOR, {
+      checkoutThread(COORDINATOR, {
         coordinator: true,
         messageWake: true,
         coordinatorDoneWhen: doneWhen,
@@ -1251,7 +1259,7 @@ describe("coordinator host-checked done-when conditions", () => {
     );
     h.threads.set(
       WORKER,
-      codeThread(WORKER, { coordinatorThreadId: COORDINATOR, markedDoneAt: now }),
+      checkoutThread(WORKER, { coordinatorThreadId: COORDINATOR, markedDoneAt: now }),
     );
     // PR merged and checks green while offline: recovered wake must drop without waking.
     h.pullRequests.set(prKey, { status: "observed", state: "merged", requiredChecks: "green" });
@@ -1270,7 +1278,7 @@ describe("coordinator host-checked done-when conditions", () => {
     const h2 = harness();
     h2.threads.set(
       COORDINATOR,
-      codeThread(COORDINATOR, {
+      checkoutThread(COORDINATOR, {
         coordinator: true,
         messageWake: true,
         coordinatorDoneWhen: doneWhen,
@@ -1278,7 +1286,7 @@ describe("coordinator host-checked done-when conditions", () => {
     );
     h2.threads.set(
       WORKER,
-      codeThread(WORKER, { coordinatorThreadId: COORDINATOR, markedDoneAt: now }),
+      checkoutThread(WORKER, { coordinatorThreadId: COORDINATOR, markedDoneAt: now }),
     );
     h2.pullRequests.set(prKey, { status: "observed", state: "open", requiredChecks: "green" });
     const dispatched = await h2.service.continueWakeAfterRestart({
@@ -1302,13 +1310,13 @@ describe("coordinator host-checked done-when conditions", () => {
     const h = harness();
     h.threads.set(
       COORDINATOR,
-      codeThread(COORDINATOR, {
+      checkoutThread(COORDINATOR, {
         coordinator: true,
         messageWake: true,
         coordinatorDoneWhen: { items: [{ kind: "thread-done", threadId: OTHER }] },
       }),
     );
-    h.threads.set(OTHER, codeThread(OTHER, { markedDoneAt: now }));
+    h.threads.set(OTHER, checkoutThread(OTHER, { markedDoneAt: now }));
     h.planners.add(OTHER);
 
     await h.service.sweep();
@@ -1321,7 +1329,7 @@ describe("coordinator host-checked done-when conditions", () => {
     const prKey = coordinatorDoneWhenPullRequestKey("Ogard-Labs", "octant", 42);
     h.threads.set(
       COORDINATOR,
-      codeThread(COORDINATOR, {
+      checkoutThread(COORDINATOR, {
         coordinator: true,
         messageWake: true,
         coordinatorDoneWhen: doneWhen,
@@ -1329,7 +1337,7 @@ describe("coordinator host-checked done-when conditions", () => {
     );
     h.threads.set(
       WORKER,
-      codeThread(WORKER, { coordinatorThreadId: COORDINATOR, markedDoneAt: now }),
+      checkoutThread(WORKER, { coordinatorThreadId: COORDINATOR, markedDoneAt: now }),
     );
     h.pullRequests.set(prKey, { status: "observed", state: "open", requiredChecks: "green" });
 
@@ -1379,7 +1387,7 @@ describe("coordinator host-checked done-when conditions", () => {
     // Person turns Wake when a message arrives off while live check is in flight.
     h.threads.set(
       COORDINATOR,
-      codeThread(COORDINATOR, {
+      checkoutThread(COORDINATOR, {
         coordinator: true,
         coordinatorDoneWhen: doneWhen,
       }),
@@ -1395,7 +1403,7 @@ describe("coordinator host-checked done-when conditions", () => {
     const prKey = coordinatorDoneWhenPullRequestKey("Ogard-Labs", "octant", 42);
     h.threads.set(
       COORDINATOR,
-      codeThread(COORDINATOR, {
+      checkoutThread(COORDINATOR, {
         coordinator: true,
         messageWake: true,
         coordinatorBounds: { rounds: 1, wakesPerHour: 1 },
@@ -1404,7 +1412,7 @@ describe("coordinator host-checked done-when conditions", () => {
     );
     h.threads.set(
       WORKER,
-      codeThread(WORKER, { coordinatorThreadId: COORDINATOR, markedDoneAt: now }),
+      checkoutThread(WORKER, { coordinatorThreadId: COORDINATOR, markedDoneAt: now }),
     );
     h.pullRequests.set(prKey, { status: "observed", state: "open", requiredChecks: "green" });
 
@@ -1439,7 +1447,7 @@ describe("coordinator host-checked done-when conditions", () => {
     const h2 = harness();
     h2.threads.set(
       COORDINATOR,
-      codeThread(COORDINATOR, {
+      checkoutThread(COORDINATOR, {
         coordinator: true,
         messageWake: true,
         coordinatorDoneWhen: doneWhen,
@@ -1447,7 +1455,7 @@ describe("coordinator host-checked done-when conditions", () => {
     );
     h2.threads.set(
       WORKER,
-      codeThread(WORKER, { coordinatorThreadId: COORDINATOR, markedDoneAt: now }),
+      checkoutThread(WORKER, { coordinatorThreadId: COORDINATOR, markedDoneAt: now }),
     );
     let markChecking: (() => void) | undefined;
     const checking = new Promise<void>((resolve) => {
@@ -1604,7 +1612,7 @@ describe("coordinator playbook runs", () => {
     // With its wake switch off the coordinator is never woken.
     const off = new Set<string>([COORDINATOR]);
     const quiet = harness(false, playbookPort(off));
-    quiet.threads.set(COORDINATOR, codeThread(COORDINATOR, { coordinator: true }));
+    quiet.threads.set(COORDINATOR, checkoutThread(COORDINATOR, { coordinator: true }));
     await quiet.service.sweep();
     expect(quiet.hostTurns).toEqual([]);
   });
@@ -1625,7 +1633,7 @@ describe("coordinator playbook runs", () => {
     const changed = new Set<string>();
     const h = harness(false, playbookPort(changed));
     h.threads.set(COORDINATOR, coordinatorWithBounds({ rounds: 3, wakesPerHour: 30 }));
-    h.threads.set(WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR }));
+    h.threads.set(WORKER, checkoutThread(WORKER, { coordinatorThreadId: COORDINATOR }));
     for (let step = 1; step <= 5; step += 1) {
       changed.add(COORDINATOR);
       await h.service.sweep();
@@ -1676,7 +1684,7 @@ describe("coordinator playbook runs", () => {
         return { status: "proposed", proposalId: "proposal-opts" };
       },
     });
-    h.settings = { coordinatorStarting: "propose-for-approval" } as unknown as CodeSettings;
+    h.settings = { coordinatorStarting: "propose-for-approval" } as unknown as CheckoutSettings;
     const coordinator = h.threads.get(COORDINATOR);
     const result = await h.service.start(
       startCall({
@@ -1727,7 +1735,7 @@ describe("coordinator playbook runs", () => {
     });
     h.threads.set(
       WORKER,
-      codeThread(WORKER, {
+      checkoutThread(WORKER, {
         coordinatorThreadId: COORDINATOR,
         title: "Secret own worker title",
         updatedAt: "2026-11-10T12:05:00.000Z",
@@ -1735,7 +1743,7 @@ describe("coordinator playbook runs", () => {
     );
     h.threads.set(
       OTHER_COORD,
-      codeThread(OTHER_COORD, {
+      checkoutThread(OTHER_COORD, {
         coordinator: true,
         title: "Secret other coordinator title",
         updatedAt: "2026-11-10T12:01:00.000Z",
@@ -1743,7 +1751,7 @@ describe("coordinator playbook runs", () => {
     );
     h.threads.set(
       OTHER_WORKER,
-      codeThread(OTHER_WORKER, {
+      checkoutThread(OTHER_WORKER, {
         coordinatorThreadId: OTHER_COORD,
         title: "Secret other worker title",
         updatedAt: "2026-11-10T12:04:00.000Z",
@@ -1751,21 +1759,21 @@ describe("coordinator playbook runs", () => {
     );
     h.threads.set(
       STANDALONE_WORKING,
-      codeThread(STANDALONE_WORKING, {
+      checkoutThread(STANDALONE_WORKING, {
         title: "Secret standalone title",
         updatedAt: "2026-11-10T12:03:00.000Z",
       }),
     );
     h.threads.set(
       STANDALONE_IDLE,
-      codeThread(STANDALONE_IDLE, {
+      checkoutThread(STANDALONE_IDLE, {
         title: "Idle standalone title",
         updatedAt: "2026-11-10T12:02:00.000Z",
       }),
     );
     h.threads.set(
       STANDALONE_WITH_PR,
-      codeThread(STANDALONE_WITH_PR, {
+      checkoutThread(STANDALONE_WITH_PR, {
         title: "Standalone PR title",
         updatedAt: "2026-11-10T12:01:30.000Z",
       }),
@@ -1808,7 +1816,7 @@ describe("coordinator playbook runs", () => {
     const h = harness();
     h.threads.set(
       WORKER,
-      codeThread(WORKER, {
+      checkoutThread(WORKER, {
         coordinatorThreadId: COORDINATOR,
         deliveryTarget: {
           branchIntent: "octant/worker-one",
@@ -1843,7 +1851,7 @@ describe("coordinator playbook runs", () => {
     // Settling WORKER causes the next sweep to dispatch the queued worker from WORKER's branch.
     h.threads.set(
       WORKER,
-      codeThread(WORKER, {
+      checkoutThread(WORKER, {
         coordinatorThreadId: COORDINATOR,
         completedAt: "2026-11-10T12:10:00.000Z",
         deliveryTarget: {
@@ -1859,9 +1867,11 @@ describe("coordinator playbook runs", () => {
     h.states.set(WORKER, "idle");
     await h.service.sweep();
 
-    const created = h.executed.find((entry) => entry.command.kind === "create-managed-code-thread");
+    const created = h.executed.find(
+      (entry) => entry.command.kind === THREAD_COMMAND.checkout.createManaged,
+    );
     expect(created).toBeDefined();
-    if (created?.command.kind === "create-managed-code-thread") {
+    if (created?.command.kind === THREAD_COMMAND.checkout.createManaged) {
       expect(created.command.sourceBranch).toBe("octant/worker-one");
       expect(created.command.title).toBe("Follow-on worker");
     }
@@ -1869,7 +1879,7 @@ describe("coordinator playbook runs", () => {
 
   it("blocks a queued staged start and wakes the coordinator if its dependency is archived without settling", async () => {
     const h = harness();
-    h.threads.set(WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR }));
+    h.threads.set(WORKER, checkoutThread(WORKER, { coordinatorThreadId: COORDINATOR }));
     h.states.set(WORKER, "working");
     const queued = await h.service.start(
       startCall({
@@ -1882,7 +1892,7 @@ describe("coordinator playbook runs", () => {
 
     h.threads.set(
       WORKER,
-      codeThread(WORKER, { coordinatorThreadId: COORDINATOR, lifecycle: "archived" }),
+      checkoutThread(WORKER, { coordinatorThreadId: COORDINATOR, lifecycle: "archived" }),
     );
     await h.service.sweep();
 
@@ -1899,7 +1909,7 @@ describe("coordinator playbook runs", () => {
       },
       threadEvidence: () => new Map([[WORKER, { changedFiles: 2, insertions: 20, deletions: 4 }]]),
     });
-    h.threads.set(WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR }));
+    h.threads.set(WORKER, checkoutThread(WORKER, { coordinatorThreadId: COORDINATOR }));
     expect(h.service.isWorkerOfCoordinator(WORKER)).toBe(true);
     expect(h.service.isWorkerOfCoordinator(COORDINATOR)).toBe(false);
 
@@ -1952,7 +1962,7 @@ describe("coordinator playbook runs", () => {
         message: "This worker already has eight in-flight messages.",
       }),
     });
-    h.threads.set(WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR }));
+    h.threads.set(WORKER, checkoutThread(WORKER, { coordinatorThreadId: COORDINATOR }));
     const answer = await h.service.escalate({
       callerThreadId: WORKER,
       fields: {
@@ -1981,8 +1991,8 @@ describe("coordinator playbook runs", () => {
     unconfigured.settings = {
       coordinatorStarting: "start-without-asking",
       coordinatorAutoReview: true,
-    } as unknown as CodeSettings;
-    unconfigured.threads.set(WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR }));
+    } as unknown as CheckoutSettings;
+    unconfigured.threads.set(WORKER, checkoutThread(WORKER, { coordinatorThreadId: COORDINATOR }));
     unconfigured.states.set(WORKER, "working");
     await unconfigured.service.sweep();
     unconfigured.states.set(WORKER, "idle");
@@ -2038,8 +2048,8 @@ describe("coordinator playbook runs", () => {
       coordinatorStarting: "start-without-asking",
       coordinatorAutoReview: true,
       coordinatorOpenWorkerLimit: 1,
-    } as unknown as CodeSettings;
-    h.threads.set(WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR }));
+    } as unknown as CheckoutSettings;
+    h.threads.set(WORKER, checkoutThread(WORKER, { coordinatorThreadId: COORDINATOR }));
     h.states.set(WORKER, "working");
     await h.service.sweep();
     expect(h.executed).toHaveLength(0);
@@ -2056,7 +2066,7 @@ describe("coordinator playbook runs", () => {
       coordinatorStarting: "start-without-asking",
       coordinatorAutoReview: true,
       coordinatorOpenWorkerLimit: 4,
-    } as unknown as CodeSettings;
+    } as unknown as CheckoutSettings;
     await h.service.sweep();
     expect(h.executed).toHaveLength(0);
 
@@ -2067,9 +2077,11 @@ describe("coordinator playbook runs", () => {
     // Once the follow-up finishes and capacity is available, retry and start the cross-provider review worker.
     h.states.set(WORKER, "idle");
     await h.service.sweep();
-    const created = h.executed.find((entry) => entry.command.kind === "create-managed-code-thread");
+    const created = h.executed.find(
+      (entry) => entry.command.kind === THREAD_COMMAND.checkout.createManaged,
+    );
     expect(created).toBeDefined();
-    if (created?.command.kind === "create-managed-code-thread") {
+    if (created?.command.kind === THREAD_COMMAND.checkout.createManaged) {
       expect(created.command.title).toMatch(/^Review:/);
       expect(String(created.command.providerInstanceId)).toBe(reviewerProvider);
     }
@@ -2132,30 +2144,30 @@ describe("coordinator playbook runs", () => {
     committedHarness.settings = {
       coordinatorStarting: "start-without-asking",
       coordinatorAutoReview: true,
-    } as unknown as CodeSettings;
+    } as unknown as CheckoutSettings;
     committedHarness.threads.set(
       committedWorker,
-      codeThread(committedWorker, { coordinatorThreadId: COORDINATOR }),
+      checkoutThread(committedWorker, { coordinatorThreadId: COORDINATOR }),
     );
     committedHarness.states.set(committedWorker, "working");
     await committedHarness.service.sweep();
     committedHarness.states.set(committedWorker, "idle");
     await committedHarness.service.sweep();
     const committedReview = committedHarness.executed.find(
-      (entry) => entry.command.kind === "create-managed-code-thread",
+      (entry) => entry.command.kind === THREAD_COMMAND.checkout.createManaged,
     );
     expect(committedReview).toBeDefined();
-    if (committedReview?.command.kind === "create-managed-code-thread") {
+    if (committedReview?.command.kind === THREAD_COMMAND.checkout.createManaged) {
       expect(String(committedReview.command.providerInstanceId)).toBe(reviewerProvider);
     }
   });
 
   it("charges a staged start only once against the hourly start bound and blocks extra starts while queued", async () => {
     const h = harness();
-    h.settings = { coordinatorStarting: "start-without-asking" } as unknown as CodeSettings;
+    h.settings = { coordinatorStarting: "start-without-asking" } as unknown as CheckoutSettings;
     h.threads.set(
       COORDINATOR,
-      codeThread(COORDINATOR, {
+      checkoutThread(COORDINATOR, {
         coordinator: true,
         coordinatorBounds: { startsPerHour: 1 },
       }),
@@ -2163,7 +2175,7 @@ describe("coordinator playbook runs", () => {
     // Prerequisite started more than an hour ago, leaving exactly 1 start in the current hour.
     h.threads.set(
       WORKER,
-      codeThread(WORKER, {
+      checkoutThread(WORKER, {
         coordinatorThreadId: COORDINATOR,
         createdAt: "2026-11-10T09:00:00.000Z",
       }),
@@ -2193,7 +2205,7 @@ describe("coordinator playbook runs", () => {
     // Once the prerequisite settles, dispatch succeeds and consumes that single hourly start.
     h.threads.set(
       WORKER,
-      codeThread(WORKER, {
+      checkoutThread(WORKER, {
         coordinatorThreadId: COORDINATOR,
         createdAt: "2026-11-10T09:00:00.000Z",
         completedAt: now,
@@ -2204,7 +2216,7 @@ describe("coordinator playbook runs", () => {
     expect(
       h.executed.some(
         (entry) =>
-          entry.command.kind === "create-managed-code-thread" &&
+          entry.command.kind === THREAD_COMMAND.checkout.createManaged &&
           entry.command.title === "Staged follow-on",
       ),
     ).toBe(true);
@@ -2244,17 +2256,17 @@ describe("coordinator playbook runs", () => {
     h.settings = {
       coordinatorStarting: "start-without-asking",
       coordinatorOpenWorkerLimit: 2,
-    } as unknown as CodeSettings;
+    } as unknown as CheckoutSettings;
     h.threads.set(
       COORDINATOR,
-      codeThread(COORDINATOR, {
+      checkoutThread(COORDINATOR, {
         coordinator: true,
         coordinatorBounds: { startsPerHour: 1 },
       }),
     );
     h.threads.set(
       WORKER,
-      codeThread(WORKER, {
+      checkoutThread(WORKER, {
         coordinatorThreadId: COORDINATOR,
         createdAt: "2026-11-10T09:00:00.000Z",
       }),
@@ -2317,8 +2329,8 @@ describe("coordinator playbook runs", () => {
           ),
       },
     });
-    h.settings = { coordinatorStarting: "start-without-asking" } as unknown as CodeSettings;
-    h.threads.set(WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR }));
+    h.settings = { coordinatorStarting: "start-without-asking" } as unknown as CheckoutSettings;
+    h.threads.set(WORKER, checkoutThread(WORKER, { coordinatorThreadId: COORDINATOR }));
     h.states.set(WORKER, "working");
 
     const queued = await h.service.start(
@@ -2334,11 +2346,11 @@ describe("coordinator playbook runs", () => {
     // Mark the coordinator Done before the prerequisite settles.
     h.threads.set(
       COORDINATOR,
-      codeThread(COORDINATOR, { coordinator: true, completedAt: now, markedDoneAt: now }),
+      checkoutThread(COORDINATOR, { coordinator: true, completedAt: now, markedDoneAt: now }),
     );
     h.threads.set(
       WORKER,
-      codeThread(WORKER, { coordinatorThreadId: COORDINATOR, completedAt: now }),
+      checkoutThread(WORKER, { coordinatorThreadId: COORDINATOR, completedAt: now }),
     );
     h.states.set(WORKER, "idle");
     await h.service.sweep();
@@ -2398,8 +2410,8 @@ describe("coordinator playbook runs", () => {
         return { status: "started", operationId: "op-wake-not-started" };
       },
     });
-    h.settings = { coordinatorStarting: "start-without-asking" } as unknown as CodeSettings;
-    h.threads.set(WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR }));
+    h.settings = { coordinatorStarting: "start-without-asking" } as unknown as CheckoutSettings;
+    h.threads.set(WORKER, checkoutThread(WORKER, { coordinatorThreadId: COORDINATOR }));
     h.states.set(WORKER, "working");
 
     const queued = await h.service.start(
@@ -2413,7 +2425,7 @@ describe("coordinator playbook runs", () => {
 
     h.threads.set(
       WORKER,
-      codeThread(WORKER, { coordinatorThreadId: COORDINATOR, completedAt: now }),
+      checkoutThread(WORKER, { coordinatorThreadId: COORDINATOR, completedAt: now }),
     );
     h.states.set(WORKER, "idle");
     h.states.set(COORDINATOR, "idle");
@@ -2466,8 +2478,8 @@ describe("coordinator playbook runs", () => {
           ),
       },
     });
-    h.settings = { coordinatorStarting: "start-without-asking" } as unknown as CodeSettings;
-    h.threads.set(WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR }));
+    h.settings = { coordinatorStarting: "start-without-asking" } as unknown as CheckoutSettings;
+    h.threads.set(WORKER, checkoutThread(WORKER, { coordinatorThreadId: COORDINATOR }));
     h.states.set(WORKER, "working");
 
     const queued = await h.service.start(
@@ -2481,11 +2493,11 @@ describe("coordinator playbook runs", () => {
     expect(queued.isError).toBe(false);
     expect(queued.result).toMatchObject({ status: "queued" });
 
-    // Move prerequisite worker to another Project (preserving coordinatorThreadId, as CodeService.#moveThread does)
+    // Move prerequisite worker to another Project (preserving coordinatorThreadId, as CheckoutThreadService.#moveThread does)
     // and settle it there: it must NOT satisfy or supply a base branch for the former Project's staged start.
     h.threads.set(
       WORKER,
-      codeThread(WORKER, {
+      checkoutThread(WORKER, {
         projectId: otherProject,
         coordinatorThreadId: COORDINATOR,
         completedAt: now,
@@ -2541,7 +2553,7 @@ describe("coordinator playbook runs", () => {
             bindingRevisionId: "70000000-0000-4000-8000-000000000001",
           } as never;
         }
-        if (command.kind === "create-managed-code-thread") {
+        if (command.kind === THREAD_COMMAND.checkout.createManaged) {
           if (pauseFirst) {
             pauseFirst = false;
             firstCreateStarted?.();
@@ -2549,7 +2561,7 @@ describe("coordinator playbook runs", () => {
               releaseFirstCreate = resolve;
             });
           }
-          const created = codeThread(String(command.threadId), {
+          const created = checkoutThread(String(command.threadId), {
             title: command.title,
             coordinatorThreadId: COORDINATOR,
           });
@@ -2563,8 +2575,8 @@ describe("coordinator playbook runs", () => {
         throw new Error("unexpected command");
       },
     });
-    h.settings = { coordinatorStarting: "start-without-asking" } as unknown as CodeSettings;
-    h.threads.set(WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR }));
+    h.settings = { coordinatorStarting: "start-without-asking" } as unknown as CheckoutSettings;
+    h.threads.set(WORKER, checkoutThread(WORKER, { coordinatorThreadId: COORDINATOR }));
     h.states.set(WORKER, "working");
 
     const queued = await h.service.start(
@@ -2581,7 +2593,7 @@ describe("coordinator playbook runs", () => {
 
     h.threads.set(
       WORKER,
-      codeThread(WORKER, {
+      checkoutThread(WORKER, {
         coordinatorThreadId: COORDINATOR,
         completedAt: now,
       }),
@@ -2603,7 +2615,7 @@ describe("coordinator playbook runs", () => {
     await inFlightSweep;
     const createdWorkers = h.executed.filter(
       (entry) =>
-        entry.command.kind === "create-managed-code-thread" &&
+        entry.command.kind === THREAD_COMMAND.checkout.createManaged &&
         entry.command.title === "Crash-safe worker",
     );
     expect(createdWorkers.length).toBeGreaterThanOrEqual(1);
@@ -2612,8 +2624,8 @@ describe("coordinator playbook runs", () => {
   it("dispatches staged starts under hostDispatchWindowId instead of the stale originating window", async () => {
     const hostWindow = decodeWindowId("00000000-0000-4000-8000-000000000999");
     const h = harness(false, { hostDispatchWindowId: hostWindow });
-    h.settings = { coordinatorStarting: "start-without-asking" } as unknown as CodeSettings;
-    h.threads.set(WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR }));
+    h.settings = { coordinatorStarting: "start-without-asking" } as unknown as CheckoutSettings;
+    h.threads.set(WORKER, checkoutThread(WORKER, { coordinatorThreadId: COORDINATOR }));
     h.states.set(WORKER, "working");
 
     const queued = await h.service.start(
@@ -2627,7 +2639,7 @@ describe("coordinator playbook runs", () => {
 
     h.threads.set(
       WORKER,
-      codeThread(WORKER, {
+      checkoutThread(WORKER, {
         coordinatorThreadId: COORDINATOR,
         completedAt: now,
       }),
@@ -2637,7 +2649,7 @@ describe("coordinator playbook runs", () => {
 
     const created = h.executed.find(
       (entry) =>
-        entry.command.kind === "create-managed-code-thread" &&
+        entry.command.kind === THREAD_COMMAND.checkout.createManaged &&
         entry.command.title === "Host-admitted worker",
     );
     expect(created?.windowId).toBe(hostWindow);

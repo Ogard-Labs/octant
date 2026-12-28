@@ -711,8 +711,10 @@ html[data-octant-increased-contrast="true"] .floating-environment {
 
 /* Before the first message the conversation says what it is, so the row that
    names it, and its thread menu with nothing to act on, wait for one. */
-.right-utility-dock__tool .side-chat:has(.chat-transcript__empty) .side-chat__header,
-.right-utility-dock__tool .side-chat:has(.chat-transcript__empty) .chat-workspace__header {
+.right-utility-dock__tool .side-chat:has(.conversation-transcript__empty) .side-chat__header,
+.right-utility-dock__tool
+  .side-chat:has(.conversation-transcript__empty)
+  .conversation-workspace__header {
   display: none;
 }
 
@@ -738,7 +740,7 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   position: relative;
 }
 
-.right-utility-dock__tool .side-chat .chat-workspace__header {
+.right-utility-dock__tool .side-chat .conversation-workspace__header {
   position: static;
   display: block;
   min-height: 0;
@@ -747,14 +749,14 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   background: transparent;
 }
 
-.right-utility-dock__tool .side-chat .chat-workspace__thread-actions > .shell-icon-button {
+.right-utility-dock__tool .side-chat .conversation-workspace__thread-actions > .shell-icon-button {
   position: absolute;
   z-index: 1;
   top: calc((var(--oct-pane-header-h) - var(--oct-rail-button-h)) / 2);
   right: var(--oct-space-2);
 }
 
-.right-utility-dock__tool .side-chat .chat-workspace__export-status {
+.right-utility-dock__tool .side-chat .conversation-workspace__export-status {
   padding: var(--oct-space-2) var(--oct-space-3) 0;
   text-align: start;
 }

@@ -1,5 +1,5 @@
 /**
- * Which writes reach a tracker issue linked to a Code thread, decided without
+ * Which writes reach a tracker issue linked to a checkout thread, decided without
  * touching GitHub or Linear. The host asks these before any call and journals
  * the answer; the renderer never decides.
  */

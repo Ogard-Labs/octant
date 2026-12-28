@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
 import {
   decodeTranscriptionOffer,
@@ -17,8 +18,8 @@ import {
   TRANSCRIBE_MEDIA_TOOL_PLUGIN,
   TRANSCRIBE_TOOL_NAME,
 } from "@octant/plugin-host/media-tools";
-import { readConfinedCodeFile } from "../code/codeConfinedFileRead";
-import { liveCodeTestSourcePort } from "../code/codeDirectoryPort";
+import { readConfinedCodeFile } from "../checkout/codeConfinedFileRead";
+import { liveCodeTestSourcePort } from "../checkout/codeDirectoryPort";
 import type { ServiceOfferAnswer } from "../offers/serviceOfferDecision";
 import type { ServiceOfferService } from "../offers/serviceOfferService";
 import { isProtectedSecretPath } from "../process/secretGuard";
@@ -264,7 +265,7 @@ export class ThreadTranscription {
     });
     const port: MediaToolHostPort = {
       turn: {
-        mode: input.threadKind === "work-thread" ? "work" : "code",
+        mode: input.threadKind === "thread.folder" ? THREAD_ROUTE.folder : THREAD_ROUTE.checkout,
         hasFolder: true,
         unattended: false,
         inPlan: input.inPlan,

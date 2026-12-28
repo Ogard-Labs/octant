@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   decodeCanvasRefreshRequest,
   type CanvasRefreshRequest,
@@ -83,7 +84,7 @@ function assertUniqueSources(request: CanvasRefreshRequest): void {
 }
 
 export interface CanvasRefreshValidationContext {
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly projectId: string | null;
   readonly hostId?: string;
   readonly workspace?: CanvasWorkspaceScope;

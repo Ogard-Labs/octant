@@ -8,7 +8,7 @@ import { actsAsHostPerson, type PrincipalKind } from "@octant/domain/remote-acce
 import type { GoogleWorkspaceAccess } from "@octant/domain";
 import { hubActRefusal, type HubActScopePort } from "./hub/hubActScope";
 import type { McpOAuthClientRegistration } from "@octant/contracts/host-oauth";
-import { CodeWorktreeLocation } from "@octant/contracts/code";
+import { CodeWorktreeLocation } from "@octant/contracts/checkout-threads";
 import type { ToolExtensionId } from "@octant/contracts";
 import type {
   ExtensionCommand,
@@ -201,8 +201,8 @@ export function createExtensionRouteHandler(options: {
   };
   /** The member's Act item for its hub, which bounds where a device only the hub introduced may answer. */
   readonly hubActScope?: () => HubActScopePort | undefined;
-  /** The Project of a Code or Work thread; undefined for any other thread, such as a Chat thread. */
-  readonly codeOrWorkThreadProjectId?: (threadId: string) => string | undefined;
+  /** The Project of a checkout or folder thread; undefined for any other thread, such as a text thread. */
+  readonly workspaceThreadProjectId?: (threadId: string) => string | undefined;
   /**
    * Records that someone other than a local window answered a prompt in this
    * thread's running turn, so the turn's finish-wait keeps its card.
@@ -472,7 +472,7 @@ export function createExtensionRouteHandler(options: {
         }
         const { kind: _kind, ...rawDecision } = body.value as Record<string, unknown>;
         const decision = decodeExtensionToolApprovalDecision(rawDecision);
-        // A device only the hub introduced answers a Code or Work thread's
+        // A device only the hub introduced answers a checkout or folder thread's
         // prompt only in a Project the member's Act item names, read at this
         // answer. A prompt it may not answer is refused by the service anyway,
         // and Chat is not held to the Act item.
@@ -483,7 +483,7 @@ export function createExtensionRouteHandler(options: {
           const projectId =
             prompt === undefined
               ? undefined
-              : options.codeOrWorkThreadProjectId?.(String(prompt.threadId));
+              : options.workspaceThreadProjectId?.(String(prompt.threadId));
           const refusal =
             projectId === undefined
               ? undefined

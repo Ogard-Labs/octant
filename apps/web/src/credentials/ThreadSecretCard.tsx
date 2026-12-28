@@ -576,9 +576,9 @@ function wordOfOnly(
 }
 
 /**
- * What the card can promise to keep out of the chat, in the person's own word. A
+ * What the card can promise to keep out of messages, in the person's own word. A
  * field that shows what is typed is never named: if a command prints it, the
- * chat shows it.
+ * thread shows it.
  */
 function keptOut(card: Card, hidden: ReadonlyArray<HiddenAnswer>): string | undefined {
   if (hidden.some(({ cover }) => cover !== "hidden")) return wordOfOnly(hidden, "hidden");
@@ -613,5 +613,5 @@ function privacyNote(
     const short = wordOfOnly(hidden, "too-short");
     return `${short === undefined ? "Too" : `${short} too`} short to hide. ${use}`;
   }
-  return kept === undefined ? use : `${kept} kept out of chat. ${use}`;
+  return kept === undefined ? use : `${kept} kept out of messages. ${use}`;
 }

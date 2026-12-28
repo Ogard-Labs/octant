@@ -1,3 +1,4 @@
+import { FolderBoundRoute } from "./threadRoute";
 import { Schema } from "effect";
 import { GuidString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { UtcTimestamp } from "./events";
@@ -135,7 +136,7 @@ export const FinishedReceiptRecorded = Schema.Struct({
   ),
   receiptId: FinishedReceiptId,
   threadId: GuidString,
-  mode: Schema.Literals(["work", "code"]),
+  mode: FolderBoundRoute,
   projectId: ProjectId,
   /** The turn or Code operation during which the lead reported finished. */
   turnId: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128))),

@@ -1,15 +1,15 @@
 import { randomUUID } from "node:crypto";
-import { decodeCodeSettingsUpdated } from "@octant/contracts";
-import { CODE_SETTINGS_AGGREGATE_ID } from "./codeProjection";
+import { decodeCheckoutSettingsUpdated } from "@octant/contracts";
+import { CHECKOUT_SETTINGS_AGGREGATE_ID } from "./checkoutThreadProjection";
 import type { Journal } from "./journal";
 import type { SqliteConnection } from "./sqlitePort";
 
 /** When "Require a Git repository" stopped being on by default. */
 const OFF_BY_DEFAULT_SINCE = Date.parse("2026-12-08T11:24:29.000Z");
 
-const CODE_SETTINGS = {
-  aggregateType: "code-settings",
-  aggregateId: String(CODE_SETTINGS_AGGREGATE_ID),
+const CHECKOUT_SETTINGS = {
+  aggregateType: "checkout-settings",
+  aggregateId: String(CHECKOUT_SETTINGS_AGGREGATE_ID),
 } as const;
 
 /**
@@ -31,16 +31,16 @@ export function releaseInheritedGitRequirement(input: {
   readonly now: string;
 }): boolean {
   if (!inheritedGitRequirement(input.connection)) return false;
-  const latest = input.journal.latestAggregateEvent(CODE_SETTINGS);
+  const latest = input.journal.latestAggregateEvent(CHECKOUT_SETTINGS);
   if (latest === undefined) return false;
-  const { settings } = decodeCodeSettingsUpdated(latest.payload);
+  const { settings } = decodeCheckoutSettingsUpdated(latest.payload);
   input.journal.append({
-    aggregate: CODE_SETTINGS,
+    aggregate: CHECKOUT_SETTINGS,
     expectedVersion: latest.aggregateVersion,
     events: [
       {
         eventId: randomUUID(),
-        eventName: "code.settings-updated@1",
+        eventName: "checkout.settings-updated@1",
         eventVersion: 1,
         correlationId: randomUUID(),
         actor: { kind: "system", actorId: "00000000-0000-4000-8000-000000000021" },
@@ -67,11 +67,11 @@ function inheritedGitRequirement(connection: SqliteConnection): boolean {
     .prepare(`
       SELECT occurred_at, json_extract(payload_json, '$.settings.requireGitRepository') AS required
       FROM event_journal
-      WHERE aggregate_type = ? AND aggregate_id = ?
+      WHERE stream = ? AND aggregate_id = ?
         AND json_extract(payload_json, '$.settings.requireGitRepository') IS NOT NULL
       ORDER BY aggregate_version
     `)
-    .all(CODE_SETTINGS.aggregateType, CODE_SETTINGS.aggregateId) as ReadonlyArray<{
+    .all(CHECKOUT_SETTINGS.aggregateType, CHECKOUT_SETTINGS.aggregateId) as ReadonlyArray<{
     readonly occurred_at: string;
     readonly required: number;
   }>;

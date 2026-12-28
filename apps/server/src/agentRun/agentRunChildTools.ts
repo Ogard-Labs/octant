@@ -1,7 +1,8 @@
+import { THREAD_WORKSPACE } from "@octant/contracts/thread-protocol";
 import type {
   AgentRun,
   AgentRunAuthority,
-  OctantMode,
+  ThreadRoute,
   ProjectId,
   ProviderExecutionPolicy,
   ProviderInstanceId,
@@ -25,7 +26,7 @@ export interface AgentRunChildToolHost {
   readonly run: AgentRun;
   /** The child's own identity, which every mark, session and process is kept under. */
   readonly runId: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   /** Where the child's asks are shown; never whom the child acts as. */
   readonly parentThreadId: string;
   readonly projectId: ProjectId | undefined;
@@ -131,11 +132,13 @@ export function createAgentRunChildToolHosts(
       mode: run.routingReceipt.mode,
       parentThreadId: String(run.parentThreadId),
       projectId:
-        workspace.kind === "chat-virtual" ? run.routingReceipt.projectId : workspace.projectId,
+        workspace.kind === THREAD_WORKSPACE.text
+          ? run.routingReceipt.projectId
+          : workspace.projectId,
       target,
       authority,
       executionPolicy,
-      folder: workspace.kind === "chat-virtual" ? undefined : projectRoot,
+      folder: workspace.kind === THREAD_WORKSPACE.text ? undefined : projectRoot,
       window,
       current: () => deps.isCurrent(run) && parentOffers(),
       attended,
@@ -180,14 +183,14 @@ export function whileChildHolds(
 /** Committed facts that can end what a child run was offered its tools under. */
 export const CHILD_AUTHORITY_AGGREGATES: ReadonlySet<string> = new Set([
   "agent-run",
-  "chat-thread",
+  "thread.text",
   "code-checkout",
-  "code-thread",
+  "thread.checkout",
   "project",
   "provider-instance",
   "shell-settings",
   "window-workspace",
-  "work-thread",
+  "thread.folder",
 ]);
 
 /**

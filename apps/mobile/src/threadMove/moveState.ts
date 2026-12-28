@@ -1,5 +1,5 @@
 import type { MobilePersonalMoveAnswer } from "@octant/client-runtime/thread-move-request-client";
-import { MAX_CODE_OPERATION_TEXT_BYTES } from "@octant/contracts";
+import { moveReviewDestination, type MoveComputer } from "@octant/domain/thread-move-prompt";
 import type {
   PersonalMoveCommand,
   PersonalMoveResult,
@@ -11,6 +11,8 @@ type MoveHistory = Extract<PersonalMoveResult, { status: "available" }>["history
 /** What the phone knows of one thread's move. The computer keeps the move itself. */
 export interface MoveState {
   readonly result?: PersonalMoveResult;
+  readonly computers?: ReadonlyArray<MoveComputer>;
+  readonly continueAt?: string;
   /** Why the last command brought nothing new. */
   readonly failure?: "update-host" | "not-allowed" | "unreachable";
   /** A lost reply to a command that changes the move; only an inspection settles it. */
@@ -38,9 +40,13 @@ export function settleMove(
       result.status === "available" || result.status === "pending" || result.status === "complete"
         ? result
         : {};
+    const computers = result.status === "available" ? result.computers : previous.computers;
+    const reviewing = moveReviewDestination(result);
     return {
       result,
       uncertain: false,
+      ...(computers === undefined ? {} : { computers }),
+      ...(reviewing && previous.continueAt === reviewing ? { continueAt: reviewing } : {}),
       ...(history === undefined ? {} : { history }),
       ...(note === undefined ? {} : { note }),
       ...(previous.continuation === undefined || kind === "preview"
@@ -61,19 +67,3 @@ export function moveHoldsThread(state: MoveState): boolean {
 /** Whether the computer can still change its answer without the person doing anything. */
 export const moveUnsettled = (state: MoveState): boolean =>
   state.uncertain || state.result?.status === "pending";
-
-/** The one message sent with a move, held to what its mode takes. */
-export function movedMessageFits(
-  preview: Pick<MovePreview, "code" | "work">,
-  text: string,
-): boolean {
-  if (preview.code)
-    return new TextEncoder().encode(text).byteLength <= MAX_CODE_OPERATION_TEXT_BYTES;
-  return text.length <= (preview.work ? 200_000 : 1_000_000);
-}
-
-/** Whether a move can go on with one message once its new computer is connected. */
-export const moveCanContinue = (preview: MovePreview): boolean =>
-  !preview.attachmentReview?.length &&
-  (preview.code === undefined ||
-    (preview.canContinueCode === true && preview.code.project.versions !== undefined));

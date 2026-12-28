@@ -1,3 +1,4 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import {
   MAX_NAVIGATOR_SETTING_VALUE_TEXT_LENGTH,
   MAX_NAVIGATOR_START_THREADS,
@@ -9,7 +10,7 @@ import {
   decodeShellSettings,
   type AggregateVersion,
   type ApprovalOutsideContent,
-  type ChatThreadId,
+  type ThreadId,
   type MessageSender,
   type NavigatorProposalAction,
   type ProviderToolDefinition,
@@ -22,7 +23,7 @@ import {
   isNavigatorManagedSetting,
   navigatorManagedSettings,
 } from "@octant/domain";
-import type { AppManagedToolSet } from "../chat/chatTurnRunner";
+import type { AppManagedToolSet } from "../folderless/folderlessTurnRunner";
 import { withToolFamilyHelp } from "../providers/appManagedToolSet";
 import type { NavigatorOpenTarget } from "./navigatorOpenRequests";
 import type {
@@ -37,15 +38,15 @@ import type {
  */
 export interface NavigatorStopSlot {
   current?: (input: {
-    readonly mode: "work" | "code";
+    readonly mode: FolderBoundRoute;
     readonly threadId: string;
   }) => Promise<boolean>;
 }
 
-/** A Work or Code thread Navigator named, as the host resolved its reference. */
+/** A folder or checkout thread Navigator named, as the host resolved its reference. */
 export interface NavigatorThreadTarget {
   readonly threadId: string;
-  readonly mode: "work" | "code";
+  readonly mode: FolderBoundRoute;
   readonly title: string;
   readonly projectTitle?: string;
 }
@@ -54,7 +55,7 @@ export interface NavigatorThreadTarget {
 export interface NavigatorProjectTarget {
   readonly projectId: string;
   readonly title: string;
-  readonly mode: "work" | "code";
+  readonly mode: FolderBoundRoute;
 }
 
 /** One thread a start-thread card shows, as the host resolved it when asked. */
@@ -73,7 +74,7 @@ type NewThreadOutcome =
 export interface NavigatorToolsInput {
   readonly windowId: WindowId;
   /** Navigator's own conversation, where the card is shown. */
-  readonly threadId: ChatThreadId;
+  readonly threadId: ThreadId;
   readonly proposals: Pick<NavigatorProposalService, "propose">;
   /**
    * The thread a reference from `octant_threads` names, or `undefined` unless
@@ -83,14 +84,14 @@ export interface NavigatorToolsInput {
   /** Sends a message into a thread as the window that confirmed, through that mode's own send. */
   readonly sendTurn: (input: {
     readonly windowId: WindowId;
-    readonly mode: "work" | "code";
+    readonly mode: FolderBoundRoute;
     readonly threadId: string;
     readonly prompt: string;
     readonly sender: MessageSender;
   }) => Promise<boolean>;
   /** The Stop a person presses on a thread; absent until the host has bound it. */
   readonly stopThread: () =>
-    | ((input: { readonly mode: "work" | "code"; readonly threadId: string }) => Promise<boolean>)
+    | ((input: { readonly mode: FolderBoundRoute; readonly threadId: string }) => Promise<boolean>)
     | undefined;
   readonly readSettings: () => {
     readonly settings: ShellSettings;
@@ -104,7 +105,7 @@ export interface NavigatorToolsInput {
   }) => void;
   /** What Navigator's conversation has read from outside, for the card to say. */
   readonly outsideContent: () => ApprovalOutsideContent | undefined;
-  /** The Work and Code Projects the window that sent this turn can reach now. */
+  /** The folder and checkout Projects the window that sent this turn can reach now. */
   readonly listProjects: () => ReadonlyArray<NavigatorProjectTarget>;
   /**
    * Starts a thread in a Project as the window that confirmed, on the model
@@ -132,7 +133,7 @@ export interface NavigatorToolsInput {
    */
   readonly follow: (input: {
     readonly windowId: WindowId;
-    readonly mode: "work" | "code";
+    readonly mode: FolderBoundRoute;
     readonly threadId: string;
     readonly title: string;
     readonly act: "started" | "messaged";
@@ -160,7 +161,7 @@ const HELP = [
   "change-setting takes setting (a key read-settings returned) and value (the whole new value as JSON); the answer says when the value does not fit the setting.",
   `list-projects returns the Projects a thread can start in. start-thread takes project (an id list-projects returned), message (the thread's first message) and optionally title (at most ${String(MAX_NAVIGATOR_THREAD_TITLE_LENGTH)} characters) for one thread, or threads, a list of up to ${String(MAX_NAVIGATOR_START_THREADS)} of those, for several on one card. Once confirmed, each starts in order on the model and access level a new thread in its Project gets; one that cannot start does not stop the others and is not retried. The answer gives each started thread's reference for octant_threads and says why any other did not start.`,
   "open-thread takes reference and shows that thread in the person's window; open-settings takes section and shows that Settings page. Neither asks, since showing changes nothing; use them when the person asks to see something.",
-  "Four Settings pages have a name their section ID does not say: code is Threads, chat-work is Instructions, remote-access is Computers & devices and host is This computer.",
+  "Use threads for Threads and instructions for Instructions. The remote-access section opens Computers & devices and host opens This computer.",
   "Anything else in Settings, such as access levels, limits on agents, providers, grants and updates, is changed by the person in Settings; open the page with open-settings instead of asking.",
 ].join(" ");
 

@@ -1,10 +1,11 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   AggregateId as AggregateIdSchema,
   AggregateVersion as AggregateVersionSchema,
   type AggregateId,
   type AggregateVersion,
   type EventEnvelope,
-  type OctantMode,
+  type ThreadRoute,
 } from "@octant/contracts";
 import {
   decodeThreadFolderStateReplaced,
@@ -24,13 +25,13 @@ const decodeAggregateVersion = Schema.decodeUnknownSync(AggregateVersionSchema);
 export const THREAD_FOLDER_AGGREGATE_TYPE = "thread-folders";
 export const THREAD_FOLDER_STATE_REPLACED_EVENT = "thread-folders.state-replaced";
 
-const MODE_AGGREGATE_IDS: Readonly<Record<OctantMode, AggregateId>> = {
-  chat: decodeAggregateId("00000000-0000-4000-8000-0000000000c1"),
-  work: decodeAggregateId("00000000-0000-4000-8000-0000000000c2"),
-  code: decodeAggregateId("00000000-0000-4000-8000-0000000000c3"),
+const MODE_AGGREGATE_IDS: Readonly<Record<ThreadRoute, AggregateId>> = {
+  [THREAD_ROUTE.text]: decodeAggregateId("00000000-0000-4000-8000-0000000000c1"),
+  [THREAD_ROUTE.folder]: decodeAggregateId("00000000-0000-4000-8000-0000000000c2"),
+  [THREAD_ROUTE.checkout]: decodeAggregateId("00000000-0000-4000-8000-0000000000c3"),
 };
 
-export function threadFolderAggregateId(mode: OctantMode): AggregateId {
+export function threadFolderAggregateId(mode: ThreadRoute): AggregateId {
   return MODE_AGGREGATE_IDS[mode];
 }
 
@@ -92,7 +93,7 @@ export class ThreadFolderProjection implements Projection {
 
 export function readThreadFolderState(
   connection: SqliteConnection,
-  mode: OctantMode,
+  mode: ThreadRoute,
 ): ThreadFolderState {
   const row = connection
     .prepare(

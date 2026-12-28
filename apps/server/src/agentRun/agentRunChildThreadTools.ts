@@ -1,10 +1,11 @@
-import type { CodeThread, WorkThread } from "@octant/contracts";
-import { workAccessOfPosture } from "@octant/domain";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadWithCheckout, ThreadWithFolderGrant } from "@octant/contracts";
+import { folderThreadAccessOfPosture } from "@octant/domain";
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
 import type {
   AskOnCallerThread,
-  CodeThreadsToolsFor,
-  WorkThreadsToolsFor,
+  CheckoutThreadsToolsFor,
+  FolderThreadsToolsFor,
 } from "../siblingThreads/threadsToolCaller";
 import { whileChildHolds, type AgentRunChildToolHost } from "./agentRunChildTools";
 
@@ -18,13 +19,13 @@ import { whileChildHolds, type AgentRunChildToolHost } from "./agentRunChildTool
  */
 export function childThreadsTools(input: {
   readonly host: AgentRunChildToolHost;
-  readonly work?: {
-    readonly build: WorkThreadsToolsFor;
-    readonly readThread: (threadId: string) => WorkThread | undefined;
+  readonly [THREAD_ROUTE.folder]?: {
+    readonly build: FolderThreadsToolsFor;
+    readonly readThread: (threadId: string) => ThreadWithFolderGrant | undefined;
   };
-  readonly code?: {
-    readonly build: CodeThreadsToolsFor;
-    readonly readThread: (threadId: string) => CodeThread | undefined;
+  readonly [THREAD_ROUTE.checkout]?: {
+    readonly build: CheckoutThreadsToolsFor;
+    readonly readThread: (threadId: string) => ThreadWithCheckout | undefined;
   };
 }): AppManagedToolSet | undefined {
   const { host } = input;
@@ -40,15 +41,16 @@ export function childThreadsTools(input: {
   const hubReads = host.parentReadsHub();
   // A helper has no Auto of its own: an approval-gated helper of an Auto
   // parent launches as Ask first.
-  const callerAccess = () => workAccessOfPosture(host.executionPolicy);
+  const callerAccess = () => folderThreadAccessOfPosture(host.executionPolicy);
   const reader = host.target;
   switch (host.mode) {
-    case "work": {
-      const thread = input.work?.readThread(host.parentThreadId);
-      if (input.work === undefined || thread === undefined) return undefined;
+    case THREAD_ROUTE.folder: {
+      const tools = input[THREAD_ROUTE.folder];
+      const thread = tools?.readThread(host.parentThreadId);
+      if (tools === undefined || thread === undefined) return undefined;
       return whileChildHolds(
         host,
-        input.work.build({
+        tools.build({
           windowId,
           thread,
           readPosture,
@@ -60,12 +62,13 @@ export function childThreadsTools(input: {
         }),
       );
     }
-    case "code": {
-      const thread = input.code?.readThread(host.parentThreadId);
-      if (input.code === undefined || thread === undefined) return undefined;
+    case THREAD_ROUTE.checkout: {
+      const tools = input[THREAD_ROUTE.checkout];
+      const thread = tools?.readThread(host.parentThreadId);
+      if (tools === undefined || thread === undefined) return undefined;
       return whileChildHolds(
         host,
-        input.code.build({
+        tools.build({
           windowId,
           thread,
           readPosture,
@@ -77,7 +80,7 @@ export function childThreadsTools(input: {
         }),
       );
     }
-    case "chat":
+    case THREAD_ROUTE.text:
       return undefined;
   }
 }

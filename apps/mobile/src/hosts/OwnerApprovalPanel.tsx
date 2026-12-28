@@ -106,7 +106,7 @@ export function OwnerApprovalPanel({ spokes }: { readonly spokes: ReadonlyArray<
       </Text>
       <Text style={{ color: colors.textSecondary }}>
         {t(
-          "One Code or Work file or sandboxed shell action at a time. Credentials, Browser, publishing and Git administration stay excluded. Reading private details needs an unlock, which then covers Allow once and Deny for five minutes unless that computer asks for an unlock per answer. Nothing is remembered.",
+          "One file or sandboxed shell action at a time. Credentials, Browser, publishing and Git administration stay excluded. Reading private details needs an unlock, which then covers Allow once and Deny for five minutes unless that computer asks for an unlock per answer. Nothing is remembered.",
         )}
       </Text>
       <Text style={{ color: colors.textPrimary }}>{t`Computer: ${host.name}`}</Text>
@@ -119,14 +119,14 @@ export function OwnerApprovalPanel({ spokes }: { readonly spokes: ReadonlyArray<
           {targets.map((entry) =>
             button(
               String(entry.requestId),
-              `${entry.mode === "code" ? t("Code") : t("Work")}: ${entry.title} — ${entry.action.tool}`,
+              `${entry.projectName} · ${entry.title} — ${entry.action.tool}`,
               () => setSelected(entry),
             ),
           )}
           {selected === undefined ? null : (
             <>
               <Text selectable style={{ color: colors.textPrimary }}>
-                {t`Runs on ${host.name} · ${selected.mode} · ${selected.projectName} · ${selected.title}`}
+                {t`Runs on ${host.name} · ${selected.projectName} · ${selected.title}`}
               </Text>
               <Text selectable style={{ color: colors.textPrimary }}>
                 {selected.action.workingDirectory === undefined

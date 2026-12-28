@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { resolve } from "node:path";
 import type { Page } from "playwright-core";
 import { expect } from "vitest";
@@ -14,13 +15,13 @@ export async function verifyWordReading(page: Page, artifacts: string) {
     });
     await page.waitForFunction(() => typeof window.showWordLists === "function");
     const probe = page.locator("[data-word-probe]");
-    for (const mode of ["work", "code"] as const) {
-      const width = mode === "work" ? 390 : 1080;
+    for (const mode of [THREAD_ROUTE.folder, THREAD_ROUTE.checkout] as const) {
+      const width = mode === THREAD_ROUTE.folder ? 390 : 1080;
       await page.setViewportSize({ width, height: 800 });
       await page.evaluate((mode) => window.showWordLists(mode), mode);
       // Only the dock's completed read has a composer and a selectable article.
       const article = probe.getByRole("article", {
-        name: mode === "work" ? "Document paragraphs" : "",
+        name: mode === THREAD_ROUTE.folder ? "Document paragraphs" : "",
         exact: true,
       });
       await article.getByText("Case reference").waitFor();
@@ -61,7 +62,7 @@ export async function verifyWordReading(page: Page, artifacts: string) {
       expect(markers[1]?.x).toBeGreaterThan(markers[0]?.x ?? 0);
       expect(markers[5]?.x).toBeGreaterThan(markers[1]?.x ?? 0);
       expect(await probe.evaluate((el) => el.scrollWidth)).toBeLessThanOrEqual(width);
-      if (mode === "work") {
+      if (mode === THREAD_ROUTE.folder) {
         await article.getByText("Pause for questions.").click();
         await article.press("ArrowDown");
         await probe.getByRole("button", { name: "Quote paragraph 5" }).waitFor();

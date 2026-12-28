@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Text } from "../ui/Text";
 import {
@@ -27,14 +28,14 @@ import { readThreadPendingRequests } from "./threadPendingRequests";
 import { THREAD_ASKS_INTERVAL_MS, useThreadAsks } from "./useThreadAsks";
 import { t, tShared } from "../language/translate";
 
-/** A Code thread provider approval the phone can answer in its thread. */
+/** A checkout thread provider approval the phone can answer in its thread. */
 export type ThreadPendingCodeApproval = Extract<
   PendingRequest,
-  { readonly mode: "code"; readonly kind: "approval" }
+  { readonly mode: typeof THREAD_ROUTE.checkout; readonly kind: "approval" }
 >;
 
 /**
- * The Code thread's waiting provider approvals, read from `/api/pending-requests`
+ * The checkout thread's waiting provider approvals, read from `/api/pending-requests`
  * narrowed to this thread (falling back to the full list on older hosts).
  */
 export async function listThreadCodeApprovals(
@@ -52,7 +53,7 @@ export function codeApprovalsOf(
   const approvals: ThreadPendingCodeApproval[] = [];
   for (const request of requests) {
     if (
-      request.mode === "code" &&
+      request.mode === THREAD_ROUTE.checkout &&
       request.kind === "approval" &&
       String(request.threadId) === threadId
     ) {
@@ -121,7 +122,7 @@ export interface CodeApprovalCardsProps {
 }
 
 /**
- * Interactive Code provider tool approvals for the active Code thread:
+ * Interactive Code provider tool approvals for the active checkout thread:
  * Allow once, Always allow (only for a Full host-person paired phone on an
  * ask the host allows remembering for the Project), and Deny.
  */
@@ -131,7 +132,7 @@ export function CodeApprovalCards(props: CodeApprovalCardsProps) {
   const authenticator = props.authenticator ?? deviceAuthenticator;
   const resource = useThreadAsks(
     props.transport,
-    "code",
+    THREAD_ROUTE.checkout,
     props.threadId,
     props.refreshIntervalMs ?? THREAD_ASKS_INTERVAL_MS,
   );

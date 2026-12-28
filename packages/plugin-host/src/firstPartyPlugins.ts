@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeExtensionContentDigest,
   decodeExtensionPackageManifest,
@@ -67,7 +68,7 @@ function boardPlugin(): ExtensionPackageManifest {
     license: { kind: "spdx", identifier: "MIT" },
     compatibility: {
       platforms: ["macos", "linux", "windows"],
-      modes: ["work", "code"],
+      modes: [THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
       providerFamilies: [],
     },
     declaredCapabilities: [],
@@ -87,7 +88,7 @@ function boardPlugin(): ExtensionPackageManifest {
         componentId: "board",
         destinationId: "thread-board",
         label: "Board",
-        modes: ["work", "code"],
+        modes: [THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
         entryPoint: "builtin:board/destination",
       },
       {
@@ -95,7 +96,7 @@ function boardPlugin(): ExtensionPackageManifest {
         componentId: "board",
         viewId: "thread-status",
         label: "Board",
-        modes: ["work", "code"],
+        modes: [THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
       },
     ],
   });
@@ -115,7 +116,7 @@ function githubPlugin(): ExtensionPackageManifest {
     license: { kind: "spdx", identifier: "MIT" },
     compatibility: {
       platforms: ["macos", "linux", "windows"],
-      modes: ["code"],
+      modes: [THREAD_ROUTE.checkout],
       providerFamilies: [],
     },
     declaredCapabilities: ["network", "credentials"],
@@ -135,7 +136,7 @@ function githubPlugin(): ExtensionPackageManifest {
         componentId: "github-integration",
         destinationId: "pull-requests",
         label: "Pull requests",
-        modes: ["code"],
+        modes: [THREAD_ROUTE.checkout],
         entryPoint: "builtin:github/sidebar-destination",
       },
       {
@@ -143,7 +144,7 @@ function githubPlugin(): ExtensionPackageManifest {
         componentId: "github-integration",
         destinationId: "github-issues",
         label: "Issues",
-        modes: ["code"],
+        modes: [THREAD_ROUTE.checkout],
         entryPoint: "builtin:github/issues-destination",
       },
       {
@@ -181,7 +182,7 @@ function gitlabPlugin(): ExtensionPackageManifest {
     license: { kind: "spdx", identifier: "MIT" },
     compatibility: {
       platforms: ["macos", "linux", "windows"],
-      modes: ["code"],
+      modes: [THREAD_ROUTE.checkout],
       providerFamilies: [],
     },
     declaredCapabilities: ["network", "credentials"],
@@ -225,7 +226,7 @@ function linearPlugin(): ExtensionPackageManifest {
     license: { kind: "spdx", identifier: "MIT" },
     compatibility: {
       platforms: ["macos", "linux", "windows"],
-      modes: ["code"],
+      modes: [THREAD_ROUTE.checkout],
       providerFamilies: [],
     },
     declaredCapabilities: ["network", "credentials"],
@@ -245,7 +246,7 @@ function linearPlugin(): ExtensionPackageManifest {
         componentId: "linear-integration",
         destinationId: "linear-issues",
         label: "Linear",
-        modes: ["code"],
+        modes: [THREAD_ROUTE.checkout],
         entryPoint: "builtin:linear/sidebar-destination",
       },
       {
@@ -282,7 +283,7 @@ function appearancePlugin(): ExtensionPackageManifest {
     license: { kind: "spdx", identifier: "MIT" },
     compatibility: {
       platforms: ["macos", "linux", "windows"],
-      modes: ["chat", "work", "code"],
+      modes: [THREAD_ROUTE.text, THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
       providerFamilies: [],
     },
     declaredCapabilities: [],
@@ -442,7 +443,7 @@ function previewPlugin(): ExtensionPackageManifest {
     license: { kind: "spdx", identifier: "MIT" },
     compatibility: {
       platforms: ["macos", "linux", "windows"],
-      modes: ["chat", "work", "code"],
+      modes: [THREAD_ROUTE.text, THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
       providerFamilies: [],
     },
     declaredCapabilities: [],
@@ -481,7 +482,7 @@ function azurePlugin(): ExtensionPackageManifest {
     license: { kind: "spdx", identifier: "MIT" },
     compatibility: {
       platforms: ["macos", "linux", "windows"],
-      modes: ["code"],
+      modes: [THREAD_ROUTE.checkout],
       providerFamilies: [],
     },
     declaredCapabilities: ["network", "credentials"],
@@ -519,7 +520,7 @@ function zenPlugin(): ExtensionPackageManifest {
     license: { kind: "spdx", identifier: "MIT" },
     compatibility: {
       platforms: ["macos", "linux", "windows"],
-      modes: ["chat", "work", "code"],
+      modes: [THREAD_ROUTE.text, THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
       providerFamilies: [],
     },
     declaredCapabilities: [],
@@ -556,7 +557,7 @@ function secondModelPullRequestReviewerPlugin(): ExtensionPackageManifest {
     license: { kind: "spdx", identifier: "MIT" },
     compatibility: {
       platforms: ["macos", "linux", "windows"],
-      modes: ["code"],
+      modes: [THREAD_ROUTE.checkout],
       providerFamilies: [],
     },
     declaredCapabilities: [],
@@ -592,7 +593,7 @@ function bundledPullRequestGuideWriterPlugin(): ExtensionPackageManifest {
     license: { kind: "spdx", identifier: "MIT" },
     compatibility: {
       platforms: ["macos", "linux", "windows"],
-      modes: ["code"],
+      modes: [THREAD_ROUTE.checkout],
       providerFamilies: [],
     },
     declaredCapabilities: [],
@@ -628,7 +629,7 @@ function bundledBoatCloudMachinePlugin(): ExtensionPackageManifest {
     license: { kind: "spdx", identifier: "MIT" },
     compatibility: {
       platforms: ["macos", "linux", "windows"],
-      modes: ["work", "code"],
+      modes: [THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
       providerFamilies: [],
     },
     declaredCapabilities: ["network", "credentials"],
@@ -665,7 +666,7 @@ function gitBranchShipTargetPlugin(): ExtensionPackageManifest {
     license: { kind: "spdx", identifier: "MIT" },
     compatibility: {
       platforms: ["macos", "linux", "windows"],
-      modes: ["code"],
+      modes: [THREAD_ROUTE.checkout],
       providerFamilies: [],
     },
     declaredCapabilities: ["network", "credentials"],

@@ -1,3 +1,5 @@
+import { THREAD_NAVIGATION_TOPIC, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   MachineChangeBusy,
   MachineChangeRefused,
@@ -8,14 +10,12 @@ import { useEffect, useState } from "react";
 import { waitForReconnect } from "../lib/waitForReconnect";
 
 // Keep this distinction local so older clients can still decode all wire topics.
-type RevisionTopic = MachineChangeTopic | "work-settings";
+type RevisionTopic = MachineChangeTopic | "folder-settings";
 
 export interface MachineChangeRevisions {
   readonly computerUse: number;
-  readonly chatNavigation: number;
-  readonly workNavigation: number;
-  readonly workSettings: number;
-  readonly codeNavigation: number;
+  readonly navigation: Readonly<Record<ThreadRoute, number>>;
+  readonly folderSettings: number;
   readonly projects: number;
   readonly extensions: number;
   readonly imageJobs: number;
@@ -31,10 +31,8 @@ export interface MachineChangeRevisions {
 
 const INITIAL_REVISIONS: MachineChangeRevisions = {
   computerUse: 0,
-  chatNavigation: 0,
-  workNavigation: 0,
-  workSettings: 0,
-  codeNavigation: 0,
+  navigation: { [THREAD_ROUTE.text]: 0, [THREAD_ROUTE.folder]: 0, [THREAD_ROUTE.checkout]: 0 },
+  folderSettings: 0,
   projects: 0,
   extensions: 0,
   imageJobs: 0,
@@ -116,14 +114,14 @@ async function consumeMachineChanges(
         cursor = frame.sequence;
         epoch = frame.epoch;
         if (frame.kind === "snapshot-required") {
-          changed([...MachineChangeTopic.literals, "work-settings"]);
+          changed([...MachineChangeTopic.literals, "folder-settings"]);
         } else if (
-          frame.topics.includes("work-navigation") &&
+          frame.topics.includes(THREAD_NAVIGATION_TOPIC.folder) &&
           frame.workSettingsChanged !== false
         ) {
           // Include saves in a coalesced burst even if a later frame only
           // changes a thread. Older hosts cannot distinguish the two.
-          changed([...frame.topics, "work-settings"]);
+          changed([...frame.topics, "folder-settings"]);
         } else {
           changed(frame.topics);
         }
@@ -160,10 +158,17 @@ function advanceRevisions(
   const changed = new Set(topics);
   return {
     computerUse: current.computerUse + Number(changed.has("computer-use")),
-    chatNavigation: current.chatNavigation + Number(changed.has("chat-navigation")),
-    workNavigation: current.workNavigation + Number(changed.has("work-navigation")),
-    workSettings: current.workSettings + Number(changed.has("work-settings")),
-    codeNavigation: current.codeNavigation + Number(changed.has("code-navigation")),
+    navigation: {
+      [THREAD_ROUTE.text]:
+        current.navigation[THREAD_ROUTE.text] + Number(changed.has(THREAD_NAVIGATION_TOPIC.text)),
+      [THREAD_ROUTE.folder]:
+        current.navigation[THREAD_ROUTE.folder] +
+        Number(changed.has(THREAD_NAVIGATION_TOPIC.folder)),
+      [THREAD_ROUTE.checkout]:
+        current.navigation[THREAD_ROUTE.checkout] +
+        Number(changed.has(THREAD_NAVIGATION_TOPIC.checkout)),
+    },
+    folderSettings: current.folderSettings + Number(changed.has("folder-settings")),
     projects: current.projects + Number(changed.has("projects")),
     extensions: current.extensions + Number(changed.has("extensions")),
     imageJobs: current.imageJobs + Number(changed.has("image-jobs")),

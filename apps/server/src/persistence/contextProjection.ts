@@ -8,7 +8,7 @@ import {
   REPO_LESSON_USAGE_AGGREGATE_TYPE,
   PROMPT_PREDICTION_USAGE_AGGREGATE_TYPE,
   THREAD_TITLE_USAGE_AGGREGATE_TYPE,
-  TOOLS_OFF_CHAT_USAGE_AGGREGATE_TYPE,
+  TOOLS_OFF_THREAD_USAGE_AGGREGATE_TYPE,
   BACKGROUND_SUMMARY_USAGE_AGGREGATE_TYPE,
   WORKTREE_BRANCH_SUGGESTION_USAGE_AGGREGATE_TYPE,
   PROVIDER_CLOUD_USAGE_AGGREGATE_TYPE,
@@ -106,7 +106,7 @@ export class ContextProjection implements Projection {
         event.aggregateType === REPO_LESSON_USAGE_AGGREGATE_TYPE ||
         event.aggregateType === PROMPT_PREDICTION_USAGE_AGGREGATE_TYPE ||
         event.aggregateType === THREAD_TITLE_USAGE_AGGREGATE_TYPE ||
-        event.aggregateType === TOOLS_OFF_CHAT_USAGE_AGGREGATE_TYPE ||
+        event.aggregateType === TOOLS_OFF_THREAD_USAGE_AGGREGATE_TYPE ||
         event.aggregateType === BACKGROUND_SUMMARY_USAGE_AGGREGATE_TYPE ||
         event.aggregateType === WORKTREE_BRANCH_SUGGESTION_USAGE_AGGREGATE_TYPE ||
         event.aggregateType === PULL_REQUEST_REVIEW_USAGE_AGGREGATE_TYPE)
@@ -572,7 +572,7 @@ export function purgeContextCompactions(
     CONTEXT_COMPACTION_EVENT_NAMES.failed,
   ];
   const owned = `SELECT global_sequence FROM event_journal
-    WHERE aggregate_type = 'context-ledger' AND aggregate_id = ? AND event_name IN (?, ?, ?)`;
+    WHERE stream = 'context-ledger' AND aggregate_id = ? AND event_name IN (?, ?, ?)`;
   connection
     .prepare(`DELETE FROM event_quarantine WHERE global_sequence IN (${owned})`)
     .run(subject.aggregateId, ...names);
@@ -588,7 +588,7 @@ export function purgeContextCompactions(
   const survivors = connection
     .prepare(
       `SELECT global_sequence, aggregate_version FROM event_journal
-       WHERE aggregate_type = 'context-ledger' AND aggregate_id = ?
+       WHERE stream = 'context-ledger' AND aggregate_id = ?
        ORDER BY global_sequence ASC`,
     )
     .all(subject.aggregateId) as ReadonlyArray<{
@@ -780,7 +780,7 @@ export function readContextSubjectProjection(
   const journalHead = connection
     .prepare(
       `SELECT coalesce(max(global_sequence), 0) AS last_sequence FROM event_journal
-       WHERE aggregate_type = 'context-ledger' AND aggregate_id = ?`,
+       WHERE stream = 'context-ledger' AND aggregate_id = ?`,
     )
     .get(subject.aggregateId) as { readonly last_sequence: number } | undefined;
   const sequence = Math.max(
@@ -814,7 +814,7 @@ export function readContextCompactions(
   const rows = connection
     .prepare(
       `SELECT event_name, payload_json FROM event_journal
-       WHERE aggregate_type = 'context-ledger' AND aggregate_id = ?
+       WHERE stream = 'context-ledger' AND aggregate_id = ?
          AND event_name IN (?, ?, ?)
        ORDER BY global_sequence`,
     )
@@ -898,7 +898,7 @@ export function contextCompactionEndedAfter(
   const rows = connection
     .prepare(
       `SELECT event_name, payload_json FROM event_journal
-       WHERE aggregate_type = 'context-ledger' AND aggregate_id = ?
+       WHERE stream = 'context-ledger' AND aggregate_id = ?
          AND event_name IN (?, ?) AND global_sequence > ?`,
     )
     .all(
@@ -926,7 +926,7 @@ export function listRunningContextCompactions(connection: SqliteConnection): Rea
   const rows = connection
     .prepare(
       `SELECT DISTINCT aggregate_id FROM event_journal
-       WHERE aggregate_type = 'context-ledger' AND event_name = ?`,
+       WHERE stream = 'context-ledger' AND event_name = ?`,
     )
     .all(CONTEXT_COMPACTION_EVENT_NAMES.requested) as ReadonlyArray<{
     readonly aggregate_id: string;
@@ -935,7 +935,7 @@ export function listRunningContextCompactions(connection: SqliteConnection): Rea
     const requested = connection
       .prepare(
         `SELECT payload_json FROM event_journal
-         WHERE aggregate_type = 'context-ledger' AND aggregate_id = ? AND event_name = ?
+         WHERE stream = 'context-ledger' AND aggregate_id = ? AND event_name = ?
          ORDER BY global_sequence LIMIT 1`,
       )
       .get(row.aggregate_id, CONTEXT_COMPACTION_EVENT_NAMES.requested) as

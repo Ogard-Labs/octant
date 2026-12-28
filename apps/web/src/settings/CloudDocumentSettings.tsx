@@ -193,7 +193,7 @@ function DocumentAccounts({ client, openBrowserExternal, focused, pollIntervalMs
   return (
     <SettingsSection
       title="Cloud documents"
-      description="Connect accounts for this Work or Code thread. Plan can use only approved read-only access."
+      description="Connect accounts for this thread. Plan can use only approved read-only access."
     >
       {(signIn || problem !== undefined) && (
         <div className="setgroup">

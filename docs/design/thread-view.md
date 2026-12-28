@@ -123,7 +123,7 @@ answers a send, a queued message or a wake-up that fires for such a thread with
 the same sentence. A window on this computer or a device the host's own person
 paired gets the button, a paired browser's over its session; a hub-introduced or restricted device reads the sentence
 without it. `cleanedUpWorktreeNotice` in `apps/web/src/composer/` is the one
-recipe, and `CodeThreadView.worktreeCleanup` is what the host reports.
+recipe, and `CheckoutThreadView.worktreeCleanup` is what the host reports.
 
 ## Context handoffs
 
@@ -338,16 +338,15 @@ start when none is journaled yet) and no duration. Fork also stays in a turn's
 
 ## Transcript
 
-Work and Code transcripts show Project hook results near the end of the
-conversation. Each row names the hook and reports the outcome, with expandable
+Threads with a folder or checkout show Project hook results near the end of
+the conversation. Each row names the hook and reports the outcome, with expandable
 redacted output and the standing of any follow-up. The local thread can also
 start a configured manual check. Paired devices read the results.
 See [Workspace: Project hooks](workspace.md#project-hooks).
 
-The rest of the thread view is one set of recipes in `octant.css` and the
-reply prose in `chat.css`, worn by Chat, Work, and Code alike; a mode positions
-them and repaints nothing. The scroll frame (`transcript-scroll`) keeps 20px
-between rows. It grows from nothing (`flex: 1 1 0%`), never from the height of
+Every thread uses the shared styles in `octant.css` and the reply styles in
+`conversation.css`. Each workspace controls placement only. The scroll
+frame (`transcript-scroll`) keeps 20px between rows. It grows from nothing (`flex: 1 1 0%`), never from the height of
 what it holds, so the cards that ask above the composer keep their own height
 above a transcript of any length: sized from its content, a long transcript
 squeezed the permission card to its heading, 98px of 178 in the running app
@@ -387,7 +386,7 @@ leading rounded to whole pixels (24px at Medium). Tables retain their tighter
 line ([DESIGN.md: Type](../../DESIGN.md#type)), with no card of its own: only the work a turn
 produced is boxed, and expanded tool-call disclosures stay borderless along a
 left hairline guide rather than stacking grey boxes inside the transcript. In
-Code, the edited-files summary card (`CodeTurnChangedFilesCard`) shows a
+Code, the edited-files summary card (`CheckoutTurnChangedFilesCard`) shows a
 file-type glyph beside each path (matching the Files explorer hues under Colour
 and muted ink under Mono), right-aligned tabular `+N −M` totals, and inline
 header actions (**Undo** when the turn's checkout checkpoint can be restored,
@@ -1027,7 +1026,10 @@ profiles and directly linked computers alongside the composer's other
 [mentions](thread-messaging.md). This works in existing threads, first messages
 and the Chat Project quick start. The [phone](mobile-maturity.md) shares the
 agent choices and adds files in bound Work and Code threads. A computer is
-the one that runs the helper. The thread stays where it is.
+the one that runs the helper. The thread stays where it is. In a direct
+[request to move the current thread](hub-and-spokes.md#moving-a-personal-conversation),
+such as `Please continue on @"Office Mac"`, the picker offers move destinations
+and Send opens a review.
 
 - An empty query mixes kinds. A model name finds a row per provider profile,
   with the logo, model and profile name together. Searching a provider offers
@@ -1929,14 +1931,14 @@ attachment in the system's default app, so none is offered.
 
 A quote is words taken from somewhere else, put in the prompt as one chip
 with the person's optional note (maintainer decision, 2026-11-26). Selecting
-text in a finished reply offers **Add to chat** in Chat, Work and Code (in
-Work and Code beside New thread from selection, under the reply and in its
-right-click menu). A terminal's **Add selection to chat** and the editor's
+text in a finished reply offers **Add to thread**. Where available,
+**New thread from selection** appears beside it under the reply and in its
+right-click menu. A terminal's **Add selection to thread** and the editor's
 **Send selection to agent** add the same chip, naming the terminal, or the
 file and its lines; the editor's request for one replacement block follows the
 chip as ordinary text.
 
-- Select text in a delivered subagent result and choose **Add to chat** to
+- Select text in a delivered subagent result and choose **Add to thread** to
   append it to the parent's draft with an empty note. Where the result records
   the subagent's role and generation, the chip identifies them. **Show source**
   in the chip opens the same delivered result and expands folded text, including
@@ -1956,7 +1958,7 @@ chip as ordinary text.
   fence longer than any backtick run inside them, then the person's note on a
   line of its own that says it is theirs. The host receives plain text; there
   is no quote type in any contract.
-- Only a quote Octant wrote in this window is a chip: one added by Add to chat
+- Only a quote Octant wrote in this window is a chip: one added by Add to thread
   or a selection, one whose note was saved from the chip, or one copied out of
   a composer and pasted back, which carries Octant's own clipboard type beside
   the text. Text that only has a quote's shape (an agent's reply pasted in)
@@ -3053,7 +3055,7 @@ for `webhook-signing-secret`, the webhook endpoint). The foot holds, at its
 start, a quiet line with a shield that says what can read the secret and for how
 long (for `environment` delivery, that Octant passes it only as a variable to
 commands with no file on disk), and the **Keep for** picker. The line says first
-what is kept out of chat, and only of an answer the host will hide if a command
+what is kept out of messages, and only of an answer the host will hide if a command
 prints it (2026-12-28): a **Token**, **Password**, **Key** or **Secret** as the hidden
 field's label says, or **Secrets** for several beside a shown one. Several that are
 all hidden are a **Sign-in** with a password among them, else **What you enter**. It
@@ -3087,8 +3089,8 @@ conversation until its turn ends. A message sent now on the thread closes a
 waiting card, and what was typed into it is not kept. A narrow card gives the answers a row of their own under the privacy line,
 and only a very narrow one drops Keep for under it too. A card never times out. The phone's card has the same parts in the phone's own
 controls, asks for the phone's confirmation before Save, takes a value of one line,
-and offers no 1Password. Its line names no kind: **Kept out of chat** when every field
-is hidden, **Hidden fields are kept out of chat** beside a shown one, neither when
+and offers no 1Password. Its line names no kind: **Kept out of messages** when every field
+is hidden, **Hidden fields are kept out of messages** beside a shown one, neither when
 none is hidden or one of the hidden is promised nothing, and **Too short to hide**
 while a typed one is (2026-12-28). A paired browser, and the desktop app viewing another
 computer, show this card in that computer's Code and Work threads to a session
@@ -3369,9 +3371,9 @@ know.
 
 Each thread surface shows the agent's restated plan as a live "N of M tasks
 completed" panel while any task is open or the turn is still writing: Code from its journaled
-operation events, Chat from `ChatAttempt.tasks` carried on
-`chat.attempt-updated@1`, and Work from `WorkTurnState.tasks` journaled on
-`work.turn-updated@1` with a live `turn-tasks` stream frame. The panel is a
+operation events, Chat from `FolderlessAttempt.tasks` carried on
+`thread.text.attempt-updated@1`, and Work from `FolderTurnState.tasks` journaled on
+`thread.folder.turn-updated@1` with a live `turn-tasks` stream frame. The panel is a
 projection of journaled state, never a renderer-owned plan; per-step detail
 stays in the transcript's activity rows.
 
@@ -3441,14 +3443,14 @@ and the transcript says the reply was cut short instead of showing it whole.
   outcome, forget their oldest settled entries past 4,096
   (`AnsweredRequests` in `apps/server/src/providers/turnBudget.ts`).
 - **A step is journaled and streamed as a change.** Chat journals each tool
-  event as `chat.attempt-tool-step@1`, carrying the one step that changed
+  event as `thread.text.attempt-tool-step@1`, carrying the one step that changed
   (none when the list only became truncated) and the attempt's `updatedAt`;
   the projection puts it on the attempt by its tool call id, and every whole
-  `chat.attempt-updated@1` journaled afterwards carries the list. The frame
+  `thread.text.attempt-updated@1` journaled afterwards carries the list. The frame
   goes to a subscriber that asks with `toolSteps=1`; any other subscriber
   receives the whole attempt read back from the projection, as for an
   appended delta. Work journals the list once, with the settled
-  `work.turn-updated@1`, and its live feed sends a `turn-tool-step` frame for
+  `thread.folder.turn-updated@1`, and its live feed sends a `turn-tool-step` frame for
   the one step that changed; a view that joins late or falls behind reads the
   whole list from the transcript snapshot. The `turn-tools` frame, which
   restated the list, is no longer sent and stays in the contract so a client
@@ -3461,8 +3463,8 @@ and the transcript says the reply was cut short instead of showing it whole.
   restate the whole list, in Chat's journal and in Work's live frame, so the
   bytes grew with the square of the limit.
 
-Chat carries the steps as `ChatAttempt.toolSteps`; Work carries them as
-`WorkTurnState.toolSteps`. They live on the
+Chat carries the steps as `FolderlessAttempt.toolSteps`; Work carries them as
+`FolderTurnState.toolSteps`. They live on the
 attempt or turn record, so they are thread content and purging the thread
 removes them with it. Both fields are optional, so a turn saved before they existed
 still decodes, and the group draws nothing for a turn that called no tool. This

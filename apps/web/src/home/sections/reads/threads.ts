@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   NEEDS_YOU_PRESENTATION,
   THREAD_STATUS_PRESENTATION,
@@ -69,7 +70,10 @@ export function busyThreadIds(threads: ReadonlyArray<WorkingNowThread>): Readonl
 
 /** The row id of a thread the board lists: the one its window row has. */
 export function boardEntryRowId(entry: BoardEntry): string {
-  return threadListId(String(entry.card.threadId), "binding" in entry.card ? "work" : "code");
+  return threadListId(
+    String(entry.card.threadId),
+    "binding" in entry.card ? THREAD_ROUTE.folder : THREAD_ROUTE.checkout,
+  );
 }
 
 /** When each listed thread last moved, which is the age, and so the place, its sidebar row shows. */
@@ -86,7 +90,7 @@ export function listedThreadTimes(
 }
 
 /** Code's threads to pick back up; the other modes list every thread the window holds. */
-const RECENT_CODE_THREADS = 6;
+const RECENT_CHECKOUT_THREADS = 6;
 
 /**
  * The threads to pick back up, by activity, each with where it stands: Code's
@@ -115,7 +119,7 @@ export function useRecentThreadsReading(sources: HomeReadSources): HomeWidgetRea
     const rows = source.threads.flatMap((listed): ReadonlyArray<HomeRow> => {
       const { mode, thread } = listed;
       const id = threadListId(thread.threadId, mode);
-      if (mode === "code" || thread.shelf !== undefined || busy.has(id)) return [];
+      if (mode === THREAD_ROUTE.checkout || thread.shelf !== undefined || busy.has(id)) return [];
       const entry = entries.get(id);
       if (entry !== undefined) return [boardRow(entry)];
       const project = homeRowProject(thread.projectId, source.projectNames);
@@ -137,7 +141,7 @@ export function useRecentThreadsReading(sources: HomeReadSources): HomeWidgetRea
       (entry) =>
         !("binding" in entry.card) && !entry.executing && !busy.has(boardEntryRowId(entry)),
     );
-    rows.push(...code.slice(0, RECENT_CODE_THREADS).map(boardRow));
+    rows.push(...code.slice(0, RECENT_CHECKOUT_THREADS).map(boardRow));
     if (rows.length === 0 && board.status !== "ready") {
       return board.status === "loading"
         ? LOADING
@@ -195,7 +199,7 @@ export function usePinnedThreadsReading(sources: HomeReadSources): HomeWidgetRea
       status: "ready",
       uncounted: true,
       rows: pinned.map((entry): HomeRow => {
-        const read = entries.get(threadListId(entry.threadId, entry.mode ?? "code"));
+        const read = entries.get(threadListId(entry.threadId, entry.mode ?? THREAD_ROUTE.checkout));
         if (read !== undefined) {
           const { card } = read;
           // The age stays the thread's own last change, as the sidebar's row
@@ -211,14 +215,14 @@ export function usePinnedThreadsReading(sources: HomeReadSources): HomeWidgetRea
                 at: entry.updatedAt,
               }),
             ),
-            id: `pinned:${entry.mode ?? "code"}:${entry.threadId}`,
+            id: `pinned:${entry.mode ?? THREAD_ROUTE.checkout}:${entry.threadId}`,
             wholeAge: true,
           };
         }
         const state = pinnedThreadState(entry);
         const project = homeRowProject(entry.projectId, source.projectNames);
         return {
-          id: `pinned:${entry.mode ?? "code"}:${entry.threadId}`,
+          id: `pinned:${entry.mode ?? THREAD_ROUTE.checkout}:${entry.threadId}`,
           glyph: state.glyph,
           tone: state.tone,
           label: state.label,
@@ -230,7 +234,7 @@ export function usePinnedThreadsReading(sources: HomeReadSources): HomeWidgetRea
             threadRowShortAge(entry.updatedAt, now) ?? "",
           ],
           ...(entry.updatedAt === undefined ? {} : { at: entry.updatedAt }),
-          onOpen: () => source.onOpenThread(entry.threadId, entry.mode ?? "code"),
+          onOpen: () => source.onOpenThread(entry.threadId, entry.mode ?? THREAD_ROUTE.checkout),
         };
       }),
     };

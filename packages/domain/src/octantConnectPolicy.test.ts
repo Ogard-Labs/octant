@@ -318,6 +318,7 @@ describe("the link that brings the browser's answer to the phone", () => {
     const link = connectReturnLink(answer);
     for (const wrong of [
       "",
+      "octant://new-thread",
       "octant://new-chat",
       `octant://connect/return?code=${answer.code}&request=${HOST}`,
       `${link}&more=1`,

@@ -245,9 +245,9 @@ export interface ClaudePublishRecord {
   readonly toolCallId: string;
   readonly publishedAt: ArtifactLibraryClaudeEntry["publishedAt"];
   /**
-   * Where the publish sits in its thread's journal: a Work turn's place and
+   * Where the publish sits in its thread's journal: a folder turn's place and
    * its step's place in it, or a Code frame's cursor. Several publishes in one
-   * Work turn share the turn's time, so within a thread this, not the time,
+   * folder turn share the turn's time, so within a thread this, not the time,
    * says which came last.
    */
   readonly sequence: number;

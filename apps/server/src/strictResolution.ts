@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   ProviderDriverKind,
   ProviderExecutionPolicy,
@@ -12,17 +14,19 @@ import { activeSandboxStrict } from "./process/sandboxRuntimePolicy";
  * as it is now, so a change to any of them applies at the next launch or call.
  */
 export interface StrictReads {
-  readonly codeThread: (
+  readonly checkoutThread: (
     threadId: string,
   ) => { readonly strict?: boolean | undefined; readonly projectId: string } | undefined;
-  readonly workThread: (
+  readonly folderThread: (
     threadId: string,
   ) => { readonly strict?: boolean | undefined; readonly projectId: string } | undefined;
   readonly project: (
     projectId: string,
-  ) => { readonly type: "code" | "work"; readonly defaultStrict?: boolean | undefined } | undefined;
-  readonly codeSettings: () => { readonly defaultStrict?: boolean | undefined } | undefined;
-  readonly workSettings: () => { readonly defaultStrict?: boolean | undefined } | undefined;
+  ) =>
+    | { readonly type: FolderBoundRoute; readonly defaultStrict?: boolean | undefined }
+    | undefined;
+  readonly checkoutSettings: () => { readonly defaultStrict?: boolean | undefined } | undefined;
+  readonly folderSettings: () => { readonly defaultStrict?: boolean | undefined } | undefined;
 }
 
 /**
@@ -33,7 +37,7 @@ export interface StrictReads {
 export type StrictResolver = (threadId: string) => boolean;
 
 /**
- * One resolver for every gate. A Code or Work thread takes its own choice,
+ * One resolver for every gate. A checkout or folder thread takes its own choice,
  * else its Project's, else its mode's Settings default, else off. A Chat
  * thread has no Project or switch of its own, so it is Strict when Strict is
  * the default in Code or Work Settings: a person who asked for Strict anywhere
@@ -43,20 +47,20 @@ export function createStrictResolver(reads: StrictReads): StrictResolver {
   return (threadId) => {
     const admitted = activeSandboxStrict(threadId);
     if (admitted !== undefined) return admitted;
-    const code = reads.codeThread(threadId);
+    const code = reads.checkoutThread(threadId);
     if (code !== undefined) {
       return resolveStrict({
         thread: code,
         project: reads.project(code.projectId),
-        settings: reads.codeSettings(),
+        settings: reads.checkoutSettings(),
       });
     }
-    const work = reads.workThread(threadId);
+    const work = reads.folderThread(threadId);
     if (work !== undefined) {
       return resolveStrict({
         thread: work,
         project: reads.project(work.projectId),
-        settings: reads.workSettings(),
+        settings: reads.folderSettings(),
       });
     }
     return createHostStrictResolver(reads)();
@@ -64,16 +68,16 @@ export function createStrictResolver(reads: StrictReads): StrictResolver {
 }
 
 /**
- * Host-wide Strict uses the same Code and Work defaults as a Chat thread.
+ * Host-wide Strict uses the same Code and Work defaults as a text thread.
  */
 export type HostStrictResolver = () => boolean;
 
 export function createHostStrictResolver(
-  reads: Pick<StrictReads, "codeSettings" | "workSettings">,
+  reads: Pick<StrictReads, "checkoutSettings" | "folderSettings">,
 ): HostStrictResolver {
   return () =>
-    resolveStrict({ settings: reads.codeSettings() }) ||
-    resolveStrict({ settings: reads.workSettings() });
+    resolveStrict({ settings: reads.checkoutSettings() }) ||
+    resolveStrict({ settings: reads.folderSettings() });
 }
 
 /**
@@ -89,7 +93,8 @@ export function createProjectStrictResolver(reads: StrictReads): ProjectStrictRe
     if (project === undefined) return true;
     return resolveStrict({
       project,
-      settings: project.type === "code" ? reads.codeSettings() : reads.workSettings(),
+      settings:
+        project.type === THREAD_ROUTE.checkout ? reads.checkoutSettings() : reads.folderSettings(),
     });
   };
 }

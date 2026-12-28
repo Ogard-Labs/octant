@@ -378,7 +378,7 @@ function contextEntryId(value: string): string {
   )}-${hex.slice(20, 32)}`;
 }
 
-function chatStream(text: string): Response {
+function folderlessStream(text: string): Response {
   const chunks = [
     {
       id: "chatcmpl_phase10",
@@ -1116,7 +1116,7 @@ describe("local extensions integrated exit gate", () => {
     const fetch = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
       if (String(url).endsWith("/models")) return Response.json({ data: [{ id: modelId }] });
       requestBodies.push(JSON.parse(String(init?.body)) as unknown);
-      return chatStream("summarized answer");
+      return folderlessStream("summarized answer");
     });
     const runtimeRegistry = new ProviderRuntimeRegistry();
     const configuration: OpenAiCompatibleProviderConfiguration = {

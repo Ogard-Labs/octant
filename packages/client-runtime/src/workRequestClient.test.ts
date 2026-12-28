@@ -1,6 +1,6 @@
 import {
   decodeWorkRequest,
-  decodeWorkThreadId,
+  decodeThreadId,
   decodeProjectId,
   type WorkRequestCommandResult,
   type WorkRequestList,
@@ -11,7 +11,7 @@ import { WorkRequestClientFailure, createWorkRequestClient } from "./workRequest
 const baseUrl = "http://127.0.0.1:13773";
 const capability = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const projectId = decodeProjectId("00000000-0000-4000-8000-000000000901");
-const threadId = decodeWorkThreadId("00000000-0000-4000-8000-000000000902");
+const threadId = decodeThreadId("00000000-0000-4000-8000-000000000902");
 
 const pending = decodeWorkRequest({
   requestId: "00000000-0000-4000-8000-000000000903",

@@ -1,5 +1,5 @@
 import type { CodeOperationApprovalClient } from "@octant/client-runtime";
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type {
   AppleActionRequest,
   CodeApprovalEffect,
@@ -13,7 +13,7 @@ import { asQuestion, OctantConfirmDialog } from "../ui/base/OctantConfirmDialog"
 export interface DeviceApprovals {
   /** Confirms one Code operation, such as staging a hunk in Review. Absent where this device confirms nothing. */
   readonly operation?: (
-    command: Parameters<CodeClient["executeOperation"]>[0],
+    command: Parameters<CheckoutThreadClient["executeOperation"]>[0],
   ) => Promise<CodeApprovalId | undefined>;
   /** Confirms one Simulator action, such as Allow input. Absent where this device confirms nothing. */
   readonly apple?: (request: AppleActionRequest) => Promise<string | undefined>;
@@ -83,7 +83,7 @@ export function useDeviceApprovals(
   );
 
   const operation = useCallback(
-    async (command: Parameters<CodeClient["executeOperation"]>[0]) =>
+    async (command: Parameters<CheckoutThreadClient["executeOperation"]>[0]) =>
       await request({ kind: "operation", command }),
     [request],
   );

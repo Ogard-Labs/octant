@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import "../styles/artifacts.css";
 import "../styles/canvas-bar.css";
 import {
@@ -17,7 +18,7 @@ import {
 } from "@octant/contracts/canvas-cards";
 import type { CanvasId, CanvasVersionId } from "@octant/contracts/canvas";
 import { LOCAL_HOST_ID, decodeHostId } from "@octant/contracts/host";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ProjectId } from "@octant/contracts/projects";
 import { decodeWorkspaceTab, decodeWorkspaceTabId } from "@octant/contracts";
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
@@ -48,13 +49,13 @@ type Props = Pick<
   ThreadUtilityDockContentProps,
   | "canvasClient"
   | "canvasRevision"
-  | "chatProviderGroups"
-  | "codeProviderGroups"
+  | "folderlessProviderGroups"
+  | "checkoutProviderGroups"
   | "serverUrl"
   | "subject"
   | "threadRunning"
   | "windowCapability"
-  | "workProviderGroups"
+  | "folderProviderGroups"
   | "writtenCanvasId"
 >;
 
@@ -66,7 +67,7 @@ type Listing =
 interface OpenArtifactSelection {
   readonly canvasId: CanvasId;
   readonly versionId: CanvasVersionId;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly title: string;
   readonly projectId?: ProjectId;
 }
@@ -186,7 +187,8 @@ export default function ArtifactsModule(props: Props) {
   const [createError, setCreateError] = useState<string>();
 
   const canCreateDesign =
-    canvasClient?.create !== undefined && (subject.mode === "chat" || projectId !== undefined);
+    canvasClient?.create !== undefined &&
+    (subject.mode === THREAD_ROUTE.text || projectId !== undefined);
   const handleCreateDesign = async () => {
     const createCanvas = canvasClient?.create;
     if (createCanvas === undefined || creatingDesign) return;
@@ -391,9 +393,9 @@ export default function ArtifactsModule(props: Props) {
     const opening = renderArtifactHeader(resolvedOpen.title, null);
     // The Canvas's mode is its owning thread's, so its picker is that mode's.
     const providerGroups = {
-      chat: props.chatProviderGroups,
-      work: props.workProviderGroups,
-      code: props.codeProviderGroups,
+      [THREAD_ROUTE.text]: props.folderlessProviderGroups,
+      [THREAD_ROUTE.folder]: props.folderProviderGroups,
+      [THREAD_ROUTE.checkout]: props.checkoutProviderGroups,
     }[resolvedOpen.mode];
     return (
       <div className="dock-canvas-tool">
@@ -442,7 +444,7 @@ export default function ArtifactsModule(props: Props) {
     return <OctantEmpty state="loading" title="Loading artifacts" />;
   }
 
-  // Project-less Chat threads with multiple thread-owned artifacts list them directly.
+  // Project-less text threads with multiple thread-owned artifacts list them directly.
   if (projectId === undefined && threadCards.length > 0) {
     return (
       <section aria-label="Thread artifacts" className="dock-artifacts tool-pane">
@@ -524,7 +526,7 @@ export default function ArtifactsModule(props: Props) {
               {creatingDesign ? "Creating design…" : "New design"}
             </OctantButton>
           }
-          detail="Artifacts created in this Chat thread show here."
+          detail="Artifacts created in this thread show here."
           icon={<Compass size={16} />}
           layout="line"
           title="No artifacts yet"

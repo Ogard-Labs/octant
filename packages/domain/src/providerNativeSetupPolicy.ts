@@ -1,3 +1,5 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   KEY_PROVIDER_DRIVER_KINDS,
   type KeyProviderDriverKind,
@@ -34,19 +36,19 @@ export function accountKeepsOwnMemory(instance: {
 
 export interface ProviderNativeSetupInput {
   readonly driverKind: ProviderDriverKind;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly executionPolicy: ProviderExecutionPolicy;
   /** The account's own switch, on unless the person turned it off (`accountRunsAsItself`). */
   readonly accountAllows: boolean;
   /**
-   * The Work or Code Project lists this provider in `nativeProviders`
+   * The folder or checkout Project lists this provider in `nativeProviders`
    * (Trusted providers). Always false in Chat. It grants the Project's own
    * code under Strict, and turns the rest of the setup on for an account the
    * person turned off.
    */
   readonly projectTrusts: boolean;
   /**
-   * Outside Strict, the person added this Work or Code Project, which is
+   * Outside Strict, the person added this folder or checkout Project, which is
    * their trust decision for every agent on its threads (maintainer
    * decision, 2026-11-18): the Project's own code loads with the rest of the
    * setup. It never turns the setup on by itself, so an account turned off
@@ -92,19 +94,19 @@ export function resolveProviderNativeSetup(
   if (!isKeyProviderDriverKind(input.driverKind)) return undefined;
   if (input.threadChoice === "off") return undefined;
   const accountAllows = input.accountAllows || input.threadChoice === "on";
-  const projectTrusts = input.mode !== "chat" && input.projectTrusts;
+  const projectTrusts = input.mode !== THREAD_ROUTE.text && input.projectTrusts;
   const projectCodeTrusted =
-    projectTrusts || (input.mode !== "chat" && input.projectAddedTrusts === true);
-  const fullAccess = input.mode !== "chat" && input.executionPolicy === "full-access";
+    projectTrusts || (input.mode !== THREAD_ROUTE.text && input.projectAddedTrusts === true);
+  const fullAccess = input.mode !== THREAD_ROUTE.text && input.executionPolicy === "full-access";
   const plan = input.executionPolicy === "plan";
   if (!accountAllows && !projectTrusts && !fullAccess) return undefined;
-  const chat = input.mode === "chat";
+  const isFolderless = input.mode === THREAD_ROUTE.text;
   return {
     subagents: true,
     webTools: input.accountAllows,
     skills: true,
     toolServers: !plan,
-    hooks: !plan && !chat,
+    hooks: !plan && !isFolderless,
     projectCode: projectCodeTrusted && !plan,
   };
 }
@@ -168,7 +170,7 @@ export type ProviderMemoryWrites = "session-tools" | "background";
 export function providerOwnMemoryLaunches(input: {
   /** The account's own switch (`accountKeepsOwnMemory`). */
   readonly accountAllows: boolean;
-  readonly mode: "chat" | "work" | "code" | undefined;
+  readonly mode: ThreadRoute | undefined;
   readonly executionPolicy: ProviderExecutionPolicy;
   readonly memoryWrites: ProviderMemoryWrites;
   /** Whether the launch is Strict; absent is Strict. */
@@ -176,7 +178,7 @@ export function providerOwnMemoryLaunches(input: {
 }): boolean {
   if (!input.accountAllows || input.mode === undefined) return false;
   if (input.strict === false) return true;
-  const readOnlyLaunch = input.mode === "chat" || input.executionPolicy === "plan";
+  const readOnlyLaunch = input.mode === THREAD_ROUTE.text || input.executionPolicy === "plan";
   return !readOnlyLaunch || input.memoryWrites === "session-tools";
 }
 

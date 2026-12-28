@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type {
   ProviderInstance,
   ProviderModel,
@@ -6,7 +7,7 @@ import type {
   UtcTimestamp,
 } from "@octant/contracts";
 import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -119,7 +120,7 @@ function observed(
 function groups(
   instances: ReadonlyArray<ProviderInstance>,
   observedByInstance: Map<ProviderInstanceId, ProviderObservedState>,
-  mode: "chat" | "work" | "code" = "chat",
+  mode: ThreadRoute = "chat",
   currentSelection?: ModelPickerSelection,
 ): ReadonlyArray<PickerGroup> {
   return buildModelPickerGroups({ instances, observedByInstance, mode, currentSelection });
@@ -173,7 +174,7 @@ describe("ModelPicker", () => {
     expect(option).toHaveAccessibleName(/128K context/);
   });
 
-  it("sections Work/Code into tool-capable and chat-and-analysis-only with a reason", () => {
+  it("sections Work/Code into tool-capable and without-tools with a reason", () => {
     const a = openAiInstance("10000000-0000-4000-8000-000000000001", "G");
     const tool = model({
       id: "tool",
@@ -185,7 +186,7 @@ describe("ModelPicker", () => {
     const observedByInstance = new Map([[a.id, observed(a.id, [chat, tool])]]);
     render(<ModelPicker groups={groups([a], observedByInstance, "code")} onSelect={vi.fn()} />);
     expect(screen.getByRole("group", { name: "Tool-capable" })).toBeVisible();
-    expect(screen.getByRole("group", { name: "Chat and analysis only" })).toBeVisible();
+    expect(screen.getByRole("group", { name: "Conversation and analysis only" })).toBeVisible();
     expect(screen.getByText(/does not support tool calling|has not been verified/)).toBeVisible();
   });
 
@@ -222,7 +223,8 @@ describe("ModelPicker", () => {
     const listbox = screen.getByRole("listbox");
     listbox.focus();
     await user.keyboard("{ArrowDown}");
-    const toolOption = screen.getByRole("option", { name: /Tool/ });
+    const tools = screen.getByRole("group", { name: "Tool-capable" });
+    const toolOption = within(tools).getByRole("option", { name: /Tool/ });
     expect(toolOption.id).not.toBe("");
     expect(listbox).toHaveAttribute("aria-activedescendant", toolOption.id);
     await user.keyboard("{Enter}");

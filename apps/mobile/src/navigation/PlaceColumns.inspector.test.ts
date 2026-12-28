@@ -121,7 +121,7 @@ const row: MobileInboxRow = {
   hostId: "h1",
   mode: "code",
   threadId: "t-code",
-  title: "Code thread",
+  title: "Search results",
   status: "active",
   freshness: "",
 };

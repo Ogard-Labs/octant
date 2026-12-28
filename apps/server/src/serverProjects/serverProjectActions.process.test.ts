@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   decodeCodeCheckoutId,
   decodeCodeTerminalId,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProjectActions,
   decodeWindowId,
 } from "@octant/contracts";
@@ -17,19 +17,19 @@ import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
 import { openSqlite } from "../persistence/sqlitePort";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
-import { ProjectTerminalService } from "../code/projectTerminalService";
-import { TerminalService } from "../code/terminalService";
+import { ProjectTerminalService } from "../checkout/projectTerminalService";
+import { TerminalService } from "../checkout/terminalService";
 import { ServerConnection } from "./serverConnection";
 import { ServerProjectStore } from "./serverProjectStore";
 import { createServerProjectActions } from "./serverProjectActions";
 import { serverCodeCheckout } from "./serverProjectThreads";
 import { serverTerminalLogin } from "./serverTerminal";
 import { createServerWorkActionTask } from "./serverWorkProjectActions";
-import { serverWorkBindingRevisionId } from "./serverWorkThreads";
-import { decodeWorkThread } from "@octant/contracts/work-threads";
+import { serverWorkBindingRevisionId } from "./serverFolderThreads";
+import { decodeThreadWithFolderGrant } from "@octant/contracts/folder-threads";
 import { contextKeyForProject, defaultWindowWorkspace } from "@octant/domain";
-import { windowCanAccessWorkProject } from "../windowCodeProjectAccess";
-import * as terminalProcess from "../code/terminalProcessPort";
+import { windowCanAccessFolderProject } from "../windowCodeProjectAccess";
+import * as terminalProcess from "../checkout/terminalProcessPort";
 import { readProcessIdentity } from "../process/nodeOwnedProcessReceipt";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import {
@@ -143,7 +143,7 @@ describe.skipIf(!canRunThrowawaySshd)("saved actions on a throwaway server", () 
       },
     };
     let windowLive = true;
-    let workThread = decodeWorkThread({
+    let folderThread = decodeThreadWithFolderGrant({
       id: randomUUID(),
       projectId: project.id,
       title: "Synthetic Work task",
@@ -159,7 +159,7 @@ describe.skipIf(!canRunThrowawaySshd)("saved actions on a throwaway server", () 
     });
     let taskCurrent = true;
     const thread = {
-      threadId: decodeCodeThreadId(randomUUID()),
+      threadId: decodeThreadId(randomUUID()),
       checkoutId: decodeCodeCheckoutId(randomUUID()),
     };
     const remoteActions = createServerProjectActions({
@@ -167,10 +167,10 @@ describe.skipIf(!canRunThrowawaySshd)("saved actions on a throwaway server", () 
       connection,
       workTask: createServerWorkActionTask({
         store,
-        readThread: (id) => (id === workThread.id ? workThread : undefined),
+        readThread: (id) => (id === folderThread.id ? folderThread : undefined),
         workspace: () => workspace,
         isWindowLive: () => windowLive,
-        workEnabled: () => true,
+        folderThreadsEnabled: () => true,
       }),
       task: async () => ({
         ...thread,
@@ -201,7 +201,7 @@ describe.skipIf(!canRunThrowawaySshd)("saved actions on a throwaway server", () 
       canAccessProject: (candidate, id) =>
         candidate === windowId &&
         id === project.id &&
-        (!work || (windowLive && windowCanAccessWorkProject({ workspace, projectId: id }))),
+        (!work || (windowLive && windowCanAccessFolderProject({ workspace, projectId: id }))),
       resolveRoot: localResolve,
       suggestActions: localSuggestions,
       readRunning: () => [],
@@ -243,7 +243,7 @@ describe.skipIf(!canRunThrowawaySshd)("saved actions on a throwaway server", () 
     const target = {
       projectId: project.id,
       actionId: action.id,
-      ...(work ? { workThreadId: workThread.id } : { thread }),
+      ...(work ? { folderThreadId: folderThread.id } : { thread }),
     };
     const preview = () =>
       service.execute(windowId, "local-window", { kind: "preview-action", ...target });
@@ -281,14 +281,14 @@ describe.skipIf(!canRunThrowawaySshd)("saved actions on a throwaway server", () 
       endedReasons: () =>
         sqlite
           .prepare(
-            "SELECT json_extract(payload_json, '$.reason') AS reason FROM event_journal WHERE event_name = 'code.project-terminal-ended@1'",
+            "SELECT json_extract(payload_json, '$.reason') AS reason FROM event_journal WHERE event_name = 'checkout.project-terminal-ended@1'",
           )
           .all(),
-      changeWorkAccess: () => {
-        workThread = { ...workThread, access: "full-access" };
+      changeFolderThreadAccess: () => {
+        folderThread = { ...folderThread, access: "full-access" };
       },
       changeWorkModel: () => {
-        workThread = decodeWorkThread({ ...workThread, modelId: "changed-model" });
+        folderThread = decodeThreadWithFolderGrant({ ...folderThread, modelId: "changed-model" });
       },
       loseWorkProject: () => {
         workspace = emptyWorkspace;
@@ -674,7 +674,7 @@ describe.skipIf(!canRunThrowawaySshd)("saved actions on a throwaway server", () 
       ).toMatchObject({ kind: "project-terminal-refused" });
       const run = await f.start();
       expect(run.checked.action).toMatchObject({
-        workThreadId: "workThreadId" in f.target ? f.target.workThreadId : undefined,
+        folderThreadId: "folderThreadId" in f.target ? f.target.folderThreadId : undefined,
         folder: f.taskRoot,
         server: { taskExecutionPolicy: "approval-gated", confinement: "none" },
       });
@@ -706,7 +706,7 @@ describe.skipIf(!canRunThrowawaySshd)("saved actions on a throwaway server", () 
       });
       await f.service.settleAuthorities();
       expect(f.terminals.attach(String(run.terminalId)).status).toBe("running");
-      f.changeWorkAccess();
+      f.changeFolderThreadAccess();
       await f.service.settleAuthorities();
       expect(
         await f.service.execute(f.windowId, "local-window", {

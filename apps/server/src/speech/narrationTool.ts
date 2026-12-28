@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeNarrationOffer,
   SPEECH_SYNTHESIS_MAX_AUDIO_BYTES,
@@ -316,7 +317,7 @@ export class ThreadNarration {
     });
     const port: MediaToolHostPort = {
       turn: {
-        mode: input.threadKind === "work-thread" ? "work" : "code",
+        mode: input.threadKind === "thread.folder" ? THREAD_ROUTE.folder : THREAD_ROUTE.checkout,
         hasFolder: true,
         unattended: false,
         inPlan: () => input.posture() === "refuse",

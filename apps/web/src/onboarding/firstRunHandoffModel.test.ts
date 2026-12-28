@@ -201,17 +201,17 @@ describe("first-run handoff readiness", () => {
   });
 
   it("ignores a remembered model the selected mode cannot use, and does not offer unusable models", () => {
-    const chatOnly = group({ models: [{ id: String(modelId), unavailable: true }] });
+    const withoutTools = group({ models: [{ id: String(modelId), unavailable: true }] });
     const handoff = resolve({
       mode: "code",
       providerOverall: "ready",
       providerHeadline: "1 provider is ready",
-      groups: [chatOnly],
+      groups: [withoutTools],
       projects: [project({ type: "code", name: "octant" })],
       preferredDefault: { providerInstanceId: instanceId, modelId },
     });
 
-    expect(firstSelectableModel([chatOnly])).toBeUndefined();
+    expect(firstSelectableModel([withoutTools])).toBeUndefined();
     expect(handoff.facts[0]?.ready).toBe(true);
     expect(handoff.facts[2]?.ready).toBe(false);
     expect(handoff.ready).toBe(false);

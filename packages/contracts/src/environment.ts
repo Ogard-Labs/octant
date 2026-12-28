@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 import { NonEmptyTrimmedString, NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { CodeCheckoutId, CodeThreadId } from "./code";
+import { ThreadId } from "./threadId";
+import { CodeCheckoutId } from "./checkoutThreads";
 import { AggregateVersion, UtcTimestamp } from "./events";
 import { ProjectId } from "./projects";
 import { ThreadWorkingDirectory, ApprovedWorkingFolder } from "./workingDirectory";
@@ -14,7 +15,7 @@ const BaseFields = {
   projectId: ProjectId,
   projectName: NonEmptyTrimmedString,
   observedAt: UtcTimestamp,
-  threadId: Schema.optional(CodeThreadId),
+  threadId: Schema.optional(ThreadId),
   checkoutId: Schema.optional(CodeCheckoutId),
   workingDirectory: Schema.optional(ThreadWorkingDirectory),
   workingFolder: Schema.optional(ApprovedWorkingFolder),
@@ -34,7 +35,7 @@ export const GitBranchIdentity = Schema.Union([
 ]);
 export type GitBranchIdentity = typeof GitBranchIdentity.Type;
 
-export const CodeEnvironmentReady = Schema.Struct({
+export const CheckoutEnvironmentReady = Schema.Struct({
   ...BaseFields,
   status: Schema.Literal("ready"),
   repositoryRoot: NonEmptyTrimmedString,
@@ -89,15 +90,15 @@ export const CodeEnvironmentReady = Schema.Struct({
     Schema.Literals(["off", "no-remote-branch", "auth-failed", "timeout", "backoff"]),
   ),
 });
-export type CodeEnvironmentReady = typeof CodeEnvironmentReady.Type;
+export type CheckoutEnvironmentReady = typeof CheckoutEnvironmentReady.Type;
 
 const EnvironmentFailureFields = {
   ...BaseFields,
   reason: NonEmptyTrimmedString,
 } as const;
 
-export const CodeEnvironmentObservation = Schema.Union([
-  CodeEnvironmentReady,
+export const CheckoutEnvironmentObservation = Schema.Union([
+  CheckoutEnvironmentReady,
   Schema.Struct({
     ...EnvironmentFailureFields,
     status: Schema.Literal("unavailable"),
@@ -110,9 +111,9 @@ export const CodeEnvironmentObservation = Schema.Union([
     status: Schema.Literal("failed"),
   }),
 ]);
-export type CodeEnvironmentObservation = typeof CodeEnvironmentObservation.Type;
+export type CheckoutEnvironmentObservation = typeof CheckoutEnvironmentObservation.Type;
 
-export const decodeCodeEnvironmentObservation = Schema.decodeUnknownSync(
-  CodeEnvironmentObservation,
+export const decodeCheckoutEnvironmentObservation = Schema.decodeUnknownSync(
+  CheckoutEnvironmentObservation,
   STRICT_DECODE_OPTIONS,
 );

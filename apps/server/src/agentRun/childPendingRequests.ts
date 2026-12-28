@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_WORKSPACE, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { WindowReach } from "@octant/domain/shell-policy";
 import { Schema } from "effect";
 import { validateQuestionnaireAnswer } from "@octant/domain";
@@ -20,8 +22,11 @@ import {
 import { recordHelperWordsIngestion } from "./agentRunDelegation";
 import type { NativeHarnessApprovalStore } from "../harness/nativeHarnessApprovals";
 import type { NativeHarnessQuestionStore } from "../harness/nativeHarnessQuestions";
-import { sanitizeRequestText, sanitizedQuestionnaire } from "../work/workRequestRuntime";
-import { windowCanAccessCodeProject, windowCanAccessWorkProject } from "../windowCodeProjectAccess";
+import { sanitizeRequestText, sanitizedQuestionnaire } from "../folder/workRequestRuntime";
+import {
+  windowCanAccessCheckoutProject,
+  windowCanAccessFolderProject,
+} from "../windowCodeProjectAccess";
 
 export interface ChildPendingRequestSources {
   readonly approvals: Pick<NativeHarnessApprovalStore, "waiting">;
@@ -67,7 +72,7 @@ export function windowMayListChildParent(input: {
   readonly workspace: WindowReach | undefined;
   readonly parent:
     | {
-        readonly mode: "code" | "work";
+        readonly mode: FolderBoundRoute;
         readonly projectId: ProjectId;
         readonly active: boolean;
       }
@@ -76,35 +81,35 @@ export function windowMayListChildParent(input: {
 }): boolean {
   const parent = input.parent;
   if (parent === undefined || !parent.active || !input.projectActive) return false;
-  if (parent.mode === "code") {
-    return windowCanAccessCodeProject({
+  if (parent.mode === THREAD_ROUTE.checkout) {
+    return windowCanAccessCheckoutProject({
       workspace: input.workspace,
       projectId: parent.projectId,
-      hasActiveCodeProject: () => true,
+      hasActiveCheckoutProject: () => true,
     });
   }
-  return windowCanAccessWorkProject({ workspace: input.workspace, projectId: parent.projectId });
+  return windowCanAccessFolderProject({ workspace: input.workspace, projectId: parent.projectId });
 }
 
 /** What the host reads to decide whether a window may list a waiting child. */
 export interface ChildParentReads {
   /** A purged thread stays out even when a projection row lingers. */
   readonly purged: (threadId: string) => boolean;
-  /** Undefined when the id is not a Code thread's. */
-  readonly codeThread: (
-    threadId: string,
-  ) => { readonly projectId: ProjectId; readonly lifecycle: string } | undefined;
-  /** Undefined when the id is not a Work thread's. */
-  readonly workThread: (
-    threadId: string,
-  ) => { readonly projectId: ProjectId; readonly lifecycle: string } | undefined;
+  /** Only a unique parent with a bound folder can own this request. */
+  readonly thread: (threadId: string) =>
+    | {
+        readonly mode: FolderBoundRoute;
+        readonly projectId: ProjectId;
+        readonly lifecycle: string;
+      }
+    | undefined;
   readonly workspace: (windowId: string) => WindowReach | undefined;
-  readonly hasActiveProject: (projectId: ProjectId, mode: "code" | "work") => boolean;
+  readonly hasActiveProject: (projectId: ProjectId, mode: FolderBoundRoute) => boolean;
 }
 
 /**
  * Whether a window may list a child waiting under `threadId`: the parent is a
- * live, active Code or Work thread in an active project that window is bound
+ * live, active checkout or folder thread in an active project that window is bound
  * to. A purged, archived, or unknown parent, or one whose project is gone,
  * lists nothing.
  */
@@ -113,18 +118,16 @@ export function windowMayListChildThread(
   input: { readonly threadId: string; readonly windowId: string },
 ): boolean {
   if (reads.purged(input.threadId)) return false;
-  const code = reads.codeThread(input.threadId);
-  const work = code === undefined ? reads.workThread(input.threadId) : undefined;
-  const parent =
-    code !== undefined
-      ? { mode: "code" as const, projectId: code.projectId, active: code.lifecycle === "active" }
-      : work !== undefined
-        ? { mode: "work" as const, projectId: work.projectId, active: work.lifecycle === "active" }
-        : undefined;
+  const thread = reads.thread(input.threadId);
+  if (!thread) return false;
   return windowMayListChildParent({
     workspace: reads.workspace(input.windowId),
-    parent,
-    projectActive: parent !== undefined && reads.hasActiveProject(parent.projectId, parent.mode),
+    parent: {
+      mode: thread.mode,
+      projectId: thread.projectId,
+      active: thread.lifecycle === "active",
+    },
+    projectActive: reads.hasActiveProject(thread.projectId, thread.mode),
   });
 }
 
@@ -163,7 +166,7 @@ export async function listChildPendingRequests(
     if (item === undefined) continue;
     const run = sources.getRun(item.source.runId);
     if (run === undefined || String(run.parentThreadId) !== wait.threadId) continue;
-    if (run.routingReceipt.mode === "chat") continue;
+    if (run.routingReceipt.mode === THREAD_ROUTE.text) continue;
     const title = sources.parentThreadTitle(run)?.trim();
     if (title === undefined || title.length === 0) continue;
     if (reader.kind === "remote-device") {
@@ -188,7 +191,7 @@ export async function listChildPendingRequests(
     const text = modeText(run.routingReceipt.mode, wait.kind, item.text);
     const questionnaire = modeQuestionnaire(run.routingReceipt.mode, item.questionnaire);
     const task = cut(
-      run.routingReceipt.mode === "work"
+      run.routingReceipt.mode === THREAD_ROUTE.folder
         ? sanitizeRequestText(run.task, "Subagent task")
         : run.task,
       MAX_CHILD_PENDING_REQUEST_TASK_LENGTH,
@@ -199,7 +202,7 @@ export async function listChildPendingRequests(
         decodeThreadPendingRequest({
           mode: run.routingReceipt.mode,
           kind: wait.kind === "approval" ? "child-approval" : "child-question",
-          ...(run.workspaceReceipt.kind === "chat-virtual"
+          ...(run.workspaceReceipt.kind === THREAD_WORKSPACE.text
             ? {}
             : { projectId: run.workspaceReceipt.projectId }),
           threadId: wait.threadId,
@@ -301,7 +304,8 @@ export function childWaitsOnPerson(
   if (waits.length === 0) return undefined;
   const view = sources.readSession(parentThreadId);
   if (view === undefined) return undefined;
-  const mode = run.routingReceipt.mode === "work" ? "work" : "code";
+  const mode =
+    run.routingReceipt.mode === THREAD_ROUTE.folder ? THREAD_ROUTE.folder : THREAD_ROUTE.checkout;
   const items = waits
     .map((wait) => ({ wait, item: pendingItem(view, wait) }))
     .filter(
@@ -364,7 +368,8 @@ export function childQuestion(
     view === undefined ? undefined : pendingItem(view, { kind: "question", id: requestId });
   if (item === undefined || String(item.source.runId) !== String(run.id)) return undefined;
   if (item.secret) return { kind: "secret" };
-  const mode = run.routingReceipt.mode === "work" ? "work" : "code";
+  const mode =
+    run.routingReceipt.mode === THREAD_ROUTE.folder ? THREAD_ROUTE.folder : THREAD_ROUTE.checkout;
   const questionnaire = modeQuestionnaire(mode, item.questionnaire);
   return {
     kind: "question",
@@ -470,10 +475,10 @@ export async function answerChildQuestionAsAgent(
  * out when its ids are not Work's; Code carries it as asked.
  */
 export function modeQuestionnaire(
-  mode: "work" | "code",
+  mode: FolderBoundRoute,
   questionnaire: Questionnaire | undefined,
 ): Questionnaire | undefined {
-  if (questionnaire === undefined || mode === "code") return questionnaire;
+  if (questionnaire === undefined || mode === THREAD_ROUTE.checkout) return questionnaire;
   const redacted = sanitizedQuestionnaire(questionnaire);
   return isWorkQuestionnaire(redacted) ? redacted : undefined;
 }
@@ -486,11 +491,11 @@ const isWorkQuestionnaire = Schema.is(WorkQuestionnaire);
  * of a Code approval summary or question prompt.
  */
 export function modeText(
-  mode: "work" | "code",
+  mode: FolderBoundRoute,
   kind: "approval" | "question",
   value: string,
 ): string | undefined {
-  if (mode === "work") {
+  if (mode === THREAD_ROUTE.folder) {
     return sanitizeRequestText(
       value,
       kind === "approval" ? "Approval requested" : "Input requested",

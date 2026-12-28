@@ -1,20 +1,16 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { chmod, mkdir, mkdtemp, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  decodeBindingRevisionId,
-  decodeCodeThreadId,
-  decodeProjectId,
-  decodeWorkThreadId,
-} from "@octant/contracts";
+import { decodeBindingRevisionId, decodeThreadId, decodeProjectId } from "@octant/contracts";
 import type {
   ExtensionEffectiveSnapshot,
   ExtensionSnapshot,
 } from "@octant/contracts/extension-rpc";
 import { filterSkillCatalogForScope, type SkillCatalog } from "@octant/plugin-host";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createCodeProfileSkillResolver } from "../code/codeProfileSkillResolver";
-import { buildCatalogs } from "./extensionChatResolver";
+import { createCodeProfileSkillResolver } from "../checkout/codeProfileSkillResolver";
+import { buildCatalogs } from "./folderlessExtensionResolver";
 import { SkillDiscoveryService } from "./skillDiscoveryService";
 import { extraSkillRootsFromSettings } from "./skillFolderRoots";
 import { createThreadSkillDiscoveryRootProvider } from "./threadSkillDiscoveryRootProvider";
@@ -426,11 +422,11 @@ describe("skills from provider folders and folders the person added", () => {
 describe("a Project-root skill stays with its own Project", () => {
   const alphaProject = decodeProjectId("51000000-0000-4000-8000-000000000001");
   const betaProject = decodeProjectId("51000000-0000-4000-8000-000000000002");
-  const alphaThread = String(decodeCodeThreadId("51000000-0000-4000-8000-000000000011"));
-  const alphaSecondThread = String(decodeCodeThreadId("51000000-0000-4000-8000-000000000012"));
-  const betaThread = String(decodeWorkThreadId("51000000-0000-4000-8000-000000000021"));
-  const chatThread = "51000000-0000-4000-8000-000000000031";
-  const chatProject = "51000000-0000-4000-8000-000000000003";
+  const alphaThread = String(decodeThreadId("51000000-0000-4000-8000-000000000011"));
+  const alphaSecondThread = String(decodeThreadId("51000000-0000-4000-8000-000000000012"));
+  const betaThread = String(decodeThreadId("51000000-0000-4000-8000-000000000021"));
+  const folderlessThread = "51000000-0000-4000-8000-000000000031";
+  const memoryProject = "51000000-0000-4000-8000-000000000003";
 
   async function discoverTwoProjects(): Promise<SkillCatalog> {
     const root = await mkdtemp(join(tmpdir(), "octant-two-projects-"));
@@ -490,7 +486,7 @@ describe("a Project-root skill stays with its own Project", () => {
     expect(names(catalog.skills)).toEqual(["alpha-notes", "beta-notes", "shared-notes"]);
 
     // The catalog a thread is offered (palette, presets, resolver all filter through it).
-    const offered = (mode: "chat" | "work" | "code", projectId: string | null, threadRef: string) =>
+    const offered = (mode: ThreadRoute, projectId: string | null, threadRef: string) =>
       names(filterSkillCatalogForScope(catalog, { mode, projectId, threadRef }).skills);
     expect(offered("work", String(betaProject), betaThread)).toEqual([
       "beta-notes",
@@ -504,9 +500,9 @@ describe("a Project-root skill stays with its own Project", () => {
       "alpha-notes",
       "shared-notes",
     ]);
-    // A Chat Project has no filesystem; a Project root never reaches Chat.
-    expect(offered("chat", chatProject, chatThread)).toEqual(["shared-notes"]);
-    expect(offered("chat", null, chatThread)).toEqual(["shared-notes"]);
+    // A memory Project has no filesystem; a Project root never reaches Chat.
+    expect(offered("chat", memoryProject, folderlessThread)).toEqual(["shared-notes"]);
+    expect(offered("chat", null, folderlessThread)).toEqual(["shared-notes"]);
 
     // The resolver a turn is composed through, for a thread and for a new-task draft.
     const snapshot = {

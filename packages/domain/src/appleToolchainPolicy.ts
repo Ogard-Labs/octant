@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   AppleBuildEvidence,
   AppleBuildRequest,
@@ -7,9 +8,9 @@ import type {
   AppleToolchainDiscovery,
   ToolActionAuthority,
 } from "@octant/contracts";
-import type { CodeCheckoutId, CodeThreadId, ProviderExecutionPolicy } from "@octant/contracts";
+import type { CodeCheckoutId, ThreadId, ProviderExecutionPolicy } from "@octant/contracts";
 import { sameToolActionAuthority } from "@octant/contracts";
-import { decidesCodeEffectsByApproval } from "./codePolicy";
+import { decidesCodeEffectsByApproval } from "./checkoutThreadPolicy";
 
 export type AppleToolchainPolicyDecision =
   | { readonly kind: "allowed" }
@@ -17,7 +18,7 @@ export type AppleToolchainPolicyDecision =
 
 export interface AppleExecutionScope {
   readonly authority: ToolActionAuthority;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly checkoutId: CodeCheckoutId;
   readonly executionPolicy: ProviderExecutionPolicy;
   readonly approvalValid: boolean;
@@ -321,7 +322,8 @@ function evaluateIdentity(
   if (request.authority.extension.kind !== "core") {
     return { kind: "denied", reason: "core-capability-required" };
   }
-  if (request.authority.mode !== "code") return { kind: "denied", reason: "code-mode-required" };
+  if (request.authority.mode !== THREAD_ROUTE.checkout)
+    return { kind: "denied", reason: "code-mode-required" };
   if (!sameToolActionAuthority(request.authority, scope.authority)) {
     return { kind: "denied", reason: "authority-mismatch" };
   }

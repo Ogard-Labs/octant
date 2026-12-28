@@ -1,3 +1,5 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_SCOPE_LABELS } from "@octant/domain/thread-scope-labels";
 import { ProviderDriverKind } from "@octant/contracts/providers";
 import type { ExtensionSnapshot } from "@octant/contracts/extension-rpc";
 import { isExtensionComponentModeSafe } from "@octant/plugin-host";
@@ -5,11 +7,10 @@ import { driverLabel } from "../providers/providerSettingsPresentation";
 
 type InstalledPackage = ExtensionSnapshot["packages"][number];
 
-const MODE_LABEL = { chat: "Chat", work: "Work", code: "Code" } as const;
-const MODE_ORDER = ["work", "code", "chat"] as const;
+const MODE_ORDER = [THREAD_ROUTE.folder, THREAD_ROUTE.checkout, THREAD_ROUTE.text] as const;
 
 export interface ProviderFit {
-  /** "Works in Work and Code with every provider." */
+  /** The threads and providers that can run the package. */
   readonly sentence: string;
   /** One line per mode where only part of the package applies, in plain words. */
   readonly limits: ReadonlyArray<string>;
@@ -31,15 +32,15 @@ export function providerFit(pkg: InstalledPackage): ProviderFit {
   for (const mode of modes) {
     const safe = components.filter((component) => isExtensionComponentModeSafe(mode, component));
     if (components.length === 0 || safe.length === components.length) {
-      full.push(MODE_LABEL[mode]);
+      full.push(THREAD_SCOPE_LABELS[mode].toLowerCase());
       continue;
     }
     if (safe.length === 0) {
-      limits.push(`Not in ${MODE_LABEL[mode]}: none of its parts may run there.`);
+      limits.push(`No part of this package can run in ${THREAD_SCOPE_LABELS[mode].toLowerCase()}.`);
       continue;
     }
     const kept = describeKinds(safe.map((component) => component.kind));
-    partial.push({ mode: MODE_LABEL[mode], kept });
+    partial.push({ mode: THREAD_SCOPE_LABELS[mode].toLowerCase(), kept });
   }
   const providers =
     pkg.compatibility.providerFamilies.length === 0
@@ -49,14 +50,15 @@ export function providerFit(pkg: InstalledPackage): ProviderFit {
   // sentence; otherwise each one is a limit under it.
   let sentence: string;
   if (full.length > 0) {
-    sentence = `Works in ${joinWords(full)} with ${providers}.`;
+    const scope = full.length === MODE_ORDER.length ? "all threads" : joinWords(full);
+    sentence = `Works in ${scope} with ${providers}.`;
     for (const { mode, kept } of partial) limits.push(`In ${mode}, ${kept} only.`);
   } else if (partial.length > 0) {
     const kinds = new Set(partial.map(({ kept }) => kept));
     const only = kinds.size === 1 ? `, ${[...kinds].join("")} only` : ", in part";
     sentence = `Works in ${joinWords(partial.map(({ mode }) => mode))} with ${providers}${only}.`;
   } else {
-    sentence = "Does not run in any mode it declares.";
+    sentence = "This package cannot run in any thread.";
   }
   if (components.some((component) => component.kind === "mcp-server")) {
     limits.push(

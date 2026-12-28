@@ -46,7 +46,7 @@ export function scaleReads(
     { name: "chat-navigation", path: "/api/chat/navigation" },
     { name: "code-archived-page", path: "/api/code/archived?limit=50" },
     { name: "work-archived-page", path: "/api/work/threads/archived?limit=50" },
-    { name: "code-thread", path: `/api/code/threads/${seeded.sampledCode.threadId}` },
+    { name: "thread.checkout", path: `/api/code/threads/${seeded.sampledCode.threadId}` },
     {
       name: "code-conversation-window",
       path: `/api/code/threads/${seeded.sampledCode.threadId}/conversation/window?limit=30`,
@@ -55,7 +55,7 @@ export function scaleReads(
       name: "code-operation-events",
       path: `/api/code/threads/${seeded.liveCode.threadId}/operations/${seeded.liveCode.operationId}/events?afterCursor=0`,
     },
-    { name: "work-thread", path: `/api/work/threads/${seeded.firstThreadIds.work}` },
+    { name: "thread.folder", path: `/api/work/threads/${seeded.firstThreadIds.work}` },
     {
       name: "work-turns-window",
       path: `/api/work/turns/window/${seeded.firstThreadIds.work}?limit=30`,
@@ -63,7 +63,7 @@ export function scaleReads(
     { name: "chat-bootstrap", path: "/api/chat/bootstrap" },
     { name: "work-bootstrap", path: "/api/work/threads/bootstrap" },
     { name: "thread-list", path: "/api/thread-list" },
-    { name: "chat-thread", path: `/api/chat/threads/${seeded.firstThreadIds.chat}` },
+    { name: "thread.text", path: `/api/chat/threads/${seeded.firstThreadIds.chat}` },
     {
       name: "chat-window",
       path: `/api/chat/threads/${seeded.firstThreadIds.chat}/window?limit=30`,
@@ -93,7 +93,7 @@ export interface ScaleHost {
 /**
  * Seeds the scale store, starts the host on it, pairs one device, and runs
  * `body`. Reads go through the paired device's session: that is the route the
- * phone's thread reads take, and the one that admits a Code thread by id.
+ * phone's thread reads take, and the one that admits a checkout thread by id.
  */
 export async function withScaleHost<A>(input: {
   readonly directory: string;

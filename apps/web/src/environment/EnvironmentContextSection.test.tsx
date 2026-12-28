@@ -28,7 +28,7 @@ function Context(
     <ComposerContextMeterProvider
       {...(fallback === undefined ? {} : { fallback })}
       status="ready"
-      subjectKey="code-thread:a"
+      subjectKey="thread.checkout:a"
       {...provider}
     >
       <ComposerContextMeterGate enabled>
@@ -146,16 +146,16 @@ describe("the Context row", () => {
 
   it("reads the same beside Git as beside the thread, and never another thread's", () => {
     const beside = (subjectKey: string) => (
-      <ComposerContextMeterProvider fallback={THIRD} status="ready" subjectKey="code-thread:a">
+      <ComposerContextMeterProvider fallback={THIRD} status="ready" subjectKey="thread.checkout:a">
         <ComposerContextMeterGate enabled={false}>
           <EnvironmentContextSection subjectKey={subjectKey} />
         </ComposerContextMeterGate>
       </ComposerContextMeterProvider>
     );
-    const { unmount } = render(beside("code-thread:a"));
+    const { unmount } = render(beside("thread.checkout:a"));
     expect(screen.getByRole("button", { name: "Context, 34 percent used" })).toBeVisible();
     unmount();
-    render(beside("code-thread:b"));
+    render(beside("thread.checkout:b"));
     expect(screen.queryByRole("button", { name: /^Context/ })).toBeNull();
   });
 });

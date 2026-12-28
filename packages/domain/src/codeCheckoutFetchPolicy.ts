@@ -1,7 +1,7 @@
 import { cacheBackoffHolds, extendCacheBackoff, type CacheBackoff } from "./cacheBackoffPolicy";
 
 /**
- * Pacing for the host's background fetch of each active Code Project's
+ * Pacing for the host's background fetch of each active checkout Project's
  * repository, and the rule for when a Project's own folder may be pulled
  * after it. On by default (maintainer decision, 2026-12-07): the fetch writes
  * remote-tracking refs only, so it changes no branch the person works on.

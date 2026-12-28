@@ -2,7 +2,7 @@ import type { CodeBoardCard, CodeBoardQuery, CodeBoardView, ProjectId } from "@o
 import { useEffect, useState } from "react";
 
 /**
- * The board's card for one Code thread: its checkout and the files it has
+ * The board's card for one checkout thread: its checkout and the files it has
  * changed, as the host observed them.
  *
  * The board is the one read that carries the changed-file count, so the side

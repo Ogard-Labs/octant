@@ -3,7 +3,7 @@ import {
   decodeThreadMessageQueueCommand,
   decodeThreadMessageQueueScope,
   type NativeHarnessSteeringNote,
-  type OctantMode,
+  type ThreadRoute,
   type ThreadMessageQueueCommand,
 } from "@octant/contracts";
 import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-client";
@@ -15,7 +15,7 @@ interface Props {
   readonly client: Pick<NativeHarnessClient, "takeSteering">;
   readonly queue: ThreadMessageQueueClient;
   readonly threadId: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly settled: boolean;
   readonly blocked?: boolean;
   readonly onBusy?: (busy: boolean) => void;

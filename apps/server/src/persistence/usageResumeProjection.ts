@@ -19,7 +19,7 @@ import type { SqliteConnection } from "./sqlitePort";
  * scheduler's pending scan.
  *
  * Usage-resume events journal on the thread's own aggregate, so one row per
- * (aggregate_type, aggregate_id) is the whole state: the record a person opted
+ * (stream, aggregate_id) is the whole state: the record a person opted
  * into plus how it last settled. A cancelled opt-in deletes the row — there is
  * nothing left to report — while a settled one keeps its outcome so a surface
  * can say why a scheduled recovery is gone rather than letting it silently
@@ -40,7 +40,7 @@ export class UsageResumeProjection implements Projection {
       connection
         .prepare(
           `INSERT OR REPLACE INTO usage_resume_projection (
-            aggregate_type, aggregate_id, resume_json, status, detail, last_sequence
+            stream, aggregate_id, resume_json, status, detail, last_sequence
           ) VALUES (?, ?, ?, 'scheduled', NULL, ?)`,
         )
         .run(event.aggregateType, event.aggregateId, JSON.stringify(resume), event.globalSequence);
@@ -49,9 +49,7 @@ export class UsageResumeProjection implements Projection {
     if (event.eventName === USAGE_RESUME_CANCELLED) {
       decodeUsageResumeCancelled(event.payload);
       connection
-        .prepare(
-          `DELETE FROM usage_resume_projection WHERE aggregate_type = ? AND aggregate_id = ?`,
-        )
+        .prepare(`DELETE FROM usage_resume_projection WHERE stream = ? AND aggregate_id = ?`)
         .run(event.aggregateType, event.aggregateId);
       return;
     }
@@ -61,7 +59,7 @@ export class UsageResumeProjection implements Projection {
         .prepare(
           `UPDATE usage_resume_projection
            SET status = ?, detail = ?, last_sequence = ?
-           WHERE aggregate_type = ? AND aggregate_id = ?`,
+           WHERE stream = ? AND aggregate_id = ?`,
         )
         .run(
           settled.outcome,
@@ -76,13 +74,13 @@ export class UsageResumeProjection implements Projection {
   createTable(connection: SqliteConnection): void {
     connection.exec(`
       CREATE TABLE IF NOT EXISTS usage_resume_projection (
-        aggregate_type TEXT NOT NULL,
+        stream TEXT NOT NULL,
         aggregate_id TEXT NOT NULL,
         resume_json TEXT NOT NULL,
         status TEXT NOT NULL,
         detail TEXT,
         last_sequence INTEGER NOT NULL DEFAULT 0,
-        PRIMARY KEY (aggregate_type, aggregate_id)
+        PRIMARY KEY (stream, aggregate_id)
       )
     `);
   }
@@ -128,7 +126,7 @@ export function readUsageResumeState(
   const row = connection
     .prepare(
       `SELECT resume_json, status, detail FROM usage_resume_projection
-       WHERE aggregate_type = ? AND aggregate_id = ?`,
+       WHERE stream = ? AND aggregate_id = ?`,
     )
     .get(aggregateType, threadId) as UsageResumeRow | undefined;
   return row === undefined ? undefined : decodeRow(row);
@@ -148,11 +146,11 @@ export interface PendingUsageResume {
 export function listPendingUsageResumes(connection: SqliteConnection): Array<PendingUsageResume> {
   const rows = connection
     .prepare(
-      `SELECT aggregate_type, aggregate_id, resume_json FROM usage_resume_projection
+      `SELECT stream, aggregate_id, resume_json FROM usage_resume_projection
        WHERE status = 'scheduled'`,
     )
     .all() as ReadonlyArray<{
-    readonly aggregate_type: string;
+    readonly stream: string;
     readonly aggregate_id: string;
     readonly resume_json: string;
   }>;
@@ -160,7 +158,7 @@ export function listPendingUsageResumes(connection: SqliteConnection): Array<Pen
   for (const row of rows) {
     const record = decodeUsageResumeRecord(JSON.parse(row.resume_json));
     pending.push({
-      aggregateType: row.aggregate_type,
+      aggregateType: row.stream,
       threadId: row.aggregate_id,
       record,
     });

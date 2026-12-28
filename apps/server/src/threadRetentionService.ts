@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   ActorId,
   CorrelationId,
@@ -7,7 +8,7 @@ import {
   UtcTimestamp,
   decodeProjectId,
   type EventActor,
-  type OctantMode,
+  type ThreadRoute,
   type ProjectId,
   type PurgeThreadsOutcome,
   type PurgeThreadsRequest,
@@ -30,10 +31,10 @@ import {
 } from "@octant/domain";
 import { Schema } from "effect";
 import { readProject } from "./persistence/projectProjection";
-import { readAggregateVersion } from "./persistence/chatProjection";
+import { readAggregateVersion } from "./persistence/folderlessThreadProjection";
 import type { Journal } from "./persistence/journal";
 import type { SqliteConnection } from "./persistence/sqlitePort";
-import { threadIdHeldByAnotherMode } from "./persistence/threadIdentity";
+import { threadIdHeldByAnotherRoute } from "./persistence/threadIdentity";
 import {
   mirroredFilesStillThere,
   type MirrorFileCandidate,
@@ -44,8 +45,8 @@ import {
   type AggregateKey,
   listProjectCanvasIds,
   listProjectedThreadSubjects,
+  retainedThreadExists,
   listThreadFileAnchors,
-  threadProjectionExists,
 } from "./persistence/threadPurge";
 import {
   readThreadPurgeTombstone,
@@ -59,12 +60,6 @@ const decodeActorId = Schema.decodeUnknownSync(ActorId);
 const decodeCorrelationId = Schema.decodeUnknownSync(CorrelationId);
 const decodeEventId = Schema.decodeUnknownSync(EventId);
 const decodeTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
-
-export interface ThreadRetentionWorkThread {
-  readonly id: string;
-  readonly projectId: ProjectId;
-  readonly updatedAt: string;
-}
 
 interface ProjectErase {
   readonly deleted: ReadonlyArray<"project-memory" | "project-canvases">;
@@ -103,10 +98,9 @@ export interface ThreadRetentionServiceOptions {
   readonly journal: Journal;
   readonly clock: () => string;
   readonly uuid: () => string;
-  readonly listWorkThreads: () => ReadonlyArray<ThreadRetentionWorkThread>;
   /** Navigator can bind its private conversation after the host starts. */
   readonly navigatorThreadId?: () => string | undefined;
-  readonly forgetWorkThread?: (threadId: string) => void;
+  readonly forgetFolderThread?: (threadId: string) => void;
   /** Drops erased Canvases from the live projection so reads stop serving them at once. */
   readonly forgetCanvases?: (canvasIds: ReadonlyArray<string>) => void;
   /**
@@ -124,7 +118,7 @@ export interface ThreadRetentionServiceOptions {
    * before it does; a throw there stops the purge with the thread whole.
    */
   readonly purgeThreadArtifacts?: (input: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: ThreadRetentionThreadId;
     readonly beforeRemoval: () => Promise<void>;
   }) => Promise<ReadonlyArray<MirrorFileCandidate> | void> | void;
@@ -144,7 +138,7 @@ export interface ThreadRetentionServiceOptions {
    */
   readonly forgetThreadPresentation?: (
     threads: ReadonlyArray<{
-      readonly mode: OctantMode;
+      readonly mode: ThreadRoute;
       readonly threadId: ThreadRetentionThreadId;
     }>,
   ) => void;
@@ -155,9 +149,8 @@ export class ThreadRetentionService {
   readonly #journal: Journal;
   readonly #clock: () => string;
   readonly #uuid: () => string;
-  readonly #listWorkThreads: () => ReadonlyArray<ThreadRetentionWorkThread>;
   readonly #navigatorThreadId: ThreadRetentionServiceOptions["navigatorThreadId"];
-  readonly #forgetWorkThread: ((threadId: string) => void) | undefined;
+  readonly #forgetFolderThread: ((threadId: string) => void) | undefined;
   readonly #forgetCanvases: ThreadRetentionServiceOptions["forgetCanvases"];
   readonly #purgeCanvasFiles: ThreadRetentionServiceOptions["purgeCanvasFiles"];
   readonly #purgeThreadArtifacts: ThreadRetentionServiceOptions["purgeThreadArtifacts"];
@@ -171,9 +164,8 @@ export class ThreadRetentionService {
     this.#journal = options.journal;
     this.#clock = options.clock;
     this.#uuid = options.uuid;
-    this.#listWorkThreads = options.listWorkThreads;
     this.#navigatorThreadId = options.navigatorThreadId;
-    this.#forgetWorkThread = options.forgetWorkThread;
+    this.#forgetFolderThread = options.forgetFolderThread;
     this.#forgetCanvases = options.forgetCanvases;
     this.#purgeCanvasFiles = options.purgeCanvasFiles;
     this.#purgeThreadArtifacts = options.purgeThreadArtifacts;
@@ -191,10 +183,12 @@ export class ThreadRetentionService {
     return {
       windows: state.windows.filter(
         ({ scope }) =>
-          scope.kind !== "thread" || scope.mode !== "chat" || scope.threadId !== navigator,
+          scope.kind !== "thread" ||
+          scope.mode !== THREAD_ROUTE.text ||
+          scope.threadId !== navigator,
       ),
       tombstones: state.tombstones.filter(
-        (entry) => entry.mode !== "chat" || entry.threadId !== navigator,
+        (entry) => entry.mode !== THREAD_ROUTE.text || entry.threadId !== navigator,
       ),
     };
   }
@@ -234,7 +228,7 @@ export class ThreadRetentionService {
       ...existence,
       ...(request.scope.kind === "thread"
         ? {
-            threadIdHeldByAnotherMode: threadIdHeldByAnotherMode(
+            threadIdHeldByAnotherRoute: threadIdHeldByAnotherRoute(
               this.#connection,
               request.scope.mode,
               String(request.scope.threadId),
@@ -254,7 +248,7 @@ export class ThreadRetentionService {
       now: occurredAt,
     }).filter(
       (subject) =>
-        !threadIdHeldByAnotherMode(this.#connection, subject.mode, String(subject.threadId)),
+        !threadIdHeldByAnotherRoute(this.#connection, subject.mode, String(subject.threadId)),
     );
     const alreadyPurged =
       request.scope.kind === "thread" && existence.threadAlreadyPurged === true
@@ -271,8 +265,10 @@ export class ThreadRetentionService {
           ]
         : [];
     const notDeleted: MirrorFileCandidate[] = [];
-    const erased: Array<{ readonly mode: OctantMode; readonly threadId: ThreadRetentionThreadId }> =
-      [];
+    const erased: Array<{
+      readonly mode: ThreadRoute;
+      readonly threadId: ThreadRetentionThreadId;
+    }> = [];
     // A Project's barrier covers the whole Project, whatever threads the
     // selection picked, and holds until its own records are erased.
     const projectQuiet =
@@ -392,7 +388,8 @@ export class ThreadRetentionService {
       });
       this.#forgetErasedAggregates?.(aggregates);
       if (canvasIds.length > 0) this.#forgetCanvases?.(canvasIds);
-      if (subject.mode === "work") this.#forgetWorkThread?.(String(subject.threadId));
+      if (subject.mode === THREAD_ROUTE.folder)
+        this.#forgetFolderThread?.(String(subject.threadId));
     } finally {
       quiet?.end();
     }
@@ -400,17 +397,9 @@ export class ThreadRetentionService {
 
   #subjects(): ReadonlyArray<ThreadRetentionSubject> {
     const navigator = this.#navigatorThreadId?.();
-    return [
-      ...listProjectedThreadSubjects(this.#connection).filter(
-        (thread) => thread.mode !== "chat" || thread.threadId !== navigator,
-      ),
-      ...this.#listWorkThreads().map((thread) => ({
-        mode: "work" as const,
-        threadId: thread.id as ThreadRetentionThreadId,
-        projectId: thread.projectId,
-        updatedAt: thread.updatedAt,
-      })),
-    ];
+    return listProjectedThreadSubjects(this.#connection).filter(
+      (thread) => thread.mode !== THREAD_ROUTE.text || thread.threadId !== navigator,
+    );
   }
 
   #existence(scope: SetThreadRetentionRequest["scope"]): {
@@ -429,23 +418,16 @@ export class ThreadRetentionService {
         return { projectExists: false };
       }
     }
-    if (scope.mode === "chat" && scope.threadId === this.#navigatorThreadId?.()) {
+    if (scope.mode === THREAD_ROUTE.text && scope.threadId === this.#navigatorThreadId?.()) {
       return { threadExists: false };
     }
     if (readThreadPurgeTombstone(this.#connection, scope.mode, scope.threadId) !== undefined) {
       return { threadAlreadyPurged: true, threadExists: false };
     }
-    if (scope.mode === "work") {
-      return {
-        threadExists: this.#listWorkThreads().some(
-          (thread) => String(thread.id) === String(scope.threadId),
-        ),
-      };
-    }
-    return { threadExists: threadProjectionExists(this.#connection, scope.mode, scope.threadId) };
+    return { threadExists: retainedThreadExists(this.#connection, scope.mode, scope.threadId) };
   }
 
-  #tombstoneProject(mode: OctantMode, threadId: ThreadRetentionThreadId): ProjectId | undefined {
+  #tombstoneProject(mode: ThreadRoute, threadId: ThreadRetentionThreadId): ProjectId | undefined {
     return readThreadPurgeTombstone(this.#connection, mode, threadId)?.projectId;
   }
 

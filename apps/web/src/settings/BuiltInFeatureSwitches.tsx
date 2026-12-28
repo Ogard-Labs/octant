@@ -152,7 +152,7 @@ const WORKSPACE_FEATURES: ReadonlyArray<BuiltInFeatureDescriptor> = [
     extensionId: BOARD_EXTENSION_ID,
     settingId: "feature-board",
     label: "Thread board",
-    description: "Shows your Work and Code threads as cards on a board.",
+    description: "Shows your threads as cards on a board.",
     more: "Turning this off hides the Board view while keeping your threads.",
   },
   {

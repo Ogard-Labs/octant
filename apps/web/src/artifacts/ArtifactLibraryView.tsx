@@ -1,3 +1,4 @@
+import { THREAD_SCOPE_OPTIONS } from "../shell/threadScopeLabels";
 import "../styles/artifacts.css";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import type {
@@ -7,7 +8,7 @@ import type {
   ArtifactLibrarySource,
   ArtifactLibraryTab,
 } from "@octant/contracts/artifact-library";
-import type { CanvasId, MediaArtifactTagTarget, OctantMode, ProjectId } from "@octant/contracts";
+import type { CanvasId, MediaArtifactTagTarget, ThreadRoute, ProjectId } from "@octant/contracts";
 import { useId } from "react";
 import { CanvasMiniature, KIND_BLOCKS } from "../canvas/CanvasMiniature";
 import { ChevronDown, Layers, Plus, Search } from "../ui/icons";
@@ -95,7 +96,6 @@ const KINDS: ReadonlyArray<ArtifactKind> = [
   "video",
   "mixed",
 ];
-const MODES: ReadonlyArray<OctantMode> = ["chat", "work", "code"];
 /**
  * The "no filter" radio item; a menu radio needs a value, and the filter key
  * is removed instead. Empty, because no kind, mode, Project id or tag name can
@@ -104,7 +104,7 @@ const MODES: ReadonlyArray<OctantMode> = ["chat", "work", "code"];
  */
 const ANY = "";
 
-/** A Canvas a Chat thread owns outside every Project files under this label. */
+/** A Canvas a text thread owns outside every Project files under this label. */
 const NO_PROJECT = "No Project";
 /** In the By tag arrangement, an artifact that carries no tag files under this. */
 const NO_TAG = "No tags";
@@ -394,16 +394,13 @@ export function ArtifactLibraryView(props: ArtifactLibraryViewProps) {
                 value={filters.projectId === undefined ? ANY : String(filters.projectId)}
               />
               <FilterMenuGroup<string>
-                label="Mode"
+                label="Threads"
                 onChange={(value) =>
-                  value === ANY ? clear("mode") : change({ mode: value as OctantMode })
+                  value === ANY ? clear("mode") : change({ mode: value as ThreadRoute })
                 }
                 options={[
-                  { value: ANY, label: "Any mode" },
-                  ...MODES.map((mode) => ({
-                    value: mode as string,
-                    label: `${mode[0]?.toUpperCase()}${mode.slice(1)}`,
-                  })),
+                  { value: ANY, label: "All threads" },
+                  ...THREAD_SCOPE_OPTIONS.map(({ id, label }) => ({ value: id as string, label })),
                 ]}
                 separated
                 value={filters.mode ?? ANY}

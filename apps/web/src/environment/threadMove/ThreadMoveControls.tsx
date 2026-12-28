@@ -1,5 +1,5 @@
 import "../../styles/thread-move-computer.css";
-import { type MovedThreadReference, VisitorThreadMode } from "@octant/contracts";
+import { type MovedThreadReference, ThreadRoute } from "@octant/contracts";
 import { Share2 } from "../../ui/icons";
 import { lazy, Suspense, useState, type Ref } from "react";
 import {
@@ -14,6 +14,7 @@ import { EnvironmentRow } from "../EnvironmentGroup";
 /** Where a thread runs and what can move it, beyond the thread itself. */
 export interface ThreadMoveEnvironment {
   readonly transfer?: PersonalMoveControl | undefined;
+  readonly onReviewMove?: (() => void) | undefined;
   /** The name of the host the thread runs on, as the window lists it. */
   readonly hostName: string;
   /** Whether that host is the computer this window runs on. */
@@ -53,7 +54,7 @@ function sharingHub(
 ): HubAdministrationBridge["hubAdministrationRequest"] | undefined {
   if (
     !environment.isThisComputer ||
-    !(VisitorThreadMode.literals as ReadonlyArray<string>).includes(mode)
+    !(ThreadRoute.literals as ReadonlyArray<string>).includes(mode)
   ) {
     return undefined;
   }
@@ -72,6 +73,7 @@ export function offersThreadMove(
   if (!environment.isThisComputer || transfer === undefined) return false;
   const { result } = transfer;
   return (
+    transfer.preparingPrompt === true ||
     transfer.uncertain === true ||
     (result !== undefined && (result.status !== "available" || result.computers.length > 0))
   );

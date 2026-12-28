@@ -1,12 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { MAX_CHAT_TRANSCRIPT_SEARCH_HITS, MAX_CHAT_TRANSCRIPT_SEARCH_SNIPPET_LENGTH } from "./chat";
-import { decodeCodeTranscriptSearch, decodeWorkTranscriptSearch } from "./threadTranscriptSearch";
+import {
+  MAX_FOLDERLESS_TRANSCRIPT_SEARCH_HITS,
+  MAX_FOLDERLESS_TRANSCRIPT_SEARCH_SNIPPET_LENGTH,
+} from "./folderlessThreads";
+import {
+  decodeCheckoutTranscriptSearch,
+  decodeFolderTranscriptSearch,
+} from "./threadTranscriptSearch";
 
 const threadId = "00000000-0000-4000-8000-000000000001";
 const turnId = "00000000-0000-4000-8000-000000000002";
 const projectId = "00000000-0000-4000-8000-000000000003";
 
-describe("Work and Code transcript search", () => {
+describe("Folder and checkout transcript search", () => {
   it("decodes a Work hit that names its turn and a Code hit that names its operation", () => {
     const work = {
       query: "release",
@@ -23,7 +29,7 @@ describe("Work and Code transcript search", () => {
         },
       ],
     };
-    expect(decodeWorkTranscriptSearch(work)).toEqual(work);
+    expect(decodeFolderTranscriptSearch(work)).toEqual(work);
     const code = {
       query: "release",
       truncated: true,
@@ -38,7 +44,7 @@ describe("Work and Code transcript search", () => {
         },
       ],
     };
-    expect(decodeCodeTranscriptSearch(code)).toEqual(code);
+    expect(decodeCheckoutTranscriptSearch(code)).toEqual(code);
   });
 
   it("refuses a hit that names the other mode's turn, an oversized snippet, or too many hits", () => {
@@ -51,20 +57,22 @@ describe("Work and Code transcript search", () => {
       snippet: "text",
     };
     expect(() =>
-      decodeCodeTranscriptSearch({ query: "text", truncated: false, hits: [hit] }),
+      decodeCheckoutTranscriptSearch({ query: "text", truncated: false, hits: [hit] }),
     ).toThrow();
     expect(() =>
-      decodeWorkTranscriptSearch({
+      decodeFolderTranscriptSearch({
         query: "text",
         truncated: false,
-        hits: [{ ...hit, snippet: "x".repeat(MAX_CHAT_TRANSCRIPT_SEARCH_SNIPPET_LENGTH + 1) }],
+        hits: [
+          { ...hit, snippet: "x".repeat(MAX_FOLDERLESS_TRANSCRIPT_SEARCH_SNIPPET_LENGTH + 1) },
+        ],
       }),
     ).toThrow();
     expect(() =>
-      decodeWorkTranscriptSearch({
+      decodeFolderTranscriptSearch({
         query: "text",
         truncated: true,
-        hits: Array.from({ length: MAX_CHAT_TRANSCRIPT_SEARCH_HITS + 1 }, () => hit),
+        hits: Array.from({ length: MAX_FOLDERLESS_TRANSCRIPT_SEARCH_HITS + 1 }, () => hit),
       }),
     ).toThrow();
   });

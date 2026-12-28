@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { decodeSandboxRestrictionsCommand } from "@octant/contracts/sandbox-policy";
 import { decodeProjectId } from "@octant/contracts";
 import { principalActsAsHostPerson } from "./clientPrincipal";
@@ -69,7 +70,10 @@ export function createSandboxRestrictionsRoutes(dependencies: {
                 ? { kind: "project", projectId: decodeProjectId(projectId) }
                 : {
                     kind: "settings",
-                    mode: url.searchParams.get("mode") === "work" ? "work" : "code",
+                    mode:
+                      url.searchParams.get("mode") === THREAD_ROUTE.folder
+                        ? THREAD_ROUTE.folder
+                        : THREAD_ROUTE.checkout,
                   },
           ),
         );

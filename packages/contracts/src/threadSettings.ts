@@ -25,7 +25,7 @@ export const ThreadSettleRules = Schema.Struct({
   /** A hold on automatic settles while a delivering pull request is open. */
   keepWithOpenPullRequest: Schema.optional(Schema.Boolean),
   /**
-   * Settle a quiet Chat, Work or Code thread after this many days without a
+   * Settle a quiet text, folder or checkout thread after this many days without a
    * turn or message. Absent means off, so a store saved before the rule never
    * settles a thread for being quiet.
    */

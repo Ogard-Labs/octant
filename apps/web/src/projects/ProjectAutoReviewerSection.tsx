@@ -1,9 +1,10 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import type { ProjectSummary } from "@octant/contracts/projects";
 import type { AutoReviewer } from "@octant/contracts/shield";
 import { useState } from "react";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 
-type BoundProjectSummary = Extract<ProjectSummary, { readonly type: "work" | "code" }>;
+type BoundProjectSummary = Extract<ProjectSummary, { readonly type: FolderBoundRoute }>;
 
 const FOLLOW_SETTINGS = "settings";
 

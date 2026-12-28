@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { taintAppManagedToolResults } from "../providers/appManagedToolTaint";
 import { mkdtemp, readFile, realpath, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -52,7 +53,7 @@ function service(facts: Partial<ToolCallLiveFacts>, authorized = true): ToolCall
 async function fixture(
   facts: Partial<ToolCallLiveFacts> = {},
   ports: Partial<NativeHarnessToolPorts> = {},
-  mode: "chat" | "work" | "code" = "code",
+  mode: ThreadRoute = "code",
   turnExecutionPolicy?: () => ProviderExecutionPolicy | undefined,
 ) {
   const root = await realpath(await mkdtemp(join(tmpdir(), "octant-harness-tools-")));

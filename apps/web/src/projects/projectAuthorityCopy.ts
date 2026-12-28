@@ -5,11 +5,11 @@
  * not decide, so it is as true beside a switch that is off.
  */
 
-/** The whole rule in a Chat Project, whose threads have neither Plan nor Full access. */
-export const CHAT_AGENT_MEMORY_WRITES_COPY =
+/** The whole rule in a memory Project, whose threads have neither Plan nor Full access. */
+export const TEXT_AGENT_MEMORY_WRITES_COPY =
   "Let agents save to this Project's memory without asking you. Each entry says an agent wrote it.";
 
-export const AGENT_MEMORY_WRITES_COPY = `${CHAT_AGENT_MEMORY_WRITES_COPY} With Full access they never ask, and with Plan access they never save.`;
+export const AGENT_MEMORY_WRITES_COPY = `${TEXT_AGENT_MEMORY_WRITES_COPY} With Full access they never ask, and with Plan access they never save.`;
 
 export const AGENT_ISSUE_UPDATES_COPY =
   "Let agents create, move, close and comment on GitHub and Linear issues without asking you, linked to their thread or not. With Strict on they still ask before they create an issue, before they change one that is not linked to their thread, and before any change once the thread has read outside content. With Full access they never ask, and with Plan access they change nothing.";

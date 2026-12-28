@@ -142,7 +142,7 @@ describe("pointed-at feedback routes", () => {
           ).toMatchObject({ count: 0 });
           expect(
             fixture.connection
-              .prepare("SELECT COUNT(*) AS count FROM code_evidence_content_store")
+              .prepare("SELECT COUNT(*) AS count FROM checkout_evidence_content_store")
               .get(),
           ).toMatchObject({ count: 0 });
           expect(

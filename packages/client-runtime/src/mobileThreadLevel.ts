@@ -1,27 +1,34 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import {
+  THREAD_COMMAND_PATH,
+  serializeThreadCommand,
+  THREAD_ROUTE,
+  THREAD_COMMAND,
+} from "@octant/contracts/thread-protocol";
 import {
   decodeHostAnswer,
   ProjectBootstrap,
-  type CodeSettings,
-  type CodeThread,
+  type CheckoutSettings,
+  type ThreadWithCheckout,
   type PermissionMode,
   type ProjectAccessLimit,
   type ProjectSummary,
-  type WorkSettings,
-  type WorkThread,
+  type FolderSettings,
+  type ThreadWithFolderGrant,
 } from "@octant/contracts";
 import {
   levelWithinProjectLimit,
   permissionModeOf,
-  permissionModeOfWorkAccess,
+  permissionModeOfFolderThreadAccess,
   threadAccessOf,
-  workAccessOfPermissionMode,
-  workThreadAccessOfMode,
+  folderThreadAccessOfPermissionMode,
+  folderAccessOfMode,
 } from "@octant/domain";
-import { fetchMobileCodeSettings, fetchMobileWorkSettings } from "./mobileHostSettings";
+import { fetchMobileCheckoutSettings, fetchMobileFolderSettings } from "./mobileHostSettings";
 import type { MobileRemoteTransport } from "./mobileInboxClient";
 
 /**
- * A Work or Code thread's level, set from a phone the host's own person
+ * A folder or checkout thread's level, set from a phone the host's own person
  * paired. Such a device sets a level as a local window does (maintainer
  * decision, 2026-11-12), so this sends the commands a window sends and asks
  * for no owner unlock. The host still decides: a session it holds to the
@@ -29,13 +36,16 @@ import type { MobileRemoteTransport } from "./mobileInboxClient";
  */
 export type MobileThreadLevelSubject =
   | {
-      readonly mode: "code";
+      readonly mode: typeof THREAD_ROUTE.checkout;
       readonly thread: Pick<
-        CodeThread,
+        ThreadWithCheckout,
         "id" | "version" | "executionPolicy" | "permissionPersistence" | "autoApprove"
       >;
     }
-  | { readonly mode: "work"; readonly thread: Pick<WorkThread, "id" | "version" | "access"> };
+  | {
+      readonly mode: typeof THREAD_ROUTE.folder;
+      readonly thread: Pick<ThreadWithFolderGrant, "id" | "version" | "access">;
+    };
 
 /** Said before the first Full access pick, in the words the desktop warning uses. */
 export const MOBILE_FULL_ACCESS_WARNING =
@@ -68,8 +78,8 @@ export function mobileDefaultLevelChoices(
 }
 
 export function mobileThreadLevel(subject: MobileThreadLevelSubject): PermissionMode {
-  return subject.mode === "work"
-    ? permissionModeOfWorkAccess(subject.thread.access)
+  return subject.mode === THREAD_ROUTE.folder
+    ? permissionModeOfFolderThreadAccess(subject.thread.access)
     : permissionModeOf({
         executionPolicy: subject.thread.executionPolicy,
         autoApprove: subject.thread.autoApprove,
@@ -94,20 +104,20 @@ export async function changeMobileThreadLevel(input: {
   const { subject } = input;
   let path: string;
   let command: Record<string, unknown>;
-  if (subject.mode === "work") {
-    const access = workThreadAccessOfMode(input.level);
-    path = "/api/work/threads/commands";
+  if (subject.mode === THREAD_ROUTE.folder) {
+    const access = folderAccessOfMode(input.level);
+    path = THREAD_COMMAND_PATH.folder;
     command = {
-      kind: "change-work-thread-access",
+      kind: THREAD_COMMAND.folder.changeAccess,
       threadId: subject.thread.id,
       expectedVersion: subject.thread.version,
       access,
     };
   } else {
     const access = threadAccessOf(input.level);
-    path = "/api/code/commands";
+    path = THREAD_COMMAND_PATH.checkout;
     command = {
-      kind: "change-code-thread-access",
+      kind: THREAD_COMMAND.checkout.changeAccess,
       threadId: subject.thread.id,
       expectedVersion: subject.thread.version,
       executionPolicy: access.executionPolicy,
@@ -142,7 +152,7 @@ async function sendLevelCommand(
     const response = await transport.authenticatedFetch({
       method: "POST",
       path,
-      body: JSON.stringify(command),
+      body: serializeThreadCommand(command),
     });
     if (!response.ok) return hostRefusal(await response.json(), refused);
     const answer: unknown = await response.json();
@@ -158,8 +168,8 @@ async function sendLevelCommand(
   }
 }
 
-/** A Work or Code Project as the host lists it; a Chat Project has no level. */
-export type MobileLevelProject = Extract<ProjectSummary, { readonly type: "work" | "code" }>;
+/** A folder or checkout Project as the host lists it; a memory Project has no level. */
+export type MobileLevelProject = Extract<ProjectSummary, { readonly type: FolderBoundRoute }>;
 
 /** The Project's own level for new threads; absent while it follows the default. */
 export function mobileProjectLevel(project: MobileLevelProject): PermissionMode | undefined {
@@ -188,7 +198,7 @@ export async function changeMobileProjectLevel(input: {
     "/api/projects/commands",
     {
       kind:
-        project.type === "work"
+        project.type === THREAD_ROUTE.folder
           ? "change-work-project-permission-mode"
           : "change-code-project-permission-mode",
       projectId: project.id,
@@ -208,12 +218,12 @@ export async function changeMobileProjectLevel(input: {
 
 /** The host's settings that hold the level new threads start at. */
 export type MobileDefaultLevelSubject =
-  | { readonly mode: "code"; readonly settings: CodeSettings }
-  | { readonly mode: "work"; readonly settings: WorkSettings };
+  | { readonly mode: typeof THREAD_ROUTE.checkout; readonly settings: CheckoutSettings }
+  | { readonly mode: typeof THREAD_ROUTE.folder; readonly settings: FolderSettings };
 
 export function mobileDefaultLevel(subject: MobileDefaultLevelSubject): PermissionMode {
-  return subject.mode === "work"
-    ? permissionModeOfWorkAccess(subject.settings.defaultAccess)
+  return subject.mode === THREAD_ROUTE.folder
+    ? permissionModeOfFolderThreadAccess(subject.settings.defaultAccess)
     : permissionModeOf({
         executionPolicy: subject.settings.defaultExecutionPolicy,
         autoApprove: subject.settings.defaultAutoApprove,
@@ -232,14 +242,14 @@ export async function changeMobileDefaultLevel(input: {
   readonly level: PermissionMode;
 }): Promise<MobileThreadLevelChange> {
   const { subject } = input;
-  if (subject.mode === "work") {
-    const defaultAccess = workAccessOfPermissionMode(input.level);
+  if (subject.mode === THREAD_ROUTE.folder) {
+    const defaultAccess = folderThreadAccessOfPermissionMode(input.level);
     const { settings } = subject;
     return sendLevelCommand(
       input.transport,
-      "/api/work/threads/commands",
+      THREAD_COMMAND_PATH.folder,
       {
-        kind: "update-work-settings",
+        kind: THREAD_COMMAND.folder.updateSettings,
         expectedVersion: settings.version,
         // The command replaces the default model too, so the one read is sent back.
         ...(settings.defaultProviderInstanceId === undefined ||
@@ -258,9 +268,9 @@ export async function changeMobileDefaultLevel(input: {
   const access = threadAccessOf(input.level);
   return sendLevelCommand(
     input.transport,
-    "/api/code/commands",
+    THREAD_COMMAND_PATH.checkout,
     {
-      kind: "update-code-settings",
+      kind: THREAD_COMMAND.checkout.updateSettings,
       expectedVersion: subject.settings.version,
       defaultExecutionPolicy: access.executionPolicy,
       defaultPermissionPersistence: subject.settings.defaultPermissionPersistence,
@@ -282,24 +292,24 @@ export interface MobileDefaultLevels {
 /** Reads the thread's Project and the mode's settings from the host; undefined when it refuses. */
 export async function loadMobileDefaultLevels(input: {
   readonly transport: MobileRemoteTransport;
-  readonly mode: "code" | "work";
+  readonly mode: FolderBoundRoute;
   readonly projectId: string;
 }): Promise<MobileDefaultLevels | undefined> {
   try {
     const [projects, settings] = await Promise.all([
       input.transport.authenticatedFetch({ method: "GET", path: "/api/projects/bootstrap" }),
-      input.mode === "work"
-        ? fetchMobileWorkSettings(input.transport).then((read) => ({
+      input.mode === THREAD_ROUTE.folder
+        ? fetchMobileFolderSettings(input.transport).then((read) => ({
             response: read.response,
             subject: (body: unknown): MobileDefaultLevelSubject | undefined => {
               const work = read.decode(body);
-              return work === undefined ? undefined : { mode: "work", settings: work };
+              return work === undefined ? undefined : { mode: THREAD_ROUTE.folder, settings: work };
             },
           }))
-        : fetchMobileCodeSettings(input.transport).then((read) => ({
+        : fetchMobileCheckoutSettings(input.transport).then((read) => ({
             response: read.response,
             subject: (body: unknown): MobileDefaultLevelSubject | undefined => ({
-              mode: "code",
+              mode: THREAD_ROUTE.checkout,
               settings: read.decode(body),
             }),
           })),

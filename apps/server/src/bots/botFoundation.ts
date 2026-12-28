@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { ProjectId, WorkThreadId, type EventActor } from "@octant/contracts";
+import { ProjectId, ThreadId, type EventActor } from "@octant/contracts";
 import { Schema } from "effect";
 import type { EventRegistry } from "../persistence/eventRegistry";
 import type { Journal } from "../persistence/journal";
@@ -16,7 +16,7 @@ const LeadReservation = Schema.Struct({
   octoId: Schema.String.check(Schema.isGUID()).pipe(Schema.brand("OctoId")),
   generation: Schema.Literal(1),
   homeProjectId: ProjectId,
-  conversationId: WorkThreadId,
+  conversationId: ThreadId,
 });
 const decodeReservation = Schema.decodeUnknownSync(LeadReservation, { onExcessProperty: "error" });
 

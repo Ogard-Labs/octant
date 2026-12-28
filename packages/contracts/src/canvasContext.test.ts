@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   decodeCanvasContextSelection,
   decodeCanvasContextSelectionId,
-  MAX_CHAT_TURN_CANVAS_SELECTIONS,
+  MAX_FOLDERLESS_TURN_CANVAS_SELECTIONS,
 } from "./canvasContext";
 
 const selectionId = "11111111-2222-4333-8444-555555555555";
@@ -54,6 +54,6 @@ describe("CanvasContextSelection", () => {
   });
 
   it("exposes a bounded maximum for composer canvas selections", () => {
-    expect(MAX_CHAT_TURN_CANVAS_SELECTIONS).toBe(16);
+    expect(MAX_FOLDERLESS_TURN_CANVAS_SELECTIONS).toBe(16);
   });
 });

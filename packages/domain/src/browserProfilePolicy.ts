@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   ANY_BROWSER_ORIGIN,
   decodeBrowserAccountProfileId,
@@ -117,7 +118,7 @@ export type BrowserProfileDecision =
  *
  * A stored profile holds sign-ins, so it opens only for the person at a local
  * window or an explicitly delegated session, only in a desktop Browser (a headless copy would hold different
- * cookies from the native one), only for a Work or Code Project the thread
+ * cookies from the native one), only for a folder or checkout Project the thread
  * actually belongs to, and never for Chat, which has no Browser. Private is
  * always allowed here; it carries no sign-in.
  */
@@ -151,8 +152,8 @@ export function evaluateBrowserProfileUse(input: {
     );
   }
   if (input.authority !== undefined) {
-    if (input.authority.mode === "chat") {
-      return refused("profile-unavailable", "Chat has no Browser profiles.");
+    if (input.authority.mode === THREAD_ROUTE.text) {
+      return refused("profile-unavailable", "This thread has no Browser profiles.");
     }
     if (
       stored.kind === "project" &&

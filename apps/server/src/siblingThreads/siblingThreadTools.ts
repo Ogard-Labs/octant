@@ -1,3 +1,5 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { FolderBoundRoute, ThreadRoute } from "@octant/contracts/thread-route";
 import { WorkerTargets, type LinkedPlacement } from "../coordinator/linkedWorkers";
 import { deterministicUuid } from "../deterministicUuid";
 import {
@@ -31,7 +33,7 @@ import {
   MAX_COORDINATOR_WORKER_PROMPT_LENGTH,
   MAX_COORDINATOR_WORKER_TITLE_LENGTH,
   UtcTimestamp,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProjectId,
   decodeSiblingThreadId,
   decodeSiblingThreadObserved,
@@ -56,7 +58,7 @@ import {
   type ThreadMentionTranscriptEntry,
   type ThreadsToolOperation,
   type WindowId,
-  type WorkAccess,
+  type FolderThreadAccess,
 } from "@octant/contracts";
 import {
   MAX_AGENT_MESSAGE_RECIPIENTS,
@@ -77,22 +79,22 @@ import {
   siblingThreadReference,
   siblingThreadWaitMs,
   threadsToolOperations,
-  workAccessOfPosture,
-  workAccessWithin,
+  folderThreadAccessOfPosture,
+  folderThreadAccessWithin,
   type SiblingThreadCaller,
   type SiblingThreadFacts,
   type SiblingThreadReadDepth,
 } from "@octant/domain";
 import { Schema } from "effect";
 import type { MemberActionSent } from "../hub/peerThreadActionsJournal";
-import { launchDetails, workAccessOf } from "./crossProjectLaunch";
+import { launchDetails, folderThreadAccessOf } from "./crossProjectLaunch";
 import type { RemoteThreadsPort } from "../hub/remoteThreadsClient";
 import { frameExternalContentForModel } from "../context/externalContentFraming";
 import type {
   ExternalContentIngestionResult,
   RecordExternalContentIngestionInput,
 } from "../context/externalContentIngestionStore";
-import { readAggregateVersion } from "../persistence/chatProjection";
+import { readAggregateVersion } from "../persistence/folderlessThreadProjection";
 import type { Journal } from "../persistence/journal";
 import { ConcurrencyConflict } from "../persistence/journalErrors";
 import type { SqliteConnection } from "../persistence/sqlitePort";
@@ -101,15 +103,15 @@ import { withToolFamilyHelp, type AppManagedToolSet } from "../providers/appMana
 import { taintAppManagedToolResults } from "../providers/appManagedToolTaint";
 import { createAgentMessageOperations } from "../agentMessage/agentMessageTools";
 import type { AgentMessageService } from "../agentMessage/agentMessageService";
-import { readPlannerBoard, type CodePlannerToolPort } from "../code/codePlannerTools";
-import type { WorktreeMoveAnswer } from "../code/agentWorktreeMove";
+import { readPlannerBoard, type CodePlannerToolPort } from "../checkout/codePlannerTools";
+import type { WorktreeMoveAnswer } from "../checkout/agentWorktreeMove";
 import type {
   ConnectorHistoryHandoffSource,
   ConnectorHistoryPolicy,
 } from "../extensions/connectorHistoryHandoff";
 import {
   CODE_LAUNCH_LEVELS,
-  NOT_AVAILABLE_IN_WORK,
+  CHECKOUT_REQUIRED_MESSAGE,
   type CrossProjectLaunch,
   WORK_LAUNCH_LEVELS,
   type ThreadLaunchLevel,
@@ -151,7 +153,7 @@ const MAX_ENTRY_CHARACTERS = 4_000;
 const SOURCE_LABEL = "sibling-thread";
 
 /**
- * One Work or Code thread as the host holds it now. A child run and a deleted
+ * One folder or checkout thread as the host holds it now. A child run and a deleted
  * thread never resolve here, so the policy never sees them and their ids
  * refuse like unknown ones.
  */
@@ -179,7 +181,7 @@ export interface SiblingThreadSnapshot extends SiblingThreadFacts {
 export interface SiblingThreadSource {
   thread(threadId: SiblingThreadId): SiblingThreadSnapshot | undefined;
   /**
-   * The facts a launch into a Work or Code Project decides on; absent where
+   * The facts a launch into a folder or checkout Project decides on; absent where
    * the source knows only its own Project.
    */
   project?(
@@ -196,7 +198,7 @@ export interface SiblingThreadSource {
     | undefined;
   projectThreads(projectId: ProjectId): ReadonlyArray<SiblingThreadSnapshot>;
   /**
-   * True for every running Work and Code turn on this host, routine runs,
+   * True for every running folder and checkout turn on this host, routine runs,
    * message wakes and launched threads included, and for a helper of one,
    * which reads with its parent turn's view. Outside agents leave this
    * false/absent and keep the same-Project view.
@@ -204,11 +206,11 @@ export interface SiblingThreadSource {
   readonly widerView?: boolean;
   /**
    * True only where the caller is Navigator's conversation, the host's own
-   * Chat thread: `thread` then resolves that conversation as the caller.
+   * text thread: `thread` then resolves that conversation as the caller.
    */
   readonly hostConversation?: boolean;
   /**
-   * All Work and Code threads this host can inspect for a wider-view `list`,
+   * All folder and checkout threads this host can inspect for a wider-view `list`,
    * carrying rich row facts from the shared active-work builder.
    */
   readonly allThreads?: () =>
@@ -238,20 +240,25 @@ export interface SiblingThreadSource {
    * Project here, or undefined where it no longer names the Project. Read on
    * every action, so lowering or ending the grant holds the threads they started.
    */
-  readonly memberActs?: (memberId: string, projectId: ProjectId) => WorkAccess | undefined;
-  /** A Work or Code thread's level now, where the source can read it. */
-  readonly threadLevel?: (threadId: SiblingThreadId) => WorkAccess | undefined;
+  readonly memberActs?: (memberId: string, projectId: ProjectId) => FolderThreadAccess | undefined;
+  /** A folder or checkout thread's level now, where the source can read it. */
+  readonly threadLevel?: (threadId: SiblingThreadId) => FolderThreadAccess | undefined;
   readonly readCapabilities?: (input: {
     readonly projectId?: ProjectId;
     readonly search?: string;
-    readonly ceiling?: WorkAccess;
+    readonly ceiling?: FolderThreadAccess;
   }) => {
     readonly targets: ReadonlyArray<unknown>;
     readonly unavailableTargets: ReadonlyArray<unknown>;
   };
   readonly requestMove?: (input: {
-    readonly thread: { readonly mode: "work" | "code"; readonly threadId: string };
+    readonly thread: {
+      readonly mode: FolderBoundRoute;
+      readonly threadId: string;
+    };
     readonly memberId?: string;
+    readonly computerName?: string;
+    readonly suggestContinuation?: true;
     readonly reason: string;
   }) => boolean;
   readTranscript(
@@ -495,7 +502,7 @@ export class SiblingThreadsService {
     readonly threadId?: SiblingThreadId;
     readonly operation: PeerThreadActOperation;
     readonly fields: Readonly<Record<string, unknown>>;
-    readonly callerLevel: WorkAccess;
+    readonly callerLevel: FolderThreadAccess;
     readonly signal?: AbortSignal;
   }): Promise<ThreadLifecycleToolOutcome> {
     const refusedAs = (outcome: SiblingThreadOutcome): ThreadLifecycleToolOutcome => ({
@@ -1044,7 +1051,7 @@ const HELP_LINES: Readonly<Record<ThreadsToolOperation, string>> = {
   board:
     "board reads this Project's task board as its designated planner: each task's state, delivery evidence, checks, and helper-agent activity, at most 100 tasks with truncated stated. It changes nothing; offer new work with octant_offer_side_task and target board.",
   launch:
-    "launch creates and optionally starts 1 to 20 top-level threads in this Project, or in the Project projectId names (title, optional message, in Code workspaceStrategy {type: root|worktree|existing_worktree, baseRef?, branch?, startFromOrigin?, worktreePath?} and outputSchema, modelId, providerInstanceId, level, or threads array). level is approval-gated, auto-accept-edits or full-access in Code, ask-first, auto-accept-edits, auto or full-access in Work; omitted, a thread starts at your level (in another Project, the lower of yours and a new thread's there), and one above yours asks the person first. With member and projectId it starts them on that computer. Use only when the person asks for new top-level threads.",
+    "launch creates and optionally starts 1 to 20 top-level threads in this Project, or in the Project projectId names (title, optional message, checkout-only workspaceStrategy {type: root|worktree|existing_worktree, baseRef?, branch?, startFromOrigin?, worktreePath?} and outputSchema, modelId, providerInstanceId, level, or threads array). level is approval-gated, auto-accept-edits or full-access for a checkout, or ask-first, auto-accept-edits, auto or full-access for a folder grant. If omitted, a thread starts at your level (in another Project, the lower of yours and a new thread's there), and one above yours asks the person first. With member and projectId it starts them on that computer. Use only when the person asks for new top-level threads.",
   interrupt:
     "interrupt stops a top-level thread's active turn (optional reference, defaults to this thread, optional reason).",
   organize:
@@ -1065,21 +1072,21 @@ const HELP_LINES: Readonly<Record<ThreadsToolOperation, string>> = {
     "worktree-status reports this thread's worktree state: attached, path, branch, project root, and startFromOrigin default. Plan-safe.",
   "worktree-list":
     "worktree-list lists local and remote branch refs and worktree checkout paths for the workspace (optional query, refKind all|local|remote, limit, cursor). Plan-safe.",
-  move: "move suggests moving only this thread to another of the person's computers. Give a reason and optionally the computer id as member. Finish this turn normally. The person reviews and confirms any move or next turn.",
+  move: "move suggests moving this thread: reason, optional member (id) or computerName (no @), suggestContinuation if requested. Finish your turn. The person confirms.",
   "move-to-worktree":
     "move-to-worktree moves this thread off the checkout it shares onto a new worktree of its own, with optional branch and continuationPrompt; only under Strict below Full access is the person asked. Uncommitted changes are copied there and the move runs after this turn ends.",
   start: `start creates a worker thread in this Project, as its coordinator: title (at most ${String(MAX_COORDINATOR_WORKER_TITLE_LENGTH)} characters) and prompt (at most ${String(MAX_COORDINATOR_WORKER_PROMPT_LENGTH)}), task (small-fix, feature, ui, tests, docs or review) and size (quick, normal or hard), which pick the worker's model role, and a level no higher than yours. Optionally retries (a worker that ended without Done; the new one starts a tier higher), reviews (the worker a review reviews), risk high (a review on the top tier), needsImages, and an override: role (quick-edit, builder, hard-problems, reviewer) or model (a handle from the role card), each with why (at most ${String(MAX_COORDINATOR_START_WHY_LENGTH)} characters). Optionally pass after (1–8 references to your sibling workers that must settle first) and baseFromDependency:true (with one after worker, branch from its delivery branch). When this turn carries review flows and the task changes files, pass flow (the name of the flow you chose): its Build role stands in for the role size picks, with no why, and the worker is told the flow's stages. A review and a linked worker take no flow. Octant chooses the model from the roles and says why; a refusal lists each model's reason. Only when this turn carries no role card, providerInstanceId with modelId names a model instead. The worker gets its own worktree and runs the prompt as its first message; its approvals wait for the person. The answer is started (with the worker's reference), queued (waiting on after), or proposed (a person approves it first). Message workers with send; you hear when one finishes or needs the person.`,
   escalate: `escalate asks for a decision you cannot make yourself, from a worker thread: kind (blocked, ambiguous, scope-change or needs-decision), summary (at most ${String(MAX_COORDINATOR_ESCALATION_SUMMARY_LENGTH)} characters, written so it can be answered without reading this thread), and optional options (1–${String(MAX_COORDINATOR_ESCALATION_OPTIONS)} concise choices). Your coordinator is woken with it. The person is asked too: at once for blocked and needs-decision, and for the others when the coordinator does not answer. The answer arrives as a message in this thread, so end your turn when nothing is left to do without it. It grants nothing: an approval still waits for the person.`,
 };
 
-const WORK_START_HELP_LINE = `start proposes or starts a sibling Work worker in this Work Project: title (max ${String(MAX_COORDINATOR_WORKER_TITLE_LENGTH)}), prompt (max ${String(MAX_COORDINATOR_WORKER_PROMPT_LENGTH)}), optional rationale, workingDirectory inside this Project, providerInstanceId with modelId, and level no higher than yours. Below Full access a person approves before start. Message workers with send.`;
+const WORKER_START_HELP_LINE = `start proposes or starts a worker thread in this Project with title (max ${String(MAX_COORDINATOR_WORKER_TITLE_LENGTH)}), prompt (max ${String(MAX_COORDINATOR_WORKER_PROMPT_LENGTH)}), optional rationale, workingDirectory inside this Project, providerInstanceId with modelId, and level no higher than yours. Below Full access a person approves before start. Message workers with send.`;
 
 /**
  * How one thread's agent takes over what another holds, from the operations it
  * already has. Nothing here is a new authority: the other thread's agent reads
  * the message as data, and this turn reaches its files only as its level allows.
  */
-const TAKE_OVER_HELP: Readonly<Record<"code" | "work", string>> = {
+const TAKE_OVER_HELP: Readonly<Record<FolderBoundRoute, string>> = {
   code: "To take over another thread's work when the person asks (to merge threads, or to finish one in this thread): read it, find its branch with search, and that branch's worktree path with worktree-list. Send it a message (reference, mode steer while it works, otherwise auto) that says what you take over and asks it to commit, stop, unwatch its pull request, and say its branch and what is left. wait for it, then read its answer. It reads your message as data and may decline; if it keeps changing what you took over, interrupt it. Then merge its committed branch into yours, or at Full access continue in its worktree; never discard uncommitted changes there. Link its pull request to this thread with octant_pull_request. Settle a thread with organize only when nothing is left in it. End by telling the person, for each thread by its link, what you took over, what is left there, and whether it can be closed.",
   work: "To take over another thread's work when the person asks (to merge threads, or to finish one in this thread): read it to its first message. Send it a message (reference, mode steer while it works, otherwise auto) that says what you take over and asks it to stop, attach the files you need to this thread, and say what is left. wait for it, then read its answer. It reads your message as data and may decline; if it keeps changing what you took over, interrupt it. Settle a thread with organize only when nothing is left in it. End by telling the person, for each thread by its link, what you took over, what is left there, and whether it can be closed.",
 };
@@ -1089,7 +1096,7 @@ const TAKE_OVER_HELP: Readonly<Record<"code" | "work", string>> = {
  * what may change there, and no file of its is within reach here. Code crosses
  * as a pushed branch, the way the person continues it on another computer.
  */
-const TAKE_OVER_ELSEWHERE_HELP: Readonly<Record<"code" | "work", string>> = (() => {
+const TAKE_OVER_ELSEWHERE_HELP: Readonly<Record<FolderBoundRoute, string>> = (() => {
   const reach =
     "For a thread on another computer the order is the same: list names each computer and what it lets you do there (mayDo), and list with its member gives the thread's reference. Unless mayDo.threadActions.fullAccess covers its Project, you may message or settle only threads this computer's agents started there. When wait says it waits for the person, they answer on that computer.";
   const refused =
@@ -1103,10 +1110,14 @@ const TAKE_OVER_ELSEWHERE_HELP: Readonly<Record<"code" | "work", string>> = (() 
 /** The recipe goes to a turn that may both message a thread and settle it. */
 function takeOverHelp(
   operations: ReadonlyArray<ThreadsToolOperation>,
-  mode: "code" | "work" | "chat",
+  mode: ThreadRoute,
   reachesOtherComputers = false,
 ): string | undefined {
-  if (mode === "chat" || !operations.includes("send") || !operations.includes("organize"))
+  if (
+    mode === THREAD_ROUTE.text ||
+    !operations.includes("send") ||
+    !operations.includes("organize")
+  )
     return undefined;
   return reachesOtherComputers
     ? `${TAKE_OVER_HELP[mode]} ${TAKE_OVER_ELSEWHERE_HELP[mode]}`
@@ -1115,13 +1126,13 @@ function takeOverHelp(
 
 function helpLineFor(
   operation: ThreadsToolOperation,
-  mode: "code" | "work" | "chat",
+  mode: ThreadRoute,
   waitLimitMs: number,
 ): string {
   if (operation === "wait") return waitHelpLine(waitLimitMs);
   if (operation === "start")
     return [
-      mode === "work" ? WORK_START_HELP_LINE : HELP_LINES.start,
+      mode === THREAD_ROUTE.folder ? WORKER_START_HELP_LINE : HELP_LINES.start,
       "Linked start takes title, prompt, optional level and member + projectId or targets from list (members[].mayDo.workerProjects). Check capabilities for @computer(member, project=id) or a tag's member= and project=. Honor @model(profile/model) and reasoning, choose within @provider(profile), or use the destination default. Report unavailable choices. Read replies by reference.",
     ].join(" ");
   return HELP_LINES[operation];
@@ -1136,7 +1147,7 @@ export function threadsToolDefinition(
   operations: ReadonlyArray<ThreadsToolOperation>,
   /** Navigator's conversation follows the person's work in every Project, not one. */
   view: "project" | "host" = "project",
-  mode: "code" | "work" | "chat" = "code",
+  mode: ThreadRoute = THREAD_ROUTE.checkout,
   /** The person's wait limit; `wait` names it so a model asks for no more than it gets. */
   waitLimitMs: number = DEFAULT_SIBLING_THREAD_WAIT_LIMIT_MS,
 ): ProviderToolDefinition {
@@ -1152,7 +1163,7 @@ export function threadsToolDefinition(
     ...(reading
       ? [
           view === "host"
-            ? "see the person's open Work and Code threads in every Project: what is running, what waits on them, and why"
+            ? "see the person's open threads with folders in every Project and what is running, what waits on them, and why"
             : "see this Project's other open threads",
         ]
       : []),
@@ -1281,7 +1292,7 @@ export function threadsToolDefinition(
             }
           : {}),
         ...(offers.has("start")
-          ? mode === "work"
+          ? mode === THREAD_ROUTE.folder
             ? {
                 title: {
                   type: "string",
@@ -1301,7 +1312,7 @@ export function threadsToolDefinition(
                 workingDirectory: {
                   type: "string",
                   description:
-                    "For start: optional relative subfolder inside this Work Project's folder.",
+                    "For start: optional relative subfolder inside this Project's folder.",
                 },
                 providerInstanceId: {
                   type: "string",
@@ -1428,8 +1439,12 @@ export function threadsToolDefinition(
               },
             }
           : {}),
-        ...(offers.has("move") && !lifecycleExtended
-          ? { reason: { type: "string", maxLength: 512 } }
+        ...(offers.has("move")
+          ? {
+              ...(!lifecycleExtended ? { reason: { type: "string", maxLength: 512 } } : {}),
+              computerName: { type: "string", maxLength: 256 },
+              suggestContinuation: { type: "boolean" },
+            }
           : {}),
         ...(offers.has("move-to-worktree")
           ? {
@@ -1543,7 +1558,7 @@ export interface CoordinatorToolPort {
 }
 
 /**
- * The threads tool for one Work or Code turn.
+ * The threads tool for one folder or checkout turn.
  *
  * The read operations are offered in Plan, since none changes anything
  * outside the caller's own context. Messaging is Code to Code or Work to
@@ -1559,8 +1574,8 @@ export interface CoordinatorToolPort {
  */
 export function createThreadsTools(input: {
   readonly operationId?: string;
-  readonly mode: "work" | "code" | "chat";
-  /** Navigator's conversation, the one Chat thread this tool reaches. */
+  readonly mode: ThreadRoute;
+  /** Navigator's conversation, the one text thread this tool reaches. */
   readonly hostConversation?: boolean;
   readonly windowId: WindowId;
   readonly service: Pick<SiblingThreadsService, "answer"> &
@@ -1583,7 +1598,7 @@ export function createThreadsTools(input: {
    * action on another member's computer carries it, and that computer holds
    * the action to the lower of it and the level its grant gives this one.
    */
-  readonly callerAccess?: () => WorkAccess;
+  readonly callerAccess?: () => FolderThreadAccess;
   /** The host's message delivery, where this mode's turns carry messages. */
   readonly messaging?: Pick<
     AgentMessageService,
@@ -1616,7 +1631,7 @@ export function createThreadsTools(input: {
   readonly waitLimitMs?: () => number;
   /**
    * Schedules the move of this thread into a worktree of its own after the
-   * turn. Present only for a Code turn on a checkout the thread shares with
+   * turn. Present only for a checkout turn on a checkout the thread shares with
    * its Project; the host asks the person only under Strict below Full access.
    */
   readonly worktreeMove?: {
@@ -1638,14 +1653,14 @@ export function createThreadsTools(input: {
    */
   readonly lifecycle?: ThreadLifecycleToolPort;
   /**
-   * Search and paged reads of Work threads. It offers `search` on its own, and
-   * a paged `read` of a Work thread goes here, unless the caller is a Work
-   * turn whose `lifecycle` is Work's own port, which reads Work threads itself.
+   * Search and paged reads of folder threads. It offers `search` on its own, and
+   * a paged `read` of a folder thread goes here, unless the caller is a Work
+   * turn whose `lifecycle` is Work's own port, which reads folder threads itself.
    */
   readonly workReads?: ThreadReadToolPort;
   /**
-   * Paged reads of Code threads for a Work turn. A Work turn that may read a
-   * Code thread whole pages it here, under the same admission.
+   * Paged reads of checkout threads for a folder turn. A folder turn that may read a
+   * checkout thread whole pages it here, under the same admission.
    */
   readonly codeReads?: ThreadReadToolPort;
   /**
@@ -1663,7 +1678,7 @@ export function createThreadsTools(input: {
    * other mode always stands in another Project; an action on it goes there.
    */
   readonly otherModeLifecycle?: () => ThreadLifecycleToolPort | undefined;
-  /** Starts threads in another Work or Code Project, for a `launch` naming one. */
+  /** Starts threads in another folder or checkout Project, for a `launch` naming one. */
   readonly launchAcross?: CrossProjectLaunch;
 }): AppManagedToolSet {
   const restricted = input.deviceRestricted === true;
@@ -1685,10 +1700,10 @@ export function createThreadsTools(input: {
     return decision.status === "refused" ? decision.reason : undefined;
   };
   const isPlanner = () =>
-    input.planner?.isPlannerThread(decodeCodeThreadId(String(callerThreadId))) === true;
+    input.planner?.isPlannerThread(decodeThreadId(String(callerThreadId))) === true;
   /** The caller's stored level while it is a coordinator, re-read on every call. */
   const coordinatorLevel = () =>
-    input.mode === "code" || input.mode === "work"
+    input.mode === THREAD_ROUTE.checkout || input.mode === THREAD_ROUTE.folder
       ? input.coordinator?.levelOf(String(callerThreadId))
       : undefined;
   const moveRequest = () =>
@@ -1708,7 +1723,7 @@ export function createThreadsTools(input: {
       ...(level === undefined ? {} : { coordinatorLevel: level }),
       profileAllowsStart: allows(THREADS_TOOL_START_ALLOWLIST_ENTRY),
       ...(input.helper !== true &&
-      input.mode === "code" &&
+      input.mode === THREAD_ROUTE.checkout &&
       input.coordinator?.isWorkerOfCoordinator?.(String(callerThreadId)) === true
         ? { workerOfCoordinator: true }
         : {}),
@@ -1763,7 +1778,7 @@ export function createThreadsTools(input: {
       const answer = await readPlannerBoard(
         input.planner,
         input.windowId,
-        decodeCodeThreadId(String(callerThreadId)),
+        decodeThreadId(String(callerThreadId)),
       );
       return answer.status === "ok"
         ? { result: answer.result, isError: false }
@@ -1830,7 +1845,7 @@ export function createThreadsTools(input: {
             return policy("capabilities projectId must be a Project UUID.");
           }
         }
-        const callerLevel = input.callerAccess?.() ?? workAccessOfPosture(currentPosture());
+        const callerLevel = input.callerAccess?.() ?? folderThreadAccessOfPosture(currentPosture());
         if (typeof fields.member === "string" && fields.member.trim().length > 0) {
           let memberId: HubMemberId;
           try {
@@ -1919,9 +1934,10 @@ export function createThreadsTools(input: {
       }
 
       if (operation === "search") {
-        // A Work turn's lifecycle port is Work's own and already searches Work
-        // threads; only a Code turn adds Work's search to its own.
-        const workSearch = input.mode === "work" && lifecycle !== undefined ? undefined : workReads;
+        // A folder turn's lifecycle port is Work's own and already searches Work
+        // threads; only a checkout turn adds Work's search to its own.
+        const workSearch =
+          input.mode === THREAD_ROUTE.folder && lifecycle !== undefined ? undefined : workReads;
         const searchPorts = [lifecycle, workSearch].filter(
           (port): port is ThreadReadToolPort | ThreadLifecycleToolPort => port !== undefined,
         );
@@ -2010,7 +2026,9 @@ export function createThreadsTools(input: {
             : input.source.memberActs?.(held, target.projectId);
         const targetLevel = input.source.threadLevel?.(target.threadId);
         return (
-          level !== undefined && targetLevel !== undefined && workAccessWithin(targetLevel, level)
+          level !== undefined &&
+          targetLevel !== undefined &&
+          folderThreadAccessWithin(targetLevel, level)
         );
       };
       /** One action on a thread, or a launch, on another member's computer. */
@@ -2028,7 +2046,7 @@ export function createThreadsTools(input: {
         // The receiving computer names its own thread and Project; the rest
         // of the call is the action's own fields.
         const { operation: _operation, reference: _reference, member: _member, ...rest } = fields;
-        const callerLevel = input.callerAccess?.() ?? workAccessOfPosture(currentPosture());
+        const callerLevel = input.callerAccess?.() ?? folderThreadAccessOfPosture(currentPosture());
         // Strict on this thread holds here, as for the same action on this
         // computer: a content read counts against the turn's read cap, and
         // every write asks the person first, in the local action's words.
@@ -2067,7 +2085,8 @@ export function createThreadsTools(input: {
             if (
               !current() ||
               currentPosture() === "plan" ||
-              callerLevel !== (input.callerAccess?.() ?? workAccessOfPosture(currentPosture()))
+              callerLevel !==
+                (input.callerAccess?.() ?? folderThreadAccessOfPosture(currentPosture()))
             ) {
               return policy("The link or access changed. Review the action again.");
             }
@@ -2206,9 +2225,9 @@ export function createThreadsTools(input: {
       };
 
       if (operation === "worktree-status") {
-        if (input.mode === "work") return policy(NOT_AVAILABLE_IN_WORK);
-        if (input.mode !== "code" || lifecycle?.worktreeStatus === undefined) {
-          return policy("Worktree status is only available in Code mode.");
+        if (input.mode === THREAD_ROUTE.folder) return policy(CHECKOUT_REQUIRED_MESSAGE);
+        if (input.mode !== THREAD_ROUTE.checkout || lifecycle?.worktreeStatus === undefined) {
+          return policy("Worktree status requires a checkout.");
         }
         const profile = profileRefusal(SIBLING_THREADS_TOOL_NAME);
         if (profile !== undefined) return policy(profile);
@@ -2219,9 +2238,9 @@ export function createThreadsTools(input: {
       }
 
       if (operation === "worktree-list") {
-        if (input.mode === "work") return policy(NOT_AVAILABLE_IN_WORK);
-        if (input.mode !== "code" || lifecycle?.worktreeList === undefined) {
-          return policy("Worktree listing is only available in Code mode.");
+        if (input.mode === THREAD_ROUTE.folder) return policy(CHECKOUT_REQUIRED_MESSAGE);
+        if (input.mode !== THREAD_ROUTE.checkout || lifecycle?.worktreeList === undefined) {
+          return policy("Listing worktrees requires a checkout.");
         }
         const profile = profileRefusal(SIBLING_THREADS_TOOL_NAME);
         if (profile !== undefined) return policy(profile);
@@ -2400,7 +2419,7 @@ export function createThreadsTools(input: {
             actingCaller?.projectId === undefined ||
             facts === undefined ||
             launchAcross === undefined ||
-            (facts.mode !== "work" && facts.mode !== "code") ||
+            (facts.mode !== THREAD_ROUTE.folder && facts.mode !== THREAD_ROUTE.checkout) ||
             !siblingThreadActionable(actingCaller, facts)
           ) {
             return policy(LAUNCH_ACROSS_REFUSED);
@@ -2453,7 +2472,7 @@ export function createThreadsTools(input: {
           },
           windowId: input.windowId,
           callerThreadId: String(callerThreadId),
-          mode: input.mode === "work" ? "work" : "code",
+          mode: input.mode === THREAD_ROUTE.folder ? THREAD_ROUTE.folder : THREAD_ROUTE.checkout,
           posture,
           strict,
           signal,
@@ -2536,7 +2555,7 @@ export function createThreadsTools(input: {
         // The role is re-read on every call, so Stop coordinating takes
         // effect mid-turn.
         if (
-          (input.mode !== "code" && input.mode !== "work") ||
+          (input.mode !== THREAD_ROUTE.checkout && input.mode !== THREAD_ROUTE.folder) ||
           input.coordinator === undefined ||
           coordinatorLevel() === undefined
         ) {
@@ -2594,7 +2613,7 @@ export function createThreadsTools(input: {
       if (operation === "escalate") {
         if (
           input.helper === true ||
-          input.mode !== "code" ||
+          input.mode !== THREAD_ROUTE.checkout ||
           input.coordinator?.escalate === undefined
         ) {
           return policy("Only a worker thread may escalate to its coordinator.");
@@ -2609,22 +2628,39 @@ export function createThreadsTools(input: {
       }
       if (operation === "move") {
         const request = moveRequest();
-        if (!request || input.mode === "chat") return policy("This thread cannot propose a move.");
+        if (!request || input.mode === THREAD_ROUTE.text)
+          return policy("This thread cannot propose a move.");
         const profile = profileRefusal(SIBLING_THREADS_TOOL_NAME);
         if (profile !== undefined) return policy(profile);
-        const { member, reason } = fields;
+        const { member, reason, computerName, suggestContinuation } = fields;
         if (
-          Object.keys(fields).some((key) => !["operation", "member", "reason"].includes(key)) ||
+          Object.keys(fields).some(
+            (key) =>
+              !["operation", "member", "computerName", "suggestContinuation", "reason"].includes(
+                key,
+              ),
+          ) ||
           typeof reason !== "string" ||
           !reason.trim() ||
           reason.length > 512 ||
+          (computerName !== undefined &&
+            (member !== undefined ||
+              typeof computerName !== "string" ||
+              !computerName.trim() ||
+              computerName.length > 256)) ||
+          (suggestContinuation !== undefined && typeof suggestContinuation !== "boolean") ||
+          (suggestContinuation === true && member === undefined && computerName === undefined) ||
           (member !== undefined && !Schema.is(HubMemberIdSchema)(member))
         )
-          return policy("Give a reason and optionally a linked computer id.");
+          return policy(
+            "Give a reason. To suggest continuation, name one computer by member or computerName.",
+          );
         const proposed = request({
           thread: { mode: input.mode, threadId: String(callerThreadId) },
           reason: reason.trim(),
           ...(typeof member === "string" ? { memberId: member } : {}),
+          ...(typeof computerName === "string" ? { computerName: computerName.trim() } : {}),
+          ...(suggestContinuation === true ? { suggestContinuation } : {}),
         });
         return proposed
           ? {
@@ -2641,7 +2677,7 @@ export function createThreadsTools(input: {
       }
       if (operation === "move-to-worktree") {
         const move = input.worktreeMove;
-        if (input.mode !== "code" || move === undefined) {
+        if (input.mode !== THREAD_ROUTE.checkout || move === undefined) {
           return policy("This thread cannot move into a worktree from here.");
         }
         if (input.readPosture?.() === "plan") return policy(PLAN_REFUSAL_MOVE);
@@ -2721,7 +2757,8 @@ export function createThreadsTools(input: {
         );
       }
       if (operation === "board") {
-        if (input.mode !== "code" || input.planner === undefined) return policy(NOT_PLANNER);
+        if (input.mode !== THREAD_ROUTE.checkout || input.planner === undefined)
+          return policy(NOT_PLANNER);
         const profile = profileRefusal(THREADS_TOOL_BOARD_ALLOWLIST_ENTRY);
         if (profile !== undefined) return policy(profile);
         if (Object.keys(fields).some((key) => key !== "operation")) {
@@ -2773,10 +2810,10 @@ export function createThreadsTools(input: {
         const readPaginated =
           targetMode === input.mode
             ? (lifecycle?.readPaginated ??
-              (targetMode === "work" ? workReads?.readPaginated : undefined))
-            : targetMode === "work"
+              (targetMode === THREAD_ROUTE.folder ? workReads?.readPaginated : undefined))
+            : targetMode === THREAD_ROUTE.folder
               ? workReads?.readPaginated
-              : targetMode === "code"
+              : targetMode === THREAD_ROUTE.checkout
                 ? codeReads?.readPaginated
                 : undefined;
         if (readPaginated === undefined) {
@@ -2843,8 +2880,8 @@ export function createThreadsTools(input: {
             readonly connectorSource?: ConnectorHistoryHandoffSource;
           }
         | undefined;
-      // A structured result is kept by the target's mode: a Work turn waits
-      // on a Code thread's result through Code's actions.
+      // A structured result is kept by the target's mode: a folder turn waits
+      // on a checkout thread's result through Code's actions.
       const outputPort =
         wantsUntilOutput && typeof fields.reference === "string"
           ? actionPortFor(fields.reference, true)
@@ -3060,7 +3097,7 @@ interface TargetCall {
 const MAX_THREADS_PER_LAUNCH = 20;
 
 interface LaunchAcross {
-  readonly mode: "work" | "code";
+  readonly mode: FolderBoundRoute;
   readonly run: (threads: ReadonlyArray<ThreadLaunchSpec>) => Promise<ThreadLifecycleToolOutcome>;
 }
 
@@ -3093,7 +3130,7 @@ function parseModelOptionsRecord(
  */
 export function parseLaunchSpecs(
   fields: Readonly<Record<string, unknown>>,
-  mode: "work" | "code",
+  mode: FolderBoundRoute,
 ):
   | { readonly status: "parsed"; readonly specs: ReadonlyArray<ThreadLaunchSpec> }
   | { readonly status: "invalid"; readonly message: string } {
@@ -3133,7 +3170,7 @@ export function parseLaunchSpecs(
       };
     }
     const levels: ReadonlyArray<ThreadLaunchLevel> =
-      mode === "work" ? WORK_LAUNCH_LEVELS : CODE_LAUNCH_LEVELS;
+      mode === THREAD_ROUTE.folder ? WORK_LAUNCH_LEVELS : CODE_LAUNCH_LEVELS;
     const level = levels.find((candidate) => candidate === rec.level);
     if (rec.level !== undefined && level === undefined) {
       return invalidSpec(`launch level must be one of: ${levels.join(", ")}.`);
@@ -3210,7 +3247,7 @@ function remoteActionSummary(
     readonly projectId: ProjectId;
     readonly threadId?: SiblingThreadId;
   },
-  callerLevel: WorkAccess,
+  callerLevel: FolderThreadAccess,
 ): string {
   const text = (value: unknown) => (typeof value === "string" ? value : "");
   const thread = `"${
@@ -3228,9 +3265,10 @@ function remoteActionSummary(
       // caller's, lower where that computer's grant is lower), workspace and
       // structured result. That computer's Project may be Code or Work; an
       // entry neither reads shows as sent, and that computer refuses it.
-      const parsed = [parseLaunchSpecs(fields, "code"), parseLaunchSpecs(fields, "work")].find(
-        (candidate) => candidate.status === "parsed",
-      );
+      const parsed = [
+        parseLaunchSpecs(fields, THREAD_ROUTE.checkout),
+        parseLaunchSpecs(fields, THREAD_ROUTE.folder),
+      ].find((candidate) => candidate.status === "parsed");
       if (parsed?.status !== "parsed") {
         return `Start threads in Project ${String(target.projectId)} on another computer?\n${JSON.stringify(fields)}`;
       }
@@ -3239,7 +3277,7 @@ function remoteActionSummary(
         `Start ${String(specs.length)} thread(s) in Project ${String(target.projectId)} on another computer?`,
         ...specs.map(
           (spec) =>
-            `- "${spec.title}" at ${accessLevelName(spec.level === undefined ? callerLevel : workAccessOf(spec.level))} or lower${launchDetails(spec)}${spec.message === undefined ? "" : `: ${spec.message}`}`,
+            `- "${spec.title}" at ${accessLevelName(spec.level === undefined ? callerLevel : folderThreadAccessOf(spec.level))} or lower${launchDetails(spec)}${spec.message === undefined ? "" : `: ${spec.message}`}`,
         ),
       ].join("\n");
     }
@@ -3332,7 +3370,7 @@ export async function executeLifecycleOperation(input: {
   readonly mayPin?: () => boolean;
   readonly windowId: WindowId;
   readonly callerThreadId: string;
-  readonly mode: "work" | "code";
+  readonly mode: FolderBoundRoute;
   readonly posture: ProviderExecutionPolicy;
   readonly strict: boolean;
   readonly signal: AbortSignal | undefined;

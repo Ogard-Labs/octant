@@ -1,3 +1,4 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import {
   type KeyProviderDriverKinds,
   type ProjectId,
@@ -26,16 +27,16 @@ export interface ThreadNativeSetupServices {
     providerInstanceId: ProviderInstanceId,
     choice: ThreadNativeSetupChoice,
   ) => Promise<ThreadNativeSetupChoice>;
-  /** Whether a Work or Code thread's Project holds its provider's own Project code, and its trust. */
+  /** Whether a folder or checkout thread's Project holds its provider's own Project code, and its trust. */
   readonly readProjectCode?: (
     threadId: string,
-    mode: "work" | "code",
+    mode: FolderBoundRoute,
   ) => Promise<ThreadProjectCode>;
   /** Additional models that belong only to the thread or draft's folder. */
   readonly readModels?: (
     request: Extract<ThreadNativeSetupRequest, { kind: "mentions" | "draft-mentions" }>,
   ) => Promise<ReadonlyArray<ProviderModel>>;
-  /** Provider skills and plugins available for a Work or Code thread or draft in its bound folder. */
+  /** Provider skills and plugins available for a folder or checkout thread or draft in its bound folder. */
   readonly readMentions?: (
     request: Extract<ThreadNativeSetupRequest, { kind: "mentions" | "draft-mentions" }>,
   ) => Promise<ReadonlyArray<ProviderMention>>;

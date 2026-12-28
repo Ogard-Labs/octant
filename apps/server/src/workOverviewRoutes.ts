@@ -1,11 +1,12 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeWorkOverviewProjection,
   decodeProjectId,
-  decodeWorkThreadId,
+  decodeThreadId,
+  type ThreadId,
   type WorkOverviewItem,
   type WorkOverviewProjection,
   type WorkRequest,
-  type WorkThreadId,
   type Workflow,
   type ProjectId,
   type WindowId,
@@ -14,18 +15,18 @@ import { projectExtraFolderRoots, workProjectKeepsStatusFile } from "@octant/dom
 import { isLoopbackHostname } from "./shellRoutes";
 import { authenticateRouteWindowId } from "./principalRouteContext";
 import { WindowAuthorityError, type WindowAuthorityStore } from "./windowAuthorityStore";
-import { composeWorkOverviewProjection } from "./work/workOverviewComposer";
-import type { WorkArtifactProjection } from "./work/workArtifactProjection";
-import type { WorkThreadRouteService } from "./workThreadRoutes";
+import { composeWorkOverviewProjection } from "./folder/workOverviewComposer";
+import type { WorkArtifactProjection } from "./folder/workArtifactProjection";
+import type { FolderThreadRouteService } from "./folderThreadRoutes";
 import type { ProjectService } from "./projectService";
-import type { WorkProjectStatusReader } from "./work/workProjectStatusReader";
+import type { WorkProjectStatusReader } from "./folder/workProjectStatusReader";
 
 const METHODS = "GET, OPTIONS";
 const HEADERS = "content-type, x-octant-window-capability";
 
 export interface WorkOverviewWorkflowSource {
   readonly listByProject: (projectId: ProjectId) => ReadonlyArray<Workflow>;
-  readonly hasActiveForThread?: (projectId: ProjectId, threadId: WorkThreadId) => boolean;
+  readonly hasActiveForThread?: (projectId: ProjectId, threadId: ThreadId) => boolean;
 }
 
 export interface WorkOverviewRequestsPort {
@@ -34,13 +35,13 @@ export interface WorkOverviewRequestsPort {
 
 export interface WorkOverviewRouteDependencies {
   readonly artifacts: WorkArtifactProjection;
-  readonly threads: Pick<WorkThreadRouteService, "bootstrap">;
+  readonly threads: Pick<FolderThreadRouteService, "bootstrap">;
   readonly workflows?: WorkOverviewWorkflowSource;
   readonly projects: Pick<ProjectService, "bootstrap">;
   readonly requests: WorkOverviewRequestsPort;
   readonly windowAuthorityStore: WindowAuthorityStore;
   /**
-   * What `STATUS.md` says for a Work Project that keeps one. Absent, or a
+   * What `STATUS.md` says for a folder Project that keeps one. Absent, or a
    * Project without the setting, means the page shows no status.
    */
   readonly status?: WorkProjectStatusReader;
@@ -105,8 +106,8 @@ export function createWorkOverviewRouteHandler(dependencies: WorkOverviewRouteDe
 
     const bootstrap = await dependencies.projects.bootstrap(authenticatedWindowId);
     const project = bootstrap.active.find((candidate) => candidate.id === projectId);
-    if (project === undefined || project.type !== "work") {
-      return failureResponse("Work Project is unavailable for this window.", 404, origin);
+    if (project === undefined || project.type !== THREAD_ROUTE.folder) {
+      return failureResponse("Project is unavailable for this window.", 404, origin);
     }
 
     const workflowSource = dependencies.workflows;
@@ -118,7 +119,7 @@ export function createWorkOverviewRouteHandler(dependencies: WorkOverviewRouteDe
       workflowSource?.hasActiveForThread === undefined
         ? undefined
         : (threadId) =>
-            workflowSource.hasActiveForThread?.(projectId, decodeWorkThreadId(threadId)) ?? false,
+            workflowSource.hasActiveForThread?.(projectId, decodeThreadId(threadId)) ?? false,
       dependencies.requests.listPending(projectId),
     );
     const [status, folder] = await Promise.all([

@@ -1,4 +1,9 @@
-import type { ScriptedWorkflowPullRequestPort } from "../code/workflowPullRequestObservation";
+import {
+  PROJECT_CREATION,
+  THREAD_PROTOCOL,
+  THREAD_COMMAND,
+} from "@octant/contracts/thread-protocol";
+import type { ScriptedWorkflowPullRequestPort } from "../checkout/workflowPullRequestObservation";
 import { execFile } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
@@ -15,10 +20,13 @@ import {
   decodeProjectId,
   decodeProviderInstanceId,
   LOCAL_HOST_ID,
-  type WorkTurnState,
+  type FolderTurnState,
 } from "@octant/contracts";
 import { personalSignInRefusals } from "@octant/contracts/acp-agent-profiles";
-import { permissionModeOf, workAccessOfPermissionMode } from "@octant/domain/guardrail-policy";
+import {
+  permissionModeOf,
+  folderThreadAccessOfPermissionMode,
+} from "@octant/domain/guardrail-policy";
 import {
   SCRIPTED_WORKFLOW_DEFINITION_AGGREGATE_TYPE,
   SCRIPTED_WORKFLOW_EVENT_NAMES,
@@ -64,7 +72,7 @@ import {
 import { ScriptedWorkflowEventStore } from "./scriptedWorkflowEventStore";
 import {
   wakeScriptedWorkflowRunsOnCodeOperations,
-  wakeScriptedWorkflowRunsOnWorkTurns,
+  wakeScriptedWorkflowRunsOnFolderTurns,
   type ScriptedWorkflowCodeReceiver,
   type ScriptedWorkflowHost,
 } from "./scriptedWorkflowHost";
@@ -339,7 +347,7 @@ export interface RealWorkflowBoot {
 }
 
 /**
- * One Work Project, one fixture provider and one data directory, kept across
+ * One folder Project, one fixture provider and one data directory, kept across
  * boots. `boot()` starts the host; a test stops it and boots again to restart.
  */
 export class RealWorkflowHost {
@@ -365,12 +373,12 @@ export class RealWorkflowHost {
   /** Owner devices the host honors as its person, as the hub and a spoke's owner lists would. */
   readonly ownerDevices = new Set<string>();
   /**
-   * Opt in before the first `start()`: the host also has a Code Project over a
+   * Opt in before the first `start()`: the host also has a checkout Project over a
    * fresh Git repository with one commit, whose turns run on the same fixture
    * provider and model.
    */
   codeProject = false;
-  readonly codeProjectId = randomUUID();
+  readonly checkoutProjectId = randomUUID();
   /**
    * What each ingestion record a Work or Code adapter asked for answered, in
    * order. The host records them as the engine does: through its own store,
@@ -656,7 +664,7 @@ export class RealWorkflowHost {
         policy,
       };
       const woken = driver;
-      const unsubscribeWork = wakeScriptedWorkflowRunsOnWorkTurns({
+      const unsubscribeWork = wakeScriptedWorkflowRunsOnFolderTurns({
         journal: host.journal,
         projection: host.projection,
         wake: (runId) => void woken.recover(runId).catch(() => undefined),
@@ -861,7 +869,7 @@ export class RealWorkflowHost {
     }
     const created = decodeProjectCommandResult(
       await json("/api/projects/commands", "POST", {
-        kind: "create-work-project",
+        kind: PROJECT_CREATION.createFolder,
         projectId: this.projectId,
         expectedVersion: 0,
         hostId: LOCAL_HOST_ID,
@@ -869,7 +877,8 @@ export class RealWorkflowHost {
         receiptId: decodeBindingReceiptId(receipt.receiptId),
       }),
     );
-    if (created.kind !== "work-project-created") throw new Error("Work Project creation failed.");
+    if (created.kind !== PROJECT_CREATION.folderCreated)
+      throw new Error("Folder Project creation failed.");
     if (this.codeProject) await this.#setUpCodeProject(json);
     await json("/api/providers/commands", "POST", {
       kind: "create-ollama-provider",
@@ -921,7 +930,7 @@ export class RealWorkflowHost {
     };
   }
 
-  /** Enables a workflow on the Code Project and starts a run whose one agent step is `marker`'s brief. */
+  /** Enables a workflow on the checkout Project and starts a run whose one agent step is `marker`'s brief. */
   async startCodeStep(
     marker: string,
     options: Readonly<Record<string, unknown>> = {},
@@ -931,7 +940,7 @@ export class RealWorkflowHost {
       "code-step",
       level,
       { kind: "local-user" },
-      this.codeProjectId,
+      this.checkoutProjectId,
     );
     const runId = await this.startRun(definitionId);
     this.script(runId).agent("code-step", { brief: `${marker} Label the report.`, ...options });
@@ -966,7 +975,7 @@ export class RealWorkflowHost {
   codeOperationEvents(operationId: string): ReadonlyArray<Readonly<Record<string, unknown>>> {
     return this.engine.host.journal
       .replayAggregate({
-        aggregateType: "code-operation",
+        aggregateType: THREAD_PROTOCOL.checkoutOperation,
         aggregateId: operationId,
         afterVersion: 0,
         limit: 1_000,
@@ -988,7 +997,7 @@ export class RealWorkflowHost {
     return this.codeOperationEvents(operationId).map((event) => String(event["kind"]));
   }
 
-  /** The Code Project's repository: one commit on `main`, no remote. */
+  /** The checkout Project's repository: one commit on `main`, no remote. */
   get codeRoot(): string {
     return join(this.directory, "repository");
   }
@@ -1017,19 +1026,20 @@ export class RealWorkflowHost {
       path: this.codeRoot,
     });
     if (typeof receipt !== "object" || receipt === null || !("receiptId" in receipt)) {
-      throw new Error("The Code Project binding receipt is unavailable.");
+      throw new Error("The checkout Project binding receipt is unavailable.");
     }
     const created = decodeProjectCommandResult(
       await json("/api/projects/commands", "POST", {
-        kind: "create-code-project",
-        projectId: this.codeProjectId,
+        kind: PROJECT_CREATION.createCheckout,
+        projectId: this.checkoutProjectId,
         expectedVersion: 0,
         hostId: LOCAL_HOST_ID,
         name: "Workflow Code test",
         receiptId: decodeBindingReceiptId(receipt.receiptId),
       }),
     );
-    if (created.kind !== "code-project-created") throw new Error("Code Project creation failed.");
+    if (created.kind !== PROJECT_CREATION.checkoutCreated)
+      throw new Error("Checkout Project creation failed.");
   }
 
   /** Enables a workflow at `level` on the fixture model; returns its definition id. */
@@ -1136,12 +1146,12 @@ export class RealWorkflowHost {
       ...(host.code === undefined
         ? {}
         : {
-            readCodeThread: (threadId: string) => {
+            readThreadWithCheckout: (threadId: string) => {
               const thread = host.code?.readThread(threadId);
               return thread === undefined
                 ? undefined
                 : {
-                    access: workAccessOfPermissionMode(permissionModeOf(thread)),
+                    access: folderThreadAccessOfPermissionMode(permissionModeOf(thread)),
                     providerInstanceId: String(thread.providerInstanceId),
                     modelId: String(thread.modelId),
                   };
@@ -1209,17 +1219,17 @@ export class RealWorkflowHost {
   }
 
   /**
-   * A Work thread the person creates in a window on the fixture provider, at
+   * A folder thread the person creates in a window on the fixture provider, at
    * the access and Strict setting given; returns its id.
    */
-  async createWorkThread(
+  async createFolderThread(
     options: { readonly access?: "ask-first" | "auto-accept-edits" | "plan" | "full-access" } = {},
   ): Promise<string> {
     const bindingRevisionId = this.engine.host.work.bindingRevisionOf(this.projectId);
     if (bindingRevisionId === undefined) throw new Error("The Project has no binding revision.");
     const threadId = randomUUID();
     const created = await this.boot.json("/api/work/threads/commands", "POST", {
-      kind: "create-work-thread",
+      kind: THREAD_COMMAND.folder.create,
       threadId,
       projectId: this.projectId,
       title: "Tool turn",
@@ -1237,18 +1247,18 @@ export class RealWorkflowHost {
       !("kind" in created) ||
       created.kind !== "thread-created"
     ) {
-      throw new Error(`The Work thread was not created: ${JSON.stringify(created)}`);
+      throw new Error(`The folder thread was not created: ${JSON.stringify(created)}`);
     }
     return threadId;
   }
 
   /**
-   * Starts a Work turn on `threadId` under the scope given and returns its
+   * Starts a folder turn on `threadId` under the scope given and returns its
    * request id. A window and a device go through the host's own routes, as a
    * person's composer and a paired phone do; the host's scope goes through the
    * Work service, which runs under the routine host scope.
    */
-  async startWorkTurnAs(
+  async startFolderTurnAs(
     scope: "window" | "host" | { readonly device: string },
     threadId: string,
     prompt: string,
@@ -1260,7 +1270,7 @@ export class RealWorkflowHost {
       throw new Error("The thread is gone.");
     const requestId = randomUUID();
     const command = {
-      kind: "start-work-thread-turn",
+      kind: THREAD_COMMAND.folder.startTurn,
       requestId,
       threadId,
       turnId: randomUUID(),
@@ -1343,8 +1353,8 @@ export class RealWorkflowHost {
     await this.engine.driver.idle();
   }
 
-  /** The Work turn a claim's request id names, read from the host's Work projection. */
-  turn(requestId: string): WorkTurnState | undefined {
+  /** The folder turn a claim's request id names, read from the host's Work projection. */
+  turn(requestId: string): FolderTurnState | undefined {
     const read = this.engine.host.work.observeTurn(requestId);
     return read.status === "found" ? read.turn : undefined;
   }

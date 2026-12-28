@@ -13,11 +13,12 @@
 // window's own host signs, as the desktop window does: where that host is an
 // owner the member lists, the window reaches the member as its person.
 
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import { Schema } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeHubWindowComputers,
   decodeHubWindowNoteAnswer,
   decodeWindowId,
@@ -42,7 +43,7 @@ import {
 } from "@octant/client-runtime";
 import { principalActsAsHostPerson } from "../clientPrincipal";
 import { createAuthenticatedProductDispatch } from "../authenticatedProductRoutes";
-import { createCodeRouteHandler } from "../codeRoutes";
+import { createCheckoutThreadRouteHandler } from "../checkoutThreadRoutes";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
 import { hubActScopeFromHost } from "./hubActScope";
 import { createHubAdministrationRouteHandler } from "./hubAdministrationRoutes";
@@ -70,7 +71,7 @@ const ACT_PROJECT = "00000000-0000-4000-8000-000000000906";
 const OTHER_PROJECT = "30000000-0000-4000-8000-0000000000aa";
 const OTHER_THREAD = "00000000-0000-4000-8000-0000000009a2";
 const now = "2026-07-20T22:00:00.000Z";
-const thread = decodeCodeThread({
+const thread = decodeThreadWithCheckout({
   id: "00000000-0000-4000-8000-000000000902",
   projectId: ACT_PROJECT,
   bindingRevisionId: "00000000-0000-4000-8000-000000000907",
@@ -271,14 +272,14 @@ function desktopWindow(host: HubTestHost, network: HubTestNetwork) {
 }
 
 /** A host's Code route as production builds it, over a Code service that keeps the threads it starts. */
-function memberCodeRoutes(member: { current?: HubTestHost }) {
+function memberCheckoutThreadRoutes(member: { current?: HubTestHost }) {
   const started: Array<{ readonly projectId: string }> = [];
   const operated: Array<{ readonly kind: string; readonly threadId: string }> = [];
-  const routes = createCodeRouteHandler({
+  const routes = createCheckoutThreadRouteHandler({
     service: {
       navigation: async () => ({ threads: started, activity: [], runtime: [] }),
       execute: async (_window: unknown, command: { readonly kind: string; thread?: unknown }) => {
-        if (command.kind === "create-code-thread") {
+        if (command.kind === THREAD_COMMAND.checkout.create) {
           started.push(command.thread as { readonly projectId: string });
         }
         return { kind: "thread-created" };
@@ -319,9 +320,9 @@ function memberCodeRoutes(member: { current?: HubTestHost }) {
 async function startWorld() {
   const network = new HubTestNetwork();
   const bHost: { current?: HubTestHost } = {};
-  const bCode = memberCodeRoutes(bHost);
+  const bCode = memberCheckoutThreadRoutes(bHost);
   const hubHost: { current?: HubTestHost } = {};
-  const hubCode = memberCodeRoutes(hubHost);
+  const hubCode = memberCheckoutThreadRoutes(hubHost);
   const hub = await startHubTestHost({
     name: "Mac mini",
     address: "100.101.102.103",
@@ -386,7 +387,7 @@ async function readySession(desktop: ReturnType<typeof desktopWindow>, member: H
 
 function createIn(projectId: string): string {
   return JSON.stringify({
-    kind: "create-code-thread",
+    kind: THREAD_COMMAND.checkout.create,
     thread: { ...thread, id: crypto.randomUUID(), projectId },
   });
 }
@@ -532,7 +533,7 @@ describe("a desktop window on a hub member", () => {
     });
   }, 60_000);
 
-  it("starts a Code thread on another member only in a Project that member's Act item names, and that member's list shows it", async () => {
+  it("starts a checkout thread on another member only in a Project that member's Act item names, and that member's list shows it", async () => {
     const { network, a, b, bCode } = await startWorld();
     expect(b.spoke.setGrant(grantWithAct(b, [ACT_PROJECT]), window).status).toBe("changed");
     const desktop = desktopWindow(a, network);
@@ -918,7 +919,7 @@ describe("a desktop window on a hub member", () => {
     ).toEqual(["revoked"]);
   }, 60_000);
 
-  it("with Act unticked, a hub-introduced window lists and reads Code threads directly while send, answer, and Stop refuse", async () => {
+  it("with Act unticked, a hub-introduced window lists and reads checkout threads directly while send, answer, and Stop refuse", async () => {
     const { network, a, b, bCode } = await startWorld();
     const desktop = desktopWindow(a, network);
     await desktop.sync();

@@ -206,7 +206,7 @@ export function startRefusalMessage(
     case "not-permitted":
       return "This window can't open this thread's desktops.";
     case "not-leasable-mode":
-      return "Only Work and Code threads can lease a desktop.";
+      return "A thread needs folder access to use a desktop.";
     case "lease-limit":
       return "This thread or this computer already runs as many desktops as it may.";
     case "release-pending":

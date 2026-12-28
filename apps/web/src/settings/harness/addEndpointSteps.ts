@@ -259,7 +259,7 @@ export type ToolCheck =
   | { readonly kind: "waiting" }
   | { readonly kind: "running" }
   | { readonly kind: "verified" }
-  | { readonly kind: "chat-only"; readonly reason: string; readonly retry: boolean };
+  | { readonly kind: "without-tools"; readonly reason: string; readonly retry: boolean };
 
 /**
  * Only a model Octant has seen call its tools may take a harness role or be

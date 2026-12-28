@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { NonEmptyTrimmedString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { AggregateVersion, UtcTimestamp } from "./events";
-import { OctantMode } from "./modes";
+import { ThreadRoute } from "./threadRoute";
 import {
   PermissionPersistence,
   ProviderExecutionPolicy,
@@ -45,7 +45,7 @@ export const AgentProfile = Schema.Struct({
   /** Default permission persistence when this profile is active. */
   defaultPermissionPersistence: PermissionPersistence,
   /** Modes this profile is compatible with. */
-  compatibleModes: Schema.Array(OctantMode),
+  compatibleModes: Schema.Array(ThreadRoute),
   version: AggregateVersion,
   createdAt: UtcTimestamp,
   updatedAt: UtcTimestamp,
@@ -160,7 +160,7 @@ export const AgentProfileCommand = Schema.Union([
     modelConstraints: Schema.Array(ProviderModelId),
     defaultExecutionPolicy: ProviderExecutionPolicy,
     defaultPermissionPersistence: PermissionPersistence,
-    compatibleModes: Schema.Array(OctantMode),
+    compatibleModes: Schema.Array(ThreadRoute),
   }),
   Schema.Struct({
     kind: Schema.Literal("update-agent-profile"),
@@ -184,7 +184,7 @@ export const AgentProfileCommand = Schema.Union([
     modelConstraints: Schema.optional(Schema.Array(ProviderModelId)),
     defaultExecutionPolicy: Schema.optional(ProviderExecutionPolicy),
     defaultPermissionPersistence: Schema.optional(PermissionPersistence),
-    compatibleModes: Schema.optional(Schema.Array(OctantMode)),
+    compatibleModes: Schema.optional(Schema.Array(ThreadRoute)),
   }),
   Schema.Struct({
     kind: Schema.Literal("remove-agent-profile"),
@@ -341,7 +341,7 @@ export const decodeExecutionResolutionReceipt = Schema.decodeUnknownSync(
  * Project/mode default > user default > no implicit privileged fallback.
  */
 export const ResolveEffectiveProfileRequest = Schema.Struct({
-  mode: OctantMode,
+  mode: ThreadRoute,
   hostId: HostId,
   projectExecutionPolicy: ProviderExecutionPolicy,
   /** The posture the thread actually asked for. Resolution narrows the profile to this. */

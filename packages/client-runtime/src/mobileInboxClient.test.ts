@@ -1,35 +1,37 @@
+import { WIRE_THREAD_COMMAND } from "@octant/contracts/thread-wire";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { describe, expect, it, vi } from "vitest";
 import {
-  decodeChatBootstrap,
-  decodeChatThread,
-  decodeChatThreadView,
-  decodeCodeBootstrap,
-  decodeCodeThread,
+  decodeFolderlessThreadBootstrap,
+  decodeThreadWithoutFolder,
+  decodeFolderlessThreadView,
+  decodeCheckoutThreadBootstrap,
+  decodeThreadWithCheckout,
   decodeCodeBoardView,
-  decodeWorkThread,
-  decodeWorkThreadBootstrap,
+  decodeThreadWithFolderGrant,
+  decodeFolderThreadBootstrap,
 } from "@octant/contracts";
 import {
   listMobileInbox,
   readMobileHostInbox,
-  loadMobileChatThread,
-  loadMobileChatTail,
-  loadMobileEarlierChatTurns,
+  loadMobileFolderlessThread,
+  loadMobileFolderlessTail,
+  loadMobileEarlierFolderlessTurns,
   mobileRowsFromThreadList,
   normalizeMobileInbox,
-  changeMobileChatProvider,
-  createMobileChatThread,
-  createMobileChatWithFirstTurn,
-  interruptMobileChatTurn,
-  retryMobileChatTurn,
-  sendMobileChatTurn,
-  subscribeMobileChatEvents,
-  completeMobileChatWorkItem,
-  cancelMobileChatWorkItem,
-  completeMobileChatFollowUp,
+  changeMobileFolderlessProvider,
+  createMobileFolderlessThread,
+  createMobileTextThreadWithFirstTurn,
+  interruptMobileFolderlessTurn,
+  retryMobileFolderlessTurn,
+  sendMobileFolderlessTurn,
+  subscribeMobileFolderlessThreadEvents,
+  completeMobileThreadWorkItem,
+  cancelMobileThreadWorkItem,
+  completeMobileFolderlessFollowUp,
   type MobileRemoteTransport,
 } from "./mobileInboxClient";
-import { uploadMobileChatAttachment } from "./mobileAttachmentClient";
+import { uploadMobileFolderlessAttachment } from "./mobileAttachmentClient";
 import { decodeThreadListPage } from "@octant/contracts/thread-list";
 
 const hostId = "11111111-1111-4111-8111-111111111111";
@@ -37,7 +39,7 @@ const now = "2026-08-05T10:00:00.000Z";
 const later = "2026-08-05T12:00:00.000Z";
 const mid = "2026-08-05T11:00:00.000Z";
 
-const chatThread = decodeChatThread({
+const folderlessThread = decodeThreadWithoutFolder({
   id: "00000000-0000-4000-8000-000000000001",
   title: "Chat alpha",
   lifecycle: "active",
@@ -51,7 +53,7 @@ const chatThread = decodeChatThread({
   updatedAt: now,
 });
 
-const workThread = decodeWorkThread({
+const folderThread = decodeThreadWithFolderGrant({
   id: "00000000-0000-4000-8000-000000000101",
   projectId: "20000000-0000-4000-8000-000000000001",
   title: "Work brief",
@@ -63,7 +65,7 @@ const workThread = decodeWorkThread({
   updatedAt: later,
 });
 
-const codeThread = {
+const checkoutThread = {
   id: "10000000-0000-4000-8000-000000000001",
   projectId: "20000000-0000-4000-8000-000000000001",
   bindingRevisionId: "30000000-0000-4000-8000-000000000001",
@@ -88,7 +90,7 @@ const codeThread = {
   updatedAt: mid,
 } as const;
 
-const codeSettings = {
+const checkoutSettings = {
   defaultExecutionPolicy: "approval-gated",
   defaultPermissionPersistence: "current-session",
   version: 1,
@@ -96,8 +98,8 @@ const codeSettings = {
 } as const;
 
 const codeCheckout = {
-  id: codeThread.checkoutId,
-  repositoryId: codeThread.repositoryId,
+  id: checkoutThread.checkoutId,
+  repositoryId: checkoutThread.repositoryId,
   kind: "existing-worktree",
   availability: "available",
   head: { kind: "branch", name: "main", oid: "a".repeat(40) },
@@ -109,21 +111,21 @@ const codeBoard = decodeCodeBoardView({
   query: { version: 1, statuses: ["ready", "in-progress", "waiting", "done"] },
   cards: [
     {
-      threadId: codeThread.id,
-      projectId: codeThread.projectId,
-      checkoutId: codeThread.checkoutId,
+      threadId: checkoutThread.id,
+      projectId: checkoutThread.projectId,
+      checkoutId: checkoutThread.checkoutId,
       checkoutKind: "existing-worktree",
-      title: codeThread.title,
+      title: checkoutThread.title,
       status: "in-progress",
       statusReason: "executing",
-      outcomeKind: codeThread.deliveryTarget.outcomeKind,
+      outcomeKind: checkoutThread.deliveryTarget.outcomeKind,
       deliverySatisfaction: "pending",
-      providerInstanceId: codeThread.providerInstanceId,
-      modelId: codeThread.modelId,
+      providerInstanceId: checkoutThread.providerInstanceId,
+      modelId: checkoutThread.modelId,
       executing: false,
       worktree: {
         kind: "available",
-        checkoutId: codeThread.checkoutId,
+        checkoutId: checkoutThread.checkoutId,
         path: "/mock/octant",
         head: codeCheckout.head,
       },
@@ -152,7 +154,7 @@ const codeBoard = decodeCodeBoardView({
   generatedAt: now,
 });
 
-const chatSettings = {
+const folderlessSettings = {
   defaultProviderInstanceId: "10000000-0000-4000-8000-000000000001",
   defaultModelId: "model-a",
   defaultResearchEnabled: false,
@@ -164,35 +166,35 @@ const chatSettings = {
 
 describe("mobileInboxClient", () => {
   it("keeps Tools off from either phone listing without inferring it for older Chats", () => {
-    const restricted = decodeChatThread({
-      ...chatThread,
+    const restricted = decodeThreadWithoutFolder({
+      ...folderlessThread,
       id: "00000000-0000-4000-8000-000000000002",
       toolsOff: true,
       restartContinuationOff: true,
     });
     const bootstrap = normalizeMobileInbox({
       hostId,
-      chatThreads: [chatThread, restricted],
-      workThreads: [],
-      codeThreads: [],
+      threads: [folderlessThread, restricted],
     });
     const row = {
       mode: "chat",
       lifecycle: "active",
-      title: chatThread.title,
-      updatedAt: chatThread.updatedAt,
-      version: chatThread.version,
+      title: folderlessThread.title,
+      updatedAt: folderlessThread.updatedAt,
+      version: folderlessThread.version,
     } as const;
     const listed = mobileRowsFromThreadList(hostId, {
       version: 1,
       shelf: "current",
       rows: [
-        { ...row, threadId: chatThread.id },
+        { ...row, threadId: folderlessThread.id },
         { ...row, threadId: restricted.id, toolsOff: true },
       ],
     });
     for (const rows of [bootstrap, listed]) {
-      expect(rows.find((row) => row.threadId === chatThread.id)).not.toHaveProperty("toolsOff");
+      expect(rows.find((row) => row.threadId === folderlessThread.id)).not.toHaveProperty(
+        "toolsOff",
+      );
       expect(rows.find((row) => row.threadId === restricted.id)?.toolsOff).toBe(true);
     }
   });
@@ -200,19 +202,18 @@ describe("mobileInboxClient", () => {
   it("keeps older Done marks separate from settlement, review and receipts", () => {
     const rows = normalizeMobileInbox({
       hostId,
-      chatThreads: [],
-      workThreads: [{ ...workThread, completionConfirmed: true }],
-      codeThreads: [
-        decodeCodeThread({ ...codeThread, markedDoneAt: mid }),
-        decodeCodeThread({
-          ...codeThread,
+      threads: [
+        { ...folderThread, completionConfirmed: true },
+        decodeThreadWithCheckout({ ...checkoutThread, markedDoneAt: mid }),
+        decodeThreadWithCheckout({
+          ...checkoutThread,
           id: "10000000-0000-4000-8000-000000000002",
           completionReceiptId: "10000000-0000-4000-8000-000000000003",
         }),
       ],
     });
-    expect(rows.find((row) => row.threadId === workThread.id)?.legacyDone).toBe(true);
-    expect(rows.find((row) => row.threadId === codeThread.id)?.legacyDone).toBe(true);
+    expect(rows.find((row) => row.threadId === folderThread.id)?.legacyDone).toBe(true);
+    expect(rows.find((row) => row.threadId === checkoutThread.id)?.legacyDone).toBe(true);
     expect(rows.filter((row) => row.legacyDone)).toHaveLength(2);
     expect(rows.every((row) => row.completedAt === undefined)).toBe(true);
   });
@@ -225,12 +226,18 @@ describe("mobileInboxClient", () => {
         version: 1,
         shelf: "current",
         rows: [
-          { ...row, mode: "code", threadId: codeThread.id, legacyDone: true },
-          { ...row, mode: "work", threadId: workThread.id, legacyDone: true, autoSettle: "never" },
+          { ...row, mode: "code", threadId: checkoutThread.id, legacyDone: true },
+          {
+            ...row,
+            mode: "work",
+            threadId: folderThread.id,
+            legacyDone: true,
+            autoSettle: "never",
+          },
           {
             ...row,
             mode: "chat",
-            threadId: chatThread.id,
+            threadId: folderlessThread.id,
             completedAt: mid,
             settledBy: "inactivity",
           },
@@ -246,9 +253,11 @@ describe("mobileInboxClient", () => {
   it("keeps pins on every mode's fallback rows and omits false", () => {
     const rows = normalizeMobileInbox({
       hostId,
-      chatThreads: [{ ...chatThread, pinned: true }],
-      workThreads: [{ ...workThread, pinned: true }],
-      codeThreads: [decodeCodeThread({ ...codeThread, pinned: false })],
+      threads: [
+        { ...folderlessThread, pinned: true },
+        { ...folderThread, pinned: true },
+        decodeThreadWithCheckout({ ...checkoutThread, pinned: false }),
+      ],
     });
     expect(
       rows
@@ -259,24 +268,85 @@ describe("mobileInboxClient", () => {
     expect(rows.find((row) => row.mode === "code")).not.toHaveProperty("pinned");
   });
 
+  it("keeps activity, read state and coordinator facts scoped to the old host route", () => {
+    const id = folderlessThread.id;
+    const rows = normalizeMobileInbox({
+      hostId,
+      threads: [
+        folderlessThread,
+        { ...folderThread, id },
+        decodeThreadWithCheckout({ ...checkoutThread, id }),
+      ],
+      byRoute: {
+        [THREAD_ROUTE.text]: {
+          runtime: [{ threadId: id, executing: true, awaitingInput: true }],
+          activity: new Map([[id, 11]]),
+        },
+        [THREAD_ROUTE.folder]: {
+          runtime: [{ threadId: id, executing: true }],
+          activity: new Map([[id, 22]]),
+          coordinatorThreadIds: new Set([id]),
+          readState: new Map([[id, { readThrough: 17, markedUnread: true }]]),
+        },
+        [THREAD_ROUTE.checkout]: { activity: new Map([[id, 33]]) },
+      },
+      checkoutReviewStates: new Map([[id, "approved"]]),
+    });
+    expect(
+      rows.map(
+        ({
+          mode,
+          threadId,
+          live,
+          lastSequence,
+          hostReadThrough,
+          hostMarkedUnread,
+          coordinator,
+          reviewState,
+        }) => ({
+          mode,
+          threadId,
+          live,
+          lastSequence,
+          hostReadThrough,
+          hostMarkedUnread,
+          coordinator,
+          reviewState,
+        }),
+      ),
+    ).toEqual([
+      {
+        mode: "work",
+        threadId: id,
+        live: "working",
+        lastSequence: 22,
+        hostReadThrough: 17,
+        hostMarkedUnread: true,
+        coordinator: true,
+      },
+      { mode: "code", threadId: id, lastSequence: 33, reviewState: "approved" },
+      { mode: "chat", threadId: id, live: "needs-input", lastSequence: 11 },
+    ]);
+  });
+
   it("normalizes host-qualified rows and sorts by freshness desc", () => {
     const rows = normalizeMobileInbox({
       hostId,
-      chatThreads: [chatThread],
-      workThreads: [workThread],
-      codeThreads: [
-        decodeCodeBootstrap({
-          settings: codeSettings,
-          threads: [codeThread],
+      threads: [
+        folderlessThread,
+        folderThread,
+        decodeCheckoutThreadBootstrap({
+          settings: checkoutSettings,
+          threads: [checkoutThread],
           checkouts: [codeCheckout],
           activity: [],
         }).threads[0]!,
       ],
     });
     expect(rows.map((row) => ({ mode: row.mode, threadId: row.threadId }))).toEqual([
-      { mode: "work", threadId: workThread.id },
-      { mode: "code", threadId: codeThread.id },
-      { mode: "chat", threadId: chatThread.id },
+      { mode: "work", threadId: folderThread.id },
+      { mode: "code", threadId: checkoutThread.id },
+      { mode: "chat", threadId: folderlessThread.id },
     ]);
     expect(rows[0]).toMatchObject({
       hostId,
@@ -286,27 +356,25 @@ describe("mobileInboxClient", () => {
     });
     // What the list draws each thread's provider mark from.
     expect(rows.map((row) => row.providerInstanceId)).toEqual([
-      String(workThread.providerInstanceId),
-      codeThread.providerInstanceId,
-      String(chatThread.providerInstanceId),
+      String(folderThread.providerInstanceId),
+      checkoutThread.providerInstanceId,
+      String(folderlessThread.providerInstanceId),
     ]);
   });
 
-  it("ages a Code row by its last turn, which the thread's record does not follow", () => {
-    const code = decodeCodeBootstrap({
-      settings: codeSettings,
-      threads: [codeThread],
+  it("uses a checkout thread’s last turn for inbox order when newer than its record", () => {
+    const code = decodeCheckoutThreadBootstrap({
+      settings: checkoutSettings,
+      threads: [checkoutThread],
       checkouts: [codeCheckout],
       activity: [],
     }).threads[0]!;
     const turned = "2026-08-08T09:30:00.000Z";
-    const rows = (codeLastTurns?: ReadonlyMap<string, string>) =>
+    const rows = (lastTurns?: ReadonlyMap<string, string>) =>
       normalizeMobileInbox({
         hostId,
-        chatThreads: [],
-        workThreads: [],
-        codeThreads: [code],
-        ...(codeLastTurns === undefined ? {} : { codeLastTurns }),
+        threads: [code],
+        ...(lastTurns === undefined ? {} : { byRoute: { [THREAD_ROUTE.checkout]: { lastTurns } } }),
       });
     expect(rows(new Map([[String(code.id), turned]]))[0]?.freshness).toBe(turned);
     // A computer that lists no turn, or an older one, leaves the record's time.
@@ -317,30 +385,28 @@ describe("mobileInboxClient", () => {
     );
   });
 
-  it("ages a Work row by its last turn, which the thread's record does not follow", () => {
+  it("uses a folder thread’s last turn for inbox order when newer than its record", () => {
     const turned = "2026-08-08T09:30:00.000Z";
-    const rows = (workLastTurns?: ReadonlyMap<string, string>) =>
+    const rows = (lastTurns?: ReadonlyMap<string, string>) =>
       normalizeMobileInbox({
         hostId,
-        chatThreads: [],
-        workThreads: [workThread],
-        codeThreads: [],
-        ...(workLastTurns === undefined ? {} : { workLastTurns }),
+        threads: [folderThread],
+        ...(lastTurns === undefined ? {} : { byRoute: { [THREAD_ROUTE.folder]: { lastTurns } } }),
       });
-    expect(rows(new Map([[String(workThread.id), turned]]))[0]?.freshness).toBe(turned);
+    expect(rows(new Map([[String(folderThread.id), turned]]))[0]?.freshness).toBe(turned);
     // A computer that lists no turn, or an older one, leaves the record's time.
-    expect(rows()[0]?.freshness).toBe(workThread.updatedAt);
+    expect(rows()[0]?.freshness).toBe(folderThread.updatedAt);
     // A turn before the thread last moved by itself does not pull the row back.
-    expect(rows(new Map([[String(workThread.id), "2026-07-01T09:00:00.000Z"]]))[0]?.freshness).toBe(
-      workThread.updatedAt,
-    );
+    expect(
+      rows(new Map([[String(folderThread.id), "2026-07-01T09:00:00.000Z"]]))[0]?.freshness,
+    ).toBe(folderThread.updatedAt);
   });
 
-  it("ages a thread list row by a Code thread's last turn when the computer sends one", () => {
+  it("ages a thread list row by a checkout thread's last turn when the computer sends one", () => {
     const turned = "2026-08-08T09:30:00.000Z";
     const row = {
       mode: "code" as const,
-      threadId: String(codeThread.id),
+      threadId: String(checkoutThread.id),
       title: "Code",
       lifecycle: "active" as const,
       updatedAt: now,
@@ -364,26 +430,31 @@ describe("mobileInboxClient", () => {
   it("says a thread is working or needs input only when the host's runtime report says so", () => {
     const rows = normalizeMobileInbox({
       hostId,
-      chatThreads: [],
-      workThreads: [workThread],
-      codeThreads: [],
-      workRuntime: [{ threadId: workThread.id, executing: false, awaitingInput: true }],
+      threads: [folderThread],
+      byRoute: {
+        [THREAD_ROUTE.folder]: {
+          runtime: [{ threadId: folderThread.id, executing: false, awaitingInput: true }],
+        },
+      },
     });
-    expect(rows[0]).toMatchObject({ live: "needs-input", projectId: String(workThread.projectId) });
+    expect(rows[0]).toMatchObject({
+      live: "needs-input",
+      projectId: String(folderThread.projectId),
+    });
     const idle = normalizeMobileInbox({
       hostId,
-      chatThreads: [],
-      workThreads: [workThread],
-      codeThreads: [],
-      workRuntime: [{ threadId: workThread.id, executing: false }],
+      threads: [folderThread],
+      byRoute: {
+        [THREAD_ROUTE.folder]: { runtime: [{ threadId: folderThread.id, executing: false }] },
+      },
     });
     expect(idle[0]?.live).toBeUndefined();
     const running = normalizeMobileInbox({
       hostId,
-      chatThreads: [],
-      workThreads: [workThread],
-      codeThreads: [],
-      workRuntime: [{ threadId: workThread.id, executing: true }],
+      threads: [folderThread],
+      byRoute: {
+        [THREAD_ROUTE.folder]: { runtime: [{ threadId: folderThread.id, executing: true }] },
+      },
     });
     expect(running[0]?.live).toBe("working");
   });
@@ -391,7 +462,7 @@ describe("mobileInboxClient", () => {
   it("gives each listed thread its own runtime report whatever order the reports arrive in", () => {
     const ids = [1, 2, 3].map((n) => `00000000-0000-4000-8000-00000000020${n}`);
     const threads = ids.map((id, index) =>
-      decodeWorkThread({
+      decodeThreadWithFolderGrant({
         id,
         projectId: "20000000-0000-4000-8000-000000000001",
         title: `Work ${index}`,
@@ -405,14 +476,16 @@ describe("mobileInboxClient", () => {
     );
     const rows = normalizeMobileInbox({
       hostId,
-      chatThreads: [],
-      workThreads: threads,
-      codeThreads: [],
-      workRuntime: [
-        { threadId: ids[2] ?? "", executing: false, awaitingInput: true },
-        { threadId: ids[0] ?? "", executing: true },
-        { threadId: ids[1] ?? "", executing: false },
-      ],
+      threads,
+      byRoute: {
+        [THREAD_ROUTE.folder]: {
+          runtime: [
+            { threadId: ids[2] ?? "", executing: false, awaitingInput: true },
+            { threadId: ids[0] ?? "", executing: true },
+            { threadId: ids[1] ?? "", executing: false },
+          ],
+        },
+      },
     });
     const live = (title: string) => rows.find((row) => row.title === title)?.live;
     expect(live("Work 0")).toBe("working");
@@ -420,22 +493,24 @@ describe("mobileInboxClient", () => {
     expect(live("Work 2")).toBe("needs-input");
   });
 
-  it("lists Code threads from the navigation read without reading the Code bootstrap", async () => {
+  it("lists checkout threads using the navigation read alone", async () => {
     const paths: string[] = [];
     const rows = await listMobileInbox({
       hostId,
       authenticatedFetch: async ({ path }) => {
         paths.push(path);
         if (path === "/api/chat/bootstrap")
-          return Response.json(decodeChatBootstrap({ settings: chatSettings, threads: [] }));
+          return Response.json(
+            decodeFolderlessThreadBootstrap({ settings: folderlessSettings, threads: [] }),
+          );
         if (path === "/api/work/threads/bootstrap")
-          return Response.json(decodeWorkThreadBootstrap({ threads: [] }));
+          return Response.json(decodeFolderThreadBootstrap({ threads: [] }));
         if (path === "/api/code/navigation")
           return Response.json({
-            threads: [codeThread],
-            activity: [{ threadId: codeThread.id, lastSequence: 44 }],
-            runtime: [{ threadId: codeThread.id, executing: true }],
-            plannerThreadIds: [codeThread.id],
+            threads: [checkoutThread],
+            activity: [{ threadId: checkoutThread.id, lastSequence: 44 }],
+            runtime: [{ threadId: checkoutThread.id, executing: true }],
+            plannerThreadIds: [checkoutThread.id],
           });
         if (path === "/api/code/board") return Response.json(codeBoard);
         return new Response("missing", { status: 404 });
@@ -450,23 +525,21 @@ describe("mobileInboxClient", () => {
   });
 
   it("attaches authoritative Code Board review state to inbox rows", () => {
-    const decodedCodeThread = decodeCodeBootstrap({
-      settings: codeSettings,
-      threads: [codeThread],
+    const decodedCheckoutThread = decodeCheckoutThreadBootstrap({
+      settings: checkoutSettings,
+      threads: [checkoutThread],
       checkouts: [codeCheckout],
       activity: [],
     }).threads[0]!;
     const rows = normalizeMobileInbox({
       hostId,
-      chatThreads: [],
-      workThreads: [],
-      codeThreads: [decodedCodeThread],
-      codeReviewStates: new Map([[decodedCodeThread.id, "approved"]]),
+      threads: [decodedCheckoutThread],
+      checkoutReviewStates: new Map([[decodedCheckoutThread.id, "approved"]]),
     });
     expect(rows).toEqual([
       expect.objectContaining({
         mode: "code",
-        threadId: decodedCodeThread.id,
+        threadId: decodedCheckoutThread.id,
         reviewState: "approved",
       }),
     ]);
@@ -476,17 +549,20 @@ describe("mobileInboxClient", () => {
     const fetch = vi.fn(async ({ path }: { path: string }) => {
       if (path === "/api/chat/bootstrap") {
         return Response.json(
-          decodeChatBootstrap({ settings: chatSettings, threads: [chatThread] }),
+          decodeFolderlessThreadBootstrap({
+            settings: folderlessSettings,
+            threads: [folderlessThread],
+          }),
         );
       }
       if (path === "/api/work/threads/bootstrap") {
-        return Response.json(decodeWorkThreadBootstrap({ threads: [workThread] }));
+        return Response.json(decodeFolderThreadBootstrap({ threads: [folderThread] }));
       }
       if (path === "/api/code/bootstrap") {
         return Response.json(
-          decodeCodeBootstrap({
-            settings: codeSettings,
-            threads: [codeThread],
+          decodeCheckoutThreadBootstrap({
+            settings: checkoutSettings,
+            threads: [checkoutThread],
             checkouts: [codeCheckout],
             activity: [],
           }),
@@ -543,14 +619,14 @@ describe("mobileInboxClient", () => {
 
   it("gives a Chat and a Code row the position and run state its computer reports", async () => {
     const answers: Readonly<Record<string, unknown>> = {
-      "/api/chat/bootstrap": { settings: chatSettings, threads: [chatThread] },
+      "/api/chat/bootstrap": { settings: folderlessSettings, threads: [folderlessThread] },
       "/api/chat/navigation": {
         threads: [
           {
-            id: chatThread.id,
-            title: chatThread.title,
-            providerInstanceId: chatThread.providerInstanceId,
-            updatedAt: chatThread.updatedAt,
+            id: folderlessThread.id,
+            title: folderlessThread.title,
+            providerInstanceId: folderlessThread.providerInstanceId,
+            updatedAt: folderlessThread.updatedAt,
             lastSequence: 31,
             followUpOpen: false,
             executing: true,
@@ -559,8 +635,8 @@ describe("mobileInboxClient", () => {
       },
       "/api/work/threads/bootstrap": { threads: [] },
       "/api/code/navigation": {
-        threads: [codeThread],
-        activity: [{ threadId: codeThread.id, lastSequence: 44 }],
+        threads: [checkoutThread],
+        activity: [{ threadId: checkoutThread.id, lastSequence: 44 }],
         runtime: [],
       },
       "/api/code/board": codeBoard,
@@ -578,10 +654,10 @@ describe("mobileInboxClient", () => {
 
   it("gives a Work row the position its computer reports, and none from a computer that reports none", async () => {
     const answers = (work: unknown): Readonly<Record<string, unknown>> => ({
-      "/api/chat/bootstrap": { settings: chatSettings, threads: [] },
+      "/api/chat/bootstrap": { settings: folderlessSettings, threads: [] },
       "/api/work/threads/bootstrap": work,
       "/api/code/bootstrap": {
-        settings: codeSettings,
+        settings: checkoutSettings,
         threads: [],
         checkouts: [],
         activity: [],
@@ -594,27 +670,29 @@ describe("mobileInboxClient", () => {
         authenticatedFetch: async ({ path }) => Response.json(answers(work)[path]),
       });
     const reported = await listWith({
-      threads: [workThread],
-      activity: [{ threadId: workThread.id, lastSequence: 57 }],
+      threads: [folderThread],
+      activity: [{ threadId: folderThread.id, lastSequence: 57 }],
     });
     expect(reported.find((row) => row.mode === "work")?.lastSequence).toBe(57);
-    const older = await listWith({ threads: [workThread] });
+    const older = await listWith({ threads: [folderThread] });
     expect(older.find((row) => row.mode === "work")?.lastSequence).toBeUndefined();
   });
 
   it("surfaces an unavailable authoritative Code Board instead of discarding it", async () => {
     const fetch = vi.fn(async ({ path }: { path: string }) => {
       if (path === "/api/chat/bootstrap") {
-        return Response.json(decodeChatBootstrap({ settings: chatSettings, threads: [] }));
+        return Response.json(
+          decodeFolderlessThreadBootstrap({ settings: folderlessSettings, threads: [] }),
+        );
       }
       if (path === "/api/work/threads/bootstrap") {
-        return Response.json(decodeWorkThreadBootstrap({ threads: [] }));
+        return Response.json(decodeFolderThreadBootstrap({ threads: [] }));
       }
       if (path === "/api/code/bootstrap") {
         return Response.json(
-          decodeCodeBootstrap({
-            settings: codeSettings,
-            threads: [codeThread],
+          decodeCheckoutThreadBootstrap({
+            settings: checkoutSettings,
+            threads: [checkoutThread],
             checkouts: [codeCheckout],
             activity: [],
           }),
@@ -631,7 +709,7 @@ describe("mobileInboxClient", () => {
       }),
     ).rejects.toMatchObject({
       category: "unavailable",
-      message: "Code Board state could not be loaded from the host.",
+      message: "Could not load the Board from the host.",
     });
   });
 
@@ -654,9 +732,9 @@ describe("mobileInboxClient", () => {
     });
   });
 
-  it("loads a chat thread view and sends a follow-up", async () => {
-    const view = decodeChatThreadView({
-      thread: chatThread,
+  it("loads a text thread view and sends a follow-up", async () => {
+    const view = decodeFolderlessThreadView({
+      thread: folderlessThread,
       turns: [],
       lastSequence: 0,
       contents: [],
@@ -680,30 +758,32 @@ describe("mobileInboxClient", () => {
       authenticatedFetch: fetch as MobileRemoteTransport["authenticatedFetch"],
     };
 
-    await expect(loadMobileChatThread(transport, chatThread.id)).resolves.toMatchObject({
-      thread: { id: chatThread.id },
-    });
-    await sendMobileChatTurn({
+    await expect(loadMobileFolderlessThread(transport, folderlessThread.id)).resolves.toMatchObject(
+      {
+        thread: { id: folderlessThread.id },
+      },
+    );
+    await sendMobileFolderlessTurn({
       transport,
-      threadId: chatThread.id,
-      expectedVersion: chatThread.version,
+      threadId: folderlessThread.id,
+      expectedVersion: folderlessThread.version,
       prompt: "Ship the mobile inbox",
     });
     expect(fetch).toHaveBeenCalledWith(
       expect.objectContaining({
         method: "POST",
         path: "/api/chat/commands",
-        body: expect.stringContaining("send-chat-turn"),
+        body: expect.stringContaining(WIRE_THREAD_COMMAND.text.sendTurn),
         // The phone reads the reply from the thread, so it does not wait for it here.
         headers: { prefer: "respond-async" },
       }),
     );
   });
 
-  describe("opening a Chat thread on its newest window", () => {
+  describe("opening a text thread on its newest window", () => {
     const emptyView = () =>
-      decodeChatThreadView({
-        thread: chatThread,
+      decodeFolderlessThreadView({
+        thread: folderlessThread,
         turns: [],
         lastSequence: 7,
         contents: [],
@@ -743,10 +823,10 @@ describe("mobileInboxClient", () => {
         }),
       );
 
-      const tail = await loadMobileChatTail(transport, chatThread.id);
+      const tail = await loadMobileFolderlessTail(transport, folderlessThread.id);
 
       expect(tail).toMatchObject({ hasEarlier: true, windowed: true });
-      expect(paths).toEqual([`/api/chat/threads/${chatThread.id}/window?limit=30`]);
+      expect(paths).toEqual([`/api/chat/threads/${folderlessThread.id}/window?limit=30`]);
     });
 
     it("falls back to the whole thread on a host without the window read", async () => {
@@ -756,10 +836,10 @@ describe("mobileInboxClient", () => {
           : Response.json(emptyView()),
       );
 
-      const tail = await loadMobileChatTail(transport, chatThread.id);
+      const tail = await loadMobileFolderlessTail(transport, folderlessThread.id);
 
       expect(tail).toMatchObject({ hasEarlier: false, windowed: false });
-      expect(paths.at(-1)).toBe(`/api/chat/threads/${chatThread.id}`);
+      expect(paths.at(-1)).toBe(`/api/chat/threads/${folderlessThread.id}`);
     });
 
     it("loads the turns before the oldest one it holds", async () => {
@@ -773,27 +853,27 @@ describe("mobileInboxClient", () => {
         }),
       );
 
-      const page = await loadMobileEarlierChatTurns(
+      const page = await loadMobileEarlierFolderlessTurns(
         transport,
-        chatThread.id,
+        folderlessThread.id,
         "22222222-2222-4222-8222-222222222222",
       );
 
       expect(page.hasEarlier).toBe(false);
       expect(paths).toEqual([
-        `/api/chat/threads/${chatThread.id}/window?limit=30&before=22222222-2222-4222-8222-222222222222`,
+        `/api/chat/threads/${folderlessThread.id}/window?limit=30&before=22222222-2222-4222-8222-222222222222`,
       ]);
     });
   });
 
-  function chatViewAnswer(attemptExtras: Record<string, unknown>, viewExtras = {}) {
+  function folderlessViewAnswer(attemptExtras: Record<string, unknown>, viewExtras = {}) {
     const turnId = "22222222-2222-4222-8222-222222222222";
     return {
-      thread: chatThread,
+      thread: folderlessThread,
       turns: [
         {
           id: turnId,
-          threadId: chatThread.id,
+          threadId: folderlessThread.id,
           sequence: 1,
           userMessageRef: {
             contentId: "44444444-4444-4444-8444-444444444444",
@@ -805,10 +885,10 @@ describe("mobileInboxClient", () => {
             {
               id: "33333333-3333-4333-8333-333333333333",
               turnId,
-              threadId: chatThread.id,
-              providerInstanceId: chatThread.providerInstanceId,
+              threadId: folderlessThread.id,
+              providerInstanceId: folderlessThread.providerInstanceId,
               providerSessionId: "66666666-6666-4666-8666-666666666666",
-              modelId: chatThread.modelId,
+              modelId: folderlessThread.modelId,
               contextManifestId: "77777777-7777-4777-8777-777777777777",
               outcome: "completed",
               responseRefs: [],
@@ -837,22 +917,22 @@ describe("mobileInboxClient", () => {
     return { hostId, authenticatedFetch: fetch as MobileRemoteTransport["authenticatedFetch"] };
   }
 
-  it("shows a chat thread whose answer carries fields this build does not know", async () => {
-    const answer = chatViewAnswer(
+  it("shows a text thread whose answer carries fields this build does not know", async () => {
+    const answer = folderlessViewAnswer(
       { futureActivity: [{ id: "step-1", name: "search", state: "succeeded" }] },
       { pagination: { before: null } },
     );
-    const view = await loadMobileChatThread(transportAnswering(answer), chatThread.id);
-    expect(view.thread.id).toBe(chatThread.id);
+    const view = await loadMobileFolderlessThread(transportAnswering(answer), folderlessThread.id);
+    expect(view.thread.id).toBe(folderlessThread.id);
     expect(view.turns[0]?.attempts[0]?.outcome).toBe("completed");
     expect(view.turns[0]?.attempts[0]).not.toHaveProperty("futureActivity");
     expect(view).not.toHaveProperty("pagination");
   });
 
-  it("still refuses a chat thread whose known field has the wrong type", async () => {
-    const answer = chatViewAnswer({ outcome: 7 });
+  it("still refuses a text thread whose known field has the wrong type", async () => {
+    const answer = folderlessViewAnswer({ outcome: 7 });
     await expect(
-      loadMobileChatThread(transportAnswering(answer), chatThread.id),
+      loadMobileFolderlessThread(transportAnswering(answer), folderlessThread.id),
     ).rejects.toMatchObject({ category: "incompatible" });
   });
 
@@ -869,28 +949,30 @@ describe("mobileInboxClient", () => {
     };
     const turnId = "00000000-0000-4000-8000-000000000011";
     const attemptId = "00000000-0000-4000-8000-000000000012";
-    await interruptMobileChatTurn({
+    await interruptMobileFolderlessTurn({
       transport,
-      threadId: chatThread.id,
-      expectedVersion: chatThread.version,
+      threadId: folderlessThread.id,
+      expectedVersion: folderlessThread.version,
       turnId,
       attemptId,
     });
-    await retryMobileChatTurn({
+    await retryMobileFolderlessTurn({
       transport,
-      threadId: chatThread.id,
-      expectedVersion: chatThread.version,
+      threadId: folderlessThread.id,
+      expectedVersion: folderlessThread.version,
       turnId,
       attemptId,
     });
     expect(fetch).toHaveBeenNthCalledWith(
       1,
-      expect.objectContaining({ body: expect.stringContaining("interrupt-chat-turn") }),
+      expect.objectContaining({
+        body: expect.stringContaining(WIRE_THREAD_COMMAND.text.interruptTurn),
+      }),
     );
     expect(fetch).toHaveBeenNthCalledWith(
       2,
       expect.objectContaining({
-        body: expect.stringContaining("retry-chat-turn"),
+        body: expect.stringContaining(WIRE_THREAD_COMMAND.text.retryTurn),
         headers: { prefer: "respond-async" },
       }),
     );
@@ -899,7 +981,7 @@ describe("mobileInboxClient", () => {
   it("uploads chat attachments with binary contentType", async () => {
     const attachment = {
       id: "00000000-0000-4000-8000-000000000021",
-      threadId: chatThread.id,
+      threadId: folderlessThread.id,
       displayName: "shot.png",
       mediaType: "image/png",
       byteLength: 4,
@@ -914,9 +996,9 @@ describe("mobileInboxClient", () => {
     };
     const bytes = new Uint8Array([1, 2, 3, 4]);
     await expect(
-      uploadMobileChatAttachment({
+      uploadMobileFolderlessAttachment({
         transport,
-        threadId: chatThread.id,
+        threadId: folderlessThread.id,
         attachmentId: attachment.id,
         displayName: "shot.png",
         mediaType: "image/png",
@@ -934,7 +1016,7 @@ describe("mobileInboxClient", () => {
   });
 
   it("subscribes to chat NDJSON events through authenticated transport", async () => {
-    const threadId = chatThread.id;
+    const threadId = folderlessThread.id;
     const frame = {
       threadId,
       sequence: 1,
@@ -944,7 +1026,7 @@ describe("mobileInboxClient", () => {
           id: "00000000-0000-4000-8000-000000000031",
           turnId: "00000000-0000-4000-8000-000000000032",
           threadId,
-          providerInstanceId: chatThread.providerInstanceId,
+          providerInstanceId: folderlessThread.providerInstanceId,
           providerSessionId: "00000000-0000-4000-8000-000000000033",
           modelId: "model-a",
           contextManifestId: "00000000-0000-4000-8000-000000000034",
@@ -972,7 +1054,7 @@ describe("mobileInboxClient", () => {
     };
     const controller = new AbortController();
     const arrived: Array<ReadonlyArray<number>> = [];
-    for await (const frames of subscribeMobileChatEvents({
+    for await (const frames of subscribeMobileFolderlessThreadEvents({
       transport,
       threadId,
       afterSequence: 0,
@@ -998,36 +1080,42 @@ describe("mobileInboxClient", () => {
       hostId,
       authenticatedFetch: fetch as MobileRemoteTransport["authenticatedFetch"],
     };
-    await completeMobileChatWorkItem({
+    await completeMobileThreadWorkItem({
       transport,
-      threadId: chatThread.id,
+      threadId: folderlessThread.id,
       expectedVersion: 2,
       itemId: "00000000-0000-4000-8000-000000000041",
     });
-    await cancelMobileChatWorkItem({
+    await cancelMobileThreadWorkItem({
       transport,
-      threadId: chatThread.id,
+      threadId: folderlessThread.id,
       expectedVersion: 3,
       itemId: "00000000-0000-4000-8000-000000000041",
     });
-    await completeMobileChatFollowUp({
+    await completeMobileFolderlessFollowUp({
       transport,
-      threadId: chatThread.id,
+      threadId: folderlessThread.id,
       expectedVersion: 1,
       acknowledgedThroughSequence: 4,
     });
     expect(fetch).toHaveBeenCalledTimes(3);
     expect(fetch).toHaveBeenNthCalledWith(
       1,
-      expect.objectContaining({ body: expect.stringContaining("complete-chat-work-item") }),
+      expect.objectContaining({
+        body: expect.stringContaining(WIRE_THREAD_COMMAND.text.completeWorkItem),
+      }),
     );
     expect(fetch).toHaveBeenNthCalledWith(
       2,
-      expect.objectContaining({ body: expect.stringContaining("cancel-chat-work-item") }),
+      expect.objectContaining({
+        body: expect.stringContaining(WIRE_THREAD_COMMAND.text.cancelWorkItem),
+      }),
     );
     expect(fetch).toHaveBeenNthCalledWith(
       3,
-      expect.objectContaining({ body: expect.stringContaining("complete-chat-follow-up") }),
+      expect.objectContaining({
+        body: expect.stringContaining(WIRE_THREAD_COMMAND.text.completeFollowUp),
+      }),
     );
   });
 
@@ -1037,9 +1125,9 @@ describe("mobileInboxClient", () => {
       authenticatedFetch: vi.fn(),
     };
     await expect(
-      sendMobileChatTurn({
+      sendMobileFolderlessTurn({
         transport,
-        threadId: chatThread.id,
+        threadId: folderlessThread.id,
         expectedVersion: 1,
         prompt: "   ",
       }),
@@ -1047,13 +1135,16 @@ describe("mobileInboxClient", () => {
     expect(transport.authenticatedFetch).not.toHaveBeenCalled();
   });
 
-  it("changes a Chat thread's option values before the follow-up when the person chose them", async () => {
+  it("changes a text thread's option values before the follow-up when the person chose them", async () => {
     const bodies: Array<{ kind?: string; modelOptionValues?: Record<string, string> }> = [];
     const fetch = vi.fn(async ({ body }: { body?: string }) => {
       const payload = JSON.parse(body ?? "{}") as { kind?: string };
       bodies.push(payload);
-      if (payload.kind === "change-chat-provider") {
-        return Response.json({ kind: "thread-updated", thread: { ...chatThread, version: 2 } });
+      if (payload.kind === WIRE_THREAD_COMMAND.text.changeProvider) {
+        return Response.json({
+          kind: "thread-updated",
+          thread: { ...folderlessThread, version: 2 },
+        });
       }
       return new Response(null, { status: 200 });
     });
@@ -1061,26 +1152,29 @@ describe("mobileInboxClient", () => {
       hostId,
       authenticatedFetch: fetch as MobileRemoteTransport["authenticatedFetch"],
     };
-    await sendMobileChatTurn({
+    await sendMobileFolderlessTurn({
       transport,
-      threadId: chatThread.id,
+      threadId: folderlessThread.id,
       expectedVersion: 1,
       prompt: "Go on",
-      providerInstanceId: chatThread.providerInstanceId,
-      modelId: chatThread.modelId,
+      providerInstanceId: folderlessThread.providerInstanceId,
+      modelId: folderlessThread.modelId,
       modelOptionValues: { effort: "high" },
     });
-    expect(bodies.map((body) => body.kind)).toEqual(["change-chat-provider", "send-chat-turn"]);
+    expect(bodies.map((body) => body.kind)).toEqual([
+      WIRE_THREAD_COMMAND.text.changeProvider,
+      WIRE_THREAD_COMMAND.text.sendTurn,
+    ]);
     expect(bodies[0]?.modelOptionValues).toEqual({ effort: "high" });
   });
 
-  it("creates a host Chat thread and starts the first turn", async () => {
+  it("creates a host text thread and starts the first turn", async () => {
     const created = {
       kind: "thread-created",
-      thread: { ...chatThread, title: "Ship mobile create", version: 1 },
+      thread: { ...folderlessThread, title: "Ship mobile create", version: 1 },
     };
-    const view = decodeChatThreadView({
-      thread: { ...chatThread, title: "Ship mobile create", version: 2 },
+    const view = decodeFolderlessThreadView({
+      thread: { ...folderlessThread, title: "Ship mobile create", version: 2 },
       turns: [],
       lastSequence: 1,
       contents: [],
@@ -1094,8 +1188,8 @@ describe("mobileInboxClient", () => {
       async ({ method, path, body }: { method: string; path: string; body?: string }) => {
         if (method === "POST" && path === "/api/chat/commands") {
           const payload = JSON.parse(body ?? "{}") as { kind?: string };
-          if (payload.kind === "create-chat-thread") return Response.json(created);
-          if (payload.kind === "send-chat-turn") {
+          if (payload.kind === WIRE_THREAD_COMMAND.text.create) return Response.json(created);
+          if (payload.kind === WIRE_THREAD_COMMAND.text.sendTurn) {
             return new Response(null, { status: 200 });
           }
         }
@@ -1110,7 +1204,7 @@ describe("mobileInboxClient", () => {
       authenticatedFetch: fetch as MobileRemoteTransport["authenticatedFetch"],
     };
 
-    const row = await createMobileChatWithFirstTurn({
+    const row = await createMobileTextThreadWithFirstTurn({
       transport,
       prompt: "Ship mobile create",
     });
@@ -1118,30 +1212,30 @@ describe("mobileInboxClient", () => {
       hostId,
       mode: "chat",
       title: "Ship mobile create",
-      threadId: chatThread.id,
+      threadId: folderlessThread.id,
     });
     expect(fetch).toHaveBeenCalledWith(
       expect.objectContaining({
         method: "POST",
-        body: expect.stringContaining("create-chat-thread"),
+        body: expect.stringContaining(WIRE_THREAD_COMMAND.text.create),
       }),
     );
     expect(fetch).toHaveBeenCalledWith(
       expect.objectContaining({
         method: "POST",
-        body: expect.stringContaining("send-chat-turn"),
+        body: expect.stringContaining(WIRE_THREAD_COMMAND.text.sendTurn),
       }),
     );
 
-    await expect(createMobileChatThread({ transport, title: "   " })).rejects.toMatchObject({
+    await expect(createMobileFolderlessThread({ transport, title: "   " })).rejects.toMatchObject({
       category: "unavailable",
     });
   });
 
   it("sends a first turn with files against the version the thread has after they went up", async () => {
-    const thread = { ...chatThread, title: "Read this error", version: 1 };
+    const thread = { ...folderlessThread, title: "Read this error", version: 1 };
     const view = (version: number) =>
-      decodeChatThreadView({
+      decodeFolderlessThreadView({
         thread: { ...thread, version },
         turns: [],
         lastSequence: version,
@@ -1159,9 +1253,9 @@ describe("mobileInboxClient", () => {
       async ({ method, path, body }: { method: string; path: string; body?: string }) => {
         if (method === "POST" && path === "/api/chat/commands") {
           const payload = JSON.parse(body ?? "{}") as { kind?: string };
-          if (payload.kind === "create-chat-thread")
+          if (payload.kind === WIRE_THREAD_COMMAND.text.create)
             return Response.json({ kind: "thread-created", thread });
-          if (payload.kind === "send-chat-turn") {
+          if (payload.kind === WIRE_THREAD_COMMAND.text.sendTurn) {
             sent.push(payload);
             return new Response(null, { status: 200 });
           }
@@ -1176,7 +1270,7 @@ describe("mobileInboxClient", () => {
       authenticatedFetch: fetch as MobileRemoteTransport["authenticatedFetch"],
     };
 
-    await createMobileChatWithFirstTurn({
+    await createMobileTextThreadWithFirstTurn({
       transport,
       prompt: "Read this error",
       attach: async () => {
@@ -1195,19 +1289,19 @@ describe("mobileInboxClient", () => {
   it("applies change-chat-provider before the first turn when a model is selected", async () => {
     const created = {
       kind: "thread-created",
-      thread: { ...chatThread, title: "Model pick", version: 1, modelId: "model-a" },
+      thread: { ...folderlessThread, title: "Model pick", version: 1, modelId: "model-a" },
     };
     const updated = {
       kind: "thread-updated",
       thread: {
-        ...chatThread,
+        ...folderlessThread,
         title: "Model pick",
         version: 2,
         modelId: "model-b",
         providerInstanceId: "10000000-0000-4000-8000-000000000001",
       },
     };
-    const view = decodeChatThreadView({
+    const view = decodeFolderlessThreadView({
       thread: updated.thread,
       turns: [],
       lastSequence: 1,
@@ -1229,14 +1323,14 @@ describe("mobileInboxClient", () => {
             modelOptionValues?: Record<string, string>;
           };
           kinds.push(payload.kind ?? "");
-          if (payload.kind === "create-chat-thread") return Response.json(created);
-          if (payload.kind === "change-chat-provider") {
+          if (payload.kind === WIRE_THREAD_COMMAND.text.create) return Response.json(created);
+          if (payload.kind === WIRE_THREAD_COMMAND.text.changeProvider) {
             expect(payload.modelId).toBe("model-b");
             expect(payload.modelOptionValues).toEqual({ effort: "high" });
             expect(payload.expectedVersion).toBe(1);
             return Response.json(updated);
           }
-          if (payload.kind === "send-chat-turn") {
+          if (payload.kind === WIRE_THREAD_COMMAND.text.sendTurn) {
             expect(payload.expectedVersion).toBe(2);
             return new Response(null, { status: 200 });
           }
@@ -1252,18 +1346,22 @@ describe("mobileInboxClient", () => {
       authenticatedFetch: fetch as MobileRemoteTransport["authenticatedFetch"],
     };
 
-    await createMobileChatWithFirstTurn({
+    await createMobileTextThreadWithFirstTurn({
       transport,
       prompt: "Model pick",
       providerInstanceId: "10000000-0000-4000-8000-000000000001",
       modelId: "model-b",
       modelOptionValues: { effort: "high" },
     });
-    expect(kinds).toEqual(["create-chat-thread", "change-chat-provider", "send-chat-turn"]);
+    expect(kinds).toEqual([
+      WIRE_THREAD_COMMAND.text.create,
+      WIRE_THREAD_COMMAND.text.changeProvider,
+      WIRE_THREAD_COMMAND.text.sendTurn,
+    ]);
 
-    const changed = await changeMobileChatProvider({
+    const changed = await changeMobileFolderlessProvider({
       transport,
-      threadId: chatThread.id,
+      threadId: folderlessThread.id,
       expectedVersion: 1,
       providerInstanceId: "10000000-0000-4000-8000-000000000001",
       modelId: "model-b",
@@ -1300,7 +1398,7 @@ describe("mobileInboxClient", () => {
   });
 
   it("preserves coordinator and worker metadata on Code and Work inbox rows", () => {
-    const workCoord = decodeWorkThread({
+    const workCoord = decodeThreadWithFolderGrant({
       id: "00000000-0000-4000-8000-000000000050",
       projectId: "20000000-0000-4000-8000-000000000001",
       title: "Work coordinator",
@@ -1311,7 +1409,7 @@ describe("mobileInboxClient", () => {
       createdAt: now,
       updatedAt: later,
     });
-    const workWorker = decodeWorkThread({
+    const workWorker = decodeThreadWithFolderGrant({
       id: "00000000-0000-4000-8000-000000000051",
       projectId: "20000000-0000-4000-8000-000000000001",
       title: "Work worker",
@@ -1325,10 +1423,12 @@ describe("mobileInboxClient", () => {
     });
     const rows = normalizeMobileInbox({
       hostId,
-      chatThreads: [],
-      workThreads: [workCoord, workWorker],
-      codeThreads: [],
-      workCoordinatorThreadIds: new Set(["00000000-0000-4000-8000-000000000050"]),
+      threads: [workCoord, workWorker],
+      byRoute: {
+        [THREAD_ROUTE.folder]: {
+          coordinatorThreadIds: new Set(["00000000-0000-4000-8000-000000000050"]),
+        },
+      },
     });
     expect(rows.find((row) => row.threadId === String(workCoord.id))?.coordinator).toBe(true);
     expect(rows.find((row) => row.threadId === String(workWorker.id))?.coordinatorThreadId).toBe(

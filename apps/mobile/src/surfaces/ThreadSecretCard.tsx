@@ -355,9 +355,9 @@ function Choice(props: {
 }
 
 /**
- * What the card can promise to keep out of the chat, then who can use it. A
+ * What the card can promise to keep out of messages, then who can use it. A
  * field that shows what is typed is promised nothing: if a command prints it,
- * the chat shows it. Nor is a hidden answer the host may not hide, and the
+ * the thread shows it. Nor is a hidden answer the host may not hide, and the
  * warning for one too short to hide takes the promise's place.
  */
 function privacyNote(card: Card, hidden: ReadonlyArray<SecretAnswerCover>): string {
@@ -371,8 +371,8 @@ function privacyNote(card: Card, hidden: ReadonlyArray<SecretAnswerCover>): stri
   if (hidden.length === 0 || hidden.includes("unknown")) return use;
   const kept =
     hidden.length === card.fields.length
-      ? t("Kept out of chat.")
-      : t("Hidden fields are kept out of chat.");
+      ? t("Kept out of messages.")
+      : t("Hidden fields are kept out of messages.");
   return `${kept} ${use}`;
 }
 

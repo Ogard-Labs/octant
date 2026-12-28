@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { DesktopPaneClient } from "@octant/client-runtime/desktop-pane-client";
 import type {
   ComputerUseDestinationSelection,
@@ -98,7 +99,7 @@ export function useThreadDesktopDestination(input: {
       const answer = await client.request({
         kind: "overview",
         threadId,
-        ...(mode === "work" ? { mode: "work" } : {}),
+        ...(mode === THREAD_ROUTE.folder ? { mode: THREAD_ROUTE.folder } : {}),
       });
       if (activeThreadRef.current !== threadId) return;
       if (answer.status !== "overview") {

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { ACP_AGENT_KINDS, acpAgentProfile } from "@octant/contracts/acp-agent-profiles";
 import { isRetiredProviderDriverKind, type ProviderDriverKind } from "@octant/contracts/providers";
 import type {
@@ -178,7 +179,7 @@ function bundledProviderDriverManifest(spec: BundledDriverSpec) {
     license: { kind: "spdx", identifier: "MIT" },
     compatibility: {
       platforms: ["macos", "linux", "windows"],
-      modes: ["chat", "work", "code"],
+      modes: [THREAD_ROUTE.text, THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
       providerFamilies: [],
     },
     declaredCapabilities: [],
@@ -311,7 +312,7 @@ export function resolveBundledProviderDriverActivation(
     ...withheldPatch(plugin.driverKind),
     ...patch,
   });
-  if (!isExtensionComponentModeSafe("chat", component)) {
+  if (!isExtensionComponentModeSafe(THREAD_ROUTE.text, component)) {
     return { kind: "blocked" as const, reason: "mode-prohibited" as const };
   }
   return resolveExtensionActivation(activation);

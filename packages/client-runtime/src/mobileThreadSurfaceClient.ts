@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   BrowserAutomationSnapshot,
   BrowserThreadScope,
@@ -166,7 +167,7 @@ function viewFrom(
 export async function loadMobileBrowserSurface(input: {
   readonly transport: MobileRemoteTransport;
   readonly threadId: string;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly signal?: AbortSignal;
 }): Promise<MobileBrowserSurfaceView> {
   const { transport, threadId, mode, signal } = input;

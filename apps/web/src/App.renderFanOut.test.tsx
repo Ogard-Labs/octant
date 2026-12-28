@@ -1,4 +1,4 @@
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Profiler, createElement, type ComponentType } from "react";
@@ -7,10 +7,10 @@ import { App } from "./App";
 import {
   chats,
   client,
-  codeShellBootstrap,
+  checkoutShellBootstrap,
   codes,
-  codeThreadRows,
-  codeThreadId,
+  checkoutThreadRows,
+  checkoutThreadId,
   deferred,
   projectWindowCapability,
   projects,
@@ -93,11 +93,11 @@ vi.mock("./shell/WorkspaceView", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./shell/WorkspaceView")>();
   return { ...actual, WorkspaceView: profiled(actual.WorkspaceView, "threadPane") };
 });
-vi.mock("./code/CodeThreadWorkspace", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("./code/CodeThreadWorkspace")>();
+vi.mock("./checkout/CheckoutWorkspace", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./checkout/CheckoutWorkspace")>();
   return {
     ...actual,
-    CodeThreadWorkspace: profiled(actual.CodeThreadWorkspace, "transcript"),
+    CheckoutWorkspace: profiled(actual.CheckoutWorkspace, "transcript"),
   };
 });
 vi.mock("./environment/ThreadEnvironmentPanel", async (importOriginal) => {
@@ -201,7 +201,7 @@ function streamingCodes() {
       if (signal.aborted) return;
       lastSequence = sequence;
       yield {
-        threadId: codeThreadId,
+        threadId: checkoutThreadId,
         sequence,
         event: {
           kind: "thread-updated",
@@ -211,14 +211,14 @@ function streamingCodes() {
     }
     yield* idle(signal);
   }
-  const api: CodeClient = {
+  const api: CheckoutThreadClient = {
     ...base,
     subscribe: vi.fn((_threadId, _cursor, signal: AbortSignal) => {
       subscriptions += 1;
       return subscriptions === 1 ? burst(signal) : idle(signal);
     }) as never,
     thread: vi.fn(async () => {
-      const view = (await base.thread(codeThreadId)) as { readonly thread: unknown };
+      const view = (await base.thread(checkoutThreadId)) as { readonly thread: unknown };
       return { ...view, lastSequence } as never;
     }),
   };
@@ -259,7 +259,7 @@ async function firstLoadSettled() {
   }
 }
 
-describe("render fan-out of a streaming Code turn", () => {
+describe("render fan-out of a streaming checkout turn", () => {
   it("commits only the transcript for a streamed event: not the sidebar, chrome, readers, pane header, dock or its open tool", async () => {
     const { api, release } = streamingCodes();
     render(
@@ -270,14 +270,14 @@ describe("render fan-out of a streaming Code turn", () => {
         }}
       >
         <App
-          chatClient={chats()}
-          codeClient={api}
+          folderlessThreadClient={chats()}
+          checkoutThreadClient={api}
           isNarrow={false}
           launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
           projectClient={projects()}
           projectWindowCapability={projectWindowCapability}
           providerClient={providers()}
-          shellClient={client(codeShellBootstrap())}
+          shellClient={client(checkoutShellBootstrap())}
         />
       </Profiler>,
     );
@@ -371,17 +371,17 @@ function layOutSidebar() {
 
 /**
  * Renders the shell with `LISTED_THREADS` rows across Code and Chat, with the
- * first Code thread open, and returns the client whose navigation answer the
+ * first checkout thread open, and returns the client whose navigation answer the
  * test changes between reads.
  */
 async function renderOverListedThreads() {
   const base = codes();
-  const chatClient = chats();
+  const folderlessThreadClient = chats();
   // The shared list also includes the one thread from chats().
-  const rows = await codeThreadRows(base, LISTED_THREADS - 1);
+  const rows = await checkoutThreadRows(base, LISTED_THREADS - 1);
   const listed = rows();
   let answer = listed.slice(0, 1);
-  const api: CodeClient = {
+  const api: CheckoutThreadClient = {
     ...base,
     navigation: vi.fn(async () => ({ threads: answer, activity: [] }) as never),
   };
@@ -392,14 +392,14 @@ async function renderOverListedThreads() {
   layOutSidebar();
   const { container } = render(
     <App
-      chatClient={chatClient}
-      codeClient={api}
+      folderlessThreadClient={folderlessThreadClient}
+      checkoutThreadClient={api}
       isNarrow={false}
       launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
       projectClient={projects()}
       projectWindowCapability={projectWindowCapability}
       providerClient={providers()}
-      shellClient={client(codeShellBootstrap())}
+      shellClient={client(checkoutShellBootstrap())}
     />,
   );
   await vi.waitFor(() => expect(commits.transcript).toBeGreaterThan(initialTranscriptCommits), {
@@ -419,8 +419,8 @@ async function renderOverListedThreads() {
   expect(drawn.length).toBeGreaterThan(0);
   expect(drawn.length).toBeLessThan(LISTED_THREADS);
   expect(drawn[0]).toHaveAttribute("aria-setsize", String(LISTED_THREADS));
-  expect(chatClient.navigation).toHaveBeenCalledOnce();
-  expect(chatClient.bootstrap).not.toHaveBeenCalled();
+  expect(folderlessThreadClient.navigation).toHaveBeenCalledOnce();
+  expect(folderlessThreadClient.bootstrap).not.toHaveBeenCalled();
   return {
     api,
     rows,
@@ -430,7 +430,7 @@ async function renderOverListedThreads() {
   };
 }
 
-async function readNavigationNotice(api: CodeClient) {
+async function readNavigationNotice(api: CheckoutThreadClient) {
   const reads = vi.mocked(api.navigation).mock.calls.length;
   // The navigation read starts in an effect of the revision change. Waiting for
   // it inside the callback can block the very commit that starts the read.
@@ -440,7 +440,7 @@ async function readNavigationNotice(api: CodeClient) {
   expect(vi.mocked(api.navigation).mock.calls.length).toBeGreaterThan(reads);
 }
 
-async function commitsAfterOneNotice(api: CodeClient) {
+async function commitsAfterOneNotice(api: CheckoutThreadClient) {
   const before = snapshot();
   await readNavigationNotice(api);
   const after = snapshot();

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import {
@@ -11,8 +12,8 @@ import {
   type TurnUsage,
 } from "@octant/contracts";
 import { threadTitleEndpointSource } from "@octant/domain/automatic-model-policy";
-import type { CodeWorktreeBranchSuggestionPort } from "../code/codeService";
-import { suggestWorktreeBranchWords } from "../code/worktreeBranchSuggestion";
+import type { CodeWorktreeBranchSuggestionPort } from "../checkout/checkoutThreadService";
+import { suggestWorktreeBranchWords } from "../checkout/worktreeBranchSuggestion";
 import type { PersistenceService } from "../persistence/persistenceService";
 import type { ProviderRuntimeRegistry } from "../providers/providerRuntimeRegistry";
 import { recordUnplannedUsage } from "../shield/shieldUsageLedger";
@@ -26,7 +27,7 @@ import { makeConfiguredProviderDriver, type ConfiguredProviderDriverOptions } fr
 const SUGGESTION_TOKEN_BOUND = 4_000;
 
 /**
- * The host's one branch-name suggester. It runs on the model the Code composer
+ * The host's one branch-name suggester. It runs on the model the checkout composer
  * has selected, on the same Project rules and spend ceilings a turn there
  * would meet, and only when a person asks for it.
  */
@@ -34,7 +35,7 @@ export function createHostWorktreeBranchSuggester(deps: {
   readonly persistence: PersistenceService;
   readonly providerRuntimeRegistry: Pick<ProviderRuntimeRegistry, "observedState">;
   readonly isProjectPolicyTargetAllowed: (
-    project: Exclude<Project, { readonly type: "chat" }>,
+    project: Exclude<Project, { readonly type: typeof THREAD_ROUTE.text }>,
     providerInstanceId: ProviderInstance["id"],
     modelId: ProviderModel["id"],
   ) => boolean;
@@ -65,7 +66,7 @@ export function createHostWorktreeBranchSuggester(deps: {
       }
       const project = persistence.readProject(input.projectId);
       if (
-        project?.type !== "code" ||
+        project?.type !== THREAD_ROUTE.checkout ||
         project.lifecycle !== "active" ||
         !deps.isProjectPolicyTargetAllowed(project, instance.id, model.id)
       ) {
@@ -90,7 +91,7 @@ export function createHostWorktreeBranchSuggester(deps: {
         reservationId,
         // A draft has no thread yet, so only the Project's ceilings can apply.
         threadId: reservationId,
-        threadType: "code-thread",
+        threadType: "thread.checkout",
         projectId: String(input.projectId),
         turnUpperBoundTokens: SUGGESTION_TOKEN_BOUND,
         // The selected gateway can set its own prices for any model ID.
@@ -163,7 +164,7 @@ export function createHostWorktreeBranchSuggester(deps: {
           threadTitleEndpointSource(instance) === titleSetting.source &&
           deps.providerRuntimeRegistry.observedState(choice.providerInstanceId)?.readiness ===
             "ready" &&
-          project?.type === "code" &&
+          project?.type === THREAD_ROUTE.checkout &&
           project.lifecycle === "active" &&
           deps.isProjectPolicyTargetAllowed(project, instance.id, model.id)
         ) {

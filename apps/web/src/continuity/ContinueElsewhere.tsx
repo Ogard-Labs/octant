@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { lazy, Suspense, useContext, useEffect, useId, useRef, useState } from "react";
 import type { ConversationInputPolicy } from "@octant/contracts/conversation-inputs";
 import type { ModelPickerSelection, PickerGroup } from "@octant/domain";
@@ -8,7 +9,7 @@ import { PhoneContinuationContext } from "./PhoneContinuation";
 const ContinueElsewhereDialog = lazy(() => import("./ContinueElsewhereDialog"));
 
 export interface ContinueElsewhereProps {
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly threadId: string;
   readonly groups: ReadonlyArray<PickerGroup>;
   readonly selected: Pick<ModelPickerSelection, "providerInstanceId" | "modelId">;

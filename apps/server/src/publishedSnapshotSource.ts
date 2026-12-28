@@ -1,30 +1,29 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
-  decodeCodeThreadId,
-  decodeWorkThreadId,
-  type CodeConversationPage,
-  type CodeThreadId,
+  decodeThreadId,
+  type ThreadId,
+  type CheckoutConversationPage,
   type PublishedSnapshotRunRequest,
   type ThreadPublishedSnapshot,
   type WindowId,
-  type WorkThreadId,
-  type WorkTurnState,
+  type FolderTurnState,
 } from "@octant/contracts";
 
-const CODE_CONVERSATION_PAGE = 50;
+const CHECKOUT_CONVERSATION_PAGE = 50;
 
 export interface PublishedSnapshotSourceDependencies {
-  /** Every turn of a Work thread, under the window's read check. */
-  readonly workTurns: (
+  /** Every turn of a folder thread, under the window's read check. */
+  readonly folderTurns: (
     windowId: WindowId,
-    threadId: WorkThreadId,
-  ) => Promise<ReadonlyArray<WorkTurnState>>;
-  /** One forward page of a Code thread's conversation, under the window's read check. */
-  readonly codeConversation?: (
+    threadId: ThreadId,
+  ) => Promise<ReadonlyArray<FolderTurnState>>;
+  /** One forward page of a checkout thread's conversation, under the window's read check. */
+  readonly checkoutConversation?: (
     windowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     afterCursor: number,
     limit: number,
-  ) => CodeConversationPage | Promise<CodeConversationPage>;
+  ) => CheckoutConversationPage | Promise<CheckoutConversationPage>;
 }
 
 /**
@@ -37,8 +36,8 @@ export function makePublishedSnapshotSource(dependencies: PublishedSnapshotSourc
     windowId: WindowId,
     request: PublishedSnapshotRunRequest,
   ): Promise<ThreadPublishedSnapshot | undefined> => {
-    if (request.mode === "work") {
-      const turns = await dependencies.workTurns(windowId, decodeWorkThreadId(request.threadId));
+    if (request.mode === THREAD_ROUTE.folder) {
+      const turns = await dependencies.folderTurns(windowId, decodeThreadId(request.threadId));
       for (const turn of turns) {
         const step = turn.toolSteps?.find(
           (candidate) => candidate.toolCallId === request.toolCallId,
@@ -47,12 +46,12 @@ export function makePublishedSnapshotSource(dependencies: PublishedSnapshotSourc
       }
       return undefined;
     }
-    const read = dependencies.codeConversation;
+    const read = dependencies.checkoutConversation;
     if (read === undefined) return undefined;
-    const threadId = decodeCodeThreadId(request.threadId);
+    const threadId = decodeThreadId(request.threadId);
     let cursor = 0;
     for (;;) {
-      const page = await read(windowId, threadId, cursor, CODE_CONVERSATION_PAGE);
+      const page = await read(windowId, threadId, cursor, CHECKOUT_CONVERSATION_PAGE);
       for (const turn of page.turns) {
         const step = turn.steps?.find(
           (candidate) => candidate.kind === "tool" && candidate.toolCallId === request.toolCallId,

@@ -31,7 +31,7 @@ import { threadBoardFilterKeeps, type ThreadBoardGrouping } from "./threadBoardG
 
 /** What an empty board shows once there is something, beside a sidebar that lists more than it. */
 export const EMPTY_BOARD_DETAIL =
-  "Each one shows here until you settle it, and Chats stay in the sidebar.";
+  "Each one shows here until you settle it, and text conversations stay in the sidebar.";
 
 /** One choice in a board's View: its name and what it can be. */
 export interface BoardViewChoice {

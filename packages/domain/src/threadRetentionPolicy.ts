@@ -1,5 +1,5 @@
 import type {
-  OctantMode,
+  ThreadRoute,
   ProjectId,
   RetentionScope,
   RetentionWindow,
@@ -47,7 +47,7 @@ export interface RetentionWindowBinding {
 }
 
 export interface ThreadRetentionSubject {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threadId: ThreadRetentionThreadId;
   readonly projectId?: ProjectId;
   readonly updatedAt: string;
@@ -149,7 +149,7 @@ export function decidePurgeThreads(input: {
    * erases is keyed by the bare id, so purging this thread would erase that
    * one's mark, history, and files too.
    */
-  readonly threadIdHeldByAnotherMode?: boolean;
+  readonly threadIdHeldByAnotherRoute?: boolean;
   readonly projectExists?: boolean;
 }): ThreadRetentionDecision {
   const authority = authorizeThreadRetentionAction({
@@ -172,7 +172,7 @@ export function decidePurgeThreads(input: {
       guidance: "That thread is not on this host.",
     };
   }
-  if (input.scope.kind === "thread" && input.threadIdHeldByAnotherMode === true) {
+  if (input.scope.kind === "thread" && input.threadIdHeldByAnotherRoute === true) {
     return {
       kind: "refused",
       reason: "invalid",

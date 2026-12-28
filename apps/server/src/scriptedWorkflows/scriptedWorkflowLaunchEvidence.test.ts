@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -6,7 +7,7 @@ import {
   THREAD_EXTERNAL_CONTENT_EVENT_NAMES,
   decodeCodeOperationId,
   decodeCodeOperationResult,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeEventActor,
   decodeHostAnswer,
   decodeProjectId,
@@ -17,10 +18,10 @@ import {
 } from "@octant/contracts";
 import type { ScriptedWorkflowRunEvent } from "@octant/contracts/scripted-workflows";
 import { changeProjectLifecycle } from "@octant/domain/project-policy";
-import { CodeOperationEventStore } from "../code/codeOperationEventStore";
+import { CodeOperationEventStore } from "../checkout/codeOperationEventStore";
 import { ProviderService } from "../providers/providerService";
-import { WorkThreadProjection } from "../work/workThreadProjection";
-import { WorkTurnService, WorkTurnServiceError } from "../work/workTurnService";
+import { FolderThreadProjection } from "../folder/folderThreadProjection";
+import { FolderTurnService, FolderTurnServiceError } from "../folder/folderTurnService";
 import { Gate, type ScriptedTestScript } from "./scriptedTestScript.test-support";
 import { scriptedWorkflowChildRunId } from "./scriptedWorkflowChildRun";
 import { ExternalContentClearStore } from "../context/externalContentClearStore";
@@ -192,9 +193,9 @@ function failAppends(host: RealWorkflowHost, names: ReadonlyArray<EventName>) {
 /** Makes every read of the turn by `requestId` fail while `failing.on` is set, whichever boot reads it. */
 function failTurnReads(requestId: string) {
   const failing = { on: true };
-  const original = WorkTurnService.prototype.observeTurn;
-  vi.spyOn(WorkTurnService.prototype, "observeTurn").mockImplementation(function (
-    this: WorkTurnService,
+  const original = FolderTurnService.prototype.observeTurn;
+  vi.spyOn(FolderTurnService.prototype, "observeTurn").mockImplementation(function (
+    this: FolderTurnService,
     id,
   ) {
     if (failing.on && String(id) === requestId) return { status: "read-failed" };
@@ -317,7 +318,7 @@ async function markThreadDone(host: RealWorkflowHost, threadId: string): Promise
   const thread = host.engine.host.work.readThread(threadId);
   if (thread === undefined) throw new Error("the thread is missing");
   await host.boot.json("/api/work/threads/commands", "POST", {
-    kind: "confirm-work-thread-completion",
+    kind: THREAD_COMMAND.folder.confirmCompletion,
     threadId,
     expectedVersion: thread.version,
     deliveryTarget: thread.title,
@@ -383,10 +384,10 @@ describe("a launch refused or deferred by the receiving service", () => {
   it("a stale answer waits for the thread only while it is busy, and otherwise pauses the run with one claim", async () => {
     // A changed binding, folder or model also answers stale, and no wait clears it.
     const changed = await realHost();
-    vi.spyOn(WorkTurnService.prototype, "startHostTurn").mockRejectedValueOnce(
-      new WorkTurnServiceError({
+    vi.spyOn(FolderTurnService.prototype, "startHostTurn").mockRejectedValueOnce(
+      new FolderTurnServiceError({
         category: "stale",
-        message: "Work Project binding changed; reload and retry.",
+        message: "The Project folder changed. Reload and try again.",
       }),
     );
     const refused = await startAgent(changed, "[fx:stale]");
@@ -406,10 +407,10 @@ describe("a launch refused or deferred by the receiving service", () => {
     // A compaction that starts while the send is under way holds the thread for now.
     const compacted = await realHost();
     let compacting = false;
-    vi.spyOn(WorkTurnService.prototype, "holdsThreadForNow").mockImplementation(() => compacting);
-    vi.spyOn(WorkTurnService.prototype, "startHostTurn").mockImplementationOnce(async () => {
+    vi.spyOn(FolderTurnService.prototype, "holdsThreadForNow").mockImplementation(() => compacting);
+    vi.spyOn(FolderTurnService.prototype, "startHostTurn").mockImplementationOnce(async () => {
       compacting = true;
-      throw new WorkTurnServiceError({
+      throw new FolderTurnServiceError({
         category: "stale",
         message: "This session is being compacted. Send again when it finishes.",
       });
@@ -721,9 +722,9 @@ describe("a claim whose thread may not exist", () => {
     const threadId = linkedThreadId(host, runId);
     expect(threadId).toBeDefined();
     // On the next start the thread is gone, and nothing recorded a purge of it.
-    const read = WorkThreadProjection.prototype.read;
-    vi.spyOn(WorkThreadProjection.prototype, "read").mockImplementation(function (
-      this: WorkThreadProjection,
+    const read = FolderThreadProjection.prototype.read;
+    vi.spyOn(FolderThreadProjection.prototype, "read").mockImplementation(function (
+      this: FolderThreadProjection,
       id,
     ) {
       return String(id) === threadId ? undefined : read.call(this, id);
@@ -839,9 +840,9 @@ describe("a lookup of a claim's evidence", () => {
     const { requestId } = firstClaim(host, runId);
     const reads = failTurnReads(requestId);
     const stopRequests: unknown[] = [];
-    const stopTurn = WorkTurnService.prototype.cancelFirstTurn;
-    vi.spyOn(WorkTurnService.prototype, "cancelFirstTurn").mockImplementation(function (
-      this: WorkTurnService,
+    const stopTurn = FolderTurnService.prototype.cancelFirstTurn;
+    vi.spyOn(FolderTurnService.prototype, "cancelFirstTurn").mockImplementation(function (
+      this: FolderTurnService,
       windowId,
       command,
     ) {
@@ -903,9 +904,9 @@ describe("a lookup of a claim's evidence", () => {
     // The stop waits at Work, so the turn still runs until the test opens the gate.
     const stop = new Gate();
     const stopRequested: string[] = [];
-    const cancelTurn = WorkTurnService.prototype.cancelFirstTurn;
-    vi.spyOn(WorkTurnService.prototype, "cancelFirstTurn").mockImplementation(async function (
-      this: WorkTurnService,
+    const cancelTurn = FolderTurnService.prototype.cancelFirstTurn;
+    vi.spyOn(FolderTurnService.prototype, "cancelFirstTurn").mockImplementation(async function (
+      this: FolderTurnService,
       windowId,
       command,
     ) {
@@ -1494,12 +1495,12 @@ describe("Code launch evidence through the real Code runtime", () => {
 
   async function setCodeSpendCeiling(host: RealWorkflowHost): Promise<void> {
     const reading = decodeSpendCeilingSnapshot(
-      await host.boot.json(`/api/spend-ceilings?projectId=${host.codeProjectId}`, "GET"),
+      await host.boot.json(`/api/spend-ceilings?projectId=${host.checkoutProjectId}`, "GET"),
     );
     const result = decodeSpendCeilingCommandResult(
       await host.boot.json("/api/spend-ceilings/commands", "POST", {
         kind: "set-spend-ceiling",
-        scope: { kind: "project", projectId: host.codeProjectId },
+        scope: { kind: "project", projectId: host.checkoutProjectId },
         expectedVersion: reading.project?.version ?? 0,
         policy: { tokenBudget: 1 },
         window: { kind: "calendar", period: "month", timeZone: "UTC" },
@@ -1603,7 +1604,7 @@ describe("Code launch evidence through the real Code runtime", () => {
       });
       const ids = { definitionId: "", runId: "" };
       host.codeBarriers.beforeAcceptance = () => {
-        if (column === "archive") setProjectLifecycle(host, "archived", host.codeProjectId);
+        if (column === "archive") setProjectLifecycle(host, "archived", host.checkoutProjectId);
         else commit(host, ids.definitionId, ids.runId, column);
       };
       Object.assign(ids, await host.startCodeStep("[fx:code-change]"));
@@ -1667,7 +1668,7 @@ describe("Code launch evidence through the real Code runtime", () => {
   it("a resumed existing session is never recorded as the selected session: the receipt holds the requested session and the operation, read back after a reboot, and differs from the selected one", async () => {
     const host = await codeHost();
     const first = { brief: "[fx:code-first] Start the notes." };
-    const definitionId = host.enable("code-step", "auto", PERSON, host.codeProjectId);
+    const definitionId = host.enable("code-step", "auto", PERSON, host.checkoutProjectId);
     const runId = await host.startRun(definitionId);
     host.script(runId).agent("code-step", first);
     await waitForEvent(host, runId, "step-settled");
@@ -1700,9 +1701,9 @@ describe("Code launch evidence through the real Code runtime", () => {
     expect(selected).not.toBe(second.identity.sessionId);
   }, 120_000);
 
-  it("a marked run's new Code thread passes its creation boundary, is marked after creation, and its turn is accepted", async () => {
+  it("a marked run's new checkout thread passes its creation boundary, is marked after creation, and its turn is accepted", async () => {
     const host = await codeHost();
-    const definitionId = host.enable("code-step", "auto", PERSON, host.codeProjectId);
+    const definitionId = host.enable("code-step", "auto", PERSON, host.checkoutProjectId);
     const runId = await host.startRun(definitionId);
     markOutsideContent(host, runId);
     host.script(runId).agent("code-step", { brief: "[fx:code-marked] Label the report." });
@@ -1719,7 +1720,7 @@ describe("Code launch evidence through the real Code runtime", () => {
 
   it("a mark the person cleared between creation and the send is recorded again before the turn is accepted", async () => {
     const host = await codeHost();
-    const definitionId = host.enable("code-step", "auto", PERSON, host.codeProjectId);
+    const definitionId = host.enable("code-step", "auto", PERSON, host.checkoutProjectId);
     const runId = await host.startRun(definitionId);
     markOutsideContent(host, runId);
     const threadId = scriptedWorkflowNewThreadId(runId, 1, 1);
@@ -1808,7 +1809,7 @@ describe("Code launch evidence through the real Code runtime", () => {
     host.codeBarriers.afterCreationBoundary = () => {
       boundaries += 1;
     };
-    const definitionId = host.enable("code-step", "auto", PERSON, host.codeProjectId);
+    const definitionId = host.enable("code-step", "auto", PERSON, host.checkoutProjectId);
     const runId = await host.startRun(definitionId);
     // The branch the step's worktree would take is already taken, so Code cannot make it.
     const threadId = scriptedWorkflowNewThreadId(runId, 1, 1);
@@ -1829,7 +1830,7 @@ describe("Code launch evidence through the real Code runtime", () => {
     expect(host.provider.requests).toHaveLength(0);
   }, 60_000);
 
-  it("a Stop of an accepted Code turn ends it stopped, and a stop marker after running never makes the claim unsent", async () => {
+  it("a Stop of an accepted checkout turn ends it stopped, and a stop marker after running never makes the claim unsent", async () => {
     const host = await codeHost();
     const held = heldReply();
     host.provider.respond = () => held.reply;
@@ -1884,7 +1885,7 @@ describe("Code launch evidence through the real Code runtime", () => {
     return gate;
   }
 
-  /** The step's new Code thread, as Code holds it. */
+  /** The step's new checkout thread, as Code holds it. */
   function stepThread(host: RealWorkflowHost, runId: string) {
     const threadId = scriptedWorkflowNewThreadId(runId, 1, 1);
     const thread = host.engine.host.code?.readThread(threadId);
@@ -1896,7 +1897,10 @@ describe("Code launch evidence through the real Code runtime", () => {
    * The person opens the step's thread in their window: a turn the host ran as
    * itself needed no window, but the person reaches the thread from one.
    */
-  async function openCodeThreadInWindow(host: RealWorkflowHost, threadId: string): Promise<void> {
+  async function openCheckoutThreadInWindow(
+    host: RealWorkflowHost,
+    threadId: string,
+  ): Promise<void> {
     const bootstrap = decodeShellBootstrap(await host.boot.json("/api/shell/bootstrap", "POST"));
     const result = await host.boot.json("/api/shell/commands", "POST", {
       kind: "apply-workspace-operation",
@@ -1906,7 +1910,7 @@ describe("Code launch evidence through the real Code runtime", () => {
         kind: "switch-project-surface",
         mode: "code",
         surface: {
-          kind: "code-overview",
+          kind: "thread",
           id: randomUUID(),
           threadId,
           mode: "code",
@@ -1920,7 +1924,7 @@ describe("Code launch evidence through the real Code runtime", () => {
   /** The person's Stop of the claim's turn, sent from their window as Code's own cancel command. */
   async function personStop(host: RealWorkflowHost, runId: string): Promise<void> {
     const thread = stepThread(host, runId);
-    await openCodeThreadInWindow(host, String(thread.id));
+    await openCheckoutThreadInWindow(host, String(thread.id));
     await host.boot.json("/api/code/commands", "POST", {
       kind: "cancel-provider-turn",
       operationId: randomUUID(),
@@ -1943,7 +1947,7 @@ describe("Code launch evidence through the real Code runtime", () => {
 
   it("a fenced send is unsent and names its cause", async () => {
     const host = await codeHost();
-    const definitionId = host.enable("code-step", "auto", PERSON, host.codeProjectId);
+    const definitionId = host.enable("code-step", "auto", PERSON, host.checkoutProjectId);
     // Disabled once the thread exists and the turn is staged, before Code's admission check.
     host.codeBarriers.beforeSend = () => host.disable(definitionId);
     const runId = await host.startRun(definitionId);
@@ -1970,7 +1974,7 @@ describe("Code launch evidence through the real Code runtime", () => {
 
   it("a refusal after the start record and before running is unsent, never accepted", async () => {
     const host = await codeHost();
-    const definitionId = host.enable("code-step", "auto", PERSON, host.codeProjectId);
+    const definitionId = host.enable("code-step", "auto", PERSON, host.checkoutProjectId);
     host.codeBarriers.beforeAcceptance = () => host.disable(definitionId);
     // The send's answer is lost: only Code's records and the fence's own record survive the crash.
     const unsentBlocked = failAppends(host, ["launch-unsent"]);
@@ -2033,7 +2037,7 @@ describe("Code launch evidence through the real Code runtime", () => {
 
   it("a paused harness session pauses the run as harness-paused", async () => {
     const host = await codeHost();
-    const definitionId = host.enable("code-step", "auto", PERSON, host.codeProjectId);
+    const definitionId = host.enable("code-step", "auto", PERSON, host.checkoutProjectId);
     const runId = await host.startRun(definitionId);
     const first = { brief: "[fx:code-harness-first] Start the notes." };
     host.script(runId).agent("code-step", first);
@@ -2041,7 +2045,7 @@ describe("Code launch evidence through the real Code runtime", () => {
     await host.settle(runId);
     // The person pauses the thread's harness session from their window.
     const threadId = String(stepThread(host, runId).id);
-    await openCodeThreadInWindow(host, threadId);
+    await openCheckoutThreadInWindow(host, threadId);
     const view = await host.boot.json(`/api/native-harness/sessions/${threadId}`, "GET");
     if (typeof view !== "object" || view === null || !("view" in view)) {
       throw new Error("the harness session is unreadable");
@@ -2132,7 +2136,7 @@ describe("Code launch evidence through the real Code runtime", () => {
           clock: () => new Date().toISOString(),
           actor: decodeEventActor({ kind: "system", actorId: randomUUID() }),
         }).append({
-          threadId: decodeCodeThreadId(threadId),
+          threadId: decodeThreadId(threadId),
           operationId: decodeCodeOperationId(operationId),
           expectedCursor: 1,
           event: {

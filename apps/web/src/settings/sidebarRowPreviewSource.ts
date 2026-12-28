@@ -1,5 +1,5 @@
 import { createContext } from "react";
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 
 /**
  * The threads the sidebar lists, handed to Settings so its thread row editor
@@ -7,7 +7,7 @@ import type { ChatThreadNavigationItem } from "../shell/navigationModel";
  * sidebar while it is open, so it cannot read them from the list itself.
  */
 export interface SidebarRowPreviewSource {
-  readonly threads: ReadonlyArray<ChatThreadNavigationItem>;
+  readonly threads: ReadonlyArray<ThreadNavigationItem>;
   /** Project names by Project id; a thread in no Project reads "No Project". */
   readonly projectNames: ReadonlyMap<string, string>;
 }

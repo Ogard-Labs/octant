@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "./threadProtocol";
 import { Effect, Schema, SchemaTransformation } from "effect";
 import { NonEmptyTrimmedString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { AppReleaseRing } from "./appUpdates";
@@ -17,9 +18,8 @@ import { AgentRunId, AgentRunParentThreadId } from "./agentRun";
 import { CanvasContextElementTarget } from "./canvasContext";
 import { isExportCredentialFreeText } from "./canvasExportText";
 import { CanvasVersionId } from "./canvasIdentity";
-import { ChatThreadId } from "./chat";
-import { CodeProjectFilePath, CodeTerminalId, CodeTestRunId, CodeThreadId } from "./code";
-import { WorkThreadId } from "./workThreads";
+import { ThreadId } from "./threadId";
+import { CodeProjectFilePath, CodeTerminalId, CodeTestRunId } from "./checkoutThreads";
 import {
   BrowserContextId,
   BrowserRecordingFrameRate,
@@ -101,7 +101,7 @@ import {
 import { AggregateVersion, EventActor, UtcTimestamp } from "./events";
 import { DEFAULT_PAIRED_DEVICE_LIFETIME, PairedDeviceLifetime } from "./remoteAccess";
 import { HostId, LOCAL_HOST_ID } from "./host";
-import { OctantMode } from "./modes";
+import { FolderBoundRoute, ThreadRoute } from "./threadRoute";
 import { ProviderInstanceId, ProviderModelId } from "./providers";
 import { ProjectId } from "./projects";
 import { ThreadBoardPullRequestIdentity } from "./threadBoardPullRequests";
@@ -212,7 +212,7 @@ export { HostId, LOCAL_HOST_ID };
 
 export const WorkspaceContextKey = Schema.Struct({
   host: HostId,
-  mode: OctantMode,
+  mode: ThreadRoute,
   projectId: Schema.NullOr(ProjectId),
   boundRoot: Schema.NullOr(NonEmptyTrimmedString),
 });
@@ -238,9 +238,9 @@ export const WorkspaceSurfaceDescriptor = Schema.Struct({
 export type WorkspaceSurfaceDescriptor = typeof WorkspaceSurfaceDescriptor.Type;
 
 export const WorkspaceSurfaceCatalog = Schema.Struct({
-  chat: Schema.Array(WorkspaceSurfaceDescriptor),
-  work: Schema.Array(WorkspaceSurfaceDescriptor),
-  code: Schema.Array(WorkspaceSurfaceDescriptor),
+  [THREAD_ROUTE.text]: Schema.Array(WorkspaceSurfaceDescriptor),
+  [THREAD_ROUTE.folder]: Schema.Array(WorkspaceSurfaceDescriptor),
+  [THREAD_ROUTE.checkout]: Schema.Array(WorkspaceSurfaceDescriptor),
 });
 export type WorkspaceSurfaceCatalog = typeof WorkspaceSurfaceCatalog.Type;
 
@@ -708,7 +708,13 @@ const MobileProjectFilter = Schema.Struct({
       Schema.makeFilter(isExportCredentialFreeText),
     ),
   ).check(Schema.makeFilter((ids) => new Set(ids).size === ids.length)),
-  mode: Schema.Literals(["all", "work", "code", "chat", "coordinators"]),
+  mode: Schema.Literals([
+    "all",
+    THREAD_ROUTE.folder,
+    THREAD_ROUTE.checkout,
+    THREAD_ROUTE.text,
+    "coordinators",
+  ]),
 });
 
 /**
@@ -802,9 +808,9 @@ export const EnvironmentTabPresentation = Schema.Struct({
 export type EnvironmentTabPresentation = typeof EnvironmentTabPresentation.Type;
 
 export const EnvironmentPresentationByMode = Schema.Struct({
-  chat: EnvironmentPresentation,
-  work: EnvironmentPresentation,
-  code: EnvironmentPresentation,
+  [THREAD_ROUTE.text]: EnvironmentPresentation,
+  [THREAD_ROUTE.folder]: EnvironmentPresentation,
+  [THREAD_ROUTE.checkout]: EnvironmentPresentation,
 });
 export type EnvironmentPresentationByMode = typeof EnvironmentPresentationByMode.Type;
 
@@ -819,9 +825,9 @@ export const EnvironmentPresentationState = Schema.Struct({
 export type EnvironmentPresentationState = typeof EnvironmentPresentationState.Type;
 
 export const DEFAULT_ENVIRONMENT_PRESENTATION_BY_MODE: EnvironmentPresentationByMode = {
-  chat: "hidden",
-  work: "floating",
-  code: "floating",
+  [THREAD_ROUTE.text]: "hidden",
+  [THREAD_ROUTE.folder]: "floating",
+  [THREAD_ROUTE.checkout]: "floating",
 };
 
 export const EnvironmentCompactStatus = Schema.Literals([
@@ -963,7 +969,7 @@ export type ReplyDetailLevel = typeof ReplyDetailLevel.Type;
 
 /** One thread's own Reply detail level, which wins over the default. */
 export const ThreadReplyDetail = Schema.Struct({
-  mode: OctantMode,
+  mode: ThreadRoute,
   threadId: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
   level: ReplyDetailLevel,
 });
@@ -1164,7 +1170,7 @@ export type RememberedBrowserProfileSite = typeof RememberedBrowserProfileSite.T
 export const RememberedBrowserTransfer = Schema.Struct({
   direction: Schema.Literals(["upload", "download"]),
   origin: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(2048)),
-  /** The thread workspace on this host: a Work Project folder or a Code checkout. */
+  /** The thread workspace on this host: a folder Project folder or a Code checkout. */
   workspaceRoot: Schema.NonEmptyString.check(Schema.isMaxLength(4096)),
   /** The stored profile the page was in. Absent for a Private page. */
   profile: Schema.optional(StoredBrowserProfile),
@@ -1186,7 +1192,7 @@ export const NextMessageSuggestionsSetting = Schema.Struct({
   /** Explicit consent to extra requests on runtimes that predict a next prompt. */
   native: Schema.optional(Schema.Boolean),
   enabled: Schema.Boolean,
-  modes: Schema.Array(OctantMode).check(
+  modes: Schema.Array(ThreadRoute).check(
     Schema.isMaxLength(3),
     Schema.makeFilter((modes) => new Set(modes).size === modes.length),
   ),
@@ -1243,10 +1249,10 @@ export const UsageHistoryDriver = Schema.Literals(USAGE_HISTORY_DRIVERS);
 export type UsageHistoryDriver = typeof UsageHistoryDriver.Type;
 
 export const ShellSettings = Schema.Struct({
-  chatEnabled: Schema.Boolean,
-  workEnabled: Schema.Boolean,
+  textThreadsEnabled: Schema.Boolean,
+  folderThreadsEnabled: Schema.Boolean,
   /**
-   * Where Octant puts what nobody gave a home: Work and Code threads started
+   * Where Octant puts what nobody gave a home: folder and checkout threads started
    * without a Project bind `<folder>/Work` and `<folder>/Code`, and artifact
    * files mirror under `<folder>/Artifacts` unless the mirror says otherwise.
    * Absent means the host's own default (`~/Octant`); the host fills it in on
@@ -1487,7 +1493,7 @@ export const ShellSettings = Schema.Struct({
    */
   accountCompaction: Schema.optional(Schema.Record(ProviderInstanceId, AccountCompactionRules)),
   /**
-   * Cut a Chat, Work or Code turn off once its provider has sent no event for
+   * Cut a folderless, folder or checkout turn off once its provider has sent no event for
    * this many minutes. `null` means never: only the person stops such a turn.
    * A store persisted before the setting existed decodes to the default.
    */
@@ -1495,7 +1501,7 @@ export const ShellSettings = Schema.Struct({
     Schema.withDecodingDefaultType(Effect.succeed(DEFAULT_STALLED_TURN_LIMIT_MINUTES)),
   ),
   /**
-   * The stalled-turn limit for a Work or Code turn at Full access outside
+   * The stalled-turn limit for a folder or checkout turn at Full access outside
    * Strict. `null`, the default, means never, since at Full access Octant
    * adds no limit of its own; a turn under Strict keeps
    * {@link stalledTurnLimitMinutes} at every level. A store persisted before
@@ -1603,7 +1609,7 @@ export const ShellSettings = Schema.Struct({
     Schema.check(Schema.isBetween({ minimum: 1, maximum: MAX_COORDINATOR_ROUNDS })),
     Schema.withDecodingDefaultType(Effect.succeed(DEFAULT_COORDINATOR_ROUNDS)),
   ),
-  /** How many coordinators one Code Project may hold, the planner included. */
+  /** How many coordinators one checkout Project may hold, the planner included. */
   coordinatorsPerProject: Schema.Int.pipe(
     Schema.check(Schema.isBetween({ minimum: 1, maximum: MAX_COORDINATORS_PER_PROJECT_SETTING })),
     Schema.withDecodingDefaultType(Effect.succeed(MAX_COORDINATORS_PER_PROJECT)),
@@ -1955,7 +1961,7 @@ export const ShellSettings = Schema.Struct({
    */
   keepToolCallRecords: Schema.Boolean.pipe(Schema.withDecodingDefaultType(Effect.succeed(true))),
   /**
-   * How many tool calls one Chat or Work turn keeps as steps, and so keeps
+   * How many tool calls one folderless or folder turn keeps as steps, and so keeps
    * records for, while it runs below Full access. A host setting. A turn
    * that calls more still runs; its later calls have no row. A store
    * persisted before this shipped decodes to the default.
@@ -1965,7 +1971,7 @@ export const ShellSettings = Schema.Struct({
     Schema.withDecodingDefaultType(Effect.succeed(DEFAULT_THREAD_TOOL_STEPS_PER_TURN)),
   ),
   /**
-   * The same limit for a Work turn that runs at Full access. `0`, the
+   * The same limit for a folder turn that runs at Full access. `0`, the
    * default, is off: every call is kept, and the spend ceiling is what
    * bounds the turn. A person may set a number here too.
    */
@@ -2058,14 +2064,14 @@ export type ShellSettings = typeof ShellSettings.Type;
 const WelcomeWorkspaceTab = Schema.Struct({
   kind: Schema.Literal("welcome"),
   id: WorkspaceTabId,
-  mode: OctantMode,
+  mode: ThreadRoute,
   title: NonEmptyTrimmedString,
 });
 
 const DraftThreadWorkspaceTab = Schema.Struct({
   kind: Schema.Literal("draft-thread"),
   id: WorkspaceTabId,
-  mode: OctantMode,
+  mode: ThreadRoute,
   title: NonEmptyTrimmedString,
   projectId: Schema.optional(ProjectId),
 });
@@ -2080,39 +2086,39 @@ const ProjectWorkspaceTab = Schema.Struct({
   kind: Schema.Literal("project"),
   id: WorkspaceTabId,
   projectId: ProjectId,
-  mode: OctantMode,
+  mode: ThreadRoute,
   title: NonEmptyTrimmedString,
 });
 
-const ChatThreadWorkspaceTab = Schema.Struct({
-  kind: Schema.Literal("chat-thread"),
+// One surface identity across all threads. The route is a lookup hint only.
+// A text conversation has no remote folder or checkout to bind a host to.
+const threadTabFields = {
+  kind: Schema.Literal("thread"),
   id: WorkspaceTabId,
-  threadId: ChatThreadId,
-  mode: Schema.Literal("chat"),
+  threadId: ThreadId,
   title: NonEmptyTrimmedString,
-});
-
-const WorkThreadWorkspaceTab = Schema.Struct({
-  kind: Schema.Literal("work-thread"),
-  id: WorkspaceTabId,
-  threadId: WorkThreadId,
-  mode: Schema.Literal("work"),
-  title: NonEmptyTrimmedString,
-  hostId: Schema.optional(HostId),
-});
+} as const;
+const ThreadWorkspaceTab = Schema.Union([
+  Schema.Struct({ ...threadTabFields, mode: Schema.Literal(THREAD_ROUTE.text) }),
+  Schema.Struct({
+    ...threadTabFields,
+    mode: Schema.Literal(THREAD_ROUTE.folder),
+    hostId: Schema.optional(HostId),
+  }),
+  Schema.Struct({
+    ...threadTabFields,
+    mode: Schema.Literal(THREAD_ROUTE.checkout),
+    hostId: Schema.optional(HostId),
+  }),
+]);
 
 const CodeWorkspaceTabFields = {
   id: WorkspaceTabId,
-  threadId: CodeThreadId,
-  mode: Schema.Literal("code"),
+  threadId: ThreadId,
+  mode: Schema.Literal(THREAD_ROUTE.checkout),
   title: NonEmptyTrimmedString,
   hostId: Schema.optional(HostId),
 } as const;
-
-const CodeOverviewWorkspaceTab = Schema.Struct({
-  kind: Schema.Literal("code-overview"),
-  ...CodeWorkspaceTabFields,
-});
 
 const CodeFileWorkspaceTab = Schema.Struct({
   kind: Schema.Literal("code-file"),
@@ -2120,7 +2126,7 @@ const CodeFileWorkspaceTab = Schema.Struct({
   relativePath: CodeProjectFilePath,
 });
 
-const codeThreadSurface = <K extends string>(kind: K) =>
+const checkoutThreadSurface = <K extends string>(kind: K) =>
   Schema.Struct({ kind: Schema.Literal(kind), ...CodeWorkspaceTabFields });
 
 const CodeTerminalWorkspaceTab = Schema.Struct({
@@ -2141,7 +2147,7 @@ const CodeTestWorkspaceTab = Schema.Struct({
   ...CodeWorkspaceTabFields,
   testRunId: Schema.optional(CodeTestRunId),
 });
-const CodeGitWorkspaceTab = codeThreadSurface("code-git");
+const CodeGitWorkspaceTab = checkoutThreadSurface("code-git");
 /**
  * A pull request tab in Code. Without `pullRequest` it is the thread's own
  * delivery pull request, observed from its checkout. With `pullRequest` it is
@@ -2154,13 +2160,13 @@ const CodeGitWorkspaceTab = codeThreadSurface("code-git");
 const CodePrWorkspaceTab = Schema.Struct({
   kind: Schema.Literal("code-pr"),
   id: WorkspaceTabId,
-  threadId: Schema.optional(CodeThreadId),
-  mode: Schema.Literal("code"),
+  threadId: Schema.optional(ThreadId),
+  mode: Schema.Literal(THREAD_ROUTE.checkout),
   title: NonEmptyTrimmedString,
   hostId: Schema.optional(HostId),
   pullRequest: Schema.optional(ThreadBoardPullRequestIdentity),
 }).check(Schema.makeFilter((tab) => tab.threadId !== undefined || tab.pullRequest !== undefined));
-const CodeLocalReviewWorkspaceTab = codeThreadSurface("code-local-review");
+const CodeLocalReviewWorkspaceTab = checkoutThreadSurface("code-local-review");
 const AppleWorkbenchWorkspaceTab = Schema.Struct({
   kind: Schema.Literal("apple-workbench"),
   ...CodeWorkspaceTabFields,
@@ -2172,7 +2178,7 @@ const AppleWorkbenchWorkspaceTab = Schema.Struct({
   pane: Schema.optional(Schema.Literal("device")),
 });
 
-const BoundMode = Schema.Literals(["work", "code"]);
+const BoundMode = FolderBoundRoute;
 
 const BrowserWorkspaceTab = Schema.Struct({
   kind: Schema.Literal("browser"),
@@ -2209,15 +2215,15 @@ const FilesWorkspaceTab = Schema.Struct({
  * restore whose sidecar the host no longer knows can say so instead of
  * silently swapping in a fresh, empty conversation. The tab carries no
  * transcript, provider, or authority of its own: the sidecar is an ordinary
- * Chat thread and the host owns everything else about it.
+ * text thread and the host owns everything else about it.
  */
 const SideChatWorkspaceTab = Schema.Struct({
   kind: Schema.Literal("side-chat"),
   id: WorkspaceTabId,
-  mode: OctantMode,
+  mode: ThreadRoute,
   title: NonEmptyTrimmedString,
   sourceThreadId: MentionableThreadId,
-  sidecarThreadId: Schema.optional(ChatThreadId),
+  sidecarThreadId: Schema.optional(ThreadId),
 });
 
 /**
@@ -2229,14 +2235,14 @@ const SideChatWorkspaceTab = Schema.Struct({
  * through the existing preview contracts; a missing, changed, revoked, or
  * offline source restores as an honest unavailable/stale placeholder.
  *
- * `boundCodeThreadId` carries the optional Code thread binding so the pure
+ * `checkoutThreadId` carries the optional checkout thread binding so the pure
  * authority policy can fail closed across worktrees within the same Code
  * Project; the host still enforces worktree containment.
  */
 const PreviewWorkspaceTab = Schema.Struct({
   kind: Schema.Literal("preview"),
   id: WorkspaceTabId,
-  mode: OctantMode,
+  mode: ThreadRoute,
   title: NonEmptyTrimmedString,
   targetId: PreviewTargetId,
   projectId: ProjectId,
@@ -2245,7 +2251,7 @@ const PreviewWorkspaceTab = Schema.Struct({
   opaqueRef: PreviewOpaqueRef,
   displayName: PreviewDisplayName,
   viewerState: Schema.optional(PreviewViewerState),
-  boundCodeThreadId: Schema.optional(CodeThreadId),
+  checkoutThreadId: Schema.optional(ThreadId),
 });
 
 // A Canvas tab names the Project the Canvas belongs to, or `null` for a Chat
@@ -2254,7 +2260,7 @@ const PreviewWorkspaceTab = Schema.Struct({
 const CanvasWorkspaceTab = Schema.Struct({
   kind: Schema.Literal("canvas"),
   id: WorkspaceTabId,
-  mode: OctantMode,
+  mode: ThreadRoute,
   title: NonEmptyTrimmedString,
   canvasId: CanvasId,
   projectId: Schema.NullOr(ProjectId),
@@ -2274,7 +2280,7 @@ const CanvasWorkspaceTab = Schema.Struct({
 const AgentRunWorkspaceTab = Schema.Struct({
   kind: Schema.Literal("agent-run"),
   id: WorkspaceTabId,
-  mode: OctantMode,
+  mode: ThreadRoute,
   title: NonEmptyTrimmedString,
   parentThreadId: AgentRunParentThreadId,
   runId: AgentRunId,
@@ -2294,9 +2300,7 @@ export const WorkspaceTab = Schema.Union([
   DraftThreadWorkspaceTab,
   SettingsWorkspaceTab,
   ProjectWorkspaceTab,
-  ChatThreadWorkspaceTab,
-  WorkThreadWorkspaceTab,
-  CodeOverviewWorkspaceTab,
+  ...ThreadWorkspaceTab.members,
   CodeFileWorkspaceTab,
   CodeTerminalWorkspaceTab,
   CodeTestWorkspaceTab,
@@ -2393,21 +2397,21 @@ export type StowedWorkspaceLayout = typeof StowedWorkspaceLayout.Type;
 
 export const WindowWorkspace = Schema.Struct({
   windowId: WindowId,
-  activeMode: OctantMode,
+  activeMode: ThreadRoute,
   layouts: Schema.Struct({
-    chat: WorkspaceLayoutNode,
-    work: WorkspaceLayoutNode,
-    code: WorkspaceLayoutNode,
+    [THREAD_ROUTE.text]: WorkspaceLayoutNode,
+    [THREAD_ROUTE.folder]: WorkspaceLayoutNode,
+    [THREAD_ROUTE.checkout]: WorkspaceLayoutNode,
   }),
   activePaneIds: Schema.Struct({
-    chat: PaneId,
-    work: PaneId,
-    code: PaneId,
+    [THREAD_ROUTE.text]: PaneId,
+    [THREAD_ROUTE.folder]: PaneId,
+    [THREAD_ROUTE.checkout]: PaneId,
   }),
   contextByMode: Schema.Struct({
-    chat: WorkspaceContextKey,
-    work: WorkspaceContextKey,
-    code: WorkspaceContextKey,
+    [THREAD_ROUTE.text]: WorkspaceContextKey,
+    [THREAD_ROUTE.folder]: WorkspaceContextKey,
+    [THREAD_ROUTE.checkout]: WorkspaceContextKey,
   }),
   stowedLayouts: Schema.Array(StowedWorkspaceLayout).pipe(
     Schema.check(Schema.isMaxLength(MAX_STOWED_WORKSPACE_LAYOUTS)),
@@ -2430,7 +2434,7 @@ export const ShellBootstrap = Schema.Struct({
 });
 export type ShellBootstrap = typeof ShellBootstrap.Type;
 
-const ModeOperationFields = { mode: OctantMode } as const;
+const ModeOperationFields = { mode: ThreadRoute } as const;
 
 /**
  * The surface takes the whole window: every other pane of the mode's layout
@@ -2495,7 +2499,7 @@ export const WorkspaceOperation = Schema.Union([
     kind: Schema.Literal("set-side-chat-sidecar"),
     ...ModeOperationFields,
     paneId: PaneId,
-    sidecarThreadId: ChatThreadId,
+    sidecarThreadId: ThreadId,
   }),
 ]);
 export type WorkspaceOperation = typeof WorkspaceOperation.Type;

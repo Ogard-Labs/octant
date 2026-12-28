@@ -1,13 +1,13 @@
+import { THREAD_ROUTES, THREAD_ROUTE } from "./threadProtocol";
 import { Effect, Schema } from "effect";
 import { NonEmptyTrimmedString, NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { AggregateVersion, UtcTimestamp } from "./events";
 import { HostId, WindowId } from "./shell";
-import { ChatThreadId } from "./chat";
+import { ThreadId } from "./threadId";
 import { CanvasId } from "./canvasIdentity";
-import { CodeCheckoutId, CodeTerminalId, CodeThreadId } from "./code";
-import { WorkThreadId } from "./workThreads";
+import { CodeCheckoutId, CodeTerminalId } from "./checkoutThreads";
 
-import { OctantMode } from "./modes";
+import { FolderBoundRoute, ThreadRoute } from "./threadRoute";
 import { ProjectId } from "./projects";
 import {
   ProviderCapabilitySupport,
@@ -51,15 +51,12 @@ export type ZenBackgroundStillMediaType = (typeof ZEN_BACKGROUND_STILL_MEDIA_TYP
 
 // ── Source context ───────────────────────────────────────────────────────────
 
-export const ZenThreadKind = Schema.Literals(["chat", "work", "code"]);
-export type ZenThreadKind = typeof ZenThreadKind.Type;
-
 export const ZenSourceContext = Schema.Struct({
   hostId: HostId,
-  mode: OctantMode,
+  mode: ThreadRoute,
   projectId: Schema.NullOr(ProjectId),
-  threadKind: ZenThreadKind,
-  threadId: Schema.Union([ChatThreadId, WorkThreadId, CodeThreadId]),
+  threadKind: ThreadRoute,
+  threadId: ThreadId,
   worktreeId: Schema.optional(NonEmptyTrimmedString),
 }).check(Schema.makeFilter((context) => context.mode === context.threadKind));
 export type ZenSourceContext = typeof ZenSourceContext.Type;
@@ -67,7 +64,10 @@ export type ZenSourceContext = typeof ZenSourceContext.Type;
 export const ZenThreadCatalogRef = Schema.String.pipe(
   Schema.check(
     Schema.isPattern(
-      /^(chat|work|code):[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
+      new RegExp(
+        `^(${THREAD_ROUTES.join("|")}):[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`,
+        "i",
+      ),
     ),
   ),
   Schema.brand("ZenThreadCatalogRef"),
@@ -78,10 +78,10 @@ export const ZenThreadCatalogEntry = Schema.Struct({
   catalogRef: ZenThreadCatalogRef,
   hostId: HostId,
   hostLabel: NonEmptyTrimmedString,
-  mode: OctantMode,
+  mode: ThreadRoute,
   projectId: Schema.NullOr(ProjectId),
   projectLabel: NonEmptyTrimmedString,
-  threadId: Schema.Union([ChatThreadId, WorkThreadId, CodeThreadId]),
+  threadId: ThreadId,
   title: NonEmptyTrimmedString,
   status: NonEmptyTrimmedString,
   recentActivityAt: UtcTimestamp,
@@ -176,7 +176,7 @@ export const ZenThreadElementPayload = Schema.Struct({
 export type ZenThreadElementPayload = typeof ZenThreadElementPayload.Type;
 
 /**
- * A terminal one of this window's Code threads owns, pinned where the user can
+ * A terminal one of this window's checkout threads owns, pinned where the user can
  * watch it.
  *
  * The terminal is addressed, never described: the shell belongs to the thread
@@ -196,11 +196,13 @@ export const ZenTerminalElementPayload = Schema.Struct({
   minimized: Schema.Boolean,
   locked: Schema.Boolean,
   title: Schema.optional(NonEmptyTrimmedString),
-}).check(Schema.makeFilter((element) => element.sourceContext.threadKind === "code"));
+}).check(
+  Schema.makeFilter((element) => element.sourceContext.threadKind === THREAD_ROUTE.checkout),
+);
 export type ZenTerminalElementPayload = typeof ZenTerminalElementPayload.Type;
 
 /**
- * A terminal a Code Project owns without a thread, pinned where the person can
+ * A terminal a checkout Project owns without a thread, pinned where the person can
  * watch it.
  *
  * Addressed like a thread's terminal and granting as little: the card names
@@ -487,7 +489,7 @@ const ZenWidgetRecipeDefinition = {
 
 /** Durable, bounded evidence of the exact Navigator (Zen assistant) authority that created a saved recipe. */
 export const ZenWidgetRecipeProvenance = Schema.Struct({
-  assistantThreadId: ChatThreadId,
+  assistantThreadId: ThreadId,
   providerInstanceId: ProviderInstanceId,
   modelId: ProviderModelId.check(Schema.isMaxLength(200)),
   previewId: ZenRecipePreviewId,
@@ -859,7 +861,7 @@ export const DEFAULT_ZEN_APPEARANCE: ZenAppearance = {
 // ── Zen space ────────────────────────────────────────────────────────────────
 
 export const ZenAssistantBinding = Schema.Struct({
-  threadId: ChatThreadId,
+  threadId: ThreadId,
   providerId: NonEmptyTrimmedString,
   modelId: NonEmptyTrimmedString,
 });
@@ -879,8 +881,8 @@ export const DEFAULT_ZEN_RESEARCH_DOCK_WIDTH = 480;
  * transform, and holds only how wide it is and whose browsing context it
  * shows.
  *
- * The dock binds a Work or Code thread and shows that thread's browsing
- * context, under that thread's authority and no other. Chat threads have no
+ * The dock binds a folder or checkout thread and shows that thread's browsing
+ * context, under that thread's authority and no other. Text threads have no
  * browsing context to show. Docking grants nothing: what the agent may reach
  * in that context is exactly what approval put there, and stays there however
  * far the person browses.
@@ -892,13 +894,13 @@ export const ZenResearchDock = Schema.Struct({
     Schema.isLessThanOrEqualTo(MAX_ZEN_RESEARCH_DOCK_WIDTH),
   ),
   collapsed: Schema.Boolean,
-}).check(Schema.makeFilter((dock) => dock.sourceContext.threadKind !== "chat"));
+}).check(Schema.makeFilter((dock) => dock.sourceContext.threadKind !== THREAD_ROUTE.text));
 export type ZenResearchDock = typeof ZenResearchDock.Type;
 
 /**
  * A Project's own browser docked to the edge of a space.
  *
- * It names a Work or Code Project and no thread: the page is the person's,
+ * It names a folder or checkout Project and no thread: the page is the person's,
  * in an isolated context the host keeps for this window and Project, and no
  * agent can reach it. Docking grants nothing either; whether the window may
  * still show that Project's page is decided by the host each time it is asked.
@@ -907,7 +909,7 @@ export const ZenProjectResearchDock = Schema.Struct({
   project: Schema.Struct({
     hostId: HostId,
     projectId: ProjectId,
-    mode: Schema.Literals(["work", "code"]),
+    mode: FolderBoundRoute,
   }),
   width: Schema.Number.check(
     Schema.isGreaterThanOrEqualTo(MIN_ZEN_RESEARCH_DOCK_WIDTH),
@@ -1089,14 +1091,14 @@ export const ZenThreadPinResult = Schema.Struct({
 export type ZenThreadPinResult = typeof ZenThreadPinResult.Type;
 
 /**
- * Pin a terminal one of this window's Code threads already owns.
+ * Pin a terminal one of this window's checkout threads already owns.
  *
  * The request names the terminal, never the element: the server resolves the
  * thread and checkout that own the shell and writes the card itself, so a
  * caller cannot pin a terminal by describing one.
  */
 export const ZenTerminalPinRequest = Schema.Struct({
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
   terminalId: CodeTerminalId,
   expectedVersion: AggregateVersion,
@@ -1113,7 +1115,7 @@ export const ZenTerminalPinResult = Schema.Struct({
 export type ZenTerminalPinResult = typeof ZenTerminalPinResult.Type;
 
 /**
- * Pin a terminal this window opened for a Code Project.
+ * Pin a terminal this window opened for a checkout Project.
  *
  * Named, never described: the server asks the Project terminal owner whether
  * this window owns the shell and writes the card itself.
@@ -1128,7 +1130,7 @@ export const ZenProjectTerminalPinRequest = Schema.Struct({
 export type ZenProjectTerminalPinRequest = typeof ZenProjectTerminalPinRequest.Type;
 
 /**
- * Dock a research browser onto a Work or Code thread this window may see.
+ * Dock a research browser onto a folder or checkout thread this window may see.
  *
  * The request names the thread, never the source context: the server resolves
  * the thread's own context from the catalog and writes the dock itself, so a
@@ -1140,8 +1142,8 @@ export type ZenProjectTerminalPinRequest = typeof ZenProjectTerminalPinRequest.T
 export const ZenResearchDockRequest = Schema.Struct({
   thread: Schema.NullOr(
     Schema.Struct({
-      threadId: Schema.Union([WorkThreadId, CodeThreadId]),
-      mode: Schema.Literals(["work", "code"]),
+      threadId: ThreadId,
+      mode: FolderBoundRoute,
     }),
   ),
   project: Schema.optional(Schema.Struct({ projectId: ProjectId })),

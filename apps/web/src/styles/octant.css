@@ -778,8 +778,8 @@ html {
   [role="note"],
   [role="article"],
   [role="document"],
-  .chat-transcript,
-  .chat-rich-text,
+  .conversation-transcript,
+  .thread-rich-text,
   .code-pr-review__prose,
   .published-snapshot__markdown,
   .preview-viewer,
@@ -5312,22 +5312,22 @@ html[data-octant-reduced-motion="true"]
   color: var(--oct-fg);
 }
 /* The access level is a safety fact: its word stands at every width. */
-.composer-row .code-composer-choice__trigger {
+.composer-row .checkout-composer-choice__trigger {
   flex: none;
   max-width: none;
 }
-.code-composer-choice__word {
+.checkout-composer-choice__word {
   color: inherit;
   font-weight: var(--oct-weight-regular);
   white-space: nowrap;
 }
 /* Full access is the danger ink, word and mark, with no fill until the
    pointer is on it. Kept to Octant's sandbox its word is the strong ink. */
-.composer-row .code-composer-choice__trigger[data-mode="full-access"] {
+.composer-row .checkout-composer-choice__trigger[data-mode="full-access"] {
   color: var(--oct-danger-fg);
 }
 .composer-row
-  .code-composer-choice__trigger[data-mode="full-access"]:is(
+  .checkout-composer-choice__trigger[data-mode="full-access"]:is(
     :hover:not(:disabled),
     [aria-expanded="true"]
   ) {
@@ -5335,8 +5335,8 @@ html[data-octant-reduced-motion="true"]
   color: var(--oct-danger-fg);
 }
 .composer-row
-  .code-composer-choice__trigger[data-mode="full-access"]
-  .code-composer-choice__word[data-sandboxed="true"] {
+  .checkout-composer-choice__trigger[data-mode="full-access"]
+  .checkout-composer-choice__word[data-sandboxed="true"] {
   color: var(--oct-fg-strong);
 }
 /* What the new thread is, beside what it may do: Coordinator and, while that is
@@ -5355,7 +5355,7 @@ html[data-octant-reduced-motion="true"]
   color: var(--oct-accent-fg);
 }
 /* No control in the row carries a chevron: a label opens its menu without one. */
-.composer-row .code-composer-choice__chevron,
+.composer-row .checkout-composer-choice__chevron,
 .composer-row .composer-model-picker__chevron,
 .composer-row [role="combobox"] > svg,
 .composer-row [role="combobox"] > [aria-hidden="true"] {
@@ -5396,8 +5396,9 @@ html[data-octant-reduced-motion="true"]
    transcript; where the box stands in the upper half of the window (a start
    screen with its cards below) it opens below, over the page, as the
    composer's other popups do (`sideWithRoom`, DESIGN.md › Menus). */
-.composer > :is(.thread-mention__typeahead, .chat-composer__command-typeahead),
-.thread-composer__surface > :is(.thread-mention__typeahead, .chat-composer__command-typeahead) {
+.composer > :is(.thread-mention__typeahead, .folderless-composer__command-typeahead),
+.thread-composer__surface
+  > :is(.thread-mention__typeahead, .folderless-composer__command-typeahead) {
   position: absolute;
   z-index: 30;
   inset-inline: 0;
@@ -5405,7 +5406,7 @@ html[data-octant-reduced-motion="true"]
   margin: 0;
 }
 .thread-composer__surface[data-typeahead-side="bottom"]
-  > :is(.thread-mention__typeahead, .chat-composer__command-typeahead) {
+  > :is(.thread-mention__typeahead, .folderless-composer__command-typeahead) {
   top: calc(100% + var(--oct-space-1));
   bottom: auto;
 }
@@ -5413,14 +5414,14 @@ html[data-octant-reduced-motion="true"]
    counts only inside it; what stands under the box comes later and painted
    through a typeahead opened below. Raised, the open box covers it. */
 .thread-composer__surface:has(
-  > :is(.thread-mention__typeahead, .chat-composer__command-typeahead)
+  > :is(.thread-mention__typeahead, .folderless-composer__command-typeahead)
 ) {
   position: relative;
   z-index: 1;
 }
 /* The start screen's cards come after the composer and would paint over its
    open typeahead. */
-.composer-stack:has(:is(.thread-mention__typeahead, .chat-composer__command-typeahead)) {
+.composer-stack:has(:is(.thread-mention__typeahead, .folderless-composer__command-typeahead)) {
   z-index: 3;
 }
 /* The frame at the foot of an open thread, in every mode: it takes the
@@ -5520,7 +5521,10 @@ html[data-octant-reduced-motion="true"]
        gap and 44px of the field: the text is gone before the strip, whose
        words would otherwise be read over it. */
     html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
-      :is(.transcript-scroll, .chat-workspace__conversation:has(> .chat-transcript)):has(
+      :is(
+        .transcript-scroll,
+        .conversation-workspace__conversation:has(> .conversation-transcript)
+      ):has(
         ~ .thread-composer
           > .composer-frame:first-child
           > :is(.composer-handoff-said, .composer-handoff-said + .composer-pills:empty)

@@ -3,11 +3,11 @@ import type { ScriptedWorkflowLevel } from "@octant/contracts/scripted-workflows
 import { afterEach, describe, expect, it } from "vitest";
 import { scriptedWorkflowThreadLinkId } from "./scriptedWorkflowEventStore";
 import {
-  createCodeProject,
-  createCodeThread,
-  startCodeTurnAs,
+  createCheckoutProject,
+  createCheckoutThread,
+  startCheckoutTurnAs,
   type CodeFixtureProject,
-} from "./scriptedWorkflowCodeTurns.test-support";
+} from "./scriptedWorkflowCheckoutTurns.test-support";
 import {
   RealWorkflowHost,
   pairDevice,
@@ -16,7 +16,7 @@ import {
 } from "./scriptedWorkflowRealHost.test-support";
 
 /*
- * `octant_workflows` through real Work and Code turns: the host, the Work and
+ * `octant_workflows` through real folder and checkout turns: the host, the Work and
  * Code tool builders and the provider path are the product's own; a fixture
  * model replies with the tool calls, and every answer is read back from the
  * next request the provider receives. The scenarios run in each scope that is
@@ -77,7 +77,7 @@ async function booted(setUp?: (host: RealWorkflowHost) => void): Promise<Fixture
   host.policy.on = true;
   pairDevice(host, DEVICE);
   setDeviceLevel(host, DEVICE, "full");
-  const project = await createCodeProject(host);
+  const project = await createCheckoutProject(host);
   const scripts = new Map<string, ReadonlyArray<ToolCall>>();
   const answers = new Map<string, Answer[]>();
   // The turn's own prompt carries its marker; each request answers the next call of its script.
@@ -110,9 +110,9 @@ function markerOf(request: FixtureRequest): string | undefined {
 
 /** A thread for `env` at the access given; returns its id. */
 async function threadFor(fixture: Fixture, env: Env, access: Access): Promise<string> {
-  if (env.mode === "work") return fixture.host.createWorkThread({ access });
+  if (env.mode === "work") return fixture.host.createFolderThread({ access });
   const policy = access === "ask-first" ? "approval-gated" : access;
-  return createCodeThread(fixture.host, fixture.project, policy);
+  return createCheckoutThread(fixture.host, fixture.project, policy);
 }
 
 interface TurnResult {
@@ -135,10 +135,10 @@ async function turn(
   const prompt = `[fx:${marker}] Use the workflows tool.`;
   if (env === "host" || env.mode === "work") {
     const scope = env === "host" ? "host" : env.scope === "window" ? "window" : { device: DEVICE };
-    const requestId = await host.startWorkTurnAs(scope, threadId, prompt);
+    const requestId = await host.startFolderTurnAs(scope, threadId, prompt);
     await expect.poll(() => host.turn(requestId)?.status, WAIT).toBe("completed");
   } else {
-    await startCodeTurnAs(
+    await startCheckoutTurnAs(
       host,
       fixture.project,
       env.scope === "window" ? "window" : { device: DEVICE },
@@ -188,8 +188,8 @@ function eventCount(host: RealWorkflowHost): number {
     .reduce((total, runId) => total + projection.runEvents(runId).length, 0);
 }
 
-describe("octant_workflows through assembled Work and Code turns", () => {
-  it("a real Work turn and a real Code turn in a window's scope, and for a device paired at Full, list the tool only while Workflows is on", async () => {
+describe("octant_workflows through assembled folder and checkout turns", () => {
+  it("a real folder turn and a real checkout turn in a window's scope, and for a device paired at Full, list the tool only while Workflows is on", async () => {
     const fixture = await booted();
     for (const env of ENVS) {
       fixture.host.policy.on = true;
@@ -212,10 +212,10 @@ describe("octant_workflows through assembled Work and Code turns", () => {
     }
   }, 120_000);
 
-  it("a Work turn the host runs as itself never lists it, and a forced direct call there starts no run and journals no workflow event", async () => {
+  it("a folder turn the host runs as itself never lists it, and a forced direct call there starts no run and journals no workflow event", async () => {
     const fixture = await booted();
     await enable(fixture, "starter", "ask-first");
-    const threadId = await fixture.host.createWorkThread();
+    const threadId = await fixture.host.createFolderThread();
     const runs = runCount(fixture.host);
     const events = eventCount(fixture.host);
     const forced = await turn(fixture, "host", threadId, [
@@ -240,16 +240,16 @@ describe("octant_workflows through assembled Work and Code turns", () => {
     });
     const { host } = fixture;
     // The step's Project holds a workflow a forced start could reach.
-    host.otherProjectRoots.set(host.codeProjectId, host.codeRoot);
-    host.toolService.held.add(host.codeProjectId);
+    host.otherProjectRoots.set(host.checkoutProjectId, host.codeRoot);
+    host.toolService.held.add(host.checkoutProjectId);
     const service = host.toolService;
     Object.assign(service.choices, { level: "ask-first" });
-    await service.write("starter", SOURCE, host.codeProjectId);
+    await service.write("starter", SOURCE, host.checkoutProjectId);
     const enabled = await service.enableAs(
       service.window,
       "starter",
       randomUUID(),
-      host.codeProjectId,
+      host.checkoutProjectId,
     );
     expect(enabled.status).toBe("enabled");
 
@@ -264,7 +264,7 @@ describe("octant_workflows through assembled Work and Code turns", () => {
     expect(requests.length).toBeGreaterThanOrEqual(2);
     expect(requests.some((request) => request.tools.includes(TOOL))).toBe(false);
     // The Octant Harness refuses a name the turn never listed before any tool
-    // set is asked, as it does in a Work turn the host runs as itself.
+    // set is asked, as it does in a folder turn the host runs as itself.
     expect(JSON.parse(requests.at(-1)?.toolResults[0] ?? "{}")).toMatchObject({
       tool: TOOL,
       error: expect.stringContaining("was offered"),
@@ -277,7 +277,7 @@ describe("octant_workflows through assembled Work and Code turns", () => {
   it("a device paired below Full is not offered the tool", async () => {
     const fixture = await booted();
     setDeviceLevel(fixture.host, DEVICE, "approve-and-steer");
-    const threadId = await fixture.host.createWorkThread();
+    const threadId = await fixture.host.createFolderThread();
     const restricted = await turn(fixture, ENVS[1] as Env, threadId, []);
     expect(restricted.offered.length).toBeGreaterThan(0);
     expect(restricted.offered.some((tools) => tools.includes(TOOL))).toBe(false);

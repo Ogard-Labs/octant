@@ -456,7 +456,7 @@ the turn runner reports `compacted` for the rest of a turn once the adapter's
 | Any other adapter | Not determined.                                                                                                                                                                                                                                                                                                                                                                                                            | absent                                                                                    | —                                                                                                                                 |
 
 From that the turn runner builds the parts (`octantWindowBreakdown` in
-`apps/server/src/code/codeTurnContext.ts`):
+`apps/server/src/checkout/checkoutTurnContext.ts`):
 
 - This turn's copy is estimated as sent, leaving out standing blocks the
   session already held: each context block's JSON at four
@@ -889,7 +889,7 @@ overstate available budget. If the
 model, option, or custom source has no known rate, admission fails closed with
 `unknown-spend` without calling the provider. Live monetary reservations track
 the thread's current Project dynamically (including Work threads moved via
-`work.thread-updated@1`), and any job that waited in the queue is reconciled
+`thread.updated@1`), and any job that waited in the queue is reconciled
 and re-admitted in FIFO order against the current thread and Project ceilings
 before calling the provider so newly installed ceilings or Project moves gate
 dispatch and a later oversized job cannot block an affordable earlier one. Whenever the provider returns generated images — even if

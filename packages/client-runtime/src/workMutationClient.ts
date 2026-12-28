@@ -49,7 +49,7 @@ export function createWorkMutationClient(options: WorkMutationClientOptions): Wo
           body: JSON.stringify(validated),
         });
       } catch {
-        throw new WorkMutationClientFailure("Work mutation service is unavailable.", 0);
+        throw new WorkMutationClientFailure("Mutation service is unavailable.", 0);
       }
 
       const body: unknown = await response.json().catch(() => ({}));
@@ -60,17 +60,14 @@ export function createWorkMutationClient(options: WorkMutationClientOptions): Wo
           "message" in body &&
           typeof body.message === "string"
             ? body.message
-            : "Work mutation request failed.";
+            : "Mutation request failed.";
         throw new WorkMutationClientFailure(message, response.status);
       }
 
       try {
         return decodeHostAnswer(WorkMutationReply)(body);
       } catch {
-        throw new WorkMutationClientFailure(
-          "Work mutation service returned an invalid response.",
-          0,
-        );
+        throw new WorkMutationClientFailure("Mutation service returned an invalid response.", 0);
       }
     },
   };

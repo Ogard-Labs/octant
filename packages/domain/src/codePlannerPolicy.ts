@@ -1,9 +1,10 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   CodePlannerDesignation,
   CodePlannerDesignationRefusalReason,
   CodePlannerWorkProposal,
-  CodeThreadId,
-  CodeThreadLifecycle,
+  ThreadId,
+  ThreadLifecycleWithCheckout,
   ProjectId,
   ProjectLifecycle,
   ProjectType,
@@ -14,9 +15,9 @@ import {
 } from "@octant/contracts";
 
 /**
- * Pure planner policy for Code Projects.
+ * Pure planner policy for checkout Projects.
  *
- * A Code Project may designate exactly one of its own Code threads as the
+ * A checkout Project may designate exactly one of its own checkout threads as the
  * planner thread. Only that thread's agent may read the Project's board or
  * propose work, a proposal is advisory until the user confirms it, and every
  * refusal here is a value the server returns, never an exception. The server
@@ -30,10 +31,10 @@ export interface CodePlannerProjectFacts {
   readonly lifecycle: ProjectLifecycle;
 }
 
-export interface CodePlannerThreadFacts {
-  readonly id: CodeThreadId;
+export interface CheckoutPlannerThreadFacts {
+  readonly id: ThreadId;
   readonly projectId: ProjectId;
-  readonly lifecycle: CodeThreadLifecycle;
+  readonly lifecycle: ThreadLifecycleWithCheckout;
 }
 
 export interface CodePlannerRefusal<Reason extends string> {
@@ -63,10 +64,10 @@ function requireActiveCodeProject(
   if (project === undefined) {
     return refusal("project-unavailable", "The Project was not found.");
   }
-  if (project.type !== "code") {
+  if (project.type !== THREAD_ROUTE.checkout) {
     return refusal(
       "project-unavailable",
-      "Only a Code Project can have a thread that surveys its board.",
+      "This Project cannot have a thread that surveys its board.",
     );
   }
   if (project.lifecycle !== "active") {
@@ -80,7 +81,7 @@ function requireActiveCodeProject(
 
 export function decideCodePlannerDesignation(input: {
   readonly project: CodePlannerProjectFacts | undefined;
-  readonly thread: CodePlannerThreadFacts | undefined;
+  readonly thread: CheckoutPlannerThreadFacts | undefined;
   readonly currentDesignation: CodePlannerDesignation | undefined;
   /**
    * The designated planner reads as a coordinator
@@ -94,7 +95,7 @@ export function decideCodePlannerDesignation(input: {
     /** Already a coordinator by its own record, so already counted. */
     readonly threadIsCoordinator: boolean;
     readonly otherCoordinators: number;
-    /** How many coordinators a Code Project may hold, from Settings; absent is the default. */
+    /** How many coordinators a checkout Project may hold, from Settings; absent is the default. */
     readonly coordinatorLimit?: number;
   };
 }): CodePlannerDesignationDecision {
@@ -135,7 +136,7 @@ export function decideCodePlannerDesignation(input: {
   ) {
     return refusal(
       "coordinator-limit-reached",
-      `A Code Project may have at most ${coordinatorLimit === 1 ? "1 coordinator" : `${String(coordinatorLimit)} coordinators`}, the number set in Settings. The thread that surveys the board counts as one.`,
+      `A Project may have at most ${coordinatorLimit === 1 ? "1 coordinator" : `${String(coordinatorLimit)} coordinators`}, the number set in Settings. The thread that surveys the board counts as one.`,
     );
   }
   return { status: "designate" };
@@ -172,7 +173,7 @@ export type CodePlannerBoardAccessDecision =
  * already running.
  */
 export function decideCodePlannerBoardAccess(input: {
-  readonly thread: CodePlannerThreadFacts | undefined;
+  readonly thread: CheckoutPlannerThreadFacts | undefined;
   readonly designation: CodePlannerDesignation | undefined;
 }): CodePlannerBoardAccessDecision {
   if (input.thread === undefined || input.thread.lifecycle === "archived") {
@@ -195,7 +196,7 @@ export type CodePlannerProposalSubmissionDecision =
   | CodePlannerRefusal<CodePlannerAccessRefusalReason | "too-many-pending-proposals">;
 
 export function decideCodePlannerProposalSubmission(input: {
-  readonly thread: CodePlannerThreadFacts | undefined;
+  readonly thread: CheckoutPlannerThreadFacts | undefined;
   readonly designation: CodePlannerDesignation | undefined;
   readonly pendingProposals: number;
 }): CodePlannerProposalSubmissionDecision {

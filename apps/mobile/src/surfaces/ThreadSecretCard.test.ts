@@ -205,23 +205,23 @@ describe("a secret's card on the phone", () => {
       "every field is hidden",
       "file",
       [true],
-      "Kept out of chat. Commands in this thread can read it while it lasts.",
+      "Kept out of messages. Commands in this thread can read it while it lasts.",
     ],
     [
       "every one of several is hidden",
       "handle",
       [true, true],
-      "Kept out of chat. Only an Octant tool can use it.",
+      "Kept out of messages. Only an Octant tool can use it.",
     ],
     [
       "some fields are shown",
       "environment",
       [false, true],
-      "Hidden fields are kept out of chat. Octant passes it only as a variable to commands in this thread, with no file on disk.",
+      "Hidden fields are kept out of messages. Octant passes it only as a variable to commands in this thread, with no file on disk.",
     ],
     ["no field is hidden", "file", [false], "Commands in this thread can read it while it lasts."],
   ] as const)(
-    "promises to keep out of chat only what it hides when %s",
+    "promises to keep out of messages only what it hides when %s",
     async (_when, delivery, hidden, words) => {
       const view = await show({
         delivery,
@@ -262,7 +262,7 @@ describe("a secret's card on the phone", () => {
     await view.type("hunter");
     expect(line(view)).toBe(`${tooShort} ${reads}`);
     await view.type("hunter-2");
-    expect(line(view)).toBe(`Kept out of chat. ${reads}`);
+    expect(line(view)).toBe(`Kept out of messages. ${reads}`);
     await view.press("Remembered DEPLOY_TOKEN");
     expect(line(view)).toBe(reads);
     await view.press("Enter it");

@@ -15,7 +15,7 @@ import { HubOfferId, HubOfferKind, HubProvisionMode, HubProvisionReason } from "
 import { HubSignInKind, HubSignInOutcome, HubSignInReason } from "./hubSignIn";
 import { HUB_WAKE_MAX_SPOKES, HubWakeSpokeTimes } from "./hubWake";
 import { ProviderExecutionPolicy } from "./providers";
-import { WorkAccess } from "./workThreads";
+import { FolderThreadAccess } from "./folderThreads";
 
 const digest = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/));
 const base64Url = (maxLength: number) =>
@@ -203,7 +203,7 @@ export const HubMembershipChangedPayload = Schema.Struct({
    * sign-in copy: the name of the sign-in, never its value, and why one was
    * refused.
    */
-  posture: Schema.optional(Schema.Union([ProviderExecutionPolicy, WorkAccess])),
+  posture: Schema.optional(Schema.Union([ProviderExecutionPolicy, FolderThreadAccess])),
   credentialName: Schema.optional(bounded(128)),
   credentialReason: Schema.optional(bounded(64)),
 });

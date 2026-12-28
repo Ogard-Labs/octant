@@ -1,4 +1,4 @@
-import type { ThreadSettledBy, WorkThread } from "@octant/contracts";
+import type { ThreadSettledBy, ThreadWithFolderGrant } from "@octant/contracts";
 
 /** The same projected turn supplies both facts, even when a retry finishes between sweeps. */
 export interface CoordinatorTurn {
@@ -14,7 +14,10 @@ export interface CoordinatorTurn {
 
 export interface WorkerOutcome {
   readonly latestTurnFailed?: true | undefined;
-  readonly doneReason?: ThreadSettledBy | Exclude<WorkThread["lifecycle"], "active"> | undefined;
+  readonly doneReason?:
+    | ThreadSettledBy
+    | Exclude<ThreadWithFolderGrant["lifecycle"], "active">
+    | undefined;
 }
 
 /** Keep provider details and turn ids out of both context and wake records. */

@@ -1,3 +1,4 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import type { AutomationClient } from "@octant/client-runtime";
 import "../../styles/surface-table.css";
 import "../../styles/workflows.css";
@@ -69,7 +70,7 @@ import { WorkflowStartDialog } from "./WorkflowStartDialog";
 export interface WorkflowsViewProject {
   readonly projectId: string;
   readonly name: string;
-  readonly mode: "work" | "code";
+  readonly mode: FolderBoundRoute;
 }
 
 export interface WorkflowsViewProps {
@@ -87,7 +88,7 @@ export interface WorkflowsViewProps {
   /** Opens a New thread draft in the Project with these words; absent where no thread can start. */
   readonly onStartThread?: (draft: {
     readonly projectId: string;
-    readonly mode: "work" | "code";
+    readonly mode: FolderBoundRoute;
     readonly prompt: string;
   }) => void;
   readonly narrow?: boolean;
@@ -435,7 +436,7 @@ function WorkflowsPage(props: WorkflowsViewProps) {
         <div className="surface-page-empty">
           <OctantEmpty
             layout="line"
-            detail="Workflows belong to a Work or Code Project. Add one first."
+            detail="Add a Project with a folder to use workflows."
             title="No Projects"
           />
         </div>

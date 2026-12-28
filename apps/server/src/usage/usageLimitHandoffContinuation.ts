@@ -7,28 +7,28 @@
  * account: a crash between the handoff and this send loses the continuation,
  * and the thread then waits on the new account as a plain handoff does.
  */
-import { activeChatTurns } from "@octant/domain/chat-policy";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
+import { activeFolderlessTurns } from "@octant/domain/folderless-thread-policy";
 import {
-  decodeChatThreadId,
-  decodeCodeThreadId,
-  decodeWorkThreadId,
+  decodeThreadId,
   type ThreadUsageLimitContinuation,
   type UtcTimestamp,
 } from "@octant/contracts";
 import {
-  resendChatStoppedAttempt,
-  resendCodeStoppedTurn,
-  resendWorkStoppedTurn,
+  resendFolderlessStoppedAttempt,
+  resendCheckoutStoppedTurn,
+  resendFolderStoppedTurn,
   type StoppedTurnResend,
   type UsageResumePortDependencies,
 } from "./usageResumePorts";
 
 export type HandedOffStop = {
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly threadId: string;
-  /** The stopped turn's own id: the Chat attempt, the Work turn, the Code operation. */
+  /** The stopped turn's own id: the folderless attempt, the folder turn, the Code operation. */
   readonly stopId: string;
-  /** The Chat turn the stopped attempt belongs to; the stop itself in Work and Code. */
+  /** The folderless turn the stopped attempt belongs to; the stop itself in Work and Code. */
   readonly turnId: string;
   readonly toProviderInstanceId: string;
 };
@@ -113,11 +113,11 @@ export class UsageLimitHandoffContinuation {
     if (refusal !== undefined) return notContinued(refusal);
     const deps = this.#options.ports;
     const resend =
-      stop.mode === "chat"
-        ? await this.#resendChat(stop)
-        : stop.mode === "work"
-          ? await resendWorkStoppedTurn(deps, { threadId: stop.threadId, turnId: stop.turnId })
-          : await resendCodeStoppedTurn(deps, { threadId: stop.threadId, turnId: stop.turnId });
+      stop.mode === THREAD_ROUTE.text
+        ? await this.#resendFolderlessTurn(stop)
+        : stop.mode === THREAD_ROUTE.folder
+          ? await resendFolderStoppedTurn(deps, { threadId: stop.threadId, turnId: stop.turnId })
+          : await resendCheckoutStoppedTurn(deps, { threadId: stop.threadId, turnId: stop.turnId });
     return resend.kind === "dispatched" ? { kind: "continued" } : notContinued(resend.detail);
   }
 
@@ -129,38 +129,40 @@ export class UsageLimitHandoffContinuation {
         ? notContinued("The thread moved to another account before it could continue.")
         : undefined;
     const replaced = notContinued("A newer message took the thread's next turn.");
-    if (stop.mode === "chat") {
-      const threadId = decodeChatThreadId(stop.threadId);
-      const thread = deps.chat.readThread(threadId);
+    if (stop.mode === THREAD_ROUTE.text) {
+      const threadId = decodeThreadId(stop.threadId);
+      const thread = deps[THREAD_ROUTE.text].readThread(threadId);
       if (thread === undefined || thread.lifecycle !== "active") {
         return notContinued("The thread is no longer active.");
       }
       const moved = movedAgain(String(thread.providerInstanceId));
       if (moved !== undefined) return moved;
-      const tail = activeChatTurns(deps.chat.readThreadView(threadId)?.turns ?? []).at(-1);
+      const tail = activeFolderlessTurns(
+        deps[THREAD_ROUTE.text].readThreadView(threadId)?.turns ?? [],
+      ).at(-1);
       return String(tail?.attempts.at(-1)?.id) === stop.stopId ? undefined : replaced;
     }
-    if (stop.mode === "work") {
-      const threadId = decodeWorkThreadId(stop.threadId);
-      const thread = deps.work.readThread(threadId);
+    if (stop.mode === THREAD_ROUTE.folder) {
+      const threadId = decodeThreadId(stop.threadId);
+      const thread = deps[THREAD_ROUTE.folder].readThread(threadId);
       if (thread === undefined || thread.lifecycle !== "active") {
         return notContinued("The thread is no longer active.");
       }
       if (thread.completionConfirmed === true) return notContinued("The thread was marked Done.");
       const moved = movedAgain(String(thread.providerInstanceId));
       if (moved !== undefined) return moved;
-      return String(deps.work.listTurns(threadId).at(-1)?.turnId) === stop.stopId
+      return String(deps[THREAD_ROUTE.folder].listTurns(threadId).at(-1)?.turnId) === stop.stopId
         ? undefined
         : replaced;
     }
-    const threadId = decodeCodeThreadId(stop.threadId);
-    const thread = deps.code.readThread(threadId);
+    const threadId = decodeThreadId(stop.threadId);
+    const thread = deps[THREAD_ROUTE.checkout].readThread(threadId);
     if (thread === undefined || thread.lifecycle !== "active") {
       return notContinued("The thread is no longer active.");
     }
     const moved = movedAgain(String(thread.providerInstanceId));
     if (moved !== undefined) return moved;
-    const latest = deps.code
+    const latest = deps[THREAD_ROUTE.checkout]
       .readRuntimeWorks(threadId)
       .filter(({ work }) => work.kind === "provider-turn")
       .at(-1);
@@ -171,9 +173,9 @@ export class UsageLimitHandoffContinuation {
    * A Chat retry answers as soon as the host journaled the new attempt, not
    * when the reply ends, so the outcome lands on the thread while it runs.
    */
-  #resendChat(stop: HandedOffStop): Promise<StoppedTurnResend> {
+  #resendFolderlessTurn(stop: HandedOffStop): Promise<StoppedTurnResend> {
     return new Promise((resolve) => {
-      resendChatStoppedAttempt(
+      resendFolderlessStoppedAttempt(
         this.#options.ports,
         { threadId: stop.threadId, turnId: stop.turnId, attemptId: stop.stopId },
         {
@@ -182,7 +184,7 @@ export class UsageLimitHandoffContinuation {
           onTurnAccepted: () => resolve({ kind: "dispatched" }),
         },
       ).then(resolve, (error: unknown) => {
-        this.#options.onError?.("Continuing a Chat thread failed.", error);
+        this.#options.onError?.("Continuing a thread failed.", error);
         resolve({ kind: "refused", detail: "The thread could not continue on the new account." });
       });
     });

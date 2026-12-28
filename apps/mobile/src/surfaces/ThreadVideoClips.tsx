@@ -14,7 +14,7 @@ import {
 import {
   decodeImageGenerationScopeId,
   type VideoJobId,
-  type VideoJobThreadKind,
+  type ThreadStream,
 } from "@octant/contracts";
 import { useTheme } from "../../design-system";
 import { usePolledResource } from "../runtime/usePolledResource";
@@ -27,7 +27,7 @@ export function ThreadVideoClips(props: {
   readonly hostId: string;
   readonly transport: MobileRemoteTransport | undefined;
   readonly threadId: string;
-  readonly threadKind: VideoJobThreadKind;
+  readonly threadKind: ThreadStream;
 }) {
   const { colors } = useTheme();
   const { hostId, transport, threadId, threadKind } = props;

@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { describe, expect, it, vi } from "vitest";
 import { decodeHostId, LOCAL_HOST_ID, type HostIdentity } from "@octant/contracts/host";
 import {
@@ -23,7 +24,7 @@ describe("assertCreateDestination", () => {
       assertCreateDestination({
         hosts: [host(LOCAL, "healthy", "This Mac")],
         requestedHostId: LOCAL,
-        action: "create-work-thread",
+        action: THREAD_COMMAND.folder.create,
       }),
     ).toEqual({ kind: "ok", hostId: LOCAL });
   });
@@ -32,7 +33,7 @@ describe("assertCreateDestination", () => {
     const decision = assertCreateDestination({
       hosts: [host(LAPTOP, "stale", "Laptop")],
       requestedHostId: LAPTOP,
-      action: "create-work-thread",
+      action: THREAD_COMMAND.folder.create,
     });
     expect(decision.kind).toBe("refused");
     if (decision.kind !== "refused") return;
@@ -64,7 +65,7 @@ describe("assertCreateDestination", () => {
     const decision = assertCreateDestinationFromHosts({
       hosts: [host(LOCAL, "healthy", "This Mac"), host(LAPTOP, "healthy", "Laptop")],
       createHostId: LAPTOP,
-      action: "create-code-thread",
+      action: THREAD_COMMAND.checkout.create,
       onlyThisHost: true,
     });
     expect(decision.kind).toBe("refused");
@@ -77,7 +78,7 @@ describe("assertCreateDestination", () => {
       assertCreateDestinationFromHosts({
         hosts: [host(LOCAL, "healthy", "This Mac"), host(LAPTOP, "healthy", "Laptop")],
         createHostId: LOCAL,
-        action: "create-code-thread",
+        action: THREAD_COMMAND.checkout.create,
         onlyThisHost: true,
       }),
     ).toEqual({ kind: "ok", hostId: LOCAL });

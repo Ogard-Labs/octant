@@ -3,13 +3,13 @@ import type {
   CleanedUpWorktree,
   RestoreCleanedUpWorktreeResult,
 } from "@octant/contracts/cleaned-up-worktrees";
-import { decodeCodeThreadId, decodeProjectId } from "@octant/contracts";
+import { decodeThreadId, decodeProjectId } from "@octant/contracts";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { CleanedUpWorktreesSettings } from "./CleanedUpWorktreesSettings";
 
-const threadId = decodeCodeThreadId("79000000-0000-4000-8000-000000000001");
+const threadId = decodeThreadId("79000000-0000-4000-8000-000000000001");
 const projectId = decodeProjectId("79000000-0000-4000-8000-000000000002");
 const cleaned: CleanedUpWorktree = {
   threadId,

@@ -13,7 +13,7 @@ import {
   decodeExtensionNewThreadOfferChanged,
 } from "@octant/contracts/extension-events";
 import { Schema } from "effect";
-import { readAggregateVersion } from "../persistence/chatProjection";
+import { readAggregateVersion } from "../persistence/folderlessThreadProjection";
 import { readExtensionNewThreadOffers } from "../persistence/extensionNewThreadOfferProjection";
 import type { Journal } from "../persistence/journal";
 import {

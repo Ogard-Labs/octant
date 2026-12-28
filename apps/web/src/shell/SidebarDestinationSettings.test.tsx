@@ -80,7 +80,9 @@ describe("SidebarDestinationSettings", () => {
       />,
     );
     expect(row("Issues")).toHaveTextContent("Appears once GitHub is connected");
-    expect(row("Linear")).toHaveTextContent("Appears with Code threads once Linear is connected");
+    expect(row("Linear")).toHaveTextContent(
+      "Appears with general threads once Linear is connected",
+    );
     expect(row("Board")).toHaveTextContent("Appears once Thread board is turned on");
     expect(row("Pull requests")).not.toHaveTextContent("Appears");
     await choose(user, "Issues", "Hide");

@@ -18,7 +18,7 @@ import {
   decodeUtcTimestamp,
   decodeProjectId,
   type Project,
-  type WorkProject,
+  type FolderProject,
 } from "@octant/contracts";
 import {
   scratchFolderCleanupDecision,
@@ -26,7 +26,7 @@ import {
 } from "@octant/domain/scratch-folder-cleanup-policy";
 import type { WorktreeCleanupChoices } from "@octant/domain/code-worktree-cleanup-policy";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { TerminalService } from "./code/terminalService";
+import type { TerminalService } from "./checkout/terminalService";
 import {
   agentShellCommandRunning,
   createScratchFolderPort,
@@ -54,7 +54,7 @@ function workProject(
   id: string,
   folder: string,
   fields: { readonly promoted?: boolean; readonly history?: ReadonlyArray<string> } = {},
-): WorkProject {
+): FolderProject {
   const changedAt = new Date(now - 40 * DAY).toISOString();
   const roots = fields.history ?? [folder];
   const project = decodeProject({
@@ -102,7 +102,7 @@ describe.runIf(process.platform !== "win32")("scratch folder cleanup", () => {
     readonly report: ReturnType<typeof vi.fn>;
     /** What the host's records say now; a test changes it mid-pass. */
     readonly state: {
-      project: WorkProject;
+      project: FolderProject;
       others: ReadonlyArray<Project>;
       threads: ReadonlyArray<ScratchFolderThreadFacts>;
       routine: boolean;
@@ -111,7 +111,7 @@ describe.runIf(process.platform !== "win32")("scratch folder cleanup", () => {
   }
 
   function cleanup(
-    project: WorkProject,
+    project: FolderProject,
     options: {
       readonly inactivityDays?: number;
       readonly routine?: boolean;
@@ -137,7 +137,7 @@ describe.runIf(process.platform !== "win32")("scratch folder cleanup", () => {
       options.duringWalk?.(state);
       return holdsGitRepository(folder);
     });
-    const archive = vi.fn(async (expected: WorkProject) => {
+    const archive = vi.fn(async (expected: FolderProject) => {
       if (expected.version !== state.project.version) return "refused" as const;
       // As the Project service does, a lifecycle change moves `updatedAt`.
       state.project = {
@@ -149,7 +149,7 @@ describe.runIf(process.platform !== "win32")("scratch folder cleanup", () => {
       options.duringArchive?.(state);
       return "archived" as const;
     });
-    const restore = vi.fn(async (archived: WorkProject) => {
+    const restore = vi.fn(async (archived: FolderProject) => {
       state.project = {
         ...state.project,
         lifecycle: "active",
@@ -461,7 +461,7 @@ describe.runIf(process.platform !== "win32")("scratch folder cleanup", () => {
 
   it("finishes a removal an earlier pass left staged, only for its archived scratch Project", async () => {
     const folder = join(root, "2026-11-01-plan-1a2b3c4d");
-    const archived: WorkProject = {
+    const archived: FolderProject = {
       ...workProject(projectId, folder),
       lifecycle: "archived",
       version: decodeAggregateVersion(2),

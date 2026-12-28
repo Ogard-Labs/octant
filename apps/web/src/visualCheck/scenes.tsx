@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { ToolsOffStartContext, toolsOffGroups } from "../composer/toolsOffStart";
 import {
   ComposerArtifactHostContext,
@@ -53,8 +54,8 @@ import {
 import { DEFAULT_THEME_SETTINGS, type ThemeSettings } from "@octant/contracts/theme";
 import type { AutomationEventSourceChoice } from "@octant/contracts";
 import { LOCAL_HOST_ID, type HostId, type HostIdentity } from "@octant/contracts/host";
-import { decodePaneId, decodeWindowId, decodeWorkspaceLayoutNode } from "@octant/contracts/shell";
-import { defaultShellSettings, defaultWindowWorkspace } from "@octant/domain/shell-policy";
+import { decodePaneId, decodeWorkspaceLayoutNode } from "@octant/contracts/shell";
+import { defaultShellSettings } from "@octant/domain/shell-policy";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ChildResultCards } from "../agents/ChildResultCards";
 import { EnvironmentSubagents } from "../environment/EnvironmentSubagents";
@@ -67,15 +68,18 @@ import { AutomationCenter } from "../automation/AutomationCenter";
 import { AutomationEventSourceStatus } from "../automation/AutomationEventSourceStatus";
 import { RoutineEventFields } from "../automation/RoutineEventFields";
 import { initialRoutineScheduleState } from "@octant/domain/routine-schedule-form";
-import { CodeWhereControl } from "../code/composer/CodeWhereControl";
-import { PermissionModePicker } from "../code/PermissionModePicker";
-import { PullRequestActionsContext, type PullRequestActions } from "../code/PullRequestActionsMenu";
+import { CodeWhereControl } from "../checkout/composer/CodeWhereControl";
+import { PermissionModePicker } from "../checkout/PermissionModePicker";
+import {
+  PullRequestActionsContext,
+  type PullRequestActions,
+} from "../checkout/PullRequestActionsMenu";
 import { ComposerAttachButton } from "../composer/ComposerAttachButton";
 import { ComposerMark } from "../composer/ComposerMark";
 import type { ComposerSuggestionOffer } from "../composer/useComposerSuggestionInput";
 import { ComposerPlace } from "../composer/ComposerPlace";
 import { ThreadComposer, type ThreadComposerRow } from "../composer/ThreadComposer";
-import { CodeThreadEnvironment } from "../environment/CodeThreadEnvironment";
+import { CheckoutEnvironment } from "../environment/CheckoutEnvironment";
 import { LibraryView } from "../extensions/LibraryView";
 import { buildLibrary } from "../extensions/libraryModel";
 import { ComposerProjectSelector } from "../projects/ComposerProjectSelector";
@@ -119,7 +123,7 @@ import {
   CODE_SOURCES,
   CODE_TAB,
   CODE_LINKED_ISSUES,
-  CODE_THREAD_PULL_REQUESTS,
+  CHECKOUT_THREAD_PULL_REQUESTS,
   CODE_TOUCHED_ISSUES,
   CODE_TRACKER_PORTS,
   FIELD_NOTES,
@@ -212,8 +216,6 @@ const IDLE_SEARCH: SidebarThreadSearchModel = {
   onOpen: noop,
   onShowAll: noop,
 };
-
-const WINDOW_ID = "00000000-0000-4000-8000-000000000301";
 
 const PROJECT_ENTRIES = [
   {
@@ -329,12 +331,17 @@ const SLASH_COMMANDS: ReadonlyArray<OctantCommand> = [
 
 /** The computers a new thread may start on, so the page names the one it will. */
 const NEW_THREAD_HOSTS: ReadonlyArray<HostIdentity> = [
-  { hostId: LOCAL_HOST_ID, displayName: "Studio", health: "healthy", capabilities: ["code"] },
+  {
+    hostId: LOCAL_HOST_ID,
+    displayName: "Studio",
+    health: "healthy",
+    capabilities: [THREAD_ROUTE.checkout],
+  },
   {
     hostId: "00000000-0000-4000-8000-000000000631" as HostId,
     displayName: "Mac mini",
     health: "healthy",
-    capabilities: ["code"],
+    capabilities: [THREAD_ROUTE.checkout],
   },
 ];
 
@@ -358,10 +365,10 @@ function NewThreadScene(props: {
       <DraftThreadWorkspace
         branchName="feature/settings-setup-guides"
         hosts={NEW_THREAD_HOSTS}
-        mode="code"
+        mode={THREAD_ROUTE.checkout}
         onCancel={noop}
         onCoordinate={noop}
-        onCreateCodeThread={noop}
+        onCreateCheckoutThread={noop}
         onCreateThread={noop}
         onSelectHost={noop}
         onSelectProvider={noop}
@@ -394,25 +401,28 @@ function FolderlessDraftScene(props: { readonly toolsOff?: boolean }) {
     const store = createNewTaskDrafts();
     if (props.toolsOff === true) {
       const selection = firstSelectableProviderSelection(toolsOffGroups(groups));
-      store.writeToolsOff(newThreadDraftScope("code"), selection ? { selection } : {});
+      store.writeToolsOff(
+        newThreadDraftScope(THREAD_ROUTE.checkout),
+        selection ? { selection } : {},
+      );
     }
     return store;
   });
   return (
     <NewTaskDraftsContext.Provider value={drafts}>
-      <NewTaskDraftScopeContext.Provider value={newThreadDraftScope("code")}>
+      <NewTaskDraftScopeContext.Provider value={newThreadDraftScope(THREAD_ROUTE.checkout)}>
         <ToolsOffStartContext.Provider
           value={{ groups: toolsOffGroups(groups), onCreate: async () => false }}
         >
           <DraftThreadWorkspace
             codeScratchFolders
-            mode="code"
+            mode={THREAD_ROUTE.checkout}
             projects={[CODE_PROJECT]}
             providerGroups={groups}
             onCancel={noop}
             onSelectProvider={noop}
             onCreateThread={noop}
-            onCreateCodeThread={noop}
+            onCreateCheckoutThread={noop}
           />
         </ToolsOffStartContext.Provider>
       </NewTaskDraftScopeContext.Provider>
@@ -467,8 +477,8 @@ const DRAFT_LAYOUT = decodeWorkspaceLayoutNode({
   surface: {
     kind: "draft-thread",
     id: "00000000-0000-4000-8000-000000000623",
-    mode: "code",
-    title: "New Code thread",
+    mode: THREAD_ROUTE.checkout,
+    title: "New thread",
     projectId: String(CODE_PROJECT.id),
   },
 });
@@ -489,7 +499,7 @@ function NewThreadEnvironmentScene() {
           contextLabel={CODE_PROJECT.name}
           drag={drag}
           layout={DRAFT_LAYOUT}
-          mode="code"
+          mode={THREAD_ROUTE.checkout}
           onActivatePane={noop}
           onClearFocus={noop}
           onClosePane={noop}
@@ -632,12 +642,12 @@ function ThreadScene(props: {
 }) {
   const brief = props.brief === true;
   return (
-    <section aria-label="Code thread" className="code-thread-workspace">
-      <div className="code-thread-workspace__conversation transcript-scroll">
-        <div className="code-thread-workspace__transcript thread-column">
+    <section aria-label="Thread conversation" className="checkout-workspace">
+      <div className="checkout-workspace__conversation transcript-scroll">
+        <div className="checkout-workspace__transcript thread-column">
           {props.long === true
             ? Array.from({ length: 24 }, (_, turn) => (
-                <article className="code-thread-workspace__message turn-agent" key={turn}>
+                <article className="checkout-workspace__message turn-agent" key={turn}>
                   <p>
                     Step {turn + 1}: read the composer, the draft store and the send path, ran the
                     focused tests, and noted what each one covers before changing anything.
@@ -645,7 +655,7 @@ function ThreadScene(props: {
                 </article>
               ))
             : null}
-          <article aria-label="Your message" className="code-thread-workspace__message turn-user">
+          <article aria-label="Your message" className="checkout-workspace__message turn-user">
             <div className="bubble">
               <p>
                 {brief
@@ -655,7 +665,7 @@ function ThreadScene(props: {
               {props.sent}
             </div>
           </article>
-          <article className="code-thread-workspace__message turn-agent">
+          <article className="checkout-workspace__message turn-agent">
             {brief ? null : <TurnActivityRows activity={THREAD_TURN_ACTIVITY} running />}
             <p>
               {brief
@@ -680,7 +690,7 @@ function ThreadScene(props: {
         )}
       </PendingRequests>
       <ThreadComposer
-        className="thread-composer code-thread-workspace__composer thread-column"
+        className="thread-composer checkout-workspace__composer thread-column"
         {...(props.chips === undefined ? {} : { chips: props.chips })}
         {...(props.place === undefined
           ? {}
@@ -849,7 +859,7 @@ function UsageModelPicker() {
 /** The Environment section beside that thread, from the side panel's fixtures. */
 function ThreadEnvironmentScene() {
   return (
-    <CodeThreadEnvironment
+    <CheckoutEnvironment
       active
       automationClient={threadRoutinesClient()}
       environmentOpen
@@ -863,7 +873,7 @@ function ThreadEnvironmentScene() {
       usageDashboardClient={threadUsageClient()}
     >
       {null}
-    </CodeThreadEnvironment>
+    </CheckoutEnvironment>
   );
 }
 
@@ -965,7 +975,7 @@ function RailUsageScene() {
  */
 function RailBesideScene() {
   const actions = {
-    "new-code-thread": noop,
+    "new-thread": noop,
     inbox: noop,
     "thread-board": noop,
     "pull-requests": noop,
@@ -982,7 +992,7 @@ function RailBesideScene() {
         onPreviewSidebarWidth={noop}
         sidebar={
           <ShellSidebar
-            codeNavigation={{ actions }}
+            navigation={{ actions }}
             inboxCount={12}
             onAddFolder={noop}
             onOpenArchive={noop}
@@ -990,7 +1000,7 @@ function RailBesideScene() {
             onOpenSettings={noop}
             projectSection={
               <ProjectSidebarSection
-                activityMode="code"
+                activityMode={THREAD_ROUTE.checkout}
                 archivedProjects={[]}
                 availabilityByProject={new Map()}
                 now={new Date(VISUAL_NOW)}
@@ -1002,7 +1012,7 @@ function RailBesideScene() {
                 onSelectThread={noop}
                 projects={[CODE_PROJECT]}
                 projectViewsEnabled
-                projectViewsMode="code"
+                projectViewsMode={THREAD_ROUTE.checkout}
                 threads={SIDEBAR_THREADS}
               />
             }
@@ -1017,7 +1027,6 @@ function RailBesideScene() {
             }}
             settingsShortcut="⌘,"
             threadSearch={IDLE_SEARCH}
-            workspace={{ ...defaultWindowWorkspace(decodeWindowId(WINDOW_ID)), activeMode: "code" }}
           />
         }
         sidebarRailBeside
@@ -1127,7 +1136,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     id: "code-side-panel",
     render: () => {
       const pullRequestActions: PullRequestActions = {
-        activeMode: "code",
+        activeMode: THREAD_ROUTE.checkout,
         openInSidePanel: noop,
         openAsTab: noop,
         openInBrowser: noop,
@@ -1141,7 +1150,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
             <TrackerReferenceProvider ports={CODE_TRACKER_PORTS}>
               <PullRequestActionsContext.Provider value={pullRequestActions}>
                 <ThreadSubagentsContext value={subagentsRead(SUBAGENT_TRAY_ENTRIES)}>
-                  <CodeThreadEnvironment
+                  <CheckoutEnvironment
                     active
                     agentRunClient={SCENE_SUBAGENTS_CLIENT}
                     automationClient={threadRoutinesClient()}
@@ -1167,11 +1176,11 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
                     onOpenThreadPage={noop}
                     onUnlinkIssue={async () => undefined}
                     threadIssues={CODE_TOUCHED_ISSUES}
-                    threadPullRequests={CODE_THREAD_PULL_REQUESTS}
+                    threadPullRequests={CHECKOUT_THREAD_PULL_REQUESTS}
                     usageDashboardClient={threadUsageClient()}
                   >
                     {null}
-                  </CodeThreadEnvironment>
+                  </CheckoutEnvironment>
                 </ThreadSubagentsContext>
               </PullRequestActionsContext.Provider>
             </TrackerReferenceProvider>
@@ -1204,12 +1213,12 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
       // the toolbar height, clipping the Settings heading in the rail.
       const options = { block: "center", container: "nearest" } as const;
       document
-        .querySelector('[data-setting-id="next-message-suggestions-work"]')
+        .querySelector('[data-setting-id="next-message-suggestions-folder"]')
         ?.scrollIntoView(options);
     },
     render: () => (
       <SettingsView
-        initialDeepLink={{ section: "code", setting: "next-message-suggestions-work" }}
+        initialDeepLink={{ section: "threads", setting: "next-message-suggestions-folder" }}
         nativeBoundsAvailable
         onResetLayout={noop}
         onResetNativeBounds={noop}
@@ -1218,7 +1227,10 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
         search=""
         settings={{
           ...defaultShellSettings(),
-          nextMessageSuggestions: { enabled: false, modes: ["chat", "code"] },
+          nextMessageSuggestions: {
+            enabled: false,
+            modes: [THREAD_ROUTE.text, THREAD_ROUTE.checkout],
+          },
         }}
         sidebarVibrancySupported
         themeController={themeController()}
@@ -2088,7 +2100,7 @@ function FirstRunScene({ withProvider = true }: { readonly withProvider?: boolea
       providerSetup={withProvider ? FIRST_RUN_SETUP : FIRST_RUN_SETUP_WITHOUT_PROVIDER}
       readiness={withProvider ? FIRST_RUN_READINESS : FIRST_RUN_READINESS_WITHOUT_PROVIDER}
       scanning={false}
-      workEnabled
+      folderThreadsEnabled
       workModelGroups={[]}
     />
   );

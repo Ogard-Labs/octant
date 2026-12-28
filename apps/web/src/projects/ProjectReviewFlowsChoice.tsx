@@ -15,7 +15,7 @@ export interface ProjectReviewFlowsChoiceProps {
 }
 
 /**
- * A Code Project's own Review flows choice, under Models on its page and drawn
+ * A checkout Project's own Review flows choice, under Models on its page and drawn
  * as the roles above it are: the name, what it does, and the choice. Off sends
  * no review flows to any thread of the Project and keeps a coordinator there
  * from naming one. Model roles are not affected.

@@ -7,8 +7,8 @@ import type {
   AutomationCommand,
 } from "@octant/contracts";
 import { routineFileSourceAwaitsReview } from "@octant/domain/routine-file-source-presentation";
-import type { WorkFilesystemPort } from "../work/workFilesystemPort";
-import type { WorkFileWatchPort, WorkFileWatchSubscription } from "../work/workFileWatchPort";
+import type { WorkFilesystemPort } from "../folder/workFilesystemPort";
+import type { WorkFileWatchPort, WorkFileWatchSubscription } from "../folder/workFileWatchPort";
 import type { AutomationProjection } from "./automationProjection";
 import type { AutomationSchedulerService } from "./automationSchedulerService";
 import {

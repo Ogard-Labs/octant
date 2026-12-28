@@ -1,18 +1,18 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  decodeChatBootstrap,
-  decodeChatThread,
-  decodeCodeBootstrap,
+  decodeFolderlessThreadBootstrap,
+  decodeThreadWithoutFolder,
+  decodeCheckoutThreadBootstrap,
   decodeCodeBoardView,
-  decodeWorkThread,
-  decodeWorkThreadBootstrap,
+  decodeThreadWithFolderGrant,
+  decodeFolderThreadBootstrap,
 } from "@octant/contracts";
 import { listMobileInbox, type MobileRemoteTransport } from "./mobileInboxClient";
 
 const hostId = "11111111-1111-4111-8111-111111111111";
 const now = "2026-08-05T10:00:00.000Z";
 
-const chatThread = decodeChatThread({
+const folderlessThread = decodeThreadWithoutFolder({
   id: "00000000-0000-4000-8000-000000000001",
   title: "Shared chat",
   lifecycle: "active",
@@ -26,7 +26,7 @@ const chatThread = decodeChatThread({
   updatedAt: now,
 });
 
-const workThread = decodeWorkThread({
+const folderThread = decodeThreadWithFolderGrant({
   id: "00000000-0000-4000-8000-000000000101",
   projectId: "20000000-0000-4000-8000-000000000001",
   title: "Shared work",
@@ -38,7 +38,7 @@ const workThread = decodeWorkThread({
   updatedAt: now,
 });
 
-const chatBootstrap = decodeChatBootstrap({
+const folderlessThreadBootstrap = decodeFolderlessThreadBootstrap({
   settings: {
     defaultProviderInstanceId: "10000000-0000-4000-8000-000000000001",
     defaultModelId: "model-a",
@@ -48,12 +48,12 @@ const chatBootstrap = decodeChatBootstrap({
     version: 1,
     updatedAt: now,
   },
-  threads: [chatThread],
+  threads: [folderlessThread],
 });
 
-const workBootstrap = decodeWorkThreadBootstrap({ threads: [workThread] });
+const folderThreadBootstrap = decodeFolderThreadBootstrap({ threads: [folderThread] });
 
-const codeBootstrap = decodeCodeBootstrap({
+const checkoutThreadBootstrap = decodeCheckoutThreadBootstrap({
   settings: {
     defaultExecutionPolicy: "approval-gated",
     defaultPermissionPersistence: "current-session",
@@ -86,9 +86,9 @@ describe("mobile concurrent session fan-out", () => {
         if (phoneRevoked && device === "phone") {
           return new Response(JSON.stringify({ category: "unauthorized" }), { status: 403 });
         }
-        if (path === "/api/chat/bootstrap") return Response.json(chatBootstrap);
-        if (path === "/api/work/threads/bootstrap") return Response.json(workBootstrap);
-        if (path === "/api/code/bootstrap") return Response.json(codeBootstrap);
+        if (path === "/api/chat/bootstrap") return Response.json(folderlessThreadBootstrap);
+        if (path === "/api/work/threads/bootstrap") return Response.json(folderThreadBootstrap);
+        if (path === "/api/code/bootstrap") return Response.json(checkoutThreadBootstrap);
         if (path === "/api/code/board") return Response.json(codeBoard);
         return new Response("missing", { status: 404 });
       },

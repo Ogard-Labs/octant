@@ -223,7 +223,7 @@ concurrency, depth and unfinished-run caps are unchanged.
 
 A managed child's lifecycle moves from Starting to Running once its workspace
 is verified and its provider session starts, not at completion. One turn,
-from provider acquisition to its terminal event, has a default 120-minute working-time limit, and none by default under a parent thread at Full access (maintainer decision, 2026-11-25, replacing the opt-in of 2026-11-12: a Full access thread's own turn has no such limit). None is **No time limit at Full access** in Settings › Orchestration › Agents (`noWorkingTimeLimitAtFullAccess`), on unless the person turns it off, and absent reads as on outside Strict (under Strict an absent value keeps the minute limit, and only the person's explicit choice lifts it): it applies to a child whose thread has Full access when the attempt starts (a Code thread's `executionPolicy` or a Work thread's `access`), never to a child of any other thread, and such an attempt records its working time with no limit. With no limit nothing local ends a child whose provider goes silent after startup: it keeps its capacity slot until it is cancelled or the host restarts, which the setting's description says. The person can choose 1–240 minutes in Settings › Orchestration › Agents before the next attempt; agents cannot change that setting. Retry and Resume each read the current setting and start a fresh timer, never inherit the old attempt's remainder. Provider acquisition and startup each have an independent two-minute readiness bound, so raising the task limit does not enlarge a stuck startup. A turn that reaches its working-time bound
+from provider acquisition to its terminal event, has a default 120-minute working-time limit, and none by default under a parent thread at Full access (maintainer decision, 2026-11-25, replacing the opt-in of 2026-11-12: a Full access thread's own turn has no such limit). None is **No time limit at Full access** in Settings › Orchestration › Agents (`noWorkingTimeLimitAtFullAccess`), on unless the person turns it off, and absent reads as on outside Strict (under Strict an absent value keeps the minute limit, and only the person's explicit choice lifts it): it applies to a child whose thread has Full access when the attempt starts (a general thread's `executionPolicy` or a folder thread's `access`), never to a child of any other thread, and such an attempt records its working time with no limit. With no limit nothing local ends a child whose provider goes silent after startup: it keeps its capacity slot until it is cancelled or the host restarts, which the setting's description says. The person can choose 1–240 minutes in Settings › Orchestration › Agents before the next attempt; agents cannot change that setting. Retry and Resume each read the current setting and start a fresh timer, never inherit the old attempt's remainder. Provider acquisition and startup each have an independent two-minute readiness bound, so raising the task limit does not enlarge a stuck startup. A turn that reaches its working-time bound
 is recorded as Interrupted and releases its capacity. The bound counts working
 time only: it pauses while the child waits for a person's approval or answer and
 resumes with the remaining time once every pending request is answered, because
@@ -956,7 +956,7 @@ below before treating blank input as no check. This preview establishes
 neither a pinned base nor permission to run.
 
 [Sending to several models](thread-view.md#start-and-stay-and-one-prompt-on-several-models)
-still calls [`startEachModel`](../../apps/web/src/code/composer/codeFanOut.ts)
+still calls [`startEachModel`](../../apps/web/src/checkout/composer/codeFanOut.ts)
 to create independent threads. The following execution design remains a
 proposal. Submit the comparison as one request with the same selection
 rules. Resolve the reviewed base once. Give each entrant the same prompt,
@@ -1088,7 +1088,7 @@ and pass its checks. After a restart, a pending resolution needs a verified
 parent before the simulation can report a next step. A missing merge in
 the prefix leaves that parent unknown.
 
-The [offline rehearsal](../../apps/server/src/code/boardBranchPreview.test.ts)
+The [offline rehearsal](../../apps/server/src/checkout/boardBranchPreview.test.ts)
 can review one conflict by favoring the accumulated changes or the incoming
 source for conflicting hunks. The host binds that choice, source, parent and
 attempt to the review revision. Git must reproduce the conflict at that

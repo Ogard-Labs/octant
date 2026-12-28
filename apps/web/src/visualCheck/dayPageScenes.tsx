@@ -1,5 +1,6 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { decodeProjectId } from "@octant/contracts";
-import { decodeChatArchivedThreads } from "@octant/contracts/chat";
+import { decodeFolderlessArchivedThreads } from "@octant/contracts/folderless-threads";
 import { decodeStableHostId } from "@octant/contracts/remote-access";
 import { decodeTodoListView } from "@octant/contracts/todos";
 import {
@@ -43,7 +44,10 @@ function todo(
     projects:
       project === undefined ? [] : [{ hostId: HOST, projectId: project.id, name: project.name }],
     tags: more.tags ?? [],
-    threads: more.thread === true ? [{ hostId: HOST, threadId: threadId(n), mode: "code" }] : [],
+    threads:
+      more.thread === true
+        ? [{ hostId: HOST, threadId: threadId(n), mode: THREAD_ROUTE.checkout }]
+        : [],
     rank: n,
     version: 1,
     createdAt: "2026-11-14T10:00:00.000Z",
@@ -82,7 +86,7 @@ const NEEDS_YOU = NEEDS_YOU_PRESENTATION["user-input"];
 const TODO_START: TodoStartProps = {
   threadStates: new Map([
     [
-      `${HOST}:code:${threadId(6)}`,
+      `${HOST}:${THREAD_ROUTE.checkout}:${threadId(6)}`,
       {
         phase: "running" as const,
         label: "Working",
@@ -91,7 +95,7 @@ const TODO_START: TodoStartProps = {
       },
     ],
     [
-      `${HOST}:code:${threadId(7)}`,
+      `${HOST}:${THREAD_ROUTE.checkout}:${threadId(7)}`,
       {
         phase: "waiting" as const,
         label: "Needs you",
@@ -121,7 +125,7 @@ function TodosScene() {
   );
 }
 
-const ARCHIVED = decodeChatArchivedThreads({
+const ARCHIVED = decodeFolderlessArchivedThreads({
   threads: [
     archivedThread(
       41,
@@ -151,14 +155,14 @@ const ARCHIVED = decodeChatArchivedThreads({
   ],
 });
 
-const ARCHIVE_CLIENT: NonNullable<ArchiveViewProps["chatClient"]> = {
+const ARCHIVE_CLIENT: NonNullable<ArchiveViewProps["folderlessThreadClient"]> = {
   archivedThreads: async () => ARCHIVED,
 };
 
 function ArchiveScene() {
   return (
     <ArchiveView
-      chatClient={ARCHIVE_CLIENT}
+      folderlessThreadClient={ARCHIVE_CLIENT}
       onOpenThread={noop}
       onRestoreThread={async () => true}
       projects={Object.values(PROJECTS)}

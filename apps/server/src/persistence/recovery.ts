@@ -305,22 +305,22 @@ function inspectAggregateHistory(
 ): number {
   const gaps = connection
     .prepare(`
-    SELECT aggregate_type, expected, aggregate_version FROM (
-      SELECT aggregate_type, aggregate_version, 1 + lag(aggregate_version, 1, 0) OVER (
-        PARTITION BY aggregate_type, aggregate_id ORDER BY global_sequence
+    SELECT stream, expected, aggregate_version FROM (
+      SELECT stream, aggregate_version, 1 + lag(aggregate_version, 1, 0) OVER (
+        PARTITION BY stream, aggregate_id ORDER BY global_sequence
       ) AS expected
       FROM event_journal
     ) WHERE aggregate_version <> expected
   `)
     .all() as ReadonlyArray<{
-    readonly aggregate_type: string;
+    readonly stream: string;
     readonly expected: number;
     readonly aggregate_version: number;
   }>;
   for (const gap of gaps) {
     issues.push({
       kind: "aggregate-version-gap",
-      aggregateType: gap.aggregate_type,
+      aggregateType: gap.stream,
       expectedVersion: gap.expected,
       actualVersion: gap.aggregate_version,
     });
@@ -330,19 +330,19 @@ function inspectAggregateHistory(
   const mismatches = connection
     .prepare(`
     WITH latest AS (
-      SELECT aggregate_type, aggregate_id, max(aggregate_version) AS aggregate_version
-      FROM event_journal GROUP BY aggregate_type, aggregate_id
+      SELECT stream, aggregate_id, max(aggregate_version) AS aggregate_version
+      FROM event_journal GROUP BY stream, aggregate_id
     )
-    SELECT event.aggregate_type, event.aggregate_version, event.global_sequence,
+    SELECT event.stream, event.aggregate_version, event.global_sequence,
            head.aggregate_version AS head_version, head.last_sequence
     FROM latest
-    JOIN event_journal AS event USING (aggregate_type, aggregate_id, aggregate_version)
-    LEFT JOIN aggregate_heads AS head USING (aggregate_type, aggregate_id)
+    JOIN event_journal AS event USING (stream, aggregate_id, aggregate_version)
+    LEFT JOIN aggregate_heads AS head USING (stream, aggregate_id)
     WHERE head.aggregate_version IS NOT event.aggregate_version
        OR head.last_sequence IS NOT event.global_sequence
   `)
     .all() as ReadonlyArray<{
-    readonly aggregate_type: string;
+    readonly stream: string;
     readonly aggregate_version: number;
     readonly global_sequence: number;
     readonly head_version: number | null;
@@ -353,7 +353,7 @@ function inspectAggregateHistory(
     if (row.head_version === null) missing++;
     issues.push({
       kind: "aggregate-head-mismatch",
-      aggregateType: row.aggregate_type,
+      aggregateType: row.stream,
       journalVersion: row.aggregate_version,
       headVersion: row.head_version,
       journalSequence: row.global_sequence,
@@ -363,15 +363,15 @@ function inspectAggregateHistory(
 
   const orphans = connection
     .prepare(`
-    SELECT aggregate_type FROM aggregate_heads AS head
+    SELECT stream FROM aggregate_heads AS head
     WHERE NOT EXISTS (
       SELECT 1 FROM event_journal AS event
-      WHERE event.aggregate_type = head.aggregate_type AND event.aggregate_id = head.aggregate_id
+      WHERE event.stream = head.stream AND event.aggregate_id = head.aggregate_id
     )
   `)
-    .all() as ReadonlyArray<{ readonly aggregate_type: string }>;
+    .all() as ReadonlyArray<{ readonly stream: string }>;
   for (const orphan of orphans) {
-    issues.push({ kind: "aggregate-head-orphan", aggregateType: orphan.aggregate_type });
+    issues.push({ kind: "aggregate-head-orphan", aggregateType: orphan.stream });
   }
   const stored = numberValue(
     connection.prepare("SELECT count(*) AS value FROM aggregate_heads").get(),
@@ -398,7 +398,7 @@ function checkedAggregateCount(
       WHERE ${tail ? "event.global_sequence > ? AND" : ""}
         event.aggregate_version <> 1 AND NOT EXISTS (
           SELECT 1 FROM event_journal AS prior
-          WHERE prior.aggregate_type = event.aggregate_type
+          WHERE prior.stream = event.stream
             AND prior.aggregate_id = event.aggregate_id
             AND prior.aggregate_version = event.aggregate_version - 1
             AND prior.global_sequence < event.global_sequence
@@ -412,7 +412,7 @@ function checkedAggregateCount(
       SELECT 1 FROM aggregate_heads AS head
       WHERE NOT EXISTS (
         SELECT 1 FROM event_journal AS event
-        WHERE event.aggregate_type = head.aggregate_type
+        WHERE event.stream = head.stream
           AND event.aggregate_id = head.aggregate_id
           AND event.global_sequence = head.last_sequence
           AND event.aggregate_version = head.aggregate_version
@@ -430,7 +430,7 @@ function checkedAggregateCount(
       SELECT 1 FROM aggregate_heads AS head
       WHERE EXISTS (
         SELECT 1 FROM event_journal AS event
-        WHERE event.aggregate_type = head.aggregate_type
+        WHERE event.stream = head.stream
           AND event.aggregate_id = head.aggregate_id
           AND event.aggregate_version > head.aggregate_version
       )
@@ -481,9 +481,9 @@ export function damageIsProjectionOnly(verification: DatabaseVerification): bool
  * authoritative projection depends on a derived one.
  */
 export function rebuildAll(input: RebuildInput): RebuildResult {
-  // The Work turn projection lives in memory and rebuilds at each start; a
+  // The folder turn projection lives in memory and rebuilds at each start; a
   // full rebuild drops its snapshot so that start replays the journal whole.
-  input.connection.prepare("DELETE FROM work_turn_projection_snapshot").run();
+  input.connection.prepare("DELETE FROM folder_turn_projection_snapshot").run();
   const ordered = orderByDependencies(input.projections.all());
   const authoritative = ordered.filter((projection) => projection.derived !== true);
   rebuildProjections({

@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTES, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { EventActor } from "@octant/contracts";
 import { Schema } from "effect";
 import {
@@ -134,7 +136,7 @@ import type { BrowserSessionGrants } from "./browser/browserSessionGrants";
 const PREFIX = "/api/browser/";
 const METHODS = "POST, OPTIONS";
 const HEADERS = "content-type, x-octant-window-capability";
-const BROWSER_MODES = ["chat", "work", "code"] as const;
+const BROWSER_MODES = THREAD_ROUTES;
 
 export interface BrowserAutomationRouteDependencies {
   readonly downloadPermissions?: Pick<BrowserDownloadPermissions, "execute">;
@@ -168,7 +170,7 @@ export interface BrowserAutomationRouteDependencies {
    */
   readonly projectAgentPages?: {
     readonly windowCanOpenProject: (windowId: WindowId, projectId: string) => Promise<boolean>;
-    readonly threadTitle: (threadId: BrowserThreadId, mode: "work" | "code") => string | undefined;
+    readonly threadTitle: (threadId: BrowserThreadId, mode: FolderBoundRoute) => string | undefined;
   };
   /** The page a restart took, offered back; absent on a host that records none. */
   readonly pageOffers?: Pick<
@@ -193,7 +195,7 @@ export interface BrowserAutomationRouteDependencies {
   readonly taskProfiles?: {
     read(
       threadId: BrowserThreadId,
-      mode: "work" | "code",
+      mode: FolderBoundRoute,
     ):
       | {
           readonly version: BrowserTaskProfileState["version"];
@@ -213,7 +215,7 @@ export interface BrowserAutomationRouteDependencies {
     list(windowId: WindowId): ReadonlyArray<BrowserToolApproval>;
     decide(windowId: WindowId, decision: BrowserToolApprovalDecision, actor?: EventActor): boolean;
   };
-  /** Browsers a Work or Code Project owns without a thread; absent on a host without them. */
+  /** Browsers a folder or checkout Project owns without a thread; absent on a host without them. */
   readonly projectBrowsers?: Pick<ProjectBrowserService, "execute">;
   /** Browser extensions, installed and enabled by the person; absent on a host without them. */
   readonly extensions?: Pick<BrowserExtensionService, "execute">;
@@ -232,8 +234,8 @@ export interface BrowserAutomationRouteDependencies {
   readonly maxRequestBodySize: number;
   /** The member's Act item for its hub, which bounds where a device only the hub introduced may answer. */
   readonly hubActScope?: () => HubActScopePort | undefined;
-  /** The Project of a Code or Work thread; undefined for a thread this host does not hold. */
-  readonly codeOrWorkThreadProjectId?: (threadId: string) => string | undefined;
+  /** The Project of a checkout or folder thread; undefined for a thread this host does not hold. */
+  readonly workspaceThreadProjectId?: (threadId: string) => string | undefined;
   /**
    * Records that someone other than a local window answered a prompt in this
    * thread's running turn, so the turn's finish-wait keeps its card.
@@ -261,7 +263,7 @@ export function createBrowserAutomationRouteHandler(
   // window of another thread. The thread need not be live: captures are its
   // history, and an archived thread opened from the archive still shows them.
   // A paired browser has no desktop layout, so who asked decides it with the
-  // scope: without the device, a Chat thread would look closed to it.
+  // scope: without the device, a text thread would look closed to it.
   const captureReadRefusal = async (
     windowId: WindowId,
     principal: ClientPrincipal,
@@ -1026,7 +1028,7 @@ export function createBrowserAutomationRouteHandler(
         }
         const { kind: _kind, ...rawDecision } = decoded.value as Record<string, unknown>;
         const decision = decodeBrowserToolApprovalDecision(rawDecision);
-        // A device only the hub introduced answers a Code or Work thread's
+        // A device only the hub introduced answers a checkout or folder thread's
         // prompt only in a Project the member's Act item names, read at this
         // answer. A prompt it may not answer is refused by the service anyway,
         // and Chat is not held to the Act item.
@@ -1035,11 +1037,11 @@ export function createBrowserAutomationRouteHandler(
           .find((listed) => String(listed.approvalId) === String(decision.approvalId));
         if (hubIntroduced) {
           const refusal =
-            prompt === undefined || prompt.mode === "chat"
+            prompt === undefined || prompt.mode === THREAD_ROUTE.text
               ? undefined
               : hubActRefusal(
                   dependencies.hubActScope?.(),
-                  dependencies.codeOrWorkThreadProjectId?.(String(prompt.threadId)),
+                  dependencies.workspaceThreadProjectId?.(String(prompt.threadId)),
                   "answer",
                 );
           if (refusal !== undefined) {
@@ -1090,7 +1092,10 @@ export function createBrowserAutomationRouteHandler(
           input.reopenPageId !== undefined && actsAsHostPerson
             ? dependencies.pageOffers?.holdForOpen(windowId, {
                 threadId: input.threadId,
-                mode: input.action.authority.mode === "code" ? "code" : "work",
+                mode:
+                  input.action.authority.mode === THREAD_ROUTE.checkout
+                    ? THREAD_ROUTE.checkout
+                    : THREAD_ROUTE.folder,
                 pageId: input.reopenPageId,
               })
             : undefined;

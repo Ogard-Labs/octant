@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { DefaultFolder, type ShellSettings } from "@octant/contracts";
@@ -42,10 +44,12 @@ export function effectiveDefaultFolder(
   return settings.defaultFolder ?? hostDefaultFolder(home);
 }
 
-export function defaultFolderProjectRoot(folder: string, projectType: "work" | "code"): string {
+export function defaultFolderProjectRoot(folder: string, projectType: FolderBoundRoute): string {
   return join(
     folder,
-    projectType === "work" ? DEFAULT_FOLDER_WORK_SUBFOLDER : DEFAULT_FOLDER_CODE_SUBFOLDER,
+    projectType === THREAD_ROUTE.folder
+      ? DEFAULT_FOLDER_WORK_SUBFOLDER
+      : DEFAULT_FOLDER_CODE_SUBFOLDER,
   );
 }
 

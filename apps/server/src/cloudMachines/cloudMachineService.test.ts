@@ -35,7 +35,7 @@ import {
 import { offeredCloudMachineTargets } from "@octant/plugin-host/cloud-machine-targets";
 import { decodeEventActor, decodeProjectId, decodeWindowId } from "@octant/contracts";
 import { createRemoteDevicePrincipal } from "../clientPrincipal";
-import { TerminalService } from "../code/terminalService";
+import { TerminalService } from "../checkout/terminalService";
 import { Journal } from "../persistence/journal";
 import { bindPrincipalRouteContext } from "../principalRouteContext";
 import {

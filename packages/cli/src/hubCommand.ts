@@ -1,3 +1,5 @@
+import { threadRouteOption } from "./threadBinding";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { readFile } from "node:fs/promises";
 import { createInterface } from "node:readline";
 import {
@@ -132,7 +134,7 @@ export type HubCliCommand =
   | {
       readonly action: "visitor";
       readonly mode: "share";
-      readonly threadMode: "code" | "chat" | "work";
+      readonly threadMode: ThreadRoute;
       readonly threadId: string;
       readonly scope: "read";
       readonly hours?: number;
@@ -485,7 +487,8 @@ export function resolveHubCliCommand(
           : undefined;
       }
       if (mode !== "share" || rest.length !== 3 || !only("hours")) return undefined;
-      if ((first !== "code" && first !== "chat" && first !== "work") || second === undefined) {
+      const threadMode = threadRouteOption(first);
+      if (threadMode === undefined || second === undefined) {
         return undefined;
       }
       // A bare --hours parses as true, which Number would read as one hour.
@@ -498,7 +501,7 @@ export function resolveHubCliCommand(
       return {
         action,
         mode,
-        threadMode: first,
+        threadMode,
         threadId: second,
         scope: "read",
         ...(hours === undefined ? {} : { hours }),

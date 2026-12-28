@@ -80,7 +80,7 @@ export function OwnerApprovalSection({ spokes }: { readonly spokes: ReadonlyArra
   return (
     <SettingsSection title="Owner approval recovery">
       <p className="settings-section-line">
-        Recover one waiting Code or Work file or sandboxed shell action approval. Reading private
+        Recover a pending approval for a file change or a sandboxed shell command. Reading private
         details needs an unlock, which then covers Allow once and Deny for five minutes unless that
         computer asks for an unlock per answer. Nothing is remembered.
       </p>
@@ -114,7 +114,7 @@ export function OwnerApprovalSection({ spokes }: { readonly spokes: ReadonlyArra
                   { id: "", label: "Choose an approval" },
                   ...targets.map((entry) => ({
                     id: String(entry.requestId),
-                    label: `${entry.mode === "code" ? "Code" : "Work"}: ${entry.title} — ${entry.action.tool}`,
+                    label: `${entry.title} · ${entry.projectName} · ${entry.action.tool}`,
                   })),
                 ]}
                 onValueChange={setSelectedId}
@@ -124,8 +124,7 @@ export function OwnerApprovalSection({ spokes }: { readonly spokes: ReadonlyArra
           {selected === undefined ? null : (
             <>
               <p>
-                Runs on {host.name} · {selected.mode === "code" ? "Code" : "Work"} ·{" "}
-                {selected.projectName} · {selected.title}
+                Runs on {host.name} · {selected.projectName} · {selected.title}
               </p>
               <p>
                 Action: {selected.action.tool}

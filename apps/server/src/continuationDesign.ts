@@ -34,7 +34,7 @@ type CanvasMode = CanvasVersion["definition"]["provenance"]["mode"];
  * (`continuationDesignOnThread`), and the thread's own read must admit the
  * place. Then it takes what the phone's own Canvas read takes: the thread is
  * still filed in the Canvas's Project, and that Project is active and of the
- * Canvas's mode for the caller. A Canvas from a Chat thread filed nowhere
+ * Canvas's mode for the caller. A Canvas from a text thread filed nowhere
  * stays that thread's wherever it is filed now.
  */
 export function continuationResolver(input: {

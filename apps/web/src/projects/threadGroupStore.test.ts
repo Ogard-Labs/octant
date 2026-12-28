@@ -24,7 +24,7 @@ const proposal = decodeThreadFolderProposal({
 });
 
 describe("the sidebar's groups", () => {
-  it("makes one group of a Chat and a Code thread and waits for its name", async () => {
+  it("makes one group of a Chat and a checkout thread and waits for its name", async () => {
     const { groups, host } = await openThreadGroups();
     await groups().groupThreads([chat, code]);
 

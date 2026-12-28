@@ -83,14 +83,7 @@ export interface ThreadFinishReconcileSummary {
 }
 
 const TARGET_STATE_EVENT_PREFIXES = [
-  "code.thread-",
-  "code.operation-",
-  "code.runtime-work-",
-  "work.thread-",
-  "work.turn-",
-  "work.request-",
-  "chat.thread-",
-  "chat.attempt-",
+  "thread.",
   "thread-message-queue",
   "turn-decision",
   "native-harness-",

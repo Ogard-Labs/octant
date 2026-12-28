@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppState } from "react-native";
 import { createMobileDesktopPaneClient } from "@octant/client-runtime/desktop-pane-client";
@@ -54,7 +55,7 @@ function readyLeaseOptions(
 }
 
 /**
- * Tracks a Work or Code thread's ready disposable desktop leases and per-turn
+ * Tracks a folder or checkout thread's ready disposable desktop leases and per-turn
  * `computerUseDestination` selection on the phone, matching desktop semantics:
  * - On a Mac with its own screen, default (`undefined`) targets This Mac.
  * - On a headless host with 1 ready lease, default preserves auto-binding.
@@ -94,7 +95,7 @@ export function useMobileDesktopDestination(input: {
       const answer = await client.request({
         kind: "overview",
         threadId,
-        ...(mode === "work" ? { mode: "work" } : {}),
+        ...(mode === THREAD_ROUTE.folder ? { mode: THREAD_ROUTE.folder } : {}),
       });
       if (activeKeyRef.current !== expectedKey) return;
       if (answer.status !== "overview") {

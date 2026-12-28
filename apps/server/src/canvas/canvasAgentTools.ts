@@ -1,3 +1,5 @@
+import { THREAD_WORKSPACE, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { FolderBoundRoute, ThreadRoute } from "@octant/contracts/thread-route";
 import {
   CanvasBlock,
   CanvasImageBlock,
@@ -26,13 +28,15 @@ import {
   type CanvasPresentation,
   type CanvasDefinition,
   type CanvasProvenance,
-  type ChatThread,
+  type ThreadWithoutFolder,
   type HostId,
   type PermissionPersistence,
   type ProviderExecutionPolicy,
   type ProviderToolImage,
   type ThreadCanvasPreviewReceipt,
   type WindowId,
+  type ProviderInstanceId,
+  type ProviderModelId,
 } from "@octant/contracts";
 import { Schema } from "effect";
 import type { CanvasWorkspaceScope } from "@octant/contracts/canvas-cards";
@@ -311,7 +315,7 @@ export interface CanvasAgentToolPort {
   >;
   /**
    * The thread's own Project as the host records it, read without a window
-   * for a Chat turn the host runs with none (a routine's or a follow-up's).
+   * for a folderless turn the host runs with none (a routine's or a follow-up's).
    * Absent on a host that runs no such turn, which is then refused a Canvas.
    */
   readonly threadProject?: (
@@ -395,13 +399,13 @@ export interface CanvasAgentToolPort {
   readonly uuid: () => string;
   readonly hostId: HostId;
   /**
-   * The confined root or worktree a Work or Code thread is bound to now,
+   * The confined root or worktree a folder or checkout thread is bound to now,
    * resolved from durable host state. Absent, or undefined for the thread,
    * refuses authoring: a document is never bound to a scope the host could
    * not name.
    */
   readonly resolveWorkspace?: (provenance: {
-    readonly mode: "work" | "code";
+    readonly mode: FolderBoundRoute;
     readonly threadId: string;
   }) => CanvasWorkspaceScope | undefined;
   /**
@@ -410,7 +414,7 @@ export interface CanvasAgentToolPort {
    * names a file is refused.
    */
   readonly keepImageFile?: (input: {
-    readonly mode: "work" | "code";
+    readonly mode: FolderBoundRoute;
     readonly projectId: string;
     readonly threadId: string;
     readonly path: string;
@@ -420,36 +424,39 @@ export interface CanvasAgentToolPort {
   >;
 }
 
-/** The Work or Code thread a Canvas tool authors for. */
+/** The folder or checkout thread a Canvas tool authors for. */
 export interface CanvasAuthoringThread {
   readonly id: string;
   readonly projectId: string;
-  readonly providerInstanceId: ChatThread["providerInstanceId"];
-  readonly modelId: ChatThread["modelId"];
+  readonly providerInstanceId: ProviderInstanceId;
+  readonly modelId: ProviderModelId;
 }
 
 type CanvasToolOwner =
   | {
-      readonly mode: "chat";
-      /** A Chat thread; `projectId` is absent when it is in no Chat Project. */
+      readonly mode: typeof THREAD_ROUTE.text;
+      /** A thread without a folder may have a Project for memory. */
       readonly thread: Omit<CanvasAuthoringThread, "projectId"> & { readonly projectId?: string };
     }
-  | { readonly mode: "work" | "code"; readonly thread: CanvasAuthoringThread };
+  | {
+      readonly mode: FolderBoundRoute;
+      readonly thread: CanvasAuthoringThread;
+    };
 
-/** Which owner a Chat thread's Canvases have: its Chat Project, or the thread alone. */
-type ChatCanvasOwner = "project" | "thread";
+/** Which owner a text thread's Canvases have: its memory Project, or the thread alone. */
+type FolderlessThreadCanvasOwner = "project" | "thread";
 
 type ResolvedCanvasTarget =
   | {
       readonly kind: "ready";
-      readonly mode: "chat" | "work" | "code";
+      readonly mode: ThreadRoute;
       /** Echoed into the request, which the service decodes and reauthorizes. */
       readonly workspace:
         | CanvasWorkspaceScope
-        | { readonly kind: "chat-virtual"; readonly projectId: string };
+        | { readonly kind: typeof THREAD_WORKSPACE.text; readonly projectId: string };
       readonly context: {
-        readonly mode: "chat" | "work" | "code";
-        /** Null for a Canvas owned by a Chat thread outside a Chat Project. */
+        readonly mode: ThreadRoute;
+        /** Null for a Canvas owned by a text thread outside a memory Project. */
         readonly projectId: string | null;
         readonly workspace?: CanvasWorkspaceScope;
         readonly originThreadId?: string;
@@ -458,14 +465,12 @@ type ResolvedCanvasTarget =
       readonly project:
         | {
             readonly id: string;
-            readonly type: "chat" | "work" | "code";
+            readonly type: ThreadRoute;
             readonly lifecycle: "active";
           }
         | undefined;
     }
   | { readonly kind: "refused"; readonly error: string };
-
-const MODE_NAMES = { chat: "Chat", work: "Work", code: "Code" } as const;
 
 function describedExamples(kinds: ReadonlyArray<string>): ReadonlyArray<unknown> {
   const examples: unknown[] = [];
@@ -512,48 +517,53 @@ function describedExamples(kinds: ReadonlyArray<string>): ReadonlyArray<unknown>
 /**
  * Where a thread's Canvas belongs, decided by the host rather than the agent.
  *
- * A Chat Canvas is bounded by virtual memory, so the window's active Chat
- * Project determines it; a Chat thread in no Chat Project owns its Canvas
- * itself, with no Project to name. A Work or Code Canvas is bounded by the
- * confined root or worktree the thread is bound to now; the thread's own
- * Project and the host's resolution of that binding decide it, so a turn
- * running while the window shows another mode still writes into its own
- * scope and never into whatever the window happens to show.
+ * With no folder, the active memory Project owns the Canvas. Without a
+ * Project, the thread owns it directly. For a folder or checkout, the host
+ * resolves the thread's current binding. Switching the visible Project
+ * cannot redirect the writes of an ongoing turn.
  */
 async function resolveCanvasTarget(
   windowId: WindowId,
   owner: CanvasToolOwner,
   port: CanvasAgentToolPort,
 ): Promise<ResolvedCanvasTarget> {
-  if (owner.mode === "chat" && owner.thread.projectId === undefined) {
+  if (owner.mode === THREAD_ROUTE.text && owner.thread.projectId === undefined) {
     return {
       kind: "ready",
-      mode: "chat",
-      workspace: { kind: "chat-virtual", projectId: null },
-      context: { mode: "chat", projectId: null, originThreadId: owner.thread.id },
+      mode: THREAD_ROUTE.text,
+      workspace: { kind: THREAD_WORKSPACE.text, projectId: null },
+      context: { mode: THREAD_ROUTE.text, projectId: null, originThreadId: owner.thread.id },
       project: undefined,
     };
   }
-  if (owner.mode === "chat") {
+  if (owner.mode === THREAD_ROUTE.text) {
     const active = await port.activeContext(windowId);
-    if (active === undefined || active.projectId === null || active.mode !== "chat") {
+    if (active === undefined || active.projectId === null || active.mode !== THREAD_ROUTE.text) {
       return {
         kind: "refused",
-        error: "This window has no Chat Project an artifact could belong to.",
+        error: "This window has no Project an artifact could belong to.",
       };
     }
     const project = await port.project(windowId, active.projectId);
-    if (project === undefined || project.lifecycle !== "active" || project.type !== "chat") {
+    if (
+      project === undefined ||
+      project.lifecycle !== "active" ||
+      project.type !== THREAD_ROUTE.text
+    ) {
       return { kind: "refused", error: "The artifact's Project is unavailable." };
     }
     return {
       kind: "ready",
-      mode: "chat",
-      workspace: { kind: "chat-virtual", projectId: active.projectId },
+      mode: THREAD_ROUTE.text,
+      workspace: { kind: THREAD_WORKSPACE.text, projectId: active.projectId },
       // The thread names itself so a Canvas it owned before it was moved
       // into this Project still answers to it, and to no other thread.
-      context: { mode: "chat", projectId: active.projectId, originThreadId: owner.thread.id },
-      project: { id: project.id, type: "chat", lifecycle: "active" },
+      context: {
+        mode: THREAD_ROUTE.text,
+        projectId: active.projectId,
+        originThreadId: owner.thread.id,
+      },
+      project: { id: project.id, type: THREAD_ROUTE.text, lifecycle: "active" },
     };
   }
   const projectId = owner.thread.projectId;
@@ -565,7 +575,7 @@ async function resolveCanvasTarget(
   if (workspace === undefined || String(workspace.projectId) !== projectId) {
     return {
       kind: "refused",
-      error: `This ${MODE_NAMES[owner.mode]} thread's workspace is unavailable, so no artifact can be bound to it.`,
+      error: "This thread's workspace is unavailable, so no artifact can be bound to it.",
     };
   }
   return {
@@ -583,37 +593,41 @@ async function resolveCanvasTarget(
 }
 
 /**
- * Where a host-run Chat turn's Canvas belongs. There is no window whose active
- * Chat Project could decide it, so the thread's own Project does: the one the
- * host bound the thread to, which must still be an active Chat Project. The
+ * Where a host-run folderless turn's Canvas belongs. There is no window whose active
+ * memory Project could decide it, so the thread's own Project does: the one the
+ * host bound the thread to, which must still be an active memory Project. The
  * scope is the same one a window showing that Project would give, and never
  * wider: a thread in no Project owns its Canvas itself, as it does from a
  * window.
  */
-async function resolveHostRunChatCanvasTarget(
-  owner: Extract<CanvasToolOwner, { readonly mode: "chat" }>,
+async function resolveHostRunFolderlessCanvasTarget(
+  owner: Extract<CanvasToolOwner, { readonly mode: typeof THREAD_ROUTE.text }>,
   port: CanvasAgentToolPort,
 ): Promise<ResolvedCanvasTarget> {
   const projectId = owner.thread.projectId;
   if (projectId === undefined) {
     return {
       kind: "ready",
-      mode: "chat",
-      workspace: { kind: "chat-virtual", projectId: null },
-      context: { mode: "chat", projectId: null, originThreadId: owner.thread.id },
+      mode: THREAD_ROUTE.text,
+      workspace: { kind: THREAD_WORKSPACE.text, projectId: null },
+      context: { mode: THREAD_ROUTE.text, projectId: null, originThreadId: owner.thread.id },
       project: undefined,
     };
   }
   const project = port.threadProject?.(projectId);
-  if (project === undefined || project.lifecycle !== "active" || project.type !== "chat") {
+  if (
+    project === undefined ||
+    project.lifecycle !== "active" ||
+    project.type !== THREAD_ROUTE.text
+  ) {
     return { kind: "refused", error: "The artifact's Project is unavailable." };
   }
   return {
     kind: "ready",
-    mode: "chat",
-    workspace: { kind: "chat-virtual", projectId },
-    context: { mode: "chat", projectId, originThreadId: owner.thread.id },
-    project: { id: project.id, type: "chat", lifecycle: "active" },
+    mode: THREAD_ROUTE.text,
+    workspace: { kind: THREAD_WORKSPACE.text, projectId },
+    context: { mode: THREAD_ROUTE.text, projectId, originThreadId: owner.thread.id },
+    project: { id: project.id, type: THREAD_ROUTE.text, lifecycle: "active" },
   };
 }
 
@@ -623,16 +637,16 @@ const LAYOUT_GROUP_GUIDE =
 /**
  * How a design shows a real image, in the words of the thread's mode: a Chat
  * Project has no folder, so its designs reach only images generated in it,
- * and a Chat thread outside a Project reaches only its own.
+ * and a text thread outside a Project reaches only its own.
  */
 function designAssetGuidance(
-  mode: "chat" | "work" | "code",
-  chatOwner: ChatCanvasOwner = "project",
+  mode: ThreadRoute,
+  textOwner: FolderlessThreadCanvasOwner = "project",
 ): string {
   const sources =
-    mode === "chat"
-      ? `Each asset is a generated image made in ${chatOwner === "thread" ? "this Chat thread" : "this Chat Project"}, {"kind": "generated-image", "imageId": "<attachment id of a completed image>"}; Chat has no folder, so a file path is refused.`
-      : `Each asset is a generated image made in this Project, {"kind": "generated-image", "imageId": "<attachment id of a completed image>"}, a file in ${mode === "work" ? "this thread's folder" : "this thread's checkout"}, {"kind": "project-file", "path": "screens/home.png"} relative to its root (no .., no absolute path, no link that leaves it), or a screenshot this thread kept in its Browser, {"kind": "browser-capture", "captureId": "<captureId from the screenshot result>"}. To redesign an existing site, open it in the Browser, take a screenshot, declare the kept capture as an asset, show it in a before frame, and draw the after frame yourself in HTML and CSS; never copy the page's remote images, styles, or fonts into a frame. Only this thread's own captures resolve, the picture is the small one the Browser keeps (about 40 KB), and it is drawn in the preview but never carried in an export or share.`;
+    mode === THREAD_ROUTE.text
+      ? `Each asset is a generated image made in ${textOwner === "thread" ? "this thread" : "this Project"}, {"kind": "generated-image", "imageId": "<attachment id of a completed image>"}. This thread has no folder, so a file path is refused.`
+      : `Each asset is a generated image made in this Project, {"kind": "generated-image", "imageId": "<attachment id of a completed image>"}, a file in ${mode === THREAD_ROUTE.folder ? "this thread's folder" : "this thread's checkout"}, {"kind": "project-file", "path": "screens/home.png"} relative to its root (no .., no absolute path, no link that leaves it), or a screenshot this thread kept in its Browser, {"kind": "browser-capture", "captureId": "<captureId from the screenshot result>"}. To redesign an existing site, open it in the Browser, take a screenshot, declare the kept capture as an asset, show it in a before frame, and draw the after frame yourself in HTML and CSS; never copy the page's remote images, styles, or fonts into a frame. Only this thread's own captures resolve, the picture is the small one the Browser keeps (about 40 KB), and it is drawn in the preview but never carried in an export or share.`;
   return `To show a real screenshot, a generated image, or a Project image in a design, declare it in the design's assets as {"assetId": "home-shot", "source": ...} and name it in a frame or in styles as octant-asset:home-shot in src, srcset, url(), or image-set(), written exactly like that. ${sources} The host reads PNG, JPEG, GIF, or WebP (not SVG; draw vector art inline) up to ${String(CANVAS_DESIGN_ASSET_MAX_BYTES / (1024 * 1024))} MB each and ${String(CANVAS_DESIGN_ASSETS_MAX_BYTES / (1024 * 1024))} MB per design, at most ${String(CANVAS_MAX_DESIGN_ASSETS)} per design, and draws a placeholder for one it cannot read; preview names it. The frame itself still loads nothing.`;
 }
 
@@ -668,7 +682,7 @@ const BLOCK_GUIDANCE: Readonly<Record<string, { readonly use: string; readonly d
     image: {
       use: "A picture on its own: a generated image, a screenshot Octant keeps from a file, or a Browser capture.",
       detail:
-        'An image block draws exactly one picture: generatedImageId, the attachment id of a completed image made in this thread or its Project; in Work and Code also file, a PNG, JPEG, GIF, or WebP path relative to the thread\'s folder or checkout (no .., no absolute path), or browserCaptureId, a screenshot this thread\'s Browser kept. For file, Octant keeps a copy with the artifact when you create or revise it and the block then names that copy as keptImage, so the picture stays after the file is gone: copy screenshots taken elsewhere (another machine, a temporary folder) into the folder first, and delete the files once the artifact is written so they are never committed. Leave a keptImage you read back as it is. Give it alt text, and for a finding a short title, a badge { label, tone } such as { "label": "P1", "tone": "danger" } or { "label": "Fixed", "tone": "success" } (tone neutral, info, success, warning, or danger; the label says what it means), and a caption that says what the reader should see. For a visual review, show the screenshots inline in a columns block (two per row) under the summary numbers, one image block each, so the person sees the evidence above your reply. The host says "Image unavailable" when it cannot draw a picture, and preview names it then. Saved HTML files and shares carry the picture; Markdown and destination exports carry its badge, title, alt text, and caption. Use a design only when the picture sits in a laid-out page.',
+        'An image block draws exactly one picture: generatedImageId, the attachment id of a completed image made in this thread or its Project. With a folder, you can also use file, a PNG, JPEG, GIF, or WebP path relative to the thread\'s folder or checkout (no .., no absolute path), or browserCaptureId, a screenshot this thread\'s Browser kept. For file, Octant keeps a copy with the artifact when you create or revise it and the block then names that copy as keptImage, so the picture stays after the file is gone: copy screenshots taken elsewhere (another machine, a temporary folder) into the folder first, and delete the files once the artifact is written so they are never committed. Leave a keptImage you read back as it is. Give it alt text, and for a finding a short title, a badge { label, tone } such as { "label": "P1", "tone": "danger" } or { "label": "Fixed", "tone": "success" } (tone neutral, info, success, warning, or danger; the label says what it means), and a caption that says what the reader should see. For a visual review, show the screenshots inline in a columns block (two per row) under the summary numbers, one image block each, so the person sees the evidence above your reply. The host says "Image unavailable" when it cannot draw a picture, and preview names it then. Saved HTML files and shares carry the picture; Markdown and destination exports carry its badge, title, alt text, and caption. Use a design only when the picture sits in a laid-out page.',
     },
     sequence: {
       use: "A login or request flow between participants.",
@@ -872,8 +886,8 @@ function projectBrandGuidance(projectBrand: CanvasProjectBrand | undefined) {
 
 function describedGuidance(
   kinds: ReadonlyArray<string>,
-  mode: "chat" | "work" | "code",
-  chatOwner: ChatCanvasOwner = "project",
+  mode: ThreadRoute,
+  textOwner: FolderlessThreadCanvasOwner = "project",
   projectBrand?: CanvasProjectBrand,
 ): Readonly<Record<string, string>> {
   const brandGuidance = projectBrandGuidance(projectBrand);
@@ -887,7 +901,7 @@ function describedGuidance(
       kind === "design"
         ? [
             detail,
-            designAssetGuidance(mode, chatOwner),
+            designAssetGuidance(mode, textOwner),
             DESIGN_COMPONENT_GUIDANCE,
             DESIGN_PROTOTYPE_GUIDANCE,
             DESIGN_MOTION_DATA_GUIDANCE,
@@ -900,24 +914,24 @@ function describedGuidance(
 }
 
 export function canvasToolDescription(
-  mode: "chat" | "work" | "code",
+  mode: ThreadRoute,
   scope: "thread" | "run" = "thread",
-  chatOwner: ChatCanvasOwner = "project",
+  textOwner: FolderlessThreadCanvasOwner = "project",
 ): string {
   const where =
-    mode === "chat"
+    mode === THREAD_ROUTE.text
       ? scope === "run"
         ? "this run"
-        : chatOwner === "thread"
-          ? "this Chat thread"
-          : "this Chat Project"
-      : mode === "work"
+        : textOwner === "thread"
+          ? "this thread"
+          : "this Project"
+      : mode === THREAD_ROUTE.folder
         ? scope === "run"
           ? "this run's folder"
-          : "this Work thread's folder"
+          : "this thread's folder"
         : scope === "run"
           ? "this run's checkout"
-          : "this Code thread's checkout";
+          : "this thread's checkout";
   return [
     `Create, read, or revise an Octant artifact: a structured, revisable document bound to ${where}.`,
     "Deliver work as an artifact rather than a long reply whenever the user will keep, share, present, or come back to it: a report, memo, plan, map, spec, comparison, article, slide deck, dashboard, web page, design or mockup, diagram, or prototype, and any reply that needs headings, tables, or charts, or runs past a few paragraphs. Author it here; for a sidebar artifact, reply in one or two sentences saying what it holds.",
@@ -1438,10 +1452,10 @@ async function keepNamedImageFiles(
   if (naming.length === 0) return { inputJson };
   const target = await options.resolveTarget();
   if (target.kind === "refused") return { error: target.error };
-  if (target.mode === "chat" || target.project === undefined) {
+  if (target.mode === THREAD_ROUTE.text || target.project === undefined) {
     return {
       error:
-        "A Chat artifact has no folder to keep a picture from; show a generated image with generatedImageId instead.",
+        "This artifact has no folder to keep a picture from. Show a generated image with generatedImageId instead.",
     };
   }
   const keep = options.port.keepImageFile;
@@ -1880,7 +1894,7 @@ function readToolLook(
  * Lend one thread's agent the ability to author a Canvas in its own scope.
  *
  * The scope is never the agent's choice: a Chat Canvas belongs to the window's
- * Chat Project, or to the thread itself when the thread is in no Chat
+ * memory Project, or to the thread itself when the thread is in no Chat
  * Project, and a Work or Code Canvas to the root or worktree the host
  * resolves for that thread now. A thread whose binding the host cannot resolve
  * is refused rather than given an assumed one.
@@ -1890,20 +1904,23 @@ export function createCanvasAgentTools(
     readonly windowId: WindowId;
     readonly port: CanvasAgentToolPort;
     /**
-     * A Chat turn the host runs with no window: its Canvas belongs to the
-     * thread's own Chat Project, never to one a window shows.
+     * A folderless turn the host runs with no window: its Canvas belongs to the
+     * thread's own memory Project, never to one a window shows.
      */
     readonly hostRun?: true;
   } & (
-    | { readonly mode?: "chat"; readonly thread: ChatThread }
-    | { readonly mode: "work" | "code"; readonly thread: CanvasAuthoringThread }
+    | { readonly mode?: typeof THREAD_ROUTE.text; readonly thread: ThreadWithoutFolder }
+    | {
+        readonly mode: FolderBoundRoute;
+        readonly thread: CanvasAuthoringThread;
+      }
   ),
 ): AppManagedToolSet {
   const owner: CanvasToolOwner =
-    options.mode === "work" || options.mode === "code"
+    options.mode === THREAD_ROUTE.folder || options.mode === THREAD_ROUTE.checkout
       ? { mode: options.mode, thread: options.thread }
       : {
-          mode: "chat",
+          mode: THREAD_ROUTE.text,
           thread: {
             id: options.thread.id,
             providerInstanceId: options.thread.providerInstanceId,
@@ -1916,8 +1933,8 @@ export function createCanvasAgentTools(
   return canvasToolSet({
     mode: owner.mode,
     scope: "thread",
-    ...(owner.mode === "chat" && owner.thread.projectId === undefined
-      ? { chatOwner: "thread" }
+    ...(owner.mode === THREAD_ROUTE.text && owner.thread.projectId === undefined
+      ? { textOwner: "thread" }
       : {}),
     port: options.port,
     originThreadId: owner.thread.id,
@@ -1929,8 +1946,8 @@ export function createCanvasAgentTools(
         ? undefined
         : options.port.brandKit?.(owner.thread.projectId),
     resolveTarget: () =>
-      options.hostRun === true && owner.mode === "chat"
-        ? resolveHostRunChatCanvasTarget(owner, options.port)
+      options.hostRun === true && owner.mode === THREAD_ROUTE.text
+        ? resolveHostRunFolderlessCanvasTarget(owner, options.port)
         : resolveCanvasTarget(options.windowId, owner, options.port),
   });
 }
@@ -1953,7 +1970,7 @@ export function createChildCanvasAgentTools(options: {
   readonly run: {
     readonly id: string;
     readonly parentThreadId: string;
-    readonly mode: "chat" | "work" | "code";
+    readonly mode: ThreadRoute;
     readonly projectId?: string;
     readonly providerInstanceId: CanvasAuthoringThread["providerInstanceId"];
     readonly modelId: CanvasAuthoringThread["modelId"];
@@ -1962,7 +1979,7 @@ export function createChildCanvasAgentTools(options: {
   // A Chat run has no workspace to bind a Canvas to, and a run with no Project
   // has none either, so every call would be refused. Offer nothing; the refusal
   // in `resolveChildCanvasTarget` stays as the backstop.
-  if (options.run.mode === "chat" || options.run.projectId === undefined) {
+  if (options.run.mode === THREAD_ROUTE.text || options.run.projectId === undefined) {
     return {
       definitions: [],
       execute: async () => ({ result: { error: "tool-unavailable" }, isError: true }),
@@ -2001,12 +2018,12 @@ async function resolveChildCanvasTarget(options: {
   };
   readonly run: {
     readonly id: string;
-    readonly mode: "chat" | "work" | "code";
+    readonly mode: ThreadRoute;
     readonly projectId?: string;
     readonly parentThreadId: string;
   };
 }): Promise<ResolvedCanvasTarget> {
-  if (options.run.mode === "chat" || options.run.projectId === undefined) {
+  if (options.run.mode === THREAD_ROUTE.text || options.run.projectId === undefined) {
     return {
       kind: "refused",
       error: "This run's workspace is unavailable, so no artifact can be bound to it.",
@@ -2045,10 +2062,10 @@ async function resolveChildCanvasTarget(options: {
 }
 
 function canvasToolSet(options: {
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly scope: "thread" | "run";
-  /** Who owns a Chat thread's Canvases; a Chat Project unless said otherwise. */
-  readonly chatOwner?: ChatCanvasOwner;
+  /** Who owns a text thread's Canvases; a memory Project unless said otherwise. */
+  readonly textOwner?: FolderlessThreadCanvasOwner;
   readonly port: CanvasAgentToolPort;
   readonly originThreadId: string;
   /** The thread or run whose model reads what this tool returns. */
@@ -2070,7 +2087,7 @@ function canvasToolSet(options: {
     definitions: [
       {
         name: CANVAS_TOOL_NAME,
-        description: canvasToolDescription(options.mode, options.scope, options.chatOwner),
+        description: canvasToolDescription(options.mode, options.scope, options.textOwner),
         inputSchema: canvasDefinitionSchema,
       },
     ],
@@ -2154,7 +2171,7 @@ function canvasToolSet(options: {
         return {
           result: {
             blockSchema,
-            guidance: describedGuidance(requested, options.mode, options.chatOwner, projectBrand),
+            guidance: describedGuidance(requested, options.mode, options.textOwner, projectBrand),
             ...(input.blockKinds?.includes("design") === true ? brand : {}),
             ...(examples.length === 0 ? {} : { examples }),
           },

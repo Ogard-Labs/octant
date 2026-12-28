@@ -26,7 +26,7 @@ export class ProjectTerminalClientFailure extends Error {
 }
 
 /**
- * Client for terminals a Code Project owns without a thread.
+ * Client for terminals a checkout Project owns without a thread.
  *
  * It carries the window capability and the command, and returns the host's
  * typed answer. The host decides the root, the posture, and whether this

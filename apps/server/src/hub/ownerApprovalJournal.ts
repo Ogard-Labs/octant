@@ -15,7 +15,7 @@ import {
   type OwnerApprovalAuditRecord,
 } from "@octant/contracts/owner-approvals";
 import type { Journal } from "../persistence/journal";
-import { readAggregateVersion } from "../persistence/chatProjection";
+import { readAggregateVersion } from "../persistence/folderlessThreadProjection";
 import type { SqliteConnection } from "../persistence/sqlitePort";
 
 /** A request identity can be claimed once, across restarts, before provider delivery. */

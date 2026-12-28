@@ -2681,7 +2681,7 @@ computer does not answer this yet."`.
 
 ### Moving a personal conversation
 
-The active local Chat, Work or Code pane offers **Move to another computer…**
+The active local thread offers **Move to another computer…**
 in its header menu. This opens the thread's Environment with its folder row
 open and hands the move's controls the keyboard. The picker lists the person's
 computers with an explicit direct
@@ -2692,6 +2692,40 @@ grant. A peer without support or permission receives no conversation.
 For a local thread in front, **Move thread to another computer…** in the
 command palette does the same. Asked for again, the row stays open. Picking
 this command cannot confirm a move.
+
+The sender resolves the [thread ID](journal-and-replay.md#thread-snapshots)
+once and checks the current binding before reviewing or sending. A missing
+or ambiguous source, a Tools off restriction or a missing handler for the
+binding stops the move. A saved receipt cannot change which resources move.
+
+**Ask in the thread.** In the active local thread, a direct request such as
+`Please continue on @"Office Mac"` or
+`Hi need to reboot this mac, please move this thread to @"Office Mac" and continue`
+opens the same review. A phone that can [move the thread](#moving-from-a-phone)
+opens its move sheet. The composer handles these requests before sending,
+steering, queuing or saving a message for later. Opening a review needs no
+model on the source and never stops a turn. Keep the draft available while
+the person reviews, corrects a name or waits for work to finish.
+
+After `move this thread to @` or `continue on @`, offer computers from the
+thread's move picker. Check the current grant again on submission. Match one
+complete name ignoring case, quote names with spaces and distinguish duplicate
+names in the picker. An existing computer mention with a Project must match
+that Project. A missing or ambiguous destination needs the person's attention.
+Never choose a near match. Other prompts, including ordinary
+[helper mentions](thread-view.md#choosing-a-subagent-model-in-a-prompt),
+keep their usual meaning.
+
+Only an explicit request to continue preselects **Continue with one message**
+for an eligible destination. Offer the editable text **Continue from where
+you left off.** Keep the choice through Project selection for that computer.
+Going back to the picker clears it. The person reviews the message, model and possible
+charge, and may turn continuation off. If the direct connection is missing,
+require it before **Move and continue** or let the person choose to pause.
+An ineligible move still pauses. No part of the move request is a message to
+the destination. The [agent's suggestion](thread-lifecycle.md#suggesting-a-move)
+needs the same review.
+
 On a received thread, label the original computer **Move back** only
 when it is eligible in the reverse direction. Verify the active receipt for
 this exact thread and apply the full preview, permission and ownership
@@ -2950,11 +2984,16 @@ the other computer. Never merge the copies or overwrite either checkout.
 See [personal thread ownership](journal-and-replay.md#personal-thread-ownership).
 
 **Prepare to shut down** in the desktop command palette and computer
-settings lets the person select idle local Chat, Work and Code threads and review
-the moves together. The threads stand in groups under their mode's name, drawn
-as the 15px/600 section heading so the groups part clearly below the
-description (in the 12px meta ink the name read weaker than the sentence above
-it). Show live turns, waiting questions, agents and terminals.
+settings lets the person select idle local threads and review the moves
+together. **Threads on this computer** uses the same authorized local threads
+as Home. A saved filter cannot narrow it. If two older histories share an ID,
+show both and explain why neither can move. A selection never follows an ID
+to another history during review. Tools off threads stay local.
+Show the Project beside the title when available, including in the row's
+accessible labels. Show live
+turns, waiting questions, agents and terminals first, then idle threads. Within each set,
+show the most recent activity first. Keep rows in place while the dialog
+is open so that live updates do not move choices under the pointer.
 Let the person wait until a row becomes idle, leave it on this computer or
 open its own Project to use the normal Stop and approval controls. While
 nothing is selected, Close is the dialog's only button and a line under the
@@ -4049,9 +4088,9 @@ this is how it looks.
     to** control: a compact menu button with the destination's glyph, name,
     and state chip, listing every member with its own chip (eligible ones
     first, ineligible ones disabled with their reason).
-  - **Rows.** One 44px row per thread in the list's order (running and waiting
-    threads first, then newest activity): the mode glyph, the title (truncating
-    first), the Project in meta ink, the size in tabular figures, and the row's
+  - **Rows.** One 44px row per thread, with running and waiting threads
+    first, then newest activity. Show the title (truncating first), the
+    Project in meta ink, the size in tabular figures, and the row's
     choice as a trailing menu button showing its current word (Move, After this
     turn, Stop and move, Hand over, Leave here). Its menu lists the row's own
     choices, then **Move to** each other member that can take the thread ("Move

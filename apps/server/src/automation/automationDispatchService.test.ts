@@ -7,12 +7,12 @@ import {
   deriveAutomationOccurrenceKey,
   decodeAutomationThreadDefinition,
   decodeAutomationId,
-  decodeCodeThread,
-  CodeConversationTurn,
-  decodeChatSubmissionId,
-  decodeChatThreadId,
+  decodeThreadWithCheckout,
+  CheckoutConversationTurn,
+  decodeFolderlessSubmissionId,
+  decodeThreadId,
   ReplayCursor,
-  type ChatAttemptOutcome,
+  type FolderlessAttemptOutcome,
   type AutomationThreadDefinition,
   type AutomationRun,
   type AutomationThreadRun,
@@ -40,17 +40,17 @@ import type { AutomationDispatchOffer } from "./automationDispatchPort";
 import { AutomationEventStore } from "./automationEventStore";
 import { AutomationProjection, hydrateAutomationProjection } from "./automationProjection";
 import {
-  automationChatSubmissionId,
+  automationFolderlessSubmissionId,
   automationRunIdForOccurrence,
   automationCodeOperationId,
-  automationWorkTurnId,
+  automationFolderTurnId,
 } from "./automationRunIdentity";
-import { automationCodeEvidenceFromText } from "./automationCodeDispatchPort";
+import { automationCodeEvidenceFromText } from "./automationCheckoutDispatchPort";
 import { AutomationSchedulerService } from "./automationSchedulerService";
 import type {
   AutomationCapacityAdmissionPort,
-  AutomationCodeDispatchPort,
-  AutomationWorkDispatchPort,
+  AutomationCheckoutDispatchPort,
+  AutomationFolderDispatchPort,
 } from "./automationModeDispatchPorts";
 import {
   AUTOMATION_TEST_IDS,
@@ -58,7 +58,7 @@ import {
   automationWorkflowDefinitionFixture,
   automationLocalWindowPrincipal,
   automationRunForDefinition,
-  unavailableAutomationWorkDispatchPort,
+  unavailableAutomationFolderDispatchPort,
 } from "./automationTestFixtures";
 import { buildAutomationAuthorityFactsFromHost } from "./automationDispatchService";
 import {
@@ -66,21 +66,20 @@ import {
   type AutomationServerProjectBinding,
 } from "./resolveAutomationAuthorityLiveFacts";
 import {
-  WorkTurnProjection,
-  hydrateWorkTurnProjectionFromJournal,
-} from "../work/workTurnProjection";
-import { createAutomationWorkDispatchPort } from "./automationWorkDispatchPort";
-import { decodeWorkThreadId } from "@octant/contracts";
+  FolderTurnProjection,
+  hydrateFolderTurnProjectionFromJournal,
+} from "../folder/folderTurnProjection";
+import { createAutomationFolderDispatchPort } from "./automationFolderDispatchPort";
 import {
-  decodeStartWorkThreadTurnCommand,
-  decodeWorkTurnRequestId,
-  decodeWorkTurnAccepted,
-  decodeWorkTurnUpdated,
-  decodeWorkTurnState,
-  type WorkTurnUpdated,
-  type WorkTurnFailure,
-  WORK_TURN_CAPABILITIES,
-} from "@octant/contracts/work-turns";
+  decodeStartFolderThreadTurnCommand,
+  decodeFolderTurnRequestId,
+  decodeFolderTurnAccepted,
+  decodeFolderTurnUpdated,
+  decodeFolderTurnState,
+  type FolderTurnUpdated,
+  type FolderTurnFailure,
+  FOLDER_TURN_CAPABILITIES,
+} from "@octant/contracts/folder-turns";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 
 const directories: Array<string> = [];
@@ -323,8 +322,8 @@ function claimQueuedRun(
   return run;
 }
 
-function createCodePort(overrides: Partial<AutomationCodeDispatchPort> = {}): {
-  readonly port: AutomationCodeDispatchPort;
+function createCodePort(overrides: Partial<AutomationCheckoutDispatchPort> = {}): {
+  readonly port: AutomationCheckoutDispatchPort;
   readonly create: ReturnType<typeof vi.fn>;
   readonly launch: ReturnType<typeof vi.fn>;
 } {
@@ -357,33 +356,33 @@ function alwaysAdmit(): AutomationCapacityAdmissionPort {
 
 async function persistedWorkRoutine(
   options: {
-    readonly status?: WorkTurnUpdated["status"];
-    readonly failure?: WorkTurnFailure;
+    readonly status?: FolderTurnUpdated["status"];
+    readonly failure?: FolderTurnFailure;
     readonly receipt?: string;
     readonly quiet?: boolean;
-    readonly wroteFiles?: WorkTurnUpdated["wroteFiles"];
+    readonly wroteFiles?: FolderTurnUpdated["wroteFiles"];
   } = {},
 ) {
   const session = openSession();
   try {
     const definition = workDefinition(options.quiet ? { quietWhenNothingToDo: true } : {});
     const run = claimQueuedRun(session, definition);
-    const workTurns = new WorkTurnProjection();
+    const folderTurns = new FolderTurnProjection();
     let starts = 0;
-    const actualWork = createAutomationWorkDispatchPort({
+    const actualWork = createAutomationFolderDispatchPort({
       threads: {
         bootstrap: async () => ({ threads: [] }),
         execute: async (_scope, raw) => {
           if (typeof raw !== "object" || raw === null || !("threadId" in raw))
             throw new Error("Missing actual created thread identity");
-          return { kind: "thread-created", thread: { id: decodeWorkThreadId(raw.threadId) } };
+          return { kind: "thread-created", thread: { id: decodeThreadId(raw.threadId) } };
         },
       },
       turns: {
         startFirstTurn: async (_scope, raw) => {
           ++starts;
-          const command = decodeStartWorkThreadTurnCommand(raw);
-          const accepted = decodeWorkTurnAccepted({
+          const command = decodeStartFolderThreadTurnCommand(raw);
+          const accepted = decodeFolderTurnAccepted({
             kind: "turn-accepted",
             requestId: command.requestId,
             threadId: command.threadId,
@@ -392,10 +391,10 @@ async function persistedWorkRoutine(
             authority: command.authority,
             providerSessionId: run.firstTurnRequestId,
             prompt: command.prompt,
-            capabilities: WORK_TURN_CAPABILITIES,
+            capabilities: FOLDER_TURN_CAPABILITIES,
             acceptedAt: "2026-08-10T13:00:23.000Z",
           });
-          const completed = decodeWorkTurnUpdated({
+          const completed = decodeFolderTurnUpdated({
             kind: "turn-updated",
             requestId: command.requestId,
             threadId: command.threadId,
@@ -412,7 +411,7 @@ async function persistedWorkRoutine(
             events: [
               {
                 eventId: nextUuid(),
-                eventName: "work.turn-accepted@1",
+                eventName: "thread.folder.turn-accepted@1",
                 eventVersion: 1,
                 correlationId: nextUuid(),
                 actor,
@@ -421,7 +420,7 @@ async function persistedWorkRoutine(
               },
               {
                 eventId: nextUuid(),
-                eventName: "work.turn-updated@1",
+                eventName: "thread.folder.turn-updated@1",
                 eventVersion: 1,
                 correlationId: nextUuid(),
                 actor,
@@ -430,9 +429,9 @@ async function persistedWorkRoutine(
               },
             ],
           });
-          workTurns.apply(accepted);
-          workTurns.apply(completed);
-          const persisted = workTurns.lookup(command.requestId);
+          folderTurns.apply(accepted);
+          folderTurns.apply(completed);
+          const persisted = folderTurns.lookup(command.requestId);
           if (persisted === undefined) throw new Error("Missing journaled Work turn");
           return { kind: "accepted", turn: persisted };
         },
@@ -440,7 +439,7 @@ async function persistedWorkRoutine(
       clock: () => "2026-08-10T13:00:23.000Z" as UtcTimestamp,
       uuid: nextUuid,
     });
-    const work: AutomationWorkDispatchPort =
+    const work: AutomationFolderDispatchPort =
       options.receipt === undefined
         ? actualWork
         : {
@@ -462,7 +461,7 @@ async function persistedWorkRoutine(
       now: () => "2026-08-10T13:00:23.000Z" as UtcTimestamp,
     });
     await dispatcher.dispatchNow(definition.id, run.id);
-    return { session, definition, run, workTurns, startCount: () => starts };
+    return { session, definition, run, folderTurns, startCount: () => starts };
   } catch (error) {
     session.connection.close();
     throw error;
@@ -493,13 +492,13 @@ describe("Quiet routine completions", () => {
   it.each(["observation", "status write"])(
     "keeps ordinary alerts after a transient %s failure releases the thread alert",
     async (failure) => {
-      const { session, run, workTurns } = await persistedWorkRoutine({
+      const { session, run, folderTurns } = await persistedWorkRoutine({
         quiet: true,
         wroteFiles: empty,
       });
       try {
         reportResult(session, run, "nothing-to-do");
-        const turn = workTurns.lookup(decodeWorkTurnRequestId(run.firstTurnRequestId));
+        const turn = folderTurns.lookup(decodeFolderTurnRequestId(run.firstTurnRequestId));
         if (turn === undefined) throw new Error("Missing Work turn");
         const settle = vi.fn(() => true);
         const notify = vi.fn();
@@ -507,13 +506,13 @@ describe("Quiet routine completions", () => {
         const fail = (): never => {
           throw new Error("Transient storage failure");
         };
-        if (failure === "observation") vi.spyOn(workTurns, "lookup").mockImplementationOnce(fail);
+        if (failure === "observation") vi.spyOn(folderTurns, "lookup").mockImplementationOnce(fail);
         else vi.spyOn(session.store, "appendRunStatusChanged").mockImplementationOnce(fail);
         const scheduler = new AutomationSchedulerService({
           store: session.store,
           projection: session.projection,
           dispatch: { offer: () => undefined },
-          readWorkTurn: (id) => workTurns.lookup(id),
+          readFolderTurn: (id) => folderTurns.lookup(id),
           onRunStatusChanged: notify,
           settleQuietRun: settle,
           now: () => "2026-08-10T13:00:30.000Z" as UtcTimestamp,
@@ -556,7 +555,7 @@ describe("Quiet routine completions", () => {
   ] as const)("keeps alerts and history consistent for $name", async (example) => {
     const optedIn = !("optOut" in example);
     const failure = "failure" in example ? example.failure : undefined;
-    const { session, run, workTurns } = await persistedWorkRoutine({
+    const { session, run, folderTurns } = await persistedWorkRoutine({
       quiet: optedIn,
       wroteFiles: "wroteFiles" in example ? example.wroteFiles : empty,
       ...(failure === undefined
@@ -582,12 +581,12 @@ describe("Quiet routine completions", () => {
         store: session.store,
         projection: session.projection,
         dispatch: { offer: () => undefined },
-        readWorkTurn: (id) => workTurns.lookup(id),
+        readFolderTurn: (id) => folderTurns.lookup(id),
         onRunStatusChanged: notify,
         settleQuietRun: settle,
         now: () => "2026-08-10T13:00:30.000Z" as UtcTimestamp,
       });
-      const turn = workTurns.lookup(decodeWorkTurnRequestId(run.firstTurnRequestId));
+      const turn = folderTurns.lookup(decodeFolderTurnRequestId(run.firstTurnRequestId));
       if (turn === undefined) throw new Error("Missing Work turn");
       expect(scheduler.holdThreadCompletion(turn.threadId, nextUuid(), alert)).toBe(false);
       if (!scheduler.holdThreadCompletion(turn.threadId, turn.turnId, alert)) alert();
@@ -618,11 +617,11 @@ describe("Quiet routine completions", () => {
 });
 
 describe("AutomationDispatchService", () => {
-  it("releases the routine slot after the persisted first Work turn has completed", async () => {
-    const { session, definition, run, workTurns, startCount } = await persistedWorkRoutine();
+  it("releases the routine slot after the persisted first folder turn has completed", async () => {
+    const { session, definition, run, folderTurns, startCount } = await persistedWorkRoutine();
     try {
       expect(session.projection.getRun(run.id)?.lifecycle).toBe("running");
-      expect(workTurns.listForProject(definition.projectId)[0]?.status).toBe("completed");
+      expect(folderTurns.listForProject(definition.projectId)[0]?.status).toBe("completed");
       expect(session.projection.getRun(run.id)?.firstTurnAcceptance?.runtimeReceipt).toBe(
         `work-turn:${run.firstTurnRequestId}`,
       );
@@ -630,7 +629,7 @@ describe("AutomationDispatchService", () => {
         store: session.store,
         projection: session.projection,
         dispatch: { offer: () => undefined },
-        readWorkTurn: (requestId) => workTurns.lookup(requestId),
+        readFolderTurn: (requestId) => folderTurns.lookup(requestId),
         now: () => "2026-08-10T14:00:10.000Z" as UtcTimestamp,
       });
       const next = scheduler.runPass();
@@ -658,43 +657,43 @@ describe("AutomationDispatchService", () => {
     const fixture = await persistedWorkRoutine(
       variant === "receipt" ? { receipt: "work-turn:unrelated" } : {},
     );
-    const { session, run, workTurns, startCount } = fixture;
+    const { session, run, folderTurns, startCount } = fixture;
     try {
       const other = "bb000000-0000-4000-8000-000000000010";
       const read: NonNullable<
-        ConstructorParameters<typeof AutomationSchedulerService>[0]["readWorkTurn"]
+        ConstructorParameters<typeof AutomationSchedulerService>[0]["readFolderTurn"]
       > = (requestId) => {
-        const turn = workTurns.lookup(requestId);
+        const turn = folderTurns.lookup(requestId);
         if (turn === undefined || variant === "missing-turn") return undefined;
         switch (variant) {
           case "request":
-            return decodeWorkTurnState({ ...turn, requestId: other });
+            return decodeFolderTurnState({ ...turn, requestId: other });
           case "thread":
-            return decodeWorkTurnState({ ...turn, threadId: other });
+            return decodeFolderTurnState({ ...turn, threadId: other });
           case "project":
-            return decodeWorkTurnState({ ...turn, projectId: other });
+            return decodeFolderTurnState({ ...turn, projectId: other });
           case "authority-project":
-            return decodeWorkTurnState({
+            return decodeFolderTurnState({
               ...turn,
               authority: { ...turn.authority, projectId: other },
             });
           case "host":
-            return decodeWorkTurnState({
+            return decodeFolderTurnState({
               ...turn,
               authority: { ...turn.authority, hostId: "other-host" },
             });
           case "binding":
-            return decodeWorkTurnState({
+            return decodeFolderTurnState({
               ...turn,
               authority: { ...turn.authority, bindingRevisionId: other },
             });
           case "provider":
-            return decodeWorkTurnState({
+            return decodeFolderTurnState({
               ...turn,
               authority: { ...turn.authority, providerInstanceId: other },
             });
           case "model":
-            return decodeWorkTurnState({
+            return decodeFolderTurnState({
               ...turn,
               authority: { ...turn.authority, modelId: "other-model" },
             });
@@ -706,7 +705,7 @@ describe("AutomationDispatchService", () => {
         store: session.store,
         projection: session.projection,
         dispatch: { offer: () => undefined },
-        ...(variant === "missing-reader" ? {} : { readWorkTurn: read }),
+        ...(variant === "missing-reader" ? {} : { readFolderTurn: read }),
         now: () => "2026-08-10T14:00:10.000Z" as UtcTimestamp,
       });
       const result = scheduler.runPass();
@@ -722,7 +721,7 @@ describe("AutomationDispatchService", () => {
   it.each(["cancelled", "failed", "waiting"] as const)(
     "records actual Work %s truth without replay",
     async (status) => {
-      const { session, run, workTurns, startCount } = await persistedWorkRoutine({
+      const { session, run, folderTurns, startCount } = await persistedWorkRoutine({
         status,
       });
       try {
@@ -730,7 +729,7 @@ describe("AutomationDispatchService", () => {
           store: session.store,
           projection: session.projection,
           dispatch: { offer: () => undefined },
-          readWorkTurn: (id) => workTurns.lookup(id),
+          readFolderTurn: (id) => folderTurns.lookup(id),
           now: () => "2026-08-10T14:00:10.000Z" as UtcTimestamp,
         });
         const result = scheduler.runPass();
@@ -750,7 +749,7 @@ describe("AutomationDispatchService", () => {
   it.each(["paused", "archived"] as const)(
     "settles an already accepted run while its definition is %s",
     async (lifecycle) => {
-      const { session, definition, run, workTurns } = await persistedWorkRoutine();
+      const { session, definition, run, folderTurns } = await persistedWorkRoutine();
       try {
         const current = session.projection.getDefinition(definition.id);
         if (current === undefined) throw new Error("Missing definition");
@@ -769,7 +768,7 @@ describe("AutomationDispatchService", () => {
           store: session.store,
           projection: session.projection,
           dispatch: { offer: () => undefined },
-          readWorkTurn: (id) => workTurns.lookup(id),
+          readFolderTurn: (id) => folderTurns.lookup(id),
           now: () => "2026-08-10T14:00:10.000Z" as UtcTimestamp,
         });
         expect(scheduler.runPass().claimedRunIds).toEqual([]);
@@ -782,7 +781,7 @@ describe("AutomationDispatchService", () => {
   );
 
   it("uses the run snapshot after the current definition is edited", async () => {
-    const { session, definition, run, workTurns } = await persistedWorkRoutine();
+    const { session, definition, run, folderTurns } = await persistedWorkRoutine();
     try {
       const current = session.projection.getDefinition(definition.id);
       if (current === undefined) throw new Error("Missing definition");
@@ -802,7 +801,7 @@ describe("AutomationDispatchService", () => {
         store: session.store,
         projection: session.projection,
         dispatch: { offer: () => undefined },
-        readWorkTurn: (id) => workTurns.lookup(id),
+        readFolderTurn: (id) => folderTurns.lookup(id),
         now: () => "2026-08-10T13:00:30.000Z" as UtcTimestamp,
       });
       expect(scheduler.runPass().errors).toEqual([]);
@@ -816,7 +815,7 @@ describe("AutomationDispatchService", () => {
   });
 
   it("does not admit the next occurrence until terminal status is durably committed", async () => {
-    const { session, run, workTurns, startCount } = await persistedWorkRoutine();
+    const { session, run, folderTurns, startCount } = await persistedWorkRoutine();
     try {
       const append = session.store.appendRunStatusChanged.bind(session.store);
       const failed = vi
@@ -829,7 +828,7 @@ describe("AutomationDispatchService", () => {
         store: session.store,
         projection: session.projection,
         dispatch: { offer: () => undefined },
-        readWorkTurn: (id) => workTurns.lookup(id),
+        readFolderTurn: (id) => folderTurns.lookup(id),
         now: () => "2026-08-10T14:00:10.000Z" as UtcTimestamp,
       });
       const refused = scheduler.runPass();
@@ -847,7 +846,7 @@ describe("AutomationDispatchService", () => {
 
   it("replays a committed terminal status after a failed notification without replaying the provider", async () => {
     const fixture = await persistedWorkRoutine();
-    const { session, definition, run, workTurns, startCount } = fixture;
+    const { session, definition, run, folderTurns, startCount } = fixture;
     const notify = vi.fn(() => {
       throw new Error("Synthetic notification unavailable");
     });
@@ -855,7 +854,7 @@ describe("AutomationDispatchService", () => {
       store: session.store,
       projection: session.projection,
       dispatch: { offer: () => undefined },
-      readWorkTurn: (id) => workTurns.lookup(id),
+      readFolderTurn: (id) => folderTurns.lookup(id),
       onRunStatusChanged: notify,
       now: () => "2026-08-10T13:00:30.000Z" as UtcTimestamp,
     });
@@ -868,9 +867,9 @@ describe("AutomationDispatchService", () => {
     }
     const restarted = openSession(session.databasePath);
     try {
-      const turns = new WorkTurnProjection();
+      const turns = new FolderTurnProjection();
       expect(
-        hydrateWorkTurnProjectionFromJournal({
+        hydrateFolderTurnProjectionFromJournal({
           projection: turns,
           replay: (cursor) =>
             restarted.journal.replayAggregateType({
@@ -887,7 +886,7 @@ describe("AutomationDispatchService", () => {
         store: restarted.store,
         projection: restarted.projection,
         dispatch: { offer: (input) => offers.push(input.run) },
-        readWorkTurn: (id) => turns.lookup(id),
+        readFolderTurn: (id) => turns.lookup(id),
         onRunStatusChanged: notify,
         now: () => "2026-08-10T14:00:10.000Z" as UtcTimestamp,
       });
@@ -906,7 +905,7 @@ describe("AutomationDispatchService", () => {
   });
 
   it("records an interrupted Work failure as interruption", async () => {
-    const { session, run, workTurns } = await persistedWorkRoutine({
+    const { session, run, folderTurns } = await persistedWorkRoutine({
       status: "failed",
       failure: { category: "interrupted", message: "Synthetic stopped provider" },
     });
@@ -915,7 +914,7 @@ describe("AutomationDispatchService", () => {
         store: session.store,
         projection: session.projection,
         dispatch: { offer: () => undefined },
-        readWorkTurn: (id) => workTurns.lookup(id),
+        readFolderTurn: (id) => folderTurns.lookup(id),
         now: () => "2026-08-10T13:00:30.000Z" as UtcTimestamp,
       });
       expect(scheduler.runPass().errors).toEqual([]);
@@ -925,7 +924,7 @@ describe("AutomationDispatchService", () => {
     }
   });
 
-  it("creates exactly one Code thread per occurrence and links the dispatch intent", async () => {
+  it("creates exactly one checkout thread per occurrence and links the dispatch intent", async () => {
     const session = openSession();
     const definition = codeDefinition();
     const run = claimQueuedRun(session, definition);
@@ -934,7 +933,7 @@ describe("AutomationDispatchService", () => {
       store: session.store,
       projection: session.projection,
       code: code.port,
-      work: unavailableAutomationWorkDispatchPort(),
+      work: unavailableAutomationFolderDispatchPort(),
       capacity: alwaysAdmit(),
       resolveFacts: () => matchingFacts(definition),
       now: () => "2026-08-10T13:00:20.000Z" as UtcTimestamp,
@@ -966,7 +965,7 @@ describe("AutomationDispatchService", () => {
       store: session.store,
       projection: session.projection,
       code: code.port,
-      work: unavailableAutomationWorkDispatchPort(),
+      work: unavailableAutomationFolderDispatchPort(),
       capacity: alwaysAdmit(),
       refusesNewRuns: () => draining,
       resolveFacts: () => matchingFacts(definition),
@@ -1007,13 +1006,13 @@ describe("AutomationDispatchService", () => {
       store: session.store,
       projection: session.projection,
       code: code.port,
-      work: unavailableAutomationWorkDispatchPort(),
+      work: unavailableAutomationFolderDispatchPort(),
       capacity: alwaysAdmit(),
       resolveFacts: () => matchingFacts(definition),
       now: () => "2026-08-10T13:00:20.000Z" as UtcTimestamp,
     });
     await dispatcher.dispatchNow(definition.id, run.id);
-    const thread = decodeCodeThread({
+    const thread = decodeThreadWithCheckout({
       id: automationThreadIdForOccurrence(String(run.occurrenceKey)),
       projectId: definition.projectId,
       bindingRevisionId: AUTOMATION_TEST_IDS.bindingRevision,
@@ -1037,7 +1036,7 @@ describe("AutomationDispatchService", () => {
       createdAt: definition.createdAt,
       updatedAt: definition.createdAt,
     });
-    let turn = Schema.decodeUnknownSync(CodeConversationTurn)({
+    let turn = Schema.decodeUnknownSync(CheckoutConversationTurn)({
       operationId,
       providerInstanceId: thread.providerInstanceId,
       modelId: thread.modelId,
@@ -1063,7 +1062,7 @@ describe("AutomationDispatchService", () => {
       now: () => now,
       settleQuietRun: settle,
       onRunStatusChanged: notify,
-      readCodeTurn: () => ({ thread, turn, prompt, runtimeState, runtimeActive }),
+      readCheckoutTurn: () => ({ thread, turn, prompt, runtimeState, runtimeActive }),
     });
     scheduler.runPass();
     expect(session.projection.getRun(run.id)?.lifecycle).toBe("running");
@@ -1125,7 +1124,7 @@ describe("AutomationDispatchService", () => {
       store: session.store,
       projection: session.projection,
       code: code.port,
-      work: unavailableAutomationWorkDispatchPort(),
+      work: unavailableAutomationFolderDispatchPort(),
       capacity: alwaysAdmit(),
       resolveFacts: () => ({
         ...matchingFacts(definition),
@@ -1153,7 +1152,7 @@ describe("AutomationDispatchService", () => {
       store: session.store,
       projection: session.projection,
       code: code.port,
-      work: unavailableAutomationWorkDispatchPort(),
+      work: unavailableAutomationFolderDispatchPort(),
       capacity: alwaysAdmit(),
       resolveFacts: () => ({
         ...matchingFacts(definition),
@@ -1194,7 +1193,7 @@ describe("AutomationDispatchService", () => {
         store: session.store,
         projection: session.projection,
         code: code.port,
-        work: unavailableAutomationWorkDispatchPort(),
+        work: unavailableAutomationFolderDispatchPort(),
         capacity: alwaysAdmit(),
         resolveFacts: () => ({
           ...matchingFacts(definition),
@@ -1230,7 +1229,7 @@ describe("AutomationDispatchService", () => {
       store: session.store,
       projection: session.projection,
       code: code.port,
-      work: unavailableAutomationWorkDispatchPort(),
+      work: unavailableAutomationFolderDispatchPort(),
       capacity: alwaysAdmit(),
       personalSignInRefusals: promptHumanPolicy,
       resolveFacts: () => ({
@@ -1297,7 +1296,7 @@ describe("AutomationDispatchService", () => {
         store: session.store,
         projection: session.projection,
         code: code.port,
-        work: unavailableAutomationWorkDispatchPort(),
+        work: unavailableAutomationFolderDispatchPort(),
         capacity: alwaysAdmit(),
         personalSignInRefusals: promptHumanPolicy,
         ...(isConfirmedScopeCurrent === undefined ? {} : { isConfirmedScopeCurrent }),
@@ -1341,7 +1340,7 @@ describe("AutomationDispatchService", () => {
       store: restartedSession.store,
       projection: restartedSession.projection,
       code: restartedCode.port,
-      work: unavailableAutomationWorkDispatchPort(),
+      work: unavailableAutomationFolderDispatchPort(),
       capacity: alwaysAdmit(),
       personalSignInRefusals: promptHumanPolicy,
       resolveFacts: () => ({
@@ -1366,7 +1365,7 @@ describe("AutomationDispatchService", () => {
       store: restartedSession.store,
       projection: restartedSession.projection,
       code: restartedCode.port,
-      work: unavailableAutomationWorkDispatchPort(),
+      work: unavailableAutomationFolderDispatchPort(),
       capacity: alwaysAdmit(),
       personalSignInRefusals: promptHumanPolicy,
       resolveFacts: () => ({
@@ -1418,7 +1417,7 @@ describe("AutomationDispatchService", () => {
       store: session.store,
       projection: session.projection,
       code: code.port,
-      work: unavailableAutomationWorkDispatchPort(),
+      work: unavailableAutomationFolderDispatchPort(),
       capacity: alwaysAdmit(),
       personalSignInRefusals: promptHumanPolicy,
       isConfirmedScopeCurrent: () => true,
@@ -1477,7 +1476,7 @@ describe("AutomationDispatchService", () => {
       store: revokedSession.store,
       projection: revokedSession.projection,
       code: revokedCode.port,
-      work: unavailableAutomationWorkDispatchPort(),
+      work: unavailableAutomationFolderDispatchPort(),
       capacity: alwaysAdmit(),
       personalSignInRefusals: promptHumanPolicy,
       isConfirmedScopeCurrent: () => scopeCurrent,
@@ -1522,7 +1521,7 @@ describe("AutomationDispatchService", () => {
     const definition = workDefinition();
     const run = claimQueuedRun(session, definition);
     const code = createCodePort();
-    const work: AutomationWorkDispatchPort = unavailableAutomationWorkDispatchPort(
+    const work: AutomationFolderDispatchPort = unavailableAutomationFolderDispatchPort(
       "Work first-turn runtime is unavailable for this test.",
     );
     const dispatcher = new AutomationDispatchService({
@@ -1558,7 +1557,7 @@ describe("AutomationDispatchService", () => {
       runtimeReceipt: "work-turn:test",
       acceptedAt: "2026-08-10T13:00:30.000Z" as UtcTimestamp,
     }));
-    const work: AutomationWorkDispatchPort = {
+    const work: AutomationFolderDispatchPort = {
       available: true,
       unavailableReason: undefined,
       createThread: create,
@@ -1606,7 +1605,7 @@ describe("AutomationDispatchService", () => {
       store: session.store,
       projection: session.projection,
       code: createCodePort().port,
-      work: unavailableAutomationWorkDispatchPort(),
+      work: unavailableAutomationFolderDispatchPort(),
       capacity: alwaysAdmit(),
       resolveFacts: () => matchingFacts(definition),
       now: () => "2026-08-10T13:00:20.000Z" as UtcTimestamp,
@@ -1649,7 +1648,7 @@ describe("AutomationDispatchService", () => {
         store: session.store,
         projection: session.projection,
         code: createCodePort().port,
-        work: unavailableAutomationWorkDispatchPort(),
+        work: unavailableAutomationFolderDispatchPort(),
         chat: {
           createThread: async (input) => ({
             kind: "created",
@@ -1666,20 +1665,18 @@ describe("AutomationDispatchService", () => {
         resolveFacts: () => matchingFacts(definition),
         now: () => "2026-08-10T13:00:20.000Z" as UtcTimestamp,
       }).dispatchNow(definition.id, run.id);
-      const threadId = decodeChatThreadId(
-        automationThreadIdForOccurrence(String(run.occurrenceKey)),
-      );
+      const threadId = decodeThreadId(automationThreadIdForOccurrence(String(run.occurrenceKey)));
       const thread = { id: threadId, projectId: definition.projectId };
-      type Attempts = ReadonlyArray<{ readonly outcome: ChatAttemptOutcome }>;
+      type Attempts = ReadonlyArray<{ readonly outcome: FolderlessAttemptOutcome }>;
       // A turn the person sent into the thread is not the routine's turn.
       const personTurn = {
         threadId,
-        submissionId: decodeChatSubmissionId("ab000000-0000-4000-8000-0000000000f1"),
+        submissionId: decodeFolderlessSubmissionId("ab000000-0000-4000-8000-0000000000f1"),
         attempts: [{ outcome: "completed" }] as Attempts,
       };
       const routineTurn = (attempts: Attempts) => ({
         threadId,
-        submissionId: automationChatSubmissionId(run),
+        submissionId: automationFolderlessSubmissionId(run),
         attempts,
       });
       let turns = [personTurn];
@@ -1688,7 +1685,8 @@ describe("AutomationDispatchService", () => {
         projection: session.projection,
         dispatch: { offer: () => undefined },
         now: () => "2026-08-10T13:00:40.000Z" as UtcTimestamp,
-        readChatThread: (id) => (String(id) === String(threadId) ? { thread, turns } : undefined),
+        readThreadWithoutFolder: (id) =>
+          String(id) === String(threadId) ? { thread, turns } : undefined,
       });
       scheduler.runPass();
       expect(session.projection.getRun(run.id)?.lifecycle).toBe("running");
@@ -1710,7 +1708,7 @@ describe("AutomationDispatchService", () => {
     },
   );
 
-  it("leaves a Chat run's provider capacity to the ordinary Chat turn path", async () => {
+  it("leaves a Chat run's provider capacity to the ordinary folderless turn path", async () => {
     const session = openSession();
     const definition = chatDefinition();
     const run = claimQueuedRun(session, definition);
@@ -1725,7 +1723,7 @@ describe("AutomationDispatchService", () => {
       store: session.store,
       projection: session.projection,
       code: createCodePort().port,
-      work: unavailableAutomationWorkDispatchPort(),
+      work: unavailableAutomationFolderDispatchPort(),
       chat: {
         createThread: async (input) => ({
           kind: "created",
@@ -1803,7 +1801,7 @@ describe("AutomationDispatchService", () => {
       store: session.store,
       projection: session.projection,
       code: code.port,
-      work: unavailableAutomationWorkDispatchPort(),
+      work: unavailableAutomationFolderDispatchPort(),
       capacity: {
         admit: (input) =>
           capacity === "waiting"
@@ -1839,7 +1837,7 @@ describe("AutomationDispatchService", () => {
       store: session.store,
       projection: session.projection,
       code: code.port,
-      work: unavailableAutomationWorkDispatchPort(),
+      work: unavailableAutomationFolderDispatchPort(),
       capacity: {
         admit: () => ({ kind: "waiting", message: "Provider capacity exhausted." }),
       },
@@ -1872,7 +1870,7 @@ describe("AutomationDispatchService", () => {
         store: session.store,
         projection: session.projection,
         code: code.port,
-        work: unavailableAutomationWorkDispatchPort(),
+        work: unavailableAutomationFolderDispatchPort(),
         capacity: {
           admit: () => ({ kind: "admitted", release }),
         },
@@ -1900,7 +1898,7 @@ describe("AutomationDispatchService", () => {
       store: session.store,
       projection: session.projection,
       code: code.port,
-      work: unavailableAutomationWorkDispatchPort(),
+      work: unavailableAutomationFolderDispatchPort(),
       capacity: alwaysAdmit(),
       resolveFacts: () => matchingFacts(definition),
       now: () => "2026-08-10T13:00:20.000Z" as UtcTimestamp,
@@ -1918,7 +1916,7 @@ describe("AutomationDispatchService", () => {
       store: session.store,
       projection: rebuilt,
       code: code.port,
-      work: unavailableAutomationWorkDispatchPort(),
+      work: unavailableAutomationFolderDispatchPort(),
       capacity: alwaysAdmit(),
       resolveFacts: () => matchingFacts(definition),
       now: () => "2026-08-10T13:05:00.000Z" as UtcTimestamp,
@@ -1982,7 +1980,7 @@ describe("AutomationDispatchService", () => {
       store: session.store,
       projection: session.projection,
       code: code.port,
-      work: unavailableAutomationWorkDispatchPort(),
+      work: unavailableAutomationFolderDispatchPort(),
       capacity: alwaysAdmit(),
       resolveFacts: () => matchingFacts(definition),
       now: () => "2026-08-10T13:00:20.000Z" as UtcTimestamp,
@@ -2143,7 +2141,7 @@ describe("a routine run that waits for provider capacity", () => {
       const reservationId = nextUuid() as never;
       const submission = capacity.submit({
         reservationId,
-        subject: { aggregateType: "chat-thread", aggregateId: nextUuid() } as never,
+        subject: { aggregateType: "thread.text", aggregateId: nextUuid() } as never,
         providerInstanceId: AUTOMATION_TEST_IDS.providerInstance as never,
         modelId: "approved-model" as never,
         estimatedTokens: 0,
@@ -2185,8 +2183,8 @@ describe("a routine run that waits for provider capacity", () => {
     definition: AutomationThreadDefinition,
     capacity: AutomationCapacityAdmissionPort,
     ports: {
-      readonly code?: AutomationCodeDispatchPort;
-      readonly work?: AutomationWorkDispatchPort;
+      readonly code?: AutomationCheckoutDispatchPort;
+      readonly work?: AutomationFolderDispatchPort;
       readonly resolveFacts?: () => ReturnType<typeof matchingFacts>;
       readonly clock?: () => UtcTimestamp;
     },
@@ -2197,7 +2195,7 @@ describe("a routine run that waits for provider capacity", () => {
       store: session.store,
       projection: session.projection,
       code: ports.code ?? createCodePort().port,
-      work: ports.work ?? unavailableAutomationWorkDispatchPort(),
+      work: ports.work ?? unavailableAutomationFolderDispatchPort(),
       capacity,
       resolveFacts: ports.resolveFacts ?? (() => matchingFacts(definition)),
       now,
@@ -2230,7 +2228,7 @@ describe("a routine run that waits for provider capacity", () => {
       runtimeReceipt: "work-turn:test",
       acceptedAt: AT,
     }));
-    const port: AutomationWorkDispatchPort = {
+    const port: AutomationFolderDispatchPort = {
       available: true,
       unavailableReason: undefined,
       createThread: create,
@@ -2351,7 +2349,7 @@ describe("a routine run that waits for provider capacity", () => {
     expect(provider.wake).toHaveBeenCalledOnce();
   });
 
-  it("spends none of the provider's requests when the Work turn path answers that it is full", async () => {
+  it("spends none of the provider's requests when the folder turn path answers that it is full", async () => {
     const session = openSession();
     const definition = workDefinition();
     const run = claimQueuedRun(session, definition);
@@ -3275,10 +3273,10 @@ describe("recurring routines in their own thread", () => {
         now: () => "2026-08-10T13:00:30.000Z" as UtcTimestamp,
       });
       const alert = vi.fn();
-      expect(scheduler.holdThreadCompletion(ORIGIN, automationWorkTurnId(first), alert)).toBe(
+      expect(scheduler.holdThreadCompletion(ORIGIN, automationFolderTurnId(first), alert)).toBe(
         false,
       );
-      expect(scheduler.holdThreadCompletion(ORIGIN, automationWorkTurnId(second), alert)).toBe(
+      expect(scheduler.holdThreadCompletion(ORIGIN, automationFolderTurnId(second), alert)).toBe(
         true,
       );
       expect(alert).not.toHaveBeenCalled();
@@ -3714,13 +3712,13 @@ describe("routines on a Project on a server", () => {
     session: Session,
     definition: AutomationThreadDefinition,
     server: AutomationServerProjectBinding | undefined,
-    code: AutomationCodeDispatchPort,
+    code: AutomationCheckoutDispatchPort,
   ) {
     return new AutomationDispatchService({
       store: session.store,
       projection: session.projection,
       code,
-      work: unavailableAutomationWorkDispatchPort(),
+      work: unavailableAutomationFolderDispatchPort(),
       capacity: alwaysAdmit(),
       resolveFacts: () => serverFacts(definition, server),
       now: () => "2026-08-10T13:00:20.000Z" as UtcTimestamp,
@@ -3799,7 +3797,7 @@ describe("routines on a Project on a server", () => {
       store: session.store,
       projection: session.projection,
       code: code.port,
-      work: unavailableAutomationWorkDispatchPort(),
+      work: unavailableAutomationFolderDispatchPort(),
       capacity: {
         admit: () =>
           allowCapacity
@@ -3850,7 +3848,7 @@ it("records an unavailable workflow occurrence without creating a thread", async
       store: session.store,
       projection: session.projection,
       code: code.port,
-      work: unavailableAutomationWorkDispatchPort(),
+      work: unavailableAutomationFolderDispatchPort(),
       capacity: alwaysAdmit(),
       resolveFacts: () => {
         throw new Error("A workflow has no routine provider.");

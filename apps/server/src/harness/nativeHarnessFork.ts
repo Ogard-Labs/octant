@@ -1,8 +1,9 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeProviderSessionId,
-  type CodeConversationTurn,
-  type CodeThread,
-  type CodeThreadForkOrigin,
+  type CheckoutConversationTurn,
+  type ThreadWithCheckout,
+  type CheckoutForkOrigin,
   type NativeHarnessTranscriptMessage,
   type ProviderDriverKind,
   type ProviderInstanceId,
@@ -116,17 +117,17 @@ export interface CodeForkHarnessSeedDependencies {
   readonly transcripts: NativeHarnessTranscriptStore;
   /** The driver kind of a harness provider instance; undefined for any other provider. */
   readonly harnessDriverKind: (instanceId: ProviderInstanceId) => ProviderDriverKind | undefined;
-  /** Every turn of a Code thread, oldest first; undefined when it cannot all be read. */
+  /** Every turn of a checkout thread, oldest first; undefined when it cannot all be read. */
   readonly sourceTurns: (
-    threadId: CodeThreadForkOrigin["threadId"],
-  ) => ReadonlyArray<CodeConversationTurn> | undefined;
+    threadId: CheckoutForkOrigin["threadId"],
+  ) => ReadonlyArray<CheckoutConversationTurn> | undefined;
   /**
    * The provider conversation each of the thread's turns ran on, by
    * operation id. A turn's own `sessionId` names the session it asked for,
    * not the conversation a resume carried it into, so it cannot place a turn.
    */
   readonly sourceConversations: (
-    threadId: CodeThreadForkOrigin["threadId"],
+    threadId: CheckoutForkOrigin["threadId"],
   ) => ReadonlyMap<string, string> | undefined;
 }
 
@@ -140,8 +141,8 @@ export interface CodeForkHarnessSeedDependencies {
 export async function seedCodeForkHarnessSession(
   deps: CodeForkHarnessSeedDependencies,
   input: {
-    readonly fork: CodeThread;
-    readonly origin: CodeThreadForkOrigin;
+    readonly fork: ThreadWithCheckout;
+    readonly origin: CheckoutForkOrigin;
     readonly sessionId: ProviderSessionId;
     readonly checkoutRoot: string;
     readonly secrets: ReadonlyArray<string>;
@@ -173,7 +174,7 @@ export async function seedCodeForkHarnessSession(
     transcript === undefined ||
     String(transcript.binding.instanceId) !== String(input.fork.providerInstanceId) ||
     String(transcript.binding.modelId) !== String(input.fork.modelId) ||
-    transcript.binding.mode !== "code"
+    transcript.binding.mode !== THREAD_ROUTE.checkout
   ) {
     return undefined;
   }
@@ -193,7 +194,7 @@ export async function seedCodeForkHarnessSession(
       instanceId: transcript.binding.instanceId,
       modelId: transcript.binding.modelId,
       projectRoot: input.checkoutRoot,
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
     },
     { sessionId: sourceSession, turns: prefix.turns },
   );

@@ -28,7 +28,7 @@ const send = (overrides: Record<string, unknown> = {}) => ({
   }),
 });
 
-/** The sender as the host holds it: an open Code thread of the Project. */
+/** The sender as the host holds it: an open checkout thread of the Project. */
 const source: SiblingThreadSource = {
   thread: (threadId) =>
     String(threadId) === senderThreadId
@@ -361,7 +361,7 @@ describe("messaging through the threads tool", () => {
     });
   });
 
-  it("lets a Work turn message a sibling of its own Project, and still refuses another Project's thread", async () => {
+  it("lets a folder turn message a sibling of its own Project, and still refuses another Project's thread", async () => {
     const { tools, operations, sendMessage } = fixture({ mode: "work" });
 
     expect(operations()).toEqual([

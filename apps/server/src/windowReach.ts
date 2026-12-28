@@ -1,10 +1,5 @@
-import type {
-  ChatThreadId,
-  CodeThreadId,
-  WindowId,
-  WorkThreadId,
-  ZenSpace,
-} from "@octant/contracts";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadId, WindowId, ZenSpace } from "@octant/contracts";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { zenDeskThreads } from "@octant/domain";
 import {
@@ -13,7 +8,7 @@ import {
   type WindowReach,
 } from "@octant/domain/shell-policy";
 import type { PersistenceService } from "./persistence/persistenceService";
-import type { WorkThreadProjection } from "./work/workThreadProjection";
+import type { FolderThreadProjection } from "./folder/folderThreadProjection";
 
 /** Reads what one window shows now, or undefined for a scope that shows nothing here. */
 export type WindowReachReader = (windowId: WindowId) => WindowReach | undefined;
@@ -34,9 +29,9 @@ export interface ZenDeskSlot {
 export interface WindowReachSources {
   readonly persistence: Pick<
     PersistenceService,
-    "readWindowWorkspace" | "readChatThread" | "readCodeThread"
+    "readWindowWorkspace" | "readThreadWithoutFolder" | "readThreadWithCheckout"
   >;
-  readonly workThreads: Pick<WorkThreadProjection, "read">;
+  readonly folderThreads: Pick<FolderThreadProjection, "read">;
   readonly zenDesk: ZenDeskSlot;
 }
 
@@ -87,17 +82,13 @@ export function createWindowReachReader(sources: WindowReachSources): WindowReac
   };
 }
 
-function readThread(
-  sources: WindowReachSources,
-  mode: DeskThread["mode"],
-  threadId: ChatThreadId | WorkThreadId | CodeThreadId,
-) {
+function readThread(sources: WindowReachSources, mode: DeskThread["mode"], threadId: ThreadId) {
   switch (mode) {
-    case "chat":
-      return sources.persistence.readChatThread(threadId as ChatThreadId);
-    case "work":
-      return sources.workThreads.read(threadId as WorkThreadId);
-    case "code":
-      return sources.persistence.readCodeThread(threadId as CodeThreadId);
+    case THREAD_ROUTE.text:
+      return sources.persistence.readThreadWithoutFolder(threadId);
+    case THREAD_ROUTE.folder:
+      return sources.folderThreads.read(threadId);
+    case THREAD_ROUTE.checkout:
+      return sources.persistence.readThreadWithCheckout(threadId);
   }
 }

@@ -1,16 +1,17 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   ExtensionActivationState,
   ExtensionComponent,
   ExtensionEffectiveState,
 } from "@octant/contracts/extensions";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 
 const rendererKinds = ["ui-surface", "appearance-pack", "preview-viewer"] as const;
-// Chat never leases a desktop: a Chat Project has no root to send an artifact from.
+// Chat never leases a desktop: a memory Project has no root to send an artifact from.
 const desktopProviderKind = ["desktop-provider"] as const;
 
-const modeKinds: Readonly<Record<OctantMode, ReadonlySet<ExtensionComponent["kind"]>>> = {
-  chat: new Set([
+const modeKinds: Readonly<Record<ThreadRoute, ReadonlySet<ExtensionComponent["kind"]>>> = {
+  [THREAD_ROUTE.text]: new Set([
     "skill-instructions",
     "mcp-server",
     "mcp-tool",
@@ -19,7 +20,7 @@ const modeKinds: Readonly<Record<OctantMode, ReadonlySet<ExtensionComponent["kin
     "provider-driver",
     ...rendererKinds,
   ]),
-  work: new Set([
+  [THREAD_ROUTE.folder]: new Set([
     "skill-instructions",
     "mcp-server",
     "mcp-tool",
@@ -29,7 +30,7 @@ const modeKinds: Readonly<Record<OctantMode, ReadonlySet<ExtensionComponent["kin
     ...rendererKinds,
     ...desktopProviderKind,
   ]),
-  code: new Set([
+  [THREAD_ROUTE.checkout]: new Set([
     "skill-instructions",
     "mcp-server",
     "mcp-tool",
@@ -50,9 +51,9 @@ const modeKinds: Readonly<Record<OctantMode, ReadonlySet<ExtensionComponent["kin
 };
 
 const modeProhibitedCapabilities: Readonly<
-  Record<OctantMode, ReadonlySet<ExtensionComponent["declaredCapabilities"][number]>>
+  Record<ThreadRoute, ReadonlySet<ExtensionComponent["declaredCapabilities"][number]>>
 > = {
-  chat: new Set([
+  [THREAD_ROUTE.text]: new Set([
     "filesystem",
     "shell",
     "credentials",
@@ -62,12 +63,12 @@ const modeProhibitedCapabilities: Readonly<
     "agents",
     "apple-development",
   ]),
-  work: new Set(["shell", "hooks", "agents", "apple-development"]),
-  code: new Set(),
+  [THREAD_ROUTE.folder]: new Set(["shell", "hooks", "agents", "apple-development"]),
+  [THREAD_ROUTE.checkout]: new Set(),
 };
 
 export function isExtensionComponentModeSafe(
-  mode: OctantMode,
+  mode: ThreadRoute,
   component: ExtensionComponent,
 ): boolean {
   return (

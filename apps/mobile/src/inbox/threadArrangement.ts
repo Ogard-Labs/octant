@@ -121,7 +121,7 @@ function byStatus(
 
 /**
  * Projects: one group per Project, the most recently active Project first, and
- * No Project (a Chat with no folder, or a Work thread on a scratch folder)
+ * No Project (a Chat with no folder, or a folder thread on a scratch folder)
  * last. A Project the phone has no name for is still its own group rather than
  * merged with another.
  */

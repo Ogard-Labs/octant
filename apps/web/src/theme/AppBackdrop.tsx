@@ -17,7 +17,7 @@ const FALLBACK_ASCII_OPTIONS: AsciiFieldOptions = {
 export type BackgroundImageFetcher = (backgroundId: string) => Promise<Blob>;
 
 /** The new-thread start screens, the only place the shell's ground answers a click. */
-const START_SCREEN_SELECTOR = ".draft-thread, .work-composer-adapter, .code-composer-adapter";
+const START_SCREEN_SELECTOR = ".draft-thread, .folder-composer-adapter, .checkout-composer-adapter";
 
 /**
  * Where the ground is drawn: in the window frame, as one layer, for as long as

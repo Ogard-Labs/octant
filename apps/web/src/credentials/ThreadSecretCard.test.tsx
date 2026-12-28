@@ -199,7 +199,9 @@ describe("the secret card", () => {
   it("says who can read it and for how long, in Octant's words, and keeps up with the choice", async () => {
     const { user, send } = setup();
     expect(
-      screen.getByText("Token kept out of chat. Commands in this thread can read it for 24 hours."),
+      screen.getByText(
+        "Token kept out of messages. Commands in this thread can read it for 24 hours.",
+      ),
     ).toBeInTheDocument();
     await user.click(screen.getByRole("combobox", { name: "Keep for" }));
     const options = (await screen.findAllByRole("option")).map((option) => option.textContent);
@@ -214,7 +216,7 @@ describe("the secret card", () => {
     await user.click(await screen.findByRole("option", { name: "This turn" }));
     expect(
       screen.getByText(
-        "Token kept out of chat. Commands in this thread can read it until this turn ends.",
+        "Token kept out of messages. Commands in this thread can read it until this turn ends.",
       ),
     ).toBeInTheDocument();
     await user.type(input(), "dummy-token{Enter}");
@@ -224,7 +226,7 @@ describe("the secret card", () => {
   it("says no command reads a handle", () => {
     setup({ delivery: "handle" });
     expect(
-      screen.getByText("Token kept out of chat. Only an Octant tool can use it, for 24 hours."),
+      screen.getByText("Token kept out of messages. Only an Octant tool can use it, for 24 hours."),
     ).toBeInTheDocument();
   });
 
@@ -256,7 +258,7 @@ describe("the secret card", () => {
       screen.getByText(/unlocks this whole computer, not only what the agent asked for/i),
     ).toBeInTheDocument();
     expect(screen.getByText(/type it into a system dialog yourself/i)).toBeInTheDocument();
-    expect(screen.getByText(/^Account password kept out of chat/)).toBeInTheDocument();
+    expect(screen.getByText(/^Account password kept out of messages/)).toBeInTheDocument();
   });
 
   it("names only what is hidden, and never calls a password a token", () => {
@@ -264,26 +266,32 @@ describe("the secret card", () => {
       fields: labels.map(([label, secret], index) => ({ name: `FIELD_${index}`, label, secret })),
     });
     for (const [card, words] of [
-      [asked(["Deploy token", true]), `Token kept out of chat. ${READS}`],
-      [asked(["Database password", true]), `Password kept out of chat. ${READS}`],
-      [asked(["API key", true]), `Key kept out of chat. ${READS}`],
-      [asked(["Client secret", true]), `Secret kept out of chat. ${READS}`],
-      // What is typed into a field that shows it can come up in the chat.
-      [asked(["Email", false], ["Password", true]), `Password kept out of chat. ${READS}`],
-      [asked(["Client ID", false], ["Client secret", true]), `Secret kept out of chat. ${READS}`],
+      [asked(["Deploy token", true]), `Token kept out of messages. ${READS}`],
+      [asked(["Database password", true]), `Password kept out of messages. ${READS}`],
+      [asked(["API key", true]), `Key kept out of messages. ${READS}`],
+      [asked(["Client secret", true]), `Secret kept out of messages. ${READS}`],
+      // What is typed into a field that shows it can come up in the thread.
+      [asked(["Email", false], ["Password", true]), `Password kept out of messages. ${READS}`],
+      [
+        asked(["Client ID", false], ["Client secret", true]),
+        `Secret kept out of messages. ${READS}`,
+      ],
       [
         asked(["Region", false], ["Access key", true], ["Session token", true]),
-        "Secrets kept out of chat. Commands in this thread can read them for 24 hours.",
+        "Secrets kept out of messages. Commands in this thread can read them for 24 hours.",
       ],
       [asked(["Region", false]), READS],
-      [asked(["Username", true], ["Password", true]), `Sign-in kept out of chat. ${READS}`],
+      [asked(["Username", true], ["Password", true]), `Sign-in kept out of messages. ${READS}`],
       [
         asked(["Client ID", true], ["Client secret", true]),
-        `What you enter is kept out of chat. ${READS}`,
+        `What you enter is kept out of messages. ${READS}`,
       ],
       // A one-time code is too short to hide, and no word may seem to speak for it.
       [asked(["One-time code", true]), READS],
-      [asked(["Password", true], ["One-time code", true]), `Password kept out of chat. ${READS}`],
+      [
+        asked(["Password", true], ["One-time code", true]),
+        `Password kept out of messages. ${READS}`,
+      ],
       [asked(["Client secret", true], ["One-time code", true]), READS],
     ] as const) {
       const { view } = setup(card);
@@ -294,7 +302,7 @@ describe("the secret card", () => {
 
   it("promises nothing while a value is too short to hide, and says so in the promise's place", async () => {
     const { user } = setup();
-    const promised = `Token kept out of chat. ${READS}`;
+    const promised = `Token kept out of messages. ${READS}`;
     const warned = `Token too short to hide. ${READS}`;
     expect(input()).toHaveAccessibleDescription(promised);
     for (const [typed, words] of [
@@ -474,7 +482,7 @@ describe("another source", () => {
     await choose(user, "Remembered");
     expect(screen.getByText(READS)).toBeInTheDocument();
     await choose(user, "Enter here");
-    expect(input()).toHaveAccessibleDescription(`Token kept out of chat. ${READS}`);
+    expect(input()).toHaveAccessibleDescription(`Token kept out of messages. ${READS}`);
   });
 
   it("refuses text that is not a reference, before anything is sent", async () => {
@@ -529,7 +537,7 @@ describe("how a secret card ends", () => {
     expect(input()).toHaveValue("");
     expect(input()).toHaveAccessibleDescription(/^Token too short to hide/);
     await user.type(input(), "hunter-2");
-    expect(input()).toHaveAccessibleDescription(/^Token kept out of chat/);
+    expect(input()).toHaveAccessibleDescription(/^Token kept out of messages/);
   });
 
   it("shows why the host left it open", () => {
@@ -596,7 +604,7 @@ describe("how a secret card ends", () => {
     setup({ delivery: "environment", defaultLifetime: "this-turn" });
     expect(
       screen.getByText(
-        "Token kept out of chat. Octant passes it only as a variable to commands in this thread until this turn ends, with no file on disk.",
+        "Token kept out of messages. Octant passes it only as a variable to commands in this thread until this turn ends, with no file on disk.",
       ),
     ).toBeInTheDocument();
   });

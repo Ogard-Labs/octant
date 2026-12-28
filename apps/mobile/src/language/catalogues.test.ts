@@ -29,9 +29,7 @@ describe.each(translated)("the $name catalogue", ({ code }) => {
   });
 
   it("says a coordinator could not be changed, and never speaks of a designation", () => {
-    expect(Object.keys(catalogue)).toContain(
-      "Work coordinator could not be changed on the computer.",
-    );
+    expect(Object.keys(catalogue)).toContain("Could not update the coordinator on the computer.");
     expect(Object.keys(catalogue).filter((phrase) => /\bdesignat/i.test(phrase))).toEqual([]);
   });
 

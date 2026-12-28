@@ -1,7 +1,7 @@
 import "../styles/environment.css";
 import { useState } from "react";
 import type {
-  CodeThreadId,
+  ThreadId,
   ThreadBoardPullRequestIdentity,
   ThreadBoardPullRequestSummaries,
 } from "@octant/contracts";
@@ -9,15 +9,20 @@ import {
   PullRequestContextMenu,
   PullRequestMoreMenu,
   usePullRequestActions,
-} from "../code/PullRequestActionsMenu";
+} from "../checkout/PullRequestActionsMenu";
 import {
   PullRequestCheckStatusIcon,
   PullRequestChecksPopover,
   describePullRequestChecks,
-} from "../code/PullRequestChecksPopover";
+} from "../checkout/PullRequestChecksPopover";
 import { CHECK_PRESENTATION, REVIEW_PRESENTATION } from "@octant/theme/status-presentation";
-import { pullRequestStateMark } from "../code/pullRequestState";
-import { stackJoin, stackPlaceSentence, stackPlaceWords, type StackJoin } from "../code/stackPlace";
+import { pullRequestStateMark } from "../checkout/pullRequestState";
+import {
+  stackJoin,
+  stackPlaceSentence,
+  stackPlaceWords,
+  type StackJoin,
+} from "../checkout/stackPlace";
 import { githubPullRequestUrl } from "../threadBoard/githubPullRequestUrl";
 import { ArrowUpRight, Ellipsis } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -45,8 +50,8 @@ export interface EnvironmentThreadPullRequestsProps {
    * point. Absent while the host is not known: those steps are not offered.
    */
   readonly repositoryHost?: string | undefined;
-  /** The Code thread this Environment belongs to, enabling Unlink from thread in row menus. */
-  readonly threadId?: CodeThreadId | undefined;
+  /** The checkout thread this Environment belongs to, enabling Unlink from thread in row menus. */
+  readonly threadId?: ThreadId | undefined;
 }
 
 /**
@@ -292,7 +297,7 @@ function ThreadPullRequestRow(props: {
   readonly onOpenOnGithub: EnvironmentThreadPullRequestsProps["onOpenOnGithub"];
   readonly onOpenExternal: EnvironmentThreadPullRequestsProps["onOpenExternal"];
   readonly repositoryHost: string | undefined;
-  readonly threadId: CodeThreadId | undefined;
+  readonly threadId: ThreadId | undefined;
 }) {
   const pullRequestActions = usePullRequestActions();
   const summary = props.summary;

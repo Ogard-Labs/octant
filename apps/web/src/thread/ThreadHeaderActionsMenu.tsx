@@ -1,11 +1,11 @@
 import type { CanvasThreadReferenceCard } from "@octant/contracts/canvas-cards";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ThreadVideoArchiveDownload } from "@octant/contracts/thread-export";
 import type { ThreadHandOffOutcome } from "@octant/contracts/thread-hand-off";
 import { useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { SHARE_AS_LINK_LEAD } from "../chat/shareAsLink";
-import { ShareAsLinkSteps } from "../chat/ShareAsLinkSteps";
+import { SHARE_AS_LINK_LEAD } from "../folderless/shareAsLink";
+import { ShareAsLinkSteps } from "../folderless/ShareAsLinkSteps";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantMenu } from "../ui/base/OctantMenu";
@@ -21,14 +21,14 @@ import { ThreadVideoArchiveConfirmation } from "./ThreadVideoArchiveConfirmation
 import { afterRestItems, useThreadRestMenu } from "./useThreadRestMenu";
 
 /**
- * The **…** Thread actions button a Code thread keeps in its pane's header
- * (or in a row of its own where no header is drawn), as a Chat thread keeps
+ * The **…** Thread actions button a checkout thread keeps in its pane's header
+ * (or in a row of its own where no header is drawn), as a text thread keeps
  * its own: the row's Pin, Settle, Snooze and Archive, then Share as link,
  * Export and Hand off, each through the same dialog and receipt the Chat menu
  * and the row menu use.
  */
 export function ThreadHeaderActionsMenu(props: {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threadId: string;
   readonly title: string;
   /**
@@ -192,7 +192,7 @@ export function ThreadHeaderActionsMenu(props: {
         }}
       />
       {status === undefined ? null : (
-        <p aria-live="polite" className="chat-workspace__export-status" role="status">
+        <p aria-live="polite" className="conversation-workspace__export-status" role="status">
           {status}
         </p>
       )}

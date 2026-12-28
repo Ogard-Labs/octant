@@ -835,7 +835,7 @@ services (`scriptedWorkflowHost.ts`).
 
 - **The turn's identity is the claim's.** The claim's request and turn ids are the
   turn's ids. A repeated send lands on the turn the first one started, and a lookup
-  (`WorkTurnService.observeTurn`, a read with no window and no access check) reads
+  (`FolderTurnService.observeTurn`, a read with no window and no access check) reads
   that exact turn. A read that throws answers `read-failed`, never absence.
 - **The thread.** A first claim creates the thread with its derived id. It uses
   the request's title, or "workflow: step". The model is the approved snapshot's

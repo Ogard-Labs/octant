@@ -1,15 +1,15 @@
 import {
   decodeCodeWorktreeRef,
-  type CodeThread,
+  type ThreadWithCheckout,
   type CodeWorktreeRef,
-} from "@octant/contracts/code";
+} from "@octant/contracts/checkout-threads";
 import type {
-  ManagedCodeThreadCreationInput,
-  ManagedCodeThreadCreationPort,
-  ManagedCodeThreadPreparation,
-} from "../code/codeService";
+  ManagedCheckoutThreadCreationInput,
+  ManagedCheckoutThreadCreationPort,
+  ManagedCheckoutThreadPreparation,
+} from "../checkout/checkoutThreadService";
 import { parseGithubRemote } from "@octant/domain/github-remote-identity";
-import { repositoryFromRemote } from "../work/workPromotionProjectPort";
+import { repositoryFromRemote } from "../folder/workPromotionProjectPort";
 import type { ServerAddress, ServerCall, ServerConnection } from "./serverConnection";
 import { createServerGitService } from "./serverGit";
 import { CHECK_SERVER_FILTERS, SERVER_READ_GIT } from "./serverGitReads";
@@ -114,15 +114,15 @@ export interface ServerWorktreeOptions {
  */
 export function withServerWorktreeCreation(
   options: ServerWorktreeOptions,
-  local: ManagedCodeThreadCreationPort,
-): ManagedCodeThreadCreationPort {
+  local: ManagedCheckoutThreadCreationPort,
+): ManagedCheckoutThreadCreationPort {
   // What a commit made, so a creation that cannot be bound removes it again.
   // Only this process's own creations are kept; nothing else is ever removed.
   const created = new Map<
     string,
     { readonly projectId: string; readonly folder: string; readonly branch: string }
   >();
-  const placeOf = (input: ManagedCodeThreadCreationInput) => {
+  const placeOf = (input: ManagedCheckoutThreadCreationInput) => {
     const project = options.store.codeProject(String(input.projectId));
     if (project === undefined) return undefined;
     const address = options.store.addressOf(String(project.id));
@@ -167,7 +167,7 @@ export function withServerWorktreeCreation(
       const head = objectIdOf(resolved);
       if (head.kind === "interrupted") return { status: "interrupted" };
       if (head.kind === "refused") return { status: "refused", reason: head.reason };
-      const preparation: ManagedCodeThreadPreparation = {
+      const preparation: ManagedCheckoutThreadPreparation = {
         repositoryId: derived.checkout.repositoryId,
         checkoutId: serverWorktreeCheckout(
           place.project,
@@ -315,7 +315,7 @@ export type ServerPullRequestTarget =
 export async function serverPullRequestTarget(
   options: ServerWorktreeOptions,
   thread: Pick<
-    CodeThread,
+    ThreadWithCheckout,
     "id" | "projectId" | "bindingRevisionId" | "repositoryId" | "checkoutId" | "deliveryTarget"
   >,
   admittedHosts: ReadonlySet<string>,

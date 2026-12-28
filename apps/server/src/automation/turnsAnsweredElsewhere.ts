@@ -10,7 +10,7 @@
  * access could never have confirmed on the card. Such a turn keeps the card.
  *
  * Held in memory, per running turn: the mark names the turn it was made in
- * (a Work turn's request id, a Code turn's operation id), so the next turn
+ * (a folder turn's request id, a checkout turn's operation id), so the next turn
  * starts unmarked. Nothing is journaled.
  */
 export interface TurnsAnsweredElsewhere {

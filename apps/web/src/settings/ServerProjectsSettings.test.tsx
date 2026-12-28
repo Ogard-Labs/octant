@@ -77,8 +77,8 @@ function setup(options: {
   readonly servers?: ReadonlyArray<ShieldServer>;
   readonly answer?: (command: ServerProjectsCommand) => ServerProjectsCommandResult;
   readonly terminalClient?: ProjectTerminalClient;
-  readonly codeProjectId?: ProjectId;
-  readonly workProjectId?: ProjectId;
+  readonly checkoutProjectId?: ProjectId;
+  readonly folderProjectId?: ProjectId;
   readonly workStrict?: boolean;
   readonly onOpenServerProject?: (project: ServerProject) => void;
 }) {
@@ -100,8 +100,12 @@ function setup(options: {
       client={{ read, command }}
       servers={servers}
       {...(options.terminalClient === undefined ? {} : { terminalClient: options.terminalClient })}
-      {...(options.codeProjectId === undefined ? {} : { codeProjectId: options.codeProjectId })}
-      {...(options.workProjectId === undefined ? {} : { workProjectId: options.workProjectId })}
+      {...(options.checkoutProjectId === undefined
+        ? {}
+        : { checkoutProjectId: options.checkoutProjectId })}
+      {...(options.folderProjectId === undefined
+        ? {}
+        : { folderProjectId: options.folderProjectId })}
       {...(options.workStrict === undefined ? {} : { workStrict: options.workStrict })}
       {...(options.onOpenServerProject === undefined
         ? {}
@@ -119,7 +123,7 @@ describe("ServerProjectsSettings", () => {
     { enabled: false, bound: false, strict: false, shown: false },
     { enabled: true, bound: false, strict: true, shown: false },
   ])(
-    "a server Work Project's terminal is offered with Developer tools off, and under Strict only with it on (%j)",
+    "a server folder Project's terminal is offered with Developer tools off, and under Strict only with it on (%j)",
     async ({ enabled, bound, strict, shown }) => {
       const work = Schema.decodeUnknownSync(ServerProjectSchema)({
         ...SITE,
@@ -135,7 +139,7 @@ describe("ServerProjectsSettings", () => {
       });
       setup({
         initial: { projects: [work] },
-        ...(bound ? { workProjectId: work.id } : {}),
+        ...(bound ? { folderProjectId: work.id } : {}),
         workStrict: strict,
         terminalClient: { execute },
       });
@@ -146,7 +150,7 @@ describe("ServerProjectsSettings", () => {
   );
   it.each([undefined, decodeProjectId("11111111-1111-4111-8111-222222222222")])(
     "offers an explicit Project open before requesting actions outside the window binding",
-    async (codeProjectId) => {
+    async (checkoutProjectId) => {
       const execute = vi.fn(async () => {
         throw Error("This window cannot read that Project's action files.");
       });
@@ -161,7 +165,7 @@ describe("ServerProjectsSettings", () => {
           ],
         },
         terminalClient: { execute },
-        ...(codeProjectId === undefined ? {} : { codeProjectId }),
+        ...(checkoutProjectId === undefined ? {} : { checkoutProjectId }),
         onOpenServerProject,
       });
       await screen.findByRole("button", { name: "Actions" });
@@ -190,7 +194,7 @@ describe("ServerProjectsSettings", () => {
     );
     const { user } = setup({
       initial: { projects: [{ ...SITE, actions: [TEST_ACTION] }] },
-      codeProjectId: SITE.id,
+      checkoutProjectId: SITE.id,
       terminalClient: { execute },
     });
     await user.click(await screen.findByRole("button", { name: "Run Test" }));
@@ -227,8 +231,8 @@ describe("ServerProjectsSettings", () => {
     );
     const { user } = setup({
       initial: { projects: [project] },
-      codeProjectId: decodeProjectId("11111111-1111-4111-8111-222222222222"),
-      workProjectId: SITE.id,
+      checkoutProjectId: decodeProjectId("11111111-1111-4111-8111-222222222222"),
+      folderProjectId: SITE.id,
       terminalClient: { execute },
     });
     await user.click(await screen.findByRole("button", { name: "Run Test" }));
@@ -274,7 +278,7 @@ describe("ServerProjectsSettings", () => {
     await user.click(await screen.findByRole("button", { name: "Remove Website" }));
     expect(await screen.findByText(notice)).toBeVisible();
   });
-  it("reveals a server Work Project's saved actions only after its presentation switch is chosen", async () => {
+  it("reveals a server folder Project's saved actions only after its presentation switch is chosen", async () => {
     const project = { ...SITE, mode: "work" as const };
     const { user, command } = setup({
       initial: { projects: [project] },
@@ -343,7 +347,7 @@ describe("ServerProjectsSettings", () => {
         { name: "Test", command: "bun run test", directory: ".", source: "package.json" as const },
       ],
     }));
-    const { user, command } = setup({ terminalClient: { execute }, codeProjectId: SITE.id });
+    const { user, command } = setup({ terminalClient: { execute }, checkoutProjectId: SITE.id });
     await user.click(await screen.findByRole("button", { name: "Actions" }));
     const suggestion = await screen.findByRole("button", { name: /bun run test/ });
     expect(command).not.toHaveBeenCalled();
@@ -439,7 +443,7 @@ describe("ServerProjectsSettings", () => {
     ).toBeVisible();
   });
 
-  it("binds a Work Project on a server when Work is the kind chosen", async () => {
+  it("binds a folder Project on a server when Work is the kind chosen", async () => {
     const { command, user } = setup({ initial: { projects: [] } });
     const form = await screen.findByRole("form", { name: "Bind a folder on a server" });
 

@@ -9,7 +9,7 @@ import {
 
 const today = "2026-09-12";
 
-describe("a Work Project's STATUS.md", () => {
+describe("a folder Project's STATUS.md", () => {
   it("parses the template it was seeded from as fresh, with no reminders", () => {
     const parsed = parseWorkStatus(workStatusTemplate("Acme offer", today), today);
     expect(parsed.lastUpdatedOn).toBe(today);

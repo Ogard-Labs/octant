@@ -1,3 +1,6 @@
+import { movedThreadRoute } from "@octant/domain/thread-move-prompt";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { randomUUID } from "node:crypto";
 import {
   LOCAL_HOST_ID,
@@ -51,11 +54,7 @@ function portable(value: unknown): boolean {
 }
 
 type Histories = NonNullable<MovedConversation["canvases"]>;
-export function reviewCanvases(
-  histories: Histories,
-  threadId: string,
-  mode: "chat" | "work" | "code",
-) {
+export function reviewCanvases(histories: Histories, threadId: string, mode: ThreadRoute) {
   const seen = new Set<string>();
   for (const history of histories) {
     const first = history[0];
@@ -70,7 +69,7 @@ export function reviewCanvases(
         provenance.mode !== mode ||
         provenance.threadId !== threadId ||
         provenance.projectId !== first.definition.provenance.projectId ||
-        (mode === "chat" && provenance.projectId !== null) ||
+        (mode === THREAD_ROUTE.text && provenance.projectId !== null) ||
         ids.has(version.versionId) ||
         (checkpoint?.restoredFromVersionId && !ids.has(checkpoint.restoredFromVersionId)) ||
         definition.sourceManifest.length ||
@@ -90,11 +89,11 @@ export function reviewCanvases(
 }
 
 export function bindMoveCanvases(histories: Histories, move: PersonalMove, threadId: string) {
-  const mode = move.code ? "code" : move.work ? "work" : "chat";
+  const mode = movedThreadRoute(move);
   if (!reviewCanvases(histories, move.threadId, mode)) throw Error("Unsupported artifact history.");
   const provenance = {
     hostId: LOCAL_HOST_ID,
-    projectId: move.code?.project.projectId ?? move.work?.project.projectId ?? null,
+    projectId: move.checkout?.project.projectId ?? move.folder?.project.projectId ?? null,
     threadId,
   };
   return histories.map((history): Parameters<CanvasService["carryMovedCanvas"]>[0] => {

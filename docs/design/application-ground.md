@@ -337,7 +337,7 @@ The glow covers, blurs and recolours nothing else. The line under the composer's
 and no glow carries a quiet ink over a bright picture: it read at 1.8:1 over an aurora. So
 it lies on a soft strip, the page's colour at 84%, feathered 8px past its words, whichever
 setting put the ground there, and takes the secondary ink, except over the ASCII field
-(2026-12-28). What a Code draft still needs before it can be sent (a provider, a model, a
+(2026-12-28). What a draft still needs before it can be sent (a provider, a model, a
 Project) stands under that line on a strip of its own. A
 conversation pane's header shares the conversation's reading surface, edge to edge, so
 no text sits straight on a busy photo.

@@ -194,7 +194,7 @@ export function ModelRoleModels(props: ModelRoleModelsProps) {
       .then((outcome) => {
         if (outcome === "supported") setNote(`${name} can use Octant's tools.`);
         else if (outcome === "unsupported") {
-          setNote(`${name} did not call the test tool, so it stays Chat only.`);
+          setNote(`${name} did not call the test tool. Tools stay off.`);
         } else setNote(`Could not verify tools for ${name}.`);
       })
       .finally(() => setVerifying(undefined));
@@ -292,7 +292,7 @@ export function ModelRoleModels(props: ModelRoleModelsProps) {
           {candidates.map((candidate, index) => {
             const rank = index === 0 ? "Main" : `Fallback ${index}`;
             const name = nameOf(candidate);
-            const chatOnly = pickerOf(candidate)?.toolsVerifiable === true;
+            const withoutTools = pickerOf(candidate)?.toolsVerifiable === true;
             return (
               <li className="model-role__chip" key={nativeHarnessSlotCandidateKey(candidate)}>
                 <span className="model-role__rank">{rank}</span>
@@ -309,9 +309,9 @@ export function ModelRoleModels(props: ModelRoleModelsProps) {
                       {tag.text}
                     </span>
                   ))}
-                  {chatOnly ? (
+                  {withoutTools ? (
                     <span className="model-role__tag">
-                      Chat only
+                      No tools
                       {props.onVerifyTools === undefined ? null : (
                         <>
                           {" · "}

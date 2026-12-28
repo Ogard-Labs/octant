@@ -1,4 +1,4 @@
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { DragEvent } from "react";
 
 /**
@@ -15,7 +15,7 @@ export type SidebarRowDropZone =
   | "list"
   | "ungrouped"
   | `group:${string}`
-  | `thread:${OctantMode}:${string}`;
+  | `thread:${ThreadRoute}:${string}`;
 
 /** What a drop in the sidebar asks of the thread; each is an existing row-menu action. */
 export type SidebarRowDropAction =
@@ -26,7 +26,7 @@ export type SidebarRowDropAction =
   | "wake"
   | "leave-group"
   | `move-to-group:${string}`
-  | `group-with:${OctantMode}:${string}`;
+  | `group-with:${ThreadRoute}:${string}`;
 
 /** What the dragged row was when the drag started. */
 export interface SidebarRowDropState {

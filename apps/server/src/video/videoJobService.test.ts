@@ -284,7 +284,7 @@ function harness(script: Script, directory?: string) {
 
 const enqueue = (service: VideoJobService, overrides: Partial<typeof options> = {}) =>
   service.enqueue({
-    threadKind: "work-thread",
+    threadKind: "thread.folder",
     scopeId,
     profileInstanceId: profileId,
     modelId,
@@ -300,7 +300,7 @@ describe("video jobs", () => {
       job: {
         id: crypto.randomUUID(),
         status: "completed",
-        threadKind: "work-thread",
+        threadKind: "thread.folder",
         scopeId,
         profileInstanceId: profileId,
         driverKind: "outside-video",
@@ -662,7 +662,7 @@ describe("video jobs", () => {
       });
       const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValueOnce(deadline.signal);
       const input = {
-        threadKind: "work-thread" as const,
+        threadKind: "thread.folder" as const,
         scopeId,
         profileInstanceId: profileId,
         modelId,
@@ -1981,7 +1981,7 @@ describe("video jobs", () => {
     });
     const image = { bytes: new Uint8Array([1]), mediaType: "image/png" as const };
     const queued = await service.enqueue({
-      threadKind: "work-thread",
+      threadKind: "thread.folder",
       scopeId,
       profileInstanceId: profileId,
       modelId,
@@ -2319,7 +2319,7 @@ describe("video jobs", () => {
     expect(second.spend.admit).toHaveBeenCalledTimes(1);
     expect(admitted).toMatchObject({
       threadId: String(scopeId),
-      threadType: "work-thread",
+      threadType: "thread.folder",
       projectId,
       estimatedCostUsdMicros: 695_040,
       countsAsTurn: false,

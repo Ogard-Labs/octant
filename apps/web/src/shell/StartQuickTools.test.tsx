@@ -4,10 +4,10 @@ import { decodeProjectId } from "@octant/contracts/projects";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import type { XtermAdapterRuntime } from "../code/XtermTerminalAdapter";
+import type { XtermAdapterRuntime } from "../checkout/XtermTerminalAdapter";
 import {
   ServerCodeProjectsContext,
-  type ServerCodeProjects,
+  type ServerCheckoutProjects,
 } from "../projects/serverProjectEntries";
 import { StartQuickTools, StartQuickToolsContext } from "./StartQuickTools";
 
@@ -21,7 +21,7 @@ const { ATTRIBUTES_ANSWER, ATTRIBUTES_QUESTION, engine } = vi.hoisted(() => ({
 // The terminal engine draws nothing under the test DOM, so a stand-in draws
 // for it: it keeps what each terminal drew and answers the device-attributes
 // question it draws, as typed input, as the engine does.
-vi.mock("../code/xtermRuntime", () => {
+vi.mock("../checkout/xtermRuntime", () => {
   const mount: XtermAdapterRuntime["mount"] = (_element, options) => {
     const index = engine.drawn.push("") - 1;
     let interactive = options.interactive;
@@ -277,7 +277,7 @@ describe("StartQuickTools", () => {
       projectBrowserClient: { execute: vi.fn() } as never,
     };
     const wakeCloudMachine = vi.fn();
-    const serverCatalog = (state: "suspended" | "running"): ServerCodeProjects => ({
+    const serverCatalog = (state: "suspended" | "running"): ServerCheckoutProjects => ({
       catalog: "ready",
       projects: [
         {
@@ -294,7 +294,7 @@ describe("StartQuickTools", () => {
           },
         },
       ],
-      workProjects: [],
+      folderProjects: [],
       refresh: vi.fn(),
       wakeCloudMachine,
       cloudMachineWake: state === "suspended" ? { [String(projectId)]: { kind: "waking" } } : {},

@@ -1,3 +1,4 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import type { BindingRevisionId, ProjectId, ThreadWorkingDirectory } from "@octant/contracts";
 import type {
   ExtraSkillRoot,
@@ -7,7 +8,7 @@ import type {
 
 interface DiscoveryProject {
   readonly id: ProjectId;
-  readonly mode: "work" | "code";
+  readonly mode: FolderBoundRoute;
   readonly root: string;
   readonly bindingRevisionId: BindingRevisionId;
 }
@@ -15,7 +16,7 @@ interface DiscoveryProject {
 interface DiscoveryThread {
   readonly id: string;
   readonly projectId: ProjectId;
-  readonly mode: "work" | "code";
+  readonly mode: FolderBoundRoute;
   readonly lifecycle: string;
   readonly bindingRevisionId?: BindingRevisionId | undefined;
   readonly workingDirectory?: ThreadWorkingDirectory | undefined;

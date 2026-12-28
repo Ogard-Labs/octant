@@ -32,7 +32,7 @@ import {
   type NativeHarnessWebFetchArguments,
   type NativeHarnessWebSearchArguments,
   type NativeHarnessWriteArguments,
-  type OctantMode,
+  type ThreadRoute,
   type ProviderExecutionPolicy,
   type ProviderToolDefinition,
   type ProviderToolImage,
@@ -303,7 +303,7 @@ export interface NativeHarnessToolPorts {
 
 export interface CreateNativeHarnessToolsOptions {
   readonly threadId: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   /**
    * The access posture the tools are composed for. Under Plan the set leaves
    * out every tool Plan refuses, so the model is never offered one it cannot
@@ -1162,7 +1162,7 @@ function refused(error: string, message?: string) {
 }
 
 export function nativeHarnessToolDefinitionsFor(
-  mode: OctantMode,
+  mode: ThreadRoute,
   ports: NativeHarnessToolPorts,
 ): ReadonlyArray<ProviderToolDefinition> {
   return NATIVE_HARNESS_TOOL_DEFINITIONS.filter((definition) =>

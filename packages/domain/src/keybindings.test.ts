@@ -190,6 +190,12 @@ describe("the text editing chords", () => {
 });
 
 describe("resolveKeybindings", () => {
+  it("groups file and repository searches under Files without changing their shortcut IDs", () => {
+    expect(
+      OCTANT_KEYBINDING_ACTIONS.filter((action) => action.area === "Files").map(({ id }) => id),
+    ).toEqual(["code-file-search", "code-content-search"]);
+  });
+
   it("binds every action even when an override is unusable", () => {
     const resolved = resolveOnApple({
       "command-palette": "Mod+U",

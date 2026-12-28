@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { isAbsolute } from "node:path";
 import type { Readable, Writable } from "node:stream";
 import type {
@@ -71,7 +72,7 @@ export interface ExtensionTrustedHostStdioSandbox {
   readonly kind: "trusted-host-stdio";
   readonly scope: {
     readonly hostId: string;
-    readonly mode: "chat" | "work" | "code";
+    readonly mode: ThreadRoute;
     readonly projectId: string | null;
     readonly threadId: string | null;
     readonly providerFamily: string;
@@ -83,7 +84,7 @@ export interface ExtensionWindowsAppContainerSandbox {
   readonly kind: "windows-appcontainer";
   readonly scope: {
     readonly hostId: string;
-    readonly mode: "chat" | "work" | "code";
+    readonly mode: ThreadRoute;
     readonly projectId: string | null;
     readonly threadId: string | null;
     readonly providerFamily: string;
@@ -120,7 +121,7 @@ export interface ExtensionSeatbeltSandbox {
   readonly kind: "macos-seatbelt";
   readonly scope: {
     readonly hostId: string;
-    readonly mode: "chat" | "work" | "code";
+    readonly mode: ThreadRoute;
     readonly projectId: string | null;
     readonly threadId: string | null;
     readonly providerFamily: string;

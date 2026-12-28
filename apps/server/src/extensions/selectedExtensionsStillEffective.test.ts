@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { decodeWorkThread } from "@octant/contracts";
+import { decodeThreadWithFolderGrant } from "@octant/contracts";
 import {
   createWorkExtensionCatalog,
   type WorkExtensionCatalog,
 } from "./selectedExtensionCatalog.test-support";
 
 const now = "2026-09-15T00:00:00.000Z";
-const thread = decodeWorkThread({
+const thread = decodeThreadWithFolderGrant({
   id: "94000000-0000-4000-8000-000000000004",
   projectId: "94000000-0000-4000-8000-000000000005",
   providerInstanceId: "94000000-0000-4000-8000-000000000003",

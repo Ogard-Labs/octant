@@ -296,7 +296,7 @@ The marked-up picture is an attachment of that message, not a capture.
   **Box**, **Arrow**, **Text**, one ink control ("Ink colour: Red") that opens
   the six inks (red by default, then yellow, green, blue, white, black), one
   stroke toggle ("Thick stroke"), **Undo**, **Redo**, **Delete** (the selected
-  mark; disabled with none), and, as the trailing pair, **Add to chat** and
+  mark; disabled with none), and, as the trailing pair, **Add to thread** and
   **Discard drawing**. Rationale: with every ink and width on the bar it was
   too wide for a dock and left Discard alone on a second row. Cmd/Ctrl+Z and Shift+Cmd/Ctrl+Z undo and redo,
   Delete or Backspace removes the selected mark, and Escape drops a stroke in
@@ -315,7 +315,7 @@ The marked-up picture is an attachment of that message, not a capture.
   nearly zero-length arrow) adds no mark. Undo reaches back 200 steps. The ink
   colours are drawn into a picture that leaves the app, so they are fixed
   values in code and do not follow the theme.
-- **Add to chat.** The still and the marks are composed at the still's own size
+- **Add to thread.** The still and the marks are composed at the still's own size
   and exported as a PNG file (`browser-markup.png`). The drawing layer and the
   export read one description of each mark, so the attached picture is what
   was drawn. The file goes to the composer of that thread, in this window,
@@ -367,7 +367,7 @@ Pen, Box, Arrow, Text (the chosen one pressed, `aria-pressed`); one ink control
 named for its colour ("Ink colour: Red") that opens a small popover of six named
 swatches (Red, Yellow, Green, Blue, White, Black; arrows move, Enter picks,
 Escape closes and returns focus); one width toggle ("Thick stroke", pressed when
-thick); Undo, Redo and Delete; then **Add to chat**, the bar's one labelled
+thick); Undo, Redo and Delete; then **Add to thread**, the bar's one labelled
 button, and **Discard drawing** as the trailing pair, which wrap together on a
 narrower dock. A pressed control is the flat fill a selected row wears
 (`--octant-float-pressed`), not an accent ring,

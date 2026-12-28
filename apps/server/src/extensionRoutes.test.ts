@@ -669,7 +669,7 @@ describe("bounded authenticated extension routes", () => {
     expect(answeredElsewhere).toHaveBeenCalledWith("44000000-0000-4000-8000-000000000011");
   });
 
-  it("a hub-introduced device answers a Code or Work thread's MCP prompt only in a Project the member's Act item names", async () => {
+  it("a hub-introduced device answers a checkout or folder thread's MCP prompt only in a Project the member's Act item names", async () => {
     const approvals = new ExtensionToolApprovalService({
       uuid: () => "44000000-0000-4000-8000-000000000010",
       now: () => now,
@@ -688,7 +688,7 @@ describe("bounded authenticated extension routes", () => {
         hubActScopeFromSpokeLink({
           status: () => ({ membership: "member", grant: grant.current }) as never,
         }),
-      codeOrWorkThreadProjectId: () => namedProject,
+      workspaceThreadProjectId: () => namedProject,
       now: () => now,
     });
     const call = approvals.request({

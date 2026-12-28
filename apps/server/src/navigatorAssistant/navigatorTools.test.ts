@@ -3,7 +3,7 @@ import {
   NAVIGATOR_TOOL_NAME,
   decodeNavigatorProposalId,
   type AggregateVersion,
-  type ChatThreadId,
+  type ThreadId,
   type ShellSettings,
   type WindowId,
 } from "@octant/contracts";
@@ -16,7 +16,7 @@ import { createNavigatorTools, type NavigatorThreadTarget } from "./navigatorToo
 
 const windowId = "f0000000-0000-4000-8000-0000000000ff" as WindowId;
 const otherWindow = "f0000000-0000-4000-8000-0000000000aa" as WindowId;
-const navigatorThread = "c0000000-0000-4000-8000-000000000001" as ChatThreadId;
+const navigatorThread = "c0000000-0000-4000-8000-000000000001" as ThreadId;
 const reference = "c0000000-0000-4000-8000-000000000002@a0000000-0000-4000-8000-000000000001";
 const target: NavigatorThreadTarget = {
   threadId: "c0000000-0000-4000-8000-000000000002",
@@ -106,7 +106,7 @@ function harness() {
           }
         : {
             status: "not-started",
-            message: "Choose a default model in Settings › Threads first.",
+            message: "Choose a default model for general threads in Settings › Threads first.",
           };
     },
     requestOpen: (open) => {
@@ -571,16 +571,30 @@ describe("Navigator's tool", () => {
       }),
     ).toEqual({
       kind: "navigator-proposal-not-applied",
-      message: "Choose a default model in Settings › Threads first.",
+      message: "Choose a default model for general threads in Settings › Threads first.",
     });
     expect((await asked).result).toMatchObject({ status: "not-applied" });
+  });
+
+  it("opens the current Threads and Instructions pages by name", async () => {
+    const { call, opened } = harness();
+    for (const section of ["threads", "instructions"]) {
+      expect((await call({ operation: "open-settings", section })).result).toMatchObject({
+        status: "opening",
+      });
+    }
+    expect(opened).toEqual([
+      { kind: "open-settings", target: { section: "threads" } },
+      { kind: "open-settings", target: { section: "instructions" } },
+    ]);
   });
 
   it("shows a thread or a Settings page in the person's window at once, with no card", async () => {
     const { call, proposals, opened, state } = harness();
 
-    // A page keeps its ID when its name changes, so help says what it is called now.
-    expect(JSON.stringify((await call({ operation: "help" })).result)).toContain("code is Threads");
+    expect(JSON.stringify((await call({ operation: "help" })).result)).toContain(
+      "threads for Threads",
+    );
     expect((await call({ operation: "open-thread", reference })).result).toMatchObject({
       status: "opening",
     });

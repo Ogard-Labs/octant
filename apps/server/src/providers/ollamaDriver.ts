@@ -8,7 +8,7 @@ import {
   type ProviderTurnInput,
   type UtcTimestamp,
 } from "@octant/contracts";
-import { validateChatTurnInput } from "@octant/provider-sdk/chat-conformance";
+import { validateFolderlessTurnInput } from "@octant/provider-sdk/thread-conformance";
 import type {
   HarnessEndpointDriver,
   HarnessEndpointRequest,
@@ -165,7 +165,7 @@ function admitTurn(
   const model = observed?.models.find((candidate) => String(candidate.id) === String(modelId));
   const isVerifiedModel =
     observed?.verifiedToolModelIds?.some((id) => String(id) === String(modelId)) ?? false;
-  return validateChatTurnInput(
+  return validateFolderlessTurnInput(
     turn,
     {
       nativeAttachments: observed?.capabilities.nativeAttachments ?? "unsupported",

@@ -2,7 +2,7 @@ import { decodeWorkspaceTab, type WorkspaceLayoutNode } from "@octant/contracts"
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useRef, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { XtermTerminalAdapter, type XtermAdapterRuntime } from "../code/XtermTerminalAdapter";
+import { XtermTerminalAdapter, type XtermAdapterRuntime } from "../checkout/XtermTerminalAdapter";
 import {
   createTerminalCycle,
   listThreadTerminals,
@@ -17,7 +17,7 @@ const OTHER = "00000000-0000-4000-8000-0000000000b2";
 let ids = 0;
 const uuid = () => `00000000-0000-4000-8000-${String(++ids).padStart(12, "0")}`;
 
-function pane(name: string, threadId: string, kind: "code-terminal" | "code-overview") {
+function pane(name: string, threadId: string, kind: "code-terminal" | "thread") {
   return {
     kind: "pane",
     nodeId: uuid(),
@@ -42,7 +42,7 @@ const keys = (places: ReadonlyArray<TerminalPlace>) =>
 
 describe("the terminals open for a thread", () => {
   const layout = split(
-    split(pane("chat", THREAD, "code-overview"), pane("left", THREAD, "code-terminal")),
+    split(pane("chat", THREAD, "thread"), pane("left", THREAD, "code-terminal")),
     pane("foreign", OTHER, "code-terminal"),
   );
   const dock = {

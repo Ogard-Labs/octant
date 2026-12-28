@@ -1,3 +1,4 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import "../styles/project-folder-fields.css";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { homeRelativePath } from "../lib/homeRelativePath";
@@ -13,7 +14,7 @@ export type PromoteScratchDialogOutcome =
   | { readonly status: "refused"; readonly message: string };
 
 export interface PromoteScratchProjectDialogProps {
-  readonly projectType?: "work" | "code";
+  readonly projectType?: FolderBoundRoute;
   /** Pre-filled name derived from the thread or scratch Project title. */
   readonly initialName: string;
   /** Canonical path of the scratch folder on this host, shown quietly for orientation. */

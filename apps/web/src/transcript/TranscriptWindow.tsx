@@ -673,7 +673,7 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
   // end of the list after it was scrolled there. Following the total size
   // keeps a following list at its end within the same commit; reacting later
   // let the scroll event from the first placement see the list short of its
-  // end and stop following, and a long Chat thread opened about two thousand
+  // end and stop following, and a long text thread opened about two thousand
   // pixels above its newest message.
   const totalSize = virtualizer.getTotalSize();
   useLayoutEffect(() => {

@@ -579,7 +579,7 @@ describe("ComposerModelPicker", () => {
     const receipt = decodeContextCompactionReceipt({
       compactionId: "60000000-0000-4000-8000-000000000009",
       subject: {
-        aggregateType: "chat-thread",
+        aggregateType: "thread.text",
         aggregateId: "61000000-0000-4000-8000-000000000001",
       },
       executor: { kind: "runtime", driverKind: "codex", providerInstanceId: providerA },
@@ -595,7 +595,7 @@ describe("ComposerModelPicker", () => {
     render(
       <ComposerContextMeterProvider
         status="ready"
-        subjectKey="chat-thread:61000000-0000-4000-8000-000000000001"
+        subjectKey="thread.text:61000000-0000-4000-8000-000000000001"
       >
         <ComposerModelPicker
           ariaLabel="Overview model"
@@ -1166,7 +1166,7 @@ describe("ComposerModelPicker", () => {
     },
   );
 
-  it("shows a compact Chat only badge instead of repeating tool-call warnings", async () => {
+  it("shows a compact No tools badge instead of repeating tool-call warnings", async () => {
     const user = userEvent.setup();
     const longReason =
       "Tool calling has not been verified for this model. Run a capability check before using it for tool work.";
@@ -1190,13 +1190,11 @@ describe("ComposerModelPicker", () => {
       ]),
       mode: "code",
     });
-    expect(codeGroups[0]?.sections.some((section) => section.id === "chat-and-analysis-only")).toBe(
-      true,
-    );
+    expect(codeGroups[0]?.sections.some((section) => section.id === "without-tools")).toBe(true);
 
     render(<ComposerModelPicker groups={codeGroups} onSelect={vi.fn()} />);
     await user.click(screen.getByRole("button", { name: "Provider and model" }));
-    expect(await screen.findByText("Chat only")).toBeVisible();
+    expect(await screen.findByText("No tools")).toBeVisible();
     expect(screen.queryByText(longReason)).not.toBeInTheDocument();
     expect(screen.getByRole("option", { name: "Model One" })).toHaveAttribute("title", longReason);
   });
@@ -2254,7 +2252,7 @@ describe("ComposerModelPicker tool verification", () => {
     });
   }
 
-  it("lets a person verify tools on a Chat-only endpoint model straight from the picker", async () => {
+  it("lets a person verify an endpoint model's tools straight from the picker", async () => {
     const user = userEvent.setup();
     const verify = vi.fn(async () => "supported" as const);
     render(
@@ -2263,7 +2261,7 @@ describe("ComposerModelPicker tool verification", () => {
       </ModelToolVerificationContext.Provider>,
     );
     await user.click(screen.getByRole("button", { name: "Provider and model" }));
-    expect(await screen.findByText("Chat only")).toBeVisible();
+    expect(await screen.findByText("No tools")).toBeVisible();
 
     await user.click(
       screen.getByRole("button", { name: "Verify tools for GPT X (My OpenAI key)" }),
@@ -2282,7 +2280,7 @@ describe("ComposerModelPicker tool verification", () => {
     );
     await user.click(screen.getByRole("button", { name: "Provider and model" }));
     expect(screen.getByRole("option", { name: "GPT X" })).toBeEnabled();
-    expect(screen.queryByText("Chat only")).not.toBeInTheDocument();
+    expect(screen.queryByText("No tools")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Verify tools/ })).not.toBeInTheDocument();
   });
 
@@ -2290,7 +2288,7 @@ describe("ComposerModelPicker tool verification", () => {
     const user = userEvent.setup();
     render(<ComposerModelPicker groups={codeGroupsFor()} onSelect={vi.fn()} />);
     await user.click(screen.getByRole("button", { name: "Provider and model" }));
-    expect(await screen.findByText("Chat only")).toBeVisible();
+    expect(await screen.findByText("No tools")).toBeVisible();
     expect(screen.queryByRole("button", { name: /Verify tools/ })).not.toBeInTheDocument();
   });
 });

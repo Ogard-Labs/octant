@@ -1,24 +1,12 @@
 import { Schema } from "effect";
 
 /**
- * Thread-mention identity and per-turn bound.
+ * Mentions travel in send commands and in their own resolution protocol.
+ * Keep the token and bound here so neither protocol needs to load the other.
  *
- * These live apart from `threadMention.ts` so the Chat send command can name a
- * mentioned thread without a module cycle: `threadMention.ts` builds its
- * candidate and sidecar contracts on `ChatThreadId` from `chat.ts`, and
- * `chat.ts` needs the mention id for `send-chat-turn`. Effect schemas are
- * initialized at module load, so a cycle between those two would leave one
- * side reading an uninitialized binding. `threadMention.ts` re-exports
- * everything here, so existing importers are unaffected.
- */
-
-/**
- * Opaque identity of a mentionable thread. Threads live in three modes with
- * three separate id brands; a mention only ever names a thread the principal
- * can already Open, so the mention surface carries the raw opaque string and
- * the owning mode rather than re-branding every per-mode id. The value rejects
- * path separators and URL schemes so a server bug cannot deliver a host path
- * or authority URL through a mention.
+ * The token can come from an older client. Accept its bounded opaque spelling
+ * and let the host resolve it to an accessible thread. Reject paths and URL
+ * schemes so a mention cannot carry a host path or an authority URL.
  */
 export const MentionableThreadId = Schema.Trimmed.pipe(
   Schema.check(

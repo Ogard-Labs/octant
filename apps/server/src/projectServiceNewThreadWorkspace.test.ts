@@ -9,7 +9,7 @@ import type { PersistenceService } from "./persistence/persistenceService";
 import { ProjectService, ProjectServiceError } from "./projectService";
 
 /**
- * The per-Project default for new Code threads is a journaled Project
+ * The per-Project default for new checkout threads is a journaled Project
  * setting, not a local view preference. These tests pin that it survives a
  * persistence restart — which is what "every window sees the same habit" means
  * once the journal is replayed.
@@ -45,7 +45,7 @@ async function withPersistence<T>(
   );
 }
 
-describe("Code Project new-thread workspace default", () => {
+describe("Checkout Project new-thread workspace default", () => {
   it("journals the habit and replays it after a restart", async () => {
     const directory = mkdtempSync(join(tmpdir(), "octant-project-workspace-"));
     try {

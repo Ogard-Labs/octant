@@ -73,7 +73,7 @@ export function installNightlyCodeApprovals<TWindow extends ApprovalHostWindow>(
   const palettes = new Map<string, CodeOperationApprovalPalette>();
   const session = (windowId: string) => {
     const current = sessions.get(windowId);
-    if (current === undefined) throw new Error("Octant Code approval is unavailable.");
+    if (current === undefined) throw new Error("Octant cannot request approval for this action.");
     return current;
   };
   const host = (windowId: string) => {
@@ -113,7 +113,8 @@ export function installNightlyCodeApprovals<TWindow extends ApprovalHostWindow>(
       return challenge;
     },
     confirm: ({ challengeId, windowId }) => {
-      if (session(windowId).closed) throw new Error("Octant Code approval is unavailable.");
+      if (session(windowId).closed)
+        throw new Error("Octant cannot request approval for this action.");
       return confirmCodeOperationApprovalFromServer({
         ...host(windowId),
         challengeId,
@@ -138,7 +139,7 @@ export function installNightlyCodeApprovals<TWindow extends ApprovalHostWindow>(
   const windowOf = (event: Electron.IpcMainInvokeEvent) => {
     const window = options.owns(event);
     const bootstrap = options.bootstrap(event.sender.id);
-    if (bootstrap === undefined) throw new Error("Octant Code approval is unavailable.");
+    if (bootstrap === undefined) throw new Error("Octant cannot request approval for this action.");
     return { window, bootstrap, windowId: String(bootstrap.windowId) };
   };
   options.register(

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { principalActsAsHostPerson } from "./clientPrincipal";
 import {
   decodeTerminalSessionHistoryRequest,
@@ -95,7 +96,11 @@ export function createTerminalSessionRouteHandler(
       return failure("Terminal session request is invalid.", 400, origin);
     }
     const project = dependencies.readProject(projectId);
-    if (project === undefined || project.type === "chat" || project.lifecycle !== "active")
+    if (
+      project === undefined ||
+      project.type === THREAD_ROUTE.text ||
+      project.lifecycle !== "active"
+    )
       return failure("That Project has no folder.", 404, origin);
     try {
       const sessions = await dependencies.imports.list(project.binding.canonicalRoot, projectId);

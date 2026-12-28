@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { NonEmptyTrimmedString, NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { UtcTimestamp } from "./events";
-import { OctantMode } from "./modes";
+import { ThreadRoute } from "./threadRoute";
 import { ProjectId } from "./projects";
 import { ProviderInstanceId, ProviderModelId, type ProviderToolDefinition } from "./providers";
 import { MentionableThreadId } from "./threadMentionIdentity";
@@ -36,7 +36,7 @@ export const PersonMemoryText = Schema.Trimmed.check(
 
 /** The thread a memory came from, as it stood when it ended. */
 export const PersonMemorySource = Schema.Struct({
-  mode: OctantMode,
+  mode: ThreadRoute,
   threadId: MentionableThreadId,
   title: Schema.Trimmed.check(
     Schema.isNonEmpty(),
@@ -102,13 +102,13 @@ export const DEFAULT_PERSON_MEMORY_SETTINGS: PersonMemorySettings = {
 };
 
 export const PersonMemoryThreadRef = Schema.Struct({
-  mode: OctantMode,
+  mode: ThreadRoute,
   threadId: MentionableThreadId,
 });
 export type PersonMemoryThreadRef = typeof PersonMemoryThreadRef.Type;
 
 export const PersonMemoryUntracedThread = Schema.Struct({
-  mode: OctantMode,
+  mode: ThreadRoute,
   threadId: MentionableThreadId,
   title: Schema.optional(
     Schema.Trimmed.check(
@@ -322,7 +322,7 @@ export const PersonMemoryCommand = Schema.Union([
   }),
   Schema.Struct({
     kind: Schema.Literal("set-thread-leaves-no-trace"),
-    mode: OctantMode,
+    mode: ThreadRoute,
     threadId: MentionableThreadId,
     title: Schema.optional(
       Schema.Trimmed.check(
@@ -436,7 +436,7 @@ export type PersonMemoryThreadDistilled = typeof PersonMemoryThreadDistilled.Typ
 
 export const PersonMemoryThreadUntraced = Schema.Struct({
   threadId: MentionableThreadId,
-  mode: OctantMode,
+  mode: ThreadRoute,
   title: Schema.optional(
     Schema.Trimmed.check(
       Schema.isNonEmpty(),
@@ -456,7 +456,7 @@ export type PersonMemoryThreadUntraced = typeof PersonMemoryThreadUntraced.Type;
  */
 export const PersonMemoryTurnTyped = Schema.Struct({
   threadId: MentionableThreadId,
-  mode: OctantMode,
+  mode: ThreadRoute,
   turnId: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
 });
 export type PersonMemoryTurnTyped = typeof PersonMemoryTurnTyped.Type;
@@ -470,7 +470,7 @@ export type PersonMemoryTurnTyped = typeof PersonMemoryTurnTyped.Type;
  */
 export const PersonMemoryBlockCut = Schema.Struct({
   threadId: MentionableThreadId,
-  mode: OctantMode,
+  mode: ThreadRoute,
   cutOff: UtcTimestamp,
 });
 export type PersonMemoryBlockCut = typeof PersonMemoryBlockCut.Type;

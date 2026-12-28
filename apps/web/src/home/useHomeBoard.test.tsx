@@ -28,10 +28,10 @@ const titles = (entries: ReadonlyArray<BoardEntry>) => entries.map(({ card }) =>
 describe("the one board read behind Home", () => {
   it("is loading until the answer lands, never ready and empty, then lists the latest first", async () => {
     let answer: (view: CodeBoardView) => void = () => undefined;
-    const loadCode = vi.fn(() => new Promise<CodeBoardView>((done) => (answer = done)));
+    const loadCheckout = vi.fn(() => new Promise<CodeBoardView>((done) => (answer = done)));
     const frames: string[] = [];
     const { result } = renderHook(() => {
-      const board = useHomeBoard({ loadCode, revision: "0" });
+      const board = useHomeBoard({ loadCheckout, revision: "0" });
       frames.push(`${board.status}:${String(board.entries.length)}`);
       return board;
     });
@@ -44,39 +44,39 @@ describe("the one board read behind Home", () => {
 
   it("lists Work's threads with Code's, by when each last moved", async () => {
     const { result } = renderHook(() =>
-      useHomeBoard({ loadCode: loadBoth, loadWork: loadBrief, revision: "0" }),
+      useHomeBoard({ loadCheckout: loadBoth, loadFolder: loadBrief, revision: "0" }),
     );
     await waitFor(() => expect(result.current.status).toBe("ready"));
     expect(titles(result.current.entries)).toEqual(["Newer", "Brief", "Older"]);
   });
 
   it("reads once across renders that change nothing, and again when a thread moved or on Refresh", async () => {
-    const loadCode = vi.fn(async () => codeView([newer]));
+    const loadCheckout = vi.fn(async () => codeView([newer]));
     const { result, rerender } = renderHook(
-      ({ revision }: { readonly revision: string }) => useHomeBoard({ loadCode, revision }),
+      ({ revision }: { readonly revision: string }) => useHomeBoard({ loadCheckout, revision }),
       { initialProps: { revision: "0" } },
     );
     await waitFor(() => expect(result.current.status).toBe("ready"));
     const first = result.current;
     rerender({ revision: "0" });
     expect(result.current).toBe(first);
-    expect(loadCode).toHaveBeenCalledTimes(1);
+    expect(loadCheckout).toHaveBeenCalledTimes(1);
     rerender({ revision: "1" });
-    await waitFor(() => expect(loadCode).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(loadCheckout).toHaveBeenCalledTimes(2));
     act(() => result.current.reread());
-    await waitFor(() => expect(loadCode).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(loadCheckout).toHaveBeenCalledTimes(3));
   });
 
   it("keeps what it read while it reads again, and when the later read is refused", async () => {
     let refuse: (error: Error) => void = () => undefined;
-    const loadCode = vi
+    const loadCheckout = vi
       .fn<() => Promise<CodeBoardView>>()
       .mockResolvedValueOnce(codeView([newer]))
       .mockImplementation(() => new Promise((_, reject) => (refuse = reject)));
-    const { result } = renderHook(() => useHomeBoard({ loadCode, revision: "0" }));
+    const { result } = renderHook(() => useHomeBoard({ loadCheckout, revision: "0" }));
     await waitFor(() => expect(result.current.status).toBe("ready"));
     act(() => result.current.reread());
-    await waitFor(() => expect(loadCode).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(loadCheckout).toHaveBeenCalledTimes(2));
     expect(titles(result.current.entries)).toEqual(["Newer"]);
     await act(async () => refuse(new Error("offline")));
     expect(result.current.status).toBe("failed");
@@ -85,7 +85,7 @@ describe("the one board read behind Home", () => {
 
   it("says it failed when half the board was refused, and shows the half it has", async () => {
     const { result } = renderHook(() =>
-      useHomeBoard({ loadCode: loadBoth, loadWork: refuseWork, revision: "0" }),
+      useHomeBoard({ loadCheckout: loadBoth, loadFolder: refuseWork, revision: "0" }),
     );
     await waitFor(() => expect(result.current.status).toBe("failed"));
     expect(titles(result.current.entries)).toEqual(["Newer", "Older"]);

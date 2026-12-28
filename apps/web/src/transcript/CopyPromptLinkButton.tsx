@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { buildPromptLink } from "../composer/promptLink";
 import { isNightlyWindow } from "../composer/PromptLinkActions";
 import { OctantIconButton } from "../ui/base/OctantButton";
@@ -8,10 +9,7 @@ import { copyText } from "./TurnActionMenu";
  * Copy prompt link beside Copy message: a New thread link with the message's
  * words alone, for the thread's mode. Hidden when no link can carry them.
  */
-export function CopyPromptLinkButton(props: {
-  readonly mode: "code" | "work" | "chat";
-  readonly text: string;
-}) {
+export function CopyPromptLinkButton(props: { readonly mode: ThreadRoute; readonly text: string }) {
   const built = buildPromptLink({
     mode: props.mode,
     words: props.text,

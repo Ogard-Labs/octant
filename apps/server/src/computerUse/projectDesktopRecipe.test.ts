@@ -82,8 +82,8 @@ function hostOver(persistence: PersistenceService, clock: { now: number }) {
     recipe: (owner) =>
       readProjectDesktopRecipe({
         owner,
-        codeThreadProject: (id) => (id === threadId ? projectId : undefined),
-        workThreadProject: (id) => (id === threadId ? projectId : undefined),
+        checkoutThreadProject: (id) => (id === threadId ? projectId : undefined),
+        folderThreadProject: (id) => (id === threadId ? projectId : undefined),
         readProject: (id: ProjectId) => persistence.readProject(id),
       }),
     thread: () => ({ active: true, executionPolicy: "approval-gated" }),
@@ -141,7 +141,7 @@ const caller = {
   scopeId: String(windowId),
 };
 
-describe("a Code Project's stored desktop recipe", () => {
+describe("a checkout Project's stored desktop recipe", () => {
   it("is what a thread leases from, across a restart, until a person removes it", async () => {
     const directory = mkdtempSync(join(tmpdir(), "octant-desktop-recipe-"));
     directories.push(directory);
@@ -206,7 +206,7 @@ describe("a Code Project's stored desktop recipe", () => {
     });
   });
 
-  it("stores a Work Project desktop recipe across restart and ends running Work leases when archived", async () => {
+  it("stores a folder Project desktop recipe across restart and ends running Work leases when archived", async () => {
     const directory = mkdtempSync(join(tmpdir(), "octant-work-desktop-recipe-"));
     directories.push(directory);
     const clock = { now: START };
@@ -343,8 +343,8 @@ function cloudHostOver(
     recipe: (owner) =>
       readProjectDesktopRecipe({
         owner,
-        codeThreadProject: (id) => (id === threadId ? projectId : undefined),
-        workThreadProject: (id) => (id === threadId ? projectId : undefined),
+        checkoutThreadProject: (id) => (id === threadId ? projectId : undefined),
+        folderThreadProject: (id) => (id === threadId ? projectId : undefined),
         readProject: (id: ProjectId) => persistence.readProject(id),
       }),
     thread: () => ({ active: true, executionPolicy: "approval-gated" }),

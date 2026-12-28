@@ -90,7 +90,7 @@ function unavailableReason(inputs: MenuInputs, choice: BrowserProfileChoice): st
   if (choice === "private") return undefined;
   if (!inputs.signedInPagesAvailable) return "Signed-in pages open in the Octant app only.";
   if (choice === "project" && !inputs.projectProfileAvailable) {
-    return "Open a Work or Code Project to use its profile.";
+    return "Open a Project with a folder to use its profile.";
   }
   return undefined;
 }

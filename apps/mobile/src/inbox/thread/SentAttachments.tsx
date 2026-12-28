@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { Alert, Image, Pressable, StyleSheet, View } from "react-native";
 import {
@@ -143,7 +144,7 @@ export function SentAttachments(props: {
           key={attachment.id}
           onOpen={() => setOpened(attachment)}
           onOpenFile={
-            source?.transport !== undefined && source.mode !== "code"
+            source?.transport !== undefined && source.mode !== THREAD_ROUTE.checkout
               ? () => void openFile(attachment)
               : undefined
           }

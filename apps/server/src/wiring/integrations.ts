@@ -1,4 +1,8 @@
-import { projectConversationId } from "../code/projectConversationBinding";
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { hasThreadCheckout, hasThreadFolder, threadRoute } from "@octant/domain/thread-policy";
+import { readAgentThread } from "../threadReadAuthority";
+import { projectConversationId } from "../checkout/projectConversationBinding";
 import { eligibleTerminalSessionFolders } from "../terminalSessions/terminalSessionScopes";
 import { personalMoveHistory } from "../environment/personalMoveHistory";
 import { HistoricalMovedThreadHistory } from "../hub/historicalMovedThreads";
@@ -6,11 +10,10 @@ import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import {
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProjectId,
   type ProjectId,
   type GithubProfileRef,
-  decodeWorkThreadId,
   THREAD_EXTERNAL_CONTENT_AGGREGATE,
   THREAD_RETENTION_EVENT_NAMES,
 } from "@octant/contracts";
@@ -55,8 +58,8 @@ import { LinearPersonIssuePort } from "../issueActions/linearPersonIssuePort";
 import { createGitlabRouteHandler } from "../gitlabRoutes";
 import { createGitlabForgeHost } from "../forges/gitlabForgeHost";
 import type { ForgeAccountSources } from "../forges/forgeAccounts";
-import type { GitlabMergeRequestReads } from "../code/gitlabProjectMergeRequests";
-import { GitObservationPort } from "../code/gitObservationPort";
+import type { GitlabMergeRequestReads } from "../checkout/gitlabProjectMergeRequests";
+import { GitObservationPort } from "../checkout/gitObservationPort";
 import {
   createBrokerSecretVault,
   createUnavailableSecretVault,
@@ -66,7 +69,7 @@ import { createFileLinearAccountIndexStore } from "../integration/linearAccountI
 import { createAzureIntegration } from "../plugins/azure/azureIntegration";
 import type { IntegrationPullRequestMergeSource } from "@octant/plugin-host/ports/integration";
 import { contributeGithubPullRequestMerges } from "../plugins/github/githubPullRequestMergeIntegration";
-import type { ForgePullRequestSwitchPort } from "../code/forgePullRequestPorts";
+import type { ForgePullRequestSwitchPort } from "../checkout/forgePullRequestPorts";
 import { ForgeAdapterRegistry } from "../forges/forgeAdapterRegistry";
 import { createForgeRouter } from "../forges/forgeRouter";
 import { createGithubForgeBridge } from "../forges/githubForgeBridge";
@@ -77,7 +80,7 @@ import {
   integrationActivitySourceSlot,
   integrationSourceSlot,
 } from "../integration/integrationHostPort";
-import { createGhCommandPort, type GhCommandPort } from "../code/ghPullRequestPort";
+import { createGhCommandPort, type GhCommandPort } from "../checkout/ghPullRequestPort";
 import { createLinearIntegrationService } from "../integration/integrationService";
 import { createIntegrationRouteHandler } from "../integrationRoutes";
 import { makeCredentialBrokerClient } from "../providers/credentialBrokerClient";
@@ -103,7 +106,7 @@ import {
   toolEgressLaunchTaintReference,
   ToolEgressRules,
 } from "../harness/nativeHarnessEgressRules";
-import { isNativeHarnessDriverKind, workThreadAccessOf } from "@octant/domain";
+import { isNativeHarnessDriverKind, folderAccessOf } from "@octant/domain";
 import type { ServerStart } from "./serverShape";
 import type { AuthorityWiring } from "./authority";
 import type { AgentRunsWiring } from "./agentRuns";
@@ -114,7 +117,7 @@ import {
   createShieldRuntimeNetworkReviewer,
   shieldAllowsNetwork,
 } from "../shield/shieldNetworkReview";
-import { threadOfActiveSession } from "../code/codeOperationRuntime";
+import { threadOfActiveSession } from "../checkout/codeOperationRuntime";
 
 export type IntegrationsDependencies = Pick<ServerStart, "options" | "persistence"> &
   Pick<AuthorityWiring, "windowAuthorityStore" | "codeActiveTurns"> &
@@ -122,7 +125,7 @@ export type IntegrationsDependencies = Pick<ServerStart, "options" | "persistenc
     AgentRunsWiring,
     "externalContentIngestionStore" | "managedWorktreeReceipts" | "managedWorktreeSetReceipts"
   > &
-  Pick<FoundationsWiring, "codeRepository" | "externalLinkedWorktrees" | "workThreadProjection"> &
+  Pick<FoundationsWiring, "codeRepository" | "externalLinkedWorktrees"> &
   Pick<HarnessStateWiring, "shieldHolder">;
 
 export function wireIntegrations(deps: IntegrationsDependencies) {
@@ -137,7 +140,6 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
     persistence,
     shieldHolder,
     windowAuthorityStore,
-    workThreadProjection,
   } = deps;
   return Effect.gen(function* () {
     const githubAuthenticationPort =
@@ -209,7 +211,7 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
     const projectRootOf = (projectId: string): string | undefined => {
       try {
         const project = persistence.readProject(decodeProjectId(projectId));
-        return project === undefined || project.type === "chat"
+        return project === undefined || project.type === THREAD_ROUTE.text
           ? undefined
           : project.binding.canonicalRoot;
       } catch {
@@ -225,7 +227,7 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
             executionPolicy: Parameters<
               typeof resolveDefaultThreadEgressPolicy
             >[0]["executionPolicy"],
-            mode: "work" | "code",
+            mode: FolderBoundRoute,
             fullAccessSandbox?: boolean,
           ) => {
             const instance = persistence.readProviderInstance(providerInstanceId);
@@ -238,31 +240,16 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
               ) === "proxied"
             );
           };
-          const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
-          if (thread !== undefined) {
-            return {
-              projectId: String(thread.projectId),
-              // Mirrors the harness composition: a harness thread's commands on
-              // macOS and Linux run on the network its posture resolves now.
-              commandsProxied: harnessCommandsProxied(
-                thread.providerInstanceId,
-                thread.executionPolicy,
-                "code",
-                thread.fullAccessSandbox,
-              ),
-            };
-          }
-          // Work and Code share the shell at the thread's level, so a Work
-          // thread's commands follow the same rules at its stored level.
-          const work = workThreadProjection.read(decodeWorkThreadId(threadId));
-          if (work === undefined) return undefined;
+          const thread = readAgentThread(persistence, threadId);
+          if (!thread || !hasThreadFolder(thread)) return undefined;
+          const checkout = hasThreadCheckout(thread);
           return {
-            projectId: String(work.projectId),
+            projectId: thread.projectId,
             commandsProxied: harnessCommandsProxied(
-              work.providerInstanceId,
-              workThreadAccessOf(work.access).executionPolicy,
-              "work",
-              work.fullAccessSandbox,
+              thread.providerInstanceId,
+              checkout ? thread.executionPolicy : folderAccessOf(thread.access).executionPolicy,
+              checkout ? THREAD_ROUTE.checkout : THREAD_ROUTE.folder,
+              thread.fullAccessSandbox,
             ),
           };
         } catch {
@@ -367,42 +354,28 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
     // carry a message, so its id resolves to nothing and refuses like any
     // other unreachable one.
     const resolveAgentMessageEndpoint: AgentMessageEndpointResolver = (threadId) => {
-      const chat = persistence.readChatThread(threadId as never);
-      if (chat !== undefined) {
-        if (chat.toolsOff === true) return undefined;
-        return {
-          mode: "chat",
-          projectId: chat.projectId === undefined ? undefined : String(chat.projectId),
-          terminal: chat.lifecycle !== "active",
-        };
-      }
-      const code = persistence.readCodeThread(threadId as never);
-      if (code !== undefined) {
-        const projectConversation =
-          code.coordinator === true &&
-          projectConversationId(persistence.journal, code.projectId) === code.id;
-        return {
-          mode: "code",
-          projectId: String(code.projectId),
-          ...(projectConversation ? { projectConversation: true } : {}),
-          ...(code.coordinatorThreadId === undefined
-            ? {}
-            : { coordinatorThreadId: code.coordinatorThreadId }),
-          terminal:
-            code.lifecycle !== "active" ||
-            (projectConversation &&
-              persistence.readProject(code.projectId)?.lifecycle !== "active"),
-        };
-      }
-      const work = workThreadProjection.list().find((thread) => String(thread.id) === threadId);
-      if (work !== undefined) {
-        return {
-          mode: "work",
-          projectId: String(work.projectId),
-          terminal: work.lifecycle !== "active",
-        };
-      }
-      return undefined;
+      const thread = readAgentThread(persistence, threadId);
+      if (!thread) return undefined;
+      const endpoint = {
+        mode: threadRoute(thread),
+        projectId: thread.projectId,
+        terminal: thread.lifecycle !== "active",
+      };
+      if (!hasThreadCheckout(thread)) return endpoint;
+      const projectConversation =
+        thread.coordinator === true &&
+        projectConversationId(persistence.journal, thread.projectId) === thread.id;
+      return {
+        ...endpoint,
+        ...(projectConversation ? { projectConversation: true } : {}),
+        ...(thread.coordinatorThreadId === undefined
+          ? {}
+          : { coordinatorThreadId: thread.coordinatorThreadId }),
+        terminal:
+          endpoint.terminal ||
+          (projectConversation &&
+            persistence.readProject(thread.projectId)?.lifecycle !== "active"),
+      };
     };
     const agentMessageService = new AgentMessageService({
       journal: persistence.journal,
@@ -417,7 +390,7 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
       // The admitting principal on a local host is the host user, whose Open
       // scope covers every mode. A remote window's narrower Open scope is a
       // federation concern and stays out of this seam.
-      openModes: ["chat", "work", "code"],
+      openModes: [THREAD_ROUTE.text, THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
     });
     // The threads tool's host side for its reads. It appends only to the reader's
     // own records: its outside-content mark and its observation stream.
@@ -431,7 +404,7 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
     });
     const projectProfile = (id: ProjectId) => {
       const project = persistence.readProject(id);
-      return project?.type === "code" ? project.githubProfile : undefined;
+      return project?.type === THREAD_ROUTE.checkout ? project.githubProfile : undefined;
     };
     const projectGithubSnapshot = async (signal: AbortSignal, profile?: GithubProfileRef) => {
       if (!profile) return githubCapabilityService.snapshot(signal);
@@ -493,7 +466,7 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
     const githubForgeBridge = createGithubForgeBridge({
       projects: {
         accounts: projectGithubAccounts,
-        threadProject: (id) => persistence.readCodeThread(id)?.projectId,
+        threadProject: (id) => persistence.readThreadWithCheckout(id)?.projectId,
         profile: projectProfile,
       },
       ...(githubCommand === undefined ? {} : { command: githubCommand }),
@@ -512,8 +485,11 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
       otherForgeHostsSettled: () => githubAdmittedHosts.firstRead(),
       projectRemotes: async (signal) => {
         const urls: string[] = [];
-        for (const project of persistence.readProjects({ type: "code", lifecycle: "active" })) {
-          if (project.type !== "code" || project.binding === undefined) continue;
+        for (const project of persistence.readProjects({
+          type: THREAD_ROUTE.checkout,
+          lifecycle: "active",
+        })) {
+          if (project.type !== THREAD_ROUTE.checkout || project.binding === undefined) continue;
           const remotes = await gitlabRemotes.observeRemotes(project.binding.canonicalRoot, signal);
           for (const remote of remotes ?? []) urls.push(remote.fetchUrl, remote.pushUrl);
         }
@@ -692,10 +668,12 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
         : Promise.resolve({ kind: "refused", reason: "Connect Linear to authorize this host." });
     const linearAccountForThread = (threadId: string): string | undefined => {
       try {
-        const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
+        const thread = persistence.readThreadWithCheckout(decodeThreadId(threadId));
         if (thread === undefined) return undefined;
         const project = persistence.readProject(thread.projectId);
-        return project?.type === "code" ? project.linearTarget?.accountRef : undefined;
+        return project?.type === THREAD_ROUTE.checkout
+          ? project.linearTarget?.accountRef
+          : undefined;
       } catch {
         return undefined;
       }
@@ -721,7 +699,7 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
         linearAccountForThread,
         port: defaultTracker,
         githubPort: (threadId, host = "github.com") => {
-          const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
+          const thread = persistence.readThreadWithCheckout(decodeThreadId(threadId));
           if (!thread || !githubCommand) return trackerPort();
           const readProfile = () => projectProfile(thread.projectId);
           const profile = readProfile();
@@ -764,8 +742,8 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
         eligibleTerminalSessionFolders({
           project: projectId === undefined ? undefined : persistence.readProject(projectId),
           projectFolder: folder,
-          threads: persistence.readCodeThreads(),
-          readCheckout: (threadId) => persistence.readCodeThreadView(threadId)?.checkout,
+          threads: persistence.readThreadsWithCheckout(),
+          readCheckout: (threadId) => persistence.readCheckoutThreadView(threadId)?.checkout,
           loadReceipt: (receiptId) => managedWorktreeReceipts.load(receiptId),
           loadManagedSetForThread: (threadId) =>
             managedWorktreeSetReceipts.loadSetForThread(threadId),

@@ -12,6 +12,7 @@
 //
 // Run: bun apps/server/src/canvas/canvasDeckExportBrowser.smoke.ts [output folder]
 
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -44,7 +45,7 @@ const definition = decodeCanvasDefinition({
   provenance: {
     hostId: "host-1",
     projectId: "22222222-2222-4222-8222-222222222222",
-    mode: "chat",
+    mode: THREAD_ROUTE.text,
     threadId: "33333333-3333-4333-8333-333333333333",
     actor: { kind: "agent", actorId: "44444444-4444-4444-8444-444444444444" },
     providerInstanceId: "55555555-5555-4555-8555-555555555555",

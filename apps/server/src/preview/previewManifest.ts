@@ -1,7 +1,7 @@
 import { readFileSync, statSync } from "node:fs";
 import { basename } from "node:path";
 import { Schema } from "effect";
-import { ProjectId, UtcTimestamp } from "@octant/contracts";
+import { ProjectId, type ThreadId, UtcTimestamp } from "@octant/contracts";
 import {
   PreviewCapabilityFlags,
   decodePreviewManifest,
@@ -46,7 +46,7 @@ export interface ProducePreviewManifestInput {
   readonly record: PreviewTargetRecord;
   readonly budget: PreviewBudget;
   readonly confinedRead?: Buffer | { readonly oversized: number };
-  readonly boundCodeThreadId?: import("@octant/contracts").CodeThreadId;
+  readonly checkoutThreadId?: ThreadId;
 }
 
 const decodeTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
@@ -68,9 +68,7 @@ export function producePreviewManifest(input: ProducePreviewManifestInput): Prev
     kind: record.kind,
     opaqueRef: record.opaqueRef,
     displayName: basename(record.relativePath),
-    ...(input.boundCodeThreadId === undefined
-      ? {}
-      : { boundCodeThreadId: input.boundCodeThreadId }),
+    ...(input.checkoutThreadId === undefined ? {} : { checkoutThreadId: input.checkoutThreadId }),
   });
 
   let bytes = input.confinedRead;

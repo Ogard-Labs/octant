@@ -1,21 +1,21 @@
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type {
   CodeCheckoutId,
   CodeOperationId,
   CodeOperationResult,
   CodeTerminalId,
-  CodeThreadId,
+  ThreadId,
   ProviderExecutionPolicy,
 } from "@octant/contracts";
 import { useEffect, useState } from "react";
-import { CodeTerminalPane } from "../code/CodeTerminalPane";
-import { composerModeMenu, useHasComposerModeMenu } from "../code/composerModeMenu";
+import { CodeTerminalPane } from "../checkout/CodeTerminalPane";
+import { composerModeMenu, useHasComposerModeMenu } from "../checkout/composerModeMenu";
 
 type TerminalResult = Extract<CodeOperationResult, { readonly kind: "terminal-state" }>;
 
 export interface ZenTerminalCardProps {
   readonly client: Pick<
-    CodeClient,
+    CheckoutThreadClient,
     | "executeOperation"
     | "inspectTerminal"
     | "operationContent"
@@ -28,7 +28,7 @@ export interface ZenTerminalCardProps {
    * authorized against this pair by the server, exactly as it is from the
    * workspace tab; the card holds the pair only so it can name it.
    */
-  readonly scope: { readonly checkoutId: CodeCheckoutId; readonly threadId: CodeThreadId };
+  readonly scope: { readonly checkoutId: CodeCheckoutId; readonly threadId: ThreadId };
   readonly terminalId: CodeTerminalId;
   /** The thread's own posture. A pinned shell never reads as more permissive. */
   readonly executionPolicy: ProviderExecutionPolicy;
@@ -41,11 +41,11 @@ export interface ZenTerminalCardProps {
 }
 
 /**
- * A pinned window onto a terminal a Code thread already owns.
+ * A pinned window onto a terminal a checkout thread already owns.
  *
  * The card binds by naming the shell and asking the server to hand back its
  * current state; it never starts one, and it never restarts one. Starting a
- * shell is something the Code thread does, and a card that could do it would be
+ * shell is something the checkout thread does, and a card that could do it would be
  * reaching past what it was pinned to.
  */
 export function ZenTerminalCard(props: ZenTerminalCardProps) {

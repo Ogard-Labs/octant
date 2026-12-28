@@ -1,3 +1,4 @@
+import { THREAD_ROUTE, PROJECT_CREATION } from "@octant/contracts/thread-protocol";
 import {
   decodeProjectBootstrap,
   decodeProjectCommand,
@@ -123,12 +124,15 @@ export function createMockProjects(now: () => string) {
       createdAt: at,
       updatedAt: at,
     };
-    if (command.kind === "create-chat-project") {
-      const project = { ...common, type: "chat", name: command.name };
+    if (command.kind === PROJECT_CREATION.createMemory) {
+      const project = { ...common, type: THREAD_ROUTE.text, name: command.name };
       added.push(project);
-      return decodeProjectCommandResult({ kind: "chat-project-created", project });
+      return decodeProjectCommandResult({ kind: PROJECT_CREATION.memoryCreated, project });
     }
-    if (command.kind !== "create-work-project" && command.kind !== "create-code-project") {
+    if (
+      command.kind !== PROJECT_CREATION.createFolder &&
+      command.kind !== PROJECT_CREATION.createCheckout
+    ) {
       return undefined;
     }
     const folder = receipts.get(command.receiptId);
@@ -138,27 +142,35 @@ export function createMockProjects(now: () => string) {
     const listed = withAdded(existing).active;
     const held = listed.find(
       (project) =>
-        project.type === "code" &&
+        project.type === THREAD_ROUTE.checkout &&
         (project.name === folder.holds || project.binding.canonicalRoot === root),
     );
-    if (command.kind === "create-code-project" && held !== undefined && held.type === "code") {
+    if (
+      command.kind === PROJECT_CREATION.createCheckout &&
+      held !== undefined &&
+      held.type === THREAD_ROUTE.checkout
+    ) {
       return decodeProjectCommandResult({
-        kind: "code-project-already-added",
+        kind: PROJECT_CREATION.checkoutAlreadyAdded,
         project: asAnswered(held),
       });
     }
-    const type = command.kind === "create-work-project" ? "work" : "code";
+    const type =
+      command.kind === PROJECT_CREATION.createFolder ? THREAD_ROUTE.folder : THREAD_ROUTE.checkout;
     const project = {
       ...common,
       type,
       name: command.name,
       binding: { canonicalRoot: root },
       bindingRevisionId: command.projectId,
-      ...(type === "code" ? { codeAccessPersistence: "current-session" } : {}),
+      ...(type === THREAD_ROUTE.checkout ? { codeAccessPersistence: "current-session" } : {}),
     };
     added.push(project);
     return decodeProjectCommandResult({
-      kind: `${type}-project-created`,
+      kind:
+        type === THREAD_ROUTE.folder
+          ? PROJECT_CREATION.folderCreated
+          : PROJECT_CREATION.checkoutCreated,
       project: asAnswered(project),
     });
   };
@@ -171,7 +183,7 @@ export function createMockProjects(now: () => string) {
       availability: [
         ...bootstrap.availability,
         ...added
-          .filter((project) => project.type !== "chat")
+          .filter((project) => project.type !== THREAD_ROUTE.text)
           .map((project) => ({ projectId: project.id, status: "available", observedAt: now() })),
       ],
     });

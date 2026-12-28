@@ -10,7 +10,7 @@ import { buildSubagentRows } from "../agents/subagentRows";
 import { useSubagentProviders } from "../agents/subagentProviders";
 import type { ToolOutsideContentMark } from "@octant/contracts/shield";
 import { SHIELD_WATCHER_LABEL_WORDS } from "@octant/domain/shield-watcher-policy";
-import { ChatRichText } from "../chat/ChatRichText";
+import { FolderlessRichText } from "../folderless/FolderlessRichText";
 import {
   Bot,
   Brain,
@@ -668,7 +668,7 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
       {/* While masked, no streamed prefix is safe even for Find. */}
       <div className="turn-activity__thinking-body">
         {thinkingOpen && !withholdReasoning ? (
-          <ChatRichText body={activity.reasoning} />
+          <FolderlessRichText body={activity.reasoning} />
         ) : (
           reasoning
         )}

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { projectCodeEntries, projectCodeTrust } from "./projectCodeTrustPolicy";
 
 describe("a Project's own code and its trust", () => {
-  it("asks to trust a Work or Code Project that holds Claude Code settings and MCP servers", () => {
+  it("asks to trust a folder or checkout Project that holds Claude Code settings and MCP servers", () => {
     for (const projectType of ["work", "code"] as const) {
       expect(
         projectCodeTrust({
@@ -86,7 +86,7 @@ describe("a Project's own code and its trust", () => {
     ).toEqual({ status: "untrusted", provider: "codex", found: ["settings"] });
   });
 
-  it("asks nothing in a Chat Project, which has no folder", () => {
+  it("asks nothing in a memory Project, which has no folder", () => {
     expect(
       projectCodeTrust({
         driverKind: "claude",

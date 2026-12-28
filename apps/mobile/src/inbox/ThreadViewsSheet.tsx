@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useState } from "react";
 import { Alert, ScrollView, View } from "react-native";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
@@ -118,7 +119,9 @@ export function ThreadViewsSheet(props: {
   const projects = props.projects.filter(
     (p) =>
       p.hostId === hostId &&
-      ((mode !== "code" && mode !== "work") || p.mode === undefined || p.mode === mode),
+      ((mode !== THREAD_ROUTE.checkout && mode !== THREAD_ROUTE.folder) ||
+        p.mode === undefined ||
+        p.mode === mode),
   );
   const label = name.trim();
   const duplicate = editing?.previous.filters.some(

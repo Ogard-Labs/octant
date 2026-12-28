@@ -5,6 +5,8 @@
 // `readThreads`, and this computer decides whether to arm, wait, fire, or mark
 // the wait unavailable.
 
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   HubMemberId,
   decodeProjectId,
@@ -211,15 +213,15 @@ export async function listRemoteFinishWaitTargets(remote: RemoteThreadsPort): Pr
       for (const row of fetched.response.threads) {
         const parsed = parseRemoteSiblingThreadReference(row.reference);
         if (parsed === undefined || String(parsed.memberId) !== String(member.memberId)) continue;
-        const mode: "code" | "work" =
+        const mode: FolderBoundRoute =
           row.mode ??
           (row.repository !== undefined ||
           row.branch !== undefined ||
           row.ownWorktree === true ||
           row.kind === "coordinator" ||
           row.kind === "worker"
-            ? "code"
-            : "work");
+            ? THREAD_ROUTE.checkout
+            : THREAD_ROUTE.folder);
         const status: AutomationFinishWaitTargetCandidate["status"] =
           row.state === "waiting-for-person" ? "waiting" : row.state;
         candidates.push({

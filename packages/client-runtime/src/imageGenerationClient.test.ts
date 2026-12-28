@@ -15,7 +15,7 @@ function job() {
   return {
     id: jobId,
     status: "queued",
-    threadKind: "chat-thread",
+    threadKind: "thread.text",
     scopeId,
     profileInstanceId: profileId,
     modelId: "gpt-image-2",
@@ -89,7 +89,7 @@ describe("createImageGenerationClient", () => {
     const profiles = await client.profiles();
     expect(profiles.profiles[0]?.displayName).toBe("OpenAI Image");
     const queued = await client.enqueue({
-      threadKind: "chat-thread",
+      threadKind: "thread.text",
       scopeId: scopeId as never,
       profileInstanceId: profileId as never,
       modelId: "gpt-image-2" as never,

@@ -1,5 +1,6 @@
+import { THREAD_COMMAND_PATH, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
-import { type OctantMode, BrowserToolApprovalList, decodeHostAnswer } from "@octant/contracts";
+import { type ThreadRoute, BrowserToolApprovalList, decodeHostAnswer } from "@octant/contracts";
 import { PendingRequest } from "@octant/contracts/pending-requests";
 import { refusalMessage, type HostRefusal } from "./agentHost";
 import type { OpenedLocalControlSession } from "./localControl";
@@ -8,20 +9,20 @@ import type { OpenedLocalControlSession } from "./localControl";
  * A Browser call parked until someone allows the site it wants to open.
  *
  * These asks are not harness approvals, so the harness session never lists
- * them: a Work turn's ask lives with the host's Browser approvals and a Code
+ * them: a folder turn's ask lives with the host's Browser approvals and a Code
  * turn's ask is an approval on the turn's own operation. The terminal reads
  * and answers each one through the same route the app's thread view uses, so
  * the host's window and thread checks decide it exactly as they would there.
  */
 export type AgentSiteApproval =
   | {
-      readonly mode: "work";
+      readonly mode: typeof THREAD_ROUTE.folder;
       readonly id: string;
       readonly threadId: string;
       readonly origin: string;
     }
   | {
-      readonly mode: "code";
+      readonly mode: typeof THREAD_ROUTE.checkout;
       readonly id: string;
       readonly threadId: string;
       readonly origin: string;
@@ -36,17 +37,17 @@ export type SiteApprovalOutcome =
  * The site asks this thread's running turn is waiting on. Chat has no Browser,
  * so it never has one.
  *
- * A Code turn's pending approvals also include a provider's own tool
+ * A checkout turn's pending approvals also include a provider's own tool
  * approvals, which can be far more powerful than opening a site. Only an
  * entry the host marks with the site it waits on is a site ask; the rest are
  * never offered as one.
  */
 export async function listAgentSiteApprovals(
   session: OpenedLocalControlSession,
-  mode: OctantMode,
+  mode: ThreadRoute,
   threadId: string,
 ): Promise<ReadonlyArray<AgentSiteApproval>> {
-  if (mode === "work") {
+  if (mode === THREAD_ROUTE.folder) {
     const response = await session.send({
       path: "/api/browser/approvals",
       method: "POST",
@@ -56,23 +57,23 @@ export async function listAgentSiteApprovals(
     return decodeHostAnswer(BrowserToolApprovalList)(response.body)
       .filter((approval) => String(approval.threadId) === threadId)
       .map((approval) => ({
-        mode: "work" as const,
+        mode: THREAD_ROUTE.folder,
         id: String(approval.approvalId),
         threadId,
         origin: approval.origin,
       }));
   }
-  if (mode === "code") {
+  if (mode === THREAD_ROUTE.checkout) {
     const response = await session.send({ path: "/api/pending-requests", method: "GET" });
     if (response.status !== 200) return [];
     return pendingRequestRows(response.body).flatMap((request) =>
-      request.mode === "code" &&
+      request.mode === THREAD_ROUTE.checkout &&
       request.kind === "approval" &&
       request.browserOrigin !== undefined &&
       String(request.threadId) === threadId
         ? [
             {
-              mode: "code" as const,
+              mode: THREAD_ROUTE.checkout,
               id: String(request.answer.approvalId),
               threadId,
               origin: request.browserOrigin,
@@ -122,7 +123,7 @@ export async function askSiteApproval(input: {
   readonly stderr: { readonly write: (chunk: string) => unknown };
 }): Promise<SiteApprovalOutcome> {
   const { approval } = input;
-  const canRemember = approval.mode === "work";
+  const canRemember = approval.mode === THREAD_ROUTE.folder;
   if (input.json) {
     input.stdout.write(
       `${JSON.stringify({ kind: "site-approval", approval: { ...approval, canRemember } })}\n`,
@@ -152,7 +153,7 @@ export async function decideSiteApproval(
   decision: "approved" | "denied",
   remember = false,
 ): Promise<SiteApprovalOutcome> {
-  if (approval.mode === "work") {
+  if (approval.mode === THREAD_ROUTE.folder) {
     const response = await session.send({
       path: "/api/browser/approvals",
       method: "POST",
@@ -174,7 +175,7 @@ export async function decideSiteApproval(
     return { kind: "answered", decision };
   }
   const response = await session.send({
-    path: "/api/code/commands",
+    path: THREAD_COMMAND_PATH.checkout,
     method: "POST",
     body: {
       kind: "answer-provider-approval",

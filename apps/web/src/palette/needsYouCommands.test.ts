@@ -5,7 +5,7 @@ import { filterOctantCommands, groupOctantCommands, type OctantCommand } from ".
 import { buildNeedsYouCommands, type NeedsYouSources } from "./needsYouCommands";
 import { workflowQuestionCommands } from "./workflowQuestionCommands";
 import {
-  chatQuestion,
+  folderlessQuestion,
   codeApproval,
   codeChildQuestion,
   codeDecision,
@@ -40,7 +40,7 @@ function run(command: OctantCommand | undefined): void {
 describe("the Needs you commands", () => {
   it("lists one row per waiting thread with its Project, what it waits on, and how long", () => {
     const commands = buildNeedsYouCommands(
-      sources({ requests: [workApproval(), codeApproval(), codeQuestion(), chatQuestion()] }),
+      sources({ requests: [workApproval(), codeApproval(), codeQuestion(), folderlessQuestion()] }),
     );
 
     expect(
@@ -118,21 +118,23 @@ describe("the Needs you commands", () => {
     run(commands.find((command) => command.id.startsWith("needs-you:thread:")));
 
     expect(onOpenThread).toHaveBeenCalledWith({
-      threadId: pendingIds.codeThread,
+      threadId: pendingIds.checkoutThread,
       title: "Fix the parser",
       mode: "code",
       projectId: pendingIds.project,
     });
   });
 
-  it("opens a Chat thread filed under no Project without inventing one", () => {
+  it("opens a text thread filed under no Project without inventing one", () => {
     const onOpenThread = vi.fn();
-    const commands = buildNeedsYouCommands(sources({ requests: [chatQuestion()], onOpenThread }));
+    const commands = buildNeedsYouCommands(
+      sources({ requests: [folderlessQuestion()], onOpenThread }),
+    );
 
     run(commands[0]);
 
     expect(onOpenThread).toHaveBeenCalledWith({
-      threadId: pendingIds.chatThread,
+      threadId: pendingIds.folderlessThread,
       title: "Trip plan",
       mode: "chat",
     });
@@ -236,7 +238,7 @@ describe("the Needs you commands", () => {
     ]);
     run(commands[0]);
     expect(onOpenThread).toHaveBeenCalledExactlyOnceWith({
-      threadId: pendingIds.workThread,
+      threadId: pendingIds.folderThread,
       title: "Quarterly report",
       mode: "work",
       projectId: pendingIds.project,
@@ -270,7 +272,7 @@ describe("the Needs you commands", () => {
     ]);
     run(commands[0]);
     expect(onOpenThread).toHaveBeenCalledExactlyOnceWith({
-      threadId: pendingIds.workThread,
+      threadId: pendingIds.folderThread,
       title: "Quarterly report",
       mode: "work",
       projectId: pendingIds.project,

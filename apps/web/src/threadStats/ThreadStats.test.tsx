@@ -85,7 +85,7 @@ function Harness(props: {
     <ThreadStatsProvider subjectKey="thread-a" summary={props.summary}>
       <ComposerContextMeterProvider
         status="not-planned"
-        subjectKey="code-thread:a"
+        subjectKey="thread.checkout:a"
         {...(props.limits === undefined ? {} : { fallback: { limits: props.limits } })}
       >
         <ComposerContextMeterGate enabled={props.paneActive ?? true}>
@@ -142,7 +142,7 @@ describe("the thread stats block", () => {
   it("shows the stats line only in the active pane of a split workspace", () => {
     render(
       <ThreadStatsProvider subjectKey="thread-a" summary={summaryOf([turn()])}>
-        <ComposerContextMeterProvider status="not-planned" subjectKey="code-thread:a">
+        <ComposerContextMeterProvider status="not-planned" subjectKey="thread.checkout:a">
           <ComposerContextMeterGate enabled={false}>
             <ThreadStatsBlock />
           </ComposerContextMeterGate>

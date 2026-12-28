@@ -1,24 +1,28 @@
+import { readThread } from "../persistence/threadProjection";
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   decodeAggregateVersion,
-  decodeChatThread,
+  decodeThreadWithoutFolder,
   decodeProject,
   decodeProviderInstance,
   decodeProviderModel,
   decodeSpendCeilingReservationId,
   decodeUtcTimestamp,
-  decodeWorkThread,
-  type WorkProject,
+  decodeThreadWithFolderGrant,
+  type FolderProject,
 } from "@octant/contracts";
 import type { ShellSettings, ThreadTitleSettings } from "@octant/contracts/shell";
 import { defaultShellSettings } from "@octant/domain";
 import { encodeSubscriptionOAuthCredential } from "@octant/provider-sdk/subscription-oauth";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { runOnNativeHarness } from "../harness/nativeHarnessEndpointDriver";
-import { readAggregateVersion, readChatThread } from "../persistence/chatProjection";
+import {
+  readAggregateVersion,
+  readThreadWithoutFolder,
+} from "../persistence/folderlessThreadProjection";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
@@ -28,7 +32,7 @@ import { makeOpenAiCompatibleDriver } from "../providers/openAiCompatibleDriver"
 import type { CompatibleFetch } from "../providers/openAiCompatibleEndpoint";
 import { ProviderRuntimeRegistry } from "../providers/providerRuntimeRegistry";
 import { SpendCeilingService } from "../spendCeilingService";
-import { WorkThreadProjection } from "../work/workThreadProjection";
+import { FolderThreadProjection } from "../folder/folderThreadProjection";
 import { createThreadTitleGenerator, threadTitleSubscriptionCredentials } from "./threadTitle";
 
 const now = decodeUtcTimestamp("2026-11-23T12:00:00.000Z");
@@ -118,7 +122,7 @@ function planTitleStream(): Response {
 
 function fixture(
   plan?: { readonly usageGranted?: boolean; readonly plainKey?: boolean },
-  workProject?: WorkProject,
+  workProject?: FolderProject,
   toolsOff = false,
 ) {
   const directory = mkdtempSync(join(tmpdir(), "octant-thread-title-"));
@@ -164,7 +168,7 @@ function fixture(
     source: "manual",
     verification: "unverified",
   });
-  const thread = decodeChatThread({
+  const thread = decodeThreadWithoutFolder({
     ...(toolsOff ? { toolsOff: true, restartContinuationOff: true } : {}),
     id: randomUUID(),
     title: prompt,
@@ -179,15 +183,15 @@ function fixture(
     updatedAt: now,
   });
   function writeTitle(title: string) {
-    const expectedVersion = readAggregateVersion(connection, "chat-thread", thread.id);
+    const expectedVersion = readAggregateVersion(connection, "thread.text", thread.id);
     const created = expectedVersion === 0;
     journal.append({
-      aggregate: { aggregateType: "chat-thread", aggregateId: thread.id },
+      aggregate: { aggregateType: "thread.text", aggregateId: thread.id },
       expectedVersion,
       events: [
         {
           eventId: randomUUID(),
-          eventName: created ? "chat.thread-created@1" : "chat.thread-updated@1",
+          eventName: created ? "thread.created@1" : "thread.updated@1",
           eventVersion: 1,
           correlationId: randomUUID(),
           actor: { kind: "local-user", actorId: randomUUID() },
@@ -201,11 +205,11 @@ function fixture(
     });
   }
   writeTitle(prompt);
-  const workThreads = new WorkThreadProjection();
-  const workThread =
+  const folderThreads = new FolderThreadProjection(connection);
+  const folderThread =
     workProject === undefined
       ? undefined
-      : decodeWorkThread({
+      : decodeThreadWithFolderGrant({
           id: randomUUID(),
           projectId: workProject.id,
           title: prompt,
@@ -216,7 +220,23 @@ function fixture(
           createdAt: now,
           updatedAt: now,
         });
-  if (workThread !== undefined) workThreads.apply({ kind: "thread-created", thread: workThread });
+  if (folderThread !== undefined) {
+    journal.append({
+      aggregate: { aggregateType: "thread.folder", aggregateId: folderThread.id },
+      expectedVersion: 0,
+      events: [
+        {
+          eventId: randomUUID(),
+          eventName: "thread.created@1",
+          eventVersion: 1,
+          correlationId: randomUUID(),
+          actor: { kind: "local-user", actorId: randomUUID() },
+          occurredAt: now,
+          payload: { kind: "thread-created", thread: folderThread },
+        },
+      ],
+    });
+  }
   const fetch = vi.fn<CompatibleFetch>(async () =>
     plan === undefined ? titleStream('"Fix launch retries"') : planTitleStream(),
   );
@@ -278,8 +298,7 @@ function fixture(
       connection,
       journal,
       readShellSettings: () => ({ settings, aggregateVersion: version }),
-      readChatThread: (id) => readChatThread(connection, id),
-      readCodeThread: () => undefined,
+      readThread: (id) => readThread(connection, id),
       readProviderInstance: (id) => (id === provider.id ? provider : undefined),
       readProviderCatalog: () => ({
         instanceId: provider.id,
@@ -291,7 +310,7 @@ function fixture(
       }),
       readProject: (id) => (workProject?.id === id ? workProject : undefined),
     },
-    workThreads,
+    folderThreads,
     fetch,
     resolveDriver: (id, _source, requestFetch) =>
       id === provider.id ? makeDriver(requestFetch) : undefined,
@@ -304,33 +323,33 @@ function fixture(
   return {
     fetch,
     generate: (message = prompt) =>
-      workThread === undefined
+      folderThread === undefined
         ? generate("chat", thread.id, message)
-        : generate("work", workThread.id, message),
+        : generate("work", folderThread.id, message),
     regenerate: (message = prompt) =>
-      workThread === undefined
+      folderThread === undefined
         ? generate.regenerate("chat", thread.id, message)
-        : generate.regenerate("work", workThread.id, message),
+        : generate.regenerate("work", folderThread.id, message),
     readTitle: () =>
-      workThread === undefined
-        ? readChatThread(connection, thread.id)?.title
-        : workThreads.read(workThread.id)?.title,
+      folderThread === undefined
+        ? readThreadWithoutFolder(connection, thread.id)?.title
+        : folderThreads.read(folderThread.id)?.title,
     writeTitle,
     readUsage: () => readAllUsageRecords(connection),
     resolveCredentials: broker.resolve,
-    setWorkProject: (project: WorkProject) => {
+    setWorkProject: (project: FolderProject) => {
       workProject = project;
     },
     setTokenCeiling: () =>
       spendCeiling.execute("local-window", {
         kind: "set-spend-ceiling",
-        scope: { kind: "thread", threadType: "chat-thread", threadId: thread.id },
+        scope: { kind: "thread", threadType: "thread.text", threadId: thread.id },
         expectedVersion: decodeAggregateVersion(0),
         policy: { tokenBudget: 100_000, maxTokensPerTurn: 10_000 },
         window: { kind: "lifetime" },
       }),
     admitLastTurn: () => {
-      const scope = { kind: "thread", threadType: "chat-thread", threadId: thread.id } as const;
+      const scope = { kind: "thread", threadType: "thread.text", threadId: thread.id } as const;
       spendCeiling.execute("local-window", {
         kind: "set-spend-ceiling",
         scope,
@@ -385,7 +404,7 @@ describe("Model-backed thread titles", () => {
     expect(test.readUsage()).toMatchObject([
       {
         requestShape: "thread-title",
-        subject: { aggregateType: "chat-thread" },
+        subject: { aggregateType: "thread.text" },
         inputTokens: 19,
       },
     ]);

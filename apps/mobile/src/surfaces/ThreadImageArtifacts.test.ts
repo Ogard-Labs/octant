@@ -48,7 +48,7 @@ it("lists an image the thread makes while it is open and keeps it through a fail
           children: createElement(ThreadImageArtifacts, {
             refreshKey,
             threadId: "thread-1",
-            threadKind: "work-thread",
+            threadKind: "thread.folder",
             transport,
           }),
         }),

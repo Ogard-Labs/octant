@@ -1,3 +1,5 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { AgentProfile } from "@octant/contracts/agent-profile";
 import type {
   AgentRunAuthority,
@@ -8,10 +10,10 @@ import type {
   AutomationMode,
 } from "@octant/contracts";
 import type {
-  CodeBootstrap,
+  CheckoutThreadBootstrap,
   CodeCheckoutIdentity,
   WorktreeReceiptId,
-} from "@octant/contracts/code";
+} from "@octant/contracts/checkout-threads";
 import {
   decodeBindingReceiptId,
   type BindingReceiptId,
@@ -28,7 +30,7 @@ import type {
   AutomationThreadOption,
 } from "./automationCenterModel";
 
-/** A Code Project on one of the person's servers, as much of it as an automation binds. */
+/** A checkout Project on one of the person's servers, as much of it as an automation binds. */
 export interface AutomationServerCodeProject {
   readonly projectId: ProjectId;
   readonly name: string;
@@ -38,7 +40,7 @@ export interface AutomationServerCodeProject {
   readonly codeBinding?: ServerProjectCodeBinding;
 }
 
-/** A Work Project on one of the person's servers, with the binding its runs take. */
+/** A folder Project on one of the person's servers, with the binding its runs take. */
 export interface AutomationServerWorkProject extends AutomationServerCodeProject {
   readonly bindingRevisionId: BindingRevisionId;
 }
@@ -51,7 +53,7 @@ export interface AutomationProviderChoice {
 /**
  * Prepared Code checkout facts already observed for a Project (for example via
  * `prepare-code-project-checkout`). When complete and available, these let the
- * editor catalog include a Code Project without requiring an ordinary thread.
+ * editor catalog include a checkout Project without requiring an ordinary thread.
  */
 export interface PreparedCodeCheckoutFact {
   readonly projectId: ProjectId;
@@ -66,30 +68,30 @@ export interface BuildAutomationEditorCatalogInput {
   readonly projects: ReadonlyArray<ProjectSummary>;
   readonly profiles: ReadonlyArray<AgentProfile>;
   readonly providerChoicesByMode: {
-    readonly chat?: ReadonlyArray<AutomationProviderChoice>;
-    readonly work: ReadonlyArray<AutomationProviderChoice>;
-    readonly code: ReadonlyArray<AutomationProviderChoice>;
+    readonly [THREAD_ROUTE.text]?: ReadonlyArray<AutomationProviderChoice>;
+    readonly [THREAD_ROUTE.folder]: ReadonlyArray<AutomationProviderChoice>;
+    readonly [THREAD_ROUTE.checkout]: ReadonlyArray<AutomationProviderChoice>;
   };
   /**
-   * Optional Code bootstrap facts. Code Projects are included when a managed
+   * Optional Code bootstrap facts. Checkout Projects are included when a managed
    * checkout with an ownership receipt can be linked to the Project through an
    * ordinary thread, or when {@link preparedCodeCheckouts} supplies complete
    * durable checkout facts. Incomplete facts stay omitted rather than invented.
    */
-  readonly codeBootstrap?: CodeBootstrap | null | undefined;
+  readonly checkoutThreadBootstrap?: CheckoutThreadBootstrap | null | undefined;
   /**
    * Optional prepared checkout observations keyed by Project. Prefer these
    * over inventing repository/checkout IDs from ProjectSummary alone.
    */
   readonly preparedCodeCheckouts?: ReadonlyArray<PreparedCodeCheckoutFact>;
   /**
-   * The Code and Work Projects on the person's registered servers, as the
+   * The checkout and folder Projects on the person's registered servers, as the
    * host's server catalog lists them. Only the host's own person reads that
    * catalog, so a restricted device passes none and sees none here.
    */
   readonly serverProjects?: {
-    readonly code: ReadonlyArray<AutomationServerCodeProject>;
-    readonly work: ReadonlyArray<AutomationServerWorkProject>;
+    readonly [THREAD_ROUTE.checkout]: ReadonlyArray<AutomationServerCodeProject>;
+    readonly [THREAD_ROUTE.folder]: ReadonlyArray<AutomationServerWorkProject>;
   };
   /**
    * The models a server Project's turn may run on. Its turns run on the
@@ -97,8 +99,8 @@ export interface BuildAutomationEditorCatalogInput {
    * offered no other runtime.
    */
   readonly serverProviderChoicesByMode?: {
-    readonly work: ReadonlyArray<AutomationProviderChoice>;
-    readonly code: ReadonlyArray<AutomationProviderChoice>;
+    readonly [THREAD_ROUTE.folder]: ReadonlyArray<AutomationProviderChoice>;
+    readonly [THREAD_ROUTE.checkout]: ReadonlyArray<AutomationProviderChoice>;
   };
 }
 
@@ -118,11 +120,11 @@ interface ListedThread {
  * so a row that went stale is refused there, not trusted.
  */
 export function automationThreadOptions(threads: {
-  readonly chat?: ReadonlyArray<ListedThread>;
-  readonly work: ReadonlyArray<ListedThread>;
-  readonly code: ReadonlyArray<ListedThread>;
+  readonly [THREAD_ROUTE.text]?: ReadonlyArray<ListedThread>;
+  readonly [THREAD_ROUTE.folder]: ReadonlyArray<ListedThread>;
+  readonly [THREAD_ROUTE.checkout]: ReadonlyArray<ListedThread>;
 }): ReadonlyArray<AutomationThreadOption> {
-  const open = (mode: "chat" | "work" | "code", rows: ReadonlyArray<ListedThread>) =>
+  const open = (mode: ThreadRoute, rows: ReadonlyArray<ListedThread>) =>
     rows.flatMap((row) =>
       row.projectId === undefined ||
       row.completedAt !== undefined ||
@@ -132,9 +134,9 @@ export function automationThreadOptions(threads: {
         : [{ threadId: row.threadId, projectId: row.projectId, mode, title: row.title }],
     );
   return [
-    ...open("chat", threads.chat ?? []),
-    ...open("work", threads.work),
-    ...open("code", threads.code),
+    ...open(THREAD_ROUTE.text, threads[THREAD_ROUTE.text] ?? []),
+    ...open(THREAD_ROUTE.folder, threads[THREAD_ROUTE.folder]),
+    ...open(THREAD_ROUTE.checkout, threads[THREAD_ROUTE.checkout]),
   ];
 }
 
@@ -145,10 +147,19 @@ export function automationThreadOptions(threads: {
 export function automationServerProviderChoices(
   groups: ReadonlyArray<{ readonly runtime: string; readonly instance: { readonly id: string } }>,
   choicesByMode: {
-    readonly work: ReadonlyArray<{ readonly instanceId: string; readonly modelId: string }>;
-    readonly code: ReadonlyArray<{ readonly instanceId: string; readonly modelId: string }>;
+    readonly [THREAD_ROUTE.folder]: ReadonlyArray<{
+      readonly instanceId: string;
+      readonly modelId: string;
+    }>;
+    readonly [THREAD_ROUTE.checkout]: ReadonlyArray<{
+      readonly instanceId: string;
+      readonly modelId: string;
+    }>;
   },
-): { readonly work: AutomationProviderChoice[]; readonly code: AutomationProviderChoice[] } {
+): {
+  readonly [THREAD_ROUTE.folder]: AutomationProviderChoice[];
+  readonly [THREAD_ROUTE.checkout]: AutomationProviderChoice[];
+} {
   const harness = new Set(
     groups
       .filter((group) => group.runtime === "octant-harness")
@@ -163,7 +174,10 @@ export function automationServerProviderChoices(
         providerInstanceId: String(choice.instanceId),
         modelId: String(choice.modelId),
       }));
-  return { work: onHarness(choicesByMode.work), code: onHarness(choicesByMode.code) };
+  return {
+    [THREAD_ROUTE.folder]: onHarness(choicesByMode[THREAD_ROUTE.folder]),
+    [THREAD_ROUTE.checkout]: onHarness(choicesByMode[THREAD_ROUTE.checkout]),
+  };
 }
 
 /**
@@ -181,12 +195,17 @@ export function buildAutomationEditorCatalog(
     const projects: AutomationProjectOption[] = [];
     for (const project of input.projects) {
       if (project.lifecycle !== "active") continue;
-      if (project.type !== "chat" && project.type !== "work" && project.type !== "code") continue;
+      if (
+        project.type !== THREAD_ROUTE.text &&
+        project.type !== THREAD_ROUTE.folder &&
+        project.type !== THREAD_ROUTE.checkout
+      )
+        continue;
       try {
         const option = projectOptionFromSummary(
           input.hostId,
           project,
-          input.codeBootstrap,
+          input.checkoutThreadBootstrap,
           input.preparedCodeCheckouts,
         );
         if (option !== undefined) projects.push(option);
@@ -194,11 +213,11 @@ export function buildAutomationEditorCatalog(
         // Skip Projects whose binding facts cannot be decoded honestly.
       }
     }
-    for (const project of input.serverProjects?.work ?? []) {
-      projects.push(serverWorkProjectOption(input.hostId, project));
+    for (const project of input.serverProjects?.[THREAD_ROUTE.folder] ?? []) {
+      projects.push(serverFolderProjectOption(input.hostId, project));
     }
-    for (const project of input.serverProjects?.code ?? []) {
-      const option = serverCodeProjectOption(input.hostId, project);
+    for (const project of input.serverProjects?.[THREAD_ROUTE.checkout] ?? []) {
+      const option = serverCheckoutProjectOption(input.hostId, project);
       if (option !== undefined) projects.push(option);
     }
 
@@ -218,12 +237,12 @@ export function buildAutomationEditorCatalog(
 
         // A Chat routine keeps Chat's authority, which no Work or Code profile
         // authority describes, so a Chat-compatible profile offers its own.
-        if (profile.compatibleModes.includes("chat")) {
-          const chatAuthority = authorityOptionFromProfile(profile, "chat");
-          const key = `${String(profile.id)}:chat`;
-          if (chatAuthority !== undefined && !seenAuthority.has(key)) {
+        if (profile.compatibleModes.includes(THREAD_ROUTE.text)) {
+          const folderlessThreadAuthority = authorityOptionFromProfile(profile, THREAD_ROUTE.text);
+          const key = `${String(profile.id)}:${THREAD_ROUTE.text}`;
+          if (folderlessThreadAuthority !== undefined && !seenAuthority.has(key)) {
             seenAuthority.add(key);
-            authorityProfiles.push(chatAuthority);
+            authorityProfiles.push(folderlessThreadAuthority);
           }
         }
 
@@ -239,14 +258,14 @@ export function buildAutomationEditorCatalog(
 
     const workflowProjects = input.projects.flatMap((project) =>
       project.lifecycle === "active" &&
-      (project.type === "work" || project.type === "code") &&
+      (project.type === THREAD_ROUTE.folder || project.type === THREAD_ROUTE.checkout) &&
       project.bindingRevisionId !== undefined &&
       String(project.bindingRevisionId).trim() !== ""
         ? [{ projectId: String(project.id), name: project.name, mode: project.type }]
         : [],
     );
     for (const project of projects) {
-      if (project.mode === "chat") continue;
+      if (project.mode === THREAD_ROUTE.text) continue;
       if (workflowProjects.some((known) => known.projectId === String(project.projectId))) continue;
       workflowProjects.push({
         projectId: String(project.projectId),
@@ -276,19 +295,19 @@ export function buildAutomationEditorCatalog(
 
 function projectOptionFromSummary(
   hostId: string,
-  project: Extract<ProjectSummary, { type: "chat" | "work" | "code" }>,
-  codeBootstrap: CodeBootstrap | null | undefined,
+  project: Extract<ProjectSummary, { type: ThreadRoute }>,
+  checkoutThreadBootstrap: CheckoutThreadBootstrap | null | undefined,
   preparedCodeCheckouts: ReadonlyArray<PreparedCodeCheckoutFact> | undefined,
 ): AutomationProjectOption | undefined {
-  // A Chat Project holds no folder, so there is no binding revision to name.
-  if (project.type === "chat") {
+  // A memory Project holds no folder, so there is no binding revision to name.
+  if (project.type === THREAD_ROUTE.text) {
     return {
       projectId: project.id,
       name: project.name,
-      mode: "chat",
+      mode: THREAD_ROUTE.text,
       projectVersion: project.version,
       binding: {
-        kind: "chat",
+        kind: THREAD_ROUTE.text,
         hostId: hostId as never,
         projectId: project.id,
         projectVersion: project.version,
@@ -300,9 +319,9 @@ function projectOptionFromSummary(
     return undefined;
   }
 
-  if (project.type === "work") {
+  if (project.type === THREAD_ROUTE.folder) {
     const binding: AutomationBindingReceipt = {
-      kind: "work",
+      kind: THREAD_ROUTE.folder,
       hostId: hostId as never,
       projectId: project.id,
       projectVersion: project.version,
@@ -312,7 +331,7 @@ function projectOptionFromSummary(
     return {
       projectId: project.id,
       name: project.name,
-      mode: "work",
+      mode: THREAD_ROUTE.folder,
       projectVersion: project.version,
       binding,
     };
@@ -321,14 +340,14 @@ function projectOptionFromSummary(
   const codeBinding = codeBindingFromCompleteFacts(
     hostId,
     project,
-    codeBootstrap,
+    checkoutThreadBootstrap,
     preparedCodeCheckouts,
   );
   if (codeBinding === undefined) return undefined;
   return {
     projectId: project.id,
     name: project.name,
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     projectVersion: project.version,
     binding: codeBinding,
   };
@@ -341,28 +360,28 @@ function projectOptionFromSummary(
  */
 function codeBindingFromCompleteFacts(
   hostId: string,
-  project: Extract<ProjectSummary, { type: "code" }>,
-  codeBootstrap: CodeBootstrap | null | undefined,
+  project: Extract<ProjectSummary, { type: typeof THREAD_ROUTE.checkout }>,
+  checkoutThreadBootstrap: CheckoutThreadBootstrap | null | undefined,
   preparedCodeCheckouts: ReadonlyArray<PreparedCodeCheckoutFact> | undefined,
 ): AutomationBindingReceipt | undefined {
-  const fromThread = codeBindingFromBootstrap(hostId, project, codeBootstrap);
+  const fromThread = codeBindingFromBootstrap(hostId, project, checkoutThreadBootstrap);
   if (fromThread !== undefined) return fromThread;
   return codeBindingFromPrepared(hostId, project, preparedCodeCheckouts);
 }
 
 function codeBindingFromBootstrap(
   hostId: string,
-  project: Extract<ProjectSummary, { type: "code" }>,
-  codeBootstrap: CodeBootstrap | null | undefined,
+  project: Extract<ProjectSummary, { type: typeof THREAD_ROUTE.checkout }>,
+  checkoutThreadBootstrap: CheckoutThreadBootstrap | null | undefined,
 ): AutomationBindingReceipt | undefined {
-  if (codeBootstrap === undefined || codeBootstrap === null) return undefined;
-  const thread = codeBootstrap.threads.find(
+  if (checkoutThreadBootstrap === undefined || checkoutThreadBootstrap === null) return undefined;
+  const thread = checkoutThreadBootstrap.threads.find(
     (candidate) =>
       String(candidate.projectId) === String(project.id) &&
       String(candidate.bindingRevisionId) === String(project.bindingRevisionId),
   );
   if (thread === undefined) return undefined;
-  const checkout = codeBootstrap.checkouts.find(
+  const checkout = checkoutThreadBootstrap.checkouts.find(
     (candidate) => String(candidate.id) === String(thread.checkoutId),
   );
   if (checkout === undefined || checkout.kind !== "managed-worktree") return undefined;
@@ -376,7 +395,7 @@ function codeBindingFromBootstrap(
     return undefined;
   }
   return {
-    kind: "code",
+    kind: THREAD_ROUTE.checkout,
     hostId: hostId as never,
     projectId: project.id,
     projectVersion: project.version,
@@ -394,7 +413,7 @@ function codeBindingFromBootstrap(
 
 function codeBindingFromPrepared(
   hostId: string,
-  project: Extract<ProjectSummary, { type: "code" }>,
+  project: Extract<ProjectSummary, { type: typeof THREAD_ROUTE.checkout }>,
   preparedCodeCheckouts: ReadonlyArray<PreparedCodeCheckoutFact> | undefined,
 ): AutomationBindingReceipt | undefined {
   if (preparedCodeCheckouts === undefined || preparedCodeCheckouts.length === 0) {
@@ -419,7 +438,7 @@ function codeBindingFromPrepared(
     return undefined;
   }
   return {
-    kind: "code",
+    kind: THREAD_ROUTE.checkout,
     hostId: hostId as never,
     projectId: project.id,
     projectVersion: project.version,
@@ -443,18 +462,18 @@ function codeBindingFromPrepared(
  */
 const SERVER_PROJECT_VERSION = 1 as AutomationProjectOption["projectVersion"];
 
-function serverWorkProjectOption(
+function serverFolderProjectOption(
   hostId: string,
   project: AutomationServerWorkProject,
 ): AutomationProjectOption {
   return {
     projectId: project.projectId,
     name: project.name,
-    mode: "work",
+    mode: THREAD_ROUTE.folder,
     projectVersion: SERVER_PROJECT_VERSION,
     serverLocation: project.location,
     binding: {
-      kind: "work",
+      kind: THREAD_ROUTE.folder,
       hostId: hostId as never,
       projectId: project.projectId,
       projectVersion: SERVER_PROJECT_VERSION,
@@ -467,7 +486,7 @@ function serverWorkProjectOption(
   };
 }
 
-function serverCodeProjectOption(
+function serverCheckoutProjectOption(
   hostId: string,
   project: AutomationServerCodeProject,
 ): AutomationProjectOption | undefined {
@@ -477,11 +496,11 @@ function serverCodeProjectOption(
   return {
     projectId: project.projectId,
     name: project.name,
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     projectVersion: SERVER_PROJECT_VERSION,
     serverLocation: project.location,
     binding: {
-      kind: "code",
+      kind: THREAD_ROUTE.checkout,
       hostId: hostId as never,
       projectId: project.projectId,
       projectVersion: SERVER_PROJECT_VERSION,
@@ -521,10 +540,13 @@ function executionOptionFromProfile(
 
 function authorityOptionFromProfile(
   profile: AgentProfile,
-  forMode?: "chat",
+  forMode?: typeof THREAD_ROUTE.text,
 ): AutomationAuthorityProfileOption | undefined {
-  const includesWork = profile.compatibleModes.includes("work");
-  const authority = authorityFromProfile(profile, forMode ?? (includesWork ? "work" : "code"));
+  const includesFolder = profile.compatibleModes.includes(THREAD_ROUTE.folder);
+  const authority = authorityFromProfile(
+    profile,
+    forMode ?? (includesFolder ? THREAD_ROUTE.folder : THREAD_ROUTE.checkout),
+  );
   if (authority.executionPolicy === "full-access") return undefined;
   const digest = automationAuthorityDigest(authority);
   const receipt: AutomationAuthorityProfileReceipt = {
@@ -538,12 +560,12 @@ function authorityOptionFromProfile(
 }
 
 function authorityFromProfile(profile: AgentProfile, mode: AutomationMode): AgentRunAuthority {
-  // Work and Code turns share filesystem, shell, and Git authority. Chat
+  // Folder and checkout turns share filesystem, shell, and Git authority. Chat
   // grants none of those capabilities; every routine profile asks first.
   return {
-    filesystem: mode !== "chat",
-    shell: mode !== "chat",
-    git: mode !== "chat",
+    filesystem: mode !== THREAD_ROUTE.text,
+    shell: mode !== THREAD_ROUTE.text,
+    git: mode !== THREAD_ROUTE.text,
     network: false,
     tools: true,
     subagents: false,
@@ -559,7 +581,7 @@ function resolveProviderChoice(
 ): AutomationProviderChoice | undefined {
   const mode = project.mode;
   const choices =
-    project.serverLocation === undefined || mode === "chat"
+    project.serverLocation === undefined || mode === THREAD_ROUTE.text
       ? (input.providerChoicesByMode[mode] ?? [])
       : (input.serverProviderChoicesByMode?.[mode] ?? []);
   const constrained = profile.modelConstraints.map(String);

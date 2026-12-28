@@ -1,3 +1,12 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
+import {
+  THREAD_COMMAND_PATH,
+  THREAD_COMMAND_PATH_BY_ROUTE,
+  THREAD_COMMAND_BY_ROUTE,
+  THREAD_ROUTE,
+  THREAD_COMMAND,
+  THREAD_HEADERS_BY_ROUTE,
+} from "@octant/contracts/thread-protocol";
 import {
   approvalOutsideContentLines,
   hasWorkToolAuthority,
@@ -8,11 +17,11 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { basename, extname } from "node:path";
 import {
-  ChatThreadView,
+  FolderlessThreadView,
   NativeHarnessFollowUpActivationResult,
   NativeHarnessFollowUpPreview,
   NativeHarnessSessionView,
-  type ChatNavigationThread,
+  type FolderlessNavigationRow,
   type DecideNativeHarnessApproval,
   type NativeHarnessApproval,
   type NativeHarnessCommandHost,
@@ -22,13 +31,13 @@ import {
   type NativeHarnessSteeringNote,
   type SideChatSidecar,
   ThreadGoal,
-  ChatNavigation,
-  CodeNavigation,
+  FolderlessThreadNavigation,
+  CheckoutThreadNavigation,
   CodeBoardView,
-  WorkThreadNavigation,
-  ChatAttachment,
-  CodeAttachmentReference,
-  WorkAttachmentReference,
+  FolderThreadNavigation,
+  FolderlessAttachment,
+  CheckoutAttachmentReference,
+  FolderAttachmentReference,
   ProviderRegistrySnapshot,
   ProviderProbeResult,
   NativeHarnessSteeringTaken,
@@ -70,13 +79,13 @@ const sessionsPath = (threadId: string) =>
 export async function readAgentThread(
   session: OpenedLocalControlSession,
   threadId: string,
-): Promise<ChatThreadView | undefined> {
+): Promise<FolderlessThreadView | undefined> {
   const response = await session.send({
     path: `/api/chat/threads/${encodeURIComponent(threadId)}`,
     method: "GET",
   });
   if (response.status !== 200) return undefined;
-  return decodeHostAnswer(ChatThreadView)(response.body);
+  return decodeHostAnswer(FolderlessThreadView)(response.body);
 }
 
 export async function readAgentSession(
@@ -93,7 +102,7 @@ export async function readAgentSession(
 
 export async function sendAgentPrompt(
   session: OpenedLocalControlSession,
-  thread: ChatThreadView,
+  thread: FolderlessThreadView,
   prompt: string,
   extras: {
     readonly attachmentIds?: ReadonlyArray<string>;
@@ -101,10 +110,10 @@ export async function sendAgentPrompt(
   } = {},
 ): Promise<HostRefusal | { readonly kind: "sent" }> {
   const sent = await session.send({
-    path: "/api/chat/commands",
+    path: THREAD_COMMAND_PATH.text,
     method: "POST",
     body: {
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: String(thread.thread.id),
       expectedVersion: thread.thread.version,
       prompt,
@@ -124,13 +133,13 @@ export async function sendAgentPrompt(
 }
 
 /**
- * Answers the question a Chat turn is parked on, through the same command the
+ * Answers the question a folderless turn is parked on, through the same command the
  * app's transcript card sends. The host refuses it when the thread moved on or
  * the question was answered first, and the refusal says so.
  */
 export async function answerAgentTurnQuestion(
   session: OpenedLocalControlSession,
-  thread: ChatThreadView,
+  thread: FolderlessThreadView,
   question: {
     readonly turnId: string;
     readonly attemptId: string;
@@ -139,10 +148,10 @@ export async function answerAgentTurnQuestion(
   },
 ): Promise<HostRefusal | { readonly kind: "answered" }> {
   const response = await session.send({
-    path: "/api/chat/commands",
+    path: THREAD_COMMAND_PATH.text,
     method: "POST",
     body: {
-      kind: "answer-chat-turn-question",
+      kind: THREAD_COMMAND.text.answerTurnQuestion,
       threadId: String(thread.thread.id),
       expectedVersion: thread.thread.version,
       turnId: question.turnId,
@@ -238,7 +247,7 @@ export async function activateAgentFollowUp(
 }
 
 /** The latest assistant reply, from the content the latest attempt references. */
-export function latestReplyText(view: ChatThreadView): string {
+export function latestReplyText(view: FolderlessThreadView): string {
   const attempt = view.turns.at(-1)?.attempts.at(-1);
   if (attempt === undefined) return "";
   const bodies = new Map(view.contents.map((content) => [String(content.contentId), content.body]));
@@ -248,7 +257,7 @@ export function latestReplyText(view: ChatThreadView): string {
 /** Stops the turn in flight; a thread with nothing running is left alone. */
 export async function interruptAgentTurn(
   session: OpenedLocalControlSession,
-  thread: ChatThreadView,
+  thread: FolderlessThreadView,
 ): Promise<HostRefusal | { readonly kind: "interrupted" } | { readonly kind: "nothing-running" }> {
   const turn = thread.turns.at(-1);
   const attempt = turn?.attempts.at(-1);
@@ -262,10 +271,10 @@ export async function interruptAgentTurn(
     return { kind: "nothing-running" };
   }
   const response = await session.send({
-    path: "/api/chat/commands",
+    path: THREAD_COMMAND_PATH.text,
     method: "POST",
     body: {
-      kind: "interrupt-chat-turn",
+      kind: THREAD_COMMAND.text.interruptTurn,
       threadId: String(thread.thread.id),
       expectedVersion: thread.thread.version,
       turnId: String(turn.id),
@@ -448,7 +457,7 @@ export async function takeAgentSteering(
 }
 
 /**
- * The thread's Side Chat, opened by the host: one read-only Chat thread about
+ * The thread's Side Chat, opened by the host: one read-only text thread about
  * this thread, the same one the app's Side Chat panel shows. It can read the
  * source but never message, steer, or approve it.
  */
@@ -524,21 +533,21 @@ export async function reviseAgentGoal(
   return { kind: "refused", message: refusalMessage(response, "The goal was not revised.") };
 }
 
-export function isAgentTurnRunning(thread: ChatThreadView | undefined): boolean {
+export function isAgentTurnRunning(thread: FolderlessThreadView | undefined): boolean {
   const outcome = thread?.turns.at(-1)?.attempts.at(-1)?.outcome;
   return outcome === "streaming" || outcome === "queued" || outcome === "waiting";
 }
 
 /**
- * Chat threads on the host, newest first by when each last moved: a pin, a
+ * text threads on the host, newest first by when each last moved: a pin, a
  * rename or a snooze does not bring a thread to the top.
  */
 export async function listAgentThreads(
   session: OpenedLocalControlSession,
-): Promise<ReadonlyArray<ChatNavigationThread>> {
+): Promise<ReadonlyArray<FolderlessNavigationRow>> {
   const response = await session.send({ path: "/api/chat/navigation", method: "GET" });
   if (response.status !== 200) return [];
-  return [...decodeHostAnswer(ChatNavigation)(response.body).threads].sort((a, b) =>
+  return [...decodeHostAnswer(FolderlessThreadNavigation)(response.body).threads].sort((a, b) =>
     threadActivityTime(b).localeCompare(threadActivityTime(a)),
   );
 }
@@ -546,7 +555,7 @@ export async function listAgentThreads(
 export interface AgentNavigationThread {
   readonly id: string;
   readonly title: string;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly projectId?: string | undefined;
   readonly updatedAt: string;
   readonly executing: boolean;
@@ -557,24 +566,24 @@ export interface AgentNavigationThread {
 /** Lightweight projections; these reads never observe Git or change the active window. */
 export async function listAgentNavigation(
   session: OpenedLocalControlSession,
-  mode: "chat" | "work" | "code",
+  mode: ThreadRoute,
 ): Promise<readonly AgentNavigationThread[]> {
   const response = await session.send({ path: `/api/${mode}/navigation`, method: "GET" });
   if (response.status !== 200)
     throw new Error(refusalMessage(response, "Thread navigation is unavailable."));
-  if (mode === "chat")
-    return decodeHostAnswer(ChatNavigation)(response.body).threads.map((thread) => ({
+  if (mode === THREAD_ROUTE.text)
+    return decodeHostAnswer(FolderlessThreadNavigation)(response.body).threads.map((thread) => ({
       ...thread,
       mode,
       updatedAt: threadActivityTime(thread),
       awaitingInput: thread.awaitingInput === true,
     }));
   const view =
-    mode === "code"
-      ? decodeHostAnswer(CodeNavigation)(response.body)
-      : decodeHostAnswer(WorkThreadNavigation)(response.body);
+    mode === THREAD_ROUTE.checkout
+      ? decodeHostAnswer(CheckoutThreadNavigation)(response.body)
+      : decodeHostAnswer(FolderThreadNavigation)(response.body);
   const reviewIds = new Set<string>();
-  if (mode === "code") {
+  if (mode === THREAD_ROUTE.checkout) {
     const board = await session.send({
       path: "/api/code/board",
       method: "POST",
@@ -629,7 +638,7 @@ export interface AgentModelChoice {
 /** Models offered by enabled providers, including native coding runtimes. */
 export async function listAgentModels(
   session: OpenedLocalControlSession,
-  scope: "harness" | "chat" | "coding" | "work" = "coding",
+  scope: "harness" | typeof THREAD_ROUTE.text | "coding" | typeof THREAD_ROUTE.folder = "coding",
 ): Promise<ReadonlyArray<AgentModelChoice>> {
   const response = await session.send({ path: "/api/providers/bootstrap", method: "GET" });
   if (response.status !== 200) return [];
@@ -666,7 +675,7 @@ export async function listAgentModels(
     const observed = observations.find((state) => String(state.instanceId) === String(instance.id));
     for (const model of observed?.models ?? []) {
       if (
-        scope === "work" &&
+        scope === THREAD_ROUTE.folder &&
         !hasWorkToolAuthority(instance.driverKind, model, observed?.verifiedToolModelIds ?? [])
       )
         continue;
@@ -686,16 +695,16 @@ export async function listAgentModels(
 
 export async function changeAgentModel(
   session: OpenedLocalControlSession,
-  thread: Pick<ChatThreadView, "thread">,
+  thread: Pick<FolderlessThreadView, "thread">,
   choice: Pick<AgentModelChoice, "instanceId" | "modelId"> & {
     readonly modelOptionValues?: Readonly<Record<string, string>>;
   },
 ): Promise<HostRefusal | { readonly kind: "changed" }> {
   const response = await session.send({
-    path: "/api/chat/commands",
+    path: THREAD_COMMAND_PATH.text,
     method: "POST",
     body: {
-      kind: "change-chat-provider",
+      kind: THREAD_COMMAND.text.changeProvider,
       threadId: String(thread.thread.id),
       expectedVersion: thread.thread.version,
       providerInstanceId: choice.instanceId,
@@ -717,23 +726,26 @@ export async function changeAgentThreadModel(
   thread: {
     readonly id: string;
     readonly version: number;
-    readonly mode: "chat" | "work" | "code";
+    readonly mode: ThreadRoute;
   },
   choice: Pick<AgentModelChoice, "instanceId" | "modelId"> & {
     readonly modelOptionValues?: Readonly<Record<string, string>>;
   },
 ): Promise<HostRefusal | { readonly kind: "changed" }> {
-  if (thread.mode === "chat")
+  if (thread.mode === THREAD_ROUTE.text)
     return changeAgentModel(
       session,
-      { thread: { id: thread.id, version: thread.version } } as Pick<ChatThreadView, "thread">,
+      { thread: { id: thread.id, version: thread.version } } as Pick<
+        FolderlessThreadView,
+        "thread"
+      >,
       choice,
     );
   const response = await session.send({
-    path: thread.mode === "code" ? "/api/code/commands" : "/api/work/threads/commands",
+    path: THREAD_COMMAND_PATH_BY_ROUTE[thread.mode],
     method: "POST",
     body: {
-      kind: `change-${thread.mode}-thread-provider`,
+      kind: THREAD_COMMAND_BY_ROUTE[thread.mode].changeProvider,
       threadId: thread.id,
       expectedVersion: thread.version,
       providerInstanceId: choice.instanceId,
@@ -793,7 +805,7 @@ export async function restoreAgentThread(
 export interface AgentLifecycleThread {
   readonly id: string;
   readonly version: number;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
 }
 
 async function sendAgentThreadLifecycle(
@@ -802,15 +814,10 @@ async function sendAgentThreadLifecycle(
   lifecycle: "archived" | "active",
 ) {
   const response = await session.send({
-    path:
-      thread.mode === "code"
-        ? "/api/code/commands"
-        : thread.mode === "work"
-          ? "/api/work/threads/commands"
-          : "/api/chat/commands",
+    path: THREAD_COMMAND_PATH_BY_ROUTE[thread.mode],
     method: "POST",
     body: {
-      kind: `change-${thread.mode}-thread-lifecycle`,
+      kind: THREAD_COMMAND_BY_ROUTE[thread.mode].changeLifecycle,
       threadId: thread.id,
       expectedVersion: thread.version,
       lifecycle,
@@ -856,7 +863,7 @@ export async function uploadAgentAttachment(
   session: OpenedLocalControlSession,
   threadId: string,
   path: string,
-  mode: "chat" | "work" | "code" = "chat",
+  mode: ThreadRoute = THREAD_ROUTE.text,
 ): Promise<HostRefusal | { readonly kind: "uploaded"; readonly attachmentId: string }> {
   const mediaType = attachmentMediaType(path);
   if (mediaType === undefined) {
@@ -871,13 +878,13 @@ export async function uploadAgentAttachment(
   const attachmentId = randomUUID();
   const response = await session.send({
     path: `/api/${mode}/attachments`,
-    method: mode === "chat" ? "POST" : "PUT",
+    method: mode === THREAD_ROUTE.text ? "POST" : "PUT",
     bytes,
     headers: {
       "content-type": mediaType,
-      [`x-octant-${mode}-thread-id`]: threadId,
-      [`x-octant-${mode}-attachment-id`]: attachmentId,
-      [`x-octant-${mode}-display-name`]: encodeURIComponent(basename(path)),
+      [THREAD_HEADERS_BY_ROUTE[mode].threadId]: threadId,
+      [THREAD_HEADERS_BY_ROUTE[mode].attachmentId]: attachmentId,
+      [THREAD_HEADERS_BY_ROUTE[mode].displayName]: encodeURIComponent(basename(path)),
     },
   });
   if (response.status !== 200) {
@@ -889,11 +896,11 @@ export async function uploadAgentAttachment(
   return {
     kind: "uploaded",
     attachmentId:
-      mode === "chat"
-        ? String(decodeHostAnswer(ChatAttachment)(response.body).id)
-        : mode === "code"
-          ? String(decodeHostAnswer(CodeAttachmentReference)(response.body).attachmentId)
-          : String(decodeHostAnswer(WorkAttachmentReference)(response.body).attachmentId),
+      mode === THREAD_ROUTE.text
+        ? String(decodeHostAnswer(FolderlessAttachment)(response.body).id)
+        : mode === THREAD_ROUTE.checkout
+          ? String(decodeHostAnswer(CheckoutAttachmentReference)(response.body).attachmentId)
+          : String(decodeHostAnswer(FolderAttachmentReference)(response.body).attachmentId),
   };
 }
 

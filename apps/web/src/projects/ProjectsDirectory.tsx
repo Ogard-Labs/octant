@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import "../styles/projects-directory.css";
 import "../styles/surface-table.css";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
@@ -180,7 +181,7 @@ function ProjectCard(props: {
   const { project, status, work } = props;
   const railPins = props.railPins?.pinnableIds.has(String(project.id)) ? props.railPins : undefined;
   const describedBy = useId();
-  const root = project.type === "chat" ? undefined : project.binding.canonicalRoot;
+  const root = project.type === THREAD_ROUTE.text ? undefined : project.binding.canonicalRoot;
   return (
     <li
       className="project-card"
@@ -208,7 +209,7 @@ function ProjectCard(props: {
             )}{" "}
             {root === undefined ? (
               status === "Available" ? (
-                "Chat Project"
+                "No folder"
               ) : null
             ) : (
               <span className="project-card__path" title={root}>
@@ -287,7 +288,7 @@ function RailPinButton(props: {
 
 function projectStatus(project: ProjectSummary, availability?: ProjectAvailability): string {
   if (project.lifecycle === "archived") return "Archived";
-  if (project.type === "chat") return "Available";
+  if (project.type === THREAD_ROUTE.text) return "Available";
   if (availability?.status === "unavailable") return "Relink required";
   if (availability?.status === "unverified") return "Unverified";
   return "Available";

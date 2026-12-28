@@ -59,7 +59,7 @@ export class PairedDeviceAlerts {
   constructor(options: PairedDeviceAlertsOptions) {
     this.#options = options;
     this.#selectHead = options.connection.prepare(
-      `SELECT aggregate_version FROM aggregate_heads WHERE aggregate_type = ? AND aggregate_id = ?`,
+      `SELECT aggregate_version FROM aggregate_heads WHERE stream = ? AND aggregate_id = ?`,
     );
   }
 

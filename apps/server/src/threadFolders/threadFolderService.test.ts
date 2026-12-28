@@ -1,15 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
-  decodeChatThread,
+  decodeThreadWithoutFolder,
   decodeWindowId,
-  decodeWorkThread,
-  type ChatThread,
-  type CodeThread,
+  decodeThreadWithFolderGrant,
+  type ThreadWithoutFolder,
+  type ThreadWithCheckout,
   type Project,
   type ProjectId,
   type ShellSettings,
-  type WorkThread,
+  type ThreadWithFolderGrant,
 } from "@octant/contracts";
 import { DEFAULT_THREAD_FOLDER_RULE } from "@octant/contracts/thread-folders";
 import { defaultShellSettings } from "@octant/domain/shell-policy";
@@ -29,8 +29,8 @@ function createHarness(
   initialSettings: Partial<ShellSettings> = {},
   options: {
     readonly threadStatuses?: Readonly<Record<string, Partial<SidebarThreadStatusInput>>>;
-    readonly workThreads?: ReadonlyArray<WorkThread>;
-    readonly chatThreads?: ReadonlyArray<ChatThread>;
+    readonly folderThreads?: ReadonlyArray<ThreadWithFolderGrant>;
+    readonly folderlessThreads?: ReadonlyArray<ThreadWithoutFolder>;
   } = {},
 ) {
   const connection = openSqlite(":memory:");
@@ -47,7 +47,7 @@ function createHarness(
     ...defaultShellSettings(),
     ...initialSettings,
   };
-  let codeThreads: ReadonlyArray<CodeThread> = [
+  let checkoutThreads: ReadonlyArray<ThreadWithCheckout> = [
     {
       id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
       projectId: PROJECT_A,
@@ -56,7 +56,7 @@ function createHarness(
       pinned: false,
       updatedAt: NOW,
       checkoutId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
-    } as unknown as CodeThread,
+    } as unknown as ThreadWithCheckout,
     {
       id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
       projectId: PROJECT_A,
@@ -65,7 +65,7 @@ function createHarness(
       pinned: false,
       updatedAt: NOW,
       checkoutId: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
-    } as unknown as CodeThread,
+    } as unknown as ThreadWithCheckout,
     {
       id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
       projectId: PROJECT_A,
@@ -74,9 +74,9 @@ function createHarness(
       pinned: true,
       updatedAt: NOW,
       checkoutId: "ffffffff-ffff-4fff-8fff-ffffffffffff",
-    } as unknown as CodeThread,
+    } as unknown as ThreadWithCheckout,
   ];
-  const workThreads = options.workThreads ?? [];
+  const folderThreads = options.folderThreads ?? [];
   const projects: ReadonlyArray<Project> = [
     { id: PROJECT_A, name: "Octant Web" } as unknown as Project,
   ];
@@ -88,11 +88,11 @@ function createHarness(
       readShellSettings: () => ({ settings, aggregateVersion: 1 as never }),
       readThreadFolderState: (mode) => readThreadFolderState(connection, mode),
       readProjects: () => projects,
-      readChatThreads: () => options.chatThreads ?? [],
-      readCodeThreads: () => codeThreads,
+      readThreadsWithoutFolder: () => options.folderlessThreads ?? [],
+      readThreadsWithCheckout: () => checkoutThreads,
       readCodeCheckouts: () => [],
     },
-    readWorkThreads: () => workThreads,
+    readThreadsWithFolderGrant: () => folderThreads,
     readThreadStatus: (_mode, threadIds) => {
       const map = new Map<string, Partial<SidebarThreadStatusInput>>();
       for (const threadId of threadIds) {
@@ -113,8 +113,8 @@ function createHarness(
     setSettings: (patch: Partial<ShellSettings>) => {
       settings = { ...settings, ...patch };
     },
-    setCodeThreads: (next: ReadonlyArray<CodeThread>) => {
-      codeThreads = next;
+    setCheckoutThreads: (next: ReadonlyArray<ThreadWithCheckout>) => {
+      checkoutThreads = next;
     },
     changedCount: () => changedCount,
     close: () => connection.close(),
@@ -271,7 +271,7 @@ describe("ThreadFolderService", () => {
   });
 
   it("keeps Tools off out of the agent's open thread list and folder rules in both modes", () => {
-    const chat = decodeChatThread({
+    const chat = decodeThreadWithoutFolder({
       id: "a3333333-3333-4333-8333-333333333333",
       title: "Private question",
       lifecycle: "active",
@@ -288,7 +288,7 @@ describe("ThreadFolderService", () => {
     });
     const harness = createHarness(
       { threadFoldersEnabled: true, threadFoldersAutoFileEnabled: true },
-      { chatThreads: [chat] },
+      { folderlessThreads: [chat] },
     );
     try {
       for (const mode of ["work", "chat"] as const) {
@@ -299,7 +299,7 @@ describe("ThreadFolderService", () => {
     }
   });
 
-  it("never moves a pinned Work or Chat thread either", () => {
+  it("never moves a pinned folder or text thread either", () => {
     const open = {
       projectId: PROJECT_A,
       lifecycle: "active",
@@ -309,10 +309,10 @@ describe("ThreadFolderService", () => {
       createdAt: NOW,
       updatedAt: NOW,
     };
-    const workThread = (id: string, title: string, pinned: boolean) =>
-      decodeWorkThread({ ...open, id, title, ...(pinned ? { pinned } : {}) });
-    const chatThread = (id: string, title: string, pinned: boolean) =>
-      decodeChatThread({
+    const folderThread = (id: string, title: string, pinned: boolean) =>
+      decodeThreadWithFolderGrant({ ...open, id, title, ...(pinned ? { pinned } : {}) });
+    const folderlessThread = (id: string, title: string, pinned: boolean) =>
+      decodeThreadWithoutFolder({
         ...open,
         id,
         title,
@@ -324,13 +324,13 @@ describe("ThreadFolderService", () => {
     const harness = createHarness(
       { threadFoldersEnabled: true, threadFoldersAutoFileEnabled: true },
       {
-        workThreads: [
-          workThread("a1111111-1111-4111-8111-111111111111", "Draft the brief", false),
-          workThread("a2222222-2222-4222-8222-222222222222", "Pinned plan", true),
+        folderThreads: [
+          folderThread("a1111111-1111-4111-8111-111111111111", "Draft the brief", false),
+          folderThread("a2222222-2222-4222-8222-222222222222", "Pinned plan", true),
         ],
-        chatThreads: [
-          chatThread("a3333333-3333-4333-8333-333333333333", "Loose question", false),
-          chatThread("a4444444-4444-4444-8444-444444444444", "Pinned notes", true),
+        folderlessThreads: [
+          folderlessThread("a3333333-3333-4333-8333-333333333333", "Loose question", false),
+          folderlessThread("a4444444-4444-4444-8444-444444444444", "Pinned notes", true),
         ],
       },
     );

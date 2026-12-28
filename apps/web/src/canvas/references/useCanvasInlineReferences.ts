@@ -1,7 +1,8 @@
+import { THREAD_WORKSPACE, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import { decodeCanvasId, type CanvasId } from "@octant/contracts/canvas-identity";
 import type { ProjectId } from "@octant/contracts";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   canvasFileReferenceName,
   canvasInlineReference,
@@ -9,25 +10,24 @@ import {
 } from "@octant/domain/canvas-document-policy";
 import { useContext, useMemo, useRef } from "react";
 import { ThreadReferencesContext } from "../../threadReferences/ThreadReferences";
-import { threadModeLabel } from "../../threadReferences/threadModeLabel";
 import type { RichTextReferenceOption } from "../editor/RichTextEditor";
 import type { CanvasInlineReferences, CanvasInlineReferenceTarget } from "./canvasInlineReferences";
 
 /** How the shell opens a Canvas in a tab. */
 export interface CanvasOpenRequest {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly title: string;
   readonly canvasId: CanvasId;
-  /** The Canvas's Project, or null for a Chat Canvas owned by its thread. */
+  /** The Canvas's Project, or null when only the thread owns it. */
   readonly projectId: ProjectId | null;
 }
 
 const CLOSED: CanvasInlineReferenceTarget = { kind: "closed" };
 const SCOPE_MODE = {
-  "chat-virtual": "chat",
-  "work-root": "work",
-  "code-worktree": "code",
-} as const satisfies Record<string, OctantMode>;
+  [THREAD_WORKSPACE.text]: THREAD_ROUTE.text,
+  [THREAD_WORKSPACE.folder]: THREAD_ROUTE.folder,
+  [THREAD_WORKSPACE.checkout]: THREAD_ROUTE.checkout,
+} as const satisfies Record<string, ThreadRoute>;
 const MATCHES_PER_KIND = 6;
 
 /**
@@ -154,23 +154,23 @@ export function useInlineReferenceSearch(
         threads === undefined
           ? []
           : [
-              ...threads.chat.map((thread) => ({ thread, mode: "chat" as const })),
-              ...threads.work.map((thread) => ({ thread, mode: "work" as const })),
-              ...threads.code.map((thread) => ({ thread, mode: "code" as const })),
+              ...threads[THREAD_ROUTE.text],
+              ...threads[THREAD_ROUTE.folder],
+              ...threads[THREAD_ROUTE.checkout],
             ];
       const named = rows
         .filter(
-          ({ thread }) =>
+          (thread) =>
             (needle === "" || thread.title.toLowerCase().includes(needle)) &&
             canvasInlineReference(
               canvasInlineReferenceHref({ kind: "thread", id: thread.threadId }),
             ) !== undefined,
         )
         .slice(0, MATCHES_PER_KIND)
-        .map(({ thread, mode }) => ({
+        .map((thread) => ({
           href: canvasInlineReferenceHref({ kind: "thread", id: thread.threadId }),
           title: thread.title,
-          meta: `${threadModeLabel(mode)} thread`,
+          meta: "Thread",
         }));
       return [...canvases, ...fileOptions, ...named];
     };

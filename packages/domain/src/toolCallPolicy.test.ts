@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { describe, expect, it } from "vitest";
 import {
   decodeToolActionAuthority,
@@ -513,7 +514,7 @@ describe("resolveToolCall fail-closed order", () => {
   });
 
   it("7a. web-search sends a tainted thread's data-looking query outside Strict and refuses it under Strict", () => {
-    const search = (mode: "chat" | "work" | "code", strict: boolean | undefined) =>
+    const search = (mode: ThreadRoute, strict: boolean | undefined) =>
       resolveToolCall(
         baseInput({
           mode,
@@ -621,7 +622,7 @@ describe("Code language reads", () => {
     ...overrides,
   });
 
-  it("lets a Code thread read under every posture, Plan and a marked thread included, without asking", () => {
+  it("lets a checkout thread read under every posture, Plan and a marked thread included, without asking", () => {
     for (const executionPolicy of [
       "plan",
       "approval-gated",

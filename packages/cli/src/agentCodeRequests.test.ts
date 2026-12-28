@@ -1,6 +1,10 @@
 import { expect, it } from "vitest";
 import { PENDING_REQUEST_APPROVAL_SUBJECTS_MEDIA_TYPE } from "@octant/contracts/pending-requests";
-import { answerCodeRequest, codeApprovalOpensThread, readCodeRequests } from "./agentCodeRequests";
+import {
+  answerCodeRequest,
+  checkoutApprovalOpensThread,
+  readCodeRequests,
+} from "./agentCodeRequests";
 import type { OpenedLocalControlSession, LocalControlRequest } from "./localControl";
 const threadId = "00000000-0000-4000-8000-000000000001";
 const checkoutId = "00000000-0000-4000-8000-000000000002";
@@ -210,7 +214,7 @@ it("refuses to answer a move into or out of Plan with y or n, and sends the pers
   expect(result.requests).toHaveLength(2);
   seen.length = 0;
   for (const approval of result.requests) {
-    const opens = codeApprovalOpensThread(approval);
+    const opens = checkoutApprovalOpensThread(approval);
     expect(opens).toContain("Open this thread in the Octant app");
     for (const text of ["y", "yes", "n"]) {
       expect(await answerCodeRequest(session, approval, text)).toBe(opens);
@@ -218,5 +222,7 @@ it("refuses to answer a move into or out of Plan with y or n, and sends the pers
   }
   expect(seen).toEqual([]);
   const [levelChange] = result.requests;
-  expect(levelChange === undefined ? "" : codeApprovalOpensThread(levelChange)).toContain("Plan");
+  expect(levelChange === undefined ? "" : checkoutApprovalOpensThread(levelChange)).toContain(
+    "Plan",
+  );
 });

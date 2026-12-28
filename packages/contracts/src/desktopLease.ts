@@ -1,3 +1,4 @@
+import { FolderBoundRoute } from "./threadRoute";
 import { Schema } from "effect";
 import { GuidString, NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { EventActor, UtcTimestamp } from "./events";
@@ -103,8 +104,8 @@ export const DesktopMachine = Schema.Struct({
 });
 export type DesktopMachine = typeof DesktopMachine.Type;
 
-/** Chat never leases: a Chat Project has no root to send an artifact from. */
-export const DesktopLeaseMode = Schema.Literals(["work", "code"]);
+/** Chat never leases: a memory Project has no root to send an artifact from. */
+export const DesktopLeaseMode = FolderBoundRoute;
 export type DesktopLeaseMode = typeof DesktopLeaseMode.Type;
 
 export const DesktopLeaseOwner = Schema.Struct({
@@ -772,7 +773,7 @@ export const decodeHostDisplayAnswer = Schema.decodeUnknownSync(
 );
 
 /**
- * What a person's Desktop tab asks the host for one Code thread. The host
+ * What a person's Desktop tab asks the host for one checkout thread. The host
  * derives the person from the authenticated window or paired device that
  * sent it, never from the body.
  */

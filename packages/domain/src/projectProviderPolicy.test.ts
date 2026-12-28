@@ -2,7 +2,7 @@ import {
   decodeProject,
   decodeProviderInstance,
   decodeProviderModel,
-  type CodeProject,
+  type CheckoutProject,
   type ProviderInstance,
   type ProviderModel,
 } from "@octant/contracts";
@@ -13,7 +13,7 @@ import {
   ProjectProviderPolicyRejected,
 } from "./projectProviderPolicy";
 
-const project: CodeProject = decodeProject({
+const project: CheckoutProject = decodeProject({
   id: "80000000-0000-4000-8000-000000000001",
   type: "code",
   name: "Code",
@@ -35,7 +35,7 @@ const project: CodeProject = decodeProject({
   ],
   codeAccessPersistence: "current-session",
   providerPolicy: { mode: "all", providerInstanceIds: [] },
-}) as CodeProject;
+}) as CheckoutProject;
 
 const provider: ProviderInstance = decodeProviderInstance({
   id: "80000000-0000-4000-8000-000000000010",
@@ -67,7 +67,7 @@ const model: ProviderModel = decodeProviderModel({
 
 describe("project provider policy", () => {
   it("allows projects without a policy by default", () => {
-    const legacy = { ...project, providerPolicy: undefined } as CodeProject;
+    const legacy = { ...project, providerPolicy: undefined } as CheckoutProject;
     expect(isProviderAllowedByProjectPolicy(legacy, provider, model)).toBe(true);
   });
 

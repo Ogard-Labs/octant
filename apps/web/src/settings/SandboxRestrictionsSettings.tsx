@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useEffect, useId, useState, useRef } from "react";
 import {
   decodeSandboxPolicy,
@@ -11,7 +12,7 @@ import {
   publishSandboxRestrictionsSnapshot,
   sandboxRestrictionsScopeKey,
   useSandboxRestrictionsSnapshot,
-} from "../code/useSandboxRestrictionsSnapshot";
+} from "../checkout/useSandboxRestrictionsSnapshot";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -41,11 +42,15 @@ export interface SandboxRestrictionsSettingsProps {
   readonly onOpenStrict?: (() => void) | undefined;
 }
 const defaultScopes: ReadonlyArray<SandboxSettingsScope> = [
-  { id: "code", label: "General threads", scope: { kind: "settings", mode: "code" } },
-  { id: "work", label: "Folder threads", scope: { kind: "settings", mode: "work" } },
+  {
+    id: "code",
+    label: "General threads",
+    scope: { kind: "settings", mode: THREAD_ROUTE.checkout },
+  },
+  { id: "work", label: "Folder threads", scope: { kind: "settings", mode: THREAD_ROUTE.folder } },
 ];
-const GENERAL_THREADS: SandboxRestrictionsScope = { kind: "settings", mode: "code" };
-const FOLDER_THREADS: SandboxRestrictionsScope = { kind: "settings", mode: "work" };
+const GENERAL_THREADS: SandboxRestrictionsScope = { kind: "settings", mode: THREAD_ROUTE.checkout };
+const FOLDER_THREADS: SandboxRestrictionsScope = { kind: "settings", mode: THREAD_ROUTE.folder };
 
 type StrictFacts = Pick<SandboxRestrictionsSnapshot, "strict" | "legacyStrict">;
 

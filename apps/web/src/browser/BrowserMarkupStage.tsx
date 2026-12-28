@@ -34,7 +34,7 @@ export interface BrowserMarkupStageProps {
   /** The person's own kept capture, as the host answered the read. */
   readonly dataUrl: string;
   /** Resolves once the composer has answered; the bar stays busy until then. */
-  readonly onAddToChat: (file: File) => void | Promise<void>;
+  readonly onAddToThread: (file: File) => void | Promise<void>;
   readonly onClose: () => void;
   /** The tool the person asked for when they opened the drawing; the pen otherwise. */
   readonly initialTool?: MarkupTool | undefined;
@@ -328,7 +328,7 @@ export function BrowserMarkupStage(props: BrowserMarkupStageProps) {
     }
   }
 
-  async function addToChat(): Promise<void> {
+  async function addToThread(): Promise<void> {
     if (picture.status !== "ready" || exporting) return;
     commitEntry();
     setExporting(true);
@@ -345,7 +345,7 @@ export function BrowserMarkupStage(props: BrowserMarkupStageProps) {
       return;
     }
     setExporting(true);
-    await props.onAddToChat(new File([blob], MARKUP_FILE_NAME, { type: "image/png" }));
+    await props.onAddToThread(new File([blob], MARKUP_FILE_NAME, { type: "image/png" }));
     setExporting(false);
     // Still here: the composer refused the picture. Keys go on working.
     layer.current?.focus();
@@ -461,7 +461,7 @@ export function BrowserMarkupStage(props: BrowserMarkupStageProps) {
             canRedo={state.future.length > 0}
             canUndo={state.past.length > 0}
             ink={ink}
-            onAddToChat={() => void addToChat()}
+            onAddToThread={() => void addToThread()}
             onClose={props.onClose}
             onDelete={() => dispatch({ type: "remove-selected" })}
             onInk={setInk}

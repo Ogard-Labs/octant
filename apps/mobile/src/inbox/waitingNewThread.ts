@@ -1,21 +1,22 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { MobileModelOption } from "@octant/client-runtime";
-import type { CodeNewThreadWorkspace, ProviderModelOptionValues } from "@octant/contracts";
+import type { NewThreadWorkspace, ProviderModelOptionValues } from "@octant/contracts";
 import type { WaitingMessage, WaitingStart } from "../outbox/outbox";
 import type { FileToWait } from "../outbox/outboxStore";
 import { WAITING_FILES_COPY } from "../outbox/waitingFilesCopy";
 import { MOBILE_COPY } from "../copy";
-import type { MobileCreateMode } from "./createModePresentation";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { defaultAttachmentName } from "./thread/imageBytes";
 import type { HeldAttachment } from "./useNewThreadAttachments";
 
 /** What a New thread draft holds when its computer cannot be reached. */
 export interface NewThreadDraftToWait {
-  readonly mode: MobileCreateMode;
+  readonly mode: ThreadRoute;
   readonly ownFolder: boolean;
   readonly project: { readonly projectId: string; readonly name: string } | undefined;
   readonly model: Pick<MobileModelOption, "providerInstanceId" | "modelId"> | undefined;
   readonly modelOptionValues: ProviderModelOptionValues;
-  readonly workspace: CodeNewThreadWorkspace | undefined;
+  readonly workspace: NewThreadWorkspace | undefined;
   /** What the computer has to be asked about before the thread is made. */
   readonly needsComputer: Readonly<
     Record<
@@ -35,7 +36,7 @@ export function newThreadToWait(
 ):
   | {
       readonly status: "ready";
-      readonly mode: MobileCreateMode;
+      readonly mode: ThreadRoute;
       readonly threadId: string;
       readonly start: WaitingStart;
     }
@@ -56,18 +57,19 @@ export function newThreadToWait(
   };
   const threadId = newId();
   if (draft.ownFolder)
-    // Made as Code, as Send does; an older computer answers with Work.
+    // Request a private checkout as on Send. An older host can return a folder.
     return {
       status: "ready",
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       threadId,
       start: { ...model, projectId: newId(), ownFolder: true },
     };
-  if (draft.mode === "chat") return { status: "ready", mode: "chat", threadId, start: model };
+  if (draft.mode === THREAD_ROUTE.text)
+    return { status: "ready", mode: THREAD_ROUTE.text, threadId, start: model };
   if (draft.project === undefined)
     return {
       status: "refused",
-      why: draft.mode === "code" ? MOBILE_COPY.codeNoProject : MOBILE_COPY.workNoProject,
+      why: MOBILE_COPY.chooseAvailableProject,
     };
   return {
     status: "ready",
@@ -77,7 +79,7 @@ export function newThreadToWait(
       ...model,
       projectId: draft.project.projectId,
       projectName: draft.project.name,
-      ...(draft.mode === "code" && draft.workspace !== undefined
+      ...(draft.mode === THREAD_ROUTE.checkout && draft.workspace !== undefined
         ? { workspace: draft.workspace }
         : {}),
     },
@@ -110,5 +112,5 @@ export function heldFromWaiting(files: ReadonlyArray<FileToWait>): ReadonlyArray
 export function waitingStartTitle(message: Pick<WaitingMessage, "mode" | "start">): string {
   if (message.start?.projectName !== undefined)
     return WAITING_FILES_COPY.newThreadIn(message.start.projectName);
-  return message.mode === "chat" ? WAITING_FILES_COPY.newChat : WAITING_FILES_COPY.newThread;
+  return WAITING_FILES_COPY.newThread;
 }

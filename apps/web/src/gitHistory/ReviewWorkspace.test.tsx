@@ -1,7 +1,7 @@
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { decodeCodeThreadId } from "@octant/contracts/code";
+import { decodeThreadId } from "@octant/contracts/thread-id";
 import { decodeUtcTimestamp } from "@octant/contracts/events";
 import type { AgentRunReviewResponse } from "@octant/contracts";
 import { resultPacketFixture } from "../agents/agentActivityFixtures";
@@ -23,7 +23,7 @@ const packet = resultPacketFixture({
   review: metadata,
   files: { status: "recorded", items: [], reviewStatus: "available" },
 });
-const threadId = decodeCodeThreadId(String(packet.parentThreadId));
+const threadId = decodeThreadId(String(packet.parentThreadId));
 const diff = [
   "diff --git a/src/parser.ts b/src/parser.ts",
   "--- a/src/parser.ts",

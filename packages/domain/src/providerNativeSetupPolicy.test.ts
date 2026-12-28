@@ -183,7 +183,7 @@ describe("a key provider running as itself", () => {
       hooks: false,
       projectCode: false,
     });
-    // A Chat thread is never Full access, and a Project's trust does not reach it.
+    // A text thread is never Full access, and a Project's trust does not reach it.
     expect(
       resolveProviderNativeSetup({
         driverKind: "codex",

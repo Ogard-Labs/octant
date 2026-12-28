@@ -1,7 +1,8 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import "../styles/work-list.css";
 import "../styles/inbox.css";
 import type { GithubCatalogueReadResponse } from "@octant/contracts";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type {
   DecisionSuggestion,
   ThreadPendingRequest,
@@ -11,7 +12,7 @@ import type { GithubAssignedWorkPage } from "@octant/contracts";
 import type { AssignedLinearIssuesList } from "./loadAssignedLinearIssues";
 import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { Issue, Filter, Inbox } from "../ui/icons";
-import { pullRequestStateMark } from "../code/pullRequestState";
+import { pullRequestStateMark } from "../checkout/pullRequestState";
 import {
   useContext,
   useEffect,
@@ -371,7 +372,7 @@ export function InboxView(props: InboxViewProps) {
         ? pairedSource.asks
         : pairedOpen.filter(({ item }) => matchesInboxFilter(item, filter)).map(({ ask }) => ask),
     onOpen(hostId, threadId) {
-      remember("code", threadId, hostId);
+      remember(THREAD_ROUTE.checkout, threadId, hostId);
       pairedSource.onOpen(hostId, threadId);
     },
   };
@@ -436,7 +437,7 @@ export function InboxView(props: InboxViewProps) {
       : choices.values().next().value;
   const activeFilter = INBOX_FILTERS.find((entry) => entry.id === filter);
 
-  function remember(mode: OctantMode, threadId: string, pairedHostId?: string) {
+  function remember(mode: ThreadRoute, threadId: string, pairedHostId?: string) {
     navigation?.visit({
       mode,
       threadId,
@@ -451,7 +452,7 @@ export function InboxView(props: InboxViewProps) {
   }
 
   // The Decisions panel shares the same source. Only Inbox rows start a return trip.
-  function fromInbox<T extends { readonly mode: OctantMode; readonly threadId: string }>(
+  function fromInbox<T extends { readonly mode: ThreadRoute; readonly threadId: string }>(
     open: (row: T) => void,
   ) {
     return (row: T) => {

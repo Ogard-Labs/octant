@@ -5,8 +5,8 @@ import type {
   ProjectGithubLogins,
 } from "@octant/contracts";
 import { classifyGithubAuthentication } from "@octant/domain";
-import type { GhCommandPort } from "../code/ghPullRequestPort";
-import { mapConcurrentOrdered } from "../code/boundedReads";
+import type { GhCommandPort } from "../checkout/ghPullRequestPort";
+import { mapConcurrentOrdered } from "../checkout/boundedReads";
 import { sanitizedEnvironment } from "./ghAuthenticationPort";
 import {
   isValidGithubLogin,

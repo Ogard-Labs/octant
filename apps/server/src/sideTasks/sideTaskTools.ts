@@ -1,7 +1,8 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   MAX_CODE_PLANNER_PROPOSAL_INTENT_LENGTH,
   MAX_CODE_PLANNER_PROPOSAL_RATIONALE_LENGTH,
-  MAX_CODE_THREAD_TITLE_LENGTH,
+  MAX_CHECKOUT_THREAD_TITLE_LENGTH,
   MAX_PENDING_CODE_PLANNER_PROPOSALS,
   MAX_SIDE_TASK_PROMPT_LENGTH,
   MAX_SIDE_TASK_REASON_LENGTH,
@@ -9,15 +10,15 @@ import {
   SIDE_TASK_BOARD_ALLOWLIST_ENTRY,
   SIDE_TASK_TOOL_NAME,
   decodeCodePlannerProposalDraft,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeSideTaskId,
   decodeSideTaskOffer,
-  type OctantMode,
+  type ThreadRoute,
   type ProviderToolDefinition,
   type WindowId,
 } from "@octant/contracts";
 import { decideProfileToolConstraint, isToolAllowedByAllowlist } from "@octant/domain";
-import type { CodePlannerToolPort } from "../code/codePlannerTools";
+import type { CodePlannerToolPort } from "../checkout/codePlannerTools";
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
 import type { SideTaskStore } from "./sideTaskStore";
 
@@ -27,7 +28,7 @@ import type { SideTaskStore } from "./sideTaskStore";
  * the way in. The schema states the tighter of each so a model meets neither
  * as a surprise refusal.
  */
-const BOARD_TITLE_LENGTH = Math.min(MAX_SIDE_TASK_TITLE_LENGTH, MAX_CODE_THREAD_TITLE_LENGTH);
+const BOARD_TITLE_LENGTH = Math.min(MAX_SIDE_TASK_TITLE_LENGTH, MAX_CHECKOUT_THREAD_TITLE_LENGTH);
 const BOARD_REASON_LENGTH = Math.min(
   MAX_SIDE_TASK_REASON_LENGTH,
   MAX_CODE_PLANNER_PROPOSAL_RATIONALE_LENGTH,
@@ -41,20 +42,20 @@ const BOARD_PROMPT_LENGTH = Math.min(
  * What an agent of the offering thread can do, one sentence per mode: the
  * model writes the brief for that reach, not for a thread of its own.
  */
-const AGENT_REACH: Readonly<Record<OctantMode, string>> = {
-  chat: "An agent here only reads and researches; it changes nothing.",
-  work: "An agent here works in this thread's Project folder.",
-  code: "An agent here works in its own worktree from the last commit.",
+const AGENT_REACH: Readonly<Record<ThreadRoute, string>> = {
+  [THREAD_ROUTE.text]: "An agent here only reads and researches; it changes nothing.",
+  [THREAD_ROUTE.folder]: "An agent here works in this thread's Project folder.",
+  [THREAD_ROUTE.checkout]: "An agent here works in its own worktree from the last commit.",
 };
 
-export function sideTaskDefinition(mode: OctantMode, board: boolean): ProviderToolDefinition {
+export function sideTaskDefinition(mode: ThreadRoute, board: boolean): ProviderToolDefinition {
   return {
     name: SIDE_TASK_TOOL_NAME,
     description: [
       "Offer the person a task that should run on its own: out-of-scope work you noticed (a real bug, stale docs, missing tests, dead code, or a security problem that would bloat this change), a piece the person asked to split off, run separately, or run in the background, or a real next step your reply recommends.",
       "The person sees a card after your reply and chooses whether an agent of this thread runs it or this thread does it. Do not wait for that answer, and do not also do the work yourself here; continue with your current task. If an agent runs it, its result comes back to this thread as a child result.",
       "Do not offer vague style notes, one-line tweaks you can make now, or hunches you have not checked.",
-      mode === "code"
+      mode === THREAD_ROUTE.checkout
         ? "The prompt must stand alone for a reader with none of this conversation: name the files, what you saw, and what done looks like."
         : "The prompt must stand alone for a reader with none of this conversation: name what you saw and what done looks like.",
       AGENT_REACH[mode],
@@ -101,7 +102,7 @@ function refused(message: string) {
  * offer; the answer tells the model so, and never reports what the person
  * later decides.
  *
- * In a Code Project's designated planner thread it also takes target
+ * In a checkout Project's designated planner thread it also takes target
  * `board`, which records a pending planner proposal instead of a side-task
  * card. That proposal is still only an offer: only a person confirms it in the
  * Project planner, and the planner has no creation authority of its own. The
@@ -113,10 +114,10 @@ function refused(message: string) {
 export function createSideTaskTools(input: {
   readonly store: Pick<SideTaskStore, "offer">;
   readonly threadId: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly projectId?: string | undefined;
   /**
-   * The running turn in the mode's own identity (a Chat turn, a Work turn, or
+   * The running turn in the mode's own identity (a folderless turn, a folder turn, or
    * a Code operation), stamped on every offer so the card sits after that
    * turn's reply and a conversation excerpt waits for it. Absent only where
    * the caller has no turn to name.
@@ -134,9 +135,9 @@ export function createSideTaskTools(input: {
 }): AppManagedToolSet {
   const allowlist = input.toolConstraints ?? [];
   const plannerThread = () =>
-    input.mode === "code" &&
+    input.mode === THREAD_ROUTE.checkout &&
     input.planner !== undefined &&
-    input.planner.port.isPlannerThread(decodeCodeThreadId(input.threadId));
+    input.planner.port.isPlannerThread(decodeThreadId(input.threadId));
   const board =
     plannerThread() && isToolAllowedByAllowlist(allowlist, SIDE_TASK_BOARD_ALLOWLIST_ENTRY);
   return {
@@ -260,7 +261,7 @@ async function offerToBoard(
   }
   let outcome: Awaited<ReturnType<CodePlannerToolPort["propose"]>>;
   try {
-    outcome = await planner.port.propose(planner.windowId, decodeCodeThreadId(threadId), {
+    outcome = await planner.port.propose(planner.windowId, decodeThreadId(threadId), {
       title: draft.title,
       intent: draft.intent,
       ...(draft.rationale === undefined ? {} : { rationale: draft.rationale }),

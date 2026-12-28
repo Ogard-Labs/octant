@@ -6,13 +6,13 @@ import {
   decodeCodeCheckoutIdentity,
   decodeCodeRepositoryId,
   type CodeCheckoutIdentity,
-  type CodeThread,
-} from "@octant/contracts/code";
+  type ThreadWithCheckout,
+} from "@octant/contracts/checkout-threads";
 import { decodeBindingRevisionId, type BindingRevisionId } from "@octant/contracts/projects";
 import type { ServerProject } from "@octant/contracts/server-projects";
 import type { WindowId } from "@octant/contracts/shell";
-import type { CodeCheckoutObservationPort } from "../code/codeService";
-import { managedWorktreeHostScope } from "../code/managedWorktreeHostScope";
+import type { CodeCheckoutObservationPort } from "../checkout/checkoutThreadService";
+import { managedWorktreeHostScope } from "../checkout/managedWorktreeHostScope";
 import type {
   NativeHarnessComposition,
   ServerFileTools,
@@ -25,10 +25,10 @@ import type { ServerRuntimeRecords } from "./serverRuntimeRecords";
 import { createServerShell, type ServerShellOptions } from "./serverShell";
 
 /**
- * Code threads in a server Project. Canonical: docs/design/server-projects.md
+ * checkout threads in a server Project. Canonical: docs/design/server-projects.md
  * § Threads.
  *
- * A server Project's thread is an ordinary Code thread on this host's journal
+ * A server Project's thread is an ordinary checkout thread on this host's journal
  * whose checkout is a `remote-root` derived from the Project alone, under
  * labels of its own, so it never names a checkout of the retired SSH target
  * build and no local Files, Git, terminal, test, or checkpoint path resolves
@@ -141,7 +141,7 @@ export interface ServerThreadPlace {
 export function serverThreadOf(
   store: Pick<ServerProjectStore, "codeProject">,
   thread: Pick<
-    CodeThread,
+    ThreadWithCheckout,
     "id" | "projectId" | "bindingRevisionId" | "repositoryId" | "checkoutId"
   >,
 ): ServerThreadPlace | undefined {
@@ -170,7 +170,7 @@ export function serverThreadOf(
 export function serverProjectOf(
   store: Pick<ServerProjectStore, "codeProject">,
   thread: Pick<
-    CodeThread,
+    ThreadWithCheckout,
     "id" | "projectId" | "bindingRevisionId" | "repositoryId" | "checkoutId"
   >,
 ): ServerProject | undefined {
@@ -200,7 +200,7 @@ export function withServerCodeCheckouts(
 export function serverCodeCheckoutRoot(
   store: Pick<ServerProjectStore, "codeProject">,
   thread: Pick<
-    CodeThread,
+    ThreadWithCheckout,
     "id" | "projectId" | "bindingRevisionId" | "repositoryId" | "checkoutId"
   >,
 ) {
@@ -215,7 +215,7 @@ export function serverCodeCheckoutRoot(
       };
 }
 
-export type ServerCodeTurnBinding =
+export type ServerCheckoutTurnBinding =
   | { readonly status: "bound"; readonly tools: AppManagedToolSet }
   /** The thread's runtime runs on the server itself, started through this placement. */
   | { readonly status: "placed"; readonly placement: ProviderServerPlacement }
@@ -224,9 +224,9 @@ export type ServerCodeTurnBinding =
 export const SERVER_RUNTIME_NOT_HARNESS =
   "A thread in a Project on a server runs on the Octant Harness, or on a runtime that runs on the server itself, such as Codex. This one acts on this computer's files. Choose another model.";
 
-/** Said when a Work thread in a server Project picks a runtime other than the Octant Harness. */
+/** Said when a folder thread in a server Project picks a runtime other than the Octant Harness. */
 export const SERVER_WORK_RUNTIME_NOT_HARNESS =
-  "A Work thread in a Project on a server runs on the Octant Harness. This model's runtime acts on this computer's files or runs on the server only in Code. Choose another model.";
+  "This server Project requires the Octant Harness. Choose a model that can use the files on that server.";
 
 /** Said when Strict is on for a thread whose runtime would run on its server. */
 export const SERVER_PLACEMENT_STRICT_REFUSAL =
@@ -246,7 +246,7 @@ const SERVER_NOT_REGISTERED =
  * Binds a server thread's turn before anything launches: the harness's
  * tools with the file tools and shell on the server, or why it cannot run.
  */
-export function bindServerCodeTurn(
+export function bindServerCheckoutTurn(
   options: {
     readonly store: Pick<ServerProjectStore, "codeProject" | "addressOf" | "serverOf">;
     /** `refusal` names why no call may go to the server now, such as a suspended machine. */
@@ -262,7 +262,7 @@ export function bindServerCodeTurn(
     ) => "recorded" | "unavailable";
   },
   input: {
-    readonly thread: CodeThread;
+    readonly thread: ThreadWithCheckout;
     readonly windowId: WindowId;
     readonly secrets: ReadonlyArray<string>;
     /** The thread's runtime reports that it runs on a server over the connection. */
@@ -270,7 +270,7 @@ export function bindServerCodeTurn(
     /** Strict is on for this thread; absent counts as on. */
     readonly strict?: boolean;
   },
-): ServerCodeTurnBinding {
+): ServerCheckoutTurnBinding {
   const place = serverThreadOf(options.store, input.thread);
   if (place === undefined) return { status: "refused", message: SERVER_NOT_REGISTERED };
   const project = place.project;

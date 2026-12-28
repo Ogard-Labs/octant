@@ -8,6 +8,7 @@
  * tool call id that step already names.
  */
 
+import { THREAD_ROUTE } from "./threadProtocol";
 import { Schema } from "effect";
 import { GuidString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { UtcTimestamp } from "./events";
@@ -40,7 +41,7 @@ export const MAX_TOOL_CALL_RECORD_THREAD_BYTES = 16 * 1024 * 1024;
 export const MAX_TOOL_CALL_CONTENT_EVENT_CHARACTERS = 65_536;
 
 /** The modes whose tool calls keep a record. Code replays its own tool activity. */
-export const ThreadToolCallRecordMode = Schema.Literals(["chat", "work"]);
+export const ThreadToolCallRecordMode = Schema.Literals([THREAD_ROUTE.text, THREAD_ROUTE.folder]);
 export type ThreadToolCallRecordMode = typeof ThreadToolCallRecordMode.Type;
 
 /** `truncated` says the call's text was longer than what is kept. */
@@ -69,7 +70,7 @@ export const ThreadToolCallRecord = Schema.Struct({
 });
 export type ThreadToolCallRecord = typeof ThreadToolCallRecord.Type;
 
-/** A Chat attempt id or a Work turn's request id. */
+/** A folderless attempt id or a folder turn's request id. */
 export const ThreadToolCallRecordTurnId = boundedNonEmptyText(255);
 
 export const ThreadToolCallRecordsRequest = Schema.Struct({

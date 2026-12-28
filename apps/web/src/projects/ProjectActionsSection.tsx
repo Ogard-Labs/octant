@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ProjectTerminalClient } from "@octant/client-runtime/project-terminal-client";
 import type { ProjectRepositorySuggestion } from "@octant/contracts/project-repository-config";
 import type { ProjectActionSuggestion } from "@octant/contracts/project-terminals";
@@ -14,11 +16,11 @@ import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantInput } from "../ui/base/OctantInput";
 
-type BoundProjectSummary = Extract<ProjectSummary, { readonly type: "work" | "code" }>;
+type BoundProjectSummary = Extract<ProjectSummary, { readonly type: FolderBoundRoute }>;
 
 export interface ProjectActionsSectionProps {
   readonly project: Pick<BoundProjectSummary, "id" | "actions"> & {
-    readonly type?: "work" | "code";
+    readonly type?: FolderBoundRoute;
   };
   /** Asks the host what the Project's files suggest; absent when this window has no route to it. */
   readonly client?: Pick<ProjectTerminalClient, "execute">;
@@ -74,7 +76,7 @@ function actionsOf(rows: ReadonlyArray<Row>): ReadonlyArray<ProjectAction> | und
 }
 
 /**
- * A Code Project's named terminal actions: a command and the folder it runs in,
+ * A checkout Project's named terminal actions: a command and the folder it runs in,
  * shown as buttons in the Project header and the command palette. The person
  * writes each one or confirms a suggestion from the Project's own files; the
  * host decides whether the list may be saved and what running one may do.
@@ -228,7 +230,7 @@ export function ProjectActionsSection(props: ProjectActionsSectionProps) {
           >
             <X aria-hidden="true" size={16} />
           </OctantButton>
-          {props.project.type !== "code" ? null : (
+          {props.project.type !== THREAD_ROUTE.checkout ? null : (
             <label className="project-actions__preparation">
               <OctantCheckbox
                 checked={row.preparesWorktrees === true}

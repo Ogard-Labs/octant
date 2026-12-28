@@ -118,7 +118,7 @@ it("reads a thread's server over its Project's route and tells a refused window 
       value={{
         catalog: "ready",
         projects: [{ projectId: "p1" as never, name: "Box", location: "box:/srv" }],
-        workProjects: [],
+        folderProjects: [],
         refresh: () => undefined,
       }}
     >
@@ -144,7 +144,7 @@ it("says a server that is not Linux does not report load and stops asking", asyn
       value={{
         catalog: "ready",
         projects: [{ projectId: "p1" as never, name: "Box", location: "box:/srv" }],
-        workProjects: [],
+        folderProjects: [],
         refresh: () => undefined,
       }}
     >
@@ -166,7 +166,7 @@ it("reads no host while the server Project catalog has not answered, instead of 
   vi.stubGlobal("fetch", fetchMock);
   render(
     <ServerCodeProjectsContext.Provider
-      value={{ catalog: "failed", projects: [], workProjects: [], refresh: () => undefined }}
+      value={{ catalog: "failed", projects: [], folderProjects: [], refresh: () => undefined }}
     >
       <VitalsModule
         serverUrl="http://127.0.0.1:4000"

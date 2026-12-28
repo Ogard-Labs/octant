@@ -926,7 +926,7 @@
 .setrow[data-setting-id="user-profile"],
 .setrow[data-setting-id="save-diagnostics"]:has(.support-bundle__review),
 .setrow[data-setting-id="export-diagnostics"]:has(.diagnostics-export__receipt),
-.setrow[data-setting-id="chat-personality"],
+.setrow[data-setting-id="text-personality"],
 .setrow[data-setting-id="code-editor-arguments"],
 .setrow[data-setting-id="execution-context"],
 .setrow[data-setting-id="synthesis"],
@@ -946,7 +946,7 @@
 .setrow[data-setting-id="user-profile"] > .setrow-control,
 .setrow[data-setting-id="save-diagnostics"]:has(.support-bundle__review) > .setrow-control,
 .setrow[data-setting-id="export-diagnostics"]:has(.diagnostics-export__receipt) > .setrow-control,
-.setrow[data-setting-id="chat-personality"] > .setrow-control,
+.setrow[data-setting-id="text-personality"] > .setrow-control,
 .setrow[data-setting-id="code-editor-arguments"] > .setrow-control,
 .setrow[data-setting-id="execution-context"] > .setrow-control,
 .setrow[data-setting-id="synthesis"] > .setrow-control,
@@ -3661,23 +3661,23 @@ html[data-octant-increased-contrast="true"]
    share one left edge. Stacked editors (the model picker, instructions, editor
    arguments) opt out through the compound-editor rule above. */
 /* The fallback picker and its Clear action share the control column. */
-.chat-settings__fallback {
+.folderless-settings__fallback {
   display: flex;
   align-items: center;
   gap: var(--oct-space-2);
 }
 
-.chat-settings .setrow-control > .settings-view__text-input,
+.folderless-settings .setrow-control > .settings-view__text-input,
 .code-settings .setrow-control > .settings-view__text-input {
   width: var(--oct-settings-control);
 }
 
-.chat-settings .setrow-control > textarea.settings-view__text-input,
+.folderless-settings .setrow-control > textarea.settings-view__text-input,
 .code-settings .setrow-control > textarea.settings-view__text-input {
   width: 100%;
 }
 
-.chat-settings > .provider-settings__alert,
+.folderless-settings > .provider-settings__alert,
 .code-settings .settings-card-section--open > .provider-settings__alert {
   margin-top: var(--oct-space-3);
 }

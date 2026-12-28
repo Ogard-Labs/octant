@@ -11,7 +11,7 @@ const boundedNonEmptyText = (maximumBytes: number) =>
     Schema.makeFilter((value) => encoder.encode(value).byteLength <= maximumBytes),
   );
 
-/** The most touched issues a Code thread's navigation entry carries. */
+/** The most touched issues a checkout thread's navigation entry carries. */
 export const MAX_THREAD_TOUCHED_ISSUES = 100;
 
 const TouchedIssueFacts = {
@@ -23,7 +23,7 @@ const TouchedIssueFacts = {
 };
 
 /**
- * An issue a Code thread's tool calls wrote to (created, commented on,
+ * An issue a checkout thread's tool calls wrote to (created, commented on,
  * edited, closed or reopened), from its journal alone. The host lists a
  * GitHub issue only in a repository the window may read, and a Linear issue
  * only while Linear is connected; nothing here was fetched for the read.

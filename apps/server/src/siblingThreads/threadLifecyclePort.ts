@@ -1,3 +1,4 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import type {
   ProviderExecutionPolicy,
   ProviderModelOptionValues,
@@ -50,9 +51,9 @@ export interface OutsideCaller {
   readonly fromComputer?: string;
 }
 
-/** The levels a launched Code thread may name. */
+/** The levels a launched checkout thread may name. */
 export const CODE_LAUNCH_LEVELS = ["approval-gated", "auto-accept-edits", "full-access"] as const;
-/** The levels a launched Work thread may name. */
+/** The levels a launched folder thread may name. */
 export const WORK_LAUNCH_LEVELS = [
   "ask-first",
   "auto-accept-edits",
@@ -72,7 +73,7 @@ export interface ThreadLaunchSpec {
   readonly reasoning?: string;
   readonly options?: Readonly<Record<string, string | boolean>>;
   readonly modelOptionValues?: ProviderModelOptionValues;
-  /** A Code level in a Code Project, a Work level in a Work Project; never Plan. */
+  /** A Code level in a checkout Project, a Work level in a folder Project; never Plan. */
   readonly level?: ThreadLaunchLevel;
   readonly outputSchema?: Readonly<Record<string, unknown>>;
 }
@@ -83,7 +84,7 @@ export interface ThreadLifecycleToolOutcome {
 }
 
 /**
- * Starts threads in another Work or Code Project of this host for an agent's
+ * Starts threads in another folder or checkout Project of this host for an agent's
  * `launch`, after the tool admitted that Project with
  * `siblingThreadActionable`. The caller's level and its ask are bound where
  * the turn is wired. A thread with no level named starts at the lower of the
@@ -97,7 +98,7 @@ export type CrossProjectLaunch = (
     readonly callerThreadId: string;
     readonly callerProjectId: string;
     readonly projectId: string;
-    readonly mode: "work" | "code";
+    readonly mode: FolderBoundRoute;
     readonly strict: boolean;
     readonly threads: ReadonlyArray<ThreadLaunchSpec>;
     /** The other computer an agent's launch came from, named in each first message. */
@@ -320,5 +321,5 @@ export interface ThreadLifecycleToolPort {
 export type ThreadReadToolPort = Pick<ThreadLifecycleToolPort, "search"> &
   Required<Pick<ThreadLifecycleToolPort, "readPaginated">>;
 
-/** Why an action Work has no command for refuses: a Work thread has no such state. */
-export const NOT_AVAILABLE_IN_WORK = "Not available in Work.";
+/** Shown when a thread has no checkout for the requested operation. */
+export const CHECKOUT_REQUIRED_MESSAGE = "This operation requires a checkout.";

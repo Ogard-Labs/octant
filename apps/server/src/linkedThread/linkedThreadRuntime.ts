@@ -1,8 +1,8 @@
+import { THREAD_WORKSPACE, THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type {
   AgentRunAuthority,
-  ChatThread,
-  ChatThreadView,
-  ChatThreadId,
+  ThreadWithoutFolder,
+  FolderlessThreadView,
   EventActor,
   LinkedThreadLimitSnapshot,
   LinkedThreadPromptPreviewCommand,
@@ -11,44 +11,48 @@ import type {
   ProviderInstanceId,
   ProviderModelId,
 } from "@octant/contracts";
-import { decodeChatThreadId } from "@octant/contracts";
+import { type ThreadId, decodeThreadId } from "@octant/contracts";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import {
   LINKED_THREAD_REVIEW_ISOLATED_AUTHORITY,
   selectLinkedThreadRoute,
   type LinkedThreadRouteCandidate,
 } from "@octant/domain";
-import type { ChatService } from "../chat/chatService";
+import type { FolderlessThreadService } from "../folderless/folderlessThreadService";
 import { LinkedThreadService } from "./linkedThreadService";
 
 export interface LinkedThreadRuntimeOptions {
   readonly actor: EventActor;
-  readonly chat: Pick<ChatService, "execute">;
+  readonly [THREAD_ROUTE.text]: Pick<FolderlessThreadService, "execute">;
   /**
    * Read the authoritative Chat view so linked-thread provenance compares
    * against the aggregate-head version exposed to the renderer, not the raw
    * projection version.
    */
-  readonly readChatThreadView: (
-    threadId: ChatThreadId,
-  ) => Pick<ChatThreadView, "thread"> | undefined;
+  readonly readFolderlessThreadView: (
+    threadId: ThreadId,
+  ) => Pick<FolderlessThreadView, "thread"> | undefined;
   readonly authorityCeiling?: AgentRunAuthority;
 }
 
 function sourceThreadFor(
   options: LinkedThreadRuntimeOptions,
   command: LinkedThreadPromptPreviewCommand,
-): ChatThread | undefined {
-  if (command.sourceScope.mode !== "chat" || command.targetScope.mode !== "chat") return undefined;
+): ThreadWithoutFolder | undefined {
+  if (
+    command.sourceScope.mode !== THREAD_ROUTE.text ||
+    command.targetScope.mode !== THREAD_ROUTE.text
+  )
+    return undefined;
   if (
     command.sourceScope.hostId !== LOCAL_HOST_ID ||
     command.targetScope.hostId !== LOCAL_HOST_ID ||
-    command.sourceScope.workspace.kind !== "chat-virtual" ||
-    command.targetScope.workspace.kind !== "chat-virtual"
+    command.sourceScope.workspace.kind !== THREAD_WORKSPACE.text ||
+    command.targetScope.workspace.kind !== THREAD_WORKSPACE.text
   ) {
     return undefined;
   }
-  const source = options.readChatThreadView(decodeChatThreadId(command.sourceThreadId))?.thread;
+  const source = options.readFolderlessThreadView(decodeThreadId(command.sourceThreadId))?.thread;
   if (source === undefined || source.toolsOff === true || source.lifecycle !== "active")
     return undefined;
   if (source.version !== command.sourceVersion) return undefined;
@@ -88,25 +92,25 @@ export function createLinkedThreadRuntime(
   return new LinkedThreadService({
     creation: {
       create: async ({ authenticatedWindowId, preview, targets }) => {
-        if (preview.targetScope.mode !== "chat") {
+        if (preview.targetScope.mode !== THREAD_ROUTE.text) {
           return targets.map((target) => ({
             targetIndex: target.targetIndex,
             label: target.label,
             status: "rejected" as const,
-            reason: "Parallel review execution is currently available for Chat threads only.",
+            reason: "Parallel reviews are available only in text conversations.",
           }));
         }
         const projectId =
-          preview.targetScope.workspace.kind === "chat-virtual"
+          preview.targetScope.workspace.kind === THREAD_WORKSPACE.text
             ? (preview.targetScope.workspace.projectId ?? undefined)
             : undefined;
         const results = [];
         for (const target of targets) {
           let createdThreadId: LinkedThreadTargetThreadId | undefined;
           try {
-            const created = await options.chat.execute({
-              kind: "create-chat-thread",
-              threadId: decodeChatThreadId(target.threadId),
+            const created = await options[THREAD_ROUTE.text].execute({
+              kind: THREAD_COMMAND.text.create,
+              threadId: decodeThreadId(target.threadId),
               hostId: preview.targetScope.hostId,
               ...(projectId === undefined ? {} : { projectId }),
               title: target.label,
@@ -118,8 +122,8 @@ export function createLinkedThreadRuntime(
               thread.providerInstanceId !== preview.routingReceipt.selectedProviderInstanceId ||
               thread.modelId !== preview.routingReceipt.selectedModelId
             ) {
-              const changed = await options.chat.execute({
-                kind: "change-chat-provider",
+              const changed = await options[THREAD_ROUTE.text].execute({
+                kind: THREAD_COMMAND.text.changeProvider,
                 threadId: thread.id,
                 expectedVersion: thread.version,
                 providerInstanceId: preview.routingReceipt.selectedProviderInstanceId,
@@ -128,9 +132,9 @@ export function createLinkedThreadRuntime(
               if (changed.kind !== "thread-updated") throw new Error("provider selection failed");
               thread = changed.thread;
             }
-            await options.chat.execute(
+            await options[THREAD_ROUTE.text].execute(
               {
-                kind: "send-chat-turn",
+                kind: THREAD_COMMAND.text.sendTurn,
                 threadId: thread.id,
                 expectedVersion: thread.version,
                 prompt: target.prompt,
@@ -142,7 +146,7 @@ export function createLinkedThreadRuntime(
               label: target.label,
               status: "created" as const,
               threadId: target.threadId,
-              resultRefId: `chat-thread:${String(target.threadId)}`,
+              resultRefId: `thread.text:${String(target.threadId)}`,
             });
           } catch {
             results.push({
@@ -152,8 +156,8 @@ export function createLinkedThreadRuntime(
               ...(createdThreadId === undefined ? {} : { threadId: createdThreadId }),
               ...(createdThreadId === undefined
                 ? {}
-                : { resultRefId: `chat-thread:${String(createdThreadId)}` }),
-              reason: "The linked Chat review thread could not be started.",
+                : { resultRefId: `thread.text:${String(createdThreadId)}` }),
+              reason: "The linked review thread could not be started.",
             });
           }
         }
@@ -163,7 +167,7 @@ export function createLinkedThreadRuntime(
     selectRoute: (command) => {
       const resolved = routeFor(command);
       if (resolved === undefined) {
-        return { kind: "denied", reason: "The source Chat thread route is unavailable or stale." };
+        return { kind: "denied", reason: "The source thread is unavailable or changed." };
       }
       return selectLinkedThreadRoute({
         requestedAuthority: command.requestedAuthority,
@@ -180,7 +184,7 @@ export function createLinkedThreadRuntime(
     routingReceiptFor: (command): LinkedThreadRoutingReceipt => {
       const resolved = routeFor(command);
       if (resolved === undefined) {
-        throw new Error("The source Chat thread route is unavailable or stale.");
+        throw new Error("The source thread is unavailable or changed.");
       }
       const providerInstanceId = resolved.source.providerInstanceId as ProviderInstanceId;
       const modelId = resolved.source.modelId as ProviderModelId;
@@ -211,7 +215,7 @@ export function createLinkedThreadRuntime(
         contextSnapshotId: command.contextSnapshotId,
         effectiveAuthorityDigest: "linked-thread-review-read-only-v1",
         hostId: LOCAL_HOST_ID,
-        mode: "chat",
+        mode: THREAD_ROUTE.text,
         ...(resolved.source.projectId === undefined
           ? {}
           : { projectId: resolved.source.projectId }),

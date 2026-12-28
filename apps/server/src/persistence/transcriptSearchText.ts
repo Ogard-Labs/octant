@@ -1,4 +1,4 @@
-import { MAX_CHAT_TRANSCRIPT_SEARCH_SNIPPET_LENGTH } from "@octant/contracts";
+import { MAX_FOLDERLESS_TRANSCRIPT_SEARCH_SNIPPET_LENGTH } from "@octant/contracts";
 
 /**
  * Text rules every mode's message search shares, so a needle matches, is
@@ -20,7 +20,7 @@ export function escapeLikePattern(value: string): string {
 export function clipTranscriptSearchSnippet(
   body: string,
   needle: string,
-  maxLength: number = MAX_CHAT_TRANSCRIPT_SEARCH_SNIPPET_LENGTH,
+  maxLength: number = MAX_FOLDERLESS_TRANSCRIPT_SEARCH_SNIPPET_LENGTH,
 ): {
   readonly snippet: string;
   readonly matchRanges: ReadonlyArray<{ readonly start: number; readonly end: number }>;
@@ -80,7 +80,7 @@ export function parseSearchTerms(query: string): ReadonlyArray<string> {
 export function clipSearchSnippet(
   body: string,
   terms: ReadonlyArray<string>,
-  maxLength: number = MAX_CHAT_TRANSCRIPT_SEARCH_SNIPPET_LENGTH,
+  maxLength: number = MAX_FOLDERLESS_TRANSCRIPT_SEARCH_SNIPPET_LENGTH,
   maxRanges = 8,
 ): {
   readonly snippet: string;

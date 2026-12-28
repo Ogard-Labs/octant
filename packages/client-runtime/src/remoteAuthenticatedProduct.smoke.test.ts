@@ -10,12 +10,12 @@ import { decodeStableHostId } from "@octant/contracts/remote-access";
 import { createInMemoryDeviceKeyStore } from "./remotePairingClient";
 import { createRemoteSessionBridge } from "./remoteSessionBridge";
 import {
-  exerciseRemoteChatMutation,
-  exerciseRemoteChatSurface,
+  exerciseRemoteFolderlessMutation,
+  exerciseRemoteFolderlessThreadSurface,
   exerciseRemoteCodeMutation,
-  exerciseRemoteCodeSurface,
+  exerciseRemoteCheckoutSurface,
   exerciseRemoteWorkMutation,
-  exerciseRemoteWorkSurface,
+  exerciseRemoteFolderSurface,
   exerciseRemoteProviderSurface,
   exerciseRemoteSettingsSurface,
 } from "./remoteProductMutations";
@@ -131,11 +131,11 @@ describe("remote authenticated product smoke", () => {
     await waitUntil(() => bridge.getState().kind === "ready");
     expect(server.productProofVerified()).toBe(false);
 
-    await exerciseRemoteChatSurface({ bridge });
-    await exerciseRemoteChatMutation({ bridge });
-    await exerciseRemoteWorkSurface({ bridge });
+    await exerciseRemoteFolderlessThreadSurface({ bridge });
+    await exerciseRemoteFolderlessMutation({ bridge });
+    await exerciseRemoteFolderSurface({ bridge });
     await exerciseRemoteWorkMutation({ bridge });
-    await exerciseRemoteCodeSurface({ bridge });
+    await exerciseRemoteCheckoutSurface({ bridge });
     await exerciseRemoteCodeMutation({ bridge });
     await exerciseRemoteProviderSurface({ bridge });
     await exerciseRemoteSettingsSurface({ bridge });

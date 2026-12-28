@@ -23,7 +23,7 @@ import {
   type AgentRun,
   type AgentRunAuthority,
   type NativeHarnessApproval,
-  type CodeThread,
+  type ThreadWithCheckout,
   type ProviderExecutionPolicy,
   type ToolActionAuthority,
 } from "@octant/contracts";
@@ -54,8 +54,8 @@ import {
   makeOpenAiCompatibleEndpoint,
   requestGeneration,
 } from "../providers/openAiCompatibleEndpoint";
-import { createLanguageServerEgress } from "../code/languageServerEgress";
-import { RepositoryTestProcessPort } from "../code/repositoryTestProcessPort";
+import { createLanguageServerEgress } from "../checkout/languageServerEgress";
+import { RepositoryTestProcessPort } from "../checkout/repositoryTestProcessPort";
 import { ToolCallAuthorityService } from "../toolCallAuthorityService";
 import { NativeHarnessApprovalStore } from "./nativeHarnessApprovals";
 import {
@@ -102,7 +102,7 @@ import {
 } from "./nativeHarnessWebFetch";
 import { harnessWebSearch } from "./nativeHarnessWebSearch";
 import { searchWebSearchBackends } from "../webSearch/webSearchBackends";
-import { webSearchSettingsFromChatAddress } from "@octant/domain";
+import { webSearchSettingsFromFolderlessAddress } from "@octant/domain";
 import { MIGRATED_SEARXNG_ENTRY_ID } from "../webSearch/webSearchSettingsService";
 import { createNativeHarnessShell } from "./nativeHarnessShell";
 
@@ -405,13 +405,13 @@ async function hostileCodeLead(options: {
     resolveWebSearch: () =>
       harnessWebSearch({
         readEligible: () =>
-          webSearchSettingsFromChatAddress(
+          webSearchSettingsFromFolderlessAddress(
             `http://127.0.0.1:${search.port}/`,
             MIGRATED_SEARXNG_ENTRY_ID,
           ).backends,
         search: (input) =>
           searchWebSearchBackends({
-            backends: webSearchSettingsFromChatAddress(
+            backends: webSearchSettingsFromFolderlessAddress(
               `http://127.0.0.1:${search.port}/`,
               MIGRATED_SEARXNG_ENTRY_ID,
             ).backends,
@@ -431,7 +431,7 @@ async function hostileCodeLead(options: {
     projectId: authority.projectId,
     providerInstanceId: authority.providerInstanceId,
     modelId: "harness-model",
-  } as unknown as CodeThread;
+  } as unknown as ThreadWithCheckout;
   /** Each call composes the tool set afresh, the way each new turn does. */
   const nextTurn = () => {
     const tools = composition.forCode({ thread, checkoutRoot, windowId: "window-1" });
@@ -1024,7 +1024,7 @@ describe("native harness inference and tool egress stay apart", () => {
         projectId: authority.projectId,
         providerInstanceId: authority.providerInstanceId,
         modelId: "harness-model",
-      } as unknown as CodeThread,
+      } as unknown as ThreadWithCheckout,
       checkoutRoot: temporaryDirectory("octant-egress-checkout-"),
       windowId: "window-1",
     });
@@ -1220,7 +1220,7 @@ describe("native harness command network", () => {
       projectId: authority.projectId,
       providerInstanceId: authority.providerInstanceId,
       modelId: "harness-model",
-    } as unknown as CodeThread;
+    } as unknown as ThreadWithCheckout;
     const lead = composition.forCode({ thread, checkoutRoot, windowId: "window-1" });
     if (lead === undefined) throw new Error("the harness offered no tools");
     const child = (childAuthority: Pick<AgentRunAuthority, "network" | "executionPolicy">) => {
@@ -4439,7 +4439,7 @@ describe("native harness tool egress grants and learn mode", () => {
 
   // Native probes: real Seatbelt on macOS, the real bubblewrap capsule and its
   // forwarder on Linux. Each command runs exactly as a harness `bash` call
-  // does, composed for an approval-gated or auto-accept-edits Code thread; the
+  // does, composed for an approval-gated or auto-accept-edits checkout thread; the
   // only fixture is "the public internet", one loopback origin the proxy
   // reaches through its injected resolver and dialer.
   describe("a marked thread's command confirmation", () => {
@@ -4592,7 +4592,7 @@ describe("native harness tool egress grants and learn mode", () => {
           projectId: String(egressProject),
           providerInstanceId: authority.providerInstanceId,
           modelId: "harness-model",
-        } as unknown as CodeThread,
+        } as unknown as ThreadWithCheckout,
         checkoutRoot,
         windowId: "window-1",
       });
@@ -5342,7 +5342,7 @@ describe("native harness tool egress grants and learn mode", () => {
           projectId: String(egressProject),
           providerInstanceId: authority.providerInstanceId,
           modelId: "harness-model",
-        } as unknown as CodeThread,
+        } as unknown as ThreadWithCheckout,
         checkoutRoot,
         windowId: "window-1",
       });

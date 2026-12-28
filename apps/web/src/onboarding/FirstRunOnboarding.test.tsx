@@ -101,9 +101,9 @@ function controller(
   };
 }
 
-const codeProjectId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" as ProjectId;
+const checkoutProjectId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" as ProjectId;
 const codeProject = {
-  id: codeProjectId,
+  id: checkoutProjectId,
   name: "octant",
   type: "code" as const,
   lifecycle: "active" as const,
@@ -132,7 +132,7 @@ function baseProps(): FirstRunOnboardingProps {
     onOpenProviderSettings: vi.fn(),
     onRescan: vi.fn(),
     scanning: false,
-    workEnabled: true,
+    folderThreadsEnabled: true,
     workModelGroups: [],
     codeModelGroups: [],
     onSelectModel: vi.fn(async () => true),
@@ -206,7 +206,7 @@ describe("FirstRunOnboarding", () => {
     await user.click(screen.getByRole("button", { name: "Start a thread" }));
     await waitFor(() =>
       expect(view.onStartThread).toHaveBeenCalledWith({
-        projectId: codeProjectId,
+        projectId: checkoutProjectId,
         mode: "code",
         prompt: expect.stringContaining("entry points"),
       }),
@@ -227,7 +227,10 @@ describe("FirstRunOnboarding", () => {
     await user.click(task);
     pending.resolve(true);
     await waitFor(() =>
-      expect(view.onStartThread).toHaveBeenCalledWith({ mode: "code", projectId: codeProjectId }),
+      expect(view.onStartThread).toHaveBeenCalledWith({
+        mode: "code",
+        projectId: checkoutProjectId,
+      }),
     );
   });
 
@@ -810,7 +813,7 @@ describe("FirstRunOnboarding", () => {
   it("excludes existing Work folders when Work is turned off", async () => {
     const user = userEvent.setup();
     const props = mount({
-      workEnabled: false,
+      folderThreadsEnabled: false,
       projects: [{ ...codeProject, name: "Notes", type: "work" }],
     });
 
@@ -910,7 +913,10 @@ describe("FirstRunOnboarding", () => {
 
     acceptSelection(true);
     await waitFor(() => expect(props.controller.complete).toHaveBeenCalledOnce());
-    expect(props.onStartThread).toHaveBeenCalledWith({ mode: "code", projectId: codeProjectId });
+    expect(props.onStartThread).toHaveBeenCalledWith({
+      mode: "code",
+      projectId: checkoutProjectId,
+    });
   });
 
   it("waits for turning a provider on to land before recording completion", async () => {
@@ -1008,7 +1014,10 @@ describe("FirstRunOnboarding", () => {
     await user.click(screen.getByRole("button", { name: "Start a thread" }));
 
     await waitFor(() => expect(props.controller.complete).toHaveBeenCalledOnce());
-    expect(props.onStartThread).toHaveBeenCalledWith({ mode: "code", projectId: codeProjectId });
+    expect(props.onStartThread).toHaveBeenCalledWith({
+      mode: "code",
+      projectId: checkoutProjectId,
+    });
   });
 
   it("says when the host did not record the outcome itself", () => {
@@ -1055,7 +1064,10 @@ describe("FirstRunOnboarding", () => {
     await user.click(screen.getByRole("button", { name: "Start a thread" }));
 
     await waitFor(() => expect(props.controller.complete).toHaveBeenCalledOnce());
-    expect(props.onStartThread).toHaveBeenCalledWith({ mode: "code", projectId: codeProjectId });
+    expect(props.onStartThread).toHaveBeenCalledWith({
+      mode: "code",
+      projectId: checkoutProjectId,
+    });
   });
 
   it("releases the modal when it sends the user to provider settings", async () => {
@@ -1396,7 +1408,7 @@ describe("FirstRunOnboarding", () => {
 
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
       expect(recorded).toEqual(["completed"]);
-      expect(onStartThread).toHaveBeenCalledWith({ mode: "code", projectId: codeProjectId });
+      expect(onStartThread).toHaveBeenCalledWith({ mode: "code", projectId: checkoutProjectId });
     });
 
     it("closes and records the skip from the final step", async () => {
@@ -1645,7 +1657,7 @@ describe("FirstRunOnboarding bringing in past sessions", () => {
     accounts: [{ providerInstanceId: instanceId, displayName: "Ollama", driverKind: "ollama" }],
     projects: [
       {
-        projectId: codeProjectId,
+        projectId: checkoutProjectId,
         sessions: [
           session("session-a", "Fix the login", Date.parse("2026-12-01T10:00:00Z")),
           session("session-b", "Add billing", Date.parse("2026-11-28T10:00:00Z")),
@@ -1711,7 +1723,7 @@ describe("FirstRunOnboarding bringing in past sessions", () => {
 
     await screen.findByRole("checkbox", { name: "Fix the login" });
     expect(list).toHaveBeenCalledWith(
-      { projectIds: [codeProjectId], withinDays: 30 },
+      { projectIds: [checkoutProjectId], withinDays: 30 },
       expect.anything(),
     );
     expect(screen.queryAllByRole("checkbox", { checked: true })).toHaveLength(0);
@@ -1732,7 +1744,7 @@ describe("FirstRunOnboarding bringing in past sessions", () => {
     await waitFor(() => expect(importSessions).toHaveBeenCalledOnce());
     expect(importSessions).toHaveBeenCalledWith(
       {
-        projectId: codeProjectId,
+        projectId: checkoutProjectId,
         providerInstanceId: instanceId,
         nativeSessionIds: ["session-a", "session-c"],
       },
@@ -1851,7 +1863,7 @@ describe("FirstRunOnboarding bringing in past sessions", () => {
       ...listed,
       projects: [
         {
-          projectId: codeProjectId,
+          projectId: checkoutProjectId,
           sessions: [
             { ...session("session-a", "Fix the login", 1_764_583_200_000), sizeBytes: 2_621_440 },
           ],
@@ -1932,7 +1944,7 @@ describe("FirstRunOnboarding bringing in past sessions", () => {
     await user.click(screen.getByRole("radio", { name: "Last 7 days" }));
     await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
     expect(list).toHaveBeenLastCalledWith(
-      { projectIds: [codeProjectId], providerInstanceIds: [instanceId], withinDays: 7 },
+      { projectIds: [checkoutProjectId], providerInstanceIds: [instanceId], withinDays: 7 },
       expect.anything(),
     );
   });

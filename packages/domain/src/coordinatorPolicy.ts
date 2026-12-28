@@ -13,7 +13,7 @@ import {
   type CoordinatorWorkerState,
   type ProviderExecutionPolicy,
 } from "@octant/contracts";
-import { ACCESS_POSTURE_RANK } from "./codePolicy";
+import { ACCESS_POSTURE_RANK } from "./checkoutThreadPolicy";
 
 /**
  * Pure policy for coordinator threads (docs/design/coordinator-threads.md)
@@ -90,7 +90,7 @@ export function decideCoordinatorRole(input: {
   readonly make: boolean;
   /** Coordinators of the thread's Project now, this thread included if it is one. */
   readonly coordinatorsInProject: number;
-  /** How many a Code Project may hold, from Settings; absent is the default. */
+  /** How many a checkout Project may hold, from Settings; absent is the default. */
   readonly coordinatorLimit?: number;
 }): CoordinatorRoleDecision {
   if (input.make === input.thread.coordinator) return { status: "unchanged" };
@@ -101,7 +101,7 @@ export function decideCoordinatorRole(input: {
   if (!input.thread.projectActive) {
     return {
       status: "refused",
-      message: "Only a thread of an active Code Project can coordinate.",
+      message: "Choose a thread in an active Project that supports coordinators.",
     };
   }
   if (input.thread.startedByCoordinator) {
@@ -114,14 +114,14 @@ export function decideCoordinatorRole(input: {
   if (input.coordinatorsInProject >= limit) {
     return {
       status: "refused",
-      message: `A Code Project may have at most ${limit === 1 ? "1 coordinator" : `${String(limit)} coordinators`}, the number set in Settings.`,
+      message: `A Project may have at most ${limit === 1 ? "1 coordinator" : `${String(limit)} coordinators`}, the number set in Settings.`,
     };
   }
   return { status: "allowed" };
 }
 
 /**
- * Whether a Code thread reads as a coordinator now. A thread holds the role
+ * Whether a checkout thread reads as a coordinator now. A thread holds the role
  * either on its own record or by being its Project's designated planner: the
  * planner reads as a coordinator whose starts always need approval, derived
  * from the designation so no journaled thread changes. A worker never

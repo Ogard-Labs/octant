@@ -848,7 +848,7 @@ describe("workflows tool", () => {
       ...(options.signal === undefined ? {} : { signal: options.signal }),
     });
 
-  it("offers octant_workflows in Work and Code turns only when the host gives a workflows port, and never in Chat", () => {
+  it("offers octant_workflows in folder and checkout turns only when the host gives a workflows port, and never in Chat", () => {
     const names = (port: PlatformToolHostPort) =>
       composeBuiltinPlatformToolSet({ port }).definitions.map((definition) => definition.name);
     expect(names(basePort())).not.toContain(WORKFLOWS_TOOL_NAME);
@@ -1274,6 +1274,22 @@ describe("public plan-proposal platform tool seam", () => {
     ]);
     expect(isReservedBuiltinPlatformToolName(ORGANIZE_THREADS_TOOL_NAME)).toBe(true);
     expect(isReservedBuiltinPlatformToolName(FILE_THREADS_TOOL_NAME)).toBe(true);
+
+    for (const name of [ORGANIZE_THREADS_TOOL_NAME, FILE_THREADS_TOOL_NAME]) {
+      const invalid = await builtinSet.execute({
+        name,
+        inputJson: JSON.stringify({ mode: "unknown" }),
+      });
+      expect(invalid).toMatchObject({
+        isError: true,
+        result: {
+          status: "invalid",
+          message: "Choose a supported thread filter or omit mode to use the default.",
+        },
+      });
+    }
+    expect(readOpenThreads).not.toHaveBeenCalled();
+    expect(createProposal).not.toHaveBeenCalled();
 
     const listed = await builtinSet.execute({ name: ORGANIZE_THREADS_TOOL_NAME, inputJson: "{}" });
     expect(listed.isError).toBeUndefined();

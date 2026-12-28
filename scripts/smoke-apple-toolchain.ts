@@ -14,7 +14,7 @@ import {
   APPLE_TOOLCHAIN_HOST_READ_PATHS,
   type AppleExecutionContext,
 } from "../apps/server/src/apple/appleToolchainService";
-import { RepositoryTestProcessPort } from "../apps/server/src/code/repositoryTestProcessPort";
+import { RepositoryTestProcessPort } from "../apps/server/src/checkout/repositoryTestProcessPort";
 
 const repositoryRoot = await realpath(process.cwd());
 const stateRoot = await mkdtemp(join(tmpdir(), "octant-apple-smoke-"));

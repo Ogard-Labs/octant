@@ -6,7 +6,7 @@ const offer = (job: Record<string, unknown>, price: Record<string, unknown>) =>
   decodeVideoGenerateOffer({
     offerId: "c5000000-0000-4000-8000-000000000001",
     kind: "video-generate",
-    threadKind: "chat-thread",
+    threadKind: "thread.text",
     scopeId: "c5000000-0000-4000-8000-000000000002",
     prompt: "A paper boat on a pond",
     images: [],

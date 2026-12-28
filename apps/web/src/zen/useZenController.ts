@@ -1,3 +1,4 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import type { ZenClient } from "@octant/client-runtime/zen-client";
 import { createZenClient } from "@octant/client-runtime/zen-client";
 import type {
@@ -21,9 +22,9 @@ import { MAX_ZEN_BACKGROUND_BYTES } from "@octant/contracts/zen";
 import { cycleZenSpace } from "@octant/domain";
 import type { WindowId } from "@octant/contracts/shell";
 import type { CanvasId } from "@octant/contracts/canvas";
-import type { CodeCheckoutId, CodeTerminalId, CodeThreadId } from "@octant/contracts/code";
+import type { CodeCheckoutId, CodeTerminalId } from "@octant/contracts/checkout-threads";
 import type { ProjectId } from "@octant/contracts/projects";
-import type { WorkThreadId } from "@octant/contracts/work-threads";
+import type { ThreadId } from "@octant/contracts/thread-id";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { NavigatorAssistantState } from "../navigator/useNavigatorAssistant";
 import { useRetainedRecord } from "../polling/useRetainedRecord";
@@ -1082,14 +1083,14 @@ export function useZenController(options: UseZenControllerOptions) {
   );
 
   /**
-   * Pin a terminal one of this window's Code threads owns.
+   * Pin a terminal one of this window's checkout threads owns.
    *
    * The request names the shell; the card is written by the server, so nothing
    * here decides what a terminal card is allowed to be.
    */
   const pinTerminal = useCallback(
     async (request: {
-      readonly threadId: CodeThreadId;
+      readonly threadId: ThreadId;
       readonly checkoutId: CodeCheckoutId;
       readonly terminalId: CodeTerminalId;
       readonly title?: string;
@@ -1121,7 +1122,7 @@ export function useZenController(options: UseZenControllerOptions) {
   );
 
   /**
-   * Pin a terminal this window opened for a Code Project. The card names the
+   * Pin a terminal this window opened for a checkout Project. The card names the
    * Project and the shell; the server writes it once the owner confirms this
    * window holds that shell. Resolves whether the card was written, because a
    * Project shell has no thread to find it by: a caller whose card was not
@@ -1228,8 +1229,8 @@ export function useZenController(options: UseZenControllerOptions) {
   const dockResearch = useCallback(
     async (request: {
       readonly thread: {
-        readonly threadId: WorkThreadId | CodeThreadId;
-        readonly mode: "work" | "code";
+        readonly threadId: ThreadId;
+        readonly mode: FolderBoundRoute;
       } | null;
       /** A Project's own browser instead of a thread's; the thread is then null. */
       readonly project?: { readonly projectId: ProjectId };

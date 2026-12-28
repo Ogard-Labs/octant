@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   AutomationListResponse,
   automationIsFollowUp,
@@ -55,7 +56,7 @@ export async function loadMobileThreadRoutines(
   transport: MobileRemoteTransport,
   thread: {
     readonly threadId: string;
-    readonly mode: "chat" | "work" | "code";
+    readonly mode: ThreadRoute;
     readonly projectId?: string;
   },
 ): Promise<MobileThreadRoutinesResult> {

@@ -1376,7 +1376,7 @@ describe("desktop lease service", () => {
     expect(fake.backend.calls()).not.toContain("acquire");
     expect(
       connection
-        .prepare("SELECT COUNT(*) AS rows FROM event_journal WHERE aggregate_type = ?")
+        .prepare("SELECT COUNT(*) AS rows FROM event_journal WHERE stream = ?")
         .get("desktop-lease"),
     ).toEqual({ rows: 0 });
   });
@@ -3412,7 +3412,7 @@ describe("desktop lease service spend cap for billed desktops", () => {
       });
       expect(fake.backend.calls()).not.toContain("acquire");
 
-      // Active Work thread acquires a desktop and transfers a file from its Work folder.
+      // Active folder thread acquires a desktop and transfers a file from its Work folder.
       const started = await service.acquire({ owner: workOwnerA, actor: person, scopeId: "win-1" });
       expect(started).toMatchObject({ status: "acquired", lease: { owner: workOwnerA } });
       if (started.status !== "acquired") throw new Error("expected acquired");
@@ -3428,7 +3428,7 @@ describe("desktop lease service spend cap for billed desktops", () => {
       });
       expect(transfer).toMatchObject({ status: "delivered", artifact: { name: "report.txt" } });
 
-      // Another Work thread or a Code thread naming the same threadId is refused.
+      // Another folder thread or a checkout thread naming the same threadId is refused.
       await expect(
         service.control({
           owner: workOwnerB,
@@ -3446,7 +3446,7 @@ describe("desktop lease service spend cap for billed desktops", () => {
         }),
       ).resolves.toEqual({ status: "refused", reason: "leased-by-another-thread" });
 
-      // Archiving the Work thread cleans up and verifies teardown on sweep.
+      // Archiving the folder thread cleans up and verifies teardown on sweep.
       state.threads.set(threadA, { active: false, executionPolicy: "approval-gated" });
       await service.sweep();
       expect(fake.backend.desktops()).toEqual([]);

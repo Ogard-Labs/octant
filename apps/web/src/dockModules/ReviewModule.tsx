@@ -1,18 +1,19 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import type { ThreadUtilityDockContentProps } from "../shell/dockModuleContext";
 import { unavailable } from "./moduleState";
 import { ReviewWorkspace } from "../gitHistory/ReviewWorkspace";
-import { decodeCodeThreadId } from "@octant/contracts";
+import { decodeThreadId } from "@octant/contracts";
 import { Suspense } from "react";
-import type { CodeLineNotesSendResult } from "../code/CodeLineNotes";
-import type { CodeController } from "../code/useCodeController";
+import type { CodeLineNotesSendResult } from "../checkout/CodeLineNotes";
+import type { CheckoutThreadController } from "../checkout/useCheckoutThreadController";
 
 type Props = Pick<
   ThreadUtilityDockContentProps,
-  | "codeClient"
-  | "codeController"
+  | "checkoutThreadClient"
+  | "checkoutThreadController"
   | "codeDiffLayout"
-  | "codeThreadView"
+  | "checkoutThreadView"
   | "hostBridge"
   | "onOpenFile"
   | "onOpenGit"
@@ -39,7 +40,7 @@ const LINE_NOTES_REFUSED: CodeLineNotesSendResult = {
  * pending, where sending them again would repeat the instructions.
  */
 export function sendLineNotesAsFollowUp(
-  controller: Pick<CodeController, "sendFollowUp">,
+  controller: Pick<CheckoutThreadController, "sendFollowUp">,
   message: string,
 ): Promise<CodeLineNotesSendResult> {
   return new Promise((resolve) => {
@@ -77,11 +78,11 @@ export function sendLineNotesAsFollowUp(
 }
 
 export default function ReviewModule(props: Props) {
-  if (props.subject.mode !== "code") {
-    return unavailable("review", "It opens from a Code thread.");
+  if (props.subject.mode !== THREAD_ROUTE.checkout) {
+    return unavailable("review", "Open a thread with a checkout.");
   }
-  const threadId = decodeCodeThreadId(props.subject.threadId);
-  const controller = props.codeController;
+  const threadId = decodeThreadId(props.subject.threadId);
+  const controller = props.checkoutThreadController;
   // Line notes go out as an ordinary follow-up through the thread's own
   // controller, so the host applies the same mode and access checks as the
   // composer. Only the controller showing this thread may send for it.
@@ -107,9 +108,11 @@ export default function ReviewModule(props: Props) {
         {...(props.onAgentReviewBack === undefined
           ? {}
           : { onAgentReviewBack: props.onAgentReviewBack })}
-        {...(props.codeClient === undefined ? {} : { client: props.codeClient })}
+        {...(props.checkoutThreadClient === undefined
+          ? {}
+          : { client: props.checkoutThreadClient })}
         {...(props.codeDiffLayout === undefined ? {} : { defaultDiffLayout: props.codeDiffLayout })}
-        {...(props.codeThreadView === undefined ? {} : { view: props.codeThreadView })}
+        {...(props.checkoutThreadView === undefined ? {} : { view: props.checkoutThreadView })}
         threadId={threadId}
         {...(controller === undefined || !sendsForThread
           ? {}

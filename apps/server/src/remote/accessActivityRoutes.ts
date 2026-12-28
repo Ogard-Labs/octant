@@ -1,3 +1,4 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import { randomUUID } from "node:crypto";
 import type { EventActor, PermissionMode, WindowId } from "@octant/contracts";
 import {
@@ -54,10 +55,10 @@ export interface AccessActivityRouteDependencies {
   readonly desktopBridgeSecret: string | undefined;
   readonly names?: ChangeNoticeNames;
   /** A thread's level now, or undefined when the thread is gone. */
-  readonly threadLevel: (surface: "code" | "work", threadId: string) => PermissionMode | undefined;
+  readonly threadLevel: (surface: FolderBoundRoute, threadId: string) => PermissionMode | undefined;
   /** Sets a thread's level through its mode's own level command, as `actor`. */
   readonly setThreadLevel: (input: {
-    readonly surface: "code" | "work";
+    readonly surface: FolderBoundRoute;
     readonly threadId: string;
     readonly level: PermissionMode;
     readonly scopeId: WindowId;
@@ -322,7 +323,7 @@ export function createAccessActivityRouteHandler(dependencies: AccessActivityRou
       // Another client dismissed it first, so the notice is gone either way;
       // any other failure is the journal's and is not hidden.
       const recorded = dependencies.connection
-        .prepare("SELECT 1 FROM aggregate_heads WHERE aggregate_type = ? AND aggregate_id = ?")
+        .prepare("SELECT 1 FROM aggregate_heads WHERE stream = ? AND aggregate_id = ?")
         .get(CHANGE_NOTICE_AGGREGATE_TYPE, noticeId);
       if (recorded === undefined) throw error;
     }

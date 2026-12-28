@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
+import { WIRE_THREAD_COMMAND } from "@octant/contracts/thread-wire";
 import { AppState } from "react-native";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
-import { decodeCodeThread, decodeWorkThread } from "@octant/contracts";
+import { decodeThreadWithCheckout, decodeThreadWithFolderGrant } from "@octant/contracts";
 import { ThemeProvider } from "../../design-system/theme";
 import { CoordinatorProposalsPanel } from "./CoordinatorProposalsPanel";
 import type { ThreadRoutineScope } from "./threadRoutineScope";
@@ -27,7 +28,7 @@ afterEach(() => {
 const PROJECT = "20000000-0000-4000-8000-000000000001";
 const COORDINATOR = "84000000-0000-4000-8000-000000000009";
 const NOW = "2026-11-10T00:00:00.000Z";
-const coordinator = decodeCodeThread({
+const coordinator = decodeThreadWithCheckout({
   id: COORDINATOR,
   projectId: PROJECT,
   bindingRevisionId: "70000000-0000-4000-8000-000000000001",
@@ -152,7 +153,7 @@ describe("a coordinator's proposals on the phone", () => {
       proposalId: PENDING.proposal.id,
       expectedVersion: 1,
       creation: {
-        kind: "create-managed-code-thread",
+        kind: WIRE_THREAD_COMMAND.checkout.createManaged,
         projectId: PROJECT,
         providerInstanceId: coordinator.providerInstanceId,
         modelId: "model-a",
@@ -253,7 +254,7 @@ describe("a coordinator's proposals on the phone", () => {
   });
 
   it("loads and approves a Work coordinator proposal over the remote session", async () => {
-    const workCoordinator = decodeWorkThread({
+    const workCoordinator = decodeThreadWithFolderGrant({
       id: COORDINATOR,
       projectId: PROJECT,
       bindingRevisionId: "70000000-0000-4000-8000-000000000001",

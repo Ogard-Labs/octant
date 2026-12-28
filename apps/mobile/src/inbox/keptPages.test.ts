@@ -1,4 +1,7 @@
-import type { MobileCodeConversationTurn, MobileUntracedThreadsRead } from "@octant/client-runtime";
+import type {
+  MobileCheckoutConversationTurn,
+  MobileUntracedThreadsRead,
+} from "@octant/client-runtime";
 import { describe, expect, it } from "vitest";
 import {
   KEPT_PAGE_MAX_BYTES,
@@ -11,7 +14,7 @@ import { KeptPagesStore } from "./keptPagesStore";
 
 const studio = { hostId: "host-1", hostKeyFingerprint: "key-1", keyId: "device-1" };
 
-const turn = (id: string, text: string): MobileCodeConversationTurn => ({
+const turn = (id: string, text: string): MobileCheckoutConversationTurn => ({
   operationId: id,
   status: "completed",
   prompt: "Plan",

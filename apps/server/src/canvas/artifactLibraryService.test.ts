@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { CanvasVersion } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import type { ClientPrincipal } from "../clientPrincipal";
@@ -40,7 +41,7 @@ const projects: ReadonlyArray<ArtifactLibraryProjectRecord> = [
 function version(overrides: {
   readonly canvasId: string;
   readonly projectId: string | null;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly title: string;
 }): CanvasVersion {
   return {
@@ -330,7 +331,7 @@ describe("reading the host's artifact library", () => {
     ).toBeUndefined();
   });
 
-  it("lists a Canvas a Chat thread owns under no Project, for a window on this host only", () => {
+  it("lists a Canvas a text thread owns under no Project, for a window on this host only", () => {
     const withThreadOwned = library({ threadHoldsCanvas: true });
 
     const local = withThreadOwned.list({ tab: "all" } as never, localWindow);
@@ -395,7 +396,7 @@ describe("reading the host's artifact library", () => {
           prompt: "Storefront hero banner",
           projectId: "20000000-0000-4000-8000-000000000001" as never,
           mode: "work",
-          threadKind: "work-thread",
+          threadKind: "thread.folder",
           scopeId: "a3000000-0000-4000-8000-000000000001" as never,
           mime: "image/png",
           size: 4096,
@@ -418,7 +419,7 @@ describe("reading the host's artifact library", () => {
           prompt: "Checkout demo clip",
           projectId: "20000000-0000-4000-8000-000000000001" as never,
           mode: "work",
-          threadKind: "work-thread",
+          threadKind: "thread.folder",
           scopeId: "a3000000-0000-4000-8000-000000000001" as never,
           durationSeconds: 8,
           resolution: "720p",

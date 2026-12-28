@@ -1,6 +1,7 @@
+import { THREAD_COMMAND } from "./threadProtocol";
 import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
-import { decodeChatCommand } from "./chat";
+import { decodeFolderlessThreadCommand } from "./folderlessThreads";
 import { decodeCodeOperationCommand } from "./codeOperations";
 import { decodeHostAnswer } from "./hostAnswer";
 import {
@@ -12,7 +13,7 @@ import {
 } from "./messageSender";
 import { decodeThreadMessageQueueCommand } from "./threadMessageQueue";
 import { ThreadMessageSteeredIntoTurn } from "./threadMessageSteering";
-import { decodeStartWorkThreadTurnCommand } from "./workTurns";
+import { decodeStartFolderThreadTurnCommand } from "./folderTurns";
 
 const threadId = "81000000-0000-4000-8000-000000000001";
 const steered = {
@@ -53,14 +54,14 @@ describe("who sent a message", () => {
   it.each([
     [
       "a Chat send",
-      decodeChatCommand,
-      { kind: "send-chat-turn", threadId, expectedVersion: 1, prompt: "Hello" },
+      decodeFolderlessThreadCommand,
+      { kind: THREAD_COMMAND.text.sendTurn, threadId, expectedVersion: 1, prompt: "Hello" },
     ],
     [
       "a Work turn",
-      decodeStartWorkThreadTurnCommand,
+      decodeStartFolderThreadTurnCommand,
       {
-        kind: "start-work-thread-turn",
+        kind: THREAD_COMMAND.folder.startTurn,
         requestId: threadId,
         threadId,
         turnId: threadId,

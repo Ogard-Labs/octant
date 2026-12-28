@@ -111,7 +111,7 @@ describe("Density and the list pages", () => {
     ],
     [
       "a pull request's chips",
-      "code/pull-request-page.css",
+      "checkout/pull-request-page.css",
       ".pr-page__row-controls",
       "padding",
       `0 var(--oct-space-2) ${PAD} var(--pr-row-inset)`,
@@ -174,11 +174,11 @@ describe("Density and the list pages", () => {
     expect(ends(read(stylesheet), selector, "min-height")).toBe(`max(36px, calc(36px + ${STEP}))`);
   });
 
-  it("gives a Chat Project's thread, which is a button, more room and never less", () => {
+  it("gives a memory Project's thread, which is a button, more room and never less", () => {
     expect(
       ends(
-        read("styles/chat-project-overview.css"),
-        ".chat-project-overview__items .project-button",
+        read("styles/memory-project-overview.css"),
+        ".memory-project-overview__items .project-button",
         "min-height",
       ),
     ).toBe(`calc(round(2rem, 2px) + max(0px, ${STEP}))`);
@@ -204,7 +204,7 @@ describe("Density and the list pages", () => {
     expect(ends(list, ".work-list__list > li::after", "top")).toContain(`calc( ${PAD} + `);
     expect(
       ends(
-        read("code/pull-request-page.css"),
+        read("checkout/pull-request-page.css"),
         ".pr-page__row-controls:not(:has(> :not(.pr-page__row-actions)))",
         "margin-top",
       ),

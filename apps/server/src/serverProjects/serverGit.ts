@@ -1,8 +1,8 @@
 import { isUtf8 } from "node:buffer";
-import { GitMutationPort, type CommitIdentityResolver } from "../code/gitMutationPort";
-import { GitObservationPort } from "../code/gitObservationPort";
-import { GitHistoryPort } from "../code/gitHistoryPort";
-import { GitService } from "../code/gitService";
+import { GitMutationPort, type CommitIdentityResolver } from "../checkout/gitMutationPort";
+import { GitObservationPort } from "../checkout/gitObservationPort";
+import { GitHistoryPort } from "../checkout/gitHistoryPort";
+import { GitService } from "../checkout/gitService";
 import type { ServerAddress, ServerConnection } from "./serverConnection";
 import { CHECK_SERVER_FILTERS, serverReadArguments } from "./serverGitReads";
 

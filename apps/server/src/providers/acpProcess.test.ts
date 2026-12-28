@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   chmodSync,
   copyFileSync,
@@ -43,7 +44,7 @@ import { projectCodeEntries } from "@octant/domain";
 import {
   WINDOWS_KEPT_SANDBOX_REFUSAL,
   WINDOWS_SANDBOX_MISSING_REASON,
-  WINDOWS_STRICT_CHAT_REFUSAL,
+  WINDOWS_STRICT_FOLDERLESS_REFUSAL,
   WINDOWS_STRICT_REFUSAL,
   windowsStrictRuntimeRefusal,
 } from "@octant/domain/guardrail-policy";
@@ -1111,7 +1112,7 @@ describe("ACP child-server profiles", () => {
       hostAuthenticationPath: join(target.canonicalRoot, "host-auth"),
     });
     const prepare = (level: {
-      readonly mode?: "chat" | "work" | "code";
+      readonly mode?: ThreadRoute;
       readonly executionPolicy: ProviderExecutionPolicy;
       readonly fullAccessSandbox?: boolean;
       readonly strict?: boolean;
@@ -1149,9 +1150,9 @@ describe("ACP child-server profiles", () => {
       [{ executionPolicy: "full-access", fullAccessSandbox: true }, WINDOWS_KEPT_SANDBOX_REFUSAL],
       [
         { mode: "chat", executionPolicy: "approval-gated", strict: true },
-        WINDOWS_STRICT_CHAT_REFUSAL,
+        WINDOWS_STRICT_FOLDERLESS_REFUSAL,
       ],
-      [{ mode: "chat", executionPolicy: "approval-gated" }, WINDOWS_STRICT_CHAT_REFUSAL],
+      [{ mode: "chat", executionPolicy: "approval-gated" }, WINDOWS_STRICT_FOLDERLESS_REFUSAL],
     ] as const) {
       expect(await prepare(level)).toMatchObject({
         _tag: "Failure",
@@ -1170,7 +1171,7 @@ describe("ACP child-server profiles", () => {
       projectCode: true,
     } as const;
     const prepareKimi = (level: {
-      readonly mode?: "chat" | "work" | "code";
+      readonly mode?: ThreadRoute;
       readonly executionPolicy: ProviderExecutionPolicy;
       readonly nativeSetup?: ProviderNativeSetup;
     }) => {
@@ -1358,7 +1359,7 @@ describe("ACP child-server profiles", () => {
       expect(result).toEqual({
         category: "incompatible",
         message:
-          "OpenCode 2 cannot run in Chat or with Plan access because its ACP entrypoint requires a child server; use Work or Code with another access level.",
+          "OpenCode 2 needs to start a child server. Use a thread with folder access outside Plan.",
       });
     }
   });
@@ -2584,7 +2585,7 @@ describe("Linux deny paths below Full access", () => {
 });
 
 describe("ACP probe confinement", () => {
-  it("allows provider control-plane egress without granting Chat thread authority", async () => {
+  it("allows provider control-plane egress without granting text thread authority", async () => {
     const target = fixture(kilo);
     const managedHome = join(target.canonicalRoot, "managed-home");
     const hostAuthenticationPath = join(target.canonicalRoot, "host-auth");
@@ -2641,7 +2642,7 @@ describe("ACP probe confinement", () => {
         ),
       }),
     );
-    // Chat turns need the provider's own endpoints. Process exec and
+    // Folderless turns need the provider's own endpoints. Process exec and
     // bound-root writes stay denied; only the runtime's network changes.
     const profileText = seatbeltProfile(launch);
     expect(profileText).toContain("(allow network*)");
@@ -2911,7 +2912,7 @@ describe("Kimi Code provider-owned profile", () => {
     expect(work.args[1]).toContain("(allow process-exec)");
   });
 
-  it("allows the owned ACP tool bridge port and provider endpoints on a Work turn", async () => {
+  it("allows the owned ACP tool bridge port and provider endpoints on a folder turn", async () => {
     const target = fixture(kimi);
     const root = target.canonicalRoot;
     const launch = await Effect.runPromise(
@@ -3554,7 +3555,7 @@ describe("Google Antigravity's Agent Platform credentials file", () => {
 
 describe("ACP agents launch without Octant's sandbox in Work and Code outside Strict", () => {
   async function launchFor(input: {
-    readonly mode: "chat" | "work" | "code";
+    readonly mode: ThreadRoute;
     readonly executionPolicy: ProviderExecutionPolicy;
     readonly strict?: boolean;
     readonly fullAccessSandbox?: boolean;
@@ -4264,7 +4265,7 @@ describe("where an ACP thread's sessions live across its launches", () => {
   } as const;
   const storedProfiles = Object.values(acpProviderProfiles);
 
-  /** One launch of a Code thread, built as the process port builds it. */
+  /** One launch of a checkout thread, built as the process port builds it. */
   async function launch(
     profile: AcpProviderProfile,
     target: ReturnType<typeof fixture>,

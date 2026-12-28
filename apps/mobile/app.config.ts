@@ -142,10 +142,10 @@ const config: ExpoConfig = {
       // behind the ordinary vault and session gate with no auto-send or mutation.
       UIApplicationShortcutItems: [
         {
-          UIApplicationShortcutItemType: "octant.quick-action.new-chat",
+          UIApplicationShortcutItemType: "octant.quick-action.new-thread",
           UIApplicationShortcutItemTitle: "New thread",
           UIApplicationShortcutItemIconSymbolName: "square.and.pencil",
-          UIApplicationShortcutItemUserInfo: { url: "octant://new-chat" },
+          UIApplicationShortcutItemUserInfo: { url: "octant://new-thread" },
         },
         {
           UIApplicationShortcutItemType: "octant.quick-action.inbox",

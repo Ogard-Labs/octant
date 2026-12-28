@@ -49,7 +49,7 @@ export interface ComposerContextMeterScopeValue {
    * connection check described it. `not-reported` (an ACP agent) means no
    * figure will ever arrive, which an empty meter must not present as one
    * that simply has not arrived yet. It belongs to the thread's runtime, not
-   * to a usage report, so a Work or Chat thread whose context Octant plans
+   * to a usage report, so a folder or text thread whose context Octant plans
    * carries it too.
    */
   readonly usageReporting?: ProviderUsageReporting;

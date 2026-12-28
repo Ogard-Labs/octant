@@ -1,18 +1,19 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { describe, expect, it, vi } from "vitest";
 import {
   decodeAgentRun,
-  decodeCodeThread,
-  decodeWorkThread,
+  decodeThreadWithCheckout,
+  decodeThreadWithFolderGrant,
   type AgentRun,
   type UtcTimestamp,
 } from "@octant/contracts";
-import { CodeServiceError } from "../code/codeService";
+import { CheckoutThreadServiceError } from "../checkout/checkoutThreadService";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
-import { WorkTurnServiceError } from "../work/workTurnService";
+import { FolderTurnServiceError } from "../folder/folderTurnService";
 import {
-  createCodeAgentResultDeliveryPort,
+  createCheckoutAgentResultDeliveryPort,
   createAgentResultSteering,
-  createWorkAgentResultDeliveryPort,
+  createFolderAgentResultDeliveryPort,
 } from "./agentResultDeliveryPorts";
 import {
   agentResultDeliveryBatchPrompt,
@@ -35,7 +36,7 @@ const ids = {
 let counter = 0;
 const uuid = () => `84000000-0000-4000-8000-${String(++counter).padStart(12, "1")}`;
 
-const workThread = decodeWorkThread({
+const folderThread = decodeThreadWithFolderGrant({
   id: ids.thread,
   projectId: ids.project,
   title: "Draft brief",
@@ -49,7 +50,7 @@ const workThread = decodeWorkThread({
   updatedAt: NOW,
 });
 
-const codeThread = decodeCodeThread({
+const checkoutThread = decodeThreadWithCheckout({
   id: ids.thread,
   projectId: ids.project,
   bindingRevisionId: ids.binding,
@@ -139,11 +140,11 @@ const mark = {
   runGenerations: [{ runId: run.id, generation: 1 }],
 };
 
-function workPort(isEnabled = true, readThread = () => workThread) {
+function workPort(isEnabled = true, readThread = () => folderThread) {
   const startFirstTurn = vi.fn(
     async () => ({ kind: "accepted", turn: { delivery: mark } }) as never,
   );
-  const port = createWorkAgentResultDeliveryPort({
+  const port = createFolderAgentResultDeliveryPort({
     uuid,
     resultText: () => "Found the regression.",
     isEnabled: () => isEnabled,
@@ -160,10 +161,10 @@ function codePort(compacting: () => boolean = () => false) {
   const executeOperation = vi.fn(
     async () => ({ kind: "provider-turn-state", state: "running", delivery: mark }) as never,
   );
-  const port = createCodeAgentResultDeliveryPort({
+  const port = createCheckoutAgentResultDeliveryPort({
     uuid,
     resultText: () => "Found the regression.",
-    readThread: () => codeThread,
+    readThread: () => checkoutThread,
     compacting,
     stageEvidence,
     executeOperation,
@@ -189,11 +190,11 @@ describe("agent result delivery to a Work or Code parent", () => {
 
     expect(work.startFirstTurn).toHaveBeenCalledWith(
       ROUTINE_HOST_SCOPE_ID,
-      expect.objectContaining({ kind: "start-work-thread-turn", delivery: mark }),
+      expect.objectContaining({ kind: THREAD_COMMAND.folder.startTurn, delivery: mark }),
     );
     expect(code.stageEvidence).toHaveBeenCalledWith(
       ROUTINE_HOST_SCOPE_ID,
-      codeThread.id,
+      checkoutThread.id,
       expect.any(String),
     );
     expect(code.executeOperation).toHaveBeenCalledWith(
@@ -207,22 +208,22 @@ describe("agent result delivery to a Work or Code parent", () => {
 
     expect(await work.port.dispatch([run])).toEqual({
       kind: "deferred",
-      detail: "Work is turned off on this host.",
+      detail: "Folder threads are turned off on this host.",
     });
     expect(work.startFirstTurn).not.toHaveBeenCalled();
   });
 
   it("holds a Work parent's result while a person's Done mark stands, then delivers it", async () => {
-    let parent = decodeWorkThread({ ...workThread, completionConfirmed: true });
+    let parent = decodeThreadWithFolderGrant({ ...folderThread, completionConfirmed: true });
     const work = workPort(true, () => parent);
 
     expect(await work.port.dispatch([run])).toEqual({
       kind: "deferred",
-      detail: "The parent Work thread is marked Done.",
+      detail: "The parent thread is marked Done.",
     });
     expect(work.startFirstTurn).not.toHaveBeenCalled();
 
-    parent = decodeWorkThread({ ...workThread, version: 3 });
+    parent = decodeThreadWithFolderGrant({ ...folderThread, version: 3 });
     expect(await work.port.dispatch([run])).toMatchObject({ kind: "dispatched" });
     expect(work.startFirstTurn).toHaveBeenCalledTimes(1);
   });
@@ -230,20 +231,25 @@ describe("agent result delivery to a Work or Code parent", () => {
   it("holds a Work parent's result when the Done mark lands while the turn is prepared", async () => {
     let reads = 0;
     const startFirstTurn = vi.fn(async () => {
-      throw new WorkTurnServiceError({ category: "invalid", message: "This task is marked Done." });
+      throw new FolderTurnServiceError({
+        category: "invalid",
+        message: "This task is marked Done.",
+      });
     });
-    const port = createWorkAgentResultDeliveryPort({
+    const port = createFolderAgentResultDeliveryPort({
       uuid,
       resultText: () => "Found the regression.",
       isEnabled: () => true,
       readThread: () =>
-        reads++ === 0 ? workThread : decodeWorkThread({ ...workThread, completionConfirmed: true }),
+        reads++ === 0
+          ? folderThread
+          : decodeThreadWithFolderGrant({ ...folderThread, completionConfirmed: true }),
       startFirstTurn,
     });
 
     expect(await port.dispatch([run])).toEqual({
       kind: "deferred",
-      detail: "The parent Work thread is marked Done.",
+      detail: "The parent thread is marked Done.",
     });
     expect(startFirstTurn).toHaveBeenCalledTimes(1);
   });
@@ -254,7 +260,7 @@ describe("agent result delivery to a Work or Code parent", () => {
 
     expect(await code.port.dispatch([run])).toEqual({
       kind: "deferred",
-      detail: "The parent Code thread's session is being compacted.",
+      detail: "The parent thread's session is being compacted.",
     });
     expect(code.stageEvidence).not.toHaveBeenCalled();
     expect(code.executeOperation).not.toHaveBeenCalled();
@@ -267,7 +273,7 @@ describe("agent result delivery to a Work or Code parent", () => {
     // the refusal reached the port: only the refusal says why.
     const code = codePort(() => false);
     code.executeOperation.mockRejectedValueOnce(
-      new CodeServiceError({
+      new CheckoutThreadServiceError({
         category: "waiting",
         message: "This session is being compacted. Send again when it finishes.",
       }),
@@ -445,16 +451,16 @@ describe("wording a result by who started its run", () => {
     }
   });
 
-  it("carries the wording into a Work turn, a Code turn and a steered result alike", async () => {
+  it("carries the wording into a folder turn, a checkout turn and a steered result alike", async () => {
     const startFirstTurn = vi.fn(
       async () => ({ kind: "accepted", turn: { delivery: mark } }) as never,
     );
-    await createWorkAgentResultDeliveryPort({
+    await createFolderAgentResultDeliveryPort({
       uuid,
       resultText: () => "Done.",
       startedFromSideTask: fromSideTask,
       isEnabled: () => true,
-      readThread: () => workThread,
+      readThread: () => folderThread,
       startFirstTurn,
     }).dispatch([sideTaskRun]);
     expect(startFirstTurn).toHaveBeenCalledWith(
@@ -465,11 +471,11 @@ describe("wording a result by who started its run", () => {
     const stageEvidence = vi.fn(
       async () => ({ contentId: "84000000-0000-4000-8000-000000000020", byteLength: 21 }) as never,
     );
-    await createCodeAgentResultDeliveryPort({
+    await createCheckoutAgentResultDeliveryPort({
       uuid,
       resultText: () => "Done.",
       startedFromSideTask: fromSideTask,
-      readThread: () => codeThread,
+      readThread: () => checkoutThread,
       stageEvidence,
       executeOperation: vi.fn(
         async () => ({ kind: "provider-turn-state", state: "running", delivery: mark }) as never,
@@ -477,7 +483,7 @@ describe("wording a result by who started its run", () => {
     }).dispatch([sideTaskRun]);
     expect(stageEvidence).toHaveBeenCalledWith(
       ROUTINE_HOST_SCOPE_ID,
-      codeThread.id,
+      checkoutThread.id,
       expect.stringMatching(new RegExp(`^${FINISHED}`)),
     );
 

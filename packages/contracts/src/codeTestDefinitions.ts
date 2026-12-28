@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 import { NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { CodeCheckoutId, CodeTestRunId, CodeThreadId } from "./code";
+import { ThreadId } from "./threadId";
+import { CodeCheckoutId, CodeTestRunId } from "./checkoutThreads";
 import { UtcTimestamp } from "./events";
 import { ProviderExecutionPolicy } from "./providers";
 
@@ -120,14 +121,14 @@ export const CodeRepositoryTestDefinitionFile = Schema.Struct({
 export type CodeRepositoryTestDefinitionFile = typeof CodeRepositoryTestDefinitionFile.Type;
 
 /**
- * The repository tests a Code thread may run, as discovered by the host for one
+ * The repository tests a checkout thread may run, as discovered by the host for one
  * checkout. The list is authoritative and may be empty: a repository with no
  * structured tests is an ordinary answer, not a failure. A renderer never
  * authors a definition — it selects one of these and submits it back.
  */
 export const CodeRepositoryTestListing = Schema.Struct({
   kind: Schema.Literal("code-repository-test-listing"),
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
   definitions: Schema.Array(CodeRepositoryTestDefinition),
   observedAt: UtcTimestamp,
@@ -166,7 +167,7 @@ export type CodeRepositoryTestConcern = typeof CodeRepositoryTestConcern.Type;
 export const CodeRepositoryTestRun = Schema.Struct({
   id: CodeTestRunId,
   definition: CodeRepositoryTestDefinition,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
   checkoutRevision: GitObjectId,
   executionPolicy: ProviderExecutionPolicy,

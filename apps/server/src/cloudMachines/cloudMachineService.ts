@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   AggregateId,
   AggregateVersion,
@@ -335,7 +336,7 @@ export class CloudMachineService {
     readonly recipe: CloudMachineRecipe;
     readonly credentialReference: string;
     readonly folder: string;
-    readonly mode?: "work" | undefined;
+    readonly mode?: typeof THREAD_ROUTE.folder | undefined;
     readonly principal: CloudMachinePrincipal;
   }): Promise<CloudMachinesChange> {
     const admitted = this.#admit(input.principal);
@@ -369,7 +370,7 @@ export class CloudMachineService {
           recipe: input.recipe,
           credentialReference: input.credentialReference,
           folder: input.folder,
-          ...(input.mode === "work" ? { mode: "work" as const } : {}),
+          ...(input.mode === THREAD_ROUTE.folder ? { mode: THREAD_ROUTE.folder } : {}),
           requestedAt: this.#options.clock(),
         },
         principal: admitted.payloadPrincipal,

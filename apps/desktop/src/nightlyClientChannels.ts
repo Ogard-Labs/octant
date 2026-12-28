@@ -96,7 +96,7 @@ export const NIGHTLY_CLIENT_CHANNELS = {
   nightlyDataImport: "local",
   approvalSurfacePalette: "local",
   clearProviderCredential: "local",
-  codeDeepLink: "local",
+  desktopDeepLink: "local",
   close: "local",
   projectWindowCapability: "local",
   // A Nightly window opens only after its lease names a registered capability.
@@ -225,7 +225,7 @@ export const NIGHTLY_CLIENT_PUSH_CHANNELS: ReadonlySet<string> = new Set([
   DESKTOP_IPC_CHANNELS.quitShortcutHint,
   DESKTOP_IPC_CHANNELS.viewMenuCommand,
   DESKTOP_IPC_CHANNELS.startNewAgent,
-  DESKTOP_IPC_CHANNELS.codeDeepLink,
+  DESKTOP_IPC_CHANNELS.desktopDeepLink,
   DESKTOP_IPC_CHANNELS.resolvedMaterial,
   DESKTOP_IPC_CHANNELS.windowFullScreen,
   DESKTOP_IPC_CHANNELS.windowActive,

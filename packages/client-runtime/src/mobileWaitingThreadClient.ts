@@ -1,22 +1,28 @@
-import type { CodeNewThreadWorkspace, ProviderModelOptionValues } from "@octant/contracts";
-import { fetchMobileCodeProjects, openMobileCodeThread } from "./mobileCodeCreateClient";
+import { THREAD_COMMAND_PATH, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
+import type { NewThreadWorkspace, ProviderModelOptionValues } from "@octant/contracts";
 import {
-  changeMobileChatProvider,
-  createMobileChatThread,
-  loadMobileChatThread,
+  fetchMobileCheckoutProjects,
+  openMobileCheckoutThread,
+} from "./mobileCheckoutThreadCreateClient";
+import { isPendingThreadCreationReply } from "@octant/contracts/thread-responses";
+import {
+  changeMobileFolderlessProvider,
+  createMobileFolderlessThread,
+  loadMobileFolderlessThread,
   MobileInboxFailure,
   type MobileRemoteTransport,
 } from "./mobileInboxClient";
 import { fetchMobileProviderCatalog, normalizeMobileModelOptions } from "./mobileProviderClient";
 import {
   createMobileScratchProject,
-  createMobileWorkThread,
-  fetchMobileWorkProjects,
-} from "./mobileWorkClient";
+  createMobileFolderThread,
+  fetchMobileFolderProjects,
+} from "./mobileFolderThreadClient";
 
 /** What a thread that waits to be made was asked to be, as the person left it. */
 export interface MobileWaitingThread {
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   /** Chosen before the first attempt, so every attempt means the same thread. */
   readonly threadId: string;
   readonly providerInstanceId?: string;
@@ -25,12 +31,12 @@ export interface MobileWaitingThread {
   readonly projectId?: string;
   /** A folder of the thread's own, made under `projectId` along with it. */
   readonly ownFolder?: true;
-  /** Where a Code thread starts; absent follows the Project's habit. */
-  readonly workspace?: CodeNewThreadWorkspace;
+  /** Where a thread with a checkout starts; absent follows the Project's habit. */
+  readonly workspace?: NewThreadWorkspace;
 }
 
 export type MobileWaitingThreadResult =
-  /** The mode is the made thread's: an older computer gives an own folder as Work. */
+  /** Use the route returned by the host. An older host may return a folder grant. */
   | { readonly status: "open"; readonly mode: MobileWaitingThread["mode"] }
   | { readonly status: "refused"; readonly message: string }
   | { readonly status: "unreachable" };
@@ -56,7 +62,7 @@ export async function openMobileWaitingThread(input: {
     authenticatedFetch: async (request) => {
       try {
         const response = await input.transport.authenticatedFetch(request);
-        if (response.status === 409 && request.path === "/api/code/commands")
+        if (response.status === 409 && request.path === THREAD_COMMAND_PATH.checkout)
           beingMade = await saysBeingMade(response.clone());
         return response;
       } catch (cause) {
@@ -69,7 +75,7 @@ export async function openMobileWaitingThread(input: {
   try {
     const found = await threadExists(transport, thread);
     if (found !== undefined) {
-      if (found === "chat") await chooseChatModel(transport, thread);
+      if (found === THREAD_ROUTE.text) await chooseFolderlessModel(transport, thread);
       return { status: "open", mode: found };
     }
     return { status: "open", mode: await makeThread(transport, thread, input.prompt) };
@@ -88,18 +94,24 @@ export async function openMobileWaitingThread(input: {
 }
 
 /** What the computer answers for an id it holds; every other conflict is a refusal. */
-const ID_HELD = "Code thread already exists.";
-
 async function saysBeingMade(response: Response): Promise<boolean> {
   const body: unknown = await response.json().catch(() => undefined);
-  return typeof body === "object" && body !== null && "message" in body && body.message === ID_HELD;
+  return (
+    typeof body === "object" &&
+    body !== null &&
+    "message" in body &&
+    isPendingThreadCreationReply(body.message)
+  );
 }
 
 async function threadExists(
   transport: MobileRemoteTransport,
   thread: MobileWaitingThread,
 ): Promise<MobileWaitingThread["mode"] | undefined> {
-  const modes = thread.ownFolder === true ? (["code", "work"] as const) : [thread.mode];
+  const modes =
+    thread.ownFolder === true
+      ? ([THREAD_ROUTE.checkout, THREAD_ROUTE.folder] as const)
+      : [thread.mode];
   for (const mode of modes) {
     const response = await transport.authenticatedFetch({
       method: "GET",
@@ -117,64 +129,70 @@ async function makeThread(
   thread: MobileWaitingThread,
   prompt: string,
 ): Promise<MobileWaitingThread["mode"]> {
-  if (thread.mode === "chat") {
-    await createMobileChatThread({
+  if (thread.mode === THREAD_ROUTE.text) {
+    await createMobileFolderlessThread({
       transport,
       threadId: thread.threadId,
       title: threadTitle(prompt),
     });
-    await chooseChatModel(transport, thread);
-    return "chat";
+    await chooseFolderlessModel(transport, thread);
+    return THREAD_ROUTE.text;
   }
   const { projectId } = thread;
   const { modelId, providerInstanceId } = await modelFor(transport, thread);
   if (projectId === undefined) throw new MobileInboxFailure("rejected", NO_PROJECT);
   const options =
     thread.modelOptionValues === undefined ? {} : { modelOptionValues: thread.modelOptionValues };
-  const findCode = async () =>
-    (await fetchMobileCodeProjects(transport, undefined, { includeScratch: true })).find(
+  const findCheckoutProject = async () =>
+    (await fetchMobileCheckoutProjects(transport, undefined, { includeScratch: true })).find(
       (project) => project.projectId === projectId,
     );
-  const findWork = async () =>
-    (await fetchMobileWorkProjects(transport)).find((project) => project.projectId === projectId);
+  const findFolderProject = async () =>
+    (await fetchMobileFolderProjects(transport)).find((project) => project.projectId === projectId);
 
-  let code = thread.mode === "code" || thread.ownFolder === true ? await findCode() : undefined;
-  let work = code === undefined && thread.mode === "work" ? await findWork() : undefined;
-  if (code === undefined && work === undefined && thread.ownFolder === true) {
+  let checkoutProject =
+    thread.mode === THREAD_ROUTE.checkout || thread.ownFolder === true
+      ? await findCheckoutProject()
+      : undefined;
+  let folderProject =
+    checkoutProject === undefined && thread.mode === THREAD_ROUTE.folder
+      ? await findFolderProject()
+      : undefined;
+  if (checkoutProject === undefined && folderProject === undefined && thread.ownFolder === true) {
     const made = await createMobileScratchProject(transport, {
       title: prompt,
       projectId,
-      projectType: "code",
+      projectType: THREAD_ROUTE.checkout,
     });
     if (made.status === "refused") throw new MobileInboxFailure("rejected", made.message);
-    if ("root" in made.project) code = made.project;
-    else work = made.project;
+    if ("root" in made.project) checkoutProject = made.project;
+    else folderProject = made.project;
   }
-  if (code !== undefined) {
-    await openMobileCodeThread({
+  if (checkoutProject !== undefined) {
+    await openMobileCheckoutThread({
       transport,
       threadId: thread.threadId,
       prompt,
-      project: code,
+      project: checkoutProject,
       providerInstanceId,
       modelId,
       ...options,
       ...(thread.workspace === undefined ? {} : { workspace: thread.workspace }),
     });
-    return "code";
+    return THREAD_ROUTE.checkout;
   }
-  if (work === undefined) throw new MobileInboxFailure("rejected", NO_PROJECT);
-  await createMobileWorkThread({
+  if (folderProject === undefined) throw new MobileInboxFailure("rejected", NO_PROJECT);
+  await createMobileFolderThread({
     transport,
     threadId: thread.threadId,
     projectId,
     title: threadTitle(prompt),
     providerInstanceId,
     modelId,
-    bindingRevisionId: work.bindingRevisionId,
+    bindingRevisionId: folderProject.bindingRevisionId,
     ...options,
   });
-  return "work";
+  return THREAD_ROUTE.folder;
 }
 
 /**
@@ -192,14 +210,14 @@ async function modelFor(
   return first;
 }
 
-/** A Chat is made on the computer's default model; the one chosen is set before any turn. */
-async function chooseChatModel(
+/** A thread without a folder starts on the computer's default model. Set the chosen one before any turn. */
+async function chooseFolderlessModel(
   transport: MobileRemoteTransport,
   wanted: MobileWaitingThread,
 ): Promise<void> {
   const { modelId, providerInstanceId } = wanted;
   if (providerInstanceId === undefined || modelId === undefined) return;
-  const { thread, turns } = await loadMobileChatThread(transport, wanted.threadId);
+  const { thread, turns } = await loadMobileFolderlessThread(transport, wanted.threadId);
   // Once it has a turn the thread is the person's as it stands on the computer.
   if (turns.length > 0) return;
   if (
@@ -208,7 +226,7 @@ async function chooseChatModel(
     wanted.modelOptionValues === undefined
   )
     return;
-  await changeMobileChatProvider({
+  await changeMobileFolderlessProvider({
     transport,
     threadId: wanted.threadId,
     expectedVersion: thread.version,

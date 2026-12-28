@@ -57,7 +57,7 @@ export interface HubSettingsSectionProps {
    */
   readonly ownerUnlock?: Pick<OwnerUnlockBridge, "ownerUnlockMakeKey" | "ownerUnlockForgetKey">;
   /**
-   * This computer's Code and Work Projects by id, for the Projects the Act
+   * This computer's checkout and folder Projects by id, for the Projects the Act
    * item names. A saved id missing here stays listed so it can be unticked.
    */
   readonly projectNames?: ReadonlyMap<string, string>;

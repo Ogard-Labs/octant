@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { ChatThreadNavigationItem } from "./navigationModel";
+import type { ThreadNavigationItem } from "./navigationModel";
 import { countRunningThreads } from "./runningThreadCount";
 
-const row = (overrides: Partial<ChatThreadNavigationItem>): ChatThreadNavigationItem => ({
+const row = (overrides: Partial<ThreadNavigationItem>): ThreadNavigationItem => ({
   threadId: overrides.threadId ?? "thread",
   title: "Thread",
   ...overrides,

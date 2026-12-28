@@ -311,8 +311,8 @@ that app window. Closing, reloading or losing the owning renderer also ends
 its pending launches and clears their private sessions.
 
 **Server (`apps/server`).** A Bun HTTP server bound to the stable canonical
-loopback endpoint `127.0.0.1:13773`. It registers route modules per feature (`chatRoutes`,
-`workThreadRoutes`, `codeRoutes`, `projectRoutes`, `extensionRoutes`,
+loopback endpoint `127.0.0.1:13773`. It registers route modules per feature (`folderlessThreadRoutes`,
+`folderThreadRoutes`, `checkoutThreadRoutes`, `projectRoutes`, `extensionRoutes`,
 `remote/*`, …), resolves a **client principal** for every request — a
 process-local client context on the loopback listener (internally still named
 `local-window` while that contract is migrated), or a `remote-device` principal
@@ -1102,7 +1102,7 @@ bun run verify     # paths:check, wiring:check, ui:check, style:check, decisions
   harness tools through the agent-run tool contributions, ahead of Canvas;
   it reads a running Code turn's posture the way the authority does; and the
   Code runtime subscribes to a session leaving recovery. An agent run reads
-  its Chat parent through the same persistence-only read `ChatService.read`
+  its Chat parent through the same persistence-only read `FolderlessThreadService.read`
   uses.
 - No module assigns a value after another has captured it (the composition
   root has no late cells). One forward reference remains, and

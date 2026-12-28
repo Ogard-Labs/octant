@@ -1,3 +1,4 @@
+import { isPreloadFolderRoute } from "./preloadThreadRoutes";
 import type {
   HumanBrowserRequest,
   HumanBrowserResult,
@@ -1376,7 +1377,7 @@ export function createHostBridge(
           : await invokeBrokered(IPC_CHANNELS.requestCodeOperationApproval, request, presentation);
       if (value === undefined) return undefined;
       if (typeof value !== "string" || !PROVIDER_INSTANCE_ID_PATTERN.test(value)) {
-        throw new Error("Octant received an invalid Code approval receipt.");
+        throw new Error("Octant received an invalid approval receipt.");
       }
       return value as CodeApprovalId;
     },
@@ -1551,7 +1552,7 @@ export function createHostBridge(
     },
     resetBounds: () => invoke(IPC_CHANNELS.resetBounds),
     selectProjectRoot: async (projectType: BoundProjectType) => {
-      if (projectType !== "work" && projectType !== "code") {
+      if (!isPreloadFolderRoute(projectType)) {
         throw new TypeError("Invalid Project type.");
       }
       try {
@@ -1570,7 +1571,7 @@ export function createHostBridge(
       }
     },
     selectProjectRoots: async (projectType: BoundProjectType) => {
-      if (projectType !== "work" && projectType !== "code") {
+      if (!isPreloadFolderRoute(projectType)) {
         throw new TypeError("Invalid Project type.");
       }
       try {
@@ -1822,8 +1823,8 @@ export function createHostBridge(
     },
     subscribeCodeDeepLinks: (listener: (target: unknown) => void) => {
       const receive: DeepLinkListener = (_event, target) => listener(target);
-      ipc.on(IPC_CHANNELS.codeDeepLink, receive);
-      return () => ipc.removeListener(IPC_CHANNELS.codeDeepLink, receive);
+      ipc.on(IPC_CHANNELS.desktopDeepLink, receive);
+      return () => ipc.removeListener(IPC_CHANNELS.desktopDeepLink, receive);
     },
     subscribeCanvasPrototypeEvents: (listener: (event: unknown) => void) => {
       const receive: MaterialListener = (_event, value) => listener(value);
@@ -3009,7 +3010,7 @@ function validateProjectWindowTarget(value: ProjectWindowTarget): void {
     value.kind === "project-thread" &&
     Object.keys(value).sort().join("\0") ===
       ["kind", "mode", "projectId", "threadId"].sort().join("\0") &&
-    (value.mode === "code" || value.mode === "work") &&
+    isPreloadFolderRoute(value.mode) &&
     typeof value.threadId === "string" &&
     PROVIDER_INSTANCE_ID_PATTERN.test(value.threadId)
   ) {
@@ -3307,7 +3308,7 @@ function validateCodeOperationApprovalAnchor(value: CodeOperationApprovalAnchor)
       (entry): entry is number => typeof entry === "number" && Number.isFinite(entry),
     )
   ) {
-    throw new TypeError("Invalid Code operation approval anchor.");
+    throw new TypeError("Invalid approval anchor.");
   }
   if (
     value.bounds.x < 0 ||
@@ -3319,7 +3320,7 @@ function validateCodeOperationApprovalAnchor(value: CodeOperationApprovalAnchor)
     value.bounds.width > 32_768 ||
     value.bounds.height > 32_768
   ) {
-    throw new TypeError("Invalid Code operation approval anchor.");
+    throw new TypeError("Invalid approval anchor.");
   }
 }
 
@@ -3335,7 +3336,7 @@ function validateCodeOperationApprovalPresentation(value: {
     typeof value.composerId !== "string" ||
     !PROVIDER_INSTANCE_ID_PATTERN.test(value.composerId)
   ) {
-    throw new TypeError("Invalid Code operation approval presentation.");
+    throw new TypeError("Invalid approval presentation.");
   }
 }
 
@@ -4195,7 +4196,7 @@ export function decodeInitialProjectTarget(
   const mode = modes[0]?.slice(modePrefix.length);
   const threadId = threadIds[0]?.slice(threadPrefix.length);
   if (
-    (mode !== "code" && mode !== "work") ||
+    !isPreloadFolderRoute(mode) ||
     threadId === undefined ||
     !PROVIDER_INSTANCE_ID_PATTERN.test(threadId)
   ) {
@@ -4328,9 +4329,9 @@ function rememberWindowState(ipc: IpcRendererPort): IpcRendererPort {
     ipc.on(channel, (_event, value) => latest.set(channel, value));
   }
   const waitingCodeLinks: unknown[] = [];
-  const codeLinkListeners = new Set<MaterialListener>();
-  ipc.on(IPC_CHANNELS.codeDeepLink, (_event, target) => {
-    if (codeLinkListeners.size === 0) waitingCodeLinks.push(target);
+  const desktopLinkListeners = new Set<MaterialListener>();
+  ipc.on(IPC_CHANNELS.desktopDeepLink, (_event, target) => {
+    if (desktopLinkListeners.size === 0) waitingCodeLinks.push(target);
   });
   return {
     invoke: ipc.invoke,
@@ -4339,14 +4340,14 @@ function rememberWindowState(ipc: IpcRendererPort): IpcRendererPort {
       if (WINDOW_STATE_CHANNELS.has(channel) && latest.has(channel)) {
         listener(undefined, latest.get(channel));
       }
-      if (channel === IPC_CHANNELS.codeDeepLink) {
-        codeLinkListeners.add(listener);
+      if (channel === IPC_CHANNELS.desktopDeepLink) {
+        desktopLinkListeners.add(listener);
         for (const target of waitingCodeLinks.splice(0)) listener(undefined, target);
       }
     },
     removeListener: (channel, listener) => {
       ipc.removeListener(channel, listener);
-      if (channel === IPC_CHANNELS.codeDeepLink) codeLinkListeners.delete(listener);
+      if (channel === IPC_CHANNELS.desktopDeepLink) desktopLinkListeners.delete(listener);
     },
   };
 }

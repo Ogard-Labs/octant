@@ -1,3 +1,4 @@
+import { THREAD_STREAM_BY_ROUTE, type ThreadRoute } from "@octant/contracts/thread-route";
 /**
  * What the person typed, pasted, or dictated into a composer, so a send can say
  * so. Provenance belongs to a draft, not to a string: each composer keeps the
@@ -24,8 +25,8 @@ const ECHO_LIMIT = 8;
 const ECHO_SCOPE_LIMIT = 4;
 
 /** The draft scope of an open thread's composer. */
-export function threadDraftScope(mode: "chat" | "work" | "code", threadId: string): string {
-  return `${mode}:${threadId}`;
+export function threadDraftScope(mode: ThreadRoute, threadId: string): string {
+  return `${THREAD_STREAM_BY_ROUTE[mode]}:${threadId}`;
 }
 
 /** Called by a composer's input after the person's own edit in `scope`. */

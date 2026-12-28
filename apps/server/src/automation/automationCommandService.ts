@@ -627,7 +627,7 @@ export class AutomationCommandService {
     )
       return failure(
         "blocked",
-        "Choose an available local Work input folder before saving this file automation.",
+        "Choose an available local folder before saving this file automation.",
       );
     if (command.definition.targetPolicy === "same-thread" && originThreadIdOf === undefined)
       return failure("invalid", "Pick the thread this automation runs in.", {
@@ -784,7 +784,7 @@ export class AutomationCommandService {
     )
       return failure(
         "blocked",
-        "Choose an available local Work input folder before saving this file automation.",
+        "Choose an available local folder before saving this file automation.",
       );
     if (String(command.definition.hostId) !== this.#hostId) {
       return failure("unauthorized", "Automation definitions cannot move between hosts.", {

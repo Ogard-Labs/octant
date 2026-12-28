@@ -1,5 +1,5 @@
 /* The document editor in a `rich-text` block: the text where the reader has
-   it, in the reader's prose recipe (`chat-rich-text`) and with no frame of its
+   it, in the reader's prose recipe (`thread-rich-text`) and with no frame of its
    own, under one floating bar. A frame round the text, a second bar for a
    table's tools and a third for the rest made a paragraph look like a form.
    Loaded with the editor's own chunk. */

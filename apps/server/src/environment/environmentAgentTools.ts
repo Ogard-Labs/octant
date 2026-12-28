@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ProviderExecutionPolicy, ShellSettings, WindowId } from "@octant/contracts";
 import {
   decideProfileToolConstraint,
@@ -122,7 +123,7 @@ export function createEnvironmentAgentTools(deps: EnvironmentAgentToolDeps): App
   const allowlist = deps.toolConstraints ?? [];
   const port: PlatformToolHostPort = {
     turn: {
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       inPlan: () => deps.readPosture?.() === "plan",
       fullAccess: () => deps.readPosture?.() === "full-access",
       ...(deps.readStrict === undefined ? {} : { strict: deps.readStrict }),

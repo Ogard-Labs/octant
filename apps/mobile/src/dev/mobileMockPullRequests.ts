@@ -1,3 +1,4 @@
+import { THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import {
   decodeCodeProjectPullRequestView,
   type CodePullRequestReactionContent,
@@ -94,8 +95,8 @@ const WORKER_DIFF = [
 interface MockPullRequestIds {
   readonly studioHostId: string;
   readonly travelHostId: string;
-  readonly codeProjectId: string;
-  readonly codeThreadId: string;
+  readonly checkoutProjectId: string;
+  readonly checkoutThreadId: string;
   readonly resumeThreadId: string;
   /** The review thread's delivery branch, which its pull request is opened from. */
   readonly reviewBranch: string;
@@ -213,7 +214,7 @@ function base(input: {
 function seedRows(hostId: string, ids: MockPullRequestIds, clock: SampleClock): MockRow[] {
   if (hostId === ids.studioHostId) {
     const octant = base({
-      projectId: ids.codeProjectId,
+      projectId: ids.checkoutProjectId,
       projectName: "Octant",
       repositoryName: "octant",
     });
@@ -230,7 +231,7 @@ function seedRows(hostId: string, ids: MockPullRequestIds, clock: SampleClock): 
         review: "approved",
         additions: 336,
         deletions: 14,
-        linkedThreads: [{ threadId: ids.codeThreadId, title: "Polish the mobile review loop" }],
+        linkedThreads: [{ threadId: ids.checkoutThreadId, title: "Polish the mobile review loop" }],
         labels: ["mobile"],
         requestedReviewers: ["reviewer"],
         pullRequestNodeId: "PR_kwDO812",
@@ -406,7 +407,7 @@ export function createMockPullRequests(
       ? [
           {
             kind: "connected" as const,
-            projectId: ids.codeProjectId,
+            projectId: ids.checkoutProjectId,
             projectName: "Octant",
             repositoryOwner: SAMPLE_OWNER,
             repositoryName: "octant",
@@ -633,7 +634,7 @@ export function createMockPullRequests(
           ),
         });
       }
-      case "/api/code/project-pull-requests/work-thread": {
+      case THREAD_PROTOCOL.pullRequestThread: {
         const row = named(body);
         if (row === undefined) return new Response("", { status: 404 });
         if (row.state === "merged") return json({ status: "refused", reason: "merged" });

@@ -60,7 +60,7 @@ describe("filtering the list by what the person types", () => {
   };
   const lists = (query: string) => threadMatchesQuery(thread, query, names);
 
-  it("lists the Code thread whose pull request is 812 for '#812'", () => {
+  it("lists the checkout thread whose pull request is 812 for '#812'", () => {
     expect(lists("#812")).toBe(true);
     expect(lists("#813")).toBe(false);
   });

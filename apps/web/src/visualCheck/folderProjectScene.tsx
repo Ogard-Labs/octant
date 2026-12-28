@@ -3,16 +3,16 @@ import {
   decodeBindingRevisionId,
   decodeProviderInstanceId,
   decodeProviderModelId,
+  decodeThreadId,
+  decodeThreadWithFolderGrant,
   decodeUtcTimestamp,
-  decodeWorkThread,
-  decodeWorkThreadId,
   type WorkCoordinatorView,
 } from "@octant/contracts";
+import { buildWorkOverviewModel } from "../folder/buildWorkOverviewModel";
+import { WorkOverview } from "../folder/WorkOverview";
+import { WorkProjectCoordinator } from "../folder/WorkProjectCoordinator";
+import { WorkResearchPanel } from "../folder/WorkResearchPanel";
 import { ProjectOverview } from "../projects/ProjectOverview";
-import { buildWorkOverviewModel } from "../work/buildWorkOverviewModel";
-import { WorkOverview } from "../work/WorkOverview";
-import { WorkProjectCoordinator } from "../work/WorkProjectCoordinator";
-import { WorkResearchPanel } from "../work/WorkResearchPanel";
 import { codeProjectClient, RELEASE_NOTES, VISUAL_NOW } from "./fixtures";
 import { PROJECT_PAGE_AVAILABILITY } from "./projectPageFixtures";
 
@@ -33,8 +33,8 @@ const MODEL = buildWorkOverviewModel({
   },
 });
 
-const COORDINATOR = decodeWorkThread({
-  id: decodeWorkThreadId("22000000-0000-4000-8000-000000000001"),
+const COORDINATOR = decodeThreadWithFolderGrant({
+  id: decodeThreadId("22000000-0000-4000-8000-000000000001"),
   projectId: RELEASE_NOTES.id,
   title: "Launch notes for the October release",
   lifecycle: "active",

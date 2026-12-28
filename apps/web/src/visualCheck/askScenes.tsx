@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   AgentRunClient,
   AgentRunParentSummaryResponse,
@@ -111,7 +112,7 @@ const TRACKER_TOKEN: CredentialRequest = {
 const MEMORY_PROPOSAL = decodeProjectMemoryProposal({
   proposalId: "00000000-0000-4000-8000-000000000a04",
   projectId: "00000000-0000-4000-8000-000000000101",
-  mode: "code",
+  mode: THREAD_ROUTE.checkout,
   threadId: THREAD_ID,
   change: {
     kind: "create",
@@ -142,7 +143,7 @@ const HARNESS_VIEW: NativeHarnessSessionView = decodeNativeHarnessSessionView({
   session: {
     id: "00000000-0000-4000-8000-000000000a10",
     threadId: THREAD_ID,
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     leadSlotId: "default",
     lead: {
       hostId: "00000000-0000-4000-8000-0000000000aa",
@@ -181,7 +182,7 @@ const harnessClient: Pick<NativeHarnessClient, "decideApproval" | "command"> = {
   }),
 };
 
-/** One of each kind of ask, in the order a Code thread's stack holds them. */
+/** One of each kind of ask, in the order a checkout thread's stack holds them. */
 function AskFamily() {
   return (
     <>
@@ -194,7 +195,7 @@ function AskFamily() {
         summary="Run the composer tests?"
       />
       <ProviderQuestionCard
-        className="code-thread-workspace__provider-request"
+        className="checkout-workspace__provider-request"
         onAnswer={noop}
         options={[{ label: "Keep each thread's draft" }, { label: "Clear the draft on switch" }]}
         prompt="Should the editor keep its draft when you switch threads?"
@@ -299,7 +300,7 @@ function helperRequestsView(waiting: boolean): NativeHarnessSessionView {
     session: {
       id: "00000000-0000-4000-8000-000000000b03",
       threadId: HELPER_PARENT_ID,
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       leadSlotId: "default",
       lead: {
         hostId: "00000000-0000-4000-8000-0000000000aa",

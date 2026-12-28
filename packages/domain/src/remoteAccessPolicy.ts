@@ -1,3 +1,4 @@
+import { THREAD_REMOTE_ACTION } from "@octant/contracts/thread-protocol";
 import type {
   DeviceAccessLevel,
   PairedDeviceLifetime,
@@ -122,29 +123,29 @@ export type RemoteActionDecision =
   | { readonly kind: "rejected" };
 
 const REMOTE_APPROVABLE_ACTIONS = new Set([
-  "chat.send-turn",
-  "chat.interrupt-turn",
+  THREAD_REMOTE_ACTION.sendText,
+  THREAD_REMOTE_ACTION.interruptText,
   "thread.read-position.move",
-  "work.create-artifact",
-  "work.update-document",
-  "code.create-thread",
-  "code.plan-turn",
+  THREAD_REMOTE_ACTION.createArtifact,
+  THREAD_REMOTE_ACTION.updateDocument,
+  THREAD_REMOTE_ACTION.createCheckout,
+  THREAD_REMOTE_ACTION.planCheckoutTurn,
   // Local servers: a remote client may observe classified user/dev servers and
   // open one
   // through the existing Browser authority, and may stop a server Octant itself
   // owns under the ordinary owned-process rule.
-  "code.local-servers.list",
-  "code.local-servers.open",
-  "code.local-servers.stop-owned",
+  THREAD_REMOTE_ACTION.listServers,
+  THREAD_REMOTE_ACTION.openServer,
+  THREAD_REMOTE_ACTION.stopOwnedServer,
   "project.overview.read",
-  // Language services: diagnostics and definitions for a Code thread the device
+  // Language services: diagnostics and definitions for a checkout thread the device
   // already reaches, answered by a confined server. Starting a server that runs
   // the repository's own tooling is not a read and is not listed here.
-  "code.language.read",
-  // Disposable desktops: any client that may open a Code thread may watch and
+  THREAD_REMOTE_ACTION.readLanguage,
+  // Disposable desktops: any client that may open a checkout thread may watch and
   // operate the thread's leased desktop, which holds nothing of the host's.
   // Starting one that bills the person still needs that person's confirmation.
-  "code.desktop.operate",
+  THREAD_REMOTE_ACTION.operateDesktop,
   // Companion surfaces: a paired device may watch what the host is already
   // showing for a thread, and may act inside that view. Reading the browser's
   // observation, a simulator screenshot the Apple toolchain recorded, and a
@@ -155,14 +156,14 @@ const REMOTE_APPROVABLE_ACTIONS = new Set([
   "browser.observe",
   "browser.interact",
   "simulator.observe",
-  // A Code thread's Simulator, driven as the thread's own pane drives it:
+  // A checkout thread's Simulator, driven as the thread's own pane drives it:
   // its destinations, builds and input. Every action still follows the
   // thread's access, so below Full access the device confirms it first.
   "simulator.operate",
   // Confirming, on the device's own screen, an action the device itself asked
   // for: the same one-use approval a window's native prompt mints, bound to
   // the device and to that exact effect. Read only never asks for one.
-  "code.approve-own-action",
+  THREAD_REMOTE_ACTION.approveOwnAction,
   "terminal.read",
   "automation.manage",
   // Ending an outside agent's grant: it only takes authority away, so the
@@ -196,7 +197,7 @@ const REMOTE_APPROVABLE_ACTIONS = new Set([
  */
 const REMOTE_READ_ACTIONS = new Set([
   "project.overview.read",
-  "code.language.read",
+  THREAD_REMOTE_ACTION.readLanguage,
   "browser.observe",
   "simulator.observe",
   "terminal.read",
@@ -253,12 +254,12 @@ const LOCAL_HOST_ACTIONS = new Set([
   "extension.trust",
   "project.root.bind",
   "project.root.relink",
-  "code.remember-full-access",
-  "code.open-external-editor",
+  THREAD_REMOTE_ACTION.rememberFullAccess,
+  THREAD_REMOTE_ACTION.openExternalEditor,
   // Local servers: stopping a leftover the user did not start through Octant
   // signals a process outside Octant's ownership, so only the host's own
   // person does it, at a window or on a device they paired.
-  "code.local-servers.stop-leftover",
+  THREAD_REMOTE_ACTION.stopLeftoverServer,
   // Opening, navigating, closing, or typing into the host's browser is driving
   // the host rather than watching it, and terminal input runs commands there,
   // so both stay with the host's own person, at a window or on a device they

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "./threadProtocol";
 import { Schema } from "effect";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { HubMemberId, OwnerUnlockPrincipal } from "./hubAndSpokes";
@@ -19,7 +20,7 @@ export type OwnerApprovalId = typeof OwnerApprovalId.Type;
 const TargetIdentity = {
   ownerMemberId: HubMemberId,
   hostMemberId: HubMemberId,
-  mode: Schema.Literals(["code", "work"]),
+  mode: Schema.Literals([THREAD_ROUTE.checkout, THREAD_ROUTE.folder]),
   threadId: ThreadRetentionThreadId,
   projectId: ProjectId,
   requestId: OwnerApprovalId,

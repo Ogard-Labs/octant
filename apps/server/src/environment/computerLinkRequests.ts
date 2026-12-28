@@ -11,7 +11,7 @@ import {
   HubMemberId,
   UtcTimestamp,
   type MovedThreadReference,
-  type WorkAccess,
+  type FolderThreadAccess,
 } from "@octant/contracts";
 import {
   ComputerLinkRequestId,
@@ -54,7 +54,7 @@ export interface ComputerLinkRecorder {
     readonly thread: MovedThreadReference;
     readonly outcome: ComputerLinkAnswer;
     readonly memberId?: HubMemberId;
-    readonly level?: WorkAccess;
+    readonly level?: FolderThreadAccess;
     /** Who answered the card: a paired device by its id; absent, this host. */
     readonly actor?: EventActor;
   }) => void;
@@ -81,7 +81,7 @@ export interface ComputerLinksPort {
       readonly reason: string;
       readonly address?: string;
       readonly memberId?: string;
-      readonly level?: WorkAccess;
+      readonly level?: FolderThreadAccess;
     },
   ) => Promise<{ readonly status: "pending"; readonly requestId: string } | ComputerLinkRefusal>;
   readonly forget: (
@@ -106,7 +106,7 @@ export interface ComputerLinkRequestsOptions {
   readonly record: Pick<ComputerLinkRecorder, "linkRequested" | "linkAnswered">;
   readonly computers: () => ReadonlyArray<ListedComputer>;
   /** The level this host gives a computer's agents, where it keeps one. */
-  readonly levelOf: (memberId: string) => WorkAccess | undefined;
+  readonly levelOf: (memberId: string) => FolderThreadAccess | undefined;
   readonly threadOpen: (thread: MovedThreadReference) => boolean;
   /**
    * Starts one host turn in the thread with the answer. `key` makes a repeat
@@ -133,7 +133,7 @@ interface WaitingLink {
   readonly reason: string;
   readonly address?: string;
   readonly memberId?: string;
-  readonly level?: WorkAccess;
+  readonly level?: FolderThreadAccess;
   /** Only new approvals count. Route ordering and recent use have separate versions. */
   readonly listedBefore: ReadonlyMap<string, number | undefined>;
   readonly requestedAt: UtcTimestamp;
@@ -158,7 +158,7 @@ export class ComputerLinkRequests {
     readonly reason: string;
     readonly address?: string;
     readonly memberId?: string;
-    readonly level?: WorkAccess;
+    readonly level?: FolderThreadAccess;
   }):
     | { readonly status: "pending"; readonly requestId: ComputerLinkRequestId }
     | { readonly status: "refused"; readonly reason: "no-such-computer" } {
@@ -329,7 +329,7 @@ function keyOf(thread: MovedThreadReference): string {
 export function answerPrompt(input: {
   readonly answer: "linked" | "declined" | "failed";
   readonly linked: ListedComputer | undefined;
-  readonly level: WorkAccess | undefined;
+  readonly level: FolderThreadAccess | undefined;
 }): string {
   if (input.answer === "declined") {
     return "The person declined your request to link a computer. Nothing was linked.";

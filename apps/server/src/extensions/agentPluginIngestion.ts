@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
 import type { ExtensionSource } from "@octant/contracts/extensions";
 import {
@@ -183,7 +184,7 @@ export function normalizeAgentPluginPackage(
     license,
     compatibility: {
       platforms: compatibilityPlatforms(input.platform),
-      modes: ["chat", "work", "code"],
+      modes: [THREAD_ROUTE.text, THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
       providerFamilies: [],
     },
     declaredCapabilities: [...packageCapabilities].sort(),

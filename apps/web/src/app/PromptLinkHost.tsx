@@ -1,9 +1,10 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeThreadBoardPullRequestIdentity,
   type ThreadBoardPullRequestIdentity,
 } from "@octant/contracts";
-import type { CodeDeepLink, LinkedRepository } from "@octant/contracts/desktop-bridge";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { DesktopDeepLink, LinkedRepository } from "@octant/contracts/desktop-bridge";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ProjectId, ProjectSummary } from "@octant/contracts/projects";
 import type { ModelPickerSelection, PickerGroup } from "@octant/domain";
 import { isValidBranchName } from "@octant/domain/code-worktree-naming";
@@ -20,37 +21,37 @@ import type { providerGroupsForProject } from "../projects/providerGroupsForProj
 import { matchLinkedModel } from "../providers/linkedModelSelection";
 import { NewThreadProjectList } from "../shell/NewThreadProjectList";
 import { OctantToast } from "../ui/base/OctantToast";
-import type { CodeController } from "../code/useCodeController";
+import type { CheckoutThreadController } from "../checkout/useCheckoutThreadController";
 import type { ShellActions } from "./shellActions";
 
 /** The model a link chose, for the draft it opened only. */
-export type LinkedModelPick = ModelPickerSelection & { readonly mode: OctantMode };
+export type LinkedModelPick = ModelPickerSelection & { readonly mode: ThreadRoute };
 
 /** Each mode's linked model, so a link or a pick in one mode leaves another's alone. */
-export type LinkedModels = Readonly<Partial<Record<OctantMode, LinkedModelPick | undefined>>>;
+export type LinkedModels = Readonly<Partial<Record<ThreadRoute, LinkedModelPick | undefined>>>;
 
-type PromptLink = Extract<CodeDeepLink, { kind: "new-thread" | "thread" | "pull-request" }>;
+type PromptLink = Extract<DesktopDeepLink, { kind: "new-thread" | "thread" | "pull-request" }>;
 
-export function isPromptLink(link: CodeDeepLink | undefined): link is PromptLink {
+export function isPromptLink(link: DesktopDeepLink | undefined): link is PromptLink {
   return link?.kind === "new-thread" || link?.kind === "thread" || link?.kind === "pull-request";
 }
 
 export interface PromptLinkHostProps {
   /** The link waiting to be opened; the host takes only the prompt forms. */
-  readonly link: CodeDeepLink | undefined;
+  readonly link: DesktopDeepLink | undefined;
   /** The link was opened, or refused: it is no longer waiting. */
   readonly onTaken: () => void;
   readonly actions: ShellActions;
   readonly projects: ReadonlyArray<ProjectSummary>;
   readonly threads: ReadonlyArray<{
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
     readonly title: string;
     readonly projectId?: string | undefined;
   }>;
-  readonly code: Pick<CodeController, "bootstrap" | "navigation">;
-  readonly groups: Readonly<Record<OctantMode, ReadonlyArray<PickerGroup>>>;
-  /** A Code Project's provider policy, applied to the Code groups. */
+  readonly checkoutThreads: Pick<CheckoutThreadController, "bootstrap" | "navigation">;
+  readonly groups: Readonly<Record<ThreadRoute, ReadonlyArray<PickerGroup>>>;
+  /** A checkout Project's provider policy, applied to the Code groups. */
   readonly forProject: typeof providerGroupsForProject;
   /** Clone is offered only where GitHub is on. */
   readonly githubOn: boolean;
@@ -62,7 +63,7 @@ export interface PromptLinkHostProps {
    */
   readonly ready: boolean;
   /** The Project each mode's New thread draft names. */
-  readonly draftProjects: Readonly<Partial<Record<OctantMode, ProjectId>>>;
+  readonly draftProjects: Readonly<Partial<Record<ThreadRoute, ProjectId>>>;
   /** The link's model, for that mode's draft only; never saved as a choice or a default. */
   readonly onLinkedModels: Dispatch<SetStateAction<LinkedModels>>;
 }
@@ -78,7 +79,7 @@ interface Notice {
 
 /** What a link asks to fill, once its Project (if any) is known. */
 interface Fill {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly projectId: ProjectId | undefined;
   readonly prompt: string | undefined;
   readonly removed: number;
@@ -123,7 +124,7 @@ export function PromptLinkHost(props: PromptLinkHostProps) {
   const [switchOffer, setSwitchOffer] = useState<SwitchOffer>();
   const latest = useRef(props);
   latest.current = props;
-  const { link, projects, threads, code } = props;
+  const { link, projects, threads, checkoutThreads } = props;
 
   const notify = (notice: Notice) =>
     setNotices((current) => [...current.filter((item) => item.key !== notice.key), notice]);
@@ -166,7 +167,7 @@ export function PromptLinkHost(props: PromptLinkHostProps) {
       actions.setDraftPendingMessage(undefined);
       actions.aimDraftAtThisComputer();
       // Written to the mode's own draft, not handed to whichever draft is
-      // open: a Chat draft still on screen took a Work link's prompt.
+      // open: a folderless draft still on screen took a Work link's prompt.
       if (fill.prompt !== undefined) {
         if (drafts === undefined) actions.setPendingDraftPrompt(fill.prompt);
         else drafts.write(newThreadDraftScope(fill.mode), fill.prompt);
@@ -240,7 +241,7 @@ export function PromptLinkHost(props: PromptLinkHostProps) {
     });
   };
 
-  const setLinkedModel = (mode: OctantMode, pick: LinkedModelPick | undefined) =>
+  const setLinkedModel = (mode: ThreadRoute, pick: LinkedModelPick | undefined) =>
     latest.current.onLinkedModels((current) => ({ ...current, [mode]: pick }));
 
   const linkedModel = (
@@ -253,8 +254,8 @@ export function PromptLinkHost(props: PromptLinkHostProps) {
         ? undefined
         : latest.current.projects.find((candidate) => String(candidate.id) === String(projectId));
     const available =
-      fill.mode === "code" && project?.type === "code"
-        ? forProject(project, groups.code)
+      fill.mode === THREAD_ROUTE.checkout && project?.type === THREAD_ROUTE.checkout
+        ? forProject(project, groups[THREAD_ROUTE.checkout])
         : groups[fill.mode];
     const match = matchLinkedModel(available, fill.provider, fill.model);
     if (match === undefined) return {};
@@ -307,7 +308,7 @@ export function PromptLinkHost(props: PromptLinkHostProps) {
   };
 
   /** Puts a linked prompt in a thread's own composer, asking before it replaces words. */
-  const fillThread = (mode: OctantMode, threadId: string, prompt: string, removed: number) => {
+  const fillThread = (mode: ThreadRoute, threadId: string, prompt: string, removed: number) => {
     const write = () => {
       // Only the words change: staged review findings and side-chat returns
       // in the same stored draft stay.
@@ -339,12 +340,12 @@ export function PromptLinkHost(props: PromptLinkHostProps) {
     write();
   };
 
-  /** Active Code Projects using the repository, most recently used first. */
+  /** Active checkout Projects using the repository, most recently used first. */
   const projectsFor = (repo: LinkedRepository): ReadonlyArray<ProjectSummary> => {
     const key = repositoryKey(repo.host, repo.owner, repo.name);
     const matches = projects.filter(
       (project) =>
-        project.type === "code" &&
+        project.type === THREAD_ROUTE.checkout &&
         project.lifecycle === "active" &&
         project.connectedRepository !== undefined &&
         repositoryKey(
@@ -355,9 +356,9 @@ export function PromptLinkHost(props: PromptLinkHostProps) {
     );
     const lastUsed = (project: ProjectSummary) => {
       let latestSequence = -1;
-      for (const thread of code.bootstrap?.threads ?? []) {
+      for (const thread of checkoutThreads.bootstrap?.threads ?? []) {
         if (String(thread.projectId) !== String(project.id)) continue;
-        const activity = code.bootstrap?.activity.find(
+        const activity = checkoutThreads.bootstrap?.activity.find(
           (row) => String(row.threadId) === String(thread.id),
         );
         if (activity !== undefined) {
@@ -438,17 +439,22 @@ export function PromptLinkHost(props: PromptLinkHostProps) {
       return;
     }
     if (link.kind === "pull-request") {
-      const pullRequestThread = pullRequestThreadOf(code.navigation, link.repo, link.number);
+      const pullRequestThread = pullRequestThreadOf(
+        checkoutThreads.navigation,
+        link.repo,
+        link.number,
+      );
       if (pullRequestThread !== undefined) {
         const thread = threads.find(
           (candidate) =>
-            candidate.mode === "code" && candidate.threadId === String(pullRequestThread),
+            candidate.mode === THREAD_ROUTE.checkout &&
+            candidate.threadId === String(pullRequestThread),
         );
         if (thread === undefined) return;
         onTaken();
         openThread(latest.current.actions, thread);
         if (cleaned.prompt !== undefined) {
-          fillThread("code", thread.threadId, cleaned.prompt, cleaned.removed);
+          fillThread(THREAD_ROUTE.checkout, thread.threadId, cleaned.prompt, cleaned.removed);
         }
         return;
       }
@@ -456,7 +462,7 @@ export function PromptLinkHost(props: PromptLinkHostProps) {
       const address = pullRequestAddress(link.repo, link.number);
       // Nothing is checked out: the pull request opens beside the draft.
       const fill = {
-        mode: "code" as const,
+        mode: THREAD_ROUTE.checkout,
         prompt: cleaned.prompt === undefined ? undefined : `${cleaned.prompt}\n\n${address}`,
         removed: cleaned.removed,
         provider: link.provider,
@@ -475,7 +481,7 @@ export function PromptLinkHost(props: PromptLinkHostProps) {
       mode: link.mode,
       prompt: cleaned.prompt,
       removed: cleaned.removed,
-      branch: link.mode === "code" ? link.branch : undefined,
+      branch: link.mode === THREAD_ROUTE.checkout ? link.branch : undefined,
       provider: link.provider,
       model: link.model,
     };
@@ -500,14 +506,14 @@ export function PromptLinkHost(props: PromptLinkHostProps) {
       return;
     }
     openIn(fill, matches);
-  }, [link, props.ready, projects, threads, code.bootstrap, code.navigation]);
+  }, [link, props.ready, projects, threads, checkoutThreads.bootstrap, checkoutThreads.navigation]);
 
   const repoLabel = held === undefined ? "" : `${held.repo.owner}/${held.repo.name}`;
   const switchChoices =
     switchOffer === undefined
       ? []
       : projects.flatMap((project) =>
-          project.type === "code" &&
+          project.type === THREAD_ROUTE.checkout &&
           switchOffer.among.some((id) => String(id) === String(project.id))
             ? [
                 {
@@ -543,7 +549,9 @@ export function PromptLinkHost(props: PromptLinkHostProps) {
                     label: "Clone",
                     inPlace: true,
                     onSelect: () =>
-                      latest.current.actions.openProjectCreate("code", { source: "github" }),
+                      latest.current.actions.openProjectCreate(THREAD_ROUTE.checkout, {
+                        source: "github",
+                      }),
                   },
                 ]
               : []),
@@ -591,14 +599,12 @@ export function PromptLinkHost(props: PromptLinkHostProps) {
 
 function openThread(actions: ShellActions, thread: PromptLinkHostProps["threads"][number]): void {
   actions.closeWorkspaceReaders();
-  if (thread.mode === "chat") actions.selectChatThread(thread.threadId);
-  else if (thread.mode === "work") actions.selectWorkThread(thread.threadId);
-  else actions.selectCodeThread(thread.threadId);
+  actions.selectThread(thread.mode, thread.threadId);
 }
 
-/** The Code thread that links the pull request, as the side panel finds one. */
+/** The checkout thread that links the pull request, as the side panel finds one. */
 function pullRequestThreadOf(
-  navigation: CodeController["navigation"],
+  navigation: CheckoutThreadController["navigation"],
   repo: LinkedRepository,
   number: number,
 ): string | undefined {

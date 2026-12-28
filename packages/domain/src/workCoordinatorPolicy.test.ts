@@ -3,7 +3,7 @@ import {
   decodeProjectId,
   decodeUtcTimestamp,
   decodeWorkCoordinatorProposalId,
-  decodeWorkThreadId,
+  decodeThreadId,
   type WorkCoordinatorDesignation,
   type WorkCoordinatorProposal,
 } from "@octant/contracts";
@@ -15,14 +15,14 @@ import {
   readsAsWorkCoordinator,
   workCoordinatorTurnAccess,
   type WorkCoordinatorProjectFacts,
-  type WorkCoordinatorThreadFacts,
+  type FolderCoordinatorThreadFacts,
 } from "./workCoordinatorPolicy";
 
 const projectA = decodeProjectId("a1000000-0000-4000-8000-000000000001");
 const projectB = decodeProjectId("a1000000-0000-4000-8000-000000000002");
-const threadA = decodeWorkThreadId("b1000000-0000-4000-8000-000000000001");
-const threadB = decodeWorkThreadId("b1000000-0000-4000-8000-000000000002");
-const workerThread = decodeWorkThreadId("b1000000-0000-4000-8000-000000000003");
+const threadA = decodeThreadId("b1000000-0000-4000-8000-000000000001");
+const threadB = decodeThreadId("b1000000-0000-4000-8000-000000000002");
+const workerThread = decodeThreadId("b1000000-0000-4000-8000-000000000003");
 const proposalId = decodeWorkCoordinatorProposalId("c1000000-0000-4000-8000-000000000001");
 const now = decodeUtcTimestamp("2026-12-11T12:00:00.000Z");
 
@@ -32,7 +32,7 @@ const workProject: WorkCoordinatorProjectFacts = {
   lifecycle: "active",
 };
 
-const activeThread: WorkCoordinatorThreadFacts = {
+const activeThread: FolderCoordinatorThreadFacts = {
   id: threadA,
   projectId: projectA,
   lifecycle: "active",
@@ -70,7 +70,7 @@ function pendingProposal(
 }
 
 describe("Work coordinator policy", () => {
-  it("designates an active Work thread and refuses Code Projects, cross-Project threads, workers, and duplicate coordinators", () => {
+  it("designates an active folder thread and refuses checkout Projects, cross-Project threads, workers, and duplicate coordinators", () => {
     expect(
       decideWorkCoordinatorDesignation({
         project: workProject,

@@ -19,7 +19,7 @@ import {
 } from "@octant/domain/guardrail-policy";
 import { Schema } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ProjectTerminalService } from "./code/projectTerminalService";
+import { ProjectTerminalService } from "./checkout/projectTerminalService";
 import { AggregateHeadsProjection } from "./persistence/aggregateHeadsProjection";
 import { EventRegistry } from "./persistence/eventRegistry";
 import { Journal } from "./persistence/journal";

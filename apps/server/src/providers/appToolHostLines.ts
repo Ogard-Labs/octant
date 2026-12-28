@@ -31,14 +31,14 @@ export interface OfferedAppTool {
  */
 const GUIDE_LINES: Readonly<Record<string, string>> = {
   octant_agents:
-    "Unless asked to work alone, proactively delegate independent work in parallel for speed or quality when allowed. Prefer octant_agents for separate Code worktrees or another provider or model.",
+    "Unless asked to work alone, proactively delegate independent work in parallel for speed or quality when allowed. Prefer octant_agents for separate worktrees or another provider or model.",
   octant_android:
     "Boot and drive Android emulators with octant_android, which shows them in Octant's pane; never start an emulator window yourself.",
   octant_apple:
     "Build, test, run, and look at Apple apps with octant_apple, which shows the iOS Simulator in Octant's pane; never open Simulator.app or run open -a Simulator.",
   octant_ask_user: "Ask via octant_ask_user. For files, offer a written questionnaire answer.",
   octant_ask_thread:
-    "When the person mentions a Chat thread and wants something from it, ask it with octant_ask_thread and wait for its reply.",
+    "To ask a mentioned thread without a folder for help, use octant_ask_thread and wait for its reply.",
   octant_browser: BROWSER_TOOL_HOST_LINE,
   octant_canvas:
     "When findings carry numbers, a trend, or a comparison, draw a chart, table, diagram or screenshots inline above your reply with octant_canvas. Keep reusable work as an artifact.",
@@ -87,7 +87,7 @@ const GUIDE_LINES: Readonly<Record<string, string>> = {
   octant_request_secret:
     "For a login, token, OTP, PIN, pairing code, or sudo password only the person can give (including to sign in and test for them), open octant_request_secret instead of asking in chat or handing off; not for access you have.",
   octant_routines:
-    "Use octant_routines to manage Project routines and runs, or in Work to resume after a PR merges.",
+    "Manage Project routines and runs with octant_routines. Folder grants support resuming after a PR merges.",
   octant_send_to_user:
     "Show a verbatim Markdown message mid-turn (draft, code, question context, or heads-up before an external prompt) with octant_send_to_user; do not repeat it later.",
   octant_side_chat_list_files: "List the parent thread's files with octant_side_chat_list_files.",

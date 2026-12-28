@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { CanvasKeptImageStore } from "../canvas/canvasKeptImageStore";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -49,7 +50,7 @@ import {
   detectHtmlInlineLayoutIssues,
   HTML_VISUAL_TOOL_NAME,
 } from "../canvas/htmlVisualTools";
-import { liveWorkFilesystem, type WorkFilesystemPort } from "../work/workFilesystemPort";
+import { liveWorkFilesystem, type WorkFilesystemPort } from "../folder/workFilesystemPort";
 
 const windowId = decodeWindowId("10000000-0000-4000-8000-000000000001");
 const projectId = decodeProjectId("20000000-0000-4000-8000-000000000001");
@@ -899,7 +900,7 @@ describe("extended routine proposals and management", () => {
     });
   });
 
-  it("wires bound routine management into Work turns through RoutineProposalService", async () => {
+  it("wires bound routine management into folder turns through RoutineProposalService", async () => {
     const workRoutine = {
       id: routineId,
       hostId,
@@ -1061,7 +1062,7 @@ const proposalToolsAt = (
   options: {
     readonly posture: () => "full-access" | "auto-accept-edits" | "approval-gated" | "plan";
     readonly strict?: () => boolean;
-    readonly mode?: "work" | "code" | "chat";
+    readonly mode?: ThreadRoute;
     readonly hostStarted?: boolean;
     readonly level?: () => "auto" | undefined;
     readonly ask?: (summary: string) => Promise<"approved" | "denied">;
@@ -1617,7 +1618,7 @@ describe("octant_projects, octant_environment, octant_theme, and octant_html", (
       }),
     ).toMatchObject({ isError: true, result: { error: "invalid-input" } });
 
-    // Update defaultThreadEnvMode uses the authoritative CodeNewThreadWorkspace literal.
+    // Update defaultThreadEnvMode uses the authoritative NewThreadWorkspace literal.
     expect(
       await tools.execute({
         name: PROJECTS_TOOL_NAME,
@@ -1698,7 +1699,7 @@ describe("octant_projects, octant_environment, octant_theme, and octant_html", (
           cmd.kind === "change-code-project-new-thread-workspace" &&
           cmd.newThreadWorkspace === currentWorkspace
         ) {
-          throw new Error("Code Project new-thread workspace is already selected");
+          throw new Error("Project new-thread workspace is already selected");
         }
         lifecycleOrder.push(
           cmd.kind === "change-project-lifecycle" ? `${cmd.kind}:${cmd.lifecycle}` : cmd.kind,

@@ -1,4 +1,4 @@
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 import {
   THREAD_ROW_MENU_INLINE_PULL_REQUESTS,
   threadRowPullRequestDestinations,
@@ -79,7 +79,7 @@ function PullRequestMenuItems(props: {
  */
 export function ThreadRowMenu(props: {
   readonly actions: ThreadRowActions;
-  readonly thread: ChatThreadNavigationItem;
+  readonly thread: ThreadNavigationItem;
   /**
    * The coordinator items, drawn by the row from `ThreadRowMenu`, where the
    * pane menu shares them; absent where the row offers none.

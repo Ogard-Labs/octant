@@ -96,7 +96,7 @@ describe("UI component boundary check", () => {
     const longHandler = "const value = event.currentTarget.files?.item(0);".repeat(20);
     expect(
       findRawControlBoundaryViolations({
-        "apps/web/src/work/WorkComposer.tsx": `<input onChange={(event) => { ${longHandler} }} type="file" />`,
+        "apps/web/src/folder/FolderComposer.tsx": `<input onChange={(event) => { ${longHandler} }} type="file" />`,
       }),
     ).toEqual([]);
   });
@@ -168,16 +168,16 @@ describe("UI component boundary check", () => {
   it("rejects checkbox and radio types on the text-input adapter", () => {
     expect(
       findWrongAdapterBoundaryViolations({
-        "apps/web/src/code/CodeThreadBoard.tsx":
+        "apps/web/src/checkout/CheckoutBoard.tsx":
           'export function Board() { return <OctantInput type="checkbox" />;\nreturn <OctantInput type="radio" />; }',
       }),
     ).toEqual([
-      'apps/web/src/code/CodeThreadBoard.tsx:1 uses OctantInput type="checkbox"; import OctantCheckbox or OctantToggleGroup.',
-      'apps/web/src/code/CodeThreadBoard.tsx:2 uses OctantInput type="radio"; import OctantCheckbox or OctantToggleGroup.',
+      'apps/web/src/checkout/CheckoutBoard.tsx:1 uses OctantInput type="checkbox"; import OctantCheckbox or OctantToggleGroup.',
+      'apps/web/src/checkout/CheckoutBoard.tsx:2 uses OctantInput type="radio"; import OctantCheckbox or OctantToggleGroup.',
     ]);
     expect(
       findWrongAdapterBoundaryViolations({
-        "apps/web/src/code/CodeThreadBoard.tsx":
+        "apps/web/src/checkout/CheckoutBoard.tsx":
           'export function Board() { return <OctantCheckbox type="checkbox" />;\nreturn <OctantInput type="search" />; }',
       }),
     ).toEqual([]);
@@ -186,19 +186,19 @@ describe("UI component boundary check", () => {
   it("rejects a JSX-string checkbox or radio type on OctantInput", () => {
     expect(
       findWrongAdapterBoundaryViolations({
-        "apps/web/src/code/CodeThreadBoard.tsx":
+        "apps/web/src/checkout/CheckoutBoard.tsx":
           "export function Board() { return <OctantInput type={\"checkbox\"} />;\nreturn <OctantInput type={'radio'} />; }",
       }),
     ).toEqual([
-      'apps/web/src/code/CodeThreadBoard.tsx:1 uses OctantInput type="checkbox"; import OctantCheckbox or OctantToggleGroup.',
-      'apps/web/src/code/CodeThreadBoard.tsx:2 uses OctantInput type="radio"; import OctantCheckbox or OctantToggleGroup.',
+      'apps/web/src/checkout/CheckoutBoard.tsx:1 uses OctantInput type="checkbox"; import OctantCheckbox or OctantToggleGroup.',
+      'apps/web/src/checkout/CheckoutBoard.tsx:2 uses OctantInput type="radio"; import OctantCheckbox or OctantToggleGroup.',
     ]);
   });
 
   it("does not attribute a later checkbox type to OctantInput", () => {
     expect(
       findWrongAdapterBoundaryViolations({
-        "apps/web/src/code/CodeThreadBoard.tsx":
+        "apps/web/src/checkout/CheckoutBoard.tsx":
           'export function Board() { return <OctantInput type="search" />;\nreturn <OctantCheckbox type="checkbox" />; }',
       }),
     ).toEqual([]);

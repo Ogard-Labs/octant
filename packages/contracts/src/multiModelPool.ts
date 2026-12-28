@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { HostId } from "./host";
-import { OctantMode } from "./modes";
+import { ThreadRoute } from "./threadRoute";
 import { ProviderInstanceId, ProviderModelCapability, ProviderModelId } from "./providers";
 
 const MAX_POOL_CANDIDATES = 16;
@@ -100,7 +100,7 @@ const MultiModelEligibilityResults = Schema.Array(MultiModelCandidateEligibility
 
 const MultiModelEvaluationReceipt = {
   request: MultiModelRouteSelectionRequest,
-  mode: OctantMode,
+  mode: ThreadRoute,
   activeHostId: HostId,
   parentCandidate: MultiModelPoolCandidate,
   eligibility: MultiModelEligibilityResults,

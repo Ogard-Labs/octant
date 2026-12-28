@@ -439,7 +439,7 @@ export async function openTerminalPathInApplicationFromServer(options: {
   let answer: TerminalPathAnswer;
   try {
     const subject =
-      request.place.kind === "code-thread"
+      request.place.kind === "thread.checkout"
         ? { threadId: request.place.threadId }
         : {
             projectId: request.place.projectId,

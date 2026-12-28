@@ -131,9 +131,11 @@ logs and names of new files left behind. The review discloses the history
 limit. The original remains readable under
 [personal thread ownership](journal-and-replay.md#personal-thread-ownership).
 
-**Move and pause** is the default. With a ready direct pairing and a
-destination that supports continuation and needs no setup, the person can
-choose **Move and continue**, type one message and confirm the destination
+**Move and pause** is the default unless the person
+[asked to continue](hub-and-spokes.md#moving-a-personal-conversation).
+With a ready direct pairing and a destination that supports continuation
+and needs no setup, the person can
+choose **Move and continue**, review one message and confirm the destination
 Project, provider, model and possible charge. The private move carries no
 prompt or permission to run a provider. After a fresh activation receipt,
 the confirming window submits the message through the ordinary authenticated
@@ -415,7 +417,7 @@ Retry (a new thread, so a different folder) is the way out.
 
 _Recovering one thread's creation._ A creation that crashed or failed partway
 can also be recovered by its thread id alone, through the host's own
-`CodeService.recoverUnboundCreation`. It is host-only, never a command, and a
+`CheckoutThreadService.recoverUnboundCreation`. It is host-only, never a command, and a
 workflow uses it before it creates a step's thread again under the same id.
 It reads only that thread's records:
 
@@ -641,9 +643,9 @@ still has) and deletes the branch it made while that branch still points at
 its start and no worktree holds it, so a retry under the same name is not
 refused as a collision. Only after the
 worktree holds the changes does it journal, in one unit, the new checkout's
-`code.checkout-observed@1` and, on the thread's aggregate,
-`code.thread-moved-to-worktree@1` (the checkout it left, the new one, the
-branch, the captured head and trees) followed by `code.thread-updated@1` with
+`checkout.observed@1` and, on the thread's aggregate,
+`thread.moved-to-worktree@1` (the checkout it left, the new one, the
+branch, the captured head and trees) followed by `thread.updated@1` with
 the new checkout and branch. Any earlier failure removes the new worktree and
 leaves the thread as it was. Grants are revoked, and the thread's shells under
 the checkout it left are ended, as for a rebind; so are they when an imported
@@ -879,7 +881,7 @@ after that finds it not `ready` and is refused. The checkout root resolves only 
 reader of a managed receipt's folder (turns, tools, terminals, child runs,
 mentions, Files) checks that state, so a thread takes no turn while its cleanup
 is under way, once it is cleaned up, and while a restore is under way. The
-thread says so: `CodeThreadView.worktreeCleanup` (sent only to a client that
+thread says so: `CheckoutThreadView.worktreeCleanup` (sent only to a client that
 reads the thread with `?reads=worktree-cleanup`, because an earlier client's
 strict view decoder refuses a key it does not know; it sees the unavailable
 checkout it always saw; an earlier host answers 400 to any query, so a client
@@ -926,7 +928,7 @@ warning from a restore that handed the folder back with files missing stays on
 screen after its row or card is gone, until it is dismissed or the next restore. No new journal event is involved: the choices ride on the Code
 settings event and the record lives in the receipt.
 
-_Version skew._ `worktrees` is an optional field of `CodeSettings` and
+_Version skew._ `worktrees` is an optional field of `CheckoutSettings` and
 `worktreeCleanup` an optional field of the thread view. A client reads a host's
 answer through `decodeHostAnswer`, which drops a field its build does not know,
 so an earlier client reads the settings without the worktree choices and keeps

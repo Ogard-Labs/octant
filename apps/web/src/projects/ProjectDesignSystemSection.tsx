@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
 import type {
   DesignSystemChoice,
@@ -81,7 +82,7 @@ function placeOf(location: DesignSystemLocation, mainFolder: string | undefined)
 export function ProjectDesignSystemSection(props: ProjectDesignSystemSectionProps) {
   const projectId = props.project.id;
   const mainFolder =
-    props.project.type === "chat" ? undefined : props.project.binding.canonicalRoot;
+    props.project.type === THREAD_ROUTE.text ? undefined : props.project.binding.canonicalRoot;
   const [list, setList] = useState<Loaded<DesignSystemList>>({ status: "loading" });
   const [selected, setSelected] = useState<DesignSystemLocation | undefined>(undefined);
   const [document, setDocument] = useState<Loaded<DesignSystemDocument> | undefined>(undefined);

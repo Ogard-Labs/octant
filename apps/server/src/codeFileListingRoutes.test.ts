@@ -1,7 +1,10 @@
 import { decodeWindowId } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
-import { CodeServiceError } from "./code/codeService";
-import { createCodeRouteHandler, type CodeRouteService } from "./codeRoutes";
+import { CheckoutThreadServiceError } from "./checkout/checkoutThreadService";
+import {
+  createCheckoutThreadRouteHandler,
+  type CheckoutThreadRouteService,
+} from "./checkoutThreadRoutes";
 import { WindowAuthorityStore } from "./windowAuthorityStore";
 
 /**
@@ -56,9 +59,13 @@ function createRoute(overrides: Record<string, unknown> = {}) {
     saveFile: vi.fn(),
     listFiles,
     ...overrides,
-  } as unknown as CodeRouteService;
+  } as unknown as CheckoutThreadRouteService;
   return {
-    handler: createCodeRouteHandler({ service, windowAuthorityStore: store, now: () => 1 }),
+    handler: createCheckoutThreadRouteHandler({
+      service,
+      windowAuthorityStore: store,
+      now: () => 1,
+    }),
     listFiles,
   };
 }
@@ -285,9 +292,9 @@ describe("Code file watch route", () => {
     const { handler } = createRoute({
       watchFiles: () =>
         Promise.reject(
-          new CodeServiceError({
+          new CheckoutThreadServiceError({
             category: "unauthorized",
-            message: "Code file watching is unauthorized.",
+            message: "File watching is unauthorized.",
           }),
         ),
     });
@@ -310,9 +317,9 @@ describe("Code file watch route", () => {
     const { handler } = createRoute({
       watchFiles: () =>
         Promise.reject(
-          new CodeServiceError({
+          new CheckoutThreadServiceError({
             category: "unavailable",
-            message: "Code file authority is unavailable.",
+            message: "File authority is unavailable.",
           }),
         ),
     });

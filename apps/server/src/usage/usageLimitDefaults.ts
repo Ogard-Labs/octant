@@ -26,9 +26,11 @@
  * The armed stops are kept in the host's own table, so that also holds after
  * a restart.
  */
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
-  decodeChatAttemptUpdated,
-  decodeWorkTurnUpdated,
+  decodeFolderlessAttemptUpdated,
+  decodeFolderTurnUpdated,
   type CommittedAppend,
   type EventEnvelope,
   type ProviderUsageLimit,
@@ -36,7 +38,7 @@ import {
 import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 import type { SqliteConnection } from "../persistence/sqlitePort";
 
-export type UsageLimitDefaultsMode = "chat" | "work" | "code";
+export type UsageLimitDefaultsMode = ThreadRoute;
 
 /**
  * The stop a default would arm against: the thread, the stopped turn (Chat:
@@ -153,30 +155,30 @@ export interface UsageLimitDefaultsOptions {
 /** The usage-limit stop an event journals, if it journals one. */
 export function usageLimitStopOf(event: EventEnvelope): UsageLimitStop | undefined {
   switch (event.eventName) {
-    case "chat.attempt-updated@1": {
-      const { attempt } = decodeChatAttemptUpdated(event.payload);
+    case "thread.text.attempt-updated@1": {
+      const { attempt } = decodeFolderlessAttemptUpdated(event.payload);
       if (attempt.outcome !== "waiting" || attempt.usageLimit === undefined) return undefined;
       return {
-        mode: "chat",
+        mode: THREAD_ROUTE.text,
         threadId: String(attempt.threadId),
         turnId: String(attempt.turnId),
         attemptId: String(attempt.id),
         usageLimit: attempt.usageLimit,
       };
     }
-    case "work.turn-updated@1": {
-      const updated = decodeWorkTurnUpdated(event.payload);
+    case "thread.folder.turn-updated@1": {
+      const updated = decodeFolderTurnUpdated(event.payload);
       if (updated.status !== "waiting" || updated.failure?.usageLimit === undefined) {
         return undefined;
       }
       return {
-        mode: "work",
+        mode: THREAD_ROUTE.folder,
         threadId: String(updated.threadId),
         turnId: String(updated.turnId),
         usageLimit: updated.failure.usageLimit,
       };
     }
-    case "code.operation-event-recorded@1": {
+    case "thread.checkout.operation-event-recorded@1": {
       const frame = decodeCodeOperationEventFrame(event.payload);
       // A running turn that stops journals an `operation-state`; a start that
       // stopped before running answers with a result.
@@ -191,7 +193,7 @@ export function usageLimitStopOf(event: EventEnvelope): UsageLimitStop | undefin
         return undefined;
       }
       return {
-        mode: "code",
+        mode: THREAD_ROUTE.checkout,
         threadId: String(frame.threadId),
         turnId: String(frame.operationId),
         usageLimit: stopped.failure.usageLimit,

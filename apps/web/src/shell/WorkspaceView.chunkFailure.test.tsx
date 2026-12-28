@@ -2,14 +2,14 @@ import type { WorkspaceTab } from "@octant/contracts/shell";
 import { render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("../code/CodeWorkspaceTab", () => ({
+vi.mock("../checkout/CodeWorkspaceTab", () => ({
   default: () => {
     throw new Error("chunk unavailable");
   },
 }));
 
 import { WorkspaceView, type WorkspaceViewProps } from "./WorkspaceView";
-import { createCodeThreadControllers } from "../code/codeThreadControllers";
+import { createCheckoutThreadControllers } from "../checkout/checkoutThreadControllers";
 import { stubSurfaceDragHandle } from "../App.test-fixtures";
 
 const ids = {
@@ -36,11 +36,11 @@ describe("WorkspaceView Code chunk failure", () => {
 });
 
 function props(): WorkspaceViewProps {
-  const codeControllers = createCodeThreadControllers();
-  codeControllers.publish(ids.thread as never, {} as never);
+  const checkoutThreadControllers = createCheckoutThreadControllers();
+  checkoutThreadControllers.publish(ids.thread as never, {} as never);
   const tab = {
     id: ids.tab,
-    kind: "code-overview",
+    kind: "thread",
     mode: "code",
     threadId: ids.thread,
     title: "Overview",
@@ -53,11 +53,11 @@ function props(): WorkspaceViewProps {
   } as const;
   return {
     availabilityByProject: new Map(),
-    chatClient: {} as never,
-    chatController: {} as never,
-    chatReadCursorStore: {} as never,
-    codeController: {} as never,
-    codeControllers,
+    folderlessThreadClient: {} as never,
+    folderlessThreadController: {} as never,
+    folderlessThreadReadCursorStore: {} as never,
+    checkoutThreadController: {} as never,
+    checkoutThreadControllers,
     workPromotionController: {
       pendingProposals: [],
       availableArtifactRefs: [],
@@ -76,10 +76,10 @@ function props(): WorkspaceViewProps {
     onArchiveProject: vi.fn(),
     onClearFocus: vi.fn(),
     onClosePane: vi.fn(),
-    onCreateChat: vi.fn(),
+    onCreateFolderlessThread: vi.fn(),
     onCommitResize: vi.fn(),
     onFocus: vi.fn(),
-    onOpenCodeThread: vi.fn(),
+    onOpenCheckoutThread: vi.fn(),
     onOpenCodeSurface: vi.fn(),
     onPreviewResize: vi.fn(),
     onRelinkProject: vi.fn(),

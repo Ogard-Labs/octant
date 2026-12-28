@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { AutomationEventSourceCheckpoint } from "@octant/contracts";
 import { t, tShared } from "../language/translate";
 
@@ -77,7 +78,12 @@ export const AUTOMATIONS_COPY = {
   computer: t("Computer"),
   project: t("Project"),
   projectUnnamed: t("Project"),
-  mode: t("Mode"),
+  projectKind: t("Project type"),
+  projectKinds: {
+    [THREAD_ROUTE.text]: t("Text"),
+    [THREAD_ROUTE.folder]: t("Folder"),
+    [THREAD_ROUTE.checkout]: t("General"),
+  },
   playbook: t("Playbook"),
   playbookStarts: (name: string) => t`Starts ${name} before each run`,
   model: t("Model"),
@@ -275,9 +281,9 @@ export const AUTOMATIONS_COPY = {
   namePlaceholder: t("Morning summary"),
   taskPlaceholder: t("What should each run do?"),
   chooseProject: t("Choose a Project"),
-  noProjects: (mode: string) => t`No ${mode} Projects are available on this computer.`,
+  noProjects: t("No matching Projects on this computer."),
   noProjectsCode: t(
-    "A Code Project appears here once one of its threads has its own checkout on this computer.",
+    "A Project appears here once one of its threads has its own checkout on this computer.",
   ),
   runsWith: t("Runs with"),
   profile: t("Execution profile"),
@@ -367,7 +373,7 @@ export const AUTOMATIONS_COPY = {
   thread: t("Thread"),
   chooseThread: t("Choose a thread"),
   currentThread: t("Current thread"),
-  noThreads: (mode: string) => t`This Project has no open ${mode} threads.`,
+  noThreads: t("This Project has no open threads."),
   pickThread: t("Pick the thread each run continues in."),
   freshEachRun: t("Start a fresh session each run"),
   freshNote: t(
@@ -381,9 +387,7 @@ export const AUTOMATIONS_COPY = {
   accessFull: t(
     "Full access means no sandbox and no prompts, so a run may change files and run commands with nobody asked. Ask first, every run asks.",
   ),
-  chatAccess: t(
-    "A Chat automation keeps Chat's limits: its thread has no files, commands, or Git, so there is no access to pick.",
-  ),
+  memoryProjectAccess: t("This Project has no file, command or Git access to configure."),
   quietSetting: t("Stay quiet when there's nothing to do"),
   quietNote: t(
     "If a completed run reports nothing to do, Octant settles the thread without an alert only when it can confirm no files changed and no requests are open. The summary stays in run history.",

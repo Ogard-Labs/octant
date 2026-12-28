@@ -4,7 +4,7 @@ import { join, resolve } from "node:path";
 import type { ProviderExecutionPolicy, ProviderNativeSetup } from "@octant/contracts";
 import {
   WINDOWS_KEPT_SANDBOX_REFUSAL,
-  WINDOWS_STRICT_CHAT_REFUSAL,
+  WINDOWS_STRICT_FOLDERLESS_REFUSAL,
   WINDOWS_STRICT_REFUSAL,
   windowsStrictRuntimeRefusal,
 } from "@octant/domain/guardrail-policy";
@@ -99,7 +99,7 @@ describe.runIf(process.platform === "win32" && fakeOpenCode !== undefined)(
         [{ executionPolicy: "full-access", strict: true }, windowsStrictRuntimeRefusal("opencode")],
         [
           { mode: "chat", executionPolicy: "approval-gated", strict: true },
-          WINDOWS_STRICT_CHAT_REFUSAL,
+          WINDOWS_STRICT_FOLDERLESS_REFUSAL,
         ],
         [
           { executionPolicy: "full-access", fullAccessSandbox: true, strict: false },
@@ -241,9 +241,9 @@ describe.runIf(process.platform === "win32" && fakeAcpAgent !== undefined)(
         ],
         [
           { mode: "chat", executionPolicy: "approval-gated", strict: true },
-          WINDOWS_STRICT_CHAT_REFUSAL,
+          WINDOWS_STRICT_FOLDERLESS_REFUSAL,
         ],
-        [{ mode: "chat", executionPolicy: "approval-gated" }, WINDOWS_STRICT_CHAT_REFUSAL],
+        [{ mode: "chat", executionPolicy: "approval-gated" }, WINDOWS_STRICT_FOLDERLESS_REFUSAL],
       ] as const) {
         const refused = await startAndStop(level);
         expect(Result.isFailure(refused)).toBe(true);

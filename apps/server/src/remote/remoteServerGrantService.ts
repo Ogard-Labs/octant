@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { randomBytes as defaultRandomBytes } from "node:crypto";
 import {
   ActorId,
@@ -15,15 +16,15 @@ import {
   REMOTE_SERVER_PROXY_RELAYED_HEADER,
   THREAD_RETENTION_EVENT_NAMES,
   UtcTimestamp,
-  decodeCodeThreadUpdated,
+  decodeCheckoutThreadUpdated,
   decodeThreadRetentionThreadPurged,
   type CommittedAppend,
   decodeRemoteServerGrantClosedPayload,
   decodeRemoteServerGrantId,
   decodeRemoteServerGrantOpenedPayload,
   decodeRemoteServerGrantResult,
-  type CodeThread,
-  type CodeThreadId,
+  type ThreadWithCheckout,
+  type ThreadId,
   type EventActor,
   type RemoteServerGrantCloseReason,
   type RemoteServerGrantId,
@@ -199,7 +200,7 @@ export type RemoteServerGrantOpening =
  * host failing to look, never a verdict on the server.
  */
 export type RemoteThreadServerObservation =
-  | { readonly kind: "held"; readonly threadId: CodeThreadId; readonly port: number }
+  | { readonly kind: "held"; readonly threadId: ThreadId; readonly port: number }
   | {
       readonly kind: "refused";
       readonly reason: RemoteServerGrantPolicyRefusal["reason"];
@@ -214,10 +215,10 @@ export interface RemoteServerGrantServiceOptions {
     signal?: AbortSignal,
   ) => Promise<RemoteServerGrantTarget>;
   /** The remote read rule for a thread: whether this scope can open it. */
-  readonly canOpenThread: (scopeId: WindowId, threadId: CodeThreadId) => Promise<boolean>;
+  readonly canOpenThread: (scopeId: WindowId, threadId: ThreadId) => Promise<boolean>;
   readonly readThread: (
-    threadId: CodeThreadId,
-  ) => Pick<CodeThread, "lifecycle" | "executionPolicy"> | undefined;
+    threadId: ThreadId,
+  ) => Pick<ThreadWithCheckout, "lifecycle" | "executionPolicy"> | undefined;
   /** Grants a past run of this host journaled as open. */
   readonly readOpenGrants: () => ReadonlyArray<OpenRemoteServerGrantRecord>;
   /**
@@ -228,8 +229,8 @@ export interface RemoteServerGrantServiceOptions {
     holder: LocalListenerHolder,
     signal?: AbortSignal,
   ) => Promise<LocalListenerHolding>;
-  /** Whether Code is on; a grant is a Code thread's, so it closes when Code is off. */
-  readonly isCodeEnabled: () => boolean;
+  /** Whether Code is on; a grant is a checkout thread's, so it closes when Code is off. */
+  readonly areCheckoutThreadsEnabled: () => boolean;
   /** Optional server Project relayed previews owned by person-paired devices. */
   readonly serverProjectPreviews?: Pick<ServerPreviewTunnels, "hasRelayGrant" | "openRelayStream">;
   readonly relayLimits?: Partial<RemoteServerRelayLimits>;
@@ -249,7 +250,7 @@ interface LiveGrant {
   readonly deviceId: string;
   readonly credentialGeneration: number;
   readonly sessionIdDigest: string;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   /** Where the host forwards, and the process that held it when the grant was minted. */
   readonly endpoint: {
     readonly url: string;
@@ -957,21 +958,21 @@ export class RemoteServerGrantService {
   }
 
   /**
-   * Close grants a committed journal append ends: a Code thread that stops
-   * being active, and a Code thread that is purged. Each event is judged on its
+   * Close grants a committed journal append ends: a checkout thread that stops
+   * being active, and a checkout thread that is purged. Each event is judged on its
    * own payload, and one that cannot be read never stops the rest.
    */
   observeCommitted(append: CommittedAppend): void {
     for (const event of append.events) {
       try {
-        if (event.eventName === "code.thread-updated@1" && event.aggregateType === "code-thread") {
-          const { thread } = decodeCodeThreadUpdated(event.payload);
+        if (event.eventName === "thread.updated@1" && event.aggregateType === "thread.checkout") {
+          const { thread } = decodeCheckoutThreadUpdated(event.payload);
           if (thread.lifecycle !== "active") this.closeThread(String(thread.id), "thread-archived");
         } else if (event.eventName === THREAD_RETENTION_EVENT_NAMES.threadPurged) {
           const purged = decodeThreadRetentionThreadPurged(event.payload);
           // Closed before the purge erases the thread's records, which takes
           // these closings with it.
-          if (purged.mode === "code")
+          if (purged.mode === THREAD_ROUTE.checkout)
             this.closeThread(String(purged.threadId), "thread-unreadable");
         }
       } catch {
@@ -1047,7 +1048,7 @@ export class RemoteServerGrantService {
   > {
     const grant = this.#grantFor(input.grantId, input.principal);
     if (grant === undefined) return closedGrant();
-    if (!this.#options.isCodeEnabled()) {
+    if (!this.#options.areCheckoutThreadsEnabled()) {
       this.#closeGrant(grant, "code-disabled");
       return closedGrant();
     }
@@ -1085,7 +1086,7 @@ export class RemoteServerGrantService {
   ): Extract<RemoteServerRelayOutcome, { readonly kind: "refused" | "session-ended" }> | undefined {
     if (!input.stillAuthorized()) return { kind: "session-ended" };
     if (this.#grants.get(String(grant.grantId)) !== grant) return closedGrant();
-    if (!this.#options.isCodeEnabled()) {
+    if (!this.#options.areCheckoutThreadsEnabled()) {
       this.#closeGrant(grant, "code-disabled");
       return closedGrant();
     }
@@ -1171,7 +1172,7 @@ export class RemoteServerGrantService {
   /** `unavailable` is the host failing to answer, never a verdict on the thread. */
   async #threadFact(
     scopeId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
   ): Promise<RemoteServerGrantThread | "unavailable"> {
     const thread = this.#options.readThread(threadId);
     // An archived thread holds no grant, since archiving closes one, so it is

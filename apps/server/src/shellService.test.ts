@@ -1,16 +1,16 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   CANVAS_SCHEMA_VERSION,
   decodeAggregateVersion,
-  decodeChatThreadId,
+  decodeThreadId,
   decodeEnvironmentPresentationState,
-  decodeWorkThread,
-  decodeWorkThreadId,
+  decodeThreadWithFolderGrant,
   decodeProjectId,
   decodeShellCommand,
   decodeShellSettings,
   decodeWindowId,
   decodeWorkspaceTabId,
-  type ChatThread,
+  type ThreadWithoutFolder,
   type ShellCommand,
   type Project,
   type WindowWorkspace,
@@ -87,9 +87,9 @@ describe("ShellService", () => {
         kind: "replace-settings",
         windowId: ids.window,
         expectedVersion: fresh.settingsVersion,
-        settings: { ...defaultShellSettings(), chatEnabled: false },
+        settings: { ...defaultShellSettings(), textThreadsEnabled: false },
       }),
-    ).toMatchObject({ kind: "settings-replaced", settings: { chatEnabled: false } });
+    ).toMatchObject({ kind: "settings-replaced", settings: { textThreadsEnabled: false } });
   });
 
   it("keeps read-only bootstrap from registering a window and revokes registered access", () => {
@@ -111,10 +111,10 @@ describe("ShellService", () => {
   });
 
   it("opens a moved thread's old link as its tombstone pane after its record was erased, and refuses any other missing thread", () => {
-    const departed = decodeChatThreadId("00000000-0000-4000-8000-000000000230");
-    const missing = decodeChatThreadId("00000000-0000-4000-8000-000000000231");
-    const chatLayout = defaultWindowWorkspace(ids.window).layouts.chat;
-    if (chatLayout.kind !== "pane") throw new Error("expected pane");
+    const departed = decodeThreadId("00000000-0000-4000-8000-000000000230");
+    const missing = decodeThreadId("00000000-0000-4000-8000-000000000231");
+    const folderlessThreadLayout = defaultWindowWorkspace(ids.window).layouts.chat;
+    if (folderlessThreadLayout.kind !== "pane") throw new Error("expected pane");
     const open = (threadId: typeof departed) => ({
       kind: "apply-workspace-operation" as const,
       windowId: ids.window,
@@ -122,9 +122,9 @@ describe("ShellService", () => {
       operation: {
         kind: "open-surface" as const,
         mode: "chat" as const,
-        paneId: chatLayout.paneId,
+        paneId: folderlessThreadLayout.paneId,
         surface: {
-          kind: "chat-thread" as const,
+          kind: "thread" as const,
           id: "00000000-0000-4000-8000-000000000232" as never,
           threadId,
           mode: "chat" as const,
@@ -332,12 +332,12 @@ describe("ShellService", () => {
     expect(fixture.append).toHaveBeenCalledOnce();
   });
 
-  it("resolves a bound Work thread to its active Project context", () => {
+  it("resolves a bound folder thread to its active Project context", () => {
     const base = { ...defaultWindowWorkspace(ids.window), activeMode: "work" as const };
     const work = base.layouts.work;
     if (work.kind !== "pane") throw new Error("expected pane");
-    const threadId = decodeWorkThreadId("00000000-0000-4000-8000-000000000212");
-    const thread = decodeWorkThread({
+    const threadId = decodeThreadId("00000000-0000-4000-8000-000000000212");
+    const thread = decodeThreadWithFolderGrant({
       id: threadId,
       projectId,
       title: "Bound Work thread",
@@ -351,7 +351,7 @@ describe("ShellService", () => {
     const fixture = persistenceStub({ project: projectFixture("work") });
     const service = new ShellService({
       persistence: fixture.persistence,
-      readWorkThread: (candidate) => (candidate === threadId ? thread : undefined),
+      readThreadWithFolderGrant: (candidate) => (candidate === threadId ? thread : undefined),
       uuid: uuidSequence(),
       clock: () => now,
     });
@@ -366,7 +366,7 @@ describe("ShellService", () => {
         mode: "work",
         paneId: work.paneId,
         surface: {
-          kind: "work-thread",
+          kind: "thread",
           id: "00000000-0000-4000-8000-000000000213" as never,
           threadId,
           mode: "work",
@@ -383,7 +383,7 @@ describe("ShellService", () => {
   });
 
   it("binds the window to the Project a draft thread names", () => {
-    // Choosing a folder in the composer is how a Code thread starts. Leaving
+    // Choosing a folder in the composer is how a checkout thread starts. Leaving
     // that window unbound refused every Code command about the folder, and the
     // composer reported the refusal as a missing Git checkout.
     const base = { ...defaultWindowWorkspace(ids.window), activeMode: "code" as const };
@@ -485,11 +485,11 @@ describe("ShellService", () => {
     });
   });
 
-  it("opens no tab for a Code thread whose Project the catalog no longer holds", () => {
+  it("opens no tab for a checkout thread whose Project the catalog no longer holds", () => {
     // Threads of a Project that was bound to a folder on an SSH target keep
     // their journal, but the Project itself is gone, so nothing resolves them.
     const remoteThreadId = "00000000-0000-4000-8000-000000000241";
-    const fixture = persistenceStub({ codeThread: { id: remoteThreadId, projectId } as never });
+    const fixture = persistenceStub({ checkoutThread: { id: remoteThreadId, projectId } as never });
     const service = new ShellService({
       persistence: fixture.persistence,
       uuid: uuidSequence(),
@@ -509,7 +509,7 @@ describe("ShellService", () => {
           mode: "code",
           paneId: code.paneId,
           surface: {
-            kind: "code-overview",
+            kind: "thread",
             id: "00000000-0000-4000-8000-000000000243" as never,
             threadId: remoteThreadId as never,
             mode: "code" as const,
@@ -523,11 +523,11 @@ describe("ShellService", () => {
   it("binds the window to a server Project with no folder of this host, and opens only its thread's view", () => {
     const serverThreadId = "00000000-0000-4000-8000-000000000251";
     const fixture = persistenceStub({
-      codeThread: { id: serverThreadId, projectId } as never,
+      checkoutThread: { id: serverThreadId, projectId } as never,
     });
     const service = new ShellService({
       persistence: fixture.persistence,
-      serverCodeProjects: {
+      serverCheckoutProjects: {
         has: (candidate) => String(candidate) === String(projectId),
         holdsThread: (thread) => String(thread.id) === serverThreadId,
       },
@@ -569,7 +569,7 @@ describe("ShellService", () => {
         mode: "code",
         paneId: code.paneId,
         surface: {
-          kind: "code-overview",
+          kind: "thread",
           id: "00000000-0000-4000-8000-000000000253" as never,
           threadId: serverThreadId as never,
           mode: "code" as const,
@@ -603,20 +603,20 @@ describe("ShellService", () => {
     expect(terminal.kind).toBe("workspace-replaced");
   });
 
-  it("binds the window to a server Work Project with no folder of this host, and opens its thread", () => {
+  it("binds the window to a server folder Project with no folder of this host, and opens its thread", () => {
     const serverThreadId = "00000000-0000-4000-8000-000000000261";
     const fixture = persistenceStub({});
     const service = new ShellService({
       persistence: fixture.persistence,
-      readWorkThread: (threadId) =>
+      readThreadWithFolderGrant: (threadId) =>
         String(threadId) === serverThreadId
           ? ({ id: serverThreadId, projectId, lifecycle: "active" } as never)
           : undefined,
-      serverCodeProjects: {
+      serverCheckoutProjects: {
         has: () => false,
         holdsThread: () => false,
         hasWork: (candidate) => String(candidate) === String(projectId),
-        holdsWorkThread: (thread) => String(thread.id) === serverThreadId,
+        holdsFolderThread: (thread) => String(thread.id) === serverThreadId,
       },
       uuid: uuidSequence(),
       clock: () => now,
@@ -656,7 +656,7 @@ describe("ShellService", () => {
         mode: "work",
         paneId: work.paneId,
         surface: {
-          kind: "work-thread",
+          kind: "thread",
           id: "00000000-0000-4000-8000-000000000263" as never,
           threadId: serverThreadId as never,
           mode: "work" as const,
@@ -670,7 +670,7 @@ describe("ShellService", () => {
     });
   });
 
-  it("opens a Chat draft without a Project from a Project-bound window", () => {
+  it("opens a folderless draft without a Project from a Project-bound window", () => {
     const base = defaultWindowWorkspace(ids.window);
     const workspace: WindowWorkspace = {
       ...base,
@@ -753,7 +753,7 @@ describe("ShellService", () => {
     });
   });
 
-  it("opens a standalone pull request tab for an active Code Project and fails closed for an archived one", () => {
+  it("opens a standalone pull request tab for an active checkout Project and fails closed for an archived one", () => {
     const activeProject = projectFixture("code");
     const archivedProject = {
       ...projectFixture("code"),
@@ -1063,11 +1063,11 @@ describe("ShellService", () => {
     expect(missingSurface?.kind).toBe("welcome");
   });
 
-  it("restores a Canvas tab that names no Project while its Chat thread still holds the Canvas, and quarantines it otherwise", () => {
+  it("restores a Canvas tab that names no Project while its text thread still holds the Canvas, and quarantines it otherwise", () => {
     const canvasId = "11111111-1111-4111-8111-111111111112" as never;
-    const ownerThread = (lifecycle: ChatThread["lifecycle"]) =>
+    const ownerThread = (lifecycle: ThreadWithoutFolder["lifecycle"]) =>
       ({
-        id: decodeChatThreadId("99999999-9999-4999-8999-999999999999"),
+        id: decodeThreadId("99999999-9999-4999-8999-999999999999"),
         title: "Memo thread",
         lifecycle,
         providerInstanceId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
@@ -1078,7 +1078,7 @@ describe("ShellService", () => {
         version: 1,
         createdAt: now,
         updatedAt: now,
-      }) as ChatThread;
+      }) as ThreadWithoutFolder;
     const projectionWith = (canvasProjectId: typeof projectId | null) => {
       const projection = new CanvasProjection();
       projection.applyCreated({
@@ -1140,12 +1140,12 @@ describe("ShellService", () => {
     } as never;
     const surfaceWith = (
       canvasProjection: CanvasProjection,
-      chatThread: ChatThread | undefined,
+      folderlessThread: ThreadWithoutFolder | undefined,
     ) => {
       const fixture = persistenceStub({
         workspace: { workspace: restored, aggregateVersion: 2 as never },
         canvasProjection,
-        ...(chatThread === undefined ? {} : { chatThread }),
+        ...(folderlessThread === undefined ? {} : { folderlessThread }),
       });
       const bootstrap = new ShellService({
         persistence: fixture.persistence,
@@ -1170,7 +1170,7 @@ describe("ShellService", () => {
     expect(surfaceWith(new CanvasProjection(), ownerThread("active"))?.kind).toBe("welcome");
   });
 
-  it("refuses to open a Canvas tab naming no Project once the owning Chat thread is deleted", () => {
+  it("refuses to open a Canvas tab naming no Project once the owning text thread is deleted", () => {
     const canvasId = "11111111-1111-4111-8111-111111111113" as never;
     const projection = new CanvasProjection();
     projection.applyCreated({
@@ -1211,12 +1211,12 @@ describe("ShellService", () => {
     const base = { ...defaultWindowWorkspace(ids.window), activeMode: "chat" as const };
     const chat = base.layouts.chat;
     if (chat.kind !== "pane") throw new Error("expected pane");
-    const open = (lifecycle: ChatThread["lifecycle"]) => {
+    const open = (lifecycle: ThreadWithoutFolder["lifecycle"]) => {
       const fixture = persistenceStub({
         workspace: { workspace: base, aggregateVersion: base.version },
         canvasProjection: projection,
-        chatThread: {
-          id: decodeChatThreadId("99999999-9999-4999-8999-999999999999"),
+        folderlessThread: {
+          id: decodeThreadId("99999999-9999-4999-8999-999999999999"),
           title: "Memo thread",
           lifecycle,
           providerInstanceId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
@@ -1227,7 +1227,7 @@ describe("ShellService", () => {
           version: 1,
           createdAt: now,
           updatedAt: now,
-        } as ChatThread,
+        } as ThreadWithoutFolder,
       });
       const service = new ShellService({
         persistence: fixture.persistence,
@@ -1265,7 +1265,7 @@ describe("ShellService", () => {
     });
     expect(live.fixture.append).toHaveBeenCalledOnce();
     const deleted = open("deleted");
-    expect(() => deleted.run()).toThrow(/Chat artifact owned by its thread/);
+    expect(() => deleted.run()).toThrow("This artifact must belong to its thread.");
     expect(deleted.fixture.append).not.toHaveBeenCalled();
   });
 
@@ -1515,7 +1515,7 @@ describe("ShellService", () => {
     expect(bootstrap.workspace.contextByMode.code.projectId).toBeNull();
   });
 
-  it("rebinds the context when an active Code Project is relinked to a new root", () => {
+  it("rebinds the context when an active checkout Project is relinked to a new root", () => {
     const base = { ...defaultWindowWorkspace(ids.window), activeMode: "code" as const };
     const relinkedProject: Project = {
       ...projectFixture("code"),
@@ -1867,9 +1867,9 @@ describe("ShellService", () => {
     });
     const service = new ShellService({ persistence, uuid: uuidSequence(), clock: () => now });
     const settings = decodeShellSettings({
-      chatEnabled: false,
+      textThreadsEnabled: false,
       streamReplies: false,
-      workEnabled: true,
+      folderThreadsEnabled: true,
       sidebarWidth: 320,
       contextSidebarWidth: 360,
       lastContextSurface: "project-memory",
@@ -2372,7 +2372,7 @@ describe("ShellService", () => {
     service.forgetThreadReplyDetails([
       { mode: "work", threadId: "gone" },
       { mode: "code", threadId: "gone-too" },
-      // Same id, other mode: the chat thread's level is not this thread's.
+      // Same id, other mode: the text thread's level is not this thread's.
       { mode: "work", threadId: "kept" },
     ]);
     expect(append).toHaveBeenCalledWith(
@@ -3105,8 +3105,8 @@ describe("ShellService", () => {
       byMode: { chat: "floating", work: "floating", code: "floating" },
     });
     const settings = decodeShellSettings({
-      chatEnabled: true,
-      workEnabled: true,
+      textThreadsEnabled: true,
+      folderThreadsEnabled: true,
       sidebarWidth: 232,
       contextSidebarWidth: 360,
       lastContextSurface: null,
@@ -3137,8 +3137,8 @@ describe("ShellService", () => {
 
   it("reconciles a Chat-disabled default workspace before an unrelated settings save", () => {
     const current = decodeShellSettings({
-      chatEnabled: false,
-      workEnabled: true,
+      textThreadsEnabled: false,
+      folderThreadsEnabled: true,
       sidebarWidth: 280,
       contextSidebarWidth: 320,
       lastContextSurface: "project-memory",
@@ -3168,8 +3168,8 @@ describe("ShellService", () => {
 
   it("reconciles registered persisted workspaces before a settings disable check", () => {
     const current = decodeShellSettings({
-      chatEnabled: false,
-      workEnabled: true,
+      textThreadsEnabled: false,
+      folderThreadsEnabled: true,
       sidebarWidth: 280,
       contextSidebarWidth: 320,
       lastContextSurface: "project-memory",
@@ -3329,8 +3329,8 @@ describe("ShellService", () => {
 
   it("rejects disabled mode selection and mutation before append while keeping Code available", () => {
     const settings = decodeShellSettings({
-      chatEnabled: false,
-      workEnabled: false,
+      textThreadsEnabled: false,
+      folderThreadsEnabled: false,
       sidebarWidth: 280,
       contextSidebarWidth: 360,
       lastContextSurface: null,
@@ -3386,7 +3386,7 @@ describe("ShellService", () => {
     };
     const settings = decodeShellSettings({
       ...defaultShellSettings(),
-      chatEnabled: false,
+      textThreadsEnabled: false,
     });
     const { persistence, append } = persistenceStub({
       workspace: { workspace: activeChat, aggregateVersion: 1 as never },
@@ -3420,7 +3420,7 @@ describe("ShellService", () => {
     };
     const settings = decodeShellSettings({
       ...defaultShellSettings(),
-      chatEnabled: false,
+      textThreadsEnabled: false,
     });
     const { persistence, append } = persistenceStub({
       workspaceFor: (windowId) =>
@@ -3450,7 +3450,7 @@ describe("ShellService", () => {
     const base = { ...defaultWindowWorkspace(ids.window), activeMode: "chat" as const };
     const chat = base.layouts.chat;
     if (chat.kind !== "pane") throw new Error("expected pane");
-    const threadId = decodeChatThreadId("00000000-0000-4000-8000-000000000221");
+    const threadId = decodeThreadId("00000000-0000-4000-8000-000000000221");
     const thread = {
       id: threadId,
       title: "Pinned chat",
@@ -3464,11 +3464,11 @@ describe("ShellService", () => {
       version: 1,
       createdAt: now,
       updatedAt: now,
-    } as ChatThread;
+    } as ThreadWithoutFolder;
     const fixture = persistenceStub({
       workspace: { workspace: base, aggregateVersion: base.version },
       project: projectFixture("chat"),
-      chatThread: thread,
+      folderlessThread: thread,
     });
     const service = new ShellService({
       persistence: fixture.persistence,
@@ -3486,7 +3486,7 @@ describe("ShellService", () => {
         mode: "chat",
         targetPaneId: chat.paneId,
         surface: {
-          kind: "chat-thread",
+          kind: "thread",
           id: "00000000-0000-4000-8000-000000000222" as never,
           threadId,
           mode: "chat",
@@ -3507,7 +3507,7 @@ describe("ShellService", () => {
         layouts: {
           chat: {
             kind: "split",
-            second: { surface: { kind: "chat-thread", threadId } },
+            second: { surface: { kind: "thread", threadId } },
           },
         },
         activePaneIds: { chat: "00000000-0000-4000-8000-000000000225" },
@@ -3596,7 +3596,7 @@ describe("ShellService", () => {
     };
     const chat = anchored.layouts.chat;
     if (chat.kind !== "pane") throw new Error("expected pane");
-    const threadId = decodeChatThreadId("00000000-0000-4000-8000-000000000226");
+    const threadId = decodeThreadId("00000000-0000-4000-8000-000000000226");
     const thread = {
       id: threadId,
       title: "Other Project chat",
@@ -3610,14 +3610,14 @@ describe("ShellService", () => {
       version: 1,
       createdAt: now,
       updatedAt: now,
-    } as ChatThread;
+    } as ThreadWithoutFolder;
     const fixture = persistenceStub({
       workspace: { workspace: anchored, aggregateVersion: 1 as never },
       projectFor: (id) =>
         String(id) === String(otherProject)
           ? ({ ...projectFixture("chat"), id: otherProject } as never)
           : (projectFixture("chat") as never),
-      chatThread: thread,
+      folderlessThread: thread,
     });
     const service = new ShellService({
       persistence: fixture.persistence,
@@ -3635,7 +3635,7 @@ describe("ShellService", () => {
         mode: "chat",
         targetPaneId: chat.paneId,
         surface: {
-          kind: "chat-thread",
+          kind: "thread",
           id: "00000000-0000-4000-8000-000000000227" as never,
           threadId,
           mode: "chat",
@@ -3662,7 +3662,7 @@ describe("ShellService", () => {
         String(id) === String(otherProject)
           ? ({ ...projectFixture("chat"), id: otherProject, lifecycle: "archived" } as never)
           : (projectFixture("chat") as never),
-      chatThread: thread,
+      folderlessThread: thread,
     });
     const restarted = new ShellService({
       persistence: archived.persistence,
@@ -3724,7 +3724,7 @@ describe("ShellService", () => {
   it("rejects a fresh unregistered window identity", () => {
     const settings = decodeShellSettings({
       ...defaultShellSettings(),
-      chatEnabled: false,
+      textThreadsEnabled: false,
     });
     const { persistence, append } = persistenceStub();
     const service = new ShellService({ persistence, uuid: uuidSequence(), clock: () => now });
@@ -3756,7 +3756,7 @@ describe("ShellService", () => {
     };
     const settings = decodeShellSettings({
       ...defaultShellSettings(),
-      chatEnabled: false,
+      textThreadsEnabled: false,
     });
     const { persistence, append } = persistenceStub({
       workspaceFor: (windowId) =>
@@ -3874,8 +3874,8 @@ function persistenceStub(
     readonly projectFor?: (
       projectId: Parameters<PersistenceService["readProject"]>[0],
     ) => ReturnType<PersistenceService["readProject"]>;
-    readonly chatThread?: ReturnType<PersistenceService["readChatThread"]>;
-    readonly codeThread?: ReturnType<PersistenceService["readCodeThread"]>;
+    readonly folderlessThread?: ReturnType<PersistenceService["readThreadWithoutFolder"]>;
+    readonly checkoutThread?: ReturnType<PersistenceService["readThreadWithCheckout"]>;
     readonly canvasProjection?: CanvasProjection;
     readonly appendError?: Error;
     readonly statusState?: "current" | "recovery-required";
@@ -3895,8 +3895,8 @@ function persistenceStub(
       options.workspaces ?? (options.workspace === undefined ? [] : [options.workspace]),
     readProject: (projectId: Parameters<PersistenceService["readProject"]>[0]) =>
       options.projectFor === undefined ? options.project : options.projectFor(projectId),
-    readChatThread: () => options.chatThread,
-    readCodeThread: () => options.codeThread,
+    readThreadWithoutFolder: () => options.folderlessThread,
+    readThreadWithCheckout: () => options.checkoutThread,
     canvasProjection: options.canvasProjection ?? new CanvasProjection(),
     status: () => ({
       state: options.statusState ?? "current",
@@ -3906,7 +3906,7 @@ function persistenceStub(
   return { persistence, append };
 }
 
-function projectFixture(type: "chat" | "work" | "code"): Project {
+function projectFixture(type: ThreadRoute): Project {
   const common = {
     id: projectId,
     name: "Project",

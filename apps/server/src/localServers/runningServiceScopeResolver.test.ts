@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { CodeCheckoutIdentity, CodeThread, WindowId } from "@octant/contracts";
+import type { CodeCheckoutIdentity, ThreadWithCheckout, WindowId } from "@octant/contracts";
 import {
   createRunningServiceScopeResolver,
   RUNNING_SERVICE_THREAD_LIMIT,
@@ -7,20 +7,20 @@ import {
 } from "./runningServiceScopeResolver";
 
 const windowId = "44444444-4444-4444-8444-444444444444" as WindowId;
-const codeProjectId = "22222222-2222-4222-8222-222222222222";
-const workProjectId = "22222222-2222-4222-8222-222222222223";
+const checkoutProjectId = "22222222-2222-4222-8222-222222222222";
+const folderProjectId = "22222222-2222-4222-8222-222222222223";
 
 const bootstrap = {
   active: [
     {
-      id: codeProjectId,
+      id: checkoutProjectId,
       name: "Octant",
       type: "code",
       lifecycle: "active",
       binding: { canonicalRoot: "/repo" },
     },
     {
-      id: workProjectId,
+      id: folderProjectId,
       name: "Notes",
       type: "work",
       lifecycle: "active",
@@ -29,16 +29,16 @@ const bootstrap = {
   ],
 };
 
-function thread(id: string, overrides: Record<string, unknown> = {}): CodeThread {
+function thread(id: string, overrides: Record<string, unknown> = {}): ThreadWithCheckout {
   return {
     id,
-    projectId: codeProjectId,
+    projectId: checkoutProjectId,
     checkoutId: `checkout-${id}`,
     title: `Thread ${id}`,
     lifecycle: "active",
     executionPolicy: "approval-gated",
     ...overrides,
-  } as unknown as CodeThread;
+  } as unknown as ThreadWithCheckout;
 }
 
 const managed = (id: string, head: unknown) =>
@@ -63,10 +63,15 @@ function resolver(source: Partial<RunningServiceSource>) {
 }
 
 describe("running services scope", () => {
-  it("attributes to active Code Projects only, never to a Work Project's folder", async () => {
+  it("attributes to active checkout Projects only, never to a folder Project's folder", async () => {
     const binding = await resolver({}).resolve(windowId);
     expect(binding?.origins).toEqual([
-      { root: "/repo", projectId: codeProjectId, projectName: "Octant", posture: "approval-gated" },
+      {
+        root: "/repo",
+        projectId: checkoutProjectId,
+        projectName: "Octant",
+        posture: "approval-gated",
+      },
     ]);
   });
 
@@ -79,7 +84,7 @@ describe("running services scope", () => {
 
     expect(binding?.origins[1]).toEqual({
       root: "/repo/.worktrees/a",
-      projectId: codeProjectId,
+      projectId: checkoutProjectId,
       projectName: "Octant",
       thread: { threadId: "a", title: "Thread a" },
       branch: "fix/login",

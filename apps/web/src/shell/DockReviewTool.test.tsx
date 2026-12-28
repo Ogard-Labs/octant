@@ -1,13 +1,13 @@
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type { CodeOperationResult } from "@octant/contracts/code-operations";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { MonacoDiffRuntime } from "../code/MonacoEditorAdapter";
-import type { CodeThreadView } from "@octant/contracts/code";
+import type { MonacoDiffRuntime } from "../checkout/MonacoEditorAdapter";
+import type { CheckoutThreadView } from "@octant/contracts/checkout-threads";
 import { PhoneContinuationContext } from "../continuity/PhoneContinuation";
 import { DockReviewTool } from "./DockReviewTool";
-import { chooseReviewView, reviewViewIsOn } from "../code/reviewMenuTestHelpers";
+import { chooseReviewView, reviewViewIsOn } from "../checkout/reviewMenuTestHelpers";
 
 const DIFF = [
   "diff --git a/src/index.ts b/src/index.ts",
@@ -500,11 +500,11 @@ const ids = {
 } as const;
 
 function bound(
-  client: Partial<CodeClient> = {},
+  client: Partial<CheckoutThreadClient> = {},
   executionPolicy: "plan" | "approval-gated" | "full-access" = "full-access",
 ): {
-  readonly client: CodeClient;
-  readonly view: CodeThreadView;
+  readonly client: CheckoutThreadClient;
+  readonly view: CheckoutThreadView;
   readonly threadId: never;
   readonly checkoutId: never;
 } {
@@ -517,9 +517,9 @@ function bound(
 
 function review(
   threadId: string,
-  client: Partial<CodeClient> = {},
+  client: Partial<CheckoutThreadClient> = {},
   executionPolicy: "plan" | "approval-gated" | "full-access" = "full-access",
-): { readonly client: CodeClient; readonly view: CodeThreadView } {
+): { readonly client: CheckoutThreadClient; readonly view: CheckoutThreadView } {
   const executeOperation =
     client.executeOperation ??
     vi.fn(async (command) =>

@@ -1,6 +1,6 @@
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { lazy, Suspense, useMemo, useState } from "react";
-import { ReviewDiffShownContext, ReviewToolbarSlotContext } from "../code/reviewToolbarSlot";
+import { ReviewDiffShownContext, ReviewToolbarSlotContext } from "../checkout/reviewToolbarSlot";
 import { createGitHistoryClient } from "@octant/client-runtime/git-history-client";
 import type { DockReviewToolProps } from "../shell/DockReviewTool";
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";

@@ -1,6 +1,6 @@
 import type { NavigatorAssistantModelRef, SettingsDeepLink } from "@octant/contracts";
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
-import type { ChatWorkspacePageThread } from "../chat/ChatWorkspace";
+import type { FolderlessWorkspacePageThread } from "../folderless/FolderlessWorkspace";
 import type { NavigatorConversationActivity, NavigatorConversationClients } from "./NavigatorPanel";
 import type { NavigatorAssistantController } from "./useNavigatorAssistant";
 
@@ -24,7 +24,7 @@ export interface NavigatorSidePanelProps {
    */
   readonly presentation?: "workspace" | "side-panel";
   /** The thread the window is showing, offered to Navigator's next message. */
-  readonly pageThread?: ChatWorkspacePageThread;
+  readonly pageThread?: FolderlessWorkspacePageThread;
   /** What the window shows above the conversation, such as the work waiting on the person. */
   readonly children?: ReactNode;
 }

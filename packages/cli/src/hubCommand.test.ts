@@ -1827,6 +1827,15 @@ describe("octant hub webhook", () => {
 });
 
 describe("octant hub visitor", () => {
+  it("allows a binding name without changing the shared thread's scope", () => {
+    for (const read of [resolveHubCliCommand, resolvePublicCliCommand]) {
+      const current = read(["visitor", "share", "checkout", "thread-1"], {});
+      expect(current).toMatchObject({ threadMode: "code", threadId: "thread-1", scope: "read" });
+      expect(current).toEqual(read(["visitor", "share", "code", "thread-1"], {}));
+      expect(read(["visitor", "share", "unknown", "thread-1"], {})).toBeUndefined();
+    }
+  });
+
   it("reads share, list, stop and the hub's switch, and refuses retired comment flags", () => {
     expect(
       resolveHubCliCommand(["visitor", "share", "code", "thread-1"], {

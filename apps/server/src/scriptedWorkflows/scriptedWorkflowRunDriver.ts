@@ -1,9 +1,11 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
 import { Schema } from "effect";
 import {
   ProjectId,
   type AutomationRun,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeEventActor,
   decodeUtcTimestamp,
   type EventActor,
@@ -97,8 +99,8 @@ import {
   readScriptedWorkflowCommand,
   scriptedWorkflowCommandConfirmation,
 } from "./scriptedWorkflowCommandRequest";
-import type { ForgePullRequestSwitchObservation } from "../code/forgePullRequestPorts";
-import type { ScriptedWorkflowPullRequestPort } from "../code/workflowPullRequestObservation";
+import type { ForgePullRequestSwitchObservation } from "../checkout/forgePullRequestPorts";
+import type { ScriptedWorkflowPullRequestPort } from "../checkout/workflowPullRequestObservation";
 import {
   evaluateScriptedWorkflowPullRequestObservation,
   settleScriptedWorkflowPullRequestWait,
@@ -267,9 +269,9 @@ export interface ScriptedWorkflowAgentLaunchPort {
    * Whether the Project's steps run as Work or Code, read inside the claim's
    * transaction, so it is synchronous. Absent or undefined, a step is Work.
    */
-  readonly modeOf?: (projectId: string) => "work" | "code" | undefined;
+  readonly modeOf?: (projectId: string) => FolderBoundRoute | undefined;
   /**
-   * Rolls back a new Code thread's creation that crashed or failed partway,
+   * Rolls back a new checkout thread's creation that crashed or failed partway,
    * by the thread id, before the step creates that thread again. Never called
    * under an erasure barrier.
    */
@@ -600,11 +602,11 @@ function claimFields(claim: ScriptedWorkflowClaimRef) {
 
 function receiptOf(identity: ScriptedWorkflowLaunchIdentity): ScriptedWorkflowLaunchReceipt {
   switch (identity.mode) {
-    case "work":
-      return { mode: "work", turnId: identity.turnId };
-    case "code":
+    case THREAD_ROUTE.folder:
+      return { mode: THREAD_ROUTE.folder, turnId: identity.turnId };
+    case THREAD_ROUTE.checkout:
       return {
-        mode: "code",
+        mode: THREAD_ROUTE.checkout,
         operationId: identity.operationId,
         requestedSessionId: identity.sessionId,
       };
@@ -1249,10 +1251,14 @@ export class ScriptedWorkflowRunDriver {
           const turns = byThread.get(threadId) ?? [];
           for (const claim of attempt.claims) {
             const identity = claim.identity;
-            if (identity.mode === "work") {
-              turns.push({ mode: "work", requestId: identity.requestId, turnId: identity.turnId });
-            } else if (identity.mode === "code") {
-              turns.push({ mode: "code", operationId: identity.operationId });
+            if (identity.mode === THREAD_ROUTE.folder) {
+              turns.push({
+                mode: THREAD_ROUTE.folder,
+                requestId: identity.requestId,
+                turnId: identity.turnId,
+              });
+            } else if (identity.mode === THREAD_ROUTE.checkout) {
+              turns.push({ mode: THREAD_ROUTE.checkout, operationId: identity.operationId });
             }
           }
           byThread.set(threadId, turns);
@@ -1795,7 +1801,7 @@ export class ScriptedWorkflowRunDriver {
     return id !== undefined && this.#ownership.isThreadErasing(id);
   }
 
-  #codeThreadForPullRequest(
+  #checkoutThreadForPullRequest(
     run: ScriptedWorkflowFoldedRun,
     request: ScriptedWorkflowPullRequestWaitRequest,
   ) {
@@ -1804,7 +1810,7 @@ export class ScriptedWorkflowRunDriver {
     const attempt = run.steps[ref.seq - 1]?.attempts[ref.attempt - 1];
     if (
       !isScriptedWorkflowRefIssued(run, request.pullRequest) ||
-      !attempt?.claims.some(({ identity }) => identity.mode === "code")
+      !attempt?.claims.some(({ identity }) => identity.mode === THREAD_ROUTE.checkout)
     ) {
       return {
         outcome: "failed",
@@ -1817,14 +1823,14 @@ export class ScriptedWorkflowRunDriver {
       return {
         outcome: "failed",
         failure: "thread-purged",
-        reason: "The Code thread was erased.",
+        reason: "The thread was erased.",
       } as const;
     }
-    const threadId = decodeCodeThreadId(id);
+    const threadId = decodeThreadId(id);
     if (!this.#pullRequests?.threadInProject(threadId, run.started.projectId)) {
       return {
         outcome: "failed",
-        reason: "The Code thread was archived, moved or deleted.",
+        reason: "The thread was archived, moved or deleted.",
       } as const;
     }
     return threadId;
@@ -1867,7 +1873,7 @@ export class ScriptedWorkflowRunDriver {
       });
 
     const projectId = run.started.projectId;
-    const threadId = this.#codeThreadForPullRequest(run, request);
+    const threadId = this.#checkoutThreadForPullRequest(run, request);
     const target = request.pullRequest;
     if (typeof threadId === "object") return settle(threadId);
 
@@ -1887,7 +1893,7 @@ export class ScriptedWorkflowRunDriver {
         return settle({ outcome: "timed-out" });
       if (
         this.#policy.liveFacts(current.run) !== "hold" ||
-        this.#codeThreadForPullRequest(current.run, current.request) !== threadId
+        this.#checkoutThreadForPullRequest(current.run, current.request) !== threadId
       )
         return true;
       if (resolved?.status !== "pinned")
@@ -1921,7 +1927,7 @@ export class ScriptedWorkflowRunDriver {
       if (
         current === undefined ||
         this.#policy.liveFacts(current.run) !== "hold" ||
-        this.#codeThreadForPullRequest(current.run, current.request) !== threadId
+        this.#checkoutThreadForPullRequest(current.run, current.request) !== threadId
       )
         return true;
       if (hasScriptedWorkflowDeadlinePassed(this.#store.now(), deadline))
@@ -1951,14 +1957,14 @@ export class ScriptedWorkflowRunDriver {
           }
           const pin = latest.wait.attempt.pullRequestPin;
           if (pin === undefined) return false;
-          const currentThread = this.#codeThreadForPullRequest(latest.run, latest.request);
+          const currentThread = this.#checkoutThreadForPullRequest(latest.run, latest.request);
           if (this.#policy.liveFacts(latest.run) === "hold" && currentThread === threadId) {
             const permission = await port.authorize(projectId, pin, threadId);
             const current = this.#currentPullRequestWait(runId, key);
             if (current === undefined) return false;
             if (
               this.#policy.liveFacts(current.run) === "hold" &&
-              this.#codeThreadForPullRequest(current.run, current.request) === threadId
+              this.#checkoutThreadForPullRequest(current.run, current.request) === threadId
             ) {
               if (permission.status === "authorized") return true;
               this.#recordPullRequestObservation(
@@ -2011,7 +2017,7 @@ export class ScriptedWorkflowRunDriver {
       )
         return;
       // A purge or archive can finish between delivery authorization and this append.
-      const thread = this.#codeThreadForPullRequest(current.run, current.request);
+      const thread = this.#checkoutThreadForPullRequest(current.run, current.request);
       if (typeof thread === "object") {
         terminal = true;
         return settleDrafts(step, attempt.attempt, thread);
@@ -2626,7 +2632,7 @@ export class ScriptedWorkflowRunDriver {
   }
 
   /**
-   * The new Code thread an attempt claimed and never linked, when it has one:
+   * The new checkout thread an attempt claimed and never linked, when it has one:
    * its creation may have stopped partway. A step that continues another
    * step's thread, a Work step, and a linked thread have none.
    */
@@ -2638,7 +2644,8 @@ export class ScriptedWorkflowRunDriver {
     if (step.kind !== "agent") return undefined;
     const request = readAgentRequest(step.request);
     if (request === undefined || request.thread !== undefined) return undefined;
-    if (!attempt.claims.some((claim) => claim.identity.mode === "code")) return undefined;
+    if (!attempt.claims.some((claim) => claim.identity.mode === THREAD_ROUTE.checkout))
+      return undefined;
     if (
       this.#store.projection.link(
         scriptedWorkflowThreadLinkId(run.runId, step.seq, attempt.attempt),
@@ -2761,14 +2768,14 @@ export class ScriptedWorkflowRunDriver {
         }
         const seed = `scripted-workflow-launch:${runId}:${seq}:${attemptNo}:${slot}:${claimNo}`;
         const identity: ScriptedWorkflowLaunchIdentity =
-          this.#launch.modeOf?.(String(run.started.projectId)) === "code"
+          this.#launch.modeOf?.(String(run.started.projectId)) === THREAD_ROUTE.checkout
             ? {
-                mode: "code",
+                mode: THREAD_ROUTE.checkout,
                 operationId: deterministicUuid(`${seed}:operation`),
                 sessionId: deterministicUuid(`${seed}:session`),
               }
             : {
-                mode: "work",
+                mode: THREAD_ROUTE.folder,
                 requestId: deterministicUuid(`${seed}:request`),
                 turnId: deterministicUuid(`${seed}:turn`),
               };
@@ -3682,7 +3689,7 @@ export class ScriptedWorkflowRunDriver {
   }
 
   /**
-   * At a cancel's end, asks once to recover every new Code thread an attempt
+   * At a cancel's end, asks once to recover every new checkout thread an attempt
    * claimed and never linked, so a folder a failed creation left is removed
    * now rather than at the next host start. The wait is bounded: a folder
    * that will not come off is named in the run's end, never waited on. Under
@@ -5316,9 +5323,9 @@ function isRace(error: unknown): boolean {
 }
 
 function releasedKey(turn: ScriptedWorkflowReleasedTurn): string {
-  return turn.mode === "work"
-    ? `work:${turn.requestId}:${turn.turnId}`
-    : `code:${turn.operationId}`;
+  return turn.mode === THREAD_ROUTE.folder
+    ? `folder:${turn.requestId}:${turn.turnId}`
+    : `checkout:${turn.operationId}`;
 }
 
 /**

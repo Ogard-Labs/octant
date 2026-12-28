@@ -40,7 +40,7 @@ import {
 import { useComposerContextMeterScope } from "../context/composerContextMeterScope";
 import { OctantBadge } from "../ui/base/OctantBadge";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
-import { ChatOnlyVerify } from "./ChatOnlyVerify";
+import { VerifyModelTools } from "./VerifyModelTools";
 import { modelName, resolvedModelName } from "./providerModelLabel";
 import { OctantKbd } from "../ui/base/OctantKbd";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -912,7 +912,7 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
       .filter((part): part is string => part !== undefined)
       .join(" · ");
     const shortcutIndex = shortcutRows.findIndex((entry) => rowKeyOf(entry) === rowKeyOf(row));
-    // A Chat-only model on an endpoint Octant drives can be proven otherwise.
+    // A model on an endpoint Octant drives can verify that it supports tools.
     // Work and Code list it disabled, so the action is always there; Chat lists
     // every model, so only the one in use carries it.
     const verifyKey = `${String(group.instance.id)}:${String(modelId)}`;
@@ -990,12 +990,12 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
           {selected && !unavailable ? (
             <Check aria-hidden="true" className="composer-model-picker__model-check" size={16} />
           ) : null}
-          {/* A Chat-only model that can be verified says so once, in the
-              "Chat only · Verify tools" line under it. */}
+          {/* A model with unverified tools says so once in the
+              "No tools · Verify tools" line under it. */}
           {unavailable &&
           !(
             offersToolVerification &&
-            compactUnavailableLabel(picker.unavailableReason) === "Chat only"
+            compactUnavailableLabel(picker.unavailableReason) === "No tools"
           ) ? (
             <OctantBadge className="composer-model-picker__model-badge" variant="secondary">
               {compactUnavailableLabel(picker.unavailableReason)}
@@ -1012,7 +1012,7 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
               <span>{verifyNote}</span>
             ) : (
               <>
-                <ChatOnlyVerify
+                <VerifyModelTools
                   disabled={verifyingTools !== undefined}
                   onVerify={() => {
                     setVerifyingTools(verifyKey);
@@ -2105,7 +2105,7 @@ function showChosenRow(list: HTMLElement): void {
 
 function compactUnavailableLabel(reason: string | undefined): string {
   if (reason === undefined) return "Unavailable";
-  if (/tool calling/i.test(reason)) return "Chat only";
+  if (/tool calling/i.test(reason)) return "No tools";
   if (/no longer listed/i.test(reason)) return "Unavailable";
   if (/not available/i.test(reason)) return "Unavailable";
   // A Project on a server refuses such a model outright, so none is partly usable.

@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { CodeCheckoutHead, CodeCheckoutId, CodeRepositoryId } from "./code";
+import { CodeCheckoutHead, CodeCheckoutId, CodeRepositoryId } from "./checkoutThreads";
 import { BindingRevisionId, ProjectId } from "./projects";
 
 const strict = { parseOptions: { onExcessProperty: "error" as const } } as const;
@@ -22,7 +22,7 @@ export const ProjectRepositorySubmodule = Schema.Struct({
 export type ProjectRepositorySubmodule = typeof ProjectRepositorySubmodule.Type;
 
 /**
- * One Git repository discovered inside a Code Project's granted folders (main
+ * One Git repository discovered inside a checkout Project's granted folders (main
  * folder or an approved extra folder). Discovery is read-only and grants no
  * new filesystem authority.
  */

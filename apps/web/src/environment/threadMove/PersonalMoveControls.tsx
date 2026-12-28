@@ -1,3 +1,5 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { directTransport } from "./directMoveTransport";
 import { MoveLinkReview } from "../../host/MoveLinkReview";
 import {
@@ -13,8 +15,15 @@ import {
 import { decodeProjectId } from "@octant/contracts/projects";
 import { decodeHostId } from "@octant/contracts/host";
 import { AddRepositoryToComputerContext } from "../../projects/addRepositoryToComputerContext";
-import { MAX_CODE_OPERATION_TEXT_BYTES } from "@octant/contracts/code-operations";
 import type { PersonalMoveResult } from "@octant/contracts/thread-move-requests";
+import {
+  movedMessageCharacterLimit,
+  movedMessageFits,
+  movedThreadRoute,
+  MOVE_CONTINUATION,
+  moveCanContinue,
+  moveMessageKey,
+} from "@octant/domain/thread-move-prompt";
 import { OctantCheckbox } from "../../ui/base/OctantCheckbox";
 import { OctantTextarea } from "../../ui/base/OctantTextarea";
 import type { HostFederationStack } from "../../host/useHostFederationLifecycle";
@@ -35,7 +44,7 @@ export function PersonalMoveControls({
   transfer,
   mode,
 }: {
-  readonly mode: "chat" | "code" | "work";
+  readonly mode: ThreadRoute;
   readonly transfer: PersonalMoveControl;
 }) {
   const federation = useHostFederationStack();
@@ -62,6 +71,12 @@ export function PersonalMoveControls({
         >
           Check move
         </OctantButton>
+      </div>
+    );
+  if (transfer.preparingPrompt)
+    return (
+      <div className="environment-move__review" role="status">
+        Checking what moves…
       </div>
     );
   if (!result) return null;
@@ -106,20 +121,21 @@ export function PersonalMoveControls({
       {result.status === "refused" ? (
         <>
           {result.message}
-          {mode === "code" &&
+          {mode === THREAD_ROUTE.checkout &&
             result.setup &&
             directTransport(federation, result.setup.destination) && (
               <SetupProject setup={result.setup} transfer={transfer} />
             )}
-          {mode === "code" && transfer.handover ? null : back}
+          {mode === THREAD_ROUTE.checkout && transfer.handover ? null : back}
         </>
       ) : null}
-      {mode === "code" && transfer.handover && (
+      {mode === THREAD_ROUTE.checkout && transfer.handover && (
         <Suspense fallback={back}>
           <GitHandover transfer={transfer} target={transfer.handover} back={back} />
         </Suspense>
       )}
-      {result.status === "projects" || (mode === "work" && result.status === "scratch") ? (
+      {result.status === "projects" ||
+      (mode === THREAD_ROUTE.folder && result.status === "scratch") ? (
         <>
           <MoveProjectPicker
             result={result}
@@ -144,22 +160,11 @@ export function PersonalMoveControls({
           </span>
           <span>This copy becomes read-only. Sign-ins, memory and tool activity stay here.</span>
           <ConfirmMove
-            // File selection refreshes the review. Preserve the person's draft
-            // only while the checkout, Project and provider are unchanged.
-            key={
-              result.code
-                ? JSON.stringify([result.destination, result.provider, result.model, result.code])
-                : result.review
-            }
+            key={moveMessageKey(result)}
             preview={result}
             transfer={transfer}
             back={back}
-            stack={
-              (mode === "code") !== Boolean(result.code) ||
-              (mode === "work") !== Boolean(result.work)
-                ? undefined
-                : federation
-            }
+            stack={mode === movedThreadRoute(result) ? federation : undefined}
           />
         </>
       ) : null}
@@ -278,23 +283,21 @@ function ConfirmMove({
     preview.canSummarize &&
     preview.summaryProvider &&
     preview.summaryModel &&
-    (preview.work || preview.code)
+    (preview.folder || preview.checkout)
       ? JSON.stringify([preview.review, preview.summaryProvider, preview.summaryModel])
       : undefined;
   const summarize = !!summary && summaryReview === summary;
-  const [continuing, setContinuing] = useState(false);
-  const [prompt, setPrompt] = useState("");
   const { busy, run } = transfer;
   const { destination, review } = preview;
-  const maxLength = preview.work ? 200_000 : 1_000_000;
+  const requested = transfer.continueAt === destination;
+  const supported = moveCanContinue(preview);
+  const ready = supported && !!directTransport(stack, destination);
+  const { message } = transfer;
+  const continuing = supported && (message?.draft?.continuing ?? requested);
+  const prompt = message?.draft?.prompt ?? (requested ? MOVE_CONTINUATION : "");
+  const maxLength = movedMessageCharacterLimit(preview);
   const instruction = prompt.trim();
-  const exceedsLimit = preview.code
-    ? new TextEncoder().encode(instruction).byteLength > MAX_CODE_OPERATION_TEXT_BYTES
-    : instruction.length > maxLength;
-  const ready =
-    !preview.attachmentReview?.length &&
-    (!preview.code || (preview.canContinueCode && preview.code.project.versions)) &&
-    !!directTransport(stack, destination);
+  const exceedsLimit = !movedMessageFits(preview, instruction);
   const selected = {
     destination,
     ...(preview.projectChoice ? { projectChoice: preview.projectChoice } : {}),
@@ -313,7 +316,7 @@ function ConfirmMove({
     if (!continuing) return void run(action);
     if (!ready || !instruction || exceedsLimit) return;
     void run(action, {
-      mode: preview.code ? "code" : preview.work ? "work" : "chat",
+      mode: movedThreadRoute(preview),
       send: async (threadId, next, signal) => {
         const { sendMovedMessage } =
           await import("@octant/client-runtime/thread-move-request-client");
@@ -360,7 +363,7 @@ function ConfirmMove({
           <OctantCheckbox
             checked={continuing}
             disabled={busy}
-            onChange={(event) => setContinuing(event.target.checked)}
+            onChange={(event) => message?.change({ continuing: event.target.checked, prompt })}
           />
           Continue with one message
         </label>
@@ -376,17 +379,27 @@ function ConfirmMove({
             placeholder="Next message"
             disabled={busy}
             value={prompt}
-            maxLength={preview.code ? undefined : maxLength}
+            maxLength={maxLength}
             rows={3}
-            onChange={(event) => setPrompt(event.target.value)}
+            onChange={(event) => message?.change({ continuing, prompt: event.target.value })}
           />
-          {preview.code && exceedsLimit ? (
+          {preview.checkout && exceedsLimit ? (
             <span>Shorten the next message to 64 KiB or less.</span>
           ) : null}
-          {!ready && <span>Reconnect to {preview.name} or move and pause.</span>}
+          {!ready && (
+            <span>
+              Connect directly to {preview.name} or turn off continuation to move and pause.
+            </span>
+          )}
         </>
       ) : (
-        <span>The new session waits for your next message.</span>
+        <span>
+          {requested && !supported
+            ? preview.attachmentReview?.length
+              ? "Moves with attachments pause. Send your next message on " + preview.name + "."
+              : preview.name + " can only receive a paused thread. Send your next message there."
+            : "The new session waits for your next message."}
+        </span>
       )}
       <div className="environment-move__actions">
         {back}
@@ -403,7 +416,7 @@ function ConfirmMove({
               ? "Ask phone"
               : continuing
                 ? "Move and continue"
-                : ready
+                : ready || requested
                   ? "Move and pause"
                   : "Move conversation"}
         </OctantButton>

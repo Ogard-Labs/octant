@@ -1,14 +1,14 @@
 import type {
-  CodeThread,
+  ThreadWithCheckout,
   ProviderExecutionPolicy,
   ProviderInstanceId,
   ProviderModelId,
   WindowId,
-  WorkAccess,
-  WorkThread,
+  FolderThreadAccess,
+  ThreadWithFolderGrant,
 } from "@octant/contracts";
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
-import type { CodePlannerToolPort } from "../code/codePlannerTools";
+import type { CodePlannerToolPort } from "../checkout/codePlannerTools";
 import type { createThreadsTools } from "./siblingThreadTools";
 
 /** Asks the person on the caller's thread; the answers a card ends in. */
@@ -23,7 +23,7 @@ export type AskOnCallerThread = (
  * judged by the thread's Project, window and Strict, and read with the scope
  * of the turn they stand for.
  */
-export interface ThreadsToolCaller<Thread extends CodeThread | WorkThread> {
+export interface ThreadsToolCaller<Thread extends ThreadWithCheckout | ThreadWithFolderGrant> {
   readonly windowId: WindowId;
   readonly thread: Thread;
   /** The level the caller acts at now; Plan reads and sends nothing. */
@@ -36,7 +36,7 @@ export interface ThreadsToolCaller<Thread extends CodeThread | WorkThread> {
    * The caller's level now, which a launch names a level against: the
    * thread's running turn's, or a helper's own, never its parent's Auto.
    */
-  readonly callerAccess: () => WorkAccess;
+  readonly callerAccess: () => FolderThreadAccess;
   /**
    * The model that receives what the tool returns, which a Project's provider
    * rule and connector history are checked against: the thread's own, or a
@@ -53,11 +53,11 @@ export interface ThreadsToolCaller<Thread extends CodeThread | WorkThread> {
   readonly helper?: true;
 }
 
-export type WorkThreadsToolCaller = ThreadsToolCaller<WorkThread> & {
+export type FolderThreadsToolCaller = ThreadsToolCaller<ThreadWithFolderGrant> & {
   readonly operationId?: string;
 };
 
-export interface CodeThreadsToolCaller extends ThreadsToolCaller<CodeThread> {
+export interface CheckoutThreadsToolCaller extends ThreadsToolCaller<ThreadWithCheckout> {
   /**
    * What only a thread's own turn has: its operation, the planner and
    * worktree move it was composed with, and the coordinator start. A helper
@@ -70,5 +70,5 @@ export interface CodeThreadsToolCaller extends ThreadsToolCaller<CodeThread> {
   };
 }
 
-export type WorkThreadsToolsFor = (caller: WorkThreadsToolCaller) => AppManagedToolSet;
-export type CodeThreadsToolsFor = (caller: CodeThreadsToolCaller) => AppManagedToolSet;
+export type FolderThreadsToolsFor = (caller: FolderThreadsToolCaller) => AppManagedToolSet;
+export type CheckoutThreadsToolsFor = (caller: CheckoutThreadsToolCaller) => AppManagedToolSet;

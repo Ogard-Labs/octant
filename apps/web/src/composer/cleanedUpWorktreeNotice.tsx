@@ -3,7 +3,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import type { ComposerNoticeItem } from "./ComposerNotice";
 
 /**
- * At a Code thread's composer while the host has removed the thread's worktree
+ * At a checkout thread's composer while the host has removed the thread's worktree
  * folder: it says so, says the branch and thread are kept, and offers
  * **Restore worktree**. Sending is held meanwhile, since the thread takes no
  * turn without its folder. A device that may not restore gets the sentence and

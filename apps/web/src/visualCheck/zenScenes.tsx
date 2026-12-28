@@ -1,3 +1,5 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   DEFAULT_ZEN_APPEARANCE,
   DEFAULT_ZEN_VIEWPORT,
@@ -12,8 +14,8 @@ import {
 import { DEFAULT_THEME_SETTINGS } from "@octant/contracts/theme";
 import { useState, type ReactNode } from "react";
 import { ThreadSubagentsContext, TurnSubagentRows } from "../agents/threadSubagents";
-import { CodeTerminalPane } from "../code/CodeTerminalPane";
-import { PermissionModePicker } from "../code/PermissionModePicker";
+import { CodeTerminalPane } from "../checkout/CodeTerminalPane";
+import { PermissionModePicker } from "../checkout/PermissionModePicker";
 import { ComposerInput } from "../composer/ComposerInput";
 import { ThreadComposer } from "../composer/ThreadComposer";
 import { ThemeSettingsProvider } from "../theme/ThemeSettingsProvider";
@@ -42,7 +44,7 @@ const id = (last: number) => `00000000-0000-4000-8000-0000000009${String(last).p
 
 interface DeskThread {
   readonly title: string;
-  readonly mode: "code" | "work" | "chat";
+  readonly mode: ThreadRoute;
   readonly project: { readonly id: string; readonly name: string } | undefined;
   readonly modelId: string;
   readonly minutesAgo: number;
@@ -54,35 +56,35 @@ const SHOP = { id: String(STOREFRONT.id), name: STOREFRONT.name };
 const THREADS: ReadonlyArray<DeskThread> = [
   {
     title: "Round the order total once",
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     project: SHOP,
     modelId: "claude-opus-5-6",
     minutesAgo: 0,
   },
   {
     title: "Move the queue to a worker",
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     project: OCTANT,
     modelId: "gpt-6.3",
     minutesAgo: 4,
   },
   {
     title: "Release notes for the order page",
-    mode: "work",
+    mode: THREAD_ROUTE.folder,
     project: SHOP,
     modelId: "claude-sonnet-5-6",
     minutesAgo: 26,
   },
   {
     title: "What a customer sees when a card is declined",
-    mode: "chat",
+    mode: THREAD_ROUTE.text,
     project: undefined,
     modelId: "claude-opus-5-6",
     minutesAgo: 190,
   },
   {
     title: "Speed up the product search",
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     project: SHOP,
     modelId: "gpt-6.3",
     minutesAgo: 1_500,
@@ -286,13 +288,13 @@ function CardThread(props: {
   readonly strip?: ReactNode;
 }) {
   return (
-    <section aria-label="Code thread" className="code-thread-workspace">
-      <div className="code-thread-workspace__conversation transcript-scroll">
-        <div className="code-thread-workspace__transcript thread-column">{props.children}</div>
+    <section aria-label="Thread conversation" className="checkout-workspace">
+      <div className="checkout-workspace__conversation transcript-scroll">
+        <div className="checkout-workspace__transcript thread-column">{props.children}</div>
       </div>
       {props.ask === undefined ? null : <PendingRequests>{props.ask}</PendingRequests>}
       <ThreadComposer
-        className="thread-composer code-thread-workspace__composer thread-column"
+        className="thread-composer checkout-workspace__composer thread-column"
         input={
           <ComposerInput
             aria-label="Follow-up message"
@@ -352,15 +354,12 @@ function liveThread(context: ZenSourceContext): ReactNode {
   if (threadId === id(30)) {
     return (
       <CardThread>
-        <article aria-label="Your message" className="code-thread-workspace__message turn-user">
+        <article aria-label="Your message" className="checkout-workspace__message turn-user">
           <div className="bubble">
             <SentMessageText text="Can you check that the invoice email and the PDF show the same total?" />
           </div>
         </article>
-        <article
-          aria-label="Assistant message"
-          className="code-thread-workspace__message turn-agent"
-        >
+        <article aria-label="Assistant message" className="checkout-workspace__message turn-agent">
           <AssistantMessageBody body="I'll check every place that draws a total. Three agents are on it, one for each." />
           <ThreadSubagentsContext value={subagentsRead(AGENTS)}>
             <div className="turn-activity__card">
@@ -378,7 +377,7 @@ function liveThread(context: ZenSourceContext): ReactNode {
         ? {}
         : { strip: <PermissionModePicker autoSupported onChange={noop} value="ask-first" /> })}
     >
-      <article aria-label="Assistant message" className="code-thread-workspace__message turn-agent">
+      <article aria-label="Assistant message" className="checkout-workspace__message turn-agent">
         <AssistantMessageBody
           body={
             "The worker takes jobs now, and the old loop is gone. Two jobs that failed before pass on the first try.\n\n```ts\nawait queue.take(job, { retries: 3 });\n```\n\nI need your answer before I turn it on."

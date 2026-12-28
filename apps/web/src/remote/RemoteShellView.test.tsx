@@ -1,3 +1,4 @@
+import { WIRE_THREAD_COMMAND } from "@octant/contracts/thread-wire";
 import { describe, expect, it, vi } from "vitest";
 import { useSyncExternalStore } from "react";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
@@ -31,13 +32,13 @@ import "../shell/SettingsView";
 // The Canvas these tests open holds code, which colours itself through the
 // editor's engine. The engine does not run in jsdom, and starting it can
 // outlive the test and query a missing OS theme.
-vi.mock("../code/monacoRuntime", () => ({ colorizeCode: async () => undefined }));
+vi.mock("../checkout/monacoRuntime", () => ({ colorizeCode: async () => undefined }));
 
 const hostId = decodeStableHostId(HOST_ID);
 const now = "2026-08-03T00:00:00.000Z";
 const providerInstanceId = "10000000-0000-4000-8000-000000000001";
-const chatThreadId = "40000000-0000-4000-8000-000000000001";
-const chatProjectId = "30000000-0000-4000-8000-000000000001";
+const folderlessThreadId = "40000000-0000-4000-8000-000000000001";
+const memoryProjectId = "30000000-0000-4000-8000-000000000001";
 
 async function waitUntil(predicate: () => boolean, timeoutMs = 5000): Promise<void> {
   const start = Date.now();
@@ -57,9 +58,9 @@ async function pemFromPublicKey(publicKey: CryptoKey): Promise<string> {
   return `-----BEGIN PUBLIC KEY-----\n${lines.join("\n")}\n-----END PUBLIC KEY-----`;
 }
 
-const chatThread = {
-  id: chatThreadId,
-  projectId: chatProjectId,
+const folderlessThread = {
+  id: folderlessThreadId,
+  projectId: memoryProjectId,
   title: "Planning from the phone",
   lifecycle: "active",
   providerInstanceId,
@@ -100,8 +101,8 @@ interface ProductRequest {
 }
 
 /** A fake host that answers the reads the remote workspace performs. */
-const workProjectId = "30000000-0000-4000-8000-000000000002";
-const codeProjectId = "30000000-0000-4000-8000-000000000003";
+const folderProjectId = "30000000-0000-4000-8000-000000000002";
+const checkoutProjectId = "30000000-0000-4000-8000-000000000003";
 const bindingRevisionId = "31000000-0000-4000-8000-000000000001";
 const boundProject = {
   lifecycle: "active",
@@ -113,7 +114,7 @@ const boundProject = {
   binding: { canonicalRoot: "/repos/octant" },
   bindingRevisionId,
 };
-// What the fake host says of the Code Project's Git remotes; a test may replace it.
+// What the fake host says of the checkout Project's Git remotes; a test may replace it.
 let remoteFacts: { remotes: string[]; upstreamRemote?: string; defaultRemote?: string } = {
   remotes: ["upstream", "fork"],
   defaultRemote: "upstream",
@@ -149,10 +150,10 @@ function answerProduct(
     if (withBoundProjects && method === "GET" && path === "/api/projects/bootstrap") {
       return Response.json({
         active: [
-          { ...boundProject, id: workProjectId, name: "Reports", type: "work" },
+          { ...boundProject, id: folderProjectId, name: "Reports", type: "work" },
           {
             ...boundProject,
-            id: codeProjectId,
+            id: checkoutProjectId,
             name: "Octant",
             type: "code",
             codeAccessPersistence: "current-session",
@@ -161,7 +162,7 @@ function answerProduct(
           },
         ],
         archived: [],
-        availability: [workProjectId, codeProjectId].map((projectId) => ({
+        availability: [folderProjectId, checkoutProjectId].map((projectId) => ({
           projectId,
           status: "available",
           observedAt: now,
@@ -174,7 +175,7 @@ function answerProduct(
     }
     if (withBoundProjects && method === "POST" && path === "/api/work/threads/commands") {
       const command = body as Record<string, unknown>;
-      if (command.kind === "create-work-thread") {
+      if (command.kind === WIRE_THREAD_COMMAND.folder.create) {
         const thread = {
           id: command.threadId,
           projectId: command.projectId,
@@ -196,7 +197,7 @@ function answerProduct(
       if (command.kind === "get-worktree-remote-facts") {
         return Response.json({
           kind: "worktree-remote-facts-retrieved",
-          projectId: codeProjectId,
+          projectId: checkoutProjectId,
           facts: remoteFacts,
         });
       }
@@ -207,7 +208,7 @@ function answerProduct(
           checkout: preparedCheckout,
         });
       }
-      if (command.kind === "create-code-thread") {
+      if (command.kind === WIRE_THREAD_COMMAND.checkout.create) {
         return Response.json({ kind: "thread-created", thread: command.thread });
       }
     }
@@ -225,8 +226,8 @@ function answerProduct(
           : [
               {
                 approvalId: "70000000-0000-4000-8000-000000000001",
-                threadId: chatThreadId,
-                projectId: chatProjectId,
+                threadId: folderlessThreadId,
+                projectId: memoryProjectId,
                 extensionId: "70000000-0000-4000-8000-000000000002",
                 packageId: "70000000-0000-4000-8000-000000000003",
                 componentId: "server",
@@ -244,8 +245,8 @@ function answerProduct(
     if (method === "GET" && path === "/api/canvas/thread-reference-cards") {
       return Response.json({
         mode: "chat",
-        threadId: chatThreadId,
-        projectId: chatProjectId,
+        threadId: folderlessThreadId,
+        projectId: memoryProjectId,
         cards: withCanvas
           ? [
               {
@@ -258,9 +259,9 @@ function answerProduct(
                 scope: {
                   hostId: "local",
                   mode: "chat",
-                  workspace: { kind: "chat-virtual", projectId: chatProjectId },
+                  workspace: { kind: "chat-virtual", projectId: memoryProjectId },
                 },
-                originThreadId: chatThreadId,
+                originThreadId: folderlessThreadId,
                 status: "ready",
                 authority: {
                   filesystem: false,
@@ -285,7 +286,7 @@ function answerProduct(
     if (withCanvas && method === "GET" && path === "/api/canvas/get") {
       return Response.json({
         kind: "ready",
-        workspace: { kind: "chat-virtual", projectId: chatProjectId },
+        workspace: { kind: "chat-virtual", projectId: memoryProjectId },
         version: {
           schemaVersion: 1,
           canvasId: "20000000-0000-4000-8000-000000000002",
@@ -342,15 +343,15 @@ function answerProduct(
           version: 1,
           updatedAt: now,
         },
-        threads: [chatThread],
+        threads: [folderlessThread],
       });
     }
     if (method === "GET" && path === "/api/chat/navigation") {
       return Response.json({
         threads: [
           {
-            id: chatThreadId,
-            title: chatThread.title,
+            id: folderlessThreadId,
+            title: folderlessThread.title,
             providerInstanceId,
             updatedAt: now,
             lastSequence: 1,
@@ -358,9 +359,9 @@ function answerProduct(
         ],
       });
     }
-    if (method === "GET" && path === `/api/chat/threads/${chatThreadId}`) {
+    if (method === "GET" && path === `/api/chat/threads/${folderlessThreadId}`) {
       return Response.json({
-        thread: chatThread,
+        thread: folderlessThread,
         turns: [],
         lastSequence: 1,
         contents: [],
@@ -371,7 +372,7 @@ function answerProduct(
         followUpVersion: 0,
       });
     }
-    if (method === "GET" && path === `/api/chat/threads/${chatThreadId}/events`) {
+    if (method === "GET" && path === `/api/chat/threads/${folderlessThreadId}/events`) {
       return new Response("", {
         status: 200,
         headers: { "content-type": "application/x-ndjson" },
@@ -379,12 +380,12 @@ function answerProduct(
     }
     if (method === "POST" && path === "/api/chat/commands") {
       const command = body as { readonly kind?: string };
-      if (command.kind === "send-chat-turn") {
+      if (command.kind === WIRE_THREAD_COMMAND.text.sendTurn) {
         return Response.json({
           kind: "turn-created",
           turn: {
             id: "90000000-0000-4000-8000-000000000001",
-            threadId: chatThreadId,
+            threadId: folderlessThreadId,
             sequence: 1,
             userMessageRef: {
               contentId: "90000000-0000-4000-8000-000000000002",
@@ -406,7 +407,7 @@ function answerProduct(
       method === "GET" &&
       (path === "/api/work/threads/bootstrap" || path === "/api/work/navigation")
     ) {
-      const workThread = {
+      const folderThread = {
         id: "20000000-0000-4000-8000-000000000001",
         projectId: "30000000-0000-4000-8000-000000000002",
         title: "Remote Work",
@@ -418,7 +419,7 @@ function answerProduct(
         updatedAt: now,
       };
       return Response.json({
-        threads: [workThread],
+        threads: [folderThread],
         runtime: [],
       });
     }
@@ -532,7 +533,7 @@ function answerProduct(
       return Response.json({
         active: [
           {
-            id: chatProjectId,
+            id: memoryProjectId,
             name: "Remote Chat",
             lifecycle: "active",
             pinned: true,
@@ -689,7 +690,7 @@ describe("RemoteShellView", () => {
       hostKeyFingerprint: HOST_KEY_FINGERPRINT,
       listenerTrust: PLATFORM_LISTENER_TRUST,
     });
-    const url = continuationLink(ORIGIN, "chat", chatThreadId);
+    const url = continuationLink(ORIGIN, "chat", folderlessThreadId);
     if (!url) throw new Error("No continuation link.");
     const before = window.location.href;
     window.history.replaceState(null, "", "/" + new URL(url).search);
@@ -704,7 +705,7 @@ describe("RemoteShellView", () => {
         await screen.findByRole("heading", { name: "Pair this browser with Octant" }),
       ).toBeVisible();
       expect(seen).toEqual([]);
-      expect(screen.queryByText(chatThread.title)).toBeNull();
+      expect(screen.queryByText(folderlessThread.title)).toBeNull();
       unpaired.unmount();
       const paired = render(<RemotePairingView baseUrl={ORIGIN} sessionClient={saved} />);
       try {
@@ -712,7 +713,9 @@ describe("RemoteShellView", () => {
           await screen.findByRole("region", { name: "Conversation" }, { timeout: 10000 }),
         ).toBeVisible();
         expect(
-          seen.some((r) => r.method === "GET" && r.path === "/api/chat/threads/" + chatThreadId),
+          seen.some(
+            (r) => r.method === "GET" && r.path === "/api/chat/threads/" + folderlessThreadId,
+          ),
         ).toBe(true);
         expect(screen.queryByRole("textbox", { name: /message/i })).toBeNull();
         expect(seen.some((r) => r.path === "/api/chat/commands")).toBe(false);
@@ -855,7 +858,7 @@ describe("RemoteShellView", () => {
     );
   });
 
-  it("opens a Chat thread from the paired host and sends a real turn over the remote session", async () => {
+  it("opens a text thread from the paired host and sends a real turn over the remote session", async () => {
     const user = userEvent.setup();
     const seen: ProductRequest[] = [];
     const { bridge, server } = await readyBridge(
@@ -884,7 +887,7 @@ describe("RemoteShellView", () => {
           (request) =>
             request.method === "POST" &&
             request.path === "/api/chat/commands" &&
-            (request.body as { kind?: string }).kind === "send-chat-turn",
+            (request.body as { kind?: string }).kind === WIRE_THREAD_COMMAND.text.sendTurn,
         ),
       ).toBe(true);
     });
@@ -997,7 +1000,7 @@ describe("RemoteShellView", () => {
     try {
       render(<RemoteShellView bridge={bridge} onReset={vi.fn()} />);
       const list = await screen.findByRole("navigation", { name: "Thread list" });
-      await user.click(await within(list).findByRole("button", { name: chatThread.title }));
+      await user.click(await within(list).findByRole("button", { name: folderlessThread.title }));
 
       expect(await screen.findByRole("region", { name: "Conversation" })).toBeInTheDocument();
       expect(screen.queryByRole("textbox", { name: /message/i })).not.toBeInTheDocument();
@@ -1027,7 +1030,7 @@ describe("RemoteShellView", () => {
       try {
         const view = render(<RemoteShellView bridge={bridge} onReset={vi.fn()} />);
         const list = await screen.findByRole("navigation", { name: "Thread list" });
-        await user.click(await within(list).findByRole("button", { name: chatThread.title }));
+        await user.click(await within(list).findByRole("button", { name: folderlessThread.title }));
         await screen.findByRole("region", { name: "Conversation" });
         await new Promise((resolve) => setTimeout(resolve, 300));
         view.unmount();
@@ -1050,7 +1053,7 @@ describe("RemoteShellView", () => {
     try {
       render(<RemoteShellView bridge={bridge} onReset={vi.fn()} />);
       const list = await screen.findByRole("navigation", { name: "Thread list" });
-      await user.click(await within(list).findByRole("button", { name: chatThread.title }));
+      await user.click(await within(list).findByRole("button", { name: folderlessThread.title }));
       await screen.findByRole("region", { name: "Conversation" });
       expect(screen.queryByRole("textbox", { name: /message/i })).not.toBeInTheDocument();
 
@@ -1102,7 +1105,9 @@ describe("RemoteShellView", () => {
     try {
       render(<RemoteShellView bridge={bridge} onReset={vi.fn()} />);
       const threads = await screen.findByRole("navigation", { name: "Thread list" });
-      await user.click(await within(threads).findByRole("button", { name: chatThread.title }));
+      await user.click(
+        await within(threads).findByRole("button", { name: folderlessThread.title }),
+      );
       await user.click(await screen.findByRole("button", { name: "Thread actions" }));
       // The thread has a Canvas, so the menu shows it rather than a create form.
       await user.click(await screen.findByRole("menuitem", { name: "Show artifact" }));
@@ -1145,7 +1150,7 @@ describe("RemoteShellView", () => {
     const { bridge } = await readyBridge([], false, true);
     render(<RemoteShellView bridge={bridge} onReset={vi.fn()} />);
     const list = within(await screen.findByRole("navigation", { name: "Thread list" }));
-    const oldChat = await list.findByRole("button", { name: chatThread.title });
+    const oldChat = await list.findByRole("button", { name: folderlessThread.title });
     const oldWork = await list.findByRole("button", { name: "Remote Work" });
     expect(screen.queryByRole("button", { name: /^(Chat|Work|Code)$/ })).toBeNull();
     const newThread = await list.findByRole("button", { name: "New thread" });
@@ -1201,7 +1206,7 @@ describe("RemoteShellView", () => {
       const localOnly = await screen.findByRole("note", { name: "Only on that computer" });
       expect(within(localOnly).getByText("Approvals")).toBeInTheDocument();
       expect(within(localOnly).getByText("Extensions")).toBeInTheDocument();
-      await screen.findByRole("button", { name: chatThread.title });
+      await screen.findByRole("button", { name: folderlessThread.title });
       expect(screen.queryByRole("region", { name: "Default access" })).toBeNull();
       unmount();
     }
@@ -1298,7 +1303,8 @@ describe("RemoteShellView", () => {
       expect(
         seen.some(
           (request) =>
-            (request.body as { kind?: string } | undefined)?.kind === "create-work-thread",
+            (request.body as { kind?: string } | undefined)?.kind ===
+            WIRE_THREAD_COMMAND.folder.create,
         ),
       ).toBe(false);
 
@@ -1328,7 +1334,7 @@ describe("RemoteShellView", () => {
       const defaults = () => within(screen.getByRole("region", { name: "Default access" }));
       await chooseSelectFieldOption(user, project, "Reports");
       expect(await defaults().findByText("Reports")).toBeVisible();
-      await user.click(await list.findByRole("button", { name: chatThread.title }));
+      await user.click(await list.findByRole("button", { name: folderlessThread.title }));
       expect(defaults().getByText("Reports")).toBeVisible();
       await chooseSelectFieldOption(user, project, "Octant");
       expect(await defaults().findByText("Octant")).toBeVisible();
@@ -1339,7 +1345,7 @@ describe("RemoteShellView", () => {
     }
   });
 
-  it("starts a Work thread in a Project from a browser the host's own person paired", async () => {
+  it("starts a folder thread in a Project from a browser the host's own person paired", async () => {
     const user = userEvent.setup();
     const seen: ProductRequest[] = [];
     const { bridge } = await readyBridge(seen, false, true, false, true);
@@ -1367,8 +1373,8 @@ describe("RemoteShellView", () => {
           .map((request) => request.body),
       ).toContainEqual(
         expect.objectContaining({
-          kind: "create-work-thread",
-          projectId: workProjectId,
+          kind: WIRE_THREAD_COMMAND.folder.create,
+          projectId: folderProjectId,
           bindingRevisionId,
           providerInstanceId,
           modelId: "model-a",
@@ -1381,7 +1387,7 @@ describe("RemoteShellView", () => {
     ).toBeInTheDocument();
   });
 
-  it("starts a Code thread at its Project's mode, Full access included, from a browser the host's own person paired", async () => {
+  it("starts a checkout thread at its Project's mode, Full access included, from a browser the host's own person paired", async () => {
     const user = userEvent.setup();
     const seen: ProductRequest[] = [];
     const { bridge } = await readyBridge(seen, false, true, false, true);
@@ -1404,9 +1410,9 @@ describe("RemoteShellView", () => {
           .map((request) => request.body),
       ).toContainEqual(
         expect.objectContaining({
-          kind: "create-code-thread",
+          kind: WIRE_THREAD_COMMAND.checkout.create,
           thread: expect.objectContaining({
-            projectId: codeProjectId,
+            projectId: checkoutProjectId,
             checkoutId: preparedCheckout.id,
             title: "Review this PR, do not merge",
             executionPolicy: "full-access",
@@ -1426,7 +1432,7 @@ describe("RemoteShellView", () => {
     );
   });
 
-  it("refuses to start a Code thread when the host cannot say which remote the repository delivers to", async () => {
+  it("refuses to start a checkout thread when the host cannot say which remote the repository delivers to", async () => {
     const user = userEvent.setup();
     const seen: ProductRequest[] = [];
     const known = remoteFacts;
@@ -1451,7 +1457,8 @@ describe("RemoteShellView", () => {
       expect(
         seen.some(
           (request) =>
-            (request.body as { kind?: string } | undefined)?.kind === "create-code-thread",
+            (request.body as { kind?: string } | undefined)?.kind ===
+            WIRE_THREAD_COMMAND.checkout.create,
         ),
       ).toBe(false);
     } finally {
@@ -1459,7 +1466,7 @@ describe("RemoteShellView", () => {
     }
   });
 
-  it("offers a restricted session no way to start a Work thread, and a Code thread only in the Projects its host lists", async () => {
+  it("offers a restricted session no way to start a folder thread, and a checkout thread only in the Projects its host lists", async () => {
     const user = userEvent.setup();
     const { bridge } = await readyBridge([], false, false, false, true);
     render(<RemoteShellView bridge={bridge} onReset={vi.fn()} />);

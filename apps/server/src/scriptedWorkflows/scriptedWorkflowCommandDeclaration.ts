@@ -1,15 +1,16 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { ProjectActionDirectory, type Project } from "@octant/contracts";
 import {
   isScriptedWorkflowStepName,
   readScriptedWorkflowDuration,
 } from "@octant/domain/scripted-workflow-policy";
 import { Schema } from "effect";
-import type { CodePathPort } from "../code/codeDirectoryPort";
-import { joinCodePath } from "../code/codePathConfinement";
+import type { CodePathPort } from "../checkout/codeDirectoryPort";
+import { joinCodePath } from "../checkout/codePathConfinement";
 import {
   isRepositoryTestEnvironmentName,
   MAX_REPOSITORY_TEST_TIMEOUT_MS,
-} from "../code/repositoryTestProcessPort";
+} from "../checkout/repositoryTestProcessPort";
 import { scriptedWorkflowJsonHoldsSecret } from "./scriptedWorkflowRedaction";
 
 const isDirectory = Schema.is(ProjectActionDirectory);
@@ -64,7 +65,7 @@ export async function reviewScriptedWorkflowCommands(
   } catch {
     return invalid("The Project could not be read.");
   }
-  if (project === undefined || project.type === "chat")
+  if (project === undefined || project.type === THREAD_ROUTE.text)
     return invalid("Commands need a bound Project.");
   const entries: Record<string, unknown> = {};
   const checked = new Set<string>();
@@ -121,7 +122,8 @@ export async function reviewScriptedWorkflowCommands(
       }
     }
     if (entry.where === "agent-checkout") {
-      if (project.type !== "code") return problem("needs a Code Project for an agent checkout.");
+      if (project.type !== THREAD_ROUTE.checkout)
+        return problem("needs a Project with a checkout for this agent.");
     } else if (!checked.has(folder)) {
       if (!(await availableFolder(files, project.binding.canonicalRoot, folder))) {
         return problem("has an invalid folder in the Project.");

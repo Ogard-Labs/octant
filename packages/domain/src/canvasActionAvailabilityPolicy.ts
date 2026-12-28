@@ -2,7 +2,7 @@ import {
   type CanvasActionBlock,
   type CanvasActionDenialCode,
 } from "@octant/contracts/canvas-actions";
-import { type OctantMode } from "@octant/contracts/modes";
+import { type ThreadRoute } from "@octant/contracts/thread-route";
 import { classifyCanvasActionCommand, type CanvasActionCapability } from "./canvasActionPolicy";
 
 /**
@@ -32,7 +32,7 @@ export interface CanvasActionAvailability {
 
 export interface CanvasActionAvailabilityContext {
   /** The active workspace mode; a foreign-mode action fails closed. */
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   /** The current session can dispatch actions (client transport is wired). */
   readonly canExecuteActions: boolean;
   /**

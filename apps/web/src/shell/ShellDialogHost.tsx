@@ -1,14 +1,15 @@
 import type { FolderBrowseClient } from "@octant/client-runtime/folder-browse-client";
 import type { GithubRepositoryRow } from "@octant/contracts";
-import type { CodeCheckoutId, CodeRelativePath, CodeThreadId } from "@octant/contracts/code";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadId } from "@octant/contracts/thread-id";
+import type { CodeCheckoutId, CodeRelativePath } from "@octant/contracts/checkout-threads";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { FirstRunOnboardingStatus } from "@octant/contracts/shell";
 import type { ProjectId } from "@octant/contracts/projects";
 import { Suspense, useEffect, useRef } from "react";
 import { lazyOr } from "../lib/lazyOr";
 import type { FirstRunOnboardingProps } from "../onboarding/FirstRunOnboarding";
 import type { ThreadSearchOverlayProps } from "./ThreadSearchOverlay";
-import type { CodeSearchDialogProps } from "../code/CodeSearchDialog";
+import type { CodeSearchDialogProps } from "../checkout/CodeSearchDialog";
 
 // First run is shown once per install; its wizard stays out of the first bundle.
 const ThreadSearchOverlay = lazyOr<ThreadSearchOverlayProps>(
@@ -19,10 +20,10 @@ const FirstRunOnboarding = lazyOr<FirstRunOnboardingProps>(
   async () => (await import("../onboarding/FirstRunOnboarding")).FirstRunOnboarding,
   () => null,
 );
-// Quick-open mounts only while a Code thread is in view, so a window that
+// Quick-open mounts only while a checkout thread is in view, so a window that
 // never shows one never loads it.
 const CodeSearchDialog = lazyOr<CodeSearchDialogProps>(
-  async () => (await import("../code/CodeSearchDialog")).CodeSearchDialog,
+  async () => (await import("../checkout/CodeSearchDialog")).CodeSearchDialog,
   () => null,
 );
 import { CommandPalette } from "../palette/CommandPalette";
@@ -43,9 +44,9 @@ import type {
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { GuidedTour } from "../tour/GuidedTour";
 
-export interface ShellDialogHostCodeThreadView {
+export interface ShellDialogHostCheckoutThreadView {
   readonly checkout: { readonly id: CodeCheckoutId };
-  readonly thread: { readonly id: CodeThreadId; readonly executionPolicy?: string };
+  readonly thread: { readonly id: ThreadId; readonly executionPolicy?: string };
 }
 
 export interface ShellDialogHostProps {
@@ -59,17 +60,17 @@ export interface ShellDialogHostProps {
   readonly github?: ProjectCreateGithubSource;
   readonly hostId: string;
   readonly hostBridge?: OctantHostBridge;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly onCloseCreate: () => void;
   readonly onCreateProject: (
-    mode: OctantMode,
+    mode: ThreadRoute,
     name: string,
     receiptId?: string,
     initializeGit?: boolean,
   ) => Promise<ProjectId | undefined>;
   readonly onCreatedProject: (
     projectId: ProjectId,
-    mode: OctantMode,
+    mode: ThreadRoute,
     name: string,
     options?: { readonly bulk?: boolean },
   ) => void;
@@ -90,7 +91,7 @@ export interface ShellDialogHostProps {
   readonly onOpenSearchSettings?: () => void;
   readonly onOpenSearchHit: (hit: ThreadSearchHit) => void;
   readonly zenActive: boolean;
-  readonly activeCodeThreadView?: ShellDialogHostCodeThreadView;
+  readonly activeCheckoutThreadView?: ShellDialogHostCheckoutThreadView;
   readonly onOpenCodeSearchFile: (relativePath: CodeRelativePath) => void;
   readonly serverUrl?: string;
   readonly windowCapability?: string;
@@ -207,23 +208,23 @@ export function ShellDialogHost(props: ShellDialogHostProps) {
           the same way to anything from either surface (maintainer request,
           2026-12-01). */}
       <CommandPalette />
-      {/* One quick-open for the window, scoped to the Code thread currently
+      {/* One quick-open for the window, scoped to the checkout thread currently
           in view. Mounting it per tab would make one chord open a dialog for
           every split pane at once. */}
-      {props.zenActive || props.activeCodeThreadView === undefined ? null : (
+      {props.zenActive || props.activeCheckoutThreadView === undefined ? null : (
         <Suspense fallback={null}>
           <CodeSearchDialog
             readOnly={
-              props.activeCodeThreadView.thread.executionPolicy === undefined ||
-              props.activeCodeThreadView.thread.executionPolicy === "plan"
+              props.activeCheckoutThreadView.thread.executionPolicy === undefined ||
+              props.activeCheckoutThreadView.thread.executionPolicy === "plan"
             }
-            checkoutId={props.activeCodeThreadView.checkout.id}
+            checkoutId={props.activeCheckoutThreadView.checkout.id}
             onOpenFile={props.onOpenCodeSearchFile}
             {...(props.serverUrl === undefined ? {} : { serverUrl: props.serverUrl })}
             {...(props.windowCapability === undefined
               ? {}
               : { windowCapability: props.windowCapability })}
-            threadId={props.activeCodeThreadView.thread.id}
+            threadId={props.activeCheckoutThreadView.thread.id}
           />
         </Suspense>
       )}

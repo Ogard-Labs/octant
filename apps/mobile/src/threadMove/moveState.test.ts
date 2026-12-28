@@ -1,14 +1,13 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { describe, expect, it } from "vitest";
 import type { PersonalMoveResult } from "@octant/contracts/thread-move-requests";
 import { moveReview } from "./moveReview";
 import {
-  moveCanContinue,
-  moveHoldsThread,
+  movedThreadRoute,
   movedMessageFits,
-  NO_MOVE_YET,
-  settleMove,
-  type MovePreview,
-} from "./moveState";
+  moveCanContinue,
+} from "@octant/domain/thread-move-prompt";
+import { moveHoldsThread, NO_MOVE_YET, settleMove, type MovePreview } from "./moveState";
 
 const destination = "88888888-8888-4888-8888-888888888888";
 const pending: PersonalMoveResult = {
@@ -28,7 +27,7 @@ const preview: MovePreview = {
   turns: 1,
   bytes: 900,
 };
-const code: NonNullable<MovePreview["code"]> = {
+const checkout: NonNullable<MovePreview["checkout"]> = {
   checkout: {
     repository: "b".repeat(64),
     head: "c".repeat(40),
@@ -37,6 +36,11 @@ const code: NonNullable<MovePreview["code"]> = {
     commits: { base: "d".repeat(40), count: 1 },
   },
   project: { projectId: destination, bindingRevisionId: destination, name: "Octant" },
+};
+
+const folder: NonNullable<MovePreview["folder"]> = {
+  source: { nameDigest: "a".repeat(64), bindingDigest: "a".repeat(64), plan: true },
+  project: { ...checkout.project, version: 1, providerVersion: 1 },
 };
 
 describe("where a move stands on the phone", () => {
@@ -76,22 +80,35 @@ describe("where a move stands on the phone", () => {
     );
   });
 
-  it("measures the one message in bytes for Code and characters elsewhere", () => {
-    const text = "å".repeat(40_000);
-    expect(movedMessageFits({}, text)).toBe(true);
-    expect(movedMessageFits({ code }, text)).toBe(false);
+  it("measures the one message in bytes for a checkout and characters elsewhere", () => {
+    const checkedOut = { checkout };
+    const folderOnly = { folder };
+    expect(movedThreadRoute(checkedOut)).toBe(THREAD_ROUTE.checkout);
+    expect(movedThreadRoute(folderOnly)).toBe(THREAD_ROUTE.folder);
+    expect(movedThreadRoute({})).toBe(THREAD_ROUTE.text);
+    const bytes = "å".repeat(32_768);
+    expect(movedMessageFits(checkedOut, bytes)).toBe(true);
+    expect(movedMessageFits(checkedOut, bytes + "x")).toBe(false);
+    expect(movedMessageFits(folderOnly, "å".repeat(200_000))).toBe(true);
+    expect(movedMessageFits(folderOnly, "x".repeat(200_001))).toBe(false);
+    expect(movedMessageFits({}, "x".repeat(1_000_000))).toBe(true);
+    expect(movedMessageFits({}, "x".repeat(1_000_001))).toBe(false);
   });
 
   it("continues only where the new computer can take the first message", () => {
     expect(moveCanContinue(preview)).toBe(true);
-    expect(moveCanContinue({ ...preview, code })).toBe(false);
-    expect(
-      moveCanContinue({
-        ...preview,
-        canContinueCode: true,
-        code: { ...code, project: { ...code.project, versions: { project: 1, provider: 1 } } },
-      }),
-    ).toBe(true);
+    expect(moveCanContinue({ ...preview, checkout })).toBe(false);
+    const ready: MovePreview = {
+      ...preview,
+      canStartCheckout: true,
+      checkout: {
+        ...checkout,
+        project: { ...checkout.project, versions: { project: 1, provider: 1 } },
+      },
+    };
+    expect(moveCanContinue(ready)).toBe(true);
+    expect(moveCanContinue({ ...preview, folder })).toBe(true);
+    expect(moveCanContinue({ ...ready, folder })).toBe(false);
     expect(
       moveCanContinue({ ...preview, attachmentReview: [{ turn: 1, name: "a.txt", bytes: 1 }] }),
     ).toBe(false);
@@ -103,7 +120,7 @@ describe("what the review says", () => {
     const review = moveReview(
       {
         ...preview,
-        code,
+        checkout,
         commitReview: [{ subject: "", paths: ["a.ts", "b.ts"] }],
         workingChanges: [{ path: "gone.ts", staged: true, unstaged: false, deleted: true }],
         untracked: ["new.ts"],
@@ -120,7 +137,7 @@ describe("what the review says", () => {
     );
     expect(review.moves.map((entry) => entry.id)).toEqual([
       "size",
-      "code",
+      "checkout",
       "history",
       "attachments",
       "artifacts",
@@ -148,18 +165,15 @@ describe("what the review says", () => {
     ]);
   });
 
-  it("says Work leaves its Project files behind", () => {
+  it("says a Project folder stays on the original computer", () => {
     const review = moveReview(
       {
         ...preview,
-        work: {
-          source: { nameDigest: "a".repeat(64), bindingDigest: "a".repeat(64), plan: true },
-          project: { ...code.project, version: 1, providerVersion: 1 },
-        },
+        folder,
       },
       "Studio Mac",
     );
-    expect(review.moves[1]?.text).toBe("Octant · Work · Strict on · Plan");
+    expect(review.moves[1]?.text).toBe("Octant · Strict on · Plan");
     expect(review.stays[0]?.text).toBe("Project files");
   });
 });

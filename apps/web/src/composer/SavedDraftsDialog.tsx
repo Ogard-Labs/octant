@@ -25,8 +25,6 @@ import type { SavedComposerDraft } from "./composerStashStore";
 import { PromptLinkScopeContext } from "./promptLinkProjects";
 import type { ComposerStashBinding } from "./useComposerStash";
 
-const modeNames = { chat: "Chat", work: "Work", code: "Code" };
-
 function preview(entry: SavedComposerDraft, query: string, project?: string) {
   const { text, files } = entry.draft;
   const words = text.trim().replace(/\s+/g, " ");
@@ -35,8 +33,7 @@ function preview(entry: SavedComposerDraft, query: string, project?: string) {
   if (index >= 0 && words) return words.slice(0, 120);
   const file = files.find((file) => file.name.toLowerCase().includes(query));
   if (file) return file.name;
-  if (!entry.source.mode.includes(query) && !project?.toLowerCase().includes(query))
-    return undefined;
+  if (query && !project?.toLowerCase().includes(query)) return undefined;
   return words.slice(0, 120) || files[0]?.name || "Draft with selected context";
 }
 
@@ -205,14 +202,11 @@ export function SavedDraftsDialog(props: {
                         <span className="saved-drafts__details">
                           {project && <span className="saved-drafts__project">{project}</span>}
                           <span className="saved-drafts__facts" id={id}>
-                            <span>
-                              {modeNames[entry.source.mode]}{" "}
-                              {entry.savedAt > 0 && (
-                                <span title={absoluteTimeFormatter.format(entry.savedAt)}>
-                                  · {relativeTimeLabel(new Date(entry.savedAt).toISOString(), now)}
-                                </span>
-                              )}
-                            </span>{" "}
+                            {entry.savedAt > 0 && (
+                              <span title={absoluteTimeFormatter.format(entry.savedAt)}>
+                                {relativeTimeLabel(new Date(entry.savedAt).toISOString(), now)}
+                              </span>
+                            )}{" "}
                             {count > 0 && (
                               <span>
                                 <Paperclip aria-hidden="true" size={12} /> {count}{" "}
@@ -245,7 +239,7 @@ export function SavedDraftsDialog(props: {
             </ul>
           )}
           <p className="saved-drafts__hint" id={hintId}>
-            Drafts move to this {modeNames[destination.mode]} composer
+            Drafts move to this composer
             {targetProject ? ` in ${targetProject}` : ""} without sending.
           </p>
         </>

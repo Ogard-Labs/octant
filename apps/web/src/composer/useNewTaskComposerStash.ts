@@ -1,3 +1,4 @@
+import { defaultDraftScope } from "./threadDraftScopes";
 import { MAX_TURN_ATTACHMENT_TOTAL_BYTES } from "@octant/contracts";
 import { useContext, useEffect, type RefObject } from "react";
 import type { ComposerInputElement } from "./ComposerInput";
@@ -19,7 +20,7 @@ import {
   type NewTaskCreateFromSelection,
 } from "./useNewTaskPrompt";
 import type { ComposerStashBinding } from "./useComposerStash";
-import type { ThreadMentionChip } from "../chat/ThreadMentionPicker";
+import type { ThreadMentionChip } from "../folderless/ThreadMentionPicker";
 
 export interface ComposerStashSource {
   readonly current: NewTaskCreateFromSelection | undefined;
@@ -98,14 +99,14 @@ export function useNewTaskComposerStash(options: {
   ];
   return {
     typedScope,
-    pendingDiscard: drafts?.pendingDiscard(draftScope ?? options.mode),
+    pendingDiscard: drafts?.pendingDiscard(draftScope ?? defaultDraftScope(options.mode)),
     link: options.link,
     target: {
       location: {
         host: options.host ?? "local",
         mode: options.mode,
         projectId: options.projectId ?? null,
-        composerId: draftScope ?? options.mode,
+        composerId: draftScope ?? defaultDraftScope(options.mode),
         threadId: null,
         windowId: drafts?.windowId,
         extensionScope: options.extensions?.scopeKey,

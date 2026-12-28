@@ -1,11 +1,11 @@
 import { Schema } from "effect";
+import { ThreadId } from "@octant/contracts/thread-id";
 import {
   CodeCheckoutId,
   CodeFileId,
   CodeFileMetadata,
   CodeProjectFilePath,
-  CodeThreadId,
-} from "@octant/contracts/code";
+} from "@octant/contracts/checkout-threads";
 import {
   CodeDebugBreakpoint,
   MAX_CODE_DEBUG_BREAKPOINT_FILES,
@@ -49,11 +49,11 @@ const Configuration = Schema.Struct({
 });
 const decode = Schema.decodeUnknownSync(Configuration, { onExcessProperty: "error" });
 export const isCodeBreakpointLine = Schema.is(CodeDebugBreakpoint.fields.line);
-const decodeThreadKey = Schema.decodeUnknownSync(Schema.Tuple([CodeThreadId, CodeCheckoutId]), {
+const decodeThreadKey = Schema.decodeUnknownSync(Schema.Tuple([ThreadId, CodeCheckoutId]), {
   onExcessProperty: "error",
 });
 const decodeStorageKey = Schema.decodeUnknownSync(
-  Schema.Tuple([Schema.String, Schema.String, CodeThreadId, CodeCheckoutId]),
+  Schema.Tuple([Schema.String, Schema.String, ThreadId, CodeCheckoutId]),
   { onExcessProperty: "error" },
 );
 

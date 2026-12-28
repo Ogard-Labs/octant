@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeServerProjectsCommand,
   type ServerProject,
@@ -9,7 +10,7 @@ import {
   type ServerProjectsView,
 } from "@octant/contracts/server-projects";
 import { serverCodeCheckout } from "./serverProjectThreads";
-import { serverWorkBindingRevisionId } from "./serverWorkThreads";
+import { serverWorkBindingRevisionId } from "./serverFolderThreads";
 import { principalActsAsHostPerson } from "../clientPrincipal";
 import { eventActorForPrincipal } from "../principalEventActor";
 import { authenticateRoutePrincipal, boundPrincipalIsRestricted } from "../principalRouteContext";
@@ -78,7 +79,7 @@ function failure(message: string, status: number, origin: string | null): Respon
 }
 
 /**
- * The Code Projects bound to a folder on a registered server. The principal
+ * The checkout Projects bound to a folder on a registered server. The principal
  * comes from the authenticated request; only a person at a local window
  * changes the catalog.
  */
@@ -241,7 +242,7 @@ export function createServerProjectRouteHandler(dependencies: ServerProjectRoute
 }
 
 /**
- * The catalog as a window reads it: each Work Project with the binding its
+ * The catalog as a window reads it: each folder Project with the binding its
  * threads are made against, and each Project on a cloud machine with that
  * machine's last reported state.
  */
@@ -254,7 +255,7 @@ function catalogView(
       const cloudMachine = cloudMachineOf?.(String(project.id));
       return {
         ...project,
-        ...(project.mode === "work"
+        ...(project.mode === THREAD_ROUTE.folder
           ? { workBindingRevisionId: serverWorkBindingRevisionId(project) }
           : { codeBinding: codeBindingOf(project) }),
         ...(cloudMachine === undefined ? {} : { cloudMachine }),

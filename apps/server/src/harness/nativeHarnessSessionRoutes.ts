@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   principalActsAsHostPerson,
   principalIsHubIntroduced,
@@ -124,7 +125,7 @@ export interface NativeHarnessSessionRouteDependencies {
   readonly now?: () => number;
   /** The member's Act item for its hub, which bounds where a device only the hub introduced may answer. */
   readonly hubActScope?: () => HubActScopePort | undefined;
-  /** The Project a Code or Work thread belongs to; undefined for a thread this host does not hold. */
+  /** The Project a checkout or folder thread belongs to; undefined for a thread this host does not hold. */
   readonly threadProjectId?: (threadId: string) => string | undefined;
   /**
    * Marks the thread's running turn as answered from outside its window, when
@@ -244,12 +245,12 @@ export function createNativeHarnessSessionRouteHandler(
       session === undefined || acceptsFiles || !session.questions?.length
         ? (session ?? null)
         : { ...session, questions: session.questions.map(visibleQuestion) };
-    // A device only the hub introduced answers a Code or Work thread's request
+    // A device only the hub introduced answers a checkout or folder thread's request
     // only in a Project the member's Act item names, read at this answer; a
     // thread the host does not hold names no Project. Chat is not held to the
     // Act item.
     const hubActAnswerRefusal = (): string | undefined =>
-      hubIntroduced && rawView !== undefined && rawView.session.mode !== "chat"
+      hubIntroduced && rawView !== undefined && rawView.session.mode !== THREAD_ROUTE.text
         ? hubActRefusal(
             dependencies.hubActScope?.(),
             dependencies.threadProjectId?.(threadId),

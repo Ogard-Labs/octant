@@ -1,3 +1,4 @@
+import { THREAD_COMMAND_PATH } from "@octant/contracts/thread-protocol";
 import type { UsageLatencyStats } from "@octant/contracts";
 
 const SAMPLE_LIMIT = 256;
@@ -179,7 +180,7 @@ export function observedRpcLatency(pathname: string): ObservedLatency | undefine
   // Chat send, edit, retry, and resume await the provider attempt before the
   // HTTP response. Measuring that duration as host RPC mixes model time into
   // Request handling and fires the 15s slow-request warning on ordinary turns.
-  if (pathname === "/api/chat/commands") return undefined;
+  if (pathname === THREAD_COMMAND_PATH.text) return undefined;
   // A thread's event replay buffers that thread's subscription and answers only
   // once it has collected enough frames or the caller aborts, so its duration
   // is how long the subscription was held. Measuring it counted an idle thread

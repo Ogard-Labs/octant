@@ -23,8 +23,8 @@ const diagram = [
   }),
 ];
 
-const chatWorkspace: CanvasWorkspaceScope = { kind: "chat-virtual", projectId: null };
-const workWorkspace: CanvasWorkspaceScope = {
+const folderlessWorkspace: CanvasWorkspaceScope = { kind: "chat-virtual", projectId: null };
+const folderWorkspace: CanvasWorkspaceScope = {
   kind: "work-root",
   projectId: ids.project as never,
   rootId: "88888888-8888-4888-8888-888888888888" as never,
@@ -39,7 +39,7 @@ describe("createAgentRunForestCanvasSnapshot", () => {
         versionId: ids.version,
         title: "Design chat agent graph",
         originThreadId: ids.thread,
-        scope: { mode: "chat" as const, workspace: chatWorkspace },
+        scope: { mode: "chat" as const, workspace: folderlessWorkspace },
       },
     }));
     const result = createAgentRunForestCanvasSnapshot({
@@ -48,9 +48,9 @@ describe("createAgentRunForestCanvasSnapshot", () => {
       title: "Design chat agent graph",
       blocks: diagram,
       uuid: () => ids.request,
-      resolveWorkspace: () => chatWorkspace,
+      resolveWorkspace: () => folderlessWorkspace,
       readProject: () => ({ id: ids.project, type: "chat", lifecycle: "active" }),
-      readChatProjectId: () => ids.project,
+      readMemoryProjectId: () => ids.project,
       createCanvas,
     });
     expect(result).toEqual({
@@ -63,7 +63,7 @@ describe("createAgentRunForestCanvasSnapshot", () => {
       projectId: ids.project,
     });
     expect(createCanvas).toHaveBeenCalledWith(
-      expect.objectContaining({ workspace: chatWorkspace }),
+      expect.objectContaining({ workspace: folderlessWorkspace }),
       expect.anything(),
       expect.anything(),
       diagram,
@@ -78,7 +78,7 @@ describe("createAgentRunForestCanvasSnapshot", () => {
         versionId: ids.version,
         title: "Implement auth agent graph",
         originThreadId: ids.thread,
-        scope: { mode: "work" as const, workspace: workWorkspace },
+        scope: { mode: "work" as const, workspace: folderWorkspace },
       },
     }));
     const result = createAgentRunForestCanvasSnapshot({
@@ -87,23 +87,23 @@ describe("createAgentRunForestCanvasSnapshot", () => {
       title: "Implement auth agent graph",
       blocks: diagram,
       uuid: () => ids.request,
-      resolveWorkspace: () => workWorkspace,
+      resolveWorkspace: () => folderWorkspace,
       readProject: () => ({ id: ids.project, type: "work", lifecycle: "active" }),
-      readChatProjectId: () => {
+      readMemoryProjectId: () => {
         throw new Error("Chat project lookup is not used for Work");
       },
       createCanvas,
     });
     expect(result.kind).toBe("accepted");
     expect(createCanvas).toHaveBeenCalledWith(
-      expect.objectContaining({ workspace: workWorkspace }),
+      expect.objectContaining({ workspace: folderWorkspace }),
       expect.anything(),
       expect.anything(),
       diagram,
     );
   });
 
-  it("denies a Chat thread that has no Project", () => {
+  it("denies a text thread that has no Project", () => {
     const createCanvas = vi.fn();
     const result = createAgentRunForestCanvasSnapshot({
       mode: "chat",
@@ -111,9 +111,9 @@ describe("createAgentRunForestCanvasSnapshot", () => {
       title: "Design chat agent graph",
       blocks: diagram,
       uuid: () => ids.request,
-      resolveWorkspace: () => chatWorkspace,
+      resolveWorkspace: () => folderlessWorkspace,
       readProject: () => undefined,
-      readChatProjectId: () => undefined,
+      readMemoryProjectId: () => undefined,
       createCanvas,
     });
     expect(result).toEqual({
@@ -132,7 +132,7 @@ describe("createAgentRunForestCanvasSnapshot", () => {
       uuid: () => ids.request,
       resolveWorkspace: () => undefined,
       readProject: () => ({ id: ids.project, type: "code", lifecycle: "active" }),
-      readChatProjectId: () => undefined,
+      readMemoryProjectId: () => undefined,
       createCanvas: vi.fn(),
     });
     expect(result).toEqual({

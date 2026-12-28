@@ -110,7 +110,7 @@ import {
   ownReviewerLabel,
   reviewVerdictsLabel,
   sessionRollbackLabel,
-  windowsChatBoundaryLabel,
+  windowsFolderlessThreadBoundaryLabel,
   providerDetectionBlockedReason,
   providerProcessDiagnosticFacts,
   providerProcessFailureSummary,
@@ -920,7 +920,10 @@ function latestVersionProp(
 
 function ProviderRow(props: ProviderRowProps) {
   const hostPlatform = useHostPlatform();
-  const windowsChatNotice = windowsChatBoundaryLabel(props.instance.driverKind, hostPlatform);
+  const windowsFolderlessNotice = windowsFolderlessThreadBoundaryLabel(
+    props.instance.driverKind,
+    hostPlatform,
+  );
   const [configurationOpen, setConfigurationOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(props.needsAttention);
   const [renameSaved, setRenameSaved] = useState(false);
@@ -2272,8 +2275,8 @@ function ProviderRow(props: ProviderRowProps) {
                     : " For an agent, Allow once can last its whole session, unless How long approvals last is One action at a time."}
                 </p>
               ) : null}
-              {props.observed === undefined && windowsChatNotice !== undefined ? (
-                <p className="provider-card__authority-note">{windowsChatNotice}</p>
+              {props.observed === undefined && windowsFolderlessNotice !== undefined ? (
+                <p className="provider-card__authority-note">{windowsFolderlessNotice}</p>
               ) : null}
             </div>
           </SettingsFold>
@@ -2308,10 +2311,10 @@ function ProviderRow(props: ProviderRowProps) {
                       <dd>{turnModesLabel(props.observed.capabilities)}</dd>
                     </div>
                   )}
-                  {windowsChatNotice === undefined ? null : (
+                  {windowsFolderlessNotice === undefined ? null : (
                     <div>
-                      <dt>Chat on Windows</dt>
-                      <dd>{windowsChatNotice}</dd>
+                      <dt>Text conversations on Windows</dt>
+                      <dd>{windowsFolderlessNotice}</dd>
                     </div>
                   )}
                   {ownReviewerLabel(props.instance.driverKind, props.observed.capabilities) ===

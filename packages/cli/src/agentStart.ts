@@ -1,14 +1,15 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
-  ChatThreadView,
-  CodeNavigation,
-  CodeThreadView,
+  FolderlessThreadView,
+  CheckoutThreadNavigation,
+  CheckoutThreadView,
   NativeHarnessSessionView,
   ProjectBootstrap,
-  type OctantMode,
+  type ThreadRoute,
   type ProjectSummary,
   type Questionnaire,
-  WorkThreadBootstrap,
-  WorkThreadView,
+  FolderThreadBootstrap,
+  FolderThreadView,
   decodeHostAnswer,
 } from "@octant/contracts";
 import { PendingRequest } from "@octant/contracts/pending-requests";
@@ -83,7 +84,7 @@ export async function startAgentTurn(
   // lands while the reads below are awaited.
   const send: { answer?: AgentTurnSend } = {};
   const sending = port
-    .send(prompt, port.mode === "work" ? { waitForDispatch: true } : undefined)
+    .send(prompt, port.mode === THREAD_ROUTE.folder ? { waitForDispatch: true } : undefined)
     .catch((): HostRefusal => ({
       kind: "refused",
       message: "The host did not confirm the send. The turn may have started.",
@@ -145,7 +146,7 @@ export interface AgentPersonRequest {
 
 export interface AgentThreadState {
   readonly threadId: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly title: string;
   readonly projectName?: string;
   /**
@@ -177,7 +178,7 @@ export interface AgentThreadState {
  */
 export async function readAgentThreadState(
   session: OpenedLocalControlSession,
-  opened: { readonly threadId: string; readonly mode: OctantMode; readonly projectName?: string },
+  opened: { readonly threadId: string; readonly mode: ThreadRoute; readonly projectName?: string },
   options: { readonly turns?: number } = {},
 ): Promise<HostRefusal | { readonly kind: "read"; readonly state: AgentThreadState }> {
   const port = agentThreadPort(session, opened.mode, opened.threadId);
@@ -253,7 +254,7 @@ export async function openAndReadAgentThread(
  */
 export async function waitForAgentTurn(
   session: OpenedLocalControlSession,
-  opened: { readonly threadId: string; readonly mode: OctantMode; readonly projectName?: string },
+  opened: { readonly threadId: string; readonly mode: ThreadRoute; readonly projectName?: string },
   options: {
     readonly timeoutMs: number;
     readonly turns?: number;
@@ -331,20 +332,35 @@ async function readAnyAgentThread(
   threadId: string,
 ): Promise<(AgentLifecycleThread & { readonly lifecycle: string }) | undefined> {
   const id = encodeURIComponent(threadId);
-  const code = await session.send({ path: `/api/code/threads/${id}`, method: "GET" });
-  if (code.status === 200) {
-    const { thread } = decodeHostAnswer(CodeThreadView)(code.body);
-    return { id: threadId, mode: "code", version: thread.version, lifecycle: thread.lifecycle };
+  const checkoutResponse = await session.send({ path: `/api/code/threads/${id}`, method: "GET" });
+  if (checkoutResponse.status === 200) {
+    const { thread } = decodeHostAnswer(CheckoutThreadView)(checkoutResponse.body);
+    return {
+      id: threadId,
+      mode: THREAD_ROUTE.checkout,
+      version: thread.version,
+      lifecycle: thread.lifecycle,
+    };
   }
-  const work = await session.send({ path: `/api/work/threads/${id}`, method: "GET" });
-  if (work.status === 200) {
-    const { thread } = decodeHostAnswer(WorkThreadView)(work.body);
-    return { id: threadId, mode: "work", version: thread.version, lifecycle: thread.lifecycle };
+  const folderResponse = await session.send({ path: `/api/work/threads/${id}`, method: "GET" });
+  if (folderResponse.status === 200) {
+    const { thread } = decodeHostAnswer(FolderThreadView)(folderResponse.body);
+    return {
+      id: threadId,
+      mode: THREAD_ROUTE.folder,
+      version: thread.version,
+      lifecycle: thread.lifecycle,
+    };
   }
-  const chat = await session.send({ path: `/api/chat/threads/${id}`, method: "GET" });
-  if (chat.status === 200) {
-    const { thread } = decodeHostAnswer(ChatThreadView)(chat.body);
-    return { id: threadId, mode: "chat", version: thread.version, lifecycle: thread.lifecycle };
+  const textResponse = await session.send({ path: `/api/chat/threads/${id}`, method: "GET" });
+  if (textResponse.status === 200) {
+    const { thread } = decodeHostAnswer(FolderlessThreadView)(textResponse.body);
+    return {
+      id: threadId,
+      mode: THREAD_ROUTE.text,
+      version: thread.version,
+      lifecycle: thread.lifecycle,
+    };
   }
   return undefined;
 }
@@ -360,7 +376,10 @@ export async function setAgentThreadModel(
 ): Promise<HostRefusal | { readonly kind: "changed"; readonly model: string }> {
   const opened = await openAgentThreadById(session, threadId);
   if (opened.kind === "refused") return opened;
-  const models = await listAgentModels(session, opened.mode === "code" ? "coding" : opened.mode);
+  const models = await listAgentModels(
+    session,
+    opened.mode === THREAD_ROUTE.checkout ? "coding" : opened.mode,
+  );
   const choice = pickAgentModel(models, wanted);
   if (choice === undefined) {
     return {
@@ -382,7 +401,7 @@ export async function setAgentThreadModel(
 
 /**
  * Answers an open question: a harness question through the session route the
- * Agents tab uses, a Chat turn's question through the thread port. Anything
+ * Agents tab uses, a folderless turn's question through the thread port. Anything
  * else (an approval, a decision, a provider's own request) is the person's to
  * answer in Octant, so it is refused here.
  */
@@ -417,7 +436,7 @@ export async function answerAgentQuestion(
 
 export interface AgentProjectRow {
   readonly name: string;
-  readonly type: "chat" | "work" | "code";
+  readonly type: ThreadRoute;
   readonly folder?: string;
 }
 
@@ -441,13 +460,13 @@ export function projectRow(project: ProjectSummary): AgentProjectRow {
   return {
     name: project.name,
     type: project.type,
-    ...(project.type === "chat" ? {} : { folder: project.binding.canonicalRoot }),
+    ...(project.type === THREAD_ROUTE.text ? {} : { folder: project.binding.canonicalRoot }),
   };
 }
 
 export interface AgentThreadRow {
   readonly threadId: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly title: string;
   readonly projectName?: string;
   readonly updatedAt: string;
@@ -455,7 +474,7 @@ export interface AgentThreadRow {
 
 /**
  * Active threads, most recently updated first: one Project's when `project`
- * is given, otherwise every Work and Code Project's and the Chat threads.
+ * is given, otherwise every folder and checkout Project's and the text threads.
  */
 export async function listRecentAgentThreads(
   session: OpenedLocalControlSession,
@@ -466,7 +485,7 @@ export async function listRecentAgentThreads(
   const inScope = (projectId: string | undefined) =>
     wanted === undefined || (projectId !== undefined && projectId === wanted);
   const row = (
-    mode: OctantMode,
+    mode: ThreadRoute,
     thread: {
       readonly id: unknown;
       readonly title: string;
@@ -484,37 +503,41 @@ export async function listRecentAgentThreads(
       title: thread.title,
       ...(projectName === undefined ? {} : { projectName }),
       // When the thread last moved: a pin, a rename or a snooze is not that,
-      // and a Code or Work thread's last turn is, which its record does not follow.
+      // and a checkout or folder thread's last turn is, which its record does not follow.
       updatedAt: threadActivityTime(thread),
     };
   };
   const rows: AgentThreadRow[] = [];
-  if (input.project === undefined || input.project.type === "code") {
+  if (input.project === undefined || input.project.type === THREAD_ROUTE.checkout) {
     const response = await session.send({ path: "/api/code/navigation", method: "GET" });
     if (response.status === 200) {
-      const navigation = decodeHostAnswer(CodeNavigation)(response.body);
+      const navigation = decodeHostAnswer(CheckoutThreadNavigation)(response.body);
       const lastTurns = lastTurnTimes<string>(navigation.activity);
       for (const thread of navigation.threads) {
         if (thread.lifecycle === "active" && inScope(String(thread.projectId)))
-          rows.push(row("code", { ...thread, lastTurnAt: lastTurns.get(String(thread.id)) }));
+          rows.push(
+            row(THREAD_ROUTE.checkout, { ...thread, lastTurnAt: lastTurns.get(String(thread.id)) }),
+          );
       }
     }
   }
-  if (input.project === undefined || input.project.type === "work") {
+  if (input.project === undefined || input.project.type === THREAD_ROUTE.folder) {
     const response = await session.send({ path: "/api/work/threads/bootstrap", method: "GET" });
     if (response.status === 200) {
-      const bootstrap = decodeHostAnswer(WorkThreadBootstrap)(response.body);
+      const bootstrap = decodeHostAnswer(FolderThreadBootstrap)(response.body);
       const lastTurns = lastTurnTimes<string>(bootstrap.runtime);
       for (const thread of bootstrap.threads) {
         if (thread.lifecycle === "active" && inScope(String(thread.projectId)))
-          rows.push(row("work", { ...thread, lastTurnAt: lastTurns.get(String(thread.id)) }));
+          rows.push(
+            row(THREAD_ROUTE.folder, { ...thread, lastTurnAt: lastTurns.get(String(thread.id)) }),
+          );
       }
     }
   }
-  if (input.project === undefined || input.project.type === "chat") {
+  if (input.project === undefined || input.project.type === THREAD_ROUTE.text) {
     for (const thread of await listAgentThreads(session)) {
       const projectId = thread.projectId === undefined ? undefined : String(thread.projectId);
-      if (inScope(projectId)) rows.push(row("chat", thread));
+      if (inScope(projectId)) rows.push(row(THREAD_ROUTE.text, thread));
     }
   }
   return rows.toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt));
@@ -551,12 +574,12 @@ async function harnessQuestions(
 export interface AgentWaitingRequest {
   readonly threadId: string;
   readonly threadTitle: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly kind: string;
   readonly text?: string;
   readonly waitingSince: string;
   /**
-   * A harness question or a Chat turn's question, which `answer_question`
+   * A harness question or a folderless turn's question, which `answer_question`
    * may answer once `read_thread` gives its id; everything else is the
    * person's to answer in Octant.
    */
@@ -573,7 +596,7 @@ type WaitingRead =
 
 /**
  * One read of the Needs you list as this window may see it. The host lists a
- * Work or Code Project's requests (and the agents waiting in them) only to a
+ * folder or checkout Project's requests (and the agents waiting in them) only to a
  * window that has that Project open, so the caller opens it first.
  */
 async function readWaitingRows(session: OpenedLocalControlSession): Promise<WaitingRead> {
@@ -608,7 +631,7 @@ async function readWaitingRows(session: OpenedLocalControlSession): Promise<Wait
           waitingSince: String(request.requestedAt),
           answerableHere:
             request.kind === "lead-question" ||
-            (request.mode === "chat" && request.kind === "question"),
+            (request.mode === THREAD_ROUTE.text && request.kind === "question"),
         },
       ];
     }),
@@ -618,7 +641,7 @@ async function readWaitingRows(session: OpenedLocalControlSession): Promise<Wait
 /**
  * Everything waiting on the person across the host, oldest first. A fresh
  * window sees Chat and nothing scoped to a Project, so each active Work and
- * Code Project is opened in turn and its rows merged. `complete` is false
+ * checkout Project is opened in turn and its rows merged. `complete` is false
  * when any read failed or the host held more than it returned.
  */
 export async function listWaitingRequests(session: OpenedLocalControlSession): Promise<
@@ -647,7 +670,7 @@ export async function listWaitingRequests(session: OpenedLocalControlSession): P
   };
   take(first);
   for (const project of projects.active) {
-    if (project.type !== "work" && project.type !== "code") continue;
+    if (project.type !== THREAD_ROUTE.folder && project.type !== THREAD_ROUTE.checkout) continue;
     const opened = await openAgentWindow(session, {
       mode: project.type,
       projectId: String(project.id),
@@ -668,7 +691,7 @@ export async function listWaitingRequests(session: OpenedLocalControlSession): P
 
 /**
  * What waits on the person for this thread, read in the window that has the
- * thread's Project open. A harness question and a Chat turn's question are
+ * thread's Project open. A harness question and a folderless turn's question are
  * left out: they are listed as open questions instead. A failed or cut-off
  * read is reported as incomplete, never as nothing waiting.
  */

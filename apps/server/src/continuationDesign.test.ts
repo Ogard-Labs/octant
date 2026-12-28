@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { randomUUID } from "node:crypto";
 import {
   CANVAS_SCHEMA_VERSION,
@@ -90,7 +91,7 @@ describe("the host's check of a place offered to or opened from a phone", () => 
   const scope = "44444444-4444-4444-8444-444444444444" as never;
   // The caller's active Projects and their modes, as the phone's read sees them.
   const projectsOfMode =
-    (active: Readonly<Record<string, "chat" | "work" | "code">> = { [projectId]: "work" }) =>
+    (active: Readonly<Record<string, ThreadRoute>> = { [projectId]: "work" }) =>
     async (_scope: unknown, id: string, mode: string) =>
       active[id] === mode;
 
@@ -110,7 +111,7 @@ describe("the host's check of a place offered to or opened from a phone", () => 
 
   it("refuses a design whose Project was archived or is of another mode, as the phone's Canvas read does", async () => {
     const thread = async () => ({ title: "Launch", projectId });
-    const archivedOrOtherMode: ReadonlyArray<Readonly<Record<string, "chat" | "work" | "code">>> = [
+    const archivedOrOtherMode: ReadonlyArray<Readonly<Record<string, ThreadRoute>>> = [
       {},
       { [projectId]: "code" },
     ];

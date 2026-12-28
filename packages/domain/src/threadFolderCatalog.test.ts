@@ -1,4 +1,4 @@
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { decodeThreadFolderState } from "@octant/contracts/thread-folders";
 import { describe, expect, it } from "vitest";
 import {
@@ -20,7 +20,7 @@ interface Made {
   readonly createdAt?: string;
 }
 
-function list(mode: OctantMode, made: ReadonlyArray<Made>) {
+function list(mode: ThreadRoute, made: ReadonlyArray<Made>) {
   const folders = made.map(
     ({ name, pinned = false, colour = "neutral", createdAt = AT }, order) => ({
       id: uuid(),
@@ -75,7 +75,7 @@ describe("one set of groups from every list", () => {
     const launch = folders[0];
     expect(folderOf(row("a"))).toBe(launch);
     expect(folderOf(row("b", { mode: "work" }))).toBe(launch);
-    // A computer files its Chat threads with Work.
+    // A computer files its text threads with Work.
     expect(folderOf(row("talk", { mode: "chat" }))).toBe(launch);
     expect(folderOf(row("a", { hostId: "laptop" }))).toBe(launch);
     // The same id in another kind of thread is another thread.

@@ -77,13 +77,13 @@ function decisionSource(
 
 function decisionClients() {
   return {
-    chatClient: { execute: vi.fn(async () => ({})) },
-    codeClient: {
+    folderlessThreadClient: { execute: vi.fn(async () => ({})) },
+    checkoutThreadClient: {
       executeOperation: vi.fn(async () => ({ kind: "provider-turn-state", state: "running" })),
       putEvidence: vi.fn(async () => ({ evidenceId: "evidence-1" })),
     },
     workRequestClient: { execute: vi.fn(async () => ({})) },
-    workTurnClient: { startFirstTurn: vi.fn(async () => ({ kind: "accepted" })) },
+    folderTurnClient: { startFirstTurn: vi.fn(async () => ({ kind: "accepted" })) },
   };
 }
 
@@ -115,14 +115,20 @@ describe("InboxView decisions", () => {
     await user.keyboard("1");
     expect(first).toHaveFocus();
     expect(first).toHaveAttribute("aria-pressed", "true");
-    expect(clients.codeClient.putEvidence).not.toHaveBeenCalled();
+    expect(clients.checkoutThreadClient.putEvidence).not.toHaveBeenCalled();
     await user.click(reply);
     await waitFor(() =>
-      expect(clients.codeClient.executeOperation).toHaveBeenCalledWith(
-        expect.objectContaining({ kind: "start-provider-turn", threadId: pendingIds.codeThread }),
+      expect(clients.checkoutThreadClient.executeOperation).toHaveBeenCalledWith(
+        expect.objectContaining({
+          kind: "start-provider-turn",
+          threadId: pendingIds.checkoutThread,
+        }),
       ),
     );
-    expect(clients.codeClient.putEvidence).toHaveBeenCalledWith(pendingIds.codeThread, "Open it");
+    expect(clients.checkoutThreadClient.putEvidence).toHaveBeenCalledWith(
+      pendingIds.checkoutThread,
+      "Open it",
+    );
     await waitFor(() =>
       expect(
         screen.queryByRole("group", { name: "Fix the parser asks you to decide" }),
@@ -146,8 +152,8 @@ describe("InboxView decisions", () => {
     expect(screen.getByRole("button", { name: /Revenue/ })).toBeVisible();
     expect(screen.getByRole("button", { name: "Reply" })).toBeDisabled();
     expect(screen.queryByRole("button", { name: /Wait for review/ })).toBeNull();
-    expect(clients.codeClient.executeOperation).not.toHaveBeenCalled();
-    expect(clients.workTurnClient.startFirstTurn).not.toHaveBeenCalled();
+    expect(clients.checkoutThreadClient.executeOperation).not.toHaveBeenCalled();
+    expect(clients.folderTurnClient.startFirstTurn).not.toHaveBeenCalled();
   });
 
   it("keeps a decision note across source tabs and sends only the visible choice and note", async () => {
@@ -169,8 +175,8 @@ describe("InboxView decisions", () => {
     await user.click(screen.getByRole("tab", { name: /Needs you/ }));
     expect(screen.getByRole("textbox")).toHaveValue("Use branch 2");
     await user.click(screen.getByRole("button", { name: "Reply" }));
-    expect(clients.codeClient.putEvidence).toHaveBeenCalledExactlyOnceWith(
-      pendingIds.codeThread,
+    expect(clients.checkoutThreadClient.putEvidence).toHaveBeenCalledExactlyOnceWith(
+      pendingIds.checkoutThread,
       "Open it\n\nUse branch 2",
     );
   });
@@ -178,7 +184,7 @@ describe("InboxView decisions", () => {
   it("keeps the row with one quiet line when the host refuses the turn", async () => {
     const user = userEvent.setup();
     const clients = decisionClients();
-    clients.codeClient.executeOperation.mockResolvedValueOnce({
+    clients.checkoutThreadClient.executeOperation.mockResolvedValueOnce({
       kind: "provider-turn-state",
       state: "failed",
       failure: { category: "invalid", message: "A turn is already running." },
@@ -193,7 +199,7 @@ describe("InboxView decisions", () => {
 
     const row = await screen.findByRole("group", { name: "Fix the parser asks you to decide" });
     await user.click(within(row).getByRole("button", { name: /Wait for review/ }));
-    expect(clients.codeClient.executeOperation).not.toHaveBeenCalled();
+    expect(clients.checkoutThreadClient.executeOperation).not.toHaveBeenCalled();
     await user.click(within(row).getByRole("button", { name: "Reply" }));
     expect(await within(row).findByRole("status")).toHaveTextContent("A turn is already running.");
     expect(
@@ -379,7 +385,7 @@ describe("InboxView triage", () => {
       requestedAt: "2026-10-06T08:00:00.000Z",
       text: "Should I open an issue?",
       answer: {
-        threadId: pendingIds.codeThread,
+        threadId: pendingIds.checkoutThread,
         checkoutId: pendingIds.checkout,
         operationId: pendingIds.attempt,
       },
@@ -390,7 +396,7 @@ describe("InboxView triage", () => {
       attentionItems: [
         {
           signal: {
-            threadId: pendingIds.workThread,
+            threadId: pendingIds.folderThread,
             source: "work",
             reason: "question-asked",
             title: "Update report",
@@ -440,7 +446,7 @@ describe("InboxView triage", () => {
         attentionItems={[
           {
             signal: {
-              threadId: pendingIds.codeThread,
+              threadId: pendingIds.checkoutThread,
               reason: "approval-required",
               title: "Duplicate approval",
               source: "code",
@@ -613,7 +619,7 @@ describe("InboxView waiting agent approvals", () => {
         attentionItems={[
           {
             signal: {
-              threadId: pendingIds.workThread,
+              threadId: pendingIds.folderThread,
               reason: "approval-required",
               title: "Quarterly report",
               source: "work",
@@ -641,7 +647,7 @@ describe("InboxView waiting agent approvals", () => {
         attentionItems={[
           {
             signal: {
-              threadId: pendingIds.workThread,
+              threadId: pendingIds.folderThread,
               reason: "question-asked",
               title: "Quarterly report",
               source: "work",
@@ -670,7 +676,7 @@ describe("InboxView waiting agent approvals", () => {
         attentionItems={[
           {
             signal: {
-              threadId: pendingIds.workThread,
+              threadId: pendingIds.folderThread,
               reason: "approval-required",
               title: "Quarterly report",
               source: "work",
@@ -1250,5 +1256,5 @@ it("keeps a deferred question discoverable once and wakes it without answering",
   await user.click(await screen.findByRole("button", { name: "Bring back now" }));
   expect(defer).toHaveBeenCalledExactlyOnceWith({ key: question.deferralKey, until: null });
   expect(screen.queryByText("Duplicate attention")).not.toBeInTheDocument();
-  expect(clients.codeClient.executeOperation).not.toHaveBeenCalled();
+  expect(clients.checkoutThreadClient.executeOperation).not.toHaveBeenCalled();
 });

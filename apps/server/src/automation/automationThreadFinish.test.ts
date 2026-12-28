@@ -1161,6 +1161,41 @@ describe("thread-finished follow-ups and routine waits", () => {
     expect(h.projection.listArmedFinishWaits()).toHaveLength(1);
   });
 
+  it("wakes a Done wait on the committed thread snapshot, before the next poll", async () => {
+    const h = createHarness();
+    const armed = await h.requestJson("/api/automations/follow-ups", {
+      method: "POST",
+      body: {
+        kind: "arm-thread-finish-follow-up",
+        action: "same-thread",
+        threadId: ORIGIN_THREAD,
+        mode: "work",
+        projectId: PROJECT,
+        targetThreadId: TARGET_THREAD,
+        targetMode: "code",
+        targetProjectId: TARGET_PROJECT,
+        condition: "done",
+        taskPrompt: "Check the completed build.",
+      },
+    });
+    expect(armed.status).toBe(200);
+    const doneAt = "2026-11-28T12:06:00.000Z" as UtcTimestamp;
+    h.setClock(doneAt);
+    h.targetFacts.set(TARGET_THREAD, presentTarget({ done: true, doneAt }));
+    const snapshot = (id: string) => ({
+      eventName: "thread.updated@1",
+      aggregateId: id,
+      payload: { kind: "thread-updated", thread: { id } },
+    });
+    h.watcher.onCommittedAppend({ events: [snapshot(CHILD_THREAD)] });
+    await h.flushDispatches();
+    expect(h.dispatched).toHaveLength(0);
+    h.watcher.onCommittedAppend({ events: [snapshot(TARGET_THREAD)] });
+    h.watcher.onCommittedAppend({ events: [snapshot(TARGET_THREAD)] });
+    await h.flushDispatches();
+    expect(h.dispatched).toHaveLength(1);
+  });
+
   it("fires once on completion, survives duplicate facts and replay, and leaks no target title or reply", async () => {
     const h = createHarness();
     const armed = (await h.requestJson("/api/automations/follow-ups", {
@@ -1948,7 +1983,7 @@ describe("thread-finished follow-ups and routine waits", () => {
     expect(mergedSmallRemote.filter((item) => item.memberId === undefined)).toHaveLength(120);
     expect(mergedSmallRemote.filter((item) => item.memberId !== undefined)).toHaveLength(20);
 
-    // Plain-folder (non-Git) Code thread keeps mode="code", and brand-new idle
+    // Plain-folder (non-Git) checkout thread keeps mode="code", and brand-new idle
     // thread with hasCompletedTurn=false is not falsely marked alreadyTurnFinished.
     const memberId = "d0000000-0000-4000-8000-000000000009";
     const listed = await listRemoteFinishWaitTargets({

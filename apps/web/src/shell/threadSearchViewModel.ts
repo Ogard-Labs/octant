@@ -1,10 +1,13 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { Thread } from "@octant/contracts/thread";
+import { threadActivityTime } from "@octant/domain/thread-completion-policy";
 import { matchesSidebarSearch, type SidebarActivityMode } from "./activityViewModel";
 
 export type ThreadSearchLifecycle = "active" | "archived" | "deleting" | "deleted";
 
 /**
  * One thread the host already listed for this window. The caller supplies
- * the lists for enabled kinds. Message hits arrive separately from the host.
+ * the lists available to this window. Message hits arrive separately from the host.
  */
 export interface ThreadSearchThread {
   readonly mode: SidebarActivityMode;
@@ -15,6 +18,50 @@ export interface ThreadSearchThread {
   readonly updatedAt?: string;
   /** Code only: the title of the coordinator this thread is a worker of. */
   readonly workerOf?: string;
+}
+
+type SearchRecord = Pick<
+  Thread,
+  "id" | "title" | "projectId" | "lifecycle" | "updatedAt" | "quietUpdate" | "coordinatorThreadId"
+>;
+
+/** Merge each authorized listing separately. An archive read replaces a
+ * stale live entry only on its own route, even when old ids coincide. */
+export function listedSearchThreads(input: {
+  readonly mode: SidebarActivityMode;
+  readonly current: readonly SearchRecord[];
+  readonly archived: readonly SearchRecord[];
+  readonly projectConversationIds?: ReadonlySet<string>;
+  readonly lastTurns?: ReadonlyMap<string, string>;
+}): readonly ThreadSearchThread[] {
+  const { mode, current, archived } = input;
+  const byId = new Map(current.map((thread) => [thread.id, thread]));
+  const coordinators =
+    mode === THREAD_ROUTE.checkout
+      ? new Map(current.map((thread) => [thread.id, thread.title]))
+      : undefined;
+  for (const thread of archived) byId.set(thread.id, thread);
+  const rows: ThreadSearchThread[] = [];
+  for (const thread of byId.values()) {
+    if (input.projectConversationIds?.has(thread.id)) continue;
+    const { lifecycle, coordinatorThreadId } = thread;
+    rows.push({
+      mode,
+      threadId: thread.id,
+      title: thread.title,
+      ...(thread.projectId === undefined ? {} : { projectId: thread.projectId }),
+      ...(coordinators === undefined || coordinatorThreadId === undefined
+        ? {}
+        : { workerOf: coordinators.get(coordinatorThreadId) ?? "its coordinator" }),
+      lifecycle: lifecycle === "waiting" || lifecycle === "interrupted" ? "active" : lifecycle,
+      updatedAt: threadActivityTime<string>({
+        updatedAt: thread.updatedAt,
+        quietUpdate: thread.quietUpdate,
+        lastTurnAt: input.lastTurns?.get(thread.id),
+      }),
+    });
+  }
+  return rows;
 }
 
 export interface ThreadSearchProject {

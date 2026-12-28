@@ -1,25 +1,25 @@
 import { Monitor, SquarePen } from "../ui/icons";
 import type { ProjectId } from "@octant/contracts/projects";
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 import { SidebarFoldRow } from "../shell/SidebarGroup";
 import { useListFolds } from "../shell/sidebarFolds";
 import { OctantButton } from "../ui/base/OctantButton";
 import { ProjectStatusMarks } from "./ProjectSidebarSection";
 import { projectThreadRowKey } from "./projectThreadGrouping";
 import { ProjectThreadList, type ProjectThreadListProps } from "./ProjectThreadList";
-import type { ServerCodeProject } from "./serverProjectEntries";
+import type { ServerCheckoutProject } from "./serverProjectEntries";
 
 /**
- * The Code and Work Projects on the person's servers, under the local ones.
+ * The checkout and folder Projects on the person's servers, under the local ones.
  * Each says where it is (`alias:folder`) and folds its threads like a local
  * Project. New thread opens the composer in it, which is what binds the window
  * to it, and with no threads to fold the row itself does the same; the host
  * refuses every command a server Project does not take.
  */
 export function ServerProjectsSidebarGroup(props: {
-  readonly projects: ReadonlyArray<ServerCodeProject>;
+  readonly projects: ReadonlyArray<ServerCheckoutProject>;
   /** Server threads in this window; only those in a listed Project appear here. */
-  readonly threads: ReadonlyArray<ChatThreadNavigationItem>;
+  readonly threads: ReadonlyArray<ThreadNavigationItem>;
   readonly activeProjectId?: ProjectId;
   readonly activeThreadId?: string;
   readonly openThreadIds?: ReadonlyArray<string>;

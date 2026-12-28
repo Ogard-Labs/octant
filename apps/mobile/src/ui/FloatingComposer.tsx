@@ -40,6 +40,7 @@ import { ComposerInsertSheet } from "./ComposerInsertSheet";
 import { insertAtSelection, type ComposerInserts, type DraftSelection } from "./composerInserts";
 import { MOBILE_COPY } from "../copy";
 import { agentMentionDraft } from "./agentMentionDraft";
+import type { MoveComputer } from "@octant/domain/thread-move-prompt";
 import {
   AtMentionSuggestions,
   CopyAgentReference,
@@ -157,8 +158,9 @@ export interface FloatingComposerProps {
   readonly slashProviderLabel?: string | undefined;
   /** Source of an agent reference. The paired host owns its available choices. */
   readonly agentMentionScope?: AgentMentionScope | undefined;
+  readonly moveComputers?: ReadonlyArray<MoveComputer> | undefined;
   readonly providerDirectory?: ReadonlyArray<MobileProviderDirectoryEntry> | undefined;
-  /** Authenticated transport for `@` file mention suggestions in Work and Code threads. */
+  /** Authenticated transport for `@` file mention suggestions in folder and checkout threads. */
   readonly fileMentionTransport?: MobileRemoteTransport | undefined;
   /** Bound Work or Code scope for `@` file mentions; absent offers no file mentions. */
   readonly fileMentionScope?: MobileMentionFileScope | undefined;
@@ -389,7 +391,9 @@ export function FloatingComposer(props: FloatingComposerProps) {
   const mention =
     !picking &&
     !props.sending &&
-    (agentTransport || (props.fileMentionScope && props.fileMentionTransport)) &&
+    (props.moveComputers ||
+      agentTransport ||
+      (props.fileMentionScope && props.fileMentionTransport)) &&
     selection?.start === selection?.end &&
     !projection.touchesTag(selection?.end ?? drafted.length)
       ? activeFileMentionQuery(drafted, selection?.end)
@@ -771,6 +775,7 @@ export function FloatingComposer(props: FloatingComposerProps) {
               maxHeight={suggestionHeight}
               draft={props.value}
               agentScope={props.agentMentionScope}
+              moveComputers={props.moveComputers}
               agentTransport={agentTransport}
               fileScope={props.fileMentionScope}
               fileTransport={props.fileMentionTransport}

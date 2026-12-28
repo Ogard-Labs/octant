@@ -1,48 +1,50 @@
 import {
-  type ChatAttemptOutcome,
-  decodeWorkTurnRequestId,
+  type FolderlessAttemptOutcome,
+  decodeFolderTurnRequestId,
   type MessageSender,
 } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import {
-  chatVisitorState,
+  folderlessVisitorState,
   codeVisitorState,
   visitorThreadSource,
   workVisitorState,
-  type WorkVisitorThreads,
+  type FolderVisitorThreads,
 } from "./visitorThreadSources";
 
-const ran = (outcome: ChatAttemptOutcome) => ({ outcome, usageLimitStop: false });
+const ran = (outcome: FolderlessAttemptOutcome) => ({ outcome, usageLimitStop: false });
 const limitStop = { outcome: "waiting", usageLimitStop: true } as const;
 
 describe("a visitor's thread state follows the run, not the messages", () => {
   it("reads a Chat reply still streaming as working, and a turn stopped before it replied as idle", () => {
-    expect(chatVisitorState([ran("queued")], false)).toBe("working");
-    expect(chatVisitorState([ran("streaming")], false)).toBe("working");
-    expect(chatVisitorState([ran("interrupted")], false)).toBe("idle");
-    expect(chatVisitorState([ran("cancelled")], false)).toBe("idle");
-    expect(chatVisitorState([ran("failed")], false)).toBe("idle");
-    expect(chatVisitorState([ran("completed")], false)).toBe("idle");
-    expect(chatVisitorState([ran("waiting")], false)).toBe("owner-deciding");
-    expect(chatVisitorState([undefined], false)).toBe("idle");
-    expect(chatVisitorState([], false)).toBe("idle");
+    expect(folderlessVisitorState([ran("queued")], false)).toBe("working");
+    expect(folderlessVisitorState([ran("streaming")], false)).toBe("working");
+    expect(folderlessVisitorState([ran("interrupted")], false)).toBe("idle");
+    expect(folderlessVisitorState([ran("cancelled")], false)).toBe("idle");
+    expect(folderlessVisitorState([ran("failed")], false)).toBe("idle");
+    expect(folderlessVisitorState([ran("completed")], false)).toBe("idle");
+    expect(folderlessVisitorState([ran("waiting")], false)).toBe("owner-deciding");
+    expect(folderlessVisitorState([undefined], false)).toBe("idle");
+    expect(folderlessVisitorState([], false)).toBe("idle");
   });
 
   it("reads a regenerated older Chat reply as working even when the last turn is done", () => {
-    expect(chatVisitorState([ran("streaming"), ran("completed")], false)).toBe("working");
+    expect(folderlessVisitorState([ran("streaming"), ran("completed")], false)).toBe("working");
   });
 
   it("reads a question from a regenerated older reply as the owner deciding", () => {
-    expect(chatVisitorState([ran("waiting"), ran("completed")], false)).toBe("owner-deciding");
+    expect(folderlessVisitorState([ran("waiting"), ran("completed")], false)).toBe(
+      "owner-deciding",
+    );
   });
 
   it("reads a usage-limit stop as the owner deciding only while it is the last turn's and not released", () => {
-    expect(chatVisitorState([ran("completed"), limitStop], false)).toBe("owner-deciding");
-    expect(chatVisitorState([ran("completed"), limitStop], true)).toBe("idle");
-    expect(chatVisitorState([limitStop, ran("completed")], false)).toBe("idle");
+    expect(folderlessVisitorState([ran("completed"), limitStop], false)).toBe("owner-deciding");
+    expect(folderlessVisitorState([ran("completed"), limitStop], true)).toBe("idle");
+    expect(folderlessVisitorState([limitStop, ran("completed")], false)).toBe("idle");
   });
 
-  it("reads a Code turn still executing as working, and one stopped before it replied as idle", () => {
+  it("reads a checkout turn still executing as working, and one stopped before it replied as idle", () => {
     expect(codeVisitorState("active", { executing: true, awaitingInput: false })).toBe("working");
     expect(codeVisitorState("active", { executing: false, awaitingInput: false })).toBe("idle");
     expect(codeVisitorState("active", {})).toBe("idle");
@@ -53,10 +55,10 @@ describe("a visitor's thread state follows the run, not the messages", () => {
   });
 });
 
-describe("a Work thread as a visitor reads it", () => {
+describe("a folder thread as a visitor reads it", () => {
   const idle = { executing: false, awaitingInput: false };
 
-  it("reads a Work turn still executing as working, a question or approval as the owner deciding, and a stopped turn as idle", () => {
+  it("reads a folder turn still executing as working, a question or approval as the owner deciding, and a stopped turn as idle", () => {
     expect(workVisitorState({ executing: true, awaitingInput: false }, undefined, false)).toBe(
       "working",
     );
@@ -83,9 +85,9 @@ describe("a Work thread as a visitor reads it", () => {
     throw new Error("A Work read uses no database.");
   };
 
-  function workThreads(overrides: Partial<WorkVisitorThreads> = {}): WorkVisitorThreads {
+  function folderThreads(overrides: Partial<FolderVisitorThreads> = {}): FolderVisitorThreads {
     const turn = {
-      requestId: decodeWorkTurnRequestId("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
+      requestId: decodeFolderTurnRequestId("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
       turnId: "turn-1",
       status: "completed",
       transcript: [
@@ -106,8 +108,8 @@ describe("a Work thread as a visitor reads it", () => {
     };
   }
 
-  it("shows a Work thread's messages and state, and never its tool output or files", () => {
-    const source = visitorThreadSource(unusedConnection, () => ({}), workThreads());
+  it("shows a folder thread's messages and state, and never its tool output or files", () => {
+    const source = visitorThreadSource(unusedConnection, () => ({}), folderThreads());
     const read = source.read("work", "11111111-1111-4111-8111-111111111111");
     expect(read).toEqual({
       status: "found",
@@ -130,10 +132,10 @@ describe("a Work thread as a visitor reads it", () => {
       visitorThreadSource(
         unusedConnection,
         () => ({}),
-        workThreads({
+        folderThreads({
           turns: () => [
             {
-              requestId: decodeWorkTurnRequestId("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
+              requestId: decodeFolderTurnRequestId("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
               turnId: "turn-1",
               status: "completed",
               ...from,
@@ -168,14 +170,14 @@ describe("a Work thread as a visitor reads it", () => {
       });
   });
 
-  it("shows the reply a running Work turn has streamed so far", () => {
+  it("shows the reply a running folder turn has streamed so far", () => {
     const source = visitorThreadSource(
       unusedConnection,
       () => ({}),
-      workThreads({
+      folderThreads({
         turns: () => [
           {
-            requestId: decodeWorkTurnRequestId("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
+            requestId: decodeFolderTurnRequestId("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
             turnId: "turn-1",
             status: "running",
             transcript: [
@@ -202,10 +204,10 @@ describe("a Work thread as a visitor reads it", () => {
       visitorThreadSource(
         unusedConnection,
         () => ({}),
-        workThreads({
+        folderThreads({
           turns: () => [
             {
-              requestId: decodeWorkTurnRequestId("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
+              requestId: decodeFolderTurnRequestId("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
               turnId: "turn-1",
               status: "running",
               transcript: [{ role: "user", text: "Show the secret" }],
@@ -230,11 +232,11 @@ describe("a Work thread as a visitor reads it", () => {
     });
   });
 
-  it("finds no Work thread that is gone, being deleted, or not a Work thread id", () => {
+  it("finds no folder thread that is gone, being deleted, or not a folder thread id", () => {
     const gone = visitorThreadSource(
       unusedConnection,
       () => ({}),
-      workThreads({ thread: () => undefined }),
+      folderThreads({ thread: () => undefined }),
     );
     expect(gone.read("work", "11111111-1111-4111-8111-111111111111")).toEqual({
       status: "missing",
@@ -242,13 +244,13 @@ describe("a Work thread as a visitor reads it", () => {
     const deleting = visitorThreadSource(
       unusedConnection,
       () => ({}),
-      workThreads({ thread: () => ({ title: "Old", lifecycle: "deleting" }) }),
+      folderThreads({ thread: () => ({ title: "Old", lifecycle: "deleting" }) }),
     );
     expect(deleting.read("work", "11111111-1111-4111-8111-111111111111")).toEqual({
       status: "missing",
     });
     expect(
-      visitorThreadSource(unusedConnection, () => ({}), workThreads()).read("work", "not an id"),
+      visitorThreadSource(unusedConnection, () => ({}), folderThreads()).read("work", "not an id"),
     ).toEqual({ status: "missing" });
     expect(
       visitorThreadSource(unusedConnection, () => ({})).read(

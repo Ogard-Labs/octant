@@ -1,13 +1,14 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   type AndroidEmulatorRequest,
   type AndroidRpcEnvelope,
   type AppleActionRequest,
   type AppleRpcEnvelope,
   type AppleSimulatorId,
-  type CodeThreadId,
+  type ThreadId,
+  decodeThreadId,
   decodeCodeCheckoutId,
   decodeCodeRelativePath,
-  decodeCodeThreadId,
   LOCAL_TOOL_HOST_ID,
   type WindowId,
 } from "@octant/contracts";
@@ -15,7 +16,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { Effect } from "effect";
-import { RepositoryTestProcessPort } from "../code/repositoryTestProcessPort";
+import { RepositoryTestProcessPort } from "../checkout/repositoryTestProcessPort";
 import type { PersistenceService } from "../persistence/persistenceService";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import { ValidationEventStore } from "../validation/validationEventStore";
@@ -53,17 +54,17 @@ import {
   isAppleSimulatorInputKind,
   isDeviceLifecycleKind,
 } from "@octant/domain";
-import { resolveCodeCheckoutRoot } from "../code/codeCheckoutRootResolver";
-import type { ManagedWorktreeRepositoryPort } from "../code/managedWorktreeService";
-import type { ManagedWorktreeReceiptStore } from "../code/managedWorktreeReceiptStore";
-import type { ManagedWorktreeSetReceiptStore } from "../code/managedWorktreeSetReceiptStore";
-import type { ExternalLinkedWorktreeStore } from "../code/externalLinkedWorktreeStore";
+import { resolveCodeCheckoutRoot } from "../checkout/codeCheckoutRootResolver";
+import type { ManagedWorktreeRepositoryPort } from "../checkout/managedWorktreeService";
+import type { ManagedWorktreeReceiptStore } from "../checkout/managedWorktreeReceiptStore";
+import type { ManagedWorktreeSetReceiptStore } from "../checkout/managedWorktreeSetReceiptStore";
+import type { ExternalLinkedWorktreeStore } from "../checkout/externalLinkedWorktreeStore";
 import { MAX_JSON_REQUEST_BODY_SIZE, type ServerStart } from "./serverShape";
 import { scopeActsAsPerson, type AuthorityWiring } from "./authority";
 import type { AgentRunsWiring } from "./agentRuns";
 import type { FoundationsWiring } from "./foundations";
 import type { WorkspaceWiring } from "./workspace";
-import type { CodeWiring } from "./code";
+import type { CheckoutThreadWiring } from "./checkoutThreads";
 import type { ProvidersWiring } from "./providers";
 
 export function stableAppleRootId(rootPath: string): string {
@@ -85,21 +86,21 @@ async function appleRestartContext(
     readonly codeRepository: ManagedWorktreeRepositoryPort;
   },
 ): Promise<AppleExecutionContext | undefined> {
-  const thread = persistence.readCodeThread(decodeCodeThreadId(receipt.threadId));
+  const thread = persistence.readThreadWithCheckout(decodeThreadId(receipt.threadId));
   const checkout = persistence.readCodeCheckout(decodeCodeCheckoutId(receipt.checkoutId));
   const project = thread === undefined ? undefined : persistence.readProject(thread.projectId);
   if (
     thread === undefined ||
     checkout === undefined ||
     project === undefined ||
-    project.type !== "code" ||
+    project.type !== THREAD_ROUTE.checkout ||
     project.lifecycle !== "active" ||
     thread.lifecycle !== "active" ||
     thread.checkoutId !== checkout.id ||
     thread.repositoryId !== checkout.repositoryId ||
     checkout.head.kind === "none" ||
     receipt.authority.hostId !== LOCAL_TOOL_HOST_ID ||
-    receipt.authority.mode !== "code" ||
+    receipt.authority.mode !== THREAD_ROUTE.checkout ||
     receipt.authority.projectId !== thread.projectId ||
     receipt.authority.providerInstanceId !== thread.providerInstanceId ||
     receipt.authority.extension.kind !== "core" ||
@@ -151,7 +152,7 @@ type DeviceRequestOrigin = "pane" | "agent";
  */
 export interface DeviceApprovalChecks {
   /** Whether the thread's agent may run a device effect of this kind with no card now. */
-  readonly settledForAgent: (windowId: WindowId, threadId: CodeThreadId, kind: string) => boolean;
+  readonly settledForAgent: (windowId: WindowId, threadId: ThreadId, kind: string) => boolean;
   readonly validateAppleApproval: (
     windowId: WindowId,
     request: AppleActionRequest,
@@ -175,7 +176,7 @@ export type DevicesDependencies = Pick<ServerStart, "persistence"> &
   Pick<AgentRunsWiring, "managedWorktreeReceipts" | "managedWorktreeSetReceipts"> &
   Pick<FoundationsWiring, "codeRepository" | "externalLinkedWorktrees"> &
   Pick<WorkspaceWiring, "projectService"> &
-  Pick<CodeWiring, "roots"> &
+  Pick<CheckoutThreadWiring, "roots"> &
   Pick<ProvidersWiring, "providerDataDirectory"> & {
     /** The thread's Strict; outside it a device's lifecycle needs no one-use approval. */
     readonly resolveThreadStrict: (threadId: string) => boolean;
@@ -286,7 +287,7 @@ export function wireDevices(deps: DevicesDependencies) {
       execute: (input, signal) => androidProcess.execute(input, signal),
       spawnDetached: spawnDetachedProcess,
       snapshotBoot: () =>
-        persistence.readCodeSettings()?.settings.androidEmulatorSnapshotBoot === true,
+        persistence.readCheckoutSettings()?.settings.androidEmulatorSnapshotBoot === true,
       ...(serveAvd === undefined ? {} : { serveAvd }),
       observeEmulators: (emulators) =>
         androidInputGrants.closeUnlessBooted(
@@ -305,7 +306,7 @@ export function wireDevices(deps: DevicesDependencies) {
     const unsubscribeOwnership = persistence.journal.subscribeCommitted(({ events }) => {
       if (
         !events.some((event) =>
-          ["code-thread", "code-checkout", "project", "thread-retention"].includes(
+          ["thread.checkout", "code-checkout", "project", "thread-retention"].includes(
             event.aggregateType,
           ),
         )
@@ -313,7 +314,7 @@ export function wireDevices(deps: DevicesDependencies) {
         return;
       for (const service of [appleToolchainService, androidToolchainService]) {
         service.ownership.releaseInvalid((owner) => {
-          const thread = persistence.readCodeThread(owner.id);
+          const thread = persistence.readThreadWithCheckout(owner.id);
           return (
             thread?.lifecycle === "active" &&
             thread.completedAt === undefined &&
@@ -338,11 +339,11 @@ export function wireDevices(deps: DevicesDependencies) {
         windowId: WindowId,
         scope: {
           readonly authority: import("@octant/contracts").ToolActionAuthority;
-          readonly threadId: import("@octant/contracts").CodeThreadId;
+          readonly threadId: import("@octant/contracts").ThreadId;
           readonly checkoutId: import("@octant/contracts").CodeCheckoutId;
         },
       ) => {
-        const thread = persistence.readCodeThread(scope.threadId);
+        const thread = persistence.readThreadWithCheckout(scope.threadId);
         const checkout = persistence.readCodeCheckout(scope.checkoutId);
         if (
           thread === undefined ||
@@ -354,7 +355,7 @@ export function wireDevices(deps: DevicesDependencies) {
           // Apple evidence is pinned to a source revision; a plain folder has none.
           checkout.head.kind === "none" ||
           scope.authority.hostId !== LOCAL_TOOL_HOST_ID ||
-          scope.authority.mode !== "code" ||
+          scope.authority.mode !== THREAD_ROUTE.checkout ||
           scope.authority.projectId !== thread.projectId ||
           scope.authority.providerInstanceId !== thread.providerInstanceId ||
           scope.authority.extension.kind !== "core"
@@ -364,7 +365,7 @@ export function wireDevices(deps: DevicesDependencies) {
         const projects = await projectService.bootstrap(windowId);
         if (
           !projects.active.some(
-            (project) => project.id === thread.projectId && project.type === "code",
+            (project) => project.id === thread.projectId && project.type === THREAD_ROUTE.checkout,
           )
         ) {
           return undefined;
@@ -398,7 +399,7 @@ export function wireDevices(deps: DevicesDependencies) {
        */
       const deviceRequestIsSettled = (
         windowId: WindowId,
-        threadId: CodeThreadId,
+        threadId: ThreadId,
         kind: string | undefined,
         origin: DeviceRequestOrigin,
       ): boolean => {
@@ -419,7 +420,7 @@ export function wireDevices(deps: DevicesDependencies) {
         windowId: WindowId,
         scope: {
           readonly authority: import("@octant/contracts").ToolActionAuthority;
-          readonly threadId: import("@octant/contracts").CodeThreadId;
+          readonly threadId: import("@octant/contracts").ThreadId;
           readonly checkoutId: import("@octant/contracts").CodeCheckoutId;
         },
         envelope: AppleRpcEnvelope,
@@ -540,13 +541,13 @@ export function wireDevices(deps: DevicesDependencies) {
         windowId: WindowId,
         scope: {
           readonly authority: import("@octant/contracts").ToolActionAuthority;
-          readonly threadId: import("@octant/contracts").CodeThreadId;
+          readonly threadId: import("@octant/contracts").ThreadId;
           readonly checkoutId: import("@octant/contracts").CodeCheckoutId;
         },
         envelope: AndroidRpcEnvelope,
         origin: DeviceRequestOrigin = "agent",
       ): Promise<AndroidExecutionContext | undefined> => {
-        const thread = persistence.readCodeThread(scope.threadId);
+        const thread = persistence.readThreadWithCheckout(scope.threadId);
         const checkout = persistence.readCodeCheckout(scope.checkoutId);
         if (
           thread === undefined ||
@@ -556,7 +557,7 @@ export function wireDevices(deps: DevicesDependencies) {
           thread.lifecycle !== "active" ||
           checkout.availability !== "available" ||
           scope.authority.hostId !== LOCAL_TOOL_HOST_ID ||
-          scope.authority.mode !== "code" ||
+          scope.authority.mode !== THREAD_ROUTE.checkout ||
           scope.authority.projectId !== thread.projectId ||
           scope.authority.providerInstanceId !== thread.providerInstanceId ||
           scope.authority.extension.kind !== "core"
@@ -566,7 +567,7 @@ export function wireDevices(deps: DevicesDependencies) {
         const projects = await projectService.bootstrap(windowId);
         if (
           !projects.active.some(
-            (project) => project.id === thread.projectId && project.type === "code",
+            (project) => project.id === thread.projectId && project.type === THREAD_ROUTE.checkout,
           )
         ) {
           return undefined;

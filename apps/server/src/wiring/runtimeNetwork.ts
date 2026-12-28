@@ -1,9 +1,10 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, realpathSync } from "node:fs";
 import { basename, dirname, join, sep } from "node:path";
-import { decodeCodeThreadId, decodeProjectId } from "@octant/contracts";
-import type { ExternalLinkedWorktreeStore } from "../code/externalLinkedWorktreeStore";
-import { managedWorktreeHostScope } from "../code/managedWorktreeHostScope";
+import { decodeThreadId, decodeProjectId } from "@octant/contracts";
+import type { ExternalLinkedWorktreeStore } from "../checkout/externalLinkedWorktreeStore";
+import { managedWorktreeHostScope } from "../checkout/managedWorktreeHostScope";
 import type { ToolEgressRules } from "../harness/nativeHarnessEgressRules";
 import {
   ProviderRuntimeNetwork,
@@ -29,8 +30,8 @@ export function wireRuntimeNetwork(input: {
     | "journal"
     | "readProject"
     | "readProjects"
-    | "readCodeThread"
-    | "readCodeThreads"
+    | "readThreadWithCheckout"
+    | "readThreadsWithCheckout"
     | "dataDirectory"
   >;
   readonly externalLinkedWorktrees?: Pick<ExternalLinkedWorktreeStore, "loadSync">;
@@ -91,13 +92,13 @@ export function wireRuntimeNetwork(input: {
 
 /**
  * The Project whose rules and places a runtime's folder gets: a managed
- * worktree's own thread's Project, else the active Work or Code Project whose
+ * worktree's own thread's Project, else the active folder or checkout Project whose
  * bound folder holds it. A folder no Project holds (a Chat scratch folder, a
  * probe's home) gets the account default and no Project rules.
  */
 export function resolveRuntimeProject(
-  persistence: Pick<PersistenceService, "readProjects" | "readCodeThread"> & {
-    readonly readCodeThreads?: PersistenceService["readCodeThreads"];
+  persistence: Pick<PersistenceService, "readProjects" | "readThreadWithCheckout"> & {
+    readonly readThreadsWithCheckout?: PersistenceService["readThreadsWithCheckout"];
   },
   root: string,
   externalLinkedWorktrees?: Pick<ExternalLinkedWorktreeStore, "loadSync">,
@@ -113,24 +114,24 @@ export function resolveRuntimeProject(
   const container = basename(dirname(dirname(folder)));
   if (managedWorktreeHostScope().recognized.some((names) => names.folderName === container)) {
     try {
-      const thread = persistence.readCodeThread(decodeCodeThreadId(basename(folder)));
+      const thread = persistence.readThreadWithCheckout(decodeThreadId(basename(folder)));
       if (thread !== undefined) return String(thread.projectId);
     } catch {
       // Not a thread id: fall through to the bound folders.
     }
   }
   let best: { readonly id: string; readonly length: number } | undefined;
-  const activeCodeProjects = new Map<
+  const activeCheckoutProjects = new Map<
     string,
     { readonly canonicalRoot: string; readonly bindingRevisionId: string }
   >();
   for (const project of persistence.readProjects()) {
-    if (project.type === "chat" || project.lifecycle !== "active") continue;
+    if (project.type === THREAD_ROUTE.text || project.lifecycle !== "active") continue;
     const bound = project.binding.canonicalRoot;
-    if (project.type === "code") {
+    if (project.type === THREAD_ROUTE.checkout) {
       const revision = project.bindingHistory?.at(-1)?.revisionId;
       if (revision !== undefined) {
-        activeCodeProjects.set(String(project.id), {
+        activeCheckoutProjects.set(String(project.id), {
           canonicalRoot: bound,
           bindingRevisionId: String(revision),
         });
@@ -144,10 +145,10 @@ export function resolveRuntimeProject(
       best = { id: String(project.id), length: bound.length };
     }
   }
-  if (externalLinkedWorktrees !== undefined && persistence.readCodeThreads !== undefined) {
-    for (const thread of persistence.readCodeThreads()) {
+  if (externalLinkedWorktrees !== undefined && persistence.readThreadsWithCheckout !== undefined) {
+    for (const thread of persistence.readThreadsWithCheckout()) {
       if (thread.lifecycle === "archived") continue;
-      const project = activeCodeProjects.get(String(thread.projectId));
+      const project = activeCheckoutProjects.get(String(thread.projectId));
       if (project === undefined || String(thread.bindingRevisionId) !== project.bindingRevisionId) {
         continue;
       }

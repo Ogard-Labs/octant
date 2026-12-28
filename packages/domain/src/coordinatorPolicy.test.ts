@@ -64,7 +64,7 @@ describe("coordinator role", () => {
       decideCoordinatorRole({ thread, make: true, coordinatorsInProject: 1, coordinatorLimit: 1 }),
     ).toMatchObject({
       status: "refused",
-      message: "A Code Project may have at most 1 coordinator, the number set in Settings.",
+      message: "A Project may have at most 1 coordinator, the number set in Settings.",
     });
   });
 

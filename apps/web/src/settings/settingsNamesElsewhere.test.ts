@@ -62,8 +62,11 @@ const NAMED_ELSEWHERE: ReadonlyArray<{
   },
   {
     name: "Require a Git repository",
-    drawn: "apps/web/src/code/CodeSettingsView.tsx",
-    said: ["apps/server/src/wiring/code.ts", "apps/server/src/providerFolderScanService.ts"],
+    drawn: "apps/web/src/checkout/CheckoutSettingsView.tsx",
+    said: [
+      "apps/server/src/wiring/checkoutThreads.ts",
+      "apps/server/src/providerFolderScanService.ts",
+    ],
   },
   {
     name: "No time limit at Full access",

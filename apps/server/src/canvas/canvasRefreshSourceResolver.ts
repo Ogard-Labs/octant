@@ -22,7 +22,7 @@ export interface CanvasRefreshArtifactState {
   readonly deleted: boolean;
 }
 
-/** Authoritative Work thread state consulted for "thread" sources. */
+/** Authoritative folder thread state consulted for "thread" sources. */
 export interface CanvasRefreshThreadState {
   readonly title: string;
   readonly updatedAt: string;

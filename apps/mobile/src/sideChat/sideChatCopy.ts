@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { MobileInboxMode } from "@octant/client-runtime";
 import { t } from "../language/translate";
 
@@ -12,9 +13,9 @@ export const SIDE_CHAT_COPY = {
   back: t("Back to the thread"),
   placeholder: t("Ask something on the side…"),
   notice: {
-    code: t`Ask about this thread: its conversation, changes, files, and agent results. ${LIMITS}`,
-    work: t`Ask about this thread: its conversation, folder, files, and agent results. ${LIMITS}`,
-    chat: t`Ask about this thread: its conversation and agent results. ${LIMITS}`,
+    [THREAD_ROUTE.checkout]: t`Ask about this thread: its conversation, changes, files, and agent results. ${LIMITS}`,
+    [THREAD_ROUTE.folder]: t`Ask about this thread: its conversation, folder, files, and agent results. ${LIMITS}`,
+    [THREAD_ROUTE.text]: t`Ask about this thread: its conversation and agent results. ${LIMITS}`,
   } satisfies Record<MobileInboxMode, string>,
   notOpened: t("This computer did not open a Side Chat for this thread. Try again."),
   needsUpdate: (computer: string): string =>

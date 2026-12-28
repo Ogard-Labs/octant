@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { lazy, Suspense, useContext, useEffect, useState } from "react";
 import { LazyPartBoundary } from "../shell/windowNotice";
 import { turnDurationLabel } from "@octant/domain/turn-outcome-words";
@@ -212,7 +213,7 @@ export function TurnTime(props: {
   readonly at?: string | undefined;
   readonly copyValue?: string | undefined;
   /** The thread's mode, for Copy prompt link beside Copy message. */
-  readonly linkMode?: "code" | "work" | "chat";
+  readonly linkMode?: ThreadRoute;
   readonly onRegenerate?: (() => void) | undefined;
   readonly onFork?: (() => void) | undefined;
   readonly forkDisabled?: boolean | undefined;

@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { decodeChatThread } from "@octant/contracts";
+import { decodeThreadWithoutFolder } from "@octant/contracts";
 import { afterEach, describe, expect, it } from "vitest";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
@@ -88,7 +88,7 @@ describe("connectors offered in every new thread", () => {
       clock,
     });
     expect(offers.list()).toEqual([tracker]);
-    const older = decodeChatThread({
+    const older = decodeThreadWithoutFolder({
       id: "74000000-0000-4000-8000-000000000001",
       title: "Before offers",
       lifecycle: "active",

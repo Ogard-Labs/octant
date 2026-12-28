@@ -120,7 +120,7 @@ export function keychainServicePrefix(family: KeychainServiceFamily): string {
 
 /**
  * The folder a host keeps its managed worktrees in, beside each repository.
- * A Code thread imported from Octant keeps its id, and a worktree's path
+ * A checkout thread imported from Octant keeps its id, and a worktree's path
  * derives from the thread id, so Nightly's own host names a folder of its own:
  * otherwise its worktree for an imported thread would be Octant's
  * (docs/design/nightly-app.md#importing-from-octant).

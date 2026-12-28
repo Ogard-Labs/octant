@@ -13,7 +13,7 @@ import {
 } from "@octant/contracts";
 import { decideHostMemoryLimits, type PrincipalKind } from "@octant/domain";
 import { Schema } from "effect";
-import { readAggregateVersion } from "./persistence/chatProjection";
+import { readAggregateVersion } from "./persistence/folderlessThreadProjection";
 import {
   HOST_MEMORY_LIMITS_AGGREGATE_ID,
   readHostMemoryLimits,

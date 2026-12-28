@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { NonNegativeInt, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { AggregateId, AggregateVersion, CorrelationId, UtcTimestamp } from "./events";
-import { OctantMode } from "./modes";
+import { ThreadRoute } from "./threadRoute";
 
 const opaqueLabel = Schema.Trimmed.check(
   Schema.isNonEmpty(),
@@ -191,7 +191,7 @@ export const ApprovalOutsideContent = Schema.Struct({
 );
 export type ApprovalOutsideContent = typeof ApprovalOutsideContent.Type;
 
-const threadScope = { mode: OctantMode, threadId: AggregateId };
+const threadScope = { mode: ThreadRoute, threadId: AggregateId };
 
 /**
  * The one request shape of the local-only external-content route. A clear

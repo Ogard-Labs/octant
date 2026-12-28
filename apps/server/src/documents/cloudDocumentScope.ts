@@ -1,21 +1,24 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
 import {
   LOCAL_HOST_ID,
   ProviderExecutionPolicy,
-  WorkAccess,
+  FolderThreadAccess,
   type CodeCheckoutIdentity,
-  type CodeThread,
+  type ThreadWithCheckout,
   type PaneId,
   type WindowId,
   type WorkspaceLayoutNode,
   type WorkspaceTab,
-  type WorkThread,
+  type ThreadWithFolderGrant,
+  type ThreadId,
 } from "@octant/contracts";
 import type { CloudDocumentContext } from "@octant/contracts/cloud-documents";
 import { activePaneContext } from "@octant/domain/shell-policy";
 import { Schema } from "effect";
 import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
-import type { CodeFileRootResolution } from "../code/codeService";
+import type { CodeFileRootResolution } from "../checkout/checkoutThreadService";
 import type { PersistenceService } from "../persistence/persistenceService";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import { physicalDirectoryIdentity } from "../threadWorkingDirectoryAuthority";
@@ -27,23 +30,23 @@ function surfaceOf(layout: WorkspaceLayoutNode, pane: PaneId): WorkspaceTab | un
   return layout.paneId === pane ? layout.surface : undefined;
 }
 
-const validAccess = Schema.is(WorkAccess);
+const validAccess = Schema.is(FolderThreadAccess);
 const validPolicy = Schema.is(ProviderExecutionPolicy);
 
 export function createCloudDocumentScopeResolver(input: {
   readonly persistence: Pick<
     PersistenceService,
-    "readWindowWorkspace" | "readProject" | "readCodeThread" | "readCodeCheckout"
+    "readWindowWorkspace" | "readProject" | "readThreadWithCheckout" | "readCodeCheckout"
   >;
   readonly canUseWindow: (id: WindowId) => boolean;
-  readonly canOpen: (id: WindowId, mode: "work" | "code", threadId: string) => boolean;
-  readonly modeEnabled: (mode: "work" | "code") => boolean;
-  readonly readWork: (id: WorkThread["id"]) => WorkThread | undefined;
-  readonly runningWork: (id: string) => WorkAccess | undefined;
-  readonly effectiveCode: (id: WindowId, thread: CodeThread) => ProviderExecutionPolicy;
+  readonly canOpen: (id: WindowId, mode: FolderBoundRoute, threadId: string) => boolean;
+  readonly modeEnabled: (mode: FolderBoundRoute) => boolean;
+  readonly readWork: (id: ThreadId) => ThreadWithFolderGrant | undefined;
+  readonly runningWork: (id: string) => FolderThreadAccess | undefined;
+  readonly effectiveCode: (id: WindowId, thread: ThreadWithCheckout) => ProviderExecutionPolicy;
   readonly verifyCheckout: (
     id: WindowId,
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     checkout: CodeCheckoutIdentity,
     signal: AbortSignal,
   ) => Promise<Pick<CodeFileRootResolution, "rootPath" | "rootIdentity" | "current"> | undefined>;
@@ -83,9 +86,9 @@ export function createCloudDocumentScopeResolver(input: {
         return undefined;
       const revision = project.bindingHistory.at(-1);
       const thread =
-        context.mode === "work"
+        context.mode === THREAD_ROUTE.folder
           ? input.readWork(context.threadId)
-          : persistence.readCodeThread(context.threadId);
+          : persistence.readThreadWithCheckout(context.threadId);
       if (
         revision === undefined ||
         revision.currentBinding.canonicalRoot !== project.binding.canonicalRoot ||
@@ -119,10 +122,11 @@ export function createCloudDocumentScopeResolver(input: {
       );
       let plan: boolean;
       let code:
-        | { readonly thread: CodeThread; readonly checkout: CodeCheckoutIdentity }
+        | { readonly thread: ThreadWithCheckout; readonly checkout: CodeCheckoutIdentity }
         | undefined;
       if ("checkoutId" in thread) {
-        if (context.mode !== "code" || thread.checkoutId !== context.checkoutId) return undefined;
+        if (context.mode !== THREAD_ROUTE.checkout || thread.checkoutId !== context.checkoutId)
+          return undefined;
         const checkout = persistence.readCodeCheckout(thread.checkoutId);
         if (
           checkout?.availability !== "available" ||
@@ -144,7 +148,8 @@ export function createCloudDocumentScopeResolver(input: {
         if (!validPolicy(effective) || !validPolicy(thread.executionPolicy)) return undefined;
         plan = thread.executionPolicy === "plan" || effective === "plan";
       } else {
-        if (context.mode !== "work" || thread.completionConfirmed === true) return undefined;
+        if (context.mode !== THREAD_ROUTE.folder || thread.completionConfirmed === true)
+          return undefined;
         const running = input.runningWork(thread.id);
         if (!validAccess(thread.access) || (running !== undefined && !validAccess(running)))
           return undefined;

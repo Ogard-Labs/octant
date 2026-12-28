@@ -2003,10 +2003,10 @@ describe("ProviderSettingsView", () => {
     const openCodeCard = screen.getByRole("article", { name: "OpenCode local" });
     await user.click(within(openCodeCard).getByText("Connection details"));
     await user.click(within(openCodeCard).getByText("Runtime details"));
-    expect(within(openCodeCard).getByText("Chat on Windows")).toBeVisible();
+    expect(within(openCodeCard).getByText("Text conversations on Windows")).toBeVisible();
     expect(
       within(openCodeCard).getByText(
-        /OpenCode’s own permission rules—not Octant—keep its file and shell tools off in Chat/,
+        /OpenCode’s own permission rules keep its file and shell tools off in text conversations/,
       ),
     ).toBeVisible();
     unmount();
@@ -2023,11 +2023,9 @@ describe("ProviderSettingsView", () => {
     const kiloCard = screen.getByRole("article", { name: "Kilo local" });
     await user.click(within(kiloCard).getByText("Connection details"));
     await user.click(within(kiloCard).getByText("Runtime details"));
-    expect(within(kiloCard).getByText("Chat on Windows")).toBeVisible();
+    expect(within(kiloCard).getByText("Text conversations on Windows")).toBeVisible();
     expect(
-      within(kiloCard).getByText(
-        /this agent’s own permission handling—not Octant confinement—applies in Chat/,
-      ),
+      within(kiloCard).getByText(/the agent controls permissions in text conversations/),
     ).toBeVisible();
     unmountAcp();
 
@@ -2042,7 +2040,7 @@ describe("ProviderSettingsView", () => {
     );
     const macCard = screen.getByRole("article", { name: "OpenCode local" });
     await user.click(within(macCard).getByText("Connection details"));
-    expect(within(macCard).queryByText("Chat on Windows")).not.toBeInTheDocument();
+    expect(within(macCard).queryByText("Text conversations on Windows")).not.toBeInTheDocument();
   });
 
   it("explains the fail-closed Kimi runtime and provider-owned profile boundary", () => {
@@ -2612,14 +2610,14 @@ describe("ProviderSettingsView", () => {
     ["Anthropic-compatible", anthropicProvider()],
     ["Azure AI Foundry", foundryProvider()],
   ] as const)(
-    "verifies tools for a Chat only model of an %s endpoint on request",
+    "verifies tools for an unverified model of an %s endpoint on request",
     async (_label, instance) => {
       const user = userEvent.setup();
       const props = fixture({ instance, observed: observation() });
       renderExpanded(<ModelEndpointSettingsView {...props} />);
 
       const models = screen.getByRole("list", { name: `${instance.displayName} models` });
-      expect(within(models).getByText("Chat only")).toBeVisible();
+      expect(within(models).getByText("No tools")).toBeVisible();
       await user.click(within(models).getByRole("button", { name: "Verify tools for Model One" }));
 
       expect(props.onVerifyModelTools).toHaveBeenCalledWith(id, "model-1");
@@ -2643,7 +2641,7 @@ describe("ProviderSettingsView", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("says why a model stayed Chat only after a tool check the host ran by itself, and keeps Verify tools", () => {
+  it("says why a model remained unverified after a tool check the host ran by itself, and keeps Verify tools", () => {
     const props = fixture({
       instance: httpProvider(),
       observed: observation({
@@ -2670,7 +2668,7 @@ describe("ProviderSettingsView", () => {
     ).toBeEnabled();
   });
 
-  it("drops the Chat only tag from a model verified for tools and keeps it on the others", () => {
+  it("drops the No tools tag from a model verified for tools and keeps it on the others", () => {
     const props = fixture({
       instance: httpProvider(),
       observed: observation({
@@ -2685,8 +2683,8 @@ describe("ProviderSettingsView", () => {
 
     const models = screen.getByRole("list", { name: "Private gateway models" });
     const [first, second] = within(models).getAllByRole("listitem");
-    expect(within(first!).queryByText("Chat only")).toBeNull();
-    expect(within(second!).getByText("Chat only")).toBeVisible();
+    expect(within(first!).queryByText("No tools")).toBeNull();
+    expect(within(second!).getByText("No tools")).toBeVisible();
     expect(
       within(second!).getByRole("button", { name: "Verify tools for Model Two" }),
     ).toBeVisible();
@@ -6154,20 +6152,20 @@ describe("where Settings lists each provider kind", () => {
     expect(props.onProbe).toHaveBeenCalledWith(id, { quiet: true });
   });
 
-  it("labels an endpoint whose models are all unverified Chat only, as the model pickers do", async () => {
+  it("labels an endpoint whose models are all unverified No tools, as the model pickers do", async () => {
     const user = userEvent.setup();
     const props = fixture({ instance: httpProvider(), observed: observation() });
     renderProviderSettings(<ModelEndpointSettingsView {...props} />);
 
     const row = screen.getByRole("link", { name: /^Private gateway, ready/ }).closest("li")!;
-    expect(within(row).getByText("Chat only")).toBeVisible();
+    expect(within(row).getByText("No tools")).toBeVisible();
     await user.click(within(row).getByRole("button", { name: "Verify tools for Private gateway" }));
 
     // Verifying opens the endpoint on its models' Verify tools, one request away.
     expect(screen.getByRole("button", { name: "Verify tools for Model One" })).toHaveFocus();
   });
 
-  it("drops the Chat only label from a row once one of its models is verified", () => {
+  it("drops the No tools label from a row once one of its models is verified", () => {
     const props = fixture({
       instance: httpProvider(),
       observed: observation({ verifiedToolModelIds: ["model-1" as never] }),
@@ -6175,7 +6173,7 @@ describe("where Settings lists each provider kind", () => {
     renderProviderSettings(<ModelEndpointSettingsView {...props} />);
 
     const row = screen.getByRole("link", { name: /^Private gateway, ready/ }).closest("li")!;
-    expect(within(row).queryByText("Chat only")).toBeNull();
+    expect(within(row).queryByText("No tools")).toBeNull();
   });
 
   it("says Needs key for an endpoint added from a browser without its key", async () => {

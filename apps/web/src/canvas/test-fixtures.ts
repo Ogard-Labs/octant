@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   CANVAS_SCHEMA_VERSION,
   decodeCanvasBlockId,
@@ -26,7 +27,7 @@ const ids = {
 } as const;
 
 const provenance = {
-  mode: "chat",
+  mode: THREAD_ROUTE.text,
   hostId: "local",
   projectId: ids.project,
   threadId: ids.thread,
@@ -47,14 +48,14 @@ const source = {
 
 const base = { schemaVersion: CANVAS_SCHEMA_VERSION } as const;
 
-export const chatProvenance = provenance;
+export const folderlessProvenance = provenance;
 export const canvasSource = source;
 
 /** A stable, valid Canvas definition covering every first-party block kind. */
 export const canvasFixture = {
   schemaVersion: CANVAS_SCHEMA_VERSION,
   title: "Signed Q3 report",
-  provenance: chatProvenance,
+  provenance: folderlessProvenance,
   sourceManifest: [source],
   blocks: [
     { ...base, blockId: "heading-1", kind: "heading", level: 1, text: "Q3 Overview" },
@@ -321,7 +322,7 @@ export function earlierSpreadsheetDocument(format: "csv" | "xlsx") {
           blockId: "budget",
         },
         blockIds: ["old"],
-        createdAt: chatProvenance.createdAt,
+        createdAt: folderlessProvenance.createdAt,
       },
     ],
   });
@@ -406,7 +407,7 @@ export function earlierPowerPointDocument() {
           blockId: "intro",
         },
         blockIds: ["old", "archived", "prior"],
-        createdAt: chatProvenance.createdAt,
+        createdAt: folderlessProvenance.createdAt,
       },
     ],
   });
@@ -444,7 +445,7 @@ export function earlierWordDocument() {
         status: "discarded",
         origin: { versionId: "22222222-2222-4222-8222-222222222222", sequence: 1, blockId: "text" },
         blockIds: ["old"],
-        createdAt: chatProvenance.createdAt,
+        createdAt: folderlessProvenance.createdAt,
       },
     ],
   });

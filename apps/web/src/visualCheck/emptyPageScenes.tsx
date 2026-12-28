@@ -1,11 +1,11 @@
-import { decodeChatArchivedThreads } from "@octant/contracts/chat";
+import { decodeFolderlessArchivedThreads } from "@octant/contracts/folderless-threads";
 import { decodeCodeBoardView } from "@octant/contracts/code-operations";
 import { decodeCodeProjectPullRequestView } from "@octant/contracts/code-project-pull-requests";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { decodeWorkBoardView } from "@octant/contracts/work-board";
 import { AgentsCenter } from "../agents/AgentsCenter";
-import { CodeProjectPullRequests } from "../code/CodeProjectPullRequests";
-import { CodeThreadBoard } from "../code/CodeThreadBoard";
+import { CheckoutBoard } from "../checkout/CheckoutBoard";
+import { CodeProjectPullRequests } from "../checkout/CodeProjectPullRequests";
 import { ArchiveView } from "../shell/ArchiveView";
 import { agentRunClient, SCENE_PROJECTS, VISUAL_NOW } from "./fixtures";
 import { drawn } from "./surfaceScenes";
@@ -16,7 +16,7 @@ const storage = { getItem: () => null, setItem: noop };
 function EmptyBoardScene() {
   return (
     <div className="visual-check__pane">
-      <CodeThreadBoard
+      <CheckoutBoard
         loadBoard={async (query) =>
           decodeCodeBoardView({ version: 1, query, cards: [], generatedAt: VISUAL_NOW })
         }
@@ -26,7 +26,7 @@ function EmptyBoardScene() {
         providerKinds={new Map()}
         providerLabels={new Map()}
         storage={storage}
-        work={{
+        folder={{
           loadBoard: async (query) =>
             decodeWorkBoardView({ version: 1, query, cards: [], generatedAt: VISUAL_NOW }),
           onOpenThread: noop,
@@ -66,7 +66,9 @@ function EmptyArchiveScene() {
   return (
     <div className="visual-check__pane">
       <ArchiveView
-        chatClient={{ archivedThreads: async () => decodeChatArchivedThreads({ threads: [] }) }}
+        folderlessThreadClient={{
+          archivedThreads: async () => decodeFolderlessArchivedThreads({ threads: [] }),
+        }}
         onOpenThread={noop}
         projects={[]}
       />

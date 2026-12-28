@@ -20,7 +20,7 @@ import {
 import type { BrowserContextId, BrowserThreadId } from "@octant/contracts/browser-automation";
 import { Schema } from "effect";
 import type { Journal } from "../persistence/journal";
-import { readAggregateVersion } from "../persistence/chatProjection";
+import { readAggregateVersion } from "../persistence/folderlessThreadProjection";
 import type { SqliteConnection } from "../persistence/sqlitePort";
 
 export type PairedBrowserJournalFact =

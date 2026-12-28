@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   DEFAULT_COORDINATOR_OPEN_WORKER_LIMIT,
   type CoordinatorBounds,
@@ -6,23 +7,23 @@ import {
   type ProjectId,
   type ProjectLifecycle,
   type ProjectType,
-  type WorkAccess,
+  type FolderThreadAccess,
   type WorkCoordinatorDesignation,
   type WorkCoordinatorDesignationRefusalReason,
   type WorkCoordinatorProposal,
   type WorkCoordinatorStartInput,
   type WorkCoordinatorWorkerLevel,
-  type WorkThreadId,
+  type ThreadId,
 } from "@octant/contracts";
 import { coordinatorBoundsFor } from "./coordinatorPolicy";
-import { workAccessWithin } from "./guardrailPolicy";
+import { folderThreadAccessWithin } from "./guardrailPolicy";
 
 /**
- * Pure coordinator policy for Work Projects (docs/design/coordinator-threads.md).
+ * Pure coordinator policy for folder Projects (docs/design/coordinator-threads.md).
  *
- * A Work Project may designate at most one active non-worker Work thread as its
+ * A folder Project may designate at most one active non-worker folder thread as its
  * coordinator. Only that thread may propose or start sibling Work worker
- * threads in the same Work Project; below Full access starts always become
+ * threads in the same folder Project; below Full access starts always become
  * proposals awaiting a person's confirmation, and at Full access they follow
  * the Project/Settings starting choice under the same open-worker, hourly,
  * ceiling, and outside-content bounds as Code coordinators.
@@ -34,11 +35,11 @@ export interface WorkCoordinatorProjectFacts {
   readonly lifecycle: ProjectLifecycle;
 }
 
-export interface WorkCoordinatorThreadFacts {
-  readonly id: WorkThreadId;
+export interface FolderCoordinatorThreadFacts {
+  readonly id: ThreadId;
   readonly projectId: ProjectId;
   readonly lifecycle: "active" | "archived" | "deleting" | "deleted";
-  readonly coordinatorThreadId?: WorkThreadId | undefined;
+  readonly coordinatorThreadId?: ThreadId | undefined;
 }
 
 export interface WorkCoordinatorRefusal<Reason extends string> {
@@ -62,8 +63,8 @@ function requireActiveWorkProject(
   if (project === undefined) {
     return refusal("project-unavailable", "The Project was not found.");
   }
-  if (project.type !== "work") {
-    return refusal("project-unavailable", "Only a Work Project can have a Work coordinator.");
+  if (project.type !== THREAD_ROUTE.folder) {
+    return refusal("project-unavailable", "This Project does not support a folder coordinator.");
   }
   if (project.lifecycle !== "active") {
     return refusal("project-unavailable", "An archived Project cannot change its coordinator.");
@@ -87,7 +88,10 @@ export function normalizeWorkCoordinatorLevel(
  * it follows its thread's level; under Strict it keeps Plan's read-only gate
  * while its stored level remains the ceiling for workers it starts.
  */
-export function workCoordinatorTurnAccess(access: WorkAccess, strict: boolean): WorkAccess {
+export function workCoordinatorTurnAccess(
+  access: FolderThreadAccess,
+  strict: boolean,
+): FolderThreadAccess {
   return strict ? "plan" : access;
 }
 
@@ -97,7 +101,7 @@ export type WorkCoordinatorDesignationDecision =
 
 export function decideWorkCoordinatorDesignation(input: {
   readonly project: WorkCoordinatorProjectFacts | undefined;
-  readonly thread: WorkCoordinatorThreadFacts | undefined;
+  readonly thread: FolderCoordinatorThreadFacts | undefined;
   readonly currentDesignation: WorkCoordinatorDesignation | undefined;
   /**
    * False when an existing designated coordinator thread was archived, deleted,
@@ -114,11 +118,11 @@ export function decideWorkCoordinatorDesignation(input: {
   if (String(input.thread.projectId) !== String(project.project.id)) {
     return refusal(
       "thread-in-another-project",
-      "A coordinator thread must belong to the Work Project it coordinates.",
+      "A coordinator thread must belong to the Project it coordinates.",
     );
   }
   if (input.thread.lifecycle !== "active") {
-    return refusal("thread-archived", "Only an active Work thread can become a coordinator.");
+    return refusal("thread-archived", "Choose an active thread to coordinate this Project.");
   }
   if (input.thread.coordinatorThreadId !== undefined) {
     return refusal(
@@ -129,7 +133,7 @@ export function decideWorkCoordinatorDesignation(input: {
   if (input.currentDesignation?.kind === "designated" && input.currentCoordinatorActive !== false) {
     return refusal(
       "coordinator-already-designated",
-      "This Work Project already has a coordinator thread. Remove it first.",
+      "This Project already has a coordinator thread. Remove it first.",
     );
   }
   return { status: "designate" };
@@ -148,19 +152,19 @@ export function decideWorkCoordinatorUndesignation(input: {
   if (input.currentDesignation?.kind !== "designated") {
     return refusal(
       "no-coordinator-designated",
-      "This Work Project has no coordinator thread to remove.",
+      "This Project has no coordinator thread to remove.",
     );
   }
   return { status: "undesignate" };
 }
 
 /**
- * Whether a Work thread currently reads as its Work Project's active
+ * Whether a folder thread currently reads as its folder Project's active
  * coordinator. Workers and non-active threads never coordinate, and a thread
  * moved into another Project loses any designation tied to its former Project.
  */
 export function readsAsWorkCoordinator(input: {
-  readonly thread: WorkCoordinatorThreadFacts | undefined;
+  readonly thread: FolderCoordinatorThreadFacts | undefined;
   readonly designation: WorkCoordinatorDesignation | undefined;
 }): boolean {
   const { thread, designation } = input;
@@ -193,7 +197,7 @@ export function decideWorkCoordinatorStart(input: {
     | {
         readonly designatedCoordinator: boolean;
         readonly lifecycle: "active" | "archived" | "deleting" | "deleted";
-        readonly access: WorkAccess;
+        readonly access: FolderThreadAccess;
         readonly marked: boolean;
         readonly strict?: boolean;
         readonly startedByCoordinator?: boolean;
@@ -246,7 +250,7 @@ export function decideWorkCoordinatorStart(input: {
   }
   const ceiling: WorkCoordinatorWorkerLevel = caller.access;
   const requested = input.requestedLevel;
-  if (requested !== undefined && !workAccessWithin(requested, ceiling)) {
+  if (requested !== undefined && !folderThreadAccessWithin(requested, ceiling)) {
     return refusal("policy", "A worker cannot start at a higher level than its coordinator.");
   }
   const markCaps = caller.marked && caller.strict !== false;
@@ -266,7 +270,7 @@ export type WorkCoordinatorProposalResolutionDecision =
   | {
       readonly status: "allowed";
       readonly proposal: WorkCoordinatorProposal;
-      readonly effectiveAccess?: WorkAccess;
+      readonly effectiveAccess?: FolderThreadAccess;
     }
   | WorkCoordinatorRefusal<
       | "proposal-not-found"
@@ -277,7 +281,7 @@ export type WorkCoordinatorProposalResolutionDecision =
 
 /**
  * Whether a person's confirm or decline may resolve a Work coordinator
- * proposal. A confirm must create inside the proposal's own Work Project and
+ * proposal. A confirm must create inside the proposal's own folder Project and
  * never above the proposed guardrail level; omitting `creationAccess` defaults
  * to the proposed level so server-side creation cannot escalate to a higher
  * Project or host default.
@@ -286,7 +290,7 @@ export function decideWorkCoordinatorProposalResolution(input: {
   readonly proposal: WorkCoordinatorProposal | undefined;
   readonly action: "confirm" | "decline";
   readonly creationProjectId?: ProjectId;
-  readonly creationAccess?: WorkAccess;
+  readonly creationAccess?: FolderThreadAccess;
 }): WorkCoordinatorProposalResolutionDecision {
   if (input.proposal === undefined) {
     return refusal("proposal-not-found", "The proposal was not found.");
@@ -301,7 +305,7 @@ export function decideWorkCoordinatorProposalResolution(input: {
     ) {
       return refusal(
         "creation-project-mismatch",
-        "A confirmed proposal must create its thread in the proposal's own Work Project.",
+        "A confirmed proposal must create its thread in the same Project.",
       );
     }
     const proposedLevel = input.proposal.workerOptions?.access;
@@ -309,7 +313,7 @@ export function decideWorkCoordinatorProposalResolution(input: {
     if (
       proposedLevel !== undefined &&
       effectiveAccess !== undefined &&
-      !workAccessWithin(effectiveAccess, proposedLevel)
+      !folderThreadAccessWithin(effectiveAccess, proposedLevel)
     ) {
       return refusal(
         "creation-above-proposed-level",

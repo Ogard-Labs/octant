@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { OfficePackage } from "../work/workOfficePackage";
+import { OfficePackage } from "../folder/workOfficePackage";
 import {
   boundedContent,
   maxFileBytes,

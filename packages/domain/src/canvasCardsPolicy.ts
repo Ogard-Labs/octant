@@ -1,3 +1,5 @@
+import { THREAD_REFUSAL, THREAD_WORKSPACE, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   decodeCanvasCreateReceipt,
   decodeCanvasCreateReceiptId,
@@ -59,14 +61,14 @@ function decodeOrReject<T>(
   }
 }
 
-function scopeMode(scope: CanvasWorkspaceScope): "chat" | "work" | "code" {
+function scopeMode(scope: CanvasWorkspaceScope): ThreadRoute {
   switch (scope.kind) {
-    case "chat-virtual":
-      return "chat";
-    case "work-root":
-      return "work";
-    case "code-worktree":
-      return "code";
+    case THREAD_WORKSPACE.text:
+      return THREAD_ROUTE.text;
+    case THREAD_WORKSPACE.folder:
+      return THREAD_ROUTE.folder;
+    case THREAD_WORKSPACE.checkout:
+      return THREAD_ROUTE.checkout;
   }
 }
 
@@ -80,10 +82,7 @@ function assertOriginThreadValid(request: CanvasCreateRequest): void {
   try {
     decodeCanvasOriginThreadId(request.originThreadId);
   } catch {
-    reject(
-      "origin-thread-mismatch",
-      "Artifact origin thread is not a valid mode-specific thread identity.",
-    );
+    reject("origin-thread-mismatch", "The artifact’s origin thread ID is invalid.");
   }
 }
 
@@ -97,25 +96,22 @@ export function clampCanvasAuthority(input: {
   const authority = input.requestedAuthority;
   const workspace = input.scope;
   if (
-    workspace.kind === "chat-virtual" &&
+    workspace.kind === THREAD_WORKSPACE.text &&
     (authority.filesystem || authority.shell || authority.git)
   ) {
     reject(
-      "chat-implicit-authority",
-      "Chat artifacts cannot receive implicit filesystem, shell, or Git authority.",
+      THREAD_REFUSAL.implicitTextAuthority,
+      "An artifact in a text conversation cannot inherit filesystem, shell or Git access.",
     );
   }
-  if (workspace.kind === "work-root" && (authority.shell || authority.git)) {
+  if (workspace.kind === THREAD_WORKSPACE.folder && (authority.shell || authority.git)) {
     reject(
-      "work-implicit-authority",
-      "Work artifacts cannot receive implicit shell or Git authority outside the confined root.",
+      THREAD_REFUSAL.implicitFolderAuthority,
+      "This artifact cannot inherit shell or Git access outside its folder.",
     );
   }
-  if (workspace.kind === "code-worktree" && workspace.verified !== true) {
-    reject(
-      "code-worktree-unverified",
-      "A Code artifact requires a verified worktree before admission.",
-    );
+  if (workspace.kind === THREAD_WORKSPACE.checkout && workspace.verified !== true) {
+    reject(THREAD_REFUSAL.worktreeUnverified, "This artifact needs a verified worktree.");
   }
   return authority;
 }
@@ -141,7 +137,7 @@ export function validateCanvasThreadReferenceCard(input: unknown): CanvasThreadR
 }
 
 export interface CanvasCreateActiveContext {
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly projectId: string | null;
   readonly hostId?: string;
   readonly workspace?: CanvasWorkspaceScope;
@@ -365,16 +361,16 @@ export function projectThreadReferenceCardFromVersion(input: {
   const provenance = version.definition.provenance;
   const workspace =
     input.workspace ??
-    (provenance.mode === "chat"
-      ? { kind: "chat-virtual" as const, projectId: provenance.projectId }
-      : provenance.mode === "work"
+    (provenance.mode === THREAD_ROUTE.text
+      ? { kind: THREAD_WORKSPACE.text, projectId: provenance.projectId }
+      : provenance.mode === THREAD_ROUTE.folder
         ? {
-            kind: "work-root" as const,
+            kind: THREAD_WORKSPACE.folder,
             projectId: provenance.projectId,
             rootId: provenance.threadId,
           }
         : {
-            kind: "code-worktree" as const,
+            kind: THREAD_WORKSPACE.checkout,
             projectId: provenance.projectId,
             repositoryId: `repo_${"0".repeat(64)}` as never,
             bindingRevisionId: "00000000-0000-4000-8000-000000000001" as never,

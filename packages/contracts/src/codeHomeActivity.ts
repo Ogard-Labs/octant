@@ -1,10 +1,11 @@
+import { THREAD_ROUTE } from "./threadProtocol";
 import { Schema } from "effect";
 import { NonEmptyTrimmedString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { CodeThreadId } from "./code";
+import { ThreadId } from "./threadId";
 import { UtcTimestamp } from "./events";
 import { GithubRepositoryName, GithubRepositoryOwner } from "./githubCatalogue";
 import { GithubRepositoryHost } from "./githubOnboarding";
-import { OctantMode } from "./modes";
+import { ThreadRoute } from "./threadRoute";
 import { ProjectId } from "./projects";
 
 const encoder = new TextEncoder();
@@ -39,14 +40,19 @@ export const ActivityFinish = Schema.Literals(["successful", "failed", "canceled
 export type ActivityFinish = typeof ActivityFinish.Type;
 
 /** Which journaled record a `runs` fact came from; delivery kinds name themselves. */
-export const ActivityRunSource = Schema.Literals(["code", "chat", "work", "agent-run"]);
+export const ActivityRunSource = Schema.Literals([
+  THREAD_ROUTE.checkout,
+  THREAD_ROUTE.text,
+  THREAD_ROUTE.folder,
+  "agent-run",
+]);
 export type ActivityRunSource = typeof ActivityRunSource.Type;
 
-export const CODE_HOME_DELIVERY_OBSERVED = "code.home-delivery-observed@1";
+export const CODE_HOME_DELIVERY_OBSERVED = "checkout.home-delivery-observed@1";
 
 const linkedThread = {
   projectId: ProjectId,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   /**
    * The GitHub host the merge or closure was witnessed on, when it is not
    * github.com. Facts journaled before Enterprise hosts name none and are
@@ -101,7 +107,7 @@ export const ActivityRunFactMetadata = Schema.Struct({
   source: ActivityRunSource,
   runId: NonEmptyTrimmedString,
   finish: ActivityFinish,
-  mode: OctantMode,
+  mode: ThreadRoute,
 });
 export type ActivityRunFactMetadata = typeof ActivityRunFactMetadata.Type;
 
@@ -185,7 +191,7 @@ export const ActivityRecord = Schema.Union([
     /** The repository's GitHub host when it is not github.com. */
     host: Schema.optional(GithubRepositoryHost),
     /** The linked thread that witnessed it; absent on forge-resolved rows. */
-    threadId: Schema.optional(CodeThreadId),
+    threadId: Schema.optional(ThreadId),
     projectId: Schema.optional(ProjectId),
   }),
   Schema.Struct({
@@ -201,7 +207,7 @@ export const ActivityRecord = Schema.Union([
     /** The repository's GitHub host when it is not github.com. */
     host: Schema.optional(GithubRepositoryHost),
     /** The linked thread that witnessed it; absent on forge-resolved rows. */
-    threadId: Schema.optional(CodeThreadId),
+    threadId: Schema.optional(ThreadId),
     projectId: Schema.optional(ProjectId),
   }),
   Schema.Struct({
@@ -229,7 +235,7 @@ export const ActivityRecord = Schema.Union([
     label: NonEmptyTrimmedString,
     source: ActivityRunSource,
     finish: ActivityFinish,
-    mode: OctantMode,
+    mode: ThreadRoute,
     threadId: NonEmptyTrimmedString,
     runId: NonEmptyTrimmedString,
     projectId: Schema.optional(ProjectId),

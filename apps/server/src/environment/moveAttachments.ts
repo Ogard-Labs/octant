@@ -7,9 +7,9 @@ import { portableText } from "./movePreflight";
 import { isBootstrapSensitiveIgnoredPath } from "@octant/domain/repository-bootstrap-policy";
 import { removeImageMetadata } from "../attachments/imageMetadataRemoval";
 import {
-  MAX_CHAT_ATTACHMENT_BYTES,
-  sanitizeChatAttachmentDisplayName,
-} from "../chat/chatAttachmentStore";
+  MAX_FOLDERLESS_ATTACHMENT_BYTES,
+  sanitizeFolderlessAttachmentDisplayName,
+} from "../folderless/folderlessAttachmentStore";
 export function attachmentBytes(file: MovedAttachment) {
   return "text" in file ? Buffer.from(file.text) : Buffer.from(file.imageBase64, "base64");
 }
@@ -19,13 +19,16 @@ export function transferableAttachment(file: MovedAttachment) {
   if (
     !portableText(name) ||
     isBootstrapSensitiveIgnoredPath(name) ||
-    sanitizeChatAttachmentDisplayName(name) !== name
+    sanitizeFolderlessAttachmentDisplayName(name) !== name
   )
     return false;
   if ("imageBase64" in file) {
-    if (file.imageBase64.length > 4 * Math.ceil(MAX_CHAT_ATTACHMENT_BYTES / 3)) return false;
+    if (file.imageBase64.length > 4 * Math.ceil(MAX_FOLDERLESS_ATTACHMENT_BYTES / 3)) return false;
     const bytes = attachmentBytes(file);
-    if (bytes.length > MAX_CHAT_ATTACHMENT_BYTES || bytes.toString("base64") !== file.imageBase64)
+    if (
+      bytes.length > MAX_FOLDERLESS_ATTACHMENT_BYTES ||
+      bytes.toString("base64") !== file.imageBase64
+    )
       return false;
     // A peer can prepare only a copy that already passed the same metadata policy.
     const clean = removeImageMetadata(bytes, mediaType, { verifyPng: true });
@@ -38,7 +41,7 @@ export function transferableAttachment(file: MovedAttachment) {
       mediaType === "application/xml" ||
       mediaType === "application/yaml") &&
     !text.includes("\0") &&
-    Buffer.byteLength(text) <= MAX_CHAT_ATTACHMENT_BYTES &&
+    Buffer.byteLength(text) <= MAX_FOLDERLESS_ATTACHMENT_BYTES &&
     Buffer.from(text).toString("utf8") === text &&
     portableText(text)
   );

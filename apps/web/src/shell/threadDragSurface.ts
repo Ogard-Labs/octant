@@ -1,56 +1,24 @@
-import { decodeChatThreadId, decodeCodeThreadId, decodeWorkThreadId } from "@octant/contracts";
-import type { OctantMode } from "@octant/contracts/modes";
-import { decodeWorkspaceTabId, type WorkspaceTab } from "@octant/contracts/shell";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { decodeThreadId } from "@octant/contracts/thread-id";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
+import type { WorkspaceTab } from "@octant/contracts/shell";
+import { threadSurface } from "./threadSurface";
 import type { SidebarThreadDragRow } from "./useWorkspaceTabDrag";
 
 /**
- * The mode a dragged sidebar row's thread belongs to. Chat and Work threads
- * share one list, so the window's active mode does not say which kind a row
- * is: with a Chat thread in the active pane, a Work row dragged out was
- * minted as a Chat thread, and the host refused the drop ("This surface could
- * not be resolved to an active Project"). The row's click decides the same
- * way: a thread the Chat list holds is Chat, any other is Work.
+ * Older sidebar entries can lack their own route. Recover it from the
+ * originating list, since the focused pane can belong to another route.
  */
 export function sidebarRowMode(
-  activeMode: OctantMode,
+  activeMode: ThreadRoute,
   threadId: string,
-  chatThreadIds: ReadonlySet<string>,
-): OctantMode {
-  if (activeMode === "code") return "code";
-  return chatThreadIds.has(threadId) ? "chat" : "work";
+  folderlessThreadIds: ReadonlySet<string>,
+): ThreadRoute {
+  if (activeMode === THREAD_ROUTE.checkout) return THREAD_ROUTE.checkout;
+  return folderlessThreadIds.has(threadId) ? THREAD_ROUTE.text : THREAD_ROUTE.folder;
 }
 
-/**
- * The surface a sidebar thread row stands for while it is being dragged. It is
- * minted exactly like the row's click-open would mint it — same kind, same
- * identity fields, no hostId the click path would not resolve — so the domain's
- * visible-surface dedupe treats the drop and the click as the same thread.
- */
-export function threadDragSurface(mode: OctantMode, row: SidebarThreadDragRow): WorkspaceTab {
-  const id = decodeWorkspaceTabId(crypto.randomUUID());
-  if (mode === "chat") {
-    return {
-      kind: "chat-thread",
-      id,
-      threadId: decodeChatThreadId(row.threadId),
-      mode,
-      title: row.title,
-    };
-  }
-  if (mode === "code") {
-    return {
-      kind: "code-overview",
-      id,
-      threadId: decodeCodeThreadId(row.threadId),
-      mode,
-      title: row.title,
-    };
-  }
-  return {
-    kind: "work-thread",
-    id,
-    threadId: decodeWorkThreadId(row.threadId),
-    mode,
-    title: row.title,
-  };
+/** A drag must resolve to the same visible pane as a click on this row. */
+export function threadDragSurface(mode: ThreadRoute, row: SidebarThreadDragRow): WorkspaceTab {
+  return threadSurface(mode, { id: decodeThreadId(row.threadId), title: row.title });
 }

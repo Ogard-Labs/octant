@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useState, type ReactNode } from "react";
 import { FirstRunOption } from "./FirstRunOption";
 import { Check } from "../ui/icons";
@@ -36,7 +37,7 @@ export const FIRST_RUN_MEMORY_NOTICE =
   "Octant can remember preferences and earlier work across threads and Projects. Review what it keeps and turn it on or off in Settings › Memory.";
 
 function taskSuggestions(handoff: FirstRunHandoff) {
-  if (handoff.mode === "work")
+  if (handoff.mode === THREAD_ROUTE.folder)
     return [
       {
         label: "Explore the folder",

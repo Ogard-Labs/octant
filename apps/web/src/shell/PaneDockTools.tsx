@@ -1,5 +1,6 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { decodePaneId, type PaneId } from "@octant/contracts/shell";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { createContext, type RefObject, useContext, useLayoutEffect, useMemo, useRef } from "react";
 import { ASK_PRESENTATION, type AskPresentationState } from "@octant/theme/status-presentation";
 import { useActionShortcut } from "../keybindings/useActionShortcut";
@@ -102,15 +103,17 @@ const RESTING_CAPABILITIES: DockToolCapabilities = {
  * The tools of a thread whose pane is not the focused one, from its own mode.
  * Its header draws Environment's button only where that mode has Environment,
  * and the side panel's toggle only where it has a tool: copying the focused
- * thread's would give a Chat pane beside a Code thread a Code thread's
+ * thread's would give a Chat pane beside a checkout thread a checkout thread's
  * Environment.
  */
-export function restingDockToolButtons(mode: OctantMode): DockToolButtonsModel {
+export function restingDockToolButtons(mode: ThreadRoute): DockToolButtonsModel {
   const capabilities =
-    mode === "chat" ? { ...RESTING_CAPABILITIES, chatMode: true } : RESTING_CAPABILITIES;
+    mode === THREAD_ROUTE.text
+      ? { ...RESTING_CAPABILITIES, folderlessMode: true }
+      : RESTING_CAPABILITIES;
   const tools = RIGHT_UTILITY_DOCK_SURFACES.filter(
     (surface) =>
-      (surface.modes as ReadonlyArray<OctantMode>).includes(mode) &&
+      (surface.modes as ReadonlyArray<ThreadRoute>).includes(mode) &&
       isDockToolLaunchable(surface.id, capabilities),
   ).map((surface) => ({
     id: surface.id,
@@ -208,7 +211,7 @@ export function PaneDockToolGroup(props: {
   readonly active: boolean;
   readonly paneId: PaneId;
   /** The mode of the thread the pane holds; a pane at rest draws controls only for one. */
-  readonly threadMode?: OctantMode | undefined;
+  readonly threadMode?: ThreadRoute | undefined;
 }) {
   const tools = useContext(PaneDockToolsContext);
   // When the last press on the group began in a pane at rest, or 0.
@@ -251,9 +254,9 @@ export function PaneDockToolGroup(props: {
   // screen hold the focused thread's tools.
   const sideShown = props.active && tools.sidePanelShown;
   const bottomShown = props.active && tools.bottomPanelShown === true;
-  // A Chat thread has no bottom panel, whichever thread has the focus.
+  // A text thread has no bottom panel, whichever thread has the focus.
   const bottomToggled =
-    tools.bottomPanelShown !== undefined && (props.active || restMode !== "chat");
+    tools.bottomPanelShown !== undefined && (props.active || restMode !== THREAD_ROUTE.text);
   // While the side panel is expanded on a wide window, both panel toggles live
   // on the side panel bar's trailing edge so they stay at the window's corner.
   const togglesInSidePanel = sideShown && tools.narrow !== true;

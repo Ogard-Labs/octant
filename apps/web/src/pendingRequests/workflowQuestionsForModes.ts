@@ -1,10 +1,10 @@
-import type { OctantMode } from "@octant/contracts";
+import type { ThreadRoute } from "@octant/contracts";
 import type { WorkflowQuestionPendingRequest } from "@octant/contracts/pending-requests";
 
 /** The workflow questions of a surface's modes, oldest first. */
 export function workflowQuestionsForModes(
   questions: ReadonlyArray<WorkflowQuestionPendingRequest>,
-  modes: ReadonlyArray<OctantMode> | undefined,
+  modes: ReadonlyArray<ThreadRoute> | undefined,
 ): ReadonlyArray<WorkflowQuestionPendingRequest> {
   if (modes === undefined) return [];
   return questions

@@ -1,3 +1,4 @@
+import { THREAD_NAVIGATION_TOPIC, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { AppState } from "react-native";
 import {
   MachineChangeBusy,
@@ -20,10 +21,10 @@ export interface HostChange {
   readonly projects: boolean;
 }
 
-const NAVIGATION_MODES: Readonly<Partial<Record<MachineChangeTopic, MobileInboxMode>>> = {
-  "chat-navigation": "chat",
-  "work-navigation": "work",
-  "code-navigation": "code",
+const NAVIGATION_ROUTES: Readonly<Partial<Record<MachineChangeTopic, MobileInboxMode>>> = {
+  [THREAD_NAVIGATION_TOPIC.text]: THREAD_ROUTE.text,
+  [THREAD_NAVIGATION_TOPIC.folder]: THREAD_ROUTE.folder,
+  [THREAD_NAVIGATION_TOPIC.checkout]: THREAD_ROUTE.checkout,
 };
 
 function changeOf(frame: MachineChangeFrame): (HostChange & HostNotice) | undefined {
@@ -35,7 +36,7 @@ function changeOf(frame: MachineChangeFrame): (HostChange & HostNotice) | undefi
   }
   const modes = new Set<MobileInboxMode>();
   for (const topic of frame.topics) {
-    const mode = NAVIGATION_MODES[topic];
+    const mode = NAVIGATION_ROUTES[topic];
     if (mode !== undefined) modes.add(mode);
   }
   const projects = frame.topics.includes("projects");

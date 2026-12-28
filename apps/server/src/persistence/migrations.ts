@@ -1,3 +1,4 @@
+import { THREAD_RECORD_MIGRATION_SQL } from "./threadRecordMigration";
 import { THREAD_MESSAGE_QUEUE_SQL } from "../messageQueue/threadMessageQueuePersistence";
 import { createHash } from "node:crypto";
 import {
@@ -7,7 +8,7 @@ import {
   MigrationHistoryMismatch,
 } from "./migrationErrors";
 import type { SqliteConnection } from "./sqlitePort";
-import { SPEND_TURN_PROJECTION_SQL } from "./spendCeilingPersistenceSchema";
+import { THREAD_STORAGE_MIGRATION_SQL } from "./threadStorageMigration";
 
 export interface Migration {
   readonly version: number;
@@ -649,7 +650,7 @@ CREATE INDEX context_capacity_subject_idx
   ON context_capacity_projection(subject_type, subject_id);
 `;
 
-const CHAT_PROJECTIONS_SQL = `
+const FOLDERLESS_PROJECTIONS_SQL = `
 CREATE TABLE chat_settings_projection (
   projection_key TEXT PRIMARY KEY CHECK(projection_key = 'chat-settings'),
   schema_version INTEGER NOT NULL CHECK(schema_version > 0),
@@ -796,7 +797,7 @@ CREATE INDEX chat_purge_pending_idx
   WHERE state = 'pending';
 `;
 
-const CODE_PROJECTIONS_SQL = `
+const CHECKOUT_PROJECTIONS_SQL = `
 CREATE TABLE code_settings_projection (
   projection_key TEXT PRIMARY KEY CHECK(projection_key = 'code-settings'),
   schema_version INTEGER NOT NULL CHECK(schema_version > 0),
@@ -923,7 +924,7 @@ CREATE INDEX code_thread_follow_up_open_idx
   WHERE state = 'open';
 `;
 
-const CODE_THREAD_ACTIVITY_PROJECTION_SQL = `
+const CHECKOUT_THREAD_ACTIVITY_PROJECTION_SQL = `
 CREATE TABLE code_thread_activity_projection (
   thread_id TEXT PRIMARY KEY CHECK(length(trim(thread_id)) > 0),
   schema_version INTEGER NOT NULL CHECK(schema_version > 0),
@@ -1396,7 +1397,7 @@ CREATE INDEX agent_run_content_subject_idx
   ON agent_run_content_store(subject_type, subject_id);
 `;
 
-const CHAT_TURN_ROUTE_PROJECTIONS_SQL = `
+const FOLDERLESS_TURN_ROUTE_PROJECTIONS_SQL = `
 CREATE TABLE chat_turn_route_projection (
   turn_id TEXT PRIMARY KEY CHECK(length(trim(turn_id)) > 0),
   thread_id TEXT NOT NULL CHECK(length(trim(thread_id)) > 0),
@@ -1418,7 +1419,7 @@ CREATE INDEX chat_turn_route_thread_idx
  * the content so a hit can deep-link. Rebuildable from journal turn/attempt
  * events once content rows exist (written in the same append beforeEvents).
  */
-const CHAT_TRANSCRIPT_SEARCH_PROJECTION_SQL = `
+const FOLDERLESS_TRANSCRIPT_SEARCH_PROJECTION_SQL = `
 CREATE TABLE chat_transcript_search_projection (
   content_id TEXT PRIMARY KEY CHECK(length(trim(content_id)) > 0),
   turn_id TEXT NOT NULL CHECK(length(trim(turn_id)) > 0),
@@ -1685,6 +1686,21 @@ CREATE INDEX provider_instance_projection_enabled_idx
   ON provider_instance_projection(enabled);
 `;
 
+const SPEND_TURN_PROJECTION_SQL = `
+CREATE TABLE spend_turn_projection (
+  reservation_id TEXT PRIMARY KEY NOT NULL,
+  thread_type TEXT NOT NULL CHECK(thread_type IN ('chat-thread', 'work-thread', 'code-thread')),
+  thread_id TEXT NOT NULL,
+  project_id TEXT,
+  started_at TEXT NOT NULL,
+  settled_at TEXT NOT NULL,
+  run_time_ms INTEGER NOT NULL CHECK(run_time_ms >= 0),
+  last_sequence INTEGER NOT NULL CHECK(last_sequence > 0)
+) STRICT;
+CREATE INDEX spend_turn_thread_idx ON spend_turn_projection (thread_id, settled_at);
+CREATE INDEX spend_turn_project_idx ON spend_turn_projection (project_id, settled_at);
+`;
+
 export const MIGRATIONS: ReadonlyArray<Migration> = [
   {
     version: 1,
@@ -1719,12 +1735,12 @@ export const MIGRATIONS: ReadonlyArray<Migration> = [
   {
     version: 7,
     name: "create_chat_projections",
-    sql: CHAT_PROJECTIONS_SQL,
+    sql: FOLDERLESS_PROJECTIONS_SQL,
   },
   {
     version: 8,
     name: "create_code_projections",
-    sql: CODE_PROJECTIONS_SQL,
+    sql: CHECKOUT_PROJECTIONS_SQL,
   },
   {
     version: 9,
@@ -1854,7 +1870,7 @@ export const MIGRATIONS: ReadonlyArray<Migration> = [
   {
     version: 34,
     name: "create_chat_turn_route_projection",
-    sql: CHAT_TURN_ROUTE_PROJECTIONS_SQL,
+    sql: FOLDERLESS_TURN_ROUTE_PROJECTIONS_SQL,
   },
   {
     version: 35,
@@ -1934,7 +1950,7 @@ ALTER TABLE code_runtime_projection
   {
     version: 46,
     name: "create_code_thread_activity_projection",
-    sql: CODE_THREAD_ACTIVITY_PROJECTION_SQL,
+    sql: CHECKOUT_THREAD_ACTIVITY_PROJECTION_SQL,
   },
   {
     version: 47,
@@ -1979,7 +1995,7 @@ ALTER TABLE code_runtime_projection
   {
     version: 55,
     name: "create_chat_transcript_search_projection",
-    sql: CHAT_TRANSCRIPT_SEARCH_PROJECTION_SQL,
+    sql: FOLDERLESS_TRANSCRIPT_SEARCH_PROJECTION_SQL,
   },
   {
     version: 56,
@@ -3456,6 +3472,85 @@ CREATE INDEX validation_evidence_authority_idx
   },
   {
     version: 149,
+    name: "project_threads_together",
+    // The journal stream is a compatibility key. Very old hosts allowed the
+    // same UUID in two streams. Keep both, including their distinct versions.
+    // Existing transcript FKs follow the rename. Keep just the parent key,
+    // never a second copy of a thread. The remaining folder snapshots are
+    // projected from the journal on the first catch-up and every rebuild.
+    sql: `
+      CREATE TABLE thread_projection (
+        thread_id TEXT NOT NULL CHECK(length(trim(thread_id)) > 0),
+        aggregate_type TEXT NOT NULL CHECK(aggregate_type IN ('chat-thread', 'work-thread', 'code-thread')),
+        project_id TEXT CHECK(project_id IS NULL OR length(trim(project_id)) > 0),
+        checkout_id TEXT CHECK(checkout_id IS NULL OR length(trim(checkout_id)) > 0),
+        lifecycle TEXT NOT NULL CHECK(lifecycle IN ('active', 'archived', 'deleting', 'deleted', 'waiting', 'interrupted')),
+        schema_version INTEGER NOT NULL CHECK(schema_version > 0),
+        thread_json TEXT NOT NULL CHECK(json_valid(thread_json)),
+        aggregate_version INTEGER NOT NULL CHECK(aggregate_version > 0),
+        updated_at TEXT NOT NULL,
+        last_sequence INTEGER NOT NULL CHECK(last_sequence > 0),
+        PRIMARY KEY (thread_id, aggregate_type),
+        CHECK(aggregate_type = 'chat-thread' OR project_id IS NOT NULL),
+        CHECK((aggregate_type = 'code-thread') = (checkout_id IS NOT NULL)),
+        CHECK(CASE WHEN checkout_id IS NULL THEN lifecycle NOT IN ('waiting', 'interrupted')
+                   ELSE lifecycle NOT IN ('deleting', 'deleted') END)
+      ) STRICT;
+
+      INSERT INTO thread_projection
+        SELECT thread_id, 'chat-thread', project_id, NULL, lifecycle, schema_version,
+               thread_json, aggregate_version, updated_at, last_sequence FROM chat_thread_projection;
+      INSERT INTO thread_projection
+        SELECT thread_id, 'code-thread', project_id, checkout_id, lifecycle, schema_version,
+               thread_json, aggregate_version, updated_at, last_sequence FROM code_thread_projection;
+      CREATE INDEX thread_by_project ON thread_projection(project_id, aggregate_type);
+      CREATE INDEX thread_by_activity ON thread_projection(aggregate_type, lifecycle, updated_at DESC);
+
+      DROP TABLE code_thread_projection;
+      DROP INDEX chat_thread_lifecycle_updated_idx;
+      DROP INDEX chat_thread_project_idx;
+      ALTER TABLE chat_thread_projection RENAME TO thread_transcript_owner;
+      -- Rebuild the key-only parent once. Defer the existing transcript
+      -- references to the end of this migration transaction, when every
+      -- copied key must be present again. No transcript child is replaced.
+      PRAGMA defer_foreign_keys = ON;
+      DROP TABLE thread_transcript_owner;
+      CREATE TABLE thread_transcript_owner (
+        thread_id TEXT PRIMARY KEY CHECK(length(trim(thread_id)) > 0)
+      ) STRICT;
+      INSERT INTO thread_transcript_owner(thread_id)
+        SELECT thread_id FROM thread_projection WHERE aggregate_type = 'chat-thread';
+      CREATE TRIGGER transcript_owner_insert AFTER INSERT ON thread_projection
+        WHEN new.aggregate_type = 'chat-thread' BEGIN
+          INSERT INTO thread_transcript_owner(thread_id) VALUES (new.thread_id);
+        END;
+      CREATE TRIGGER transcript_owner_delete AFTER DELETE ON thread_projection
+        WHEN old.aggregate_type = 'chat-thread' BEGIN
+          DELETE FROM thread_transcript_owner WHERE thread_id = old.thread_id;
+        END;
+
+      CREATE VIEW chat_thread_projection AS
+        SELECT thread_id, project_id, lifecycle, schema_version, thread_json,
+               aggregate_version, updated_at, last_sequence
+        FROM thread_projection WHERE aggregate_type = 'chat-thread';
+      CREATE VIEW code_thread_projection AS
+        SELECT thread_id, project_id, checkout_id, lifecycle, schema_version, thread_json,
+               aggregate_version, updated_at, last_sequence
+        FROM thread_projection WHERE aggregate_type = 'code-thread';
+    `,
+  },
+  {
+    version: 150,
+    name: "upgrade_saved_threads",
+    sql: THREAD_STORAGE_MIGRATION_SQL,
+  },
+  {
+    version: 151,
+    name: "name_thread_records_by_binding",
+    sql: THREAD_RECORD_MIGRATION_SQL,
+  },
+  {
+    version: 152,
     name: "accept_remembered_backgrounds_and_hidden_row_displays",
     // Changes no table. The theme's application background gains `remembered`
     // and a sidebar thread row layout gains `hiddenDisplays`. An older build
@@ -3532,7 +3627,7 @@ export function applyMigrations(
   connection: SqliteConnection,
   migrations: ReadonlyArray<Migration>,
   clock: () => string,
-  onApplied?: (applied: number, pending: number) => void,
+  onProgress?: (applied: number, pending: number) => void,
 ): MigrationStatus {
   assertMigrationsApplicable(connection, migrations);
 
@@ -3556,7 +3651,14 @@ export function applyMigrations(
 
     try {
       connection.transaction(() => {
-        connection.exec(migration.sql);
+        // Long migrations mark complete SQL batches so startup can report
+        // progress even while the event loop is blocked. One transaction and
+        // one checksum cover every batch. Only the commit advances the count.
+        const batches = migration.sql.split(/^ *-- migration-progress$/m);
+        for (const [index, sql] of batches.entries()) {
+          if (index > 0) onProgress?.(appliedVersions.length, pending.length);
+          connection.exec(sql);
+        }
         insertHistory.run(migration.version, migration.name, checksum(migration.sql), clock());
       })();
     } catch {
@@ -3564,7 +3666,7 @@ export function applyMigrations(
     }
 
     appliedVersions.push(migration.version);
-    onApplied?.(appliedVersions.length, pending.length);
+    onProgress?.(appliedVersions.length, pending.length);
   }
 
   return {

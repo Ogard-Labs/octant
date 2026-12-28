@@ -40,7 +40,7 @@ export function ZenThreadElement(props: ZenThreadElementProps) {
     return (
       <div className="zen-thread-element zen-thread-element--unavailable">
         <strong>Source unavailable</strong>
-        <p>{`${capitalize(props.sourceContext.mode)} · ${props.sourceContext.projectId ?? "unfiled"}`}</p>
+        <p>{props.sourceContext.projectId ?? "No Project"}</p>
         <code>{String(props.sourceContext.threadId)}</code>
         <p>Octant kept this exact thread and did not swap in another with the same name.</p>
       </div>
@@ -50,7 +50,7 @@ export function ZenThreadElement(props: ZenThreadElementProps) {
   // Where the card acts. The card's head shows the Project's mark, the name and
   // the model, so a live card says the rest to a screen reader alone and gives
   // the conversation the whole window.
-  const identity = `${entry.hostLabel} · ${capitalize(entry.mode)} · ${entry.projectLabel}`;
+  const identity = `${entry.hostLabel} · ${entry.projectLabel}`;
   if (live?.status === "streaming") {
     return (
       <div className="zen-thread-element zen-thread-element--live">
@@ -88,8 +88,4 @@ function pausedExplanation(reason: ZenLiveCardFrozenReason): string {
     case "budget":
       return "Paused while other cards are streaming. Select this card to follow it instead.";
   }
-}
-
-function capitalize(value: string): string {
-  return `${value.slice(0, 1).toUpperCase()}${value.slice(1)}`;
 }

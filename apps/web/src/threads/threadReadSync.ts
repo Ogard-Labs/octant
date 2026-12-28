@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   createThreadReadOutbox,
   type ThreadReadOutbox,
@@ -6,7 +7,7 @@ import {
 } from "@octant/client-runtime/thread-read-outbox";
 import type { ThreadReadState } from "@octant/domain/thread-read-policy";
 
-type Mode = "chat" | "work" | "code";
+type Mode = ThreadRoute;
 
 /** What one mode's read-cursor store hands its moves to. */
 export interface ReadCursorSync {

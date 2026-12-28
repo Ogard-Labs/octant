@@ -40,7 +40,7 @@ export function createWorkOverviewClient(options: WorkOverviewClientOptions): Wo
           headers: { "x-octant-window-capability": options.windowCapability },
         });
       } catch {
-        throw new WorkOverviewClientFailure("Work overview is unavailable.", 0);
+        throw new WorkOverviewClientFailure("Overview is unavailable.", 0);
       }
       const body: unknown = await response.json().catch(() => ({}));
       if (!response.ok) {
@@ -50,7 +50,7 @@ export function createWorkOverviewClient(options: WorkOverviewClientOptions): Wo
           "message" in body &&
           typeof body.message === "string"
             ? body.message
-            : "Work overview request failed.";
+            : "Overview request failed.";
         throw new WorkOverviewClientFailure(message, response.status);
       }
       return decodeHostAnswer(WorkOverviewProjection)(body);

@@ -12,7 +12,7 @@ import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { CanvasDefinition, CanvasId, CanvasVersionId } from "./canvas";
 import { UtcTimestamp } from "./events";
 import { HostId } from "./host";
-import { OctantMode } from "./modes";
+import { ThreadRoute } from "./threadRoute";
 import { ProjectId } from "./projects";
 
 const PositiveInt = Schema.Int.check(Schema.isGreaterThan(0));
@@ -29,7 +29,7 @@ export const ArtifactBundleHeader = Schema.Struct({
   versionId: CanvasVersionId,
   sequence: PositiveInt,
   title: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(256)),
-  mode: OctantMode,
+  mode: ThreadRoute,
   projectId: ProjectId,
   hostId: HostId,
   createdAt: UtcTimestamp,

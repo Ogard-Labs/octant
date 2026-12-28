@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { AutomationClient } from "@octant/client-runtime";
 import type {
   RoutineAgentRequest,
@@ -16,7 +17,6 @@ import { useSayInThread } from "../shell/threadNotices";
 import { AskAnswer, AskWell, OctantApprovalCard } from "../ui/base/OctantApprovalCard";
 import {
   automationMissedRunPolicyLabel,
-  automationModeLabel,
   formatAutomationInstant,
 } from "@octant/domain/automation-center-model";
 import { routineScheduleLabel, threadWaitPhrase } from "@octant/domain/routine-presentation";
@@ -159,11 +159,11 @@ export function RoutineProposalPrompt(props: {
   }
   const inThisThread = pending.targetPolicy === "same-thread";
   const followUp = inThisThread && pending.trigger.kind === "once";
-  // The level is the proposing turn's, stored on the proposal. A Chat thread has
+  // The level is the proposing turn's, stored on the proposal. A text thread has
   // nothing to change, so it has none. Without one, a run in this thread takes
   // the thread's level when it runs and a new thread asks first.
   const levelClause =
-    pending.mode === "chat"
+    pending.mode === THREAD_ROUTE.text
       ? ""
       : pending.runLevel !== undefined
         ? `, ${accessLevelPhrase(pending.runLevel)}`
@@ -199,7 +199,7 @@ export function RoutineProposalPrompt(props: {
               ? `Once, ${formatAutomationInstant(pending.firstRunAt)}. It sends this prompt as a new turn in this thread${levelClause}, and is skipped if the thread is busy, settled, or archived by then.`
               : inThisThread
                 ? `${schedule} · First run ${formatAutomationInstant(pending.firstRunAt)} · ${automationMissedRunPolicyLabel(pending.missedRunPolicy)}. Each run is a new turn in this thread${pending.sessionPolicy === "fresh-each-run" ? " on a fresh session" : ""} with this prompt${levelClause}.${pending.playbookName === undefined ? "" : ` Each run first starts the playbook ${pending.playbookName}.`}`
-                : `${schedule} · First run ${formatAutomationInstant(pending.firstRunAt)} · ${automationMissedRunPolicyLabel(pending.missedRunPolicy)}. Each run starts a new ${automationModeLabel(pending.mode)} thread in this Project with this prompt${levelClause}.`}
+                : `${schedule} · First run ${formatAutomationInstant(pending.firstRunAt)} · ${automationMissedRunPolicyLabel(pending.missedRunPolicy)}. Each run starts a new thread in this Project with this prompt${levelClause}.`}
           </p>
           <AskWell label="The prompt it would send" text={pending.taskPrompt} />
         </>
@@ -241,12 +241,12 @@ function RoutineFinishWaitCard(
         : `Start a new thread when the watched thread ${conditionText}`;
   const effectText =
     proposal.action === "same-thread"
-      ? proposal.mode === "chat"
+      ? proposal.mode === THREAD_ROUTE.text
         ? "It sends this prompt as a new turn in this thread."
         : "It sends this prompt as a new turn in this thread, at this thread's level when it runs."
       : proposal.action === "run-routine"
         ? "It runs that automation once more, at the level it already has."
-        : `It starts a new ${automationModeLabel(proposal.mode)} thread in this Project with this prompt, asking first.`;
+        : "It starts a new thread in this Project with this prompt, asking first.";
   return (
     <OctantApprovalCard
       actions={

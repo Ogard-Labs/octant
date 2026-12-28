@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "./threadProtocol";
 import { describe, expect, it } from "vitest";
 import {
   CODE_PROJECT_GITLAB_MERGE_WHEN_READY_AGGREGATE,
@@ -10,8 +11,8 @@ import {
   decodeCodeProjectPullRequestSwitchOutcome,
   decodeCodeProjectPullRequestSwitchesView,
   decodeCodeProjectPullRequestWatchRecorded,
-  decodeCodeThreadPullRequestWaits,
-  decodeStopCodeThreadPullRequestWait,
+  decodeThreadPullRequestWaits,
+  decodeStopThreadPullRequestWait,
 } from "./codeProjectPullRequestSwitches";
 
 const target = {
@@ -199,27 +200,27 @@ describe("pull-request switch contracts", () => {
       wakeLimit: 10,
       endsAt: "2026-11-28T10:00:00.000Z",
     };
-    expect(decodeCodeThreadPullRequestWaits({ threadId, waits: [wait] })).toEqual({
+    expect(decodeThreadPullRequestWaits({ threadId, waits: [wait] })).toEqual({
       threadId,
       waits: [wait],
     });
     expect(() =>
-      decodeCodeThreadPullRequestWaits({ threadId, waits: [{ ...wait, wakeLimit: 0 }] }),
+      decodeThreadPullRequestWaits({ threadId, waits: [{ ...wait, wakeLimit: 0 }] }),
     ).toThrow();
   });
 
   it("stops one named wait and refuses a window identity the renderer supplied", () => {
     const command = {
-      kind: "stop-code-thread-pull-request-wait",
+      kind: THREAD_COMMAND.checkout.stopPullRequestWait,
       threadId,
       wait: "watch",
       target,
       since: "2026-11-25T10:00:00.000Z",
     };
-    expect(decodeStopCodeThreadPullRequestWait(command)).toEqual(command);
-    expect(() => decodeStopCodeThreadPullRequestWait({ ...command, wait: "merge" })).toThrow();
+    expect(decodeStopThreadPullRequestWait(command)).toEqual(command);
+    expect(() => decodeStopThreadPullRequestWait({ ...command, wait: "merge" })).toThrow();
     expect(() =>
-      decodeStopCodeThreadPullRequestWait({
+      decodeStopThreadPullRequestWait({
         ...command,
         windowId: "00000000-0000-4000-8000-000000000901",
       }),
@@ -266,15 +267,15 @@ describe("GitLab merge request switch contracts", () => {
       pausedBy: "gitlab-disconnected",
     };
     const list = { threadId, waits: [wait] };
-    expect(decodeCodeThreadPullRequestWaits(list)).toEqual(list);
+    expect(decodeThreadPullRequestWaits(list)).toEqual(list);
     const stop = {
-      kind: "stop-code-thread-pull-request-wait",
+      kind: THREAD_COMMAND.checkout.stopPullRequestWait,
       threadId,
       wait: "auto-fix",
       target: longTarget,
       since: generatedAt,
     };
-    expect(decodeStopCodeThreadPullRequestWait(stop)).toEqual(stop);
+    expect(decodeStopThreadPullRequestWait(stop)).toEqual(stop);
   });
 
   it("turns Merge when ready on and off for a GitLab merge request named by its nested path", () => {

@@ -1,4 +1,4 @@
-import { pullRequestRowStateMark } from "../code/pullRequestState";
+import { pullRequestRowStateMark } from "../checkout/pullRequestState";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { ToolUnavailable, toolCannotOpen } from "./ToolUnavailable";
 import { GitPullRequest } from "../ui/icons";
@@ -14,7 +14,7 @@ import type {
   CodeProjectPullRequestDetailRefreshCommand,
   CodeProjectPullRequestDetailView,
   CodeProjectPullRequestForgeTarget,
-  CodeProjectPullRequestLinkedThread,
+  CheckoutProjectPullRequestLinkedThread,
   CodeProjectPullRequestAutoFixCommand,
   CodeProjectPullRequestMergeMethod,
   CodeProjectPullRequestMergeOutcome,
@@ -29,23 +29,23 @@ import type {
   CodeProjectPullRequestSwitchesView,
   CodeProjectPullRequestView,
   CodePullRequestLineNotesSource,
-  CodeThreadId,
+  ThreadId,
 } from "@octant/contracts";
 import { derivePullRequestStacks } from "@octant/domain/pull-request-stack-policy";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { CodeLineNotesSendResult } from "../code/CodeLineNotes";
+import type { CodeLineNotesSendResult } from "../checkout/CodeLineNotes";
 import {
   pullRequestCatalogKey,
   usePullRequestCatalog,
   type HeldPullRequestFact,
-} from "../code/PullRequestReferenceCatalog";
-import type { CodeThreadRestOutcome } from "../code/useCodeController";
+} from "../checkout/PullRequestReferenceCatalog";
+import type { CheckoutThreadRestOutcome } from "../checkout/useCheckoutThreadController";
 import { githubPullRequestUrl } from "../threadBoard/githubPullRequestUrl";
-import type { ProjectPullRequestPersonAction } from "../code/ProjectPullRequestActions";
+import type { ProjectPullRequestPersonAction } from "../checkout/ProjectPullRequestActions";
 import {
   ProjectPullRequestReviewPane,
   type ProjectPullRequestReviewPaneProps,
-} from "../code/ProjectPullRequestReviewPane";
+} from "../checkout/ProjectPullRequestReviewPane";
 import { OctantAlert } from "../ui/base/OctantAlert";
 
 export interface DockProjectPullRequestReviewToolProps {
@@ -64,8 +64,11 @@ export interface DockProjectPullRequestReviewToolProps {
    */
   readonly repositoryHost?: string | undefined;
   readonly updatedAt?: string;
-  readonly onOpenLinkedThread?: (thread: CodeProjectPullRequestLinkedThread) => void;
-  readonly onOpenChat?: (detail: CodeProjectPullRequestDetailObserved, question?: string) => void;
+  readonly onOpenLinkedThread?: (thread: CheckoutProjectPullRequestLinkedThread) => void;
+  readonly onOpenReviewThread?: (
+    detail: CodeProjectPullRequestDetailObserved,
+    question?: string,
+  ) => void;
   readonly onMerge?: (
     method: CodeProjectPullRequestMergeMethod,
     headSha: string,
@@ -97,13 +100,13 @@ export interface DockProjectPullRequestReviewToolProps {
     command: CodeProjectPullRequestAutoFixCommand,
   ) => Promise<CodeProjectPullRequestSwitchOutcome>;
   readonly onSendLineNotes?: (
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     message: string,
     source: CodePullRequestLineNotesSource,
   ) => Promise<CodeLineNotesSendResult>;
   readonly pullRequestReviewClient?: PullRequestReviewClient;
   /** Offered in the page's More actions when the pull request is open in a thread. */
-  readonly onUnlinkFromThread?: () => Promise<CodeThreadRestOutcome>;
+  readonly onUnlinkFromThread?: () => Promise<CheckoutThreadRestOutcome>;
 }
 
 /**
@@ -815,7 +818,9 @@ function PullRequestReviewTool(props: DockProjectPullRequestReviewToolProps) {
         {...(props.onOpenLinkedThread === undefined
           ? {}
           : { onOpenLinkedThread: props.onOpenLinkedThread })}
-        {...(props.onOpenChat === undefined ? {} : { onOpenChat: props.onOpenChat })}
+        {...(props.onOpenReviewThread === undefined
+          ? {}
+          : { onOpenReviewThread: props.onOpenReviewThread })}
         {...(props.onMerge === undefined ? {} : { onMerge: props.onMerge })}
         {...(switches === undefined ? {} : { switches })}
         {...(props.setMergeWhenReady === undefined
@@ -860,7 +865,7 @@ function PullRequestReviewTool(props: DockProjectPullRequestReviewToolProps) {
           : {
               onAutoFix: (
                 enabled: boolean,
-                threadId: CodeProjectPullRequestLinkedThread["threadId"],
+                threadId: CheckoutProjectPullRequestLinkedThread["threadId"],
               ) => {
                 const set = props.setAutoFix;
                 if (set === undefined) {
@@ -878,7 +883,7 @@ function PullRequestReviewTool(props: DockProjectPullRequestReviewToolProps) {
         {...(props.onSendLineNotes === undefined
           ? {}
           : {
-              onSendLineNotes: (threadId: CodeThreadId, message: string) => {
+              onSendLineNotes: (threadId: ThreadId, message: string) => {
                 const send = props.onSendLineNotes;
                 if (send === undefined) {
                   return Promise.resolve({

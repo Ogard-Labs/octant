@@ -18,7 +18,7 @@ import {
   type ScriptedWorkflowReceiverTurnEnd,
   type ScriptedWorkflowThreadWaitFacts,
 } from "@octant/domain/scripted-workflow-policy";
-import type { ScriptedWorkflowPullRequestPort } from "../code/workflowPullRequestObservation";
+import type { ScriptedWorkflowPullRequestPort } from "../checkout/workflowPullRequestObservation";
 import { deterministicUuid } from "../deterministicUuid";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
@@ -246,7 +246,7 @@ export class FakeReceiver implements ScriptedWorkflowAgentLaunchPort {
   /** The abort signal each thread preparation was given, in order. */
   readonly creationSignals: AbortSignal[] = [];
   /** Projects whose steps run as Code; every other Project is Work. */
-  readonly codeProjects = new Set<string>();
+  readonly checkoutProjects = new Set<string>();
   /** What the next creation recoveries answer, in order; then `clear`. */
   readonly recoveries: ScriptedWorkflowCreationRecovery[] = [];
   /** Each thread preparation and creation recovery, in order: `prepare:<thread>` or `recover:<thread>`. */
@@ -277,7 +277,7 @@ export class FakeReceiver implements ScriptedWorkflowAgentLaunchPort {
   }
 
   readonly modeOf = (projectId: string): "work" | "code" | undefined =>
-    this.codeProjects.has(projectId) ? "code" : undefined;
+    this.checkoutProjects.has(projectId) ? "code" : undefined;
 
   readonly recoverCreation = async (
     threadId: string,
@@ -349,7 +349,7 @@ export class FakeReceiver implements ScriptedWorkflowAgentLaunchPort {
     const plan = this.#plans.shift() ?? {};
     this.sends.push(claim);
     if (plan.admission !== undefined) await plan.admission.arrive();
-    // A Code turn is keyed by its operation id, which is also its turn id.
+    // A checkout turn is keyed by its operation id, which is also its turn id.
     const requestId = turnKeyOf(claim.identity);
     const turnId = turnIdOf(claim.identity);
     if (plan.crash === "before-record")

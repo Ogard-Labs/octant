@@ -9,7 +9,7 @@ import {
 import {
   decodeCodeTerminalId,
   decodeProjectId,
-  decodeWorkThreadId,
+  decodeThreadId,
   type CodeTerminalId,
   type ProjectBrowserView,
   type ProjectTerminalView,
@@ -43,11 +43,11 @@ export interface ProjectTerminalSheetProps {
   readonly transport: MobileRemoteTransport;
   readonly projectId: string;
   readonly projectName?: string | undefined;
-  /** Set when opened from a Work thread so the host binds the thread's folder and posture. */
-  readonly workThreadId?: string | undefined;
+  /** Set when opened from a folder thread so the host binds the thread's folder and posture. */
+  readonly folderThreadId?: string | undefined;
   /** Optional handler to open a tapped file path from terminal output. */
   readonly onOpenFile?: ((path: string) => void) | undefined;
-  /** Optional handler to revoke an active Terminal Browser grant on a Code thread terminal. */
+  /** Optional handler to revoke an active Terminal Browser grant on a checkout thread terminal. */
   readonly onRevokeBrowserGrant?: ((terminalId: string) => Promise<string | undefined>) | undefined;
   readonly pollIntervalMs?: number;
 }
@@ -108,10 +108,10 @@ export function ProjectTerminalSheet(props: ProjectTerminalSheetProps) {
   // asked in it was answered long ago, so the screen's replies are dropped
   // until that output is drawn; sent, they would be typed into the shell.
   const drawingRecentOutput = useRef(false);
-  const { transport, projectId, visible, workThreadId } = props;
+  const { transport, projectId, visible, folderThreadId } = props;
   const target = useMemo(
-    () => ({ transport, projectId, workThreadId }),
-    [transport, projectId, workThreadId],
+    () => ({ transport, projectId, folderThreadId }),
+    [transport, projectId, folderThreadId],
   );
   const [selected, select] = useState<{
     readonly target: typeof target;
@@ -222,9 +222,9 @@ export function ProjectTerminalSheet(props: ProjectTerminalSheetProps) {
                 terminalId,
                 columns: startSize.columns,
                 rows: startSize.rows,
-                ...(workThreadId === undefined
+                ...(folderThreadId === undefined
                   ? {}
-                  : { workThreadId: decodeWorkThreadId(workThreadId) }),
+                  : { folderThreadId: decodeThreadId(folderThreadId) }),
               },
         );
         if (startedFor !== generation.current) {
@@ -271,7 +271,7 @@ export function ProjectTerminalSheet(props: ProjectTerminalSheetProps) {
       opening.close();
       setState({ kind: "idle" });
     };
-  }, [visible, transport, projectId, workThreadId, choice, pause]);
+  }, [visible, transport, projectId, folderThreadId, choice, pause]);
 
   const openTerminal = state.kind === "open" ? state.terminalId : undefined;
   const shellSender = state.kind === "open" ? state.sender : undefined;

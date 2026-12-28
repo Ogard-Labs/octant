@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ContextClient } from "@octant/client-runtime/context-client";
 import type { ThemeSettings } from "@octant/contracts/theme";
 import {
@@ -8,7 +9,7 @@ import {
 import type { CodeComparisonChoice } from "@octant/domain";
 import { useRef, type ReactNode } from "react";
 import type { ComposerSuggestionOffer } from "../composer/useComposerSuggestionInput";
-import CodeComparisonDialog from "../code/composer/CodeComparisonDialog";
+import CodeComparisonDialog from "../checkout/composer/CodeComparisonDialog";
 import AttachmentFileDialog from "../composer/AttachmentFileDialog";
 import { AttachmentStrip, type StripAttachment } from "../composer/AttachmentStrip";
 import { OutsideContentProvider } from "../composer/OutsideContentNotice";
@@ -59,7 +60,9 @@ const MARKED_CLIENT: ContextClient = {
 
 function Marked(props: { readonly children: ReactNode }) {
   return (
-    <OutsideContentProvider thread={{ client: MARKED_CLIENT, mode: "code", threadId: THREAD_ID }}>
+    <OutsideContentProvider
+      thread={{ client: MARKED_CLIENT, mode: THREAD_ROUTE.checkout, threadId: THREAD_ID }}
+    >
       {props.children}
     </OutsideContentProvider>
   );
@@ -195,7 +198,7 @@ function DialogScene() {
       client={MARKED_CLIENT}
       effective
       initial={MARKED}
-      mode="code"
+      mode={THREAD_ROUTE.checkout}
       onClose={noop}
       onSettled={noop}
       restoreFocus={opener}
@@ -235,7 +238,7 @@ function ComparisonScene(props: {
             .map((section) => ({ ...section, models: section.models.slice(0, 1) })),
         }))
       : groups;
-  if (CODE_PROJECT.type !== "code") return null;
+  if (CODE_PROJECT.type !== THREAD_ROUTE.checkout) return null;
   return (
     <CodeComparisonDialog
       groups={listed}

@@ -13,9 +13,11 @@
  * cannot, and enabling one stays the deliberate act it is everywhere else.
  */
 
+import { THREAD_ROUTE } from "./threadProtocol";
 import { Schema } from "effect";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { CodeCheckoutId, CodeThreadId } from "./code";
+import { ThreadId } from "./threadId";
+import { CodeCheckoutId } from "./checkoutThreads";
 import { AggregateVersion, UtcTimestamp } from "./events";
 import { ScaffoldId } from "./scaffolds";
 
@@ -31,12 +33,12 @@ export type WorkspacePresetId = typeof WorkspacePresetId.Type;
 /**
  * A pane a preset may open.
  *
- * Deliberately a closed list of surfaces a Code thread can already open for
+ * Deliberately a closed list of surfaces a checkout thread can already open for
  * itself: a preset arranges what the thread has, and is never a way to reach a
  * surface the thread could not open on its own.
  */
 export const WorkspacePresetPane = Schema.Literals([
-  "code-overview",
+  "thread",
   "browser",
   "side-chat",
   "files",
@@ -54,8 +56,8 @@ export const WorkspacePreset = Schema.Struct({
   id: WorkspacePresetId,
   displayName: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(80)),
   summary: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(240)),
-  /** Code for now: the panes a preset arranges are a Code thread's. */
-  mode: Schema.Literal("code"),
+  /** Code for now: the panes a preset arranges are a checkout thread's. */
+  mode: Schema.Literal(THREAD_ROUTE.checkout),
   /** The scaffold this preset starts from, when it starts from one. */
   scaffoldId: Schema.optional(ScaffoldId),
   panes: Schema.Array(WorkspacePresetPane).check(
@@ -110,7 +112,7 @@ export const WorkspacePresetSkillReport = Schema.Struct({
 export type WorkspacePresetSkillReport = typeof WorkspacePresetSkillReport.Type;
 
 /**
- * Apply one preset to a Code thread this window already has open.
+ * Apply one preset to a checkout thread this window already has open.
  *
  * The request carries no workspace version. A preset performs several
  * operations in sequence, and only the first could be guarded by a version the
@@ -120,7 +122,7 @@ export type WorkspacePresetSkillReport = typeof WorkspacePresetSkillReport.Type;
  */
 export const WorkspacePresetApplyRequest = Schema.Struct({
   presetId: WorkspacePresetId,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
 });
 export type WorkspacePresetApplyRequest = typeof WorkspacePresetApplyRequest.Type;

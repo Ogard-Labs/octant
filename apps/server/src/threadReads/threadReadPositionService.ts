@@ -6,7 +6,7 @@ import {
   EventName,
   UtcTimestamp,
   type EventActor,
-  type OctantMode,
+  type ThreadRoute,
 } from "@octant/contracts";
 import { Schema } from "effect";
 import {
@@ -40,7 +40,7 @@ const MAX_PENDING_READ_POSITIONS = 5_000;
 
 /** A read move as the route decoded it; the sequence's brand is the contract's, not this service's. */
 export interface ThreadReadMove {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threadId: string;
   readonly sequence: number;
 }
@@ -51,13 +51,13 @@ export type ThreadReadRecordOutcome =
 
 export interface ThreadReadPositionServiceOptions {
   readonly journal: Pick<Journal, "append" | "transaction" | "headSequence" | "aggregateVersions">;
-  readonly readPositions: (mode: OctantMode) => ReadonlyMap<string, ThreadReadState>;
-  readonly threadExists: (mode: OctantMode, threadId: string) => boolean;
+  readonly readPositions: (mode: ThreadRoute) => ReadonlyMap<string, ThreadReadState>;
+  readonly threadExists: (mode: ThreadRoute, threadId: string) => boolean;
   readonly uuid: () => string;
   readonly clock: () => string;
   readonly setTimer?: (run: () => void, delayMs: number) => unknown;
   readonly clearTimer?: (handle: unknown) => void;
-  readonly onFlushed?: (modes: ReadonlyArray<OctantMode>) => void;
+  readonly onFlushed?: (modes: ReadonlyArray<ThreadRoute>) => void;
   readonly flushDelayMs?: number;
 }
 
@@ -67,7 +67,7 @@ export interface ThreadReadPositionServiceOptions {
  * a read clears the mark.
  */
 interface PendingMove {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly sequence: number | undefined;
   readonly markedUnread: boolean;
   readonly actor: EventActor;
@@ -98,7 +98,7 @@ export class ThreadReadPositionService {
     const head = this.#options.journal.headSequence();
     // One projection read per request: a 200-position batch must not re-read
     // every row of the mode for each position.
-    const projected = new Map<OctantMode, ReadonlyMap<string, ThreadReadState>>();
+    const projected = new Map<ThreadRoute, ReadonlyMap<string, ThreadReadState>>();
     let accepted = 0;
     for (const position of positions) {
       const threadId = position.threadId;
@@ -129,7 +129,7 @@ export class ThreadReadPositionService {
     return { status: "recorded", accepted };
   }
 
-  markUnread(actor: EventActor, mode: OctantMode, threadId: string): ThreadReadRecordOutcome {
+  markUnread(actor: EventActor, mode: ThreadRoute, threadId: string): ThreadReadRecordOutcome {
     if (!this.#options.threadExists(mode, threadId)) return { status: "recorded", accepted: 0 };
     const current = this.#current(this.#options.readPositions(mode), threadId);
     if (current.markedUnread) return { status: "recorded", accepted: 1 };
@@ -146,7 +146,7 @@ export class ThreadReadPositionService {
   }
 
   /** The projected positions with the moves still held, so a read sees them at once. */
-  positions(mode: OctantMode): ReadonlyMap<string, ThreadReadState> {
+  positions(mode: ThreadRoute): ReadonlyMap<string, ThreadReadState> {
     const projected = this.#options.readPositions(mode);
     if (this.#pending.size === 0) return projected;
     const merged = new Map(projected);
@@ -204,8 +204,8 @@ export class ThreadReadPositionService {
   }
 
   #projectedFor(
-    cache: Map<OctantMode, ReadonlyMap<string, ThreadReadState>>,
-    mode: OctantMode,
+    cache: Map<ThreadRoute, ReadonlyMap<string, ThreadReadState>>,
+    mode: ThreadRoute,
   ): ReadonlyMap<string, ThreadReadState> {
     const cached = cache.get(mode);
     if (cached !== undefined) return cached;

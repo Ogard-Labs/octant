@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { MobileInboxRow, MobileTranscriptHit } from "@octant/client-runtime";
 import type { ReviewResume } from "../pulls/useReviewResumes";
 import type { MobileProjectRecord } from "../inbox/MobileThreadsContext";
@@ -73,7 +74,7 @@ export function goToHits(input: {
           const link = row.pullRequests;
           return (
             row.hostId === hostId &&
-            row.mode === "code" &&
+            row.mode === THREAD_ROUTE.checkout &&
             target.forge === undefined &&
             link?.projectId === target.projectId &&
             link.repositoryOwner === target.repositoryOwner &&

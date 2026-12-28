@@ -1,6 +1,9 @@
+import {} from "@octant/contracts/thread-protocol";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
 import {
   PERSONAL_MOVE_COMMAND_PATH,
+  decodePersonalMoveCommand,
+  encodePersonalMoveResult,
   type PersonalMoveCommand,
   type PersonalMoveResult,
 } from "@octant/contracts/thread-move-requests";
@@ -24,11 +27,11 @@ export function createMockThreadMoves(input: {
   readonly computers: ReadonlyArray<{ readonly memberId: string; readonly name: string }>;
   /** The computer of the list that takes a thread; the others refuse. */
   readonly reachable: string;
-  readonly codeThreadIds: ReadonlySet<string>;
-  readonly workThreadIds: ReadonlySet<string>;
+  readonly checkoutThreadIds: ReadonlySet<string>;
+  readonly folderThreadIds: ReadonlySet<string>;
   readonly provider: { readonly id: string; readonly name: string; readonly model: string };
   readonly project: { readonly projectId: string; readonly bindingRevisionId: string };
-}): (request: MockRequest) => PersonalMoveResult | undefined {
+}): (request: MockRequest) => ReturnType<typeof encodePersonalMoveResult> | undefined {
   const moves = new Map<string, "pending" | "complete">();
   const name = input.computers.find(({ memberId }) => memberId === input.reachable)?.name ?? "";
   const destination = input.reachable;
@@ -43,17 +46,17 @@ export function createMockThreadMoves(input: {
       providerName: input.provider.name,
       model: input.provider.model,
     } as const;
-    if (input.codeThreadIds.has(command.threadId))
+    if (input.checkoutThreadIds.has(command.threadId))
       return {
         ...common,
         canSummarize: true,
-        canContinueCode: true,
+        canStartCheckout: true,
         summaryProvider: input.provider.name,
         summaryModel: input.provider.model,
         turns: 25,
         bytes: 48_300,
         projectChoice: input.project,
-        code: {
+        checkout: {
           checkout: {
             repository: REVIEW,
             head: COMMIT,
@@ -78,12 +81,12 @@ export function createMockThreadMoves(input: {
         sourceProjectTerminal: true,
         estimatedDestinationBytes: 184_000_000,
       };
-    if (input.workThreadIds.has(command.threadId))
+    if (input.folderThreadIds.has(command.threadId))
       return {
         ...common,
         turns: 3,
         bytes: 9_400,
-        work: {
+        folder: {
           source: { nameDigest: REVIEW, bindingDigest: REVIEW, plan: false },
           project: { ...input.project, name: "Launch", version: 1, providerVersion: 1 },
         },
@@ -126,6 +129,8 @@ export function createMockThreadMoves(input: {
   };
   return (request) =>
     request.method === "POST" && request.path === PERSONAL_MOVE_COMMAND_PATH
-      ? answer(JSON.parse(String(request.body ?? "{}")) as PersonalMoveCommand)
+      ? encodePersonalMoveResult(
+          answer(decodePersonalMoveCommand(JSON.parse(String(request.body ?? "{}")))),
+        )
       : undefined;
 }

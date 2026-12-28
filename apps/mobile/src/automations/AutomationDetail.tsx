@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { AutomationClientCommand, MobileInboxRow } from "@octant/client-runtime";
 import type { AutomationRun, AutomationThreadDefinition } from "@octant/contracts";
 import {
@@ -6,7 +7,6 @@ import {
   automationBlockedMessage,
   automationFinishWaitSummary,
   automationMissedRunPolicyLabel,
-  automationModeLabel,
   automationRunIsActive,
   automationRunResultLabel,
   automationRunThreadTarget,
@@ -443,10 +443,10 @@ export function AutomationDetail(props: {
         />
         <Fact
           label={AUTOMATIONS_COPY.project}
-          value={`${formatScreenshotSafeLabel(
+          value={formatScreenshotSafeLabel(
             projectFor(hostId, String(automation.projectId))?.name ??
               AUTOMATIONS_COPY.projectUnnamed,
-          )} · ${automationModeLabel(automation.mode)}`}
+          )}
         />
         <Fact label={AUTOMATIONS_COPY.eachRun} last value={eachRunText(automation)} />
       </ListSection>
@@ -499,7 +499,7 @@ function settingsFacts(
 ): ReadonlyArray<{ readonly label: string; readonly value: string }> {
   return [
     { label: AUTOMATIONS_COPY.model, value: String(automation.executionProfile.modelId) },
-    ...(automation.mode === "chat"
+    ...(automation.mode === THREAD_ROUTE.text
       ? []
       : [{ label: AUTOMATIONS_COPY.access, value: automationAccessLabel(automation) }]),
     {

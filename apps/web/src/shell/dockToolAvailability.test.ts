@@ -217,7 +217,7 @@ describe("which live tools the dock may offer", () => {
       hasChildRuns: false,
       addAgentInvoked: false,
       hasExistingThread: true,
-      chatMode: true,
+      folderlessMode: true,
     } as const;
     expect(isDockToolLaunchable("files", chatBase)).toBe(false);
     expect(isDockToolLaunchable("files", { ...chatBase, hasCitedFile: true })).toBe(false);

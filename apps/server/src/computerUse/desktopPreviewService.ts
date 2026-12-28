@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import type {
   DesktopPreviewAnswer,
@@ -247,7 +248,7 @@ export function createDesktopPreviewService(options: {
       stopped ||
       (caller.actor.kind !== "local-user" && caller.personPairedDevice !== true) ||
       caller.scopeId === undefined ||
-      caller.owner.mode !== "code" ||
+      caller.owner.mode !== THREAD_ROUTE.checkout ||
       caller.owner.threadId !== input.threadId ||
       String(caller.leaseId) !== input.leaseId
     )

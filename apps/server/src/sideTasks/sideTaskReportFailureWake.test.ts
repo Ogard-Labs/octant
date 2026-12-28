@@ -23,7 +23,7 @@ const managed = {
 } as unknown as ThreadDeliveryMark;
 
 const chat = (outcome: string) => ({
-  eventName: "chat.attempt-updated@1",
+  eventName: "thread.text.attempt-updated@1",
   payload: {
     kind: "attempt-updated",
     attempt: {
@@ -44,7 +44,7 @@ const chat = (outcome: string) => ({
 });
 // A report turn's start, which the wake reads before the attempt runs.
 const chatReportCreated = {
-  eventName: "chat.turn-created@1",
+  eventName: "thread.text.turn-created@1",
   payload: {
     kind: "turn-created",
     turn: {
@@ -57,7 +57,7 @@ const chatReportCreated = {
 const codeReportStarted = () =>
   code({ kind: "conversation-turn-started", delivery: { kind: "side-task-report" } });
 const work = (status: string, extra: object = {}) => ({
-  eventName: "work.turn-updated@1",
+  eventName: "thread.folder.turn-updated@1",
   payload: {
     kind: "turn-updated",
     requestId: turn,
@@ -72,7 +72,7 @@ const work = (status: string, extra: object = {}) => ({
   },
 });
 const code = (event: object) => ({
-  eventName: "code.operation-event-recorded@1",
+  eventName: "thread.checkout.operation-event-recorded@1",
   payload: { threadId: thread, operationId: turn, cursor: 9, occurredAt: now, event },
 });
 const failedResult = {
@@ -86,8 +86,8 @@ const failedResult = {
 
 function started(event: object): object {
   const { eventName } = event as { readonly eventName: string };
-  if (eventName === "chat.attempt-updated@1") return chatReportCreated;
-  if (eventName === "code.operation-event-recorded@1") return codeReportStarted();
+  if (eventName === "thread.text.attempt-updated@1") return chatReportCreated;
+  if (eventName === "thread.checkout.operation-event-recorded@1") return codeReportStarted();
   return work("running");
 }
 
@@ -95,10 +95,10 @@ async function woken(event: object, mark: ThreadDeliveryMark | undefined) {
   const wakes: string[] = [];
   const onError = vi.fn();
   const service = new SideTaskReportFailureWake({
-    chatTurnMark: () => mark,
-    workTurnMark: () => mark,
-    codeTurnMark: () => mark,
-    wakeChat: () => wakes.push("chat"),
+    folderlessTurnMark: () => mark,
+    folderTurnMark: () => mark,
+    checkoutTurnMark: () => mark,
+    wakeFolderlessThread: () => wakes.push("chat"),
     wakeWork: () => wakes.push("work"),
     wakeCode: () => wakes.push("code"),
     onError,
@@ -164,10 +164,10 @@ describe("a report's turn that fails", () => {
     async (mode, start, end) => {
       const wakes: string[] = [];
       const service = new SideTaskReportFailureWake({
-        chatTurnMark: () => helperQuestion,
-        workTurnMark: () => helperQuestion,
-        codeTurnMark: () => helperQuestion,
-        wakeChat: () => wakes.push("chat"),
+        folderlessTurnMark: () => helperQuestion,
+        folderTurnMark: () => helperQuestion,
+        checkoutTurnMark: () => helperQuestion,
+        wakeFolderlessThread: () => wakes.push("chat"),
         wakeWork: () => wakes.push("work"),
         wakeCode: () => wakes.push("code"),
       });
@@ -204,10 +204,10 @@ describe("a report's turn that fails", () => {
   it("ends the snooze when a Chat report turn parked on a question is interrupted", async () => {
     const wakes: string[] = [];
     const service = new SideTaskReportFailureWake({
-      chatTurnMark: () => report,
-      workTurnMark: () => report,
-      codeTurnMark: () => report,
-      wakeChat: () => wakes.push("chat"),
+      folderlessTurnMark: () => report,
+      folderTurnMark: () => report,
+      checkoutTurnMark: () => report,
+      wakeFolderlessThread: () => wakes.push("chat"),
       wakeWork: () => wakes.push("work"),
       wakeCode: () => wakes.push("code"),
     });
@@ -224,10 +224,10 @@ describe("a report's turn that fails", () => {
   it("counts a Chat report's retry as started here, and forgets the turn once it completes", async () => {
     const wakes: string[] = [];
     const service = new SideTaskReportFailureWake({
-      chatTurnMark: () => report,
-      workTurnMark: () => report,
-      codeTurnMark: () => report,
-      wakeChat: () => wakes.push("chat"),
+      folderlessTurnMark: () => report,
+      folderTurnMark: () => report,
+      checkoutTurnMark: () => report,
+      wakeFolderlessThread: () => wakes.push("chat"),
       wakeWork: () => wakes.push("work"),
       wakeCode: () => wakes.push("code"),
     });
@@ -264,10 +264,10 @@ describe("a report's turn that fails", () => {
   it("leaves a turn a restart cut off to restart recovery, in Chat and Code", async () => {
     const wakes: string[] = [];
     const service = new SideTaskReportFailureWake({
-      chatTurnMark: () => report,
-      workTurnMark: () => report,
-      codeTurnMark: () => report,
-      wakeChat: () => wakes.push("chat"),
+      folderlessTurnMark: () => report,
+      folderTurnMark: () => report,
+      checkoutTurnMark: () => report,
+      wakeFolderlessThread: () => wakes.push("chat"),
       wakeWork: () => wakes.push("work"),
       wakeCode: () => wakes.push("code"),
     });
@@ -285,13 +285,13 @@ describe("a report's turn that fails", () => {
     expect(wakes).toEqual([]);
   });
 
-  it("leaves the snooze alone after a Code turn the person stopped", async () => {
+  it("leaves the snooze alone after a checkout turn the person stopped", async () => {
     const wakes: string[] = [];
     const service = new SideTaskReportFailureWake({
-      chatTurnMark: () => report,
-      workTurnMark: () => report,
-      codeTurnMark: () => report,
-      wakeChat: () => wakes.push("chat"),
+      folderlessTurnMark: () => report,
+      folderTurnMark: () => report,
+      checkoutTurnMark: () => report,
+      wakeFolderlessThread: () => wakes.push("chat"),
       wakeWork: () => wakes.push("work"),
       wakeCode: () => wakes.push("code"),
     });

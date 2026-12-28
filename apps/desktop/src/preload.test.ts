@@ -2,6 +2,8 @@ import { webUtils } from "electron";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
+import { THREAD_ROUTE, THREAD_ROUTES } from "@octant/contracts/thread-protocol";
+import { isPreloadFolderRoute, isPreloadThreadRoute } from "./preloadThreadRoutes";
 import { NEEDS_NEWER_OCTANT, nightlyClientChannelClass } from "./nightlyClientChannels";
 
 vi.mock("electron", () => ({
@@ -908,6 +910,17 @@ describe("desktop preload bridge", () => {
     expect(source).not.toMatch(/import\s*\{[^}]*\}\s*from ["']@octant\//);
   });
 
+  it("accepts the host's thread routes and restricts the folder picker to bound routes", () => {
+    for (const route of THREAD_ROUTES) {
+      expect(isPreloadThreadRoute(route)).toBe(true);
+      expect(isPreloadFolderRoute(route)).toBe(route !== THREAD_ROUTE.text);
+    }
+    for (const invalid of [undefined, null, "thread.checkout", "checkout", {}, ["work"]]) {
+      expect(isPreloadThreadRoute(invalid)).toBe(false);
+      expect(isPreloadFolderRoute(invalid)).toBe(false);
+    }
+  });
+
   it("reports the native sidebar vibrancy capability through a fixed channel", async () => {
     const invoke = vi.fn().mockResolvedValue({
       sidebarVibrancySupported: true,
@@ -1160,8 +1173,8 @@ describe("desktop preload bridge", () => {
 
     send(IPC_CHANNELS.windowFullScreen, false);
     send(IPC_CHANNELS.windowFullScreen, true);
-    send(IPC_CHANNELS.codeDeepLink, "first");
-    send(IPC_CHANNELS.codeDeepLink, "second");
+    send(IPC_CHANNELS.desktopDeepLink, "first");
+    send(IPC_CHANNELS.desktopDeepLink, "second");
 
     const fullScreen: boolean[] = [];
     bridge.subscribeWindowFullScreen((value) => fullScreen.push(value));
@@ -1169,7 +1182,7 @@ describe("desktop preload bridge", () => {
 
     const links: unknown[] = [];
     const stop = bridge.subscribeCodeDeepLinks((target) => links.push(target));
-    send(IPC_CHANNELS.codeDeepLink, "third");
+    send(IPC_CHANNELS.desktopDeepLink, "third");
     expect(links).toEqual(["first", "second", "third"]);
 
     const later: unknown[] = [];

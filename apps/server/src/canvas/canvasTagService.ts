@@ -72,7 +72,7 @@ export interface CanvasTagServiceOptions {
 
 export interface CanvasTagServiceDependencies {
   /**
-   * Whether the Chat thread that owns a Project-less Canvas still holds it.
+   * Whether the text thread that owns a Project-less Canvas still holds it.
    * A tag is filed on a Canvas the person can still reach; a Canvas whose
    * thread is gone is not reachable and not taggable.
    */

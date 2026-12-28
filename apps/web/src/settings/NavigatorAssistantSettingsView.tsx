@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   NavigatorAssistantModelRef,
   NavigatorAssistantSettings,
@@ -41,7 +42,7 @@ export function NavigatorAssistantSettingsView(props: NavigatorAssistantSettings
         ),
         providerOrder: props.providerSnapshot?.defaults.providerOrder,
         hiddenModels: props.providerSnapshot?.defaults.hiddenModels,
-        mode: "chat",
+        mode: THREAD_ROUTE.text,
       }),
     [props.providerSnapshot],
   );

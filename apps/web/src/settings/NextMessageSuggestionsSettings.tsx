@@ -1,28 +1,36 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { NextMessageSuggestionsSetting } from "@octant/contracts/shell";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { SettingRow } from "./primitives";
 
-const ALL_MODES: ReadonlyArray<OctantMode> = ["chat", "work", "code"];
+const ALL_MODES: ReadonlyArray<ThreadRoute> = [
+  THREAD_ROUTE.text,
+  THREAD_ROUTE.folder,
+  THREAD_ROUTE.checkout,
+];
 
 const MODE_ROWS: Readonly<
-  Record<OctantMode, { readonly label: string; readonly where: string; readonly settingId: string }>
+  Record<
+    ThreadRoute,
+    { readonly label: string; readonly where: string; readonly settingId: string }
+  >
 > = {
-  chat: {
+  [THREAD_ROUTE.text]: {
     label: "Suggest my next message",
     where: "in text conversations",
-    settingId: "next-message-suggestions-chat",
+    settingId: "next-message-suggestions-text",
   },
-  work: {
+  [THREAD_ROUTE.folder]: {
     label: "Suggest my next message",
     where: "in folder threads",
-    settingId: "next-message-suggestions-work",
+    settingId: "next-message-suggestions-folder",
   },
-  code: {
+  [THREAD_ROUTE.checkout]: {
     label: "In general threads",
     where: "in general threads",
-    settingId: "next-message-suggestions-code",
+    settingId: "next-message-suggestions-checkout",
   },
 };
 
@@ -37,8 +45,8 @@ const EVERY_MODE: NextMessageSuggestionsSetting = { enabled: true, modes: ALL_MO
 
 /**
  * Settings › Threads: the one choice of where suggestions come from, and
- * whether general threads offer them. The earlier thread kinds keep a switch
- * of their own beside their other defaults.
+ * whether general threads offer them. Each optional scope has its own
+ * switch beside its other defaults.
  */
 export function NextMessageSuggestionsSettings(props: NextMessageSuggestionsSettingsProps) {
   const setting = props.value ?? EVERY_MODE;
@@ -71,14 +79,14 @@ export function NextMessageSuggestionsSettings(props: NextMessageSuggestionsSett
           }
         />
       </SettingRow>
-      <NextMessageSuggestionsModeSetting {...props} mode="code" />
+      <NextMessageSuggestionsModeSetting {...props} mode={THREAD_ROUTE.checkout} />
     </>
   );
 }
 
 /** Whether one kind of thread offers suggestions; its choice is kept while they are off. */
 export function NextMessageSuggestionsModeSetting(
-  props: NextMessageSuggestionsSettingsProps & { readonly mode: OctantMode },
+  props: NextMessageSuggestionsSettingsProps & { readonly mode: ThreadRoute },
 ) {
   const setting = props.value ?? EVERY_MODE;
   const row = MODE_ROWS[props.mode];

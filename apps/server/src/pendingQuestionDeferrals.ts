@@ -9,7 +9,7 @@ import {
   type EventActor,
 } from "@octant/contracts";
 import { DecisionResolved, PendingQuestionDeferral } from "@octant/contracts/pending-requests";
-import { readAggregateVersion } from "./persistence/chatProjection";
+import { readAggregateVersion } from "./persistence/folderlessThreadProjection";
 import type { Journal } from "./persistence/journal";
 import type { SqliteConnection } from "./persistence/sqlitePort";
 import { OCTANT_LOCAL_ACTOR_ID } from "./shellService";

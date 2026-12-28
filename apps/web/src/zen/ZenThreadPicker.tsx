@@ -29,9 +29,7 @@ export function ZenThreadPicker(props: ZenThreadPickerProps) {
   const listedAt = useContext(ListedThreadActivityContext);
   return (
     <ZenSheet onClose={props.onClose} title="Threads">
-      <p className="zen-sheet__lead">
-        Threads on {computer}, from every mode. Choose one to pin it to the desk.
-      </p>
+      <p className="zen-sheet__lead">Choose a thread on {computer} to pin it to the desk.</p>
       <OctantInput
         aria-label="Search threads"
         onChange={(event) => props.onQueryChange(event.currentTarget.value)}
@@ -94,8 +92,8 @@ export function ZenThreadPicker(props: ZenThreadPickerProps) {
 // means a turn is running, it read as a claim about the turn; only a thread
 // that is not active says so.
 function identityLabel(entry: ZenThreadCatalogEntry): string {
-  const parts = [capitalize(entry.mode)];
-  if (entry.projectId !== null) parts.unshift(entry.projectLabel);
+  const parts = [entry.projectLabel];
+
   if (entry.status !== "active") parts.push(capitalize(entry.status));
   return parts.join(" · ");
 }

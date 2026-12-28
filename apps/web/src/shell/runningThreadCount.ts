@@ -1,4 +1,4 @@
-import { threadRowActivity, type ChatThreadNavigationItem } from "./navigationModel";
+import { threadRowActivity, type ThreadNavigationItem } from "./navigationModel";
 
 /**
  * How many of the current mode's threads are working now: the figure Home's
@@ -6,7 +6,7 @@ import { threadRowActivity, type ChatThreadNavigationItem } from "./navigationMo
  * the number never claims a state the list would contradict. A rested thread
  * (snoozed or settled) is not counted: it left the list on purpose.
  */
-export function countRunningThreads(threads: ReadonlyArray<ChatThreadNavigationItem>): number {
+export function countRunningThreads(threads: ReadonlyArray<ThreadNavigationItem>): number {
   let running = 0;
   for (const thread of threads) {
     if (thread.shelf !== undefined) continue;

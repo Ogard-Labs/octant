@@ -83,7 +83,7 @@ function destination(entry: { readonly host: string; readonly port: number }): s
 }
 
 /**
- * The hosts a Code thread's harness commands may reach, and the hosts a
+ * The hosts a checkout thread's harness commands may reach, and the hosts a
  * command was refused that wait for a person. A refusal is only ever a
  * proposal here: nothing is allowed until a person picks a scope and answers.
  * Shown once the thread's commands run through these rules, or once the

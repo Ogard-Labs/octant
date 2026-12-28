@@ -2,7 +2,7 @@
  * Public plugin manifest and component vocabulary. Re-exports the schemas a
  * plugin author needs from `@octant/contracts/extensions`, which stays the
  * canonical definition site because the manifest composes core, widely
- * shared primitives (`OctantMode`, `ToolExtensionId`) that this package does
+ * shared primitives (`ThreadRoute`, `ToolExtensionId`) that this package does
  * not own and should not duplicate.
  */
 export {

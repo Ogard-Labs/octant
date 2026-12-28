@@ -145,7 +145,7 @@ export function safeDiscoveredFolderName(folderPath: string): SafeDiscoveredFold
 }
 
 /**
- * Exclude folders that should never be offered as first-run Code Projects:
+ * Exclude folders that should never be offered as first-run checkout Projects:
  * Downloads (and anything inside it), the home directory itself, and the
  * filesystem root.
  */

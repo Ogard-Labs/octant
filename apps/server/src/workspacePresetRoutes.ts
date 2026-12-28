@@ -1,4 +1,4 @@
-import type { CodeThreadId } from "@octant/contracts/code";
+import type { ThreadId } from "@octant/contracts/thread-id";
 import type { AggregateVersion } from "@octant/contracts/events";
 import type {
   LayoutNodeId,
@@ -36,7 +36,7 @@ export interface WorkspacePresetRouteDependencies {
    */
   readonly resolveTarget: (
     windowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
   ) => Promise<WorkspacePresetTarget | undefined>;
   readonly applyOperations: (
     windowId: WindowId,
@@ -45,7 +45,7 @@ export interface WorkspacePresetRouteDependencies {
   /** The skills this thread's own resolved catalog leaves it able to use. */
   readonly resolveSkills: (
     windowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
   ) => Promise<ReadonlyArray<{ readonly name: string; readonly enabled: boolean }>>;
   readonly now?: () => number;
   readonly clock?: () => string;
@@ -130,7 +130,7 @@ export function createWorkspacePresetRouteHandler(
       if (preset === undefined) return failure("Workspace preset is unknown.", 404, origin);
       const target = await deps.resolveTarget(windowId, body.threadId);
       if (target === undefined) {
-        return failure("This window has no such Code thread open.", 409, origin);
+        return failure("This window has no such thread open.", 409, origin);
       }
       const operations = planWorkspacePreset({
         preset,

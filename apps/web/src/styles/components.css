@@ -155,7 +155,7 @@ html[data-octant-increased-contrast="true"] .octant-card {
 .thread-info__panel,
 .floating-environment,
 .ask-card:not(.canvas-choice *),
-.chat-composer__command-typeahead,
+.folderless-composer__command-typeahead,
 .thread-mention__typeahead,
 .code-board__view-popover,
 .palette,
@@ -201,7 +201,7 @@ html[data-octant-increased-contrast="true"] .octant-card {
 .octant-preview-card,
 .guided-tour__card,
 .thread-info__panel,
-.chat-composer__command-typeahead,
+.folderless-composer__command-typeahead,
 .thread-mention__typeahead,
 .palette,
 .toast {
@@ -252,7 +252,7 @@ html[data-octant-reduced-transparency="true"]
     .octant-preview-card,
     .guided-tour__card,
     .thread-info__panel,
-    .chat-composer__command-typeahead,
+    .folderless-composer__command-typeahead,
     .thread-mention__typeahead,
     .palette,
     .toast
@@ -272,7 +272,7 @@ html[data-octant-increased-contrast="true"]
     .octant-preview-card,
     .guided-tour__card,
     .thread-info__panel,
-    .chat-composer__command-typeahead,
+    .folderless-composer__command-typeahead,
     .thread-mention__typeahead,
     .palette,
     .toast
@@ -299,7 +299,7 @@ html[data-octant-increased-contrast="true"]
   outline-color: var(--oct-hairline-strong);
 }
 
-.chat-composer__command-typeahead,
+.folderless-composer__command-typeahead,
 .thread-mention__typeahead {
   --octant-float-glass: var(--octant-float);
   --octant-float-blur: none;
@@ -320,7 +320,7 @@ html[data-octant-increased-contrast="true"]
     .octant-preview-card,
     .guided-tour__card,
     .thread-info__panel,
-    .chat-composer__command-typeahead,
+    .folderless-composer__command-typeahead,
     .thread-mention__typeahead,
     .palette,
     .toast
@@ -486,7 +486,7 @@ html:not([data-octant-input="keyboard"]) .oct-field[aria-invalid="true"]:focus,
     .thread-info__panel,
     .floating-environment,
     .ask-card:not(.canvas-choice *),
-    .chat-composer__command-typeahead,
+    .folderless-composer__command-typeahead,
     .thread-mention__typeahead,
     .palette,
     .toast
@@ -526,7 +526,7 @@ html[data-octant-increased-contrast="true"]
     .thread-info__panel,
     .floating-environment,
     .ask-card:not(.canvas-choice *),
-    .chat-composer__command-typeahead,
+    .folderless-composer__command-typeahead,
     .thread-mention__typeahead,
     .palette,
     .toast

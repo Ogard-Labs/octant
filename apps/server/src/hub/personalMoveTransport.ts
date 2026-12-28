@@ -3,6 +3,8 @@ import {
   PERSONAL_MOVE_MAX_BYTES,
   decodePersonalMoveRequest,
   decodePersonalMoveReply,
+  encodePersonalMoveRequest,
+  encodePersonalMoveReply,
   type PersonalMoveReply,
   type PersonalMoveRequest,
 } from "@octant/contracts/thread-move-requests";
@@ -84,7 +86,7 @@ export function personalMoveTransport(options: {
           recipientMemberId: memberId,
           method: "POST",
           path: PERSONAL_MOVE_PATH,
-          body: JSON.stringify(packet),
+          body: JSON.stringify(encodePersonalMoveRequest(packet)),
           headers: { [HUB_PEER_KEY_HEADER]: signing.hostPublicKey },
           now: Date.now(),
           timeoutMs,
@@ -102,8 +104,8 @@ export function personalMoveTransport(options: {
           allowed();
         const { withNote, ...withoutNote } = request;
         if (withNote && rejected()) sent = await transmit(withoutNote);
-        const { offerCodeContinuation, ...legacy } = withoutNote;
-        if (offerCodeContinuation && rejected()) sent = await transmit(legacy);
+        const { offerCheckoutStart, ...legacy } = withoutNote;
+        if (offerCheckoutStart && rejected()) sent = await transmit(legacy);
       }
       // Only an unanswered probe permits a local continuation. An HTTP
       // refusal, a stale link or a failed identity check is not sleep.
@@ -174,7 +176,9 @@ export function personalMoveTransport(options: {
       if (sender.current?.() === false || !allowed()) return refused(403, "unauthorized");
       if (activated(message, result) || (preparing(message) && result.status === "prepared"))
         sender.used?.();
-      return Response.json(result, { headers: { "cache-control": "no-store" } });
+      return Response.json(encodePersonalMoveReply(result), {
+        headers: { "cache-control": "no-store" },
+      });
     },
   };
 }

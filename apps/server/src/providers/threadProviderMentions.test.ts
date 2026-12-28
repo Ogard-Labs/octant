@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { decodeProviderInstance } from "@octant/contracts";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -6,14 +7,13 @@ import { Effect } from "effect";
 import {
   decodeBindingRevisionId,
   decodeCodeCheckoutId,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProjectId,
   decodeProviderInstanceId,
   decodeThreadWorkingDirectory,
   decodeWindowId,
-  decodeWorkThreadId,
   decodeWorktreeReceiptId,
-  type CodeThread,
+  type ThreadWithCheckout,
   type ProviderMention,
 } from "@octant/contracts";
 import { openCodeProjectModels } from "./openCodeProjectModels";
@@ -28,8 +28,8 @@ import {
 
 const windowId = decodeWindowId("80000000-0000-4000-8000-000000000001");
 const projectId = decodeProjectId("80000000-0000-4000-8000-000000000002");
-const codeThreadId = decodeCodeThreadId("80000000-0000-4000-8000-000000000003");
-const workThreadId = decodeWorkThreadId("80000000-0000-4000-8000-000000000004");
+const checkoutThreadId = decodeThreadId("80000000-0000-4000-8000-000000000003");
+const folderThreadId = decodeThreadId("80000000-0000-4000-8000-000000000004");
 const checkoutId = decodeCodeCheckoutId("80000000-0000-4000-8000-000000000005");
 const instanceId = decodeProviderInstanceId("80000000-0000-4000-8000-000000000006");
 const revisionId = decodeBindingRevisionId("80000000-0000-4000-8000-000000000007");
@@ -61,9 +61,9 @@ function fixture(
   overrides: {
     readonly root?: string;
     readonly worktreePath?: string;
-    readonly projectType?: "code" | "work" | "chat";
+    readonly projectType?: ThreadRoute;
     readonly checkoutKind?: "existing-worktree" | "managed-worktree" | "remote-root";
-    readonly codeLifecycle?: CodeThread["lifecycle"];
+    readonly checkoutThreadLifecycle?: ThreadWithCheckout["lifecycle"];
     readonly executionPolicy?: "approval-gated" | "full-access" | "plan";
     readonly workingDirectory?: string;
     readonly accountNativeSetup?: boolean;
@@ -83,23 +83,23 @@ function fixture(
   const checkoutKind = overrides.checkoutKind ?? "existing-worktree";
   const sources: ThreadProviderMentionsSources = {
     canAccessProject: async () => overrides.canAccessProject ?? true,
-    readCodeThread: () =>
+    readThreadWithCheckout: () =>
       ({
-        id: codeThreadId,
+        id: checkoutThreadId,
         projectId,
         checkoutId,
         providerInstanceId: instanceId,
         bindingRevisionId: revisionId,
-        lifecycle: overrides.codeLifecycle ?? "active",
+        lifecycle: overrides.checkoutThreadLifecycle ?? "active",
         executionPolicy: overrides.executionPolicy ?? "approval-gated",
       }) as never,
     readCodeCheckout: () =>
       (checkoutKind === "managed-worktree"
         ? { id: checkoutId, kind: "managed-worktree", ownershipReceiptId: receiptId }
         : { id: checkoutId, kind: checkoutKind }) as never,
-    readWorkThread: () =>
+    readThreadWithFolderGrant: () =>
       ({
-        id: workThreadId,
+        id: folderThreadId,
         projectId,
         providerInstanceId: instanceId,
         bindingRevisionId: revisionId,
@@ -194,7 +194,7 @@ describe("reading a thread's provider mentions for the composer @ menu", () => {
     await readThreadProviderMentions(sources, windowId, {
       kind: "mentions",
       mode: "code",
-      threadId: String(codeThreadId),
+      threadId: String(checkoutThreadId),
       modelsFor: destination,
     });
     expect(listProjectModels).toHaveBeenCalledWith(
@@ -215,7 +215,7 @@ describe("reading a thread's provider mentions for the composer @ menu", () => {
     const request = {
       kind: "mentions",
       mode: "code",
-      threadId: String(codeThreadId),
+      threadId: String(checkoutThreadId),
       modelsFor: instanceId,
     } as const;
     const read = async (extra: Parameters<typeof fixture>[0]) => {
@@ -260,13 +260,13 @@ describe("reading a thread's provider mentions for the composer @ menu", () => {
     expect(await openCodeProjectModels(other)).toEqual([]);
   });
 
-  it("queries the Code thread's checkout folder and returns Project skills when nativeSetup.skills is on", async () => {
+  it("queries the checkout thread's checkout folder and returns Project skills when nativeSetup.skills is on", async () => {
     const worktreePath = makeFolder();
     const f = fixture({ checkoutKind: "managed-worktree", worktreePath });
     const result = await readThreadProviderMentions(f.sources, windowId, {
       kind: "mentions",
       mode: "code",
-      threadId: String(codeThreadId),
+      threadId: String(checkoutThreadId),
     });
     expect(result).toEqual({ status: "ok", mentions: projectAndAccountMentions });
     expect(f.listMentions).toHaveBeenCalledExactlyOnceWith({
@@ -282,7 +282,7 @@ describe("reading a thread's provider mentions for the composer @ menu", () => {
       await readThreadProviderMentions(threadOff.sources, windowId, {
         kind: "mentions",
         mode: "code",
-        threadId: String(codeThreadId),
+        threadId: String(checkoutThreadId),
       }),
     ).toEqual({ status: "ok", mentions: accountMentions });
     expect(threadOff.listMentions).not.toHaveBeenCalled();
@@ -292,18 +292,18 @@ describe("reading a thread's provider mentions for the composer @ menu", () => {
       await readThreadProviderMentions(accountOff.sources, windowId, {
         kind: "mentions",
         mode: "code",
-        threadId: String(codeThreadId),
+        threadId: String(checkoutThreadId),
       }),
     ).toEqual({ status: "ok", mentions: accountMentions });
     expect(accountOff.listMentions).not.toHaveBeenCalled();
   });
 
-  it("queries the Work thread's working directory when Project skills are on", async () => {
+  it("queries the folder thread's working directory when Project skills are on", async () => {
     const f = fixture({ projectType: "work", workingDirectory: "packages/app" });
     const result = await readThreadProviderMentions(f.sources, windowId, {
       kind: "mentions",
       mode: "work",
-      threadId: String(workThreadId),
+      threadId: String(folderThreadId),
     });
     expect(result).toEqual({ status: "ok", mentions: projectAndAccountMentions });
     expect(f.listMentions).toHaveBeenCalledExactlyOnceWith({
@@ -322,7 +322,7 @@ describe("reading a thread's provider mentions for the composer @ menu", () => {
     const result = await readThreadProviderMentions(f.sources, windowId, {
       kind: "mentions",
       mode: "work",
-      threadId: String(workThreadId),
+      threadId: String(folderThreadId),
     });
     expect(result).toEqual({ status: "ok", mentions: accountMentions });
     expect(f.listMentions).not.toHaveBeenCalled();
@@ -334,7 +334,7 @@ describe("reading a thread's provider mentions for the composer @ menu", () => {
       await readThreadProviderMentions(serverCode.sources, windowId, {
         kind: "mentions",
         mode: "code",
-        threadId: String(codeThreadId),
+        threadId: String(checkoutThreadId),
       }),
     ).toEqual({ status: "ok", mentions: accountMentions });
     expect(serverCode.listMentions).not.toHaveBeenCalled();
@@ -344,7 +344,7 @@ describe("reading a thread's provider mentions for the composer @ menu", () => {
       await readThreadProviderMentions(serverWork.sources, windowId, {
         kind: "mentions",
         mode: "work",
-        threadId: String(workThreadId),
+        threadId: String(folderThreadId),
       }),
     ).toEqual({ status: "ok", mentions: accountMentions });
     expect(serverWork.listMentions).not.toHaveBeenCalled();
@@ -356,7 +356,7 @@ describe("reading a thread's provider mentions for the composer @ menu", () => {
       await readThreadProviderMentions(f.sources, windowId, {
         kind: "mentions",
         mode: "code",
-        threadId: String(codeThreadId),
+        threadId: String(checkoutThreadId),
       }),
     ).toEqual({ status: "unauthorized" });
     expect(
@@ -370,7 +370,7 @@ describe("reading a thread's provider mentions for the composer @ menu", () => {
     expect(f.listMentions).not.toHaveBeenCalled();
   });
 
-  it("lists Project skills for a local Code draft and omits them for a Chat Project or off setup", async () => {
+  it("lists Project skills for a local checkout draft and omits them for a memory Project or off setup", async () => {
     const localDraft = fixture({ accountNativeSetup: false });
     expect(
       await readThreadProviderMentions(localDraft.sources, windowId, {
@@ -387,37 +387,37 @@ describe("reading a thread's provider mentions for the composer @ menu", () => {
       nativeSetup: expect.objectContaining({ skills: true }),
     });
 
-    const chatProject = fixture({ projectType: "chat" });
+    const memoryProject = fixture({ projectType: "chat" });
     expect(
-      await readThreadProviderMentions(chatProject.sources, windowId, {
+      await readThreadProviderMentions(memoryProject.sources, windowId, {
         kind: "draft-mentions",
         mode: "code",
         projectId,
         providerInstanceId: instanceId,
       }),
     ).toEqual({ status: "ok", mentions: accountMentions });
-    expect(chatProject.listMentions).not.toHaveBeenCalled();
+    expect(memoryProject.listMentions).not.toHaveBeenCalled();
   });
 
   it.each(["waiting", "interrupted"] as const)(
     "lists Project and account mentions for a %s Code thread and omits archived threads",
     async (lifecycle) => {
-      const openable = fixture({ codeLifecycle: lifecycle });
+      const openable = fixture({ checkoutThreadLifecycle: lifecycle });
       expect(
         await readThreadProviderMentions(openable.sources, windowId, {
           kind: "mentions",
           mode: "code",
-          threadId: String(codeThreadId),
+          threadId: String(checkoutThreadId),
         }),
       ).toEqual({ status: "ok", mentions: projectAndAccountMentions });
       expect(openable.listMentions).toHaveBeenCalledTimes(1);
 
-      const archived = fixture({ codeLifecycle: "archived" });
+      const archived = fixture({ checkoutThreadLifecycle: "archived" });
       expect(
         await readThreadProviderMentions(archived.sources, windowId, {
           kind: "mentions",
           mode: "code",
-          threadId: String(codeThreadId),
+          threadId: String(checkoutThreadId),
         }),
       ).toEqual({ status: "ok", mentions: [] });
       expect(archived.listMentions).not.toHaveBeenCalled();

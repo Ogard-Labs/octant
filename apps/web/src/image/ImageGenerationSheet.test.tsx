@@ -50,7 +50,7 @@ function runningJob(): ImageJob {
   return {
     id: "a3000000-0000-4000-8000-000000000003" as ImageJob["id"],
     status: "running",
-    threadKind: "chat-thread",
+    threadKind: "thread.text",
     scopeId: "a3000000-0000-4000-8000-000000000002" as ImageJob["scopeId"],
     profileInstanceId: openAiProfile().instanceId,
     modelId: "gpt-image-2" as ImageJob["modelId"],

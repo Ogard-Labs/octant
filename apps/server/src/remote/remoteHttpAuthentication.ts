@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { permitsPush, type PushAudience } from "../push/pushAudience";
 import { createHash } from "node:crypto";
 import type {
@@ -42,7 +43,7 @@ import {
   decodeRemotePushTokenRegistrationV2,
   decodeRemotePushViewProfilesUpdate,
   decodeRemotePushTaskFollowUpdate,
-  type OctantMode,
+  type ThreadRoute,
   type RemotePushDeliveryItemV1,
   type RemotePushTestResultV1,
   type RemoteLiveStatusDelivery,
@@ -363,7 +364,7 @@ export interface RemoteHttpAuthenticationOptions {
   readonly pushAudience?: PushAudience;
   readonly pushStatus?: (deviceId: string) => Promise<RemotePushStatusV1>;
   readonly readPushViewIds?: () => ReadonlySet<string>;
-  readonly pushThreadMode?: (threadId: string) => OctantMode | undefined;
+  readonly pushThreadRoute?: (threadId: string) => ThreadRoute | undefined;
   readonly readRecentPushDeliveries?: (input: {
     readonly hostId: StableHostId;
     readonly deviceId: string;
@@ -1280,7 +1281,7 @@ async function handlePushTokenRoute(
       return jsonResponse(200, decodeRemotePushStatusV1(available));
     }
     const current = store.get({ hostId, deviceId });
-    const readMode = options.pushThreadMode;
+    const readMode = options.pushThreadRoute;
     const follows = !readMode
       ? {}
       : {
@@ -1320,18 +1321,18 @@ async function handlePushTokenRoute(
         expectedUpdatedAt,
         taskFollow: { threadId, condition },
       } = decodeBounded(decodeRemotePushTaskFollowUpdate, raw);
-      if (!principalActsAsHostPerson(handoff.principal) || !options.pushThreadMode) {
+      if (!principalActsAsHostPerson(handoff.principal) || !options.pushThreadRoute) {
         throw new RemoteHttpAuthFailure(403, "invalid");
       }
       const status = condition && (await options.pushStatus?.(deviceId));
       requireActiveSession();
       const current = store.get({ hostId, deviceId });
-      const mode = options.pushThreadMode(threadId);
+      const mode = options.pushThreadRoute(threadId);
       if (
         !current ||
         current.updatedAt !== expectedUpdatedAt ||
         !mode ||
-        (condition?.kind === "merge-ready" && mode !== "code") ||
+        (condition?.kind === "merge-ready" && mode !== THREAD_ROUTE.checkout) ||
         (condition &&
           (status?.status !== "available" || status.platforms?.[current.platform] === false))
       ) {

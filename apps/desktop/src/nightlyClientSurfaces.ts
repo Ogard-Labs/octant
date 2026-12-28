@@ -27,7 +27,7 @@ import {
   decodeAttentionNotificationRequest,
 } from "./attentionNotifications";
 import { createBrowserProofSaver } from "./browserProofSaver";
-import { parseCodeDeepLink, type CodeDeepLink } from "./codeDeepLinks";
+import { parseDesktopDeepLink, type DesktopDeepLink } from "./desktopDeepLinks";
 import { validateExternalBrowserUrl } from "./externalBrowserUrl";
 import { writeDiagnostic } from "./diagnosticLog";
 import { DESKTOP_IPC_CHANNELS } from "./ipcChannels";
@@ -61,24 +61,24 @@ type Handler = (event: IpcMainInvokeEvent, ...values: unknown[]) => unknown;
 /**
  * Holds `octant-nightly://` links until a Nightly window has loaded a
  * renderer that can open them. A link that does not parse, or that names
- * anything beyond a Code Project, file, diff or test, a Code, Work or Chat
+ * anything beyond a checkout Project, file, diff or test, a Code, Work or Chat
  * thread or new thread, or a Code pull request, is dropped without changing
  * any state, as it is in Octant.
  */
-export function createCodeDeepLinkInbox(options: {
+export function createDesktopDeepLinkInbox(options: {
   readonly scheme: string;
   /** Hands the link to a loaded window; false when none can take it yet. */
-  readonly deliver: (link: CodeDeepLink) => boolean;
+  readonly deliver: (link: DesktopDeepLink) => boolean;
 }): {
   readonly accept: (url: string) => void;
-  readonly flush: (send: (link: CodeDeepLink) => void) => void;
+  readonly flush: (send: (link: DesktopDeepLink) => void) => void;
 } {
-  const pending: CodeDeepLink[] = [];
+  const pending: DesktopDeepLink[] = [];
   return {
     accept: (url) => {
-      let link: CodeDeepLink;
+      let link: DesktopDeepLink;
       try {
-        link = parseCodeDeepLink(url, options.scheme);
+        link = parseDesktopDeepLink(url, options.scheme);
       } catch {
         return;
       }
@@ -197,12 +197,12 @@ export function installNightlyClientSurfaces(options: {
   // Electron's default one, which carries Reload and developer tools.
   else if (app.isPackaged) Menu.setApplicationMenu(null);
 
-  const codeLinks = createCodeDeepLinkInbox({
+  const desktopLinks = createDesktopDeepLinkInbox({
     scheme: identity.scheme,
     deliver: (link) => {
       const client = live().find((candidate) => candidate.loaded);
       if (client === undefined) return false;
-      client.window.webContents.send(DESKTOP_IPC_CHANNELS.codeDeepLink, link);
+      client.window.webContents.send(DESKTOP_IPC_CHANNELS.desktopDeepLink, link);
       return true;
     },
   });
@@ -425,7 +425,7 @@ export function installNightlyClientSurfaces(options: {
         publish(DESKTOP_IPC_CHANNELS.windowFullScreen, window.isFullScreen());
         publish(DESKTOP_IPC_CHANNELS.windowActive, window.isFocused());
         client.loaded = true;
-        codeLinks.flush((link) => publish(DESKTOP_IPC_CHANNELS.codeDeepLink, link));
+        desktopLinks.flush((link) => publish(DESKTOP_IPC_CHANNELS.desktopDeepLink, link));
       });
       window.on("enter-full-screen", () => {
         if (!window.isDestroyed()) publish(DESKTOP_IPC_CHANNELS.windowFullScreen, true);
@@ -446,7 +446,7 @@ export function installNightlyClientSurfaces(options: {
       });
     },
     acceptCodeLink: (url) => {
-      codeLinks.accept(url);
+      desktopLinks.accept(url);
       const window = frontWindow();
       if (window === undefined) return;
       if (window.isMinimized()) window.restore();

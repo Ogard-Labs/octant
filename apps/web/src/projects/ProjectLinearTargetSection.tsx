@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useEffect, useMemo, useState } from "react";
 import type { IntegrationClient } from "@octant/client-runtime/integration-client";
 import type { ProjectLinearTarget, ProjectSummary } from "@octant/contracts";
@@ -15,7 +16,7 @@ const UNBOUND = "__none__";
 const ANY_PROJECT = "__any__";
 
 export interface ProjectLinearTargetSectionProps {
-  readonly project: Exclude<ProjectSummary, { readonly type: "chat" }>;
+  readonly project: Exclude<ProjectSummary, { readonly type: typeof THREAD_ROUTE.text }>;
   readonly linearClient: IntegrationClient;
   readonly disabled?: boolean;
   readonly onChoose?: (target: ProjectLinearTarget | null) => Promise<boolean>;

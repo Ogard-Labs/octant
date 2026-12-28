@@ -19,7 +19,7 @@ import {
   type CredentialStore,
 } from "@octant/host-runtime";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { RepositoryTestProcessPort } from "../code/repositoryTestProcessPort";
+import { RepositoryTestProcessPort } from "../checkout/repositoryTestProcessPort";
 import { createNativeHarnessShell } from "../harness/nativeHarnessShell";
 import {
   agentRequestAllowed,

@@ -1,3 +1,4 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import type { ProjectSummary } from "@octant/contracts/projects";
 import {
   KEY_PROVIDER_DRIVER_KINDS,
@@ -8,7 +9,7 @@ import { useState } from "react";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { keyProviderLabel } from "../providers/providerSettingsPresentation";
 
-type BoundProjectSummary = Extract<ProjectSummary, { readonly type: "work" | "code" }>;
+type BoundProjectSummary = Extract<ProjectSummary, { readonly type: FolderBoundRoute }>;
 
 export interface ProjectNativeProvidersSectionProps {
   readonly project: BoundProjectSummary;
@@ -52,11 +53,11 @@ export function ProjectNativeProvidersSection(props: ProjectNativeProvidersSecti
         <div>
           <h2 id={`native-providers-${props.project.id}`}>Trusted providers</h2>
           <p>
-            Every agent already trusts this {props.project.type} Project, because you added it, and
-            loads this Project’s own settings, hooks, MCP servers, and plugins. Under Strict, only a
-            provider checked here loads them, and a provider checked here also runs as itself when
-            you turned that off for its account. That code runs under the provider’s sandbox and the
-            thread’s mode, without an Octant review. Plan stays read-only.
+            Every agent already trusts this Project, because you added it, and loads its own
+            settings, hooks, MCP servers, and plugins. Under Strict, only a provider checked here
+            loads them, and a provider checked here also runs as itself when you turned that off for
+            its account. That code runs under the provider’s sandbox and the thread’s access level,
+            without an Octant review. Plan stays read-only.
           </p>
         </div>
         <span className="project-provider-policy__default">Default: none</span>

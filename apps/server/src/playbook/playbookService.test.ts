@@ -484,7 +484,7 @@ describe("PlaybookService", () => {
     ]);
     // Nothing else reaches the journal: no thread, turn or agent run starts.
     const recorded = connection
-      .prepare("SELECT aggregate_type AS type, event_name AS name FROM event_journal")
+      .prepare("SELECT stream AS type, event_name AS name FROM event_journal")
       .all() as ReadonlyArray<{ type: string; name: string }>;
     expect(recorded.map((event) => event.name)).toEqual([
       "playbook.saved@1",

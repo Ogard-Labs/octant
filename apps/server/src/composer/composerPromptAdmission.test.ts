@@ -58,7 +58,7 @@ describe("the host's check of an artifact command", () => {
     });
   });
 
-  it("reads a Chat thread outside any Project as its own, and refuses a thread it cannot find", () => {
+  it("reads a text thread outside any Project as its own, and refuses a thread it cannot find", () => {
     const held = canvases([
       [
         { mode: "chat", threadId: "t-2", projectId: null },
@@ -68,7 +68,7 @@ describe("the host's check of an artifact command", () => {
     const threadProjectId = composerThreadProjectId({
       chat: (threadId) => (threadId === "t-2" ? {} : undefined),
       work: () => {
-        throw new Error("Not a Work thread id.");
+        throw new Error("Not a folder thread id.");
       },
     });
     const admit = createComposerPromptAdmission({ canvases: held, threadProjectId });

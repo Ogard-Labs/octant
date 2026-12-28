@@ -2,7 +2,7 @@ import type {
   ThreadBoardPullRequestIdentity,
   ThreadBoardPullRequestSummaries as ThreadBoardPullRequestSummaryList,
 } from "@octant/contracts";
-import { stackPlaceSentence } from "../code/stackPlace";
+import { stackPlaceSentence } from "../checkout/stackPlace";
 import { GitPullRequest } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 
@@ -56,7 +56,7 @@ function relationshipLabel(
   relationship: ThreadBoardPullRequestSummaryList["items"][number]["relationship"],
 ): string | undefined {
   if (relationship === undefined) return undefined;
-  return relationship === "promoted" ? "Promoted Code thread" : "Linked Code thread";
+  return relationship === "promoted" ? "Promoted thread" : "Linked thread";
 }
 
 /**

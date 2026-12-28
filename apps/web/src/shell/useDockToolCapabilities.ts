@@ -1,9 +1,10 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import type { PlanClient } from "@octant/client-runtime/plan-client";
 import type { ShipClient } from "@octant/client-runtime/ship-client";
 import { decodeAgentRunParentThreadId } from "@octant/contracts/agent-run";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ProjectId } from "@octant/contracts/projects";
 import { useEffect, useState } from "react";
 import { watchThreadCanvasCards } from "../canvas/watchThreadCanvasCards";
@@ -21,7 +22,7 @@ export interface UseDockToolCapabilitiesOptions {
   readonly canvasClient?: CanvasClient;
   readonly hasAppleSimulator: boolean;
   readonly hasWrittenDocument: boolean;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly planClient?: PlanClient;
   readonly projectId?: ProjectId;
   readonly shipClient?: ShipClient;
@@ -43,9 +44,9 @@ export function useDockToolCapabilities(
   const [childRuns, setChildRuns] = useState<ThreadFlag>(UNKNOWN_FLAG);
   const enabled = options.enabled !== false;
   const { agentRunClient, canvasClient, mode, planClient, projectId, threadId } = options;
-  // Only Work and Code threads carry a plan; the host refuses the read for a
-  // Chat thread, which showed as a 403 in the console on every Chat open.
-  const planless = mode === "chat";
+  // Only folder and checkout threads carry a plan; the host refuses the read for a
+  // Text thread, which showed as a 403 in the console on every Chat open.
+  const planless = mode === THREAD_ROUTE.text;
 
   useEffect(() => {
     let alive = true;
@@ -80,10 +81,12 @@ export function useDockToolCapabilities(
     };
   }, [enabled, planClient, planless, threadId]);
 
-  // Delivery belongs to existing Code threads. Its destinations belong to
+  // Delivery belongs to existing checkout threads. Its destinations belong to
   // the host client, so switching between those threads needs no second read.
   const shipClient =
-    enabled && mode === "code" && threadId !== undefined ? options.shipClient : undefined;
+    enabled && mode === THREAD_ROUTE.checkout && threadId !== undefined
+      ? options.shipClient
+      : undefined;
   const [delivery, setDelivery] = useState<{
     readonly client: ShipClient;
     readonly value: boolean;

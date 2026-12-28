@@ -135,11 +135,11 @@ describe("terminal thread status", () => {
 });
 
 describe("recent threads in the terminal", () => {
-  it("orders Code threads by their last turn, which a thread's record does not follow", async () => {
+  it("orders checkout threads by their last turn, which a thread's record does not follow", async () => {
     const at = (day: number) => `2026-11-${String(day).padStart(2, "0")}T12:00:00.000Z`;
     const turned = "00000000-0000-4000-8000-000000000011";
     const read = "00000000-0000-4000-8000-000000000012";
-    const codeThread = (id: string, title: string, updatedAt: string) => ({
+    const checkoutThread = (id: string, title: string, updatedAt: string) => ({
       id,
       projectId,
       bindingRevisionId: "00000000-0000-4000-8000-000000000004",
@@ -173,8 +173,8 @@ describe("recent threads in the terminal", () => {
               status: 200,
               body: {
                 threads: [
-                  codeThread(turned, "Turned since", at(1)),
-                  codeThread(read, "Only read since", at(2)),
+                  checkoutThread(turned, "Turned since", at(1)),
+                  checkoutThread(read, "Only read since", at(2)),
                 ],
                 // The later sequence is a window reading the second thread's checkout.
                 activity: [
@@ -196,11 +196,11 @@ describe("recent threads in the terminal", () => {
     ]);
   });
 
-  it("orders Work threads by their last turn, which a thread's record does not follow", async () => {
+  it("orders folder threads by their last turn, which a thread's record does not follow", async () => {
     const at = (day: number) => `2026-11-${String(day).padStart(2, "0")}T12:00:00.000Z`;
     const turned = "00000000-0000-4000-8000-000000000021";
     const quiet = "00000000-0000-4000-8000-000000000022";
-    const workThread = (id: string, title: string, updatedAt: string) => ({
+    const folderThread = (id: string, title: string, updatedAt: string) => ({
       id,
       projectId,
       title,
@@ -221,8 +221,8 @@ describe("recent threads in the terminal", () => {
               status: 200,
               body: {
                 threads: [
-                  workThread(turned, "Turned since", at(1)),
-                  workThread(quiet, "Renamed since", at(2)),
+                  folderThread(turned, "Turned since", at(1)),
+                  folderThread(quiet, "Renamed since", at(2)),
                 ],
                 runtime: [{ threadId: turned, executing: false, lastTurnAt: at(5) }],
               },

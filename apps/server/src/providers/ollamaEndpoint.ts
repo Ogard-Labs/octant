@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import {
   decodeProviderFailure,
@@ -11,7 +12,7 @@ import {
   type ProviderToolDefinition,
 } from "@octant/contracts";
 import { normalizeOllamaBaseUrl } from "@octant/domain";
-import { unsupportedChatCapabilities } from "@octant/provider-sdk/chat-conformance";
+import { unsupportedThreadCapabilities } from "@octant/provider-sdk/thread-conformance";
 import type { HarnessEndpointMessage } from "@octant/provider-sdk/harness-endpoint";
 import { encodeChatCompletionsTools } from "./openAiToolEncoding";
 
@@ -258,16 +259,20 @@ export async function probeOllama(endpoint: OllamaEndpoint): Promise<OllamaProbe
       ...unsupportedCapabilities,
       // appManagedTools stays "unsupported" for the whole endpoint, as on every
       // harness endpoint: tools follow each model's own Verify tools result.
-      ...unsupportedChatCapabilities,
+      ...unsupportedThreadCapabilities,
       nativeAttachments: vision ? "supported" : "unsupported",
       reasoning: available ? (reasoning ? "unavailable" : "unsupported") : "unavailable",
       usage: "unavailable",
       // Octant Harness keeps a Code session's transcript and compacts it. Chat and
       // Work continue their journaled session too, but the host plans and compacts
       // their history and rebuilds a fresh session from it after a compaction.
-      sessionCompaction: { chat: "unsupported", work: "unsupported", code: "supported" },
+      sessionCompaction: {
+        [THREAD_ROUTE.text]: "unsupported",
+        [THREAD_ROUTE.folder]: "unsupported",
+        [THREAD_ROUTE.checkout]: "supported",
+      },
       compactionPoint: "supported",
-      // A rewound Code thread continues a copy of its own transcript cut back at
+      // A rewound checkout thread continues a copy of its own transcript cut back at
       // the last kept turn, so the removed turns never reach the model.
       sessionRollback: "supported",
     },

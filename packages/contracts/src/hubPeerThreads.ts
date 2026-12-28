@@ -1,3 +1,4 @@
+import { FolderBoundRoute } from "./threadRoute";
 import { Schema } from "effect";
 import { decodeHostAnswer } from "./hostAnswer";
 import { GuidString, NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
@@ -17,7 +18,7 @@ import {
   MAX_THREAD_MENTION_TRANSCRIPT_ENTRIES,
   ThreadMentionTranscriptEntry,
 } from "./threadMention";
-import { WorkAccess } from "./workThreads";
+import { FolderThreadAccess } from "./folderThreads";
 import { PeerCapabilityTarget } from "./peerCapabilityTarget";
 export * from "./peerCapabilityTarget";
 
@@ -158,7 +159,7 @@ export type PeerCapabilityUnavailableTarget = typeof PeerCapabilityUnavailableTa
 export const PeerThreadsCapabilitiesRequest = Schema.Struct({
   projectId: Schema.optional(ProjectId),
   search: Schema.optional(Schema.String.check(Schema.isMaxLength(128))),
-  callerLevel: Schema.optional(WorkAccess),
+  callerLevel: Schema.optional(FolderThreadAccess),
   /** The picker needs labels beyond the tool's short list, without detailed option schemas. */
   forComposer: Schema.optional(Schema.Literal(true)),
 }).check(
@@ -175,12 +176,12 @@ export type PeerThreadsCapabilitiesRequest = typeof PeerThreadsCapabilitiesReque
 export const PeerThreadsCapabilitiesResponse = Schema.Struct({
   platform: Schema.Literals(["darwin", "linux", "win32", "other"]),
   load: Schema.Literals(["light", "busy", "heavy"]),
-  ceiling: Schema.optional(WorkAccess),
+  ceiling: Schema.optional(FolderThreadAccess),
   projects: Schema.Array(
     Schema.Struct({
       projectId: ProjectId,
       name: PeerThreadTitle,
-      mode: Schema.Literals(["work", "code"]),
+      mode: FolderBoundRoute,
     }),
   ).check(Schema.isMaxLength(256)),
   targets: Schema.Array(PeerCapabilityTarget).check(Schema.isMaxLength(256)),
@@ -231,12 +232,12 @@ export type PeerThreadActOperation = typeof PeerThreadActOperation.Type;
  */
 export const PeerThreadActRequest = Schema.Struct({
   /** A coordinator launch must still reach the selected kind of Project. */
-  workerMode: Schema.optional(Schema.Literals(["work", "code"])),
+  workerMode: Schema.optional(FolderBoundRoute),
   operation: PeerThreadActOperation,
   projectId: ProjectId,
   threadId: Schema.optional(SiblingThreadId),
   callerThreadId: SiblingThreadId,
-  callerLevel: WorkAccess,
+  callerLevel: FolderThreadAccess,
   fields: Schema.Record(Schema.String, Schema.Unknown),
 });
 export type PeerThreadActRequest = typeof PeerThreadActRequest.Type;

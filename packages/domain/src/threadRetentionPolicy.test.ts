@@ -213,7 +213,7 @@ describe("decidePurgeThreads", () => {
         confirm: true,
         scope: threadScope,
         threadExists: true,
-        threadIdHeldByAnotherMode: true,
+        threadIdHeldByAnotherRoute: true,
       }),
     ).toMatchObject({ kind: "refused", reason: "invalid" });
   });

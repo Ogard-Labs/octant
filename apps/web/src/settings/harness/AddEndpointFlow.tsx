@@ -1693,8 +1693,8 @@ function keyMissingReason(keysHere: boolean): string {
     : "It needs its API key, which you add in the Octant desktop app.";
 }
 
-/** Why a tool check left a model Chat only, in words that say what to do. */
-export function chatOnlyReason(check: ModelToolCheck, keysHere: boolean): string {
+/** Why a model's tool check failed, in words that say what to do. */
+export function toolsUnavailableReason(check: ModelToolCheck, keysHere: boolean): string {
   if (check.outcome !== "failed") {
     return check.outcome === "unsupported" ? "It answered without calling Octant's test tool." : "";
   }
@@ -1752,13 +1752,13 @@ function VerifyStep(props: VerifyStepProps) {
       check.outcome === "supported"
         ? { kind: "verified" }
         : {
-            kind: "chat-only",
+            kind: "without-tools",
             reason: keyMissing
               ? keyMissingReason(props.credentialManagementAvailable)
               : local && check.outcome === "unsupported"
                 ? // Ollama answers for a model it says takes no tools without a request.
                   "Ollama says it can't use tools, or it answered without calling Octant's test tool."
-                : chatOnlyReason(check, props.credentialManagementAvailable),
+                : toolsUnavailableReason(check, props.credentialManagementAvailable),
             retry: true,
           },
     );
@@ -1797,7 +1797,7 @@ function VerifyStep(props: VerifyStepProps) {
   return (
     <>
       <StepHeading
-        detail="Octant gives its tools only to a model it has seen call one. A model that doesn't is still added, for chat."
+        detail="Models can answer without tools. Octant enables tools once it sees the model call one."
         headingRef={props.headingRef}
       >
         Verify tools
@@ -1827,11 +1827,11 @@ function VerifyStep(props: VerifyStepProps) {
                   </span>
                 ) : (
                   <>
-                    <span className="chat-only-verify">
-                      <span className="chat-only-verify__label">Chat only</span>
+                    <span className="verify-model-tools">
+                      <span className="verify-model-tools__label">No tools</span>
                       {check.retry ? (
                         <>
-                          <span aria-hidden="true" className="chat-only-verify__separator">
+                          <span aria-hidden="true" className="verify-model-tools__separator">
                             ·
                           </span>
                           <OctantButton
@@ -1860,7 +1860,7 @@ function VerifyStep(props: VerifyStepProps) {
       <p className="endpoint-flow__hint" role="status">
         {running
           ? "Checking one model at a time…"
-          : `${verifiedCount} of ${props.chosen.length} verified for tools. Chat only models are added and answer in chat.`}
+          : `${verifiedCount} of ${props.chosen.length} verified for tools. Other models can answer without tools.`}
       </p>
       <FlowActions>
         <OctantButton disabled={running} onClick={props.onContinue} type="button">
@@ -1927,7 +1927,7 @@ function AgentsStep(props: AgentsStepProps) {
   const verified = props.chosen.filter((modelId) =>
     mayTakeAgentWork(props.checks[String(modelId)]),
   );
-  const chatOnly = props.chosen.filter(
+  const withoutTools = props.chosen.filter(
     (modelId) => !mayTakeAgentWork(props.checks[String(modelId)]),
   );
 
@@ -2030,7 +2030,7 @@ function AgentsStep(props: AgentsStepProps) {
               <li key={String(modelId)}>
                 <label className="endpoint-flow__check">
                   <OctantCheckbox
-                    {...(allowed ? {} : { "aria-describedby": `${ids}-chat-only` })}
+                    {...(allowed ? {} : { "aria-describedby": `${ids}-without-tools` })}
                     aria-label={`Agents can use ${nameOf(modelId)}`}
                     checked={already || agentPicks.has(String(modelId))}
                     disabled={!allowed || already || saving}
@@ -2043,8 +2043,8 @@ function AgentsStep(props: AgentsStepProps) {
                   />
                   <span className="endpoint-pick__name">{nameOf(modelId)}</span>
                   {allowed ? null : (
-                    <span className="endpoint-tag" data-kind="chat-only">
-                      Chat only
+                    <span className="endpoint-tag" data-kind="without-tools">
+                      No tools
                     </span>
                   )}
                   {already ? <span className="endpoint-tag">Already used</span> : null}
@@ -2053,10 +2053,9 @@ function AgentsStep(props: AgentsStepProps) {
             );
           })}
         </ul>
-        {chatOnly.length === 0 ? null : (
-          <p className="endpoint-flow__hint" id={`${ids}-chat-only`}>
-            Chat only models can't take agent work, not even jobs that send no tools. Verify tools
-            first.
+        {withoutTools.length === 0 ? null : (
+          <p className="endpoint-flow__hint" id={`${ids}-without-tools`}>
+            Verify tools before assigning a model to an agent job, even if that job uses no tools.
           </p>
         )}
       </fieldset>
@@ -2142,7 +2141,7 @@ function DoneStep(props: {
   const verified = props.chosen.filter((modelId) =>
     mayTakeAgentWork(props.checks[String(modelId)]),
   ).length;
-  const chatOnly = props.chosen.length - verified;
+  const withoutTools = props.chosen.length - verified;
   return (
     <>
       <StepHeading headingRef={props.headingRef}>
@@ -2158,7 +2157,7 @@ function DoneStep(props: {
             {[
               `${props.chosen.length} ${props.chosen.length === 1 ? "model" : "models"} in the model picker`,
               verified === 0 ? undefined : `${verified} verified for tools`,
-              chatOnly === 0 ? undefined : `${chatOnly} Chat only`,
+              withoutTools === 0 ? undefined : `${withoutTools} without tools`,
             ]
               .filter((part): part is string => part !== undefined)
               .join(" · ")}

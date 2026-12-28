@@ -1,4 +1,4 @@
-import type { ProviderExecutionPolicy, WorkAccess } from "@octant/contracts";
+import type { ProviderExecutionPolicy, FolderThreadAccess } from "@octant/contracts";
 import type { ScriptedWorkflowLevel } from "@octant/contracts/scripted-workflows";
 import { permissionModeOf } from "@octant/domain/guardrail-policy";
 import { isScriptedWorkflowName } from "@octant/domain/scripted-workflow-policy";
@@ -476,7 +476,7 @@ export function createScriptedWorkflowsHostPort(
 // Composing the tool
 
 /**
- * The Work turn's `octant_workflows`: the platform plugin over this port,
+ * The folder turn's `octant_workflows`: the platform plugin over this port,
  * wrapped so a read of a run, a step or a result marks the reading thread.
  * Code builds the same plugin inside its platform set instead.
  */
@@ -544,14 +544,14 @@ export function refuseScriptedWorkflowToolInHostScope(
 // ---------------------------------------------------------------------------
 // Levels
 
-/** A Work thread's access as a workflow level; Plan and no access have none. */
-export function scriptedWorkflowLevelOfWorkAccess(
-  access: WorkAccess | undefined,
+/** A folder thread's access as a workflow level; Plan and no access have none. */
+export function scriptedWorkflowLevelOfFolderThreadAccess(
+  access: FolderThreadAccess | undefined,
 ): ScriptedWorkflowLevel | undefined {
   return access === undefined || access === "plan" ? undefined : access;
 }
 
-/** A Code thread's posture as a workflow level; Plan and no posture have none. */
+/** A checkout thread's posture as a workflow level; Plan and no posture have none. */
 export function scriptedWorkflowLevelOfCodeAccess(
   access:
     | {

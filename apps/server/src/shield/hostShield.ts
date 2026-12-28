@@ -1,12 +1,11 @@
 import { randomUUID } from "node:crypto";
 import {
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeSpendCeilingReservationId,
   type AutoReviewer,
-  decodeWorkThreadId,
-  type CodeThread,
-  type WorkAccess,
-  type WorkThread,
+  type ThreadWithCheckout,
+  type FolderThreadAccess,
+  type ThreadWithFolderGrant,
   type ProviderCapabilities,
   type ProviderExecutionPolicy,
   type ProviderInstanceId,
@@ -15,12 +14,13 @@ import {
   type ShieldModelChoice,
   type ShieldWatcherLabel,
   type TurnUsage,
+  type ThreadId,
 } from "@octant/contracts";
 import {
   permissionModeOf,
   resolveGuardrail,
   shieldReviewsPrompts,
-  workThreadAccessOf,
+  folderAccessOf,
   type ThreadAccess,
   type GuardrailResolution,
 } from "@octant/domain/guardrail-policy";
@@ -43,20 +43,17 @@ const SHIELD_PERSON_MESSAGE_COUNT = 12;
 const SHIELD_CALL_TOKEN_BOUND = 4_096;
 
 export interface HostShieldDependencies {
-  readonly readCodeThread: (threadId: CodeThread["id"]) => CodeThread | undefined;
+  readonly readThreadWithCheckout: (threadId: ThreadId) => ThreadWithCheckout | undefined;
   /**
-   * A Work thread, which Shield reviews at Auto as it reviews a Code thread:
+   * A folder thread, which Shield reviews at Auto as it reviews a checkout thread:
    * Work and Code share one capability set at the thread's level. Absent,
-   * Shield reviews Code threads only.
+   * Shield reviews checkout threads only.
    */
-  readonly readWorkThread?: (threadId: WorkThread["id"]) => WorkThread | undefined;
-  /** The level a Work thread's running turn runs at, when one runs. */
-  readonly readWorkTurnAccess?: (threadId: string) => WorkAccess | undefined;
-  /** A Work thread's own turn prompts, oldest first: what the person wrote. */
-  readonly workPersonMessages?: (
-    threadId: WorkThread["id"],
-    limit: number,
-  ) => ReadonlyArray<string>;
+  readonly readThreadWithFolderGrant?: (threadId: ThreadId) => ThreadWithFolderGrant | undefined;
+  /** The level a folder thread's running turn runs at, when one runs. */
+  readonly readFolderTurnAccess?: (threadId: string) => FolderThreadAccess | undefined;
+  /** A folder thread's own turn prompts, oldest first: what the person wrote. */
+  readonly workPersonMessages?: (threadId: ThreadId, limit: number) => ReadonlyArray<string>;
   /** The posture the thread's running turn may use, when one runs. */
   readonly readTurnExecutionPolicy?: (threadId: string) => ProviderExecutionPolicy | undefined;
   /** Whether the thread's running turn may use Auto, when one runs. */
@@ -80,7 +77,7 @@ export interface HostShieldDependencies {
   /** What the Watcher found in what the thread read: kinds only, never text. */
   readonly watcherLabels: (threadId: string) => ReadonlyArray<ShieldWatcherLabel>;
   /** The thread's own turn prompts, oldest first: what the person wrote. */
-  readonly personMessages: (threadId: CodeThread["id"], limit: number) => ReadonlyArray<string>;
+  readonly personMessages: (threadId: ThreadId, limit: number) => ReadonlyArray<string>;
   /** The person's chosen Shield model, when they picked one. */
   readonly chosenModel?: () => ShieldModelChoice | undefined;
   /**
@@ -97,7 +94,9 @@ export interface HostShieldDependencies {
     providerInstanceId: ProviderInstanceId,
   ) => string | undefined;
   /** The person's Auto reviewer for a thread: its Project's, else Settings'. */
-  readonly chosenReviewer?: (thread: CodeThread | WorkThread) => AutoReviewer | undefined;
+  readonly chosenReviewer?: (
+    thread: ThreadWithCheckout | ThreadWithFolderGrant,
+  ) => AutoReviewer | undefined;
   readonly spendCeiling?: Pick<SpendCeilingService, "admit" | "settle" | "abandon">;
   /**
    * Records what one review's model call used under the reviewed thread, so
@@ -149,24 +148,24 @@ export interface HostShield extends ShieldReviewPort {
 const AUTO_ACCESS: ThreadAccess = { executionPolicy: "approval-gated", autoApprove: true };
 
 /**
- * Octant Shield as this host wires it, for Work and Code threads. It is the thread's
+ * Octant Shield as this host wires it, for folder and checkout threads. It is the thread's
  * reviewer at Auto on a prompting posture when the person chose it, or when
  * the thread's provider has no reviewer of its own; the provider's own
  * reviewer keeps answering where it exists and was not overruled.
  */
 export function createHostShield(deps: HostShieldDependencies): HostShield {
   let showDecision: ((input: ShieldTranscriptRecord) => void) | undefined;
-  const readThread = (threadId: string): CodeThread | undefined => {
+  const readThread = (threadId: string): ThreadWithCheckout | undefined => {
     try {
-      return deps.readCodeThread(decodeCodeThreadId(threadId));
+      return deps.readThreadWithCheckout(decodeThreadId(threadId));
     } catch {
       return undefined;
     }
   };
-  const readWorkThread = (threadId: string): WorkThread | undefined => {
-    if (deps.readWorkThread === undefined) return undefined;
+  const readThreadWithFolderGrant = (threadId: string): ThreadWithFolderGrant | undefined => {
+    if (deps.readThreadWithFolderGrant === undefined) return undefined;
     try {
-      return deps.readWorkThread(decodeWorkThreadId(threadId));
+      return deps.readThreadWithFolderGrant(decodeThreadId(threadId));
     } catch {
       return undefined;
     }
@@ -179,7 +178,7 @@ export function createHostShield(deps: HostShieldDependencies): HostShield {
     const code = readThread(threadId);
     if (code !== undefined) {
       return {
-        kind: "code-thread" as const,
+        kind: "thread.checkout" as const,
         thread: code,
         access: {
           executionPolicy: deps.readTurnExecutionPolicy?.(threadId) ?? code.executionPolicy,
@@ -187,12 +186,12 @@ export function createHostShield(deps: HostShieldDependencies): HostShield {
         },
       };
     }
-    const work = readWorkThread(threadId);
+    const work = readThreadWithFolderGrant(threadId);
     if (work === undefined) return undefined;
     return {
-      kind: "work-thread" as const,
+      kind: "thread.folder" as const,
       thread: work,
-      access: workThreadAccessOf(deps.readWorkTurnAccess?.(threadId) ?? work.access),
+      access: folderAccessOf(deps.readFolderTurnAccess?.(threadId) ?? work.access),
     };
   };
   const modelFor = (thread: {
@@ -281,7 +280,7 @@ export function createHostShield(deps: HostShieldDependencies): HostShield {
         const thread = readThread(threadId);
         if (thread !== undefined)
           return deps.personMessages(thread.id, SHIELD_PERSON_MESSAGE_COUNT);
-        const work = readWorkThread(threadId);
+        const work = readThreadWithFolderGrant(threadId);
         return work === undefined
           ? []
           : (deps.workPersonMessages?.(work.id, SHIELD_PERSON_MESSAGE_COUNT) ?? []);
@@ -299,7 +298,7 @@ export function createHostShield(deps: HostShieldDependencies): HostShield {
           spend: shieldSpend(
             deps.spendCeiling,
             deps.recordUsage,
-            (threadId) => subjectOf(threadId)?.kind ?? "code-thread",
+            (threadId) => subjectOf(threadId)?.kind ?? "thread.checkout",
           ),
         }),
     clock: deps.clock ?? (() => new Date().toISOString()),
@@ -359,7 +358,7 @@ export function createHostShield(deps: HostShieldDependencies): HostShield {
 function shieldSpend(
   spendCeiling: Pick<SpendCeilingService, "admit" | "settle" | "abandon"> | undefined,
   recordUsage: HostShieldDependencies["recordUsage"],
-  threadTypeOf: (threadId: string) => "work-thread" | "code-thread",
+  threadTypeOf: (threadId: string) => "thread.folder" | "thread.checkout",
 ): NonNullable<ConstructorParameters<typeof OctantShield>[0]["spend"]> {
   return {
     admit: ({ threadId, projectId, model }) => {

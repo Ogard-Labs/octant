@@ -1,15 +1,20 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { describe, expect, it } from "vitest";
-import { decodeChatCommand, decodeCodeCommand, decodeWorkThreadCommand } from "@octant/contracts";
+import {
+  decodeFolderlessThreadCommand,
+  decodeCheckoutThreadCommand,
+  decodeFolderThreadCommand,
+} from "@octant/contracts";
 import { decodeStableHostId } from "@octant/contracts/remote-access";
 import { createInMemoryDeviceKeyStore } from "./remotePairingClient";
 import { createRemoteSessionBridge } from "./remoteSessionBridge";
 import {
-  exerciseRemoteChatMutation,
-  exerciseRemoteChatSurface,
+  exerciseRemoteFolderlessMutation,
+  exerciseRemoteFolderlessThreadSurface,
   exerciseRemoteCodeMutation,
-  exerciseRemoteCodeSurface,
+  exerciseRemoteCheckoutSurface,
   exerciseRemoteWorkMutation,
-  exerciseRemoteWorkSurface,
+  exerciseRemoteFolderSurface,
   exerciseRemoteProviderSurface,
   exerciseRemoteSettingsSurface,
 } from "./remoteProductMutations";
@@ -46,8 +51,8 @@ async function pemFromPublicKey(publicKey: CryptoKey): Promise<string> {
 const now = "2026-08-03T00:00:00.000Z";
 const providerInstanceId = "10000000-0000-4000-8000-000000000001";
 const fallbackProviderInstanceId = "10000000-0000-4000-8000-000000000009";
-let lastChatCommand: ReturnType<typeof decodeChatCommand> | undefined;
-const workThread = {
+let lastFolderlessThreadCommand: ReturnType<typeof decodeFolderlessThreadCommand> | undefined;
+const folderThread = {
   id: "20000000-0000-4000-8000-000000000001",
   projectId: "30000000-0000-4000-8000-000000000001",
   title: "Remote Work",
@@ -60,7 +65,7 @@ const workThread = {
 };
 
 async function readyBridge(): Promise<ReturnType<typeof createRemoteSessionBridge>> {
-  lastChatCommand = undefined;
+  lastFolderlessThreadCommand = undefined;
   const server = createFakeRemoteServer({
     handleProductRequest({ method, path, body }) {
       if (method === "GET" && path === "/api/chat/bootstrap") {
@@ -82,9 +87,9 @@ async function readyBridge(): Promise<ReturnType<typeof createRemoteSessionBridg
         });
       }
       if (method === "POST" && path === "/api/chat/commands") {
-        const command = decodeChatCommand(body);
-        lastChatCommand = command;
-        if (command.kind !== "update-chat-settings") {
+        const command = decodeFolderlessThreadCommand(body);
+        lastFolderlessThreadCommand = command;
+        if (command.kind !== THREAD_COMMAND.text.updateSettings) {
           return Response.json({ category: "invalid" }, { status: 400 });
         }
         return Response.json({
@@ -93,16 +98,16 @@ async function readyBridge(): Promise<ReturnType<typeof createRemoteSessionBridg
         });
       }
       if (method === "GET" && path === "/api/work/threads/bootstrap") {
-        return Response.json({ threads: [workThread] });
+        return Response.json({ threads: [folderThread] });
       }
       if (method === "POST" && path === "/api/work/threads/commands") {
-        const command = decodeWorkThreadCommand(body);
-        if (command.kind !== "rename-work-thread") {
+        const command = decodeFolderThreadCommand(body);
+        if (command.kind !== THREAD_COMMAND.folder.rename) {
           return Response.json({ category: "invalid" }, { status: 400 });
         }
         return Response.json({
           kind: "thread-updated",
-          thread: { ...workThread, title: command.title, version: 2 },
+          thread: { ...folderThread, title: command.title, version: 2 },
         });
       }
       if (method === "GET" && path === "/api/code/bootstrap") {
@@ -119,8 +124,8 @@ async function readyBridge(): Promise<ReturnType<typeof createRemoteSessionBridg
         });
       }
       if (method === "POST" && path === "/api/code/commands") {
-        const command = decodeCodeCommand(body);
-        if (command.kind !== "update-code-settings") {
+        const command = decodeCheckoutThreadCommand(body);
+        if (command.kind !== THREAD_COMMAND.checkout.updateSettings) {
           return Response.json({ category: "invalid" }, { status: 400 });
         }
         return Response.json({
@@ -165,18 +170,18 @@ async function readyBridge(): Promise<ReturnType<typeof createRemoteSessionBridg
 describe("remoteProductMutations", () => {
   it("exercises mode-valid reads and mutations when ready", async () => {
     const bridge = await readyBridge();
-    await expect(exerciseRemoteChatSurface({ bridge })).resolves.toEqual({ ok: true });
-    await expect(exerciseRemoteChatMutation({ bridge })).resolves.toEqual({ ok: true });
-    expect(lastChatCommand).toMatchObject({
-      kind: "update-chat-settings",
+    await expect(exerciseRemoteFolderlessThreadSurface({ bridge })).resolves.toEqual({ ok: true });
+    await expect(exerciseRemoteFolderlessMutation({ bridge })).resolves.toEqual({ ok: true });
+    expect(lastFolderlessThreadCommand).toMatchObject({
+      kind: THREAD_COMMAND.text.updateSettings,
       providerFallback: {
         providerInstanceId: fallbackProviderInstanceId,
         modelId: "model-a",
       },
     });
-    await expect(exerciseRemoteWorkSurface({ bridge })).resolves.toEqual({ ok: true });
+    await expect(exerciseRemoteFolderSurface({ bridge })).resolves.toEqual({ ok: true });
     await expect(exerciseRemoteWorkMutation({ bridge })).resolves.toEqual({ ok: true });
-    await expect(exerciseRemoteCodeSurface({ bridge })).resolves.toEqual({ ok: true });
+    await expect(exerciseRemoteCheckoutSurface({ bridge })).resolves.toEqual({ ok: true });
     await expect(exerciseRemoteCodeMutation({ bridge })).resolves.toEqual({ ok: true });
   });
 
@@ -191,7 +196,7 @@ describe("remoteProductMutations", () => {
     bridge.connection()?.disconnect();
     await waitUntil(() => bridge.getState().kind === "stale");
 
-    await expect(exerciseRemoteChatMutation({ bridge })).rejects.toMatchObject({
+    await expect(exerciseRemoteFolderlessMutation({ bridge })).rejects.toMatchObject({
       category: "offline",
       message: expect.stringMatching(/disconnected/i),
     });

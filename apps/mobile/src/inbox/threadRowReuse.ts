@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { MobileInboxRow } from "@octant/client-runtime";
 
 /** Keep the same read-only rules for the current, settled and archived lists. */
@@ -8,7 +9,10 @@ export function visibleThreadRows(
 ): ReadonlyArray<MobileInboxRow> {
   const visible: MobileInboxRow[] = [];
   for (const row of rows) {
-    if (row.mode !== "chat" || (!row.toolsOff && !knownToolsOff(row.hostId, row.threadId))) {
+    if (
+      row.mode !== THREAD_ROUTE.text ||
+      (!row.toolsOff && !knownToolsOff(row.hostId, row.threadId))
+    ) {
       visible.push(row);
     } else if (actsAsHostPerson(row.hostId)) {
       visible.push(row.toolsOff ? row : { ...row, toolsOff: true });

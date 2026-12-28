@@ -1,3 +1,6 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { decodeThreadUpdated } from "@octant/contracts/thread";
+import { threadRoute } from "@octant/domain/thread-policy";
 /**
  * Wake-ups a thread's agent asks for, owned by the host. The agent's runtime
  * keeps no schedule of its own: its driver hands each request here through
@@ -18,7 +21,6 @@ import {
   ActorId,
   CorrelationId,
   DEFAULT_THREAD_WAKEUPS_WAITING,
-  decodeCodeThreadUpdated,
   decodeThreadRetentionThreadPurged,
   decodeThreadWakeupChanged,
   decodeThreadWakeupChangedV2,
@@ -32,7 +34,6 @@ import {
   type MessageSender,
   THREAD_WAKEUP_TURN_HEADING,
   UtcTimestamp,
-  WorkThreadUpdated,
   type EventActor,
   type EventEnvelope,
   type ThreadWakeup,
@@ -64,7 +65,6 @@ const decodeActorId = Schema.decodeUnknownSync(ActorId);
 const decodeCorrelationId = Schema.decodeUnknownSync(CorrelationId);
 const decodeEventId = Schema.decodeUnknownSync(EventId);
 const decodeTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
-const decodeWorkThreadUpdated = Schema.decodeUnknownSync(WorkThreadUpdated);
 
 /** What the service asks a mode when a wake-up comes due. */
 export interface ThreadWakeupModePort {
@@ -121,7 +121,7 @@ type MergeRequest = (
       readonly number: number;
       readonly baseBranch?: string;
     }
-  | (GitlabMergeAssignment & { readonly mode: "code" })
+  | (GitlabMergeAssignment & { readonly mode: typeof THREAD_ROUTE.checkout })
 ) & {
   readonly threadId: string;
   readonly prompt: string;
@@ -176,7 +176,10 @@ export interface ThreadWakeupServiceOptions {
   readonly journal: Pick<Journal, "append" | "replayAggregateType">;
   readonly clock: () => Date;
   readonly uuid: () => string;
-  readonly ports: { readonly work: ThreadWakeupModePort; readonly code: ThreadWakeupModePort };
+  readonly ports: {
+    readonly [THREAD_ROUTE.folder]: ThreadWakeupModePort;
+    readonly [THREAD_ROUTE.checkout]: ThreadWakeupModePort;
+  };
   /** When this host process started: a wake-up due before it was missed. */
   readonly hostStartedAt?: Date;
   /** Injectable so tests drive due times by hand. */
@@ -415,15 +418,17 @@ export class ThreadWakeupService {
   }
 
   #watchThread(event: { readonly eventName: string; readonly payload: unknown }): void {
-    if (event.eventName === "work.thread-updated@1") {
-      const { thread } = decodeWorkThreadUpdated(event.payload);
-      if (thread.lifecycle !== "active") this.#closeThread("work", String(thread.id));
-    } else if (event.eventName === "code.thread-updated@1") {
-      const { thread } = decodeCodeThreadUpdated(event.payload);
-      if (thread.lifecycle === "archived") this.#closeThread("code", String(thread.id));
+    if (event.eventName === "thread.updated@1") {
+      const { thread } = decodeThreadUpdated(event.payload);
+      const mode = threadRoute(thread);
+      if (
+        (mode === THREAD_ROUTE.folder && thread.lifecycle !== "active") ||
+        (mode === THREAD_ROUTE.checkout && thread.lifecycle === "archived")
+      )
+        this.#closeThread(mode, thread.id);
     } else if (event.eventName === THREAD_RETENTION_EVENT_NAMES.threadPurged) {
       const purged = decodeThreadRetentionThreadPurged(event.payload);
-      if (purged.mode === "work" || purged.mode === "code") {
+      if (purged.mode === THREAD_ROUTE.folder || purged.mode === THREAD_ROUTE.checkout) {
         this.#forgetThread(purged.mode, String(purged.threadId));
       }
     }
@@ -507,7 +512,7 @@ export class ThreadWakeupService {
       id: decodeThreadWakeupId(this.#options.uuid()),
       mode,
       threadId,
-      providerToolName: mode === "code" ? "octant_pull_request" : "octant_routines",
+      providerToolName: mode === THREAD_ROUTE.checkout ? "octant_pull_request" : "octant_routines",
       prompt,
       schedule,
       humanSchedule: mergeDescription(schedule),
@@ -540,7 +545,7 @@ export class ThreadWakeupService {
   ) {
     try {
       if ("forge" in target) {
-        if (!this.#options.readGitlabMerge || mode !== "code")
+        if (!this.#options.readGitlabMerge || mode !== THREAD_ROUTE.checkout)
           return {
             status: "refused",
             reason: "GitLab merge waits are unavailable on this host.",
@@ -966,7 +971,9 @@ export class ThreadWakeupService {
   }
 
   #portFor(mode: ThreadWakeupMode): ThreadWakeupModePort {
-    return mode === "work" ? this.#options.ports.work : this.#options.ports.code;
+    return mode === THREAD_ROUTE.folder
+      ? this.#options.ports[THREAD_ROUTE.folder]
+      : this.#options.ports[THREAD_ROUTE.checkout];
   }
 }
 

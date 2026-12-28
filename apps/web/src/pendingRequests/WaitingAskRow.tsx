@@ -3,7 +3,7 @@ import { CirclePause } from "../ui/icons";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useAgentThreadName } from "../agentAccess/agentThreadAttribution";
 import { elapsedLabel } from "../lib/relativeTime";
-import { modeIcons } from "../shell/ModeSwitcher";
+import { threadIcons } from "./threadIcons";
 import { preventPermissionEnter } from "../ui/base/AskAnswer";
 import { OctantButton } from "../ui/base/OctantButton";
 import type { PendingRequestAnswerResult, WaitingAskAnswer } from "./pendingRequests";
@@ -117,7 +117,7 @@ export function WaitingAskRow(props: WaitingAskRowProps) {
 
   const threadLabel =
     agentName === undefined ? ask.threadTitle : `${agentName} · ${ask.threadTitle}`;
-  const ModeIcon = modeIcons[ask.mode];
+  const ThreadIcon = threadIcons[ask.mode];
   const groupLabel =
     ask.kind === "tool-approval" || ask.kind === "browser-approval"
       ? `${threadLabel} needs your approval`
@@ -154,7 +154,7 @@ export function WaitingAskRow(props: WaitingAskRowProps) {
         lineIsStatus={notice !== undefined || settledLine !== undefined}
         mark={
           props.slotMark ?? (
-            <ModeIcon aria-hidden="true" className="pending-request__mark" size={16} />
+            <ThreadIcon aria-hidden="true" className="pending-request__mark" size={16} />
           )
         }
         onOpenThread={() => props.onOpenThread(ask)}
@@ -173,7 +173,7 @@ export function WaitingAskRow(props: WaitingAskRowProps) {
       <div className="pending-request__head">
         {props.inThread === true ? null : (
           <>
-            <ModeIcon aria-hidden="true" className="pending-request__mark" size={16} />
+            <ThreadIcon aria-hidden="true" className="pending-request__mark" size={16} />
             <OctantButton
               className="oct-row-label pending-request__title window-no-drag"
               onClick={() => props.onOpenThread(ask)}

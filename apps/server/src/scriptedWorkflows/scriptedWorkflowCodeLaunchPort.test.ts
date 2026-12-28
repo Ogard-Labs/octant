@@ -1,12 +1,12 @@
 import { createHash } from "node:crypto";
 import {
   decodeCodeEvidenceReference,
-  decodeCodeFailure,
+  decodeCheckoutThreadFailure,
   decodeCodeOperationResult,
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   type CodeEvidenceReference,
   type CodeOperationResult,
-  type CodeThread,
+  type ThreadWithCheckout,
 } from "@octant/contracts";
 import type { ScriptedWorkflowFoldedRun } from "@octant/domain/scripted-workflow-policy";
 import { afterEach, describe, expect, it } from "vitest";
@@ -14,9 +14,9 @@ import type {
   CodeCutOffOperationSettlement,
   CodeOperationObservation,
   CodeOperationObservedRecord,
-} from "../code/codeOperationObservation";
-import type { CodeOperationExecuteOptions } from "../code/codeOperationService";
-import { CodeServiceError } from "../code/codeService";
+} from "../checkout/codeOperationObservation";
+import type { CodeOperationExecuteOptions } from "../checkout/codeOperationService";
+import { CheckoutThreadServiceError } from "../checkout/checkoutThreadService";
 import { StructuredOutputStore } from "../structuredOutput/structuredOutputService";
 import {
   PROJECT_ID,
@@ -30,7 +30,7 @@ import {
 import type { ScriptedWorkflowIngestionRecord } from "./scriptedWorkflowOutsideContent";
 import type {
   ScriptedWorkflowCodeReceiver,
-  ScriptedWorkflowCodeThreadCreation,
+  ScriptedWorkflowCheckoutThreadCreation,
 } from "./scriptedWorkflowHost";
 import { scriptedWorkflowThreadLinkId } from "./scriptedWorkflowEventStore";
 import type { ScriptedWorkflowFenceAnswer } from "./scriptedWorkflowOwnership";
@@ -51,8 +51,8 @@ function sha256(text: string): string {
   return createHash("sha256").update(Buffer.from(text, "utf8")).digest("hex");
 }
 
-function codeThread(id: string): CodeThread {
-  return decodeCodeThread({
+function checkoutThread(id: string): ThreadWithCheckout {
+  return decodeThreadWithCheckout({
     id,
     projectId: PROJECT_ID,
     bindingRevisionId: "70000000-0000-4000-8000-000000000001",
@@ -85,7 +85,7 @@ function codeThread(id: string): CodeThread {
  * answers; nothing here is evidence about the real Code runtime.
  */
 class StubCode implements ScriptedWorkflowCodeReceiver {
-  readonly threads = new Map<string, CodeThread>();
+  readonly threads = new Map<string, ThreadWithCheckout>();
   readonly records = new Map<string, CodeOperationObservedRecord[]>();
   readonly asks = new Map<string, Array<{ ask: "question" | "approval"; requestId: string }>>();
   readonly live = new Set<string>();
@@ -99,12 +99,12 @@ class StubCode implements ScriptedWorkflowCodeReceiver {
   turns: string[] = [];
   hold: ReturnType<ScriptedWorkflowCodeReceiver["restartHold"]> = undefined;
   create: (
-    creation: ScriptedWorkflowCodeThreadCreation,
+    creation: ScriptedWorkflowCheckoutThreadCreation,
     options: { readonly signal: AbortSignal; readonly onCreationBoundary: () => void },
   ) => Promise<void> = async (creation, options) => {
     options.onCreationBoundary();
     this.calls.push(`worktree:${creation.threadId}`);
-    this.threads.set(creation.threadId, codeThread(creation.threadId));
+    this.threads.set(creation.threadId, checkoutThread(creation.threadId));
   };
   start: (command: Readonly<Record<string, unknown>>) => CodeOperationResult = (command) =>
     decodeCodeOperationResult({
@@ -208,14 +208,14 @@ function setup(
   return { h, code, runId, port, refusals };
 }
 
-/** A Code Project's run whose first agent step the test receiver ran and ended as `end`. */
+/** A checkout Project's run whose first agent step the test receiver ran and ended as `end`. */
 async function codeRun(end: FakeTurnEnd = { kind: "completed" }): Promise<{
   readonly h: ScriptedTestHarness;
   readonly runId: string;
 }> {
   const h = new ScriptedTestHarness();
   harnesses.push(h);
-  h.receiver.codeProjects.add(PROJECT_ID);
+  h.receiver.checkoutProjects.add(PROJECT_ID);
   const runId = await h.start(h.enable());
   h.receiver.plan({ endsWith: end });
   h.script(runId).agent("triage", { brief: "Triage it." });
@@ -280,7 +280,7 @@ const started = (
   sessionId: "90000000-0000-4000-8000-000000000001",
   promptDigest: sha256(prompt),
 });
-const restart = decodeCodeFailure({
+const restart = decodeCheckoutThreadFailure({
   category: "interrupted",
   message: "Octant restarted.",
   cause: "restart",
@@ -301,8 +301,11 @@ describe("the Code launch port's thread creation", () => {
     const s = setup(h, runId);
     s.code.create = async (_creation, options) => {
       options.onCreationBoundary();
-      throw new CodeServiceError(
-        decodeCodeFailure({ category: "failed", message: "The worktree could not be made." }),
+      throw new CheckoutThreadServiceError(
+        decodeCheckoutThreadFailure({
+          category: "failed",
+          message: "The worktree could not be made.",
+        }),
       );
     };
     const answer = await s.port.prepareThread(prepareInput(s, []));
@@ -334,7 +337,7 @@ describe("the Code launch port's send of a marked run", () => {
     });
     const claim = claimOf(h, runId);
     const thread = linkedThreadOf(h, runId);
-    s.code.threads.set(thread, codeThread(thread));
+    s.code.threads.set(thread, checkoutThread(thread));
     const marked = { ...h.run(runId), outsideContent: true };
     const send = () =>
       s.port.send({ claim, threadId: thread, request: REQUEST, run: marked, fence: () => CURRENT });
@@ -476,7 +479,7 @@ describe("the Code launch port's lookup", () => {
     const s = setup(h, runId);
     const claim = claimOf(h, runId);
     const thread = linkedThreadOf(h, runId);
-    s.code.threads.set(thread, codeThread(thread));
+    s.code.threads.set(thread, checkoutThread(thread));
     await s.port.lookup(claim);
     s.code.records.set(operationOf(claim), [
       started(thread),
@@ -503,7 +506,7 @@ describe("the Code launch port's send", () => {
 
     const s = setup(h, runId);
     const thread = linkedThreadOf(h, runId);
-    s.code.threads.set(thread, codeThread(thread));
+    s.code.threads.set(thread, checkoutThread(thread));
     const answer = await s.port.send({
       claim,
       threadId: thread,
@@ -571,7 +574,7 @@ describe("a Code continuation", () => {
     expect(continuation.slot).toBe("continuation-1");
     const s = setup(h, runId);
     const thread = linkedThreadOf(h, runId);
-    s.code.threads.set(thread, codeThread(thread));
+    s.code.threads.set(thread, checkoutThread(thread));
     const send = () =>
       s.port.send({
         claim: continuation,
@@ -595,11 +598,11 @@ describe("a Code continuation", () => {
     expect(s.code.calls).toContain(`lift:${thread}:${operationOf(stopped)}`);
   });
 
-  it("the continuation's own accepted Code turn passes the predecessor rule", async () => {
+  it("the continuation's own accepted checkout turn passes the predecessor rule", async () => {
     const { h, runId, stopped, continuation } = await continued();
     const code = new StubCode();
     const thread = linkedThreadOf(h, runId);
-    code.threads.set(thread, codeThread(thread));
+    code.threads.set(thread, checkoutThread(thread));
     code.records.set(operationOf(stopped), [started(thread)]);
     const holds = scriptedWorkflowCodePredecessorHolds(code, () => ({
       providerInstanceId: PROVIDER,
@@ -616,11 +619,11 @@ describe("a Code continuation", () => {
     expect(holds(run, continuation, "after-acceptance")).toBe(false);
   });
 
-  it("before acceptance, only the continuation's own Code turn may already follow the stopped one", async () => {
+  it("before acceptance, only the continuation's own checkout turn may already follow the stopped one", async () => {
     const { h, runId, stopped, continuation } = await continued();
     const code = new StubCode();
     const thread = linkedThreadOf(h, runId);
-    code.threads.set(thread, codeThread(thread));
+    code.threads.set(thread, checkoutThread(thread));
     code.records.set(operationOf(stopped), [started(thread)]);
     const holds = scriptedWorkflowCodePredecessorHolds(code, () => ({
       providerInstanceId: PROVIDER,

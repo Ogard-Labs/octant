@@ -1,5 +1,5 @@
 import { createContext, lazy, Suspense, useContext, useState, type ReactNode } from "react";
-import type { CodeCheckChoice } from "../code/codeThreadCommands";
+import type { CodeCheckChoice } from "../checkout/checkoutThreadCommands";
 import { LazyPartBoundary } from "../shell/windowNotice";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 

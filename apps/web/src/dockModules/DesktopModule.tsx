@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createDesktopPaneClient } from "@octant/client-runtime/desktop-pane-client";
 import { useMemo } from "react";
 import { DesktopPane } from "../desktop/DesktopPane";
@@ -25,8 +26,8 @@ export default function DesktopModule(props: DesktopModuleProps) {
       return undefined;
     }
   }, [serverUrl, windowCapability]);
-  if (props.subject.mode !== "code" && props.subject.mode !== "work") {
-    return unavailable("desktop", "It opens from a Code or Work thread.");
+  if (props.subject.mode !== THREAD_ROUTE.checkout && props.subject.mode !== THREAD_ROUTE.folder) {
+    return unavailable("desktop", "Open a thread with folder access.");
   }
   if (client === undefined) {
     return unavailable("desktop", "This window can't reach this computer's desktops.");

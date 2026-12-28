@@ -714,7 +714,7 @@ directory, which it shares with the person's own use, outside Octant's
 revocation. A Code thread's approval is answered `once` on either of the
 thread's settings, whatever the host's default
 ([The thread's own persistence](runtime-acp.md#the-threads-own-persistence)), and does not
-say a grant is saved. In Work, and for a helper outside Strict, it is answered `always` (built): the answer is journaled
+say a grant is saved. In a folder thread, and for a helper outside Strict, it is answered `always` (built): the answer is journaled
 like any other, and the approval's description says the grant lives in
 OpenCode's own settings for the repository, where clearing it is the way to
 revoke it. It is the one case where a plain allow is kept at **One action at a
@@ -2118,7 +2118,7 @@ starts a Code session at the same level, and a Work turn journals `shell` and
   (`change-work-thread-access`, journaled on the thread); raising a thread or
   the Settings default to Full access is open to a local window and to a device the host's own person paired, as in Code (maintainer decision, 2026-11-12). A caller with narrower authority than the thread (a goal-loop round,
   a routine, a delegated turn) runs the turn at the thread's level clamped to
-  its own (`clampWorkAccess`).
+  its own (`clampFolderThreadAccess`).
 
 - **Developer tools:** a Work Project's switch
   (`change-work-project-developer-tools`, journaled as

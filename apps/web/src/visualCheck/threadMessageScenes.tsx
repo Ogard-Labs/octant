@@ -1,9 +1,10 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { messageSenderOf } from "@octant/client-runtime/message-sender-words";
 import {
   agentThreadMessageHeader,
   agentThreadMessageWakePrompt,
 } from "@octant/domain/agent-thread-message";
-import { ChatRichText } from "../chat/ChatRichText";
+import { FolderlessRichText } from "../folderless/FolderlessRichText";
 import {
   ThreadReferencesContext,
   type ThreadReferenceLists,
@@ -25,9 +26,9 @@ const RUNNERS = "9a2d3c4b-5e6f-4a70-9b8c-0d1e2f3a4b5c";
 const PROJECT = "33333333-3333-4333-8333-333333333333";
 
 const LISTS: ThreadReferenceLists = {
-  chat: [],
-  work: [],
-  code: [
+  [THREAD_ROUTE.text]: [],
+  [THREAD_ROUTE.folder]: [],
+  [THREAD_ROUTE.checkout]: [
     { threadId: RELEASE, title: "Prepare the release", projectId: PROJECT },
     { threadId: DOCS, title: "Rewrite the install guide", projectId: PROJECT },
   ],
@@ -89,7 +90,7 @@ function ThreadMessagesScene() {
           );
         })}
         <article className="turn-agent">
-          <ChatRichText body={REPLY} />
+          <FolderlessRichText body={REPLY} />
         </article>
       </div>
     </ThreadReferencesContext.Provider>

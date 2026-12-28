@@ -1,7 +1,9 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { join } from "node:path";
 import { decodeProjectId } from "@octant/contracts";
 import { CLAUDE_ACCOUNT_PROFILE, CODEX_ACCOUNT_PROFILE } from "@octant/domain";
 import { keychainServicePrefix, type KeychainServiceFamily } from "@octant/host-runtime";
+import { THREAD_ATTACHMENT_DIRECTORIES } from "./attachments/threadAttachmentPaths";
 import { localHostDisplayName } from "./localHostDisplayName";
 import type {
   HostDataMap,
@@ -43,10 +45,19 @@ const CACHE_DIRECTORIES: ReadonlyArray<{ readonly name: string; readonly relativ
   { name: "Local provider usage history", relative: "local-usage-cache.sqlite3" },
   { name: "Provider plan usage", relative: "providers/plan-usage.json" },
   { name: "Provider usage readings", relative: "providers/usage-readings.json" },
-  { name: "Chat scratch", relative: "chat/scratch" },
-  { name: "Chat attachments", relative: "chat/threads" },
-  { name: "Work attachments", relative: "work-threads" },
-  { name: "Code attachments", relative: "code-threads" },
+  { name: "Scratch space for text conversations", relative: "chat/scratch" },
+  {
+    name: "Attachments in text conversations",
+    relative: THREAD_ATTACHMENT_DIRECTORIES[THREAD_ROUTE.text],
+  },
+  {
+    name: "Attachments in folder threads",
+    relative: THREAD_ATTACHMENT_DIRECTORIES[THREAD_ROUTE.folder],
+  },
+  {
+    name: "Attachments in general threads",
+    relative: THREAD_ATTACHMENT_DIRECTORIES[THREAD_ROUTE.checkout],
+  },
   // V8 code the host and desktop compiled, reused so the next launch starts faster.
   { name: "Compiled code cache", relative: "compile-cache" },
   { name: "Generated images", relative: "generated-images" },
@@ -208,7 +219,7 @@ function composeProject(
   if (name.length === 0) return [];
 
   const boundRoot =
-    project.type === "chat"
+    project.type === THREAD_ROUTE.text
       ? undefined
       : project.boundRoot === undefined
         ? { kind: "unknown" as const }

@@ -12,7 +12,7 @@ export const MAX_REPO_LESSON_EXCERPT = 2_000;
 
 const FileName = Schema.Literals(["AGENTS.md", "CLAUDE.md"]);
 export type RepoLessonFileName = typeof FileName.Type;
-const ThreadKind = Schema.Literals(["work-thread", "code-thread"]);
+const WorkspaceThreadStream = Schema.Literals(["thread.folder", "thread.checkout"]);
 const Rule = Schema.String.check(Schema.isMaxLength(MAX_REPO_LESSON_RULE));
 const Correction = Schema.Trimmed.check(
   Schema.isNonEmpty(),
@@ -35,7 +35,7 @@ export const RepoLessonOffer = Schema.Struct({
   kind: Schema.Literal("repo-lesson"),
   offerId: ServiceOfferId,
   requestedAt: UtcTimestamp,
-  threadKind: ThreadKind,
+  threadKind: WorkspaceThreadStream,
   scopeId: ImageGenerationScopeId,
   ...Target,
   rule: Schema.optional(Rule),
@@ -51,7 +51,7 @@ const PreviewId = Schema.String.check(Schema.isGUID());
 const RepoLessonRequest = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("teach"),
-    threadKind: ThreadKind,
+    threadKind: WorkspaceThreadStream,
     scopeId: ImageGenerationScopeId,
     correction: Correction,
     excerpt: Excerpt,

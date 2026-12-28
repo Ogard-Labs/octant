@@ -1,7 +1,7 @@
 import {
   decodeWorkRequest,
-  decodeWorkThread,
-  decodeWorkThreadId,
+  decodeThreadWithFolderGrant,
+  decodeThreadId,
   decodeWorkflow,
   decodeProjectId,
   decodeWindowId,
@@ -19,21 +19,21 @@ import {
 } from "@octant/contracts/work-artifacts";
 import { WindowAuthorityStore } from "./windowAuthorityStore";
 import { createWorkOverviewRouteHandler } from "./workOverviewRoutes";
-import { WorkArtifactProjection } from "./work/workArtifactProjection";
-import "./work/workFormatAdapters";
+import { WorkArtifactProjection } from "./folder/workArtifactProjection";
+import "./folder/workFormatAdapters";
 
 const capability = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000801");
 const projectId = decodeProjectId("00000000-0000-4000-8000-000000000802");
 
 describe("Work overview routes", () => {
-  it("returns a composed overview projection for an accessible Work Project", async () => {
+  it("returns a composed overview projection for an accessible folder Project", async () => {
     const artifacts = new WorkArtifactProjection();
     artifacts.apply(createdFrame());
     const route = createRoute(artifacts, {
       threads: [
-        decodeWorkThread({
-          id: decodeWorkThreadId("11111111-1111-4111-8111-111111111119"),
+        decodeThreadWithFolderGrant({
+          id: decodeThreadId("11111111-1111-4111-8111-111111111119"),
           projectId,
           title: "Prepare the brief",
           lifecycle: "active",
@@ -70,10 +70,10 @@ describe("Work overview routes", () => {
 
   it("distinguishes a thread backed by an active workflow using the workflow projection scoped to the exact Project", async () => {
     const artifacts = new WorkArtifactProjection();
-    const threadId = decodeWorkThreadId("11111111-1111-4111-8111-111111111119");
+    const threadId = decodeThreadId("11111111-1111-4111-8111-111111111119");
     const route = createRoute(artifacts, {
       threads: [
-        decodeWorkThread({
+        decodeThreadWithFolderGrant({
           id: threadId,
           projectId,
           title: "Prepare the brief",
@@ -165,7 +165,7 @@ describe("Work overview routes", () => {
     ).toBe(400);
   });
 
-  it("returns 404 when the Work Project is not accessible to the window", async () => {
+  it("returns 404 when the folder Project is not accessible to the window", async () => {
     const route = createRoute(new WorkArtifactProjection(), { accessible: false });
     const response = await route(
       new Request(`http://127.0.0.1/api/work/overview?projectId=${projectId}`, {
@@ -180,7 +180,7 @@ function createRoute(
   artifacts: WorkArtifactProjection,
   options: {
     readonly accessible?: boolean;
-    readonly threads?: ReadonlyArray<ReturnType<typeof decodeWorkThread>>;
+    readonly threads?: ReadonlyArray<ReturnType<typeof decodeThreadWithFolderGrant>>;
     readonly workflows?: {
       readonly listByProject: (projectId: unknown) => ReadonlyArray<Workflow>;
     };

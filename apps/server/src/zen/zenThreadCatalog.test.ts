@@ -1,9 +1,10 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   LOCAL_HOST_ID,
-  type ChatThread,
+  type ThreadWithoutFolder,
   type CodeCheckoutIdentity,
-  type CodeThread,
-  type WorkThread,
+  type ThreadWithCheckout,
+  type ThreadWithFolderGrant,
   type ProductSurfaceSettings,
   type ProjectBootstrap,
   type WindowId,
@@ -13,13 +14,13 @@ import { ZenThreadCatalog } from "./zenThreadCatalog";
 
 const ids = {
   window: "00000000-0000-4000-8000-000000000001" as WindowId,
-  chatProject: "00000000-0000-4000-8000-000000000011",
+  memoryProject: "00000000-0000-4000-8000-000000000011",
   workProject: "00000000-0000-4000-8000-000000000012",
   codeProject: "00000000-0000-4000-8000-000000000013",
   archivedProject: "00000000-0000-4000-8000-000000000014",
-  chatThread: "00000000-0000-4000-8000-000000000021",
-  workThread: "00000000-0000-4000-8000-000000000022",
-  codeThread: "00000000-0000-4000-8000-000000000023",
+  folderlessThread: "00000000-0000-4000-8000-000000000021",
+  folderThread: "00000000-0000-4000-8000-000000000022",
+  checkoutThread: "00000000-0000-4000-8000-000000000023",
   hiddenThread: "00000000-0000-4000-8000-000000000024",
   binding: "00000000-0000-4000-8000-000000000031",
   repository: "00000000-0000-4000-8000-000000000032",
@@ -32,7 +33,7 @@ const timestamp = "2026-07-28T12:00:00.000Z";
 function projectBootstrap(): ProjectBootstrap {
   return {
     active: [
-      project(ids.chatProject, "chat", "Release"),
+      project(ids.memoryProject, "chat", "Release"),
       project(ids.workProject, "work", "Research"),
       project(ids.codeProject, "code", "Octant"),
     ],
@@ -45,7 +46,7 @@ function projectBootstrap(): ProjectBootstrap {
   } as unknown as ProjectBootstrap;
 }
 
-function project(id: string, type: "chat" | "work" | "code", name: string) {
+function project(id: string, type: ThreadRoute, name: string) {
   return {
     id,
     type,
@@ -61,7 +62,10 @@ function project(id: string, type: "chat" | "work" | "code", name: string) {
   };
 }
 
-function chatThread(id: string = ids.chatThread, projectId: string = ids.chatProject): ChatThread {
+function folderlessThread(
+  id: string = ids.folderlessThread,
+  projectId: string = ids.memoryProject,
+): ThreadWithoutFolder {
   return {
     id,
     projectId,
@@ -75,12 +79,13 @@ function chatThread(id: string = ids.chatThread, projectId: string = ids.chatPro
     version: 1,
     createdAt: timestamp,
     updatedAt: timestamp,
-  } as unknown as ChatThread;
+  } as unknown as ThreadWithoutFolder;
 }
 
-function workThread(): WorkThread {
+function folderThread(): ThreadWithFolderGrant {
   return {
-    id: ids.workThread,
+    id: ids.folderThread,
+    access: "ask-first",
     projectId: ids.workProject,
     title: "Release blocker",
     lifecycle: "archived",
@@ -89,12 +94,12 @@ function workThread(): WorkThread {
     version: 1,
     createdAt: timestamp,
     updatedAt: "2026-07-28T12:01:00.000Z",
-  } as unknown as WorkThread;
+  } as unknown as ThreadWithFolderGrant;
 }
 
-function codeThread(): CodeThread {
+function checkoutThread(): ThreadWithCheckout {
   return {
-    id: ids.codeThread,
+    id: ids.checkoutThread,
     projectId: ids.codeProject,
     bindingRevisionId: ids.binding,
     repositoryId: ids.repository,
@@ -116,7 +121,7 @@ function codeThread(): CodeThread {
     version: 1,
     createdAt: timestamp,
     updatedAt: "2026-07-28T12:02:00.000Z",
-  } as unknown as CodeThread;
+  } as unknown as ThreadWithCheckout;
 }
 
 function checkout(): CodeCheckoutIdentity {
@@ -140,21 +145,22 @@ function catalog(
   return new ZenThreadCatalog({
     localHostId: LOCAL_HOST_ID,
     localHostDisplayName: "This computer",
-    readSettings: () => options.settings ?? { chatEnabled: true, workEnabled: true },
+    readSettings: () =>
+      options.settings ?? { textThreadsEnabled: true, folderThreadsEnabled: true },
     readProjects: async () => options.projects ?? projectBootstrap(),
-    readChatThreads: () => [
-      chatThread(),
-      chatThread(ids.hiddenThread, ids.archivedProject),
+    readThreads: () => [
+      folderThread(),
+      checkoutThread(),
+      folderlessThread(),
+      folderlessThread(ids.hiddenThread, ids.archivedProject),
       {
-        ...chatThread("00000000-0000-4000-8000-000000000025"),
+        ...folderlessThread("00000000-0000-4000-8000-000000000025"),
         projectId: undefined,
         toolsOff: true,
         restartContinuationOff: true,
         title: "Private question",
       },
     ],
-    readWorkThreads: () => [workThread()],
-    readCodeThreads: () => [codeThread()],
     readCodeCheckout: () => options.codeCheckout ?? checkout(),
   });
 }
@@ -169,9 +175,9 @@ describe("ZenThreadCatalog", () => {
 
     expect(entries).toHaveLength(3);
     expect(entries.map((entry) => entry.catalogRef)).toEqual([
-      `code:${ids.codeThread}`,
-      `work:${ids.workThread}`,
-      `chat:${ids.chatThread}`,
+      `code:${ids.checkoutThread}`,
+      `work:${ids.folderThread}`,
+      `chat:${ids.folderlessThread}`,
     ]);
     expect(entries.map((entry) => [entry.mode, entry.projectLabel, entry.status])).toEqual([
       ["code", "Octant", "waiting"],
@@ -181,7 +187,7 @@ describe("ZenThreadCatalog", () => {
     expect(entries.every((entry) => entry.hostId === LOCAL_HOST_ID)).toBe(true);
   });
 
-  it("offers a Code thread whose folder is not checked yet, and none whose folder is gone", async () => {
+  it("offers a checkout thread whose folder is not checked yet, and none whose folder is gone", async () => {
     const offered = async (availability: CodeCheckoutIdentity["availability"]) =>
       (await catalog({ codeCheckout: { ...checkout(), availability } }).search(ids.window)).some(
         (entry) => entry.mode === "code",
@@ -194,7 +200,7 @@ describe("ZenThreadCatalog", () => {
   it("omits disabled modes and inaccessible project/thread metadata", async () => {
     const projects = projectBootstrap();
     const entries = await catalog({
-      settings: { chatEnabled: true, workEnabled: false },
+      settings: { textThreadsEnabled: true, folderThreadsEnabled: false },
       projects: {
         ...projects,
         availability: projects.availability.map((availability) =>
@@ -205,9 +211,9 @@ describe("ZenThreadCatalog", () => {
       },
     }).search(ids.window);
 
-    expect(entries.map((entry) => entry.catalogRef)).toEqual([`chat:${ids.chatThread}`]);
+    expect(entries.map((entry) => entry.catalogRef)).toEqual([`chat:${ids.folderlessThread}`]);
     expect(JSON.stringify(entries)).not.toContain(ids.hiddenThread);
-    expect(JSON.stringify(entries)).not.toContain(ids.workThread);
-    expect(JSON.stringify(entries)).not.toContain(ids.codeThread);
+    expect(JSON.stringify(entries)).not.toContain(ids.folderThread);
+    expect(JSON.stringify(entries)).not.toContain(ids.checkoutThread);
   });
 });

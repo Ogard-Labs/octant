@@ -1,20 +1,21 @@
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type { PendingRequestClient } from "@octant/client-runtime/pending-request-client";
-import type { ChatClient } from "@octant/client-runtime/chat-client";
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { FolderlessThreadClient } from "@octant/client-runtime/folderless-thread-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type { WorkRequestClient } from "@octant/client-runtime/work-request-client";
-import type { WorkTurnClient } from "@octant/client-runtime/work-turn-client";
+import type { FolderTurnClient } from "@octant/client-runtime/folder-turn-client";
 import {
   decodeCodeOperationId,
   decodeProviderSessionId,
-  decodeWorkTurnId,
-  decodeWorkTurnRequestId,
-  type OctantMode,
+  decodeFolderTurnId,
+  decodeFolderTurnRequestId,
+  type ThreadRoute,
 } from "@octant/contracts";
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
 import type { ThreadPendingRequest, WaitingAsk } from "@octant/contracts/pending-requests";
 import { decodeProjectMemoryProposalId } from "@octant/contracts/projects";
-import { providerAnswerOutcome } from "../code/codeControllerState";
+import { providerAnswerOutcome } from "../checkout/checkoutThreadControllerState";
 
 /** Rows the Needs you card lists before it says "+N more". */
 export const NEEDS_YOU_ROW_LIMIT = 5;
@@ -88,10 +89,10 @@ export const NOT_SENT: PendingRequestAnswerResult = {
  */
 export interface PendingRequestAnswerClients {
   readonly pendingRequestClient?: PendingRequestClient | undefined;
-  readonly chatClient: ChatClient;
-  readonly codeClient: CodeClient;
+  readonly folderlessThreadClient: FolderlessThreadClient;
+  readonly checkoutThreadClient: CheckoutThreadClient;
   readonly workRequestClient: WorkRequestClient;
-  readonly workTurnClient: Pick<WorkTurnClient, "startFirstTurn">;
+  readonly folderTurnClient: Pick<FolderTurnClient, "startFirstTurn">;
 }
 
 /**
@@ -126,7 +127,7 @@ export function isLeadApprovalPendingRequest(
 }
 
 /**
- * A Work thread's agent waiting on its own question. The row finds the
+ * A folder thread's agent waiting on its own question. The row finds the
  * question; the question card in the thread is where it is answered, so there
  * is nothing to answer here.
  */
@@ -142,13 +143,13 @@ export function isLeadQuestionPendingRequest(
 }
 
 /**
- * A provider question asking for a secret, in a Code, Work or Chat thread.
+ * A provider question asking for a secret, in a checkout, folder or text thread.
  * Its answer is typed only into the thread's masked field, which sends it in
  * the command and never records it, so a list never answers it.
  */
 export type SecretQuestionPendingRequest = Extract<
   ThreadPendingRequest,
-  { readonly mode: "code" | "work" | "chat"; readonly kind: "question" }
+  { readonly mode: ThreadRoute; readonly kind: "question" }
 > & { readonly secret: true };
 
 export function isSecretQuestionPendingRequest(
@@ -223,7 +224,7 @@ function answerHandle(request: ThreadPendingRequest): string {
     return `${request.kind}:${request.requestedAt}:${request.text}`;
   }
   if (request.kind === "decision") {
-    return request.mode === "code"
+    return request.mode === THREAD_ROUTE.checkout
       ? `decision:${String(request.answer.operationId)}`
       : `decision:${String(request.answer.turnId)}`;
   }
@@ -238,7 +239,7 @@ export function waitingAskKey(ask: WaitingAsk): string {
 
 export function waitingAsksForModes(
   asks: ReadonlyArray<WaitingAsk>,
-  modes: ReadonlyArray<OctantMode>,
+  modes: ReadonlyArray<ThreadRoute>,
 ): ReadonlyArray<WaitingAsk> {
   return asks.filter((ask) => modes.includes(ask.mode));
 }
@@ -319,7 +320,7 @@ export async function answerWaitingAsk(
 /** A start screen speaks for some modes: Work's lists Chat and Work, Code's lists Code. */
 export function pendingRequestsForModes(
   requests: ReadonlyArray<ThreadPendingRequest>,
-  modes: ReadonlyArray<OctantMode>,
+  modes: ReadonlyArray<ThreadRoute>,
 ): ReadonlyArray<ThreadPendingRequest> {
   return requests.filter((request) => modes.includes(request.mode));
 }
@@ -412,14 +413,14 @@ export async function answerPendingRequest(
           ? { status: "answered", resolutionPending: true }
           : { status: "answered" };
       };
-      if (request.mode === "code") {
-        const started = await clients.codeClient.executeOperation({
+      if (request.mode === THREAD_ROUTE.checkout) {
+        const started = await clients.checkoutThreadClient.executeOperation({
           kind: "start-provider-turn",
           operationId: decodeCodeOperationId(globalThis.crypto.randomUUID()),
           threadId: request.answer.threadId,
           checkoutId: request.answer.checkoutId,
           sessionId: decodeProviderSessionId(globalThis.crypto.randomUUID()),
-          prompt: await clients.codeClient.putEvidence(request.answer.threadId, prompt),
+          prompt: await clients.checkoutThreadClient.putEvidence(request.answer.threadId, prompt),
         });
         if (started.kind === "provider-turn-state" && started.state === "running") {
           return sent();
@@ -432,11 +433,11 @@ export async function answerPendingRequest(
               : undefined;
         return refusal === undefined ? NOT_SENT : { status: "refused", message: refusal };
       }
-      const started = await clients.workTurnClient.startFirstTurn({
-        kind: "start-work-thread-turn",
-        requestId: decodeWorkTurnRequestId(globalThis.crypto.randomUUID()),
+      const started = await clients.folderTurnClient.startFirstTurn({
+        kind: THREAD_COMMAND.folder.startTurn,
+        requestId: decodeFolderTurnRequestId(globalThis.crypto.randomUUID()),
         threadId: request.answer.threadId,
-        turnId: decodeWorkTurnId(globalThis.crypto.randomUUID()),
+        turnId: decodeFolderTurnId(globalThis.crypto.randomUUID()),
         prompt,
         authority: request.answer.authority,
       });
@@ -445,7 +446,7 @@ export async function answerPendingRequest(
     if (request.kind === "approval") {
       if (response.kind !== "approve" && response.kind !== "deny") return NOT_DELIVERED;
       const approved = response.kind === "approve";
-      if (request.mode === "work") {
+      if (request.mode === THREAD_ROUTE.folder) {
         await clients.workRequestClient.execute({
           kind: "resolve-work-request",
           requestId: request.answer.requestId,
@@ -454,8 +455,8 @@ export async function answerPendingRequest(
         });
         return { status: "answered" };
       }
-      if (request.mode === "code") {
-        const result = await clients.codeClient.executeOperation({
+      if (request.mode === THREAD_ROUTE.checkout) {
+        const result = await clients.checkoutThreadClient.executeOperation({
           kind: "answer-provider-approval",
           operationId: decodeCodeOperationId(globalThis.crypto.randomUUID()),
           threadId: request.answer.threadId,
@@ -468,7 +469,7 @@ export async function answerPendingRequest(
       return NOT_DELIVERED;
     }
     if (response.kind !== "choice") return NOT_DELIVERED;
-    if (request.mode === "work") {
+    if (request.mode === THREAD_ROUTE.folder) {
       await clients.workRequestClient.execute({
         kind: "resolve-work-request",
         requestId: request.answer.requestId,
@@ -477,19 +478,22 @@ export async function answerPendingRequest(
       });
       return { status: "answered" };
     }
-    if (request.mode === "code") {
-      const result = await clients.codeClient.executeOperation({
+    if (request.mode === THREAD_ROUTE.checkout) {
+      const result = await clients.checkoutThreadClient.executeOperation({
         kind: "answer-provider-input",
         operationId: decodeCodeOperationId(globalThis.crypto.randomUUID()),
         threadId: request.answer.threadId,
         checkoutId: request.answer.checkoutId,
         requestId: request.answer.requestId,
-        response: await clients.codeClient.putEvidence(request.answer.threadId, response.label),
+        response: await clients.checkoutThreadClient.putEvidence(
+          request.answer.threadId,
+          response.label,
+        ),
       });
       return providerAnswerOutcome(result);
     }
-    await clients.chatClient.execute({
-      kind: "answer-chat-turn-question",
+    await clients.folderlessThreadClient.execute({
+      kind: THREAD_COMMAND.text.answerTurnQuestion,
       threadId: request.answer.threadId,
       expectedVersion: request.answer.expectedVersion,
       turnId: request.answer.turnId,

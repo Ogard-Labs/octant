@@ -6,7 +6,7 @@ import type { SandboxSettingsScope } from "../settings/SandboxRestrictionsSettin
 import type { ServerProjectRelayedPreviewOpener } from "../settings/ServerProjectPreviewTunnel";
 import type { AgentGrantClient } from "@octant/client-runtime/agent-grant-client";
 import { lazy, Suspense, type RefObject } from "react";
-import type { WorkSettingsController } from "../work/useWorkSettings";
+import type { FolderSettingsController } from "../folder/useFolderSettings";
 import type { AgentRunSettingsClient } from "@octant/client-runtime/agent-run-settings-client";
 import type { BrowserAutomationClient } from "@octant/client-runtime/browser-automation-client";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
@@ -50,8 +50,8 @@ import type {
 } from "@octant/contracts";
 import type { ServerProject } from "@octant/contracts/server-projects";
 import type { ShellSettings } from "@octant/contracts/shell";
-import type { ChatController } from "../chat/useChatController";
-import type { CodeController } from "../code/useCodeController";
+import type { FolderlessThreadController } from "../folderless/useFolderlessThreadController";
+import type { CheckoutThreadController } from "../checkout/useCheckoutThreadController";
 import type { DiscoveryController } from "../providers/useDiscoveryController";
 import type { ProviderController } from "../providers/useProviderController";
 import type { ThemeController } from "../theme/useThemeController";
@@ -70,9 +70,9 @@ export interface ShellSettingsSurfaceProps {
   readonly offerEnvFileCloning?: boolean;
   readonly pickSkillFolder?: () => Promise<string | undefined>;
   readonly pickWorktreeFolder?: () => Promise<string | undefined>;
-  readonly chatController: ChatController;
-  readonly workSettings?: WorkSettingsController;
-  readonly codeController: CodeController;
+  readonly folderlessThreadController: FolderlessThreadController;
+  readonly folderSettings?: FolderSettingsController;
+  readonly checkoutThreadController: CheckoutThreadController;
   readonly discoveryController: DiscoveryController;
   readonly pickLocalPluginFolder?: () => Promise<
     Readonly<{ receiptId: string; displayName: string }> | undefined
@@ -127,15 +127,15 @@ export interface ShellSettingsSurfaceProps {
   readonly serverUrl?: string;
   readonly projectTerminalClient?: ProjectTerminalClient;
   readonly projectActionStoragePrefix?: string;
-  readonly codeProjectId?: ProjectId | undefined;
-  readonly workProjectId?: ProjectId | undefined;
+  readonly checkoutProjectId?: ProjectId | undefined;
+  readonly folderProjectId?: ProjectId | undefined;
   readonly onOpenServerProject?: (project: ServerProject) => void;
   readonly onOpenWorkflowHistory?: () => void;
   readonly onOpenRelayedServerProjectPreview?: ServerProjectRelayedPreviewOpener;
   readonly replicaMembershipClient?: ReplicaMembershipClient;
   readonly replicaSyncStatusClient?: ReplicaSyncStatusClient;
   readonly folderBrowseClient?: Pick<FolderBrowseClient, "browse">;
-  readonly workThreads?: ReadonlyArray<{
+  readonly folderThreads?: ReadonlyArray<{
     readonly id: string;
     readonly title: string;
     readonly projectConversation?: true;
@@ -154,7 +154,7 @@ export interface ShellSettingsSurfaceProps {
     target: ProjectLinearTarget | null,
   ) => Promise<boolean>;
   readonly usageClient: UsageClient;
-  readonly codeProjects?: ReadonlyArray<{ readonly id: string; readonly name: string }>;
+  readonly checkoutProjects?: ReadonlyArray<{ readonly id: string; readonly name: string }>;
   readonly providerUsageLimitsClient?: ProviderUsageLimitsClient;
   readonly localUsageHistoryClient?: LocalUsageHistoryClient;
   readonly onOpenUsageSubject?: (subjectType: string, subjectId: string) => void;
@@ -162,7 +162,7 @@ export interface ShellSettingsSurfaceProps {
   readonly extensionClient: ExtensionClient;
   /** Project names by Project id, to head the remembered tool approvals. */
   readonly projectNames?: ReadonlyMap<string, string>;
-  /** The Code and Work Projects, which the hub grant's Act item can name. */
+  /** The checkout and folder Projects, which the hub grant's Act item can name. */
   readonly actProjectNames?: ReadonlyMap<string, string>;
 }
 
@@ -172,9 +172,9 @@ export function ShellSettingsSurface(props: ShellSettingsSurfaceProps) {
       <Suspense fallback={<SettingsLoading />}>
         <LazySettingsView
           offerEnvFileCloning={props.offerEnvFileCloning === true}
-          chatController={props.chatController}
-          {...(props.workSettings === undefined ? {} : { workSettings: props.workSettings })}
-          codeController={props.codeController}
+          folderlessThreadController={props.folderlessThreadController}
+          {...(props.folderSettings === undefined ? {} : { folderSettings: props.folderSettings })}
+          checkoutThreadController={props.checkoutThreadController}
           discoveryController={props.discoveryController}
           extensionClient={props.extensionClient}
           {...(props.cloudDocumentSetupClient === undefined
@@ -278,8 +278,8 @@ export function ShellSettingsSurface(props: ShellSettingsSurfaceProps) {
           {...(props.serverProjectsClient === undefined
             ? {}
             : { serverProjectsClient: props.serverProjectsClient })}
-          codeProjectId={props.codeProjectId}
-          workProjectId={props.workProjectId}
+          checkoutProjectId={props.checkoutProjectId}
+          folderProjectId={props.folderProjectId}
           {...(props.onOpenServerProject === undefined
             ? {}
             : { onOpenServerProject: props.onOpenServerProject })}
@@ -306,7 +306,7 @@ export function ShellSettingsSurface(props: ShellSettingsSurfaceProps) {
           {...(props.folderBrowseClient === undefined
             ? {}
             : { folderBrowseClient: props.folderBrowseClient })}
-          {...(props.workThreads === undefined ? {} : { workThreads: props.workThreads })}
+          {...(props.folderThreads === undefined ? {} : { folderThreads: props.folderThreads })}
           {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
           {...(props.hostFederationLifecycle === undefined
             ? {}
@@ -324,7 +324,9 @@ export function ShellSettingsSurface(props: ShellSettingsSurfaceProps) {
             ? {}
             : { onProjectLinearTargetChange: props.onProjectLinearTargetChange })}
           usageClient={props.usageClient}
-          {...(props.codeProjects === undefined ? {} : { codeProjects: props.codeProjects })}
+          {...(props.checkoutProjects === undefined
+            ? {}
+            : { checkoutProjects: props.checkoutProjects })}
           {...(props.providerUsageLimitsClient === undefined
             ? {}
             : { providerUsageLimitsClient: props.providerUsageLimitsClient })}

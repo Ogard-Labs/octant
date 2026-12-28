@@ -1,12 +1,12 @@
 import { Schema } from "effect";
 import { NonEmptyTrimmedString, NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
+import { ThreadId } from "./threadId";
 import {
   CodeCheckoutId,
   CodeFileId,
   CodeRelativePath,
   CodeProjectFilePath,
-  CodeThreadId,
-} from "./code";
+} from "./checkoutThreads";
 import { UtcTimestamp } from "./events";
 
 /**
@@ -58,13 +58,13 @@ export const CodeFileListingEntry = Schema.Union([
 export type CodeFileListingEntry = typeof CodeFileListingEntry.Type;
 
 /**
- * One bounded, ephemeral listing of the checkout bound to a Code thread.
+ * One bounded, ephemeral listing of the checkout bound to a checkout thread.
  * `truncated` is authoritative: the renderer must tell the user the tree is
  * incomplete rather than presenting a partial walk as the whole repository.
  */
 export const CodeFileListing = Schema.Struct({
   kind: Schema.Literal("code-file-listing"),
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
   /** Absent when the listing starts at the checkout root. */
   directory: Schema.optional(CodeRelativePath),
@@ -110,7 +110,7 @@ export const MAX_CODE_FILE_CHANGE_PATHS = 64;
  */
 export const CodeFileChangeNotice = Schema.Struct({
   kind: Schema.Literal("code-file-change"),
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
   /** Present for an extra folder; paths stay relative to this approved root. */
   folder: Schema.optional(CodeProjectFilePath),

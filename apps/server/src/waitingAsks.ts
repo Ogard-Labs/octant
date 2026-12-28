@@ -1,5 +1,6 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
-  OctantMode,
+  ThreadRoute,
   ProjectMemoryProposal,
   RoutineAgentRequest,
   ServiceOffer,
@@ -18,7 +19,7 @@ import type { WaitingThreadSecret } from "./threadSecrets/threadSecretService";
 
 /** What a row names an ask's thread by, as the reader's own lists hold it. */
 export interface WaitingAskThread {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly title: string;
   readonly projectId?: string;
 }
@@ -186,7 +187,7 @@ function browserApprovalWords(approval: BrowserToolApproval): AskWords {
   // In Code the thread's own agent asks for a site through its turn's
   // approval, so a site ask held here came from a program in one of the
   // thread's terminals. Who is asking is part of what the person approves.
-  if (approval.mode === "code") {
+  if (approval.mode === THREAD_ROUTE.checkout) {
     return {
       ...base,
       kind: "browser-approval",

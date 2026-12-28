@@ -9,14 +9,14 @@ import {
   REMOTE_SERVER_GRANT_CLOSED,
   REMOTE_SERVER_GRANT_OPENED,
   THREAD_RETENTION_EVENT_NAMES,
-  decodeCodeThread,
-  decodeCodeThreadId,
+  decodeThreadWithCheckout,
+  decodeThreadId,
+  type ThreadId,
   decodeEventActor,
   decodeRemoteServerGrantRequest,
   decodeThreadRetentionThreadId,
   decodeWindowId,
-  type CodeThread,
-  type CodeThreadId,
+  type ThreadWithCheckout,
   type RemoteServerGrantResult,
   type RemoteServerGrantSource,
 } from "@octant/contracts";
@@ -39,8 +39,8 @@ const hostActorId = "33333333-3333-4333-8333-333333333333";
 const deviceA = "44444444-4444-4444-8444-444444444444";
 const deviceB = "55555555-5555-4555-8555-555555555555";
 const scopeA = decodeWindowId(deviceA);
-const threadId = decodeCodeThreadId("11111111-1111-4111-8111-111111111111");
-const otherThreadId = decodeCodeThreadId("66666666-6666-4666-8666-666666666666");
+const threadId = decodeThreadId("11111111-1111-4111-8111-111111111111");
+const otherThreadId = decodeThreadId("66666666-6666-4666-8666-666666666666");
 const projectId = "22222222-2222-4222-8222-222222222222";
 const sessionA = "a".repeat(64);
 const sessionB = "b".repeat(64);
@@ -60,7 +60,7 @@ type ListedTarget = Extract<RemoteServerGrantTarget, { readonly status: "listed"
 function listed(
   index: number,
   overrides: Partial<Omit<ListedTarget, "threadId">> & {
-    readonly threadId?: CodeThreadId | "none";
+    readonly threadId?: ThreadId | "none";
   } = {},
 ): RemoteServerGrantTarget {
   const { threadId: thread = threadId, ...rest } = overrides;
@@ -79,7 +79,7 @@ function listed(
   };
 }
 
-function fromLocalServers(index: number, thread: CodeThreadId = threadId) {
+function fromLocalServers(index: number, thread: ThreadId = threadId) {
   return decodeRemoteServerGrantRequest({
     kind: "open-remote-server-grant",
     requestId: randomUUID(),
@@ -109,7 +109,7 @@ interface Harness {
   readonly journal: Journal;
   readonly grants: RemoteServerGrantService;
   readonly targets: Map<string, RemoteServerGrantTarget>;
-  readonly threads: Map<string, Pick<CodeThread, "lifecycle" | "executionPolicy">>;
+  readonly threads: Map<string, Pick<ThreadWithCheckout, "lifecycle" | "executionPolicy">>;
   readonly readable: Set<string>;
   readonly observed: RemoteServerGrantSource[];
   /** While set, observation and the thread read wait for it; `throwOnRead` makes the read fail. */
@@ -143,7 +143,7 @@ function setup(
     clock: () => now,
   });
   const targets = new Map<string, RemoteServerGrantTarget>();
-  const threads = new Map<string, Pick<CodeThread, "lifecycle" | "executionPolicy">>([
+  const threads = new Map<string, Pick<ThreadWithCheckout, "lifecycle" | "executionPolicy">>([
     [String(threadId), { lifecycle: "active", executionPolicy: "approval-gated" }],
     [String(otherThreadId), { lifecycle: "active", executionPolicy: "plan" }],
   ]);
@@ -165,7 +165,7 @@ function setup(
     readThread: (id) => threads.get(String(id)),
     readOpenGrants: () => readOpenRemoteServerGrants(conn),
     confirmEndpoint: async () => "held",
-    isCodeEnabled: () => true,
+    areCheckoutThreadsEnabled: () => true,
     journal,
     hostActor: decodeEventActor({ kind: "system", actorId: hostActorId }),
     uuid: randomUUID,
@@ -217,12 +217,12 @@ function committed(event: {
 
 function archivedThreadEvent() {
   return committed({
-    aggregateType: "code-thread",
+    aggregateType: "thread.checkout",
     aggregateId: threadId,
-    eventName: "code.thread-updated@1",
+    eventName: "thread.updated@1",
     payload: {
       kind: "thread-updated",
-      thread: decodeCodeThread({
+      thread: decodeThreadWithCheckout({
         id: threadId,
         projectId,
         bindingRevisionId: "99999999-9999-4999-8999-999999999991",
@@ -271,7 +271,7 @@ function grantEvents(connection: SqliteConnection) {
   return connection
     .prepare(
       `SELECT event_name, payload_json, actor_json FROM event_journal
-       WHERE aggregate_type = 'remote-server-grant' ORDER BY global_sequence`,
+       WHERE stream = 'remote-server-grant' ORDER BY global_sequence`,
     )
     .all() as ReadonlyArray<{
     readonly event_name: string;
@@ -433,7 +433,7 @@ describe("RemoteServerGrantService", () => {
       readThread: (id) => harness.threads.get(String(id)),
       readOpenGrants: () => [],
       confirmEndpoint: async () => "held",
-      isCodeEnabled: () => true,
+      areCheckoutThreadsEnabled: () => true,
       journal: harness.journal,
       hostActor: decodeEventActor({ kind: "system", actorId: hostActorId }),
       uuid: randomUUID,
@@ -555,9 +555,9 @@ describe("RemoteServerGrantService", () => {
       }),
     );
     const unreadable = committed({
-      aggregateType: "code-thread",
+      aggregateType: "thread.checkout",
       aggregateId: threadId,
-      eventName: "code.thread-updated@1",
+      eventName: "thread.updated@1",
       payload: { kind: "thread-updated", thread: { id: threadId } },
     });
     const archive = archivedThreadEvent();

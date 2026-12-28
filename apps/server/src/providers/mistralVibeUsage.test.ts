@@ -260,7 +260,7 @@ describe("Mistral Vibe plan usage", () => {
     expect(JSON.stringify(outcome)).not.toContain(key);
   });
 
-  it("answers a Chat turn from the last reading and reads again at most every five minutes", async () => {
+  it("answers a folderless turn from the last reading and reads again at most every five minutes", async () => {
     const http = recordingFetch(() => Response.json(budgetAnswer));
     let now = Date.parse(clock());
     const usage = makeMistralVibeUsageFacts({

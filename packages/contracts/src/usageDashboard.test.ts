@@ -24,7 +24,7 @@ function detailRow(overrides: Record<string, unknown> = {}) {
     providerInstanceId: ids.provider,
     modelId: "gpt-4o",
     requestShape: "chat-turn",
-    subjectType: "chat-thread",
+    subjectType: "thread.text",
     subjectId: "thread-1",
     quality: "exact",
     inputTokens: 100,

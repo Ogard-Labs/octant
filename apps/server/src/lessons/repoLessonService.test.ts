@@ -35,7 +35,7 @@ import {
 
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000001");
 const scopeId = decodeImageGenerationScopeId("00000000-0000-4000-8000-000000000002");
-const scope = { threadKind: "code-thread", scopeId } as const;
+const scope = { threadKind: "thread.checkout", scopeId } as const;
 const rule = "Keep adapters free of transport dependencies.";
 const answer = JSON.stringify({ rule, section: "Conventions" });
 
@@ -276,15 +276,15 @@ describe.skipIf(process.platform !== "darwin" && process.platform !== "linux")(
         excerpt: "An assistant reply.",
         correction: "Keep data local.",
       };
-      expect((await route(request({ ...input, threadKind: "work-thread" }, false)))?.status).toBe(
+      expect((await route(request({ ...input, threadKind: "thread.folder" }, false)))?.status).toBe(
         401,
       );
       expect(
-        (await route(request({ ...input, threadKind: "work-thread", path: "../AGENTS.md" })))
+        (await route(request({ ...input, threadKind: "thread.folder", path: "../AGENTS.md" })))
           ?.status,
       ).toBe(400);
       expect(complete).not.toHaveBeenCalled();
-      for (const threadKind of ["work-thread", "code-thread"] as const) {
+      for (const threadKind of ["thread.folder", "thread.checkout"] as const) {
         const response = await route(request({ ...input, threadKind }));
         await expect(response?.json()).resolves.toEqual({ kind: "lesson-proposed" });
         expect(offers.list(windowId, { threadKind, scopeId })).toMatchObject([

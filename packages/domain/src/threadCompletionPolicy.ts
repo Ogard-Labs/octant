@@ -426,7 +426,7 @@ export function withThreadPin<T extends ThreadPinLike>(
  * three leave it where it was. Their record holds only while it names the
  * current update time; any later command stamps a new one and it lapses.
  *
- * A Code or Work thread's turns are journaled beside the thread, so its record
+ * A checkout or folder thread's turns are journaled beside the thread, so its record
  * stands still through them. The host reports its last turn apart
  * (`lastTurnAt`), and a reader that holds it passes it here: the later of the
  * two is when the thread last moved. The host's stamps are canonical UTC,

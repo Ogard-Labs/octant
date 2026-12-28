@@ -1,3 +1,11 @@
+import {
+  paneDraftScope,
+  newThreadDraftScope,
+  overviewDraftScope,
+  welcomeDraftScope,
+} from "./threadDraftScopes";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { composerTextReplaced } from "@octant/client-runtime/typed-composer-text";
 import {
   decodeMentionableThreadId,
@@ -5,7 +13,7 @@ import {
   type LinearIssueContextRequest,
   type TerminalSessionImportRequest,
 } from "@octant/contracts";
-import type { CodeNewThreadWorkspace } from "@octant/contracts/projects";
+import type { NewThreadWorkspace } from "@octant/contracts/projects";
 import type { PermissionMode } from "@octant/contracts/providers";
 import type { ModelPickerSelection } from "@octant/domain";
 import {
@@ -40,7 +48,7 @@ export interface NewTaskCodeCheckoutDraft {
   readonly projectId?: string;
   readonly baseBranch: string;
   readonly baseBranchChosen: boolean;
-  readonly workspaceOverride?: CodeNewThreadWorkspace;
+  readonly workspaceOverride?: NewThreadWorkspace;
   readonly worktreeRemote?: string;
   readonly startFromOriginOverride?: boolean;
   /** The models added beside the chosen one, each starting a thread of its own. */
@@ -50,7 +58,7 @@ export interface NewTaskCodeCheckoutDraft {
 export interface NewTaskMentionChip {
   readonly threadId: string;
   readonly title: string;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly placementLabel: string;
 }
 
@@ -58,7 +66,7 @@ export function mentionChipsToDraft(
   chips: ReadonlyArray<{
     readonly threadId: string | { readonly [key: string]: unknown };
     readonly title: string;
-    readonly mode: "chat" | "work" | "code";
+    readonly mode: ThreadRoute;
     readonly placementLabel: string;
   }>,
 ): ReadonlyArray<NewTaskMentionChip> {
@@ -73,13 +81,13 @@ export function mentionChipsToDraft(
 export function mentionChipsFromDraft(chips: ReadonlyArray<NewTaskMentionChip>): ReadonlyArray<{
   readonly threadId: ReturnType<typeof decodeMentionableThreadId>;
   readonly title: string;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly placementLabel: string;
 }> {
   const restored: Array<{
     readonly threadId: ReturnType<typeof decodeMentionableThreadId>;
     readonly title: string;
-    readonly mode: "chat" | "work" | "code";
+    readonly mode: ThreadRoute;
     readonly placementLabel: string;
   }> = [];
   for (const chip of chips) {
@@ -127,7 +135,7 @@ export interface NewTaskDrafts {
     checkout: NewTaskCodeCheckoutDraft | undefined,
   ) => void;
   /**
-   * The level the person picked for a Work or Code draft's thread; a draft
+   * The level the person picked for a draft with a folder binding; a draft
    * with none follows its Project. It goes where the draft goes: into Saved
    * drafts, with a start that stays, or back with a message that never started.
    */
@@ -309,20 +317,12 @@ function discardNewTaskDraftScope(
   drafts.writeEnvironmentOpen(scope, false);
 }
 
-/**
- * The scope New thread's draft is kept under: one per mode in the window, not
- * one per pane. The draft stays in the window until it is sent or discarded
- * (maintainer decision, 2026-12-05); keyed by its pane, it was dropped as soon
- * as that pane showed a thread, and pressing New thread again started empty.
- */
-export function newThreadDraftScope(mode: "chat" | "work" | "code"): string {
-  return `${mode}:new-thread`;
-}
+export { newThreadDraftScope };
 
 /** Whether the window's New thread draft in this mode holds anything the person put there. */
 export function newThreadDraftHasContent(
   drafts: NewTaskDrafts | undefined,
-  mode: "chat" | "work" | "code",
+  mode: ThreadRoute,
 ): boolean {
   if (drafts === undefined) return false;
   const scope = newThreadDraftScope(mode);
@@ -339,7 +339,7 @@ export function newThreadDraftHasContent(
 /** A sidebar restore replaces recovery in the same transaction that consumes the saved draft. */
 export function discardNewThreadDraft(
   drafts: NewTaskDrafts | undefined,
-  mode: "chat" | "work" | "code",
+  mode: ThreadRoute,
   recovery: "discard" | "replace" = "discard",
 ): void {
   const scope = newThreadDraftScope(mode);
@@ -354,31 +354,31 @@ export function discardNewThreadDraft(
  */
 export function discardNewTaskDraftForPane(
   drafts: NewTaskDrafts | undefined,
-  mode: "chat" | "work" | "code",
+  mode: ThreadRoute,
   paneId: string,
 ): void {
   if (drafts === undefined) return;
-  discardNewTaskDraftScope(drafts, `${mode}:${paneId}`);
-  if (mode === "chat") discardNewTaskDraftScope(drafts, `chat-welcome:${paneId}`);
+  discardNewTaskDraftScope(drafts, paneDraftScope(mode, paneId));
+  if (mode === THREAD_ROUTE.text) discardNewTaskDraftScope(drafts, welcomeDraftScope(paneId));
 }
 
-/** Drop a Chat or Work Project overview draft after that surface is closed. */
+/** Drop a Project overview draft when its surface closes. */
 export function discardNewTaskDraftForOverview(
   drafts: NewTaskDrafts | undefined,
-  mode: "chat" | "work",
+  mode: typeof THREAD_ROUTE.text | typeof THREAD_ROUTE.folder,
   projectId: string,
 ): void {
   if (drafts === undefined) return;
-  discardNewTaskDraftScope(drafts, `${mode}-overview:${projectId}`);
+  discardNewTaskDraftScope(drafts, overviewDraftScope(mode, projectId));
 }
 
 export interface ProjectOverviewDraftRef {
-  readonly mode: "chat" | "work";
+  readonly mode: typeof THREAD_ROUTE.text | typeof THREAD_ROUTE.folder;
   readonly projectId: string;
 }
 
 export interface PaneDraftRef {
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly paneId: string;
 }
 

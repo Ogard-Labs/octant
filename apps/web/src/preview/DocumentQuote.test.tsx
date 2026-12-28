@@ -62,7 +62,7 @@ function fixture(
 ) {
   const target = {
     ...manifest.target,
-    ...(mode === "code" ? { boundCodeThreadId: threadId } : {}),
+    ...(mode === "code" ? { checkoutThreadId: threadId } : {}),
   };
   const subject = {
     mode,

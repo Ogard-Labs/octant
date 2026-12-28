@@ -415,7 +415,7 @@ describe("native harness follow-up suggestions", () => {
     ).toThrow();
   });
 
-  it("a worktree follow-up can only preview a Code thread", () => {
+  it("a worktree follow-up can only preview a checkout thread", () => {
     expect(() =>
       decodeNativeHarnessFollowUpPreview({
         suggestion: suggestion(1, "new-worktree"),

@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { replyDetailThreadInFront } from "./replyDetailTarget";
 
 const threads = {
-  chatThreadId: "chat-1",
-  workThreadId: undefined,
-  codeThreadId: "code-1",
+  folderlessThreadId: "chat-1",
+  folderThreadId: undefined,
+  checkoutThreadId: "code-1",
 } as const;
 
 describe("the thread Reply detail acts on", () => {

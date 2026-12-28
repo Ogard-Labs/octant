@@ -1347,7 +1347,7 @@ thread with no turn, not marked Done, on this computer (a server Project's
 thread is refused), on its Project's current binding, in a Project the
 caller holds, is adopted, and only by the person, as in Code. Work has no
 operation journal, so the adoption is recorded on the thread
-(`adoptedSession` in a `work.thread-updated@1`): the runtime's session id,
+(`adoptedSession` in a `thread.updated@1`): the runtime's session id,
 the new Octant session id and its resume cursor, and the provider, model,
 binding, working folder and working directory it was adopted under, after
 the thread is marked as carrying outside content (`adopted-provider-session`).
@@ -1388,7 +1388,7 @@ never refuses an adoption: a driver without the read imports none as
 dies, or runs past 30 seconds as `unreadable`, and the thread says which.
 
 The host journals what it keeps once, in the same unit as the adoption
-(Code's two operation events; Work's `work.thread-updated@1`), as
+(Code's two operation events; Work's `thread.updated@1`), as
 `native-session.history-imported@1` under an aggregate of its own,
 `native-session-history`, keyed by the thread id. Ordinary follow-up turns in
 the same native session and usage reads never fold that aggregate, so the

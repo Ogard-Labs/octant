@@ -1,3 +1,4 @@
+import { THREAD_ROUTES } from "@octant/contracts/thread-protocol";
 import type { WindowWorkspace, WorkspaceLayoutNode } from "@octant/contracts";
 
 /**
@@ -55,9 +56,7 @@ export function decideBrowserActivityReveal(input: {
  * own page, not of the agent's session, so it does not count.
  */
 export function threadHasBrowserSurface(workspace: WindowWorkspace, threadId: string): boolean {
-  return (["chat", "work", "code"] as const).some((mode) =>
-    layoutHasThreadBrowser(workspace.layouts[mode], threadId),
-  );
+  return THREAD_ROUTES.some((mode) => layoutHasThreadBrowser(workspace.layouts[mode], threadId));
 }
 
 function layoutHasThreadBrowser(layout: WorkspaceLayoutNode, threadId: string): boolean {

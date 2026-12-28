@@ -2,7 +2,7 @@ import type { CoordinatorWorkerChoice, ThreadBoardPullRequestSummary } from "@oc
 import type { WorkerPresentationState } from "@octant/theme/work-presentation";
 import {
   threadRowActivity,
-  type ChatThreadNavigationItem,
+  type ThreadNavigationItem,
   type ThreadRowActivity,
 } from "../shell/navigationModel";
 import type { SubagentWorkerThread } from "./AgentHierarchyPanel";
@@ -59,7 +59,7 @@ export function workerStanding(worker: {
 }
 
 /** A listed worker's standing, for the Agents tool and a Work coordinator's panel. */
-export function listedWorkerStanding(thread: ChatThreadNavigationItem): WorkerPresentationState {
+export function listedWorkerStanding(thread: ThreadNavigationItem): WorkerPresentationState {
   return workerStanding({
     activity: threadRowActivity(thread),
     settled:
@@ -79,7 +79,7 @@ export function listedWorkerStanding(thread: ChatThreadNavigationItem): WorkerPr
  * coordinator in the sidebar.
  */
 export function coordinatorWorkersOf(
-  threads: ReadonlyArray<ChatThreadNavigationItem>,
+  threads: ReadonlyArray<ThreadNavigationItem>,
   coordinatorThreadId: string | undefined,
   modelName?: (worker: { readonly providerInstanceId: string; readonly modelId: string }) => string,
 ): ReadonlyArray<SubagentWorkerThread> | undefined {

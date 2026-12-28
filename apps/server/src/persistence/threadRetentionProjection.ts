@@ -1,9 +1,10 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   THREAD_RETENTION_EVENT_NAMES,
   decodeThreadRetentionThreadPurged,
   decodeThreadRetentionWindowSet,
   type EventEnvelope,
-  type OctantMode,
+  type ThreadRoute,
   type ProjectId,
   type RetentionScope,
   type RetentionWindow,
@@ -30,7 +31,7 @@ interface WindowRow {
 }
 
 interface TombstoneRow {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly thread_id: string;
   readonly project_id: string | null;
   readonly purged_at: string;
@@ -75,9 +76,9 @@ export class ThreadRetentionProjection implements Projection {
     }
     if (event.eventName === THREAD_RETENTION_EVENT_NAMES.threadPurged) {
       const payload = decodeThreadRetentionThreadPurged(event.payload);
-      if (payload.mode === "code" || payload.mode === "work")
+      if (payload.mode === THREAD_ROUTE.checkout || payload.mode === THREAD_ROUTE.folder)
         connection
-          .prepare("DELETE FROM chat_content_store WHERE thread_id=?")
+          .prepare("DELETE FROM text_content_store WHERE thread_id=?")
           .run(payload.threadId);
       connection
         .prepare(
@@ -121,7 +122,7 @@ export function readThreadRetentionState(connection: SqliteConnection): ThreadRe
 
 export function readThreadPurgeTombstone(
   connection: SqliteConnection,
-  mode: OctantMode,
+  mode: ThreadRoute,
   threadId: ThreadRetentionThreadId,
 ): ThreadPurgeTombstone | undefined {
   const row = connection
@@ -194,7 +195,9 @@ function isTombstoneRow(value: unknown): value is TombstoneRow {
   if (!("purged_at" in value)) return false;
   const mode = value.mode;
   return (
-    (mode === "chat" || mode === "work" || mode === "code") &&
+    (mode === THREAD_ROUTE.text ||
+      mode === THREAD_ROUTE.folder ||
+      mode === THREAD_ROUTE.checkout) &&
     typeof value.thread_id === "string" &&
     (value.project_id === null || typeof value.project_id === "string") &&
     typeof value.purged_at === "string"
@@ -231,7 +234,7 @@ function decodeScope(kind: WindowRow["scope_kind"], key: string): RetentionScope
   const separator = key.indexOf(":");
   return {
     kind: "thread",
-    mode: key.slice(0, separator) as OctantMode,
+    mode: key.slice(0, separator) as ThreadRoute,
     threadId: key.slice(separator + 1) as ThreadRetentionThreadId,
   };
 }

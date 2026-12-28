@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
 import {
   automationIsFollowUp,
@@ -38,7 +40,11 @@ export interface AutomationAuthorityLiveFacts {
 }
 
 export type AutomationServerProjectFacts =
-  | { readonly kind: "bound"; readonly mode: "code" | "work"; readonly serverRegistered: boolean }
+  | {
+      readonly kind: "bound";
+      readonly mode: FolderBoundRoute;
+      readonly serverRegistered: boolean;
+    }
   | { readonly kind: "removed" };
 
 export type AutomationAuthorityRevalidationResult =
@@ -95,19 +101,19 @@ export function revalidateAutomationAuthority(input: {
       "Automation Project is missing, inactive, or no longer matches the definition.",
     );
   }
-  if (snapshot.mode === "code" && !input.facts.codeBindingMatches) {
+  if (snapshot.mode === THREAD_ROUTE.checkout && !input.facts.codeBindingMatches) {
     return blocked(
       "binding-mismatch",
-      "Code Project binding, checkout, or worktree no longer matches the definition.",
+      "The Project folder, checkout or worktree no longer matches the automation.",
     );
   }
-  // Every Work turn holds the shell and Git at its level, and no turn can
+  // Every folder turn holds the shell and Git at its level, and no turn can
   // withhold them. A Work routine captured without them, as every Work
   // routine was before Work shared Code's capability set, would run with
   // authority it was never given, so it does not run until a person saves it
   // again under a profile that grants them, which journals that choice.
   if (
-    snapshot.mode === "work" &&
+    snapshot.mode === THREAD_ROUTE.folder &&
     !(
       snapshot.authorityProfile.effective.shell &&
       snapshot.authorityProfile.effective.git &&
@@ -117,11 +123,11 @@ export function revalidateAutomationAuthority(input: {
   ) {
     return blocked(
       "authority-mismatch",
-      "This Work automation was saved without the shell and Git every Work turn now holds. Edit it and choose a profile that grants them to run it again.",
+      "This automation needs shell and Git access. Edit it and choose a profile that grants both to run it again.",
     );
   }
-  if (snapshot.mode === "work" && !input.facts.workBindingMatches) {
-    return blocked("binding-mismatch", "Work Project binding no longer matches the definition.");
+  if (snapshot.mode === THREAD_ROUTE.folder && !input.facts.workBindingMatches) {
+    return blocked("binding-mismatch", "The Project folder no longer matches the automation.");
   }
   if (!input.facts.executionProfileMatches) {
     return blocked(

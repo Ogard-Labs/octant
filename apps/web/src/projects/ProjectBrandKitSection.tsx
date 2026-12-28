@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { CanvasDesignBrand } from "@octant/contracts/canvas";
 import type { ProjectSummary } from "@octant/contracts/projects";
 import { designBrandTokenRefusal } from "@octant/domain";
@@ -107,7 +108,7 @@ export function ProjectBrandKitSection(props: ProjectBrandKitSectionProps) {
           <p>
             Set your colours and fonts once. Designs in this Project can use them with the brand
             theme. Fonts are the ones already on the computer; Octant downloads none.
-            {props.project.type === "chat"
+            {props.project.type === THREAD_ROUTE.text
               ? null
               : " A design system (DESIGN.md) with tokens takes the place of this kit."}
           </p>

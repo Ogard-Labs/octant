@@ -71,7 +71,7 @@ export function deriveConservativeReadyToMerge(input: {
   return true;
 }
 
-export function matchPullRequestRowsToCodeThread(input: {
+export function matchPullRequestRowsToCheckoutThread(input: {
   readonly threadId: string;
   readonly rows: ReadonlyArray<CodeProjectPullRequestRow>;
 }): ReadonlyArray<ThreadBoardPullRequestJoinRow> {
@@ -179,7 +179,7 @@ function lifecycleRank(match: ThreadBoardPullRequestJoinRow): number {
 }
 
 /**
- * Every pull request a Code thread worked on, as its navigation entry carries
+ * Every pull request a checkout thread worked on, as its navigation entry carries
  * them for the sidebar's hover card and the Environment tool: in-flight first,
  * then merged, then closed, each group most recently updated first. A stack's
  * layers stay together, bottom first, where its newest one stands: in the order
@@ -229,7 +229,7 @@ export function threadTouchedIssueIsFinished(issue: ThreadTouchedIssue): boolean
 }
 
 /**
- * The issues a Code thread's tool calls wrote to, as its navigation entry
+ * The issues a checkout thread's tool calls wrote to, as its navigation entry
  * carries them: a GitHub issue only in a repository the window may read and
  * while GitHub is not revoked, a Linear issue only while Linear is connected.
  * Open issues come first, then finished ones, each newest first.

@@ -1,3 +1,4 @@
+import { WIRE_THREAD_COMMAND } from "@octant/contracts/thread-wire";
 import { describe, expect, it } from "vitest";
 import type { MobileRemoteTransport } from "./mobileInboxClient";
 import {
@@ -9,8 +10,8 @@ import {
   removeMobileQueuedMessage,
   resumeMobileMessageQueue,
   sendMobileQueuedMessageNow,
-  stopMobileCodeTurn,
-  stopMobileWorkTurn,
+  stopMobileCheckoutTurn,
+  stopMobileFolderTurn,
 } from "./mobileTurnControlClient";
 
 const threadId = "60000000-0000-4000-8000-000000000001";
@@ -48,22 +49,22 @@ function host(answer: (sent: Sent) => Response) {
 }
 
 describe("stopping a turn from the phone", () => {
-  it("names the Work turn the person saw running", async () => {
+  it("names the folder turn the person saw running", async () => {
     const { sent, transport } = host(() =>
       Response.json({ kind: "turn-cancelled", requestId, threadId, turnId, status: "cancelled" }),
     );
-    expect(await stopMobileWorkTurn({ transport, threadId, turnId, requestId })).toEqual({
+    expect(await stopMobileFolderTurn({ transport, threadId, turnId, requestId })).toEqual({
       status: "stopped",
     });
     expect(sent).toEqual([
       {
         path: "/api/work/turns/cancel",
-        body: { kind: "cancel-work-turn", requestId, threadId, turnId },
+        body: { kind: WIRE_THREAD_COMMAND.folder.cancelTurn, requestId, threadId, turnId },
       },
     ]);
   });
 
-  it("names the Code turn, so a late Stop cannot end the turn after it", async () => {
+  it("names the checkout turn, so a late Stop cannot end the turn after it", async () => {
     const { sent, transport } = host((entry) =>
       Response.json({
         kind: "operation-accepted",
@@ -71,7 +72,7 @@ describe("stopping a turn from the phone", () => {
         operation: "cancel-provider-turn",
       }),
     );
-    await stopMobileCodeTurn({ transport, threadId, checkoutId, turnOperationId: turnId });
+    await stopMobileCheckoutTurn({ transport, threadId, checkoutId, turnOperationId: turnId });
     expect(sent[0]?.body).toMatchObject({
       kind: "cancel-provider-turn",
       threadId,
@@ -90,7 +91,7 @@ describe("stopping a turn from the phone", () => {
       }),
     );
     expect(
-      await stopMobileCodeTurn({ transport, threadId, checkoutId, turnOperationId: turnId }),
+      await stopMobileCheckoutTurn({ transport, threadId, checkoutId, turnOperationId: turnId }),
     ).toMatchObject({ status: "refused" });
   });
 
@@ -98,7 +99,7 @@ describe("stopping a turn from the phone", () => {
     const { transport } = host(() =>
       Response.json({ message: "This device may not stop turns here." }, { status: 403 }),
     );
-    expect(await stopMobileWorkTurn({ transport, threadId, turnId, requestId })).toEqual({
+    expect(await stopMobileFolderTurn({ transport, threadId, turnId, requestId })).toEqual({
       status: "refused",
       message: "This device may not stop turns here.",
     });
@@ -399,10 +400,10 @@ describe("sending a message through the thread's queue", () => {
       fileMentionPaths: ["src/app.ts"],
     });
     expect(chatResult.status).toBe("queued");
-    const chatCommand = chatSent.find(
+    const folderlessThreadCommand = chatSent.find(
       (entry) => entry.path === "/api/thread-message-queue/commands",
     );
-    expect(chatCommand?.body.payload).not.toHaveProperty("fileMentionPaths");
+    expect(folderlessThreadCommand?.body.payload).not.toHaveProperty("fileMentionPaths");
   });
 });
 

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createHash, randomUUID } from "node:crypto";
 import {
   decodeComputerUseOwner,
@@ -59,7 +60,7 @@ const SECRET_FAILURE_MESSAGES: Readonly<Record<ThreadSecretFailure, string>> = {
   "invalid-reference": "That secret reference is invalid.",
   "refused-by-strict": "Strict does not allow that secret's lifetime here.",
   "lifetime-not-offered": "That secret's lifetime is not allowed here.",
-  "unsupported-mode": "Chat threads do not hold thread secrets.",
+  "unsupported-mode": "This thread cannot hold secrets.",
   "other-purpose": "That secret was asked for another use. Ask for it again.",
   "origin-mismatch": "That secret is bound to another site.",
 };
@@ -133,7 +134,7 @@ export function createComputerUseToolService(options: {
   readonly toolConstraints: (owner: ComputerUseOwner) => ReadonlyArray<string>;
   /**
    * Whether the owner's thread stands at Full access now. The owner's own
-   * `executionPolicy` cannot say: a Work thread's owner never carries its
+   * `executionPolicy` cannot say: a folder thread's owner never carries its
    * level, and a thread lowered since the turn began must ask again.
    */
   readonly fullAccess: (owner: ComputerUseOwner) => boolean;
@@ -870,8 +871,8 @@ export function createComputerUseToolService(options: {
         "unsupported",
         "Typing a thread secret is not supported on disposable desktops.",
       );
-    if (owner.mode === "chat")
-      return refused("unsupported", "Chat threads do not hold thread secrets.");
+    if (owner.mode === THREAD_ROUTE.text)
+      return refused("unsupported", "This thread cannot hold secrets.");
     const authority = options.authority(owner);
     if (
       !options.settings().enabled ||
@@ -1386,7 +1387,7 @@ export function createComputerUseToolService(options: {
       };
       const supportsSecretTyping =
         !onDesktop &&
-        (owner.mode === "code" || owner.mode === "work") &&
+        (owner.mode === THREAD_ROUTE.checkout || owner.mode === THREAD_ROUTE.folder) &&
         options.threadSecrets?.() !== undefined &&
         options.desktop?.inspectSecretTarget !== undefined &&
         options.desktop?.typeSecret !== undefined;

@@ -33,9 +33,9 @@ const domTestFilesWithoutJsx = [
   "src/android/useAndroidEmulatorPaneOffer.test.ts",
   "src/browser/browserCookieImport.test.ts",
   "src/browser/cookieImportMemory.test.ts",
-  "src/code/monacoRuntime.test.ts",
-  "src/code/xtermRuntime.test.ts",
-  "src/code/xtermLinkReentry.test.ts",
+  "src/checkout/monacoRuntime.test.ts",
+  "src/checkout/xtermRuntime.test.ts",
+  "src/checkout/xtermLinkReentry.test.ts",
   "src/notifications/attentionSound.test.ts",
   "src/notifications/browserAttentionNotification.test.ts",
   "src/notifications/browserTabBadge.test.ts",
@@ -50,7 +50,7 @@ const domTestFilesWithoutJsx = [
   "src/theme/appBackdropPrint.test.ts",
   "src/thread/threadExport.test.ts",
   "src/voice/voiceRecorder.test.ts",
-  "src/work/useWorkThreadNavigation.test.ts",
+  "src/folder/useFolderThreadNavigation.test.ts",
 ];
 
 export default defineConfig({

@@ -1,9 +1,10 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import type { ProjectAccessLimit, ProjectSummary } from "@octant/contracts/projects";
 import { projectAccessLimitName } from "@octant/domain/guardrail-policy";
 import { useId, useState } from "react";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 
-type BoundProjectSummary = Extract<ProjectSummary, { readonly type: "work" | "code" }>;
+type BoundProjectSummary = Extract<ProjectSummary, { readonly type: FolderBoundRoute }>;
 
 const NO_LIMIT = "none";
 

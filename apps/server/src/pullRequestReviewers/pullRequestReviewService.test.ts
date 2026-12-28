@@ -13,8 +13,8 @@ import {
   decodeCodeRelativePath,
   decodeCodeRepositoryId,
   decodeCodeReviewFinding,
-  decodeCodeThread,
-  decodeCodeThreadId,
+  decodeThreadWithCheckout,
+  decodeThreadId,
   decodeProjectId,
   decodeProviderInstanceId,
   decodeProviderModelId,
@@ -22,7 +22,7 @@ import {
   decodeUtcTimestamp,
   decodeWindowId,
   type CodeReviewFinding,
-  type CodeThread,
+  type ThreadWithCheckout,
   type EventActor,
   type ProviderRuntimeEvent,
   type PullRequestReviewRoute,
@@ -33,7 +33,7 @@ import { settleSpendCeilingReservation } from "@octant/domain";
 import { Effect, Queue, Schema, Stream } from "effect";
 import type { ProviderDriver } from "@octant/provider-sdk/driver";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { PullRequestLinkService } from "../code/pullRequestLinkService";
+import { PullRequestLinkService } from "../checkout/pullRequestLinkService";
 import { TurnMetricsStore } from "../metrics/turnMetricsStore";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
@@ -58,7 +58,7 @@ import {
 const NOW = "2026-11-20T12:00:00.000Z";
 const WINDOW_ID = decodeWindowId("10000000-0000-4000-8000-000000000001");
 const PROJECT_ID = decodeProjectId("20000000-0000-4000-8000-000000000001");
-const THREAD_ID = decodeCodeThreadId("30000000-0000-4000-8000-000000000001");
+const THREAD_ID = decodeThreadId("30000000-0000-4000-8000-000000000001");
 const CHECKOUT_ID = decodeCodeCheckoutId("40000000-0000-4000-8000-000000000001");
 const REPO_ID = decodeCodeRepositoryId(`repo_${"5".repeat(64)}`);
 const WORKER_PROVIDER_ID = decodeProviderInstanceId("60000000-0000-4000-8000-000000000001");
@@ -102,8 +102,10 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-function makeThread(executionPolicy: CodeThread["executionPolicy"] = "full-access"): CodeThread {
-  return decodeCodeThread({
+function makeThread(
+  executionPolicy: ThreadWithCheckout["executionPolicy"] = "full-access",
+): ThreadWithCheckout {
+  return decodeThreadWithCheckout({
     id: THREAD_ID,
     projectId: PROJECT_ID,
     bindingRevisionId: "51000000-0000-4000-8000-000000000001",
@@ -555,11 +557,11 @@ describe("second-model pull request reviewer service", () => {
 
     await expect(service.queryProjectSettings(WINDOW_ID, PROJECT_ID)).resolves.toEqual({
       ...refusal,
-      message: "This window cannot access that Code Project.",
+      message: "This window cannot access that Project.",
     });
     await expect(service.queryThreadSettings(WINDOW_ID, THREAD_ID)).resolves.toEqual({
       ...refusal,
-      message: "This window cannot access that Code thread's Project.",
+      message: "This window cannot access that thread's Project.",
     });
     await expect(service.queryPullRequestSettings(WINDOW_ID, TARGET)).resolves.toEqual(refusal);
     await expect(

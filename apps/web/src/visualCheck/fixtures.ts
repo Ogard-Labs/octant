@@ -1,14 +1,15 @@
+import { THREAD_ROUTE, THREAD_WORKSPACE, THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
 import type { AutomationClient } from "@octant/client-runtime";
 import type { ProviderUsageLimitsClient } from "@octant/client-runtime/provider-usage-limits-client";
 import type { UsageDashboardClient } from "@octant/client-runtime";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
 import type { PullRequestReviewClient } from "@octant/client-runtime";
-import type { CodeAttachmentReader } from "../code/CodeAttachmentGallery";
+import type { CheckoutAttachmentReader } from "../checkout/CheckoutAttachmentGallery";
 import {
   decodeAgentRunCenterSummary,
-  decodeCodeAttachmentReference,
-  decodeCodeThreadId,
+  decodeCheckoutAttachmentReference,
+  decodeThreadId,
   decodeLocalUsageHistoryResponse,
   decodeProjectId,
   decodeProjectMemoryView,
@@ -23,8 +24,8 @@ import {
   type AgentRunCenterSummary,
   type AutomationDetailResponse,
   type ClaudeAccountAccent,
-  type CodeAttachmentReference,
-  type CodeEnvironmentObservation,
+  type CheckoutAttachmentReference,
+  type CheckoutEnvironmentObservation,
   type DiscoverySnapshot,
   type LocalUsageHistoryResponse,
   type ProjectSummary,
@@ -48,7 +49,7 @@ import {
   automationDefinitionFixture,
   automationRunFixture,
   automationSummaryFixture,
-  automationWorkDraftFixture,
+  automationFolderDraftFixture,
 } from "@octant/domain/automation-fixtures";
 import type { AgentHierarchyInputEntry } from "../agents/buildAgentHierarchyModel";
 import { buildChildRunStatusSummary } from "../agents/buildChildRunStatusSummary";
@@ -92,7 +93,7 @@ function agentRun(
     requestId: `${hex}-2222-4222-8222-222222222222`,
     parentThreadId: `${hex}-3333-4333-8333-333333333333`,
     parentThreadTitle: fields.parent,
-    mode: "chat",
+    mode: THREAD_ROUTE.text,
     role: "research",
     task: fields.task,
     lifecycleStatus: fields.lifecycleStatus,
@@ -107,7 +108,7 @@ function agentRun(
       executionPolicy: "plan",
       permissionPersistence: "current-session",
     },
-    workspaceKind: "chat-virtual",
+    workspaceKind: THREAD_WORKSPACE.text,
     usageQuality: "provider-reported",
     route: {
       requestedProviderInstanceId: "44444444-4444-4444-8444-444444444444",
@@ -230,7 +231,7 @@ export function automationClient(
     automationSummaryFixture({
       id: AUTOMATION_IDS[1],
       displayName: "Nightly build check",
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       projectId: AUTOMATION_UI_TEST_IDS.otherProject,
       lifecycle: "paused",
       nextDueAt: null,
@@ -247,7 +248,7 @@ export function automationClient(
     automationSummaryFixture({
       id: AUTOMATION_IDS[3],
       displayName: "Dependency audit",
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       projectId: AUTOMATION_UI_TEST_IDS.otherProject,
       trigger: { kind: "weekly-local", weekdays: [2], localTime: "07:00", timeZone: "UTC" },
       nextDueAt: "2026-08-25T07:00:00.000Z",
@@ -381,14 +382,14 @@ export const WEBHOOK_ROUTINE_SOURCE: AutomationEventSourceCheckpoint = {
 };
 
 export function automationCatalog(): AutomationEditorCatalog {
-  const draft = automationWorkDraftFixture();
+  const draft = automationFolderDraftFixture();
   return {
     hosts: [{ hostId: "local", label: "This Mac" }],
     projects: [
       {
         projectId: draft.projectId,
         name: "Docs Project",
-        mode: "work",
+        mode: THREAD_ROUTE.folder,
         projectVersion: draft.projectVersion,
         binding: draft.binding,
       },
@@ -408,7 +409,7 @@ export const ARTIFACT_LISTING = {
       canvasId: "10000000-0000-4000-8000-00000000000a",
       projectId: STOREFRONT_ID,
       projectName: "Storefront",
-      mode: "work",
+      mode: THREAD_ROUTE.folder,
       kind: "chart",
       title: "Launch plan",
       versionCount: 3,
@@ -422,7 +423,7 @@ export const ARTIFACT_LISTING = {
       canvasId: "10000000-0000-4000-8000-00000000000b",
       projectId: CODE_PROJECT_ID,
       projectName: "Octant",
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       kind: "diagram",
       title: "Schema map",
       versionCount: 1,
@@ -435,7 +436,7 @@ export const ARTIFACT_LISTING = {
       canvasId: "10000000-0000-4000-8000-00000000000c",
       projectId: STOREFRONT_ID,
       projectName: "Storefront",
-      mode: "work",
+      mode: THREAD_ROUTE.folder,
       kind: "document",
       title: "Q3 report",
       versionCount: 5,
@@ -449,7 +450,7 @@ export const ARTIFACT_LISTING = {
       canvasId: "10000000-0000-4000-8000-00000000000d",
       projectId: CODE_PROJECT_ID,
       projectName: "Octant",
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       kind: "chart",
       title: "Build times by week",
       versionCount: 2,
@@ -462,7 +463,7 @@ export const ARTIFACT_LISTING = {
       canvasId: "10000000-0000-4000-8000-00000000000e",
       projectId: STOREFRONT_ID,
       projectName: "Storefront",
-      mode: "work",
+      mode: THREAD_ROUTE.folder,
       kind: "diagram",
       title: "Checkout flow",
       versionCount: 1,
@@ -476,13 +477,13 @@ export const ARTIFACT_LISTING = {
     {
       projectId: CODE_PROJECT_ID,
       name: "Octant",
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       artifactCount: 2,
     },
     {
       projectId: STOREFRONT_ID,
       name: "Storefront",
-      mode: "work",
+      mode: THREAD_ROUTE.folder,
       artifactCount: 3,
     },
   ],
@@ -497,20 +498,25 @@ export const ARTIFACT_LISTING = {
 
 // --- Code side panel -------------------------------------------------------
 
-const CODE_THREAD_ID = decodeCodeThreadId("00000000-0000-4000-8000-000000000701");
+const CHECKOUT_THREAD_ID = decodeThreadId("00000000-0000-4000-8000-000000000701");
 
-export const CODE_TAB: Extract<WorkspaceTab, { readonly kind: "code-overview" }> =
-  decodeWorkspaceTab({
-    kind: "code-overview",
-    id: decodeWorkspaceTabId("30000000-0000-4000-8000-00000000000a"),
-    threadId: CODE_THREAD_ID,
-    mode: "code",
-    title: "Issue 204",
-  }) as Extract<WorkspaceTab, { readonly kind: "code-overview" }>;
+export const CODE_TAB: Extract<
+  WorkspaceTab,
+  { readonly kind: "thread"; readonly mode: typeof THREAD_ROUTE.checkout }
+> = decodeWorkspaceTab({
+  kind: "thread",
+  id: decodeWorkspaceTabId("30000000-0000-4000-8000-00000000000a"),
+  threadId: CHECKOUT_THREAD_ID,
+  mode: THREAD_ROUTE.checkout,
+  title: "Issue 204",
+}) as Extract<
+  WorkspaceTab,
+  { readonly kind: "thread"; readonly mode: typeof THREAD_ROUTE.checkout }
+>;
 
 export const CODE_PROJECT = {
   id: CODE_PROJECT_ID,
-  type: "code",
+  type: THREAD_ROUTE.checkout,
   name: "Octant",
   lifecycle: "active",
   pinned: true,
@@ -526,7 +532,7 @@ function otherProject(
   id: ProjectSummary["id"],
   name: string,
   canonicalRoot: string,
-  type: "code" | "work" = "code",
+  type: typeof THREAD_ROUTE.checkout | typeof THREAD_ROUTE.folder = THREAD_ROUTE.checkout,
 ): ProjectSummary {
   return {
     ...CODE_PROJECT,
@@ -553,19 +559,19 @@ export const NOTES = otherProject(
   decodeProjectId("00000000-0000-4000-8000-000000000904"),
   "Notes",
   "/Users/example/Documents/Notes",
-  "work",
+  THREAD_ROUTE.folder,
 );
 export const FIELD_NOTES = otherProject(
   decodeProjectId("00000000-0000-4000-8000-000000000905"),
   "Field notes",
   "/Users/example/Documents/field-notes",
-  "work",
+  THREAD_ROUTE.folder,
 );
 export const RELEASE_NOTES = otherProject(
   decodeProjectId("00000000-0000-4000-8000-000000000906"),
   "Release notes",
   "/Users/example/Documents/Release notes",
-  "work",
+  THREAD_ROUTE.folder,
 );
 
 /**
@@ -598,7 +604,7 @@ const CODE_OBSERVATION = {
   workingDirectory: ".",
   threadVersion: 1,
   observedAt: "2026-08-18T08:55:00.000Z",
-} as unknown as CodeEnvironmentObservation;
+} as unknown as CheckoutEnvironmentObservation;
 
 function threadPullRequest(
   number: number,
@@ -623,7 +629,7 @@ function threadPullRequest(
 }
 
 /** One pull request in each state a thread's list tells apart, for Environment. */
-export const CODE_THREAD_PULL_REQUESTS: ThreadBoardPullRequestSummaries =
+export const CHECKOUT_THREAD_PULL_REQUESTS: ThreadBoardPullRequestSummaries =
   decodeThreadNavigationPullRequestSummaries({
     items: [
       threadPullRequest(42, "Group Environment in work order and open pull requests beside it", {
@@ -723,7 +729,7 @@ export const CODE_TRACKER_PORTS: TrackerReferenceResolvePorts = {
   },
 };
 
-/** What the Code Project remembers: one decision the person wrote. */
+/** What the checkout Project remembers: one decision the person wrote. */
 const CODE_PROJECT_MEMORY = decodeProjectMemoryView({
   projectId: CODE_PROJECT_ID,
   active: [
@@ -761,8 +767,8 @@ export function codeProjectClient(): ProjectClient {
 }
 
 /** One picture a thread was given, for the Environment panel's Sources row. */
-export const CODE_SOURCES: ReadonlyArray<CodeAttachmentReference> = [
-  decodeCodeAttachmentReference({
+export const CODE_SOURCES: ReadonlyArray<CheckoutAttachmentReference> = [
+  decodeCheckoutAttachmentReference({
     attachmentId: "00000000-0000-4000-8000-000000000a01",
     displayName: "settings-wireframe.png",
     mediaType: "image/png",
@@ -774,7 +780,7 @@ export const CODE_SOURCES: ReadonlyArray<CodeAttachmentReference> = [
 const ONE_PIXEL_PNG =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 
-export function codeSourceClient(): CodeAttachmentReader {
+export function codeSourceClient(): CheckoutAttachmentReader {
   return {
     attachment: async () => ({
       bytes: Uint8Array.from(atob(ONE_PIXEL_PNG), (character) => character.charCodeAt(0)),
@@ -1147,10 +1153,10 @@ export const USAGE_LEDGER = {
   records: [
     {
       reconciliationId: "rec-1",
-      subject: { aggregateType: "chat-thread", aggregateId: "thread-1" },
+      subject: { aggregateType: "thread.text", aggregateId: "thread-1" },
       providerInstanceId: "provider-1",
       modelId: "gpt-4o",
-      requestShape: "chat-turn",
+      requestShape: THREAD_PROTOCOL.textTurn,
       quality: "exact",
       inputTokens: 1200,
       outputTokens: 450,
@@ -1627,7 +1633,7 @@ export function modelPickerCatalog(
       ...claudes.map((claude) => observed(claude, claudeModels)),
       ...(codex === undefined ? [] : [observed(codex, codexModels)]),
     ]),
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
   });
 }
 
@@ -1666,5 +1672,5 @@ export function providersWithModels() {
 /** Those providers as the composer's model picker lists them. */
 export function modelPickerGroups() {
   const { instances, observedByInstance } = providersWithModels();
-  return buildModelPickerGroups({ instances, observedByInstance, mode: "code" });
+  return buildModelPickerGroups({ instances, observedByInstance, mode: THREAD_ROUTE.checkout });
 }

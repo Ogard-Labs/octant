@@ -8,7 +8,7 @@ import {
   type ProductFeedbackNote,
   type WindowId,
 } from "@octant/contracts";
-import { CodeEvidenceStore } from "../code/codeEvidenceStore";
+import { CodeEvidenceStore } from "../checkout/codeEvidenceStore";
 import { ExternalContentIngestionStore } from "../context/externalContentIngestionStore";
 import { Journal } from "../persistence/journal";
 import { MIGRATIONS, applyMigrations } from "../persistence/migrations";

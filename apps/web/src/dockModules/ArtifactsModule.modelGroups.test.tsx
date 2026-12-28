@@ -69,17 +69,17 @@ function canvasClientFor(mode: "chat" | "work", threadId: string, projectId: str
   };
 }
 
-it("hands a Chat thread's Canvas the Chat picker, so its model decides what the marks carry", async () => {
+it("hands a text thread's Canvas the Chat picker, so its model decides what the marks carry", async () => {
   const threadId = "11111111-1111-4111-8111-111111111112";
   render(
     <ArtifactsModule
       canvasClient={canvasClientFor("chat", threadId, null) as never}
-      chatProviderGroups={chatGroups}
-      codeProviderGroups={codeGroups}
+      folderlessProviderGroups={chatGroups}
+      checkoutProviderGroups={codeGroups}
       serverUrl="http://127.0.0.1:4000"
       subject={{ mode: "chat", threadId }}
       windowCapability="cap"
-      workProviderGroups={workGroups}
+      folderProviderGroups={workGroups}
     />,
   );
 
@@ -87,7 +87,7 @@ it("hands a Chat thread's Canvas the Chat picker, so its model decides what the 
   expect(seen.props.at(-1)?.["providerGroups"]).toBe(chatGroups);
 });
 
-it("hands a Work thread's Canvas the Work picker", async () => {
+it("hands a folder thread's Canvas the Work picker", async () => {
   vi.stubGlobal(
     "fetch",
     vi.fn(async () => Response.json({ error: "Not in this test." }, { status: 404 })),
@@ -97,12 +97,12 @@ it("hands a Work thread's Canvas the Work picker", async () => {
   render(
     <ArtifactsModule
       canvasClient={canvasClientFor("work", threadId, projectId) as never}
-      chatProviderGroups={chatGroups}
-      codeProviderGroups={codeGroups}
+      folderlessProviderGroups={chatGroups}
+      checkoutProviderGroups={codeGroups}
       serverUrl="http://127.0.0.1:4000"
       subject={{ mode: "work", threadId, projectId: projectId as never }}
       windowCapability="cap"
-      workProviderGroups={workGroups}
+      folderProviderGroups={workGroups}
     />,
   );
 

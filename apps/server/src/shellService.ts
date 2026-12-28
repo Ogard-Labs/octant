@@ -1,13 +1,15 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   ActorId,
-  type CodeThread,
+  type ThreadWithCheckout,
   type ConnectThreadSettingsPart,
-  type OctantMode,
+  type ThreadRoute,
   AggregateVersion,
   CorrelationId,
   type AppReleaseRing,
-  type WorkThread,
-  type WorkThreadId,
+  type ThreadWithFolderGrant,
+  type ThreadId,
+  decodeThreadId,
   EventId,
   LOCAL_HOST_ID,
   type MovedThreadReference,
@@ -99,7 +101,7 @@ export interface ShellServiceApi {
 }
 
 /**
- * The Code Projects bound to a folder on a registered server. They are a
+ * The checkout Projects bound to a folder on a registered server. They are a
  * catalog of their own, so `readProject` never names one. A window binds to
  * one with no folder of this host (`boundRoot: null`), so no Files, Browser,
  * or other root-backed surface resolves for it, and only a server thread's
@@ -108,11 +110,11 @@ export interface ShellServiceApi {
 export interface ServerCodeProjectBindings {
   readonly has: (projectId: ProjectId) => boolean;
   /** Whether the thread runs in a server Project, on the checkout that Project derives. */
-  readonly holdsThread: (thread: CodeThread) => boolean;
-  /** Whether a server Project holds Work threads; a window binds one as it binds a Code one. */
+  readonly holdsThread: (thread: ThreadWithCheckout) => boolean;
+  /** Whether a server Project holds folder threads; a window binds one as it binds a Code one. */
   readonly hasWork?: (projectId: ProjectId) => boolean;
-  /** Whether the Work thread runs in a server Work Project, on the binding that Project derives. */
-  readonly holdsWorkThread?: (thread: WorkThread) => boolean;
+  /** Whether the folder thread runs in a server folder Project, on the binding that Project derives. */
+  readonly holdsFolderThread?: (thread: ThreadWithFolderGrant) => boolean;
 }
 
 const NO_SERVER_CODE_PROJECTS: ServerCodeProjectBindings = {
@@ -123,18 +125,18 @@ const NO_SERVER_CODE_PROJECTS: ServerCodeProjectBindings = {
 /** The server Project a window's mode binds with no folder of this host, if it is one. */
 function isServerProjectFor(
   server: ServerCodeProjectBindings,
-  mode: "chat" | "work" | "code",
+  mode: ThreadRoute,
   projectId: ProjectId,
 ): boolean {
-  if (mode === "code") return server.has(projectId);
-  if (mode === "work") return server.hasWork?.(projectId) === true;
+  if (mode === THREAD_ROUTE.checkout) return server.has(projectId);
+  if (mode === THREAD_ROUTE.folder) return server.hasWork?.(projectId) === true;
   return false;
 }
 
 export interface ShellServiceOptions {
   readonly persistence: PersistenceService;
-  readonly serverCodeProjects?: ServerCodeProjectBindings;
-  readonly readWorkThread?: (threadId: WorkThreadId) => WorkThread | undefined;
+  readonly serverCheckoutProjects?: ServerCodeProjectBindings;
+  readonly readThreadWithFolderGrant?: (threadId: ThreadId) => ThreadWithFolderGrant | undefined;
   readonly uuid: () => string;
   readonly clock: () => string;
   /** The user's home directory; the default folder must live inside it. */
@@ -164,13 +166,13 @@ export class ShellServiceError extends Error {
 // New windows start on the same composer as New thread. Keep the historical
 // layout default intact for replay and never reinterpret a saved workspace.
 function newWindowWorkspace(windowId: WindowId): WindowWorkspace {
-  return { ...defaultWindowWorkspace(windowId), activeMode: "code" };
+  return { ...defaultWindowWorkspace(windowId), activeMode: THREAD_ROUTE.checkout };
 }
 
 export class ShellService implements ShellServiceApi {
   readonly #persistence: PersistenceService;
-  readonly #readWorkThread: ShellServiceOptions["readWorkThread"];
-  readonly #serverCodeProjects: ServerCodeProjectBindings;
+  readonly #readThreadWithFolderGrant: ShellServiceOptions["readThreadWithFolderGrant"];
+  readonly #serverCheckoutProjects: ServerCodeProjectBindings;
   readonly #uuid: () => string;
   readonly #clock: () => string;
   readonly #home: string | undefined;
@@ -182,9 +184,9 @@ export class ShellService implements ShellServiceApi {
 
   constructor(options: ShellServiceOptions) {
     this.#persistence = options.persistence;
-    this.#readWorkThread = options.readWorkThread;
+    this.#readThreadWithFolderGrant = options.readThreadWithFolderGrant;
     this.#departedThread = options.departedThread;
-    this.#serverCodeProjects = options.serverCodeProjects ?? NO_SERVER_CODE_PROJECTS;
+    this.#serverCheckoutProjects = options.serverCheckoutProjects ?? NO_SERVER_CODE_PROJECTS;
     this.#uuid = options.uuid;
     this.#clock = options.clock;
     this.#home = options.home;
@@ -618,7 +620,7 @@ export class ShellService implements ShellServiceApi {
    * window to name. Nothing is journaled when none of them had chosen one.
    */
   forgetThreadReplyDetails(
-    threads: ReadonlyArray<{ readonly mode: OctantMode; readonly threadId: string }>,
+    threads: ReadonlyArray<{ readonly mode: ThreadRoute; readonly threadId: string }>,
   ): void {
     this.#assertReady();
     try {
@@ -754,10 +756,10 @@ export class ShellService implements ShellServiceApi {
                     this.#persistence,
                   ),
                   this.#persistence,
-                  this.#serverCodeProjects,
+                  this.#serverCheckoutProjects,
                 ),
                 this.#persistence,
-                this.#serverCodeProjects,
+                this.#serverCheckoutProjects,
               ),
               this.#persistence,
             ),
@@ -846,10 +848,10 @@ export class ShellService implements ShellServiceApi {
           reconcileContextWithProjects(
             projected?.workspace ?? newWindowWorkspace(command.windowId),
             this.#persistence,
-            this.#serverCodeProjects,
+            this.#serverCheckoutProjects,
           ),
           this.#persistence,
-          this.#serverCodeProjects,
+          this.#serverCheckoutProjects,
         ),
         settings,
       );
@@ -898,13 +900,13 @@ export class ShellService implements ShellServiceApi {
         // holds it, as the Canvas routes judge it.
         if (introduced.projectId === null) {
           if (
-            introduced.mode !== "chat" ||
-            command.operation.mode !== "chat" ||
-            threadOwnedCanvasTabAuthority(canvas, "chat", this.#persistence) !== "bound"
+            introduced.mode !== THREAD_ROUTE.text ||
+            command.operation.mode !== THREAD_ROUTE.text ||
+            threadOwnedCanvasTabAuthority(canvas, THREAD_ROUTE.text, this.#persistence) !== "bound"
           ) {
             throw new ShellServiceError({
               category: "invalid",
-              message: "Artifact surface requires a Chat artifact owned by its thread.",
+              message: "This artifact must belong to its thread.",
             });
           }
         } else {
@@ -954,19 +956,16 @@ export class ShellService implements ShellServiceApi {
     const persistence = this.#persistence;
     return {
       tabContext: (tab) =>
-        resolveTabContext(tab, persistence, this.#readWorkThread, this.#serverCodeProjects),
+        resolveTabContext(
+          tab,
+          persistence,
+          this.#readThreadWithFolderGrant,
+          this.#serverCheckoutProjects,
+        ),
       departedThread: (tab) => {
         const departed = this.#departedThread;
         if (departed === undefined) return false;
-        if (tab.kind === "chat-thread") {
-          return departed({ mode: "chat", threadId: String(tab.threadId) });
-        }
-        if (tab.kind === "code-overview") {
-          return departed({ mode: "code", threadId: String(tab.threadId) });
-        }
-        if (tab.kind === "work-thread") {
-          return departed({ mode: "work", threadId: String(tab.threadId) });
-        }
+        if (tab.kind === "thread") return departed({ mode: tab.mode, threadId: tab.threadId });
         return false;
       },
     };
@@ -1046,10 +1045,7 @@ function reconcileProjectTabs(
   workspace: WindowWorkspace,
   persistence: PersistenceService,
 ): WindowWorkspace {
-  const visit = (
-    layout: WorkspaceLayoutNode,
-    mode: "chat" | "work" | "code",
-  ): WorkspaceLayoutNode => {
+  const visit = (layout: WorkspaceLayoutNode, mode: ThreadRoute): WorkspaceLayoutNode => {
     if (layout.kind === "split") {
       return { ...layout, first: visit(layout.first, mode), second: visit(layout.second, mode) };
     }
@@ -1064,9 +1060,12 @@ function reconcileProjectTabs(
   return {
     ...workspace,
     layouts: {
-      chat: visit(workspace.layouts.chat, "chat"),
-      work: visit(workspace.layouts.work, "work"),
-      code: visit(workspace.layouts.code, "code"),
+      [THREAD_ROUTE.text]: visit(workspace.layouts[THREAD_ROUTE.text], THREAD_ROUTE.text),
+      [THREAD_ROUTE.folder]: visit(workspace.layouts[THREAD_ROUTE.folder], THREAD_ROUTE.folder),
+      [THREAD_ROUTE.checkout]: visit(
+        workspace.layouts[THREAD_ROUTE.checkout],
+        THREAD_ROUTE.checkout,
+      ),
     },
   };
 }
@@ -1084,7 +1083,7 @@ function reconcilePreviewTabs(
 ): WindowWorkspace {
   const visit = (
     layout: WorkspaceLayoutNode,
-    mode: "chat" | "work" | "code",
+    mode: ThreadRoute,
     activeProjectId: ProjectId | null,
   ): WorkspaceLayoutNode => {
     if (layout.kind === "split") {
@@ -1102,7 +1101,7 @@ function reconcilePreviewTabs(
   };
   const visitPane = (
     layout: WorkspacePane,
-    mode: "chat" | "work" | "code",
+    mode: ThreadRoute,
     activeProjectId: ProjectId | null,
   ): WorkspaceLayoutNode => {
     const surface = layout.surface;
@@ -1122,9 +1121,21 @@ function reconcilePreviewTabs(
   return {
     ...workspace,
     layouts: {
-      chat: visit(workspace.layouts.chat, "chat", workspace.contextByMode.chat.projectId),
-      work: visit(workspace.layouts.work, "work", workspace.contextByMode.work.projectId),
-      code: visit(workspace.layouts.code, "code", workspace.contextByMode.code.projectId),
+      [THREAD_ROUTE.text]: visit(
+        workspace.layouts[THREAD_ROUTE.text],
+        THREAD_ROUTE.text,
+        workspace.contextByMode[THREAD_ROUTE.text].projectId,
+      ),
+      [THREAD_ROUTE.folder]: visit(
+        workspace.layouts[THREAD_ROUTE.folder],
+        THREAD_ROUTE.folder,
+        workspace.contextByMode[THREAD_ROUTE.folder].projectId,
+      ),
+      [THREAD_ROUTE.checkout]: visit(
+        workspace.layouts[THREAD_ROUTE.checkout],
+        THREAD_ROUTE.checkout,
+        workspace.contextByMode[THREAD_ROUTE.checkout].projectId,
+      ),
     },
   };
 }
@@ -1135,7 +1146,7 @@ function reconcileCanvasTabs(
 ): WindowWorkspace {
   const visit = (
     layout: WorkspaceLayoutNode,
-    mode: "chat" | "work" | "code",
+    mode: ThreadRoute,
     activeProjectId: ProjectId | null,
   ): WorkspaceLayoutNode => {
     if (layout.kind === "split") {
@@ -1153,7 +1164,7 @@ function reconcileCanvasTabs(
   };
   const visitPane = (
     layout: WorkspacePane,
-    mode: "chat" | "work" | "code",
+    mode: ThreadRoute,
     activeProjectId: ProjectId | null,
   ): WorkspaceLayoutNode => {
     const surface = layout.surface;
@@ -1180,9 +1191,21 @@ function reconcileCanvasTabs(
   return {
     ...workspace,
     layouts: {
-      chat: visit(workspace.layouts.chat, "chat", workspace.contextByMode.chat.projectId),
-      work: visit(workspace.layouts.work, "work", workspace.contextByMode.work.projectId),
-      code: visit(workspace.layouts.code, "code", workspace.contextByMode.code.projectId),
+      [THREAD_ROUTE.text]: visit(
+        workspace.layouts[THREAD_ROUTE.text],
+        THREAD_ROUTE.text,
+        workspace.contextByMode[THREAD_ROUTE.text].projectId,
+      ),
+      [THREAD_ROUTE.folder]: visit(
+        workspace.layouts[THREAD_ROUTE.folder],
+        THREAD_ROUTE.folder,
+        workspace.contextByMode[THREAD_ROUTE.folder].projectId,
+      ),
+      [THREAD_ROUTE.checkout]: visit(
+        workspace.layouts[THREAD_ROUTE.checkout],
+        THREAD_ROUTE.checkout,
+        workspace.contextByMode[THREAD_ROUTE.checkout].projectId,
+      ),
     },
   };
 }
@@ -1193,7 +1216,7 @@ function reconcileCanvasTabs(
  */
 function threadOwnedCanvasTabAuthority(
   canvas: ReturnType<PersistenceService["canvasProjection"]["getById"]>,
-  mode: "chat" | "work" | "code",
+  mode: ThreadRoute,
   persistence: PersistenceService,
 ): ReturnType<typeof classifyThreadOwnedCanvasTab> {
   const provenance = canvas?.currentVersion.definition.provenance;
@@ -1201,7 +1224,9 @@ function threadOwnedCanvasTabAuthority(
     mode,
     canvas: provenance === undefined ? undefined : { projectId: provenance.projectId },
     thread:
-      provenance?.mode === "chat" ? persistence.readChatThread(provenance.threadId) : undefined,
+      provenance?.mode === THREAD_ROUTE.text
+        ? persistence.readThreadWithoutFolder(provenance.threadId)
+        : undefined,
   });
 }
 
@@ -1218,7 +1243,7 @@ function reconcileContextWithProjects(
   // not reject the layout during reconcileWorkspaceWithSettings.
   const visit = (
     layout: WorkspaceLayoutNode,
-    mode: "chat" | "work" | "code",
+    mode: ThreadRoute,
     staleProjectId: ProjectId | null,
   ): WorkspaceLayoutNode => {
     if (layout.kind === "split") {
@@ -1239,7 +1264,7 @@ function reconcileContextWithProjects(
   };
   const reconcileMode = (
     context: WorkspaceContextKey,
-    mode: "chat" | "work" | "code",
+    mode: ThreadRoute,
     layout: WorkspaceLayoutNode,
   ): { context: WorkspaceContextKey; layout: WorkspaceLayoutNode } => {
     if (context.projectId === null) return { context, layout };
@@ -1268,7 +1293,7 @@ function reconcileContextWithProjects(
     }
     // Same active Project relinked to a new canonical root: rebind the context
     // to the new root instead of clearing, so root-backed tabs keep authority.
-    if (project.type !== "chat" && project.binding.canonicalRoot !== context.boundRoot) {
+    if (project.type !== THREAD_ROUTE.text && project.binding.canonicalRoot !== context.boundRoot) {
       return {
         context: {
           host: context.host,
@@ -1281,13 +1306,33 @@ function reconcileContextWithProjects(
     }
     return { context, layout };
   };
-  const chat = reconcileMode(workspace.contextByMode.chat, "chat", workspace.layouts.chat);
-  const work = reconcileMode(workspace.contextByMode.work, "work", workspace.layouts.work);
-  const code = reconcileMode(workspace.contextByMode.code, "code", workspace.layouts.code);
+  const textLayout = reconcileMode(
+    workspace.contextByMode[THREAD_ROUTE.text],
+    THREAD_ROUTE.text,
+    workspace.layouts[THREAD_ROUTE.text],
+  );
+  const folderLayout = reconcileMode(
+    workspace.contextByMode[THREAD_ROUTE.folder],
+    THREAD_ROUTE.folder,
+    workspace.layouts[THREAD_ROUTE.folder],
+  );
+  const checkoutLayout = reconcileMode(
+    workspace.contextByMode[THREAD_ROUTE.checkout],
+    THREAD_ROUTE.checkout,
+    workspace.layouts[THREAD_ROUTE.checkout],
+  );
   return {
     ...workspace,
-    contextByMode: { chat: chat.context, work: work.context, code: code.context },
-    layouts: { chat: chat.layout, work: work.layout, code: code.layout },
+    contextByMode: {
+      [THREAD_ROUTE.text]: textLayout.context,
+      [THREAD_ROUTE.folder]: folderLayout.context,
+      [THREAD_ROUTE.checkout]: checkoutLayout.context,
+    },
+    layouts: {
+      [THREAD_ROUTE.text]: textLayout.layout,
+      [THREAD_ROUTE.folder]: folderLayout.layout,
+      [THREAD_ROUTE.checkout]: checkoutLayout.layout,
+    },
   };
 }
 
@@ -1302,10 +1347,7 @@ function reconcilePaneContexts(
   persistence: PersistenceService,
   server: ServerCodeProjectBindings,
 ): WindowWorkspace {
-  const visit = (
-    layout: WorkspaceLayoutNode,
-    mode: "chat" | "work" | "code",
-  ): WorkspaceLayoutNode => {
+  const visit = (layout: WorkspaceLayoutNode, mode: ThreadRoute): WorkspaceLayoutNode => {
     if (layout.kind === "split") {
       return { ...layout, first: visit(layout.first, mode), second: visit(layout.second, mode) };
     }
@@ -1327,7 +1369,7 @@ function reconcilePaneContexts(
     if (project === undefined || project.lifecycle !== "active" || project.type !== mode) {
       return welcome;
     }
-    const boundRoot = project.type === "chat" ? null : project.binding.canonicalRoot;
+    const boundRoot = project.type === THREAD_ROUTE.text ? null : project.binding.canonicalRoot;
     return boundRoot === context.boundRoot
       ? layout
       : { ...bare, context: { ...context, boundRoot } };
@@ -1335,9 +1377,12 @@ function reconcilePaneContexts(
   return {
     ...workspace,
     layouts: {
-      chat: visit(workspace.layouts.chat, "chat"),
-      work: visit(workspace.layouts.work, "work"),
-      code: visit(workspace.layouts.code, "code"),
+      [THREAD_ROUTE.text]: visit(workspace.layouts[THREAD_ROUTE.text], THREAD_ROUTE.text),
+      [THREAD_ROUTE.folder]: visit(workspace.layouts[THREAD_ROUTE.folder], THREAD_ROUTE.folder),
+      [THREAD_ROUTE.checkout]: visit(
+        workspace.layouts[THREAD_ROUTE.checkout],
+        THREAD_ROUTE.checkout,
+      ),
     },
     stowedLayouts: workspace.stowedLayouts.map((stowed) => ({
       ...stowed,
@@ -1359,7 +1404,7 @@ function inferContextFromProjectTabs(
   // surface so activating them cannot bypass the open-surface context guard.
   const quarantineExtraProjects = (
     layout: WorkspaceLayoutNode,
-    mode: "chat" | "work" | "code",
+    mode: ThreadRoute,
     boundProjectId: ProjectId | null,
   ): WorkspaceLayoutNode => {
     if (boundProjectId === null) return layout;
@@ -1377,7 +1422,7 @@ function inferContextFromProjectTabs(
   };
   const inferMode = (
     context: WorkspaceContextKey,
-    mode: "chat" | "work" | "code",
+    mode: ThreadRoute,
     layout: WorkspaceLayoutNode,
   ): { context: WorkspaceContextKey; layout: WorkspaceLayoutNode } => {
     if (context.projectId !== null) return { context, layout };
@@ -1392,24 +1437,44 @@ function inferContextFromProjectTabs(
         host: context.host,
         mode,
         projectId: project.id,
-        boundRoot: project.type === "chat" ? null : project.binding.canonicalRoot,
+        boundRoot: project.type === THREAD_ROUTE.text ? null : project.binding.canonicalRoot,
       },
       layout: quarantineExtraProjects(layout, mode, project.id),
     };
   };
-  const chat = inferMode(workspace.contextByMode.chat, "chat", workspace.layouts.chat);
-  const work = inferMode(workspace.contextByMode.work, "work", workspace.layouts.work);
-  const code = inferMode(workspace.contextByMode.code, "code", workspace.layouts.code);
+  const textLayout = inferMode(
+    workspace.contextByMode[THREAD_ROUTE.text],
+    THREAD_ROUTE.text,
+    workspace.layouts[THREAD_ROUTE.text],
+  );
+  const folderLayout = inferMode(
+    workspace.contextByMode[THREAD_ROUTE.folder],
+    THREAD_ROUTE.folder,
+    workspace.layouts[THREAD_ROUTE.folder],
+  );
+  const checkoutLayout = inferMode(
+    workspace.contextByMode[THREAD_ROUTE.checkout],
+    THREAD_ROUTE.checkout,
+    workspace.layouts[THREAD_ROUTE.checkout],
+  );
   return {
     ...workspace,
-    contextByMode: { chat: chat.context, work: work.context, code: code.context },
-    layouts: { chat: chat.layout, work: work.layout, code: code.layout },
+    contextByMode: {
+      [THREAD_ROUTE.text]: textLayout.context,
+      [THREAD_ROUTE.folder]: folderLayout.context,
+      [THREAD_ROUTE.checkout]: checkoutLayout.context,
+    },
+    layouts: {
+      [THREAD_ROUTE.text]: textLayout.layout,
+      [THREAD_ROUTE.folder]: folderLayout.layout,
+      [THREAD_ROUTE.checkout]: checkoutLayout.layout,
+    },
   };
 }
 
 function firstProjectTab(
   layout: WorkspaceLayoutNode,
-  mode: "chat" | "work" | "code",
+  mode: ThreadRoute,
 ): { readonly projectId: ProjectId } | undefined {
   if (layout.kind === "split") {
     return firstProjectTab(layout.first, mode) ?? firstProjectTab(layout.second, mode);
@@ -1446,13 +1511,13 @@ function introducedSurface(
 function resolveTabContext(
   tab: Parameters<WorkspaceContextResolves["tabContext"]>[0],
   persistence: PersistenceService,
-  readWorkThread: ShellServiceOptions["readWorkThread"],
+  readThreadWithFolderGrant: ShellServiceOptions["readThreadWithFolderGrant"],
   server: ServerCodeProjectBindings,
 ): WorkspaceContextKey | undefined {
   if (tab.kind === "project") {
     const project = persistence.readProject(tab.projectId);
     if (project === undefined) return undefined;
-    const boundRoot = project.type === "chat" ? null : project.binding.canonicalRoot;
+    const boundRoot = project.type === THREAD_ROUTE.text ? null : project.binding.canonicalRoot;
     return {
       host: LOCAL_HOST_ID,
       mode: tab.mode,
@@ -1464,8 +1529,8 @@ function resolveTabContext(
     // Choosing No project in Chat leaves the previous Project. An unresolved
     // destination would reject the switch and strand the old thread on screen.
     if (tab.projectId === undefined) {
-      return tab.mode === "chat"
-        ? { host: LOCAL_HOST_ID, mode: "chat", projectId: null, boundRoot: null }
+      return tab.mode === THREAD_ROUTE.text
+        ? { host: LOCAL_HOST_ID, mode: THREAD_ROUTE.text, projectId: null, boundRoot: null }
         : undefined;
     }
     // A draft that names a Project is an authority transition, not a
@@ -1486,53 +1551,70 @@ function resolveTabContext(
       host: LOCAL_HOST_ID,
       mode: tab.mode,
       projectId: project.id,
-      boundRoot: project.type === "chat" ? null : project.binding.canonicalRoot,
+      boundRoot: project.type === THREAD_ROUTE.text ? null : project.binding.canonicalRoot,
     };
   }
-  if (tab.kind === "chat-thread") {
-    const thread = persistence.readChatThread(tab.threadId);
+  if (tab.kind === "thread" && tab.mode === THREAD_ROUTE.text) {
+    const thread = persistence.readThreadWithoutFolder(tab.threadId);
     if (thread === undefined) return undefined;
     const projectId = thread.projectId ?? null;
     if (projectId !== null) {
       const project = persistence.readProject(projectId);
-      if (project === undefined || project.lifecycle !== "active" || project.type !== "chat") {
+      if (
+        project === undefined ||
+        project.lifecycle !== "active" ||
+        project.type !== THREAD_ROUTE.text
+      ) {
         return undefined;
       }
     }
     return {
       host: LOCAL_HOST_ID,
-      mode: "chat",
+      mode: THREAD_ROUTE.text,
       projectId,
       boundRoot: null,
     };
   }
-  if (tab.kind === "work-thread") {
-    const thread = readWorkThread?.(tab.threadId);
+  if (tab.kind === "thread" && tab.mode === THREAD_ROUTE.folder) {
+    const thread = readThreadWithFolderGrant?.(tab.threadId);
     if (thread === undefined) return undefined;
-    if (thread.lifecycle === "active" && server.holdsWorkThread?.(thread) === true) {
-      return { host: LOCAL_HOST_ID, mode: "work", projectId: thread.projectId, boundRoot: null };
+    if (thread.lifecycle === "active" && server.holdsFolderThread?.(thread) === true) {
+      return {
+        host: LOCAL_HOST_ID,
+        mode: THREAD_ROUTE.folder,
+        projectId: thread.projectId,
+        boundRoot: null,
+      };
     }
     const project = persistence.readProject(thread.projectId);
-    if (project === undefined || project.lifecycle !== "active" || project.type !== "work") {
+    if (
+      project === undefined ||
+      project.lifecycle !== "active" ||
+      project.type !== THREAD_ROUTE.folder
+    ) {
       return undefined;
     }
     return {
       host: LOCAL_HOST_ID,
-      mode: "work",
+      mode: THREAD_ROUTE.folder,
       projectId: thread.projectId,
       boundRoot: project.binding.canonicalRoot,
     };
   }
-  if (tab.kind === "browser" && tab.mode === "work" && tab.threadId !== undefined) {
-    const thread = readWorkThread?.(tab.threadId as never);
+  if (tab.kind === "browser" && tab.mode === THREAD_ROUTE.folder && tab.threadId !== undefined) {
+    const thread = readThreadWithFolderGrant?.(decodeThreadId(tab.threadId));
     if (thread === undefined) return undefined;
     const project = persistence.readProject(thread.projectId);
-    if (project === undefined || project.lifecycle !== "active" || project.type !== "work") {
+    if (
+      project === undefined ||
+      project.lifecycle !== "active" ||
+      project.type !== THREAD_ROUTE.folder
+    ) {
       return undefined;
     }
     return {
       host: LOCAL_HOST_ID,
-      mode: "work",
+      mode: THREAD_ROUTE.folder,
       projectId: thread.projectId,
       boundRoot: project.binding.canonicalRoot,
     };
@@ -1540,35 +1622,46 @@ function resolveTabContext(
   if (tab.kind === "code-pr" && tab.threadId === undefined) {
     if (tab.pullRequest === undefined) return undefined;
     const project = persistence.readProject(tab.pullRequest.projectId);
-    if (project === undefined || project.lifecycle !== "active" || project.type !== "code") {
+    if (
+      project === undefined ||
+      project.lifecycle !== "active" ||
+      project.type !== THREAD_ROUTE.checkout
+    ) {
       return undefined;
     }
     return {
       host: LOCAL_HOST_ID,
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       projectId: project.id,
       boundRoot: project.binding.canonicalRoot,
     };
   }
-  if ("threadId" in tab && tab.threadId !== undefined && tab.mode === "code") {
-    // Browser tabs carry the provider-neutral BrowserThreadId brand while the
-    // persisted owner keeps its mode-specific brand. The UUID is the same
-    // server-issued thread identity; rebrand only after the mode check above.
-    const thread = persistence.readCodeThread(tab.threadId as never);
+  if ("threadId" in tab && tab.threadId !== undefined && tab.mode === THREAD_ROUTE.checkout) {
+    // Browser tabs carry a separate ID brand. Resolve them only after checking the route.
+    const thread = persistence.readThreadWithCheckout(decodeThreadId(tab.threadId));
     if (thread === undefined) return undefined;
     const project = persistence.readProject(thread.projectId);
     // A server thread opens its own view and its terminal, which is a login
     // on the server. Its Git, tests, files, Browser, and Apple surfaces would
     // act on a folder of this host, so none of them resolves.
     if (project === undefined && server.holdsThread(thread)) {
-      return tab.kind === "code-overview" || tab.kind === "code-terminal"
-        ? { host: LOCAL_HOST_ID, mode: "code", projectId: thread.projectId, boundRoot: null }
+      return tab.kind === "thread" || tab.kind === "code-terminal"
+        ? {
+            host: LOCAL_HOST_ID,
+            mode: THREAD_ROUTE.checkout,
+            projectId: thread.projectId,
+            boundRoot: null,
+          }
         : undefined;
     }
-    if (project === undefined || project.lifecycle !== "active" || project.type !== "code") {
+    if (
+      project === undefined ||
+      project.lifecycle !== "active" ||
+      project.type !== THREAD_ROUTE.checkout
+    ) {
       return undefined;
     }
-    // Reject stale Code threads whose binding revision no longer matches the
+    // Reject stale checkout threads whose binding revision no longer matches the
     // Project's latest binding, so a relinked repository cannot be opened
     // under the wrong authority.
     const latestRevision = project.bindingHistory[project.bindingHistory.length - 1];
@@ -1577,7 +1670,7 @@ function resolveTabContext(
     }
     return {
       host: LOCAL_HOST_ID,
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       projectId: thread.projectId,
       boundRoot: project.binding.canonicalRoot,
     };

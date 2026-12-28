@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import "../styles/board.css";
 import "./active-work.css";
 import type { ActiveWorkIssue, ActiveWorkKind, ActiveWorkRow } from "@octant/contracts/active-work";
@@ -191,7 +192,7 @@ function ActiveWorkSection(props: {
             props.group === "finished" && isThisComputer(host) && row.kind === "thread";
           return (
             <li key={`${host.hostId}:${row.mode}:${row.threadId}:${row.runId ?? ""}`}>
-              {props.settleListed === undefined || !settleable || row.mode === "chat" ? (
+              {props.settleListed === undefined || !settleable || row.mode === THREAD_ROUTE.text ? (
                 <div className="page-row">{item}</div>
               ) : (
                 <SettleThread

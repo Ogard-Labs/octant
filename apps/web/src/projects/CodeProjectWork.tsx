@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-client";
 import type { OctantInstructionsClient } from "@octant/client-runtime/octant-instructions-client";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
-import type { CodeProjectReportPage, CodeThread, CodeThreadId } from "@octant/contracts/code";
+import type { ThreadId } from "@octant/contracts/thread-id";
+import type { CodeProjectReportPage, ThreadWithCheckout } from "@octant/contracts/checkout-threads";
 import { decodeCodeOperationId } from "@octant/contracts/code-operations";
 import type { ProjectId } from "@octant/contracts/projects";
 import { decodeProviderSessionId } from "@octant/contracts/providers";
@@ -20,9 +21,9 @@ import {
 } from "@octant/theme/work-presentation";
 import type { StatusPresentation } from "@octant/theme/status-presentation";
 import { PROJECT_COORDINATOR_INTRO } from "../agents/coordinatorWorkers";
-import { coordinatorWorkerState } from "../code/coordinatorWorkerPanel";
-import { PullRequestChip } from "../code/PullRequestChip";
-import type { CodeThreadNavigationItem } from "../code/useCodeController";
+import { coordinatorWorkerState } from "../checkout/coordinatorWorkerPanel";
+import { PullRequestChip } from "../checkout/PullRequestChip";
+import type { CheckoutThreadNavigationItem } from "../checkout/useCheckoutThreadController";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
@@ -87,9 +88,9 @@ async function readProjectBriefDetails(input: {
   };
 }
 
-async function dispatchCodeTurnPrompt(
-  client: CodeClient,
-  target: Pick<CodeThread, "id" | "checkoutId">,
+async function dispatchCheckoutTurnPrompt(
+  client: CheckoutThreadClient,
+  target: Pick<ThreadWithCheckout, "id" | "checkoutId">,
   prompt: string,
   options?: {
     readonly typedByPerson?: boolean;
@@ -159,20 +160,20 @@ export interface ProjectCoordinatorBrief {
 
 export function CodeProjectWork(props: {
   readonly projectId: ProjectId;
-  readonly conversationId: CodeThreadId;
-  readonly client: CodeClient;
-  readonly onRead: (id: CodeThreadId, sequence: number) => void;
+  readonly conversationId: ThreadId;
+  readonly client: CheckoutThreadClient;
+  readonly onRead: (id: ThreadId, sequence: number) => void;
   readonly reportCount: number;
   readonly reportSequence: number;
-  readonly threads: ReadonlyArray<CodeThreadNavigationItem>;
-  readonly onOpen: (id: CodeThreadId, title: string) => void;
-  readonly onOpenBeside: (id: CodeThreadId, title: string) => void;
+  readonly threads: ReadonlyArray<CheckoutThreadNavigationItem>;
+  readonly onOpen: (id: ThreadId, title: string) => void;
+  readonly onOpenBeside: (id: ThreadId, title: string) => void;
   readonly onSelectPullRequest?: (identity: ThreadBoardPullRequestIdentity) => void;
-  readonly onSettleWorker?: (id: CodeThreadId) => Promise<void> | void;
-  readonly onSendFollowUp?: (id: CodeThreadId, message: string) => Promise<void> | void;
-  readonly onRequestReview?: (id: CodeThreadId, title: string) => Promise<void> | void;
+  readonly onSettleWorker?: (id: ThreadId) => Promise<void> | void;
+  readonly onSendFollowUp?: (id: ThreadId, message: string) => Promise<void> | void;
+  readonly onRequestReview?: (id: ThreadId, title: string) => Promise<void> | void;
   /** Full thread snapshots for dispatching direct follow-ups and review requests. */
-  readonly codeThreads?: ReadonlyArray<Pick<CodeThread, "id" | "checkoutId">>;
+  readonly checkoutThreads?: ReadonlyArray<Pick<ThreadWithCheckout, "id" | "checkoutId">>;
   readonly octantInstructionsClient?: OctantInstructionsClient;
   readonly projectClient?: ProjectClient;
   readonly nativeHarnessClient?: NativeHarnessClient;
@@ -313,7 +314,7 @@ export function CodeProjectWork(props: {
   );
   const byId = new Map(projectThreads.map((thread) => [thread.threadId, thread]));
   const workers = projectThreads.filter((thread) => thread.coordinatorThreadId !== undefined);
-  const needsPerson = (worker: CodeThreadNavigationItem | undefined): boolean =>
+  const needsPerson = (worker: CheckoutThreadNavigationItem | undefined): boolean =>
     worker !== undefined && coordinatorWorkerState(worker) === "needs-you";
   /**
    * What a report says it came to. A worker that ended its turn to ask has not
@@ -321,7 +322,7 @@ export function CodeProjectWork(props: {
    */
   const reportStanding = (
     report: CodeProjectReportPage["reports"][number],
-    worker: CodeThreadNavigationItem | undefined,
+    worker: CheckoutThreadNavigationItem | undefined,
   ): StatusPresentation | undefined => {
     if (report.state === "ambiguous") return undefined;
     const newest = reports.find((candidate) => candidate.workerId === report.workerId);
@@ -351,7 +352,7 @@ export function CodeProjectWork(props: {
             needsPerson(worker) && !reports.some((report) => report.workerId === worker.threadId),
         )
       : [];
-  function coordinatorFor(workerId: CodeThreadId, place: "roster" | "report") {
+  function coordinatorFor(workerId: ThreadId, place: "roster" | "report") {
     const ownerId = byId.get(workerId)?.coordinatorThreadId;
     if (ownerId === conversationId)
       return place === "report"
@@ -394,16 +395,16 @@ export function CodeProjectWork(props: {
       : undefined);
   const sendFollowUp =
     props.onSendFollowUp ??
-    (props.codeThreads !== undefined
-      ? async (workerId: CodeThreadId, message: string) => {
-          const target = props.codeThreads?.find(
+    (props.checkoutThreads !== undefined
+      ? async (workerId: ThreadId, message: string) => {
+          const target = props.checkoutThreads?.find(
             (candidate) => String(candidate.id) === String(workerId),
           );
           if (target === undefined) return;
-          await dispatchCodeTurnPrompt(props.client, target, message, { typedByPerson: true });
+          await dispatchCheckoutTurnPrompt(props.client, target, message, { typedByPerson: true });
         }
       : undefined);
-  const hasActiveOwnerCoordinator = (workerId: CodeThreadId): boolean => {
+  const hasActiveOwnerCoordinator = (workerId: ThreadId): boolean => {
     const ownerId = byId.get(workerId)?.coordinatorThreadId;
     if (ownerId === undefined) return false;
     if (ownerId === conversationId) return true;
@@ -417,22 +418,22 @@ export function CodeProjectWork(props: {
     );
   };
   const reviewCoordinatorFor = (
-    workerId: CodeThreadId,
-  ): Pick<CodeThread, "id" | "checkoutId"> | undefined => {
+    workerId: ThreadId,
+  ): Pick<ThreadWithCheckout, "id" | "checkoutId"> | undefined => {
     if (!hasActiveOwnerCoordinator(workerId)) return undefined;
     const ownerId = byId.get(workerId)?.coordinatorThreadId;
     if (ownerId === undefined) return undefined;
-    return props.codeThreads?.find((candidate) => String(candidate.id) === String(ownerId));
+    return props.checkoutThreads?.find((candidate) => String(candidate.id) === String(ownerId));
   };
   const requestReview =
     props.onRequestReview ??
-    (props.codeThreads !== undefined
-      ? async (workerId: CodeThreadId, title: string) => {
+    (props.checkoutThreads !== undefined
+      ? async (workerId: ThreadId, title: string) => {
           const owner = reviewCoordinatorFor(workerId);
           if (owner === undefined) {
             throw new Error("This worker's coordinator is unavailable to start a review.");
           }
-          await dispatchCodeTurnPrompt(
+          await dispatchCheckoutTurnPrompt(
             props.client,
             owner,
             `Start a Reviewer worker from another provider to review ${formatThreadMentionChip(title)}, and report its findings here.`,
@@ -449,7 +450,7 @@ export function CodeProjectWork(props: {
     setFollowUpTarget(undefined);
     setFollowUpText("");
   }
-  const links = (id: CodeThreadId, title: string) => (
+  const links = (id: ThreadId, title: string) => (
     <>
       <OctantButton onClick={() => props.onOpen(id, title)} size="sm" title={title} variant="ghost">
         <span className="truncate">{title}</span>
@@ -464,7 +465,7 @@ export function CodeProjectWork(props: {
       </OctantButton>
     </>
   );
-  const workerRow = (worker: CodeThreadNavigationItem) => {
+  const workerRow = (worker: CheckoutThreadNavigationItem) => {
     const standing = WORKER_STATE_PRESENTATION[coordinatorWorkerState(worker)];
     return (
       <li className="project-work__worker" key={worker.threadId}>

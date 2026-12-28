@@ -460,7 +460,7 @@ describe("LiveStatusDeliveryService", () => {
       service.onCommittedAppend({
         events: [
           {
-            eventName: "code.operation-event-recorded@1",
+            eventName: "thread.checkout.operation-event-recorded@1",
             payload: { event: { kind: "assistant-delta" } },
           },
         ],

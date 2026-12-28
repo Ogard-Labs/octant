@@ -37,7 +37,6 @@ export const WAITING_FILES_COPY = {
   goingUp: (name: string): string => t`${name}, uploading`,
   notTaken: (name: string): string => t`${name}, not taken by your computer`,
   // A thread that waits to be made.
-  newChat: t("New Chat"),
   newThread: t("New thread"),
   newThreadIn: (project: string): string => t`New thread in ${project}`,
   newThreadHint: (computer: string): string =>

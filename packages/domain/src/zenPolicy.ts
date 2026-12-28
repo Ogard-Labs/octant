@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   ZenSpace,
   ZenSpaceId,
@@ -762,8 +763,8 @@ export function dockResearch(
     reject("stale-version", `Expected version ${expectedVersion} but space is at ${space.version}`);
   }
   if (research !== null && "sourceContext" in research) {
-    if (research.sourceContext.threadKind === "chat") {
-      reject("invalid-source-context", "A Chat thread has no browsing context to dock.");
+    if (research.sourceContext.threadKind === THREAD_ROUTE.text) {
+      reject("invalid-source-context", "This thread has no browser to dock.");
     }
   } else if (research !== null) {
     validateLocalHost(research.project.hostId, localHostId);

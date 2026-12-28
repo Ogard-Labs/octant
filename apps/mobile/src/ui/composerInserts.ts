@@ -1,5 +1,6 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
-  mobileChatMessages,
+  mobileTextMessages,
   type MobileInboxRow,
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
@@ -55,11 +56,11 @@ export function reusableText(text: string) {
 export function recentPrompts(page: KeptThreadPage | undefined): ReadonlyArray<string> {
   if (!page) return [];
   const prompts =
-    page.mode === "chat"
-      ? mobileChatMessages(page.view).flatMap(({ content, targets }) =>
+    page.mode === THREAD_ROUTE.text
+      ? mobileTextMessages(page.view).flatMap(({ content, targets }) =>
           content.role === "user" && targets?.rewindPrompt !== undefined ? [content.body] : [],
         )
-      : page.mode === "work"
+      : page.mode === THREAD_ROUTE.folder
         ? page.turns.flatMap((turn) =>
             turn.delivery || turn.externalInput || messageSenderOf(turn.sender, turn.prompt)
               ? []
@@ -104,7 +105,9 @@ export function visiblePulls(
     if (restricted && !allowed.has(key)) return false;
     // The cached overview includes links beyond the first PR shown on each thread.
     if (pull.linkedThreads.length) {
-      return pull.linkedThreads.some(({ threadId }) => !untraced.has(`code:${threadId}`));
+      return pull.linkedThreads.some(
+        ({ threadId }) => !untraced.has(`${THREAD_ROUTE.checkout}:${threadId}`),
+      );
     }
     return !privateLinks.has(key) || allowed.has(key);
   };

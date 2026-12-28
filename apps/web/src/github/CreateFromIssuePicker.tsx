@@ -8,7 +8,7 @@ import type {
   GithubRepositoryRow,
 } from "@octant/contracts";
 import { describeGithubRemediation } from "@octant/client-runtime/github-remediation";
-import { GitHubRepositoryPicker } from "../code/GitHubRepositoryPicker";
+import { GitHubRepositoryPicker } from "../checkout/GitHubRepositoryPicker";
 import { peekList } from "../composer/createFromCache";
 import {
   GITHUB_ISSUE_PAGE_SIZE as ISSUE_PAGE_SIZE,

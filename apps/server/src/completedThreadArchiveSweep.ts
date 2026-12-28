@@ -1,4 +1,4 @@
-import type { OctantMode, ThreadSettledBy } from "@octant/contracts";
+import type { ThreadRoute, ThreadSettledBy } from "@octant/contracts";
 import {
   completedThreadArchiveDue,
   type RestingThreadLifecycle,
@@ -27,7 +27,7 @@ export interface CompletedThreadArchiveInput {
 
 /** What one mode's thread service lends the sweep: its threads and its archive door. */
 export interface CompletedThreadArchiveSource {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threads: () => ReadonlyArray<{
     readonly id: string;
     readonly lifecycle: RestingThreadLifecycle;
@@ -45,7 +45,7 @@ export interface CompletedThreadArchiveSweepOptions {
   /** The Settings window, or `null` when the person turned the timer off. */
   readonly archiveAfterDays: () => number | null;
   /** A quiet routine settlement may be temporary until the next scheduled turn. */
-  readonly hasSameThreadRoutine?: (mode: OctantMode, threadId: string) => boolean;
+  readonly hasSameThreadRoutine?: (mode: ThreadRoute, threadId: string) => boolean;
   /** Epoch milliseconds. */
   readonly clock?: () => number;
   readonly intervalMs?: number;
@@ -61,9 +61,9 @@ export interface CompletedThreadArchiveSweepOptions {
 export type CompletedThreadArchiveSkipReason = "not-found" | "not-due" | "changed" | "failed";
 
 export interface CompletedThreadArchiveSweepSummary {
-  readonly archived: ReadonlyArray<{ readonly mode: OctantMode; readonly threadId: string }>;
+  readonly archived: ReadonlyArray<{ readonly mode: ThreadRoute; readonly threadId: string }>;
   readonly skipped: ReadonlyArray<{
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
     readonly reason: CompletedThreadArchiveSkipReason;
   }>;
@@ -119,9 +119,9 @@ export class CompletedThreadArchiveSweep {
   /** One sweep over every mode's threads. Exposed so a test can drive it without the timer. */
   async pass(): Promise<CompletedThreadArchiveSweepSummary> {
     const afterDays = this.#archiveAfterDays();
-    const archived: Array<{ mode: OctantMode; threadId: string }> = [];
+    const archived: Array<{ mode: ThreadRoute; threadId: string }> = [];
     const skipped: Array<{
-      mode: OctantMode;
+      mode: ThreadRoute;
       threadId: string;
       reason: CompletedThreadArchiveSkipReason;
     }> = [];

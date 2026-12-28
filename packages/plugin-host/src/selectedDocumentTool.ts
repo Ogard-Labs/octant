@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ProviderToolDefinition } from "@octant/contracts";
 import {
   PLATFORM_TOOL_CONTRIBUTION_KIND,
@@ -36,9 +37,13 @@ const refused = { result: { status: "refused" }, isError: true } as const;
 export const builtinSelectedDocumentToolPlugin: PlatformToolPluginDefinition = {
   kind: PLATFORM_TOOL_CONTRIBUTION_KIND,
   id: "selected-document",
-  modes: ["work", "code"],
+  modes: [THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
   createTools({ selectedDocument, turn }) {
-    if (!selectedDocument || (turn.mode !== "work" && turn.mode !== "code")) return undefined;
+    if (
+      !selectedDocument ||
+      (turn.mode !== THREAD_ROUTE.folder && turn.mode !== THREAD_ROUTE.checkout)
+    )
+      return undefined;
     const writable = selectedDocument.replace !== undefined && !turn.inPlan();
     return {
       definitions: [definition(writable)],

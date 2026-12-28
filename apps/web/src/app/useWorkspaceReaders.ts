@@ -6,9 +6,7 @@ import type { WindowPage } from "../shell/windowHistory";
 type ReaderPage =
   | Exclude<
       WindowPage,
-      | "new-chat"
-      | "new-work-thread"
-      | "new-code-thread"
+      | "new-thread"
       | "decisions"
       | "plugins"
       // Settings stands over every page here and keeps the one it covers.

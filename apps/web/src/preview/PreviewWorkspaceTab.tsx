@@ -34,9 +34,9 @@ export function PreviewWorkspaceTab(props: PreviewWorkspaceTabProps): ReactNode 
       kind: props.tab.targetKind,
       opaqueRef: props.tab.opaqueRef,
       displayName: props.tab.displayName,
-      ...(props.tab.boundCodeThreadId === undefined
+      ...(props.tab.checkoutThreadId === undefined
         ? {}
-        : { boundCodeThreadId: props.tab.boundCodeThreadId }),
+        : { checkoutThreadId: props.tab.checkoutThreadId }),
     }),
     [
       props.tab.targetId,
@@ -45,7 +45,7 @@ export function PreviewWorkspaceTab(props: PreviewWorkspaceTabProps): ReactNode 
       props.tab.targetKind,
       props.tab.opaqueRef,
       props.tab.displayName,
-      props.tab.boundCodeThreadId,
+      props.tab.checkoutThreadId,
     ],
   );
   const controller = usePreviewController({

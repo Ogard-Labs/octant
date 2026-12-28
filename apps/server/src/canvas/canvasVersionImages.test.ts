@@ -15,14 +15,14 @@ import {
   decodeCanvasVersion,
   decodeProjectId,
   decodeUtcTimestamp,
-  decodeWorkThreadId,
+  decodeThreadId,
   type CanvasVersion,
 } from "@octant/contracts";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
 import { openSqlite, type SqliteConnection } from "../persistence/sqlitePort";
-import { liveWorkFilesystem } from "../work/workFilesystemPort";
+import { liveWorkFilesystem } from "../folder/workFilesystemPort";
 import { readCanvasDesignAssetFile, type CanvasDesignAssetPorts } from "./canvasDesignAssets";
 import { CanvasEventStore } from "./canvasEventStore";
 import { CanvasProjection } from "./canvasProjection";
@@ -35,7 +35,7 @@ const SHA_A = createHash("sha256").update(PNG_A).digest("hex");
 const SHA_B = createHash("sha256").update(PNG_B).digest("hex");
 
 const projectId = decodeProjectId("22222222-2222-4222-8222-222222222222");
-const threadId = decodeWorkThreadId("33333333-3333-4333-8333-333333333333");
+const threadId = decodeThreadId("33333333-3333-4333-8333-333333333333");
 const actor = Schema.decodeUnknownSync(EventActor)({
   kind: "system",
   actorId: "00000000-0000-4000-8000-000000000001",
@@ -693,10 +693,10 @@ describe("Canvas version Project image digests", () => {
 
     // Simulate purge erasing the aggregate rows from SQLite and evicting the cache.
     connection
-      .prepare("DELETE FROM aggregate_heads WHERE aggregate_type = ? AND aggregate_id = ?")
+      .prepare("DELETE FROM aggregate_heads WHERE stream = ? AND aggregate_id = ?")
       .run(CANVAS_VERSION_IMAGES_AGGREGATE_TYPE, canvasId);
     connection
-      .prepare("DELETE FROM event_journal WHERE aggregate_type = ? AND aggregate_id = ?")
+      .prepare("DELETE FROM event_journal WHERE stream = ? AND aggregate_id = ?")
       .run(CANVAS_VERSION_IMAGES_AGGREGATE_TYPE, canvasId);
     store.evict([canvasId]);
 

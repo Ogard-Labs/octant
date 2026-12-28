@@ -92,21 +92,21 @@ export function useTodoSuggestions(
     latest.current = source;
   });
   const available = source !== undefined && offered;
-  const work = source?.loadWork !== undefined;
+  const includeFolderThreads = source?.loadFolder !== undefined;
   useEffect(() => {
     const current = latest.current;
     if (!available || current === undefined) return;
     let active = true;
     readThreadBoard(
       { version: 1, statuses: ["ready", "in-progress", "waiting"] },
-      current.loadCode,
-      current.loadWork,
+      current.loadCheckout,
+      current.loadFolder,
       "any",
     ).then(
       (read) => {
         if (!active) return;
         const listed = read.cards.filter((entry) =>
-          boardListsEntry(entry, { work, coordinators: current.coordinators }),
+          boardListsEntry(entry, { includeFolderThreads, coordinators: current.coordinators }),
         );
         setFound(todoSuggestions(listed));
       },
@@ -115,7 +115,7 @@ export function useTodoSuggestions(
     return () => {
       active = false;
     };
-  }, [available, work]);
+  }, [available, includeFolderThreads]);
   return found;
 }
 

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import "../styles/add-folders.css";
 import "../styles/project-folder-fields.css";
 import type { FolderBrowseClient } from "@octant/client-runtime/folder-browse-client";
@@ -42,9 +43,9 @@ type Phase =
   | { readonly kind: "done"; readonly outcomes: ReadonlyArray<FolderAddOutcome> };
 
 /**
- * Adds several folders at once, each as its own Code Project named after it.
+ * Adds several folders at once, each as its own checkout Project named after it.
  * The host binds each folder by receipt, as it does one; a folder that is
- * already a Code Project is named and left alone.
+ * already a checkout Project is named and left alone.
  */
 export function AddFoldersDialog(props: AddFoldersDialogProps) {
   const alive = useRef(true);
@@ -161,7 +162,7 @@ export function AddFoldersDialog(props: AddFoldersDialogProps) {
         ) : (
           <>
             <p>
-              {`Choose up to ${String(MAX_FOLDERS_AT_ONCE)} folders${where}. Each becomes its own Code Project, named after the folder. A folder that is already a Code Project is left as it is.`}
+              {`Choose up to ${String(MAX_FOLDERS_AT_ONCE)} folders${where}. Each folder becomes a Project with the same name. Existing Projects stay as they are.`}
             </p>
             <label className="project-dialog__git-init" htmlFor="add-folders-initialize-git">
               <OctantCheckbox
@@ -202,7 +203,7 @@ export function AddFoldersDialog(props: AddFoldersDialogProps) {
         <FolderPicker
           client={props.folderBrowse.client}
           hostId={props.folderBrowse.hostId}
-          mode="code"
+          mode={THREAD_ROUTE.checkout}
           onCancel={() => setBrowsing(false)}
           several={{
             max: MAX_FOLDERS_AT_ONCE,

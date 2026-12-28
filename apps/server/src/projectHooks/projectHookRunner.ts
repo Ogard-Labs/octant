@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { createNativeHarnessShell } from "../harness/nativeHarnessShell";
-import { RepositoryTestProcessPort } from "../code/repositoryTestProcessPort";
+import { RepositoryTestProcessPort } from "../checkout/repositoryTestProcessPort";
 import { unreadRunMessage } from "../harness/nativeHarnessTools";
 import { withoutSandboxToolPolicy } from "../process/sandboxRuntimePolicy";
 import { makeProcessConfinementLive } from "../process/seatbeltProfile";

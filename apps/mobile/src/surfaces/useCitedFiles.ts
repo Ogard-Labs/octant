@@ -1,7 +1,9 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { useCallback, useRef, useState } from "react";
 import { Alert } from "react-native";
 import {
-  loadMobileChatCitedFilePreview,
+  loadMobileFolderlessCitedFilePreview,
   loadMobileCitedFilePreview,
   loadMobileWorkCitedFilePreview,
   type MobileRemoteTransport,
@@ -11,14 +13,14 @@ import { handleFilePreviewRead, type ImagePreviewModalState } from "./presentFil
 import { tShared } from "../language/translate";
 
 /**
- * Opening the files a Chat, Work, or Code thread's replies cite. The host
+ * Opening the files a text, folder or checkout thread's replies cite. The host
  * places the path the reply wrote and says what it is; a file the phone can
  * show opens as one from the Files pane does, and anything else is said in a
  * notice, in the host's words when it refused.
  */
 export function useCitedFiles(input: {
   readonly transport: MobileRemoteTransport | undefined;
-  readonly mode?: "chat" | "work" | "code" | undefined;
+  readonly mode?: ThreadRoute | undefined;
   readonly threadId: string | undefined;
   readonly projectId?: string | undefined;
   readonly checkoutId?: string | undefined;
@@ -29,7 +31,7 @@ export function useCitedFiles(input: {
   readonly closeImage: () => void;
 } {
   const { transport, threadId, projectId, checkoutId } = input;
-  const mode = input.mode ?? (checkoutId !== undefined ? "code" : undefined);
+  const mode = input.mode ?? (checkoutId !== undefined ? THREAD_ROUTE.checkout : undefined);
   const whileHere = useWhileHere();
   const [image, setImage] = useState<ImagePreviewModalState>();
   // One file at a time: a second tap while the first is read is not a second open.
@@ -37,17 +39,17 @@ export function useCitedFiles(input: {
   const open = useCallback(
     async (path: string) => {
       if (transport === undefined || threadId === undefined || mode === undefined) return;
-      if (mode === "code" && checkoutId === undefined) return;
-      if (mode === "work" && projectId === undefined) return;
+      if (mode === THREAD_ROUTE.checkout && checkoutId === undefined) return;
+      if (mode === THREAD_ROUTE.folder && projectId === undefined) return;
       if (opening.current) return;
       opening.current = true;
       try {
         const read =
-          mode === "code" && checkoutId !== undefined
+          mode === THREAD_ROUTE.checkout && checkoutId !== undefined
             ? await loadMobileCitedFilePreview({ transport, threadId, checkoutId, path })
-            : mode === "work" && projectId !== undefined
+            : mode === THREAD_ROUTE.folder && projectId !== undefined
               ? await loadMobileWorkCitedFilePreview({ transport, projectId, threadId, path })
-              : await loadMobileChatCitedFilePreview({ transport, threadId, path });
+              : await loadMobileFolderlessCitedFilePreview({ transport, threadId, path });
         const name =
           path
             .split("/")

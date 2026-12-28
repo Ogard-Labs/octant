@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { CanvasFlowScreen } from "@octant/contracts/canvas";
 import {
   resolveCanvasMetricFromSpreadsheet,
@@ -1582,19 +1583,23 @@ function validateDesign(
     // An inline reply freezes its screenshots when published. Ordinary
     // designs keep their live file references.
     if (asset.source.kind === "kept-image") {
-      if (mode !== "chat" && block.blockId === "inline-visual" && block.size === "document")
+      if (
+        mode !== THREAD_ROUTE.text &&
+        block.blockId === "inline-visual" &&
+        block.size === "document"
+      )
         continue;
       reject(
         "design-asset-refused",
         `Artifact design ${block.blockId} asset ${id} names a kept copy; a design names a Project file, a capture, or a generated image.`,
       );
     }
-    if (mode === "chat") {
+    if (mode === THREAD_ROUTE.text) {
       reject(
         "design-asset-refused",
         asset.source.kind === "project-file"
-          ? `Artifact design ${block.blockId} asset ${id} names a Project file; a Chat Project has no folder, so use a generated image.`
-          : `Artifact design ${block.blockId} asset ${id} names a captured page; Chat keeps no captures for a design, so use a generated image.`,
+          ? `Artifact design ${block.blockId} asset ${id} names a Project file. This Project has no folder. Use a generated image.`
+          : `Artifact design ${block.blockId} asset ${id} names a captured page. This thread keeps no captures. Use a generated image.`,
       );
     }
     if (asset.source.kind === "browser-capture") continue;
@@ -1724,17 +1729,17 @@ function validateImageSource(
   block: Extract<CanvasBlock, { readonly kind: "image" }>,
   mode: CanvasDefinition["provenance"]["mode"],
 ): void {
-  if (mode !== "chat") return;
+  if (mode !== THREAD_ROUTE.text) return;
   if (block.keptImage !== undefined) {
     reject(
       "image-source-refused",
-      `Artifact image ${block.blockId} names a picture kept from a folder; a Chat Project has no folder, so use a generated image.`,
+      `Artifact image ${block.blockId} names a picture kept from a folder. This Project has no folder. Use a generated image.`,
     );
   }
   if (block.browserCaptureId !== undefined) {
     reject(
       "image-source-refused",
-      `Artifact image ${block.blockId} names a captured page; Chat keeps no captures, so use a generated image.`,
+      `Artifact image ${block.blockId} names a captured page. This thread keeps no captures. Use a generated image.`,
     );
   }
 }

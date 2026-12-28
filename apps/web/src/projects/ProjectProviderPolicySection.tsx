@@ -1,3 +1,4 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import type { ProjectProviderPolicy, ProjectSummary } from "@octant/contracts/projects";
 import type { ProviderInstance } from "@octant/contracts/providers";
 export { providerGroupsForProject } from "./providerGroupsForProject";
@@ -6,7 +7,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 
-type BoundProjectSummary = Extract<ProjectSummary, { readonly type: "work" | "code" }>;
+type BoundProjectSummary = Extract<ProjectSummary, { readonly type: FolderBoundRoute }>;
 
 export interface ProjectProviderPolicySectionProps {
   readonly project: BoundProjectSummary;
@@ -68,8 +69,8 @@ export function ProjectProviderPolicySection(props: ProjectProviderPolicySection
         <div>
           <h2 id={`provider-policy-${props.project.id}`}>Provider access</h2>
           <p>
-            Choose which providers and models this {props.project.type} Project may use. It holds in
-            the threads you already have too.
+            Choose which providers and models this Project may use. It holds in the threads you
+            already have too.
           </p>
         </div>
         <span className="project-provider-policy__default">Default: allow all</span>

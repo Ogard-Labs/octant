@@ -5,7 +5,7 @@ import { createThreadMessageQueueAuthority } from "./threadMessageQueueAuthority
 
 const windowId = decodeWindowId("93000000-0000-4000-8000-000000000001");
 const deviceId = decodeWindowId("93000000-0000-4000-8000-000000000002");
-const chatProject = decodeProjectId("93000000-0000-4000-8000-000000000010");
+const memoryProject = decodeProjectId("93000000-0000-4000-8000-000000000010");
 const workProject = decodeProjectId("93000000-0000-4000-8000-000000000011");
 const codeProject = decodeProjectId("93000000-0000-4000-8000-000000000012");
 
@@ -17,20 +17,20 @@ function setup(overrides: { readonly paired?: () => boolean } = {}) {
     deviceAccessLevel: () => "full",
     localWindowCanAccess: (id) => String(id) === String(windowId),
     projectType: (id) =>
-      id === chatProject
+      id === memoryProject
         ? "chat"
         : id === workProject
           ? "work"
           : id === codeProject
             ? "code"
             : undefined,
-    hasActiveCodeProject: (id) => id === codeProject,
+    hasActiveCheckoutProject: (id) => id === codeProject,
     isPersonDevice: () => true,
   });
 }
 
 describe("who a queued message may wait for", () => {
-  it("holds a hub-introduced device's queued Code turn to the Projects the member's Act item names", () => {
+  it("holds a hub-introduced device's queued checkout turn to the Projects the member's Act item names", () => {
     const named = decodeProjectId("93000000-0000-4000-8000-000000000013");
     const authority = createThreadMessageQueueAuthority({
       isLocalWindowLive: () => false,
@@ -38,7 +38,7 @@ describe("who a queued message may wait for", () => {
       deviceAccessLevel: () => undefined,
       localWindowCanAccess: () => false,
       projectType: () => "code",
-      hasActiveCodeProject: () => true,
+      hasActiveCheckoutProject: () => true,
       isPersonDevice: () => false,
       hubActScope: () =>
         hubActScopeFromSpokeLink({
@@ -54,7 +54,7 @@ describe("who a queued message may wait for", () => {
     expect(authority.canAccess(deviceId, "code", codeProject, "dispatch")).toBe(false);
   });
 
-  it("lets an owner device the host honors read and queue a Code thread's messages outside the Act item, until its standing ends", () => {
+  it("lets an owner device the host honors read and queue a checkout thread's messages outside the Act item, until its standing ends", () => {
     let honored = true;
     const authority = createThreadMessageQueueAuthority({
       isLocalWindowLive: () => false,
@@ -63,7 +63,7 @@ describe("who a queued message may wait for", () => {
       deviceAccessLevel: () => undefined,
       localWindowCanAccess: () => false,
       projectType: () => "code",
-      hasActiveCodeProject: () => true,
+      hasActiveCheckoutProject: () => true,
       isPersonDevice: (id) => honored && id === String(deviceId),
       // Owners ticked, Act not: the member's Act item names no Project.
       hubActScope: () =>
@@ -88,7 +88,7 @@ describe("who a queued message may wait for", () => {
     const authority = setup();
     expect(authority.isWindowLive(deviceId)).toBe(true);
     expect(authority.canAccess(deviceId, "chat", undefined, "dispatch")).toBe(true);
-    expect(authority.canAccess(deviceId, "chat", chatProject, "dispatch")).toBe(true);
+    expect(authority.canAccess(deviceId, "chat", memoryProject, "dispatch")).toBe(true);
     expect(authority.canAccess(deviceId, "work", workProject, "dispatch")).toBe(true);
     expect(authority.canAccess(deviceId, "code", codeProject, "dispatch")).toBe(true);
   });

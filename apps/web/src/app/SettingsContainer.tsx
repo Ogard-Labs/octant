@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { CloudDocumentSetupClient } from "@octant/client-runtime/cloud-documents";
 import type { UsageQueryFilter } from "@octant/contracts/usage-rpc";
 import type { BrowserAutomationClient } from "@octant/client-runtime/browser-automation-client";
@@ -6,8 +7,8 @@ import type { ServerProject } from "@octant/contracts/server-projects";
 import { createArchivedWorktreesClient } from "@octant/client-runtime/archived-worktrees-client";
 import { memo, Suspense, useMemo } from "react";
 import { createGitlabClient } from "@octant/client-runtime/gitlab-client";
-import type { ChatController } from "../chat/useChatController";
-import type { CodeController } from "../code/useCodeController";
+import type { FolderlessThreadController } from "../folderless/useFolderlessThreadController";
+import type { CheckoutThreadController } from "../checkout/useCheckoutThreadController";
 import type { useHostFederationLifecycle } from "../host/useHostFederationLifecycle";
 import type { useProjectController } from "../projects/useProjectController";
 import { isScratchProject, SCRATCH_PROJECT_GROUP_LABEL } from "../projects/scratchProject";
@@ -25,8 +26,8 @@ import type { useShellController } from "../shell/useShellController";
 import type { useBackgroundImageLibrary } from "../shell/useShellPresentation";
 import type { useThemeController } from "../theme/useThemeController";
 import { UsageNamesProvider } from "../usage/UsageName";
-import type { useWorkSettings } from "../work/useWorkSettings";
-import type { useWorkThreadNavigation } from "../work/useWorkThreadNavigation";
+import type { useFolderSettings } from "../folder/useFolderSettings";
+import type { useFolderThreadNavigation } from "../folder/useFolderThreadNavigation";
 import type { createLaunchedShellClients } from "./createLaunchedShellClients";
 import type { ShellNavigationModel } from "./shellNavigationModel";
 import type { ShellActions } from "./shellActions";
@@ -55,22 +56,17 @@ export interface SettingsContainerProps {
   >[0]["onOpenRelayedServerProjectPreview"];
   readonly actions: Pick<
     ShellActions,
-    | "openChatThread"
-    | "setUsageOpen"
-    | "selectChatThread"
-    | "selectWorkThread"
-    | "selectCodeThread"
-    | "setProjectLinearTarget"
+    "openThread" | "setUsageOpen" | "selectThread" | "setProjectLinearTarget"
   >;
   readonly allProjects: ReturnType<typeof useProjectController>["allProjects"];
   readonly backgroundImageLibrary: ReturnType<typeof useBackgroundImageLibrary>;
-  readonly chatController: ChatController;
+  readonly folderlessThreadController: FolderlessThreadController;
   readonly browserAutomationClient?: Pick<
     BrowserAutomationClient,
     "manageExtensions" | "manageFlows" | "manageProfiles"
   >;
   readonly clients: ReturnType<typeof createLaunchedShellClients>;
-  readonly codeController: CodeController;
+  readonly checkoutThreadController: CheckoutThreadController;
   readonly controller: ReturnType<typeof useShellController>;
   readonly discoveryController: ReturnType<typeof useDiscoveryController>;
   /** Whether the sidebar draws Issues and Linear now, which Settings › Sidebar says. */
@@ -92,7 +88,7 @@ export interface SettingsContainerProps {
   readonly nativeBoundsAvailable: boolean;
   readonly pendingUsageFilter?: UsageQueryFilter;
   readonly projectNamesById: ReadonlyMap<string, string>;
-  /** The Code and Work Projects, which the hub grant's Act item can name. */
+  /** The checkout and folder Projects, which the hub grant's Act item can name. */
   readonly actProjectNamesById: ReadonlyMap<string, string>;
   readonly providerController: ProviderController;
   readonly settings: NonNullable<ReturnType<typeof useShellController>["settings"]>;
@@ -102,8 +98,8 @@ export interface SettingsContainerProps {
   readonly glassOffNote: string;
   readonly glassUnavailable: boolean;
   readonly themeController: ReturnType<typeof useThemeController>;
-  readonly workNavigation: ReturnType<typeof useWorkThreadNavigation>;
-  readonly workSettings: ReturnType<typeof useWorkSettings>;
+  readonly folderThreadNavigation: ReturnType<typeof useFolderThreadNavigation>;
+  readonly folderSettings: ReturnType<typeof useFolderSettings>;
   /** The sidebar's rows, so Settings › Sidebar › Thread rows can preview them. */
   readonly navigation?: ShellNavigationModel;
 }
@@ -119,8 +115,8 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
     actions,
     allProjects,
     backgroundImageLibrary,
-    chatController,
-    codeController,
+    folderlessThreadController,
+    checkoutThreadController,
     controller,
     discoveryController,
     githubClient,
@@ -138,8 +134,8 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
     glassOffNote,
     glassUnavailable,
     themeController,
-    workNavigation,
-    workSettings,
+    folderThreadNavigation,
+    folderSettings,
   } = props;
   const {
     agentGrantClient,
@@ -223,22 +219,22 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
           },
     [selectWorktreeFolder, extensionClient],
   );
-  const chatThreads = chatController.bootstrap?.threads;
-  const workThreads = workNavigation.bootstrap?.threads;
-  const codeThreads = codeController.bootstrap?.threads;
+  const folderlessThreads = folderlessThreadController.bootstrap?.threads;
+  const folderThreads = folderThreadNavigation.bootstrap?.threads;
+  const checkoutThreads = checkoutThreadController.bootstrap?.threads;
   // A Project's own conversation is the Project's, not one of its threads, so
   // no list of threads offers it. Its own restrictions stay reachable, by name.
   const isProjectConversation = (threadId: string) =>
-    [codeController, workNavigation].some(
+    [checkoutThreadController, folderThreadNavigation].some(
       ({ bootstrap }) =>
         bootstrap?.projectConversationIds?.some((id) => String(id) === threadId) === true,
     );
   const sandboxScopeLabelOf = (thread: { readonly id: string; readonly title: string }) =>
     `${isProjectConversation(String(thread.id)) ? "Project conversation" : "Session"} · ${thread.title}`;
-  const codeProjects = useMemo(
+  const checkoutProjects = useMemo(
     () =>
       allProjects
-        .filter((project) => project.type === "code")
+        .filter((project) => project.type === THREAD_ROUTE.checkout)
         .map((project) => ({ id: String(project.id), name: project.name })),
     [allProjects],
   );
@@ -252,11 +248,19 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
         isScratchProject(project) ? SCRATCH_PROJECT_GROUP_LABEL : project.name,
       );
     }
-    for (const thread of chatThreads ?? []) names.set(`chat-thread/${thread.id}`, thread.title);
-    for (const thread of workThreads ?? []) names.set(`work-thread/${thread.id}`, thread.title);
-    for (const thread of codeThreads ?? []) names.set(`code-thread/${thread.id}`, thread.title);
+    for (const thread of folderlessThreads ?? [])
+      names.set(`thread.text/${thread.id}`, thread.title);
+    for (const thread of folderThreads ?? []) names.set(`thread.folder/${thread.id}`, thread.title);
+    for (const thread of checkoutThreads ?? [])
+      names.set(`thread.checkout/${thread.id}`, thread.title);
     return names;
-  }, [allProjects, chatThreads, codeThreads, providerController.instances, workThreads]);
+  }, [
+    allProjects,
+    folderlessThreads,
+    checkoutThreads,
+    providerController.instances,
+    folderThreads,
+  ]);
 
   // Only threads can be opened from Usage; any other subject stays put.
   const openUsageSubject = (subjectType: string, subjectId: string) => {
@@ -265,25 +269,19 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
       if (props.surface === "settings") controller.closeSettings();
     };
     openUsageSubjectThread(subjectType, subjectId, {
-      selectChatThread: (id) => {
+      selectThread: (mode, id) => {
         leaveUsage();
-        actions.selectChatThread(id);
+        actions.selectThread(mode, id);
       },
-      selectWorkThread: (id) => {
+      openArchivedThread: (thread) => {
         leaveUsage();
-        actions.selectWorkThread(id);
+        return actions.openThread(THREAD_ROUTE.text, thread);
       },
-      selectCodeThread: (id) => {
-        leaveUsage();
-        actions.selectCodeThread(id);
-      },
-      openChatThread: (id, title, projectId) => {
-        leaveUsage();
-        return actions.openChatThread(id, title, projectId);
-      },
-      listedChatThreadIds: new Set(chatController.navigation.map((row) => String(row.threadId))),
-      chatThreadRow: (id) => {
-        const thread = chatThreads?.find((candidate) => String(candidate.id) === id);
+      listedFolderlessThreadIds: new Set(
+        folderlessThreadController.navigation.map((row) => String(row.threadId)),
+      ),
+      folderlessThreadRow: (id) => {
+        const thread = folderlessThreads?.find((candidate) => String(candidate.id) === id);
         return thread === undefined
           ? undefined
           : { title: thread.title, projectId: thread.projectId };
@@ -318,22 +316,22 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
   const sidebarRowPreview = useMemo((): SidebarRowPreviewSource | undefined => {
     if (navigation === undefined) return undefined;
     const listed =
-      activeMode === "code"
-        ? navigation.codeSidebarThreads
-        : activeMode === "work"
-          ? navigation.workProjectThreads
-          : navigation.markedChatNavigation;
+      activeMode === THREAD_ROUTE.checkout
+        ? navigation.checkoutSidebarThreads
+        : activeMode === THREAD_ROUTE.folder
+          ? navigation.folderProjectThreads
+          : navigation.markedFolderlessThreadNavigation;
     return { threads: listed.map(navigation.withProviderMark), projectNames: projectNamesById };
   }, [activeMode, navigation, projectNamesById]);
   const settingsSurface = (
     <ShellSettingsSurface
       offerEnvFileCloning={props.hostBridge !== undefined}
-      chatController={chatController}
-      workSettings={workSettings}
-      codeController={codeController}
+      folderlessThreadController={folderlessThreadController}
+      folderSettings={folderSettings}
+      checkoutThreadController={checkoutThreadController}
       discoveryController={discoveryController}
       extensionClient={extensionClient}
-      {...((activeMode === "work" || activeMode === "code") &&
+      {...((activeMode === THREAD_ROUTE.folder || activeMode === THREAD_ROUTE.checkout) &&
       props.cloudDocumentSetupClient !== undefined
         ? { cloudDocumentSetupClient: props.cloudDocumentSetupClient }
         : {})}
@@ -391,18 +389,18 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
       blockedToolsClient={blockedToolsClient}
       sandboxRestrictionsClient={sandboxRestrictionsClient}
       sandboxScopes={[
-        ...(codeThreads ?? []).map((thread) => ({
+        ...(checkoutThreads ?? []).map((thread) => ({
           id: String(thread.id),
           label: sandboxScopeLabelOf(thread),
           scope: { kind: "session" as const, threadId: String(thread.id) },
         })),
-        ...(workThreads ?? []).map((thread) => ({
+        ...(folderThreads ?? []).map((thread) => ({
           id: String(thread.id),
           label: sandboxScopeLabelOf(thread),
           scope: { kind: "session" as const, threadId: String(thread.id) },
         })),
         ...allProjects
-          .filter((project) => project.type !== "chat" && !isScratchProject(project))
+          .filter((project) => project.type !== THREAD_ROUTE.text && !isScratchProject(project))
           .map((project) => ({
             id: String(project.id),
             label: `Project · ${project.name}`,
@@ -423,8 +421,12 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
       {...(serverProjectsClient === undefined ? {} : { serverProjectsClient })}
       agentGrantClient={agentGrantClient}
       {...(props.clients.serverUrl === undefined ? {} : { serverUrl: props.clients.serverUrl })}
-      codeProjectId={controller.workspace?.contextByMode.code.projectId ?? undefined}
-      workProjectId={controller.workspace?.contextByMode.work.projectId ?? undefined}
+      checkoutProjectId={
+        controller.workspace?.contextByMode[THREAD_ROUTE.checkout].projectId ?? undefined
+      }
+      folderProjectId={
+        controller.workspace?.contextByMode[THREAD_ROUTE.folder].projectId ?? undefined
+      }
       {...(props.onOpenServerProject === undefined
         ? {}
         : { onOpenServerProject: props.onOpenServerProject })}
@@ -440,7 +442,7 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
       {...(replicaMembershipClient === undefined ? {} : { replicaMembershipClient })}
       replicaSyncStatusClient={replicaSyncStatusClient}
       folderBrowseClient={folderBrowseClient}
-      workThreads={(workThreads ?? []).map((thread) => ({
+      folderThreads={(folderThreads ?? []).map((thread) => ({
         id: String(thread.id),
         title: thread.title,
         ...(isProjectConversation(String(thread.id)) ? { projectConversation: true as const } : {}),
@@ -454,7 +456,7 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
       linearProjects={allProjects}
       onProjectLinearTargetChange={actions.setProjectLinearTarget}
       usageClient={usageClient}
-      codeProjects={codeProjects}
+      checkoutProjects={checkoutProjects}
       onOpenUsageSubject={openUsageSubject}
       onOpenWorkflowHistory={props.onOpenWorkflowHistory}
       {...(providerUsageLimitsClient === undefined ? {} : { providerUsageLimitsClient })}

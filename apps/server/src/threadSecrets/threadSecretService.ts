@@ -1,3 +1,5 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { FolderBoundRoute, ThreadRoute } from "@octant/contracts/thread-route";
 import type { WaitingAskListener } from "../waitingAsk";
 import type {
   CredentialRequestReference,
@@ -43,7 +45,7 @@ import { lifetimeKey, type ThreadSecretsJournal } from "./threadSecretsJournal";
 
 /** Where the asking thread stands right now. Read again before every side effect. */
 export interface ThreadSecretAuthority {
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly strict: boolean;
   /** The thread's own commands run inside a sandbox Octant holds. */
   readonly commandsConfined: boolean;
@@ -137,7 +139,7 @@ export interface ThreadSecretServiceOptions {
         raised: {
           readonly windowId: string;
           readonly threadId: string;
-          readonly mode: "work" | "code";
+          readonly mode: FolderBoundRoute;
         },
       ) => boolean)
     | undefined;
@@ -168,7 +170,7 @@ interface ActiveSecret {
   /** The real thread where the card lived and whose journal aggregate holds the audit record. */
   readonly cardThreadId: string;
   readonly turnId: string;
-  readonly mode: "work" | "code";
+  readonly mode: FolderBoundRoute;
   readonly requestName: string;
   readonly field: string;
   readonly secretName: string;
@@ -317,7 +319,7 @@ const REFUSAL_NOTES: Readonly<Record<ThreadSecretFailure, string>> = {
   "invalid-reference": "That reference does not name one secret.",
   "refused-by-strict": "Strict does not allow this here.",
   "lifetime-not-offered": "That lifetime is not offered for this secret.",
-  "unsupported-mode": "Chat runs no commands, so it takes no secrets.",
+  "unsupported-mode": "This thread cannot run commands, so it cannot use secrets.",
   "other-purpose": "That secret was asked for another use. Ask for it again.",
   "origin-mismatch": "That secret is bound to another site. Ask for it for this site.",
 };
@@ -524,7 +526,7 @@ export class ThreadSecretService {
     if (caller.windowId === scopeId) return true;
     const mode = this.#authority(caller)?.mode;
     return (
-      (mode === "work" || mode === "code") &&
+      (mode === THREAD_ROUTE.folder || mode === THREAD_ROUTE.checkout) &&
       this.#options.mayAnswer?.(
         { scopeId, paired: from.paired },
         { windowId: caller.windowId, threadId: cardThreadOf(caller), mode },
@@ -915,7 +917,7 @@ export class ThreadSecretService {
       return { status: "cancelled", note: NOTES.cancelled };
     const authority = this.#authority(caller);
     if (authority === undefined) return refusal("unavailable");
-    if (authority.mode === "chat") return refusal("unsupported-mode");
+    if (authority.mode === THREAD_ROUTE.text) return refusal("unsupported-mode");
     return undefined;
   }
 
@@ -1171,7 +1173,7 @@ export class ThreadSecretService {
     // Read after every await: a card drawn before Strict came on grants nothing
     // Strict refuses.
     const authority = this.#authority(caller);
-    if (authority === undefined || authority.mode === "chat") return "unavailable";
+    if (authority === undefined || authority.mode === THREAD_ROUTE.text) return "unavailable";
     const lifetime = decideThreadSecretLifetime(
       { ...authority, kind: input.kind },
       answer.lifetime,
@@ -1194,7 +1196,7 @@ export class ThreadSecretService {
       this.#pending.get(card.id) !== pending ||
       !permitted() ||
       still === undefined ||
-      still.mode === "chat" ||
+      still.mode === THREAD_ROUTE.text ||
       decision?.status !== "allowed"
     ) {
       await this.#forgetAll(kept);
@@ -1317,7 +1319,7 @@ export class ThreadSecretService {
     answered: ReadonlyMap<string, AnsweredField>,
     lifetime: ThreadSecretLifetime,
     authority: ThreadSecretAuthority,
-    mode: "work" | "code",
+    mode: FolderBoundRoute,
     actor: EventActor | undefined,
   ): ThreadSecretFailure | ThreadSecretRequestResult {
     const { input, caller, card } = pending;

@@ -110,7 +110,7 @@ describe("serializeDiagnosticsEvidencePacket", () => {
   const growth = decodeJournalGrowth({
     generatedAt: "2026-10-16T09:30:00.000Z",
     days: Array.from({ length: 14 }, (_, i) => `2026-10-${String(3 + i).padStart(2, "0")}`),
-    kinds: [{ kind: "chat-thread", counts: [1, ...Array.from({ length: 13 }, () => 0)], total: 1 }],
+    kinds: [{ kind: "thread", counts: [1, ...Array.from({ length: 13 }, () => 0)], total: 1 }],
     journalHead: 1,
     databaseBytes: 4096,
   });

@@ -15,8 +15,8 @@ import type { ReviewFlowsView } from "@octant/contracts/review-flows";
 import { defaultShellSettings } from "@octant/domain/shell-policy";
 import CoordinatorModelRoutingDialog, {
   type CoordinatorModelRoutingDialogProps,
-} from "../code/CoordinatorModelRoutingDialog";
-import type { CodeController } from "../code/useCodeController";
+} from "../checkout/CoordinatorModelRoutingDialog";
+import type { CheckoutThreadController } from "../checkout/useCheckoutThreadController";
 import {
   modelRolePickerGroups,
   modelRoleProviderOptions,
@@ -187,7 +187,7 @@ const reviewFlowsClient: ReviewFlowsRecordClient = {
   change: async () => FLOWS,
 };
 
-const codeController: CodeController = {
+const checkoutThreadController: CheckoutThreadController = {
   status: "ready",
   client: {},
   bootstrap: {
@@ -223,7 +223,7 @@ function ReviewFlowsScene(props: { readonly rolesClient?: NativeHarnessClient })
   return (
     <SettingsView
       agentRunSettingsClient={agentRunSettingsClient}
-      codeController={codeController}
+      checkoutThreadController={checkoutThreadController}
       initialDeepLink={{ section: "orchestration" }}
       nativeBoundsAvailable
       nativeHarnessClient={props.rolesClient ?? nativeHarnessClient}
@@ -384,7 +384,7 @@ function AdvisorScene() {
   } as never;
   return (
     <SettingsView
-      codeController={codeController}
+      checkoutThreadController={checkoutThreadController}
       initialDeepLink={{ section: "providers" }}
       nativeBoundsAvailable
       nativeHarnessClient={nativeHarnessClient}
@@ -479,7 +479,7 @@ function ProjectModelsScene() {
         groups: modelRolePickerGroups(controller),
         readiness: nativeHarnessReadinessById(modelRoleProviderOptions(controller)),
       }}
-      reviewFlowsSettings={codeController}
+      reviewFlowsSettings={checkoutThreadController}
     />
   );
 }

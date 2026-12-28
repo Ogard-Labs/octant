@@ -21,7 +21,7 @@ const threadId = "40000000-0000-4000-8000-000000000001";
 
 type PanelProps = ComponentProps<typeof ThreadEnvironmentPanel>;
 
-/** A Code thread's panel; each test names only what it is about. */
+/** A checkout thread's panel; each test names only what it is about. */
 function Panel(props: Partial<PanelProps>) {
   return (
     <ThreadEnvironmentPanel

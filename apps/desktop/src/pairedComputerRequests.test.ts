@@ -12,18 +12,19 @@ import {
   ListenerUnreachable,
 } from "@octant/client-runtime/remote-listener-trust";
 import { createArchivedWorktreesClient } from "@octant/client-runtime/archived-worktrees-client";
-import { createCodeClient } from "@octant/client-runtime/code-client";
+import { createCheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import { createHostControlClient } from "@octant/client-runtime/host-control-client";
 import { createPairedProviderUsageLimits } from "@octant/client-runtime/paired-provider-usage-limits";
 import { createPairedThreadSecretsClient } from "@octant/client-runtime/paired-thread-secrets-client";
 import {
-  MAX_WORK_ATTACHMENT_BYTES,
+  MAX_FOLDER_ATTACHMENT_BYTES,
   decodeAggregateVersion,
   decodeCodePlannerProposalId,
   decodeProviderInstance,
   decodeRelayAddress,
 } from "@octant/contracts";
-import { MAX_CODE_ATTACHMENT_BYTES, decodeCodeThreadId } from "@octant/contracts/code";
+import { decodeThreadId } from "@octant/contracts/thread-id";
+import { MAX_CHECKOUT_ATTACHMENT_BYTES } from "@octant/contracts/checkout-threads";
 import { decodeHostId } from "@octant/contracts/host";
 import { decodeProjectId } from "@octant/contracts/projects";
 import {
@@ -617,7 +618,7 @@ describe("a window's request to a paired computer", () => {
     });
   });
 
-  it("carries a Code thread's reads and commands to a paired computer", async () => {
+  it("carries a checkout thread's reads and commands to a paired computer", async () => {
     const thread = "a1b2c3d4-0000-4000-8000-000000000001";
     const operation = "a1b2c3d4-0000-4000-8000-000000000002";
     const content = "a1b2c3d4-0000-4000-8000-000000000003";
@@ -734,9 +735,9 @@ describe("a window's request to a paired computer", () => {
 
   it("allows a bounded 10 MiB only for destination attachment uploads", async () => {
     const destinations = [
-      ["POST", "/api/chat/attachments", MAX_CODE_ATTACHMENT_BYTES],
-      ["PUT", "/api/code/attachments", MAX_CODE_ATTACHMENT_BYTES],
-      ["PUT", "/api/work/attachments", MAX_WORK_ATTACHMENT_BYTES],
+      ["POST", "/api/chat/attachments", MAX_CHECKOUT_ATTACHMENT_BYTES],
+      ["PUT", "/api/code/attachments", MAX_CHECKOUT_ATTACHMENT_BYTES],
+      ["PUT", "/api/work/attachments", MAX_FOLDER_ATTACHMENT_BYTES],
     ] as const;
     const overEightMiB = new Uint8Array(8 * 1_024 * 1_024 + 1);
     for (const [method, path, limit] of destinations) {
@@ -1560,7 +1561,7 @@ describe("reaching a paired computer when away", () => {
   it("carries paired secret cards, usage limits, worktree restore, thread-retention reads, and coordinator proposals", async () => {
     const pins = pinsWith([ORIGIN]);
     const projectId = decodeProjectId("a1b2c3d4-0000-4000-8000-000000000010");
-    const threadId = decodeCodeThreadId("a1b2c3d4-0000-4000-8000-000000000011");
+    const threadId = decodeThreadId("a1b2c3d4-0000-4000-8000-000000000011");
     const proposalId = decodeCodePlannerProposalId("a1b2c3d4-0000-4000-8000-000000000012");
     const hostId = decodeHostId("a1b2c3d4-0000-4000-8000-000000000013");
     const instanceId = "a1b2c3d4-0000-4000-8000-000000000014";
@@ -1756,7 +1757,7 @@ describe("reaching a paired computer when away", () => {
       tombstones: [],
     });
 
-    const code = createCodeClient({
+    const code = createCheckoutThreadClient({
       baseUrl: "http://127.0.0.1",
       fetch: pairedFetch,
       windowCapability: "",

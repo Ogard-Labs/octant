@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { Effect } from "effect";
@@ -6,11 +7,11 @@ import {
   decodeUtcTimestamp,
   LOCAL_HOST_ID,
   type ProviderUsageLimit,
-  type WorkTurnState,
+  type FolderTurnState,
 } from "@octant/contracts";
-import { ManagedWorktreeService } from "../code/managedWorktreeService";
+import { ManagedWorktreeService } from "../checkout/managedWorktreeService";
 import { deterministicUuid } from "../deterministicUuid";
-import { readAggregateVersion } from "../persistence/chatProjection";
+import { readAggregateVersion } from "../persistence/folderlessThreadProjection";
 import { makePersistenceLive, Persistence } from "../persistence/persistenceService";
 import type { PersistenceService } from "../persistence/persistenceService";
 import {
@@ -60,13 +61,13 @@ async function realHost(options: { readonly quiesceTimeoutMs?: number } = {}) {
   return host;
 }
 
-/** A Work thread the person made, through Work's own route. */
+/** A folder thread the person made, through Work's own route. */
 async function personThread(host: RealWorkflowHost): Promise<string> {
   const threadId = randomUUID();
   const bindingRevisionId = host.engine.host.work.bindingRevisionOf(host.projectId);
   if (bindingRevisionId === undefined) throw new Error("The Project has no binding revision.");
   await host.boot.json("/api/work/threads/commands", "POST", {
-    kind: "create-work-thread",
+    kind: THREAD_COMMAND.folder.create,
     threadId,
     projectId: host.projectId,
     title: "The person's thread",
@@ -204,7 +205,7 @@ function holdCancels(host: RealWorkflowHost) {
   };
 }
 
-const ENDED: ReadonlyArray<WorkTurnState["status"]> = ["completed", "cancelled", "failed"];
+const ENDED: ReadonlyArray<FolderTurnState["status"]> = ["completed", "cancelled", "failed"];
 
 function turnEnded(host: RealWorkflowHost, requestId: string): boolean {
   const status = host.turn(requestId)?.status;
@@ -222,9 +223,9 @@ function rows(host: RealWorkflowHost, sql: string, ...args: ReadonlyArray<string
 function workflowRowsNaming(host: RealWorkflowHost, id: string): number {
   return rows(
     host,
-    `SELECT aggregate_type FROM event_journal
-     WHERE aggregate_type LIKE 'scripted-workflow-%'
-       AND aggregate_type != 'scripted-workflow-released-turn'
+    `SELECT stream FROM event_journal
+     WHERE stream LIKE 'scripted-workflow-%'
+       AND stream != 'scripted-workflow-released-turn'
        AND (aggregate_id = ? OR instr(payload_json, ?) > 0)`,
     id,
     id,
@@ -622,7 +623,7 @@ async function setUsageDefaults(host: RealWorkflowHost): Promise<void> {
   const work = await host.boot.json("/api/work/threads/bootstrap", "GET");
   const stored = isRecord(work) && isRecord(work.settings) ? work.settings : undefined;
   await host.boot.json("/api/work/threads/commands", "POST", {
-    kind: "update-work-settings",
+    kind: THREAD_COMMAND.folder.updateSettings,
     expectedVersion: typeof stored?.version === "number" ? stored.version : 0,
     defaultAccess: typeof stored?.defaultAccess === "string" ? stored.defaultAccess : "ask-first",
     restartContinuation: true,
@@ -667,7 +668,7 @@ function usageLimited(persistence: PersistenceService, step: OpenStep, limit: Pr
     events: [
       {
         eventId: randomUUID(),
-        eventName: "work.turn-updated@1",
+        eventName: "thread.folder.turn-updated@1",
         eventVersion: 1,
         correlationId: randomUUID(),
         actor: SYSTEM_ACTOR,
@@ -729,14 +730,14 @@ describe("a surviving step thread", () => {
 });
 
 // ---------------------------------------------------------------------------
-// A Code Project erased while a step's thread creation is under way.
+// A checkout Project erased while a step's thread creation is under way.
 
-describe("erasing a Code Project during a Code creation", () => {
+describe("erasing a checkout Project during a Code creation", () => {
   it("erasing a Project during a Code creation asks Code for no recovery under the barrier, and the next host start removes the folder", async () => {
     const host = await RealWorkflowHost.create();
     hosts.push(host);
     host.codeProject = true;
-    const erasing = () => host.engine.ownership.isErasing(host.codeProjectId);
+    const erasing = () => host.engine.ownership.isErasing(host.checkoutProjectId);
     // Every recovery the workflow asks Code for, and whether the barrier stood.
     const recoveries: Array<{ readonly threadId: string; readonly erasing: boolean }> = [];
     host.wrapCode = (code) => ({
@@ -822,7 +823,7 @@ describe("erasing a Code Project during a Code creation", () => {
 
 function eraseCodeProject(host: RealWorkflowHost) {
   return host.boot.json("/api/host-control/thread-purge", "POST", {
-    scope: { kind: "project", projectId: host.codeProjectId },
+    scope: { kind: "project", projectId: host.checkoutProjectId },
     confirm: true,
   });
 }

@@ -1,28 +1,25 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
-  ChatAttachmentId,
-  ChatThreadId,
-  CodeAttachmentReference,
-  CodeThreadId,
-  MAX_CHAT_TURN_ATTACHMENTS,
-  MAX_CODE_TURN_ATTACHMENTS,
-  MAX_WORK_TURN_ATTACHMENTS,
+  FolderlessAttachmentId,
+  ThreadId,
+  decodeThreadId,
+  CheckoutAttachmentReference,
+  MAX_FOLDERLESS_TURN_ATTACHMENTS,
+  MAX_CHECKOUT_TURN_ATTACHMENTS,
+  MAX_FOLDER_TURN_ATTACHMENTS,
   ThreadQueueMessageId,
   UtcTimestamp,
-  WorkAttachmentReference,
-  WorkThreadId,
-  decodeChatThreadId,
-  decodeCodeThreadId,
-  decodeWorkThreadId,
-  type ChatAttachment,
+  FolderAttachmentReference,
+  type FolderlessAttachment,
 } from "@octant/contracts";
 import { Schema } from "effect";
 import {
-  MAX_CHAT_ATTACHMENT_BYTES,
-  MAX_CHAT_ATTACHMENT_DISPLAY_NAME_LENGTH,
-  type ChatAttachmentStore,
-} from "../chat/chatAttachmentStore";
-import type { CodeAttachmentStore } from "../code/codeAttachmentStore";
-import type { WorkAttachmentStore } from "../work/workAttachmentStore";
+  MAX_FOLDERLESS_ATTACHMENT_BYTES,
+  MAX_FOLDERLESS_ATTACHMENT_DISPLAY_NAME_LENGTH,
+  type FolderlessAttachmentStore,
+} from "../folderless/folderlessAttachmentStore";
+import type { CheckoutAttachmentStore } from "../checkout/checkoutAttachmentStore";
+import type { FolderAttachmentStore } from "../folder/folderAttachmentStore";
 import type {
   ManagedAttachmentQueueResult,
   QueuedAttachmentRelease,
@@ -33,43 +30,43 @@ import {
   type ThreadMessageQueueResource,
 } from "./threadMessageQueuePort";
 
-const chatReference = Schema.Struct({
-  chatThreadId: ChatThreadId,
-  chatAttachmentId: ChatAttachmentId,
+const folderlessThreadReference = Schema.Struct({
+  folderlessThreadId: ThreadId,
+  folderlessAttachmentId: FolderlessAttachmentId,
   displayName: Schema.String.pipe(
     Schema.check(Schema.isMinLength(1)),
-    Schema.check(Schema.isMaxLength(MAX_CHAT_ATTACHMENT_DISPLAY_NAME_LENGTH)),
+    Schema.check(Schema.isMaxLength(MAX_FOLDERLESS_ATTACHMENT_DISPLAY_NAME_LENGTH)),
   ),
   size: Schema.Int.pipe(
     Schema.check(Schema.isGreaterThan(0)),
-    Schema.check(Schema.isLessThanOrEqualTo(MAX_CHAT_ATTACHMENT_BYTES)),
+    Schema.check(Schema.isLessThanOrEqualTo(MAX_FOLDERLESS_ATTACHMENT_BYTES)),
   ),
   hash: Schema.String.pipe(Schema.check(Schema.isPattern(/^[a-f0-9]{64}$/))),
   finalizedAt: UtcTimestamp,
 });
 const privateContext = Schema.Union([
   Schema.Struct({
-    mode: Schema.Literal("chat"),
-    threadId: ChatThreadId,
+    mode: Schema.Literal(THREAD_ROUTE.text),
+    threadId: ThreadId,
     messageId: ThreadQueueMessageId,
-    attachments: Schema.Array(chatReference).pipe(
-      Schema.check(Schema.isMaxLength(MAX_CHAT_TURN_ATTACHMENTS)),
+    attachments: Schema.Array(folderlessThreadReference).pipe(
+      Schema.check(Schema.isMaxLength(MAX_FOLDERLESS_TURN_ATTACHMENTS)),
     ),
   }),
   Schema.Struct({
-    mode: Schema.Literal("code"),
-    threadId: CodeThreadId,
+    mode: Schema.Literal(THREAD_ROUTE.checkout),
+    threadId: ThreadId,
     messageId: ThreadQueueMessageId,
-    attachments: Schema.Array(CodeAttachmentReference).pipe(
-      Schema.check(Schema.isMaxLength(MAX_CODE_TURN_ATTACHMENTS)),
+    attachments: Schema.Array(CheckoutAttachmentReference).pipe(
+      Schema.check(Schema.isMaxLength(MAX_CHECKOUT_TURN_ATTACHMENTS)),
     ),
   }),
   Schema.Struct({
-    mode: Schema.Literal("work"),
-    threadId: WorkThreadId,
+    mode: Schema.Literal(THREAD_ROUTE.folder),
+    threadId: ThreadId,
     messageId: ThreadQueueMessageId,
-    attachments: Schema.Array(WorkAttachmentReference).pipe(
-      Schema.check(Schema.isMaxLength(MAX_WORK_TURN_ATTACHMENTS)),
+    attachments: Schema.Array(FolderAttachmentReference).pipe(
+      Schema.check(Schema.isMaxLength(MAX_FOLDER_TURN_ATTACHMENTS)),
     ),
   }),
 ]);
@@ -79,17 +76,17 @@ const decodePrivateContext = Schema.decodeUnknownSync(privateContext, {
 });
 
 export interface ThreadMessageQueueAttachmentOptions {
-  readonly chatStore: ChatAttachmentStore;
-  readonly codeStore: CodeAttachmentStore;
-  readonly workStore: WorkAttachmentStore;
-  readonly readChatAttachment: (
-    threadId: typeof ChatThreadId.Type,
-    attachmentId: typeof ChatAttachmentId.Type,
-  ) => ChatAttachment | undefined;
+  readonly folderlessThreadStore: FolderlessAttachmentStore;
+  readonly codeStore: CheckoutAttachmentStore;
+  readonly workStore: FolderAttachmentStore;
+  readonly readFolderlessAttachment: (
+    threadId: typeof ThreadId.Type,
+    attachmentId: typeof FolderlessAttachmentId.Type,
+  ) => FolderlessAttachment | undefined;
   /** Rechecks turn and queue ownership under Chat admission before journaling and deleting bytes. */
-  readonly discardChatAttachment?: (
-    threadId: typeof ChatThreadId.Type,
-    attachmentId: typeof ChatAttachmentId.Type,
+  readonly discardFolderlessAttachment?: (
+    threadId: typeof ThreadId.Type,
+    attachmentId: typeof FolderlessAttachmentId.Type,
   ) => Promise<void>;
   readonly isTurnOwned: (
     mode: ThreadMessageQueueResource["scope"]["mode"],
@@ -114,16 +111,18 @@ function matches(input: ThreadMessageQueueResource, context: PrivateContext): bo
   )
     return false;
   const ids =
-    context.mode === "chat"
-      ? context.attachments.map((ref) => String(ref.chatAttachmentId))
+    context.mode === THREAD_ROUTE.text
+      ? context.attachments.map((ref) => String(ref.folderlessAttachmentId))
       : context.attachments.map((ref) => String(ref.attachmentId));
   const expected = input.payload.attachmentIds?.map(String) ?? [];
   return (
     new Set(ids).size === ids.length &&
     ids.length === expected.length &&
     ids.every((id, index) => id === expected[index]) &&
-    (context.mode !== "chat" ||
-      context.attachments.every((ref) => String(ref.chatThreadId) === String(context.threadId)))
+    (context.mode !== THREAD_ROUTE.text ||
+      context.attachments.every(
+        (ref) => String(ref.folderlessThreadId) === String(context.threadId),
+      ))
   );
 }
 
@@ -149,11 +148,11 @@ export function createThreadMessageQueueAttachments(
   function capture(input: ThreadMessageQueueResource): PrivateContext | undefined {
     const messageId = input.messageId;
     switch (input.payload.mode) {
-      case "chat": {
-        const threadId = decodeChatThreadId(input.scope.threadId);
-        const attachments: Array<typeof chatReference.Type> = [];
+      case THREAD_ROUTE.text: {
+        const threadId = decodeThreadId(input.scope.threadId);
+        const attachments: Array<typeof folderlessThreadReference.Type> = [];
         for (const id of input.payload.attachmentIds ?? []) {
-          const ref = options.readChatAttachment(threadId, id);
+          const ref = options.readFolderlessAttachment(threadId, id);
           if (
             ref === undefined ||
             ref.status !== "finalized" ||
@@ -162,28 +161,28 @@ export function createThreadMessageQueueAttachments(
           )
             return undefined;
           attachments.push({
-            chatThreadId: threadId,
-            chatAttachmentId: id,
+            folderlessThreadId: threadId,
+            folderlessAttachmentId: id,
             displayName: ref.displayName,
             size: ref.byteLength,
             hash: ref.digest,
             finalizedAt: ref.createdAt,
           });
         }
-        return { mode: "chat", threadId, messageId, attachments };
+        return { mode: THREAD_ROUTE.text, threadId, messageId, attachments };
       }
-      case "code": {
-        const threadId = decodeCodeThreadId(input.scope.threadId);
+      case THREAD_ROUTE.checkout: {
+        const threadId = decodeThreadId(input.scope.threadId);
         const found = options.codeStore.peek(threadId, input.payload.attachmentIds ?? []);
         return found.status === "ok"
-          ? { mode: "code", threadId, messageId, attachments: found.attachments }
+          ? { mode: THREAD_ROUTE.checkout, threadId, messageId, attachments: found.attachments }
           : undefined;
       }
-      case "work": {
-        const threadId = decodeWorkThreadId(input.scope.threadId);
+      case THREAD_ROUTE.folder: {
+        const threadId = decodeThreadId(input.scope.threadId);
         const found = options.workStore.peek(threadId, input.payload.attachmentIds ?? []);
         return found.status === "ok"
-          ? { mode: "work", threadId, messageId, attachments: found.attachments }
+          ? { mode: THREAD_ROUTE.folder, threadId, messageId, attachments: found.attachments }
           : undefined;
       }
     }
@@ -195,11 +194,15 @@ export function createThreadMessageQueueAttachments(
   ): ManagedAttachmentQueueResult {
     const owner = String(context.messageId);
     switch (context.mode) {
-      case "chat":
+      case THREAD_ROUTE.text:
         return reason === "enqueue"
-          ? options.chatStore.claimQueued(context.threadId, owner, context.attachments)
-          : options.chatStore.restoreQueuedOwnership(context.threadId, owner, context.attachments);
-      case "code":
+          ? options.folderlessThreadStore.claimQueued(context.threadId, owner, context.attachments)
+          : options.folderlessThreadStore.restoreQueuedOwnership(
+              context.threadId,
+              owner,
+              context.attachments,
+            );
+      case THREAD_ROUTE.checkout:
         return reason === "enqueue"
           ? options.codeStore.claimQueued(
               context.threadId,
@@ -207,7 +210,7 @@ export function createThreadMessageQueueAttachments(
               context.attachments.map((ref) => ref.attachmentId),
             )
           : options.codeStore.restoreQueuedOwnership(context.threadId, owner, context.attachments);
-      case "work":
+      case THREAD_ROUTE.folder:
         return reason === "enqueue"
           ? options.workStore.claimQueued(
               context.threadId,
@@ -238,9 +241,9 @@ export function createThreadMessageQueueAttachments(
     if (context === undefined)
       throw new Error("A committed queue message must have retained attachment metadata.");
     const result =
-      context.mode === "code"
+      context.mode === THREAD_ROUTE.checkout
         ? options.codeStore.commitQueued(context.threadId, String(input.messageId))
-        : context.mode === "work"
+        : context.mode === THREAD_ROUTE.folder
           ? options.workStore.commitQueued(context.threadId, String(input.messageId))
           : { status: "ok" };
     if (result.status !== "ok")
@@ -250,14 +253,14 @@ export function createThreadMessageQueueAttachments(
   const release: ThreadMessageQueueModePort["release"] = async (input) => {
     const context = parse(input);
     if (context === undefined) return { status: "refused" };
-    const discardChatAttachment =
-      context.mode === "chat" && input.reason === "removed"
-        ? options.discardChatAttachment
+    const discardFolderlessAttachment =
+      context.mode === THREAD_ROUTE.text && input.reason === "removed"
+        ? options.discardFolderlessAttachment
         : undefined;
     const disposition: QueuedAttachmentRelease<string> =
       input.reason === "accepted"
         ? { disposition: "turn" }
-        : input.reason === "rollback" || discardChatAttachment !== undefined
+        : input.reason === "rollback" || discardFolderlessAttachment !== undefined
           ? { disposition: "draft" }
           : {
               disposition: "removed",
@@ -265,26 +268,29 @@ export function createThreadMessageQueueAttachments(
             };
     const owner = String(input.messageId);
     const result =
-      context.mode === "chat"
-        ? await options.chatStore.releaseQueued(context.threadId, owner, disposition)
-        : context.mode === "code"
+      context.mode === THREAD_ROUTE.text
+        ? await options.folderlessThreadStore.releaseQueued(context.threadId, owner, disposition)
+        : context.mode === THREAD_ROUTE.checkout
           ? await options.codeStore.releaseQueued(context.threadId, owner, disposition)
           : await options.workStore.releaseQueued(context.threadId, owner, disposition);
     if (result.status !== "ok") return { status: "refused" };
-    if (context.mode === "chat" && discardChatAttachment !== undefined) {
+    if (context.mode === THREAD_ROUTE.text && discardFolderlessAttachment !== undefined) {
       // The service owns Chat's journal and bytes. Keep bytes until it can recheck admission.
       try {
         for (const ref of context.attachments) {
-          const attachment = options.readChatAttachment(context.threadId, ref.chatAttachmentId);
+          const attachment = options.readFolderlessAttachment(
+            context.threadId,
+            ref.folderlessAttachmentId,
+          );
           if (
             attachment === undefined ||
             attachment.status === "purged" ||
             attachment.turnId !== undefined ||
-            options.chatStore.isQueued(context.threadId, ref.chatAttachmentId) ||
-            options.isTurnOwned("chat", input.scope.threadId, ref.chatAttachmentId)
+            options.folderlessThreadStore.isQueued(context.threadId, ref.folderlessAttachmentId) ||
+            options.isTurnOwned(THREAD_ROUTE.text, input.scope.threadId, ref.folderlessAttachmentId)
           )
             continue;
-          await discardChatAttachment(context.threadId, ref.chatAttachmentId);
+          await discardFolderlessAttachment(context.threadId, ref.folderlessAttachmentId);
         }
       } catch {
         // The queue keeps private context until metadata cleanup can be retried.
@@ -303,9 +309,9 @@ export function createThreadMessageQueueAttachments(
       if (context === undefined) return false;
       const owner = String(input.messageId);
       const result =
-        context.mode === "chat"
-          ? await options.chatStore.prepareQueued(context.threadId, owner)
-          : context.mode === "code"
+        context.mode === THREAD_ROUTE.text
+          ? await options.folderlessThreadStore.prepareQueued(context.threadId, owner)
+          : context.mode === THREAD_ROUTE.checkout
             ? await options.codeStore.prepareQueued(context.threadId, owner)
             : await options.workStore.prepareQueued(context.threadId, owner);
       return result.status === "ok";
