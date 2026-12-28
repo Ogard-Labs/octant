@@ -1,7 +1,7 @@
-import { mkdtempSync, mkdirSync, renameSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Schema } from "effect";
 import { Project, EventActor } from "@octant/contracts";
 import {
@@ -28,6 +28,7 @@ const actor = Schema.decodeUnknownSync(EventActor)({
 const directories: string[] = [];
 const connections: SqliteConnection[] = [];
 afterEach(() => {
+  vi.unstubAllEnvs();
   connections.splice(0).forEach((db) => db.close());
   directories.splice(0).forEach((path) => rmSync(path, { recursive: true, force: true }));
 });
@@ -657,5 +658,41 @@ describe.skipIf(process.platform !== "linux")("trusted sandbox restrictions", ()
         message: expect.stringContaining("filesystem.protectedPaths"),
       });
     }
+  });
+});
+describe.skipIf(process.platform !== "darwin")("sandbox restrictions on a Mac", () => {
+  it("starts a Strict turn, and keeps a saved folder grant once the host restarts", async () => {
+    const f = fixture();
+    // Stands in for the native launch helper, which has process tests of its own.
+    const helper = join(f.base, "sandbox-scope");
+    writeFileSync(helper, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+    vi.stubEnv("OCTANT_SANDBOX_SCOPE_PATH", helper);
+
+    const first = f.start();
+    if (first.status !== "admitted") throw new Error(first.message);
+    expect(first.turn.strict).toBe(true);
+    const host = first.turn.selection?.context.hostId;
+    expect(host).toMatch(/^[0-9a-f]{64}$/u);
+    await first.turn.end();
+
+    const filesystem = { readOnlyRoots: [], readWriteRoots: [f.shared], protectedPaths: [] };
+    expect(
+      f.save({
+        kind: "set-policy",
+        scope: f.settings,
+        policy: { ...f.policy, filesystem },
+        expectedVersion: 0,
+      }),
+    ).toMatchObject({ kind: "sandbox-restrictions", source: "settings" });
+
+    const second = f
+      .create()
+      .beginTurn({ threadId, projectId, mode: "work", root: f.root, provider: "codex" });
+    if (second.status !== "admitted") throw new Error(second.message);
+    expect(second.turn.selection?.policy.filesystem.readWriteRoots).toEqual([
+      realpathSync(f.shared),
+    ]);
+    expect(second.turn.selection?.context.hostId).toBe(host);
+    await second.turn.end();
   });
 });
