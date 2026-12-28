@@ -171,9 +171,14 @@ it("keeps the Browser without windows off until it is chosen, and promises it to
   await user.click(toggle);
   expect(props.onSettingsChange).toHaveBeenCalledWith({ persistentBrowserOwner: true });
   await user.click(screen.getByLabelText("More about Keep Browser available without windows"));
-  expect(
-    await screen.findByText(/A thread's own Browser page still closes with its window\./),
-  ).toBeVisible();
+  const details = await screen.findByText(
+    /A thread's own Browser page still closes with its window\./,
+  );
+  expect(details).toBeVisible();
+  // Download and upload permissions live on when this goes off, so it names the one kind it ends.
+  expect(details).toHaveTextContent(
+    "It covers session permissions you give an automation or subagent under Automation permissions while this is on. Turning this off ends them",
+  );
 });
 
 /** The names in a page's scope line, without its count of the rest. */
