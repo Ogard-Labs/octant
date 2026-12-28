@@ -13,9 +13,7 @@ once it is open, and sync through a folder or a bucket, which this changes nothi
 about.
 
 **Whoever runs the service turns it on there**, and it starts off. Until they do, Octant
-says that this Octant Connect does not keep artifacts. **Not offered yet:** [deleting one
-artifact for good](#deleting) from the library. Every computer goes by the note about it,
-and no action writes one.
+says that this Octant Connect does not keep artifacts.
 
 ## What it gives
 
@@ -25,9 +23,11 @@ and no action writes one.
 - **Only the person's own accepted computers can open it.** Each can read and edit. An
   edit is a new version. Two edits of one version at once are both kept, and the person
   chooses, as with every other store.
-- **What is synced is what syncs today:** artifacts with their versions, comments and
-  answers to decision forms, through the same share filter. Chats, code, files,
-  credentials and the event journal never leave the computer.
+- **Whole artifacts are synced:** their versions, comments and answers to decision forms,
+  through the same share filter as in a folder or a bucket, and [the pictures, videos and
+  fonts that they show](#what-an-artifact-shows) (maintainer decision, 2026-12-28). Chats,
+  code, credentials and the event journal never leave the computer, and of all other files
+  only those that an artifact shows do.
 - **A computer accepted later gets all of it**, with every version.
 - **Public links are something else.** A [public link](canvas-public-links.md) stays a
   separate, readable copy.
@@ -52,8 +52,9 @@ is made of files, numbered from 1, each naming the one before it. There are two 
 
 - a **key file** says which key the row is locked with from there on, and hands that key
   and every other the computer has to the computers that may read;
-- a **locked file** holds one change to an artifact, or a [note](#deleting) about files
-  that are gone.
+- a **locked file** holds one change to an artifact, [what a version
+  shows](#what-an-artifact-shows) or a piece of that, or a [note](#deleting-one-artifact)
+  about files that are gone.
 
 Nothing is written together. No computer waits for another before it can send, there is
 no shared page two of them could write at once, and a computer that is away holds nobody
@@ -208,12 +209,13 @@ swapped.
 
 **What is inside** is one signed text with the row and the file's number, and:
 
-- the entry itself, in the [replica entry](artifact-format.md#replica-entry) format. The
+- for a change, the entry itself, in the [replica entry](artifact-format.md#replica-entry) format. The
   kinds about a Canvas are allowed and the membership kinds are not, since the list and
   the key files take their place. The entry's `origin` has to be this row: the instance
   id made from the writing key, which is also the row's name, this file's number, and
   the writing key itself. `after` leaves out rows that have stopped and that this
-  computer has read to their end;
+  computer has read to their end. A [note](#deleting-one-artifact), and [what a version
+  shows](#what-an-artifact-shows), have `gone`, `shows` or `piece` in place of it;
 - `previous`, the digest of the file before it, of either kind. Numbers run from 1 with
   none left out;
 - `list`, which signed list this computer goes by, how many entries of it it had, and
@@ -222,13 +224,14 @@ swapped.
   computer had read.
 
 The digest of a file of either kind covers [its place](#exact-forms), the digest of the
-file before it and its text, never the locked bytes. The writer signs it with its
-writing key.
+file before it and its text, never the locked bytes. After the text of a piece come its
+bytes, and the digest covers those too. The writer signs it with its writing key.
 
 **How it is locked:**
 
-1. The text is compressed with DEFLATE, with no header around it. The length of the
-   compressed text in four bytes, highest first, stands before it. After it come the 64
+1. The text is compressed with DEFLATE, with no header around it. A piece is as small as
+   it gets already, so its text and bytes are packed without trying. The length of what
+   is packed in four bytes, highest first, stands before it. After it come the 64
    bytes of the signature, and zeros until the whole file has a fixed size: 4 KB, and
    above that the next eighth of a power of two. So a size says little, and at most an
    eighth is spent on it.
@@ -249,6 +252,89 @@ the last minute, everybody its own newest key file gives to is still in, and no 
 that is in names more of this list than it has, in a file that counts. When an answer
 was lost, it asks for the file that is there and opens it. If that is its own, it
 arrived.
+
+## What an artifact shows
+
+A version's text only names its pictures, videos and fonts. They go along in locked files of
+their own, so that the artifact looks the same on each of the person's computers.
+
+**What goes along** is each picture and font that a block or its design system declares, whether
+or not it is drawn just now, and each finished video. A picture is a raster image of at most
+3 MiB, a font is WOFF2 of at most 512 KiB, and a video is at most 1 GiB. What comes with Octant
+itself does not go along. Nothing is fetched for it: a face of a Google font goes along when it
+was downloaded to that computer already.
+
+**Two kinds of file carry it.** Their text has the format `octant.library-enclosure/1`, and to the
+service and to the [order of a row](#which-files-count) they are changes like any other:
+
+- **`shows`** is a list of what one version shows: the artifact, the version, and for each thing
+  its name, the digest of its bytes and how many they are. The name says what it is on every
+  computer alike: a path in the Project, the id of a generated picture, a Browser capture or a
+  video, the digest of a kept picture, or a font's family, weight and style. A list has at most
+  4,000 things, and a version that shows more has several lists;
+- **`piece`** is some of the bytes of one thing: the artifact, the digest and length of all of
+  it, and where this piece begins. The bytes follow the text as they are. A piece has 16 KiB
+  less than 4 MiB, and the last of a thing what is left. Locked it is 4 MiB at most.
+
+_Rationale, a format of its own beside the version's:_ a version's file stays as it was, so an app
+from before these kinds reads every text all the same, and says that something is missing.
+
+### Who sends it
+
+- **The computer that a version was made on** keeps a copy of what it shows as soon as it is made,
+  of what the version's own thread may read and nothing else. So a file that changes later changes
+  nothing in that version. It then sends the list, and the pieces that the library lacks. A thing
+  that several versions of an artifact show is sent once.
+- **After all texts.** Lists go first, then pieces, and those of the newest version before others.
+  A video has room or [waits](connect-allowances.md#when-a-number-is-reached) as a whole.
+- **What a computer that is off had not finished** is sent by any other that has it.
+- **A version that no list speaks of**, as one from an older Octant, is spoken for by any computer
+  that has the version and what it shows. For its first 24 hours with the library a computer does
+  that only for versions that were made on it, since it may not be able to open the others' lists
+  before one of them has handed on its keys.
+- **A thread in Plan** lets nothing of its artifacts out, and this neither.
+- **What the disk gives back otherwise** than it was kept is not sent. It is looked for anew, and
+  passed over until Octant starts again when that brings the same.
+- **A file of the Project that was changed without a new version** goes along with the next one.
+
+### What a computer keeps
+
+Each computer that has the library on gets all of it, large videos too. It lies in
+`artifact-enclosures` in the data directory, by artifact and digest, apart from the library that
+it came through. A video that was made there is a second name for the same file where the disk has
+such.
+
+- **A thing is here when one row has all pieces of it** and they make its digest. When they do not,
+  that row is passed over for it, and another computer that has it may send it anew.
+- **It stays** when the library is turned off or deleted on the service. **It goes** when the
+  artifact is deleted for good on that computer.
+- A computer with less than 1 GB free takes no more in and says so. It asks for the rest once there
+  is more, and so does one that had the library off meanwhile.
+- When the folder is lost, what the library has of it comes from there again.
+
+### Which bytes a version shows
+
+- **Who says it:** first the computer that this version is from, and only where that one said
+  nothing any other. For a version made here it is this computer. So nobody changes what another
+  computer's version shows.
+- **A version that was made here** shows what is on this computer, as without the library. The
+  copy stands in where that is gone, or is known to be something else than when the version was
+  made.
+- **A version from another computer** shows a file of that one's Project from the copy. A file by
+  the same path here may be something else, so it is shown only when it has the digest that the
+  list says. A generated picture, a capture, a kept picture, a video or a font is the same wherever it
+  is found, so it is shown from here where it is here.
+- **Where this version has no word about a name**, the newest version of the artifact that has one
+  stands in, unless the version is known to have had other bytes there.
+- **The copy is shown also when the file was moved, deleted or protected since.** It is what the
+  version shows, and the other computers have it too. Deleting the artifact takes it away.
+
+**Not here yet.** What is known to come, or may since the version itself came less than ten minutes
+ago, is shown as not here yet. A window asks again after five seconds, then after about as long as
+it has waited so far, and every ten minutes in the end. A prototype that runs and a slide that is
+drawn already keep the placeholder until they are opened again. An export, a snapshot or a public
+link made meanwhile goes without it. When no list has come after ten minutes, a version is drawn as
+before there were any.
 
 ## Which files count
 
@@ -384,7 +470,7 @@ format](artifact-format.md#canonical-text) defines it.
 | What                     | Made with                                                                              | Name and parts                                                                                                                                                             |
 | ------------------------ | -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Statement                | Host identity key, ECDSA P-256 with SHA-256                                            | `octant/library-keys/v1`, the digest of the list entry that let the computer in, the statement's number, the writing key, the receiving key                                |
-| A file's digest          | SHA-256                                                                                | `octant/library-place/v1`, row, number, the digest of the file before it, the digest of its text                                                                           |
+| A file's digest          | SHA-256                                                                                | `octant/library-place/v1`, row, number, the digest of the file before it, the digest of its text and, in a piece, the bytes after it                                       |
 | File of either kind      | Writing key, Ed25519                                                                   | `octant/library-file/v1`, the digest of the file                                                                                                                           |
 | Code at hand             | The recovery code's signing key, Ed25519, beside a key file's signature                | `octant/library-code-here/v1`, the digest of the key file                                                                                                                  |
 | Library deleted          | Host identity key                                                                      | `octant/library-over/v1`, the digest of a canonical text: the signed list, the entry that let the computer in, the rows with the number of the last file of each, and when |
@@ -554,23 +640,62 @@ Rows belong to the list they were begun on, and a computer goes by its own list 
 
 ## Deleting
 
-**Deleting an artifact for good** is its own action, beside [synchronized
+There are two actions, and neither deletes anything from a computer.
+
+### Deleting one artifact
+
+**Delete from Octant Connect…** beside an artifact in [what takes
+room](connect-allowances.md#making-room) is its own action, beside [synchronized
 deletion](artifact-replica-sync.md#artifact-sync-publish-and-pull), which leaves every
 version in the store. The computer writes a **note** and then asks the service to drop
 the files it names. The note is a locked file with `gone` in place of the entry: the
 artifact, as an entry names it, and at most 10,000 files, each by its row, its number,
-the digest of the file before it and the digest of its text. Whoever reads it works out
-the digest of the file from those. So nobody can say of a file that another one came
-before it, and a note that tries to speaks of a file that never was. It never names a
-key file or another note.
+the digest of the file before it and the digest of its text with what follows that. Whoever
+reads it works out the digest of the file from those. So nobody can say of a file that another
+one came before it, and a note that tries to speaks of a file that never was. It never names a
+key file or another note. An artifact with more files has several notes.
+
+**What goes** is every file of the artifact that the computer knows of when it is told to: every
+version, comment and answer, whoever wrote them, with what they show. It reads the library to its
+end first. What was made meanwhile on another computer is not named, and stands beside the
+deletion.
 
 - The service drops the bytes and keeps that a file was there. A row is still whole for
   a computer that reads later, since the note shows the digests.
 - A file that is gone with no such note is shown as missing, also when a note names
   another file for its place. So neither the service nor a note that is not true can
   pass off a loss as the person's wish, and whoever still has the file hands it back.
-- The other computers show the artifact as deleted. What they hold stays until it is
-  purged there, and Restore sends it anew.
+- **Every computer shows the artifact as deleted**, the one it was deleted on included: it reads
+  **Deleted on** that computer, with **Restore**. Each works that out for itself from the versions
+  that it holds and the note names, and records it as a [synchronized
+  deletion](artifact-replica-sync.md#artifact-sync-publish-and-pull) from there. It does so only once
+  the note is at the service, since one that is not may still be taken back.
+- **What a computer holds stays** until it is deleted there for good. Restoring the artifact, or
+  changing it, sends it anew, and so does a computer that turns the library on later with **Everything
+  already here too**.
+- **What waits to be sent of it is withdrawn** on the computer that it was deleted on, before
+  anything else, so that no version, comment or answer from before goes out after it. That is
+  [written down](artifact-replica-sync.md#artifact-sync-publish-and-pull) too, and holds after a
+  restart.
+- **It goes on by itself** once the person has said yes, after a restart too. While the service is
+  away the note waits. While the library is off on that computer none goes out, and it goes on once
+  it is on again. After [a restore](#backup-and-restore) that brought the files back, the computer
+  that wrote the note asks once more.
+- **It is refused** on a computer that waits for another's keys, since it cannot tell what those
+  files are of. It is not refused for an artifact whose thread is in Plan: the person does it
+  themselves in Settings, and nothing in the thread changes.
+- **What the computer has no [right](#who-may-do-what) to** stays, and the person is told so. That
+  takes a row by a computer that never gave its keys to this one or to anybody that did, which is
+  rare. The computer that sent it removes it with everything else.
+- **A note takes 4 KB**, so a small artifact with one version makes no room.
+- A thread that is deleted for good on a computer takes that computer's copy with it, and nothing on
+  the service.
+
+_Rationale, a deletion that every computer works out for itself:_ a note can only name files. Who
+wrote it may have other versions than the computer that reads it, and no text that says what was
+deleted could be true for all of them.
+
+### Deleting everything
 
 **Delete everything on Octant Connect** removes every row the asker has a
 [right](#who-may-do-what) to. It never deletes an artifact on a computer. The library
@@ -629,7 +754,7 @@ code gives a right there.
 | Begin a row                               | A computer that is in                                                                                                                                                                                   | The statement, that it names the entry that let this computer in, and that its number is higher than any it has for that entry                                         |
 | Add to a row                              | The computer whose row it is                                                                                                                                                                            | That it is the next number, its size, the space left, and for a key file the signature and what the file names of the list. A place is filled once                     |
 | Hand back what is missing after a restore | A computer with a right to it, counting the key files it hands in                                                                                                                                       | The key files' signatures, their statements against the list, and that the place is empty. What the row's own computer sends takes the place of what another handed in |
-| Drop files                                | A computer with a right to all                                                                                                                                                                          | That it names a file this computer itself sent after all of those it drops. The other computers check that this file is the note                                       |
+| Drop files                                | A computer with a right to all                                                                                                                                                                          | That it names a file this computer itself sent after all of those it drops, and that none is a key file. The other computers check that this file is the note          |
 | Delete rows                               | [As above](#deleting), those begun on a [later list](#when-the-list-is-started-over) by a computer whose list was put back, and those of a computer that is off the list that stands, by one that is in | The right, which list came first, or who is off                                                                                                                        |
 
 - **It says that something is new.** A computer that is online hears it over its open
@@ -639,8 +764,9 @@ code gives a right there.
 - **Off until the operator turns it on.** Turning it off again stops new versions, and
   an account that never had a library begins none. Whoever has one can still read and
   delete it, and send key files and notes.
-- **1 GB for each account and 10 GB for all of them together** to begin with, which the
-  operator can change. 1 GB is about 25,000 versions of a 40 KB page. An account has at
+- **How much room an account has** is its [allowance](connect-allowances.md): 1 GB on a new
+  service, and 10 GB for all accounts together, which the operator can change. 1 GB is about
+  25,000 versions of a 40 KB page, or a few hundred pictures. An account has at
   most 200,000 files at once, a million places that ever had one, and 20,000 rows. A
   computer begins at most 50 rows for each time that it was let in. Rows that are over
   leave their names. Of rows that the service does not have, an account may say 1 MB and
@@ -649,17 +775,21 @@ code gives a right there.
   for that time when more came than an account can have, so a false service cannot keep it
   reading for ever. How far a row goes is not held against the service: somebody at a
   stolen computer can hand back files far ahead in another's row.
-- **When it is full**, new versions wait on the computer, and Settings says so. Nothing
+- **When it is full**, new versions wait on the computer, and [the person is
+  told](connect-allowances.md#it-is-said-beforehand) before that and then. Nothing
   old is dropped to make room. Key files and notes still fit, up to 8 MB that each
   computer sent, in whichever row, and 256 MB for the account. What a computer has not
   used of its part is kept for it from all that were let in later. The service keeps 1 GB
   of its disk free for them and for everything else it does.
 - **[The panel](octant-connect.md#the-panel)** shows how much each account and the whole
-  service uses. It cannot open, change or list files.
+  service uses, and sets how much each may. It cannot open, change or list files.
 - **What an account sends and reads counts toward [its
   share](octant-connect.md#reaching-a-computer-when-away)**, and so does the work of
   finding out who has a right to what, which grows with what its own computers put
-  there. A request that comes too soon is told how long to wait.
+  there. A request that comes too soon is told how long to wait. Connections to a computer
+  go before the library there, so a large video does not slow down a remote session.
+- **A computer reads for at most 20 seconds at a time**, and lets what waits to be sent have its
+  turn in between. So a first look at a large library holds nothing up.
 - **Who sends is known before anything is read.** The request is signed over the digest
   of what follows, and the service reads no more than was announced. Nothing is spent of
   an account's share for a sign-in that is not in.
@@ -752,6 +882,16 @@ that: it has a right to the rows of all that gave it their keys as it is.
 - **What an artifact quotes can move its size.** Someone who can both put text into an
   artifact and see its size learns a little by trying. Fixed steps and one size for each
   version keep that slow.
+- **A large video shows as one.** Its pieces come one after another, so whoever runs the service
+  can tell that something of about that size was sent, by which computer and when. Neither what it
+  is nor which artifact shows it can be told from that.
+- **A stolen computer that is in can fill the others' disks**, as far as the account has room on
+  the service. Each stops taking pictures, videos and fonts in while less than 1 GB is free there,
+  and goes on with texts. What comes for an artifact that a computer does not have goes from there
+  after a day.
+- **It can say what a version shows** where the computer that this version is from has said
+  nothing. That is no more than it can do with a version of its own, and what the other says
+  takes its place.
 - **Storing is still storing.** Whoever runs the service for others holds data they
   cannot read, answers for it, and tells people so.
 
@@ -784,9 +924,9 @@ device, and two more cost a second.
   the computer is signed in, that part has one line and a way to Octant Connect.
 - **Turning it on** says what is sent, that whoever runs the service cannot read it, and
   that nobody can help without a computer or the code. It asks whether to send **New
-  versions only** or **Everything already here too**, with the number and size of what is
-  not there yet, and nothing is chosen beforehand. It says so when there is not room for all of it. The
-  first computer is then offered a recovery code.
+  versions only** or **Everything already here too**, with the number of versions that are
+  not there yet and how large they are with what they show. Nothing is chosen beforehand. It says
+  so when there is not room for all of it. The first computer is then offered a recovery code.
 - **Turning it off** takes hold at once and deletes nothing. No version, comment or answer
   goes out any more, one that waits for its turn or that did not get through included. One
   that was on its way is asked about, since the service may have it without having said
@@ -797,13 +937,17 @@ device, and two more cost a second.
 - **Coming from a folder or a bucket**, a computer that is in a replica there leaves that
   first. One that only chose the place stops using it. With **Everything already here
   too** it sends every version it holds that the library lacks, those another computer
-  wrote included, under its own name. A version that is there already is not sent twice.
+  wrote included, under its own name. A version that it can read there is not sent again. Until
+  another computer has handed on its keys it cannot tell, so a version that both hold may be sent
+  by each, and takes room twice.
   While the library is on, sync through a folder or a bucket cannot be turned on. While
   one of those is on, turning on the library and using a code both say that it stops.
 - **The status** is one of: up to date, sending or reading with how much is left, signed
   out, waiting for eight digits, waiting for another computer to give its keys, waiting
   for the list to be settled, no room left, paused by whoever runs the service, something
-  is missing, or not syncing and why. Each says what the person can do. **Go on without
+  is missing, or not syncing and why. Once every change is where it should be, it says how many
+  pictures, videos and fonts are still to go or to come, and how large they are. When they wait for
+  room on the service or on this computer's disk, it says that. Each says what the person can do. **Go on without
   it…** stands beside a list that is waited for. It waits for keys only to a file under a
   key that a computer which is in says it locks with. No key will come to any other.
 - **The recovery code** says whether there is one, where and when it was made, whether it
@@ -814,6 +958,10 @@ device, and two more cost a second.
   where this computer cannot open what is there.
 - **Your computers** lists each that is in, and whether it is in step, off, waits, or
   sent something that is missing. It names one whose key seems to be copied.
+- **Space used** says how much of the account's room is taken, and from four fifths on that little
+  is left. A notice [says it too](connect-allowances.md#it-is-said-beforehand). **What takes
+  room…** lists the artifacts, and **Delete from Octant Connect…** beside each [makes
+  room](connect-allowances.md#making-room).
 - **Older artifacts** shows when rows from an earlier list take up room and this computer
   cannot open them. It offers the code, and on a computer with no part in the library,
   deleting all of it in seven days. While that is ordered, every computer says when, with
@@ -827,8 +975,8 @@ device, and two more cost a second.
   `--send` is asked nothing, and is told what stops and what does not fit. A recovery code
   is typed at its question and never given as an argument, where a shell would keep it,
   and it is shown on a terminal only, never written to a file or another command. A paired
-  browser sees how it goes, with how much waits whatever the reason, and none of the rest.
-  It changes nothing. A phone shows none of it.
+  browser sees how it goes, with how much waits whatever the reason and how much room is used, and
+  none of the rest. It changes nothing. A phone shows none of it.
 - An app that does not know this store leaves it alone, and one that meets a newer
   format says to update and settles nothing.
 
@@ -841,7 +989,12 @@ the library.
 - **Named people.** An artifact that is shared gets a small locked library of its own, as
   [Connect shared artifacts](connect-shared-artifacts.md) describes. It is not built yet.
 - **Locking a folder or a bucket.** The locked file would work there. Their
-  [membership](artifact-replica-sync.md#membership-as-wired-today) stays as it is.
+  [membership](artifact-replica-sync.md#membership-as-wired-today) stays as it is, and what their
+  artifacts show stays on the computer that has it.
+- **Reading keys first.** A new computer opens nothing before it has the newest key files, which
+  lie last in each row. So it downloads everything first, which takes a while where there are many
+  videos.
+- **Choosing what a computer keeps.** Each has all of it.
 - **Accounts nobody uses.** How long an unused library is kept is for the terms of
   whoever runs the service.
 
@@ -849,9 +1002,9 @@ the library.
 
 - **Fixed examples** are checked in, for a reader in another codebase, in
   `docs/design/fixtures/connect-library/vectors.json`: a statement, a key file with a
-  receiver, a code and a row it counts, a recovery code with its keys, and a locked file
-  at the smallest size and at a step. They have damaged twins that must be refused, each
-  for one thing: another row or number, another lock key, a changed length, padding that
+  receiver, a code and a row it counts, a recovery code with its keys, a locked file
+  at the smallest size and at a step, a list of what a version shows, and a piece. They have
+  damaged twins that must be refused, each for one thing: another row or number, another lock key, a changed length, padding that
   is not zero, a signature by another writer, a key or signature in another form, a
   place that does not fit the files before it, a recovery code whose signature is gone,
   a size that is a step too large, something left over after the compressed text.
@@ -885,6 +1038,15 @@ the library.
   random order, with stops halfway and computers away, with and without a stolen
   computer among them. All that are in end on one library, each can send as soon as it
   has read the list, and none waits for something that cannot come.
+- **What an artifact shows** is the same on another computer: a picture whose file changed after
+  the version was made, one whose path is something else there, a generated picture, a downloaded
+  font, and a video in many pieces, also when the computer that sends it stops halfway and
+  another goes on. A thing that several versions show is sent once. A piece that is not what it
+  says is passed over, and comes from another computer. Without room on the service or on the disk
+  the rest waits and texts go on. Nothing of an artifact whose thread is in Plan goes out, and
+  nothing that the thread may not read.
+- **Deleting one artifact, and what takes room,** are tested as [the allowances
+  say](connect-allowances.md#verification).
 - **A false service** in a test holds back a file, a key file and a list entry, shows
   two computers different rows, makes a library of its own for a recovery code, swaps a
   new computer's key, and works together with a computer that was taken off. Each shows
@@ -893,8 +1055,8 @@ the library.
   every request in the table. None opens the library, adds to what the person's
   computers go by, or deletes from it.
 - **On real computers:** take one off while it writes, lose all and recover with the
-  code, fill the storage, restore the service from a backup, delete an artifact and the
-  whole library.
+  code, fill the storage, restore the service from a backup, see the pictures and a video of an
+  artifact that another one made, delete an artifact and the whole library.
 - **Nothing readable** is found in the service's disk, memory dump, log or backup after
   a library with known words in it was synced.
 - **An independent review** of this design comes before any of it is built, and one of

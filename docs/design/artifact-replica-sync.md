@@ -597,12 +597,21 @@ them in.
   overwrites a version or removes a tombstone. Keep and Restore of an
   unbound artifact need sync on and a replica identity (`sync-off`
   otherwise).
+- **Withdrawal.** Deleting an artifact from [the library on Octant
+  Connect](connect-artifact-library.md#deleting-one-artifact) journals
+  `replica.artifact-withdrawn@1` with the Canvas and the version that stands
+  here. What was queued of it before that, a version, a comment or an answer,
+  does not go out, and a publication of historical versions stops until the
+  person resumes it. The deletion covers the version that stood here, sent or
+  not. What is made of it after that is queued as always, and stands beside the
+  deletion. A folder or a bucket has no such action.
 - **Erase.** A thread purge or Project erase also erases artifact sync's
   copies of the Canvases it takes: a queued publish is dropped, and a kept
   entry's event is rewritten to a content-free
   `replica.artifact-slot-erased@2` that keeps its slot settled, so a later
   pull does not import the erased content again. Published slots keep
-  their content-free record. Copies already in the store are not deleted.
+  their content-free record, and a withdrawal goes. Copies already in the store
+  are not deleted.
 - **Publish existing versions.** A local library card's Versions dialog previews
   historical local versions without reading or writing the store. It names the
   exact folder or bucket destination, computer identity, each version's size and
@@ -638,7 +647,11 @@ them in.
   not suffice. A subsequently learned deletion requires a fresh Restore. The
   same rule survives restart, and local purge removes the intent with its batch. Local erase/purge stays local and publishes nothing;
   it also erases queued historical bundles from both journal and live projection.
-- **Remaining limits.** Binding selects an existing compatible thread; it does
+- **Remaining limits.** A folder or a bucket holds the text of a version and not the
+  pictures, videos and fonts that it shows, since [a bundle holds no
+  file](artifact-format.md). They go along through [Octant
+  Connect](connect-artifact-library.md#what-an-artifact-shows) alone. Binding selects an
+  existing compatible thread; it does
   not create one. Keep and Merge resolve version heads only: a tombstone beside
   a revision stays a head, and the artifact stays visible. A pull through the
   membership route rather than the sync service takes `ahead` versions into bound

@@ -12,8 +12,8 @@ much room there is and for how many people. [Public links](canvas-public-links.m
 what they are: a readable copy for anyone with the link.
 
 **Specified, not built.** The maintainer decided on 2026-12-28 that an artifact can be
-shared with named people, that the owner lets in each new person, and that a link that
-needs no account stays for viewing only.
+shared with named people, that the owner lets in each new person, that Octant sets no most
+number of people, and that a link that needs no account stays for viewing only.
 
 ## What it gives
 
@@ -207,8 +207,8 @@ once for each person.
 - **It lasts seven days** and stops when the first person is let in. Anna can choose
   **For several people**, and then it stops when she ends it or the days are over. Taking
   one of her computers off ends every invitation that it could read, and Octant says which.
-- At most 20 wait for an answer at once. An account asks once for each invitation, and one
-  that got a **No** cannot ask by that one again.
+- At most 200 people wait for an answer at once, over all of an account's invitations. An
+  account asks once for each invitation, and one that got a **No** cannot ask by that one again.
 - **The address is the service's word**, and the name is what Ben wrote. The question says
   so. When Anna typed the address she meant to send it to, the question says whether it is
   that one.
@@ -343,8 +343,14 @@ differences:
 - **Whom a key file gives to:** every computer that is in and gone by, of everybody who may
   view now, the owner's included. Of one person that is at most 20 computers, the first let
   in first.
+- **For more than 300 computers there are several.** One key file names no more. So a computer
+  writes as many with the same lock key as it takes, each for its part of them, and sends
+  nothing that is locked with a new key before all of them are there. Somebody who is let in
+  later needs one more, and no other is written again.
 - **The ring holds every lock key of the share** but the owner's own, below,
-  so somebody who is let in opens every version since it began.
+  so somebody who is let in opens every version since it began. Where there are more than a
+  ring has room for, the newest go in first. What stands now can then always be opened, and
+  what was written under the oldest may stay closed to somebody new.
 - **A new lock key** is made before a computer sends anything more, once somebody who had
   the old one may no longer read: a person whose `give` is over, a computer that went off any
   of the lists, or everybody on a list that a [newer one](#when-somebody-starts-over) took the
@@ -377,16 +383,16 @@ that stand two more rules:
    `end`, a `left` or a change put the last one.
 2. What is inside is allowed by that `give`:
 
-| What is inside                             | Can view | Can suggest | Can edit | Owner |
-| ------------------------------------------ | -------- | ----------- | -------- | ----- |
-| A version                                  | No       | No          | Yes      | Yes   |
-| A picture a version or suggestion shows    | No       | Yes         | Yes      | Yes   |
-| A suggestion                               | No       | Yes         | Yes      | Yes   |
-| A comment, or an answer to a decision form | No       | Yes         | Yes      | Yes   |
-| Accepting a suggestion, or turning it down | No       | No          | Yes      | Yes   |
-| Choosing between two versions made at once | No       | No          | Yes      | Yes   |
-| The names of the people in the share       | No       | No          | No       | Yes   |
-| A deletion, or a note that files are gone  | No       | No          | No       | Yes   |
+| What is inside                               | Can view | Can suggest | Can edit | Owner |
+| -------------------------------------------- | -------- | ----------- | -------- | ----- |
+| A version                                    | No       | No          | Yes      | Yes   |
+| What a version or suggestion of theirs shows | No       | Yes         | Yes      | Yes   |
+| A suggestion                                 | No       | Yes         | Yes      | Yes   |
+| A comment, or an answer to a decision form   | No       | Yes         | Yes      | Yes   |
+| Accepting a suggestion, or turning it down   | No       | No          | Yes      | Yes   |
+| Choosing between two versions made at once   | No       | No          | Yes      | Yes   |
+| The names of the people in the share         | No       | No          | No       | Yes   |
+| A deletion, or a note that files are gone    | No       | No          | No       | Yes   |
 
 The service sees which kind of row it is and refuses a locked file in one that may only
 hand on keys. It cannot see what is inside, so each computer checks the rest and leaves
@@ -431,11 +437,10 @@ made.
   that does not have the artifact opens it from the share.
 - **It begins with the version that is shared.** Older ones stay with the owner, since they
   may hold what was removed since. A version has an id of its own in the share.
-- **Pictures go along, each once.** A picture that a version shows is a locked file of its
-  own, named by its digest, with the kinds and sizes a [public
-  link](canvas-public-links.md#what-leaves-the-host) takes. It is sent before the first
-  version that shows it. Videos do not go along yet, and show as their first picture and
-  name.
+- **Pictures, videos and fonts go along**, each once in a share, as [in the
+  library](connect-artifact-library.md#what-an-artifact-shows): by a list of what a version
+  shows, and by the pieces of it. Only the person who sent a version or a suggestion says what
+  it shows. A list about it by anybody else counts for nothing.
 - **Names.** The owner's computers write the names of the people in the share in a locked
   file. Addresses are shown to the owner and of the owner, and not between the others.
 
@@ -513,21 +518,30 @@ artifact, and for Anna with a version, suggestion, comment or answer by Ben.
   library](connect-artifact-library.md#backup-and-restore). A restore adds what is missing and
   opens no share that was closed.
 
-| Limit                                                     | At most                                               |
-| --------------------------------------------------------- | ----------------------------------------------------- |
-| People in one share                                       | 50, or fewer by the allowance                         |
-| Open shares of one account                                | 2,000                                                 |
-| New invitations of one account in a day, and open at once | 20, and 50                                            |
-| Files in one share                                        | 20,000                                                |
-| Files one person sends to one share in a day              | 1,000                                                 |
-| What others send, in all of an owner's shares             | Half the owner's room, and one person an eighth       |
-| Places, each one person in one share, of one owner        | 2,000                                                 |
-| Kept free for the key files of one place                  | 256 KB, and a quarter of it for one computer          |
-| Entries on one access list                                | 1,000. All but `open` and `give` still fit after that |
+| Limit                                                     | At most                                                                                                     |
+| --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| People in one share                                       | No number of its own. As many as the [allowance](connect-allowances.md) lets in and the room has places for |
+| Open shares of one account                                | 2,000                                                                                                       |
+| New invitations of one account in a day, and open at once | 20, and 50                                                                                                  |
+| People who wait for an answer from one account            | 200                                                                                                         |
+| Files in one share                                        | 200,000, as in the library                                                                                  |
+| Files one person sends to one share in a day              | 1,000                                                                                                       |
+| What others send, in all of an owner's shares             | Half the owner's room, and one person an eighth                                                             |
+| Kept free for the key files of one person in one share    | 256 KB, and a quarter of it for one computer                                                                |
+| Entries on one access list                                | 100,000. All but `open` and `give` still fit after that                                                     |
 
+- **There is no fixed number of people** (maintainer decision, 2026-12-28). A service can set
+  one for an account. Without it the owner's room decides, since each person in each share has a
+  place in it: 100 MB has room for 400 places, and 25 GB for about 100,000. The list's most
+  entries are there so that a stolen computer cannot fill the service with them.
+- **What many people cost.** Once somebody goes, the next computer that writes seals a new key to
+  each computer that stays, at about 350 bytes for one. That is 0.7 MB for 1,000 people with two
+  each. Each reader checks the access list from its start, which is about as much. So a share
+  works with thousands of people and is at its quickest with tens. For many who only read, a
+  [public link](canvas-public-links.md) costs nothing of this.
 - **Key files count toward the owner's room** and toward the sender's eighth, as every other
-  file does. Beside that, 256 KB for each place is kept free, out of the owner's room, from the
-  moment somebody is let in. It is for key files alone, once the rest of the room or the
+  file does. Beside that, 256 KB for each person in each share is kept free, out of the owner's
+  room, from the moment that one is let in. It is for key files alone, once the rest of the room or the
   person's eighth is full. One computer can use a quarter of it. What it has not used is kept
   for it, until it is off, from all of that person's that were let in later. Those that find
   nothing left rely on the earlier ones.
@@ -602,9 +616,10 @@ close a share by that name, turn sharing off for an account, or block the accoun
 
 ## Order of building
 
-1. [Allowances](connect-allowances.md), with a number for each account.
-2. Cards, invitations, the access list and **Can view**, with pictures. **Shared with me**
-   and **Shared by me**, leaving, stopping, blocking and turning off.
+1. [Allowances](connect-allowances.md), with numbers for each account. This is built, apart
+   from the number of people.
+2. Cards, invitations, the access list and **Can view**, with what artifacts show. **Shared
+   with me** and **Shared by me**, leaving, stopping, blocking and turning off.
 3. **Can edit** and **Can suggest**, with names on versions.
 4. Comments, answers and notifications.
 
@@ -651,6 +666,8 @@ person's own real computers, since this rests on it.
 - **A false service** hands out made-up people, swaps an answer, stands between the two
   during the eight digits, changes a right in an entry and holds one back. Each gets no
   further than this page says.
+- **Many people:** a share with 1,000 of them, who have two computers each, is written in and
+  read, one is let go, and one is let in. All who may read the next version do, and nobody else.
 - **Somebody who fills things up:** one person sends all they may, in versions and in key
   files, from as many computers as they can let in. Everybody else goes on, that person's
   earlier computers included, takes computers off and hands on keys. What they sent is dropped,

@@ -69,6 +69,10 @@ or a message belong to somebody else. Git and Docker builds both ignore the
 `SMTP_SECURITY` is `starttls` (port 587) unless you set it to `tls` (port 465).
 Mail is never sent without encryption.
 
+When you update, `up -d --build` updates Connect and the share service together. If your
+share service runs somewhere else, update that one first, because an older one refuses
+links from a newer Connect.
+
 ### Resend
 
 Instead of the `SMTP_` lines, set an API key and a sender. Verify the sender's
@@ -192,23 +196,50 @@ you open it.
 
 ## Artifact libraries
 
-People's computers can keep their artifacts in step through your service. What they
-send is locked on the computers, so you cannot read it, and you answer for
-storing it. It is off until you turn it on:
+People's computers can keep their artifacts in step through your service, with the
+pictures, videos and fonts in them. What they send is locked on the computers, so you
+cannot read it, and you answer for storing it. It is off until you turn it on:
 
 ```sh
 connect library on        # take new versions
 connect library           # whether it is on, and how much there is
-connect library-each 1    # gigabytes for each account
-connect library-all 10    # gigabytes for all of them together
+connect library-all 10    # gigabytes for all accounts together
 connect library off       # take no new versions; what is there can be read and deleted
 ```
+
+How much one account may keep is [its allowance](#what-each-account-may-keep-and-share).
 
 The files are in the `library` folder of Connect's data. Give them a disk with at least
 2 GB more than `library-all`, since key files still fit when the storage is full, and
 new versions stop when less than 1 GB is free. The panel shows how much each account
 has. [How it works, and what somebody with your server could
 do](../../docs/design/connect-artifact-library.md).
+
+## What each account may keep and share
+
+An account may keep 1 GB of artifacts and have 100 public links at once, and a link may
+last as long as its person chooses. You can change that for everybody, and for one
+account by itself:
+
+```sh
+connect allowance                                  # what holds for everybody
+connect allowance room 100MB                       # for everybody without a number of their own
+connect allowance links 5
+connect allowance link-days 30
+connect allowance someone@example.com              # what one account may have, and how much it uses
+connect allowance someone@example.com room 25GB --until 2027-12-31
+connect allowance someone@example.com room standard   # take its own number back
+```
+
+`none` sets no limit. The [panel](#the-panel) does the same. Octant works alike whatever the
+numbers are, and a lower one deletes nothing. When an account has no room left, new versions
+wait on the computer that made them. Its person is told before that, and can delete artifacts
+from your service to make room.
+
+One video can take hundreds of megabytes. If you run this for many people, set little room for
+everybody and more for those who need it, and keep `library-all` at what your disk can hold. The
+allowances may add up to more than that. [All the
+rules](../../docs/design/connect-allowances.md).
 
 ## The panel
 
@@ -446,7 +477,10 @@ docker compose -f apps/connect/compose.yaml exec -T share tar -C /data -xzf - < 
 A backup holds email addresses, computer names, profiles, shared thread settings
 and locked artifacts. What the libraries got since the backup stays, and so does what
 was deleted since. An account that is newer than the backup stays when it has a library,
-and has to be added with `connect add <address>` again. Computers send again what is missing. `connect restore <file>` puts it back without any app's key or
+and has to be added with `connect add <address>` again. Computers send again what is missing.
+What one account may keep and share comes back with it, unless it is there already. On a new
+server, set the rules for everybody again: `connect library on`, `connect library-all`,
+`connect allowance` and `connect sign-up`. `connect restore <file>` puts it back without any app's key or
 anyone's passkey, so everyone signs in again and a device you signed out since
 stays out. Sign in on one of your own computers first: until one is signed in,
 someone who reads your mail could start your list over. Then add your passkeys

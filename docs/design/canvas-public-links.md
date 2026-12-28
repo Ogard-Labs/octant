@@ -322,7 +322,8 @@ that image's bytes ([Stored shares](#stored-shares)). The service serves each ca
 - **Expiry.** The default is 30 days; the person may pick 1 to 365 days, or
   no expiry, which the card offers only as an explicit choice. The service
   refuses an expiry later than 365 days from the request. An expired link
-  answers 410.
+  answers 410. Where the person's account on [Octant Connect](#beside-octant-connect) has a
+  limit, the card offers no more days than that and does not offer no expiry.
 - **Password.** Optional, 8 to 256 characters. It travels in the request body
   over TLS, the service stores only its hash (`Bun.password`, argon2id), and
   it never appears in a URL, the journal, or the host's records. A viewer
@@ -630,20 +631,42 @@ proofs answer 403. Other authenticated owner routes answer 410 for gone links.
 Given a key it shares with [Octant Connect](octant-connect.md#share-links)
 (`OCTANT_SHARE_CONNECT_PASS_KEY`, or `_FILE` for a file that holds it), the
 service accepts a new link only with a pass in the `octant-connect-pass` header:
-the link id, an end time at most five minutes ahead and an HMAC-SHA-256 over
-both, a version tag and the service's origin. It is checked before the page is
-read in. A create without one, with one for another link or
+the link id, an end time at most five minutes ahead, what the account's links [may
+be](connect-allowances.md#what-counts) and an HMAC-SHA-256 over all of it, a version tag and
+the service's origin. It is checked before the page is read in. A create without one, with one for another link or
 service, or in the older form without an owner proof is refused
 `unauthorized` and stores nothing. The host asks Connect for the pass as it
 publishes, so only a computer signed in and accepted there can add a link.
 Updating, revoking and viewing need no pass, so a link can be withdrawn after
 signing out. Without the key the service works as described above.
 
+- **What the pass says of the account** is how many links it may have at once, how many days
+  one may last, `none` for either where there is no limit, and a mark: an HMAC with the same
+  key over the account's id. The mark is the same for each link of the account and says
+  nothing else to whoever sees a share. Someone who runs both services can work out from it
+  whose link one is.
+- **One more than the account may have** is refused `unauthorized`, with the number in the
+  `octant-share-most-links` header. Octant then says how many that is, and to revoke one first.
+  Links that are live count, and the service counts them by the mark. Two that ask for the last
+  place at once get it once.
+- **A link that would last longer than it may** is not refused. It ends when the account's most
+  days are over, and the answer says when.
+- **An update** keeps the last day the link may get, whatever it asks for. With a pass for this
+  link and the same account that day is counted anew from now, by what the account may have now.
+  So a link that was published for a short time cannot be made to last without the account.
+- **A pass without these**, from an older Connect, makes a link with no mark and no last day. So
+  do links from before, which count for nobody and go on as they were.
+
+_Rationale, a header and not a new code:_ an answer is decoded strictly, so an older Octant
+would not understand a refusal with a field that it does not know. It passes over a header, and
+says that the service refused the link.
+
 ### Privacy and limits
 
 - The service stores the payload and its metadata: created, updated, and
-  expiry times, byte length, the password hash, the owner secret hash, and an
-  aggregate view count. It writes no IP address, user agent, referrer, or
+  expiry times, byte length, the password hash, the owner secret hash, an
+  aggregate view count and, beside Octant Connect, the mark of the account and the last day the
+  link may get. It writes no IP address, user agent, referrer, or
   access log. Rate limits count per IP in memory for the current window only.
 - Limits (configurable): a document text of 262,144 bytes, with images of
   at most 4 MiB beside it; 10 creates, 60 owner
@@ -669,7 +692,8 @@ signing out. Without the key the service works as described above.
 ### Stored shares
 
 A share is one JSON file, `shares/<id>.json` in the data directory. Its terms
-(times, byte length, password hash, owner secret hash, revision) come first,
+(times, byte length, password hash, owner secret hash, revision, and the account's mark with the
+last day the link may get) come first,
 with an image index: each carried image's SHA-256, type, and byte range counted
 from the end of the head, and which images each design names. The document comes
 last, with the images' base64 text at its end. The file opens with its head's length as a

@@ -4084,7 +4084,8 @@ least one design declaring a `project-file` asset, the host reads each declared
 Project file under the version's unchanged authority and caps, computes its
 SHA-256 digest, and appends one `canvas.version-images-recorded@1` event to a
 separate per-Canvas aggregate (`canvas-version-images`, erased with the Canvas
-on thread and Project purge). No image bytes are ever journaled or copied. A
+on thread and Project purge). No image bytes are ever journaled, and none are copied
+except [for Octant Connect](#pictures-from-another-computer). A
 file whose change time (`ctime`) is later than the version's `createdAt` is
 recorded as `unavailable` rather than stamped as the original, so a replacement
 made between commit and read never masquerades as the version's image. Versions
@@ -4113,8 +4114,18 @@ preview miniature): without `marks`, a new host sends `missing` instead of
 `changed` and omits `mark` so older clients draw a placeholder; against an
 older host that refuses `marks` with 400, a newer client retries without it for
 the newest version only and leaves older versions and preview miniatures as
-placeholders. An
-authenticated snapshot carries a design's frames, static or running, from
+placeholders.
+
+<a id="pictures-from-another-computer"></a>
+
+**Where a computer keeps its artifacts in step through Octant Connect**, it holds a copy of
+what each version shows, its own and those of the person's other computers. [That copy stands
+in](connect-artifact-library.md#which-bytes-a-version-shows) for a file that changed, moved or
+went since the version was made. What is still to come from another computer is `unavailable`
+with `onItsWay`, and is drawn as not here yet until the window has asked again. A picture says so
+only to a client that sends `marks`. The agent's `preview` warns of none of those.
+
+An authenticated snapshot carries a design's frames, static or running, from
 share version 10, as the author wrote them. The secret filter reads values,
 not markup, so a Canvas that holds a design is shared only when the sharer
 acknowledges that its markup is shared as written
