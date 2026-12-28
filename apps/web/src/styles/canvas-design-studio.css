@@ -362,7 +362,8 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
 }
 
 /* Five actions leave no room for a layer's words beside its kind, so while
-   they are out the row keeps the kind and gives it what room there is. */
+   they are out the row keeps the kind and gives it what room there is. In a
+   design nobody can change a row has no actions, and keeps its words. */
 .design-studio__layer-list .design-studio__row-main {
   padding-inline-end: 0;
 }
@@ -371,7 +372,9 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
   gap: 0;
 }
 
-.design-studio__layer-list .design-studio__row:is(:hover, :focus-within) .design-studio__row-hint {
+.design-studio__layer-list
+  .design-studio__row:is(:hover, :focus-within):has(.design-studio__row-actions)
+  .design-studio__row-hint {
   display: none;
 }
 

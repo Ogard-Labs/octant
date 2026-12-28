@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { decodeCanvasBlock, type CanvasDesignBlock } from "@octant/contracts/canvas";
 import { readDesignFrameLayers } from "@octant/domain";
@@ -185,6 +187,44 @@ describe("DesignStudio", () => {
       expect(fold.closest("li")).toHaveClass("design-studio__row--hovered");
     } finally {
       Element.prototype.scrollIntoView = original;
+    }
+  });
+
+  it("gives a layer's words up for its actions, and keeps them where it has none", () => {
+    const styles = readFileSync(
+      resolve(process.cwd(), "src/styles/canvas-design-studio.css"),
+      "utf8",
+    );
+    const rule =
+      /\n\.design-studio__layer-list\s+\.design-studio__row:[^{]*__row-hint \{[^}]*\}/.exec(
+        styles,
+      )?.[0];
+    const sheet = document.createElement("style");
+    sheet.textContent = rule ?? "";
+    document.head.append(sheet);
+    const studio = (readOnly: boolean) => (
+      <DesignStudio
+        assetUrls={new Map()}
+        block={studioFixture()}
+        onClose={vi.fn()}
+        onUpdateBlock={vi.fn()}
+        readOnly={readOnly}
+      />
+    );
+    const words = () => {
+      const row = screen.getByTestId("design-layer-select-headline");
+      act(() => row.focus());
+      return getComputedStyle(within(row).getByText("Octant 2.0")).display;
+    };
+    try {
+      const { rerender } = render(studio(false));
+      expect(screen.getByRole("button", { name: "Hide Octant 2.0" })).toBeInTheDocument();
+      expect(words()).toBe("none");
+      rerender(studio(true));
+      expect(screen.queryByRole("button", { name: "Hide Octant 2.0" })).toBeNull();
+      expect(words()).not.toBe("none");
+    } finally {
+      sheet.remove();
     }
   });
 
