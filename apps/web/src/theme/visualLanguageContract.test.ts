@@ -2817,6 +2817,16 @@ describe("shared recipes against the global stylesheets", () => {
     ]);
   });
 
+  it("draws a recording's length on the solid card surface", () => {
+    // The chip lies on a picture of a page. The card token is a thin wash under
+    // Glass, so a white page showed through and the length could not be read.
+    const css = readFileSync(join(webRoot, "browser/browser-captures.css"), "utf8");
+    const chip = /\n\.browser-capture__badge \{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(chip).toMatch(/background:\s*var\(--octant-card-surface\);/);
+    expect(chip).toMatch(/border:\s*1px solid var\(--octant-border\);/);
+    expect(chip).toMatch(/color:\s*var\(--oct-fg\);/);
+  });
+
   it("draws every in-page card with shared depth, edge and corner settings", () => {
     const strip = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, "");
     const components = strip(readFileSync(join(webRoot, "styles/components.css"), "utf8"));
