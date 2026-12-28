@@ -1,3 +1,5 @@
+import "./home-ground.css";
+
 /**
  * A quiet Home is open to the ground, and the ground keeps clear of what is
  * written on it: one shape from the stage's top edge down past the last section,

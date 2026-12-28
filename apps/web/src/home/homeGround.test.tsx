@@ -2,6 +2,7 @@ import { render } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { liesUnderHome, readContentColumns } from "../theme/appBackdropColumn";
 import { HomeColumns } from "./HomeColumns";
+import { watchHomeGround } from "./homeGround";
 
 function Home(props: { readonly quiet: boolean; readonly side: boolean }) {
   return (
@@ -17,8 +18,8 @@ function Home(props: { readonly quiet: boolean; readonly side: boolean }) {
             </div>
           }
           main={[]}
-          quiet={props.quiet}
           side={props.side ? [<section key="limits">Plan limits</section>] : []}
+          watchGround={props.quiet ? watchHomeGround : undefined}
         />
       </div>
     </div>

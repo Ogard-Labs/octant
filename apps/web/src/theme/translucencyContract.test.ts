@@ -1061,18 +1061,21 @@ describe("window glass", () => {
   });
 
   it("keeps a ground clear of a quiet Home's words in one shape, with no oval in its middle and no wash of its own", () => {
-    const surface = flatten(read("styles/surface.css"));
-    const over = surface.split("} .app-backdrop[data-over] {")[1]?.split("}")[0] ?? "";
+    const home = flatten(read("home/home-ground.css"));
+    const over = home.split(" .app-backdrop[data-over] {")[1]?.split("}")[0] ?? "";
     // The sides and what is below open the ground together, so no corner is left.
     expect(over).toContain("mask-composite: intersect, add, intersect, add;");
     for (const edge of ["left", "right", "end"]) expect(over).toContain(`var(--oct-home-${edge})`);
-    expect(surface).toContain('.app-backdrop[data-over="home-note"] { --oct-home-note: radial-');
+    expect(home).toContain('.app-backdrop[data-over="home-note"] { --oct-home-note: radial-');
     const layers =
-      surface.split('.app-backdrop[data-over][data-placement="welcome"] > * {')[1]?.split("}")[0] ??
+      home.split('.app-backdrop[data-over][data-placement="welcome"] > * {')[1]?.split("}")[0] ??
       "";
     expect(layers).toContain("mask-image: var(--oct-ground-fade)");
     expect(layers).not.toContain("radial-gradient");
+    const surface = read("styles/surface.css");
     expect(surface).not.toMatch(/\.home-columns\[data-quiet\]\S*::before/);
+    // The mask is long, and every window would load it at start from there.
+    expect(surface).not.toContain("data-over");
   });
 
   it("draws the Appearance preview's ground through the workspace's own ramps", () => {

@@ -2,6 +2,7 @@ import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { BehindSettings } from "../shell/SettingsStage";
 import { HomeColumns } from "./HomeColumns";
+import { watchHomeGround } from "./homeGround";
 
 describe("HomeColumns", () => {
   it.each([
@@ -10,7 +11,7 @@ describe("HomeColumns", () => {
   ])("opens a quiet Home with %s to the background, and not under Settings", (_, side) => {
     const page = (settingsOpen: boolean) => (
       <BehindSettings covered={settingsOpen}>
-        <HomeColumns empty="Nothing here yet" main={[]} quiet side={side} />
+        <HomeColumns empty="Nothing here yet" main={[]} side={side} watchGround={watchHomeGround} />
       </BehindSettings>
     );
     const { container, rerender } = render(page(false));

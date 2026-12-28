@@ -26,6 +26,7 @@ import { House } from "../../ui/icons";
 import { activityRangeLabel } from "../ActivityRangeField";
 import { promisedRequests, type HomeThreadCounts } from "../homeCounts";
 import { HomeColumns } from "../HomeColumns";
+import { watchHomeGround } from "../homeGround";
 import { PROMISED_ROWS } from "../homeOutline";
 import { HomeCanvasBlockSection } from "./HomeCanvasBlockSection";
 import {
@@ -489,8 +490,8 @@ export function HomeSectionsView(props: HomeSectionsProps) {
                 answered ? <HomeNothing noThreadsYet={props.sources.noThreadsYet} /> : undefined
               }
               main={columnOf("main")}
-              quiet={quiet}
               side={columnOf("side")}
+              watchGround={quiet ? watchHomeGround : undefined}
             />
             <OctantDialogPresence>
               {wholeList === undefined ? null : (

@@ -4753,7 +4753,9 @@ the first load (maintainer decision, 2026-12-20).
 The same check keeps the full automation contract off the first load. Browser
 grants and thread receipts read the routine id, name limit and scheduled
 triggers from `automationSchedule.ts`. The command, run and event schemas load
-with the clients and views that use them.
+with the clients and views that use them. It also keeps off what holds a
+background clear of a quiet Home's words (`home/homeGround.ts` and its
+stylesheet): Home's outline shares only the page's columns (2026-12-28).
 Settings loads the full registry of controls and search terms when it opens.
 Continue on phone and Continue elsewhere load their dialogs and read paired
 devices only when chosen.
