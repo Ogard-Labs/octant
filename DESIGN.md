@@ -1366,6 +1366,8 @@ keeps the last valid palette and shows the failing pair in Settings.
 | --------------------- | ----------- | ------- | -------- |
 | `--oct-nav-row-h`     | 32px        | 28px    | 36px     |
 | Settings row minimum  | 52px        | 44px    | 60px     |
+| Settings row padding  | 12px        | 8px     | 16px     |
+| Settings fold, empty  | 44px        | 36px    | 52px     |
 | Environment row       | 32px        | 28px    | 36px     |
 | `--oct-thread-gutter` | 40px        | 32px    | 48px     |
 
@@ -3400,8 +3402,8 @@ The kit is `settings/primitives.tsx`; contents are in
   for what needs the person, a red one for what failed; what is off, not
   installed or not looked for is a word alone in the secondary ink. A state that is what the person expects
   (Installed, beside a list of installed things) is left out.
-- **Row**: at least 52px, 12px above and under (16px at the sides in a box),
-  label 14px, detail 13px, control at
+- **Row**: at least 52px, 12px above and under at the comfortable density (the
+  Density table gives the other two; 16px at the sides in a box), label 14px, detail 13px, control at
   the trailing edge at 28px (`--oct-settings-control-height`), its text 13px
   (`--oct-text-detail`) on every page, a field, a select and a button alike. A
   select is bordered and 180px wide (`--oct-settings-control`), so a group's

@@ -410,10 +410,10 @@
    mark, the account over one sentence, then the main action and Manage. */
 .settings-view .integration-card__head {
   display: flex;
-  min-height: 52px;
+  min-height: var(--oct-settings-section-row-h, 52px);
   align-items: center;
   gap: var(--oct-space-3);
-  padding: var(--oct-space-3) var(--oct-settings-row-inset);
+  padding: var(--oct-settings-row-pad, var(--oct-space-3)) var(--oct-settings-row-inset);
 }
 
 .settings-view .integration-card__text {

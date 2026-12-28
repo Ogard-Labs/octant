@@ -88,10 +88,34 @@ describe("a settings section", () => {
     );
   });
 
-  it("gives a row 52px and its group's inset", () => {
+  // Each row rule stated its own 52px and 12px, so Compact and Spacious moved
+  // the lists beside Settings and nothing in it.
+  it("takes a row's height and its room from Density, 52px and 12px at Comfortable", () => {
     const flat = styles.replace(/\s+/g, " ");
     expect(flat).toMatch(
-      /\.setgroup > \.setgroup-note \+ \.setrow \{ min-height: 52px; padding: var\(--oct-space-3\) var\(--oct-settings-row-inset\);/,
+      /\.setgroup > \.setgroup-note \+ \.setrow \{ min-height: var\(--oct-settings-section-row-h, 52px\); padding: var\(--oct-settings-row-pad, var\(--oct-space-3\)\) var\(--oct-settings-row-inset\);/,
+    );
+    for (const sheet of [
+      "src/styles/settings.css",
+      "src/styles/settings-specialty.css",
+      "src/styles/provider-settings.css",
+      "src/settings/system-settings.css",
+      "src/settings/settings-skeleton.css",
+      "src/remote/deviceRows.css",
+    ]) {
+      const css = readFileSync(resolve(process.cwd(), sheet), "utf8");
+      expect(css, sheet).toContain("var(--oct-settings-section-row-h, 52px)");
+      expect(css, sheet).not.toMatch(/height:\s*52px/);
+    }
+    // A fold's head and an empty line stay a step under the rows beside them,
+    // and the page list takes the navigation row every other list takes.
+    const step = "min-height: calc(var(--oct-settings-section-row-h, 52px) - var(--oct-space-2));";
+    expect(flat).toContain(`.setfold > .setfold__head { ${step}`);
+    expect(flat).toContain(
+      `.settings-view .settings-card-section--open > .setgroup > .setempty { ${step}`,
+    );
+    expect(flat).toContain(
+      ".settings-navigation .setnav-item { min-height: var(--oct-nav-row-h); justify-content: flex-start; }",
     );
   });
 

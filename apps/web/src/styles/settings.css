@@ -625,7 +625,7 @@
    contents, so this scoped rule must own the final alignment instead of
    relying on utility ordering. */
 .settings-navigation .setnav-item {
-  min-height: 32px;
+  min-height: var(--oct-nav-row-h);
   justify-content: flex-start;
 }
 
@@ -710,7 +710,7 @@
   }
 
   .settings-navigation .setnav-item {
-    min-height: 36px;
+    min-height: calc(var(--oct-nav-row-h) + var(--oct-space-1));
   }
 
   /* Its words stand on the title's edge; only a row's wash reaches past. */
@@ -1674,13 +1674,13 @@
 
 /* The one fold (`SettingsFold`). Closed, it is an ordinary row of its group:
    the chevron at the row's start, the title in the row's ink and weight, one
-   line at 44px. Open, what it holds follows under a hairline with no fill of
+   line at 44px, a step under the rows at every density. Open, what it holds follows under a hairline with no fill of
    its own. Five looks before it (a filled pill, a trailing chevron, a 74px
    card for one line, an indented chevron line, a bold category head) made one
    control read as five different ones. */
 .setfold > .setfold__head {
-  min-height: 44px;
-  padding: var(--oct-space-3) var(--oct-settings-row-inset);
+  min-height: calc(var(--oct-settings-section-row-h, 52px) - var(--oct-space-2));
+  padding: var(--oct-settings-row-pad, var(--oct-space-3)) var(--oct-settings-row-inset);
   color: var(--octant-text-primary);
   font-family: var(--oct-font-display);
   font-size: var(--oct-type-row-label);
@@ -4397,8 +4397,8 @@ html[data-octant-increased-contrast="true"]
   > .setgroup
   > .setgroup-note
   + .setrow {
-  min-height: 52px;
-  padding: var(--oct-space-3) var(--oct-settings-row-inset);
+  min-height: var(--oct-settings-section-row-h, 52px);
+  padding: var(--oct-settings-row-pad, var(--oct-space-3)) var(--oct-settings-row-inset);
   border-top: 0;
 }
 
@@ -4406,8 +4406,8 @@ html[data-octant-increased-contrast="true"]
   .settings-card-section--open
   > .settings-fact-list
   > .settings-fact-list__row {
-  min-height: 52px;
-  padding: var(--oct-space-3) var(--oct-settings-row-inset);
+  min-height: var(--oct-settings-section-row-h, 52px);
+  padding: var(--oct-settings-row-pad, var(--oct-space-3)) var(--oct-settings-row-inset);
   border-top: 0;
 }
 
@@ -4524,7 +4524,7 @@ html[data-octant-increased-contrast="true"]
 
 .settings-view .settings-card-section--open > .settings-disclosure > summary {
   width: 100%;
-  min-height: 52px;
+  min-height: var(--oct-settings-section-row-h, 52px);
 }
 
 .settings-view .settings-card-section--open > .settings-disclosure > .settings-disclosure__body {
@@ -4688,7 +4688,7 @@ html[data-octant-increased-contrast="true"]
   .settings-card-section--open
   > .setgroup
   > .settings-view__field {
-  min-height: 52px;
+  min-height: var(--oct-settings-section-row-h, 52px);
   padding: var(--oct-space-2) var(--oct-settings-row-inset);
   border-top: 0;
 }
@@ -4810,8 +4810,8 @@ html[data-octant-increased-contrast="true"]
   align-items: center;
   gap: 0 var(--oct-space-3);
   min-width: 0;
-  min-height: 52px;
-  padding: var(--oct-space-3) var(--oct-settings-row-inset);
+  min-height: var(--oct-settings-section-row-h, 52px);
+  padding: var(--oct-settings-row-pad, var(--oct-space-3)) var(--oct-settings-row-inset);
   border-top: 0;
 }
 
@@ -5483,7 +5483,7 @@ html[data-octant-increased-contrast="true"]
 .settings-view
   .settings-card-section--open
   > .settings-section-head.settings-section-head--collapsible {
-  min-height: 52px;
+  min-height: var(--oct-settings-section-row-h, 52px);
   padding: var(--oct-space-2) var(--oct-settings-row-inset);
   border-top: 1px solid var(--oct-hairline);
 }
@@ -6007,9 +6007,10 @@ html[data-octant-increased-contrast="true"]
    a 12px note were three more looks of it. */
 .settings-view .setempty,
 .settings-view .settings-card-section--open > .setgroup > .setempty {
-  min-height: 44px;
+  min-height: calc(var(--oct-settings-section-row-h, 52px) - var(--oct-space-2));
   margin: 0;
-  padding: var(--oct-space-3) var(--oct-settings-row-inset) var(--oct-space-3)
+  padding: var(--oct-settings-row-pad, var(--oct-space-3)) var(--oct-settings-row-inset)
+    var(--oct-settings-row-pad, var(--oct-space-3))
     var(--oct-settings-row-start, var(--oct-settings-row-inset));
   border: 0;
   color: var(--octant-text-secondary);
