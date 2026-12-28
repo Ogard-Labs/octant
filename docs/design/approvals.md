@@ -1948,8 +1948,12 @@ is granted in place of what was taken away.
   beside Deny. A session, Project, tool or server grant stays secondary
   even if there is no one-call answer. Enter never grants permission.
   Space activates the focused permission button.
-  Allow once never remembers or keeps an answer for the session, and neither
-  is ever the default. The host marks an ask its runtime can keep
+  Allow once never remembers an answer, and keeps one for the session only on a
+  helper's ask outside Strict: that card offers no longer choice, and its answer
+  is kept as the host's How long approvals last says
+  ([Delegation and managed child runs](agent-runs.md#delegation-and-managed-child-runs)),
+  which the provider's own card in Settings says too (2026-12-28). Neither is
+  ever the default. The host marks an ask its runtime can keep
   (`answers.session`, `offered` or `only`) only where answers are kept for the
   session where the ask stands: a Code thread set to Up to the whole session, or
   Work under that host default. A Simulator or emulator action outside Strict

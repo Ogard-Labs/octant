@@ -2266,6 +2266,10 @@ function ProviderRow(props: ProviderRowProps) {
                 <p className="provider-card__authority-note">
                   An approval covers only what its card asks about, unless you choose something
                   longer there, such as Allow for this session.
+                  {/* Pi and Oh My Pi hear only yes or no, so they keep nothing for an agent. */}
+                  {isPi || isOhMyPi
+                    ? null
+                    : " For an agent, Allow once can last its whole session, unless How long approvals last is One action at a time."}
                 </p>
               ) : null}
               {props.observed === undefined && windowsChatNotice !== undefined ? (

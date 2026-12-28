@@ -215,11 +215,11 @@ helper is sandboxed when either keeps the sandbox, as a Code parent is
 clamped: a helper never keeps Full access after the person lowered the thread
 mid-turn. Under Strict a Work parent's helpers
 stay approval-gated with no shell, Git or network. Outside Strict the
-person's answer to a helper's request is kept as the parent's persistence
-setting says, while a reviewer's allow covers that one call; under Strict
-every answer covers one call. A helper's turn has no event budget of its own
-(the fixed 256-event stop is removed). The concurrency, depth and
-unfinished-run caps are unchanged.
+person's answer to a helper's request is kept as the host's How long approvals
+last says, whatever the parent thread keeps itself, while a reviewer's allow
+covers that one call; under Strict every answer covers one call. A helper's
+turn has no event budget of its own (the fixed 256-event stop is removed). The
+concurrency, depth and unfinished-run caps are unchanged.
 
 A managed child's lifecycle moves from Starting to Running once its workspace
 is verified and its provider session starts, not at completion. One turn,

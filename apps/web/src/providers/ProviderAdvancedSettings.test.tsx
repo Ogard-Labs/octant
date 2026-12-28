@@ -61,6 +61,13 @@ describe("ProviderAdvancedSettings", () => {
       "Whether you can approve something for the rest of a session or one action at a time.",
     );
     expect(row?.textContent).not.toMatch(/remember/i);
+    // Who follows neither choice, whichever is chosen.
+    expect(row).toHaveTextContent(
+      "General threads and Octant's own agent can offer that with either choice.",
+    );
+    expect(row).toHaveTextContent(
+      "OpenCode running as itself still saves to its own settings what you approve in folder threads and for agents",
+    );
   });
 
   it("offers the first model endpoint only while there is none", async () => {

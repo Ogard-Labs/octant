@@ -76,7 +76,7 @@ export function ProviderAdvancedSettings(props: ProviderAdvancedSettingsProps) {
               <div className="setgroup">
                 <SettingRow
                   description="Whether you can approve something for the rest of a session or one action at a time."
-                  more="With Up to the whole session, an approval card can also offer Allow for this session. This covers folder threads. General threads can offer it with either choice. With One action at a time, OpenCode running as itself still saves what you approve in its own settings, and the card says so."
+                  more="With Up to the whole session, what you allow an agent can last its whole session, and cards in folder threads can also offer Allow for this session. General threads and Octant's own agent can offer that with either choice. With One action at a time, OpenCode running as itself still saves to its own settings what you approve in folder threads and for agents, and the card says so."
                   label="How long approvals last"
                   scope="host"
                   settingId="provider-permission-persistence"

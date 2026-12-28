@@ -714,11 +714,13 @@ directory, which it shares with the person's own use, outside Octant's
 revocation. A Code thread's approval is answered `once` on either of the
 thread's settings, whatever the host's default
 ([The thread's own persistence](runtime-acp.md#the-threads-own-persistence)), and does not
-say a grant is saved. In Work it is answered `always` (built): the answer is journaled
+say a grant is saved. In Work, and for a helper outside Strict, it is answered `always` (built): the answer is journaled
 like any other, and the approval's description says the grant lives in
 OpenCode's own settings for the repository, where clearing it is the way to
-revoke it. It is the one case where **One action at a time** keeps an answer, so
-the info mark of How long approvals last says it too (2026-12-28).
+revoke it. It is the one case where a plain allow is kept at **One action at a
+time**, so the info mark of How long approvals last says it too, beside the
+general threads and Octant's own agent, which offer Allow for this session at
+either choice (2026-12-28).
 OpenCode then makes later matching edits without asking and
 settles other pending requests the grant covers, so the files an `always`
 answer names, and those of a request OpenCode settled by itself, stay
