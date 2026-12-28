@@ -1,12 +1,19 @@
 .work-overview__sections {
   display: grid;
   min-width: 0;
-  padding: 0 var(--oct-space-4);
 }
 
 .work-overview {
   container-type: inline-size;
   container-name: work-overview;
+}
+
+/* The Project's page this stands on has the width, the side edges and the foot
+   already. Taken once more here, they stood its sections 40px inside the
+   page's title and 16px inside the coordinator's row. */
+.project-overview.work-overview {
+  width: 100%;
+  padding-bottom: 0;
 }
 
 .work-overview__section {
@@ -36,13 +43,9 @@
   flex-direction: column;
   gap: var(--oct-space-2);
   min-width: 0;
-  margin: 0 var(--oct-space-4) var(--oct-space-4);
+  margin: 0 0 var(--oct-space-4);
   padding: var(--oct-space-4) 0 0;
   border-top: 1px solid var(--oct-border);
-}
-
-.work-overview__starter {
-  margin-inline: var(--oct-space-4);
 }
 
 .work-overview__starter-fields {

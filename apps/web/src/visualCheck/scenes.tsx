@@ -156,6 +156,7 @@ import {
   usageLimitsClient,
   VISUAL_NOW,
 } from "./fixtures";
+import { FolderProjectScene } from "./folderProjectScene";
 import { DIRECTORY_PROJECTS } from "./projectPageFixtures";
 import { ComposerInput } from "../composer/ComposerInput";
 import type { OctantCommand } from "../palette/commandModel";
@@ -1844,6 +1845,8 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   ...MESSAGE_SENDER_RENDERERS,
   ...THREAD_MESSAGE_RENDERERS,
   ...REVIEW_FLOWS_RENDERERS,
+  { id: "project-page-folder", render: () => <FolderProjectScene /> },
+  { id: "project-page-folder-coordinator", render: () => <FolderProjectScene /> },
   ...WORKFLOW_RUN_RENDERERS,
   ...WORKFLOW_SHEET_RENDERERS,
   ...MENU_RENDERERS,

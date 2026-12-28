@@ -232,6 +232,14 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "project-page-models", narrow: true },
   // What its agents remember, on the page's second tab.
   { id: "project-page-memory" },
+  // A folder Project's page, and further down it the row for its coordinator.
+  { id: "project-page-folder" },
+  {
+    id: "project-page-folder-coordinator",
+    scrollTo: ".work-overview .project-overview-inspector",
+    open: 'button[aria-label="Manage Coordinator and workers"]',
+    waitFor: ".code-project-planner__controls",
+  },
   // Which way each computer is reached, and then what one card opens to say.
   { id: "settings-connections-map", narrow: true, waitFor: "path[data-line][d]" },
   {
