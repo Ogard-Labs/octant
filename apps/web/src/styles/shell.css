@@ -2293,6 +2293,12 @@ html[data-octant-density="compact"]
   border-radius: var(--oct-radius-sm);
 }
 
+/* Drawn only on a lit row, where the meta ink read 3.95:1 on the open one:
+   the action takes the secondary ink, as a lit row's meta does. */
+.sidebar-navigation__thread-action--inline {
+  color: var(--oct-fg-2);
+}
+
 /* An action with its word beside its mark is as wide as both. */
 .sidebar-navigation__thread-action[data-worded] {
   display: inline-flex;

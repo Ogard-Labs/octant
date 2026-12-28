@@ -689,6 +689,26 @@ describe.each(["dark", "light"] as const)("meta on a lit row on the page in %s",
     }
   });
 
+  it("keeps the word of a sidebar row's action readable on every lit row in every preset", () => {
+    const action = declarations(shell, ".sidebar-navigation__thread-action--inline");
+    for (const preset of THEME_PRESETS) {
+      if (!preset.supportedModes.includes(scheme)) continue;
+      const view = root(scheme, preset.id);
+      const ground = parseColor(view.get("--octant-sidebar"));
+      for (const state of [
+        ':is(:hover, [aria-expanded="true"])',
+        '[data-selected="true"]',
+        '[aria-current="page"]',
+      ]) {
+        const row = view.child(declarations(shell, `.sidebar-navigation__thread${state}`));
+        expect(
+          score(row.child(action), [row], ground),
+          `${preset.id} ${state}`,
+        ).toBeGreaterThanOrEqual(TEXT);
+      }
+    }
+  });
+
   it("keeps the selected issue and pull request author and age readable in every preset", () => {
     const meta = metaRun(workList, ".work-list__meta");
     for (const preset of THEME_PRESETS) {
