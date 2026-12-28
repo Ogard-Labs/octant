@@ -1,3 +1,4 @@
+import { threadRouteOption } from "./threadBinding";
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -225,14 +226,9 @@ export function resolveAgentCliCommand(
     if (flags.detach !== undefined && (flags.detach !== true || prompt === undefined)) {
       return undefined;
     }
-    const mode = text("mode") ?? "auto";
-    if (
-      mode !== THREAD_ROUTE.text &&
-      mode !== THREAD_ROUTE.folder &&
-      mode !== THREAD_ROUTE.checkout &&
-      mode !== "auto"
-    )
-      return undefined;
+    const option = text("mode") ?? "auto";
+    const mode = option === "auto" ? option : threadRouteOption(option);
+    if (mode === undefined) return undefined;
     return {
       action: "agent",
       ...(prompt === undefined ? {} : { prompt }),
@@ -527,7 +523,7 @@ const DETACH_NEEDS_WORK_OR_CODE =
 
 /**
  * Whether `--detach` would land on a text thread, decided before anything is
- * created: an explicit `--mode chat`, or `auto` with no Project here or named.
+ * created: an explicit `--mode text`, or `auto` with no Project here or named.
  * An existing thread is checked once it is opened.
  */
 async function detachWouldStartFolderless(input: RunAgentCliCommandInput): Promise<boolean> {
@@ -1394,7 +1390,7 @@ async function resolveThread(input: RunAgentCliCommandInput): Promise<string | u
  * touch the files. Adding is the same bind-and-create `octant project add`
  * sends and the host checks the folder before it binds. Nothing is asked
  * without a person to answer (no terminal, or `--json`), and a no keeps what
- * the folder gave before: a text thread, or `--mode code`'s refusal.
+ * the folder gave before: a text thread, or `--mode checkout`'s refusal.
  */
 async function offerCheckoutAsProject(
   input: RunAgentCliCommandInput,

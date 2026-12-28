@@ -44,6 +44,10 @@ describe("octant agent-access", () => {
       action: "create",
       modes: ["chat", "code"],
     });
+    expect(resolveAgentAccessCliCommand(args, { mode: "text,checkout" })).toMatchObject({
+      modes: ["chat", "code"],
+    });
+    expect(resolveAgentAccessCliCommand(args, { mode: "folder,unknown" })).toBeUndefined();
     expect(resolveAgentAccessCliCommand(args, { mode: "work,unknown" })).toBeUndefined();
   });
 

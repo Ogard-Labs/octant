@@ -84,6 +84,16 @@ function sink() {
 }
 
 describe("octant agent command line", () => {
+  it.each([
+    ["text", "chat"],
+    ["folder", "work"],
+    ["checkout", "code"],
+  ])("selects the same binding for %s and an existing script", (name, published) => {
+    const current = resolveAgentCliCommand("agent", [], { mode: name });
+    expect(current).toMatchObject({ mode: published });
+    expect(current).toEqual(resolveAgentCliCommand("agent", [], { mode: published }));
+  });
+
   it("reports a pending request in JSON status instead of claiming completion", async () => {
     const state = {
       threadId: "00000000-0000-4000-8000-000000000001",

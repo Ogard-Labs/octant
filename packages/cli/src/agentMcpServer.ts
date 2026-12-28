@@ -147,7 +147,7 @@ export const AGENT_MCP_TOOLS: ReadonlyArray<JsonObject> = [
         addProject: {
           type: "boolean",
           description:
-            "When no Octant Project holds `folder`, add it as a Project first (type `code` unless mode is `work`). Set only when the person asked to work in that folder.",
+            "When no Octant Project holds `folder`, add it as a Project first. The default is a checkout unless a folder is requested. Set only when the person asked to work in that folder.",
         },
         title: {
           type: "string",
@@ -1011,7 +1011,7 @@ async function startWork(
     if (holding === undefined) {
       if (!call.addProject) {
         return {
-          value: `No Octant Project holds ${call.folder}. If the person asked to work there, call start_work again with addProject: true to add it as a Project (type "${wantedType}"), or use mode "chat" without folder access.`,
+          value: `No Octant Project holds ${call.folder}. If the person asked to work there, call start_work again with addProject: true to add it as a Project (type "${wantedType}"), or omit the folder and Project for a thread without folder access.`,
           isError: true,
         };
       }

@@ -1,3 +1,4 @@
+import { threadRouteOption } from "./threadBinding";
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createHash, generateKeyPairSync } from "node:crypto";
 import { chmod, writeFile } from "node:fs/promises";
@@ -116,7 +117,7 @@ export function resolveAgentAccessCliCommand(
         return undefined;
       }
       const projects = csv(flags.project) ?? [];
-      const modes = csv(flags.mode);
+      const modes = csv(flags.mode)?.map(threadRouteOption);
       if (modes !== undefined && !modes.every(isThreadRoute)) return undefined;
       const level = (typeof flags.access === "string" ? flags.access : "ask-first") as string;
       if (!(AGENT_GRANT_LEVELS as ReadonlyArray<string>).includes(level)) return undefined;

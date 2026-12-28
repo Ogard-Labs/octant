@@ -984,18 +984,20 @@ the model at another size.
   terminal a bare `octant` still prints the usage. A bare prompt is the
   session's first message, sent through the composer as if typed, and the
   session stays open; `--prompt` keeps running one turn and exiting, and the
-  two are refused together. The folder decides the thread: a Code or Work
-  Project holding the working directory gets a thread of its kind, anywhere
-  else a Chat thread. Started at a terminal inside a Git checkout that no
+  two are refused together. The terminal accepts `--mode auto`, `text`, `folder` or `checkout`.
+  Existing scripts can keep their published options. With the default
+  `auto`, the Project holding the working directory supplies the binding.
+  Otherwise the thread has no folder. Started at a terminal inside a Git checkout that no
   Project holds, without `--project` or `--json`, the terminal asks whether
-  to add the checkout's root as a Code Project. A yes sends the same
+  to add the checkout's root as a Project. A yes sends the same
   bind-and-create `octant project add` sends, so the host checks the folder
-  before binding it. A no adds nothing and keeps what the folder gave before:
-  Chat, or `--mode code`'s refusal. The question is asked again on the next
+  before binding it. Declining adds nothing. The default opens a
+  thread without a folder. An explicit `--mode checkout` still requires a
+  checkout. The question is asked again on the next
   start, because declining records nothing. The terminal registers a window authority with
   a renderer identity, like the desktop renderer, and `agentWindow.ts` opens
   the Project and then the thread in that window before driving it, because
-  Code checkouts, goals, and harness approvals are authorized against what a
+  Checkouts, goals, and harness approvals are authorized against what a
   window has open. `agentLiveFeed.ts` follows the thread's own live feed
   under that same window capability — the Chat events stream, the Work
   turn stream, or back-to-back replays of the running Code operation's
