@@ -10,7 +10,7 @@ import {
   type ITheme,
 } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
-import { contrastRatio } from "@octant/theme/color";
+import { parseHexColor, relativeLuminance } from "@octant/theme/color";
 import { LIGHT_SEARCH_HIT } from "@octant/theme/editor-colors";
 import {
   DEFAULT_TERMINAL_COLORS,
@@ -848,7 +848,9 @@ export function withPromptIconFonts(family: string): string {
 export function findOptions(colors: TerminalColorProjection, incremental: boolean): ISearchOptions {
   const background = asHex(colors.palette.background) ?? DEFAULT_TERMINAL_COLORS.palette.background;
   const yellow = asHex(colors.palette.yellow) ?? DEFAULT_TERMINAL_COLORS.palette.yellow;
-  const light = contrastRatio("#000000", background) > contrastRatio("#ffffff", background);
+  const ink = asHex(colors.palette.foreground) ?? DEFAULT_TERMINAL_COLORS.palette.foreground;
+  const light =
+    relativeLuminance(parseHexColor(background)) > relativeLuminance(parseHexColor(ink));
   const match = light ? LIGHT_SEARCH_HIT.match : (mixHex(background, yellow, 0.3) ?? yellow);
   const active = light ? LIGHT_SEARCH_HIT.current : (mixHex(background, yellow, 0.6) ?? yellow);
   return {

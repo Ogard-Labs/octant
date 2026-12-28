@@ -106,11 +106,8 @@ export function ComposerAttachButton(props: ComposerAttachButtonProps) {
   const registered = useComposerMenuActions();
   const threadActions = [...(props.threadActions ?? []), ...registered];
   const showing = threadActions.some((action) => action.showing === true);
-  const plusClassName = octantButtonClassName({
-    variant: "ghost",
-    size: "icon",
-    ...(showing ? { className: "composer-plus--showing" } : {}),
-  });
+  const ghost = octantButtonClassName({ variant: "ghost", size: "icon" });
+  const plusClassName = showing ? `${ghost} composer-plus--showing` : ghost;
   function canChoose(): boolean {
     if (props.busy === true) return false;
     if (props.refusedReason === undefined) return true;
