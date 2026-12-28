@@ -2257,9 +2257,10 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("pull-request-watch-wakes"),
-          label: "Times a pull request may start its thread",
+          label: "Turns per pull-request watch",
           scope: "host",
-          keywords: "wakes per pull-request watch pull request watch wakes limit github",
+          keywords:
+            "wakes per pull-request watch times a pull request may start its thread babysit feedback turns limit github",
         },
         {
           id: settingId("pull-request-watch-days"),

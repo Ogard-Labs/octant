@@ -2884,7 +2884,7 @@ aligned columns:
   otherwise one **Stop tasks** (or **Stop** when only one task runs) stops the
   kept session and its tasks together.
 - **Pull requests:** **Open** and **Stop**. A pull request's second line names
-  its repository, its wakes used of its limit and, for a watch, when it ends; a
+  its repository, its turns used of its limit and, for a watch, when it ends; a
   paused one says how it resumes ("Open the pull request to resume") or what
   holds it ("GitHub is disconnected", or "Octant can’t reach this pull
   request").

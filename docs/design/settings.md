@@ -876,7 +876,7 @@ under Strict only; Waits for other threads per turn, 4, up to 32, under Strict
 only; and the switch **Run missed wake-ups on return**, on),
 **Octant Shield** (Denials in a row before you decide, 3, up to 50; Denials
 per thread before you decide, 20, up to 500), **Pull requests**
-(Times a pull request may start its thread, 10, up to 100; How long a pull-request watch lasts,
+(Turns per pull-request watch, 10, up to 100; How long a pull-request watch lasts,
 3 days, up to 30; Auto-fix tries per failure, 3, up to 20), **Waiting** (How late a
 follow-up may run, 24 hours, up to 720; How long a provider command waits for
 you, 10 minutes, up to 1,440, which says a secret held

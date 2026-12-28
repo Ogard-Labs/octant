@@ -2435,7 +2435,7 @@ export class CodeProjectPullRequestSwitchService
     // them, while a merge, a close, or a gone thread already says itself.
     const notice =
       reason === "wake-limit"
-        ? `The watch on ${requestLabel(target)} stopped after ${this.#limits().watchWakes} wakes.`
+        ? `The watch on ${requestLabel(target)} stopped after ${this.#limits().watchWakes} turns.`
         : reason === "expired"
           ? `The watch on ${requestLabel(target)} ended after ${this.#limits().watchDays} days.`
           : undefined;

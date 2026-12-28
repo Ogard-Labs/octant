@@ -6084,8 +6084,8 @@
   "{0} of {1} requests priced in this view.": "W tym widoku wyceniono {0} z {1} żądań.",
   "{0} of {1} runs held since the input was last quiet": "Wstrzymane od ostatniego spokoju na wejściu: {0} z {1} uruchomień",
   "{0} of {1} searched": "Przeszukano {0} z {1}",
+  "{0} of {1} turns used": "Wykorzystane rundy: {0} z {1}",
   "{0} of {1} waiting on you": "{0} z {1} czeka na Ciebie",
-  "{0} of {1} wakes used": "Wykorzystane wybudzenia: {0} z {1}",
   "{0} of {1} · {2}": "{0} z {1} · {2}",
   "{0} older comment on GitHub.": {
     "one": "{0} starszy komentarz na GitHub.",

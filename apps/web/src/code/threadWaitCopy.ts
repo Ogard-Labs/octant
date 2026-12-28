@@ -69,7 +69,7 @@ export function waitDetail(wait: CodeThreadPullRequestWait): string {
   const parts = [waitRepository(wait)];
   if (wait.paused) parts.push(pausedBecause(wait));
   if (wait.wakes !== undefined && wait.wakeLimit !== undefined) {
-    parts.push(`${String(wait.wakes)} of ${String(wait.wakeLimit)} wakes used`);
+    parts.push(`${String(wait.wakes)} of ${String(wait.wakeLimit)} turns used`);
   }
   if (wait.endsAt !== undefined) parts.push(`Ends ${endTime(wait.endsAt)}`);
   return parts.join(" · ");

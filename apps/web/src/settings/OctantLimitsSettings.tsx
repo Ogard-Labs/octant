@@ -262,9 +262,9 @@ const SECTIONS: ReadonlyArray<{ readonly title: string; readonly rows: ReadonlyA
         {
           key: "pullRequestWatchWakeLimit",
           id: "pull-request-watch-wakes",
-          label: "Times a pull request may start its thread",
-          description:
-            "How many turns a pull request may start while an agent watches it or answers its feedback.",
+          label: "Turns per pull-request watch",
+          description: "How many turns a watch may start in its thread.",
+          more: "Babysitting a pull request counts the turns that answer review feedback by themselves, against the same number.",
           defaultValue: CODE_PROJECT_PULL_REQUEST_WATCH_MAX_WAKES,
           max: MAX_CODE_PROJECT_PULL_REQUEST_WATCH_WAKES_SETTING,
         },

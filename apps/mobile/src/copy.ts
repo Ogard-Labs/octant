@@ -195,7 +195,7 @@ export const MOBILE_COPY = {
   },
   waitUnreachable: (noun: string): string => t`Octant can’t reach this ${noun}`,
   waitOpenToResume: (noun: string): string => t`Open the ${noun} to resume`,
-  waitWakesUsed: (used: number, limit: number): string => t`${used} of ${limit} wakes used`,
+  waitWakesUsed: (used: number, limit: number): string => t`${used} of ${limit} turns used`,
   waitEnds: (when: string): string => t`Ends ${when}`,
   waitWakes: (when: string): string => t`Wakes ${when}`,
   waitMissed: (when: string): string => t`Missed ${when}`,
