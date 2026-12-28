@@ -231,6 +231,11 @@
   vertical-align: middle;
   content: "";
 }
+.provider-history__open > svg {
+  display: inline-block;
+  margin-inline-end: var(--oct-space-1);
+  vertical-align: baseline;
+}
 /* Only the plot: the disclosure's chevron is an svg inside the same figure and
    must keep its own drawn size instead of stretching to 240px. */
 .provider-history__chart > svg {
@@ -262,7 +267,7 @@
 }
 /* The bar has one round top, however thin the part that ends it: 4px, and less
    on a bar so narrow that 4px would make its end a point. */
-.provider-history__bar {
+.provider-history__parts {
   clip-path: inset(0 round var(--usage-bar-round) var(--usage-bar-round) 0 0) fill-box;
 }
 /* The other days step back while one is read. */
@@ -277,6 +282,13 @@
   stroke: var(--oct-muted);
   stroke-width: 1;
   stroke-dasharray: 2 4;
+}
+/* A day with a cost nobody can give ends in the outline of one more part. */
+.provider-history__open-end {
+  fill: none;
+  stroke: var(--oct-muted);
+  stroke-width: 1;
+  stroke-dasharray: 1;
 }
 /* Under forced colours the parts are the steps and hatches of Mono, in the
    system's own ink, and the chart's other marks take that ink too. */
@@ -304,7 +316,8 @@
   .provider-history__zero {
     fill: CanvasText;
   }
-  .provider-history__gap {
+  .provider-history__gap,
+  .provider-history__open-end {
     stroke: CanvasText;
   }
 }
@@ -314,11 +327,14 @@
 .provider-history__day {
   fill: transparent;
 }
+/* It keeps one line. A longer reading runs on over the room above the plot, so
+   the plot never moves under the pointer that asked. */
 .provider-history__readout {
-  min-height: 1lh;
+  height: 1lh;
   margin: var(--oct-space-1) 0 0;
   color: var(--oct-muted);
   font-size: var(--oct-type-meta);
+  line-height: var(--oct-line-snug);
   font-variant-numeric: tabular-nums;
 }
 .provider-history__chart-empty {

@@ -25,6 +25,10 @@ const BASELINE = 204;
 const MAX_BAR = 34;
 /** The page's ground between two parts of a day's bar. */
 const BAR_GAP = 2;
+/** How far the open end of a bar reaches over what is known of the day. */
+const OPEN_END = 9;
+const OPEN_WORDS = "Some costs unknown";
+const barRound = (width: number) => Math.min(4, width / 4);
 
 /** A part's own hue, for the stylesheet to draw as the theme's style asks. */
 function seriesStyle(part: HistorySeries): CSSProperties {
@@ -39,6 +43,30 @@ export function HistorySwatch(props: { readonly part: HistorySeries }) {
       data-series={props.part}
       style={seriesStyle(props.part)}
       aria-hidden="true"
+    />
+  );
+}
+
+/**
+ * The end of a bar whose day has a cost nobody can give: the dashed outline of
+ * one more part, with no bottom edge. It says there is more, not how much.
+ */
+function OpenEnd(props: {
+  readonly left: number;
+  readonly bottom: number;
+  readonly width: number;
+}) {
+  const { left, bottom, width } = props;
+  const round = Math.max(0, barRound(width) - 0.5);
+  const side = OPEN_END - 0.5 - round;
+  const across = width - 1 - 2 * round;
+  const length = 2 * side + across + Math.PI * round;
+  return (
+    <path
+      className="provider-history__open-end"
+      d={`M${left + 0.5} ${bottom}v${-side}a${round} ${round} 0 0 1 ${round} ${-round}h${across}a${round} ${round} 0 0 1 ${round} ${round}v${side}`}
+      // An odd number of pieces, so the dashes start and end alike on both sides.
+      pathLength={2 * Math.round(length / 5) + 1}
     />
   );
 }
@@ -106,22 +134,32 @@ export function ProviderUsageHistoryChart(props: {
     };
   });
   const known = series.flatMap((row) => row.values.filter((value) => typeof value === "number"));
-  /** Each day's bar from the baseline up; undefined where nobody gave a figure. */
+  /** Each day's bar from the baseline up; undefined where nobody reported. */
   const bars = days.map((_day, index) => {
     const values = series.flatMap((row) => {
       const value = row.values[index];
-      return typeof value === "number" ? [{ part: row.part, value }] : [];
+      return value === null ? [] : [{ part: row.part, value }];
     });
     return values.length === 0
       ? undefined
-      : HISTORY_SERIES_ORDER.map((part) => ({
-          part,
-          value: values.reduce((sum, each) => (each.part === part ? sum + each.value : sum), 0),
-        })).filter(({ value }) => value > 0);
+      : {
+          parts: HISTORY_SERIES_ORDER.map((part) => ({
+            part,
+            value: values.reduce(
+              (sum, each) => (each.part === part ? sum + (each.value ?? 0) : sum),
+              0,
+            ),
+          })).filter(({ value }) => value > 0),
+          // A provider without a price for what it did leaves the day's sum short.
+          open: values.some(({ value }) => value === undefined),
+        };
   });
   const others = series.filter((row) => row.part === "other");
   const ticks = roundTicks(
-    Math.max(0, ...bars.map((parts) => (parts ?? []).reduce((sum, { value }) => sum + value, 0))),
+    Math.max(
+      0,
+      ...bars.map((day) => (day?.parts ?? []).reduce((sum, { value }) => sum + value, 0)),
+    ),
   );
   const top = ticks[ticks.length - 1] ?? 1;
   const gaps = missingRuns(days, reported);
@@ -135,12 +173,16 @@ export function ProviderUsageHistoryChart(props: {
   const readings = (index: number) =>
     !reported.has(days[index] ?? "")
       ? "No report"
-      : series
-          .map((row) => {
+      : [
+          ...series.map((row) => {
             const value = row.values[index];
             return `${row.name} ${value === null ? "No report" : value === undefined ? "Unavailable" : label(value)}`;
-          })
-          .join(" · ");
+          }),
+          ...(bars[index]?.open === true &&
+          series.some((row) => typeof row.values[index] === "number")
+            ? [OPEN_WORDS]
+            : []),
+        ].join(" · ");
   const readIndex = reading === undefined ? -1 : days.indexOf(reading);
   const stopDay = stop !== undefined && days.includes(stop) ? stop : lastReport;
   const moveTo = (event: KeyboardEvent<SVGRectElement>, index: number) => {
@@ -180,6 +222,14 @@ export function ProviderUsageHistoryChart(props: {
         )}
         {known.length > 0 && days.length > reported.size ? (
           <span className="provider-history__missing">No report</span>
+        ) : null}
+        {known.length > 0 && bars.some((day) => day?.open === true) ? (
+          <span className="provider-history__open">
+            <svg width={12} height={OPEN_END} aria-hidden="true">
+              <OpenEnd left={0} bottom={OPEN_END} width={12} />
+            </svg>
+            {OPEN_WORDS}
+          </span>
         ) : null}
         {others.length < 2 ? null : (
           <span>
@@ -269,25 +319,25 @@ export function ProviderUsageHistoryChart(props: {
                 height={BASELINE - PLOT_TOP}
               />
             )}
-            {bars.map((parts, index) =>
-              parts === undefined ? null : (
+            {bars.map((day, index) => {
+              if (day === undefined) return null;
+              const left = Math.round(x(index) - bar / 2);
+              const segments = stackSegments(day.parts, top);
+              const summit = segments[segments.length - 1]?.y;
+              return (
                 <g
                   key={days[index]}
                   className="provider-history__bar"
                   data-quiet={(readIndex >= 0 && readIndex !== index) || undefined}
-                  style={{ "--usage-bar-round": `${Math.min(4, bar / 4)}px` } as CSSProperties}
                   aria-hidden="true"
                 >
-                  {parts.length === 0 ? (
-                    <rect
-                      className="provider-history__zero"
-                      x={Math.round(x(index) - bar / 2)}
-                      y={BASELINE - 2}
-                      width={bar}
-                      height={2}
-                    />
-                  ) : (
-                    stackSegments(parts, top).map((segment) => (
+                  <g
+                    className="provider-history__parts"
+                    style={
+                      { "--usage-bar-round": `${day.open ? 0 : barRound(bar)}px` } as CSSProperties
+                    }
+                  >
+                    {segments.map((segment) => (
                       <rect
                         key={segment.part}
                         className="provider-history__segment"
@@ -298,16 +348,32 @@ export function ProviderUsageHistoryChart(props: {
                             "--usage-series-hatch": `url(#${hatchId}-${segment.part})`,
                           } as CSSProperties
                         }
-                        x={Math.round(x(index) - bar / 2)}
+                        x={left}
                         y={segment.y}
                         width={bar}
                         height={segment.height}
                       />
-                    ))
-                  )}
+                    ))}
+                    {summit === undefined && !day.open ? (
+                      <rect
+                        className="provider-history__zero"
+                        x={left}
+                        y={BASELINE - 2}
+                        width={bar}
+                        height={2}
+                      />
+                    ) : null}
+                  </g>
+                  {day.open ? (
+                    <OpenEnd
+                      left={left}
+                      bottom={summit === undefined ? BASELINE : summit - BAR_GAP}
+                      width={bar}
+                    />
+                  ) : null}
                 </g>
-              ),
-            )}
+              );
+            })}
             <g onPointerLeave={() => setReading(undefined)}>
               {days.map((day, index) => (
                 <rect

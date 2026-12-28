@@ -614,6 +614,79 @@ describe("Local provider usage history", () => {
     ).toBeVisible();
   });
 
+  it("marks a day whose cost is only partly known, and draws a zero only where everybody gave one", async () => {
+    const base = history();
+    const row = base.days[0];
+    const provider = base.providers[0];
+    if (row === undefined || provider === undefined) throw new Error("Expected a fixture day");
+    const priced = (apiEstimateUsd: number) => ({
+      apiEstimateUsd,
+      pricedRecordCount: 2,
+      unpricedRecordCount: 0,
+    });
+    const unpriced = { pricedRecordCount: 0, unpricedRecordCount: 2 };
+    const day = (date: string, codex: typeof row.cost, claude?: typeof row.cost) => [
+      { ...row, day: date, cost: codex },
+      ...(claude === undefined
+        ? []
+        : [{ ...row, day: date, providerKey: "claude-code", cost: claude }]),
+    ];
+    const data = decodeLocalUsageHistoryResponse({
+      ...base,
+      providers: [
+        provider,
+        { ...provider, key: "claude-code", label: "Claude Code", providerKey: "claude-code" },
+      ],
+      days: [
+        ...day("2026-09-05", priced(0), priced(0)),
+        ...day("2026-09-06", priced(0), unpriced),
+        ...day("2026-09-07", unpriced, unpriced),
+        ...day("2026-09-08", priced(1.25), unpriced),
+        ...day("2026-09-09", priced(1.25)),
+      ],
+    });
+    const { container } = render(
+      <ProviderUsageHistoryWorkspace client={{ load: async () => data }} />,
+    );
+    await screen.findByText("5 days reported · Sep 5 – Sep 9");
+    const named = (day: string) =>
+      screen.getByRole("img", { name: new RegExp(`^${day}:`) }).getAttribute("aria-label");
+    expect(named("Sep 5")).toBe("Sep 5: Codex $0.00 · Claude Code $0.00");
+    expect(named("Sep 6")).toBe(
+      "Sep 6: Codex $0.00 · Claude Code Unavailable · Some costs unknown",
+    );
+    expect(named("Sep 7")).toBe("Sep 7: Codex Unavailable · Claude Code Unavailable");
+    expect(named("Sep 8")).toBe(
+      "Sep 8: Codex $1.25 · Claude Code Unavailable · Some costs unknown",
+    );
+    // A provider that did nothing that day leaves nothing out of the sum.
+    expect(named("Sep 9")).toBe("Sep 9: Codex $1.25 · Claude Code No report");
+
+    const drawn = () =>
+      [...container.querySelectorAll(".provider-history__bar")].map((bar) => ({
+        zero: bar.querySelectorAll(".provider-history__zero").length,
+        parts: bar.querySelectorAll(".provider-history__segment").length,
+        open: bar.querySelectorAll(".provider-history__open-end").length,
+      }));
+    expect(drawn()).toEqual([
+      { zero: 1, parts: 0, open: 0 },
+      { zero: 0, parts: 0, open: 1 },
+      { zero: 0, parts: 0, open: 1 },
+      { zero: 0, parts: 1, open: 1 },
+      { zero: 0, parts: 1, open: 0 },
+    ]);
+    // The legend names the mark as the chart draws it.
+    expect(screen.getByText("Some costs unknown").querySelector("path")).toHaveClass(
+      "provider-history__open-end",
+    );
+
+    await showTokens();
+    expect(drawn().every(({ zero, parts, open }) => zero === 0 && parts > 0 && open === 0)).toBe(
+      true,
+    );
+    expect(screen.queryByText("Some costs unknown")).toBeNull();
+  });
+
   it("the chart's per-day readout is reachable by keyboard", async () => {
     const base = history();
     const days = base.days.flatMap((row) => [
@@ -1082,6 +1155,21 @@ describe("Provider usage history chart layout", () => {
     // chevron, stretching it to 100% by 240px and pushing the Overview card open.
     expect(css).not.toMatch(/\.provider-history__chart svg\b/);
     expect(css).toMatch(/\.provider-history__chart > svg \{\s*width: 100%;\s*height: 240px;/);
+  });
+
+  it("draws what is unknown of a day as a dashed outline, in forced colours too", () => {
+    const css = readFileSync(resolve(import.meta.dirname, "providerUsageHistory.css"), "utf8");
+    expect(css).toMatch(
+      /\.provider-history__open-end \{\s*fill: none;\s*stroke: [^;]+;\s*stroke-width: 1;\s*stroke-dasharray: 1;/,
+    );
+    expect(css.slice(css.indexOf("@media (forced-colors: active)"))).toMatch(
+      /\.provider-history__open-end \{\s*stroke: CanvasText;/,
+    );
+  });
+
+  it("keeps the plot still while a day is read, however long the reading is", () => {
+    const css = readFileSync(resolve(import.meta.dirname, "providerUsageHistory.css"), "utf8");
+    expect(css).toMatch(/\.provider-history__readout \{\s*height: 1lh;/);
   });
 
   it("hatches the grey the rest share, in the chart and in their dots", () => {

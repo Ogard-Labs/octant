@@ -2511,9 +2511,15 @@ figure that cannot be given is left out, not shown as Unavailable, while there
 is anything else to read. A reported zero is a reading, and
 an unpriced record reads **Unavailable** under Cost. Each day is one bar, stacked by provider from the baseline in a fixed order, Codex
 first, with 2px of the page between two parts and a round top on the bar alone (4px, less on a
-narrow bar). A bar is at most 34px wide and narrows as the days grow. A day that
-reported zero is a solid line on the baseline, never the dotted one (2026-12-28:
-separate points per provider left the day's sum to be worked out).
+narrow bar). A bar is at most 34px wide and narrows as the days grow. A day is
+a solid line on the baseline, never the dotted one, when every provider that reported gave
+zero (2026-12-28: separate points per provider left the day's sum to be worked out). When one
+of them has no price, the day's cost is only partly known: the bar ends in the dashed outline of
+one more part, which stands on the baseline when nothing else is there to draw, and the legend
+and the day's reading say **Some costs unknown**; where nobody has a price, **Unavailable** after
+each provider says it (2026-12-28: what was known drew as the whole day, and a zero beside it as a
+day that cost nothing). Requests a provider's own figure leaves out are in the page's count of
+requests without pricing.
 A part takes its provider's own hue, as its ring and its limit bars do, in the nearest
 shade that can be told from every other provider's, with red-green colour blindness too: any
 provider can be missing from a day, so any two can meet
@@ -2524,7 +2530,8 @@ Under Mono, increased contrast and forced colours a part is one of three steps o
 or hatched, the same for a provider in every period, so any two differ in the step or the hatch
 (2026-12-28). Round ticks start at zero and cover the largest day. A tick or cost under a cent keeps enough digits
 to distinguish it from zero. Pointing at a day or focusing it shows its
-readings above the plot, washes its column and sets the other bars back. The plot is one tab stop. The arrow keys, Home and
+readings above the plot, washes its column and sets the other bars back. The plot never moves for
+it: a reading longer than its one line runs on over the room above the plot. The plot is one tab stop. The arrow keys, Home and
 End move between days, Escape closes the readout, and each day's mark is
 named with its readings.
 
