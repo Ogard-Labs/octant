@@ -181,11 +181,6 @@ html[data-octant-increased-contrast="true"] .octant-card {
   --muted-foreground: var(--octant-float-meta);
 }
 
-/* The cards that ask keep the page's soft line for the rules they hold. */
-.ask-card:not(.canvas-choice *) {
-  --oct-border-soft: color-mix(in oklab, var(--octant-border) 55%, var(--octant-workspace));
-}
-
 /* Level 4, floating: frosted over the page content behind it (a blur and a
    saturation lift), the in-page card's one hairline outline (drawn inside the
    edge, so it follows the corner and no border or shadow ring doubles it), and
@@ -355,6 +350,8 @@ html[data-octant-increased-contrast="true"]
 .ask-card:not(.canvas-choice *) {
   --oct-surface: var(--octant-decision-surface);
   --octant-float-meta: var(--octant-ask-meta);
+  /* The page's soft line, as these cards drew it before floats took their own. */
+  --oct-border-soft: color-mix(in oklab, var(--octant-border) 55%, var(--octant-workspace));
   max-width: none;
   border: 0;
   border-radius: var(--oct-radius-lg);
