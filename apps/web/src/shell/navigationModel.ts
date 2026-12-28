@@ -6,6 +6,7 @@ import type {
   ThreadBoardPullRequestSummaries,
   ThreadLinkedIssue,
   ThreadLiveStep,
+  ThreadTurnProgress,
   ThreadTouchedIssues,
   ThreadUsageLimited,
 } from "@octant/contracts";
@@ -189,6 +190,11 @@ export interface ThreadNavigationItem {
    */
   readonly turnStartedAt?: string;
   readonly liveStep?: ThreadLiveStep;
+  /**
+   * How far a Work thread's running turn is, for its coordinator's rows; a
+   * total only where the agent keeps a task list.
+   */
+  readonly turnProgress?: ThreadTurnProgress;
   /**
    * The host says a provider usage limit holds the latest turn. The row says
    * Limited until the reset it names passes, or while the thread rests.

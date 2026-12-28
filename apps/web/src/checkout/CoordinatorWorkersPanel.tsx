@@ -1,9 +1,10 @@
 import { WORKER_STATE_PRESENTATION } from "@octant/theme/work-presentation";
 import { ChevronDown, Network } from "../ui/icons";
-import { Suspense, useRef, useState } from "react";
+import { Suspense, useContext, useId, useRef, useState } from "react";
 import { WorkerMark } from "../projects/coordinatorMarks";
 import { coordinatorMenuChoices, type ThreadCoordinatorActions } from "../projects/ThreadRowMenu";
 import type { ThreadNavigationItem } from "../shell/navigationModel";
+import { RevealHiddenStepsContext } from "../transcript/revealHiddenSteps";
 import { OctantButton } from "../ui/base/OctantButton";
 import {
   OctantMenuItem,
@@ -16,7 +17,11 @@ import {
   OctantMenuTrigger,
 } from "../ui/base/OctantMenu";
 import { StatusMark } from "../ui/StatusMark";
-import { type CoordinatorWorkerRow } from "./coordinatorWorkerPanel";
+import {
+  coordinatorWorkerCount,
+  coordinatorWorkersStanding,
+  type CoordinatorWorkerRow,
+} from "./coordinatorWorkerPanel";
 import type { CoordinatorModelRoutingDialogProps } from "./CoordinatorModelRoutingDialog";
 import type { CoordinatorBranchPreviewContext } from "./CoordinatorWorkersSidePanel";
 import { useCoordinatorWorkersPanel } from "./coordinatorWorkersPanelStore";
@@ -103,48 +108,116 @@ export function WorkerOfStrip(props: {
 /**
  * A small card in the coordinator's transcript for a worker it started: its
  * title, model and live state, from host facts and never agent text. Clicking
- * opens the worker.
+ * opens the worker. Of a worker's progress it says the count alone: the card
+ * is as wide as its words, and the step in hand changes many times a minute.
  */
-export function CoordinatorWorkerCards(props: {
-  readonly rows: ReadonlyArray<CoordinatorWorkerRow>;
+function WorkerCard(props: {
+  readonly row: CoordinatorWorkerRow;
   readonly onOpenWorker: (threadId: string) => void;
   readonly onOpenBeside?: ((threadId: string) => void) | undefined;
 }) {
+  const { onOpenBeside, row } = props;
+  const presentation = WORKER_STATE_PRESENTATION[row.state];
+  const done = row.progress?.count;
+  return (
+    <div className="coordinator-worker-card-actions">
+      <OctantButton
+        aria-label={`Worker ${row.title}, ${presentation.label}${done === undefined ? "" : `, ${done} tasks done`}`}
+        className="coordinator-worker-card"
+        data-state={row.state}
+        onClick={() => props.onOpenWorker(row.threadId)}
+        type="button"
+        variant="bare"
+      >
+        <WorkerMark size={16} />
+        <span className="coordinator-worker-card__title" title={row.title}>
+          {row.title}
+        </span>
+        <span className="coordinator-worker-card__model">{row.modelLabel}</span>
+        <span className="coordinator-worker-card__state">
+          <StatusMark state={presentation} />
+          {done === undefined ? presentation.label : `${presentation.label} · ${done}`}
+        </span>
+      </OctantButton>
+      {onOpenBeside && (
+        <OctantButton
+          size="sm"
+          variant="ghost"
+          aria-label={`Open ${row.title} beside the Project`}
+          onClick={() => onOpenBeside(row.threadId)}
+        >
+          Open beside
+        </OctantButton>
+      )}
+    </div>
+  );
+}
+
+/** A card for each worker, as a Project's page lists them. */
+export function CoordinatorWorkerCards(props: CoordinatorWorkersSource) {
   if (props.rows.length === 0) return null;
   return (
     <div className="coordinator-worker-cards thread-column">
       {props.rows.map((row) => (
-        <div key={row.threadId} className="coordinator-worker-card-actions">
-          <OctantButton
-            aria-label={`Worker ${row.title}, ${WORKER_STATE_PRESENTATION[row.state].label}`}
-            className="coordinator-worker-card"
-            data-state={row.state}
-            onClick={() => props.onOpenWorker(row.threadId)}
-            type="button"
-            variant="bare"
-          >
-            <WorkerMark size={16} />
-            <span className="coordinator-worker-card__title" title={row.title}>
-              {row.title}
-            </span>
-            <span className="coordinator-worker-card__model">{row.modelLabel}</span>
-            <span className="coordinator-worker-card__state">
-              <StatusMark state={WORKER_STATE_PRESENTATION[row.state]} />
-              {WORKER_STATE_PRESENTATION[row.state].label}
-            </span>
-          </OctantButton>
-          {props.onOpenBeside && (
-            <OctantButton
-              size="sm"
-              variant="ghost"
-              aria-label={`Open ${row.title} beside the Project`}
-              onClick={() => props.onOpenBeside?.(row.threadId)}
-            >
-              Open beside
-            </OctantButton>
-          )}
-        </div>
+        <WorkerCard key={row.threadId} {...props} row={row} />
       ))}
+    </div>
+  );
+}
+
+/**
+ * The workers one turn of the coordinator started. One worker is its card.
+ * Several are one line that counts them and says where they stand, and opens
+ * in place to a card each. Find reads what is drawn, so the line stands open
+ * while it searches.
+ */
+export function CoordinatorWorkerGroup(props: CoordinatorWorkersSource) {
+  const { rows } = props;
+  const listId = useId();
+  const [opened, setOpened] = useState(false);
+  const open = useContext(RevealHiddenStepsContext) || opened;
+  if (rows.length < 2) return <CoordinatorWorkerCards {...props} />;
+  const count = coordinatorWorkerCount(rows.length);
+  const standing = coordinatorWorkersStanding(rows);
+  return (
+    <div className="coordinator-worker-cards thread-column">
+      <div className="coordinator-worker-card-actions">
+        <OctantButton
+          aria-controls={open ? listId : undefined}
+          aria-expanded={open}
+          aria-label={`${count}, ${standing.words}`}
+          className="coordinator-worker-card"
+          data-state={standing.state}
+          onClick={() => setOpened(!open)}
+          type="button"
+          variant="bare"
+        >
+          <WorkerMark size={16} />
+          <span className="coordinator-worker-card__count">{count}</span>
+          <span className="coordinator-worker-card__standing">
+            <StatusMark state={WORKER_STATE_PRESENTATION[standing.state]} />
+            <span>{standing.words}</span>
+          </span>
+          <ChevronDown
+            aria-hidden="true"
+            className="coordinator-worker-card__chevron"
+            data-open={open}
+            size={16}
+          />
+        </OctantButton>
+      </div>
+      {open ? (
+        <div
+          aria-label="Workers"
+          className="coordinator-worker-cards__opened"
+          id={listId}
+          role="group"
+        >
+          {rows.map((row) => (
+            <WorkerCard key={row.threadId} {...props} row={row} />
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }

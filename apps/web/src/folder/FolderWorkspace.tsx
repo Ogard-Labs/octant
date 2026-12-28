@@ -158,6 +158,7 @@ import { useComposerThreadDraft } from "../composer/useComposerThreadDraft";
 import { useThreadMessageQueue } from "../messageQueue/useThreadMessageQueue";
 import { sendDeclineReasonAsMessage, withKeptText } from "../messageQueue/declineReasons";
 import { ThreadMessageQueue } from "../messageQueue/ThreadMessageQueue";
+import type { CoordinatorWorkersSource } from "../checkout/CoordinatorWorkersPanel";
 import { ThreadBackgroundWork } from "../checkout/ThreadBackgroundWork";
 import {
   createUnifiedThreadWaitsClient,
@@ -957,6 +958,8 @@ export interface FolderWorkspaceProps {
   readonly onOpenFolderThread?: (thread: ThreadWithFolderGrant) => void;
   /** Worker cards and waiting worker asks shown at the end of a coordinator's transcript. */
   readonly coordinatorWorkers?: ReactNode;
+  /** The same workers for the pill above the composer. Absent on any other thread. */
+  readonly coordinatorWorkerSource?: CoordinatorWorkersSource;
   /** The thread is its Project's conversation, so an empty one says what that is for. */
   readonly projectConversation?: boolean;
   /** Coordinator proposal cards and worker asks shown in the stack above the composer. */
@@ -4547,7 +4550,11 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                 })}
             queue={
               <>
-                <ComposerWorkPills threadId={String(props.threadId)} working={turnRunning} />
+                <ComposerWorkPills
+                  threadId={String(props.threadId)}
+                  workers={props.coordinatorWorkerSource}
+                  working={turnRunning}
+                />
                 <ThreadBackgroundWork
                   threadId={props.threadId}
                   {...(unifiedWaitsClient === undefined

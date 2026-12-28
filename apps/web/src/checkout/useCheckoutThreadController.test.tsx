@@ -5310,6 +5310,24 @@ describe("useCheckoutThreadController", () => {
     expect(await rowAt(activity)).toBe(made);
   });
 
+  it("carries a running turn's step and progress onto its row, for its coordinator to show", async () => {
+    const live = {
+      turnStartedAt: "2026-07-21T12:00:00.000Z",
+      liveStep: { kind: "tool", tool: "Command", argument: "ls" },
+      turnProgress: { completed: 2, total: 5 },
+    };
+    const client = fakeClient({
+      bootstrap: async () => ({
+        ...bootstrap(1, 8),
+        runtime: [{ threadId: ids.thread, executing: true, ...live }] as never,
+      }),
+    });
+    const { result } = renderHook(() => useCheckoutThreadController({ client }));
+    await waitFor(() =>
+      expect(result.current.navigation[0]).toMatchObject({ executing: true, ...live }),
+    );
+  });
+
   it("keeps an unread worker report separate from the Project conversation’s own unread reply", async () => {
     const snapshot = bootstrap(1, 8);
     const activity = snapshot.activity[0];

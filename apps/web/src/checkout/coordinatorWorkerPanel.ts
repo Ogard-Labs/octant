@@ -1,7 +1,16 @@
-import type { ThreadBoardPullRequestSummary } from "@octant/contracts";
+import type {
+  ThreadBoardPullRequestSummary,
+  ThreadLiveStep,
+  ThreadTurnProgress,
+} from "@octant/contracts";
 import { hasTurnStop } from "@octant/domain/sidebar-thread-status-policy";
-import type { WorkerPresentationState } from "@octant/theme/work-presentation";
+import {
+  WORKER_STATE_PRESENTATION,
+  type WorkerPresentationState,
+} from "@octant/theme/work-presentation";
 import { coordinatorChoiceNote, workerStanding } from "../agents/coordinatorWorkers";
+import { liveStepWords } from "../projects/liveStepWords";
+import { threadStatusCount } from "../projects/threadRowState";
 import { checkoutThreadActivity } from "../shell/shellModeRouting";
 import type { CheckoutThreadNavigationItem } from "./useCheckoutThreadController";
 
@@ -33,9 +42,17 @@ export type CoordinatorWorkerSource = Pick<
   | "modelId"
   | "coordinatorChoice"
   | "coordinatorFlow"
+  | "turnProgress"
+  | "liveStep"
   | "updatedAt"
   | "createdAt"
 >;
+
+/** How far a running worker is: "2 of 5" of its own task list, and the step in hand. */
+export interface CoordinatorWorkerProgress {
+  readonly count: string;
+  readonly step: string;
+}
 
 export interface CoordinatorWorkerRow {
   readonly threadId: string;
@@ -49,7 +66,11 @@ export interface CoordinatorWorkerRow {
    * not.
    */
   readonly flow?: string;
+  /** For the person alone: no roster and no wake tells the coordinator's agent. */
+  readonly progress?: CoordinatorWorkerProgress;
   readonly pullRequest?: ThreadBoardPullRequestSummary;
+  /** Its pull requests that are neither merged nor closed; absent when it has none. */
+  readonly openPullRequests?: ReadonlyArray<ThreadBoardPullRequestSummary["identity"]>;
   readonly updatedAt?: string;
   readonly createdAt?: string;
 }
@@ -70,6 +91,29 @@ export function coordinatorWorkerState(thread: CoordinatorWorkerSource): Coordin
 }
 
 /**
+ * A running worker's progress down the task list its agent keeps. Without a
+ * list there is none, and its state says it all: the steps it has run do not
+ * say how many are left.
+ */
+export function coordinatorWorkerProgress(
+  state: CoordinatorWorkerState,
+  live: {
+    readonly turnProgress?: ThreadTurnProgress | undefined;
+    readonly liveStep?: ThreadLiveStep | undefined;
+  },
+): { readonly progress?: CoordinatorWorkerProgress } {
+  const total = live.turnProgress?.total;
+  if (state !== "working" || total === undefined) return {};
+  return {
+    progress: {
+      count: `${String(live.turnProgress?.completed ?? 0)} of ${String(total)}`,
+      // Between two steps the agent thinks, as its sidebar row says.
+      step: live.liveStep === undefined ? "Thinking" : liveStepWords(live.liveStep),
+    },
+  };
+}
+
+/**
  * The coordinator's workers from the window's checkout thread list, newest change
  * first. The Agents tool's Workers section reads the same list; a worker this
  * window cannot see is never listed.
@@ -86,19 +130,26 @@ export function coordinatorWorkerRows(
         String(thread.coordinatorThreadId) === coordinatorThreadId,
     )
     .map((thread): CoordinatorWorkerRow => {
-      const pullRequest = thread.pullRequestSummaries?.items[0];
+      const pullRequests = thread.pullRequestSummaries?.items ?? [];
+      const [pullRequest] = pullRequests;
+      const openPullRequests = pullRequests
+        .filter(({ state: standing }) => standing !== "merged" && standing !== "closed")
+        .map(({ identity }) => identity);
+      const state = coordinatorWorkerState(thread);
       return {
         threadId: String(thread.threadId),
         title: thread.title,
         projectId: thread.projectId,
-        state: coordinatorWorkerState(thread),
+        state,
         // A fallback or an override says why beside the model, as the Agents
         // dock's worker row does.
         modelLabel: [modelLabel(thread), coordinatorChoiceNote(thread.coordinatorChoice)]
           .filter((part): part is string => part !== undefined)
           .join(" · "),
         ...(thread.coordinatorFlow === undefined ? {} : { flow: thread.coordinatorFlow }),
+        ...coordinatorWorkerProgress(state, thread),
         ...(pullRequest === undefined ? {} : { pullRequest }),
+        ...(openPullRequests.length === 0 ? {} : { openPullRequests }),
         ...(thread.updatedAt === undefined ? {} : { updatedAt: String(thread.updatedAt) }),
         ...(thread.createdAt === undefined ? {} : { createdAt: thread.createdAt }),
       };
@@ -116,3 +167,46 @@ export const COORDINATOR_WORKER_SECTION_ORDER = [
   "in-review",
   "settled",
 ] as const satisfies ReadonlyArray<CoordinatorWorkerState>;
+
+/** The workers in hand: those that wait for the person, then those at work. */
+export function activeCoordinatorWorkers(
+  rows: ReadonlyArray<CoordinatorWorkerRow>,
+): ReadonlyArray<CoordinatorWorkerRow> {
+  return (["needs-you", "working"] as const).flatMap((state) =>
+    rows.filter((row) => row.state === state),
+  );
+}
+
+/** "3 workers". */
+export function coordinatorWorkerCount(count: number): string {
+  return count === 1 ? "1 worker" : `${String(count)} workers`;
+}
+
+/**
+ * Where several workers stand together: the state that matters most, for the
+ * mark, and how many are in each ("1 needs you, 2 working"). Workers that all
+ * stand alike say it in the one word a worker of its own does.
+ */
+export function coordinatorWorkersStanding(rows: ReadonlyArray<CoordinatorWorkerRow>): {
+  readonly state: CoordinatorWorkerState;
+  readonly words: string;
+} {
+  const counted = COORDINATOR_WORKER_SECTION_ORDER.map((state) => ({
+    state,
+    count: rows.filter((row) => row.state === state).length,
+  })).filter(({ count }) => count > 0);
+  const state = counted[0]?.state ?? "idle";
+  const alike = counted.length < 2 && state !== "needs-you";
+  return {
+    state,
+    words: alike
+      ? WORKER_STATE_PRESENTATION[state].label
+      : counted
+          .map((group) =>
+            group.state === "needs-you"
+              ? threadStatusCount("attention", group.count)
+              : `${String(group.count)} ${WORKER_STATE_PRESENTATION[group.state].label.toLowerCase()}`,
+          )
+          .join(", "),
+  };
+}

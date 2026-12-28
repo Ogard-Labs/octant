@@ -190,6 +190,25 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   // panel, and the Playbooks dialog with one run waiting at its second step.
   { id: "coordinator-header-workers" },
   { id: "coordinator-playbooks", narrow: true },
+  {
+    // A coordinator at rest while its workers run: the three one turn started,
+    // their line opened, and the wake that names the worker it is about.
+    id: "coordinator-thread",
+    narrow: true,
+    open: ".coordinator-worker-card[aria-expanded]",
+  },
+  {
+    // The same thread with the pill over its composer open: the workers in
+    // hand, one that needs the person first, each with its progress or state.
+    id: "coordinator-thread-pill",
+    narrow: true,
+    open: ".composer-pills > .thread-pill > .work-pill__open",
+    waitFor: ".work-list .agent-list-row",
+  },
+  // Its end: the Auto-fix offers two of its workers still have open.
+  { id: "coordinator-thread-offers", narrow: true, scrollTo: ".worker-offers" },
+  // The Workers panel beside it, with how far a worker is under its title.
+  { id: "coordinator-thread-panel" },
   // A coordinator's Model routing dialog scrolled to its end: a role on the
   // Project's list, a role on the coordinator's own, and its two flows choices.
   { id: "coordinator-model-routing", narrow: true, waitFor: ".coordinator-model-routing__row" },

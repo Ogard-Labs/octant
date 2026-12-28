@@ -4,6 +4,9 @@ import { describe, expect, it, vi } from "vitest";
 import { buildChildRunStatusSummary } from "../agents/buildChildRunStatusSummary";
 import { ThreadSubagentOpenContext, ThreadSubagentsContext } from "../agents/threadSubagents";
 import type { ChildRunStatusController } from "../agents/useChildRunStatus";
+import type { CoordinatorWorkerRow } from "../checkout/coordinatorWorkerPanel";
+import type { CoordinatorWorkersSource } from "../checkout/CoordinatorWorkersPanel";
+import { useCoordinatorWorkersPanel } from "../checkout/coordinatorWorkersPanelStore";
 import type { ThreadTaskProgress } from "../transcript/ThreadTasksPanel";
 import { usePublishThreadTaskList } from "../transcript/threadTaskLists";
 import { ComposerWorkPills } from "./ComposerWorkPills";
@@ -59,18 +62,136 @@ function pills(props: {
   readonly agents?: ChildRunStatusController;
   readonly tasks?: ThreadTaskProgress;
   readonly onOpen?: (id?: string) => void;
+  readonly workers?: CoordinatorWorkersSource;
 }) {
   return (
     <ThreadSubagentsContext value={props.agents}>
       <ThreadSubagentOpenContext value={props.onOpen}>
         <Published progress={props.tasks} />
-        <ComposerWorkPills threadId={THREAD} working={props.working ?? true} />
+        <ComposerWorkPills
+          threadId={THREAD}
+          workers={props.workers}
+          working={props.working ?? true}
+        />
       </ThreadSubagentOpenContext>
     </ThreadSubagentsContext>
   );
 }
 
 const buttons = () => screen.queryAllByRole("button").map((button) => button.textContent);
+
+function worker(
+  title: string,
+  state: CoordinatorWorkerRow["state"],
+  progress?: CoordinatorWorkerRow["progress"],
+): CoordinatorWorkerRow {
+  return {
+    threadId: title,
+    title,
+    projectId: "p" as never,
+    state,
+    modelLabel: "Sonnet 5.5",
+    ...(progress === undefined ? {} : { progress }),
+  };
+}
+
+function workers(rows: ReadonlyArray<CoordinatorWorkerRow>, onOpenWorker = vi.fn()) {
+  return { rows, onOpenWorker } satisfies CoordinatorWorkersSource;
+}
+
+/** The Workers panel's own switch, as the pane header holds it. */
+function PanelSwitch() {
+  const [open, setOpen] = useCoordinatorWorkersPanel(THREAD);
+  return (
+    <button onClick={() => setOpen(!open)} type="button">
+      {open ? "Panel open" : "Panel closed"}
+    </button>
+  );
+}
+
+describe("the workers pill", () => {
+  it("counts the workers in hand and how many need the person, whether or not a turn runs", () => {
+    const rows = [
+      worker("Migrate", "working"),
+      worker("Audit", "needs-you"),
+      worker("Docs", "working"),
+      worker("Old", "settled"),
+      worker("Resting", "idle"),
+    ];
+    const view = render(pills({ working: false, workers: workers(rows) }));
+    expect(buttons()).toEqual(["3 workers · 1 needs you"]);
+    expect(screen.getByRole("button", { name: "3 workers, 1 needs you. Show them" })).toBeVisible();
+    expect(view.container.querySelector(".work-pill")).toHaveAttribute("data-tone", "warning");
+
+    view.rerender(pills({ working: true, workers: workers([worker("Migrate", "working")]) }));
+    expect(screen.getByRole("button", { name: "1 worker working. Show it" })).toBeVisible();
+    expect(view.container.querySelector(".work-pill")).not.toHaveAttribute("data-tone", "warning");
+  });
+
+  it("goes once no worker is at work or waits, and never stands on another thread", () => {
+    const over = workers([worker("Old", "settled"), worker("Resting", "idle")]);
+    const view = render(pills({ working: false, workers: over }));
+    expect(buttons()).toEqual([]);
+    view.rerender(pills({ working: false }));
+    expect(buttons()).toEqual([]);
+  });
+
+  it("lists them above it, each with its progress or its state, and opens the one chosen", async () => {
+    const user = userEvent.setup();
+    const onOpenWorker = vi.fn();
+    render(
+      pills({
+        working: false,
+        workers: workers(
+          [
+            worker("Migrate", "working", { count: "2 of 5", step: "Running the tests" }),
+            worker("Docs", "working"),
+            worker("Audit", "needs-you"),
+          ],
+          onOpenWorker,
+        ),
+      }),
+    );
+    await user.click(screen.getByRole("button", { name: "3 workers, 1 needs you. Show them" }));
+    const popover = await screen.findByRole("dialog", { name: "Workers" });
+    const list = await within(popover).findByRole("list", { name: "Active workers" });
+    expect(popover).toHaveTextContent("1 needs you, 2 working");
+    expect(
+      within(list)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual([
+      "AuditSonnet 5.5Needs you",
+      "MigrateSonnet 5.52 of 5 · Running the tests",
+      "DocsSonnet 5.5Working",
+    ]);
+    await user.click(
+      within(list).getByRole("button", {
+        name: "Migrate. Sonnet 5.5. Working, 2 of 5 tasks done, now: Running the tests",
+      }),
+    );
+    expect(onOpenWorker).toHaveBeenCalledExactlyOnceWith("Migrate");
+    expect(screen.queryByRole("dialog", { name: "Workers" })).toBeNull();
+  });
+
+  it("opens the Workers panel from its foot, which is gone while that panel is open", async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <PanelSwitch />
+        {pills({ working: false, workers: workers([worker("Migrate", "working")]) })}
+      </>,
+    );
+    await user.click(screen.getByRole("button", { name: "1 worker working. Show it" }));
+    await user.click(await screen.findByRole("button", { name: "Open in side panel" }));
+    expect(screen.getByRole("button", { name: "Panel open" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "1 worker working. Show it" }));
+    await screen.findByRole("list", { name: "Active workers" });
+    expect(screen.queryByRole("button", { name: "Open in side panel" })).toBeNull();
+    // The switch is kept for the window, so the next test starts from closed.
+    await user.click(screen.getByText("Panel open"));
+  });
+});
 
 describe("the agents pill", () => {
   it("counts the agents at work and lists them above it, over the ones that finished", async () => {

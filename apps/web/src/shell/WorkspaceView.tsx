@@ -228,7 +228,7 @@ import { ThreadSubagentsProvider } from "../agents/threadSubagents";
 import { ThreadHarnessNotes, ThreadHarnessSession } from "../harness/ThreadHarnessCards";
 import { ThreadAsksContext, ThreadOpeningContext } from "../transcript/threadAsks";
 import {
-  CoordinatorWorkerCards,
+  CoordinatorWorkerGroup,
   CoordinatorWorkersPanelSlot,
   type CoordinatorWorkersSource,
 } from "../checkout/CoordinatorWorkersPanel";
@@ -3326,7 +3326,7 @@ function renderNonCodeTab(
       ) : undefined;
     const workCoordinatorWorkers: ReactNode = isWorkCoordinator ? (
       <>
-        <CoordinatorWorkerCards
+        <CoordinatorWorkerGroup
           onOpenWorker={(workerId) => openWorkWorker(workerId)}
           rows={workWorkerRows}
         />
@@ -3533,6 +3533,9 @@ function renderNonCodeTab(
                     {...(workCoordinatorWorkers === undefined
                       ? {}
                       : { coordinatorWorkers: workCoordinatorWorkers })}
+                    {...(workCoordinatorSource === undefined
+                      ? {}
+                      : { coordinatorWorkerSource: workCoordinatorSource })}
                   />
                 </Suspense>
               </ThreadActivityPictureInPicture>

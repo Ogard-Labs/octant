@@ -170,6 +170,19 @@
   white-space: nowrap;
 }
 
+/* How far the worker is, one line under its title: a step in hand is as long
+   as a command, and it changes while the row is read. */
+.coordinator-workers-panel__progress {
+  overflow: hidden;
+  color: var(--oct-fg-2);
+  font-size: var(--oct-type-meta);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--oct-weight-regular);
+  line-height: var(--oct-leading-body);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .coordinator-workers-panel__facts {
   display: flex;
   min-width: 0;
@@ -226,4 +239,54 @@
   display: inline-flex;
   align-items: center;
   gap: var(--oct-space-1);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Several workers of one turn as one line: how many stays whole, and where
+   they stand ends in an ellipsis where the pane is narrow. */
+.coordinator-worker-card__count,
+.coordinator-worker-card__chevron {
+  flex: none;
+}
+
+.coordinator-worker-card__count {
+  color: var(--oct-fg);
+  font-variant-numeric: tabular-nums;
+}
+
+.coordinator-worker-card__standing {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--oct-space-1);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}
+
+.coordinator-worker-card__standing > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.coordinator-worker-card__chevron {
+  color: var(--oct-meta);
+  transition: transform var(--oct-motion-fast) var(--oct-ease-standard);
+}
+
+.coordinator-worker-card__chevron[data-open="true"] {
+  transform: rotate(180deg);
+}
+
+/* The opened cards start where the line's words do. */
+.coordinator-worker-cards__opened {
+  display: grid;
+  gap: var(--oct-space-2);
+  padding-inline-start: var(--oct-space-4);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .coordinator-worker-card__chevron {
+    transition: none;
+  }
 }

@@ -38,7 +38,8 @@ import {
 import { ProviderCloudSessions } from "./ProviderCloudSessions";
 import { WorktreeLaunchProgress } from "./WorktreeLaunchProgress";
 import { WorktreeLaunchContext } from "./worktreeLaunchContext";
-import { CoordinatorWorkerCards, type CoordinatorWorkersSource } from "./CoordinatorWorkersPanel";
+import type { CoordinatorAutoFixOffersProps } from "./CoordinatorAutoFixOffers";
+import { CoordinatorWorkerGroup, type CoordinatorWorkersSource } from "./CoordinatorWorkersPanel";
 import { useDroppedFolderMentions } from "../composer/useDroppedFolderMentions";
 import { toolCatalogContinuationNotice } from "../providers/ToolCatalogContinuation";
 import { ContinueElsewhere } from "../continuity/ContinueElsewhere";
@@ -335,6 +336,7 @@ import { useScaffoldCatalog } from "../scaffolds/useScaffoldCatalog";
 import { WorkspacePresetPicker } from "../workspacePresets/WorkspacePresetPicker";
 import { useWorkspacePresets } from "../workspacePresets/useWorkspacePresets";
 import { PathMentionTypeahead, useCodePathMentions } from "./CodePathMentionPicker";
+import { lazyOr } from "../lib/lazyOr";
 import {
   PermissionModePicker,
   runningTurnKeepsNarrowerMode,
@@ -365,6 +367,12 @@ import { useComposerSuggestionInput } from "../composer/useComposerSuggestionInp
 import { ComposerInput, type ComposerInputElement } from "../composer/ComposerInput";
 import { useComposerSendKeys } from "../composer/composerSendKey";
 import { useQueueComposerKeys } from "../messageQueue/useQueueComposerKeys";
+
+// Only a coordinator's pane has workers whose offers it gathers.
+const CoordinatorAutoFixOffers = lazyOr<CoordinatorAutoFixOffersProps>(
+  async () => (await import("./CoordinatorAutoFixOffers")).CoordinatorAutoFixOffers,
+  () => null,
+);
 
 export type CheckoutAttachmentClient = Pick<
   CheckoutThreadClient,
@@ -515,8 +523,8 @@ export interface CheckoutWorkspaceProps {
    */
   readonly coordinatorWorkerAsks?: ReactNode;
   /**
-   * A coordinator's workers, drawn as small cards at the end of the turn that
-   * started each one. Absent on any other thread.
+   * A coordinator's workers, drawn at the end of the turn that started them and
+   * as a pill above the composer. Absent on any other thread.
    */
   readonly coordinatorWorkers?: CoordinatorWorkersSource;
   readonly serverUrl?: string;
@@ -2935,7 +2943,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                     />
                     {props.coordinatorWorkers === undefined ||
                     workerCardPlacement === undefined ? null : (
-                      <CoordinatorWorkerCards
+                      <CoordinatorWorkerGroup
                         onOpenWorker={props.coordinatorWorkers.onOpenWorker}
                         onOpenBeside={props.coordinatorWorkers.onOpenBeside}
                         rows={props.coordinatorWorkers.rows.filter(
@@ -2944,6 +2952,19 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                       />
                     )}
                     {props.coordinatorWorkerAsks}
+                    {props.coordinatorWorkers === undefined || !canBabysit || readOnly ? null : (
+                      <CoordinatorAutoFixOffers
+                        client={checkoutThreadClient}
+                        conversationAt={messages.at(-1)?.id}
+                        key={`auto-fix-${String(props.threadId)}`}
+                        mayStartAutoFix={
+                          props.pairedDevice !== true || props.actsAsHostPerson === true
+                        }
+                        onDismissLine={props.controller.dismissPullRequestOffer}
+                        onOpenWorker={props.coordinatorWorkers.onOpenWorker}
+                        workers={props.coordinatorWorkers.rows}
+                      />
+                    )}
                     {props.projectReport}
                   </>
                 }
@@ -3005,7 +3026,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                       afterItem: (message: (typeof messages)[number]) => (
                         <>
                           {props.coordinatorWorkers === undefined ? null : (
-                            <CoordinatorWorkerCards
+                            <CoordinatorWorkerGroup
                               onOpenWorker={props.coordinatorWorkers.onOpenWorker}
                               onOpenBeside={props.coordinatorWorkers.onOpenBeside}
                               rows={workerCardPlacement?.byRow.get(message.id) ?? []}
@@ -4042,7 +4063,11 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
               : { pendingHandoff: { entry: pendingSwitch, providerGroups } })}
             queue={
               <>
-                <ComposerWorkPills threadId={String(props.threadId)} working={busy} />
+                <ComposerWorkPills
+                  threadId={String(props.threadId)}
+                  workers={props.coordinatorWorkers}
+                  working={busy}
+                />
                 <ThreadBackgroundWork
                   threadId={props.threadId}
                   {...(unifiedWaitsClient === undefined

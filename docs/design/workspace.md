@@ -885,8 +885,9 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
 - **Where workers live.** A coordinator is the one thread a person talks to;
   its workers belong to it and are not part of the thread list (maintainer
   decision, 2026-11-15). By default a worker is not listed in the sidebar or on
-  the board. It is reached from the coordinator: the Workers panel, the worker
-  cards in its transcript, and Needs you. **Show workers** (below) lists them
+  the board. It is reached from the coordinator: the Workers panel, the workers
+  pill above its composer, the worker cards in its transcript, and Needs you.
+  **Show workers** (below) lists them
   outside the coordinator again. Hiding changes only where a worker is listed,
   never what it may do or who sees its requests.
 - **Sidebar.** A Code Project with coordinators shows a **Coordinators**
@@ -1045,7 +1046,14 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   line after the model, shortened the way the model is, with the full name on
   hover and "Review flow:" before it for a screen reader. It is where a person
   sees which flow a proposed worker carried, since the proposal's card does
-  not show it. A worker waiting on a person is always under Needs you, whatever
+  not show it. A working worker whose agent keeps a task list also says how far
+  it is on a line under its title: how many tasks are done and the step in hand
+  ("2 of 5 · Running bun run test", or "Thinking" between two steps). Both come
+  from the running turn, as the sidebar's live step does. A worker without a
+  list shows its state alone, because the steps it has run do not say how many
+  are left. Progress is for the person: no roster, wake or tool gives it to the
+  coordinator's agent, so it costs no tokens and invites no check-in (maintainer
+  decision, 2026-12-28). A worker waiting on a person is always under Needs you, whatever
   else is true of it. The panel reads the same window thread list the Agents
   dock's Workers section reads, so a worker this window cannot see is never
   listed, and it is offered only for a thread on this window's host.
@@ -1053,12 +1061,37 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   has a small card (title, model with that note, live state in the panel's
   words) at the end of the turn that was running when the host created the
   worker, from host facts, never agent text. A card is as wide as its words and
-  never as wide as the composer. Clicking a card opens the worker.
+  never as wide as the composer. Clicking a card opens the worker. After
+  "Working" a card counts the finished tasks of a worker that keeps a list
+  ("Working · 2 of 5"); it leaves out the step, which changes many times a
+  minute and would change the card's width with it. Two or more workers of one turn
+  are one line in the cards' place (maintainer decision, 2026-12-28): how many
+  there are and where they stand, in the panel's words and order, with the mark
+  of the first ("3 workers · 1 needs you, 2 working", or one word where all
+  stand alike). The line opens in place to a card each and stays as the person
+  left it while the workers change. It stands open while Find searches the
+  thread, since Find reads what is drawn. A Project's page lists its workers
+  outside a transcript, so each keeps its card there.
   A worker the transcript cannot place (created before the first turn, or turns
   not loaded yet) is listed at the end of the transcript. A worker started from
   an approved proposal is placed by when the host created it, which is the
   approval.
-- **Opening a worker.** A worker opened from the panel, a card, or Needs you
+- **Workers pill.** A pill in the row of [what the thread has in
+  hand](../../DESIGN.md#the-composers-pill) counts a coordinator's workers that
+  work or wait for the person, and how many wait ("3 workers · 1 needs you";
+  maintainer decision, 2026-12-28). While one waits it has the shield and the
+  warning ink, as the agents' pill does. Workers run on while their coordinator
+  rests, so it stands whether or not a turn runs there, and goes when none works
+  or waits. It opens the list over itself, those that wait first, each with its
+  mark, title, model, and its progress or state. A row opens the worker. **Open
+  in side panel** at the foot opens the Workers panel, and is left out while that
+  panel is open. Nothing is answered from the pill: a worker's request stays a
+  card above the composer. Code and Work coordinators both have it.
+- **Auto-fix offers.** A Code coordinator's transcript ends with the Auto-fix
+  offers its workers still have open, under **Workers' pull requests**, so the
+  person need not open each worker to answer them
+  ([Pull requests: The same offer at the coordinator](pull-requests.md#local-actions)).
+- **Opening a worker.** A worker opened from the panel, the pill, a card, or Needs you
   has a header line "Worker of <coordinator>" with the worker mark and a **Back
   to coordinator** control. Being open does not list it in the sidebar.
 - **Marks.** The coordinator mark (the network glyph, "Coordinator") and the
