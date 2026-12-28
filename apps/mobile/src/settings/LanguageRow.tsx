@@ -7,7 +7,7 @@ import { t } from "../language/translate";
 import { ChoiceRow } from "../ui/ChoiceRow";
 
 const OPTIONS: ReadonlyArray<{ readonly id: LanguageChoice; readonly label: string }> = [
-  { id: "phone", label: t("Same as phone") },
+  { id: "phone", label: t("System") },
   // Each by its own name, so a person who cannot read the current one finds theirs.
   ...APP_LANGUAGES.map(({ code, name }) => ({ id: code, label: name })),
 ];
@@ -17,7 +17,7 @@ export function LanguageRow() {
 
   function change(next: LanguageChoice): void {
     if (!saveLanguageChoice(next)) {
-      Alert.alert(t("Language not changed"), t("The phone could not keep this choice."));
+      Alert.alert(t("Language not changed"), t("This device could not keep this choice."));
       return;
     }
     setChoice(next);

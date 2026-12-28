@@ -561,7 +561,7 @@ export function FloatingComposer(props: FloatingComposerProps) {
       {inserts && (
         <IconButton
           accessibilityLabel={t("Insert prompt, snippet or reference")}
-          name="bookmark-outline"
+          name="text-outline"
           onPress={openInsert}
           size={34}
           variant="ghost"

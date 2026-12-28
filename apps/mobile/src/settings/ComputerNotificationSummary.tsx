@@ -54,7 +54,7 @@ async function readProfiles(transport: MobileRemoteTransport, platform: Platform
   ) {
     return t`Check access or update Octant on ${label} to see notification profiles.`;
   }
-  return status.push.viewProfiles?.profiles ?? t`Turn on phone notifications again for ${label}.`;
+  return status.push.viewProfiles?.profiles ?? t`Turn on notifications again for ${label}.`;
 }
 
 /** Mounted only when the person asks to diagnose alerts. */

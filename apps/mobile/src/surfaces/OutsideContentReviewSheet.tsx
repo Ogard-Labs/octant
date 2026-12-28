@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Alert, Pressable, StyleSheet, View } from "react-native";
+import { Alert, ScrollView, StyleSheet, View } from "react-native";
 import {
   clearMobileThreadExternalContent,
   type MobileRemoteTransport,
@@ -7,8 +7,8 @@ import {
   type ThreadExternalContentState,
 } from "@octant/client-runtime";
 import type { OctantMode } from "@octant/contracts";
-import { radii, useTheme } from "../../design-system";
-import { mobileSpacing, mobileTypography } from "../theme/tokens";
+import { radii, space, typography, useTheme } from "../../design-system";
+import { ToolButton } from "../ui/ToolButton";
 import { BottomSheet } from "../ui/BottomSheet";
 import { Icon } from "../ui/Icon";
 import { Text } from "../ui/Text";
@@ -52,12 +52,12 @@ export function OutsideContentReviewSheet(props: OutsideContentReviewSheetProps)
     () =>
       StyleSheet.create({
         body: {
-          paddingHorizontal: mobileSpacing.md,
-          paddingBottom: mobileSpacing.lg,
-          gap: mobileSpacing.sm,
+          paddingHorizontal: space.md,
+          paddingBottom: space.lg,
+          gap: space.sm,
         },
         lead: {
-          ...mobileTypography.detail,
+          ...typography.detail,
           color: colors.textSecondary,
         },
         list: {
@@ -70,9 +70,9 @@ export function OutsideContentReviewSheet(props: OutsideContentReviewSheetProps)
         row: {
           flexDirection: "row",
           alignItems: "center",
-          gap: mobileSpacing.sm,
-          paddingHorizontal: mobileSpacing.md,
-          paddingVertical: mobileSpacing.sm,
+          gap: space.sm,
+          paddingHorizontal: space.md,
+          paddingVertical: space.sm,
         },
         rowDivided: {
           borderTopWidth: StyleSheet.hairlineWidth,
@@ -80,31 +80,16 @@ export function OutsideContentReviewSheet(props: OutsideContentReviewSheetProps)
         },
         rowText: { flex: 1, gap: 2 },
         sourceLabel: {
-          ...mobileTypography.body,
+          ...typography.body,
           color: colors.textPrimary,
           fontWeight: "500",
         },
         sourceMeta: {
-          ...mobileTypography.caption,
+          ...typography.caption,
           color: colors.textSecondary,
         },
-        clearButton: {
-          minHeight: 44,
-          borderRadius: radii.sm,
-          alignItems: "center",
-          justifyContent: "center",
-          paddingHorizontal: mobileSpacing.md,
-          backgroundColor: colors.proceedFill,
-          marginTop: mobileSpacing.xs,
-        },
-        clearButtonDisabled: { opacity: 0.5 },
-        clearLabel: {
-          ...mobileTypography.detail,
-          fontWeight: "600",
-          color: colors.proceedLabel,
-        },
         note: {
-          ...mobileTypography.caption,
+          ...typography.caption,
           color: colors.textSecondary,
         },
       }),
@@ -171,7 +156,7 @@ export function OutsideContentReviewSheet(props: OutsideContentReviewSheetProps)
 
   return (
     <BottomSheet onClose={props.onClose} title={t("Outside content")} visible={props.visible}>
-      <View style={styles.body} testID="mobile-outside-content-sheet">
+      <ScrollView contentContainerStyle={styles.body} testID="mobile-outside-content-sheet">
         <Text style={styles.lead}>
           {state?.externalContentIngested === true
             ? t(
@@ -207,17 +192,13 @@ export function OutsideContentReviewSheet(props: OutsideContentReviewSheetProps)
           </Text>
         ) : null}
         {canClear ? (
-          <Pressable
-            accessibilityRole="button"
-            disabled={busy}
+          <ToolButton
+            destructive
+            busy={busy}
             onPress={confirmClear}
-            style={[styles.clearButton, busy ? styles.clearButtonDisabled : null]}
             testID="mobile-outside-content-clear"
-          >
-            <Text style={styles.clearLabel}>
-              {busy ? t("Clearing…") : t("Clear outside-content mark")}
-            </Text>
-          </Pressable>
+            label={busy ? t("Clearing…") : t("Clear outside-content mark")}
+          />
         ) : state?.externalContentIngested === true ? (
           <Text style={styles.note}>
             {t("Only the computer's own person can clear this mark.")}
@@ -232,7 +213,7 @@ export function OutsideContentReviewSheet(props: OutsideContentReviewSheetProps)
             {tShared(note)}
           </Text>
         )}
-      </View>
+      </ScrollView>
     </BottomSheet>
   );
 }

@@ -52,11 +52,13 @@ export interface ListSectionProps {
   readonly title?: string | undefined;
   readonly titleMarks?: ReadonlyArray<TextMark> | undefined;
   /** A trailing action on the header row, such as "See all". */
-  readonly action?: {
-    readonly label: string;
-    readonly onPress: () => void;
-    readonly testID?: string;
-  };
+  readonly action?:
+    | {
+        readonly label: string;
+        readonly onPress: () => void;
+        readonly testID?: string;
+      }
+    | undefined;
   readonly footer?: string | undefined;
   readonly children: ReactNode;
   readonly testID?: string;

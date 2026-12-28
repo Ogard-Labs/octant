@@ -14,8 +14,7 @@ import {
 import { MOBILE_COPY } from "../copy";
 import { ChoicePill } from "../ui/ChoicePill";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
-import { mobileSpacing, mobileTypography } from "../theme/tokens";
-import { useTheme } from "../../design-system";
+import { space, typography, useTheme } from "../../design-system";
 import { APP_LOCK_DELAYS, AppLockDelayContext } from "./appLockDelay";
 import type { MobileDeviceIntegrityPort } from "./deviceIntegrityPort";
 import {
@@ -75,17 +74,13 @@ export function PrivacySecurityPanel(props: PrivacySecurityPanelProps) {
     if (!props.screenshotPrivacy.available) return;
     setBusy(true);
     setMessage(undefined);
+    setNativeApply(undefined);
     try {
       await props.screenshotPrivacy.setMode(mode);
       const decision = decideScreenshotPrivacyMode(mode);
       setPrivacyDecision(decision);
       const applied = await props.screenshotPrivacy.apply(mode);
       setNativeApply(applied);
-      setMessage(
-        applied === "applied"
-          ? decision.summary
-          : t`${tShared(decision.summary)} Native capture blocking is not available on this build.`,
-      );
     } catch (cause) {
       setMessage(
         cause instanceof Error ? cause.message : t("Could not update screenshot privacy."),
@@ -100,15 +95,16 @@ export function PrivacySecurityPanel(props: PrivacySecurityPanelProps) {
       StyleSheet.create({
         message: {
           color: colors.textSecondary,
-          fontSize: mobileTypography.meta.fontSize,
-          paddingHorizontal: mobileSpacing.xl,
-          marginTop: -mobileSpacing.sm,
-          marginBottom: mobileSpacing.md,
+          fontSize: typography.meta.fontSize,
+          paddingHorizontal: space.xl,
+          marginTop: -space.sm,
+          marginBottom: space.md,
         },
       }),
     [colors],
   );
   const mode = privacyDecision?.mode;
+  const applied = !busy && nativeApply !== "unavailable" && message === undefined;
 
   return (
     <View testID="mobile-privacy-security-panel">
@@ -141,7 +137,7 @@ export function PrivacySecurityPanel(props: PrivacySecurityPanelProps) {
           footer={
             lockDelay.message ??
             t(
-              "Choose how soon Octant locks when you switch apps. The same delay can apply when you lock your phone.",
+              "Choose how soon Octant locks when you switch apps. The same delay can apply when you lock your device.",
             )
           }
         >
@@ -158,15 +154,17 @@ export function PrivacySecurityPanel(props: PrivacySecurityPanelProps) {
 
       <ListSection
         footer={
-          props.screenshotPrivacy.available
-            ? (privacyDecision?.summary ?? MOBILE_COPY.screenshotPrivacyHint)
+          props.screenshotPrivacy.available && applied && mode !== "hide-in-recents"
+            ? privacyDecision === undefined
+              ? MOBILE_COPY.screenshotPrivacyHint
+              : tShared(privacyDecision.summary)
             : undefined
         }
         title={t("Screenshot privacy")}
       >
         {props.screenshotPrivacy.available ? (
           <>
-            {props.screenshotPrivacy.coverage !== "none" && mode !== "standard" ? (
+            {applied && props.screenshotPrivacy.coverage !== "none" && mode !== "standard" ? (
               <ListNote
                 testID="mobile-screenshot-coverage"
                 text={describeScreenshotProtection(props.screenshotPrivacy.coverage)}
@@ -186,11 +184,14 @@ export function PrivacySecurityPanel(props: PrivacySecurityPanelProps) {
               testID="mobile-screenshot-standard"
             />
             {nativeApply !== undefined ? (
-              <ListRow
-                label={t("Native apply")}
+              <ListNote
                 last
                 testID="mobile-screenshot-native-apply"
-                value={nativeApply}
+                text={
+                  nativeApply === "applied"
+                    ? t("Screenshot setting applied.")
+                    : t("This device couldn’t apply the screenshot setting.")
+                }
               />
             ) : null}
           </>

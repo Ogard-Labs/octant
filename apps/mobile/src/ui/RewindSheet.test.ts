@@ -48,7 +48,7 @@ it.each([true, false])("keeps the folder opt-in with other edits %s", async (oth
     );
     const click = async (id: string) => {
       const control = host.querySelector<HTMLElement>('[data-testid="mobile-rewind-' + id + '"]')!;
-      await act(async () => control.click());
+      await act(async () => (control.querySelector("input") ?? control).click());
     };
     expect(host.textContent).toContain("Changed during this thread’s turns · Restoremine.ts");
     if (otherEdits) expect(host.textContent).toContain("Other edits · Keeptheirs.ts");
