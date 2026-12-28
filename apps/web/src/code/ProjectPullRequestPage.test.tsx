@@ -361,11 +361,25 @@ describe("the checks summary", () => {
   });
 
   it("counts failures first, even while other checks still run", () => {
-    expect(of("failure", "pending", "failure", "success").text).toBe("2 failing");
+    expect(of("failure", "pending", "failure", "success").text).toBe("2 of 4 checks failing");
+  });
+
+  it("needs no total when every check is in the same state", () => {
+    expect(of("failure").text).toBe("1 check failing");
+    expect(of("failure", "failure").text).toBe("2 checks failing");
+  });
+
+  it("marks a count or a total that GitHub cut short", () => {
+    const checks = [{ state: "failure" as const }, { state: "success" as const }];
+    expect(checksSummary(checks, { truncated: true }).text).toBe("1 of 2+ checks failing");
+    expect(checksSummary(checks.slice(0, 1), { truncated: true }).text).toBe("1+ checks failing");
+    expect(
+      checksSummary(checks, { checkCounts: { passed: 8, total: 9 }, truncated: true }).text,
+    ).toBe("1 of 9 checks failing");
   });
 
   it("counts the running checks out of all of them", () => {
-    expect(of("success", "pending", "pending").text).toBe("2 of 3 running");
+    expect(of("success", "pending", "pending").text).toBe("2 of 3 checks running");
   });
 });
 
@@ -413,7 +427,7 @@ describe("refreshing checks", () => {
       screen.getByRole("region", { name: "Merge status" }).closest("[data-tab]"),
     ).toHaveAttribute("data-passing", "true");
     expect(within(checks).queryByText("lint")).toBeNull();
-    await user.click(within(checks).getByRole("button", { name: "Checks: All checks passed" }));
+    await user.click(within(checks).getByRole("button", { name: "All checks passed" }));
     expect(within(await screen.findByRole("dialog")).getByText("lint")).toBeVisible();
   });
 
@@ -453,7 +467,7 @@ describe("refreshing checks", () => {
   it("says the checks could not be refreshed beside the summary when they are stale", () => {
     pane({}, { staleSections: ["checks"] });
     const checks = screen.getByRole("region", { name: "Checks" });
-    expect(checks).toHaveTextContent("1 failing");
+    expect(checks).toHaveTextContent("1 of 2 checks failing");
     expect(within(checks).getByRole("note")).toHaveTextContent("checks could not be refreshed");
   });
 });
@@ -713,9 +727,14 @@ describe("the pull-request reading pane", () => {
     renderPage();
     const tabs = await screen.findByRole("tablist", { name: "Pull request views" });
     const checks = screen.getByRole("region", { name: "Checks" });
-    expect(checks).toContainElement(screen.getByRole("button", { name: "Checks: 1 failing" }));
+    expect(checks).toContainElement(screen.getByRole("button", { name: "1 of 2 checks failing" }));
+    // Each check stands under the line that counts it, not beside it.
+    expect(within(checks).getByRole("list")).toHaveAttribute("data-under-summary", "true");
     await user.click(screen.getByRole("tab", { name: "Timeline" }));
-    expect(tabs.parentElement).toHaveTextContent("1 failing");
+    expect(tabs.parentElement).toHaveTextContent("1 of 2 checks failing");
+    expect(
+      within(screen.getByRole("region", { name: "Checks" })).getByRole("list"),
+    ).not.toHaveAttribute("data-under-summary");
   });
 
   it("opens the checks popover from readiness and opens check Details externally", async () => {
@@ -752,7 +771,7 @@ describe("the pull-request reading pane", () => {
       </MarkdownLinkActionsContext.Provider>,
     );
 
-    await user.click(await screen.findByRole("button", { name: "Checks: 1 failing" }));
+    await user.click(await screen.findByRole("button", { name: "1 of 2 checks failing" }));
     const dialog = await screen.findByRole("dialog", {
       name: "Some checks were not successful",
     });
@@ -791,7 +810,7 @@ describe("the pull-request reading pane", () => {
       </MarkdownLinkActionsContext.Provider>,
     );
 
-    await user.click(await screen.findByRole("button", { name: "Checks: 500+ of 600 running" }));
+    await user.click(await screen.findByRole("button", { name: "500+ of 600 checks running" }));
     const dialog = await screen.findByRole("dialog", {
       name: "Some checks haven't completed yet",
     });

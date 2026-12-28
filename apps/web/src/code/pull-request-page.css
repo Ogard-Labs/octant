@@ -1263,6 +1263,11 @@
   flex: 0 0 auto;
 }
 
+/* Single checks start where the words of the line that counts them do. */
+.pr-detail__readiness [data-under-summary="true"] {
+  margin-inline-start: calc(var(--oct-icon-md) + var(--oct-space-2));
+}
+
 .pr-detail__line[data-tone="good"] svg,
 .pr-detail__list [data-tone="good"] {
   color: var(--oct-pr-open);

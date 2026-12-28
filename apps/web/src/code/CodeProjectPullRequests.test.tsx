@@ -192,6 +192,7 @@ function renderWorkspace(
     readonly agentForgeChoices?: NonNullable<
       Parameters<typeof CodeProjectPullRequests>[0]["agentForgeChoices"]
     >;
+    readonly onAddProject?: () => void;
   } = {},
 ) {
   const load = options.load ?? vi.fn(async () => view());
@@ -210,6 +211,7 @@ function renderWorkspace(
       {...(options.agentForgeChoices === undefined
         ? {}
         : { agentForgeChoices: options.agentForgeChoices })}
+      {...(options.onAddProject === undefined ? {} : { onAddProject: options.onAddProject })}
     />,
   );
   return { load, refresh, unmount: rendered.unmount };
@@ -849,11 +851,15 @@ describe("CodeProjectPullRequests", () => {
   });
 
   it("guides setup instead of offering refresh and search before a Code Project exists", async () => {
+    const onAddProject = vi.fn();
     renderWorkspace({
       load: vi.fn(async () => view({ projects: [], rows: [] })),
+      onAddProject,
     });
 
     const title = await screen.findByText("No Code Projects yet");
+    await userEvent.setup().click(screen.getByRole("button", { name: "Add Project" }));
+    expect(onAddProject).toHaveBeenCalledTimes(1);
     expect(title.closest("[role='status']")).toHaveClass("surface-empty");
     expect(screen.getByText("Add a Code Project to see pull requests here.")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Refresh pull requests" })).toBeNull();

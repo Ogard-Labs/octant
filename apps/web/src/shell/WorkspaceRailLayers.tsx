@@ -118,6 +118,7 @@ export interface WorkspaceRailLayersProps {
   readonly onSelectProjectPullRequest?: (row: CodeProjectPullRequestRow) => void;
   readonly onStartPullRequestThread?: (row: CodeProjectPullRequestRow) => void;
   readonly onOpenProjects?: () => void;
+  readonly onAddCodeProject?: () => void;
   /** Reads a pull request beside the list; without it a row opens in the dock. */
   readonly renderProjectPullRequestDetail?: (row: CodeProjectPullRequestRow) => ReactNode;
   readonly githubViewerLogin?: string;
@@ -316,6 +317,9 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
               {...(props.onOpenProjects === undefined
                 ? {}
                 : { onOpenProjects: props.onOpenProjects })}
+              {...(props.onAddCodeProject === undefined
+                ? {}
+                : { onAddProject: props.onAddCodeProject })}
               {...(props.onStartPullRequestThread === undefined
                 ? {}
                 : { onStartThread: props.onStartPullRequestThread })}

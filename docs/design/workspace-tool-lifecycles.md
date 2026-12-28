@@ -319,7 +319,9 @@ the labels, review-thread replies, the comment form and the review form
 Merge status groups the conflict result, checks, latest review per reviewer
 and, on Summary, the merge target and action. A conflict-free result alone
 does not establish readiness. Checks read in words, with a stale note when
-they could not be refreshed. Open the checks summary to see the full list.
+they could not be refreshed. The line counts them out of all ("1 of 2 checks
+failing") and each check stands indented under it (2026-12-28). Open the checks
+summary to see the full list.
 Failures and unfinished checks stay visible first, with View all for longer
 lists. The comment count ("2 comments") opens Timeline and is its own label; with
 no comments, and nothing unread about them, the section is not drawn.

@@ -548,24 +548,27 @@ export function checksSummary(
   if (checks.length === 0) return { text: "No checks", state: "unknown" };
   const countedTotal = options?.checkCounts?.total;
   const truncated = options?.truncated === true || (countedTotal ?? 0) > checks.length;
+  const total = Math.max(checks.length, countedTotal ?? 0);
+  // Every check that was read is one of the total. More than were read is a
+  // plus on the total, or on the count when it is all of what was read.
+  const counted = (count: number, word: string): string => {
+    const allRead = truncated && count === checks.length;
+    if (total === count) {
+      return allRead
+        ? `${String(count)}+ checks ${word}`
+        : `${String(count)} ${count === 1 ? "check" : "checks"} ${word}`;
+    }
+    const totalUnknown = truncated && total === checks.length;
+    return `${String(count)}${allRead ? "+" : ""} of ${String(total)}${totalUnknown ? "+" : ""} checks ${word}`;
+  };
   const failing = checks.filter((check) => check.state === "failure").length;
-  if (failing > 0) {
-    const label = truncated && failing === checks.length ? `${String(failing)}+` : String(failing);
-    return { text: `${label} failing`, state: "failure" };
-  }
+  if (failing > 0) return { text: counted(failing, "failing"), state: "failure" };
   const running = checks.filter((check) => check.state === "pending").length;
-  if (running > 0) {
-    const passed = checks.filter((check) => check.state === "success").length;
-    const denominator =
-      countedTotal !== undefined ? Math.max(running + passed, countedTotal) : checks.length;
-    const label = truncated && running === checks.length ? `${String(running)}+` : String(running);
-    return { text: `${label} of ${String(denominator)} running`, state: "pending" };
-  }
+  if (running > 0) return { text: counted(running, "running"), state: "pending" };
   // GitHub's own rollup counts neutral and skipped checks as passed.
   if (checks.every((check) => check.state === "success" || check.state === "neutral")) {
     return { text: "All checks passed", state: "success" };
   }
-  const total = Math.max(checks.length, countedTotal ?? 0);
   return {
     text:
       truncated && (countedTotal ?? 0) <= checks.length

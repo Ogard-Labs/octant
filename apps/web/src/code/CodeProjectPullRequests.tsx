@@ -192,6 +192,8 @@ export interface CodeProjectPullRequestsProps {
   readonly onStartThread?: (row: CodeProjectPullRequestRow) => void;
   /** Leads the page to the Projects that have no remote to list requests from. */
   readonly onOpenProjects?: () => void;
+  /** Opens Add Project for a Code Project, for a page with none to list. */
+  readonly onAddProject?: () => void;
   readonly load: (query: CodeProjectPullRequestQuery) => Promise<CodeProjectPullRequestView>;
   readonly refresh: (
     command: CodeProjectPullRequestRefreshCommand,
@@ -1034,6 +1036,15 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
           <div className="surface-page-empty">
             <OctantEmpty
               layout="line"
+              {...(props.onAddProject === undefined
+                ? {}
+                : {
+                    action: (
+                      <OctantButton onClick={props.onAddProject} type="button" variant="outline">
+                        Add Project
+                      </OctantButton>
+                    ),
+                  })}
               detail="Add a Code Project to see pull requests here."
               icon={<GitPullRequest size={24} />}
               title="No Code Projects yet"
