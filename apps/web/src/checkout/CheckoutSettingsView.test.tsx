@@ -219,7 +219,7 @@ describe("CheckoutSettingsView", () => {
     const section = screen.getByRole("region", { name: "Coordinators" });
     await user.click(within(section).getByRole("button", { name: "Instructions" }));
     expect(openSettings).toHaveBeenLastCalledWith({
-      section: "chat-work",
+      section: "instructions",
       setting: "orchestration-instructions",
     });
   });

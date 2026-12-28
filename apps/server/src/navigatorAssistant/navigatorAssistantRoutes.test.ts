@@ -3,6 +3,8 @@ import { NavigatorFollowedThreads } from "./navigatorFollowedThreads";
 import { NavigatorOpenRequests } from "./navigatorOpenRequests";
 import { NavigatorProposalService } from "./navigatorProposalService";
 import {
+  NavigatorOpenRequestList,
+  decodeHostAnswer,
   decodeThreadId,
   type ThreadId,
   decodeNavigatorAssistantModelRef,
@@ -94,14 +96,16 @@ function handler(input: {
   });
   const proposals = new NavigatorProposalService({ uuid: randomUUID, now: () => 0 });
   const followed = new NavigatorFollowedThreads({ now: () => 0 });
+  const opens = new NavigatorOpenRequests({ uuid: randomUUID, now: () => 0 });
   return {
+    opens,
     authorizeWindow,
     proposals,
     followed,
     handle: createNavigatorAssistantRouteHandler({
       service,
       proposals,
-      opens: new NavigatorOpenRequests({ uuid: randomUUID, now: () => 0 }),
+      opens,
       followed,
       windowAuthorityStore: authStore(),
       authorizeWindow,
@@ -209,6 +213,31 @@ describe("navigator assistant routes", () => {
       (await open.handle(new Request("http://127.0.0.1/api/navigator-assistant/proposals")))
         ?.status,
     ).toBe(401);
+  });
+
+  it("opens a current thread setting through an installed window's link format", async () => {
+    const window = "11111111-1111-4111-8111-111111111111" as WindowId;
+    const { handle, opens } = handler({
+      settings: { defaultProvider: configured },
+      authorized: true,
+    });
+    const target = { section: "threads", setting: "folder-default-access" } as const;
+    expect(opens.request(window, { kind: "open-settings", target })).toBe(true);
+    const response = await handle(
+      new Request("http://127.0.0.1/api/navigator-assistant/opens/take", {
+        method: "POST",
+        headers: capability,
+      }),
+    );
+    const result: unknown = await response?.json();
+    expect(result).toMatchObject({
+      opens: [
+        { kind: "open-settings", target: { section: "code", setting: "work-default-access" } },
+      ],
+    });
+    expect(decodeHostAnswer(NavigatorOpenRequestList)(result).opens).toMatchObject([
+      { kind: "open-settings", target },
+    ]);
   });
 
   it("lists the threads this window's cards started or messaged, clears them, and serves no other window", async () => {

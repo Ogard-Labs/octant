@@ -1499,13 +1499,13 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                       onAttachFolder={() => openProjectCreate()}
                       onOpenCheckoutSettings={() =>
                         void openSettings({
-                          section: "code",
-                          setting: "code-require-git",
+                          section: "threads",
+                          setting: "checkout-require-git",
                         })
                       }
                       onOpenProviderSettings={() => void openSettings({ section: "providers" })}
                       onOpenReviewerSettings={() =>
-                        void openSettings({ section: "code", setting: "code-auto-reviewer" })
+                        void openSettings({ section: "threads", setting: "checkout-auto-reviewer" })
                       }
                       onOpenSandboxRestrictionsSettings={(sandboxScope) =>
                         void openSettings({

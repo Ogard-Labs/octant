@@ -558,8 +558,8 @@ describe("ShellSidebar", () => {
     );
     await user.click(screen.getByRole("button", { name: "Open Threads settings" }));
     expect(onOpenSettings).toHaveBeenCalledWith({
-      section: "code",
-      setting: "chat-default-model",
+      section: "threads",
+      setting: "text-default-model",
     });
   });
 

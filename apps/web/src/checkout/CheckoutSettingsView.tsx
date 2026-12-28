@@ -598,7 +598,7 @@ export function CheckoutSettingsView(props: CheckoutSettingsViewProps) {
                 <OctantButton
                   onClick={() =>
                     props.onOpenSettings?.({
-                      section: "chat-work",
+                      section: "instructions",
                       setting: "orchestration-instructions",
                     })
                   }
@@ -867,10 +867,10 @@ export function CheckoutSettingsView(props: CheckoutSettingsViewProps) {
         <div className="setgroup">
           <SettingRow
             description="Auto, recommended, lets a reviewer approve actions and asks you when none can."
-            focused={props.focusedSetting === "code-default-access"}
+            focused={props.focusedSetting === "checkout-default-access"}
             label="Default access"
             scope="mode"
-            settingId="code-default-access"
+            settingId="checkout-default-access"
           >
             <OctantSelectField
               aria-label="Default access"
@@ -889,10 +889,10 @@ export function CheckoutSettingsView(props: CheckoutSettingsViewProps) {
           </SettingRow>
           <SettingRow
             description="Provider's own falls back to Octant Shield, and a Project can choose another."
-            focused={props.focusedSetting === "code-auto-reviewer"}
+            focused={props.focusedSetting === "checkout-auto-reviewer"}
             label="Auto reviewer"
             scope="mode"
-            settingId="code-auto-reviewer"
+            settingId="checkout-auto-reviewer"
           >
             <OctantSelectField
               aria-label="Auto reviewer"
@@ -914,13 +914,10 @@ export function CheckoutSettingsView(props: CheckoutSettingsViewProps) {
                 ? "On Windows, phase 1 works at Full access with native Codex, in Codex's own Windows sandbox; other providers and lower levels refuse by name. Changes apply to the next turn."
                 : "It applies at every access level and preserves required approvals. Changes apply to the next turn."
             }
-            focused={
-              props.focusedSetting === "code-strict" ||
-              props.focusedSetting === "code-full-access-sandbox"
-            }
+            focused={props.focusedSetting === "checkout-strict"}
             label="Strict"
             scope="mode"
-            settingId="code-strict"
+            settingId="checkout-strict"
           >
             <StrictPreferenceControl
               value={strictPreference}
@@ -938,10 +935,10 @@ export function CheckoutSettingsView(props: CheckoutSettingsViewProps) {
       <SettingsSection title="New threads">
         <div className="setgroup">
           <SettingRow
-            focused={props.focusedSetting === "code-default-model"}
+            focused={props.focusedSetting === "checkout-default-model"}
             label="Default model"
             scope="host"
-            settingId="code-default-model"
+            settingId="checkout-default-model"
           >
             <ComposerModelPicker
               ariaLabel="Default provider and model for general threads"
@@ -972,9 +969,9 @@ export function CheckoutSettingsView(props: CheckoutSettingsViewProps) {
           <SettingRow
             description="Off, a thread can start without Git: no branches, diffs or pull requests."
             label="Require a Git repository"
-            focused={props.focusedSetting === "code-require-git"}
+            focused={props.focusedSetting === "checkout-require-git"}
             scope="mode"
-            settingId="code-require-git"
+            settingId="checkout-require-git"
           >
             <OctantSwitch
               checked={requireGitRepository}
@@ -987,10 +984,10 @@ export function CheckoutSettingsView(props: CheckoutSettingsViewProps) {
           </SettingRow>
           <SettingRow
             description="After a crash, quit or restart, unless a push may have gone out."
-            focused={props.focusedSetting === "code-restart-continuation"}
+            focused={props.focusedSetting === "checkout-restart-continuation"}
             label="Continue after restart"
             scope="mode"
-            settingId="code-restart-continuation"
+            settingId="checkout-restart-continuation"
           >
             <OctantSwitch
               checked={restartContinuation}

@@ -4,7 +4,11 @@ import { buildTurnDiagnosticsReport } from "@octant/domain";
 import { decodeFolderlessThreadBootstrap } from "@octant/contracts/folderless-threads";
 import { decodeTodoListHostView } from "@octant/contracts/todos";
 import { DEFAULT_THEME_SETTINGS } from "@octant/contracts/theme";
-import type { ProviderInstance, SettingsDeepLink } from "@octant/contracts";
+import {
+  decodeSettingsDeepLink,
+  type ProviderInstance,
+  type SettingsDeepLink,
+} from "@octant/contracts";
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createEvent, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -118,7 +122,7 @@ function renderSettings(overrides: Partial<SettingsViewProps> = {}) {
 
 const COMPACTION_PAGE = { initialDeepLink: { section: "compaction" } } as const;
 const NOTIFICATIONS_PAGE = { initialDeepLink: { section: "notifications" } } as const;
-const THREADS_PAGE = { initialDeepLink: { section: "code" } } as const;
+const THREADS_PAGE = { initialDeepLink: { section: "threads" } } as const;
 
 function pageNamed(label: string) {
   const section = Object.values(octantSettingsNavigation).find((each) => each.label === label);
@@ -175,7 +179,7 @@ it("starts background Browser ownership off and saves only an explicit local cho
  * one: it shows on the access row once Full access is chosen.
  */
 const LONG_ROW_SENTENCES: ReadonlyMap<string, string> = new Map([
-  ["work-default-access", "the Full access risk is read before choosing Full access"],
+  ["folder-default-access", "the Full access risk is read before choosing Full access"],
   ["secret-store-google-cli-review", "how far a Google token reaches is read before it is stored"],
 ]);
 
@@ -362,7 +366,7 @@ describe("SettingsView", () => {
     renderSettings({
       checkoutThreadController: checkoutThreadControllerFixture(),
       // The link an earlier layout wrote for Threads & files.
-      initialDeepLink: { section: "code", setting: "code-coordinator-starting" },
+      initialDeepLink: { section: "threads", setting: "code-coordinator-starting" },
     });
     expectOpen("Orchestration");
     expect(screen.getByRole("combobox", { name: "Starting workers" })).toBeVisible();
@@ -1129,7 +1133,7 @@ describe("SettingsView", () => {
   ] as const)(
     "opens a link to the folded %s page on %s, which has no row of its own",
     (section, page) => {
-      renderSettings({ initialDeepLink: { section } });
+      renderSettings({ initialDeepLink: decodeSettingsDeepLink({ section }) });
       expectOpen(page);
       const rail = screen.getByRole("navigation", { name: "Settings sections" });
       for (const folded of [
@@ -1275,7 +1279,7 @@ describe("SettingsView", () => {
   it("focuses a Chat row from a link written for the old Chat page", () => {
     renderSettings({
       folderlessThreadController: folderlessThreadControllerFixture(),
-      initialDeepLink: { section: "chat", setting: "chat-research-backend" },
+      initialDeepLink: { section: "threads", setting: "text-research-backend" },
     });
     expectOpen("Threads");
     // Its row is in the closed fold, which the link opens.
@@ -2081,7 +2085,7 @@ describe("SettingsView", () => {
   it("integrates authoritative Code defaults as a searchable section", () => {
     renderSettings({
       checkoutThreadController: checkoutThreadControllerFixture(),
-      initialDeepLink: { section: "code", setting: "code-require-git" },
+      initialDeepLink: { section: "threads", setting: "checkout-require-git" },
     });
     expectOpen("Threads");
     expect(screen.getByRole("switch", { name: "Require a Git repository" })).toHaveFocus();

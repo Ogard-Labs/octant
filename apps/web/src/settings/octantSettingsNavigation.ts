@@ -1,8 +1,8 @@
 import type { SettingsSectionEntry } from "./registry";
 
 /**
- * Labels and availability needed before the Settings window loads. A page
- * keeps its id when it is renamed, so an earlier build still opens the link.
+ * Labels and availability needed before the Settings window loads. Saved
+ * links are decoded to these section identifiers before navigation.
  */
 export const octantSettingsNavigation = {
   general: { id: "general", label: "General", scope: "app" },
@@ -15,8 +15,8 @@ export const octantSettingsNavigation = {
   navigator: { id: "navigator", label: "Navigator & background tasks", scope: "app" },
   voice: { id: "voice", label: "Voice, images & video", scope: "app" },
   usage: { id: "usage", label: "Usage", scope: "host" },
-  code: { id: "code", label: "Threads", scope: "app" },
-  "chat-work": { id: "chat-work", label: "Instructions", scope: "app" },
+  threads: { id: "threads", label: "Threads", scope: "app" },
+  instructions: { id: "instructions", label: "Instructions", scope: "app" },
   orchestration: { id: "orchestration", label: "Orchestration", scope: "app" },
   compaction: { id: "compaction", label: "Compaction", scope: "host" },
   worktrees: { id: "worktrees", label: "Worktrees", scope: "app" },
@@ -58,14 +58,14 @@ const PAGES_TAKEN_IN: Readonly<
 > = {
   appearance: [{ label: "Background" }],
   sidebar: [{ label: "Thread folders" }],
-  code: [
+  threads: [
     { label: "Code" },
     { label: "Chat" },
     { label: "Work" },
     { label: "Chat & Work" },
     { label: "Threads & files" },
   ],
-  "chat-work": [{ label: "Instructions & replies" }],
+  instructions: [{ label: "Instructions & replies" }],
   // Octant Harness held what every provider uses; its settings are here now.
   orchestration: [
     { label: "Octant Harness" },

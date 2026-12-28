@@ -119,13 +119,13 @@ export function ThreadsSettings(props: ThreadsSettingsProps) {
  */
 function ThreadVisibilitySettings(props: ThreadsSettingsProps) {
   const { focusedSetting, settings } = props;
-  const showChat = (
+  const showTextThreads = (
     <SettingRow
       description="They have no file or shell access, and hidden ones stay saved."
-      focused={focusedSetting === settingId("enable-chat")}
+      focused={focusedSetting === settingId("enable-text-threads")}
       label="Show text conversations"
       scope="app"
-      settingId="enable-chat"
+      settingId="enable-text-threads"
     >
       <OctantSwitch
         checked={settings.textThreadsEnabled}
@@ -134,13 +134,13 @@ function ThreadVisibilitySettings(props: ThreadsSettingsProps) {
       />
     </SettingRow>
   );
-  const showWork = (
+  const showFolderThreads = (
     <SettingRow
       description="Threads that work in one folder, which stay saved while hidden."
-      focused={focusedSetting === settingId("enable-work")}
+      focused={focusedSetting === settingId("enable-folder-threads")}
       label="Show folder threads"
       scope="app"
-      settingId="enable-work"
+      settingId="enable-folder-threads"
     >
       <OctantSwitch
         checked={settings.folderThreadsEnabled}
@@ -157,13 +157,13 @@ function ThreadVisibilitySettings(props: ThreadsSettingsProps) {
   };
   const textThreadRows = (
     <>
-      {showChat}
+      {showTextThreads}
       <NextMessageSuggestionsModeSetting {...suggestions} mode={THREAD_ROUTE.text} />
     </>
   );
-  const workRows = (
+  const folderThreadRows = (
     <>
-      {showWork}
+      {showFolderThreads}
       <NextMessageSuggestionsModeSetting {...suggestions} mode={THREAD_ROUTE.folder} />
     </>
   );
@@ -193,7 +193,7 @@ function ThreadVisibilitySettings(props: ThreadsSettingsProps) {
           )}
           {props.folderSettings === undefined ? (
             <SettingGroup label="Folder threads">
-              {workRows}
+              {folderThreadRows}
               <SettingsState kind="empty">
                 What new folder threads start with is set on the computer running Octant.
               </SettingsState>
@@ -202,7 +202,7 @@ function ThreadVisibilitySettings(props: ThreadsSettingsProps) {
             <FolderSettingsView
               controller={props.folderSettings}
               focusedSetting={focusedSetting}
-              leading={workRows}
+              leading={folderThreadRows}
               onOpenProviders={props.onOpenProviders}
               providerSnapshot={props.providerController?.snapshot}
             />

@@ -195,7 +195,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   {
     id: "settings-disabled-switches",
     narrow: true,
-    waitFor: '[data-setting-id="next-message-suggestions-work"]',
+    waitFor: '[data-setting-id="next-message-suggestions-folder"]',
   },
   {
     id: "settings-background-custom",

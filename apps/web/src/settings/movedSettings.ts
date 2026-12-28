@@ -7,13 +7,10 @@ import { findSection, findSetting, settingId } from "./registry";
  * empty state, a doc, or a remote client built against an earlier layout still
  * lands somewhere useful. A page that became one part of a longer page opens
  * on that part, since the top of the longer page answers another question.
- * Chat and Work open the defaults of text conversations and folder threads.
  */
 const MERGED_PAGES: Readonly<Partial<Record<SettingsSectionId, SettingsDeepLink>>> = {
   profile: { section: "general" },
   access: { section: "permissions" },
-  chat: { section: "code", setting: settingId("chat-default-model") },
-  work: { section: "code", setting: settingId("work-default-model") },
   background: { section: "appearance", setting: settingId("app-background") },
   // Everything on Octant Harness works on every provider, so it left the page
   // named for the built-in harness (maintainer decision, 2026-12-23), and how

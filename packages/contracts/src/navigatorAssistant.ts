@@ -346,8 +346,9 @@ export const NavigatorOpenRequestList = Schema.Struct({
 });
 export type NavigatorOpenRequestList = typeof NavigatorOpenRequestList.Type;
 
+export const encodeNavigatorOpenRequestList = Schema.encodeSync(NavigatorOpenRequestList);
 export const decodeNavigatorOpenRequest = Schema.decodeUnknownSync(
-  NavigatorOpenRequest,
+  Schema.Union([NavigatorOpenRequest, Schema.toType(NavigatorOpenRequest)]),
   STRICT_DECODE_OPTIONS,
 );
 

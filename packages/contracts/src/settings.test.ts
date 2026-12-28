@@ -2,6 +2,7 @@ import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 import {
   SETTINGS_SECTION_IDS,
+  decodeSettingsDeepLink,
   SettingsDeepLink,
   type SettingsDeepLink as SettingsDeepLinkType,
   SettingsSectionId,
@@ -19,10 +20,8 @@ describe("SettingsSectionId", () => {
       "text",
       "sidebar",
       "keybindings",
-      "chat",
-      "work",
-      "chat-work",
-      "code",
+      "threads",
+      "instructions",
       "coordinators",
       "editor",
       "worktrees",
@@ -87,6 +86,39 @@ describe("SettingsSettingId", () => {
 });
 
 describe("SettingsDeepLink", () => {
+  it.each([
+    ["chat", "text-default-model"],
+    ["work", "folder-default-model"],
+  ])("opens the original defaults for a saved %s page", (section, setting) => {
+    expect(decodeSettingsDeepLink({ section })).toEqual({ section: "threads", setting });
+  });
+
+  it.each([
+    ["chat-work", "your-instructions", "instructions", "your-instructions"],
+    ["code", "code-auto-reviewer", "threads", "checkout-auto-reviewer"],
+    ["code", "enable-work", "threads", "enable-folder-threads"],
+    ["code", "chat-research-backend", "threads", "text-research-backend"],
+    ["worktrees", "code-worktree-location", "worktrees", "code-worktree-location"],
+  ] as const)("round-trips a published %s link to %s", (page, row, section, setting) => {
+    const published = { section: page, setting: row };
+    const current = { section, setting };
+    expect(decodeSettingsDeepLink(published)).toEqual(current);
+    expect(decodeSettingsDeepLink(current)).toEqual(current);
+    expect(Schema.encodeSync(SettingsDeepLink)(current)).toEqual(published);
+  });
+
+  it("keeps a saved sandbox target and resolves its previous Strict control", () => {
+    const sandboxScope = { kind: "project", projectId: "11111111-1111-4111-8111-111111111111" };
+    const link = decodeSettingsDeepLink({
+      section: "work",
+      setting: "work-full-access-sandbox",
+      sandboxScope,
+    });
+    expect(link).toEqual({ section: "threads", setting: "folder-strict", sandboxScope });
+    expect(decodeSettingsDeepLink(Schema.encodeSync(SettingsDeepLink)(link))).toEqual(link);
+    expect(() => decodeSettingsDeepLink({ section: "threads", hidden: true })).toThrow();
+  });
+
   it("decodes a section-only deep link", () => {
     expect(
       Schema.decodeUnknownSync(SettingsDeepLink, { onExcessProperty: "error" })({

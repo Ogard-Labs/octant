@@ -609,7 +609,7 @@ export function ShellSidebar(props: ShellSidebarProps) {
                 {props.textThreadErrorMessage === undefined ? null : (
                   <OctantButton
                     onClick={() =>
-                      props.onOpenSettings({ section: "code", setting: "chat-default-model" })
+                      props.onOpenSettings({ section: "threads", setting: "text-default-model" })
                     }
                     type="button"
                     variant="ghost"

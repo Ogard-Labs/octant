@@ -502,8 +502,8 @@ const SECTION_DESCRIPTIONS: Readonly<Partial<Record<SettingsSectionId, string>>>
   navigator: "Navigator's avatar and model, and the models for background tasks.",
   voice: "Speech, text-to-speech, image and video providers.",
   usage: "What your threads used and how turns went.",
-  code: "How a new thread starts, what sending does, and when a thread settles.",
-  "chat-work": "Guidance for agents across threads.",
+  threads: "How a new thread starts, what sending does, and when a thread settles.",
+  instructions: "Guidance for agents across threads.",
   orchestration: "How threads split work between agents, and the checks a change gets.",
   compaction: "How a long thread's history is summarized to make room.",
   worktrees: "Where worktrees are made, and when Octant cleans them up.",
@@ -897,7 +897,7 @@ export function SettingsView(props: SettingsViewProps) {
     selectedRemoteProviderHost !== undefined
       ? route.activeSection === "providers"
         ? `Providers and model endpoints on ${selectedRemoteProviderHost.displayName}.`
-        : route.activeSection === "code"
+        : route.activeSection === "threads"
           ? `Thread rules on ${selectedRemoteProviderHost.displayName}.`
           : `${SECTION_LABELS[route.activeSection]} on ${selectedRemoteProviderHost.displayName}.`
       : route.activeSection === "computer-use"
@@ -1184,7 +1184,7 @@ function SettingsSearchField(props: {
 
 /** The pages whose rows a paired computer takes changes for, with a Computer row on top. */
 const COMPUTER_SECTIONS: ReadonlySet<SettingsSectionId> = new Set([
-  "code",
+  "threads",
   "providers",
   "orchestration",
   "navigator",
@@ -1207,7 +1207,7 @@ const OWN_COMPUTER_AGENT_SETTINGS: ReadonlySet<string> = new Set([
 /** A link to a row a paired computer's page lacks goes to this computer's page. */
 function supportsRemoteSetting(section: SettingsSectionId, id: string): boolean {
   switch (section) {
-    case "code":
+    case "threads":
       return (
         id === "threads-computer" ||
         id.startsWith("put-away-") ||
@@ -1344,7 +1344,7 @@ function ActiveSectionContent({
             {...(props.hostControlClient === undefined ? {} : { client: props.hostControlClient })}
             {...(focusedSetting === undefined ? {} : { focusedSetting })}
             onOpenResearchRoute={() =>
-              onApplyDeepLink({ section: "code", setting: settingId("chat-research-backend") })
+              onApplyDeepLink({ section: "threads", setting: settingId("text-research-backend") })
             }
           />
         </div>
@@ -1368,7 +1368,7 @@ function ActiveSectionContent({
       );
     case "keybindings":
       return <KeybindingsSection focusedSetting={focusedSetting} />;
-    case "chat-work":
+    case "instructions":
       return (
         <section
           aria-label="Instructions"
@@ -1385,9 +1385,7 @@ function ActiveSectionContent({
           </SettingsSection>
         </section>
       );
-    case "code":
-    case "chat":
-    case "work":
+    case "threads":
       return (
         <div className="settings-section-stack">
           {computerPicker("threads-computer", "thread rules")}

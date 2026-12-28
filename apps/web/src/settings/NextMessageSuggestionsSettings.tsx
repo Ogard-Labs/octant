@@ -20,17 +20,17 @@ const MODE_ROWS: Readonly<
   [THREAD_ROUTE.text]: {
     label: "Suggest my next message",
     where: "in text conversations",
-    settingId: "next-message-suggestions-chat",
+    settingId: "next-message-suggestions-text",
   },
   [THREAD_ROUTE.folder]: {
     label: "Suggest my next message",
     where: "in folder threads",
-    settingId: "next-message-suggestions-work",
+    settingId: "next-message-suggestions-folder",
   },
   [THREAD_ROUTE.checkout]: {
     label: "In general threads",
     where: "in general threads",
-    settingId: "next-message-suggestions-code",
+    settingId: "next-message-suggestions-checkout",
   },
 };
 

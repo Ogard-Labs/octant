@@ -103,10 +103,10 @@ export function FolderSettingsView(props: {
     <SettingGroup label="Folder threads">
       {props.leading}
       <SettingRow
-        focused={props.focusedSetting === "work-default-model"}
+        focused={props.focusedSetting === "folder-default-model"}
         label="Default model"
         scope="host"
-        settingId="work-default-model"
+        settingId="folder-default-model"
       >
         <ComposerModelPicker
           ariaLabel="Default provider and model for folder threads"
@@ -132,10 +132,10 @@ export function FolderSettingsView(props: {
       <SettingRow
         description={ACCESS_NOTES[settings.defaultAccess]}
         {...(settings.defaultAccess === "full-access" ? { more: FULL_ACCESS_REDACTION } : {})}
-        focused={props.focusedSetting === "work-default-access"}
+        focused={props.focusedSetting === "folder-default-access"}
         label="Access"
         scope="host"
-        settingId="work-default-access"
+        settingId="folder-default-access"
       >
         <OctantToggleGroup<FolderDefaultAccess>
           aria-label="Default access for folder threads"
@@ -161,10 +161,10 @@ export function FolderSettingsView(props: {
       </SettingRow>
       <SettingRow
         description="Provider's own falls back to Octant Shield, and a Project can choose another."
-        focused={props.focusedSetting === "work-auto-reviewer"}
+        focused={props.focusedSetting === "folder-auto-reviewer"}
         label="Auto reviewer"
         scope="mode"
-        settingId="work-auto-reviewer"
+        settingId="folder-auto-reviewer"
       >
         <OctantSelectField
           aria-label="Auto reviewer for folder threads"
@@ -188,13 +188,10 @@ export function FolderSettingsView(props: {
             ? "On Windows, phase 1 works at Full access with native Codex, in Codex's own Windows sandbox; other providers and lower levels refuse by name. Changes apply to the next turn."
             : "It applies at every access level and preserves required approvals. Changes apply to the next turn."
         }
-        focused={
-          props.focusedSetting === "work-strict" ||
-          props.focusedSetting === "work-full-access-sandbox"
-        }
+        focused={props.focusedSetting === "folder-strict"}
         label="Strict"
         scope="host"
-        settingId="work-strict"
+        settingId="folder-strict"
       >
         <StrictPreferenceControl
           value={strictPreferenceValue(settings)}
@@ -206,10 +203,10 @@ export function FolderSettingsView(props: {
       </SettingRow>
       <SettingRow
         description="After a crash, quit or restart, unless the thread’s own menu turns it off."
-        focused={props.focusedSetting === "work-restart-continuation"}
+        focused={props.focusedSetting === "folder-restart-continuation"}
         label="Continue folder threads after restart"
         scope="mode"
-        settingId="work-restart-continuation"
+        settingId="folder-restart-continuation"
       >
         <OctantSwitch
           checked={settings.restartContinuation !== false}

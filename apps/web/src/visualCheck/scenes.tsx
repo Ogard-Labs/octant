@@ -1220,12 +1220,12 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
       // the toolbar height, clipping the Settings heading in the rail.
       const options = { block: "center", container: "nearest" } as const;
       document
-        .querySelector('[data-setting-id="next-message-suggestions-work"]')
+        .querySelector('[data-setting-id="next-message-suggestions-folder"]')
         ?.scrollIntoView(options);
     },
     render: () => (
       <SettingsView
-        initialDeepLink={{ section: "code", setting: "next-message-suggestions-work" }}
+        initialDeepLink={{ section: "threads", setting: "next-message-suggestions-folder" }}
         nativeBoundsAvailable
         onResetLayout={noop}
         onResetNativeBounds={noop}

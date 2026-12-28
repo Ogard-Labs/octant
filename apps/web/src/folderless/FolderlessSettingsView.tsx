@@ -231,8 +231,8 @@ export function FolderlessSettingsView(props: FolderlessSettingsViewProps) {
       <SettingRow
         label="Default provider and model"
         scope="host"
-        focused={props.focusedSetting === "chat-default-model"}
-        settingId="chat-default-model"
+        focused={props.focusedSetting === "text-default-model"}
+        settingId="text-default-model"
       >
         <ComposerModelPicker
           rememberChoice={false}
@@ -261,8 +261,8 @@ export function FolderlessSettingsView(props: FolderlessSettingsViewProps) {
         description="Answers when the default provider cannot."
         label="Fallback model"
         scope="host"
-        focused={props.focusedSetting === "chat-fallback-model"}
-        settingId="chat-fallback-model"
+        focused={props.focusedSetting === "text-fallback-model"}
+        settingId="text-fallback-model"
       >
         <div className="folderless-settings__fallback">
           <ComposerModelPicker
@@ -310,8 +310,8 @@ export function FolderlessSettingsView(props: FolderlessSettingsViewProps) {
       <SettingRow
         label="Research by default"
         scope="host"
-        focused={props.focusedSetting === "chat-research-enabled"}
-        settingId="chat-research-enabled"
+        focused={props.focusedSetting === "text-research-enabled"}
+        settingId="text-research-enabled"
       >
         <OctantSwitch
           checked={draft.defaultResearchEnabled}
@@ -326,8 +326,8 @@ export function FolderlessSettingsView(props: FolderlessSettingsViewProps) {
       <SettingRow
         label="Default research backend"
         scope="host"
-        focused={props.focusedSetting === "chat-research-backend"}
-        settingId="chat-research-backend"
+        focused={props.focusedSetting === "text-research-backend"}
+        settingId="text-research-backend"
       >
         <OctantSelectField
           aria-label="Default research backend"
@@ -357,12 +357,12 @@ export function FolderlessSettingsView(props: FolderlessSettingsViewProps) {
           htmlFor={personalityId}
           label="Instructions for text conversations"
           scope="host"
-          focused={props.focusedSetting === "chat-personality"}
-          settingId="chat-personality"
+          focused={props.focusedSetting === "text-personality"}
+          settingId="text-personality"
         >
           <div className="octant-instructions-field">
             <OctantTextarea
-              aria-describedby={`chat-personality-description ${personalityCountId}`}
+              aria-describedby={`text-personality-description ${personalityCountId}`}
               disabled={busy}
               id={personalityId}
               onChange={(event) => {
@@ -400,8 +400,8 @@ export function FolderlessSettingsView(props: FolderlessSettingsViewProps) {
         description="After a crash, quit or restart, unless the conversation’s own menu turns it off."
         label="Continue text conversations after restart"
         scope="mode"
-        focused={props.focusedSetting === "chat-restart-continuation"}
-        settingId="chat-restart-continuation"
+        focused={props.focusedSetting === "text-restart-continuation"}
+        settingId="text-restart-continuation"
       >
         <OctantSwitch
           checked={draft.restartContinuation}

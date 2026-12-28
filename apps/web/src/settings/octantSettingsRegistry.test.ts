@@ -201,8 +201,8 @@ describe("octantSettingsRegistry", () => {
       "navigator",
       "voice",
       "usage",
-      "code",
-      "chat-work",
+      "threads",
+      "instructions",
       "orchestration",
       "compaction",
       "worktrees",
@@ -251,7 +251,7 @@ describe("octantSettingsRegistry", () => {
   // held one to three each (counted 2026-11-25). A row drawn only as part of
   // another setting's form or fold is not a row a person passes on the page.
   it("keeps a page between four and thirty settings, but for the pages that are one tool", () => {
-    const ONE_TOOL = new Set(["keybindings", "usage", "chat-work"]);
+    const ONE_TOOL = new Set(["keybindings", "usage", "instructions"]);
     const outside = octantSettingsRegistry.sections
       .filter((section) => !ONE_TOOL.has(section.id))
       .map((section) => ({
@@ -563,7 +563,7 @@ describe("octantSettingsRegistry", () => {
   });
 
   it("keeps only what agents always follow under Instructions", () => {
-    const page = octantSettingsRegistry.sections.find((s) => s.id === "chat-work");
+    const page = octantSettingsRegistry.sections.find((s) => s.id === "instructions");
     expect(page?.label).toBe("Instructions");
     expect(page?.settings.map((setting) => [setting.id, setting.scope])).toEqual([
       ["your-instructions", "host"],
@@ -572,38 +572,38 @@ describe("octantSettingsRegistry", () => {
   });
 
   it("holds how a thread starts, answers and ends on Threads, with both sets of earlier defaults last", () => {
-    const page = octantSettingsRegistry.sections.find((s) => s.id === "code");
+    const page = octantSettingsRegistry.sections.find((s) => s.id === "threads");
     expect(page?.label).toBe("Threads");
     expect(page?.settings.map((setting) => [setting.id, setting.scope])).toEqual([
       ["threads-computer", "app"],
-      ["code-default-access", "app"],
-      ["code-auto-reviewer", "app"],
-      ["code-strict", "app"],
-      ["code-default-model", "host"],
-      ["code-require-git", "mode"],
-      ["code-restart-continuation", "mode"],
+      ["checkout-default-access", "app"],
+      ["checkout-auto-reviewer", "app"],
+      ["checkout-strict", "app"],
+      ["checkout-default-model", "host"],
+      ["checkout-require-git", "mode"],
+      ["checkout-restart-continuation", "mode"],
       ["next-message-suggestions", "app"],
-      ["next-message-suggestions-code", "app"],
+      ["next-message-suggestions-checkout", "app"],
       ["while-turn-runs", "app"],
       ["stream-replies", "app"],
       ["reply-detail", "app"],
       ["put-away-when-done", "host"],
       ["completed-thread-archive", "host"],
-      ["enable-chat", "app"],
-      ["enable-work", "app"],
-      ["next-message-suggestions-chat", "app"],
-      ["next-message-suggestions-work", "app"],
-      ["chat-default-model", "app"],
-      ["chat-fallback-model", "app"],
-      ["chat-personality", "app"],
-      ["chat-research-enabled", "app"],
-      ["chat-research-backend", "app"],
-      ["chat-restart-continuation", "mode"],
-      ["work-default-model", "host"],
-      ["work-default-access", "host"],
-      ["work-auto-reviewer", "mode"],
-      ["work-strict", "host"],
-      ["work-restart-continuation", "mode"],
+      ["enable-text-threads", "app"],
+      ["enable-folder-threads", "app"],
+      ["next-message-suggestions-text", "app"],
+      ["next-message-suggestions-folder", "app"],
+      ["text-default-model", "app"],
+      ["text-fallback-model", "app"],
+      ["text-personality", "app"],
+      ["text-research-enabled", "app"],
+      ["text-research-backend", "app"],
+      ["text-restart-continuation", "mode"],
+      ["folder-default-model", "host"],
+      ["folder-default-access", "host"],
+      ["folder-auto-reviewer", "mode"],
+      ["folder-strict", "host"],
+      ["folder-restart-continuation", "mode"],
     ]);
   });
 
@@ -679,9 +679,9 @@ describe("octantSettingsRegistry", () => {
   });
 
   it.each([
-    ["Chat model", "chat-default-model", "Default model for text conversations"],
-    ["Work access", "work-default-access", "Access for folder threads"],
-    ["Code git", "code-require-git", "Require a Git repository"],
+    ["Chat model", "text-default-model", "Default model for text conversations"],
+    ["Work access", "folder-default-access", "Access for folder threads"],
+    ["Code git", "checkout-require-git", "Require a Git repository"],
   ])("finds the current preference by its earlier wording, %s", (query, settingId, label) => {
     const sections = listAvailableSections(octantSettingsRegistry, capabilities);
     expect(searchSettings(sections, capabilities, query)).toContainEqual(
@@ -945,8 +945,8 @@ describe("octantSettingsRegistry", () => {
       "automatic-model-memory",
       "automatic-model-decision-review",
     ]);
-    const code = octantSettingsRegistry.sections.find((s) => s.id === "code");
-    expect(code?.settings.map((setting) => String(setting.id))).not.toContain(
+    const threads = octantSettingsRegistry.sections.find((s) => s.id === "threads");
+    expect(threads?.settings.map((setting) => String(setting.id))).not.toContain(
       "code-coordinator-starting",
     );
     expect(

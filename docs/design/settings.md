@@ -1484,12 +1484,19 @@ with the setting label.
 
 ## Settings stability
 
+The app and Navigator open **Threads** with `threads` and **Instructions**
+with `instructions`. The [link decoder](../../packages/contracts/src/settings.ts)
+takes a saved link to the text or folder defaults straight to the right row
+on Threads. An explicit row takes precedence. It keeps the link's sandbox
+scope and translates only [known settings IDs](../../packages/contracts/src/threadSettingsWire.ts).
+The host encodes links for installed clients when handing a request to a window.
+
 Background refresh preserves already loaded controls and active drafts. Use the
 initial loading view only before a surface has data. Provider and theme feedback
 occupy bounded, scrollable status slots; a changed status must not push the form
 below it. A provider row's status line keeps its place under the name and shows Checking during probes.
 Last observed model facts are presentation only and never authorize selection
-or execution. Saved Chat/Code revisions reconcile untouched fields without
+or execution. Saved thread settings revisions reconcile untouched fields without
 remounting the form. Keep deliberate section expansion, text growth, and manual
 resizing distinct from unsolicited layout movement.
 
