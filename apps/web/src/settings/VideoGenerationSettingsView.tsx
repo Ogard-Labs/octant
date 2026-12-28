@@ -38,7 +38,7 @@ export function VideoGenerationSettingsView(props: VideoGenerationSettingsViewPr
           createForm={<VideoProviderCreateForm controller={props.providerController} />}
           heading="Video providers"
           includes={isVideoProfileDriverKind}
-          note="With Strict on, an agent shows you the price and asks before it makes a clip, except at Full access or where you chose Don't ask again. A clip made from images always asks."
+          note="With Strict on, an agent shows you the price and asks before it makes a clip, except at Full access or where you chose Don't ask again. A clip made from images always asks, and so does every clip in a Project set to ask again."
         />
       )}
       {ready.length < 2 ? null : (
