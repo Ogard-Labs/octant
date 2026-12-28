@@ -13580,6 +13580,11 @@ function LaunchedShell(
             firstRunStatus={controller.settings?.firstRunOnboarding}
             tourBlocked={controller.settingsOpen}
             tourOfferBlocked={inboxCount > 0}
+            onLeaveSettingsForTour={() => {
+              // The tour shows the workspace, so Zen or Usage under Settings does not come back.
+              settingsReturn.current = undefined;
+              controller.closeSettings();
+            }}
             mode={projectCreateMode ?? controller.workspace.activeMode}
             onCloseCreate={() => {
               setCreateOpen(false);

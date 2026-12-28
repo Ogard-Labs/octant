@@ -4317,7 +4317,8 @@ beside the last of them ([Behind a quiet Home](docs/design/application-ground.md
 ### Guided tour
 
 A card beside the real control with a 2px accent ring around that control;
-nothing else dims. The card is the floating recipe (`--oct-radius-lg`, the
+nothing else dims, and the card never covers a request that waits for an
+answer. The card is the floating recipe (`--oct-radius-lg`, the
 float with its one hairline outline, `--octant-shadow-pop`) on the dialog's
 ground, solid in the desktop app, 336px wide, at `--oct-z-floating`. It holds a
 picture of the feature on a flat ground tinted with the accent (14%), drawn as

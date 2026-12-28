@@ -3257,7 +3257,11 @@ composer's card stands under the start screen's composer and the line of where
 and how the thread runs, where the window is empty (above it the card covered the composer's notice, and slid aside it
 covered the sidebar at 900), and above a thread's composer, which ends the pane.
 A notice in the window's stack is kept clear the same way: the card moves off it,
-and back when it goes. It takes the desktop's dense float fill, so no text shows
+and back when it goes. A request that waits for the person's answer is never
+covered (2026-12-28: the composer's card lay over an approval and its answers):
+the card stands above it, or beside it, or on any side with room, and in a low
+window with a tall request the card gives up its picture and keeps its words.
+It takes the desktop's dense float fill, so no text shows
 through it.
 
 | Step | Points at                                            | Says                                                                        |
@@ -3302,7 +3306,8 @@ the offer returns on a later start. Where the storage cannot be read the offer m
 come back too, which is harmless. The account
 menu's Help group offers "Take the tour" at any time, in any window with the
 sidebar showing, whatever the tour's record says; it always starts at step 1
-and records nothing else.
+and records nothing else. Chosen beside an open Settings, it closes Settings first,
+since the controls it points at are under it (2026-12-28).
 
 ## Mode-specific utility chrome
 
