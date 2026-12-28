@@ -1,3 +1,8 @@
+// The app itself first, only for the order of its sheets: the ones it starts
+// with stand before every sheet a page brings, as they do in the app. With the
+// scenes first a page's rule lost here to an older one of the same weight, and
+// the pictures showed what nobody sees.
+import "../App";
 import { DEFAULT_THEME_SETTINGS, type ThemeSettings } from "@octant/contracts/theme";
 import { GEIST_UI_FAMILY } from "@octant/theme";
 import { StrictMode, useEffect } from "react";

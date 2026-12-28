@@ -7674,8 +7674,8 @@ html[data-octant-desktop-window="true"]
 .setrow:first-child {
   border-top: 0;
 }
-/* The row label role. This copy loads after settings.css and had kept a
-   Settings label at 15px medium while the role said 14px regular. */
+/* The row label role. The app starts with this sheet and settings.css comes
+   after it, so where the two differ a page of Settings follows settings.css. */
 .setrow-label {
   font-size: var(--oct-type-row-label);
   font-weight: var(--oct-weight-regular);
