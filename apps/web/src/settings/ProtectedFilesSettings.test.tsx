@@ -161,6 +161,8 @@ describe("ProtectedFilesSettings", () => {
     expect(css).toMatch(
       /\.crow\[data-label="wrap"\] \.crow__name \{[^}]*white-space: normal;[^}]*\}/,
     );
+    // What the row says about it is not cut to make room: it read "A…".
+    expect(css).toMatch(/\.crow\[data-label="wrap"\] \.crow__meta \{\s*flex-shrink: 0;\s*\}/);
   });
 
   it("asks before removing a built-in group and sends the confirmation", async () => {

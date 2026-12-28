@@ -298,11 +298,7 @@ export function ProtectedFilesSettings(props: ProtectedFilesSettingsProps) {
     );
 
   return (
-    <SettingsSection
-      className="protected-files"
-      description={PROTECTED_FILES_FACT}
-      title="Protected files"
-    >
+    <SettingsSection description={PROTECTED_FILES_FACT} title="Protected files">
       {body}
       <OctantDialogPresence>
         {confirming === undefined ? null : (

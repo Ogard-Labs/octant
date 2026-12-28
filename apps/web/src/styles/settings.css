@@ -5333,6 +5333,10 @@ html[data-octant-increased-contrast="true"]
   max-width: 70%;
 }
 
+.provider-credentials .crow[data-label="wrap"] .crow__meta {
+  flex-shrink: 1;
+}
+
 .host-worktrees__actions {
   display: flex;
   flex-wrap: wrap;
@@ -5703,9 +5707,16 @@ html[data-octant-increased-contrast="true"]
   white-space: normal;
 }
 
+/* The state beside such a name stays whole and the name wraps in the room that
+   is left: a long path cut "Read only" and "Read and write" alike to "Read…". */
+.crow[data-label="wrap"] .crow__meta {
+  flex-shrink: 0;
+}
+
 /* A list whose meta names a source (a plugin, a server) lets it wrap rather
    than cut the name off. */
 .crow[data-meta="wrap"] .crow__meta {
+  flex-shrink: 1;
   overflow: visible;
   text-overflow: clip;
   white-space: normal;

@@ -3511,7 +3511,8 @@ The kit is `settings/primitives.tsx`; contents are in
   other fold's does, and its head takes the row hover wash over its whole
   rail, as a row a person presses does. A compact row is
   36px (44px in Spacious), one line, and a name that opens its detail reads as the name, with no
-  fill until the pointer is on it. A row with no detail keeps no empty second
+  fill until the pointer is on it. A name that is the fact itself, such as a path
+  a person added, wraps, and the state beside it stays whole (2026-12-28). A row with no detail keeps no empty second
   line: its label stands on the middle of the control beside it. The detail is one sentence of about 70 characters, which fits one
   line beside the control, and only where the label and the control do not already say
   it. What the row has to say beyond it (a further fact with a consequence for the
