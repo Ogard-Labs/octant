@@ -193,8 +193,8 @@ export function OwnerDevices(props: {
             restoreFocus={reviewOpener}
             title={`Add ${reviewing.name} as an owner of this computer?`}
           >
-            With a fresh unlock, an owner device can do here what you could do at this window. Add
-            it only if both fingerprints match the ones on the device.
+            An owner device can do here what you could do at this window, with no unlock unless you
+            require one. Add it only if both fingerprints match the ones on the device.
           </OctantConfirmDialog>
         )}
       </OctantDialogPresence>
@@ -212,7 +212,7 @@ export function OwnerDevices(props: {
             restoreFocus={removeOpener}
             title={`Remove ${removing.name} as an owner of this computer?`}
           >
-            It stays a member of the hub but can no longer act here with an unlock.
+            It stays a member of the hub but can no longer act here as an owner.
           </OctantConfirmDialog>
         )}
       </OctantDialogPresence>
@@ -232,8 +232,8 @@ export function PairedMergeUnlockSwitch(props: {
   return (
     <div className="setgroup">
       <SettingRow
-        description="Asks for a fresh unlock on an owner device before a paired device merges."
-        more="A phone or browser paired with this computer then merges a pull request only after a fresh unlock on one of the owner devices above. A merge from this window needs none. Off by default."
+        description="Asks an owner device to unlock before a phone or browser from the hub merges."
+        more="This window merges without one, and so do a device you paired with this computer yourself and an owner device you don't require an unlock of."
         label="Owner unlock before a phone or browser merges"
         scope="host"
         settingId="hub-paired-merge-unlock"
@@ -262,8 +262,8 @@ export function OwnerApprovalAnswerUnlockSwitch(props: {
   return (
     <div className="setgroup">
       <SettingRow
-        description="An owner device unlocks again before each Allow once or Deny it answers here."
-        more="Without it, an owner device can answer a waiting file or Shell approval here after one unlock, good for five minutes. Off by default."
+        description="Asks an owner device to unlock again before each Allow once or Deny here."
+        more="Off, one unlock covers the file and Shell approvals it answers here for five minutes. An owner device you don't require an unlock of can answer without one either way."
         label="Owner unlock for each approval answer"
         scope="host"
         settingId="hub-owner-approval-answer-unlock"

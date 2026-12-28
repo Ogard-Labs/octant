@@ -549,6 +549,10 @@ describe("HubSettingsSection owner devices", () => {
     expect(dialog).toHaveTextContent("Henrik's iPhone");
     expect(dialog).toHaveTextContent("2".repeat(64));
     expect(dialog).toHaveTextContent("4".repeat(64));
+    // The unlock is a choice made for a device afterwards, so adding one never promises it.
+    expect(dialog).toHaveTextContent(
+      "An owner device can do here what you could do at this window, with no unlock unless you require one.",
+    );
     expect(calls.some((call) => call.operation === "owners-add")).toBe(false);
     await user.click(within(dialog).getByRole("button", { name: "Add Henrik's iPhone" }));
 
@@ -734,6 +738,12 @@ describe("HubSettingsSection owner unlock before a paired merge", () => {
       name: "Owner unlock before a phone or browser merges",
     });
     expect(toggle).not.toBeChecked();
+    await user.click(
+      screen.getByLabelText("More about Owner unlock before a phone or browser merges"),
+    );
+    expect(
+      await screen.findByText(/a device you paired with this computer yourself/),
+    ).toBeVisible();
     await user.click(toggle);
 
     await waitFor(() =>
@@ -742,7 +752,9 @@ describe("HubSettingsSection owner unlock before a paired merge", () => {
       }),
     );
     expect(
-      await screen.findByText("A phone or browser now needs an owner unlock to merge here."),
+      await screen.findByText(
+        "A phone or browser from the hub now needs an owner unlock to merge here.",
+      ),
     ).toBeVisible();
   });
 
@@ -757,6 +769,9 @@ describe("HubSettingsSection owner unlock before a paired merge", () => {
       name: "Owner unlock for each approval answer",
     });
     expect(toggle).not.toBeChecked();
+    expect(
+      screen.getByText("Asks an owner device to unlock again before each Allow once or Deny here."),
+    ).toBeVisible();
     await user.click(toggle);
 
     await waitFor(() =>
@@ -766,7 +781,7 @@ describe("HubSettingsSection owner unlock before a paired merge", () => {
     );
     expect(
       await screen.findByText(
-        "Each approval answer from an owner device now needs its own unlock.",
+        "An owner device you require an unlock of now unlocks for each approval answer.",
       ),
     ).toBeVisible();
   });

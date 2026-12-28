@@ -80,7 +80,7 @@ const GRANT_ITEM_COPY: Readonly<Record<HubGrantItem, { label: string; line: stri
   wake: { label: "Wake", line: "Hold this computer's automation wake times and wake it." },
   owners: {
     label: "Owners",
-    line: "Let your owner devices act here with a window's powers after a fresh unlock.",
+    line: "Let the owner devices you confirm act here as you, with no unlock unless you require one.",
   },
   standby: {
     label: "Standby",
@@ -942,7 +942,7 @@ export function HubSettingsSection({
     if (reply !== undefined) {
       setMessage(
         enabled
-          ? "Each approval answer from an owner device now needs its own unlock."
+          ? "An owner device you require an unlock of now unlocks for each approval answer."
           : "One owner unlock now covers approval answers for five minutes.",
       );
     }
@@ -959,7 +959,7 @@ export function HubSettingsSection({
     if (reply !== undefined) {
       setMessage(
         enabled
-          ? "A phone or browser now needs an owner unlock to merge here."
+          ? "A phone or browser from the hub now needs an owner unlock to merge here."
           : "A phone or browser merges here without an owner unlock.",
       );
     }

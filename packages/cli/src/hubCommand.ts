@@ -2396,7 +2396,7 @@ function writeGrant(input: Input, grant: GrantOutput): void {
   }
   if (grant.items.includes("owners")) {
     input.stdout.write(
-      "Owners is on: the owner devices of this hub may act here with a window's powers after a fresh unlock.\n",
+      "Owners is on: the owner devices you confirm act here as you, with no unlock unless you require one.\n",
     );
   }
 }
