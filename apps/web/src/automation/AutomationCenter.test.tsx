@@ -513,7 +513,7 @@ describe("AutomationCenter detail disclosure", () => {
     const detail = await openDetail();
     expect(
       within(detail).getByText(
-        "3 deliveries did not start a run since this automation was last turned on: they did not match its conditions, were too old, repeated an earlier one, or folded into a later one.",
+        "3 deliveries did not start a run since this automation was set up or last reviewed: they did not match its conditions, were too old, repeated an earlier one, or folded into a later one.",
       ),
     ).toBeVisible();
   });

@@ -220,12 +220,12 @@ export const AUTOMATIONS_COPY = {
     t`Stops after ${String(limit)} runs, with ${String(left)} left.`,
   eventsNotRun: (count: number) =>
     count === 1
-      ? t`${String(count)} event did not start a run since this automation was last turned on, because they did not match it.`
-      : t`${String(count)} events did not start a run since this automation was last turned on, because they did not match it.`,
+      ? t`${String(count)} event did not start a run since this automation was set up or last reviewed, because it did not match.`
+      : t`${String(count)} events did not start a run since this automation was set up or last reviewed, because they did not match it.`,
   deliveriesNotRun: (count: number) =>
     count === 1
-      ? t`${String(count)} delivery did not start a run since this automation was last turned on: they did not match its conditions, were too old, repeated an earlier one, or folded into a later one.`
-      : t`${String(count)} deliveries did not start a run since this automation was last turned on: they did not match its conditions, were too old, repeated an earlier one, or folded into a later one.`,
+      ? t`${String(count)} delivery did not start a run since this automation was set up or last reviewed: it did not match the conditions, was too old, repeated an earlier one, or folded into a later one.`
+      : t`${String(count)} deliveries did not start a run since this automation was set up or last reviewed: they did not match its conditions, were too old, repeated an earlier one, or folded into a later one.`,
   eventReasons: {
     "busy-input": t("Events arrived during automation activity and need review."),
     "activity-history-limit": t(
@@ -245,6 +245,9 @@ export const AUTOMATIONS_COPY = {
       "The source changed. Check its connection, and make a new automation for a different account or source.",
     ),
   } as Readonly<Record<string, string>>,
+  eventLimitPaused: t(
+    "It has started as many runs as you allowed. Resume it, then choose Review and turn on again.",
+  ),
   eventGitLabChanged: t(
     "The GitLab account or repository changed. Check the Project and its connection before you turn it on again.",
   ),
@@ -346,8 +349,18 @@ export const AUTOMATIONS_COPY = {
   ),
   pendingLimit: t("Hold for review after this many events"),
   pendingNote: t(
-    "Events that arrive during a run, or that a run may have caused, always wait until you have looked at them. Turning the automation on again skips the ones that wait.",
+    "Events that Octant finds while a run is active wait until you have looked at them. Turning the automation on again skips the ones that wait.",
   ),
+  // What a run opens at the source it watches is found there like anybody else's.
+  ownItemNotes: {
+    issue: t("An issue the automation opens itself can start its next run."),
+    "pull-request": t(
+      "A pull request the automation opens itself can start its next run, unless you hold its own pull requests above.",
+    ),
+    "merge-request": t(
+      "A merge request the automation opens itself can start its next run, unless you hold its own merge requests above.",
+    ),
+  },
   requiredField: (label: string) => t`${label} (required)`,
   suggestionsFor: (label: string) => t`${label}: known values`,
   choose: t("Choose"),

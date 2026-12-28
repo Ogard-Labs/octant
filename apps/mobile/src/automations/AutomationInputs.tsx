@@ -266,8 +266,13 @@ export function AutomationFileInput(
 export function eventReasonText(
   source: AutomationEventSourceCheckpoint | undefined,
   integrationId: string,
+  lifecycle: AutomationThreadDefinition["lifecycle"],
 ): string | undefined {
   if (source?.reason === undefined) return undefined;
+  // Resume alone starts no new count of runs, so both steps are named.
+  if (source.reason === "automatic-start-limit" && lifecycle === "paused") {
+    return AUTOMATIONS_COPY.eventLimitPaused;
+  }
   if (source.reason === "source-changed" && integrationId === "gitlab") {
     return AUTOMATIONS_COPY.eventGitLabChanged;
   }
@@ -286,7 +291,7 @@ export function AutomationEventInput(
   const [reviewing, setReviewing] = useState<number>();
   const { trigger } = automation;
   if (trigger.kind !== "integration-event") return null;
-  const reason = eventReasonText(source, trigger.integrationId);
+  const reason = eventReasonText(source, trigger.integrationId, automation.lifecycle);
   const canRearm =
     automation.lifecycle === "enabled" &&
     (source?.phase === "held" || source?.phase === "needs-rearm");

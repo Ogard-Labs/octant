@@ -25,9 +25,14 @@ import {
 import { EVENT_SOURCE_PHASES } from "./eventSourcePhases";
 
 function notRunSentence(count: number, integrationId: string): string {
-  if (integrationId === AUTOMATION_WEBHOOK_INTEGRATION_ID)
-    return `${count} ${count === 1 ? "delivery" : "deliveries"} did not start a run since this automation was last turned on: they did not match its conditions, were too old, repeated an earlier one, or folded into a later one.`;
-  return `${count} ${count === 1 ? "event" : "events"} did not start a run since this automation was last turned on, because they did not match it.`;
+  const webhook = integrationId === AUTOMATION_WEBHOOK_INTEGRATION_ID;
+  if (count === 1)
+    return webhook
+      ? "1 delivery did not start a run since this automation was set up or last reviewed: it did not match the conditions, was too old, repeated an earlier one, or folded into a later one."
+      : "1 event did not start a run since this automation was set up or last reviewed, because it did not match.";
+  return webhook
+    ? `${count} deliveries did not start a run since this automation was set up or last reviewed: they did not match its conditions, were too old, repeated an earlier one, or folded into a later one.`
+    : `${count} events did not start a run since this automation was set up or last reviewed, because they did not match it.`;
 }
 
 export function AutomationEventSourceStatus(props: {
@@ -136,7 +141,9 @@ export function AutomationEventSourceStatus(props: {
               : source.reason === "routine-output"
                 ? "Events may come from automation output and need review."
                 : source.reason === "automatic-start-limit"
-                  ? "It has started as many runs as you allowed. Turn it on again to start a new count."
+                  ? automation.lifecycle === "paused"
+                    ? "It has started as many runs as you allowed. Resume it, then choose Review and turn on again."
+                    : "It has started as many runs as you allowed. Turn it on again to start a new count."
                   : source.reason === "source-limit"
                     ? "Octant could not see everything from this source. Narrow it, or review it and turn it on again."
                     : source.reason === "events-lost"

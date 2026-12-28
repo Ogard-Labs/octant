@@ -7,6 +7,7 @@ import {
 import {
   routineEventFieldNote,
   routineEventFieldShown,
+  routineEventOwnItem,
   routineEventSourceKey as key,
   routineWaitingEventsPlaceholder,
   withRoutineEventSource,
@@ -19,6 +20,15 @@ import { OctantSelectField } from "../ui/base/OctantSelect";
 const CONDITION_NOTE =
   "The automation runs when every condition holds. Write each like “body.action is opened, reopened”: a part of the body, headers or query, then is, is-not or starts-with and a value, or exists with nothing after it.";
 
+/** What a run opens at the source it watches is found there like anybody else's. */
+const OWN_ITEM_NOTES = {
+  issue: "An issue the automation opens itself can start its next run.",
+  "pull-request":
+    "A pull request the automation opens itself can start its next run, unless you hold its own pull requests above.",
+  "merge-request":
+    "A merge request the automation opens itself can start its next run, unless you hold its own merge requests above.",
+} as const;
+
 export function RoutineEventFields(props: {
   readonly trigger: RoutineScheduleFormState;
   readonly sources: ReadonlyArray<AutomationEventSourceChoice>;
@@ -29,6 +39,7 @@ export function RoutineEventFields(props: {
   const id = useId();
   const selected = props.sources.find((source) => key(source) === key(props.trigger));
   const waitingPlaceholder = routineWaitingEventsPlaceholder(selected);
+  const ownItem = routineEventOwnItem(selected, props.trigger.eventFilters);
   return (
     <>
       <div className="automation-editor__field">
@@ -175,8 +186,9 @@ export function RoutineEventFields(props: {
           }}
         />
         <p className="automation-editor__note" id={`${id}-waiting-hint`}>
-          Events that arrive during a run, or that a run may have caused, always wait until you have
-          looked at them. Turning the automation on again skips the ones that wait.
+          Events that Octant finds while a run is active wait until you have looked at them. Turning
+          the automation on again skips the ones that wait.
+          {ownItem === undefined ? null : ` ${OWN_ITEM_NOTES[ownItem]}`}
         </p>
       </div>
     </>

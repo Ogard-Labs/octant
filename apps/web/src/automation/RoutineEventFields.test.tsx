@@ -101,6 +101,32 @@ describe("a routine's event fields", () => {
     expect(note.compareDocumentPosition(screen.getByText("Condition 1"))).toBe(after);
   });
 
+  it("says that what a run opens at its own source can start the next one", () => {
+    const hint = () =>
+      screen
+        .getByLabelText("Hold for review after this many events")
+        .getAttribute("aria-describedby") ?? "";
+    const note = (kind: string | undefined, hold: string) => {
+      const view = show(kind === undefined ? {} : { kind }, [
+        { ...source, fields: [{ id: hold, label: "Hold its own", required: false }] },
+      ]);
+      const text = document.getElementById(hint())?.textContent ?? "";
+      view.unmount();
+      expect(text).toContain("Events that Octant finds while a run is active wait until");
+      return text;
+    };
+    expect(note("pull-requests", "hold-own-pull-requests")).toContain(
+      "A pull request the automation opens itself can start its next run, unless you hold its own pull requests above.",
+    );
+    expect(note("issues", "hold-own-pull-requests")).toContain(
+      "An issue the automation opens itself can start its next run.",
+    );
+    expect(note(undefined, "hold-own-merge-requests")).toContain(
+      "unless you hold its own merge requests above.",
+    );
+    expect(note("issues", "branch")).not.toContain("its next run");
+  });
+
   it("shows the waiting bound of the chosen source, and none while the sources load", () => {
     const loading = show({}, []);
     expect(screen.getByLabelText("Hold for review after this many events")).toHaveAttribute(

@@ -139,6 +139,7 @@
   "A helper agent's reply": "Odpowiedź agenta pomocniczego",
   "A light tap when you send a message, swipe a row or settle threads.": "Lekkie stuknięcie, gdy wysyłasz wiadomość, przesuwasz wiersz lub kończysz wątki.",
   "A linked branch is checked with your computer. Remove it to let this thread wait.": "Powiązana gałąź jest sprawdzana z komputerem. Usuń ją, aby wątek mógł czekać.",
+  "A merge request the automation opens itself can start its next run, unless you hold its own merge requests above.": "Merge request, który automatyzacja sama otworzy, może rozpocząć jej kolejne uruchomienie, chyba że powyżej wstrzymasz jej własne merge requesty.",
   "A message carries at most {0} attachments. Send the rest in a follow-up message.": "Wiadomość może mieć najwyżej {0} załączników. Resztę wyślij w kolejnej wiadomości.",
   "A message carries at most {0} files.": "Wiadomość mieści maksymalnie tyle plików: {0}.",
   "A message from another agent": "Wiadomość od innego agenta",
@@ -157,6 +158,7 @@
   "A private folder is created when you send.": "Po wysłaniu powstanie prywatny folder.",
   "A proposed routine": "Proponowana rutyna",
   "A proposed thread": "Proponowany wątek",
+  "A pull request the automation opens itself can start its next run, unless you hold its own pull requests above.": "Pull request, który automatyzacja sama otworzy, może rozpocząć jej kolejne uruchomienie, chyba że powyżej wstrzymasz jej własne pull requesty.",
   "A queued message cannot be read. Remove it and write it again.": "Nie można odczytać wiadomości z kolejki. Usuń ją i napisz ponownie.",
   "A quiet white workspace with graphite text and restrained neutral controls.": "Spokojna biała przestrzeń z grafitowym tekstem i powściągliwymi neutralnymi kontrolkami.",
   "A reply from another thread": "Odpowiedź z innego wątku",
@@ -345,6 +347,7 @@
   "An attachment could not be sent with this turn.": "Nie udało się wysłać załącznika z tą rundą.",
   "An authorized file preview from the thread's own context.": "Autoryzowany podgląd pliku z kontekstu wątku.",
   "An earlier rule kept automations from Full access, so this run did not start.": "Wcześniejsza zasada nie dopuszczała automatyzacji do Pełnego dostępu, więc to uruchomienie nie ruszyło.",
+  "An issue the automation opens itself can start its next run.": "Issue, które automatyzacja sama otworzy, może rozpocząć jej kolejne uruchomienie.",
   "An outside agent": "Agent z zewnątrz",
   "An owner device acts as you on a computer that lists it. Turn on Require an unlock to make that computer ask the device for Face ID, Touch ID or a passcode before each action. Every change asks for your unlock first.": "Urządzenie właściciela działa w Twoim imieniu na komputerze, który je wymienia. Włącz Wymagaj odblokowania, aby komputer przed każdym działaniem prosił urządzenie o Face ID, Touch ID lub kod. Każda zmiana najpierw wymaga odblokowania.",
   "An unattended loop needs a budget. Set one on the goal to start it.": "Pętla bez nadzoru wymaga budżetu. Ustaw go w celu, aby ją uruchomić.",
@@ -1444,7 +1447,7 @@
   "Event source": "Źródło zdarzeń",
   "Events arrived during automation activity and need review.": "Zdarzenia nadeszły w trakcie pracy automatyzacji i wymagają przeglądu.",
   "Events may come from automation output and need review.": "Zdarzenia mogą pochodzić z wyników automatyzacji i wymagają przeglądu.",
-  "Events that arrive during a run, or that a run may have caused, always wait until you have looked at them. Turning the automation on again skips the ones that wait.": "Zdarzenia z czasu uruchomienia lub mogące być jego skutkiem zawsze czekają, aż je przejrzysz. Ponowne włączenie automatyzacji pomija czekające.",
+  "Events that Octant finds while a run is active wait until you have looked at them. Turning the automation on again skips the ones that wait.": "Zdarzenia, które Octant znajdzie w trakcie uruchomienia, czekają, aż je przejrzysz. Ponowne włączenie automatyzacji pomija czekające.",
   "Every Monday at 9:00, plan the week from the thread board": "W każdy poniedziałek o 9:00 zaplanuj tydzień na podstawie tablicy wątków",
   "Every day": "Codziennie",
   "Every day at 17:00, write a digest of today's threads": "Codziennie o 17:00 napisz podsumowanie dzisiejszych wątków",
@@ -1839,6 +1842,7 @@
   "It couldn't read its automations.": "Nie udało się odczytać automatyzacji.",
   "It did not link": "Nie połączył się",
   "It does not know yet that this device was accepted. Try again in a moment.": "Jeszcze nie wie, że to urządzenie zaakceptowano. Spróbuj za chwilę.",
+  "It has started as many runs as you allowed. Resume it, then choose Review and turn on again.": "Uruchomiła się tyle razy, ile pozwalasz. Wznów ją, a potem wybierz Przejrzyj i włącz ponownie.",
   "It has started as many runs as you allowed. Turn it on again to start a new count.": "Uruchomiła się tyle razy, ile pozwalasz. Włącz ją ponownie, aby liczyć od nowa.",
   "It is drawn as a static page and runs no script.": "Jest rysowana jako strona statyczna i nie uruchamia skryptów.",
   "It is no longer there, or its Project isn't open to this phone.": "Już tego tam nie ma albo projekt nie jest udostępniony temu telefonowi.",
@@ -5854,17 +5858,17 @@
     "many": "{0} decyzji",
     "other": "{0} decyzje"
   },
-  "{0} deliveries did not start a run since this automation was last turned on: they did not match its conditions, were too old, repeated an earlier one, or folded into a later one.": {
-    "one": "{0} dostawa nie rozpoczęła uruchomienia od ostatniego włączenia automatyzacji: nie spełniła warunków, była zbyt stara, powtórzyła wcześniejszą lub złączyła się z późniejszą.",
-    "few": "{0} dostawy nie rozpoczęły uruchomienia od ostatniego włączenia automatyzacji: nie spełniły warunków, były zbyt stare, powtórzyły wcześniejsze lub złączyły się z późniejszymi.",
-    "many": "{0} dostaw nie rozpoczęło uruchomienia od ostatniego włączenia automatyzacji: nie spełniły warunków, były zbyt stare, powtórzyły wcześniejsze lub złączyły się z późniejszymi.",
-    "other": "{0} dostawy nie rozpoczęły uruchomienia od ostatniego włączenia automatyzacji: nie spełniły warunków, były zbyt stare, powtórzyły wcześniejsze lub złączyły się z późniejszymi."
+  "{0} deliveries did not start a run since this automation was set up or last reviewed: they did not match its conditions, were too old, repeated an earlier one, or folded into a later one.": {
+    "one": "{0} dostawa nie rozpoczęła uruchomienia od skonfigurowania lub ostatniego przeglądu automatyzacji: nie spełniła warunków, była zbyt stara, powtórzyła wcześniejszą lub złączyła się z późniejszą.",
+    "few": "{0} dostawy nie rozpoczęły uruchomienia od skonfigurowania lub ostatniego przeglądu automatyzacji: nie spełniły warunków, były zbyt stare, powtórzyły wcześniejsze lub złączyły się z późniejszymi.",
+    "many": "{0} dostaw nie rozpoczęło uruchomienia od skonfigurowania lub ostatniego przeglądu automatyzacji: nie spełniły warunków, były zbyt stare, powtórzyły wcześniejsze lub złączyły się z późniejszymi.",
+    "other": "{0} dostawy nie rozpoczęły uruchomienia od skonfigurowania lub ostatniego przeglądu automatyzacji: nie spełniły warunków, były zbyt stare, powtórzyły wcześniejsze lub złączyły się z późniejszymi."
   },
-  "{0} delivery did not start a run since this automation was last turned on: they did not match its conditions, were too old, repeated an earlier one, or folded into a later one.": {
-    "one": "{0} dostawa nie rozpoczęła uruchomienia od ostatniego włączenia automatyzacji: nie spełniła warunków, była zbyt stara, powtórzyła wcześniejszą lub złączyła się z późniejszą.",
-    "few": "{0} dostawy nie rozpoczęły uruchomienia od ostatniego włączenia automatyzacji: nie spełniły warunków, były zbyt stare, powtórzyły wcześniejsze lub złączyły się z późniejszymi.",
-    "many": "{0} dostaw nie rozpoczęło uruchomienia od ostatniego włączenia automatyzacji: nie spełniły warunków, były zbyt stare, powtórzyły wcześniejsze lub złączyły się z późniejszymi.",
-    "other": "{0} dostawy nie rozpoczęły uruchomienia od ostatniego włączenia automatyzacji: nie spełniły warunków, były zbyt stare, powtórzyły wcześniejsze lub złączyły się z późniejszymi."
+  "{0} delivery did not start a run since this automation was set up or last reviewed: it did not match the conditions, was too old, repeated an earlier one, or folded into a later one.": {
+    "one": "{0} dostawa nie rozpoczęła uruchomienia od skonfigurowania lub ostatniego przeglądu automatyzacji: nie spełniła warunków, była zbyt stara, powtórzyła wcześniejszą lub złączyła się z późniejszą.",
+    "few": "{0} dostawy nie rozpoczęły uruchomienia od skonfigurowania lub ostatniego przeglądu automatyzacji: nie spełniły warunków, były zbyt stare, powtórzyły wcześniejsze lub złączyły się z późniejszymi.",
+    "many": "{0} dostaw nie rozpoczęło uruchomienia od skonfigurowania lub ostatniego przeglądu automatyzacji: nie spełniły warunków, były zbyt stare, powtórzyły wcześniejsze lub złączyły się z późniejszymi.",
+    "other": "{0} dostawy nie rozpoczęły uruchomienia od skonfigurowania lub ostatniego przeglądu automatyzacji: nie spełniły warunków, były zbyt stare, powtórzyły wcześniejsze lub złączyły się z późniejszymi."
   },
   "{0} described by {1} ({2})": "{0} opisane przez {1} ({2})",
   "{0} does not accept this phone": "{0} nie akceptuje tego telefonu",
@@ -5916,17 +5920,17 @@
   "{0} ended this phone's access to the page.": "{0} zakończył dostęp tego telefonu do strony.",
   "{0} est.": "{0} szac.",
   "{0} estimated cost": "Szacowany koszt: {0}",
-  "{0} event did not start a run since this automation was last turned on, because they did not match it.": {
-    "one": "{0} zdarzenie nie rozpoczęło uruchomienia od ostatniego włączenia automatyzacji, bo do niej nie pasowało.",
-    "few": "{0} zdarzenia nie rozpoczęły uruchomienia od ostatniego włączenia automatyzacji, bo do niej nie pasowały.",
-    "many": "{0} zdarzeń nie rozpoczęło uruchomienia od ostatniego włączenia automatyzacji, bo do niej nie pasowało.",
-    "other": "{0} zdarzenia nie rozpoczęły uruchomienia od ostatniego włączenia automatyzacji, bo do niej nie pasowały."
+  "{0} event did not start a run since this automation was set up or last reviewed, because it did not match.": {
+    "one": "{0} zdarzenie nie rozpoczęło uruchomienia od skonfigurowania lub ostatniego przeglądu automatyzacji, bo do niej nie pasowało.",
+    "few": "{0} zdarzenia nie rozpoczęły uruchomienia od skonfigurowania lub ostatniego przeglądu automatyzacji, bo do niej nie pasowały.",
+    "many": "{0} zdarzeń nie rozpoczęło uruchomienia od skonfigurowania lub ostatniego przeglądu automatyzacji, bo do niej nie pasowało.",
+    "other": "{0} zdarzenia nie rozpoczęły uruchomienia od skonfigurowania lub ostatniego przeglądu automatyzacji, bo do niej nie pasowały."
   },
-  "{0} events did not start a run since this automation was last turned on, because they did not match it.": {
-    "one": "{0} zdarzenie nie rozpoczęło uruchomienia od ostatniego włączenia automatyzacji, bo do niej nie pasowało.",
-    "few": "{0} zdarzenia nie rozpoczęły uruchomienia od ostatniego włączenia automatyzacji, bo do niej nie pasowały.",
-    "many": "{0} zdarzeń nie rozpoczęło uruchomienia od ostatniego włączenia automatyzacji, bo do niej nie pasowało.",
-    "other": "{0} zdarzenia nie rozpoczęły uruchomienia od ostatniego włączenia automatyzacji, bo do niej nie pasowały."
+  "{0} events did not start a run since this automation was set up or last reviewed, because they did not match it.": {
+    "one": "{0} zdarzenie nie rozpoczęło uruchomienia od skonfigurowania lub ostatniego przeglądu automatyzacji, bo do niej nie pasowało.",
+    "few": "{0} zdarzenia nie rozpoczęły uruchomienia od skonfigurowania lub ostatniego przeglądu automatyzacji, bo do niej nie pasowały.",
+    "many": "{0} zdarzeń nie rozpoczęło uruchomienia od skonfigurowania lub ostatniego przeglądu automatyzacji, bo do niej nie pasowało.",
+    "other": "{0} zdarzenia nie rozpoczęły uruchomienia od skonfigurowania lub ostatniego przeglądu automatyzacji, bo do niej nie pasowały."
   },
   "{0} extensions are on in this profile and can read what the agent reads. ": "Rozszerzenia włączone w tym profilu: {0}. Mogą czytać to, co czyta agent. ",
   "{0} failed": "Niepowodzenia: {0}",

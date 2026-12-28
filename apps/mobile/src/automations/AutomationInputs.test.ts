@@ -2,10 +2,14 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { AutomationFileSourceSummary, AutomationThreadDefinition } from "@octant/contracts";
+import type {
+  AutomationEventSourceCheckpoint,
+  AutomationFileSourceSummary,
+  AutomationThreadDefinition,
+} from "@octant/contracts";
 import { automationDefinitionFixture } from "@octant/domain/automation-fixtures";
 import { ThemeProvider } from "../../design-system/theme";
-import { AutomationFileInput } from "./AutomationInputs";
+import { AutomationEventInput, AutomationFileInput } from "./AutomationInputs";
 
 vi.mock("react-native", () => vi.importActual("react-native-web"));
 vi.mock("expo-blur", () => ({ BlurView: () => null }));
@@ -94,5 +98,59 @@ describe("what a file automation's page says about its folder", () => {
     expect(on.text).toContain("Input held for review");
     expect(on.text).toContain("It still waits for your review.");
     expect(on.review).toBe(true);
+  });
+});
+
+describe("what an event automation's page says about its source", () => {
+  const automation = automationDefinitionFixture({
+    trigger: {
+      kind: "integration-event",
+      integrationId: "github",
+      sourceId: "github.opened",
+      sourceIdentity: "c".repeat(64),
+      filters: {},
+      pollMinutes: 5,
+      automaticStartLimit: 8,
+    },
+    nextDueAt: null,
+  });
+  const source: AutomationEventSourceCheckpoint = {
+    sourceIdentity: "c".repeat(64),
+    observationRevision: 4,
+    automaticStarts: 8,
+    baselineReady: true,
+    seen: [],
+    pending: [],
+    observedAt: automation.updatedAt,
+    phase: "needs-rearm",
+    reason: "automatic-start-limit",
+    coverageGap: false,
+  };
+  const events = (lifecycle: AutomationThreadDefinition["lifecycle"], notRun = 0) =>
+    shown(
+      createElement(AutomationEventInput, {
+        ...page,
+        automation: { ...automation, lifecycle },
+        notRun,
+        source,
+      }),
+    );
+
+  it("names both steps for a paused one out of runs, since Resume alone gives no new count", () => {
+    const paused = events("paused");
+    expect(paused.text).toContain("Resume it, then choose Review and turn on again.");
+    expect(paused.review).toBe(false);
+    const on = events("enabled");
+    expect(on.text).toContain("Turn it on again to start a new count.");
+    expect(on.review).toBe(true);
+  });
+
+  it("counts the events it left out from the last review, which a pause does not reset", () => {
+    expect(events("enabled", 1).text).toContain(
+      "1 event did not start a run since this automation was set up or last reviewed",
+    );
+    expect(events("enabled", 3).text).toContain(
+      "3 events did not start a run since this automation was set up or last reviewed",
+    );
   });
 });
