@@ -42,6 +42,35 @@ export function initialAutomationFileCheckpoint(
   });
 }
 
+function unread(source: AutomationFileSourceCheckpoint): boolean {
+  return source.reason === "source-unavailable" || source.reason === "source-limit";
+}
+
+/**
+ * A pause, the person's or Octant's own, asks for a fresh baseline: files that
+ * arrive in it never start a run. What waits for a review goes on waiting.
+ */
+export function automationFileSourceAtPause(
+  source: AutomationFileSourceCheckpoint,
+): AutomationFileSourceCheckpoint {
+  if (source.phase !== "watching" && !unread(source)) return source;
+  const { reason: _reason, ...rest } = source;
+  return { ...rest, phase: "arming" };
+}
+
+/** A folder that cannot be read yet after a Resume still owes the baseline the pause asked for. */
+export function automationFileSourceAfterLook(
+  previous: AutomationFileSourceCheckpoint | undefined,
+  next: AutomationFileSourceCheckpoint,
+): AutomationFileSourceCheckpoint {
+  return previous?.phase === "arming" &&
+    previous.baselineReady &&
+    next.phase === "unavailable" &&
+    unread(next)
+    ? { ...next, phase: "arming" }
+    : next;
+}
+
 export function changedAutomationSourceFiles(
   before: AutomationSourceSnapshot,
   after: AutomationSourceSnapshot,

@@ -56,6 +56,20 @@ describe("file input status and person review", () => {
     ).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Check input status" })).toBeEnabled();
   });
+  it("says that a resumed automation's folder still cannot be read", () => {
+    render(
+      <AutomationFileSourceStatus
+        automation={definition}
+        source={{ ...held, phase: "arming", reason: "source-limit", heldFiles: [] }}
+        execute={async () => ({ kind: "automation-resumed", automation: definition })}
+        refresh={() => undefined}
+      />,
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("Input unavailable");
+    expect(screen.getByRole("region", { name: "File input" })).toHaveTextContent(
+      "Choose a smaller folder or narrower filters",
+    );
+  });
   it("raises or clears the routine's activity history with the exact version it shows", async () => {
     const execute = vi.fn<AutomationCenterController["execute"]>(async () => ({
       kind: "automation-updated",

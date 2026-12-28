@@ -168,7 +168,10 @@ host that could miss the handoff evidence.
   Resume never drops held input or resets the budget. An intentional pause of
   a watching source requires a new settled baseline on ordinary Resume rather
   than applying offline catch-up to paused-period changes; existing held or
-  unknown activity remains held. A paused routine says that it is paused and
+  unknown activity remains held. The same goes for a pause Octant makes itself,
+  and for a folder that could not be read, or held too much, at the pause or at
+  the first look after Resume (2026-12-28).
+  A paused routine says that it is paused and
   offers Resume, whatever waits. Resume turns it on and keeps all of it: the
   folder is looked at again, a change made in the pause joins the held batch,
   and the page offers the review as for a routine that was never paused. Only

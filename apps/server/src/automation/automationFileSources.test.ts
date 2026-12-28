@@ -377,6 +377,19 @@ async function saveEdit(host: Awaited<ReturnType<typeof fixture>>, id = host.def
   );
 }
 
+/** The files on disk, with an input folder that can be out for a while. */
+function removableInput() {
+  const input = { out: false };
+  const filesystem: WorkFilesystemPort = {
+    ...liveWorkFilesystem,
+    lstat: async (path) => {
+      if (input.out && path.endsWith("/Inbox")) throw new Error("The drive is out.");
+      return liveWorkFilesystem.lstat(path);
+    },
+  };
+  return { input, filesystem };
+}
+
 describe("file input reconciliation on the host routine owner", () => {
   it.each([
     ["skip", true],
@@ -1159,6 +1172,91 @@ describe("file input reconciliation on the host routine owner", () => {
         held: { files: ["late.txt"] },
       });
       expect((await review(host, "run-once")).kind).toBe("automation-run-accepted");
+    },
+  );
+
+  // Missed runs is set to run once, the choice that starts a run after a gap.
+  it.each([
+    ["was out", "when it was paused"],
+    ["held too many files", "when it was paused"],
+    ["was out", "at the first look after Resume"],
+    ["held too many files", "at the first look after Resume"],
+  ] as const)("starts no run for a file from a pause when the folder %s %s", async (why, when) => {
+    const { input, filesystem } = removableInput();
+    const host = await fixture(filesystem, "run-once");
+    const crowd = join(host.directory, "crowd");
+    await mkdir(crowd);
+    for (let file = 0; file <= 256; file += 1) await writeFile(join(crowd, `${file}.txt`), "");
+    const unreadable = async (now: boolean) => {
+      const inside = join(host.directory, "Inbox/crowd");
+      if (why === "was out") input.out = now;
+      else await (now ? rename(crowd, inside) : rename(inside, crowd));
+    };
+    const reason = why === "was out" ? "source-unavailable" : "source-limit";
+    await settle(host);
+    if (when === "when it was paused") {
+      await unreadable(true);
+      await settle(host);
+      expect(host.projection.getFileSource(host.definition.id)).toMatchObject({
+        phase: "unavailable",
+        reason,
+      });
+      personChange(host, { kind: "pause-automation" });
+      await unreadable(false);
+    } else personChange(host, { kind: "pause-automation" });
+    await writeFile(join(host.directory, "Inbox/in-the-pause.txt"), "arrived in the pause");
+    expect(personChange(host, { kind: "resume-automation" }).kind).toBe("automation-resumed");
+    if (when === "at the first look after Resume") {
+      await unreadable(true);
+      await settle(host);
+      expect(host.projection.getFileSource(host.definition.id)).toMatchObject({
+        phase: "arming",
+        reason,
+      });
+      await unreadable(false);
+    }
+    await settle(host);
+    expect(host.offers).toHaveLength(0);
+    expect(host.projection.getFileSource(host.definition.id)).toMatchObject({
+      phase: "watching",
+      automaticStarts: 0,
+      baseline: [{ path: "in-the-pause.txt" }],
+    });
+    await writeFile(join(host.directory, "Inbox/next.txt"), "the next arrival");
+    await settle(host);
+    expect(host.offers.map((offer) => offer.run.occurrence)).toMatchObject([
+      { source: { files: ["next.txt"] } },
+    ]);
+  });
+
+  it.each(["before a restart", "after a restart"])(
+    "starts no run for a file from a pause of Octant's own, resumed %s",
+    async (when) => {
+      let host = await fixture(liveWorkFilesystem, "run-once");
+      await settle(host);
+      const definition = host.projection.getDefinition(host.definition.id);
+      if (definition === undefined) throw new Error("Missing definition");
+      // What an import of Octant's data records for every automation that was on.
+      host.store.appendOccurrenceLedger({
+        automationId: definition.id,
+        expectedVersion: definition.version,
+        events: [{ kind: "blocked", reason: "host-mismatch", at: definition.updatedAt }],
+      });
+      await writeFile(join(host.directory, "Inbox/in-the-pause.txt"), "arrived in the pause");
+      if (when === "after a restart") {
+        host.sources.close();
+        host.closeDatabase();
+        host = await fixture(liveWorkFilesystem, "run-once", host.directory);
+      }
+      await settle(host);
+      expect(personChange(host, { kind: "resume-automation" }).kind).toBe("automation-resumed");
+      await settle(host);
+      expect(host.offers).toHaveLength(0);
+      expect(host.projection.getFileSource(host.definition.id)).toMatchObject({
+        phase: "watching",
+        automaticStarts: 0,
+        baseline: [{ path: "in-the-pause.txt" }],
+      });
     },
   );
 

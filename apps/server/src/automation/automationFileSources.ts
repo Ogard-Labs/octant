@@ -17,7 +17,10 @@ import {
   prepareAutomationFileSource,
   scanAutomationFileSource,
 } from "./automationFileSourceScan";
-import { reconcileAutomationFileObservation } from "./automationFileSourceState";
+import {
+  automationFileSourceAfterLook,
+  reconcileAutomationFileObservation,
+} from "./automationFileSourceState";
 import type { AutomationFileSourceRearmPreparation } from "./automationFileSourceAuthority";
 
 export interface AutomationFileSourceAuthority {
@@ -507,24 +510,22 @@ export class AutomationFileSources {
           : reason;
     const phase =
       reason === "source-changed" || reason === "authority-changed" ? "needs-rearm" : "unavailable";
-    if (previous.reason === retainedReason && previous.phase === phase && previous.coverageGap)
+    const next = automationFileSourceAfterLook(previous, {
+      ...previous,
+      observationRevision: previous.observationRevision + 1,
+      phase,
+      reason: retainedReason,
+      coverageGap: true,
+      observedAt: this.#options.now(),
+    });
+    if (previous.reason === retainedReason && previous.phase === next.phase && previous.coverageGap)
       return;
     this.#options.scheduler.commitFileObservation({
       automationId: definition.id,
       expectedVersion: definition.version,
       previousObservationRevision: previous.observationRevision,
       current,
-      decision: {
-        kind: "checkpoint",
-        checkpoint: {
-          ...previous,
-          observationRevision: previous.observationRevision + 1,
-          phase,
-          reason: retainedReason,
-          coverageGap: true,
-          observedAt: this.#options.now(),
-        },
-      },
+      decision: { kind: "checkpoint", checkpoint: next },
     });
   }
 }

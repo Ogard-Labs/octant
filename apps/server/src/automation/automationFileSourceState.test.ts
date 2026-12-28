@@ -7,6 +7,7 @@ import {
   type AutomationSourceSnapshot,
 } from "@octant/contracts";
 import {
+  automationFileSourceAtPause,
   automationSourceSnapshotDigest,
   initialAutomationFileCheckpoint,
   reconcileAutomationFileObservation,
@@ -187,8 +188,9 @@ describe("durable file source decisions", () => {
     digest: automationSourceSnapshotDigest(waiting),
     observedAt: at,
   };
-  // Every state a paused source can stand in when Resume turns it on again. The
-  // choice for missed runs is the one that would start a run after a gap.
+  // Every state a source can stand in when it is paused, by the person or by
+  // Octant itself. The choice for missed runs is the one that would start a run
+  // after a gap.
   it.each<
     [string, Partial<AutomationFileSourceCheckpoint>, AutomationFileSourceCheckpoint["phase"]]
   >([
@@ -230,6 +232,18 @@ describe("durable file source decisions", () => {
     ["a quiet folder", { phase: "arming" }, "watching"],
     ["a quiet folder and a run of its own", { phase: "arming", activityWindow: [run] }, "held"],
     ["a pause of the host's own", { phase: "watching", activityWindow: [run] }, "held"],
+    ["a pause of the host's own without a run", { phase: "watching" }, "watching"],
+    [
+      "a folder it could not read",
+      { phase: "unavailable", reason: "source-unavailable" },
+      "watching",
+    ],
+    ["too many files", { phase: "unavailable", reason: "source-limit" }, "watching"],
+    [
+      "a folder it could not read at the last Resume",
+      { phase: "arming", reason: "source-unavailable" },
+      "watching",
+    ],
     [
       "held files it could not read again",
       { phase: "unavailable", reason: "source-unavailable", busyChangeObserved: true, held },
@@ -249,7 +263,7 @@ describe("durable file source decisions", () => {
     ["another access", { phase: "needs-rearm", reason: "authority-changed" }, "needs-rearm"],
     ["a full history", { phase: "needs-rearm", reason: "activity-history-limit" }, "needs-rearm"],
   ])("starts no run when it is resumed with %s", (_name, paused, phase) => {
-    const previous = { ...watching(), ...paused };
+    const previous = automationFileSourceAtPause({ ...watching(), ...paused });
     const arrived = [...baseline, ...waiting, file("in-the-pause.txt")];
     const extra = { coverageGap: true, missedRunPolicy: "run-once" } as const;
     const first = observe(previous, arrived, extra);

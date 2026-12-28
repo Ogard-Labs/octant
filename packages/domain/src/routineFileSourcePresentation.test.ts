@@ -5,6 +5,7 @@ import {
   routineFileSourceAwaitsReview,
   routineFileSourceLabel,
   routineFileSourceReason,
+  routineFileSourceUnreadable,
 } from "./routineFileSourcePresentation";
 
 function source(change: Partial<AutomationFileSourceSummary>): AutomationFileSourceSummary {
@@ -43,6 +44,19 @@ describe("a file automation's input in words", () => {
       expect(routineFileSourceLabel(source({ phase }))).toBe(words);
     },
   );
+
+  it.each<[AutomationFileSourceSummary["phase"], AutomationFileSourceSummary["reason"]]>([
+    ["unavailable", "source-unavailable"],
+    ["unavailable", "source-limit"],
+    ["unavailable", "definition-changed"],
+    ["arming", "source-unavailable"],
+    ["arming", "source-limit"],
+  ])("says that it cannot read a folder that is %s because of %s", (phase, reason) => {
+    const unread = source({ phase, ...(reason === undefined ? {} : { reason }) });
+    expect(routineFileSourceLabel(unread)).toBe("Input unavailable");
+    expect(routineFileSourceUnreadable(unread)).toBe(true);
+    expect(routineFileSourceLabel({ ...unread, phase: "paused" })).toBe("Paused");
+  });
 
   it.each<[AutomationFileSourceSummary["reason"], string]>([
     ["input-changed-while-running", "held files"],

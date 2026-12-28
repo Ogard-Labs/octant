@@ -50,7 +50,11 @@ import {
   resolveNextAutomationOccurrence,
 } from "@octant/domain";
 import { Schema } from "effect";
-import { validateAutomationFileCheckpoint } from "./automationFileSourceState";
+import {
+  automationFileSourceAfterLook,
+  automationFileSourceAtPause,
+  validateAutomationFileCheckpoint,
+} from "./automationFileSourceState";
 import {
   checkpointWithoutPendingData,
   restoredEventCheckpoint,
@@ -327,8 +331,8 @@ export class AutomationProjection implements Projection {
         // An intentional pause is not an offline catch-up request. Keep its
         // baseline/budget, but require a fresh settled baseline on ordinary Resume.
         // Held or unknown activity ownership is never cleared by this transition.
-        if (payload.automation.lifecycle === "paused" && previous?.phase === "watching")
-          this.#fileSources.set(payload.automation.id, { ...previous, phase: "arming" });
+        if (payload.automation.lifecycle === "paused" && previous !== undefined)
+          this.#fileSources.set(payload.automation.id, automationFileSourceAtPause(previous));
         this.#upsertDefinition(payload.automation);
         return;
       }
@@ -773,7 +777,11 @@ export class AutomationProjection implements Projection {
     ) {
       throw invalidAutomationFrame(event);
     }
-    this.#fileSources.set(payload.automationId, payload.checkpoint);
+    // An older host's journal calls a folder unavailable that still owes its baseline.
+    this.#fileSources.set(
+      payload.automationId,
+      automationFileSourceAfterLook(previous, payload.checkpoint),
+    );
     this.#definitions.set(payload.automationId, {
       ...definition,
       version: event.aggregateVersion,
@@ -894,6 +902,9 @@ export class AutomationProjection implements Projection {
     const existing = this.#definitions.get(payload.automationId);
     if (existing === undefined || existing.version >= event.aggregateVersion) return;
     const { nextDueResolution: _resolution, blockedRunId: _blockedRun, ...rest } = existing;
+    const source = this.#fileSources.get(payload.automationId);
+    if (source !== undefined)
+      this.#fileSources.set(payload.automationId, automationFileSourceAtPause(source));
     this.#definitions.set(payload.automationId, {
       ...rest,
       lifecycle: "paused",
