@@ -370,6 +370,27 @@ describe("deleting an artifact from Octant Connect", () => {
     for (const host of hosts) expect(host.shownAs(canvasId)).toEqual({ status: "current" });
   });
 
+  it.each(["restored", "changed"] as const)(
+    "goes on from before the version that it was opened with, where it was %s there",
+    async (what) => {
+      const { hosts } = await on("Studio", "Laptop", "Mini");
+      const [studio, laptop, mini] = hosts as [Host, Host, Host];
+      const canvasId = randomUUID();
+      const first = await studio.write("Launch", { canvasId });
+      await settleHosts(...hosts);
+      mini.canvases.set(canvasId, [first]);
+      await studio.write("Launch day", { canvasId });
+      const last = await studio.write("Launch week", { canvasId });
+      await settleHosts(studio, laptop);
+      laptop.canvases.set(canvasId, [last]);
+      expect(await deletes(laptop, canvasId)).toBe("done");
+      if (what === "changed") await laptop.write("Launch month", { canvasId });
+      else expect(await laptop.restore(canvasId)).toBe("artifact-synced-published");
+      await settleHosts(...hosts);
+      for (const host of hosts) expect(host.shownAs(canvasId)).toEqual({ status: "current" });
+    },
+  );
+
   it("shows nothing of a second time before that is there", async () => {
     const { hosts, service } = await on("Studio", "Laptop");
     const [studio, laptop] = hosts as [Host, Host];

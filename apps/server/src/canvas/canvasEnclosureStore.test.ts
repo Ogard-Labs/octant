@@ -55,22 +55,35 @@ const nameIt = (name: string, bytes: Uint8Array): LibraryThing => ({
   sha256: digestOf(bytes),
   bytes: bytes.byteLength,
 });
+/** The file of a row with the piece that begins there, or one that has the same `again`. */
+const fileOf = (row = ROW, from = 0, again = "") => ({ row, digest: `${from}${again}` });
 /** Hands in what a row has of some bytes, those pieces only that are asked for. */
-function pieces(bytes: Uint8Array, row = ROW, which = libraryPieceStarts(bytes.byteLength)) {
+function pieces(
+  bytes: Uint8Array,
+  row = ROW,
+  which = libraryPieceStarts(bytes.byteLength),
+  again = "",
+) {
   const { bytes: length, sha256 } = nameIt("", bytes);
   for (const from of which) {
     const piece = { canvasId: CANVAS, sha256, bytes: length, from };
-    store.pieces.keep(row, piece, bytes.subarray(from, from + CONNECT_LIBRARY_PIECE_BYTES));
+    const data = bytes.subarray(from, from + CONNECT_LIBRARY_PIECE_BYTES);
+    store.pieces.keep(fileOf(row, from, again), piece, data);
   }
   return sha256;
 }
-const lacks = (bytes: Uint8Array, row = ROW, from = 0) =>
-  store.pieces.lacks(row, {
+const lacks = (bytes: Uint8Array, row = ROW, from = 0, again = "") =>
+  store.pieces.lacks(fileOf(row, from, again), {
     canvasId: CANVAS,
     sha256: digestOf(bytes),
     bytes: bytes.byteLength,
     from,
   });
+/** Whether each file that a row has of it was found right. */
+const isRight = (bytes: Uint8Array, row = ROW, again = "") =>
+  libraryPieceStarts(bytes.byteLength).every((from) =>
+    store.isRight(CANVAS, digestOf(bytes), fileOf(row, from, again)),
+  );
 
 describe("what is kept with an artifact", () => {
   it("is there after a restart, once however often it is kept, and for its artifact only", async () => {
@@ -147,7 +160,7 @@ describe("what is kept with an artifact", () => {
     const video = randomBytes(CONNECT_LIBRARY_PIECE_BYTES + 10);
     const sha256 = pieces(video);
     await store.whenIdle();
-    expect(store.isRight(CANVAS, sha256, ROW)).toBe(true);
+    expect(isRight(video)).toBe(true);
     rmSync(join(folder, CANVAS, sha256));
     // Of what was found right before nothing is here any more either.
     pieces(video, ROW, [0]);
@@ -250,6 +263,23 @@ describe("what comes in pieces", () => {
     expect(store.has(CANVAS, sha256)).toBe(true);
   });
 
+  it("comes again from the start where the disk lost what was there before all of it was", async () => {
+    pieces(video, ROW, [first, second]);
+    rmSync(join(folder, CANVAS), { recursive: true });
+    pieces(video, ROW, [third]);
+    rmSync(join(folder, CANVAS), { recursive: true });
+    await store.whenIdle();
+    restart();
+    expect([first, second, third].map((from) => lacks(video, ROW, from))).toEqual([
+      true,
+      true,
+      true,
+    ]);
+    const sha256 = pieces(video);
+    await store.whenIdle();
+    expect(store.has(CANVAS, sha256)).toBe(true);
+  });
+
   it("is nothing where one row has something else, and is taken from another", async () => {
     const wrong = Buffer.from(video);
     wrong.writeUInt8(wrong.readUInt8(7) ^ 1, 7);
@@ -257,7 +287,7 @@ describe("what comes in pieces", () => {
     const at = (from: number) => ({ canvasId: CANVAS, sha256, bytes: video.byteLength, from });
     for (const from of [first, second, third]) {
       const data = wrong.subarray(from, from + CONNECT_LIBRARY_PIECE_BYTES);
-      store.pieces.keep(ROW, at(from), data);
+      store.pieces.keep(fileOf(ROW, from), at(from), data);
     }
     await store.whenIdle();
     expect(store.has(CANVAS, sha256)).toBe(false);
@@ -277,10 +307,9 @@ describe("what comes in pieces", () => {
   it("comes once from each row, also where it is here already, to be compared with that", async () => {
     const sha256 = pieces(video);
     await store.whenIdle();
-    const isRight = (row: string) => store.isRight(CANVAS, sha256, row);
     // It is what the first row had. Of the other nothing is known before its pieces came.
     for (let turn = 0; turn < 2; turn += 1) {
-      expect([ROW, OTHER_ROW].map(isRight)).toEqual([true, false]);
+      expect([ROW, OTHER_ROW].map((row) => isRight(video, row))).toEqual([true, false]);
       expect([lacks(video), lacks(video, OTHER_ROW)]).toEqual([false, true]);
       restart();
       await store.whenIdle();
@@ -291,44 +320,75 @@ describe("what comes in pieces", () => {
     expect(lacks(video, OTHER_ROW)).toBe(true);
     pieces(video, OTHER_ROW, [first, third]);
     restart();
-    expect(isRight(OTHER_ROW)).toBe(false);
+    expect(isRight(video, OTHER_ROW)).toBe(false);
     expect(lacks(video, OTHER_ROW, first)).toBe(false);
     pieces(video, OTHER_ROW, [second]);
-    expect(isRight(OTHER_ROW)).toBe(true);
+    expect(isRight(video, OTHER_ROW)).toBe(true);
     expect(readdirSync(join(folder, CANVAS))).toEqual([sha256]);
-    // The same piece once more in that row, and it is something else this time.
+  });
+
+  it("comes again in another file of the same row, which may have something else", async () => {
+    const sha256 = pieces(video);
+    await store.whenIdle();
+    pieces(video, OTHER_ROW);
+    for (const row of [ROW, OTHER_ROW]) {
+      expect([isRight(video, row, "again"), lacks(video, row, second, "again")]).toEqual([
+        false,
+        true,
+      ]);
+    }
+    pieces(video, ROW, undefined, "again");
+    restart();
+    expect([isRight(video, ROW, "again"), lacks(video, ROW, second, "again")]).toEqual([
+      true,
+      false,
+    ]);
+    expect(isRight(video)).toBe(true);
     const at = { canvasId: CANVAS, sha256, bytes: video.byteLength, from: second };
-    store.pieces.keep(OTHER_ROW, at, randomBytes(CONNECT_LIBRARY_PIECE_BYTES));
-    expect([isRight(OTHER_ROW), store.isWrong(CANVAS, sha256, OTHER_ROW)]).toEqual([false, true]);
+    const file = fileOf(OTHER_ROW, second, "again");
+    store.pieces.keep(file, at, randomBytes(CONNECT_LIBRARY_PIECE_BYTES));
+    expect([isRight(video, OTHER_ROW), store.isWrong(CANVAS, sha256, OTHER_ROW)]).toEqual([
+      false,
+      true,
+    ]);
     expect(await store.isIntact(CANVAS, sha256)).toBe(true);
+    // Until it is here whole one file of each piece will do.
+    const other = randomBytes(CONNECT_LIBRARY_PIECE_BYTES + 10);
+    pieces(other, ROW, [first]);
+    expect(lacks(other, ROW, first, "again")).toBe(false);
+    pieces(other, ROW, [second]);
+    await store.whenIdle();
+    expect(lacks(other, ROW, first, "again")).toBe(true);
   });
 
   it("is compared from the start where only some of it came before it was here", async () => {
     pieces(video, OTHER_ROW, [first, second]);
     const sha256 = pieces(video);
     await store.whenIdle();
-    expect(store.isRight(CANVAS, sha256, OTHER_ROW)).toBe(false);
+    restart();
+    expect(isRight(video, OTHER_ROW)).toBe(false);
     expect([first, second].map((from) => lacks(video, OTHER_ROW, from))).toEqual([true, true]);
     pieces(video, OTHER_ROW);
     await store.whenIdle();
-    expect(store.isRight(CANVAS, sha256, OTHER_ROW)).toBe(true);
+    expect(isRight(video, OTHER_ROW)).toBe(true);
     // What was made here is no row's before one was compared with it.
     const made = randomBytes(300);
     store.keepBytes(CANVAS, made);
-    expect(store.isRight(CANVAS, digestOf(made), ROW)).toBe(false);
+    expect(isRight(made)).toBe(false);
     pieces(made);
-    expect(store.isRight(CANVAS, digestOf(made), ROW)).toBe(true);
+    expect(isRight(made)).toBe(true);
   });
 
   it("is wrong at once where it is one piece, or is said to be of two sizes", () => {
     const small = randomBytes(500);
     const at = { canvasId: CANVAS, sha256: digestOf(small), bytes: 500, from: 0 };
-    store.pieces.keep(ROW, at, randomBytes(500));
+    store.pieces.keep(fileOf(), at, randomBytes(500));
     expect(store.isWrong(CANVAS, at.sha256, ROW)).toBe(true);
     pieces(video, ROW, [first]);
     const sha256 = digestOf(video);
     const other = { canvasId: CANVAS, sha256, bytes: video.byteLength + 1, from: second };
-    store.pieces.keep(ROW, other, video.subarray(second, second + CONNECT_LIBRARY_PIECE_BYTES));
+    const data = video.subarray(second, second + CONNECT_LIBRARY_PIECE_BYTES);
+    store.pieces.keep(fileOf(ROW, second), other, data);
     expect(store.isWrong(CANVAS, sha256, ROW)).toBe(true);
   });
 
@@ -343,7 +403,7 @@ describe("what comes in pieces", () => {
     ] as const) {
       const longer = { canvasId: CANVAS, sha256, bytes, from: 0 };
       const data = randomBytes(Math.min(bytes, CONNECT_LIBRARY_PIECE_BYTES));
-      store.pieces.keep(row, longer, data);
+      store.pieces.keep(fileOf(row), longer, data);
       expect(store.isWrong(CANVAS, sha256, row)).toBe(true);
     }
     expect(await store.read(CANVAS, sha256)).toEqual(new Uint8Array(small));
@@ -380,10 +440,10 @@ describe("what comes in pieces", () => {
     const sha256 = digestOf(small);
     const at = { canvasId: CANVAS, sha256, bytes: 500, from: 0 };
     const before = readdirSync(folder).sort();
-    store.pieces.keep(ROW, { ...at, canvasId: "../outside" }, small);
-    store.pieces.keep(ROW, { ...at, canvasId: `${CANVAS}/../../outside` }, small);
-    store.pieces.keep("../outside", { ...at, bytes: 900 }, small);
-    store.pieces.keep(ROW, { ...at, sha256: "../outside" }, small);
+    store.pieces.keep(fileOf(), { ...at, canvasId: "../outside" }, small);
+    store.pieces.keep(fileOf(), { ...at, canvasId: `${CANVAS}/../../outside` }, small);
+    store.pieces.keep(fileOf("../outside"), { ...at, bytes: 900 }, small);
+    store.pieces.keep(fileOf(), { ...at, sha256: "../outside" }, small);
     expect(store.keepBytes("..", small)).toBeUndefined();
     store.tell(version("v1"), [{ name: PICTURE, sha256: "../outside", bytes: 5 }], 0);
     expect(store.find(CANVAS, "v1", PICTURE)).toBeUndefined();
@@ -462,7 +522,7 @@ describe("what a version shows", () => {
     ] as const) {
       // One that was made in Plan is not known here, and whoever asks knows when that was.
       expect(shown("in-plan", madeAt)).toBe(at);
-      store.wasMade(version(`w${madeAt}`, madeAt));
+      store.wereMade([version(`w${madeAt}`, madeAt)]);
       expect(shown(`w${madeAt}`)).toBe(at);
     }
     expect(shown("unknown")).toBe(3);
@@ -483,7 +543,7 @@ describe("what a version shows", () => {
   });
 
   it("is not on its way for a version that was made here", () => {
-    store.wasMade(version("v1"));
+    store.wereMade([version("v1")]);
     expect(store.find(CANVAS, "v1", PICTURE)).toBeUndefined();
     expect(store.isCollected(CANVAS, "v1")).toBe(false);
     store.tell(version("v1"), [nameIt(PICTURE, cover)], here, { isAll: true });
@@ -516,6 +576,31 @@ describe("what a version shows", () => {
     freeBytes = 0;
     expect(store.coming(() => true).hasRoom).toBe(false);
     expect([...store.namesOf(CANVAS)].sort()).toEqual([PICTURE, HERO].sort());
+  });
+
+  it("is never offered as this computer's own word where only another one says it", () => {
+    for (const bytes of [cover, other]) store.keepBytes(CANVAS, bytes);
+    store.tell(version("v1", 1), [nameIt(HERO, other)], another);
+    store.wereMade([version("v1", 1), version("v2", 2)]);
+    store.tell(version("v2", 2), [nameIt(PICTURE, cover)], here);
+    store.tell(version("v2", 2), [nameIt(HERO, other)], another);
+    store.came([version("v3", 3)]);
+    store.tell(version("v3", 3), [nameIt(HERO, other)], another);
+    const offered = () =>
+      store
+        .offers()
+        .map(({ isMadeHere, things, versionId }) => [
+          versionId,
+          isMadeHere,
+          ...things.map(({ name }) => name),
+        ]);
+    const news = ["v3", false, HERO];
+    expect(offered()).toEqual([news, ["v2", true, PICTURE]]);
+    restart();
+    expect(offered()).toEqual([news, ["v2", true, PICTURE]]);
+    // It said so itself, before its own copies were lost.
+    store.tell(version("v1", 1), [nameIt(HERO, other)], sender);
+    expect(offered()).toEqual([news, ["v2", true, PICTURE], ["v1", true, HERO]]);
   });
 
   it("is said of the versions that one was made from by nobody but whom they are from", () => {

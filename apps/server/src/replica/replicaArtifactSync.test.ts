@@ -1093,6 +1093,38 @@ describe("artifact sync", () => {
     ]);
   });
 
+  it("keeps what is sent later in the history of a version that went before it", async () => {
+    const memory = memoryStore();
+    const shared: SharedStore = {
+      kind: "direct",
+      selection: () => ({ status: "selected", store: memory.store }),
+    };
+    const { studio, laptop } = await pair(shared);
+    const [first, second, third] = [ids.v1, ids.v2a, ids.v2b].map((versionId, at) =>
+      canvasVersion({ versionId, sequence: at + 1, text: `Version ${String(at + 1)}` }),
+    ) as [CanvasVersion, CanvasVersion, CanvasVersion];
+    // Sync was off until then.
+    studio.canvases.set(String(ids.canvas), [first, second]);
+    await studio.commit(third);
+    const preview = studio.sync.publicationPreview(ids.canvas);
+    if (preview === undefined) throw new Error("Missing preview");
+    const request = {
+      canvasId: ids.canvas,
+      backfillId: nextUuid(),
+      previewToken: preview.previewToken,
+      versionIds: [first.versionId],
+    };
+    expect(studio.sync.startBackfill(request)).toEqual({ status: "accepted" });
+    await studio.sync.drain();
+    await laptop.sync.pull();
+    const artifact = laptop.artifactProjection.state().artifact(ids.canvas);
+    if (artifact === undefined) throw new Error("Missing published history");
+    expect(artifact.versions).toHaveLength(2);
+    expect(replicaArtifactHeads(artifact)).toEqual([
+      { kind: "version", versionId: third.versionId },
+    ]);
+  });
+
   it("stops an already running publication when the next pull learns a deletion", async () => {
     const memory = memoryStore();
     const shared: SharedStore = {
@@ -1366,8 +1398,8 @@ describe("artifact sync", () => {
     studio.sync.withdraw(ids.canvas, []);
     for (let at = 4; at <= 18; at += 1) await change(at);
     expect(named()?.slice(3, 5)).toEqual([[3, 2, 1].map(id), [4, 3, 2, 1].map(id)]);
-    const most = Array.from({ length: 16 }, (_, at) => id(17 - at));
-    expect(named()?.at(-1)).toEqual(most);
+    const nearest = Array.from({ length: 15 }, (_, at) => id(17 - at));
+    expect(named()?.at(-1)).toEqual([...nearest, id(1)]);
     await laptop.sync.pull();
     expect(laptop.artifactProjection.state().artifact(ids.canvas)?.versions).toHaveLength(18);
   });

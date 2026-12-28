@@ -289,15 +289,17 @@ from before these kinds reads every text all the same, and says that something i
   of a thing that several versions of an artifact show are sent once.
 - **What others say of that version keeps none of it back.** Its own list goes also where another
   computer has said the same, and whatever is dropped of what it sent goes again. A computer goes by
-  what another one's row has of a thing only once it has compared all pieces of that with its own.
-  So those come once to a computer that has the thing already, and are not kept twice.
+  what another one's row has of a thing only once it has compared every file there that has some of
+  it with its own, also one that came in the place of another. So those come once to a computer that
+  has the thing already, and are not kept twice.
 - **What it does not have itself** and an earlier version brought along, it takes over from the
   versions that this one was made from, the nearest first, as the computer that each of those is
-  from said it. A version that somebody put beside those, or what a third computer said of them,
-  is never passed on as this computer's own word.
+  from said it. A version that somebody put beside those, or what a third computer said of them or
+  of this one, is never passed on as this computer's own word.
 - **After all texts.** Lists go first, then pieces, and those of the newest version before others. A
   video has room or [waits](connect-allowances.md#when-a-number-is-reached) as a whole. What has no
   room keeps nothing smaller waiting, and pieces wait for the list of a version that shows them.
+  What earlier versions show is looked for all the same, and kept as it is then.
 - **What another computer has said and not finished** is sent by any that has it: at once where that
   computer is off, and otherwise when nothing more of such things came for 24 hours. Each begins
   with something else, so two seldom send the same.
@@ -308,7 +310,7 @@ from before these kinds reads every text all the same, and says that something i
 - **A thread in Plan** lets nothing of its artifacts out, and this neither. What was signed before
   the thread went to Plan and is not at the service yet is taken back. It goes on where it stopped
   once the thread is out of Plan. The same is done with what was signed of an artifact that was
-  deleted for good here meanwhile.
+  deleted for good here meanwhile, also when Octant stopped right then.
 - **What the disk gives back otherwise** than it was kept, or not at all, is not sent. It is looked
   for anew, and passed over until Octant starts again when that brings the same. Nothing else waits
   for it. A file is read through before any of it goes, and once more when something was written to
@@ -330,16 +332,20 @@ such.
   artifact is deleted for good on that computer, with its title and every name in the lists of it.
   That is so in each library that is kept there, whoever is signed in to Octant Connect at that
   moment, and also for a list that comes only later. That the files were there stays, with which
-  artifact and version each was of, its digest and its size. What a later version of the artifact
-  shows comes again.
+  artifact and version each was of, its digest and its size. A change of it that was read and not
+  taken in yet goes too, and nothing later waits for that one. A later version comes as any other,
+  with what it shows.
 - What the disk did not let go of then, or was left when Octant stopped in the middle, goes when
-  Octant starts the next time.
+  Octant starts the next time. An older backup of Octant's own database knows nothing of what came
+  later, and that was not deleted: once such a backup is put back, all that this computer has sent
+  or read since comes from the library again.
 - A computer that would have less than 1 GB free with what is still to come of a thing takes no
   more in and says so. It asks for the rest once there is more, and so does one that had the library
   off meanwhile.
-- When the folder is lost, what the library has of it comes from there again. Its index is put
-  aside only when it is damaged. While the disk is full or away the index stays as it is, and
-  Octant goes on without it until it starts the next time.
+- When the folder is lost, what the library has of it comes from there again, and what this computer
+  said of its own versions still goes before what others do. Its index is put aside only when it is
+  damaged. While the disk is full or away the index stays as it is, and Octant goes on without it
+  until it starts the next time.
 
 ### Which bytes a version shows
 
@@ -1108,18 +1114,21 @@ the library.
   random order, with stops halfway and computers away, with and without a stolen
   computer among them. All that are in end on one library, each can send as soon as it
   has read the list, and none waits for something that cannot come.
-- **What an artifact shows** is the same on another computer: a picture whose file changed after
-  the version was made, one whose path is something else there, a generated picture, a downloaded
-  font, and a video in many pieces, also when the computer that sends it stops halfway and
-  another goes on. A thing that several versions show is sent once. A piece that is not what it
-  says is passed over, and comes from another computer. Without room on the service or on the disk
-  the rest waits and texts go on. Nothing of an artifact whose thread is in Plan goes out, also
+- **What an artifact shows** is the same on another computer: a picture whose file changed after the
+  version was made, one whose path is something else there, a generated picture, a downloaded font,
+  and a video in many pieces, also when the computer that sends it stops halfway and another goes
+  on. A thing that several versions show is sent once. A piece that is not what it says is passed
+  over, and comes from another computer. Without room on the service or on the disk the rest waits,
+  and texts and what is smaller go on. Nothing of an artifact whose thread is in Plan goes out, also
   when it is put in Plan halfway through a video, and nothing that the thread may not read. What a
   stolen computer signs of it keeps nothing else waiting and makes nobody let go of a file. When it
   has the pictures of another's version dropped, says that they are there, or puts others in their
   place, a new computer gets the right ones all the same, also where the library was off meanwhile
-  on the computer that made the version. After an artifact is deleted for good, no name of a file
-  that it showed is left there, whoever is signed in, and a later version brings its pictures again.
+  on the computer that made the version, or its copies were lost. After an artifact is deleted for
+  good, no name of a file that it showed is left there, whoever is signed in, nothing that was
+  signed of it goes out, nothing else waits for it, and a later version brings its pictures again.
+  That holds where Octant stops at that moment too, and an older backup of its own database deletes
+  nothing.
 - **Deleting one artifact, and what takes room,** are tested as [the allowances
   say](connect-allowances.md#verification).
 - **A false service** in a test holds back a file, a key file and a list entry, shows

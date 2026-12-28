@@ -34,8 +34,13 @@ export type LibraryEncloses =
     }
   | ({ readonly kind: "piece" } & LibraryPiece);
 
+/** A file of the library, by the row that it is in and the digest of what was signed. */
+export interface LibraryFileId {
+  readonly row: string;
+  readonly digest: string;
+}
 /** One such file among those of the library that count and were not deleted. */
-export type LibraryEnclosedFile = { readonly row: string } & LibraryEncloses;
+export type LibraryEnclosedFile = LibraryFileId & LibraryEncloses;
 
 /** Where the pieces of something begin. */
 export const libraryPieceStarts = (bytes: number): ReadonlyArray<number> =>
@@ -77,15 +82,15 @@ function saidIn(things: ReadonlyArray<LibraryThing>): Said {
 export class LibraryEnclosed {
   /** By artifact and version: its lists, each with the row that it is in. */
   readonly #lists = new Map<string, Array<{ readonly row: string; readonly said: () => Said }>>();
-  /** By artifact, digest and length: where the pieces of it begin that each row has. */
-  readonly #pieces = new Map<string, Map<string, Set<number>>>();
+  /** By artifact, digest and length, and by row: the files with pieces of it, and where each begins. */
+  readonly #pieces = new Map<string, Map<string, Map<string, number>>>();
 
   constructor(files: Iterable<LibraryEnclosedFile>) {
     for (const file of files) {
-      const { canvasId, row } = file;
+      const { canvasId, digest, row } = file;
       if (file.kind === "piece") {
         const rows = entryOf(this.#pieces, whatOf(canvasId, file), () => new Map());
-        entryOf(rows, row, () => new Set<number>()).add(file.from);
+        entryOf(rows, row, () => new Map<string, number>()).set(digest, file.from);
         continue;
       }
       // Read only once somebody asks about that version.
@@ -118,18 +123,25 @@ export class LibraryEnclosed {
 
   /** Where the pieces of it begin that a row does not have. */
   lacks(canvasId: string, thing: Omit<LibraryThing, "name">, row: string): ReadonlyArray<number> {
-    const has = this.#pieces.get(whatOf(canvasId, thing))?.get(row);
-    return libraryPieceStarts(thing.bytes).filter((from) => has?.has(from) !== true);
+    const has = new Set(this.#pieces.get(whatOf(canvasId, thing))?.get(row)?.values());
+    return libraryPieceStarts(thing.bytes).filter((from) => !has.has(from));
   }
 
-  /** Whether some row has all of it, of those that are known to have just that. */
+  /**
+   * Whether some row has all of it, and nothing for it that is not known to be
+   * right: whoever reads that row may get any of its files.
+   */
   hasAll(
     canvasId: string,
     thing: Omit<LibraryThing, "name">,
-    isRight: (row: string) => boolean,
+    isRight: (file: LibraryFileId) => boolean,
   ): boolean {
-    const rows = this.#pieces.get(whatOf(canvasId, thing))?.keys() ?? [];
-    return [...rows].some((row) => isRight(row) && this.lacks(canvasId, thing, row).length === 0);
+    const rows = this.#pieces.get(whatOf(canvasId, thing)) ?? [];
+    return [...rows].some(
+      ([row, files]) =>
+        this.lacks(canvasId, thing, row).length === 0 &&
+        [...files.keys()].every((digest) => isRight({ row, digest })),
+    );
   }
 }
 
@@ -186,8 +198,8 @@ export function libraryEnclosuresDue(given: {
   }>;
   /** Whether a row is one of its own, of a computer that writes nothing more, or of another. */
   readonly whose: (row: string) => "own" | "gone" | "another";
-  /** Rows whose pieces were found to be what they say they are. */
-  readonly isRight: (canvasId: string, sha256: string, row: string) => boolean;
+  /** Files whose piece was found to be what it says it is. */
+  readonly isRight: (canvasId: string, sha256: string, file: LibraryFileId) => boolean;
 }): LibraryEnclosuresDue {
   const { enclosed, isRight, row, versions, whose } = given;
   const says: Array<LibraryEnclosuresDue["says"][number]> = [];

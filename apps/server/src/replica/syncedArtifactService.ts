@@ -45,6 +45,7 @@ import {
 import { renderArtifactThumbnail } from "../canvas/artifactRender";
 import {
   replicaVersionsBefore,
+  replicaVersionsBeforeHere,
   type ReplicaArtifactState,
   type ReplicaSyncedArtifact,
 } from "./replicaArtifactProjection";
@@ -612,9 +613,9 @@ export class SyncedArtifactService {
     const parents = state.artifact.tombstones
       .toReversed()
       .flatMap((deletion) => deletion.parentVersionIds.map(String));
-    const current = state.local?.currentVersion;
-    if (current !== undefined) {
-      const earlier = state.local?.versions.map(({ versionId }) => String(versionId)) ?? [];
+    if (state.local !== undefined) {
+      const { currentVersion: current, versions } = state.local;
+      const earlier = replicaVersionsBeforeHere(this.#ports.artifacts(), canvasId, versions);
       return this.#resolve(
         state,
         {
@@ -623,7 +624,7 @@ export class SyncedArtifactService {
           computerName: this.#localName(),
           thisComputer: true,
         },
-        [String(current.versionId), ...parents, ...earlier.toReversed()],
+        [String(current.versionId), ...parents, ...earlier],
         true,
       );
     }

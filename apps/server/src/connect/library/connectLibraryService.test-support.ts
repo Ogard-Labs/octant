@@ -32,6 +32,11 @@ import { Journal } from "../../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../../persistence/migrations";
 import { catchUpProjection, ProjectionRegistry } from "../../persistence/projection";
 import { openSqlite, type SqliteConnection } from "../../persistence/sqlitePort";
+import {
+  clampCheckpointsToJournalHead,
+  erasePurgedProjectData,
+  reconcileAggregateHeads,
+} from "../../persistence/threadPurge";
 import type { ProviderCredentialStore } from "../../providers/credentialBrokerClient";
 import {
   ReplicaArtifactProjection,
@@ -111,8 +116,6 @@ export class TestHost {
   readonly videos = new Map<string, Uint8Array>();
   /** How much its disk has to spare. */
   freeBytes = Number.MAX_SAFE_INTEGER;
-  /** What a person deleted on it for good, which its journal has no more of either. */
-  readonly #purged = new Set<string>();
   enclosures!: CanvasEnclosureStore;
   collector!: CanvasEnclosureCollector;
   library!: ConnectLibraryService;
@@ -165,7 +168,6 @@ export class TestHost {
         clock: () => this.now(),
       });
     }
-    artifacts.evict([...this.#purged]);
     const replicaJournal = createReplicaMembershipJournal({
       journal,
       uuid: randomUUID,
@@ -317,6 +319,26 @@ export class TestHost {
     meanwhile?.();
     this.start();
   }
+  /**
+   * Octant's own database as it is now, which `restart` then puts back. What
+   * the library and pictures have on the disk is not in that.
+   */
+  backup(): () => void {
+    const canvases = [...this.canvases];
+    const connection = this.#connection;
+    const { last } = connection
+      .prepare("SELECT coalesce(max(global_sequence), 0) AS last FROM event_journal")
+      .get() as { readonly last: number };
+    return () => {
+      connection.pragma("foreign_keys = OFF");
+      connection.prepare("DELETE FROM event_journal WHERE global_sequence > ?").run(last);
+      reconcileAggregateHeads(connection);
+      clampCheckpointsToJournalHead(connection);
+      connection.pragma("foreign_keys = ON");
+      this.canvases.clear();
+      for (const [canvasId, versions] of canvases) this.canvases.set(canvasId, versions);
+    };
+  }
   /** Started anew with what an Octant from before left of the texts that it had to forget. */
   restartFromBefore(): void {
     this.restart(() => {
@@ -326,6 +348,13 @@ export class TestHost {
         kept.exec("UPDATE files SET facts = json_remove(facts, '$.textDigest') WHERE text IS NULL");
         kept.close();
       }
+    });
+  }
+  /** Started anew without what it kept of pictures and videos, or had them from. */
+  restartWithoutPictures(): void {
+    this.restart(() => {
+      rmSync(join(this.#folder, "artifact-enclosures"), { recursive: true });
+      for (const all of [this.pictures, this.files, this.videos]) all.clear();
     });
   }
   stop(): void {
@@ -459,7 +488,7 @@ export class TestHost {
           schemaVersion: content.schemaVersion,
           canvasId,
           versionId,
-          sequence: before.length + 1,
+          sequence: (before.at(-1)?.sequence ?? 0) + 1,
           definition: content,
           createdBy: { kind: "system", actorId: ACTOR },
           createdAt,
@@ -477,9 +506,10 @@ export class TestHost {
     return (await synced.execute({ kind: "restore", canvasId: canvasId as CanvasId })).kind;
   }
 
-  /** Deletes an artifact on this computer for good. */
+  /** Deletes an artifact on this computer for good, which its journal has no more of either. */
   purge(canvasId: string): void {
-    this.#purged.add(canvasId);
+    const connection = this.#connection;
+    erasePurgedProjectData({ connection, projectId: PROJECT, canvasIds: [canvasId] });
     this.canvases.delete(canvasId);
     this.artifacts.evict([canvasId]);
     this.library.forgetArtifacts([canvasId]);

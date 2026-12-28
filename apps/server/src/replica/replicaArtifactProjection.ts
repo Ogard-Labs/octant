@@ -196,6 +196,22 @@ export function replicaVersionsBefore(
   return [...found];
 }
 
+/**
+ * Every version before one of a Canvas here, nearest first: those that the
+ * Canvas has itself, oldest first in `earlier`, and what sync knows from
+ * before the first of them, since it may have been opened with that one.
+ */
+export function replicaVersionsBeforeHere(
+  state: Pick<ReplicaArtifactState, "artifact" | "outbox">,
+  canvasId: CanvasId,
+  earlier: ReadonlyArray<{ readonly versionId: string }>,
+): ReadonlyArray<string> {
+  const here = earlier.map(({ versionId }) => String(versionId));
+  const [first] = here;
+  const before = first === undefined ? [] : replicaVersionsBefore(state, canvasId, first);
+  return [...here.toReversed(), ...before];
+}
+
 interface MutableArtifact {
   canvasId: CanvasId;
   originHostId: ReplicaArtifactRecord["originHostId"];

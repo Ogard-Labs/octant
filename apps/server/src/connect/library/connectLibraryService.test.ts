@@ -3,11 +3,13 @@
 // through it is what artifact sync makes of real Canvas versions.
 
 import { randomBytes, randomUUID } from "node:crypto";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeLibraryCode } from "./connectLibraryKeys";
 import { forgetTestFolders } from "./connectLibrarySync.test-support";
+import { exampleEntry } from "./connectLibraryVectors.test-support";
 import {
   settleHosts,
+  stolen,
   stopTestHosts,
   TestHost,
   testHosts,
@@ -15,6 +17,7 @@ import {
 } from "./connectLibraryService.test-support";
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   await stopTestHosts();
   forgetTestFolders();
 });
@@ -288,6 +291,93 @@ describe("a library that is on", () => {
     expect(studio.row).not.toBe(row);
     expect(laptop.synced()).toEqual(["After", "Before"]);
     expect(studio.standing()).toBe("in-step");
+  });
+});
+
+describe("an artifact that a person deletes on one computer for good", () => {
+  it.each([
+    ["while the library was off there", true],
+    ["right before it was to be taken in", false],
+  ] as const)("keeps nothing waiting that came after what was read %s", async (_, isOff) => {
+    const { hosts } = await on("Studio", "Laptop");
+    const [studio, laptop] = hosts as [Host, Host];
+    const canvasId = randomUUID();
+    await studio.write("Launch", { canvasId });
+    await settleHosts(studio, laptop);
+    const syncing = vi.spyOn(laptop.sync, "sync");
+    if (isOff) await laptop.does({ kind: "turn-off" });
+    else syncing.mockResolvedValue(undefined);
+    await studio.write("Launch day", { canvasId });
+    await studio.write("Notes");
+    await laptop.look();
+    expect(laptop.synced()).toEqual(["Launch"]);
+    laptop.purge(canvasId);
+    syncing.mockRestore();
+    if (isOff) await laptop.does(EVERYTHING);
+    // With what it has read already, and nothing new to tell it that anything changed.
+    else await laptop.sync.sync();
+    await laptop.library.idle();
+    expect(laptop.synced()).toEqual(["Notes"]);
+    // Nor would a restore count what nobody can read any more.
+    expect(await laptop.library.replica.restoreListing()).toMatchObject({ unread: [] });
+    await studio.write("Launch week", { canvasId });
+    await settleHosts(studio, laptop);
+    expect(laptop.synced()).toEqual(["Launch week", "Notes"]);
+    expect(laptop.libraryText()).not.toContain("Launch day");
+    expect(laptop.standing()).toBe("in-step");
+  });
+
+  it.each([
+    ["of which some is there already", true],
+    ["of which nothing is there", false],
+  ] as const)(
+    "does not go out after a restart where it was signed just before, %s",
+    async (_, isThere) => {
+      const { hosts, service } = await on("Studio", "Laptop");
+      const [studio, laptop] = hosts as [Host, Host];
+      const canvasId = randomUUID();
+      if (isThere) await studio.write("Launch", { canvasId });
+      await settleHosts(studio, laptop);
+      service.down = "unreachable";
+      await studio.write("Launch day", { canvasId });
+      await studio.library.idle();
+      expect(studio.libraryText()).toContain("Launch day");
+      // Octant stops before the library had the time to forget it.
+      studio.library.stop();
+      studio.purge(canvasId);
+      studio.restart();
+      service.down = undefined;
+      await settleHosts(studio, laptop);
+      expect(laptop.synced()).toEqual(isThere ? ["Launch"] : []);
+      expect(studio.synced()).toEqual([]);
+      expect(studio.libraryText()).not.toContain("Launch");
+      await studio.write("Notes");
+      await settleHosts(studio, laptop);
+      expect(laptop.synced()).toContain("Notes");
+    },
+  );
+
+  it("is not one that sync never took in, whose text the library here still has", async () => {
+    const made = await on("Studio", "Laptop");
+    const [studio, laptop] = made.hosts as [Host, Host];
+    const thief = await stolen(made);
+    await thief.sync.publish({
+      queueId: randomUUID(),
+      displayName: "Computer",
+      build: ({ instanceId, publicKey, sequence }) => {
+        const at = { row: instanceId, number: sequence, publicKey };
+        const version = exampleEntry("artifact-version", at) as { readonly artifact: object };
+        const artifact = { ...version.artifact, projectName: "Fair" };
+        // Not what it is, so that sync refuses it.
+        return { ...version, artifact, contentHash: "0".repeat(64) } as never;
+      },
+    });
+    await settleHosts(studio, laptop);
+    laptop.restart();
+    await settleHosts(studio, laptop);
+    expect(laptop.synced()).toEqual([]);
+    expect(laptop.standing()).toBe("in-step");
+    expect(laptop.libraryText()).toContain("Fair");
   });
 });
 

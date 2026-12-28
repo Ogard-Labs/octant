@@ -62,9 +62,10 @@ export interface LibraryShown {
    */
   readonly listed: ReadonlyArray<Slot>;
   /**
-   * Places that hold no change to a text, and those that somebody's comment came after
-   * and that will never come: in a row that is over or stopped before there,
-   * or that have been missing for a while.
+   * Places that hold no change to a text, or one that the person deleted here for
+   * good, and those that somebody's comment came after and that will never come:
+   * in a row that is over or stopped before there, or that have been missing for a
+   * while.
    */
   readonly settled: ReadonlyArray<Slot>;
 }
@@ -134,13 +135,24 @@ function* changesOf(
   }
 }
 
+/** Those that sync has or is still to have. It never gets one that the person deleted here before. */
+function* changesHere(
+  standing: LibraryStanding,
+  store: LibraryStore,
+): Generator<{ readonly slot: Slot; readonly kept: KeptLockedFile }> {
+  for (const each of changesOf(standing, store)) {
+    if (each.kept.forgotten !== true) yield each;
+  }
+}
+
 /** The lists of what versions show, and the pieces of that, which are in the library. */
 export function* libraryEnclosedFiles({
   computer,
   store,
 }: Pick<LibraryView, "computer" | "store">): Generator<LibraryEnclosedFile> {
   for (const { kept, slot } of thereOf(computer.stand(), store)) {
-    if (kept.encloses !== undefined) yield { row: slot.instanceId, ...kept.encloses };
+    const { encloses, file } = kept;
+    if (encloses !== undefined) yield { row: slot.instanceId, digest: file.digest, ...encloses };
   }
 }
 
@@ -153,9 +165,9 @@ export function* libraryLists({
   readonly shows: Extract<LibraryEnclosedFile, { readonly kind: "shows" }>;
 }> {
   for (const { kept, slot } of thereOf(computer.stand(), store)) {
-    const { encloses, forgotten } = kept;
+    const { encloses, file, forgotten } = kept;
     if (encloses?.kind !== "shows" || forgotten === true) continue;
-    yield { slot, shows: { row: slot.instanceId, ...encloses } };
+    yield { slot, shows: { row: slot.instanceId, digest: file.digest, ...encloses } };
   }
 }
 
@@ -188,7 +200,7 @@ export function libraryShown(
   heldBack: ReadonlySet<string>,
 ): LibraryShown {
   const { rows } = computer.stand();
-  const changes = [...changesOf(computer.stand(), store)].map(({ slot }) => slot);
+  const changes = [...changesHere(computer.stand(), store)].map(({ slot }) => slot);
   const isChange = new Set(changes.map(keyOf));
   const there = new Set<string>(sync.state?.rows.map(({ row }) => row));
   const members: ReplicaMembershipNode[] = [];
@@ -274,7 +286,7 @@ export function libraryUnread(
     readonly queued: ReadonlySet<string>;
   },
 ): ReadonlyArray<Slot> {
-  return [...changesOf(computer.stand(), store)].flatMap(({ kept, slot }) => {
+  return [...changesHere(computer.stand(), store)].flatMap(({ kept, slot }) => {
     if (given.holds(slot.instanceId, slot.sequence)) return [];
     const isOver = kept.queueId === undefined || (kept.sent && !given.queued.has(kept.queueId));
     return isOver ? [slot] : [];
@@ -310,13 +322,18 @@ interface LibrarySynced {
 }
 
 /**
- * Artifacts that a person deleted here for good: sync has had a version of
- * each, and knows nothing of them any more.
+ * Forgets artifacts that a person deleted here for good just before Octant
+ * stopped: sync has had a version of each, or one to send, and knows nothing
+ * of them any more. What came of them from others after that stays. So does
+ * what this computer sent and sync has no word of: its journal is an older
+ * one that was put back, and takes that in again.
  */
-export function libraryPurged(
+export function libraryForgetPurged(
   store: LibraryStore,
   { artifacts, holds, standsHere }: LibrarySynced,
-): ReadonlySet<string> {
+): void {
+  const wasHere = ({ queueId, sent }: KeptLockedFile, { instanceId, sequence }: Slot) =>
+    holds(instanceId, sequence) || (queueId !== undefined && !sent);
   const purged = new Set<string>();
   const isRefused = ({ instanceId, sequence }: Slot) =>
     [...REPLICA_FINAL_ARTIFACT_REFUSALS].some((reason) =>
@@ -327,12 +344,12 @@ export function libraryPurged(
       if (kept.kind !== "locked" || kept.about?.versionId === undefined) continue;
       const { canvasId } = kept.about;
       const slot = slotOf(row, number);
-      if (!holds(slot.instanceId, slot.sequence) || isRefused(slot)) continue;
+      if (!wasHere(kept, slot) || isRefused(slot)) continue;
       const isHere = artifacts.artifact(canvasId as CanvasId) ?? standsHere(canvasId);
       if (isHere === undefined) purged.add(canvasId);
     }
   }
-  return purged;
+  store.forgetArtifacts(purged, (kept, row, number) => !wasHere(kept, slotOf(row, number)));
 }
 
 /** What working out the deletions takes beside the library itself. */

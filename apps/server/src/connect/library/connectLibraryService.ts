@@ -50,8 +50,8 @@ import {
   libraryArtifactMark,
   libraryDeletions,
   libraryFilesOf,
+  libraryForgetPurged,
   libraryMembership,
-  libraryPurged,
   libraryReads,
   libraryRoom,
   libraryRowMember,
@@ -899,7 +899,11 @@ export class ConnectLibraryService {
     }
   }
 
-  /** Sends what is here of them, and looks for those of one version after another. */
+  /**
+   * Sends what is here of them, and looks for those of one version after
+   * another, also where nothing has room there: a file may not be the same by
+   * the time that there is some.
+   */
   async #encloseAll(): Promise<void> {
     const { artifacts } = this.#options;
     const { collector, store } = this.#options.enclosures;
@@ -935,7 +939,6 @@ export class ConnectLibraryService {
     if (isBefore || opened.why !== undefined || artifacts.restoring() !== undefined) return "waits";
     const what = await engine.enclosures.next(view);
     if (what === undefined) return "nothing";
-    if (what === "waits") return what;
     const had = engine.computer.row;
     const why = await engine.sync.enclose(what);
     if (why === undefined) engine.enclosures.wasSent(view, what);
@@ -1377,19 +1380,25 @@ export class ConnectLibraryService {
   /** The person deleted these artifacts here for good. */
   forgetArtifacts(canvasIds: ReadonlyArray<string>): void {
     const deleted = new Set(canvasIds);
-    if (deleted.size > 0) this.#inEachStore((store) => store.forgetArtifacts(deleted));
+    if (deleted.size === 0) return;
+    const { state } = this.#options.artifacts;
+    this.#inEachStore((store) => {
+      // Sync may have taken in a later version by the time that this has its turn.
+      const came = new Set(
+        canvasIds
+          .flatMap((canvasId) => state().artifact(canvasId as CanvasId)?.versions ?? [])
+          .map(({ versionId }) => String(versionId)),
+      );
+      store.forgetArtifacts(deleted, ({ about }) => came.has(about?.versionId ?? ""));
+    });
   }
 
-  /**
-   * Once Octant has started: forgets what was deleted for good just before it
-   * stopped. What came of it after that and was not taken in yet stays.
-   */
+  /** Once Octant has started: forgets what was deleted for good just before it stopped. */
   sweep(): void {
     const { membership, standsHere, state } = this.#options.artifacts;
     this.#inEachStore((store) => {
       const { holds } = membership();
-      const purged = libraryPurged(store, { holds, artifacts: state(), standsHere });
-      store.forgetArtifacts(purged, (row, number) => holds(row as ReplicaInstanceId, number));
+      libraryForgetPurged(store, { holds, artifacts: state(), standsHere });
     });
   }
 
@@ -1417,6 +1426,9 @@ export class ConnectLibraryService {
       } finally {
         if (opened === undefined) store.close();
       }
+      // Both were worked out with what is forgotten now.
+      this.#shown = undefined;
+      opened?.engine?.enclosures.forget();
     } catch {
       // What is in memory may be ahead of the disk now, so it is read anew.
       if (isNow) this.#close();

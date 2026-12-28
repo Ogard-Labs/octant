@@ -21,7 +21,7 @@ import {
   type ConnectLibraryOverText,
 } from "@octant/contracts/connect-library-store";
 import type { ConnectCircleEntry } from "@octant/contracts/octant-connect-circle";
-import type { LibraryPiece } from "@octant/domain/connect-library-enclosures";
+import type { LibraryFileId, LibraryPiece } from "@octant/domain/connect-library-enclosures";
 import {
   LIBRARY_FIRST,
   libraryOverText,
@@ -137,12 +137,12 @@ export interface LibraryOutgoing extends Place {
 
 /** Where the bytes of pictures, videos and fonts are, apart from the files that they came in. */
 export interface LibraryPieces {
-  /** Keeps what a row has of one. Whatever cannot be kept is not here, and is asked for again. */
-  readonly keep: (row: string, piece: LibraryPiece, data: Uint8Array) => void;
+  /** Keeps what a file has of one. Whatever cannot be kept is not here, and is asked for again. */
+  readonly keep: (file: LibraryFileId, piece: LibraryPiece, data: Uint8Array) => void;
   /** As that row had it, or nothing where it is not here any more. */
   readonly read: (row: string, piece: LibraryPiece) => Uint8Array | undefined;
-  /** Whether it should come once more. */
-  readonly lacks: (row: string, piece: LibraryPiece) => boolean;
+  /** Whether that file should come once more. */
+  readonly lacks: (file: LibraryFileId, piece: LibraryPiece) => boolean;
   /** Whether a version that is here shows it. */
   readonly isShown: (canvasId: string, sha256: string) => boolean;
 }
@@ -374,10 +374,14 @@ export class LibraryComputer {
     return "kept";
   }
 
-  #keepPiece(row: string, kept: KeptLibraryFile, signed: LibrarySignedText | undefined): void {
+  #keepPiece(
+    row: string,
+    kept: KeptLibraryFile,
+    signed: Pick<LibrarySignedText, "data"> | undefined,
+  ): void {
     if (kept.kind !== "locked" || kept.encloses?.kind !== "piece") return;
     if (signed?.data !== undefined && this.#wants(kept)) {
-      this.#pieces.keep(row, kept.encloses, signed.data);
+      this.#pieces.keep({ row, digest: kept.file.digest }, kept.encloses, signed.data);
     }
   }
 
@@ -871,8 +875,9 @@ export class LibraryComputer {
       const lost = counts.filter((file) => {
         const kept = this.#store.file(row, file.number);
         if (kept?.kind !== "locked" || kept.encloses?.kind !== "piece") return false;
+        const { digest } = kept.file;
         const isGone = !this.#wants(kept) || isDeleted(row, file);
-        return kept.sent && !isGone && this.#pieces.lacks(row, kept.encloses);
+        return kept.sent && !isGone && this.#pieces.lacks({ row, digest }, kept.encloses);
       });
       if (lost.length > 0)
         found.set(
@@ -937,7 +942,7 @@ export class LibraryComputer {
       return "unread";
     }
     // Its own row is compared with what is here as every other is.
-    if (kept.encloses?.kind === "piece") this.#pieces.keep(place.row, kept.encloses, data);
+    this.#keepPiece(place.row, kept, { data });
     return wrote;
   }
 

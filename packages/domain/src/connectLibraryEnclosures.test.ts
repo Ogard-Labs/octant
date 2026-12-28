@@ -22,22 +22,24 @@ const lists = (
   row: string,
   versionId: string,
   ...things: ReadonlyArray<LibraryThing>
-): LibraryEnclosedFile => ({ kind: "shows", row, canvasId: "page", versionId, things });
-const piece = (row: string, { bytes, sha256 }: LibraryThing, from = 0): LibraryEnclosedFile => ({
-  kind: "piece",
-  row,
-  canvasId: "page",
-  sha256,
-  bytes,
-  from,
-});
+): LibraryEnclosedFile => {
+  return { kind: "shows", row, digest: `list/${versionId}`, canvasId: "page", versionId, things };
+};
+const piece = (
+  row: string,
+  { bytes, sha256 }: LibraryThing,
+  from = 0,
+  digest = `${sha256}/${String(from)}`,
+): LibraryEnclosedFile => {
+  return { kind: "piece", row, digest, canvasId: "page", sha256, bytes, from };
+};
 
 interface Given {
   /** The versions that were made by the computer that writes in row `a`. */
   readonly made?: ReadonlyArray<string>;
   /** Rows of computers that write nothing more. */
   readonly gone?: ReadonlyArray<string>;
-  /** Rows of which it is not known that they have what they say. */
+  /** Rows, or files of one, of which it is not known that they have what they say. */
   readonly unsure?: ReadonlyArray<string>;
   readonly row?: string;
 }
@@ -57,7 +59,8 @@ function lacking(
       return { canvasId: "page", versionId, isMadeHere, things };
     }),
     whose: (each) => (each === row ? "own" : gone.includes(each) ? "gone" : "another"),
-    isRight: (_canvasId, _sha256, each) => !unsure.includes(each),
+    isRight: (_canvasId, _sha256, { digest, row: of }) =>
+      !unsure.includes(of) && !unsure.includes(digest),
   });
   const pieces = (some: typeof sends) => some.map(({ lacks, sha256 }) => [sha256, ...lacks]);
   return {
@@ -264,9 +267,12 @@ describe("what is still to be sent of what artifacts show", () => {
     const whole = [list, ...[0, PIECE, 2 * PIECE].map((from) => piece("b", video, from))];
     expect(due(whole, [["v1", video]]).sends).toEqual([]);
     // What that row has turned out to be something else, or was never looked at.
-    expect(due(whole, [["v1", video]], { unsure: ["b"] }).sends).toEqual([
-      ["ee", 0, PIECE, 2 * PIECE],
-    ]);
+    const all = [["ee", 0, PIECE, 2 * PIECE]];
+    expect(due(whole, [["v1", video]], { unsure: ["b"] }).sends).toEqual(all);
+    // One file that nobody looked at yet may be what others get of that row.
+    const more = [...whole, piece("b", video, PIECE, "more")];
+    expect(due(more, [["v1", video]]).sends).toEqual([]);
+    expect(due(more, [["v1", video]], { unsure: ["more"] }).sends).toEqual(all);
   });
 
   it("is not for ever what it sent wrongly itself", () => {

@@ -419,24 +419,25 @@ them in.
   string a block carries, and each source's display name pass the share filter;
   a version that fails, or exceeds the bundle size bound, is journaled as a
   refused publish and never queued. A queued entry is journaled first
-  (`replica.artifact-queued@2`) with its kind, artifact origin, parents (the
-  previous local version and those before it back to the last that sync has or
-  has queued, since one in between may never go out, as one made in Plan; at
-  least 15 before the previous one once the artifact was ever deleted; and of
-  more than 16 the nearest 15 and the furthest), and the artifact bundle whose
-  header names the artifact's replica origin - the instance that first published
-  it, since every host calls itself `local` - plus the Project name it is filed
-  under. Drains run oldest first through the membership service's single command
-  line, at the identity's next free slot, after finishing any stopped membership
-  publish; only a member in good standing drains. The entry is built for the
-  slot it is about to take, so a retry at that slot is the same bytes and the
-  same signature, and a publish that landed before the host stopped is found
-  already there. A landed slot is journaled inside that line
-  (`replica.artifact-published@2`), so a membership entry never takes it. A
-  publish that does not land stays queued, in order, across restarts, and is
-  journaled as a receipt once per reason (`replica.artifact-publish-failed@2`);
-  the local version is never unwound. An imported entry is never published
-  again.
+  (`replica.artifact-queued@2`) with its kind, artifact origin, parents, and the
+  artifact bundle whose header names the artifact's replica origin - the
+  instance that first published it, since every host calls itself `local` - plus
+  the Project name it is filed under. Its parents are the previous local version
+  and those before it, back to the last that sync has or has queued, since one
+  in between may never go out, as one made in Plan. They are all of those where
+  sync has none, as they may go later. Once the artifact was ever deleted they
+  are all of those too, with what sync knows from before the first one here. Of
+  more than 16 they are the nearest 15 and the furthest. Drains run oldest first
+  through the membership service's single command line, at the identity's next
+  free slot, after finishing any stopped membership publish; only a member in
+  good standing drains. The entry is built for the slot it is about to take, so
+  a retry at that slot is the same bytes and the same signature, and a publish
+  that landed before the host stopped is found already there. A landed slot is
+  journaled inside that line (`replica.artifact-published@2`), so a membership
+  entry never takes it. A publish that does not land stays queued, in order,
+  across restarts, and is journaled as a receipt once per reason
+  (`replica.artifact-publish-failed@2`); the local version is never unwound. An
+  imported entry is never published again.
 - **Pull.** On host start, every five minutes, and on the membership pull
   command, the read described above holds membership records and then
   hands each valid artifact entry, in instance and sequence order, to the
@@ -589,21 +590,21 @@ them in.
 - **Resolving.** Keep this one publishes a version with the chosen content whose
   parents are every candidate, the chosen one first. Restore publishes one whose
   parents are the version it shows, then the tombstones' parents, the last
-  tombstone first, then what came before that version. By those a computer that
-  was away for the rest goes on from what it has. An entry has room for 16
-  parents (`replicaParentsFor`): with more, the first goes in, then those that
-  no other one was made from. A candidate that has no room stands beside the new
-  version until the person resolves that too, and a deletion of more versions is
-  several tombstones. Unbound, it is queued directly; bound, it is the thread's
-  next version through `adoptVersion`, with the parents handed to the publish
-  hook just before the commit. Merge needs a thread: unbound, it binds the
-  newest candidate first, then commits a version through `CanvasService.revise`
-  whose blocks are every candidate's (`mergeReplicaArtifactBlocks`: both sides
-  of a block changed differently are kept, and a block naming a source the
-  merged manifest lacks is left out and counted), with every candidate as
-  parents. None of these overwrites a version or removes a tombstone. Keep and
-  Restore of an unbound artifact need sync on and a replica identity (`sync-off`
-  otherwise).
+  tombstone first, then what came before that version, also what only sync knows
+  from before the first one open here. By those a computer that was away for the
+  rest goes on from what it has. An entry has room for 16 parents
+  (`replicaParentsFor`): with more, the first goes in, then those that no other
+  one was made from. A candidate that has no room stands beside the new version
+  until the person resolves that too, and a deletion of more versions is several
+  tombstones. Unbound, it is queued directly; bound, it is the thread's next
+  version through `adoptVersion`, with the parents handed to the publish hook
+  just before the commit. Merge needs a thread: unbound, it binds the newest
+  candidate first, then commits a version through `CanvasService.revise` whose
+  blocks are every candidate's (`mergeReplicaArtifactBlocks`: both sides of a
+  block changed differently are kept, and a block naming a source the merged
+  manifest lacks is left out and counted), with every candidate as parents. None
+  of these overwrites a version or removes a tombstone. Keep and Restore of an
+  unbound artifact need sync on and a replica identity (`sync-off` otherwise).
 - **Withdrawal.** Deleting an artifact from [the library on Octant
   Connect](connect-artifact-library.md#deleting-one-artifact) journals
   `replica.artifact-withdrawn@1` with the Canvas, the version that stands here

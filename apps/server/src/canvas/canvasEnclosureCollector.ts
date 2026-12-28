@@ -143,7 +143,7 @@ export class CanvasEnclosureCollector {
   async #collect(version: CanvasMadeVersion): Promise<void> {
     const { canvasId, definition, isNewest, versionId } = version;
     this.#tried.set(keyOf(version), this.#turn);
-    this.#store.wasMade(version);
+    this.#store.wereMade([version]);
     const inThread = this.#options.inThread(canvasId, versionId);
     const isCurrent = inThread?.isCurrent ?? isNewest;
     const things: LibraryThing[] = [];

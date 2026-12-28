@@ -90,12 +90,13 @@ import {
   type ReplicaChoiceAnswerQueued,
   type ReplicaCommentQueued,
 } from "./replicaArtifactEvents";
-import type {
-  ReplicaArtifactState,
-  ReplicaQueuedEntry,
-  ReplicaSyncedArtifact,
-  ReplicaSyncedTombstone,
-  ReplicaSyncedVersion,
+import {
+  replicaVersionsBeforeHere,
+  type ReplicaArtifactState,
+  type ReplicaQueuedEntry,
+  type ReplicaSyncedArtifact,
+  type ReplicaSyncedTombstone,
+  type ReplicaSyncedVersion,
 } from "./replicaArtifactProjection";
 import { renderArtifactThumbnail } from "../canvas/artifactRender";
 import type {
@@ -967,16 +968,16 @@ export class ReplicaArtifactSyncService {
 
   /**
    * What a version made here names as those that it was made from: the one
-   * before it, and all back to the last that went out. Those in between may
-   * never go, as what was made in Plan, and then this one would stand beside
-   * the one that the others know.
+   * before it, and all back to the last that went out, or to the first where
+   * none did. Those in between may never go, as what was made in Plan, and one
+   * from before may go later. Either would then stand beside this one.
    */
   #madeFrom({ canvasId, sequence }: CanvasVersion): ReadonlyArray<string> {
     const state = this.#ports.artifactState();
-    const earlier = (this.#ports.canvas(canvasId)?.versions ?? [])
+    const here = (this.#ports.canvas(canvasId)?.versions ?? [])
       .filter((candidate) => candidate.sequence < sequence)
-      .sort((left, right) => right.sequence - left.sequence)
-      .map(({ versionId }) => String(versionId));
+      .toSorted((left, right) => left.sequence - right.sequence);
+    const earlier = replicaVersionsBeforeHere(state, canvasId, here);
     const sent = this.#sent(canvasId);
     const last = earlier.findIndex((versionId) => sent.has(versionId));
     // Once it was deleted, the one that this was made from may be gone for good. A computer
@@ -984,7 +985,7 @@ export class ReplicaArtifactSyncService {
     const wasDeleted =
       state.withdrawn(canvasId) !== undefined ||
       (state.artifact(canvasId)?.tombstones.length ?? 0) > 0;
-    const named = earlier.slice(0, Math.max(last + 1, wasDeleted ? REPLICA_MAX_PARENTS : 1));
+    const named = wasDeleted || last === -1 ? earlier : earlier.slice(0, last + 1);
     const most = REPLICA_MAX_PARENTS - 1;
     return [...named.slice(0, most), ...named.slice(most).slice(-1)];
   }

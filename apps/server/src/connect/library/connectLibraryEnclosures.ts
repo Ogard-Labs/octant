@@ -100,6 +100,11 @@ export class LibraryEnclosures {
     this.#now = options.now;
   }
 
+  /** Something was deleted here for good. It may come again, as the same version too. */
+  forget(): void {
+    this.#settled.clear();
+  }
+
   #versionsThere({ computer, store }: LibraryView): ReadonlySet<string> {
     const make = () => libraryVersions({ computer, store });
     this.#versions = memo(this.#versions, [computer.stand()], make);
@@ -108,7 +113,7 @@ export class LibraryEnclosures {
 
   // What came.
 
-  /** Tells which versions came from the other computers, and what the lists say that they show. */
+  /** Tells which versions are from here and which came, and what the lists say that they show. */
   settle(view: LibraryView, artifacts: ReplicaArtifactState): void {
     this.#settledOf = memo(this.#settledOf, [view.computer.stand(), artifacts], () => {
       this.#settle(view, artifacts);
@@ -136,12 +141,15 @@ export class LibraryEnclosures {
         }),
       ),
     );
-    const came = [...versions.values()].filter((version) => {
-      const { definition, local, versionId } = version;
-      if (local || !isThere.has(versionId) || this.#settled.has(versionId)) return false;
+    const those = [...versions.values()].filter(({ definition, versionId }) => {
+      if (!isThere.has(versionId) || this.#settled.has(versionId)) return false;
       this.#settled.add(versionId);
       return canvasEnclosures(definition).length > 0;
     });
+    // Before any list is read, so that none has the word on what this computer made.
+    const made = those.filter(({ local }) => local);
+    if (made.length > 0) this.#store.wereMade(made);
+    const came = those.filter(({ local }) => !local);
     if (came.length > 0) {
       this.#store.came(came.map((version) => ({ ...version, maker: memberOf(version.row) })));
     }
@@ -151,8 +159,11 @@ export class LibraryEnclosures {
       // One that sync has not taken in yet is told of once it has.
       if (this.#settled.has(key) || version?.canvasId !== shows.canvasId) continue;
       this.#settled.add(key);
-      // Its text may have come with an earlier library, whose rows are not here any more.
-      const maker = this.#store.makerOf(version.canvasId, version.versionId);
+      // Its text may have come with an earlier library, whose rows are not here any more. What
+      // this computer said of its own holds also once its copies of that are lost.
+      const maker = version.local
+        ? view.computer.own?.member
+        : this.#store.makerOf(version.canvasId, version.versionId);
       const isSender = maker !== undefined && maker === memberOf(shows.row);
       const by = isSender ? CANVAS_SHOWN_BY.sender : CANVAS_SHOWN_BY.another;
       // Whatever else a list names is nothing that the version could show.
@@ -303,8 +314,8 @@ export class LibraryEnclosures {
     if (isLacking) this.passOver(what);
   }
 
-  /** The next of it that has room there, or `waits` where nothing has that is still to go. */
-  async next(view: LibraryView): Promise<LibraryEnclosing | "waits" | undefined> {
+  /** The next of it that has room there. */
+  async next(view: LibraryView): Promise<LibraryEnclosing | undefined> {
     this.#noteLeft(view);
     const row = view.computer.row ?? "";
     const mayGo = this.#mayGo();
@@ -315,13 +326,11 @@ export class LibraryEnclosures {
       if (say !== undefined) return { shows: nextListOf(say) };
       // None of these has room.
       const unlisted = new Set(lists.map(({ versionId }) => versionId));
-      let waits = lists.length > 0;
       const send = sends.find((each) => {
         const versionIds = each.versionIds.filter((id) => mayGo(each.canvasId, [id]));
-        waits ||= versionIds.length > 0;
         return hasRoomForPieces(view, { ...each, versionIds }, unlisted);
       });
-      if (send === undefined) return waits ? "waits" : undefined;
+      if (send === undefined) return undefined;
       const { bytes, canvasId, lacks, sha256 } = send;
       const piece = { canvasId, sha256, bytes, from: lacks[0] ?? 0 };
       const isIntact = await this.#store.isIntact(canvasId, sha256);
@@ -358,7 +367,7 @@ export class LibraryEnclosures {
       if (!isThere.has(versionId)) return false;
       if (this.#now() - since < WAITED_FOR_MS) return true;
       const isWrong = (row: string) => this.#store.isWrong(canvasId, what.sha256, row);
-      return enclosed.hasAll(canvasId, what, (row) => !isWrong(row));
+      return enclosed.hasAll(canvasId, what, ({ row }) => !isWrong(row));
     });
     if (toSend.things + withoutRoom.things + toCome.things === 0) return undefined;
     return {

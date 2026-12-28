@@ -328,19 +328,18 @@ export class LibraryStore {
   /**
    * The person deleted these artifacts here for good, so what the files say of
    * them goes. That those were there stays, and so do the other computers' own
-   * copies. A change that `isTakenIn` says sync did not have yet stays too, with
-   * what that version shows.
+   * copies. A change that `cameSince` stays too, with what that version shows.
    */
   forgetArtifacts(
     canvasIds: ReadonlySet<string>,
-    isTakenIn: (row: string, number: number) => boolean = () => true,
+    cameSince: (kept: KeptLockedFile, row: string, number: number) => boolean,
   ): void {
     const files = [...this.#files].flatMap(([row, all]) =>
       [...all].flatMap(([number, kept]) => {
         if (kept.kind !== "locked") return [];
         const { canvasId } = kept.about ?? kept.encloses ?? {};
         if (canvasId === undefined || !canvasIds.has(canvasId)) return [];
-        const stays = kept.about !== undefined && !isTakenIn(row, number);
+        const stays = kept.about !== undefined && cameSince(kept, row, number);
         return [{ kept, number, row, stays }];
       }),
     );
