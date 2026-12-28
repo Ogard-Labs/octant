@@ -306,15 +306,7 @@ function SecretCard(
           />
         ))}
       </View>
-      <Text style={caption}>
-        {card.delivery === "handle"
-          ? t("Kept out of chat. Only an Octant tool can use it.")
-          : card.delivery === "environment"
-            ? t(
-                "Kept out of chat. Octant passes it only as a variable to commands in this thread, with no file on disk.",
-              )
-            : t("Kept out of chat. Commands in this thread can read it while it lasts.")}
-      </Text>
+      <Text style={caption}>{privacyNote(card)}</Text>
       <ApprovalDecisionButtons
         allowDisabled={!complete}
         allowLabel={t("Save securely")}
@@ -358,6 +350,24 @@ function Choice(props: {
       </Text>
     </Pressable>
   );
+}
+
+/**
+ * What the card keeps out of the chat, then who can use it. A field that shows
+ * what is typed is promised nothing: if a command prints it, the chat shows it.
+ */
+function privacyNote(card: Card): string {
+  const use =
+    card.delivery === "handle"
+      ? t("Only an Octant tool can use it.")
+      : card.delivery === "environment"
+        ? t("Octant passes it only as a variable to commands in this thread, with no file on disk.")
+        : t("Commands in this thread can read it while it lasts.");
+  if (!card.fields.some(({ secret }) => secret)) return use;
+  const kept = card.fields.every(({ secret }) => secret)
+    ? t("Kept out of chat.")
+    : t("Hidden fields are kept out of chat.");
+  return `${kept} ${use}`;
 }
 
 /** The names a card's fields were saved under carry the request's, unless it has one unnamed value. */

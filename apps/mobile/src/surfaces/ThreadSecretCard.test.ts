@@ -6,6 +6,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
 import type { BiometricAuthenticator } from "../security/BiometricGate";
 import { ThemeProvider } from "../../design-system/theme";
+import { catalogueFor } from "../language/catalogues";
+import { APP_LANGUAGES } from "../language/languages";
 import { ThreadSecretCards } from "./ThreadSecretCard";
 
 vi.mock("react-native", () => vi.importActual("react-native-web"));
@@ -197,6 +199,53 @@ describe("a secret's card on the phone", () => {
       { fields: [{ name: "EMAIL" }, { name: "PASSWORD", value: "private-value" }] },
     ]);
   });
+
+  it.each([
+    [
+      "every field is hidden",
+      "file",
+      [true],
+      "Kept out of chat. Commands in this thread can read it while it lasts.",
+    ],
+    [
+      "every one of several is hidden",
+      "handle",
+      [true, true],
+      "Kept out of chat. Only an Octant tool can use it.",
+    ],
+    [
+      "some fields are shown",
+      "environment",
+      [false, true],
+      "Hidden fields are kept out of chat. Octant passes it only as a variable to commands in this thread, with no file on disk.",
+    ],
+    ["no field is hidden", "file", [false], "Commands in this thread can read it while it lasts."],
+  ] as const)(
+    "promises to keep out of chat only what it hides when %s",
+    async (_when, delivery, hidden, words) => {
+      const view = await show({
+        delivery,
+        fields: hidden.map((secret, index) => ({
+          name: `FIELD_${index}`,
+          label: `Field ${index}`,
+          secret,
+        })),
+      });
+      const lines = [...view.container.querySelectorAll("*")]
+        .filter((node) => node.childElementCount === 0)
+        .map((node) => node.textContent);
+      expect(lines).toContain(words);
+      // Each sentence is a phrase of its own, so every language can say the line.
+      const sentences = words.split(/(?<=\.) /);
+      for (const { code } of APP_LANGUAGES.filter((language) => language.code !== "en")) {
+        const known = catalogueFor(code) ?? {};
+        expect(
+          sentences.filter((sentence) => !(sentence in known)),
+          code,
+        ).toEqual([]);
+      }
+    },
+  );
 
   it("warns for an account password, and for a value too short to hide", async () => {
     const view = await show({ kind: "account-password", lifetimes: ["this-turn", "24-hours"] });

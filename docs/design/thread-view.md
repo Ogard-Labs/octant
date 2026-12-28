@@ -3082,7 +3082,9 @@ conversation until its turn ends. A message sent now on the thread closes a
 waiting card, and what was typed into it is not kept. A narrow card gives the answers a row of their own under the privacy line,
 and only a very narrow one drops Keep for under it too. A card never times out. The phone's card has the same parts in the phone's own
 controls, asks for the phone's confirmation before Save, takes a value of one line,
-and offers no 1Password. A paired browser, and the desktop app viewing another
+and offers no 1Password. Its line names no kind: **Kept out of chat** when every field
+is hidden, **Hidden fields are kept out of chat** beside a shown one, and no such
+promise when none is (2026-12-28). A paired browser, and the desktop app viewing another
 computer, show this card in that computer's Code and Work threads to a session
 that acts as its person, with no 1Password source and no item picker: a
 1Password value is copied in the device's own 1Password and pasted into the card.
