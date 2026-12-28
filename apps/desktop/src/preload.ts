@@ -1,4 +1,4 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { isPreloadFolderRoute } from "./preloadThreadRoutes";
 import type {
   HumanBrowserRequest,
   HumanBrowserResult,
@@ -1552,7 +1552,7 @@ export function createHostBridge(
     },
     resetBounds: () => invoke(IPC_CHANNELS.resetBounds),
     selectProjectRoot: async (projectType: BoundProjectType) => {
-      if (projectType !== THREAD_ROUTE.folder && projectType !== THREAD_ROUTE.checkout) {
+      if (!isPreloadFolderRoute(projectType)) {
         throw new TypeError("Invalid Project type.");
       }
       try {
@@ -1571,7 +1571,7 @@ export function createHostBridge(
       }
     },
     selectProjectRoots: async (projectType: BoundProjectType) => {
-      if (projectType !== THREAD_ROUTE.folder && projectType !== THREAD_ROUTE.checkout) {
+      if (!isPreloadFolderRoute(projectType)) {
         throw new TypeError("Invalid Project type.");
       }
       try {
@@ -3010,7 +3010,7 @@ function validateProjectWindowTarget(value: ProjectWindowTarget): void {
     value.kind === "project-thread" &&
     Object.keys(value).sort().join("\0") ===
       ["kind", "mode", "projectId", "threadId"].sort().join("\0") &&
-    (value.mode === THREAD_ROUTE.checkout || value.mode === THREAD_ROUTE.folder) &&
+    isPreloadFolderRoute(value.mode) &&
     typeof value.threadId === "string" &&
     PROVIDER_INSTANCE_ID_PATTERN.test(value.threadId)
   ) {
@@ -4196,7 +4196,7 @@ export function decodeInitialProjectTarget(
   const mode = modes[0]?.slice(modePrefix.length);
   const threadId = threadIds[0]?.slice(threadPrefix.length);
   if (
-    (mode !== THREAD_ROUTE.checkout && mode !== THREAD_ROUTE.folder) ||
+    !isPreloadFolderRoute(mode) ||
     threadId === undefined ||
     !PROVIDER_INSTANCE_ID_PATTERN.test(threadId)
   ) {
