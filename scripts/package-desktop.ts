@@ -2751,7 +2751,7 @@ if (import.meta.main) {
   } else if (packaged.target.platform === "win32") {
     console.log(`Packaged Windows QA archive: ${packaged.artifactPath}`);
     console.log(
-      "Windows portable QA: Work/Code, installers and signed updates remain separately gated.",
+      "Folder and checkout threads, installers and signed updates still need separate Windows QA.",
     );
   } else {
     // The image is not code-signed. In-app update still refuses unless the

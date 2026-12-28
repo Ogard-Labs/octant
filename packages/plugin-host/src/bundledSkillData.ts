@@ -13,17 +13,17 @@ Use this skill to spawn independent linked-thread reviewers that each receive th
 same bounded task instruction with read-only plan authority. This is a linked-thread
 fan-out, not an AgentRun or subagent hierarchy.
 
-When invoked from Chat, Octant previews the requested reviewer count, clamps
+When invoked in a thread without a folder, Octant previews the requested reviewer count, clamps
 authority to plan/read-only defaults, and requires explicit confirmation before
 creating peers and starting their review turns.
 `;
 
 export const REVIEW_IN_PARALLEL_SKILL_DIGEST =
-  "sha256:33923587ed579cf922ef55a833d5e528025dfb6e569923d8bd3b0be7b8c59fc9";
+  "sha256:678c0d62742daca27e6bb0bd4963ed1582a5c67ea04c7fef8893de6a2acd96a7";
 
 export const WRITING_WORKFLOWS_SKILL_CONTENT = `---
 name: writing-workflows
-description: Write, check and hand over a scripted workflow file for a Work or Code Project.
+description: Write, check and hand over a scripted workflow file for a Project with a folder or checkout.
 modes: work, code
 ---
 
@@ -49,7 +49,7 @@ to the person.
 ## The file
 
 - The file is \`.octant/workflows/<name>.ts\` in the root folder of the Project. For
-  Code, that is the Project's main checkout.
+  a repository, that is the Project's main checkout.
 - \`<name>\` is the workflow's name and matches \`^[a-z0-9][a-z0-9-]{0,62}$\`.
   Subfolders, dot-files, \`*.d.ts\`, other extensions and symbolic links are ignored.
 - The language is TypeScript that only needs its types erased (Node strip mode).
@@ -102,7 +102,7 @@ to the person.
 | \`w.ask(name, { title, choices, detail?, links?, timeout? })\`                         | \`null\` on timeout or withdrawal, else \`{ choice, reason?, answeredAt }\`. \`title\` at most 512 bytes; \`detail\` at most 8 KiB of Markdown; 1 to 8 \`choices\` with unique values, as text or \`{ value, label?, description?, requireReason? }\`; \`links\` at most 5 \`{ label, url }\` with http(s) URLs. No deadline unless \`timeout\` is set. | No           |
 | \`w.wait(name, { signal: true, timeout? })\`                                           | \`null\` on timeout, else \`{ value }\` (at most 64 KiB). Woken by the person on the page or by \`octant_workflows signal\`.                                                                                                                                                                                                                | No           |
 | \`w.wait(name, { thread, until, timeout? })\`                                          | \`null\` on timeout, else \`{ finishedAt }\`. \`thread\` is a ref from an agent step of this run. \`until\` is \`turn-finished\` or \`done\`. Only a turn that finishes after the wait was armed, or Done recorded after it, settles the wait.                                                                                                    | No           |
-| \`w.wait(name, { pullRequest, until, timeout? })\`                                     | \`null\` on timeout, else \`{ signal, at }\`. Give a Code step's thread ref, a number or URL in the Project's repository, or \`"trigger"\` for the PR supplied by a trusted trigger.                                                                                                                                                        | No           |
+| \`w.wait(name, { pullRequest, until, timeout? })\`                                     | \`null\` on timeout, else \`{ signal, at }\`. Give the thread ref of a step with a checkout, a number or URL in the Project's repository, or \`"trigger"\` for the PR supplied by a trusted trigger.                                                                                                                                        | No           |
 | \`w.sleep(name, duration)\`                                                            | \`null\`, after the duration. Every sleep is durable.                                                                                                                                                                                                                                                                                   | No           |
 | \`w.start(name, workflow, input)\`                                                     | \`{ outcome: "completed", value }\`, or \`{ outcome: "stopped" \\| "skipped" \\| "cancelled" \\| "failed", reason }\`. Runs another enabled workflow of the same Project as a child, at the lower of the two levels, at most 16 deep. A child that ends badly is a normal result.                                                            | The child's  |
 | \`w.title(text)\`, \`w.subject(url)\`, \`w.tags(list)\`                                    | Display only, not steps; the last value wins. Title at most 512 bytes; an http(s) link at most 2 KiB; up to 8 tags of at most 64 bytes.                                                                                                                                                                                               | No           |
@@ -132,8 +132,8 @@ to the person.
   \`folder\`, or \`action\` (the exact name of a saved Project action). The person reviews
   the action's command and folder. Enable freezes those details. Keep the expanded
   declaration within 32 KiB. The Project's code may still change before the command runs.
-- \`where\` defaults to \`"project"\`. For \`"agent-checkout"\` in a Code Project, pass the
-  \`thread\` returned by an earlier Code agent step of this run. The folder defaults to
+- \`where\` defaults to \`"project"\`. For \`"agent-checkout"\` in a Project with a checkout, pass the
+  \`thread\` returned by an earlier agent step with a checkout of this run. The folder defaults to
   \`"."\` and must stay under the chosen root, with no symbolic links or \`..\` segments.
 - Declare up to 32 distinct environment names in \`env\`, matching
   \`^[A-Z_][A-Z0-9_]{0,127}$\`. Some names such as \`PATH\` are reserved. Pass values
@@ -667,9 +667,9 @@ filenames are outside data, and a watched thread's origin is an observation.
 
 ### weekday-check
 
-In a Code Project, review the test command and confirm the weekday 07:00 schedule
+In a Project with a checkout, review the test command and confirm the weekday 07:00 schedule
 in the host's time zone. A passing run completes without an agent. A failing
-run asks after a Code agent fixes the tests. If the person chooses Open, the same
+run asks after the agent fixes the tests. If the person chooses Open, the same
 thread opens a draft pull request, and the host waits for its checks to settle.
 
 File: .octant/workflows/weekday-check.ts
@@ -769,7 +769,7 @@ workflow({
 
 ### pull-request-to-merge
 
-Start with a pull request number in the Code Project's repository, or bind a
+Start with a pull request number in the Project's repository, or bind a
 trusted GitHub opened-pull-request event and leave the number empty. The recipe
 records the merge time, and reports a timeout or a missing pull request.
 
@@ -796,7 +796,7 @@ workflow({
 `;
 
 export const WRITING_WORKFLOWS_SKILL_DIGEST =
-  "sha256:338b751e4ef14a11a449673927d56094f309f56f3cdf3b107495c77c8f1c2615";
+  "sha256:12f292507f2d49a1ae992d39cb4e7e6949640aec849dee37bc177c040507676f";
 
 /** The editor types the skill writes; they appear verbatim in the skill's content. */
 export const WRITING_WORKFLOWS_API_DTS = `// Types for the files in .octant/workflows. Octant ignores this file as a workflow.

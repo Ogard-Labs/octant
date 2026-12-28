@@ -67,8 +67,8 @@ export function reviewInParallelSkillContent(): string {
 
 /**
  * Carries its text as `instructions`, so the harness skill tool loads it in
- * Work and Code. Its `modes` line is advice: a bundled skill has no scope, so
- * it also reaches Chat, where it does no harm.
+ * threads with folders and checkouts. The `modes` line is advisory. The
+ * instructions can also be read in a thread without a folder.
  */
 export function writingWorkflowsSkillRecord(): StandaloneSkillRecord {
   const digest = WRITING_WORKFLOWS_SKILL_DIGEST as ExtensionContentDigest;

@@ -59,9 +59,12 @@ describe("bundled skills", () => {
     expect(bundledSkillContent("not-bundled")).toBeUndefined();
   });
 
-  it("keeps each bundled skill's browser-safe copy equal to its SKILL.md, and the writing-workflows digest equal to its text's sha256", () => {
+  it("matches each browser-safe copy and content digest to the bundled skill", () => {
     expect(reviewInParallelSkillContent()).toBe(skillFile("review-in-parallel"));
     expect(writingWorkflowsSkillContent()).toBe(skillFile("writing-workflows"));
+    expect(reviewInParallelSkillRecord().skill.digest).toBe(
+      `sha256:${createHash("sha256").update(skillFile("review-in-parallel")).digest("hex")}`,
+    );
     expect(writingWorkflowsSkillRecord().skill.digest).toBe(
       `sha256:${createHash("sha256").update(skillFile("writing-workflows")).digest("hex")}`,
     );
