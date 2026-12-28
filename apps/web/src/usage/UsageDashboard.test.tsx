@@ -513,7 +513,9 @@ describe("UsageDashboard", () => {
     render(<UsageDashboard client={client} />);
     await screen.findByText("Total requests");
     await user.click(screen.getByRole("button", { name: /Delete older than 30 days/ }));
-    expect(await screen.findByRole("dialog")).toHaveTextContent("Delete usage data older than 30 days?");
+    expect(await screen.findByRole("dialog")).toHaveTextContent(
+      "Delete usage data older than 30 days?",
+    );
     await user.click(screen.getByRole("button", { name: "Delete older than 30 days" }));
     expect(client.retain).toHaveBeenCalled();
     expect(await screen.findByText("Deleted 1 record older than 30 days.")).toBeVisible();
