@@ -213,7 +213,7 @@ describe("ReviewPage", () => {
     expect(source.loadDiff).toHaveBeenCalledOnce();
   });
 
-  it("asks to open a Code thread's Project instead of reading what the window may not read", async () => {
+  it("asks to open a checkout thread's Project instead of reading what the window may not read", async () => {
     const elsewhere: ReviewEntry = { ...first, projectId: "p2", projectName: "Billing" };
     const source = makeSource();
     const onOpenProject = vi.fn();

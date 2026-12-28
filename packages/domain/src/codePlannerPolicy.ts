@@ -16,7 +16,7 @@ import {
 /**
  * Pure planner policy for Code Projects.
  *
- * A Code Project may designate exactly one of its own Code threads as the
+ * A Code Project may designate exactly one of its own checkout threads as the
  * planner thread. Only that thread's agent may read the Project's board or
  * propose work, a proposal is advisory until the user confirms it, and every
  * refusal here is a value the server returns, never an exception. The server

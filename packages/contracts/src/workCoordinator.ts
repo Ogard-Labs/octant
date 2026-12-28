@@ -38,8 +38,8 @@ export const WorkCoordinatorWorkerLevel = Schema.Literals([
 export type WorkCoordinatorWorkerLevel = typeof WorkCoordinatorWorkerLevel.Type;
 
 /**
- * Which Work thread, if any, a Work Project has designated as its coordinator.
- * At most one active Work thread per Work Project holds the designation, and it
+ * Which folder thread, if any, a Work Project has designated as its coordinator.
+ * At most one active folder thread per Work Project holds the designation, and it
  * is the only thread in that Project whose agent may propose or start sibling
  * Work worker threads.
  */

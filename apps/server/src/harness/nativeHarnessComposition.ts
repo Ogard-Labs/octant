@@ -136,7 +136,7 @@ export interface NativeHarnessCompositionOptions {
   /** Uses the authorized Project, never a command's working directory. */
   readonly fullAccessCodeShell?: (projectId: string) => NativeHarnessShellPort;
   /**
-   * Why this host refuses a Work or Code thread's command at the level it
+   * Why this host refuses a folder or checkout thread's command at the level it
    * runs at, read for each command, or undefined when it may run: on a host
    * whose shell runs with no Octant sandbox, a command under Strict or with
    * the sandbox kept. Absent, nothing is refused here.
@@ -176,7 +176,7 @@ export interface NativeHarnessCompositionOptions {
       readonly ownBranch?: string | undefined;
       readonly otherThreadBranches: ReadonlyArray<string>;
       readonly agentsMayMerge?: boolean | undefined;
-      /** Whether it is a Code thread, whose Project has the Agents may merge switch. */
+      /** Whether it is a checkout thread, whose Project has the Agents may merge switch. */
       readonly checkoutThread?: boolean | undefined;
     };
     readonly record: (input: {
@@ -211,7 +211,7 @@ export interface NativeHarnessCompositionOptions {
     readonly workingDirectory: string;
   }) => "recorded" | "not-tagged" | "unavailable";
   /**
-   * A Code thread's access posture now, as the window running it holds it and
+   * A checkout thread's access posture now, as the window running it holds it and
    * clamped to its running turn's, or nothing for a thread that is not one.
    * Without a window it is the stored posture clamped to the running turn's.
    */
@@ -220,9 +220,9 @@ export interface NativeHarnessCompositionOptions {
     windowId?: string,
   ) => ProviderExecutionPolicy | undefined;
   /**
-   * A Work thread's posture now: its running turn's level, or nothing when no
-   * turn runs. A Work thread's commands run on the network it resolves, as a
-   * Code thread's do; without a turn they run offline.
+   * A folder thread's posture now: its running turn's level, or nothing when no
+   * turn runs. A folder thread's commands run on the network it resolves, as a
+   * checkout thread's do; without a turn they run offline.
    */
   readonly readWorkExecutionPolicy?: (threadId: string) => ProviderExecutionPolicy | undefined;
   /**
@@ -247,7 +247,7 @@ export interface NativeHarnessCompositionOptions {
    * Where a thread's harness conversation is journaled, read back by
    * `journal-lookup`. Each mode continues one harness session across turns,
    * so each resolves the session its running turn uses from the thread's own
-   * journal: a Chat thread's attempts, a Work thread's turns, a Code thread's
+   * journal: a text thread's attempts, a folder thread's turns, a checkout thread's
    * `provider-session-ready`.
    */
   readonly journal?: {
@@ -311,13 +311,13 @@ export interface NativeHarnessCompositionOptions {
   readonly approvals?: Pick<NativeHarnessApprovalStore, "ask"> &
     Partial<Pick<NativeHarnessApprovalStore, "askCommand" | "recordReviewed" | "remembers">>;
   /**
-   * Octant Shield, which answers a Work or Code thread's prompts at Auto when it is
+   * Octant Shield, which answers a folder or checkout thread's prompts at Auto when it is
    * the thread's reviewer. Absent, or answering nothing for a thread, the
    * person is asked as before.
    */
   readonly shield?: ShieldReviewPort;
   /**
-   * The hosts a marked Code thread's command confirmation lists: its thread
+   * The hosts a marked checkout thread's command confirmation lists: its thread
    * and Project rules, and its open proposals. Absent, a marked thread's
    * proxied command reaches no host.
    */
@@ -406,7 +406,7 @@ export interface NativeHarnessComposition {
     readonly hostNote?: string;
     readonly signal?: AbortSignal;
   }) => Promise<PreparedThreadCommand>;
-  /** The same for a Work thread's running turn. */
+  /** The same for a folder thread's running turn. */
   readonly prepareFolderCommand: (input: {
     readonly thread: ThreadWithFolderGrant;
     readonly projectRoot: string;
@@ -458,7 +458,7 @@ export interface NativeHarnessComposition {
     readonly editDiagnostics?: NativeHarnessToolPorts["editDiagnostics"];
   }) => AppManagedToolSet | undefined;
   /**
-   * A Code thread's tools in a server Project: the same tools as `forCode`,
+   * A checkout thread's tools in a server Project: the same tools as `forCode`,
    * with the file tools and shell on the server and no delegation. Every
    * command there asks the level's approver, with no remembered approval.
    */
@@ -476,13 +476,13 @@ export interface NativeHarnessComposition {
     readonly server: () => ShieldServerRule | undefined;
   }) => AppManagedToolSet | undefined;
   /**
-   * A Work thread's tools in a server Project: the same tools as `forWork`,
+   * A folder thread's tools in a server Project: the same tools as `forWork`,
    * with the file tools and shell on the server and no delegation. Every
    * command there asks the level's approver, with no remembered approval.
    */
   readonly forServerWork: (input: {
     readonly thread: ThreadWithFolderGrant;
-    /** As `forServerCode`'s, with the Work thread's Full access reader. */
+    /** As `forServerCode`'s, with the folder thread's Full access reader. */
     readonly filesystem: ServerFileTools;
     readonly shell: NativeHarnessShellPort;
     /** The server's registered record now, whose profile caps Shield there. */
@@ -494,7 +494,7 @@ export interface NativeHarnessComposition {
     readonly projectRoot: string;
   }) => AppManagedToolSet | undefined;
   /**
-   * Posture-, sandbox-, Strict-, and egress-aware shell for a Code thread's
+   * Posture-, sandbox-, Strict-, and egress-aware shell for a checkout thread's
    * host-run commands (such as `octant_report_finished` proof checks).
    */
   readonly shellForCode: (input: {
@@ -503,7 +503,7 @@ export interface NativeHarnessComposition {
     readonly projectId: string;
   }) => NativeHarnessShellPort | undefined;
   /**
-   * Posture-, sandbox-, Strict-, and egress-aware shell for a Work thread's
+   * Posture-, sandbox-, Strict-, and egress-aware shell for a folder thread's
    * host-run commands (such as `octant_report_finished` proof checks).
    */
   readonly shellForWork: (input: {
@@ -775,7 +775,7 @@ export function createNativeHarnessComposition(
     /** The window a Code turn runs in, whose grant its commands' network follows. */
     readonly windowId?: string;
     /**
-     * A Work thread's Project folder or a Code thread's checkout, the root
+     * A folder thread's Project folder or a checkout thread's checkout, the root
      * Octant Shield judges its calls against.
      */
     readonly boundRoot?: string;
@@ -1173,8 +1173,8 @@ export function createNativeHarnessComposition(
             options.readStrict?.(threadId) === true,
         });
   };
-  // Work and Code share the shell at the thread's level, so a Work thread's
-  // commands run on the shell a Code thread at that level gets.
+  // Work and Code share the shell at the thread's level, so a folder thread's
+  // commands run on the shell a checkout thread at that level gets.
   const workShell = (scope: HarnessEgressScope): NativeHarnessShellPort | undefined =>
     guardingForgeChanges(
       scope.threadId,
@@ -1623,7 +1623,7 @@ export function createNativeHarnessComposition(
           ...(sideChat ? {} : shared(threadId)),
           ...approvalPorts,
           ...(sideChat || askUser === undefined ? {} : { askUser }),
-          // Research is the user's grant for a Chat thread to reach the web,
+          // Research is the user's grant for a text thread to reach the web,
           // whether by fetching a page or by searching.
           ...(thread.researchEnabled ? webPorts() : {}),
           ...contextRemainingFor("thread.text", threadId),
@@ -1839,7 +1839,7 @@ export function createNativeHarnessComposition(
           ...skillsFor("code", thread),
         },
       });
-      // The same grant as a Code thread on this host: the server changes
+      // The same grant as a checkout thread on this host: the server changes
       // where the tools act, not which search the lead is offered.
       return withProviderSearch(composed, {
         providerInstanceId: thread.providerInstanceId,
@@ -1891,7 +1891,7 @@ export function createNativeHarnessComposition(
           ...skillsFor("work", thread),
         },
       });
-      // The same grant as a Work thread on this host.
+      // The same grant as a folder thread on this host.
       return withProviderSearch(composed, {
         providerInstanceId: thread.providerInstanceId,
         threadId,

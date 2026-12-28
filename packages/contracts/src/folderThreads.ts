@@ -41,7 +41,7 @@ const brandedUuid = <B extends string>(brand: Parameters<typeof Schema.brand<B>>
   Schema.String.pipe(Schema.check(Schema.isGUID()), Schema.brand<B>(brand));
 
 /**
- * Where a forked Work thread came from: the source thread and the turn it was
+ * Where a forked folder thread came from: the source thread and the turn it was
  * forked through. Same brand as the turn request id, declared here because
  * the turn contracts build on this file.
  */
@@ -82,7 +82,7 @@ export const WorkDefaultAccess = Schema.Literals([
 export type WorkDefaultAccess = typeof WorkDefaultAccess.Type;
 
 /**
- * The guardrail level a Work thread runs at, in the words a Code thread's
+ * The guardrail level a folder thread runs at, in the words a checkout thread's
  * mode picker uses: Work and Code share one capability set (shell, Git, file
  * writes, local tools) and differ only in what they show. `ask-first` asks
  * the person for every command and edit, `auto-accept-edits` lets edits
@@ -104,17 +104,17 @@ export const FolderThreadAccess = Schema.Literals([
 export type FolderThreadAccess = typeof FolderThreadAccess.Type;
 
 /**
- * The level a Work thread in Plan returns to when the person approves its
+ * The level a folder thread in Plan returns to when the person approves its
  * plan: a guarded level, never Full access, which only the person chooses.
  */
 export const WorkPlanReturnAccess = Schema.Literals(["ask-first", "auto-accept-edits", "auto"]);
 export type WorkPlanReturnAccess = typeof WorkPlanReturnAccess.Type;
 
-/** The access a Work thread starts with when nothing else is set. */
+/** The access a folder thread starts with when nothing else is set. */
 export const DEFAULT_WORK_ACCESS: WorkDefaultAccess = "ask-first";
 
 /**
- * The provider session begun outside Octant that an empty Work thread was
+ * The provider session begun outside Octant that an empty folder thread was
  * started from, with what its first turn must still match to resume it: the
  * provider, model, Project binding and folder the host adopted it under. The
  * cursor is the host's own resume record, as a turn's is.
@@ -213,7 +213,7 @@ export const CreateFolderThreadCommand = Schema.Struct({
 export type CreateFolderThreadCommand = typeof CreateFolderThreadCommand.Type;
 
 /**
- * Start a second Work thread that carries this thread's conversation through
+ * Start a second folder thread that carries this thread's conversation through
  * one turn. The source is untouched; the host picks the turns, provider and
  * model from its own records and starts the fork at Ask first.
  */
@@ -302,7 +302,7 @@ export type SnoozeFolderThreadAtUsageResetCommand =
   typeof SnoozeFolderThreadAtUsageResetCommand.Type;
 
 /**
- * A person marks the Work thread Done. The mark is final; it needs no evidence
+ * A person marks the folder thread Done. The mark is final; it needs no evidence
  * text. Only a person may send it: the host refuses it from a routine or
  * anything else acting as the host, and Code has no such command.
  */
@@ -331,7 +331,7 @@ export type ChangeFolderThreadWorkingDirectoryCommand =
   typeof ChangeFolderThreadWorkingDirectoryCommand.Type;
 
 /**
- * Files a Work thread into another Work Project whose folder is the thread's
+ * Files a folder thread into another Work Project whose folder is the thread's
  * folder or contains it. The thread keeps its kind, history and access; the
  * host refuses any other Project and a thread with a turn in flight.
  */
@@ -401,7 +401,7 @@ export type ChangeFolderThreadDocumentDeliveryCommand =
   typeof ChangeFolderThreadDocumentDeliveryCommand.Type;
 
 /**
- * Moves a Work thread to another guardrail level from its composer, as a Code
+ * Moves a folder thread to another guardrail level from its composer, as a Code
  * thread switches mode. The next turn runs at the new level; a running turn
  * keeps the one it started with. Raising a thread to Full access is chosen at
  * a window on this host; a paired device may lower one. A separately verified
@@ -459,7 +459,7 @@ export const CancelFolderUsageResumeCommand = Schema.Struct({
 export type CancelFolderUsageResumeCommand = typeof CancelFolderUsageResumeCommand.Type;
 
 /**
- * Defaults for new Work threads: the model a new thread starts on and the
+ * Defaults for new folder threads: the model a new thread starts on and the
  * access it starts with. A thread keeps what it started with; changing these
  * never changes a thread that already exists.
  */
@@ -467,12 +467,12 @@ export const FolderSettings = Schema.Struct({
   defaultProviderInstanceId: Schema.optional(ProviderInstanceId),
   defaultModelId: Schema.optional(ProviderModelId),
   defaultAccess: WorkDefaultAccess,
-  /** New Work threads at Full access keep the sandbox. Absent is off. */
+  /** New folder threads at Full access keep the sandbox. Absent is off. */
   defaultFullAccessSandbox: Schema.optional(Schema.Boolean),
-  /** Strict for Work threads whose thread and Project did not choose. Absent is off. */
+  /** Strict for folder threads whose thread and Project did not choose. Absent is off. */
   defaultStrict: Schema.optional(Schema.Boolean),
   /**
-   * Who answers a Work thread's prompts at Auto when no Project overrides it.
+   * Who answers a folder thread's prompts at Auto when no Project overrides it.
    * Absent uses the provider's own reviewer where it has one.
    */
   autoReviewer: Schema.optional(AutoReviewer),
@@ -770,7 +770,7 @@ export const FolderThreadNavigationRuntime = Schema.Struct({
 });
 export type FolderThreadNavigationRuntime = typeof FolderThreadNavigationRuntime.Type;
 
-/** How far a Work thread's own turns have advanced, as a journal position. */
+/** How far a folder thread's own turns have advanced, as a journal position. */
 export const FolderThreadActivity = Schema.Struct({
   threadId: ThreadId,
   lastSequence: GlobalSequence,
@@ -804,7 +804,7 @@ export const FolderThreadBootstrap = Schema.Struct({
   /**
    * One entry per listed thread that has journaled turn activity, filtered by
    * the same access as `threads`. Optional so an older host's payload still
-   * decodes; absent leaves Work threads without read state.
+   * decodes; absent leaves folder threads without read state.
    */
   activity: Schema.optional(Schema.Array(FolderThreadActivity)),
 });
@@ -824,14 +824,14 @@ export const FolderThreadNavigation = Schema.Struct({
 });
 export type FolderThreadNavigation = typeof FolderThreadNavigation.Type;
 
-/** One page of archived Work threads, newest first; see `CheckoutArchivedThreads`. */
+/** One page of archived folder threads, newest first; see `CheckoutArchivedThreads`. */
 export const FolderArchivedThreads = Schema.Struct({
   threads: Schema.Array(ThreadWithFolderGrant).check(Schema.isMaxLength(100)),
   nextCursor: Schema.optional(Schema.String.check(Schema.isMaxLength(300))),
 });
 export type FolderArchivedThreads = typeof FolderArchivedThreads.Type;
 
-/** One Work thread by id, archived or not; a list read leaves archived threads out. */
+/** One folder thread by id, archived or not; a list read leaves archived threads out. */
 export const FolderThreadView = Schema.Struct({ thread: ThreadWithFolderGrant });
 export type FolderThreadView = typeof FolderThreadView.Type;
 

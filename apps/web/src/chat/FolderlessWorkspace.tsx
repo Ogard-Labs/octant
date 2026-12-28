@@ -522,7 +522,7 @@ function OrdinaryFolderlessWorkspace(
   const activeThreadId = activeThread?.id;
   // Tool approvals only arrive while a turn is running, so the fast poll is
   // reserved for that; an idle thread checks rarely. At a flat 500ms every
-  // open Chat thread kept two requests a second going for as long as it was
+  // open text thread kept two requests a second going for as long as it was
   // on screen.
   const turnActive = view !== undefined && latestActiveAttempt(view) !== undefined;
   const transcriptWindow = props.controller.transcriptWindow;
@@ -843,7 +843,7 @@ function OrdinaryFolderlessWorkspace(
   // The offer store loads on its own, so Chat's first load does not carry it.
   // A failed load says nothing here: a drop loads the same module first and
   // says so itself when it cannot, so a failure here, with nothing dropped,
-  // would only warn on every Chat thread opened.
+  // would only warn on every text thread opened.
   const takeOfferedFile = useRef<
     (
       file: File,
@@ -3266,7 +3266,7 @@ function researchBackend(
     : { kind: "unavailable", reason: "No compatible research backend is available." };
 }
 
-/** The person's own prompts in a Chat thread, newest first: none that anyone else sent. */
+/** The person's own prompts in a text thread, newest first: none that anyone else sent. */
 function chatPromptsNewestFirst(
   view: FolderlessThreadView,
   senderOf: FolderlessTurnSender,

@@ -85,7 +85,7 @@ export async function locateCitedFile(
 }
 
 /**
- * Places a cited path for a Work thread against the Project's main folder
+ * Places a cited path for a folder thread against the Project's main folder
  * (and optional working subdirectory for relative paths) and extra folders.
  * Symlinks are canonicalized before deciding containment, so a link inside the
  * Project that points elsewhere is classified as `{ kind: "host" }` and held
@@ -155,7 +155,7 @@ export async function locateWorkCitedFile(input: {
 }
 
 /**
- * Places a cited path for a Chat thread, which has no bound folder. Only an
+ * Places a cited path for a text thread, which has no bound folder. Only an
  * absolute path or `~/` path resolves on the host; a relative path refuses as
  * `no-folder` rather than resolving against the server process directory.
  */

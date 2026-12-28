@@ -464,7 +464,7 @@ export interface ThreadPullRequestReviewerSectionProps {
   readonly disabled?: boolean;
 }
 
-/** Per-thread pull request review override shown in Code thread Environment. */
+/** Per-thread pull request review override shown in checkout thread Environment. */
 export function ThreadPullRequestReviewerSection(props: ThreadPullRequestReviewerSectionProps) {
   const [view, setView] = useState<PullRequestReviewThreadView>();
   const [pending, setPending] = useState(false);

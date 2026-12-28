@@ -173,7 +173,7 @@ export const ZenThreadElementPayload = Schema.Struct({
 export type ZenThreadElementPayload = typeof ZenThreadElementPayload.Type;
 
 /**
- * A terminal one of this window's Code threads owns, pinned where the user can
+ * A terminal one of this window's checkout threads owns, pinned where the user can
  * watch it.
  *
  * The terminal is addressed, never described: the shell belongs to the thread
@@ -867,8 +867,8 @@ export const DEFAULT_ZEN_RESEARCH_DOCK_WIDTH = 480;
  * transform, and holds only how wide it is and whose browsing context it
  * shows.
  *
- * The dock binds a Work or Code thread and shows that thread's browsing
- * context, under that thread's authority and no other. Chat threads have no
+ * The dock binds a folder or checkout thread and shows that thread's browsing
+ * context, under that thread's authority and no other. Text threads have no
  * browsing context to show. Docking grants nothing: what the agent may reach
  * in that context is exactly what approval put there, and stays there however
  * far the person browses.
@@ -1077,7 +1077,7 @@ export const ZenThreadPinResult = Schema.Struct({
 export type ZenThreadPinResult = typeof ZenThreadPinResult.Type;
 
 /**
- * Pin a terminal one of this window's Code threads already owns.
+ * Pin a terminal one of this window's checkout threads already owns.
  *
  * The request names the terminal, never the element: the server resolves the
  * thread and checkout that own the shell and writes the card itself, so a
@@ -1116,7 +1116,7 @@ export const ZenProjectTerminalPinRequest = Schema.Struct({
 export type ZenProjectTerminalPinRequest = typeof ZenProjectTerminalPinRequest.Type;
 
 /**
- * Dock a research browser onto a Work or Code thread this window may see.
+ * Dock a research browser onto a folder or checkout thread this window may see.
  *
  * The request names the thread, never the source context: the server resolves
  * the thread's own context from the catalog and writes the dock itself, so a

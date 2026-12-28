@@ -471,14 +471,14 @@ export const RIGHT_UTILITY_DOCK_SURFACES = [
     scope: "thread",
   },
   {
-    // A thread's disposable desktops for Code and Work threads.
+    // A thread's disposable desktops for checkout and folder threads.
     id: "desktop",
     label: "Desktop",
     modes: ["work", "code"],
     scope: "thread",
   },
   {
-    // A Code thread's debug sessions; the host refuses every other mode.
+    // A checkout thread's debug sessions; the host refuses every other mode.
     id: "debug",
     label: "Run and debug",
     modes: ["code"],

@@ -1004,7 +1004,7 @@ export type StandaloneSkillScope = typeof StandaloneSkillScope.Type;
 
 /**
  * The Project a skill found at a Project root belongs to: every thread of that
- * Project shares it, and no other Project or Chat thread sees it. It is a field
+ * Project shares it, and no other Project or text thread sees it. It is a field
  * of its own rather than a `scope` without `threadRef`, because a client that
  * predates it requires `threadRef` in `scope` and would refuse the whole
  * snapshot, while it drops an unknown field.

@@ -181,14 +181,14 @@ export async function uploadMobileFolderlessAttachment(
   return answeredAttachment(response, decodeHostAnswer(FolderlessAttachment));
 }
 
-/** Stage an image for a Work thread's next turn, under that thread's authority. */
+/** Stage an image for a folder thread's next turn, under that thread's authority. */
 export function uploadMobileFolderAttachment(
   upload: MobileAttachmentUpload,
 ): Promise<FolderAttachmentReference> {
   return putThreadAttachment("work", upload, decodeHostAnswer(FolderAttachmentReference));
 }
 
-/** Stage an image for a Code thread's next turn, under that thread's authority. */
+/** Stage an image for a checkout thread's next turn, under that thread's authority. */
 export function uploadMobileCheckoutAttachment(
   upload: MobileAttachmentUpload,
 ): Promise<CheckoutAttachmentReference> {

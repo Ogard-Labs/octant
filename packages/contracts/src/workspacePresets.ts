@@ -33,7 +33,7 @@ export type WorkspacePresetId = typeof WorkspacePresetId.Type;
 /**
  * A pane a preset may open.
  *
- * Deliberately a closed list of surfaces a Code thread can already open for
+ * Deliberately a closed list of surfaces a checkout thread can already open for
  * itself: a preset arranges what the thread has, and is never a way to reach a
  * surface the thread could not open on its own.
  */
@@ -56,7 +56,7 @@ export const WorkspacePreset = Schema.Struct({
   id: WorkspacePresetId,
   displayName: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(80)),
   summary: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(240)),
-  /** Code for now: the panes a preset arranges are a Code thread's. */
+  /** Code for now: the panes a preset arranges are a checkout thread's. */
   mode: Schema.Literal(THREAD_ROUTE.checkout),
   /** The scaffold this preset starts from, when it starts from one. */
   scaffoldId: Schema.optional(ScaffoldId),
@@ -112,7 +112,7 @@ export const WorkspacePresetSkillReport = Schema.Struct({
 export type WorkspacePresetSkillReport = typeof WorkspacePresetSkillReport.Type;
 
 /**
- * Apply one preset to a Code thread this window already has open.
+ * Apply one preset to a checkout thread this window already has open.
  *
  * The request carries no workspace version. A preset performs several
  * operations in sequence, and only the first could be guarded by a version the

@@ -196,7 +196,7 @@ async function startHolidayThread(
       },
     }),
   );
-  if (created.kind !== "thread-created") throw new Error("Expected a Code thread.");
+  if (created.kind !== "thread-created") throw new Error("Expected a checkout thread.");
   await open({ kind: "thread", threadId: created.thread.id });
   return {
     thread: created.thread,

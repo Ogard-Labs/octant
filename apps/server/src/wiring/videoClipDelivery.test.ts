@@ -105,7 +105,7 @@ function finishedClips() {
   return { enqueue, service: jobs as VideoJobService };
 }
 
-it("marks the Work and Code thread a finished clip was delivered to, and no other", async () => {
+it("marks the folder and checkout thread a finished clip was delivered to, and no other", async () => {
   const directory = mkdtempSync(join(tmpdir(), "octant-clip-delivery-"));
   const windowId = decodeWindowId(randomUUID());
   const clips = finishedClips();

@@ -432,7 +432,7 @@ describe("Needs you on Home", () => {
         .getAllByRole("button")
         .map((button) => button.textContent),
     ).toEqual(["Trip ideas", "Answer…"]);
-    // A question opens with its own glyph, and a Chat thread has no Project to name.
+    // A question opens with its own glyph, and a text thread has no Project to name.
     expect(typed.querySelector(".project-mark")).toBeNull();
     expect(lead(typed)).toBeDefined();
     expect(lead(typed)).not.toBe(lead(approval));

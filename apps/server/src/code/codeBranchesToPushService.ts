@@ -68,7 +68,7 @@ interface CheckoutCandidate {
 /**
  * Bounded, local-only host Git read for Home's "Branches with work to push"
  * widget. Inspects this computer's authorized active Code Projects' main
- * checkouts and active Code threads' available checkouts without making any
+ * checkouts and active checkout threads' available checkouts without making any
  * network call.
  */
 export class CodeBranchesToPushService {
@@ -104,7 +104,7 @@ export class CodeBranchesToPushService {
       }
     }
 
-    // Active Code threads own their available Git checkouts; sort newest first
+    // Active checkout threads own their available Git checkouts; sort newest first
     // so if two threads share a Project's main checkout, the most recently
     // active thread claims ownership without inspecting that folder twice.
     const activeThreads = this.#deps

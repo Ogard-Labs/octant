@@ -24,7 +24,7 @@ export interface CodeFileChangeWatchOptions {
 }
 
 /**
- * Follow the host's notices that files under a Code thread's checkout changed.
+ * Follow the host's notices that files under a checkout thread's checkout changed.
  *
  * The notice says which paths moved and nothing more; every surface decides on
  * its own what to refetch, and each refetch is authorized again. A stream the

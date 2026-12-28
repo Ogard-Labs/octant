@@ -1,7 +1,7 @@
 /**
  * The pull request reviewer contribution seam.
  *
- * A pull request reviewer inspects one pushed head of a Code thread's pull
+ * A pull request reviewer inspects one pushed head of a checkout thread's pull
  * request through narrow, host-mediated capabilities:
  * - read-only access to the host-verified PR diff snapshot,
  * - an optional host-enforced, research-only, read-only child review turn at

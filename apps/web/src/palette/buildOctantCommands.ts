@@ -84,15 +84,15 @@ export interface OctantCommandSources {
   readonly skills: ReadonlyArray<CommandSkill>;
   readonly pluginServers: ReadonlyArray<CommandPluginServer>;
   /**
-   * Apple projects the host listed in the active Code thread's checkout. A
+   * Apple projects the host listed in the active checkout thread's checkout. A
    * thread with none contributes no workbench command, because there would be
    * nothing for the workbench to open.
    */
   readonly appleProjects: ReadonlyArray<CommandAppleProject>;
   readonly onOpenAppleProject: (project: CommandAppleProject) => void;
   /**
-   * Opens Find in repository or Go to file for the Code thread in view, the
-   * dialog its chords open. Absent when no Code thread is in view.
+   * Opens Find in repository or Go to file for the checkout thread in view, the
+   * dialog its chords open. Absent when no checkout thread is in view.
    */
   readonly onOpenCodeSearch?: (scope: "content" | "path") => void;
   /**

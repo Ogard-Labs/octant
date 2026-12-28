@@ -53,7 +53,7 @@ function fixture(
     bootstrap: vi.fn(async () => ({
       threads: overrides.threads ?? [{ id: threadId, projectId }],
     })),
-    // Like the Work thread service: one thread by id, archived or not, and a
+    // Like the folder thread service: one thread by id, archived or not, and a
     // "not found" failure for anything the window cannot open.
     thread: vi.fn(async (_windowId: unknown, id: string) => {
       const found = [

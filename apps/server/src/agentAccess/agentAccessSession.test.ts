@@ -101,7 +101,7 @@ function deps() {
         ? { projectId: other }
         : undefined;
   // The agent's own thread at Ask first, another it made at Auto, the
-  // person's Chat thread in the granted Project, and a thread on another model.
+  // person's text thread in the granted Project, and a thread on another model.
   const askFirst = {
     kind: "code" as const,
     modelId: "fake-model",
@@ -160,7 +160,7 @@ describe("the agent grant guard", () => {
     ).toBe("refused");
   });
 
-  it("starts a Code thread only in a granted Project and only at or below the grant's level", () => {
+  it("starts a checkout thread only in a granted Project and only at or below the grant's level", () => {
     const create = (thread: Record<string, unknown>) =>
       guard({
         path: "/api/code/commands",
@@ -279,7 +279,7 @@ describe("the agent grant guard", () => {
     expect(read(projectThread)).toBe("refused");
     expect(read(projectThread, "project")).toBe("allowed");
     expect(read(strangerThread, "project")).toBe("refused");
-    // One Work thread by id, so an archived one can be restored; the archive
+    // One folder thread by id, so an archived one can be restored; the archive
     // list itself stays out of reach.
     const workRead = (path: string) => guard({ path, method: "GET" }, { threads: "project" });
     expect(workRead(`/api/work/threads/${folderThread}`)).toBe("allowed");

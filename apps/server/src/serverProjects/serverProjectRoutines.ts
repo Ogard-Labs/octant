@@ -52,7 +52,7 @@ export function serverRoutineBinding(
 }
 
 /**
- * Whether a server Project's folder answers now. A routine's Work thread is
+ * Whether a server Project's folder answers now. A routine's folder thread is
  * created on this host alone, so this is asked first: a run that cannot reach
  * its server fails, naming the server, and nothing runs anywhere.
  */

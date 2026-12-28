@@ -453,7 +453,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     narrow: true,
     waitFor: ".subagent-thread [aria-label='Your answer']",
   },
-  // The surfaces a Code thread works in; see surfaceScenes.tsx.
+  // The surfaces a checkout thread works in; see surfaceScenes.tsx.
   {
     id: "code-transcript",
     narrow: true,

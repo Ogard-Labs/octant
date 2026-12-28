@@ -1,6 +1,6 @@
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 /**
- * Pure policy for moving a Work or Code thread into another Project.
+ * Pure policy for moving a folder or checkout thread into another Project.
  *
  * A thread keeps its kind, history and guardrail level when it moves, and it
  * never gains reach the person did not bind: the destination must be a Project

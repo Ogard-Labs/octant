@@ -103,7 +103,7 @@ describe("what a review flows document reads as", () => {
     ).toMatchObject({ flows: 40, stepsPerFlow: 8, fixesAfterFailedCheck: 0 });
   });
 
-  it("uses flows in coordinator threads until the person chooses every Code thread", () => {
+  it("uses flows in coordinator threads until the person chooses every checkout thread", () => {
     expect(reviewFlowsUseIn(empty)).toBe("coordinator-threads");
     expect(
       reviewFlowsUseIn(sent({ ...empty, useFlowsIn: THREAD_PROTOCOL.everyCheckoutThread })),

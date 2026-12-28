@@ -226,7 +226,7 @@ export const NavigatorProposalId = GuidString.pipe(Schema.brand("NavigatorPropos
 export type NavigatorProposalId = typeof NavigatorProposalId.Type;
 
 const NavigatorProposalThread = {
-  /** The Work or Code thread Navigator named, as the host resolved it. */
+  /** The folder or checkout thread Navigator named, as the host resolved it. */
   threadId: GuidString,
   mode: Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]),
   threadTitle: NonEmptyTrimmedString,

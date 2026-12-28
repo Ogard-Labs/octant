@@ -146,7 +146,7 @@ const fetchOf = (
   ...extra,
 });
 
-describe("a webhook signing secret in a shared Work thread", () => {
+describe("a webhook signing secret in a shared folder thread", () => {
   it("reaches a visitor redacted, in a settled message and a still-streaming reply", async () => {
     const secret = "whsec_5WbX1kEMOo2N8gQk9Ff3LhZtA7cYdRsV";
     const context = setup({
@@ -469,8 +469,8 @@ describe("sharing a thread with a visitor", () => {
   });
 });
 
-describe("sharing a Work thread", () => {
-  it("a Work thread can be shared, and its visitor reads only redacted messages and state", async () => {
+describe("sharing a folder thread", () => {
+  it("a folder thread can be shared, and its visitor reads only redacted messages and state", async () => {
     const turn = {
       requestId: decodeFolderTurnRequestId("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
       turnId: "turn-1",
@@ -826,7 +826,7 @@ describe("a secret a Chat or Code reply is still writing", () => {
   );
 });
 
-/** A store whose Code thread has these transcript rows and no message sent into a running turn. */
+/** A store whose checkout thread has these transcript rows and no message sent into a running turn. */
 function codeRows(rows: () => ReadonlyArray<Record<string, unknown>>) {
   return {
     prepare: (sql: string) => ({

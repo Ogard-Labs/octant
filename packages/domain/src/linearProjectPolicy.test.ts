@@ -95,7 +95,7 @@ describe("Linear project mapping and agent read policy", () => {
     ).toThrow(/This Project cannot be linked to a Linear team/);
   });
 
-  it("authorizes octant_linear only for active Code threads with a bound target and fresh ready capability", () => {
+  it("authorizes octant_linear only for active checkout threads with a bound target and fresh ready capability", () => {
     const base = {
       mode: "code" as const,
       threadLifecycle: "active",

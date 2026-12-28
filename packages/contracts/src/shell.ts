@@ -1233,7 +1233,7 @@ export const ShellSettings = Schema.Struct({
   textThreadsEnabled: Schema.Boolean,
   folderThreadsEnabled: Schema.Boolean,
   /**
-   * Where Octant puts what nobody gave a home: Work and Code threads started
+   * Where Octant puts what nobody gave a home: folder and checkout threads started
    * without a Project bind `<folder>/Work` and `<folder>/Code`, and artifact
    * files mirror under `<folder>/Artifacts` unless the mirror says otherwise.
    * Absent means the host's own default (`~/Octant`); the host fills it in on
@@ -2196,7 +2196,7 @@ const FilesWorkspaceTab = Schema.Struct({
  * restore whose sidecar the host no longer knows can say so instead of
  * silently swapping in a fresh, empty conversation. The tab carries no
  * transcript, provider, or authority of its own: the sidecar is an ordinary
- * Chat thread and the host owns everything else about it.
+ * text thread and the host owns everything else about it.
  */
 const SideChatWorkspaceTab = Schema.Struct({
   kind: Schema.Literal("side-chat"),
@@ -2216,7 +2216,7 @@ const SideChatWorkspaceTab = Schema.Struct({
  * through the existing preview contracts; a missing, changed, revoked, or
  * offline source restores as an honest unavailable/stale placeholder.
  *
- * `checkoutThreadId` carries the optional Code thread binding so the pure
+ * `checkoutThreadId` carries the optional checkout thread binding so the pure
  * authority policy can fail closed across worktrees within the same Code
  * Project; the host still enforces worktree containment.
  */

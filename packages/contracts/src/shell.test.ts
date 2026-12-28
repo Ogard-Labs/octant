@@ -1556,7 +1556,7 @@ describe("workspace context and surface catalog", () => {
     expect(decoded.checkoutThreadId).toBeUndefined();
   });
 
-  it("decodes a preview tab without optional viewer state and with a Code thread binding", () => {
+  it("decodes a preview tab without optional viewer state and with a checkout thread binding", () => {
     const previewTab = {
       kind: "preview",
       id: ids.newTab,

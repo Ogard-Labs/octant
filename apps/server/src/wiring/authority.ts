@@ -136,7 +136,7 @@ export function readHistoricalDelegatedThreadIds(
 }
 
 /**
- * Where a Code thread's running-turn posture is read from. A runtime the host
+ * Where a checkout thread's running-turn posture is read from. A runtime the host
  * was started with never sees the host's registry, so it answers for its own
  * turns; otherwise the registry is the one the host-built runtime keeps its
  * running turns in. Either way one source answers, so a turn narrowed to Plan
@@ -157,7 +157,7 @@ export type AuthorityDependencies = Pick<ServerStart, "options" | "persistence">
     FoundationsWiring,
     "browserAuthority" | "personDevices" | "folderThreadProjection" | "resolveThreadStrict"
   > & {
-    /** The level a Work thread's running turn holds; wired later, read per call. */
+    /** The level a folder thread's running turn holds; wired later, read per call. */
     readonly runningFolderTurnAccess: (threadId: string) => FolderThreadAccess | undefined;
     /** Whether that turn started with the kept sandbox; wired later, read per call. */
     readonly runningFolderTurnSandbox: (threadId: string) => boolean | undefined;
@@ -436,7 +436,7 @@ export function wireAuthority(deps: AuthorityDependencies) {
     }
     return true;
   };
-  // Historical peer-delegated Work threads ran under the host scope for a peer
+  // Historical peer-delegated folder threads ran under the host scope for a peer
   // granted one Project, so host-wide person memory stays withheld from those
   // threads and any subagent they spawn after restart.
   const peerDelegatedThreads = readHistoricalDelegatedThreadIds(persistence.journal);
@@ -465,7 +465,7 @@ export function wireAuthority(deps: AuthorityDependencies) {
     isPairedDeviceScope,
     // The thread must still be active and in the Project the prompt
     // recorded, which is what a paired device's turn was admitted under. A
-    // prompt with no Project is a Chat thread's, which must still have none.
+    // prompt with no Project is a text thread's, which must still have none.
     threadAuthorityIsCurrent: (threadId, projectId) => {
       const folderlessThread = () => {
         try {
@@ -514,7 +514,7 @@ export function wireAuthority(deps: AuthorityDependencies) {
       ),
     onChanged: () => machineChangeFeed.publish(["tool-approvals"]),
   });
-  // Routines a Work or Code thread's agent proposed, waiting for the window
+  // Routines a folder or checkout thread's agent proposed, waiting for the window
   // whose turn raised them. A prompt like the tool approvals above, so it
   // rides the same change topic.
   const routineProposalService = new RoutineProposalService({

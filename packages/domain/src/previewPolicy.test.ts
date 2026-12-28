@@ -608,7 +608,7 @@ describe("authorizePreviewTarget host identity", () => {
   });
 });
 
-describe("authorizePreviewTarget Code thread scoping", () => {
+describe("authorizePreviewTarget checkout thread scoping", () => {
   it("denies a Code target bound to a different active thread", () => {
     expect(
       authorizePreviewTarget({
@@ -777,7 +777,7 @@ describe("validatePreviewSelection missing bounds fail closed", () => {
   });
 });
 
-describe("authorizePreviewTarget Code thread fail-closed", () => {
+describe("authorizePreviewTarget checkout thread fail-closed", () => {
   it("denies a bound Code target when no active thread is supplied", () => {
     expect(
       authorizePreviewTarget({

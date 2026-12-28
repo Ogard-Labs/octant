@@ -55,7 +55,7 @@ export interface MessageBubbleProps {
   readonly replyDetail?: ReplyDetailLevel;
   /**
    * Opens a file the reply cites, by the path as it wrote it; given only
-   * where the host can place the path (a Code thread).
+   * where the host can place the path (a checkout thread).
    */
   readonly onOpenCitedFile?: (path: string) => void;
 }

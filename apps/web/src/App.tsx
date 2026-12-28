@@ -1904,7 +1904,7 @@ function LaunchedShell(
   const [emptyDockDismissed, setEmptyDockDismissed] = useState(false);
   // The thread whose side panel toggle asked for the panel ("" for the dock
   // with no thread): beside Environment's card alone the panel then draws its
-  // bar and its +, and a Chat thread with no tools shows it. Without it the
+  // bar and its +, and a text thread with no tools shows it. Without it the
   // card alone kept the toggle reading "Hide side panel" over a panel that was
   // not drawn. It names one thread because one flag for the window opened an
   // empty panel beside a thread that never asked.
@@ -3633,7 +3633,7 @@ function LaunchedShell(
     (pairedComputerSlotReady || pairedComputerOpenedHostId === String(createHostId))
       ? pairedComputerSlotBridge
       : undefined;
-  // Every paired computer's Code threads and asks, listed in this window and
+  // Every paired computer's checkout threads and asks, listed in this window and
   // each opened on its own computer through that computer's start screen.
   // When each refresh of the paired computers starts; active work asks each
   // computer then, on its own, and the shell does not render for it.
@@ -3968,7 +3968,7 @@ function LaunchedShell(
       folderThreadNavigation.navigation,
     ],
   );
-  // Bringing a Code thread's tab in front is the user opening it: the thread's
+  // Bringing a checkout thread's tab in front is the user opening it: the thread's
   // view — or its error state — fills the workspace, so its unread dot is
   // spent here. A thread already open in a background tab re-runs no
   // controller activation when it is refocused, so without this the dot a
@@ -4069,7 +4069,7 @@ function LaunchedShell(
       activeCheckoutThreadId === undefined ? undefined : String(activeCheckoutThreadId),
     covered: threadsCovered,
   });
-  // The Apple projects the host lists at the root of the Code thread in view.
+  // The Apple projects the host lists at the root of the checkout thread in view.
   // The window's own Code reader binds to no thread, so the root comes from
   // that thread's own controller. Nothing is inferred from the Project name: a
   // checkout with no Xcode project simply offers no workbench entry point.
@@ -5552,7 +5552,7 @@ function LaunchedShell(
   // What the terminal cycle chords walk. A terminal reads it when a chord is
   // pressed, so it holds whatever the newest render saw.
   const terminalShell = useRef<TerminalShellFacts>(undefined);
-  // The pull requests the active Code thread is already about, offered where a
+  // The pull requests the active checkout thread is already about, offered where a
   // reader adds a tab. Read from the same catalogue the Environment panel uses,
   // so the two never disagree.
   const dockThreadRepository =
@@ -5581,7 +5581,7 @@ function LaunchedShell(
   const dockHasPullRequestTab = displayedDockState.tabs.some(
     (tab) => tab.surface === "pull-request",
   );
-  // A Chat thread shows its side panel only for its agents or an open tool,
+  // A text thread shows its side panel only for its agents or an open tool,
   // or when the panel's toggle in its header asks for it: the + there is the
   // only way to its tools. An open pull-request tab keeps the side panel
   // available in every mode and even beside a start screen.
@@ -6354,7 +6354,7 @@ function LaunchedShell(
       ? projectController.activeProject
       : undefined;
   /**
-   * The active Code thread's usage, with the model's resolved context window
+   * The active checkout thread's usage, with the model's resolved context window
    * (set by the person, reported, learned, or its profile) standing in for a
    * window the provider's usage report never named. A
    * reported window always wins — the declared figure only answers what the
@@ -6392,7 +6392,7 @@ function LaunchedShell(
    * Whether the active thread's runtime reports usage, as the host's last
    * connection check described it. Every mode carries it: Octant plans Work
    * and Chat turns itself, but an ACP agent still reports nothing, and the
-   * meter must say so there as it does for a Code thread.
+   * meter must say so there as it does for a checkout thread.
    */
   const activeThreadProviderInstanceId =
     activeMode === "code"
@@ -7864,7 +7864,7 @@ function LaunchedShell(
     const workPaneThreads = folderThreadNavigation.navigation.map(restingFolderThread);
     // Workers the person has not asked to see in the sidebar stay out of the
     // list but still count on their coordinator's row. Everything else that
-    // reads Code threads (Needs you, search, the Agents dock) keeps the full list.
+    // reads checkout threads (Needs you, search, the Agents dock) keeps the full list.
     const { threads: codeSidebarThreads, hiddenProjectWorkers } = sidebarThreadsWithWorkers(
       codeProjectThreads,
       checkoutThreadController.bootstrap?.settings,
@@ -8696,7 +8696,7 @@ function LaunchedShell(
   // Work and Code start screens share one shape: tiles, then the card area.
   // Code reads the host's activity line off the board; Work has no board card to
   // read, so its rows come from the navigation rows that already say a turn is
-  // executing. Work counts its Chat and Work threads together, as its list does.
+  // executing. Work counts its text and folder threads together, as its list does.
   const workingNowHost =
     props.hostBridge === undefined
       ? remoteHostLabel(props.launch.serverUrl, localHost?.displayName)
@@ -10501,7 +10501,7 @@ function LaunchedShell(
     }
   }
 
-  // Starts a Chat thread in the Chat Project on screen, when one is active,
+  // Starts a text thread in the Chat Project on screen, when one is active,
   // and opens it; undefined when the host would not start one.
   async function openNewFolderlessThread(title: string) {
     const candidateChatProjectId =

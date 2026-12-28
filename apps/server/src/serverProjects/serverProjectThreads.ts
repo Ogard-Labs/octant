@@ -25,10 +25,10 @@ import type { ServerRuntimeRecords } from "./serverRuntimeRecords";
 import { createServerShell, type ServerShellOptions } from "./serverShell";
 
 /**
- * Code threads in a server Project. Canonical: docs/design/server-projects.md
+ * checkout threads in a server Project. Canonical: docs/design/server-projects.md
  * § Threads.
  *
- * A server Project's thread is an ordinary Code thread on this host's journal
+ * A server Project's thread is an ordinary checkout thread on this host's journal
  * whose checkout is a `remote-root` derived from the Project alone, under
  * labels of its own, so it never names a checkout of the retired SSH target
  * build and no local Files, Git, terminal, test, or checkpoint path resolves
@@ -224,7 +224,7 @@ export type ServerCheckoutTurnBinding =
 export const SERVER_RUNTIME_NOT_HARNESS =
   "A thread in a Project on a server runs on the Octant Harness, or on a runtime that runs on the server itself, such as Codex. This one acts on this computer's files. Choose another model.";
 
-/** Said when a Work thread in a server Project picks a runtime other than the Octant Harness. */
+/** Said when a folder thread in a server Project picks a runtime other than the Octant Harness. */
 export const SERVER_WORK_RUNTIME_NOT_HARNESS =
   "This server Project requires the Octant Harness. Choose a model that can use the files on that server.";
 

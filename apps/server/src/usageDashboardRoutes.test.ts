@@ -178,7 +178,7 @@ function seedUsageData(journal: Journal): void {
 }
 
 /**
- * One Chat thread per Project plus one unfiled thread, each with a usage row.
+ * One text thread per Project plus one unfiled thread, each with a usage row.
  * Written straight to the projections the dashboard reads so the fixture states
  * exactly which rows a Project-scoped window may and may not receive.
  */

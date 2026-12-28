@@ -158,7 +158,7 @@ export interface ThreadProviderMentionsSources {
 }
 
 /**
- * The provider's own skills and plugins available for a Work or Code thread
+ * The provider's own skills and plugins available for a folder or checkout thread
  * (or draft) in its bound folder, for the composer's `@` menu.
  *
  * Project skills are queried and returned ONLY when the thread's launch

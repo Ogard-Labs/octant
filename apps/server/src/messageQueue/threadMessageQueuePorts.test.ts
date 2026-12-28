@@ -389,7 +389,7 @@ describe("queued turn admission", () => {
         hostId: "local",
         title: "Queue version",
       });
-      if (created.kind !== "thread-created") throw new Error("Expected a Chat thread.");
+      if (created.kind !== "thread-created") throw new Error("Expected a text thread.");
       firstTurn = chat.execute({
         kind: THREAD_COMMAND.text.sendTurn,
         threadId: created.thread.id,
@@ -880,7 +880,7 @@ describe("queued turn admission", () => {
     expect(await port.inspect(input)).toMatchObject({ status: "ready" });
   });
 
-  it("holds a Work thread's queue while a person's Done mark stands, and releases it after reactivation", async () => {
+  it("holds a folder thread's queue while a person's Done mark stands, and releases it after reactivation", async () => {
     const { deps } = setup();
     const now = thread.createdAt;
     const projectId = "92000000-0000-4000-8000-000000000010";
@@ -1353,7 +1353,7 @@ describe("a turn parked on a usage limit", () => {
     });
   });
 
-  it("refuses a message for a Code thread whose worktree was cleaned up, in the host's words", async () => {
+  it("refuses a message for a checkout thread whose worktree was cleaned up, in the host's words", async () => {
     const { deps } = setup();
     const checkoutId = "92000000-0000-4000-8000-000000000012";
     const repositoryId = `repo_${"b".repeat(64)}`;

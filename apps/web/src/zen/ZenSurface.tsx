@@ -112,11 +112,11 @@ export interface ZenSurfaceProps {
   readonly message?: string;
   readonly onExit: () => void;
   readonly onAddTimer?: (durationMs: number) => void;
-  /** Adds a terminal owned by the chosen Code thread to this space. */
+  /** Adds a terminal owned by the chosen checkout thread to this space. */
   readonly onAddTerminal?: (sourceContext: ZenSourceContext) => void;
-  /** Whether the Code thread is present in the current Code snapshot. */
+  /** Whether the checkout thread is present in the current Code snapshot. */
   readonly canAddTerminal?: (sourceContext: ZenSourceContext) => boolean;
-  /** Docks a research browser for the chosen Work or Code thread. */
+  /** Docks a research browser for the chosen folder or checkout thread. */
   readonly onAddBrowser?: (sourceContext: ZenSourceContext) => void;
   /** Reads the thread catalog without opening the Threads panel. */
   readonly onLoadThreads?: () => void;

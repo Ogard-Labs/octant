@@ -1,6 +1,6 @@
 // The receiving computer's side of another member's agent acting on threads
 // here: it reads a target's mode and level, and runs each action through the
-// same Work and Code thread actions a Work turn uses on a thread in another
+// same folder and checkout thread actions a Work turn uses on a thread in another
 // Project, as the host's own scope with nobody to ask.
 
 import {
@@ -197,8 +197,8 @@ export function createPeerThreadActionsHost(
           ...(typeof input.fields.freshContext === "boolean"
             ? { freshContext: input.fields.freshContext }
             : {}),
-          // Carried as a turn here takes it: a Code thread holds its reply to
-          // it, and a Work thread refuses it in its own words.
+          // Carried as a turn here takes it: a checkout thread holds its reply to
+          // it, and a folder thread refuses it in its own words.
           ...(typeof outputSchema === "object" &&
           outputSchema !== null &&
           !Array.isArray(outputSchema)

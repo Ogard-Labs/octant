@@ -20,7 +20,7 @@ export function listsOf(
   };
 }
 
-/** A Code thread the window lists from another of the person's computers. */
+/** A checkout thread the window lists from another of the person's computers. */
 export function threadOnComputer(input: {
   readonly hostId: string;
   readonly computer: string;

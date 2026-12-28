@@ -11,7 +11,7 @@ import type {
 import { splitRepositoryName } from "./pullRequestLinkService";
 
 /**
- * How often the host looks for Code threads whose pull request merged. The
+ * How often the host looks for checkout threads whose pull request merged. The
  * evidence is already cached (the Pull requests refresh, the pull-request
  * watch and the thread's own operations), so a shorter wait finds nothing new.
  */
@@ -108,7 +108,7 @@ export function threadDeliversPullRequest(input: {
 }
 
 /**
- * Puts a Code thread away once a pull request it delivers merged. Only a
+ * Puts a checkout thread away once a pull request it delivers merged. Only a
  * merge settles a thread on its own: an opened pull request, a finished
  * investigation or a local commit is Done on the board yet still work the
  * person is likely to come back to the same day. Child work still running or
@@ -164,7 +164,7 @@ export class MergedThreadPutAway {
 
   /**
    * Looks at one thread now, by the rules of a pass, once what held it is
-   * gone. An id that is no active Code thread is left alone.
+   * gone. An id that is no active checkout thread is left alone.
    */
   async recheck(threadId: string): Promise<void> {
     if (this.#stopped || !this.#anyRuleOn()) return;

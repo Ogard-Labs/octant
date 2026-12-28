@@ -7,9 +7,9 @@ import {
 import type { RealWorkflowHost } from "./scriptedWorkflowRealHost.test-support";
 
 /*
- * What the thread's person does on a workflow's Code thread, through the
+ * What the thread's person does on a workflow's checkout thread, through the
  * routes their window uses: the thread opened in a pane, a message sent, a
- * Stop pressed, the harness session's Resume. A window reaches a Code thread
+ * Stop pressed, the harness session's Resume. A window reaches a checkout thread
  * only while its workspace shows it, as the app's own window would.
  */
 
@@ -21,7 +21,7 @@ function codeReceiver(host: RealWorkflowHost) {
 
 function checkoutOf(host: RealWorkflowHost, threadId: string): string {
   const thread = codeReceiver(host).readThread(threadId);
-  if (thread === undefined) throw new Error("The Code thread is missing.");
+  if (thread === undefined) throw new Error("The checkout thread is missing.");
   return String(thread.checkoutId);
 }
 
@@ -29,7 +29,7 @@ function objectField(value: unknown, key: string): unknown {
   return typeof value === "object" && value !== null ? Reflect.get(value, key) : undefined;
 }
 
-/** Opens the Code thread in the test window's Code layout, so its routes admit the window. */
+/** Opens the checkout thread in the test window's Code layout, so its routes admit the window. */
 export async function openCheckoutThreadInWindow(
   host: RealWorkflowHost,
   threadId: string,

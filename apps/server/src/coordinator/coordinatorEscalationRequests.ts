@@ -25,7 +25,7 @@ export interface CoordinatorEscalationRequestPorts {
     readonly worker: ThreadWithCheckout;
     readonly escalation: OpenCoordinatorEscalation;
   }>;
-  /** The Code threads this window lists: rows and their titles reach no other. */
+  /** The checkout threads this window lists: rows and their titles reach no other. */
   readonly threads: (windowId: WindowId) => Promise<ReadonlyArray<ThreadWithCheckout>>;
   /** Whether the window could start the worker's next turn, which an answer may do. */
   readonly admitsTurn: (windowId: WindowId, thread: ThreadWithCheckout) => Promise<boolean>;

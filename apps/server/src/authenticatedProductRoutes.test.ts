@@ -926,7 +926,7 @@ describe("authenticated product route dispatch", () => {
     expect(dispatch).toHaveBeenCalledOnce();
   });
 
-  it("answers a paired device's Chat thread window read under the overview read grant", async () => {
+  it("answers a paired device's text thread window read under the overview read grant", async () => {
     const dispatch = vi.fn(async () => Response.json({ ok: true }));
     const product = createAuthenticatedProductDispatch({ dispatch });
     const path =

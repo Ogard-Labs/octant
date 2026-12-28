@@ -235,7 +235,7 @@ const capabilities = {
   // Pi's RPC `compact` compacts the session it holds in every mode, outside a
   // turn (Pi's RPC command reference).
   sessionCompaction: { chat: "supported", work: "supported", code: "supported" },
-  // A rewound Code thread continues a new session file copied through the
+  // A rewound checkout thread continues a new session file copied through the
   // last kept turn's entry, as Pi's own fork writes one (`forkPiSession`);
   // the source file is never written.
   sessionRollback: "supported",

@@ -142,7 +142,7 @@ describe("DockProjectPullRequestReviewTool", () => {
     expect(screen.queryByRole("button", { name: /merge/i })).toBeNull();
   });
 
-  it("offers to continue the review in a Chat thread", async () => {
+  it("offers to continue the review in a text thread", async () => {
     const onOpenChat = vi.fn();
     render(
       <DockProjectPullRequestReviewTool

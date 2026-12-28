@@ -145,7 +145,7 @@ export async function exerciseRemoteWorkSurface(input: {
   return assertRemoteResponse("work", response, "Could not load threads from the remote computer.");
 }
 
-/** Strict Work thread mutation via authenticated remote transport. */
+/** Strict folder thread mutation via authenticated remote transport. */
 export async function exerciseRemoteWorkMutation(input: {
   readonly bridge: RemoteSessionBridge;
 }): Promise<{ readonly ok: true }> {

@@ -76,7 +76,7 @@ const WORKING_FOLDER_BOUND =
 const CHECKOUT_UNAVAILABLE = "The thread's checkout is unavailable.";
 
 /**
- * Files a Work or Code thread into another Project of the same kind. The host
+ * Files a folder or checkout thread into another Project of the same kind. The host
  * decides and refuses with a reason; the dialog applies the same rule to grey
  * out a Project the host would refuse, and names the reason beside it, so the
  * choice never reads as a dead button.

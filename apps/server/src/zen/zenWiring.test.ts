@@ -74,7 +74,7 @@ function createHarness(
         }
         const id = String(command["threadId"]);
         const existing = threads.get(id);
-        if (existing === undefined) throw new Error("Missing chat thread");
+        if (existing === undefined) throw new Error("Missing text thread");
         if (existing.version !== command["expectedVersion"]) {
           throw new Error(
             `stale expectedVersion ${String(command["expectedVersion"])} (current ${String(existing.version)})`,
@@ -264,7 +264,7 @@ describe("the desk other areas may ask about", () => {
 });
 
 describe("Zen Navigator wiring", () => {
-  it("refuses to mint or bind a Chat thread when Navigator has no default model configured", async () => {
+  it("refuses to mint or bind a text thread when Navigator has no default model configured", async () => {
     const harness = createHarness({});
 
     await expect(harness.wiring.zenService.ensureAssistant(harness.windowId)).rejects.toThrow(

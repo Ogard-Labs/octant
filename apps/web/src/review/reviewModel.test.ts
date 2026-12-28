@@ -39,7 +39,7 @@ describe("review entries", () => {
     expect(entries[1]).toMatchObject({ projectName: "No Project" });
   });
 
-  it("keeps each thread's own kind so Chat threads stay Chat", () => {
+  it("keeps each thread's own kind so text threads stay Chat", () => {
     const entries = buildReviewEntries({
       threads: [
         { mode: "chat", thread: thread({ threadId: "c", unread: true }) },

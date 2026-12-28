@@ -9,7 +9,7 @@ export type AgentTerminalLaunch = Omit<
 
 /**
  * One agent's own terminal over the host's terminal service, for a caller with
- * no Code thread of its own: a child run in its worktree, or a Work thread in
+ * no checkout thread of its own: a child run in its worktree, or a folder thread in
  * its folder. The launch is asked for when one starts, so the folder, level
  * and confinement are those of that moment, and a launch the caller may no
  * longer make starts nothing. It carries no credentials.

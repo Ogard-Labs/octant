@@ -22,7 +22,7 @@ import { fetchMobileCheckoutSettings, fetchMobileFolderSettings } from "./mobile
 import type { MobileRemoteTransport } from "./mobileInboxClient";
 
 /**
- * A Work or Code thread's level, set from a phone the host's own person
+ * A folder or checkout thread's level, set from a phone the host's own person
  * paired. Such a device sets a level as a local window does (maintainer
  * decision, 2026-11-12), so this sends the commands a window sends and asks
  * for no owner unlock. The host still decides: a session it holds to the

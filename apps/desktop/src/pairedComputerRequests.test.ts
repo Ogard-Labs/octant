@@ -618,7 +618,7 @@ describe("a window's request to a paired computer", () => {
     });
   });
 
-  it("carries a Code thread's reads and commands to a paired computer", async () => {
+  it("carries a checkout thread's reads and commands to a paired computer", async () => {
     const thread = "a1b2c3d4-0000-4000-8000-000000000001";
     const operation = "a1b2c3d4-0000-4000-8000-000000000002";
     const content = "a1b2c3d4-0000-4000-8000-000000000003";

@@ -16,10 +16,10 @@ import { createServerShell, type ServerShellOptions } from "./serverShell";
 import { SERVER_WORK_RUNTIME_NOT_HARNESS } from "./serverProjectThreads";
 
 /**
- * Work threads in a server Project. Canonical: docs/design/server-projects.md
+ * folder threads in a server Project. Canonical: docs/design/server-projects.md
  * § Work Projects.
  *
- * A server Work Project's thread is an ordinary Work thread on this host's
+ * A server Work Project's thread is an ordinary folder thread on this host's
  * journal whose binding revision is derived from the Project alone, under a
  * label of its own, so it never names a local Project's binding and no local
  * Work file, folder, or terminal path resolves it. A turn runs only on the
@@ -39,7 +39,7 @@ function digestUuid(label: string, project: ServerProject): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }
 
-/** The binding revision every Work thread in this server Project is created against. */
+/** The binding revision every folder thread in this server Project is created against. */
 export function serverWorkBindingRevisionId(project: ServerProject): BindingRevisionId {
   return decodeBindingRevisionId(digestUuid("octant.server-work-project-binding.v1", project));
 }
@@ -78,7 +78,7 @@ const SERVER_NOT_REGISTERED =
   "This Project's server is no longer registered in Settings › Computers & devices › Your servers, so nothing can run there.";
 
 /**
- * Binds a server Work thread's turn before anything launches: the harness's
+ * Binds a server folder thread's turn before anything launches: the harness's
  * tools with the file tools and shell on the server, or why it cannot run.
  */
 export function bindServerFolderTurn(

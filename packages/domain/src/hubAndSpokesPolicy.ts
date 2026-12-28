@@ -847,7 +847,7 @@ export function rosterMemberWebOrigin(member: RosterMember): string | undefined 
  * The page on a member's own web app that opens one of its threads: the
  * member's web origin with the continue link its paired-browser screen reads
  * at load (`continueMode` and `continueThread`), which opens a Chat, Work, or
- * Code thread by its id with no Project. Undefined for an origin that is not
+ * checkout thread by its id with no Project. Undefined for an origin that is not
  * a member's Tailscale web app as `rosterMemberWebOrigin` names one (https,
  * a `.ts.net` name, an optional port, and nothing else), or for an id that is
  * not a thread id, so nothing else can be dressed as a member's page. Opening

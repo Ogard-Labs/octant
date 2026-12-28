@@ -78,8 +78,8 @@ function newOperationId(): string {
 }
 
 /**
- * Resolve a Code thread (including checkoutId) through its own read. The host
- * bootstrap lists every Code thread, so a phone polling an open thread through
+ * Resolve a checkout thread (including checkoutId) through its own read. The host
+ * bootstrap lists every checkout thread, so a phone polling an open thread through
  * it downloaded the whole list on every tick. The thread read shows the
  * thread as its window sees it, so its execution policy is the effective one.
  */
@@ -588,7 +588,7 @@ export type MobileCheckoutTurnStep = Extract<
 >;
 
 /**
- * How many of a Code thread's turns the phone reads at once: the newest, those
+ * How many of a checkout thread's turns the phone reads at once: the newest, those
  * ending at a message search hit, or the page before the oldest it shows.
  * Load earlier adds pages, so a live turn's page stays small.
  */
@@ -618,7 +618,7 @@ export interface MobileCodeConversation {
 }
 
 /**
- * A Code thread's newest turn, its identity and status alone, from one turn
+ * A checkout thread's newest turn, its identity and status alone, from one turn
  * of the window read and none of the text behind it: the phone's light look at
  * a thread it shows settled, since a turn started elsewhere reaches it no
  * other way, and one may start and finish between two looks. Null for a
@@ -657,7 +657,7 @@ export async function readMobileCodeNewestTurn(
 }
 
 /**
- * A Code thread's newest turns with the text behind every prompt and reply.
+ * A checkout thread's newest turns with the text behind every prompt and reply.
  * The window route hands back references; the evidence batch route resolves
  * them, in as many batches as they take. Turns are kept newest first while
  * their references fit the page's bound, so the newest turn always shows whole
@@ -964,7 +964,7 @@ async function readCheckoutTurns(
 }
 
 /**
- * Send a follow-up on an existing Code thread: stage the prompt as evidence,
+ * Send a follow-up on an existing checkout thread: stage the prompt as evidence,
  * then start a provider turn on the thread's own checkout. The posture is the
  * thread's; the phone asks for nothing wider, and approvals the turn raises
  * stay on the host.
@@ -1124,7 +1124,7 @@ export type MobilePushOutcome =
     };
 
 /**
- * Pushes the branch a Code thread's checkout stands on to its own name on its
+ * Pushes the branch a checkout thread's checkout stands on to its own name on its
  * remote. It never forces. `shownBranch` is the branch the person's button
  * named: a checkout that has moved since is refused rather than pushed unseen.
  */
@@ -1238,7 +1238,7 @@ export type MobileCreatePullRequestOutcome =
   | { readonly status: "refused"; readonly message: string };
 
 /**
- * Opens a pull request for a Code thread's delivery branch (optionally pushing
+ * Opens a pull request for a checkout thread's delivery branch (optionally pushing
  * unpushed local commits first). On approval-gated threads, mints a one-use
  * device approval through `confirmOperation` for push and create.
  */
@@ -1359,7 +1359,7 @@ export type MobilePullBranchOutcome =
   | { readonly status: "refused"; readonly message: string };
 
 /**
- * Fast-forwards a Code thread's checkout to its delivery remote branch of the
+ * Fast-forwards a checkout thread's checkout to its delivery remote branch of the
  * same name (`observe-git` -> `pull-git`). Never merges or rebases.
  */
 export async function pullMobileCodeBranch(input: {
@@ -1450,7 +1450,7 @@ const TERMINAL_BROWSER_GRANT_REFUSALS: Readonly<Record<TerminalBrowserGrantRefus
     "grant-unavailable": "Octant could not change Browser access for this terminal.",
   };
 
-/** Revokes an active Terminal Browser grant on a Code thread terminal without stopping the shell. */
+/** Revokes an active Terminal Browser grant on a checkout thread terminal without stopping the shell. */
 export async function revokeMobileTerminalBrowserGrant(input: {
   readonly transport: MobileRemoteTransport;
   readonly thread: Pick<ThreadWithCheckout, "id" | "checkoutId">;

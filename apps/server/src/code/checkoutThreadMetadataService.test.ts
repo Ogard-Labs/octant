@@ -27,7 +27,7 @@ import {
 } from "./checkoutThreadMetadataService";
 import { summarizeThreadHistory } from "./codeOperationEventStore";
 
-describe("Code thread known pull-request identities", () => {
+describe("Checkout thread known pull-request identities", () => {
   it("retains the recorded opener across updates and a merge in summarized history", () => {
     const frames = ["created", "existing", "merged"].map((state, index) =>
       frame(
@@ -1371,7 +1371,7 @@ describe("CheckoutThreadMetadataService investigation-result gating", () => {
   });
 });
 
-describe("Code thread history summary", () => {
+describe("Checkout thread history summary", () => {
   it("answers the board, pull-request join and child readers as the whole history does", async () => {
     const otherOperation = "00000000-0000-4000-8000-000000002099";
     const at = (minute: number) => `2026-07-20T22:${String(minute).padStart(2, "0")}:00.000Z`;

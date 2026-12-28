@@ -49,7 +49,7 @@ type ModeSearch =
 const MODES: ReadonlyArray<MobileTranscriptMode> = ["chat", "work", "code"];
 
 /**
- * Searches one host's Chat, Work, and Code threads at once: titles, messages,
+ * Searches one host's text, folder and checkout threads at once: titles, messages,
  * and tool output, through the host's search across modes, the read the
  * desktop's thread search uses. A host that predates it answers through each
  * mode's message search instead, and each mode answers on its own there: the

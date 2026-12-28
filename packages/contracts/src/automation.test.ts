@@ -327,7 +327,7 @@ describe("automation contracts", () => {
     }
     expect(() => persists({ ...chat, projectLevel: "opted-in" })).toThrow();
     expect(() => persists({ ...chat, runLevel: "ask-first" })).toThrow();
-    // A Chat thread may have a follow-up, as a Work or Code thread may.
+    // A text thread may have a follow-up, as a folder or checkout thread may.
     expect(
       persists({
         ...chat,
@@ -445,7 +445,7 @@ describe("automation contracts", () => {
       persists({ ...code, targetPolicy: "same-thread", originThreadId: ids.run }),
     ).toBeDefined();
     expect(() => persists(code)).toThrow();
-    // A Work thread is never a coordinator, so it keeps no playbooks.
+    // A folder thread is never a coordinator, so it keeps no playbooks.
     expect(() =>
       persists({
         ...definition,
@@ -536,7 +536,7 @@ describe("automation contracts", () => {
     }
   });
 
-  it("accepts and runs a recurring routine in a Chat thread", () => {
+  it("accepts and runs a recurring routine in a text thread", () => {
     const chatAuthority = {
       ...approvalAuthority,
       filesystem: false,
@@ -580,7 +580,7 @@ describe("automation contracts", () => {
     expect(() => persists({ ...chat, quietWhenNothingToDo: true })).toThrow();
     // Still no level in Chat, in a thread or not.
     expect(() => persists({ ...chat, runLevel: "ask-first" })).toThrow();
-    // A person sets one up from the Chat thread, and only to run there.
+    // A person sets one up from the text thread, and only to run there.
     const request = {
       kind: "create-thread-routine",
       threadId: ids.run,

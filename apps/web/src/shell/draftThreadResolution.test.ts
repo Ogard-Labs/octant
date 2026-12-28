@@ -42,7 +42,7 @@ describe("resolveWorkProviderChoice with Work's default", () => {
     label: "Preferred",
   };
 
-  it("starts a new Work thread on the default from Settings when nothing was picked", () => {
+  it("starts a new folder thread on the default from Settings when nothing was picked", () => {
     expect(
       resolveWorkProviderChoice([first, preferred], undefined, undefined, {
         defaultProviderInstanceId: preferred.instanceId,

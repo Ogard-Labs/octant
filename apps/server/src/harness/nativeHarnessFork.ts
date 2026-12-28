@@ -116,7 +116,7 @@ export interface CodeForkHarnessSeedDependencies {
   readonly transcripts: NativeHarnessTranscriptStore;
   /** The driver kind of a harness provider instance; undefined for any other provider. */
   readonly harnessDriverKind: (instanceId: ProviderInstanceId) => ProviderDriverKind | undefined;
-  /** Every turn of a Code thread, oldest first; undefined when it cannot all be read. */
+  /** Every turn of a checkout thread, oldest first; undefined when it cannot all be read. */
   readonly sourceTurns: (
     threadId: CheckoutForkOrigin["threadId"],
   ) => ReadonlyArray<CheckoutConversationTurn> | undefined;

@@ -291,7 +291,7 @@ export interface DesignStudioHostInput {
    * has moved since.
    */
   readonly heldAsks?: Map<string, HeldStudioAsk>;
-  /** Opens a Code thread draft in the Canvas's Project; absent without one. */
+  /** Opens a checkout thread draft in the Canvas's Project; absent without one. */
   readonly startCheckoutThread?: (prompt: string) => void;
   readonly phoneLink?: string;
   readonly sendToPhone?: DesignStudioHost["sendToPhone"];

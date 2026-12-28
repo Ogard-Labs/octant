@@ -442,7 +442,7 @@ describe("folding the groups of the Project tree", () => {
     const expandProjectThreadsRequest = { projectId: projectA.id, sequence: 1 };
     const { rerender } = render(sidebar({ threads, expandProjectThreadsRequest }));
     await user.click(screen.getByRole("button", { name: "Collapse Storefront" }));
-    // The window asks this only while a Chat thread is in front.
+    // The window asks this only while a text thread is in front.
     rerender(sidebar({ threads }));
     rerender(sidebar({ threads, expandProjectThreadsRequest }));
     const folded = screen.getByRole("button", { name: "Expand Storefront" });

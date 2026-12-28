@@ -548,7 +548,7 @@ describe("mobile Code follow-through", () => {
     };
   }
 
-  it("reads a Code thread's conversation with the text behind each prompt and reply", async () => {
+  it("reads a checkout thread's conversation with the text behind each prompt and reply", async () => {
     const requests: Array<{ method: string; path: string }> = [];
     const conversation = await loadMobileCodeConversation(transport(requests), threadId);
     expect(conversation).toEqual({
@@ -1437,7 +1437,7 @@ describe("mobile Code follow-through", () => {
     ).rejects.toMatchObject({ category: "unavailable" });
   });
 
-  it("opens a Code thread through its own thread route and never through the host's Code bootstrap", async () => {
+  it("opens a checkout thread through its own thread route and never through the host's Code bootstrap", async () => {
     const requests: Array<{ method: string; path: string }> = [];
 
     const opened = await loadMobileCheckoutThread(transport(requests), threadId);

@@ -3217,7 +3217,7 @@ describe("canvas routes", () => {
       body: { kind: "found", canvasId: String(result.card.canvasId), title: result.card.title },
     });
     expect(await ask("deck")).toEqual({ status: 200, body: { kind: "none" } });
-    // The window reads the thread as the Chat thread it is; as a Work thread it
+    // The window reads the thread as the text thread it is; as a folder thread it
     // shows nothing, so nothing is named.
     expect(await ask("doc", "work")).toEqual({ status: 200, body: { kind: "none" } });
     expect((await ask("slides")).status).toBe(400);
@@ -4210,7 +4210,7 @@ describe("canvas routes", () => {
     });
   });
 
-  it("serves a Canvas owned by a Chat thread outside every Project to a Chat window with no Project, lists it on that thread, and files its exports under the host folder", async () => {
+  it("serves a Canvas owned by a text thread outside every Project to a Chat window with no Project, lists it on that thread, and files its exports under the host folder", async () => {
     const route = createRevisionRoute(new CanvasProjection(), { threadOwned: true });
     const headers = { "x-octant-window-capability": windowCapability };
 
@@ -4273,7 +4273,7 @@ describe("canvas routes", () => {
     expect(JSON.parse(await refused!.text()).kind).toBe("unauthorized");
   });
 
-  it("shares a Canvas owned by a Chat thread outside every Project through a link destination once the person approves, and refuses a window in another mode", async () => {
+  it("shares a Canvas owned by a text thread outside every Project through a link destination once the person approves, and refuses a window in another mode", async () => {
     const publishedPages: string[] = [];
     let journal: Journal | undefined;
     const route = createRevisionRoute(new CanvasProjection(), {
@@ -4714,7 +4714,7 @@ describe("paired device Canvas reads", () => {
   const pairedReaderContexts: CanvasRouteDependencies["activeContextResolver"] = async (readerId) =>
     String(readerId) === String(windowId) ? { mode: "chat", projectId } : undefined;
 
-  /** The device may open the seeded Chat thread, filed in `filedIn`, and no other. */
+  /** The device may open the seeded text thread, filed in `filedIn`, and no other. */
   function threadReads(filedIn: typeof projectId | null = projectId): ThreadReadAuthority {
     return createThreadReadAuthority({
       chat: (id) => {

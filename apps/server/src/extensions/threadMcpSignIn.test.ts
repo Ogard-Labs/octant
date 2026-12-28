@@ -325,7 +325,7 @@ describe("what a thread's next turn runs as", () => {
     expect(records("chat")("chat", threadId)).toMatchObject({ projectId, pinnedExtensionIds: [] });
   });
 
-  it("marks a Work or Code thread in a server Project, which carries hosted connectors only", () => {
+  it("marks a folder or checkout thread in a server Project, which carries hosted connectors only", () => {
     expect(records("work", { onServer: true })("work", threadId)).toMatchObject({
       onServer: true,
       pinnedExtensionIds: [linear],

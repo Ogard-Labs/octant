@@ -56,7 +56,7 @@ export interface ScaleFixtureSummary {
     readonly cursor: number;
   }>;
   readonly liveFolderThreadIds: ReadonlyArray<ThreadId>;
-  /** A Code thread with a full transcript. */
+  /** A checkout thread with a full transcript. */
   readonly sampledCode: { readonly threadId: string; readonly turns: number };
 }
 

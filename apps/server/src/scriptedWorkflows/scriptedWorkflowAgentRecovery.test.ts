@@ -1161,7 +1161,7 @@ describe.each([
   });
 });
 
-describe("a thread wait reading a real Work thread", () => {
+describe("a thread wait reading a real folder thread", () => {
   it("settles on a person's Done mark that did not put the thread away, after the turn it armed on", async () => {
     const host = await realHost(false);
     const turn = await ordinaryTurn(host, "[fx:look] Look.");
@@ -1293,7 +1293,7 @@ function codeStepOf(host: RealWorkflowHost, runId: string, seq = 1, slot = "firs
   return { runId, operationId: claim.identity.operationId, threadId };
 }
 
-/** The provider turns on a Code thread, oldest first, by operation id. */
+/** The provider turns on a checkout thread, oldest first, by operation id. */
 function checkoutTurnsOn(host: RealWorkflowHost, threadId: string): ReadonlyArray<string> {
   return host.engine.host.code?.providerTurnsOnThread(threadId) ?? [];
 }
@@ -1416,7 +1416,7 @@ function harnessResumes(host: RealWorkflowHost, threadId: string): number {
   ).length;
 }
 
-/** The person opens a Code thread in their window, as clicking it in the sidebar does. */
+/** The person opens a checkout thread in their window, as clicking it in the sidebar does. */
 async function personOpensThread(host: RealWorkflowHost, threadId: string): Promise<void> {
   const shell = await host.boot.json("/api/shell/bootstrap", "POST");
   if (!isRecord(shell)) throw new Error("The shell has no workspace.");
@@ -1450,7 +1450,7 @@ async function personResumesThread(host: RealWorkflowHost, threadId: string): Pr
   });
 }
 
-/** A message the person types into a Code thread from their window; answers its operation id. */
+/** A message the person types into a checkout thread from their window; answers its operation id. */
 async function personSends(
   host: RealWorkflowHost,
   threadId: string,

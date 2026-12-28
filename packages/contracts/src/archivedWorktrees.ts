@@ -6,7 +6,7 @@ import { ProjectId } from "./projects";
 const text = (max: number) => Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(max));
 
 /**
- * A managed worktree whose Code thread is archived and that is still on disk:
+ * A managed worktree whose checkout thread is archived and that is still on disk:
  * one row in Settings › Worktrees. The size is a bounded walk of the
  * folder, so `sizeComplete` is false when the walk stopped early and the real
  * size is larger.

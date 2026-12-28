@@ -158,7 +158,7 @@ export function RoutineProposalPrompt(props: {
   }
   const inThisThread = pending.targetPolicy === "same-thread";
   const followUp = inThisThread && pending.trigger.kind === "once";
-  // The level is the proposing turn's, stored on the proposal. A Chat thread has
+  // The level is the proposing turn's, stored on the proposal. A text thread has
   // nothing to change, so it has none. Without one, a run in this thread takes
   // the thread's level when it runs and a new thread asks first.
   const levelClause =

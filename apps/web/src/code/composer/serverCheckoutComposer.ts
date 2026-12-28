@@ -5,7 +5,7 @@ import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts/prov
 export const SERVER_CHECKOUT_THREAD_PROVIDER_UNAVAILABLE =
   "Runs on this computer's files; a Project on a server runs on the Octant Harness, or on a runtime that runs on the server itself.";
 
-/** Why a runtime is not offered for a Work thread in a server Project. */
+/** Why a runtime is not offered for a folder thread in a server Project. */
 export const SERVER_FOLDER_THREAD_PROVIDER_UNAVAILABLE =
   "This thread needs the Octant Harness to run in a Project on a server.";
 
@@ -14,7 +14,7 @@ export const SERVER_FOLDER_THREAD_PROVIDER_UNAVAILABLE =
  * are on the server, or a runtime that reports it runs on the server itself.
  */
 function runsInServerProject(group: PickerGroup, mode: "code" | "work"): boolean {
-  // A Work thread on a server runs on the Octant Harness only.
+  // A folder thread on a server runs on the Octant Harness only.
   return (
     group.runtime === "octant-harness" || (mode === "code" && group.serverPlacement === "supported")
   );

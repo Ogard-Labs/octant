@@ -57,7 +57,7 @@ export interface PairedComputerCheckoutThreadClients {
 }
 
 /**
- * The clients a desktop window uses to start and follow Code threads on a
+ * The clients a desktop window uses to start and follow checkout threads on a
  * computer it paired, carried over that computer's session. In the desktop
  * window that session reaches the computer through Electron main's bounded
  * request channel. Only the Browser's watch and control streams hold a read

@@ -41,7 +41,7 @@ export interface ThreadPlanAccessLookup {
  * Authorizes Thread Plan reads and commands for both local windows and paired
  * remote devices. Local windows must hold the owning Project in that mode's
  * workspace; paired devices have no persisted window workspace and instead
- * reach active Work or Code threads belonging to active Projects (matching
+ * reach active folder or checkout threads belonging to active Projects (matching
  * `playbookRoutes.ts`).
  */
 export function authorizeThreadPlanAccess(

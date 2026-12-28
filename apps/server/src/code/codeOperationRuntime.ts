@@ -628,7 +628,7 @@ export interface CodeOperationRuntimeOptions {
    */
   readonly providerToolCallPauseLimitMs?: () => number | null;
   /**
-   * The extra folders of a Code thread's Project, read at each turn start so
+   * The extra folders of a checkout thread's Project, read at each turn start so
    * a folder added or removed applies from the next turn. Absent reads none.
    */
   readonly readProjectExtraFolders?: (
@@ -738,7 +738,7 @@ export interface CodeOperationRuntimeOptions {
   readonly pullRequestExtended?: CodePullRequestExtendedPort;
   readonly reviewFiles: ReviewFindingFilePort;
   readonly evidence: CodeOperationEvidencePort;
-  /** The images Code threads have staged for their next turn. */
+  /** The images checkout threads have staged for their next turn. */
   readonly attachments?: CheckoutAttachmentStore;
   /** Gives each local turn the thread's durable folder for runtime scratch. */
   readonly runtimeScratch?: Pick<ThreadRuntimeScratch, "forLaunch">;
@@ -1009,7 +1009,7 @@ export interface CodeOperationRuntimeOptions {
   /** Optional Project-fixed Linear tools composed per active turn, as for GitHub. */
   readonly linearReadTools?: (input: CodeTrackerToolInput) => AppManagedToolSet | undefined;
   /**
-   * The threads tool for one turn: a view of the other Code threads of this
+   * The threads tool for one turn: a view of the other checkout threads of this
    * thread's Project, messaging them where the host admits it, and the
    * planner's board. Asked once per turn, so its read and wait bounds are the
    * turn's. `readPosture` is the turn's access posture at the moment it is
@@ -1825,7 +1825,7 @@ export interface CodeOperationRuntime {
    * the thread's folder with no turn going.
    */
   terminalRunning?(threadId: string): boolean;
-  /** Live running terminal counts keyed by Code thread id, for sidebar rows. */
+  /** Live running terminal counts keyed by checkout thread id, for sidebar rows. */
   runningTerminalCounts?(): ReadonlyMap<string, number>;
   /** Ends the shells a thread started under a checkout it has moved off. */
   endThreadTerminalsIn?(left: {
@@ -4578,7 +4578,7 @@ export function activeTurnLevel(
   return clampTurnAccessPosture({ requested: active.thread.executionPolicy, thread });
 }
 
-/** The Code thread whose running turn holds this provider session, if any. */
+/** The checkout thread whose running turn holds this provider session, if any. */
 export function threadOfActiveSession(
   activeTurns: ReadonlyMap<string, Pick<ActiveTurn, "thread" | "sessionId" | "requestedSessionId">>,
   sessionId: string,
@@ -11694,7 +11694,7 @@ function levelChangeTarget(
 }
 
 /**
- * What an adopted session is bound to on a Code thread: the session is
+ * What an adopted session is bound to on a checkout thread: the session is
  * journaled for exactly this provider, model, Project binding, checkout and
  * folder, so an adoption that finishes after any of them changed is refused.
  */
@@ -11711,13 +11711,13 @@ function adoptionBinding(thread: ThreadWithCheckout): string {
   ]);
 }
 
-/** The key a Code thread's kept provider session is held under. */
+/** The key a checkout thread's kept provider session is held under. */
 export function codeSessionKey(threadId: ThreadId): string {
   return `code:${String(threadId)}`;
 }
 
 /**
- * What a Code thread's kept provider session was started on: its level and
+ * What a checkout thread's kept provider session was started on: its level and
  * how its asks are answered, its provider and model, its checkout and
  * folder, and that it is active. A session kept past its turn on other terms
  * is stopped, so a person lowering the level, switching the model, moving

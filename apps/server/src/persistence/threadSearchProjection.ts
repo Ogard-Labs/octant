@@ -123,7 +123,7 @@ interface Statements {
  * reset.
  *
  * It finds what each thread shows: a turn an edit superseded or a rewind
- * removed leaves the index, and a deleted Chat thread's documents go with it.
+ * removed leaves the index, and a deleted text thread's documents go with it.
  * Who may see which thread is not decided here; the search read passes the
  * threads each mode lists for the caller.
  *
@@ -871,7 +871,7 @@ class SearchIndexWriter {
     }
   }
 
-  /** Remove the turns an edit superseded or a rewind took out of a Chat thread. */
+  /** Remove the turns an edit superseded or a rewind took out of a text thread. */
   dropInactiveFolderlessTurns(threadId: string): void {
     const active = new Set(readActiveFolderlessTurnIds(this.#connection, threadId));
     const indexed = this.#statements.turnKeysOf.all("chat", threadId) as ReadonlyArray<{

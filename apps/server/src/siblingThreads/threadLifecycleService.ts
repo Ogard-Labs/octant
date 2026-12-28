@@ -76,8 +76,8 @@ const execFileAsync = promisify(execFile);
 const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 export interface CheckoutThreadLifecycleDeps {
   /**
-   * The calling turn's thread when it is not a Code thread: a Work turn acting
-   * on a Code thread in another Project. Absent, the caller is a Code thread.
+   * The calling turn's thread when it is not a checkout thread: a Work turn acting
+   * on a checkout thread in another Project. Absent, the caller is a checkout thread.
    */
   readonly outsideCaller?: OutsideCaller;
   readonly uuid: () => string;
@@ -179,7 +179,7 @@ export interface CheckoutThreadLifecycleDeps {
   ) => Promise<string | undefined>;
 }
 
-/** The thread a call acts for: a Code thread, or a Work thread in another Project. */
+/** The thread a call acts for: a checkout thread, or a folder thread in another Project. */
 interface ActingCaller {
   readonly id: string;
   readonly projectId: string;
@@ -268,8 +268,8 @@ function resolveCheckoutThread(
 }
 
 /**
- * Search and paged reads of Code threads, the part of the Code port a Work
- * turn uses: a Work turn that may read a Code thread whole pages it the same
+ * Search and paged reads of checkout threads, the part of the Code port a Work
+ * turn uses: a Work turn that may read a checkout thread whole pages it the same
  * way. Admission is the tool's; this only reads.
  */
 export function createCheckoutThreadReadPort(
@@ -378,7 +378,7 @@ export function createCheckoutThreadReadPort(
 }
 
 /**
- * Implements `ThreadLifecycleToolPort` for Code threads by delegating directly
+ * Implements `ThreadLifecycleToolPort` for checkout threads by delegating directly
  * to Octant's authoritative Code commands, queue service, pending-request
  * reader, worktree metadata, and structured output store.
  */
@@ -1902,7 +1902,7 @@ export function agentMessageSender(
 }
 
 /**
- * A Code thread's transcript as paged-read items (see {@link transcriptEntries}),
+ * A checkout thread's transcript as paged-read items (see {@link transcriptEntries}),
  * every turn from the first. A Code `#thread` mention quotes only the newest
  * `MAX_THREAD_MENTION_TRANSCRIPT_ENTRIES` turns, so admission's connector check
  * saw only their answers' providers, and the guard counts those turns alone.

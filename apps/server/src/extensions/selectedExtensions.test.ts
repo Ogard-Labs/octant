@@ -544,7 +544,7 @@ describe("selected MCP servers in Work and Code", () => {
     }
   });
 
-  it("tells the tool call when a Work thread runs at Full access", async () => {
+  it("tells the tool call when a folder thread runs at Full access", async () => {
     const test = mcpFixture("work");
     const result = await test.resolve({
       mode: "work",

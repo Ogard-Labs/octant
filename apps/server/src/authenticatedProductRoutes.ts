@@ -584,7 +584,7 @@ export function classifyProductAction(request: Request): string | undefined {
   if (method === "POST" && path === "/api/thread-mentions/trackers") {
     return "project.overview.read";
   }
-  // A Code thread's Simulator or Android emulator. Its live screen and a
+  // A checkout thread's Simulator or Android emulator. Its live screen and a
   // recorded screenshot are reads; discovery, actions and input operate it,
   // each still decided by the thread's access, with the device confirming
   // below Full access.

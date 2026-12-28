@@ -70,7 +70,7 @@ function pendingProposal(
 }
 
 describe("Work coordinator policy", () => {
-  it("designates an active Work thread and refuses Code Projects, cross-Project threads, workers, and duplicate coordinators", () => {
+  it("designates an active folder thread and refuses Code Projects, cross-Project threads, workers, and duplicate coordinators", () => {
     expect(
       decideWorkCoordinatorDesignation({
         project: workProject,

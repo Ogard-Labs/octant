@@ -47,7 +47,7 @@ async function pemFromPublicKey(publicKey: CryptoKey): Promise<string> {
 }
 
 describe("mobile chat create over remote session", () => {
-  it("creates a Chat thread on the host and lists/loads it from mobile", async () => {
+  it("creates a text thread on the host and lists/loads it from mobile", async () => {
     let createdTitle = "";
     let firstPrompt = "";
     let threadVersion = 1;

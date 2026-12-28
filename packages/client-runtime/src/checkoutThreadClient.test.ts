@@ -384,7 +384,7 @@ describe("code client", () => {
     );
   });
 
-  it("keeps unchanged Code threads while replacing live steps, activity and planner membership", async () => {
+  it("keeps unchanged checkout threads while replacing live steps, activity and planner membership", async () => {
     const runtime = { threadId: ids.thread, executing: true };
     const before = {
       threads: [thread],
@@ -425,7 +425,7 @@ describe("code client", () => {
     ]);
   });
 
-  it("reads a page of archived Code threads by cursor from the archive route", async () => {
+  it("reads a page of archived checkout threads by cursor from the archive route", async () => {
     const fetch = vi
       .fn()
       .mockResolvedValue(Response.json({ threads: [thread], nextCursor: "cursor-2" }));
@@ -673,7 +673,7 @@ describe("code client", () => {
     await expect(client.branchConflicts?.(query as never)).rejects.toThrow();
   });
 
-  it("queries the Code Thread Board and decodes the resolved view", async () => {
+  it("queries the checkout thread Board and decodes the resolved view", async () => {
     const view = {
       version: 1,
       query: { version: 1, statuses: ["ready", "in-progress", "waiting", "done"] },
@@ -1058,7 +1058,7 @@ describe("code client", () => {
     );
   });
 
-  it("reads a Code thread follow-up view over the authenticated endpoint", async () => {
+  it("reads a checkout thread follow-up view over the authenticated endpoint", async () => {
     const view = {
       threadId: ids.thread,
       followUpVersion: 3,
@@ -1695,7 +1695,7 @@ describe("code client", () => {
     ).rejects.toMatchObject({ category: "unavailable" });
   });
 
-  it("puts prompt evidence for a Code thread", async () => {
+  it("puts prompt evidence for a checkout thread", async () => {
     const fetch = vi.fn().mockResolvedValue(
       new Response(
         JSON.stringify({ contentId: ids.content, digest: "a".repeat(64), byteLength: 3 }),

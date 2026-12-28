@@ -118,7 +118,7 @@ function makeAttempt(
   });
 }
 
-describe("chat thread lifecycle", () => {
+describe("text thread lifecycle", () => {
   it("keeps restricted turns out of provider changes, retries, resume and ordinary Chat", () => {
     const thread = makeThread({ toolsOff: true, restartContinuationOff: true });
     const input = {

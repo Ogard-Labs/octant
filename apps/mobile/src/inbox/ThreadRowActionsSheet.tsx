@@ -28,7 +28,7 @@ export function ThreadRowActionsSheet(props: {
   /** Opens or closes the row's details in the list; absent where it has none to add. */
   readonly details?: { readonly shown: boolean; readonly toggle: () => void } | undefined;
   readonly onMoveToFolder?: (() => void) | undefined;
-  /** Turns a scratch-folder Work thread into a named Work Project (host-person only). */
+  /** Turns a scratch-folder folder thread into a named Work Project (host-person only). */
   readonly onPromoteScratch?: (() => void) | undefined;
   /** Opens on the new-title field, as the row menu's Rename does. */
   readonly renaming?: boolean | undefined;

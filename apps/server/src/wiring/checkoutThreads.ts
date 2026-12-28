@@ -2139,7 +2139,7 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
       forgeRouter,
     );
     // Host-wide on purpose: the snapshot cache is shared across windows, so
-    // linked-thread facts must come from every persisted Code thread, not from
+    // linked-thread facts must come from every persisted checkout thread, not from
     // any window's visible subset. Session-authority overlays only change
     // executionPolicy, which no fact here reads.
     const listProjectPullRequestThreadFacts = async () => {

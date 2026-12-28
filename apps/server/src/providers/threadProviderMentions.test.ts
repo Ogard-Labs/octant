@@ -260,7 +260,7 @@ describe("reading a thread's provider mentions for the composer @ menu", () => {
     expect(await openCodeProjectModels(other)).toEqual([]);
   });
 
-  it("queries the Code thread's checkout folder and returns Project skills when nativeSetup.skills is on", async () => {
+  it("queries the checkout thread's checkout folder and returns Project skills when nativeSetup.skills is on", async () => {
     const worktreePath = makeFolder();
     const f = fixture({ checkoutKind: "managed-worktree", worktreePath });
     const result = await readThreadProviderMentions(f.sources, windowId, {
@@ -298,7 +298,7 @@ describe("reading a thread's provider mentions for the composer @ menu", () => {
     expect(accountOff.listMentions).not.toHaveBeenCalled();
   });
 
-  it("queries the Work thread's working directory when Project skills are on", async () => {
+  it("queries the folder thread's working directory when Project skills are on", async () => {
     const f = fixture({ projectType: "work", workingDirectory: "packages/app" });
     const result = await readThreadProviderMentions(f.sources, windowId, {
       kind: "mentions",

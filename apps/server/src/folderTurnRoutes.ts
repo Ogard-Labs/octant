@@ -135,7 +135,7 @@ export interface FolderTurnRouteDependencies {
   readonly now?: () => number;
   /** The member's Act item for its hub, which bounds where a device only the hub introduced may send, rewind, attach to, or Stop a Work turn. */
   readonly hubActScope?: () => HubActScopePort | undefined;
-  /** The Project a Work thread belongs to; undefined for a thread this host does not hold. */
+  /** The Project a folder thread belongs to; undefined for a thread this host does not hold. */
   readonly threadProjectId?: (threadId: ThreadId) => string | undefined;
 }
 
@@ -552,7 +552,7 @@ export function createFolderTurnRouteHandler(dependencies: FolderTurnRouteDepend
 }
 
 /**
- * A Work thread's live frames as newline-delimited JSON for as long as the
+ * A folder thread's live frames as newline-delimited JSON for as long as the
  * reader listens. One that asked for a held stream also gets a blank line at
  * once and whenever nothing was said for a while. The headers leave with the
  * first bytes, so without that first line it could not tell a quiet thread

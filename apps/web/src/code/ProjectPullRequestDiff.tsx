@@ -69,7 +69,7 @@ export interface PullRequestDiffWithNotesProps {
 /**
  * Renders a pull request's unified diff with clickable line numbers and
  * window-local line notes that deliver as one ordinary follow-up to a chosen
- * linked Code thread. A note never reaches GitHub from there; "Comment on
+ * linked checkout thread. A note never reaches GitHub from there; "Comment on
  * GitHub" is a separate, explicit destination that only drafts a review
  * comment, which the person submits from the Review box.
  */

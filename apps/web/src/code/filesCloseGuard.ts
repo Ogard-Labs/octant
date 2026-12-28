@@ -247,7 +247,7 @@ function ask(
 
 /**
  * The scope every close path for one thread's files shares: the host id a
- * workspace Code thread tab carries — absent means this computer — normalized
+ * workspace checkout thread tab carries — absent means this computer — normalized
  * the same way for registrants and closers.
  */
 export function filesCloseScope(hostId: string | undefined, threadId: string): string {

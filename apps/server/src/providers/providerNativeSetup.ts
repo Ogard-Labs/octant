@@ -53,9 +53,9 @@ export function projectTrustsProvider(
 
 export interface SessionNativeSetupInput {
   readonly providerInstanceId: ProviderInstanceId;
-  /** The thread's Work or Code Project; absent for a Chat thread, whose Project has no folder. */
+  /** The thread's Work or Code Project; absent for a text thread, whose Project has no folder. */
   readonly projectId?: ProjectId;
-  /** The Chat, Work, or Code thread the session serves; its own choice outranks the account's. */
+  /** The text, folder or checkout thread the session serves; its own choice outranks the account's. */
   readonly threadId?: string;
   readonly mode: ThreadRoute;
   readonly executionPolicy: ProviderExecutionPolicy;
@@ -116,7 +116,7 @@ export function sessionProjectCodeTrusted(
 }
 
 /**
- * Resolves a Work or Code thread's app-managed tool level, including whether
+ * Resolves a folder or checkout thread's app-managed tool level, including whether
  * its launch loads a trusted Project's own provider configuration (`projectCode`).
  */
 export function appToolLevelForThread(

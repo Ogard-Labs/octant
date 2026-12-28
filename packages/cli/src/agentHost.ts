@@ -450,7 +450,7 @@ export async function takeAgentSteering(
 }
 
 /**
- * The thread's Side Chat, opened by the host: one read-only Chat thread about
+ * The thread's Side Chat, opened by the host: one read-only text thread about
  * this thread, the same one the app's Side Chat panel shows. It can read the
  * source but never message, steer, or approve it.
  */
@@ -532,7 +532,7 @@ export function isAgentTurnRunning(thread: FolderlessThreadView | undefined): bo
 }
 
 /**
- * Chat threads on the host, newest first by when each last moved: a pin, a
+ * text threads on the host, newest first by when each last moved: a pin, a
  * rename or a snooze does not bring a thread to the top.
  */
 export async function listAgentThreads(

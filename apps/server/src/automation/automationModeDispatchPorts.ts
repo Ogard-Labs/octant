@@ -101,7 +101,7 @@ export interface AutomationFolderDispatchPort {
 /**
  * Chat adapter behind the ordinary create-thread / send-turn path. A Chat
  * routine keeps Chat's authority, so the adapter hands the host's own Chat
- * service nothing a Chat thread could not already do.
+ * service nothing a text thread could not already do.
  */
 export interface AutomationFolderlessDispatchPort {
   readonly createThread: (input: {

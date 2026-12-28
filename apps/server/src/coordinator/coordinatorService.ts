@@ -139,7 +139,7 @@ export interface CoordinatorServicePorts {
   /** Includes coordinators, designated planners and all workers, even archived workers. */
   readonly readThreads: () => ReadonlyArray<ThreadWithCheckout>;
   /**
-   * All non-archived Code threads of one Project, used by the lasting Project
+   * All non-archived checkout threads of one Project, used by the lasting Project
    * conversation to report Project-wide work without widening authority over
    * other coordinators' workers. Falls back to `readThreads()` when absent.
    */
@@ -412,7 +412,7 @@ export interface QueuedThreadMessage {
   readonly held: boolean;
 }
 
-/** The few fields that say a message reached a Code thread, and from whom. */
+/** The few fields that say a message reached a checkout thread, and from whom. */
 interface CodeMessagePeek {
   readonly mode?: string;
   readonly threadId?: string;
@@ -429,7 +429,7 @@ interface CodeMessagePeek {
 }
 
 /**
- * The message a committed frame brought into a Code thread: a turn that began
+ * The message a committed frame brought into a checkout thread: a turn that began
  * with it, or one steered into a running turn. Read before a whole frame is
  * decoded, since most frames are a turn's progress. What the host delivered,
  * and a moved turn it carried on, is nobody's message.
@@ -516,7 +516,7 @@ interface WatchedFirstTurn {
  * Coordinator threads and the Wake when a message arrives switch
  * (docs/design/coordinator-threads.md).
  *
- * The role, lineage, and switches live on the journaled Code thread; this
+ * The role, lineage, and switches live on the journaled checkout thread; this
  * service decides with the pure policy and acts through the ordinary Code
  * command and turn paths, so a worker is created and started exactly the way
  * a person's thread is. Start and wake counts and each thread's latest host

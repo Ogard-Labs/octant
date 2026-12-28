@@ -4,7 +4,7 @@ import type { CheckoutThreadFollowUp } from "@octant/contracts/code-operations";
 import type { AggregateVersion, UtcTimestamp } from "@octant/contracts/events";
 
 /**
- * Pure follow-up policy for Code threads. It mirrors the normalized chat/Work
+ * Pure follow-up policy for checkout threads. It mirrors the normalized chat/Work
  * `ThreadFollowUp` behavior for the {@link CheckoutThreadFollowUp} aggregate: the
  * marker is a durable user obligation that opens automatically or manually, is
  * evaluated on an edge (not a level), and clears only through an explicit

@@ -1112,7 +1112,7 @@ describe("CheckoutComposerAdapter", () => {
     ).toBeVisible();
   });
 
-  it("submits the chosen reasoning level with a new Code thread", async () => {
+  it("submits the chosen reasoning level with a new checkout thread", async () => {
     const user = userEvent.setup();
     const onCreateThread = vi.fn();
     const instance = decodeProviderInstance({

@@ -81,7 +81,7 @@ export class ServerBrowserAuthorityResolver implements BrowserAuthorityResolver 
         return undefined;
       }
       const revision = project.bindingHistory.at(-1);
-      // Work threads carry the binding they were created against. A missing or
+      // Folder threads carry the binding they were created against. A missing or
       // stale revision cannot borrow the Project's current root.
       if (revision === undefined || revision.revisionId !== thread.bindingRevisionId) {
         return undefined;

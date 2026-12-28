@@ -113,7 +113,7 @@ export type LocalServerBindScope = typeof LocalServerBindScope.Type;
 export const LocalServerHealth = Schema.Literals(["listening", "unresponsive", "unknown"]);
 export type LocalServerHealth = typeof LocalServerHealth.Type;
 
-/** Whether the listener belongs to this Code thread's checkout or is a leftover. */
+/** Whether the listener belongs to this checkout thread's checkout or is a leftover. */
 export const LocalServerAttribution = Schema.Literals(["current-checkout", "other"]);
 export type LocalServerAttribution = typeof LocalServerAttribution.Type;
 
@@ -169,7 +169,7 @@ export const LocalServerListener = Schema.Struct({
 export type LocalServerListener = typeof LocalServerListener.Type;
 
 /**
- * One ephemeral observation for a bound Code thread. `currentCheckout` rows
+ * One ephemeral observation for a bound checkout thread. `currentCheckout` rows
  * render above `other` leftovers; the split is authoritative rather than a
  * renderer-side sort so remote clients see the same grouping.
  */

@@ -371,7 +371,7 @@ function layOutSidebar() {
 
 /**
  * Renders the shell with `LISTED_THREADS` rows across Code and Chat, with the
- * first Code thread open, and returns the client whose navigation answer the
+ * first checkout thread open, and returns the client whose navigation answer the
  * test changes between reads.
  */
 async function renderOverListedThreads() {

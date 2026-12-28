@@ -18,8 +18,8 @@ export interface CanvasProjectFileOwner {
 /**
  * The folder `@` in a Canvas document lists: the one a file cited in the
  * Canvas's thread opens from first, so a path the search offers opens the
- * same file. A Code thread's is its own checkout, a managed worktree
- * included; a Work thread's is its working folder and the sub-folder it
+ * same file. A checkout thread's is its own checkout, a managed worktree
+ * included; a folder thread's is its working folder and the sub-folder it
  * works in. A thread of another Project, or one whose checkout is not this
  * thread's now, has none.
  */
@@ -34,7 +34,7 @@ export async function canvasProjectFileRoot(
           readonly workingDirectory?: ThreadWorkingDirectory | undefined;
         }
       | undefined;
-    /** The checkout an active Code thread is bound to now, or undefined. */
+    /** The checkout an active checkout thread is bound to now, or undefined. */
     readonly codeCheckoutRoot: (threadId: string, projectId: string) => Promise<string | undefined>;
   },
 ): Promise<string | undefined> {

@@ -219,7 +219,7 @@ function stateFromDetail(detail: CodeProjectPullRequestDetailObserved): {
 /**
  * Full pull request page shared between the Pull requests tab and a thread's
  * linked pull request: overview with markdown description and task list,
- * checks, stack + Merge stack, linked threads + Start a Code thread, Babysit,
+ * checks, stack + Merge stack, linked threads + Start a checkout thread, Babysit,
  * Merge / Merge when ready, changed files in the phone's native diff view,
  * commits, conversation timeline, and the person's review/comment/close/label
  * actions.

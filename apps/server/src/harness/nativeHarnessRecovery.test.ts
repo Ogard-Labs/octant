@@ -30,7 +30,7 @@ function facts(overrides: Partial<NativeHarnessRecoveryFacts> = {}): NativeHarne
 }
 
 describe("what stands between a restart's recovery and a resume", () => {
-  it("lets a Code thread resume only once its checkout has been confirmed since the restart", async () => {
+  it("lets a checkout thread resume only once its checkout has been confirmed since the restart", async () => {
     expect(await nativeHarnessRecoveryBlockers(facts(), view("code"))).toEqual([]);
     expect(
       await nativeHarnessRecoveryBlockers(
@@ -43,7 +43,7 @@ describe("what stands between a restart's recovery and a resume", () => {
     ).toEqual(["The thread's checkout is no longer available."]);
   });
 
-  it("refuses a Work thread whose folder is gone or now resolves somewhere else", async () => {
+  it("refuses a folder thread whose folder is gone or now resolves somewhere else", async () => {
     const work = view("work", "00000000-0000-4000-8000-000000000030");
     expect(await nativeHarnessRecoveryBlockers(facts(), work)).toEqual([]);
     expect(

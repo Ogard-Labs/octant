@@ -256,7 +256,7 @@ describe("when a long-lived thread sees newer entries", () => {
     expect(f.access.blockFor(f.scope(hostOwned))).toContain("short answers");
   });
 
-  it("refreshes a Work and a Code thread at a new session, and at the harness compacting the newest session only", () => {
+  it("refreshes a Work and a checkout thread at a new session, and at the harness compacting the newest session only", () => {
     const f = fixture();
     f.learn("2026-11-01T11:00:00.000Z", "I prefer short answers.");
     const folderTurn = (at: string, session: string) =>
@@ -558,7 +558,7 @@ describe("when a thread was last active", () => {
     ).toBeUndefined();
   });
 
-  it("does not count a terminal's output or state change as a Code thread's activity", () => {
+  it("does not count a terminal's output or state change as a checkout thread's activity", () => {
     const f = fixture();
     const record = (at: string, kind: string) =>
       f.insert("code-operation", crypto.randomUUID(), "code.operation-event-recorded@1", at, {
@@ -582,7 +582,7 @@ describe("when a thread was last active", () => {
     );
   });
 
-  it("reads a Work thread's newest change from every turn, not the last one accepted", () => {
+  it("reads a folder thread's newest change from every turn, not the last one accepted", () => {
     expect(
       newestTurnUpdate([
         { updatedAt: "2026-11-01T12:00:00.000Z" },

@@ -46,7 +46,7 @@ const PATHS = new Set([LIVE_TASKS_PATH, STOP_LIVE_TASKS_PATH, ...NATIVE_SESSION_
 
 export interface CodeSessionRouteDependencies {
   readonly windowAuthorityStore: WindowAuthorityStore;
-  /** Whether this window may open the Code thread, judged as reading the thread is. */
+  /** Whether this window may open the checkout thread, judged as reading the thread is. */
   readonly canOpenThread: (windowId: WindowId, threadId: ThreadId) => boolean;
   readonly liveTasks: (threadId: ThreadId) => LiveTasks | undefined;
   readonly stopLiveTasks: (threadId: ThreadId) => Promise<boolean>;
@@ -74,7 +74,7 @@ export interface CodeSessionRouteDependencies {
           nativeSessionId: CodeNativeSessionId,
           actor: EventActor,
         ) => Promise<AdoptCodeNativeSessionResult>;
-        /** Absent where the runtime offers no import (Work threads). */
+        /** Absent where the runtime offers no import (folder threads). */
         readonly import?: (
           windowId: WindowId,
           threadId: ThreadId,
@@ -106,7 +106,7 @@ export interface CodeSessionRouteDependencies {
  * only a window that can open the thread.
  *
  * `GET /api/code-native-sessions?threadId=` lists the provider's own sessions
- * an empty Code thread may start from, and names the one it was started from;
+ * an empty checkout thread may start from, and names the one it was started from;
  * `POST /api/code-native-sessions/adopt` starts the thread from one, and
  * `POST /api/code-native-sessions/import` makes one a new thread of the
  * thread's Project. The list pages with `before`: the last listed session's

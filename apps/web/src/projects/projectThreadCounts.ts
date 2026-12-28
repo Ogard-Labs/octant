@@ -1,6 +1,6 @@
 import type { ThreadRowActivity } from "../shell/navigationModel";
 
-/** A Work or Code thread as the Projects page counts it. */
+/** A folder or checkout thread as the Projects page counts it. */
 export interface CountedModeThread {
   readonly id: string;
   readonly lifecycle: string;
@@ -37,7 +37,7 @@ export const NO_PROJECT_WORK: ProjectWork = { threads: 0, working: 0, needsYou: 
 
 /**
  * What each Project holds, keyed by Project id, as the Projects page's cards
- * say it: every Work and Code thread that is not archived, every row the
+ * say it: every folder and checkout thread that is not archived, every row the
  * Chat sidebar lists under the Project, how many of them work or ask, and
  * when one last moved.
  */

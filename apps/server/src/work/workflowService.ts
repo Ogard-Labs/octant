@@ -67,7 +67,7 @@ export class WorkflowServiceError extends Error {
 
 /**
  * Server-authoritative Work workflow service. This is a downstream side
- * channel driven by already-authorized Work thread lifecycle facts — it
+ * channel driven by already-authorized folder thread lifecycle facts — it
  * never performs its own authority check and never affects whether a thread
  * command succeeds. `recordThreadLifecycle` is idempotent: calling it
  * repeatedly with the same resulting lifecycle for a thread (e.g. on every
@@ -163,12 +163,12 @@ export class WorkflowService {
   }
 
   /**
-   * Reacts to a Work thread's current lifecycle fact. Never throws: a
+   * Reacts to a folder thread's current lifecycle fact. Never throws: a
    * workflow-tracking failure (a concurrent conflict, a journal write
    * failure) is swallowed so it can never break the authoritative thread
    * command that already succeeded before this was called. The workflow
    * projection simply falls behind until the next lifecycle change retries
-   * it, rather than corrupting or blocking Work thread state.
+   * it, rather than corrupting or blocking folder thread state.
    */
   recordThreadLifecycle(input: {
     readonly projectId: ProjectId;

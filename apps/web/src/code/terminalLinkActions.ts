@@ -3,7 +3,7 @@ import type { CitedFile } from "../markdown/citedFile";
 
 /**
  * Where a click on a printed path opens it, given by the place the terminal
- * is shown in: a Code thread's terminal opens it in the thread's Files tab, a
+ * is shown in: a checkout thread's terminal opens it in the thread's Files tab, a
  * Project terminal in the person's editor or Work's own file view. `modified`
  * is Mod+click. A URL needs no place: it opens as a reply's link does.
  */

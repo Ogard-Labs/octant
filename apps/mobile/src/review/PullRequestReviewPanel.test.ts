@@ -102,7 +102,7 @@ function createTransport(input: {
       calls.push({ method: request.method, path: request.path, body: parsedBody });
 
       // The phone reads the one thread through its own route, never the
-      // bootstrap that lists every Code thread.
+      // bootstrap that lists every checkout thread.
       if (request.method === "GET" && request.path === `/api/code/threads/${THREAD_ID}`) {
         return Response.json({
           thread: checkoutThread,

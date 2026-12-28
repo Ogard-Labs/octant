@@ -266,7 +266,7 @@ const ChildPendingRequestFields = {
   ...PendingRequestFields,
   /**
    * Work or Code only: those are the modes whose threads have an Agents tab to
-   * answer in. A Chat thread has no dock, so a row for its subagent would send
+   * answer in. A text thread has no dock, so a row for its subagent would send
    * the person to a place with nothing to answer.
    */
   mode: Schema.Literals([THREAD_ROUTE.folder, THREAD_ROUTE.checkout]),
@@ -328,7 +328,7 @@ const LeadApprovalFields = {
   ...PendingRequestFields,
   mode: ThreadRoute,
   kind: Schema.Literal("lead-approval"),
-  /** Absent for a Chat thread filed under no Project. */
+  /** Absent for a text thread filed under no Project. */
   projectId: Schema.optional(ProjectId),
   threadId: AgentRunParentThreadId,
   text: NonEmptyTrimmedString,
@@ -354,7 +354,7 @@ const leadTextKeepsModeBounds = (request: {
       : request.text.length <= MAX_LEAD_APPROVAL_TEXT_LENGTH;
 
 /**
- * A Work thread's lead waiting on its own `ask-user` question. Like the lead's
+ * A folder thread's lead waiting on its own `ask-user` question. Like the lead's
  * approval, the row finds the question and cannot answer it: there is no
  * `answer` and no `options`. The thread's inline question card answers it
  * through the harness session's own route, which checks the window and the
@@ -537,7 +537,7 @@ export const PendingRequest = Schema.Union([
     ...PendingRequestFields,
     mode: Schema.Literal(THREAD_ROUTE.text),
     kind: Schema.Literal("question"),
-    /** Absent for a Chat thread filed under no Project. */
+    /** Absent for a text thread filed under no Project. */
     projectId: Schema.optional(ProjectId),
     threadId: ThreadId,
     text: FolderlessAttemptQuestion.fields.prompt,
@@ -623,7 +623,7 @@ export const WaitingAsk = Schema.Struct({
   kind: WaitingAskKind,
   askId: GuidString,
   mode: ThreadRoute,
-  /** Absent for a Chat thread filed under no Project. */
+  /** Absent for a text thread filed under no Project. */
   projectId: Schema.optional(ProjectId),
   threadId: GuidString,
   threadTitle: NonEmptyTrimmedString,

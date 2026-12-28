@@ -21,7 +21,7 @@ export interface ClaudeLibraryPublishSources {
   readonly folderTurns: (threadId: string) => ReadonlyArray<FolderTurnState>;
   readonly checkoutThreads: () => ReadonlyArray<LibraryThread>;
   /**
-   * A Code thread's summarized history, which keeps every frame carrying a
+   * A checkout thread's summarized history, which keeps every frame carrying a
    * published page; undefined when the summary must be rebuilt first.
    */
   readonly codeSummary: (
@@ -30,7 +30,7 @@ export interface ClaudeLibraryPublishSources {
 }
 
 /**
- * Every page a Work or Code thread published to claude.ai, read from each
+ * Every page a folder or checkout thread published to claude.ai, read from each
  * thread's journal alone (its turns, or its summarized operation history).
  * A thread that is deleted takes its pages with it, because nothing here is
  * kept apart from the thread. Only a call's published result counts, and a

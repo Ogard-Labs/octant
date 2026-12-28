@@ -98,7 +98,7 @@ describe("CodeEnvironmentService", () => {
     expect(result.reason).not.toContain(rawError);
   });
 
-  it("observes the checkout selected by an authorized Code thread", async () => {
+  it("observes the checkout selected by an authorized checkout thread", async () => {
     const controller = new AbortController();
     const git = {
       observe: vi.fn().mockResolvedValue({

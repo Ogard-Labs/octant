@@ -72,7 +72,7 @@ const SECTION_ORDER: Readonly<Record<InboxWorkSectionId, number>> = {
 };
 
 /**
- * The Work and Code threads the home lists under its status pills: what needs
+ * The folder and checkout threads the home lists under its status pills: what needs
  * the person first, then what is running, then what waits in review, then the
  * rest, each group keeping the hosts' own order, cut to `limit`.
  */

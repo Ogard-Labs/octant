@@ -247,7 +247,7 @@ export function createNodePullRequestImplementationThreadGitPort(): PullRequestI
 
 /**
  * Prepares a dedicated managed worktree checked out at a pull request's head
- * revision, creates a new Code thread bound to that worktree, and links the
+ * revision, creates a new checkout thread bound to that worktree, and links the
  * pull request to the new thread. Requires host-person standing (`local-window`
  * or a Full-access host-person-paired device).
  */

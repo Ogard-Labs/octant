@@ -19,7 +19,7 @@ import { ProviderInstanceId, ProviderUsageLimit } from "./providers";
 export const UsageResumeRecord = Schema.Struct({
   threadId: Schema.String,
   /**
-   * The stopped turn or operation the opt-in is bound to. For Code threads
+   * The stopped turn or operation the opt-in is bound to. For checkout threads
    * this is the provider-turn operation id.
    */
   turnId: Schema.String,

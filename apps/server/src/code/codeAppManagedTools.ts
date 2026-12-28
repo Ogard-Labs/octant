@@ -962,7 +962,7 @@ export interface CodeAppManagedToolsOptions {
   readonly browserFlows?: BrowserFlowToolPort;
   /**
    * Asks the person to sign in on the thread's page, through the same Browser
-   * approval the Work thread uses, and says who may not be asked. Absent, a
+   * approval the folder thread uses, and says who may not be asked. Absent, a
    * sign-in is refused.
    */
   readonly browserSignIn?: {
@@ -2970,7 +2970,7 @@ export function createAgentTerminalTools(options: AgentTerminalToolOptions): App
   return withToolFamilyHelp(options.markResults?.(tools) ?? tools, CODE_TOOL_HELP);
 }
 
-/** A Code thread's own terminal, through the operations its routes also run. */
+/** A checkout thread's own terminal, through the operations its routes also run. */
 function codeTerminalOptions(options: CodeAppManagedToolsOptions): AgentTerminalToolOptions {
   const scope = {
     threadId: options.thread.id,
@@ -6176,7 +6176,7 @@ const NOT_REQUIRED: ToolActionApproval = { kind: "not-required" };
  * Whether a device effect the agent asked for may reach the host, and with
  * which approval.
  *
- * Code threads start approval-gated, so requiring Full access here left an
+ * checkout threads start approval-gated, so requiring Full access here left an
  * agent unable to boot, build, or tap at all, and the Allow input grant
  * unreachable. Instead an approval-gated or auto-accept-edits posture asks the
  * person in the thread, once per effect, and the host receives a one-use

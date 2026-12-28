@@ -324,7 +324,7 @@ describe("server attachment cleanup", () => {
     expect(fake.calls).toEqual([]);
   });
 
-  it("removes remote attachment folders over SSH when purging server Code or Work threads", async () => {
+  it("removes remote attachment folders over SSH when purging server checkout or folder threads", async () => {
     const directory = scratch();
     const { connection, journal } = openHarness(directory);
     const fake = controllableConnection();

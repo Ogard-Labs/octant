@@ -38,7 +38,7 @@ interface HeldGoal {
 export interface ThreadGoalState {
   /**
    * `off`: nothing to offer here, because the thread is a Chat, this phone may
-   * not read Goals, or a Code thread has none. `unsupported`: the computer
+   * not read Goals, or a checkout thread has none. `unsupported`: the computer
    * runs an Octant without this for a phone.
    */
   readonly state: "off" | "loading" | "ready" | "unsupported" | "unavailable";

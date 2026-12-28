@@ -291,7 +291,7 @@ export function wireContext(deps: ContextDependencies) {
   const modelSwitchSupported = (providerInstanceId: ProviderInstance["id"]) =>
     providerRuntimeRegistry.observedState(providerInstanceId)?.capabilities.modelSwitch ===
     "supported";
-  // The native session a Chat or Work thread's next turn would resume, read
+  // The native session a text or folder thread's next turn would resume, read
   // as that turn's admission reads it: the thread's provider, its model or one
   // the provider can carry the session on to, and a cursor to resume from.
   const chatRuntimeSession = (threadId: string) => {
@@ -747,7 +747,7 @@ export function wireContext(deps: ContextDependencies) {
       toolTransport: browserToolTransport(
         observed,
         String(effective?.modelId ?? thread.modelId),
-        // Chat has no Full access, so only a Work or Code thread has a level.
+        // Chat has no Full access, so only a folder or checkout thread has a level.
         effective !== undefined
           ? appToolLevelForThread(
               persistence,

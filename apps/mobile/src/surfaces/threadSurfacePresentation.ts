@@ -23,7 +23,7 @@ const RENDERABLE_SURFACES: ReadonlyArray<RemoteThreadSurfaceKind> = [
 
 /**
  * Surfaces restricted to certain modes. Simulator and Android emulator belong
- * to Code threads; Disposable Desktops belong to Work and Code threads (Chat
+ * to checkout threads; Disposable Desktops belong to folder and checkout threads (Chat
  * never leases one).
  */
 const SURFACE_MODES: Readonly<

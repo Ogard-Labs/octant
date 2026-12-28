@@ -326,7 +326,7 @@ export const CANVAS_LAYOUT_GROUPS_SCHEMA_VERSION = 19;
 // the plan's Gantt view shipped with the layout groups and share their floor.
 export const CANVAS_DIAGRAM_STYLES_SCHEMA_VERSION = CANVAS_LAYOUT_GROUPS_SCHEMA_VERSION;
 // A Chat Canvas whose provenance names its thread and no Project
-// (`projectId: null`): the Canvas belongs to the thread, as a Chat thread
+// (`projectId: null`): the Canvas belongs to the thread, as a text thread
 // outside a Chat Project has no Project to hold it.
 export const CANVAS_THREAD_OWNED_SCHEMA_VERSION = 20;
 // The design fields wave 2 shares: a frame's notes, a design's brand tokens
@@ -3472,7 +3472,7 @@ export type CanvasKeptImage = typeof CanvasKeptImage.Type;
  * Where a declared image comes from. A `generated-image` is a completed image
  * an image job made in a thread of the Canvas's own Project, named by its
  * attachment id. A `project-file` is a path relative to the folder a Work
- * thread is bound to or the checkout a Code thread is bound to; a Chat
+ * thread is bound to or the checkout a checkout thread is bound to; a Chat
  * Project has no folder, so it never resolves one. The definition holds only
  * the reference: the host resolves it under the thread's authority each time
  * the design is drawn, and the bytes are never journaled. A `browser-capture`
@@ -4564,7 +4564,7 @@ export type CanvasImageBadge = typeof CanvasImageBadge.Type;
  * it, exactly as a design's asset of the same kind resolves, so a kept copy
  * and a capture are refused in Chat. A picture is named on the block rather
  * than in the source manifest because a manifest entry names a Project, and a
- * Canvas its Chat thread owns has none. The definition holds only the
+ * Canvas its text thread owns has none. The definition holds only the
  * reference; the bytes are never journaled.
  */
 /**

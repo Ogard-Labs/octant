@@ -90,7 +90,7 @@ export interface CodeFilesViewerProps {
 }
 
 /**
- * The Files tool in a Code thread: files open here, beside the thread, never in
+ * The Files tool in a checkout thread: files open here, beside the thread, never in
  * its place. A strip of open files stands over the editor, the tree is a column
  * at its right, and a single click previews a file in the one italic tab that
  * the next click replaces. A double click or an edit keeps the tab.

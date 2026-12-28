@@ -68,13 +68,13 @@ export interface PeerThreadsProjectFacts {
   readonly providerPolicy?: Parameters<typeof effectiveProjectProviderPolicy>[0]["providerPolicy"];
 }
 
-/** One open Work or Code thread row ready for cross-computer listing. */
+/** One open folder or checkout thread row ready for cross-computer listing. */
 export interface PeerThreadsOpenRow extends Omit<SiblingThreadRow, "reference"> {
   readonly threadId: SiblingThreadId;
   readonly projectId: ProjectId;
 }
 
-/** One Work or Code thread's closed state summary for `/threads/state`. */
+/** One folder or checkout thread's closed state summary for `/threads/state`. */
 export interface PeerThreadsStateSummary {
   readonly state: PeerThreadState;
   readonly lastCompletedTurnId?: string;
@@ -134,7 +134,7 @@ export interface PeerThreadsHostPort {
  * agent, asks the person nothing, and never above `ceiling`.
  */
 export interface PeerThreadActionsHostPort {
-  /** An open Work or Code thread's mode and level now; undefined for any other. */
+  /** An open folder or checkout thread's mode and level now; undefined for any other. */
   readonly thread: (
     projectId: ProjectId,
     threadId: SiblingThreadId,

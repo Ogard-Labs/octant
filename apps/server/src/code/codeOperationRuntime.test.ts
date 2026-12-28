@@ -6702,7 +6702,7 @@ describe("CodeOperationRuntime", () => {
     }
   });
 
-  it("validates non-default model options on a Full-access Codex Code thread under Windows Strict", async () => {
+  it("validates non-default model options on a Full-access Codex checkout thread under Windows Strict", async () => {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const connection = providerConnection(queue);
     const baseThread = thread();
@@ -16857,7 +16857,7 @@ describe("provider switch handoff", () => {
     };
   }
 
-  it("rewinds a Codex 0.143.0+ Code thread onto its own session copy and resumes that copy on the next turn", async () => {
+  it("rewinds a Codex 0.143.0+ checkout thread onto its own session copy and resumes that copy on the next turn", async () => {
     const codex = codexRewindHarness({ version: "0.170.0" });
     try {
       const probed = await codex.probe();

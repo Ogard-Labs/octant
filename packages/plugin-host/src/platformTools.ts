@@ -1586,7 +1586,7 @@ function playbookAnswer(outcome: PlatformPlaybookOutcome): PlatformToolResult {
 }
 
 /**
- * Coordinator playbooks. The host offers this only to a Code thread that is a
+ * Coordinator playbooks. The host offers this only to a checkout thread that is a
  * coordinator, through its playbook port. Writes follow Octant's own tool
  * rule: Plan refuses, Strict below Full access asks, otherwise no card. `ask`
  * records the author's question without a card at every level; an agent

@@ -48,8 +48,8 @@ export interface FolderlessEnvironmentProps {
 }
 
 /**
- * A Chat thread's Environment: the computer, the Project with what the thread
- * holds, what runs, and usage. Facts come only from the active Chat thread
+ * A text thread's Environment: the computer, the Project with what the thread
+ * holds, what runs, and usage. Facts come only from the active text thread
  * view; renderer Project state is used solely to resolve the thread's exact
  * Project id and never as a fallback authority source.
  */

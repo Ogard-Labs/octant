@@ -194,7 +194,7 @@ describe("a thread's goal on the phone", () => {
     expect(find("mobile-goal-loop-refusal")?.textContent).toBe("Give the goal a budget first.");
   });
 
-  it("only reads a Code thread's goal, and offers nothing where there is none", async () => {
+  it("only reads a checkout thread's goal, and offers nothing where there is none", async () => {
     const code = await show(host(goalOf()).transport, "code");
     expect(code.find("mobile-goal-status")).not.toBeNull();
     for (const id of ["pause", "revise", "complete", "loop", "loop-start"])

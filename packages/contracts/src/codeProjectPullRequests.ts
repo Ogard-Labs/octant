@@ -1042,7 +1042,7 @@ export type CodeProjectPullRequestActionRecordedV2 =
   typeof CodeProjectPullRequestActionRecordedV2.Type;
 
 /**
- * Starts a dedicated Code thread checked out on a managed worktree for one
+ * Starts a dedicated checkout thread checked out on a managed worktree for one
  * pull request's head revision (including fork pull requests safely without
  * mutating the primary checkout) and links the pull request to that thread.
  */

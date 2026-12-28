@@ -13,11 +13,11 @@ import type { SiblingThreadSnapshot, SiblingThreadSource } from "./siblingThread
 
 /**
  * The host facts a Work turn's threads tool reads, each the host's own record:
- * the projected Work threads, the runtime activity that files a thread on the
+ * the projected folder threads, the runtime activity that files a thread on the
  * Work board, the thread's turns, and the Work `#thread` mention read.
  */
 export interface WorkSiblingThreadEvidence {
-  /** Every projected Work thread; a deleted one is closed and never listed. */
+  /** Every projected folder thread; a deleted one is closed and never listed. */
   readonly threads: () => ReadonlyArray<ThreadWithFolderGrant>;
   readonly thread: (threadId: ThreadId) => ThreadWithFolderGrant | undefined;
   /** The activity the Work board files the thread by. */
@@ -70,7 +70,7 @@ export function workSiblingThreadSource(
 }
 
 /**
- * What a Work thread is doing, from the same activity that files it on the
+ * What a folder thread is doing, from the same activity that files it on the
  * Work board: a running turn is `working`; an unanswered approval or
  * question, an interrupted turn, or a finished turn that asked the person to
  * decide is `waiting-for-person`; anything else is `idle`. `stateChangedAt` is

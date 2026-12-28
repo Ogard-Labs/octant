@@ -27,7 +27,7 @@ const encoder = new TextEncoder();
 
 /**
  * How much of a Project terminal's output one read hands back. It matches the
- * live window a Code thread's terminal is replayed with, so a reader that fell
+ * live window a checkout thread's terminal is replayed with, so a reader that fell
  * behind is caught up with the same bounded tail rather than the whole
  * transcript the host keeps.
  */
@@ -66,7 +66,7 @@ const Target = {
 } as const;
 
 /**
- * What a Project terminal runs under. It is the posture a new Code thread in
+ * What a Project terminal runs under. It is the posture a new checkout thread in
  * the same Project starts with, never Plan: nothing plans in a Project
  * terminal, and a shell a person opens is not read-only.
  */

@@ -138,7 +138,7 @@ export interface ThreadExportWorkPort {
 }
 
 /**
- * Host-wide Work thread reader for local-owner host export only. Carries no
+ * Host-wide folder thread reader for local-owner host export only. Carries no
  * `windowId` so it can never be mistaken for a window-scoped route reader.
  */
 export interface ThreadExportHostWorkPort {
@@ -184,7 +184,7 @@ export interface ThreadExportCodePort {
 }
 
 /**
- * Host-wide Code thread reader for local-owner host export only. Carries no
+ * Host-wide checkout thread reader for local-owner host export only. Carries no
  * `windowId` so it can never be mistaken for a window-scoped route reader.
  */
 export interface ThreadExportHostCodePort {
@@ -239,7 +239,7 @@ export interface ThreadExportServiceOptions {
   readonly browserCaptures?: {
     readonly list: (threadId: BrowserThreadId) => ReadonlyArray<BrowserCapture>;
   };
-  /** A Chat or Work thread's kept tool-call records, oldest first. */
+  /** A text or folder thread's kept tool-call records, oldest first. */
   readonly toolCalls?: {
     readonly list: (
       mode: ThreadToolCallRecordMode,
@@ -921,7 +921,7 @@ export class ThreadExportService {
     projectId: ProjectId | undefined,
     threadId: string,
   ): ReadonlyArray<ThreadExportArtifactSource> {
-    // A Chat thread's export carries the Canvases it owns itself as well as
+    // A text thread's export carries the Canvases it owns itself as well as
     // its Project's, the same set the thread shows.
     const entries = [
       ...(mode === "chat" ? this.#canvases.byThread({ projectId: null, threadId, mode }) : []),

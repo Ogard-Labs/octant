@@ -14,7 +14,7 @@ export type SettleThreadCommand = (onUndone: () => void) => Promise<boolean>;
 
 /**
  * The Settle of a thread a page lists as finished, or none where its sidebar
- * row offers none. A Chat thread is never finished, so it is never asked for.
+ * row offers none. A text thread is never finished, so it is never asked for.
  */
 export type SettleListed = (thread: {
   readonly mode: "code" | "work";

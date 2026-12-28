@@ -64,7 +64,7 @@ describe("collecting thread attention", () => {
     ]);
   });
 
-  it("reads Work thread attention the same way as Chat", () => {
+  it("reads folder thread attention the same way as Chat", () => {
     expect(
       collectThreadAttentionSignals({
         folderlessThreads: [],
@@ -178,7 +178,7 @@ describe("collecting thread attention", () => {
     ]);
   });
 
-  it("reports a Chat or Code thread whose agent waits on its own approval as waiting for approval", () => {
+  it("reports a text or checkout thread whose agent waits on its own approval as waiting for approval", () => {
     const code = {
       executionPolicy: "approval-gated" as const,
       lifecycle: "active" as const,
@@ -215,7 +215,7 @@ describe("collecting thread attention", () => {
     ]);
   });
 
-  it("reports a Chat thread whose turn waits on a question as waiting for an answer", () => {
+  it("reports a text thread whose turn waits on a question as waiting for an answer", () => {
     expect(
       collectThreadAttentionSignals({
         folderlessThreads: [
@@ -260,7 +260,7 @@ describe("collecting thread attention", () => {
     ]);
   });
 
-  it("reports a Code thread parked on a question as a question, once, never as an approval", () => {
+  it("reports a checkout thread parked on a question as a question, once, never as an approval", () => {
     const asking = {
       threadId: "code-a",
       title: "Parser",
@@ -311,7 +311,7 @@ describe("collecting thread attention", () => {
     },
   );
 
-  it("lists a Code thread that finished a turn in the background, as Home counts it", () => {
+  it("lists a checkout thread that finished a turn in the background, as Home counts it", () => {
     const base = {
       executionPolicy: "approval-gated" as const,
       lifecycle: "active" as const,
@@ -427,7 +427,7 @@ describe("collecting thread attention", () => {
     ]);
   });
 
-  it("raises provider requests from a background Code thread that is not active", () => {
+  it("raises provider requests from a background checkout thread that is not active", () => {
     const activeThreadId = "code-active" as ThreadId;
     const backgroundThreadId = "code-background" as ThreadId;
     expect(
@@ -492,7 +492,7 @@ describe("collecting thread stops", () => {
   const now = Date.parse("2026-12-07T12:00:00.000Z");
   const at = (value: string) => value as NonNullable<ThreadWithCheckout["completedAt"]>;
 
-  it("raises a failed turn for a Chat, a Work and a Code thread whose row says so", () => {
+  it("raises a failed turn for a Chat, a Work and a checkout thread whose row says so", () => {
     expect(
       collectThreadStops(
         {

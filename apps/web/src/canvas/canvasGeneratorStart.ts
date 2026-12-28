@@ -48,12 +48,12 @@ export interface CanvasGeneratorDraftPort {
 }
 
 /**
- * Start the generator's thread. In Chat it is an ordinary Chat thread, in the
+ * Start the generator's thread. In Chat it is an ordinary text thread, in the
  * Chat Project on screen if there is one, with the chosen model and a first
  * message, with the chosen pictures, that sends the agent to the Canvas
  * tool's guide. In a Work or Code Project it is that Project's New thread
  * draft, holding the message, the pictures, and the model, which the person
- * sends: a Code thread starts only on what they confirm in its composer.
+ * sends: a checkout thread starts only on what they confirm in its composer.
  * Resolves to why it could not start, or undefined once it has. The window
  * loads this only when the person starts one.
  */

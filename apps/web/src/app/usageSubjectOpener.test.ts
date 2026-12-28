@@ -15,7 +15,7 @@ function openers(overrides: Partial<UsageSubjectOpeners> = {}) {
 }
 
 describe("opening a thread from a Usage row", () => {
-  it("opens an archived Chat thread the sidebar does not list, by id with its Project", () => {
+  it("opens an archived text thread the sidebar does not list, by id with its Project", () => {
     const deps = openers({
       folderlessThreadRow: () => ({ title: "Archived conversation", projectId: PROJECT }),
     });
@@ -40,7 +40,7 @@ describe("opening a thread from a Usage row", () => {
     });
   });
 
-  it("selects a Chat thread the sidebar lists, so its snooze is acknowledged", () => {
+  it("selects a text thread the sidebar lists, so its snooze is acknowledged", () => {
     const deps = openers({ listedFolderlessThreadIds: new Set([THREAD]) });
     openUsageSubject("thread.text", THREAD, deps);
     expect(deps.selectThread).toHaveBeenCalledWith("chat", THREAD);

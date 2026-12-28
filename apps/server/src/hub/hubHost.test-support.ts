@@ -280,7 +280,7 @@ export interface HubTestHost {
   readonly relayHub: HubRelayService;
   /** This host's side of the device relay. */
   readonly spokeRelay: SpokeRelayService;
-  /** This host's own visitor links, as a spoke; its one thread is a fixed Code thread. */
+  /** This host's own visitor links, as a spoke; its one thread is a fixed checkout thread. */
   readonly spokeVisitors: SpokeVisitorService;
   /** The owner unlock a paired client's merge may need here, over the same challenges the owner route issues. */
   readonly pairedMergeUnlock: PairedMergeUnlockService;

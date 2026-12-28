@@ -227,7 +227,7 @@ export interface OwnerAdministrationClient {
   readonly readPosture: (subject: OwnerPostureSubject) => Promise<OwnerActionResult>;
   /** Changes a posture. Full access asks for its own unlock; any other posture is covered by a session. */
   readonly changePosture: (request: OwnerPostureChangeRequest) => Promise<OwnerActionResult>;
-  /** A Code thread's wake switches on this host. Covered by a session. */
+  /** A checkout thread's wake switches on this host. Covered by a session. */
   readonly readThreadWake: (threadId: string) => Promise<OwnerActionResult>;
   /**
    * Changes one wake switch. Always its own fresh unlock: a wake switch lets

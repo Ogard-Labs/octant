@@ -1071,7 +1071,7 @@ describe("CanvasShareService", () => {
     expect(service.revoke(revokeRequest(), context, project, localPrincipal).kind).toBe("accepted");
   });
 
-  it("identifies Work and Code Plan threads while excluding non-Plan and Chat threads", () => {
+  it("identifies Work and Code Plan threads while excluding non-Plan and text threads", () => {
     const readThreadWithFolderGrant = (id: string) =>
       id === "work-plan" ? { access: "plan" } : id === "work-auto" ? { access: "auto" } : undefined;
     const readThreadWithCheckout = (id: string) =>

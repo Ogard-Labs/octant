@@ -544,14 +544,14 @@ export function refuseScriptedWorkflowToolInHostScope(
 // ---------------------------------------------------------------------------
 // Levels
 
-/** A Work thread's access as a workflow level; Plan and no access have none. */
+/** A folder thread's access as a workflow level; Plan and no access have none. */
 export function scriptedWorkflowLevelOfFolderThreadAccess(
   access: FolderThreadAccess | undefined,
 ): ScriptedWorkflowLevel | undefined {
   return access === undefined || access === "plan" ? undefined : access;
 }
 
-/** A Code thread's posture as a workflow level; Plan and no posture have none. */
+/** A checkout thread's posture as a workflow level; Plan and no posture have none. */
 export function scriptedWorkflowLevelOfCodeAccess(
   access:
     | {

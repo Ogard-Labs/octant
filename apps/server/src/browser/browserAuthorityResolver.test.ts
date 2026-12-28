@@ -241,7 +241,7 @@ describe("ServerBrowserAuthorityResolver", () => {
     expect(resolver.canAccessWindow(windowId as any, threadId as any, "work")).toBe(true);
     expect(resolver.canAccessWindow(otherWindowId as any, threadId as any, "work")).toBe(false);
     // A routine's turn runs as the host and reaches its own live thread, but
-    // no thread whose authority does not resolve (here, no such Code thread).
+    // no thread whose authority does not resolve (here, no such checkout thread).
     expect(resolver.canAccessWindow(ROUTINE_HOST_SCOPE_ID, threadId as any, "work")).toBe(true);
     expect(resolver.canAccessWindow(ROUTINE_HOST_SCOPE_ID, threadId as any, "code")).toBe(false);
   });

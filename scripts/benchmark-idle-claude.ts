@@ -252,7 +252,7 @@ try {
             updatedAt: now,
           },
         },
-        "create a Code thread",
+        "create a checkout thread",
       );
       const thread = { threadId, sessionId: randomUUID() };
       open.push(thread);

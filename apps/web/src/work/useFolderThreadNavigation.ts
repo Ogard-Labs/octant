@@ -21,7 +21,7 @@ import type { FolderThreadReadCursorStore } from "./folderThreadReadCursors";
 export type FolderThreadNavigationStatus = "loading" | "ready" | "unavailable";
 
 /**
- * When each Work thread's last turn moved, by thread id. A navigation read and
+ * When each folder thread's last turn moved, by thread id. A navigation read and
  * a bootstrap both carry it on their runtime rows; an older host lists none.
  */
 export function workLastTurnTimes(
@@ -146,7 +146,7 @@ export interface UseFolderThreadNavigationOptions {
   readonly readCursorStore?: FolderThreadReadCursorStore;
   /** Where the host's read state is observed; absent, this device's own cursors decide. */
   readonly readSync?: ThreadReadSync;
-  /** The Work thread in view, which counts as read as its position moves. */
+  /** The folder thread in view, which counts as read as its position moves. */
   readonly watchedThreadId?: string | undefined;
 }
 

@@ -262,7 +262,7 @@ async function smokePackagedExistingCodeDataRestart(env: NodeJS.ProcessEnv): Pro
       });
       if (thread.status !== 200) {
         throw new Error(
-          `Restarted packaged host could not read its Code thread (${thread.status}).`,
+          `Restarted packaged host could not read its checkout thread (${thread.status}).`,
         );
       }
       await stayHealthy(serverUrl, EXISTING_DATA_HOLD_MS);

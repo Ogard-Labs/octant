@@ -333,7 +333,7 @@ describe("mobile work create", () => {
     },
   );
 
-  it("fetches projects, creates a work thread on the host, and sends the prompt as its first turn", async () => {
+  it("fetches projects, creates a folder thread on the host, and sends the prompt as its first turn", async () => {
     const startedTurns: Array<{ prompt?: string; threadId?: string; authority?: unknown }> = [];
     const thread = {
       id: threadId,
@@ -558,7 +558,7 @@ describe("mobile work follow-through", () => {
     return { hostId, authenticatedFetch: fetch as MobileRemoteTransport["authenticatedFetch"] };
   }
 
-  it("reads an existing Work thread and its transcript from the host", async () => {
+  it("reads an existing folder thread and its transcript from the host", async () => {
     const port = transport(
       [acceptedTurn({ prompt: "Earlier ask", threadId, authority: thread.authority })],
       [],
@@ -574,7 +574,7 @@ describe("mobile work follow-through", () => {
     ).rejects.toMatchObject({ category: "unavailable" });
   });
 
-  it("reads an archived Work thread through the per-thread route, and says so when the host has none", async () => {
+  it("reads an archived folder thread through the per-thread route, and says so when the host has none", async () => {
     const { authority: _authority, ...listed } = thread;
     const paths: string[] = [];
     const port: MobileRemoteTransport = {
@@ -593,7 +593,7 @@ describe("mobile work follow-through", () => {
     expect(paths.some((entry) => entry.includes("bootstrap"))).toBe(false);
   });
 
-  it("opens a Work thread on its newest window and never reads the whole transcript", async () => {
+  it("opens a folder thread on its newest window and never reads the whole transcript", async () => {
     const paths: string[] = [];
     const turn = acceptedTurn({ prompt: "Newest ask", threadId, authority: thread.authority });
     const port: MobileRemoteTransport = {
@@ -1197,7 +1197,7 @@ describe("mobile Work questions and refusals", () => {
 describe("mobile Work coordinator designation and proposals", () => {
   const proposalId = "21000000-0000-4000-8000-000000000099";
 
-  it("designates a new Work thread as coordinator before sending its first turn", async () => {
+  it("designates a new folder thread as coordinator before sending its first turn", async () => {
     const calls: string[] = [];
     const createdThread = {
       id: threadId,

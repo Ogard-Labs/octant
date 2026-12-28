@@ -376,7 +376,7 @@ export function FolderComposerAdapter(props: FolderComposerAdapterProps) {
       // `/deck` and its kin become a plain request: a first message has no
       // thread to open an artifact from yet.
       const sent = artifactRequest(trimmed);
-      // A Work thread belongs to a Project. Unless the host supports making a
+      // A folder thread belongs to a Project. Unless the host supports making a
       // scratch folder for No Project, refuse here with a visible reason so the
       // Project control reads as a requirement rather than a suggestion.
       if (!hasFolder && props.allowNoProject !== true) {

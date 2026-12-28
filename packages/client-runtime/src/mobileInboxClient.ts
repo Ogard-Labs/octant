@@ -138,7 +138,7 @@ export interface MobileInboxRow {
   readonly freshness: string;
   readonly reviewState?: MobileCodeReviewState;
   readonly pullRequests?: MobileRowPullRequests;
-  /** The branch a Code thread's checkout is on, as the host's Code board reports it. */
+  /** The branch a checkout thread's checkout is on, as the host's Code board reports it. */
   readonly branch?: string;
   /** The thread's Project; a Chat with no folder has none. */
   readonly projectId?: string;
@@ -197,7 +197,7 @@ export interface MobileInboxRow {
   /** The person's choice that the host never settles this thread on its own. */
   readonly autoSettle?: "never";
   readonly snooze?: { readonly until: string; readonly at: string; readonly duringTurn?: boolean };
-  /** True when the host marks this Code or Work thread as a coordinator (or legacy planner). */
+  /** True when the host marks this checkout or folder thread as a coordinator (or legacy planner). */
   readonly coordinator?: true;
   /** The coordinator thread that started this worker thread, when it is a worker. */
   readonly coordinatorThreadId?: string;
@@ -431,7 +431,7 @@ interface MobileInboxBootstrapRows {
   readonly chatActivity?: ReadonlyMap<string, number>;
   readonly codeActivity?: ReadonlyMap<string, number>;
   readonly workActivity?: ReadonlyMap<string, number>;
-  /** When each Code or Work thread's last turn moved; its record does not follow a turn. */
+  /** When each checkout or folder thread's last turn moved; its record does not follow a turn. */
   readonly codeLastTurns?: ReadonlyMap<string, string>;
   readonly workLastTurns?: ReadonlyMap<string, string>;
   /** What the computer says its person has read, by thread id; empty from one that sends none. */
@@ -685,7 +685,7 @@ function splitRepository(baseRepository: string):
   return { repositoryOwner: owner, repositoryName: name };
 }
 
-/** What names a Code thread's pull requests: a board card or a thread-list row. */
+/** What names a checkout thread's pull requests: a board card or a thread-list row. */
 interface PullRequestSource {
   readonly pullRequestSummaries: ThreadBoardPullRequestSummaries;
   readonly linkedPullRequest?: ThreadLinkedPullRequest | undefined;
@@ -1279,7 +1279,7 @@ export async function loadMobileFolderlessThread(
 /** How many Chat turns the phone asks for per window; the host answers at most 50. */
 export const MOBILE_CHAT_WINDOW_TURNS = 30;
 
-/** What the phone holds of a Chat thread: a run of turns and whether earlier ones exist. */
+/** What the phone holds of a text thread: a run of turns and whether earlier ones exist. */
 export interface MobileChatTail {
   readonly view: FolderlessThreadView;
   readonly hasEarlier: boolean;
@@ -1308,7 +1308,7 @@ async function readChatWindow(
 }
 
 /**
- * Read a Chat thread's newest window, so a long thread opens on its latest
+ * Read a text thread's newest window, so a long thread opens on its latest
  * turns instead of downloading all of them. Given what the phone holds it
  * joins the window onto the earlier pages it loaded, so a re-read does not
  * drop them. `held` is asked once the window arrives, not when it is
@@ -1355,7 +1355,7 @@ function titleFromPrompt(prompt: string): string {
 }
 
 /**
- * Create a Chat thread on the host. Same authoritative journal/SQLite path as
+ * Create a text thread on the host. Same authoritative journal/SQLite path as
  * desktop — the phone never keeps a separate thread store.
  */
 export async function createMobileFolderlessThread(input: {
@@ -1401,7 +1401,7 @@ export async function createMobileFolderlessThread(input: {
 }
 
 /**
- * Apply a host-advertised provider/model to an existing Chat thread before the
+ * Apply a host-advertised provider/model to an existing text thread before the
  * next turn. Returns the updated thread (version bumped).
  */
 export async function changeMobileChatProvider(input: {
@@ -1450,7 +1450,7 @@ export async function changeMobileChatProvider(input: {
 }
 
 /**
- * Create a Chat thread on the placement host and send the first user turn —
+ * Create a text thread on the placement host and send the first user turn —
  * same host-owned data the desktop Inbox sees. Optional provider/model is
  * applied via `change-chat-provider` after create (create itself uses host
  * Chat settings defaults).

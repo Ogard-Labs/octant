@@ -46,7 +46,7 @@ export const ThreadWorkingSubagentWait = Schema.Struct({
 export type ThreadWorkingSubagentWait = typeof ThreadWorkingSubagentWait.Type;
 
 /**
- * Everything an idle Work or Code thread still waits on: live tasks, pull
+ * Everything an idle folder or checkout thread still waits on: live tasks, pull
  * requests (Code), pending or missed wake-ups, and working subagents. Read from
  * local host state only — never calls the forge or starts a turn.
  */

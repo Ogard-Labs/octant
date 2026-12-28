@@ -35,7 +35,7 @@ export function classifyCanvasTabRestore(input: {
 }
 
 /**
- * A Canvas a Chat thread owns outside every Project is reachable while that
+ * A Canvas a text thread owns outside every Project is reachable while that
  * thread exists and is not deleted or deleting. Deletion takes the Canvas out
  * of reach before the purge erases it, and an archived thread still holds it.
  * The Canvas routes and the shell share this rule, so a tab is never kept for
@@ -50,7 +50,7 @@ export function folderlessThreadHoldsCanvas(
 export type ThreadOwnedCanvasTabAuthority = "bound" | "unavailable-canvas" | "unavailable-thread";
 
 /**
- * A Canvas tab that names no Project stands only for a Canvas a Chat thread
+ * A Canvas tab that names no Project stands only for a Canvas a text thread
  * owns outside every Project, in the Chat layout. The window's Project is not
  * consulted: the thread itself has no Project authority to match. Checking the
  * Canvas alone restored a tab whose thread had been deleted, which opened to

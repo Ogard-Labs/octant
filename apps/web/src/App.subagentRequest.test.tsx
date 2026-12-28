@@ -284,7 +284,7 @@ describe("Review request on a waiting subagent", () => {
     );
   });
 
-  it("switches a Code window to Work when the waiting subagent's parent is a Work thread", async () => {
+  it("switches a Code window to Work when the waiting subagent's parent is a folder thread", async () => {
     const user = userEvent.setup();
     const shellClient = client(codeShellBootstrap());
     const thread = decodeThreadWithFolderGrant({

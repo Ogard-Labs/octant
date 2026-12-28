@@ -32,7 +32,7 @@ export interface ShipCheckoutObserverOptions {
 /**
  * Observes real, live Git working-tree cleanliness, current 40-char HEAD OID,
  * configured remotes, and the most recent clean `run-reviewed` revision for a
- * Code thread. Never fakes cleanliness or review state: any missing, unborn,
+ * checkout thread. Never fakes cleanliness or review state: any missing, unborn,
  * remote, or unreadable checkout returns `undefined` (fail closed).
  */
 export function createShipCheckoutObserver(options: ShipCheckoutObserverOptions) {

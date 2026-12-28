@@ -317,7 +317,7 @@ export type {
   StartOctantServerOptions,
 } from "./wiring/serverShape";
 
-/** How long after the listener binds the sweeps that read every Code thread start. */
+/** How long after the listener binds the sweeps that read every checkout thread start. */
 const CHECKOUT_THREAD_SWEEPS_START_DELAY_MS = 10_000;
 
 export function startOctantServer(
@@ -1701,7 +1701,7 @@ export function startOctantServer(
     hasUnattendedHostTurn = (threadId) =>
       codeOperationRuntime?.hasUnattendedHostTurn?.(threadId) === true;
     // Octant Shield's decisions show on the transcript beside the tool rows:
-    // a Code thread's operation, or a Work thread's running turn, which takes
+    // a checkout thread's operation, or a folder thread's running turn, which takes
     // a decision only when it carries the call it was for. The runtimes that
     // own the transcripts are built after Shield.
     hostShield.showDecisionsWith((input) => {
@@ -2492,7 +2492,7 @@ export function startOctantServer(
 
       return statuses;
     };
-    // A Work thread's agent shell ends with the thread.
+    // A folder thread's agent shell ends with the thread.
     onThreadArchived((threadId) => {
       void codeOperationRuntime?.terminals
         ?.terminate(workAgentTerminalId(threadId))
@@ -3173,7 +3173,7 @@ export function startOctantServer(
         structuredOutputs,
         input.mode === "code" && input.turnId !== undefined ? { turnId: input.turnId } : undefined,
       );
-      // Only a Code thread that coordinates now gets its playbooks.
+      // Only a checkout thread that coordinates now gets its playbooks.
       const playbooks = playbookService.portForTurn({
         mode: input.mode,
         threadId: input.threadId,
@@ -4503,7 +4503,7 @@ export function startOctantServer(
                 );
               }
               // Every route below trusts a loopback Origin as the renderer, so a
-              // page on another loopback port (a dev server a Code thread
+              // page on another loopback port (a dev server a checkout thread
               // started, say) is refused here before any route can reflect it
               // into CORS or mint local authority for it.
               if (

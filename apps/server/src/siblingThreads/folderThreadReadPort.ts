@@ -12,7 +12,7 @@ import { pageTranscript, transcriptEntries, type TranscriptPageEntry } from "./t
 
 /** The host's own Work records a search or paged read reads. */
 export interface FolderThreadReadDeps {
-  /** Every projected Work thread. */
+  /** Every projected folder thread. */
   readonly listThreads: () => ReadonlyArray<ThreadWithFolderGrant>;
   readonly readThread: (threadId: ThreadId) => ThreadWithFolderGrant | undefined;
   /**
@@ -40,7 +40,7 @@ const NOT_FOUND: ThreadLifecycleToolOutcome = {
 };
 
 /**
- * Search and paged reads over Work threads for `octant_threads`. Admission is
+ * Search and paged reads over folder threads for `octant_threads`. Admission is
  * the tool's: it passes `admitCandidate` and `canReadTranscript` from the same
  * rule plain `read` follows, and admits a paged read's target before calling.
  * A paged read reaches the whole transcript, not the newest turns a `#thread`
@@ -160,7 +160,7 @@ export function createFolderThreadReadPort(deps: FolderThreadReadDeps): ThreadRe
 }
 
 /**
- * A Work thread's transcript as paged-read items (see {@link transcriptEntries}).
+ * A folder thread's transcript as paged-read items (see {@link transcriptEntries}).
  * A Work `#thread` mention quotes every turn, so admission's connector check
  * saw every completed answer's provider. A tool call carries the input and
  * output the host kept for it.

@@ -125,7 +125,7 @@ export interface SessionCompactionThread {
   /**
    * The provider policy of the Project the thread's turns are admitted under.
    * A Work or Code Project carries one; a Chat Project is a virtual container
-   * with none, so a Chat thread supplies none and its provider is never
+   * with none, so a text thread supplies none and its provider is never
    * policy-refused. Absent on a Project that never set one, and read as
    * allow-all there, as a turn reads it.
    */
@@ -232,14 +232,14 @@ export interface SessionCompactionOptions {
   /**
    * Who keeps the instance's Chat and Work conversation, read from its driver
    * kind; undefined for an instance that no longer exists. It must not depend
-   * on readiness: a signed-out runtime still owns its session. A Code thread's
+   * on readiness: a signed-out runtime still owns its session. A checkout thread's
    * session is always kept by a runtime, Octant Harness on a direct endpoint.
    */
   readonly conversationOwner: (
     providerInstanceId: ProviderInstanceId,
   ) => "runtime" | "host" | undefined;
   /**
-   * Whether a window is still open. A rule compacts a Code thread only under
+   * Whether a window is still open. A rule compacts a checkout thread only under
    * an open window, since a closed one could not resume the session and would
    * leave a failed compaction behind. Absent, every window counts as open.
    */
@@ -378,7 +378,7 @@ export class SessionCompactionService {
 
   /**
    * Whether this caller may compact the thread now, its latest compaction, and
-   * who would compact it. A Code thread has no context plan, so this is the
+   * who would compact it. A checkout thread has no context plan, so this is the
    * only read that tells its window; it decides exactly as {@link start} does.
    */
   state(subject: ContextSubjectRef, principal: Principal): ContextCompactionState {
@@ -455,9 +455,9 @@ export class SessionCompactionService {
 
   /**
    * `windowId` is the window that asked, or for a rule the window whose turn
-   * crossed it. A Code thread's session runs in its checkout, which is
+   * crossed it. A checkout thread's session runs in its checkout, which is
    * resolved under that window's authority as its turns are, so a rule never
-   * compacts a Code thread without one. `cause` is the rule's, when a rule asks.
+   * compacts a checkout thread without one. `cause` is the rule's, when a rule asks.
    */
   start(
     command: CompactSessionCommand,
@@ -735,14 +735,14 @@ export class SessionCompactionService {
     if (tokens === undefined) return undefined;
     // A runtime's report, else the plan's, else the model's own window as
     // the request-fitting rules settle it: Octant Harness reports none for a
-    // Code thread, and plans none for it either.
+    // Checkout thread, and plans none for it either.
     const model = this.#options.providerFacts(thread.providerInstanceId, thread.modelId)?.model;
     const contextWindow =
       report?.contextWindow ??
       planned?.latestUsage?.contextWindow ??
       planned?.next.plan.inspection?.modelLimits.contextWindow ??
       (model === undefined ? undefined : resolveModelContextWindow(model)?.contextWindow);
-    // A Code thread on an instance whose driver keeps no conversation of its
+    // A checkout thread on an instance whose driver keeps no conversation of its
     // own runs on Octant Harness, which Octant keeps as it keeps a plan.
     const keeper =
       owner === "host" || this.#options.conversationOwner(thread.providerInstanceId) === "host"
@@ -1025,7 +1025,7 @@ export class SessionCompactionService {
   /**
    * Writes the summary a move to another provider carries, with the thread's
    * own provider, from the conversation the host holds for it: Chat's and
-   * Work's turns, or a Code thread's public prompts and replies. A summary
+   * Work's turns, or a checkout thread's public prompts and replies. A summary
    * that fails leaves the compaction to go on without one.
    */
   async #writeHandover(
@@ -1428,7 +1428,7 @@ export class SessionCompactionService {
 
   /**
    * Who keeps the thread's conversation. A kind with no compaction support of
-   * its own is a runtime's that cannot compact; a Code thread's session is
+   * its own is a runtime's that cannot compact; a checkout thread's session is
    * always a runtime's, Octant Harness included.
    */
   #owner(

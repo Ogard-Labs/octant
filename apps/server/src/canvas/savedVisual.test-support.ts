@@ -35,7 +35,7 @@ function workspaceFor(store: PersistenceService, mode: ThreadRoute, threadId: st
     });
   }
   const thread = store.readThreadWithCheckout(decodeThreadId(threadId));
-  if (!thread) throw new Error("Missing Code thread");
+  if (!thread) throw new Error("Missing checkout thread");
   return decodeCanvasWorkspaceScope({
     kind: "code-worktree",
     projectId: thread.projectId,

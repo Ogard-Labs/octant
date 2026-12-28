@@ -19,7 +19,7 @@ export function enteredMobileForeground(previous: string | null, next: string): 
 /** Failures in a row before a thread screen says it is reconnecting. */
 export const RECONNECTING_AFTER_FAILURES = 2;
 
-/** What one live re-read of a Work or Code thread found. */
+/** What one live re-read of a folder or checkout thread found. */
 export type LiveRefreshOutcome = "changed" | "unchanged" | "failed";
 
 export interface LiveRefreshPace {
@@ -67,7 +67,7 @@ export function nextTranscriptReadPace(
 }
 
 /**
- * How soon a live Work or Code thread is read again. A fixed 750 ms read sent
+ * How soon a live folder or checkout thread is read again. A fixed 750 ms read sent
  * up to 80 failing requests a minute from a phone on a train and showed stale
  * text with no notice. A read that changed the thread brings the short cadence
  * back; one that found nothing new, or failed, doubles the wait up to the

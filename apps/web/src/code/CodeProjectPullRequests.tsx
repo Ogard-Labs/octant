@@ -188,7 +188,7 @@ const windowFirstVisitFetch = createFirstVisitFetch();
 
 export interface CodeProjectPullRequestsProps {
   readonly babysitClient?: BabysitClient;
-  /** Starts a Code thread for a request no thread is linked to, from Babysit. */
+  /** Starts a checkout thread for a request no thread is linked to, from Babysit. */
   readonly onStartThread?: (row: CodeProjectPullRequestRow) => void;
   /** Leads the page to the Projects that have no remote to list requests from. */
   readonly onOpenProjects?: () => void;

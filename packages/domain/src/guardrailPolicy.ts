@@ -455,7 +455,7 @@ export function threadAccessOf(mode: PermissionMode): {
 }
 
 /**
- * The posture a Work thread's access stores. Work and Code share one
+ * The posture a folder thread's access stores. Work and Code share one
  * capability set, so a Work level runs a session exactly as the same Code
  * mode does, Plan included.
  */
@@ -601,7 +601,7 @@ export function folderThreadAccessOfPermissionMode(mode: PermissionMode): WorkDe
   }
 }
 
-/** The level a Work thread's mode picker choice sets, Plan included. */
+/** The level a folder thread's mode picker choice sets, Plan included. */
 export function folderAccessOfMode(mode: PermissionMode): FolderThreadAccess {
   return folderThreadAccessOfPermissionMode(mode);
 }
@@ -609,7 +609,7 @@ export function folderAccessOfMode(mode: PermissionMode): FolderThreadAccess {
 /**
  * The level a Work Project's new threads start at: the Project's own mode,
  * else Settings › Threads, which reads as Ask first until it is first
- * saved, as a new Work thread itself does.
+ * saved, as a new folder thread itself does.
  */
 export function workProjectNewThreadAccess(
   project: {
@@ -641,7 +641,7 @@ export function permissionModeOfFolderThreadAccess(access: FolderThreadAccess): 
 }
 
 /**
- * Where an agent's ask to change a Work thread's level takes it, as
+ * Where an agent's ask to change a folder thread's level takes it, as
  * `levelChangeTarget` does for Code: entering Plan remembers the level it
  * left, never Full access, which only the person chooses; leaving Plan
  * returns there, or to Ask first when nothing guarded was recorded.
@@ -986,7 +986,7 @@ export function resolveStrict(input: {
 }
 
 /**
- * The mode a new Work thread starts in: the Project's own choice, else Work's
+ * The mode a new folder thread starts in: the Project's own choice, else Work's
  * default in Settings, else Ask first, held to the Project's highest level.
  */
 export function defaultWorkPermissionModeFor(input: {
@@ -1064,7 +1064,7 @@ export function approvalPostureOf(
   ]);
 }
 
-/** A Work thread's posture for {@link approvalPostureOf}: its access level and sandbox. */
+/** A folder thread's posture for {@link approvalPostureOf}: its access level and sandbox. */
 export function workApprovalPostureOf(thread: {
   readonly access: FolderThreadAccess;
   readonly fullAccessSandbox?: boolean | undefined;

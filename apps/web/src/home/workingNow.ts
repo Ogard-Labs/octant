@@ -49,7 +49,7 @@ export interface WorkingNowRow {
   readonly runId?: string;
 }
 
-/** What the Code board adds to a running Code thread. */
+/** What the Code board adds to a running checkout thread. */
 export interface WorkingNowBoardFacts {
   readonly step?: string;
   /** How far the thread's live plan has come, such as "Plan: 2 of 5 steps done". */

@@ -367,14 +367,14 @@ export interface FolderThreadServiceDependencies {
    */
   readonly openFollowUps?: (threadId: string) => boolean;
   /**
-   * Earliest time each Work thread began waiting between turns (live tasks,
+   * Earliest time each folder thread began waiting between turns (live tasks,
    * wake-ups, or working subagents), for the sidebar Waiting status.
    * The ids narrow only the read of provider child observations.
    */
   readonly threadsWaitingSince?: (threadIds?: ReadonlyArray<string>) => ReadonlyMap<string, string>;
   /** Running child subagent counts keyed by parent thread id, for sidebar rows. */
   readonly runningSubagentCounts?: () => ReadonlyMap<string, number>;
-  /** Starting or running terminal counts keyed by Work thread id, for sidebar rows. */
+  /** Starting or running terminal counts keyed by folder thread id, for sidebar rows. */
   readonly runningTerminalCounts?: () => ReadonlyMap<string, number>;
   /** Active designated Work coordinator thread ids, included in bootstrap and navigation. */
   readonly coordinatorThreadIds?: () => ReadonlyArray<ThreadId>;
@@ -1086,7 +1086,7 @@ export class FolderThreadService {
     }
   }
 
-  /** Authoritative sidebar status facts for one Work thread, used by folder rules. */
+  /** Authoritative sidebar status facts for one folder thread, used by folder rules. */
   threadStatusFacts(
     thread: ThreadWithFolderGrant,
     activity: FolderThreadRuntimeActivity,
@@ -1116,7 +1116,7 @@ export class FolderThreadService {
   }
 
   /**
-   * Reads one Machine-owned Work thread without rescanning every Project root.
+   * Reads one Machine-owned folder thread without rescanning every Project root.
    * Root availability is revalidated at command admission; opening durable
    * transcript state needs only the active Project and thread projections.
    */
@@ -1139,7 +1139,7 @@ export class FolderThreadService {
   }
 
   /**
-   * Reads any non-deleted Work thread on this host, including archived threads
+   * Reads any non-deleted folder thread on this host, including archived threads
    * and threads in archived Projects. Used only by local-owner host export;
    * ordinary window routes still call `read` and `bootstrap`.
    */
@@ -1180,7 +1180,7 @@ export class FolderThreadService {
   }
 
   /**
-   * Running Work threads for lightweight fleet/status polling without loading
+   * Running folder threads for lightweight fleet/status polling without loading
    * reminders, waits, subagent counts, or terminal counts.
    */
   async runningThreads(authenticatedWindowId: WindowId): Promise<
@@ -1778,7 +1778,7 @@ export class FolderThreadService {
       if (command.kind === THREAD_COMMAND.folder.fork)
         return await this.#fork(authenticatedWindowId, command, actor);
 
-      // Done on a Work thread is a person's mark. A routine, goal round, or
+      // Done on a folder thread is a person's mark. A routine, goal round, or
       // child-run delivery acts as the host, never as the person.
       if (
         command.kind === THREAD_COMMAND.folder.confirmCompletion &&
@@ -2523,7 +2523,7 @@ export class FolderThreadService {
   }
 
   /**
-   * Files a Work thread into another Work Project. The thread keeps its kind,
+   * Files a folder thread into another Work Project. The thread keeps its kind,
    * history and access; the host moves it only into a Project whose folder is
    * the thread's folder or contains it, so it never reaches a folder the person
    * had not bound for it, and rewrites its working directory to name the same
@@ -2708,7 +2708,7 @@ export class FolderThreadService {
   }
 
   /**
-   * A Work thread in a server Work Project. It starts in the Project's own
+   * A folder thread in a server Work Project. It starts in the Project's own
    * folder on the server, at the account's default access (a server Project
    * has no override of its own), and takes no issue or terminal session,
    * which this host reads from its own folders and accounts.
@@ -3044,7 +3044,7 @@ export class FolderThreadService {
       validateOptions(this.#readProviderModel?.(providerInstanceId, modelId));
       return;
     }
-    // Selecting a model for a Work thread is its first use here: Work needs
+    // Selecting a model for a folder thread is its first use here: Work needs
     // tools, so the host verifies a direct-endpoint model itself before the
     // probe below reads the record. A check that fails leaves the model
     // unverified and the selection refused, as it was before.
@@ -3528,7 +3528,7 @@ export class FolderThreadService {
   }
 
   /**
-   * Start a second Work thread carrying the source's conversation through one
+   * Start a second folder thread carrying the source's conversation through one
    * turn. The source is untouched. The fork copies the source's turns through
    * that point under requests of its own, marked as carried, in one journal
    * unit with its creation, so a crash never leaves a half-seeded fork; a
@@ -3899,7 +3899,7 @@ const WORK_SNOOZE_REFUSALS = {
 
 /**
  * The thread at `access`. In Plan it remembers the guarded level an approved
- * plan returns it to, as a Code thread does: the one asked for, else the one
+ * plan returns it to, as a checkout thread does: the one asked for, else the one
  * it already remembers, else the level it leaves (Ask first when it leaves
  * Full access). Outside Plan it remembers none.
  */
@@ -3941,7 +3941,7 @@ function threadWithinProjectLimit(
   );
 }
 
-/** The picker's word for a Work thread's stored level. */
+/** The picker's word for a folder thread's stored level. */
 function workModeOfAccess(access: FolderThreadAccess): PermissionMode {
   return permissionModeOf(folderAccessOf(access));
 }

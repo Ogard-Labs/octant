@@ -109,7 +109,7 @@ describe("what came out of a finished thread", () => {
     expect(words(codeBoardCard("01", "A"))).toEqual([]);
   });
 
-  it("names the file a Work thread made, or how many", () => {
+  it("names the file a folder thread made, or how many", () => {
     const made = (artifacts: Record<string, unknown>) =>
       finishedOutcome(workBoardCard("01", "A", { artifacts }));
     expect(made({ count: 1, latestDisplayName: "Plan.docx" })).toEqual(["Plan.docx"]);
@@ -150,7 +150,7 @@ describe("Finished since you looked", () => {
     expect(within(section).getByText("2")).toBeVisible();
   });
 
-  it("lists a Chat thread, and one the board has not answered for, with its Project or No Project, its age and Open", async () => {
+  it("lists a text thread, and one the board has not answered for, with its Project or No Project, its age and Open", async () => {
     const user = userEvent.setup();
     const onOpenThread = vi.fn();
     const chat = listedThread(3, { title: "Plan the week", unread: true }, "chat");

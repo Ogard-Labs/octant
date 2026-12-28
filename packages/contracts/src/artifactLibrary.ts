@@ -165,7 +165,7 @@ export type ArtifactSyncStatus = typeof ArtifactSyncStatus.Type;
 export const ArtifactLibraryEntry = Schema.Struct({
   canvasId: CanvasId,
   /**
-   * The Project the Canvas was made in. Absent on a Canvas a Chat thread owns
+   * The Project the Canvas was made in. Absent on a Canvas a text thread owns
    * outside every Project: such an entry is the person's alone to see, names
    * no Project, and opens in a Chat tab as the Canvas routes judge it.
    */
@@ -284,7 +284,7 @@ const ClaudeArtifactType = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMa
 const ClaudeAccountId = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128));
 
 /**
- * A page a Work or Code thread published to claude.ai through Claude's
+ * A page a folder or checkout thread published to claude.ai through Claude's
  * `Artifact` tool, read from that thread's journal alone: Octant never
  * fetches claude.ai, so only pages published from Octant are listed. One
  * entry per page address; each later publish to the same address is a

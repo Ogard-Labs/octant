@@ -11,7 +11,7 @@
 //
 // Scenarios, in order, each timed:
 //  1. the renderer loads as Octant Nightly;
-//  2. a Chat thread is created and a turn completes against a local fixture
+//  2. a text thread is created and a turn completes against a local fixture
 //     provider;
 //  3. brokered native-main flows: a Project folder pick through the stubbed
 //     native picker, an API key added and listed, and a Code approval
@@ -837,7 +837,7 @@ try {
         );
         if (!JSON.stringify(keys).includes("Smoke key"))
           throw new Error(`Keys: ${JSON.stringify(keys)}`);
-        // A real Code thread: a Code Project on the picked Git repository,
+        // A real checkout thread: a Code Project on the picked Git repository,
         // held by this window, with a prepared checkout.
         const shell = record((await hostRequest(current, "/api/shell/bootstrap")).body);
         const workspace = record(shell.workspace);
@@ -904,7 +904,7 @@ try {
           },
         });
         if (record(thread.body).kind !== "thread-created")
-          throw new Error(`Code thread: ${JSON.stringify(thread)}`);
+          throw new Error(`checkout thread: ${JSON.stringify(thread)}`);
         // Ask for the real elevation; the native view, not the renderer,
         // would confirm it.
         const approvalMark = nightly.events.mark();

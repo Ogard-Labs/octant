@@ -546,7 +546,7 @@ describe("WorkspaceRailLayers", () => {
     }
   });
 
-  it("offers the same Board with an older Chat thread open", async () => {
+  it("offers the same Board with an older text thread open", async () => {
     const user = userEvent.setup();
     render(
       <App
@@ -568,7 +568,7 @@ describe("WorkspaceRailLayers", () => {
     expect(await screen.findByRole("region", { name: "Thread board" })).toBeVisible();
   });
 
-  it("opens Pull requests from a Chat thread, the same page it is from a Code one", async () => {
+  it("opens Pull requests from a text thread, the same page it is from a Code one", async () => {
     const user = userEvent.setup();
     const codeApi = codes();
     render(
@@ -593,7 +593,7 @@ describe("WorkspaceRailLayers", () => {
     });
   });
 
-  it("opens Automations, Agents and Artifacts beside a Chat thread, and Back returns to it", async () => {
+  it("opens Automations, Agents and Artifacts beside a text thread, and Back returns to it", async () => {
     automationGate.enabled = true;
     vi.stubGlobal(
       "fetch",

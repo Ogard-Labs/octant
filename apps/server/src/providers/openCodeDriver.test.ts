@@ -779,7 +779,7 @@ describe("OpenCode driver", () => {
     // A Work or Code launch outside Strict runs with no Octant sandbox beside
     // the person's own setup, and carries the tools there as mixed too.
     expect(unproved.capabilities.appManagedToolsOutsideStrict).toBe("mixed");
-    // A Strict Work or Code thread in a Project trusted for OpenCode loads the
+    // A Strict folder or checkout thread in a Project trusted for OpenCode loads the
     // Project's own configuration and admits Octant's tools beside it as mixed.
     expect(unproved.capabilities.appManagedToolsInTrustedProject).toBe("mixed");
     // Full access launches this runtime outside the sandbox the proof rests on.

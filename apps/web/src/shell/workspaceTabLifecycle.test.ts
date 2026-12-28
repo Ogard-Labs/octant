@@ -37,11 +37,11 @@ describe("workspace tab lifecycle", () => {
   });
 
   /**
-   * Split view: activating the Browser pane must not unload the Code thread
+   * Split view: activating the Browser pane must not unload the checkout thread
    * shown in the sibling pane. A utility surface has no thread of its own, so
-   * the visible Code thread stays active; a Welcome pane still yields none.
+   * the visible checkout thread stays active; a Welcome pane still yields none.
    */
-  it("keeps the sibling pane's Code thread active while a utility pane is active", () => {
+  it("keeps the sibling pane's checkout thread active while a utility pane is active", () => {
     const threadId = "00000000-0000-4000-8000-000000000701";
     const utilityPaneId = "00000000-0000-4000-8000-000000000622";
     const layout = (surface: Record<string, unknown>) =>
@@ -94,7 +94,7 @@ describe("workspace tab lifecycle", () => {
     ).toBeUndefined();
   });
 
-  it("collects every open Code thread once, however many surfaces it has open", () => {
+  it("collects every open checkout thread once, however many surfaces it has open", () => {
     const threadA = "00000000-0000-4000-8000-000000000631";
     const threadB = "00000000-0000-4000-8000-000000000632";
     const pane = (ordinal: number, surface: Record<string, unknown>) => ({

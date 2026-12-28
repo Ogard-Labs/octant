@@ -12,7 +12,7 @@ import { handleFilePreviewRead, type ImagePreviewModalState } from "./presentFil
 import { tShared } from "../language/translate";
 
 /**
- * Opening the files a Chat, Work, or Code thread's replies cite. The host
+ * Opening the files a text, folder or checkout thread's replies cite. The host
  * places the path the reply wrote and says what it is; a file the phone can
  * show opens as one from the Files pane does, and anything else is said in a
  * notice, in the host's words when it refused.

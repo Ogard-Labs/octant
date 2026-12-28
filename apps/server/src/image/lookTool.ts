@@ -42,7 +42,7 @@ export interface LookToolOptions {
   readonly attachment?: (attachmentId: string) => Promise<ImageToDescribe | undefined>;
   /**
    * The folder a file path is read inside: the thread's checkout or working
-   * folder. Absent (a Chat thread) means only attachments can be looked at.
+   * folder. Absent (a text thread) means only attachments can be looked at.
    */
   readonly folder?: string | undefined;
   /**

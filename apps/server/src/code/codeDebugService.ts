@@ -118,7 +118,7 @@ import type { Journal } from "../persistence/journal";
 import { LINUX_EGRESS_FORWARDER_PORT } from "../process/proxiedNetworkEgress";
 
 /**
- * Debug sessions for Code threads. Canonical:
+ * Debug sessions for checkout threads. Canonical:
  * docs/design/language-services.md § Debugger addendum.
  *
  * The person at a local window whose Project binding holds the thread lists
@@ -1392,7 +1392,7 @@ export class CodeDebugService {
   ) {
     return decideDebugSessionStart({
       platform: this.#platform,
-      // The authority reads Code threads only.
+      // The authority reads checkout threads only.
       mode: "code",
       posture: authorized.thread.executionPolicy,
       startedBy: caller.principal,

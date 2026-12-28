@@ -40,7 +40,7 @@ export interface PlaybookRouteDependencies {
     "runsOf" | "playbooksOf" | "deletePlaybook" | "actAsPerson" | "limits" | "setLimits"
   >;
   readonly windowAuthorityStore: WindowAuthorityStore;
-  /** A Code thread as the host holds it, read once per request and never from the request. */
+  /** A checkout thread as the host holds it, read once per request and never from the request. */
   readonly readThreadWithCheckout: (
     threadId: string,
   ) => { readonly projectId: string; readonly lifecycle: string } | undefined;
@@ -153,9 +153,9 @@ export function createPlaybookRouteHandler(dependencies: PlaybookRouteDependenci
 }
 
 /**
- * The Project of an active Code thread the caller may act on. A window reaches
+ * The Project of an active checkout thread the caller may act on. A window reaches
  * a thread on the Project its Code workspace holds; a device the host's person
- * paired has no workspace on the host, so it reaches any active Code thread.
+ * paired has no workspace on the host, so it reaches any active checkout thread.
  */
 function checkoutThreadProject(
   dependencies: PlaybookRouteDependencies,

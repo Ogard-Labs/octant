@@ -21,7 +21,7 @@ const projectId = decodeProjectId("73000000-0000-4000-8000-000000000002");
 const threadId = decodeThreadId("73000000-0000-4000-8000-000000000003");
 const now = "2026-07-26T22:00:00.000Z";
 
-describe("Work thread routes", () => {
+describe("Folder thread routes", () => {
   it("returns only a changed live step, then reports a thread leaving navigation", async () => {
     const other = { ...thread(), id: decodeThreadId("73000000-0000-4000-8000-000000000005") };
     let tool = "Read";
@@ -54,7 +54,7 @@ describe("Work thread routes", () => {
     });
   });
 
-  it("returns an authenticated Work thread bootstrap", async () => {
+  it("returns an authenticated folder thread bootstrap", async () => {
     const bootstrap = vi.fn(async () => ({ threads: [thread()], runtime: [] }));
     const route = routeFixture({ bootstrap });
 
@@ -154,7 +154,7 @@ describe("Work thread routes", () => {
     expect(bootstrap).not.toHaveBeenCalled();
   });
 
-  it("pages archived Work threads through the archive read and refuses a limit above 100 or a stray query", async () => {
+  it("pages archived folder threads through the archive read and refuses a limit above 100 or a stray query", async () => {
     const archivedThreads = vi.fn(async () => ({ threads: [thread()], nextCursor: "next" }));
     const route = routeFixture({ archivedThreads });
 
@@ -179,7 +179,7 @@ describe("Work thread routes", () => {
     expect(archivedThreads).toHaveBeenCalledTimes(2);
   });
 
-  it("answers one Work thread by id and refuses a query on it", async () => {
+  it("answers one folder thread by id and refuses a query on it", async () => {
     const read = vi.fn(async () => thread());
     const route = routeFixture({ thread: read });
     const id = String(thread().id);
@@ -194,7 +194,7 @@ describe("Work thread routes", () => {
     expect(read).toHaveBeenCalledTimes(1);
   });
 
-  it("executes Work thread commands for an authenticated window", async () => {
+  it("executes folder thread commands for an authenticated window", async () => {
     const execute = vi.fn(async () => ({ kind: "thread-created", thread: thread() }));
     const route = routeFixture({ execute });
     const command = {
@@ -262,7 +262,7 @@ describe("Work thread routes", () => {
     expect(execute).toHaveBeenCalledOnce();
   });
 
-  it("lets a hub-introduced device start a Work thread only in a Project the member's Act item names", async () => {
+  it("lets a hub-introduced device start a folder thread only in a Project the member's Act item names", async () => {
     const execute = vi.fn(async () => ({ kind: "thread-created", thread: thread() }));
     const grant: { current: HubGrant } = {
       current: { items: ["act"], actProjects: [projectId as never] },
@@ -333,7 +333,7 @@ describe("Work thread routes", () => {
     expect(execute).toHaveBeenCalledOnce();
   });
 
-  it("lets a device the host's own person paired raise a Work thread and the Work default to Full access, and an agent grant's session what its own guard admitted", async () => {
+  it("lets a device the host's own person paired raise a folder thread and the Work default to Full access, and an agent grant's session what its own guard admitted", async () => {
     const execute = vi.fn(async () => ({ kind: "thread-updated", thread: thread() }));
     const route = routeFixture({ execute });
     const remoteDeviceId = "73000000-0000-4000-8000-000000000020";
@@ -533,7 +533,7 @@ describe("Work thread routes", () => {
     );
   });
 
-  it("refuses a hub-introduced device raising a Work thread or the Work default to Full access, and lets it lower one", async () => {
+  it("refuses a hub-introduced device raising a folder thread or the Work default to Full access, and lets it lower one", async () => {
     const execute = vi.fn(async () => ({ kind: "thread-updated", thread: thread() }));
     const route = routeFixture({ execute });
     const remoteDeviceId = "73000000-0000-4000-8000-000000000020";
@@ -602,7 +602,7 @@ describe("Work thread routes", () => {
     expect(local?.status).toBe(200);
   });
 
-  it("refuses a hub-introduced device turning Strict off for a Work thread or as Work's default, and lets it turn Strict on", async () => {
+  it("refuses a hub-introduced device turning Strict off for a folder thread or as Work's default, and lets it turn Strict on", async () => {
     const execute = vi.fn(async () => ({ kind: "thread-updated", thread: thread() }));
     const route = routeFixture({ execute });
     const remoteDeviceId = "73000000-0000-4000-8000-000000000030";
@@ -738,7 +738,7 @@ describe("Work thread routes", () => {
     expect(execute).toHaveBeenCalledTimes(commands.length);
   });
 
-  it("lets a device the host's own person paired change Wake when a message arrives for a Work thread, as that device, and refuses any other device", async () => {
+  it("lets a device the host's own person paired change Wake when a message arrives for a folder thread, as that device, and refuses any other device", async () => {
     const execute = vi.fn(async () => ({ kind: "thread-updated", thread: thread() }));
     const route = routeFixture({ execute });
     const remoteDeviceId = "73000000-0000-4000-8000-000000000040";
@@ -943,7 +943,7 @@ describe("Work thread routes", () => {
     ).toBe(400);
   });
 
-  it("queries the Work Thread Board for an authenticated window", async () => {
+  it("queries the folder thread Board for an authenticated window", async () => {
     const view = {
       version: 1,
       query: { version: 1, statuses: ["ready", "in-progress", "waiting", "done"] },
@@ -1026,7 +1026,7 @@ describe("Work thread routes", () => {
     expect(response?.status).toBe(503);
   });
 
-  it("maps Work thread failures to typed HTTP responses", async () => {
+  it("maps folder thread failures to typed HTTP responses", async () => {
     const execute = vi.fn(async () => {
       throw {
         failure: {

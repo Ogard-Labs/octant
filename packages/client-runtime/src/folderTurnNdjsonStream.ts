@@ -6,7 +6,7 @@ import {
 import { iterateNdjsonLineBatches } from "./ndjsonStream";
 
 /**
- * A Work thread's live frames from an already opened answer, those of one
+ * A folder thread's live frames from an already opened answer, those of one
  * arriving chunk together. Shared by the window's client and the phone, so
  * both refuse the same things: another media type, a line that is too heavy
  * or no frame, a frame of another thread, and a sequence that does not grow.

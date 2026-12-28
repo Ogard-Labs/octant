@@ -12,7 +12,7 @@ import type { CheckoutThreadNavigationItem } from "./useCheckoutThreadController
  */
 export type CoordinatorWorkerState = WorkerPresentationState;
 
-/** The thread facts the panel reads; the window's Code thread list carries them. */
+/** The thread facts the panel reads; the window's checkout thread list carries them. */
 export type CoordinatorWorkerSource = Pick<
   CheckoutThreadNavigationItem,
   | "threadId"
@@ -70,7 +70,7 @@ export function coordinatorWorkerState(thread: CoordinatorWorkerSource): Coordin
 }
 
 /**
- * The coordinator's workers from the window's Code thread list, newest change
+ * The coordinator's workers from the window's checkout thread list, newest change
  * first. The Agents tool's Workers section reads the same list; a worker this
  * window cannot see is never listed.
  */

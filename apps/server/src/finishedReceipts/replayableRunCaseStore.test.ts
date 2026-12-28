@@ -206,7 +206,7 @@ function makeReceipt(input: {
 }
 
 describe("replayable run case journal projection", () => {
-  it("rebuilds cases across Work and Code threads with request, Project, mode, model, receipt, and changed-file count", () => {
+  it("rebuilds cases across folder and checkout threads with request, Project, mode, model, receipt, and changed-file count", () => {
     const { databasePath, connection, journal, receipts, personMemory } = openTestJournal();
     try {
       // Seed Projects (including a rename to verify latest Project name is used).
@@ -232,7 +232,7 @@ describe("replayable run case journal projection", () => {
         payload: { project: { id: String(CODE_PROJECT_ID), name: "Octant Repo" } },
       });
 
-      // Work thread with initial prompt + follow-up turn on a different model.
+      // Folder thread with initial prompt + follow-up turn on a different model.
       const folderThreadId = randomUUID();
       const folderTurn1 = randomUUID();
       const folderTurn2 = randomUUID();
@@ -300,7 +300,7 @@ describe("replayable run case journal projection", () => {
       });
       receipts.record(workReceipt);
 
-      // Code thread whose initial prompt lives in code_evidence_content_store.
+      // Checkout thread whose initial prompt lives in code_evidence_content_store.
       const checkoutThreadId = randomUUID();
       const codeOp1 = randomUUID();
       const codeOp2 = randomUUID();
@@ -621,7 +621,7 @@ describe("replayable run case journal projection", () => {
     }
   });
 
-  it("marks a Work thread's latest receipt stale in read-only database inspection when a file-writing tool effect settles afterwards", () => {
+  it("marks a folder thread's latest receipt stale in read-only database inspection when a file-writing tool effect settles afterwards", () => {
     const { databasePath, journal, receipts, personMemory } = openTestJournal();
     try {
       const folderThreadId = randomUUID();

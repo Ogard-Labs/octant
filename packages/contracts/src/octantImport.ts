@@ -76,7 +76,7 @@ export const OctantImportRecorded = Schema.Struct({
   heldBack: Schema.Array(OctantImportHeldBack),
   counts: OctantImportCounts,
   /**
-   * The Code threads this import brought from Octant, by id. A Code thread
+   * The checkout threads this import brought from Octant, by id. A checkout thread
    * may sit on a checkout both apps can reach (the Project's own folder), so
    * its first turn in Nightly moves it onto a worktree of Nightly's own; this
    * is how Nightly knows the thread came from Octant when no receipt says so.

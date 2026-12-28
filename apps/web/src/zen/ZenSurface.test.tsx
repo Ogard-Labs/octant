@@ -22,7 +22,7 @@ import {
 import type { NavigatorAssistantController } from "../navigator/useNavigatorAssistant";
 import { ZenElementIcon, ZenSurface } from "./ZenSurface";
 
-// The assistant panel shows Navigator's conversation as a Chat thread. The
+// The assistant panel shows Navigator's conversation as a text thread. The
 // thread workspace and its stream are stood in for, so a test decides when a
 // turn is running.
 const navigatorChat = vi.hoisted(() => ({ running: false }));

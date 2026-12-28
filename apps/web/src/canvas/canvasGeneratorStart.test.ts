@@ -118,7 +118,7 @@ function port(
 }
 
 describe("starting the generator's thread", () => {
-  it("starts a Chat thread on the chosen model and sends the message with the pictures attached", async () => {
+  it("starts a text thread on the chosen model and sends the message with the pictures attached", async () => {
     const started = port();
     const refused = await startCanvasGeneratorThread(
       request({ pictures: [picture("reference-1.png"), picture("reference-2.png")] }),

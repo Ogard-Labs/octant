@@ -76,7 +76,7 @@ export interface WorkRequestRuntimeOptions {
   ) => Pick<ThreadWithFolderGrant, "access" | "planReturnAccess"> | undefined;
   /**
    * Octant Shield, read when a provider asks for approval: it answers a Work
-   * thread's prompts at Auto as it answers a Code thread's, whatever the
+   * thread's prompts at Auto as it answers a checkout thread's, whatever the
    * runtime, except a level change, which always goes to the person. Absent,
    * or answering nothing, every prompt goes to the person.
    */
@@ -442,7 +442,7 @@ export class WorkRequestRuntime {
   }
 
   /**
-   * Surfaces an Approve plan card for a Work thread's `octant_propose_plan`
+   * Surfaces an Approve plan card for a folder thread's `octant_propose_plan`
    * call and waits until the person approves, requests changes, declines, or
    * the turn ends.
    */

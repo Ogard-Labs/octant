@@ -1145,7 +1145,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
   }
 
   if (props.mode === "work") {
-    // A Work thread on a server runs on the Octant Harness with only
+    // A folder thread on a server runs on the Octant Harness with only
     // connectors reached over an address from this host, and no issue or
     // terminal session to start from.
     const onServer = selectedServerProject !== undefined;

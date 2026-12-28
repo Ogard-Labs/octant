@@ -1479,7 +1479,7 @@ export class CodeOperationEventStore {
 
   /**
    * Collect every Code operation event frame for one thread in journal order.
-   * Used by the Code Thread Board metadata projection (#12B/#12C). A scan-limit
+   * Used by the checkout thread Board metadata projection (#12B/#12C). A scan-limit
    * or invalid frame forces `rebuild-required` so the board never fabricates a
    * Done status from a truncated history.
    */

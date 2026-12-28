@@ -13,7 +13,7 @@ const CodeFilesViewer = lazy(() =>
 );
 
 /**
- * The Files tool for a Code thread in a paired browser: the thread's folder
+ * The Files tool for a checkout thread in a paired browser: the thread's folder
  * as a tree, its files open beside the thread, and the files its replies
  * cite, all over the device session. A device the host's own person paired
  * at Full edits and saves as a window does; any other session reads.

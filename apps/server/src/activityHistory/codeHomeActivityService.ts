@@ -70,7 +70,7 @@ export interface CodeHomeActivityServicePorts {
   /**
    * Whether this window may read this thread as this Project's witness: the
    * thread still exists, is not purged or departed, still names this Project,
-   * and a projectless Chat thread is admitted only by the person's own Chat
+   * and a projectless text thread is admitted only by the person's own Chat
    * scope.
    */
   readonly canReadThread: (input: {

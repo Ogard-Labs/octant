@@ -39,7 +39,7 @@ import type { WindowReachReader } from "../windowReach";
 import type { AgentRunControlParentFacts } from "./agentRunControlService";
 
 /**
- * The live parent grant a Chat thread gives its children. Chat parents carry
+ * The live parent grant a text thread gives its children. Chat parents carry
  * no filesystem or shell, so this is a constant — the shape a window-free
  * scheduled resume may claim as well.
  */

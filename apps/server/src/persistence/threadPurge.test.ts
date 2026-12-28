@@ -923,7 +923,7 @@ describe("thread purge sweep", () => {
     const harness = openHarness();
     const sharedId = threads.code.id;
     // History from before the journal refused a second mode's thread under a
-    // held id: a Chat thread and a marked Code thread answer to one id.
+    // held id: a text thread and a marked checkout thread answer to one id.
     seedFolderlessThreadProjection(harness, sharedId, "marker-shared-chat-ledger");
     insertEvent(
       harness.connection,

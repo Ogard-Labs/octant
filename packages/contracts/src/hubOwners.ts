@@ -290,7 +290,7 @@ export const decodeOwnerAdministrationSession = Schema.decodeUnknownSync(
 
 /**
  * What a posture belongs to: a Code Project's remembered default, or one Code
- * thread's own posture, or a Work thread's access level.
+ * thread's own posture, or a folder thread's access level.
  */
 const CodeOwnerPostureSubject = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("project"), projectId: ProjectId }),
@@ -360,7 +360,7 @@ export const decodeOwnerPostureChangeRequest = Schema.decodeUnknownSync(
 );
 
 /**
- * A Code thread's wake switches as a host reports them to an owner device.
+ * A checkout thread's wake switches as a host reports them to an owner device.
  * `coordinatorWake` is present only on a worker, which has a coordinator to
  * wake for. `version` binds the thread and its Project, so a change made
  * against an earlier reading is refused.

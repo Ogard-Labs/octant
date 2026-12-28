@@ -244,7 +244,7 @@ export function decidesCodeEffectsByApproval(posture: ProviderExecutionPolicy): 
 }
 
 /**
- * Whether a Code thread shown as Full access still has its approvals asked.
+ * Whether a checkout thread shown as Full access still has its approvals asked.
  *
  * A session-only grant of Full access lives in the window's memory; the
  * journaled thread stays approval-gated. Provider runtimes receive the

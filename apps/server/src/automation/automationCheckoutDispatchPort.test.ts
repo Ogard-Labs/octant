@@ -260,7 +260,7 @@ describe("Code routine threads", () => {
     expect(await start("full-access")).toBe("full-access");
   });
 
-  it("sends a follow-up into a Full access Code thread at the thread's level", async () => {
+  it("sends a follow-up into a Full access checkout thread at the thread's level", async () => {
     const operations = {
       execute: vi.fn(async () => ({ kind: "provider-turn-state", state: "running" })),
     };

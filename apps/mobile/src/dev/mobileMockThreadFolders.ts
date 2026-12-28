@@ -26,7 +26,7 @@ function json(value: unknown, status = 200): Response {
 
 /**
  * The sample computer's thread folders, changed through the same policy a
- * computer applies. One folder has a Work and a Code thread in it, so the
+ * computer applies. One folder has a Work and a checkout thread in it, so the
  * sample shows a folder that spans both.
  */
 export function createMockThreadFolders(input: {

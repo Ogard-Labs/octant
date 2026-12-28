@@ -18,7 +18,7 @@ export const classifyWorkSourceAvailability: typeof classifySourceAvailability =
     : classifySourceAvailability(current, known);
 
 /**
- * The host rejects Plan before admitting a Work thread mutation. Admitted
+ * The host rejects Plan before admitting a folder thread mutation. Admitted
  * mutations are either `full` (the user is acting directly) or `approval-gated` (an agent
  * is acting and the user must approve side effects). Destructive and lossy
  * changes require explicit approval regardless of posture.

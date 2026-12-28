@@ -51,7 +51,7 @@ function WorkflowQuestionInboxScene() {
   );
 }
 
-/** What sits above the composer of a Work thread whose latest turn a run owns. */
+/** What sits above the composer of a folder thread whose latest turn a run owns. */
 function WorkflowThreadOpenRunScene() {
   const limited = usageLimitStripNotice({
     limit: {

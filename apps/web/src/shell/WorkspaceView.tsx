@@ -443,8 +443,8 @@ export interface WorkspaceViewProps {
   readonly onTurnRevealed?: () => void;
   readonly checkoutThreadController: CheckoutThreadController;
   /**
-   * One controller per open Code thread. Every Code surface reads the one for
-   * the thread its tab is bound to, so two Code threads in one window run and
+   * One controller per open checkout thread. Every Code surface reads the one for
+   * the thread its tab is bound to, so two checkout threads in one window run and
    * render at the same time. `checkoutThreadController` stays the window's own reader for
    * the thread list, settings, and thread creation.
    */
@@ -453,7 +453,7 @@ export interface WorkspaceViewProps {
   readonly automationClient?: AutomationClient;
   /** Opens the Automation Center on one routine. */
   readonly onOpenRoutine?: (automationId: string) => void;
-  /** Opens worktree setup for one Code thread's checkout. */
+  /** Opens worktree setup for one checkout thread's checkout. */
   readonly onOpenWorktrees?: (target: PreparationTarget) => void;
   readonly workPromotionController: WorkPromotionController;
   readonly workMutationClient?: WorkMutationClient;
@@ -565,7 +565,7 @@ export interface WorkspaceViewProps {
   readonly onFocus: (paneId: PaneId) => void;
   readonly onPinCheckoutThread?: (threadId: string, pinned: boolean) => void;
   readonly onOpenCheckoutThread: (threadId: ThreadId, title: string, projectId?: ProjectId) => void;
-  /** A pane's own thread items for its header menu, such as a Code thread's coordinator items. */
+  /** A pane's own thread items for its header menu, such as a checkout thread's coordinator items. */
   readonly threadMenuItems?: SplitWorkspaceProps["threadMenuItems"];
   readonly threadHeader?: SplitWorkspaceProps["threadHeader"];
   readonly onOpenFolderThread?: (threadId: ThreadId, projectId: ProjectId, title?: string) => void;
@@ -574,7 +574,7 @@ export interface WorkspaceViewProps {
     readonly threadId: import("@octant/contracts/thread-id").ThreadId;
     readonly relativePath: import("@octant/contracts/checkout-threads").CodeRelativePath;
   }) => void;
-  /** Opens Review in the dock for this Code thread, keeping the transcript in view. */
+  /** Opens Review in the dock for this checkout thread, keeping the transcript in view. */
   readonly onOpenReview?: (threadId: ThreadId, request?: CodeReviewFileRequest) => void;
   readonly onOpenCitedFile?: (threadId: string, file: CitedFile, mode?: ThreadRoute) => void;
   /** Selects a pull request named on a pane tab for the dock's Review pane. */
@@ -600,10 +600,10 @@ export interface WorkspaceViewProps {
    * Open must read that answer rather than assume the tab exists. An Open
    * naming no context has nothing to confirm and resolves `true`.
    */
-  /** Pins a Code thread's terminal to the focus zone. */
+  /** Pins a checkout thread's terminal to the focus zone. */
   readonly onPinTerminal?: CodeWorkspaceProps["onPinTerminal"];
   /**
-   * Opens one pull request a Code thread worked on as a tab in that thread's
+   * Opens one pull request a checkout thread worked on as a tab in that thread's
    * pane. Absent, the Environment opens it in the Review dock as before.
    */
   readonly onOpenThreadPullRequestTab?: (
@@ -776,7 +776,7 @@ export interface WorkspaceViewProps {
     permissionMode: import("@octant/contracts/providers").PermissionMode | undefined,
     strict?: boolean | "inherit" | "keep",
   ) => Promise<boolean>;
-  /** Work's Strict default in Settings, for Work threads and Projects that did not choose. */
+  /** Work's Strict default in Settings, for folder threads and Projects that did not choose. */
   readonly workDefaultStrict?: boolean;
   readonly onProjectAccessLimitChange?: (
     projectId: ProjectId,
@@ -1434,14 +1434,14 @@ function onWelcomeGround(surface: WorkspaceTab, hasGround: boolean, content: Rea
 
 /**
  * Binds the pane's links to the thread the pane shows. The in-app open exists
- * only where a Browser surface can be authorized — a Work or Code thread — so
+ * only where a Browser surface can be authorized — a folder or checkout thread — so
  * Chat and context-free surfaces offer the external open and copy alone.
  */
 function SurfaceLinkActionsProvider(props: {
   readonly children: ReactNode;
   readonly hostBridge?: OctantHostBridge;
   readonly onOpenLink?: WorkspaceViewProps["onOpenLink"];
-  /** A Code thread's terminal opens a printed path in the thread's Files tab. */
+  /** A checkout thread's terminal opens a printed path in the thread's Files tab. */
   readonly onOpenCitedFile?: WorkspaceViewProps["onOpenCitedFile"];
   readonly paneId: PaneId;
   readonly surface: WorkspaceTab;
@@ -1743,7 +1743,7 @@ function threadAsksFor(
 }
 
 /**
- * What the composer of a pane that shows a Chat, Work, or Code thread keeps
+ * What the composer of a pane that shows a text, folder or checkout thread keeps
  * inside it, none of which asks: a harness lead's notes for its running turn
  * and its restart notice. Subagents live in Environment's Session group, and
  * waiting requests float above the composer.
@@ -1789,7 +1789,7 @@ function coordinatorWorkersFor(
 
 /**
  * A coordinator's workers for its Workers panel and transcript cards, from the
- * window's Code thread list, or undefined for any other thread. Like the
+ * window's checkout thread list, or undefined for any other thread. Like the
  * request rows, only a thread on this window's host reads them.
  */
 function coordinatorWorkersSourceFor(
@@ -4551,7 +4551,7 @@ interface FolderlessWorkspaceHostProps {
     cards: ReadonlyArray<CanvasThreadReferenceCard>,
   ) => void;
   readonly onThreadHandedOff?: (threadId: string, outcome: ThreadHandOffOutcome) => void;
-  /** Opens another Chat thread as a workspace tab — e.g. a branch just minted. */
+  /** Opens another text thread as a workspace tab — e.g. a branch just minted. */
   readonly onOpenThread?: (threadId: ThreadId, title: string, projectId?: ProjectId) => void;
   /** Opens the Side Chat tab for a sidecar the host has already resolved. */
   readonly onOpenSideChat?: (sidecar: SideChatSidecar) => void;

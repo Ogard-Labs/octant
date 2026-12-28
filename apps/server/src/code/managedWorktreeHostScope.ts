@@ -10,7 +10,7 @@ import {
  * their checkout ids derive under. Nightly's own host is the one the desktop
  * starts with Nightly's Keychain family, so the family decides both.
  *
- * A Code thread imported from Octant keeps its id, and a worktree's folder and
+ * A checkout thread imported from Octant keeps its id, and a worktree's folder and
  * checkout id both derive from the thread. Under one name the worktree Nightly
  * makes for it would be Octant's folder, and its checkpoint refs, which live
  * in the repository's shared ref store under the checkout id, would be
@@ -28,7 +28,7 @@ export interface ManagedWorktreeHostScope {
    * so every removal path refuses an imported receipt before it asks this.
    */
   /**
-   * Whether this host continues Code threads imported from Octant on
+   * Whether this host continues checkout threads imported from Octant on
    * worktrees of its own: only Nightly's own host imports from Octant.
    */
   readonly continuesImportedThreads: boolean;

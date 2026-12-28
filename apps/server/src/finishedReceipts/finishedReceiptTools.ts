@@ -98,7 +98,7 @@ export interface ReportFinishedToolOptions {
   /** Profile tool allowlist when bound to a Code profile. */
   readonly toolConstraints?: ReadonlyArray<string> | undefined;
   readonly profileDisplayName?: string | undefined;
-  /** Thread's bound checkout or folder; absent for a Work thread with no folder. */
+  /** Thread's bound checkout or folder; absent for a folder thread with no folder. */
   readonly folder?: string | undefined;
   readonly extraFolders?: ReadonlyArray<string> | undefined;
   /** Host shell runner used to execute check commands. */
@@ -198,7 +198,7 @@ export async function observeFolderFinishedDiff(input: {
 /**
  * `octant_report_finished` for a Work or Code lead outside Plan.
  *
- * Chat threads, Plan turns, and child runs are never offered the tool and are
+ * text threads, Plan turns, and child runs are never offered the tool and are
  * refused if they call it anyway. Every check command runs once under the
  * thread's guardrail level: no prompt at Full access, and the thread's normal
  * approval below it. A failing check prevents recording and returns the last

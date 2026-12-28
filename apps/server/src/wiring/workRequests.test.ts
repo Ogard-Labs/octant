@@ -97,7 +97,7 @@ describe("wireWorkRequests service offers", () => {
           }
 
           const localWindowId = decodeWindowId(randomUUID());
-          // A second saved window whose offer waits on a Chat thread in a
+          // A second saved window whose offer waits on a text thread in a
           // Project its own layout does not reach, so it cannot open that thread.
           const refusedWindowId = decodeWindowId(randomUUID());
           const menuBarWindowId = decodeWindowId(randomUUID());
@@ -423,7 +423,7 @@ describe("wireWorkRequests service offers", () => {
 });
 
 describe("wireWorkRequests active work", () => {
-  it("says each Work thread's board state, under the sidebar's own list, and none that is Done or put away", async () => {
+  it("says each folder thread's board state, under the sidebar's own list, and none that is Done or put away", async () => {
     const dataDirectory = mkdtempSync(join(tmpdir(), "octant-active-work-"));
     tempDirs.push(dataDirectory);
     await Effect.runPromise(
@@ -616,7 +616,7 @@ describe("wireWorkRequests active work", () => {
 });
 
 describe("wireWorkRequests archived threads", () => {
-  it("answers the archived Work threads page through the wired service instead of reporting it unavailable", async () => {
+  it("answers the archived folder threads page through the wired service instead of reporting it unavailable", async () => {
     const dataDirectory = mkdtempSync(join(tmpdir(), "octant-archived-work-"));
     tempDirs.push(dataDirectory);
     await Effect.runPromise(

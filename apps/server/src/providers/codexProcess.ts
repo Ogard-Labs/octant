@@ -185,7 +185,7 @@ export type CodexLaunchAuthority =
 
 /**
  * Whether a thread lease runs in Codex's own sandbox instead of Octant's
- * profile: a Work or Code thread below Full access outside Strict, outside
+ * profile: a folder or checkout thread below Full access outside Strict, outside
  * Plan, with no chosen sandbox policy (`providerHoldsLevelWithoutSandbox`,
  * maintainer decision, 2026-11-21). Codex's own `workspace-write` sandbox and
  * approval policy then hold the level (`codexExecutionSettings`). macOS

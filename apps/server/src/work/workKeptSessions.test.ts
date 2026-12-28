@@ -63,7 +63,7 @@ function workProject(overrides: Record<string, unknown> = {}): Project {
  * Keeps one session with a running background task for the idle thread. The
  * keeper's own read of the thread answers what the Work projection held
  * before the change: the journal tells its listeners of an append before the
- * Work thread service applies it to that projection.
+ * folder thread service applies it to that projection.
  */
 async function keptSession() {
   const stopped: Array<string> = [];

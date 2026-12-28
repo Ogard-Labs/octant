@@ -297,7 +297,7 @@ describe("the commands for the thread in front", () => {
     );
   });
 
-  it("sends a Work thread's rest through the Work command with the row's version", async () => {
+  it("sends a folder thread's rest through the Work command with the row's version", async () => {
     const shell = shellActions();
     run(frontCommands("work", {}, shell), "Settle");
     run(frontCommands("work", SNOOZED, shell), "Wake");
@@ -312,7 +312,7 @@ describe("the commands for the thread in front", () => {
     ]);
   });
 
-  it("pins and unpins a Chat and a Work thread through their own commands", async () => {
+  it("pins and unpins a Chat and a folder thread through their own commands", async () => {
     const shell = shellActions();
     run(frontCommands("chat", {}, shell), "Pin");
     run(frontCommands("chat", { pinned: true }, shell), "Unpin");

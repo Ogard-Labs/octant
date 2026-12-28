@@ -101,7 +101,7 @@ export interface AgentThreadSnapshot {
   readonly providerInstanceId: string;
   readonly modelId: string;
   readonly version: number;
-  /** The checkout bound to a Code thread, for host-authorized review. */
+  /** The checkout bound to a checkout thread, for host-authorized review. */
   readonly checkoutId?: string;
   /** Its kind: a managed worktree is not the Project root's folder. */
   readonly checkoutKind?: string;
@@ -471,7 +471,7 @@ function folderThreadPort(session: OpenedLocalControlSession, threadId: string):
 
 // ── Code ─────────────────────────────────────────────────────────────────────
 
-/** How many of a Code thread's newest turns the terminal shows. */
+/** How many of a checkout thread's newest turns the terminal shows. */
 export const CHECKOUT_THREAD_TURNS = 50;
 /** The forward walk's page bound, for a host without the window read. */
 const MAX_CODE_FORWARD_PAGES = 100;
@@ -708,7 +708,7 @@ function checkoutThreadPort(session: OpenedLocalControlSession, threadId: string
 
 /**
  * A new thread in the asked-for mode, through the same commands the app's
- * composer sends. Work and Code need a Project; a Code thread lands in the
+ * composer sends. Work and Code need a Project; a checkout thread lands in the
  * current checkout, approval-gated unless the Project remembers Full access;
  * model selection uses a usable configured default or an explicit unique choice.
  */
@@ -726,14 +726,14 @@ export async function createAgentThread(
       models: readonly AgentModelChoice[],
     ) => Promise<AgentModelChoice | undefined>;
     /**
-     * The access a new Work or Code thread starts at, as the composer's mode
+     * The access a new folder or checkout thread starts at, as the composer's mode
      * picker names it. `full-access` is remembered for the Code Project first,
      * the same command `octant project access <name> full-access` sends, so a
      * terminal thread starts without a per-thread confirmation on any host.
      */
     readonly access?: PermissionMode | undefined;
     /**
-     * Where a Code thread's Full access is recorded. `project` (the default)
+     * Where a checkout thread's Full access is recorded. `project` (the default)
      * remembers it for the Project, as above. `thread` gives it to this thread
      * alone and sends no Project command: an agent grant holds no Project
      * administration, so the host refuses it both the Project command and a
@@ -779,7 +779,7 @@ export async function createAgentThread(
   }
   // The folder you are in decides, the way a coding CLI does: a registered
   // Code or Work Project that holds the working directory is where the
-  // thread goes; anywhere else is a Chat thread.
+  // thread goes; anywhere else is a text thread.
   const folder = input.cwd ?? process.cwd();
   if (project === undefined && input.mode !== "chat") project = projectHolding(active, folder);
   const mode: ThreadRoute =
@@ -834,7 +834,7 @@ export async function createAgentThread(
       if (changed.kind === "refused") return changed;
     }
     // The harness session routes (questions, pause, follow-ups) answer only a
-    // window that has the thread open, a Chat thread included.
+    // window that has the thread open, a text thread included.
     const threadOpened = await openAgentWindow(session, {
       mode: "chat",
       ...(project === undefined ? {} : { project: { id: String(project.id), name: project.name } }),
@@ -895,7 +895,7 @@ export async function createAgentThread(
   });
   if (projectOpened.kind === "refused") return projectOpened;
   if (mode === "work") {
-    // A Work thread takes every level a Code thread does, Plan included.
+    // A folder thread takes every level a checkout thread does, Plan included.
     const folderThreadAccess =
       input.access === undefined ? undefined : folderAccessOfMode(input.access);
     const runFlag = input.fullAccessScope === "run" && folderThreadAccess === "full-access";
@@ -1094,7 +1094,7 @@ export async function createAgentThread(
 }
 
 /**
- * Finds an existing Work or Code thread — the one named, or the latest — and
+ * Finds an existing folder or checkout thread — the one named, or the latest — and
  * opens it in this terminal's window. A thread's Project decides what the
  * window may reach, so the folder you are in (or `--project`) is searched
  * first, then every other Work and Code Project. A named thread found in none
@@ -1170,7 +1170,7 @@ export async function attachAgentThread(
 }
 
 /**
- * Opens an existing Chat thread in this terminal's window, with its Project
+ * Opens an existing text thread in this terminal's window, with its Project
  * when it has one, so the host answers the thread's harness session.
  */
 export async function openChatAgentThread(
@@ -1211,8 +1211,8 @@ export async function openChatAgentThread(
 
 /**
  * Opens the thread a bare id names, whatever its mode, so one read of its
- * harness session is allowed: a Work or Code thread through its Project, any
- * other id as a Chat thread. Says which mode it turned out to live in.
+ * harness session is allowed: a folder or checkout thread through its Project, any
+ * other id as a text thread. Says which mode it turned out to live in.
  */
 export async function openAgentThreadById(
   session: OpenedLocalControlSession,

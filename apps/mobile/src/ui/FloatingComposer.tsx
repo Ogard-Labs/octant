@@ -149,7 +149,7 @@ export interface FloatingComposerProps {
   readonly agentMentionScope?: AgentMentionScope | undefined;
   readonly moveComputers?: ReadonlyArray<MoveComputer> | undefined;
   readonly providerDirectory?: ReadonlyArray<MobileProviderDirectoryEntry> | undefined;
-  /** Authenticated transport for `@` file mention suggestions in Work and Code threads. */
+  /** Authenticated transport for `@` file mention suggestions in folder and checkout threads. */
   readonly fileMentionTransport?: MobileRemoteTransport | undefined;
   /** Bound Work or Code scope for `@` file mentions; absent offers no file mentions. */
   readonly fileMentionScope?: MobileMentionFileScope | undefined;

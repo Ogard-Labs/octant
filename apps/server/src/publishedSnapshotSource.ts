@@ -11,12 +11,12 @@ import {
 const CODE_CONVERSATION_PAGE = 50;
 
 export interface PublishedSnapshotSourceDependencies {
-  /** Every turn of a Work thread, under the window's read check. */
+  /** Every turn of a folder thread, under the window's read check. */
   readonly folderTurns: (
     windowId: WindowId,
     threadId: ThreadId,
   ) => Promise<ReadonlyArray<FolderTurnState>>;
-  /** One forward page of a Code thread's conversation, under the window's read check. */
+  /** One forward page of a checkout thread's conversation, under the window's read check. */
   readonly codeConversation?: (
     windowId: WindowId,
     threadId: ThreadId,

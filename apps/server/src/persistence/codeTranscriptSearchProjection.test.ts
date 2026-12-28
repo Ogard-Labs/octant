@@ -235,7 +235,7 @@ describe("Code message search", () => {
       store.thread(ids.thread, "Migration", now);
       store.turn(ids.thread, operation(1), "Add the index", ["Added it."]);
       store.steered("code", ids.thread, operation(1), 1, "Skip the Backfill please");
-      // A Work thread's record is not this view's, whatever turn it names.
+      // A folder thread's record is not this view's, whatever turn it names.
       store.steered("work", ids.thread, operation(1), 2, "Leave out the appendix");
       const visible = new Set([ids.thread]);
       expect(searchCodeTranscript(store.connection, "backfill", visible).matches).toMatchObject([

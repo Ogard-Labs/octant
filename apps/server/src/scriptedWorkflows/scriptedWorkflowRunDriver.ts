@@ -269,7 +269,7 @@ export interface ScriptedWorkflowAgentLaunchPort {
    */
   readonly modeOf?: (projectId: string) => "work" | "code" | undefined;
   /**
-   * Rolls back a new Code thread's creation that crashed or failed partway,
+   * Rolls back a new checkout thread's creation that crashed or failed partway,
    * by the thread id, before the step creates that thread again. Never called
    * under an erasure barrier.
    */
@@ -2626,7 +2626,7 @@ export class ScriptedWorkflowRunDriver {
   }
 
   /**
-   * The new Code thread an attempt claimed and never linked, when it has one:
+   * The new checkout thread an attempt claimed and never linked, when it has one:
    * its creation may have stopped partway. A step that continues another
    * step's thread, a Work step, and a linked thread have none.
    */
@@ -3682,7 +3682,7 @@ export class ScriptedWorkflowRunDriver {
   }
 
   /**
-   * At a cancel's end, asks once to recover every new Code thread an attempt
+   * At a cancel's end, asks once to recover every new checkout thread an attempt
    * claimed and never linked, so a folder a failed creation left is removed
    * now rather than at the next host start. The wait is bounded: a folder
    * that will not come off is named in the run's end, never waited on. Under

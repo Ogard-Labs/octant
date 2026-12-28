@@ -128,7 +128,7 @@ export interface NativeHarnessClient {
     signal?: AbortSignal,
   ): Promise<NativeHarnessSessionView | null>;
   takeSteering(threadId: string, signal?: AbortSignal): Promise<NativeHarnessSteeringTaken>;
-  /** A Code thread's network rules, its Project's, and its open proposals; null for any other thread. */
+  /** A checkout thread's network rules, its Project's, and its open proposals; null for any other thread. */
   egress(threadId: string, signal?: AbortSignal): Promise<ToolEgressThreadView | null>;
   egressCommand(
     threadId: string,

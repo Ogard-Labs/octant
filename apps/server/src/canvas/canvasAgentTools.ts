@@ -398,7 +398,7 @@ export interface CanvasAgentToolPort {
   readonly uuid: () => string;
   readonly hostId: HostId;
   /**
-   * The confined root or worktree a Work or Code thread is bound to now,
+   * The confined root or worktree a folder or checkout thread is bound to now,
    * resolved from durable host state. Absent, or undefined for the thread,
    * refuses authoring: a document is never bound to a scope the host could
    * not name.
@@ -423,7 +423,7 @@ export interface CanvasAgentToolPort {
   >;
 }
 
-/** The Work or Code thread a Canvas tool authors for. */
+/** The folder or checkout thread a Canvas tool authors for. */
 export interface CanvasAuthoringThread {
   readonly id: string;
   readonly projectId: string;
@@ -439,7 +439,7 @@ type CanvasToolOwner =
     }
   | { readonly mode: "work" | "code"; readonly thread: CanvasAuthoringThread };
 
-/** Which owner a Chat thread's Canvases have: its Chat Project, or the thread alone. */
+/** Which owner a text thread's Canvases have: its Chat Project, or the thread alone. */
 type ChatCanvasOwner = "project" | "thread";
 
 type ResolvedCanvasTarget =
@@ -452,7 +452,7 @@ type ResolvedCanvasTarget =
         | { readonly kind: "chat-virtual"; readonly projectId: string };
       readonly context: {
         readonly mode: ThreadRoute;
-        /** Null for a Canvas owned by a Chat thread outside a Chat Project. */
+        /** Null for a Canvas owned by a text thread outside a Chat Project. */
         readonly projectId: string | null;
         readonly workspace?: CanvasWorkspaceScope;
         readonly originThreadId?: string;
@@ -621,7 +621,7 @@ const LAYOUT_GROUP_GUIDE =
 /**
  * How a design shows a real image, in the words of the thread's mode: a Chat
  * Project has no folder, so its designs reach only images generated in it,
- * and a Chat thread outside a Project reaches only its own.
+ * and a text thread outside a Project reaches only its own.
  */
 function designAssetGuidance(mode: ThreadRoute, chatOwner: ChatCanvasOwner = "project"): string {
   const sources =
@@ -2042,7 +2042,7 @@ async function resolveChildCanvasTarget(options: {
 function canvasToolSet(options: {
   readonly mode: ThreadRoute;
   readonly scope: "thread" | "run";
-  /** Who owns a Chat thread's Canvases; a Chat Project unless said otherwise. */
+  /** Who owns a text thread's Canvases; a Chat Project unless said otherwise. */
   readonly chatOwner?: ChatCanvasOwner;
   readonly port: CanvasAgentToolPort;
   readonly originThreadId: string;

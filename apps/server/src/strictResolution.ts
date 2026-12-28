@@ -33,7 +33,7 @@ export interface StrictReads {
 export type StrictResolver = (threadId: string) => boolean;
 
 /**
- * One resolver for every gate. A Code or Work thread takes its own choice,
+ * One resolver for every gate. A checkout or folder thread takes its own choice,
  * else its Project's, else its mode's Settings default, else off. A Chat
  * thread has no Project or switch of its own, so it is Strict when Strict is
  * the default in Code or Work Settings: a person who asked for Strict anywhere
@@ -64,7 +64,7 @@ export function createStrictResolver(reads: StrictReads): StrictResolver {
 }
 
 /**
- * Host-wide Strict uses the same Code and Work defaults as a Chat thread.
+ * Host-wide Strict uses the same Code and Work defaults as a text thread.
  */
 export type HostStrictResolver = () => boolean;
 

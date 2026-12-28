@@ -98,7 +98,7 @@ describe("useDockToolCapabilities", () => {
     expect(agentRunClient.parentSummary).toHaveBeenCalledOnce();
   });
 
-  it("reads and follows Delivery only for existing Code threads and keeps newer destination changes", async () => {
+  it("reads and follows Delivery only for existing checkout threads and keeps newer destination changes", async () => {
     const initial = Promise.withResolvers<ReadonlyArray<ShipTarget>>();
     const targets = vi.fn((_signal?: AbortSignal) => initial.promise);
     const unsubscribe = vi.fn();
@@ -157,7 +157,7 @@ describe("useDockToolCapabilities", () => {
     expect(result.current.hasDelivery).toBe(false);
   });
 
-  it("asks for no plan on a Chat thread, which cannot have one, and reads it on Work and Code", async () => {
+  it("asks for no plan on a text thread, which cannot have one, and reads it on Work and Code", async () => {
     const planClient = { read: vi.fn(async () => ({ plan: null, history: [] })) };
     const { result, rerender } = renderHook(
       ({ mode, threadId }) =>

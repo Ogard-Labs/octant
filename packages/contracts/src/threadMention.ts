@@ -165,7 +165,7 @@ export const MAX_SIDE_CHAT_SOURCE_SUBAGENT_RUNS = 5;
 export const MAX_SIDE_CHAT_SOURCE_SUBAGENT_RESULT_CHARACTERS = 1_200;
 
 /**
- * Read-only tools a Side Chat about a Work or Code thread may call on its
+ * Read-only tools a Side Chat about a folder or checkout thread may call on its
  * source's files. There is deliberately no write, shell, or Git tool here: the
  * sidecar reads the source thread and never acts in it.
  */

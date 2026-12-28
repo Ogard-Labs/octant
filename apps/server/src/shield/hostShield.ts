@@ -45,14 +45,14 @@ const SHIELD_CALL_TOKEN_BOUND = 4_096;
 export interface HostShieldDependencies {
   readonly readThreadWithCheckout: (threadId: ThreadId) => ThreadWithCheckout | undefined;
   /**
-   * A Work thread, which Shield reviews at Auto as it reviews a Code thread:
+   * A folder thread, which Shield reviews at Auto as it reviews a checkout thread:
    * Work and Code share one capability set at the thread's level. Absent,
-   * Shield reviews Code threads only.
+   * Shield reviews checkout threads only.
    */
   readonly readThreadWithFolderGrant?: (threadId: ThreadId) => ThreadWithFolderGrant | undefined;
-  /** The level a Work thread's running turn runs at, when one runs. */
+  /** The level a folder thread's running turn runs at, when one runs. */
   readonly readFolderTurnAccess?: (threadId: string) => FolderThreadAccess | undefined;
-  /** A Work thread's own turn prompts, oldest first: what the person wrote. */
+  /** A folder thread's own turn prompts, oldest first: what the person wrote. */
   readonly workPersonMessages?: (threadId: ThreadId, limit: number) => ReadonlyArray<string>;
   /** The posture the thread's running turn may use, when one runs. */
   readonly readTurnExecutionPolicy?: (threadId: string) => ProviderExecutionPolicy | undefined;
@@ -148,7 +148,7 @@ export interface HostShield extends ShieldReviewPort {
 const AUTO_ACCESS: ThreadAccess = { executionPolicy: "approval-gated", autoApprove: true };
 
 /**
- * Octant Shield as this host wires it, for Work and Code threads. It is the thread's
+ * Octant Shield as this host wires it, for folder and checkout threads. It is the thread's
  * reviewer at Auto on a prompting posture when the person chose it, or when
  * the thread's provider has no reviewer of its own; the provider's own
  * reviewer keeps answering where it exists and was not overruled.

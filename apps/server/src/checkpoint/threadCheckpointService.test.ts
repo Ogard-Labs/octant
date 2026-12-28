@@ -209,7 +209,7 @@ describe("taking a thread up again from a point", () => {
     expect(aggregates).toEqual(["thread-checkpoint"]);
   });
 
-  it("starts the Code thread at the recorded revision", async () => {
+  it("starts the checkout thread at the recorded revision", async () => {
     const { service, code } = harness({
       checkpoints: [storedCodeCheckpoint],
       codeRevision: revision,
@@ -253,7 +253,7 @@ describe("taking a thread up again from a point", () => {
     expect(journal.append).not.toHaveBeenCalled();
   });
 
-  it("refuses when the Project the Code thread is filed under is unavailable", async () => {
+  it("refuses when the Project the checkout thread is filed under is unavailable", async () => {
     const { service } = harness({
       checkpoints: [storedCodeCheckpoint],
       codeRevision: revision,

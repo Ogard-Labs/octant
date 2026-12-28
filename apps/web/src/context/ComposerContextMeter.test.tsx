@@ -206,8 +206,8 @@ describe("ComposerContextMeter", () => {
     expect(popover).not.toHaveTextContent("No usage has been reported for this thread.");
   });
 
-  it("says a Work thread's runtime reports no usage where its planned context names no window", async () => {
-    // Octant plans every Work and Chat turn, so an ACP agent's Work thread has
+  it("says a folder thread's runtime reports no usage where its planned context names no window", async () => {
+    // Octant plans every Work and Chat turn, so an ACP agent's folder thread has
     // a snapshot with its own estimate but no usage report and no window.
     const { latestUsage: _unreported, ...planned } = contextFixture();
     const user = userEvent.setup();

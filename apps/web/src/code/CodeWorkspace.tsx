@@ -243,7 +243,7 @@ export interface CodeWorkspaceProps {
     cards: ReadonlyArray<CanvasThreadReferenceCard>,
   ) => void;
   /**
-   * Opens a Code thread this workspace started, such as a fork of the one in
+   * Opens a checkout thread this workspace started, such as a fork of the one in
    * view. Absent on a surface with no tab of its own.
    */
   readonly onOpenCheckoutThread?: (
@@ -252,7 +252,7 @@ export interface CodeWorkspaceProps {
     projectId: import("@octant/contracts/projects").ProjectId,
   ) => void;
   /**
-   * Starts a new Code thread in the same Project — the recovery when the
+   * Starts a new checkout thread in the same Project — the recovery when the
    * provider refuses to resume this thread's session.
    */
   /**

@@ -3,7 +3,7 @@ import { CodeTerminalId } from "@octant/contracts/checkout-threads";
 import type { ProjectId } from "@octant/contracts/projects";
 import { Schema } from "effect";
 
-/** The Work thread and dock tab a Work Terminal belongs to, in its Project. */
+/** The folder thread and dock tab a Work Terminal belongs to, in its Project. */
 export interface WorkDockShellPlace {
   readonly projectId: ProjectId;
   /** The shell starts in this thread's folder at its level, so it is the thread's own. */

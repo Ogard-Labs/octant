@@ -135,7 +135,7 @@ describe("terminal thread status", () => {
 });
 
 describe("recent threads in the terminal", () => {
-  it("orders Code threads by their last turn, which a thread's record does not follow", async () => {
+  it("orders checkout threads by their last turn, which a thread's record does not follow", async () => {
     const at = (day: number) => `2026-11-${String(day).padStart(2, "0")}T12:00:00.000Z`;
     const turned = "00000000-0000-4000-8000-000000000011";
     const read = "00000000-0000-4000-8000-000000000012";
@@ -196,7 +196,7 @@ describe("recent threads in the terminal", () => {
     ]);
   });
 
-  it("orders Work threads by their last turn, which a thread's record does not follow", async () => {
+  it("orders folder threads by their last turn, which a thread's record does not follow", async () => {
     const at = (day: number) => `2026-11-${String(day).padStart(2, "0")}T12:00:00.000Z`;
     const turned = "00000000-0000-4000-8000-000000000021";
     const quiet = "00000000-0000-4000-8000-000000000022";

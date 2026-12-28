@@ -1708,21 +1708,21 @@ export type AutomationSummary = typeof AutomationSummary.Type;
 // ── Routine proposals from a thread ────────────────────────────────────────
 
 export const ROUTINE_PROPOSAL_TOOL_NAME = "octant_propose_routine";
-/** The tool a Work or Code thread's agent reads routines with and asks the person to change one. */
+/** The tool a folder or checkout thread's agent reads routines with and asks the person to change one. */
 export const ROUTINES_TOOL_NAME = "octant_routines";
 
 export const RoutineProposalId = brandedUuid("RoutineProposalId");
 export type RoutineProposalId = typeof RoutineProposalId.Type;
 
 /**
- * A routine a Work or Code thread's agent proposed, waiting for the person.
+ * A routine a folder or checkout thread's agent proposed, waiting for the person.
  * It names only what the agent chose; the Project, mode, profile, and
  * authority are the host's, resolved from the thread when the person confirms.
  */
 export const RoutineProposal = Schema.Struct({
   proposalId: RoutineProposalId,
   threadId: AutomationThreadId,
-  /** Chat only for a follow-up a person set up from a Chat thread. */
+  /** Chat only for a follow-up a person set up from a text thread. */
   mode: AutomationMode,
   projectId: ProjectId,
   displayName: boundedText(MAX_AUTOMATION_DISPLAY_NAME_LENGTH),
@@ -1750,7 +1750,7 @@ export const RoutineProposal = Schema.Struct({
 export type RoutineProposal = typeof RoutineProposal.Type;
 
 /**
- * A Work or Code thread's agent asking the person to pause or archive one
+ * A folder or checkout thread's agent asking the person to pause or archive one
  * routine, waiting for the person like a proposal. It changes nothing: only
  * the person's confirmation does, as that person's own pause or archive.
  */
@@ -1899,7 +1899,7 @@ export type AutomationFollowUpRequest = typeof AutomationFollowUpRequest.Type;
 /**
  * A person creating a routine from a thread's Environment. Like a confirmed
  * proposal, the host builds it from the thread's own facts; the body names
- * only the thread and what the person chose. A Chat thread's routine runs in
+ * only the thread and what the person chose. A text thread's routine runs in
  * that thread: a Chat routine that starts a new thread per run is made in
  * Automation Center.
  */

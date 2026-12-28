@@ -42,7 +42,7 @@ const thread = decodeThreadWithCheckout({
   updatedAt: "2026-07-21T12:00:00.000Z",
 });
 
-describe("Code thread commands", () => {
+describe("Checkout thread commands", () => {
   it.each([
     ["renames a thread", renameCheckoutThread(thread, "Renamed"), THREAD_COMMAND.checkout.rename],
     ["pins a thread", pinCheckoutThread(thread, true), THREAD_COMMAND.checkout.pin],

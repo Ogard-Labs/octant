@@ -355,7 +355,7 @@ describe("Code execution lifecycle", () => {
   });
 });
 
-describe("Rewinding a Code thread on a real checkout", () => {
+describe("Rewinding a checkout thread on a real checkout", () => {
   it("rechecks a paired phone's request before folder rewind and lets it undo the restore", async () => {
     const directory = mkdtempSync(join(tmpdir(), "octant-code-rewind-"));
     directories.push(directory);

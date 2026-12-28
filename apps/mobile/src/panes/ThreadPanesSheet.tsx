@@ -93,9 +93,9 @@ export interface ThreadPanesContentProps {
   readonly transport: MobileRemoteTransport;
   readonly mode: MobileInboxMode;
   readonly threadId: string;
-  /** The Project id for Work threads, used to list the bound folder in Files. */
+  /** The Project id for folder threads, used to list the bound folder in Files. */
   readonly workProjectId?: string | undefined;
-  /** The Code thread once loaded; Environment, Review, and Files need its Project and checkout. */
+  /** The checkout thread once loaded; Environment, Review, and Files need its Project and checkout. */
   readonly checkoutThread: ThreadWithCheckout | undefined;
   readonly hasGitCheckout: boolean;
   /** Full-screen views besides the conversation the host would fill (Browser today). */
@@ -123,7 +123,7 @@ export interface ThreadPanesContentProps {
   readonly onOpenCanvases?: (() => void) | undefined;
   /** The thread's Goal in one line, opened in a sheet of its own; absent where there is none to show. */
   readonly goal?: { readonly detail: string; readonly onOpen: () => void } | undefined;
-  /** Opens a Code thread's linked pull request on the phone's shared PR page. */
+  /** Opens a checkout thread's linked pull request on the phone's shared PR page. */
   readonly onOpenPullRequest?: ((target: MobilePullRequestSwitchTarget) => void) | undefined;
   /** True when this thread's Project lives on a registered remote Linux server. */
   readonly onServer?: boolean;

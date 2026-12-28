@@ -56,7 +56,7 @@ export interface WorkFileListingRouteDependencies {
   readonly homeDirectory?: string;
   /** Where a Project terminal the window reaches started, for its relative paths. */
   readonly projectTerminals?: Pick<ProjectTerminalService, "startedIn">;
-  /** Reads the Work thread a cited-file request names, to confirm Project ownership and working folder. */
+  /** Reads the folder thread a cited-file request names, to confirm Project ownership and working folder. */
   readonly readThread?: (threadId: ThreadId) =>
     | {
         readonly projectId: ProjectId;
@@ -66,7 +66,7 @@ export interface WorkFileListingRouteDependencies {
     | undefined;
   /** Mints path-free preview tokens for cited files inside the Project's main or extra folders. */
   readonly previewRefs?: Pick<WorkFilePreviewRefs, "hostId" | "mint">;
-  /** Strict for the Work thread now; absent fails closed as Strict. */
+  /** Strict for the folder thread now; absent fails closed as Strict. */
   readonly resolveStrict?: (threadId: string) => boolean;
   /** Protected-files refusal policy; defaults to the host's configured secret guard. */
   readonly protectedRefusal?: (path: string) => string | undefined;
@@ -75,7 +75,7 @@ export interface WorkFileListingRouteDependencies {
 }
 
 /**
- * Read-only listing of the folder a Work thread's Project is bound to.
+ * Read-only listing of the folder a folder thread's Project is bound to.
  *
  * The route grants nothing: the canonical root comes from the Project the
  * window can already reach, never from the query, so a client cannot name a

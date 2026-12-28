@@ -11,7 +11,7 @@ const defaults: GuardrailDefaults = {
   projectLimits: new Map([[projectId, "ask-first"]]),
 };
 
-describe("the level a new Work thread's composer shows", () => {
+describe("the level a new folder thread's composer shows", () => {
   it("keeps a pick and a default to the Project's highest level", () => {
     const at = (picked: Parameters<typeof draftWorkMode>[0]["picked"]) =>
       draftWorkMode({ picked, defaults, projectId, onServer: false });

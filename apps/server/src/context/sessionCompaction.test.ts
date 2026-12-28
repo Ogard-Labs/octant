@@ -309,7 +309,7 @@ describe("compacting a session on request", () => {
     world.close();
   });
 
-  it("refuses a rule on a Code thread with no open window before journaling anything", () => {
+  it("refuses a rule on a checkout thread with no open window before journaling anything", () => {
     const world = createWorld();
     const codeSubject = decodeContextSubjectRef({
       aggregateType: "thread.checkout",
@@ -823,7 +823,7 @@ describe("compacting a session on request", () => {
     world.close();
   });
 
-  describe("a Work thread's Project provider policy", () => {
+  describe("a folder thread's Project provider policy", () => {
     const otherProvider = decodeProviderInstanceId("82000000-0000-4000-8000-0000000000ff");
     const folderThread = (providerPolicy?: ProjectProviderPolicy): SessionCompactionThread => ({
       mode: "work",
@@ -1267,7 +1267,7 @@ describe("compacting a host-planned thread in the background", () => {
     ]);
     writing.close();
 
-    // A Work thread marked Done frees its slot the same way.
+    // A folder thread marked Done frees its slot the same way.
     const done = createWorld();
     expect(done.harness.beginPreparation(workSubject)).toBe(true);
     finish(
@@ -1884,7 +1884,7 @@ describe("compacting a session a runtime keeps", () => {
     world.close();
   });
 
-  describe("a Code thread", () => {
+  describe("a checkout thread", () => {
     const codeSubject = decodeContextSubjectRef({
       aggregateType: "thread.checkout",
       aggregateId: threadId,
@@ -1956,7 +1956,7 @@ describe("compacting a session a runtime keeps", () => {
       world.close();
     });
 
-    it("writes a handover summary for a Code thread the limit rule compacts", async () => {
+    it("writes a handover summary for a checkout thread the limit rule compacts", async () => {
       const world = createRuntimeWorld(
         { answer: { kind: "compacted" }, handover: "Finish the index next." },
         "thread.checkout",
@@ -1978,7 +1978,7 @@ describe("compacting a session a runtime keeps", () => {
       world.close();
     });
 
-    it("still compacts a Code thread whose conversation cannot be read for a handover", async () => {
+    it("still compacts a checkout thread whose conversation cannot be read for a handover", async () => {
       const world = createRuntimeWorld(
         { answer: { kind: "compacted" }, handover: "Unused." },
         "thread.checkout",
@@ -1999,7 +1999,7 @@ describe("compacting a session a runtime keeps", () => {
       world.close();
     });
 
-    it("reads a Code thread's window from its model when no report names one", () => {
+    it("reads a checkout thread's window from its model when no report names one", () => {
       const world = createRuntimeWorld({ answer: { kind: "compacted" } }, "thread.checkout");
       world.state.thread = { mode: "code", projectId, providerInstanceId, modelId };
       world.state.model = decodeProviderModel({
@@ -2054,7 +2054,7 @@ describe("compacting a session a runtime keeps", () => {
       world.close();
     });
 
-    it("tells a window whether its Code thread compacts, who would compact it, and how the latest one went", async () => {
+    it("tells a window whether its checkout thread compacts, who would compact it, and how the latest one went", async () => {
       const world = createRuntimeWorld({ hang: true }, "thread.checkout");
       world.state.thread = { mode: "code", projectId, providerInstanceId, modelId };
 
@@ -2175,7 +2175,7 @@ describe("journaling a runtime's own compactions", () => {
       aggregateId: "82000000-0000-4000-8000-000000000099",
     });
     const unmeasured = { position: 1 } as const;
-    // A Code thread has no plan; without a journaled report there is no figure.
+    // A checkout thread has no plan; without a journaled report there is no figure.
     expect(
       fixture.harness.recordAutomaticCompaction({
         subject: codeSubject,

@@ -221,7 +221,7 @@ describe("FolderThreadService", () => {
 
     const bootstrap = await fixture.service.bootstrap(ids.window);
     const [oldest, middle] = archived;
-    if (!oldest || !middle) throw new Error("Expected archived Work threads");
+    if (!oldest || !middle) throw new Error("Expected archived folder threads");
     await fixture.service.execute(ids.window, {
       kind: THREAD_COMMAND.folder.pin,
       threadId: middle.id,
@@ -502,7 +502,7 @@ describe("FolderThreadService", () => {
     });
   });
 
-  it("does not read a deleted Work thread from its durable projection", async () => {
+  it("does not read a deleted folder thread from its durable projection", async () => {
     const deleted = thread({ lifecycle: "deleted" });
     const fixture = serviceFixture({ threads: [deleted] });
 
@@ -600,7 +600,7 @@ describe("FolderThreadService", () => {
     });
   });
 
-  it("journals the local person's per-run Full access flag with Work thread creation", async () => {
+  it("journals the local person's per-run Full access flag with folder thread creation", async () => {
     const fixture = serviceFixture({
       threads: [],
       project: {
@@ -1102,7 +1102,7 @@ describe("FolderThreadService", () => {
     },
   );
 
-  it("clears a Work thread's Strict override and legacy flag when the person chooses inheritance", async () => {
+  it("clears a folder thread's Strict override and legacy flag when the person chooses inheritance", async () => {
     const f = serviceFixture({
       threads: [thread({ access: "full-access", strict: false, fullAccessSandbox: true })],
     });
@@ -2130,7 +2130,7 @@ describe("FolderThreadService", () => {
     ).rejects.toMatchObject({ failure: { category: "invalid" } });
   });
 
-  it("moves a Work thread to another level from its composer, Full access included, and journals it", async () => {
+  it("moves a folder thread to another level from its composer, Full access included, and journals it", async () => {
     for (const access of ["auto", "auto-accept-edits", "full-access", "ask-first"] as const) {
       const fixture = serviceFixture({ threads: [thread()] });
       await expect(
@@ -2167,7 +2167,7 @@ describe("FolderThreadService", () => {
     ).rejects.toMatchObject({ failure: { category: "invalid" } });
   });
 
-  it("keeps the sandbox a Work thread asked for at Full access, and drops it at any other level", async () => {
+  it("keeps the sandbox a folder thread asked for at Full access, and drops it at any other level", async () => {
     const raised = serviceFixture({ threads: [thread()] });
     const sandboxed = await raised.service.execute(ids.window, {
       kind: THREAD_COMMAND.folder.changeAccess,
@@ -2383,7 +2383,7 @@ describe("FolderThreadService", () => {
     }
   });
 
-  it("journals a person turning Wake when a message arrives on and off for a Work thread", async () => {
+  it("journals a person turning Wake when a message arrives on and off for a folder thread", async () => {
     const fixture = serviceFixture({ threads: [thread()] });
 
     const on = await fixture.service.execute(ids.window, {
@@ -2463,7 +2463,7 @@ describe("FolderThreadService", () => {
     );
   });
 
-  it("lets a person mark a Work thread Done with no evidence text", async () => {
+  it("lets a person mark a folder thread Done with no evidence text", async () => {
     const fixture = serviceFixture({ threads: [thread()] });
 
     const marked = await fixture.service.execute(ids.window, {
@@ -2510,7 +2510,7 @@ describe("FolderThreadService", () => {
     );
   });
 
-  it("puts a Work thread away when a person marks it Done and Settings says to, but not while its turn runs", async () => {
+  it("puts a folder thread away when a person marks it Done and Settings says to, but not while its turn runs", async () => {
     const fixture = serviceFixture({ threads: [thread()], putAwayWhenDone: () => true });
     const marked = await fixture.service.execute(ids.window, {
       kind: THREAD_COMMAND.folder.confirmCompletion,
@@ -2538,7 +2538,7 @@ describe("FolderThreadService", () => {
     expect(markedWhileRunning.thread).not.toHaveProperty("completedAt");
   });
 
-  it("records Done but leaves a Work thread set to Never in the list, while a person's Settle still works", async () => {
+  it("records Done but leaves a folder thread set to Never in the list, while a person's Settle still works", async () => {
     const fixture = serviceFixture({
       threads: [thread({ autoSettle: "never" })],
       putAwayWhenDone: () => true,
@@ -2565,7 +2565,7 @@ describe("FolderThreadService", () => {
     });
   });
 
-  it("settles no Work thread whose side task is not done: Settle says why, Mark done only marks, and the host leaves it alone", async () => {
+  it("settles no folder thread whose side task is not done: Settle says why, Mark done only marks, and the host leaves it alone", async () => {
     const unfinishedWork = vi.fn(
       () => ({ kind: "side-task-report", title: "Fix the docs" }) as const,
     );
@@ -2598,7 +2598,7 @@ describe("FolderThreadService", () => {
     expect(marked.thread).not.toHaveProperty("completedAt");
   });
 
-  it("names a running child run instead of the turn a Work thread reads as running for it", async () => {
+  it("names a running child run instead of the turn a folder thread reads as running for it", async () => {
     const held = serviceFixture({
       threads: [thread()],
       observeRuntime: () => ({ executing: true, awaitingInput: false }),
@@ -2617,7 +2617,7 @@ describe("FolderThreadService", () => {
     });
   });
 
-  it("does not settle a Work thread by itself while it holds an open follow-up suggestion, though Mark done does", async () => {
+  it("does not settle a folder thread by itself while it holds an open follow-up suggestion, though Mark done does", async () => {
     const held = serviceFixture({
       threads: [thread()],
       putAwayWhenDone: () => true,
@@ -2659,7 +2659,7 @@ describe("FolderThreadService", () => {
     expect(failed.projection.read(ids.thread)).not.toHaveProperty("snooze");
   });
 
-  it("reports waitingSince on idle active Work threads and omits it while executing, awaiting input, or settled", async () => {
+  it("reports waitingSince on idle active folder threads and omits it while executing, awaiting input, or settled", async () => {
     const waitingAt = "2026-11-26T09:50:00.000Z";
     const idleThread = thread();
     const busyThread = thread({
@@ -3435,7 +3435,7 @@ function thread(overrides: Partial<ReturnType<typeof decodeThreadWithFolderGrant
   });
 }
 
-describe("a Work thread in a Project on a server", () => {
+describe("a folder thread in a Project on a server", () => {
   const serverProject = decodeProjectId("72000000-0000-4000-8000-000000000021");
   const serverBinding = "72000000-0000-4000-8000-000000000022";
   const serverProjects: NonNullable<FolderThreadServiceDependencies["serverProjects"]> = {
@@ -3690,7 +3690,7 @@ describe("a Work Project's highest level", () => {
   });
 });
 
-describe("moving a Work thread to another Project", () => {
+describe("moving a folder thread to another Project", () => {
   const otherProject = decodeProjectId("72000000-0000-4000-8000-000000000011");
   const otherBinding = "72000000-0000-4000-8000-000000000012";
 
@@ -3861,7 +3861,7 @@ describe("moving a Work thread to another Project", () => {
   });
 });
 
-describe("completing and snoozing a Work thread", () => {
+describe("completing and snoozing a folder thread", () => {
   const later = new Date(Date.parse(now) + 24 * 60 * 60 * 1_000).toISOString();
 
   it("puts a finished thread away and brings it back with Reopen", async () => {
@@ -3978,7 +3978,7 @@ describe("completing and snoozing a Work thread", () => {
     });
     const stored = () => {
       const found = fixture.projection.read(ids.thread);
-      if (found === undefined) throw new Error("Expected the Work thread.");
+      if (found === undefined) throw new Error("Expected the folder thread.");
       return found;
     };
 
@@ -4039,7 +4039,7 @@ describe("completing and snoozing a Work thread", () => {
       input.between?.(fixture);
       clock = undoneAt;
       const current = fixture.projection.read(ids.thread);
-      if (current === undefined) throw new Error("Expected the Work thread.");
+      if (current === undefined) throw new Error("Expected the folder thread.");
       await fixture.service.execute(ids.window, {
         kind: THREAD_COMMAND.folder.reopen,
         threadId: ids.thread,
@@ -4047,7 +4047,7 @@ describe("completing and snoozing a Work thread", () => {
         ...(input.undoesSettle === undefined ? {} : { undoesSettle: input.undoesSettle }),
       });
       const reopened = fixture.projection.read(ids.thread);
-      if (reopened === undefined) throw new Error("Expected the Work thread.");
+      if (reopened === undefined) throw new Error("Expected the folder thread.");
       return reopened;
     };
 
@@ -4134,7 +4134,7 @@ describe("completing and snoozing a Work thread", () => {
         replay();
         replay();
         const rebuilt = recovered.read(ids.thread);
-        if (rebuilt === undefined) throw new Error("Expected the rebuilt Work thread.");
+        if (rebuilt === undefined) throw new Error("Expected the rebuilt folder thread.");
         expect(rebuilt).toEqual(fixture.projection.read(ids.thread));
         expect(threadActivityTime(rebuilt)).toBe(lastMoved);
       } finally {
@@ -4171,7 +4171,7 @@ describe("completing and snoozing a Work thread", () => {
   });
 });
 
-describe("pinning a Work thread to the sidebar", () => {
+describe("pinning a folder thread to the sidebar", () => {
   const pin = (pinned: boolean, expectedVersion = 1) => ({
     kind: THREAD_COMMAND.folder.pin,
     threadId: ids.thread,
@@ -4419,7 +4419,7 @@ describe("pinning a Work thread to the sidebar", () => {
   });
 });
 
-describe("scheduling a Work thread's usage-limit resume", () => {
+describe("scheduling a folder thread's usage-limit resume", () => {
   const usageLimitTurn = (
     usageLimit: object = { kind: "exhausted", resetsAt: "2026-07-19T13:00:00.000Z" },
   ) =>
@@ -4915,7 +4915,7 @@ describe("scheduling a Work thread's usage-limit resume", () => {
   });
 });
 
-describe("forking a Work thread from one of its turns", () => {
+describe("forking a folder thread from one of its turns", () => {
   const forkId = decodeThreadId("72000000-0000-4000-8000-000000000040");
   const first = decodeFolderTurnRequestId("72000000-0000-4000-8000-000000000041");
   const second = decodeFolderTurnRequestId("72000000-0000-4000-8000-000000000042");
@@ -5282,7 +5282,7 @@ describe("searching Work message text", () => {
   });
 });
 
-describe("moving a Work thread to another account", () => {
+describe("moving a folder thread to another account", () => {
   const personal = "72000000-0000-4000-8000-0000000000e1";
   const account = (id: string, displayName: string, enabled = true) =>
     decodeProviderInstance({
@@ -5672,7 +5672,7 @@ describe("moving a Work thread to another account", () => {
   });
 });
 
-describe("the model a Work thread's agents run on", () => {
+describe("the model a folder thread's agents run on", () => {
   const person = { fromPerson: true as const };
   const pickedModel = {
     kind: "model" as const,

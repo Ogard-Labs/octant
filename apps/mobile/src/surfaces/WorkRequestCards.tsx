@@ -60,12 +60,12 @@ export interface WorkRequestCardsProps {
 }
 
 /**
- * Everything a Work thread's agent is waiting on a person for, as the desktop
+ * Everything a folder thread's agent is waiting on a person for, as the desktop
  * draws it: the Plan block for a level change, the provider approval for a
  * tool call, and the provider question, one question or a questionnaire. The
  * phone reads the thread's pending requests from the host and sends only the
  * answer and the version it read; the host applies it and journals it as
- * this device. A Chat or Code thread's questions come through
+ * this device. A text or checkout thread's questions come through
  * `PendingQuestionCards`.
  */
 export function WorkRequestCards(props: WorkRequestCardsProps) {

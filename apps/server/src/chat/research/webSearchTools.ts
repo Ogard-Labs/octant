@@ -8,7 +8,7 @@ import type { AppManagedToolSet } from "../../providers/appManagedToolSet";
 import type { ResearchExecuteInput, ResearchExecutionResult } from "./researchRouter";
 
 /**
- * Octant's web search for a Chat thread whose research route searches through
+ * Octant's web search for a text thread whose research route searches through
  * SearXNG: the same definition, argument schema, and result shape as the
  * harness's `web-search`, executed through the route.
  *

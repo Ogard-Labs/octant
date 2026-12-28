@@ -247,7 +247,7 @@ describe("plan routes", () => {
     expect((await handle(otherWindowReq))?.status).toBe(403);
   });
 
-  it("authorizes Work threads for both paired devices and holding local windows while rejecting archived Work threads and non-holding windows", async () => {
+  it("authorizes folder threads for both paired devices and holding local windows while rejecting archived folder threads and non-holding windows", async () => {
     const activeWorkProject = "00000000-0000-4000-8000-000000000411";
     const activeFolderThread = "00000000-0000-4000-8000-000000000412";
     const archivedFolderThread = "00000000-0000-4000-8000-000000000413";

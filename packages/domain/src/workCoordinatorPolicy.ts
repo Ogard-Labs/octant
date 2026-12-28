@@ -20,7 +20,7 @@ import { folderThreadAccessWithin } from "./guardrailPolicy";
 /**
  * Pure coordinator policy for Work Projects (docs/design/coordinator-threads.md).
  *
- * A Work Project may designate at most one active non-worker Work thread as its
+ * A Work Project may designate at most one active non-worker folder thread as its
  * coordinator. Only that thread may propose or start sibling Work worker
  * threads in the same Work Project; below Full access starts always become
  * proposals awaiting a person's confirmation, and at Full access they follow
@@ -158,7 +158,7 @@ export function decideWorkCoordinatorUndesignation(input: {
 }
 
 /**
- * Whether a Work thread currently reads as its Work Project's active
+ * Whether a folder thread currently reads as its Work Project's active
  * coordinator. Workers and non-active threads never coordinate, and a thread
  * moved into another Project loses any designation tied to its former Project.
  */

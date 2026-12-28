@@ -2834,7 +2834,7 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
   });
 });
 
-describe("paged reads of Work threads", () => {
+describe("paged reads of folder threads", () => {
   const workCaller = decodeSiblingThreadId("a1000000-0000-4000-8000-000000000001");
   const workSibling = decodeSiblingThreadId("a1000000-0000-4000-8000-000000000002");
   const workElsewhere = decodeSiblingThreadId("a1000000-0000-4000-8000-000000000003");
@@ -2981,7 +2981,7 @@ describe("paged reads of Work threads", () => {
 
   const siblingReference = `${String(workSibling)}@${String(workProject)}`;
 
-  it("a paged read of a Work thread returns its messages by position and refuses what plain read refuses", async () => {
+  it("a paged read of a folder thread returns its messages by position and refuses what plain read refuses", async () => {
     const { run, close } = workFixture({ callerMode: "work" });
     try {
       const newest = unframed(
@@ -3013,7 +3013,7 @@ describe("paged reads of Work threads", () => {
     }
   });
 
-  it("a paged read of a Work thread reaches its first turn, and its activity view returns tool calls", async () => {
+  it("a paged read of a folder thread reaches its first turn, and its activity view returns tool calls", async () => {
     const { run, turnsByThread, records, close } = workFixture({ callerMode: "work" });
     try {
       const first = unframed(
@@ -3145,7 +3145,7 @@ describe("paged reads of Work threads", () => {
     }
   });
 
-  it("a Work turn pages a Code thread it may read whole", async () => {
+  it("a Work turn pages a checkout thread it may read whole", async () => {
     const { run, close } = workFixture({ callerMode: "work", widerView: true, codeReads: true });
     try {
       const codeReference = `${String(foreignThreadId)}@${String(foreignProjectId)}`;
@@ -3161,7 +3161,7 @@ describe("paged reads of Work threads", () => {
     }
   });
 
-  it("a Code turn pages a Work thread in a Project whose read switch is on, and is refused with it off", async () => {
+  it("a Code turn pages a folder thread in a Project whose read switch is on, and is refused with it off", async () => {
     const on = workFixture({ callerMode: "code", crossProjectThreadReadsEnabled: true });
     const off = workFixture({ callerMode: "code", crossProjectThreadReadsEnabled: false });
     try {
@@ -3182,7 +3182,7 @@ describe("paged reads of Work threads", () => {
   });
 });
 
-describe("paged reads of Code threads", () => {
+describe("paged reads of checkout threads", () => {
   const otherFolderThread = decodeSiblingThreadId("a3000000-0000-4000-8000-000000000001");
   const otherWorkProject = decodeProjectId("a3000000-0000-4000-8000-000000000002");
 
@@ -3297,7 +3297,7 @@ describe("paged reads of Code threads", () => {
 
   const siblingReference = `${String(siblingThreadId)}@${String(projectId)}`;
 
-  it("a paged read of a Code thread reaches its first turn, and its activity view returns tool calls, unfinished answers and failures", async () => {
+  it("a paged read of a checkout thread reaches its first turn, and its activity view returns tool calls, unfinished answers and failures", async () => {
     const { run, setSiblingTurns, close } = codeFixture();
     try {
       const newest = unframed(
@@ -3359,7 +3359,7 @@ describe("paged reads of Code threads", () => {
     }
   });
 
-  it("a paged read of a Code thread leaves out what another provider wrote before the turns admission checked", () => {
+  it("a paged read of a checkout thread leaves out what another provider wrote before the turns admission checked", () => {
     const turns = [
       checkoutTurn(0, {
         providerInstanceId: "provider-b",
@@ -3419,7 +3419,7 @@ describe("paged reads of Code threads", () => {
     }
   });
 
-  it("a paged read of a Code thread too long to walk is refused, not paged as empty", async () => {
+  it("a paged read of a checkout thread too long to walk is refused, not paged as empty", async () => {
     const { run, setSiblingTurns, close } = codeFixture();
     try {
       setSiblingTurns(undefined);
@@ -3525,7 +3525,7 @@ describe("thread actions for every running turn", () => {
     return { port, events, commands, contexts, created, turns, askApproval };
   }
 
-  it("a Work turn starts, messages and stops a sibling Work thread with no card at Auto", async () => {
+  it("a Work turn starts, messages and stops a sibling folder thread with no card at Auto", async () => {
     const { port, events, created, turns, askApproval } = workPort();
     const launched = await port.launch({
       windowId,
@@ -3593,7 +3593,7 @@ describe("thread actions for every running turn", () => {
     expect(turns).toHaveLength(0);
   });
 
-  it("an agent's settle of a Work thread the person set to Never goes through as an agent's settle, with a note naming that choice", async () => {
+  it("an agent's settle of a folder thread the person set to Never goes through as an agent's settle, with a note naming that choice", async () => {
     const { port, commands, contexts } = workPort({
       readThread: () =>
         ({
@@ -3763,7 +3763,7 @@ describe("thread actions for every running turn", () => {
     }
   });
 
-  it("a Work turn regenerates a sibling Work thread's title and attaches files to a turn it sends there", async () => {
+  it("a Work turn regenerates a sibling folder thread's title and attaches files to a turn it sends there", async () => {
     const folder = mkdtempSync(join(tmpdir(), "octant-work-attach-"));
     const outside = mkdtempSync(join(tmpdir(), "octant-work-outside-"));
     try {
@@ -4099,7 +4099,7 @@ describe("thread actions for every running turn", () => {
     return { port, commands, askApproval };
   }
 
-  it("an agent's settle of a Code thread the person set to Never goes through as an agent's settle, with a note naming that choice", async () => {
+  it("an agent's settle of a checkout thread the person set to Never goes through as an agent's settle, with a note naming that choice", async () => {
     const contexts: Array<unknown> = [];
     const commands: Array<Record<string, unknown>> = [];
     const never = makeThread({ id: siblingThreadId, title: "Sibling", autoSettle: "never" });
@@ -4964,7 +4964,7 @@ describe("thread actions across Projects", () => {
     expect(own.commands).toEqual([]);
   });
 
-  it("a Work turn waiting for the structured result of a Code thread in another Project reads it from Code's actions", async () => {
+  it("a Work turn waiting for the structured result of a checkout thread in another Project reads it from Code's actions", async () => {
     const targetRef = foreignRef;
     const own = codeActions();
     // Work keeps no structured results of its own.
@@ -5079,7 +5079,7 @@ describe("thread actions across Projects", () => {
     }
   });
 
-  it("the host starts a launched Code thread on the Project's checkout or a new worktree of it, for a routine's run as for any window", async () => {
+  it("the host starts a launched checkout thread on the Project's checkout or a new worktree of it, for a routine's run as for any window", async () => {
     const codeProject = {
       id: String(foreignProjectId),
       type: "code",

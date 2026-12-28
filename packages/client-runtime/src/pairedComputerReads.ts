@@ -8,7 +8,7 @@ import {
 import { lastTurnTimes, threadActivityTime } from "@octant/domain/thread-completion-policy";
 import { buildFederatedReadItem, type FederatedReadItem } from "./hostFederationMergedReads";
 
-/** What a paired computer's Code thread shows in this window's lists. */
+/** What a paired computer's checkout thread shows in this window's lists. */
 export interface PairedComputerThreadPayload {
   readonly mode: "code";
   readonly threadId: string;
@@ -22,7 +22,7 @@ export interface PairedComputerThreadPayload {
 /**
  * An approval, question, or other waiting ask a paired computer holds for the
  * person. Only Code-mode entries are listed: the row opens the thread in that
- * computer's Code start screen, which cannot show a Work or Chat thread.
+ * computer's Code start screen, which cannot show a folder or text thread.
  */
 export interface PairedComputerAskPayload {
   readonly request: ThreadPendingRequest | WaitingAsk;

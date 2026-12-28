@@ -224,7 +224,7 @@ describe("Babysitting a pull request", () => {
   });
 });
 
-describe("Signing in to a server from a Code thread", () => {
+describe("Signing in to a server from a checkout thread", () => {
   it("offers sign-in to a server this thread's next turn needs", async () => {
     const awaiting = vi.fn(async () => ({
       servers: [
@@ -4026,7 +4026,7 @@ describe("CheckoutWorkspace", () => {
     expect(styles).not.toMatch(/\.checkout-workspace__transcript\s*\{[^}]*margin:\s*auto auto 0;/);
   });
 
-  it("saves reasoning for an existing Code thread through the authoritative command", async () => {
+  it("saves reasoning for an existing checkout thread through the authoritative command", async () => {
     const user = userEvent.setup();
     const execute = vi.fn(async () => undefined);
     const group = providerGroup();
@@ -6847,7 +6847,7 @@ it("sends the selected disposable desktop lease as computerUseDestination from t
   });
 });
 
-describe("the Agents row in a Code thread's model picker", () => {
+describe("the Agents row in a checkout thread's model picker", () => {
   const switchOn = { perThread: true, settings: "thread-model", rolesSetUp: true } as const;
 
   /** The workspace over the test thread with these fields on its record. */

@@ -292,7 +292,7 @@ describe("ArchiveView", () => {
     expect(screen.queryByRole("button", { name: "Show older" })).not.toBeInTheDocument();
   });
 
-  it("pages archived Chat threads from the host's archive read, the next page by its cursor", async () => {
+  it("pages archived text threads from the host's archive read, the next page by its cursor", async () => {
     const user = userEvent.setup();
     const archivedThreads = vi
       .fn()

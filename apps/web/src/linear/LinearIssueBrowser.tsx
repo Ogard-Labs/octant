@@ -44,7 +44,7 @@ import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { IssueListNotice } from "../tracker/IssueListNotice";
 
-/** The issue a person chose to start a Code thread from, and the account it was read with. */
+/** The issue a person chose to start a checkout thread from, and the account it was read with. */
 export interface LinearIssueThreadStart {
   readonly id: string;
   readonly identifier: string;
@@ -64,7 +64,7 @@ export interface LinearIssueBrowserProps {
   readonly listIssueFilters: (accountRef?: string) => Promise<LinearIssueFilterOptions>;
   readonly accounts?: ReadonlyArray<IntegrationAccountEntry>;
   readonly defaultLinearTarget?: ProjectLinearTarget;
-  /** Hands the issue being read to a new Code thread, as Issues does. */
+  /** Hands the issue being read to a new checkout thread, as Issues does. */
   readonly onStartThread?: (issue: LinearIssueThreadStart) => void;
 }
 

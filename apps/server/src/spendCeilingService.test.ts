@@ -407,7 +407,7 @@ describe("SpendCeilingService", () => {
     },
   );
 
-  it("counts Octant Shield's reviews against the reviewed Code thread's ceiling", () => {
+  it("counts Octant Shield's reviews against the reviewed checkout thread's ceiling", () => {
     const { connection, journal, service } = openService();
     const ledger = { connection, journal, clock: () => now, uuid: () => crypto.randomUUID() };
     service.execute("local-window", {
@@ -658,10 +658,10 @@ describe("SpendCeilingService", () => {
     expect(suggestion(otherProject)).toBe("admitted");
   });
 
-  it("counts Octant Shield's reviews against the reviewed Work thread's ceiling", () => {
+  it("counts Octant Shield's reviews against the reviewed folder thread's ceiling", () => {
     const { connection, journal, service } = openService();
     const ledger = { connection, journal, clock: () => now, uuid: () => crypto.randomUUID() };
-    // A Work thread has a journal of its own, which tells its reviews from a Code thread's.
+    // A folder thread has a journal of its own, which tells its reviews from a checkout thread's.
     connection
       .prepare(
         `INSERT INTO event_journal (
@@ -1701,7 +1701,7 @@ describe("SpendCeilingService", () => {
     });
   });
 
-  it("follows a Chat thread's current Project for live monetary reservations when the thread moves Projects", () => {
+  it("follows a text thread's current Project for live monetary reservations when the thread moves Projects", () => {
     const { connection, service } = openService();
     const projectB = "73000000-0000-4000-8000-000000000099";
     seedFolderlessThread(connection, ids.thread, ids.project);
@@ -1732,7 +1732,7 @@ describe("SpendCeilingService", () => {
     });
     expect(first.status).toBe("admitted");
 
-    // Move the Chat thread from Project A to Project B while the image job is still in flight.
+    // Move the text thread from Project A to Project B while the image job is still in flight.
     connection
       .prepare(
         "UPDATE thread_projection SET project_id = ? WHERE stream = 'thread.text' AND thread_id = ?",
@@ -1774,7 +1774,7 @@ describe("SpendCeilingService", () => {
     });
   });
 
-  it("follows a moved Work thread's latest Project for both live reservations and settled image spend", () => {
+  it("follows a moved folder thread's latest Project for both live reservations and settled image spend", () => {
     const { connection, service } = openService();
     const projectB = "73000000-0000-4000-8000-000000000098";
     const jobId = "73000000-0000-4000-8000-000000000097";

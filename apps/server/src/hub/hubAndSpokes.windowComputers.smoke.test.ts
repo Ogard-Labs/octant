@@ -533,7 +533,7 @@ describe("a desktop window on a hub member", () => {
     });
   }, 60_000);
 
-  it("starts a Code thread on another member only in a Project that member's Act item names, and that member's list shows it", async () => {
+  it("starts a checkout thread on another member only in a Project that member's Act item names, and that member's list shows it", async () => {
     const { network, a, b, bCode } = await startWorld();
     expect(b.spoke.setGrant(grantWithAct(b, [ACT_PROJECT]), window).status).toBe("changed");
     const desktop = desktopWindow(a, network);
@@ -919,7 +919,7 @@ describe("a desktop window on a hub member", () => {
     ).toEqual(["revoked"]);
   }, 60_000);
 
-  it("with Act unticked, a hub-introduced window lists and reads Code threads directly while send, answer, and Stop refuse", async () => {
+  it("with Act unticked, a hub-introduced window lists and reads checkout threads directly while send, answer, and Stop refuse", async () => {
     const { network, a, b, bCode } = await startWorld();
     const desktop = desktopWindow(a, network);
     await desktop.sync();

@@ -99,7 +99,7 @@ const CODE_RESUME_THREAD_ID = "60000000-0000-4000-8000-000000000002";
 const CHAT_EARLIER_ID = "40000000-0000-4000-8000-000000000003";
 const WORK_WEEK_ID = "50000000-0000-4000-8000-000000000002";
 /**
- * How many earlier turns the review Code thread holds before its newest one:
+ * How many earlier turns the review checkout thread holds before its newest one:
  * more than the phone's first page, so a message search hit in an old turn
  * opens an earlier page with Jump to latest.
  */
@@ -112,7 +112,7 @@ const SAMPLE_REPOSITORY = "acme/octant";
 const REVIEW_BRANCH = "feature/mobile-review-loop";
 const SYNC_BRANCH = "feature/sync-worker";
 /**
- * The pull request each seeded Code thread delivers, as the Pull requests list
+ * The pull request each seeded checkout thread delivers, as the Pull requests list
  * has it, so Home, Threads and Pull requests agree on its number and state.
  */
 const SAMPLE_DELIVERIES: Readonly<
@@ -831,7 +831,7 @@ const MOCK_TODO_HOST_ID = "00000000-0000-4000-8000-0000000007ff";
 
 /** React Native's Response constructor has no static JSON factory. */
 /**
- * The Code thread's subagents: two the thread's agent started that finished,
+ * The checkout thread's subagents: two the thread's agent started that finished,
  * one still at work, one that failed, and one the provider started itself.
  * Times are measured from the clock, so a running one's time counts up.
  */
@@ -1037,7 +1037,7 @@ function createMockTransport(input: {
   readonly chatViews: ReadonlyArray<FolderlessThreadView>;
   readonly folderThreads: ReadonlyArray<ThreadWithFolderGrant>;
   readonly checkoutThreads: ReadonlyArray<ThreadWithCheckout>;
-  /** When the usage limit the waiting Code thread stopped at resets. */
+  /** When the usage limit the waiting checkout thread stopped at resets. */
   readonly usageResetsAt?: string;
   readonly clock: SampleClock;
 }): MobileRemoteTransport {
@@ -1703,7 +1703,7 @@ function createMockTransport(input: {
         );
       }
       if (request.method === "GET" && request.path === "/api/work/threads/bootstrap") {
-        // The seeded Work thread has a turn running, so Status shows a Working row.
+        // The seeded folder thread has a turn running, so Status shows a Working row.
         return mockJsonResponse(
           decodeFolderThreadBootstrap({
             threads: folderThreads,

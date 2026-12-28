@@ -37,7 +37,7 @@ import {
 } from "./folderTurnRun";
 import { t } from "../../language/translate";
 
-/** Maximum interval between Work thread metadata refreshes while a turn is live. */
+/** Maximum interval between folder thread metadata refreshes while a turn is live. */
 export const WORK_METADATA_REFRESH_INTERVAL_MS = 6_000;
 /** How many turns are read again for what may have changed at the thread's end. */
 const NEWEST_WORK_TURNS = 3;
@@ -72,7 +72,7 @@ function folderTurnsActivitySignature(turns: ReadonlyArray<FolderTurnState>): st
 }
 
 /**
- * The selected Work thread. `focusTurnId` is a message search hit's turn: when
+ * The selected folder thread. `focusTurnId` is a message search hit's turn: when
  * it is older than the newest window, earlier pages are read until it is held,
  * so the screen lands on it as it did when the phone read the whole transcript.
  */

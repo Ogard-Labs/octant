@@ -48,7 +48,7 @@ const project = decodeProject({
 });
 
 describe("reading a named pull request for a scheduled continuation", () => {
-  it("wakes a Code thread in its original checkout and drops the binding after a worktree move", async () => {
+  it("wakes a checkout thread in its original checkout and drops the binding after a worktree move", async () => {
     const codeProject = decodeProject({
       ...project,
       type: "code",

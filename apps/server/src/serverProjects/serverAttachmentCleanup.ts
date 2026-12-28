@@ -83,12 +83,12 @@ export interface ServerAttachmentCleanupOptions {
   readonly connection: Pick<ServerConnection, "run"> &
     Partial<Pick<ServerConnection, "subscribeConnected" | "refusal">>;
   readonly store: Pick<ServerProjectStore, "addressOf">;
-  /** Resolves the bound server Project a Code or Work thread belongs to, if any. */
+  /** Resolves the bound server Project a checkout or folder thread belongs to, if any. */
   readonly serverProjectForThread: (
     mode: ThreadRoute,
     threadId: string,
   ) => ServerProject | undefined;
-  /** Lists the Code and Work thread ids currently known to belong to a server Project. */
+  /** Lists the checkout and folder thread ids currently known to belong to a server Project. */
   readonly listThreadsForProject: (projectId: string) => ReadonlyArray<string>;
   readonly inlineTimeoutMs?: number;
   readonly drainTimeoutMs?: number;

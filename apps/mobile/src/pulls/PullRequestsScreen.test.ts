@@ -1310,7 +1310,7 @@ describe("the phone's pull requests", { timeout: 30_000 }, () => {
     await press("mobile-pr-comment-reactions-0-pick-EYES");
     expect(seen("mobile-pr-comment-reactions-0-EYES")?.textContent).toContain("1");
 
-    // 6. Start "Work on this pull request" and navigate straight into the new Code thread.
+    // 6. Start "Work on this pull request" and navigate straight into the new checkout thread.
     await press("mobile-pr-tab-overview");
     await press("mobile-pr-work-on-pr");
     expect(seen("thread")?.textContent).toBe("60000000-0000-4000-8000-000000000812");

@@ -20,7 +20,7 @@ export interface ProjectMemoryTurnScope {
   readonly windowId: WindowId;
   readonly mode: ThreadRoute;
   readonly threadId: string;
-  /** Absent for a Chat thread outside a Project, which is offered no tool. */
+  /** Absent for a text thread outside a Project, which is offered no tool. */
   readonly projectId: string | undefined;
   /** Why this turn may not write, such as Plan mode; read on every call. */
   readonly writeRefusal?: () => string | undefined;

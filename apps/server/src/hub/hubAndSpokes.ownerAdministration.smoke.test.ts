@@ -1365,7 +1365,7 @@ describe("owner posture routes with the production Code and Project services", (
   });
 });
 
-describe("owner routes for a Code thread's wake switches", () => {
+describe("owner routes for a checkout thread's wake switches", () => {
   it("sets a wake switch only under a fresh unlock against the current thread, journaled as the owner device", async () => {
     const { network, a, b, asPhone, openSession, unlock, phone } = await startWorld();
     await Effect.runPromise(

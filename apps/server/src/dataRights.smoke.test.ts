@@ -296,7 +296,7 @@ describe("data-rights smoke: export, purge, re-export on a throwaway host", () =
             try {
               scopeId = decodeImageGenerationScopeId(id);
             } catch {
-              // A work or code thread id is not an image scope; nothing to purge.
+              // A folder or checkout thread id is not an image scope; nothing to purge.
               return Promise.resolve();
             }
             return new GeneratedImageStore(store.directory).purgeScope(scopeId);

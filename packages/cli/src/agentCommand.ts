@@ -97,7 +97,7 @@ export type AgentCliCommand =
       readonly mode: ThreadRoute | "auto";
       /** A model for a new thread: `model` or `account/model`. */
       readonly model?: string;
-      /** The access a new Work or Code thread starts at, as the composer's mode picker names it. */
+      /** The access a new folder or checkout thread starts at, as the composer's mode picker names it. */
       readonly access?: AgentAccessMode;
       /** Keep the OS sandbox and proxied network on at Full access (needs --access full-access). */
       readonly sandbox?: boolean;
@@ -338,7 +338,7 @@ export interface RunAgentCliCommandInput {
  * `octant agent`: a thread on this host, driven from the terminal.
  *
  * The CLI is an ordinary client of the same routes the app uses. It creates
- * or attaches to a Chat thread, sends each prompt as a turn, prints the reply
+ * or attaches to a text thread, sends each prompt as a turn, prints the reply
  * as it lands in the journal, and reads the thread's harness session for
  * `/session`. There is no private session store: everything it shows is what
  * the web and the phone would show for the same thread.
@@ -519,7 +519,7 @@ const DETACH_NEEDS_WORK_OR_CODE =
   "--detach requires a thread with folder access. For a text conversation, omit --detach and wait for the reply.\n";
 
 /**
- * Whether `--detach` would land on a Chat thread, decided before anything is
+ * Whether `--detach` would land on a text thread, decided before anything is
  * created: an explicit `--mode chat`, or `auto` with no Project here or named.
  * An existing thread is checked once it is opened.
  */
@@ -1283,7 +1283,7 @@ async function resolveThread(input: RunAgentCliCommandInput): Promise<string | u
     (input.command.threadId !== undefined || input.command.last) &&
     input.command.mode !== "chat"
   ) {
-    // A Work or Code thread is driven by what this terminal's window has
+    // A folder or checkout thread is driven by what this terminal's window has
     // open, and its mode is the thread's own, never a guess from flags.
     const attached = await attachAgentThread(input.session, {
       threadId: input.command.threadId,
@@ -1383,11 +1383,11 @@ async function resolveThread(input: RunAgentCliCommandInput): Promise<string | u
 /**
  * Started inside a Git checkout that is not a Project yet, a person at the
  * terminal is asked whether to add it as a Code Project, so `octant` in a
- * repository opens a Code thread there instead of a Chat thread that cannot
+ * repository opens a checkout thread there instead of a text thread that cannot
  * touch the files. Adding is the same bind-and-create `octant project add`
  * sends and the host checks the folder before it binds. Nothing is asked
  * without a person to answer (no terminal, or `--json`), and a no keeps what
- * the folder gave before: a Chat thread, or `--mode code`'s refusal.
+ * the folder gave before: a text thread, or `--mode code`'s refusal.
  */
 async function offerCheckoutAsProject(
   input: RunAgentCliCommandInput,
@@ -1432,7 +1432,7 @@ function checkoutRoot(folder: string): string | undefined {
   }
 }
 
-/** A Chat thread's id once this terminal's window has it open, so its session answers. */
+/** A text thread's id once this terminal's window has it open, so its session answers. */
 async function openedFolderlessThread(
   input: RunAgentCliCommandInput,
   threadId: string,

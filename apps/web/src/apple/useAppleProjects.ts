@@ -38,7 +38,7 @@ export interface UseAppleProjectsOptions {
 }
 
 /**
- * The Apple projects at the root of a Code thread's checkout.
+ * The Apple projects at the root of a checkout thread's checkout.
  *
  * Read the host's root listing so a project added while the thread is open
  * enables the Simulator. Hidden windows release their watch and refresh when

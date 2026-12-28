@@ -2585,7 +2585,7 @@ describe("Linux deny paths below Full access", () => {
 });
 
 describe("ACP probe confinement", () => {
-  it("allows provider control-plane egress without granting Chat thread authority", async () => {
+  it("allows provider control-plane egress without granting text thread authority", async () => {
     const target = fixture(kilo);
     const managedHome = join(target.canonicalRoot, "managed-home");
     const hostAuthenticationPath = join(target.canonicalRoot, "host-auth");
@@ -4265,7 +4265,7 @@ describe("where an ACP thread's sessions live across its launches", () => {
   } as const;
   const storedProfiles = Object.values(acpProviderProfiles);
 
-  /** One launch of a Code thread, built as the process port builds it. */
+  /** One launch of a checkout thread, built as the process port builds it. */
   async function launch(
     profile: AcpProviderProfile,
     target: ReturnType<typeof fixture>,

@@ -63,7 +63,7 @@ export function threadHandoffDisclosure(
 }
 
 /**
- * The attempt whose session a Chat thread's next message takes up, read the
+ * The attempt whose session a text thread's next message takes up, read the
  * way the host reads it when the message arrives. A rewound tail turn ran in
  * a session that still holds the turns the person removed, so it is never
  * taken up again; an attempt that ran on a kept turn since the rewind (a

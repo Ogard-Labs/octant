@@ -15,7 +15,7 @@ type Props = Pick<
 >;
 
 /**
- * The active Code thread's Project as a list of its open pull requests. The
+ * The active checkout thread's Project as a list of its open pull requests. The
  * list is the same component the Pull requests page renders; the dock passes
  * the Project scope and lets a row open the existing Review tool in this dock.
  */

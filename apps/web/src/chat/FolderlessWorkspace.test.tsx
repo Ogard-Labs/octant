@@ -2209,7 +2209,7 @@ describe("FolderlessWorkspace", () => {
     expect(await screen.findByText("Replacement guide")).toBeVisible();
   });
 
-  it("tells the host which Chat thread is composing, so the # list holds only what its own Project reaches", async () => {
+  it("tells the host which text thread is composing, so the # list holds only what its own Project reaches", async () => {
     const user = userEvent.setup();
     const search = vi.fn(
       async (..._args: ReadonlyArray<unknown>): Promise<ReadonlyArray<never>> => [],
@@ -2562,7 +2562,7 @@ describe("FolderlessWorkspace", () => {
     expect(screen.queryByRole("status", { name: "Linear needs sign-in" })).toBeNull();
   });
 
-  it("shows a follow-up this Chat thread's agent proposed and schedules it only on the person's click", async () => {
+  it("shows a follow-up this text thread's agent proposed and schedules it only on the person's click", async () => {
     const user = userEvent.setup();
     const proposalId = "44000000-0000-4000-8000-000000000020";
     const automation = {

@@ -27,7 +27,7 @@ import { latestCheckoutTurnActivity } from "@octant/domain/checkout-thread-activ
 import { splitRepositoryName, type PullRequestLinkReader } from "./pullRequestLinkService";
 
 /**
- * A non-archived Code thread plus whether its bound Project projection is
+ * A non-archived checkout thread plus whether its bound Project projection is
  * currently present. A temporarily missing Project projection does not drop the
  * card; it keeps the thread visible with an actionable recovery reason.
  */
@@ -148,7 +148,7 @@ export function cachedDiffStatsFromHistory(history: CheckoutThreadOperationHisto
 }
 
 /**
- * Host-fact summary of a Code thread for coordinator roster and notice lines.
+ * Host-fact summary of a checkout thread for coordinator roster and notice lines.
  * Synchronous: reads only cached operation-history observations (never live Git/GitHub I/O).
  */
 export class CheckoutThreadMetadataService {
@@ -631,7 +631,7 @@ type PullRequestReviewResult = Extract<CodeOperationResult, { kind: "pull-reques
 type ObservedPullRequestReview = Extract<PullRequestReviewResult, { state: "observed" }>;
 type PullRequestStateResult = Extract<CodeOperationResult, { kind: "pull-request-state" }>;
 export const MAX_CHECKOUT_THREAD_KNOWN_PULL_REQUESTS = 50;
-/** The most issues a Code thread is remembered to have touched. */
+/** The most issues a checkout thread is remembered to have touched. */
 export const MAX_CHECKOUT_THREAD_TOUCHED_ISSUES = 100;
 
 /**

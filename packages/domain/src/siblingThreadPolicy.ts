@@ -51,7 +51,7 @@ export const SIBLING_THREAD_UNREACHABLE = "That thread cannot be read from this 
 
 /**
  * The one sentence every thread action refuses with when its target is
- * outside what the caller may act on: an unknown reference, a Chat thread, a
+ * outside what the caller may act on: an unknown reference, a text thread, a
  * Project the window cannot reach, one whose provider rule does not admit the
  * caller, and one whose person turned agents from other Projects off all read
  * the same, so a refusal never confirms that a thread exists.
@@ -74,7 +74,7 @@ export interface SiblingThreadCaller {
    */
   readonly widerView?: boolean;
   /**
-   * True only for Navigator's conversation: the host's own Chat thread, which
+   * True only for Navigator's conversation: the host's own text thread, which
    * stands in no Project and which the person asks about all of their work.
    */
   readonly hostConversation?: boolean;
@@ -181,7 +181,7 @@ export function siblingThreadAccessible(
  * wider view, its window reaches that Project, that Project's provider rule
  * admits the caller's model, and its person left agents from other Projects on
  * ({@link crossProjectThreadsOpen}). A closed thread stays actionable, so an
- * agent can reopen or unarchive it; Chat threads and Navigator never are.
+ * agent can reopen or unarchive it; text threads and Navigator never are.
  */
 export function siblingThreadActionable(
   caller: SiblingThreadCaller,
@@ -657,7 +657,7 @@ export function threadsToolOperations(input: {
    */
   readonly capabilitiesOffered?: boolean;
   /**
-   * Whether the turn is Navigator's own conversation, the one Chat thread the
+   * Whether the turn is Navigator's own conversation, the one text thread the
    * tool reaches. It reads and waits; it messages, starts, and moves nothing.
    */
   readonly hostConversation?: boolean;

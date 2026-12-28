@@ -1,4 +1,3 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 import {
@@ -32,7 +31,7 @@ describe("packaged Chat smoke isolation", () => {
 
     expect(source).toContain("createServer");
     expect(source).toContain("create-ollama-provider");
-    expect(source).toContain(THREAD_COMMAND.text.sendTurn);
+    expect(source).toContain("kind: THREAD_COMMAND.text.sendTurn");
     expect(source).toContain("/events?afterSequence=");
   });
 

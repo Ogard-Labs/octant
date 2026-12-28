@@ -350,7 +350,7 @@ function heldFolderTurnLevel(
 }
 
 /**
- * Sends the Work thread's stopped turn again, as the host and never through a
+ * Sends the folder thread's stopped turn again, as the host and never through a
  * window: it needs none open and borrows no window's identity or Project
  * binding. The turn path still rechecks the thread's Project access and
  * posture. The prompt goes out on the thread's own account as it stands.
@@ -500,7 +500,7 @@ function workPort(deps: UsageResumePortDependencies): UsageResumeModePort {
 }
 
 /**
- * The provider-turn tail a Code thread recorded on the operation aggregate —
+ * The provider-turn tail a checkout thread recorded on the operation aggregate —
  * the journaled stop the opt-in binds to, re-read at fire time.
  */
 /**
@@ -544,7 +544,7 @@ function heldCheckoutTurn(
 }
 
 /**
- * Sends the Code thread's stopped prompt again as a new provider turn, as the
+ * Sends the checkout thread's stopped prompt again as a new provider turn, as the
  * host, keeping the level and Auto the stopped turn was held to.
  */
 /**

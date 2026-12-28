@@ -95,7 +95,7 @@ export interface RunDebugPanelProps {
 }
 
 /**
- * The Run and debug panel for one Code thread. A person picks a confirmed
+ * The Run and debug panel for one checkout thread. A person picks a confirmed
  * configuration, confirms one the repository's launch file proposes or one
  * they write, and starts it; a running session shows its toolbar, call
  * stack, variables, and console. The host decides every step and every

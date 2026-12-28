@@ -271,7 +271,7 @@ export class ScriptedWorkflowOwnership {
   /**
    * The fence. Work calls it at admission, before spend admission and its
    * acceptance record, and again in preparation, before its provider request.
-   * A new Code thread calls it at creation as well: before the call to Code
+   * A new checkout thread calls it at creation as well: before the call to Code
    * and at Code's creation boundary, when the thread does not exist yet. So
    * at creation it leaves out the ingestion receipt, and the live facts leave
    * out the thread's plan mode and its changes; admission checks them on the

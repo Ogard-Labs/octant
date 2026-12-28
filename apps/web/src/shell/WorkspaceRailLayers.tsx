@@ -109,7 +109,7 @@ export interface WorkspaceRailLayersProps {
   readonly linearClient: IntegrationClient;
   readonly onStartLinearThread?: (issue: LinearIssueThreadStart) => void;
   readonly checkoutThreadClient: CheckoutThreadClient;
-  /** Omitted if this host has disabled its existing Work threads. */
+  /** Omitted if this host has disabled its existing folder threads. */
   readonly workBoard?: Pick<FolderBoardProps, "loadBoard" | "unreadThreadIds">;
   readonly boardConflicts?: CheckoutBoardProps["conflicts"];
   readonly boardProjects: ReadonlyArray<ThreadBoardProjectRef>;

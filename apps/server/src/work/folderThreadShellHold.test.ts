@@ -20,7 +20,7 @@ const started: ThreadWithFolderGrant = decodeThreadWithFolderGrant({
 const changed = (overrides: Record<string, unknown>): ThreadWithFolderGrant =>
   decodeThreadWithFolderGrant({ ...started, version: 2, ...overrides });
 
-describe("a shell started for a Work thread", () => {
+describe("a shell started for a folder thread", () => {
   it("keeps running through a rename or a model switch", () => {
     expect(folderThreadStillHoldsShell(started, changed({ title: "Tidy the old notes" }))).toBe(
       true,

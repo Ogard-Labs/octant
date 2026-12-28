@@ -890,7 +890,7 @@ describe("CheckoutThreadControllerSlots", () => {
     });
   });
 
-  it("gives every open Code thread its own view instead of one shared with the front tab", async () => {
+  it("gives every open checkout thread its own view instead of one shared with the front tab", async () => {
     const registry = createCheckoutThreadControllers();
     render(
       <CheckoutThreadControllerSlots
@@ -1139,7 +1139,7 @@ function ThreadWindow(props: {
   );
 }
 
-describe("switching between Code threads the window has loaded", () => {
+describe("switching between checkout threads the window has loaded", () => {
   // The workspace's own lazy chunk belongs to a thread's first open, not to a switch.
   beforeAll(async () => {
     await import("./CodeWorkspace");

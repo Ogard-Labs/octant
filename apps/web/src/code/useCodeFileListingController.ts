@@ -62,7 +62,7 @@ export interface CodeFileListingControllerOptions {
 }
 
 /**
- * Load the confined file listing for one Code thread's checkout.
+ * Load the confined file listing for one checkout thread's checkout.
  *
  * The renderer never decides availability: a file the host marked oversized or
  * unavailable is rendered exactly as the host classified it. The listing is

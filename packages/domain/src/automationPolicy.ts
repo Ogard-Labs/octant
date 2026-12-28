@@ -805,7 +805,7 @@ export function isAutomationMutationAllowed(origin: AutomationOrigin): boolean {
   return origin.kind === "interactive";
 }
 
-/** A Work or Code thread's turn that reads or asks about routines, as the host knows it. */
+/** A folder or checkout thread's turn that reads or asks about routines, as the host knows it. */
 export interface RoutineAgentTurn {
   readonly threadId: string;
   readonly mode: "work" | "code";
@@ -1098,7 +1098,7 @@ export type AutomationFollowUpDecision =
     };
 
 /**
- * Why a Code thread whose checkout was last seen unavailable takes no
+ * Why a checkout thread whose checkout was last seen unavailable takes no
  * routine: the pause of one that runs there and the refusal to move one
  * there both say it.
  */

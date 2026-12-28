@@ -83,7 +83,7 @@ function MessageMenuScene() {
   );
 }
 
-/** Everything a Code thread's + menu can hold, registered as its controls do. */
+/** Everything a checkout thread's + menu can hold, registered as its controls do. */
 const ADD_ACTIONS: ReadonlyArray<ComposerThreadAction> = [
   { icon: <ListChecks size={16} />, label: "Propose plan", onSelect: noop },
   { icon: <Layers size={16} />, label: "Preview comparison…", onSelect: noop },

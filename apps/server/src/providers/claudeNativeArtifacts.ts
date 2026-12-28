@@ -6,7 +6,7 @@ import type {
 
 /**
  * The account's Claude artifacts, as its capability reports them: available
- * to its Work and Code threads only on a claude.ai sign-in the person enabled
+ * to its folder and checkout threads only on a claude.ai sign-in the person enabled
  * them for, on a host whose own switch does not keep them off.
  */
 export function claudeNativeArtifactsSupport(input: {

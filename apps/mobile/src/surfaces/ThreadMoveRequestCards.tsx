@@ -19,7 +19,7 @@ import { AskSlot } from "./AskSlot";
 import { spokenLocale, t, tShared } from "../language/translate";
 
 /**
- * A Work or Code thread's computer-link card, as the desktop draws it above its
+ * A folder or checkout thread's computer-link card, as the desktop draws it above its
  * composer: the agent's request that the person link another computer, which
  * links nothing until the person answers it.
  */

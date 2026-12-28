@@ -48,7 +48,7 @@ const adoption = (headers: Record<string, string>) =>
   });
 
 describe("Work session routes", () => {
-  it("lists a Work thread's live tasks only to an authenticated window that can open it", async () => {
+  it("lists a folder thread's live tasks only to an authenticated window that can open it", async () => {
     const { handle } = setup();
     const url = `http://localhost/api/work-live-tasks?threadId=${String(threadId)}`;
     expect((await handle(new Request(url)))?.status).toBe(401);
@@ -66,7 +66,7 @@ describe("Work session routes", () => {
     expect(elsewhere?.status).toBe(403);
   });
 
-  it("stops a Work thread's live tasks for a window that can open it and refuses one that cannot", async () => {
+  it("stops a folder thread's live tasks for a window that can open it and refuses one that cannot", async () => {
     const { handle, stopLiveTasks } = setup();
     const stop = (thread: string, headers: Record<string, string> = authorized) =>
       handle(

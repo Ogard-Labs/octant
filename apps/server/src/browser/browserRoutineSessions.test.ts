@@ -201,7 +201,7 @@ it("binds a recurring permission to its definition rather than routine observati
   expect(routineBrowserExecutionIsCurrent({ ...execution, authority: undefined })).toBe(false);
 });
 
-it("uses the dispatched Code thread's own managed checkout without broadening reviewed authority", () => {
+it("uses the dispatched checkout thread's own managed checkout without broadening reviewed authority", () => {
   const work = automationDefinitionFixture();
   if (work.binding.kind !== "work") throw Error("Expected Work fixture");
   const definition = decodeAutomationThreadDefinition({

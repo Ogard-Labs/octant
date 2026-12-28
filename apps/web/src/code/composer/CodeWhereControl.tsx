@@ -85,7 +85,7 @@ function WherePart(props: {
 }
 
 /**
- * Where a new Code thread works, as one quiet control and a plain menu: the
+ * Where a new checkout thread works, as one quiet control and a plain menu: the
  * choice between this checkout and a new worktree, the branch it starts from,
  * the subfolder, and whether the Project remembers the choice. A tall form of
  * switches, fields and notes made the most common question (which branch?)

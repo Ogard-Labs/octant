@@ -1,7 +1,7 @@
 /**
  * Which journaled Code operation events are the thread's conversation moving.
  *
- * A Code thread's turns are journaled beside the thread, on the operation
+ * A checkout thread's turns are journaled beside the thread, on the operation
  * aggregate, together with everything the tools around the thread record: a
  * Git or Review read when a window opens it, terminal output, usage arriving
  * after a turn, the host marking a turn interrupted at a restart. Lists age

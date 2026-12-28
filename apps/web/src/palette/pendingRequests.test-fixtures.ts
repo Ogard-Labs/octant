@@ -145,7 +145,7 @@ export function workDecision(): ThreadPendingRequest {
 
 export const childRunId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
 
-/** A research subagent of a Work thread, waiting on an approval. */
+/** A research subagent of a folder thread, waiting on an approval. */
 export function workChildApproval(): ThreadPendingRequest {
   return decodeThreadPendingRequest({
     mode: "work",
@@ -165,7 +165,7 @@ export function workChildApproval(): ThreadPendingRequest {
   });
 }
 
-/** A review subagent of a Code thread, waiting on a question. */
+/** A review subagent of a checkout thread, waiting on a question. */
 export function codeChildQuestion(): ThreadPendingRequest {
   return decodeThreadPendingRequest({
     mode: "code",
@@ -193,7 +193,7 @@ export function workLeadApproval(lostInRestart = false): ThreadPendingRequest {
   });
 }
 
-/** A Work thread's agent waiting on its own question, found from anywhere and answered in the thread. */
+/** A folder thread's agent waiting on its own question, found from anywhere and answered in the thread. */
 export function workLeadQuestion(): ThreadPendingRequest {
   return decodeThreadPendingRequest({
     mode: "work",

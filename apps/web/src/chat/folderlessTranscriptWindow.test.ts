@@ -121,7 +121,7 @@ function view(
 
 const ids = (joined: FolderlessThreadView) => joined.turns.map((entry) => String(entry.id));
 
-describe("joining Chat thread pages", () => {
+describe("joining text thread pages", () => {
   it("keeps each turn's body, attachments, and route receipt when pages join", () => {
     const newest = view([3, 4], { attachments: [attachment(4, 4)], receipts: [turnId(4)] });
     const earlier = view([1, 2], { attachments: [attachment(1, 1)], receipts: [turnId(1)] });

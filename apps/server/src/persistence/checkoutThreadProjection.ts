@@ -769,7 +769,7 @@ export function readCodeCoordinatorThreads(
 }
 
 /**
- * The delayed maintenance passes used to each load every Code thread. Select
+ * The delayed maintenance passes used to each load every checkout thread. Select
  * potential matches only. Each pass still checks the current record before
  * acting, including the checkout receipt and any open requests.
  */
@@ -849,7 +849,7 @@ export function readListedThreadsWithCheckout(
 
 /**
  * The active threads that run in a folder of their own below their Project's
- * root: the only Code threads that add a skill root. Skill discovery runs while
+ * root: the only checkout threads that add a skill root. Skill discovery runs while
  * the host starts, and decoding every thread there cost about 30 ms a read at
  * 6,000 threads.
  */

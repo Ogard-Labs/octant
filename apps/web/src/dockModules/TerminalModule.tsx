@@ -8,7 +8,7 @@ export default function TerminalModule(
   props: CodeUtilityProps & Pick<ThreadUtilityDockContentProps, "projectTerminalClient">,
 ) {
   if (props.subject.mode !== "work") return <CodeUtilityModule {...props} surface="terminal" />;
-  // A Work thread has no shell of its own; the Terminal is its Project's.
+  // A folder thread has no shell of its own; the Terminal is its Project's.
   const projectId = props.subject.projectId;
   const project =
     projectId === undefined

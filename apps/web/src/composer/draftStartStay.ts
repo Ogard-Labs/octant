@@ -17,7 +17,7 @@ export type DraftStartOutcome =
 export interface DraftStartStay {
   readonly queued?: FirstSendReceipt;
   readonly report: (outcome: DraftStartOutcome) => void;
-  /** The level chosen for a Work thread when it was sent: the next draft may choose another. */
+  /** The level chosen for a folder thread when it was sent: the next draft may choose another. */
   readonly folderThreadAccess?: FolderThreadAccess;
 }
 

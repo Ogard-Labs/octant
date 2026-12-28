@@ -1442,7 +1442,7 @@ describe("chat contracts", () => {
   });
 });
 
-describe("Chat thread windows", () => {
+describe("Text thread windows", () => {
   const view = {
     thread: threadFixture,
     turns: [turnFixture],
@@ -1517,7 +1517,7 @@ describe("Chat thread windows", () => {
   });
 });
 
-describe("Chat thread rest commands", () => {
+describe("Text thread rest commands", () => {
   const threadId = decodeThreadId("00000000-0000-4000-8000-0000000000aa");
 
   it("decodes complete, reopen, snooze, and wake, and refuses a snooze with no wake time", () => {

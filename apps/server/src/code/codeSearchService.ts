@@ -66,7 +66,7 @@ export interface CodeSearchServiceOptions {
 }
 
 /**
- * Bounded, read-only search of the repository bound to a Code thread.
+ * Bounded, read-only search of the repository bound to a checkout thread.
  *
  * Every path runs the same confinement sequence the file listing uses, and
  * every directory is enumerated through the same identity-checked handle, so a

@@ -28,7 +28,7 @@ describe("the threads a committed append archived", () => {
     ).toEqual([threadId]);
   });
 
-  it("names a thread being deleted and a Chat thread that was deleted", () => {
+  it("names a thread being deleted and a text thread that was deleted", () => {
     expect(
       threadsArchivedBy(
         append(
@@ -45,7 +45,7 @@ describe("the threads a committed append archived", () => {
     ).toEqual([threadId, otherThreadId]);
   });
 
-  it("names nothing for a thread that stays on the lists, a Code thread waiting after a restart included", () => {
+  it("names nothing for a thread that stays on the lists, a checkout thread waiting after a restart included", () => {
     expect(
       threadsArchivedBy(
         append(
@@ -71,8 +71,8 @@ describe("the threads a committed append archived", () => {
   });
 });
 
-describe("the Chat and Work threads a committed append finished", () => {
-  it("names a deleted Chat thread and a Work thread marked Done, and no Code thread", () => {
+describe("the text and folder threads a committed append finished", () => {
+  it("names a deleted text thread and a folder thread marked Done, and no checkout thread", () => {
     expect(
       threadsFinishedBy(
         append(

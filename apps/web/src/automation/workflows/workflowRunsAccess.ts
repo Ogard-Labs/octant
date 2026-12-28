@@ -8,7 +8,7 @@ import { createContext, useContext } from "react";
  * it; a surface that finds none shows nothing workflow-shaped.
  */
 
-/** The turn a thread shows: a Work thread's turn, or a Code thread's operation. */
+/** The turn a thread shows: a folder thread's turn, or a checkout thread's operation. */
 export type WorkflowTurnIdentity =
   | { readonly mode: "work"; readonly threadId: string; readonly turnId: string }
   | { readonly mode: "code"; readonly threadId: string; readonly operationId: string };

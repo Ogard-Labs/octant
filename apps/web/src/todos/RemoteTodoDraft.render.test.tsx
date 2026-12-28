@@ -153,7 +153,7 @@ describe("the ordinary composer on a paired computer", () => {
     },
   );
 
-  it("renders a destination turn received while polling a linked Code thread", async () => {
+  it("renders a destination turn received while polling a linked checkout thread", async () => {
     vi.clearAllMocks();
     const project = decodeProjectSummary({
       id: String(projectId),
@@ -286,7 +286,7 @@ describe("the ordinary composer on a paired computer", () => {
     expect(code.subscribe).toHaveBeenCalledTimes(2);
   });
 
-  it("loads thread video clips when opening a linked Code thread at Read only access", async () => {
+  it("loads thread video clips when opening a linked checkout thread at Read only access", async () => {
     vi.clearAllMocks();
     const project = decodeProjectSummary({
       id: projectId,

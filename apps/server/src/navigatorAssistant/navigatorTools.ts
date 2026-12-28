@@ -42,7 +42,7 @@ export interface NavigatorStopSlot {
   }) => Promise<boolean>;
 }
 
-/** A Work or Code thread Navigator named, as the host resolved its reference. */
+/** A folder or checkout thread Navigator named, as the host resolved its reference. */
 export interface NavigatorThreadTarget {
   readonly threadId: string;
   readonly mode: "work" | "code";

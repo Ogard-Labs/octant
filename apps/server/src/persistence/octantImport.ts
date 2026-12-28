@@ -66,7 +66,7 @@ export type OctantImportOutcome =
       readonly counts: OctantImportOutcomeCounts;
       /**
        * Threads both apps changed since the last import that arrived without
-       * a copy (Code threads); Nightly's stayed as they were.
+       * a copy (checkout threads); Nightly's stayed as they were.
        */
       readonly conflicts: ReadonlyArray<OctantImportConflict>;
       /** Threads both apps changed that arrived as a second thread beside Nightly's. */

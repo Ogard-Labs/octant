@@ -58,7 +58,7 @@ export const CodeFileListingEntry = Schema.Union([
 export type CodeFileListingEntry = typeof CodeFileListingEntry.Type;
 
 /**
- * One bounded, ephemeral listing of the checkout bound to a Code thread.
+ * One bounded, ephemeral listing of the checkout bound to a checkout thread.
  * `truncated` is authoritative: the renderer must tell the user the tree is
  * incomplete rather than presenting a partial walk as the whole repository.
  */

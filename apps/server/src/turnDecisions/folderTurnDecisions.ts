@@ -10,7 +10,7 @@ import type { DecisionHistoryRead } from "./decisionHistory";
 import { parseTurnDecision, turnDecisionIsOpen, type TurnDecision } from "@octant/domain";
 
 /**
- * The decision a Work thread's latest turn closed with, as a pending request
+ * The decision a folder thread's latest turn closed with, as a pending request
  * whose answer is the thread's next turn. The reply is the turn's normalized
  * `response`, the text its transcript shows. Only the latest turn speaks, and
  * only once it completed: a turn that started since, or one that was
@@ -116,7 +116,7 @@ export interface FolderTurnDecisionSources {
   readonly projects: (windowId: WindowId) => Promise<{
     readonly active: ReadonlyArray<{ readonly id: ProjectId; readonly type: string }>;
   }>;
-  /** The window's Work thread list: a thread it cannot open is never offered. */
+  /** The window's folder thread list: a thread it cannot open is never offered. */
   readonly threads: (
     windowId: WindowId,
   ) => Promise<{ readonly threads: ReadonlyArray<ThreadWithFolderGrant> }>;

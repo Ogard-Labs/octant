@@ -217,7 +217,7 @@ describe("listAllHostsMobileInbox", () => {
     expect(result.rows.map((row) => row.title)).toContain("Code active");
   });
 
-  it("does not list an archived Code or Work thread a computer reports", async () => {
+  it("does not list an archived checkout or folder thread a computer reports", async () => {
     const result = await listAllHostsMobileInbox([hostWithArchivedThreads({})]);
     expect(result.rows.map((row) => row.title).sort()).toEqual(["Code active", "Work active"]);
   });

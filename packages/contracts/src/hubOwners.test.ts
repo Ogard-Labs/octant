@@ -166,7 +166,7 @@ describe("owner administration session, posture, and sign-in copy contracts", ()
     ).toThrow();
   });
 
-  it("names a posture for a Code Project or a Code thread and refuses any other subject", () => {
+  it("names a posture for a Code Project or a checkout thread and refuses any other subject", () => {
     const change = {
       posture: "plan",
       expectedVersion: "a".repeat(64),

@@ -58,7 +58,7 @@ describe("FolderThreadProjection", () => {
     expect(projection.list()).toEqual([expect.objectContaining({ id: ids.otherThread }), updated]);
   });
 
-  it("hydrates only strict Work thread journal events", () => {
+  it("hydrates only strict folder thread journal events", () => {
     const projection = new FolderThreadProjection();
 
     hydrateFolderThreadProjectionFromJournal({
@@ -129,7 +129,7 @@ describe("FolderThreadProjection", () => {
     expect(projection.read(ids.thread)?.title).toBe("Draft brief");
   });
 
-  it("fails closed when the Work thread history itself exceeds the scan cap", () => {
+  it("fails closed when the folder thread history itself exceeds the scan cap", () => {
     const projection = new FolderThreadProjection();
     const status = hydrateFolderThreadProjectionFromJournal({
       replay: (cursor) =>
@@ -215,7 +215,7 @@ describe("FolderThreadProjection", () => {
     expect(projection.listLifecycleFacts()).toHaveLength(2);
   });
 
-  it("fails closed and clears partial state when hydrating a malformed Work thread event", () => {
+  it("fails closed and clears partial state when hydrating a malformed folder thread event", () => {
     const projection = new FolderThreadProjection();
     projection.apply({ kind: "thread-created", thread: thread() });
 
@@ -263,7 +263,7 @@ function thread(overrides: Partial<ReturnType<typeof decodeThreadWithFolderGrant
   });
 }
 
-describe("Work thread list refreshes", () => {
+describe("Folder thread list refreshes", () => {
   it("counts archived threads but ignores deleted ones for the initial settle rules", () => {
     const projection = new FolderThreadProjection();
     expect(projection.hasThreads()).toBe(false);

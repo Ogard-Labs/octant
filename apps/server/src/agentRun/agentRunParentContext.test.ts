@@ -1349,7 +1349,7 @@ describe("imported session continuity across fork and provider-switch handoffs",
     }
   });
 
-  it("carries inherited imported messages once when a forked Code thread switches providers", () => {
+  it("carries inherited imported messages once when a forked checkout thread switches providers", () => {
     const sourceThreadId = decodeThreadId(id(30));
     const forkThreadId = decodeThreadId(id(31));
     const sourceTurn = checkoutTurn(1);

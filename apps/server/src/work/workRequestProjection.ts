@@ -79,7 +79,7 @@ export class WorkRequestProjection {
       .sort((left, right) => right.requestedAt.localeCompare(left.requestedAt));
   }
 
-  /** All requests (pending or settled) for one Project-scoped Work thread. */
+  /** All requests (pending or settled) for one Project-scoped folder thread. */
   listForThread(projectId: ProjectId, threadId: ThreadId): ReadonlyArray<WorkRequest> {
     return [...this.#entries.values()]
       .map((entry) => entry.request)

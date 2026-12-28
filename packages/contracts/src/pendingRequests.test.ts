@@ -464,7 +464,7 @@ describe("pending request contract", () => {
     ).toThrow();
   });
 
-  it("lists no subagent for a Chat thread, which has no Agents tab to answer in", () => {
+  it("lists no subagent for a text thread, which has no Agents tab to answer in", () => {
     expect(() => decodePendingRequest({ ...childApproval, mode: "chat" })).toThrow();
   });
 

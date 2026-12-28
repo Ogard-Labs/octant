@@ -147,7 +147,7 @@ interface LiveGrant {
 }
 
 /**
- * Lets a provider CLI the person types into one Code thread terminal drive that
+ * Lets a provider CLI the person types into one checkout thread terminal drive that
  * thread's Browser, and nothing else.
  *
  * A grant is minted for one terminal session of one thread, held in host memory
@@ -181,7 +181,7 @@ export class TerminalBrowserGrantService {
   /**
    * Mint a grant for a terminal that is about to start. Nothing is minted for
    * a caller that is not the person at a local window, for a thread that is
-   * not an active Code thread this window can open, or when the thread has no
+   * not an active checkout thread this window can open, or when the thread has no
    * Browser to lend.
    */
   async open(input: {

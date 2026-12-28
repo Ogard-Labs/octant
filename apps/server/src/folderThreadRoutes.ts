@@ -107,7 +107,7 @@ export interface FolderThreadRouteService {
     authenticatedWindowId: WindowId,
     query: WorkBoardQuery,
   ) => Promise<WorkBoardView> | WorkBoardView;
-  /** Message search over listed Work threads; absent, the route answers unavailable. */
+  /** Message search over listed folder threads; absent, the route answers unavailable. */
   readonly searchTranscript?: (
     authenticatedWindowId: WindowId,
     query: string,
@@ -855,7 +855,7 @@ class FolderThreadRouteRejected extends Error {
 
 const WORK_FULL_ACCESS_LOCAL_ONLY = "Full access is chosen in the Octant window on this host.";
 
-/** Whether a command would put a Work thread, or new Work threads, at Full access. */
+/** Whether a command would put a folder thread, or new folder threads, at Full access. */
 function raisesWorkToFullAccess(command: FolderThreadCommand): boolean {
   switch (command.kind) {
     case THREAD_COMMAND.folder.create:

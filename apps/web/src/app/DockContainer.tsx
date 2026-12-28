@@ -163,7 +163,7 @@ export interface DockContainerProps {
   readonly codeProviderGroups: ReturnType<typeof buildModelPickerGroups>;
   readonly workProviderGroups: ReturnType<typeof buildModelPickerGroups>;
   /**
-   * The active Code thread's controller, handed over only while a tool that
+   * The active checkout thread's controller, handed over only while a tool that
    * reads it is on screen. The controller is a new object on every event of a
    * streaming turn; with the launcher or nothing showing, no tool is mounted
    * to read it, and withholding it is what lets the dock sit still.
@@ -174,7 +174,7 @@ export interface DockContainerProps {
   readonly checkoutThreadId?: ThreadId;
   /** Settings › Editor & terminal's diff layout, for the Review tool's default. */
   readonly codeDiffLayout?: CheckoutThreadBootstrap["settings"]["defaultDiffLayout"];
-  /** The active Code thread as its controller read it, only while a tool that shows it is open. */
+  /** The active checkout thread as its controller read it, only while a tool that shows it is open. */
   readonly checkoutThreadView?: CheckoutThreadView;
   readonly displayedDockState: ThreadUtilityDockState;
   /** The thread's stored tabs, dock and bottom panel; absent until its state has loaded. */
@@ -404,7 +404,7 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
         : navigation.markedFolderlessThreadNavigation;
   const coordinatorThreadId = dockThread?.mode === "code" ? dockThread.threadId : undefined;
   const openCitedFileForThread = actions.openCitedFileForThread;
-  // A Code thread's terminal in the dock opens a printed path in the
+  // A checkout thread's terminal in the dock opens a printed path in the
   // thread's Files tab, as a reply's cited file does.
   const dockFileActions = useMemo(
     () =>
@@ -770,7 +770,7 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
   );
   // A Files tool asks about its drafts, and a Terminal that stops its shell
   // as it closes (one the + added, any in Work) about a busy program, before
-  // the tab goes; a Code thread's own Terminal keeps its shell and just goes.
+  // the tab goes; a checkout thread's own Terminal keeps its shell and just goes.
   const closeDockTab = (tabId: string) => {
     const closed = displayedDockState.tabs.find((tab) => tab.id === tabId);
     actions.closeToolTab(closed?.surface, () => actions.closeDockTab(tabId), [tabId]);

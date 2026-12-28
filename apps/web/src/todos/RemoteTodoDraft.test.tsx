@@ -260,7 +260,7 @@ describe("a to-do draft on its Project's paired computer", () => {
     expect(api.thread).toHaveBeenCalledOnce();
   });
 
-  it("creates an unfiled Chat thread without a Project id", async () => {
+  it("creates an unfiled text thread without a Project id", async () => {
     api.execute.mockImplementation(async (command) => {
       const thread = { id: threadId, version: 1 };
       if (command.kind === THREAD_COMMAND.text.create) return { kind: "thread-created", thread };

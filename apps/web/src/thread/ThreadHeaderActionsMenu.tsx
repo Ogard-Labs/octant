@@ -21,8 +21,8 @@ import { ThreadVideoArchiveConfirmation } from "./ThreadVideoArchiveConfirmation
 import { afterRestItems, useThreadRestMenu } from "./useThreadRestMenu";
 
 /**
- * The **…** Thread actions button a Code thread keeps in its pane's header
- * (or in a row of its own where no header is drawn), as a Chat thread keeps
+ * The **…** Thread actions button a checkout thread keeps in its pane's header
+ * (or in a row of its own where no header is drawn), as a text thread keeps
  * its own: the row's Pin, Settle, Snooze and Archive, then Share as link,
  * Export and Hand off, each through the same dialog and receipt the Chat menu
  * and the row menu use.

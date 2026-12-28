@@ -121,7 +121,7 @@ export function decideCoordinatorRole(input: {
 }
 
 /**
- * Whether a Code thread reads as a coordinator now. A thread holds the role
+ * Whether a checkout thread reads as a coordinator now. A thread holds the role
  * either on its own record or by being its Project's designated planner: the
  * planner reads as a coordinator whose starts always need approval, derived
  * from the designation so no journaled thread changes. A worker never

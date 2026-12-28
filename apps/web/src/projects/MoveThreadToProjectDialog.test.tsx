@@ -75,7 +75,7 @@ describe("move dialog Project icons", () => {
   });
 });
 
-describe("moving a Work or Code thread to another Project", () => {
+describe("moving a folder or checkout thread to another Project", () => {
   it("offers Add Project when no other Project of the thread's kind exists", async () => {
     const onCreateProject = vi.fn();
     open({
@@ -114,7 +114,7 @@ describe("moving a Work or Code thread to another Project", () => {
     }
   });
 
-  it("offers a Code thread only the Projects bound to its own repository folder", () => {
+  it("offers a checkout thread only the Projects bound to its own repository folder", () => {
     open({
       mode: "code",
       projects: [

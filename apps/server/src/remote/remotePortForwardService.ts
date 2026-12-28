@@ -135,7 +135,7 @@ export interface RemotePortForwardServiceOptions {
    * none is bound, a device the hub introduced forwards nothing.
    */
   readonly hubActScope?: () => HubActScopePort | undefined;
-  /** A Code thread's Project from this computer's own record; undefined for one it does not hold. */
+  /** A checkout thread's Project from this computer's own record; undefined for one it does not hold. */
   readonly threadProjectId?: (threadId: ThreadId) => string | undefined;
 }
 

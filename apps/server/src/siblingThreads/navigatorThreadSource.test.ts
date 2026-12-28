@@ -52,7 +52,7 @@ describe("the threads tool in Navigator's conversation", () => {
     ]);
   });
 
-  it("offers nothing to any other Chat thread, or before the host has a Navigator", () => {
+  it("offers nothing to any other text thread, or before the host has a Navigator", () => {
     const other = folderlessThread("c0000000-0000-4000-8000-000000000002");
 
     expect(toolsFor()(windowId, other)).toBeUndefined();

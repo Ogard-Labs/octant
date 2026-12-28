@@ -187,7 +187,7 @@ describe("ZenThreadCatalog", () => {
     expect(entries.every((entry) => entry.hostId === LOCAL_HOST_ID)).toBe(true);
   });
 
-  it("offers a Code thread whose folder is not checked yet, and none whose folder is gone", async () => {
+  it("offers a checkout thread whose folder is not checked yet, and none whose folder is gone", async () => {
     const offered = async (availability: CodeCheckoutIdentity["availability"]) =>
       (await catalog({ codeCheckout: { ...checkout(), availability } }).search(ids.window)).some(
         (entry) => entry.mode === "code",

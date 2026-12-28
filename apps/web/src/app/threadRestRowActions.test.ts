@@ -397,7 +397,7 @@ describe("Undo after a sidebar state change", () => {
     ]);
   });
 
-  it("only restores an older Code thread's Done mark on Undo of Reopen", async () => {
+  it("only restores an older checkout thread's Done mark on Undo of Reopen", async () => {
     const shell = shellActions();
     shell.threadRestRow.mockReturnValue({ title: "Draft", markedDone: true, pinned: true });
     shell.reopenCheckoutThread.mockResolvedValueOnce({
@@ -419,7 +419,7 @@ describe("Undo after a sidebar state change", () => {
     expect(shell.completeCheckoutThread).not.toHaveBeenCalled();
   });
 
-  it("restores the pin after undoing Reopen settles a pinned Chat thread", async () => {
+  it("restores the pin after undoing Reopen settles a pinned text thread", async () => {
     const shell = shellActions();
     shell.threadRestRow.mockReturnValue({
       title: "Draft",
@@ -443,7 +443,7 @@ describe("Undo after a sidebar state change", () => {
     expect(shell.completeFolderlessThread).toHaveBeenCalledWith(CHAT_ID, 10);
   });
 
-  it("stops Undo of Reopen when another device changes the Work thread", async () => {
+  it("stops Undo of Reopen when another device changes the folder thread", async () => {
     const shell = shellActions();
     shell.threadRestRow.mockReturnValue({
       title: "Report",
@@ -563,7 +563,7 @@ describe("Undo after a sidebar state change", () => {
     ]);
   });
 
-  it("pins a Chat and a Work thread through their own commands, with no refusal, and Undo unpins them", async () => {
+  it("pins a Chat and a folder thread through their own commands, with no refusal, and Undo unpins them", async () => {
     const shell = shellActions();
     const actions = threadRestRowActions(shell);
     actions.chat.onPinThread?.(CHAT_ID, true);
@@ -588,7 +588,7 @@ describe("Undo after a sidebar state change", () => {
     expect(shell.setWindowNotice).not.toHaveBeenCalled();
   });
 
-  it("puts a Chat and a Work thread's pin back when their Settle is undone", async () => {
+  it("puts a Chat and a folder thread's pin back when their Settle is undone", async () => {
     const shell = shellActions();
     shell.threadRestRow.mockReturnValue({ title: "Quarterly report", pinned: true });
     const actions = threadRestRowActions(shell);
@@ -640,7 +640,7 @@ describe("Undo after a sidebar state change", () => {
     expect(shell.offered).toHaveLength(0);
   });
 
-  it("marks a reopened Work thread Done again on Undo", async () => {
+  it("marks a reopened folder thread Done again on Undo", async () => {
     const shell = shellActions();
     shell.threadRestRow.mockReturnValue({ title: "Quarterly report", workDone: true });
     threadRestRowActions(shell).work.onReopenThread?.(WORK_ID);
@@ -718,7 +718,7 @@ describe("Undo after one change to several selected threads", () => {
     );
   });
 
-  it("pins a Code, a Chat and a Work thread chosen together, each through its own command, and one Undo unpins all three", async () => {
+  it("pins a Code, a Chat and a folder thread chosen together, each through its own command, and one Undo unpins all three", async () => {
     const shell = shellActions();
     const actions = threadRestRowActions(shell);
     runAsOneThreadRestBatch(() => {

@@ -121,7 +121,7 @@ function newestInOrder(
 }
 
 /**
- * A Work thread's newest messages from the person: each turn's prompt and each
+ * A folder thread's newest messages from the person: each turn's prompt and each
  * message steered into a running turn, in the order they were said. A turn the
  * host accepted to deliver a subagent's result is left out. A steered message
  * counts on its own mark, as a prompt does.
@@ -172,7 +172,7 @@ export function workPersonMessages(
 }
 
 /**
- * When the person last wrote to a Chat thread: its newest turn or the newest
+ * When the person last wrote to a text thread: its newest turn or the newest
  * message they steered into a running turn, whichever is later.
  */
 export function chatLastMessageAt(
@@ -184,7 +184,7 @@ export function chatLastMessageAt(
     .at(-1);
 }
 
-/** When the person last wrote to a Work thread: its newest prompt or steered message. */
+/** When the person last wrote to a folder thread: its newest prompt or steered message. */
 export function workLastMessageAt(
   turns: ReadonlyArray<{
     readonly acceptedAt: string;
@@ -199,7 +199,7 @@ export function workLastMessageAt(
     .at(-1);
 }
 
-/** When the person last wrote to a Code thread: its newest prompt or steered message. */
+/** When the person last wrote to a checkout thread: its newest prompt or steered message. */
 export function codeLastMessageAt(
   turns: ReadonlyArray<{ readonly began: string }>,
   steered: ReadonlyArray<{ readonly at: string }>,
@@ -210,7 +210,7 @@ export function codeLastMessageAt(
 }
 
 /**
- * A Code thread's newest messages from the person: each turn's prompt (read
+ * A checkout thread's newest messages from the person: each turn's prompt (read
  * through `readPrompt`, which may find it gone) and each message steered into a
  * running turn, in the order they were said.
  */
@@ -261,9 +261,9 @@ export function codePersonMessages<Prompt>(input: {
 }
 
 /**
- * A Chat thread's newest messages from the person. A turn the host started to
+ * A text thread's newest messages from the person. A turn the host started to
  * deliver a subagent's result carries that result where the person's message
- * would be, so it is left out, as it is for a Work or Code thread.
+ * would be, so it is left out, as it is for a folder or checkout thread.
  */
 export function chatPersonMessages(
   view: {
@@ -316,7 +316,7 @@ export function chatPersonMessages(
 }
 
 /**
- * When a Work thread's turns last changed. The projection lists turns in the
+ * When a folder thread's turns last changed. The projection lists turns in the
  * order they were accepted, which is not the order they last changed: a turn
  * accepted earlier can settle after a later one is accepted.
  */
@@ -330,7 +330,7 @@ export function newestTurnUpdate(
 }
 
 /**
- * What a Code thread's terminal writes while no turn runs (a dev server left
+ * What a checkout thread's terminal writes while no turn runs (a dev server left
  * going journals its output into the thread), which is not the person or a turn
  * being active, so it never makes a thread quiet.
  */
@@ -416,12 +416,12 @@ export function createPersonMemorySweep(input: {
     /** One thread as it is now, without listing the others. */
     readonly get: (threadId: string) => FolderThreadFacts | undefined;
   };
-  /** The newest messages the person wrote in a Work or Code thread that count as theirs. */
+  /** The newest messages the person wrote in a folder or checkout thread that count as theirs. */
   readonly workPersonMessages: (threadId: string, limit: number) => ReadonlyArray<PersonMessage>;
   readonly codePersonMessages: (threadId: string, limit: number) => ReadonlyArray<PersonMessage>;
-  /** When the person last wrote to a Work or Code thread, whether it counts or not. */
+  /** When the person last wrote to a folder or checkout thread, whether it counts or not. */
   readonly workLastMessageAt: (threadId: string) => string | undefined;
-  /** When a Work thread's newest turn last changed, which is when it ended. */
+  /** When a folder thread's newest turn last changed, which is when it ended. */
   readonly workLastActivityAt: (threadId: string) => string | undefined;
   readonly codeLastMessageAt: (threadId: string) => string | undefined;
   /** A turn is running or waiting in the thread. */

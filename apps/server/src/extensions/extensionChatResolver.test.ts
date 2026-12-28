@@ -261,7 +261,7 @@ describe("authoritative extension Chat resolver", () => {
     });
   });
 
-  it("offers a connector marked for every new thread in a new Chat thread without @", async () => {
+  it("offers a connector marked for every new thread in a new text thread without @", async () => {
     const state = snapshots({ kind: "effective" }, "mcp-tool");
     const connectorOff = vi.fn(async () => false);
     const resolver = createExtensionChatResolver({

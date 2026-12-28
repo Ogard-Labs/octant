@@ -46,7 +46,7 @@ export {
 /**
  * Workflows: a host-run script of steps whose state lives in the event
  * journal. The product calls them Workflows; the code says "scripted
- * workflow", because `workflows.ts` already holds the Work thread's internal
+ * workflow", because `workflows.ts` already holds the folder thread's internal
  * workflow. The rules live in `docs/design/workflows.md`.
  *
  * Every size here is in UTF-8 bytes of the value's JSON encoding, never in
@@ -166,7 +166,7 @@ export const ScriptedWorkflowRefusedCause = Schema.Literals([
 export type ScriptedWorkflowRefusedCause = typeof ScriptedWorkflowRefusedCause.Type;
 
 /**
- * `creation`: a new Code thread, before its creation and at its creation
+ * `creation`: a new checkout thread, before its creation and at its creation
  * boundary. `admission`: before the receiver's acceptance record.
  * `preparation`: an accepted turn, before its provider request.
  */

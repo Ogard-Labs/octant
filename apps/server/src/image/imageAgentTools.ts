@@ -151,7 +151,7 @@ export const IMAGE_TOOL_WAIT_MS = 120_000;
 const MAX_TOOL_IMAGE_BASE64_LENGTH = 2_097_152;
 
 /**
- * App-managed image generation for a Chat, Work, or Code thread, composed
+ * App-managed image generation for a text, folder or checkout thread, composed
  * through the public `CREATE_IMAGE_MEDIA_TOOL_PLUGIN` over a host-owned
  * `MediaToolHostPort`.
  *
@@ -749,7 +749,7 @@ function threadImageAgentToolPort(input: ThreadImageGenerationHostPortInput): Im
           ...options,
         });
       }
-      // A Chat thread has no folder, so it is never asked to save.
+      // A text thread has no folder, so it is never asked to save.
       if (threadKind === "thread.text") return { status: "cancelled" };
       return input.offers.offer({
         windowId: input.windowId,

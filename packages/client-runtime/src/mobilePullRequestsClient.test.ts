@@ -313,7 +313,7 @@ describe("pull request detail, actions, and login from the phone", () => {
     expect(login).toBe("octocat");
   });
 
-  it("starts a PR-branch worktree Code thread and preserves host refusal wording", async () => {
+  it("starts a PR-branch worktree checkout thread and preserves host refusal wording", async () => {
     const threadId = "60000000-0000-4000-8000-000000000099";
     const created = await startMobilePullRequestImplementationThread(
       {

@@ -74,7 +74,7 @@ export interface DesktopPaneRouteDependencies {
 }
 
 /**
- * A person's Desktop tab for a Code thread's disposable desktops
+ * A person's Desktop tab for a checkout thread's disposable desktops
  * (docs/design/disposable-desktops.md). A local window and a paired device
  * both reach it; the person is the authenticated principal that sent the
  * request, never a field in it, and the lease service checks that window or
@@ -348,7 +348,7 @@ async function answer(
   }
 }
 
-/** The Desktop tab belongs to either a Code or Work thread. */
+/** The Desktop tab belongs to either a checkout or folder thread. */
 function callerFor(
   threadId: string,
   mode: DesktopLeaseMode,

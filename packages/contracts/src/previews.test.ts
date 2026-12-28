@@ -588,7 +588,7 @@ describe("PreviewTarget path-shaped field rejection", () => {
   });
 });
 
-describe("PreviewTarget Code thread binding", () => {
+describe("PreviewTarget checkout thread binding", () => {
   it("round-trips a Code target carrying a bound thread id", () => {
     const codeTarget = {
       ...fileTarget,

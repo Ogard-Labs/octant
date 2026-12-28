@@ -53,7 +53,7 @@ describe("a visitor's thread state follows the run, not the messages", () => {
   });
 });
 
-describe("a Work thread as a visitor reads it", () => {
+describe("a folder thread as a visitor reads it", () => {
   const idle = { executing: false, awaitingInput: false };
 
   it("reads a Work turn still executing as working, a question or approval as the owner deciding, and a stopped turn as idle", () => {
@@ -106,7 +106,7 @@ describe("a Work thread as a visitor reads it", () => {
     };
   }
 
-  it("shows a Work thread's messages and state, and never its tool output or files", () => {
+  it("shows a folder thread's messages and state, and never its tool output or files", () => {
     const source = visitorThreadSource(unusedConnection, () => ({}), folderThreads());
     const read = source.read("work", "11111111-1111-4111-8111-111111111111");
     expect(read).toEqual({
@@ -230,7 +230,7 @@ describe("a Work thread as a visitor reads it", () => {
     });
   });
 
-  it("finds no Work thread that is gone, being deleted, or not a Work thread id", () => {
+  it("finds no folder thread that is gone, being deleted, or not a folder thread id", () => {
     const gone = visitorThreadSource(
       unusedConnection,
       () => ({}),

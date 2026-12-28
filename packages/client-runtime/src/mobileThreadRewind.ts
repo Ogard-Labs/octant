@@ -274,7 +274,7 @@ export async function forkMobileFolderlessThread(input: {
   return inboxRow(input.transport.hostId, "chat", result.thread, result.thread.updatedAt);
 }
 
-/** Rewinds a Chat thread in place. The caller already holds the removed message. */
+/** Rewinds a text thread in place. The caller already holds the removed message. */
 export async function rewindMobileFolderlessThread(input: {
   readonly transport: MobileRemoteTransport;
   readonly thread: FolderlessThreadView["thread"];
@@ -297,7 +297,7 @@ export async function rewindMobileFolderlessThread(input: {
   }
 }
 
-/** Work's Fork from here: a new Work thread carrying the turns through one request. */
+/** Work's Fork from here: a new folder thread carrying the turns through one request. */
 export async function forkMobileFolderThread(input: {
   readonly transport: MobileRemoteTransport;
   readonly thread: ThreadWithFolderGrant;
@@ -327,7 +327,7 @@ export async function forkMobileFolderThread(input: {
   return inboxRow(input.transport.hostId, "work", result.thread, result.thread.updatedAt);
 }
 
-/** Rewinds a Work thread's conversation; the host returns the removed prompt. */
+/** Rewinds a folder thread's conversation; the host returns the removed prompt. */
 export async function rewindMobileFolderThread(input: {
   readonly transport: MobileRemoteTransport;
   readonly threadId: string;
@@ -528,7 +528,7 @@ export function buildMobileCodeRewindCommand(
   };
 }
 
-/** Rewinds a Code thread in place. The host puts files back first, if asked. */
+/** Rewinds a checkout thread in place. The host puts files back first, if asked. */
 export async function rewindMobileCheckoutThread(
   transport: MobileRemoteTransport,
   scope:

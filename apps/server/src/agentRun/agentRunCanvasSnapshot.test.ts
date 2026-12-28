@@ -103,7 +103,7 @@ describe("createAgentRunForestCanvasSnapshot", () => {
     );
   });
 
-  it("denies a Chat thread that has no Project", () => {
+  it("denies a text thread that has no Project", () => {
     const createCanvas = vi.fn();
     const result = createAgentRunForestCanvasSnapshot({
       mode: "chat",

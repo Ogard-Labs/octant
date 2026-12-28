@@ -143,7 +143,7 @@ import type { WorkspaceWiring } from "./workspace";
 import type { CheckoutThreadWiring } from "./checkoutThreads";
 
 /**
- * Whether a Canvas's owning Work or Code thread is in Plan mode. Chat has no
+ * Whether a Canvas's owning folder or checkout thread is in Plan mode. Chat has no
  * Plan mode; missing threads return false here while other authority checks
  * refuse missing threads separately.
  */
@@ -222,7 +222,7 @@ export type CanvasDependencies = Pick<ServerStart, "options" | "persistence"> &
     /** Late-bound clip ticket issuer from `videoRoutes`. */
     readonly issueVideoClipTicket?: VideoRouteHandler["issueClipTicket"];
     /**
-     * Every page a Work or Code thread published to claude.ai, for the
+     * Every page a folder or checkout thread published to claude.ai, for the
      * Artifacts library. Wired after Work and Code exist; read per listing.
      */
     readonly claudePublishes?: NonNullable<
@@ -300,7 +300,7 @@ export function wireCanvas(deps: CanvasDependencies) {
   // One server-owned Canvas authority, shared by every Canvas mutation
   // including sharing, so a share can never be admitted under weaker checks
   // than a revise or a refresh.
-  // A Chat thread in no Chat Project may own a Canvas of its own. Such a
+  // A text thread in no Chat Project may own a Canvas of its own. Such a
   // Canvas is read wherever its thread is: a person's window in Chat may
   // reach it while the thread exists and is not being deleted, whatever
   // Project the window shows, because the thread itself has no Project
@@ -403,7 +403,7 @@ export function wireCanvas(deps: CanvasDependencies) {
   };
 
   /**
-   * The checkout an active Code thread is bound to now: the Project's own
+   * The checkout an active checkout thread is bound to now: the Project's own
    * repository for an existing worktree, or a managed worktree only while
    * its ownership receipt still names this thread, checkout, and repository.
    * Undefined refuses.
@@ -685,7 +685,7 @@ export function wireCanvas(deps: CanvasDependencies) {
       ),
     }),
     // Read-only is a promise about the disk as well as the journal, so a
-    // Work or Code thread in Plan writes no files. Chat has no Plan.
+    // Folder or checkout thread in Plan writes no files. Chat has no Plan.
     planMode: (version) => isPlanProvenance(version.definition.provenance),
     // Taking an edited file back in goes through `revise` — the same path a
     // person or an agent takes — so it is authorized, journaled, and counted
@@ -973,7 +973,7 @@ export function wireCanvas(deps: CanvasDependencies) {
       },
       resolveWorkspace: resolveCanvasWorkspace,
       authorize: authorizeCanvas,
-      // Only an active Chat thread outside every Chat Project owns its own
+      // Only an active text thread outside every Chat Project owns its own
       // Canvas; a thread in a Project has that Project to hold it.
       threadMayOwnCanvas: (threadId) => {
         let thread;
@@ -1029,7 +1029,7 @@ export function wireCanvas(deps: CanvasDependencies) {
     },
     { authorize: authorizeCanvas },
   );
-  // What a Chat thread's agent may do with a Canvas: write blocks into one,
+  // What a text thread's agent may do with a Canvas: write blocks into one,
   // through the same service and the same Project the person clicking New
   // Canvas reaches. The Project and workspace are resolved from the window
   // here, never taken from the agent.
@@ -1348,13 +1348,13 @@ export function wireCanvas(deps: CanvasDependencies) {
   // The library is a host-wide read of the same journal-derived projection
   // the per-Project inventory reads. It is deliberately wider than a window's
   // Project scope; the service, not the route, decides what a given
-  // principal may see. A Canvas a Chat thread owns outside every Project is
+  // principal may see. A Canvas a text thread owns outside every Project is
   // listed for a window on this host under no Project, while its thread still
   // holds it — the same rule that authorizes its tab.
   const threadHoldsCanvas = (entry: CanvasProjectionEntry): boolean => {
     const provenance = entry.currentVersion.definition.provenance;
-    // A Canvas that names no Project is owned by a Chat thread; the mode check
-    // is what lets the thread id be read as the Chat thread id it is.
+    // A Canvas that names no Project is owned by a text thread; the mode check
+    // is what lets the thread id be read as the text thread id it is.
     const thread =
       provenance.mode === "chat"
         ? readToolEnabledThreadWithoutFolder(persistence, provenance.threadId)
@@ -1808,7 +1808,7 @@ export function appendArtifactMirrorBundleVersion(input: {
 }
 
 /**
- * Resolves a Code thread's live checkout root (its managed worktree, external
+ * Resolves a checkout thread's live checkout root (its managed worktree, external
  * linked worktree, plain folder, or the Project's own main checkout), routing
  * through the shared fail-closed resolver so a missing or moved linked
  * worktree never falls back to the Project's own folder.

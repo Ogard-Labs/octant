@@ -119,7 +119,7 @@ interface HarnessOptions {
   readonly toolConstraints?: ReadonlyArray<string>;
   readonly mode?: "work" | "code";
   readonly answerProvider?: ProviderInstanceId;
-  /** The caller is Navigator's conversation: a Chat thread no Project holds. */
+  /** The caller is Navigator's conversation: a text thread no Project holds. */
   readonly navigator?: boolean;
   readonly planner?: CodePlannerToolPort;
   readonly coordinator?: CoordinatorToolPort;
@@ -341,7 +341,7 @@ function harness(options: HarnessOptions = {}) {
 }
 
 /**
- * The Work records behind a Work turn's search: one Work thread per snapshot
+ * The Work records behind a Work turn's search: one folder thread per snapshot
  * the test names, each with one completed turn saying `said`.
  */
 function workReadsOver(
@@ -483,7 +483,7 @@ describe("the sibling threads tool", () => {
     expect(marks()).toHaveLength(1);
   });
 
-  it("lists only the other open Code threads of the caller's Project, most recently changed first", async () => {
+  it("lists only the other open checkout threads of the caller's Project, most recently changed first", async () => {
     const { call, threads } = harness();
     threads.set(
       String(ids.idle),
@@ -1032,9 +1032,9 @@ describe("the sibling threads tool", () => {
     ).toMatchObject({ reason: "policy" });
   });
 
-  it("lets a Work turn list, read, and wait on the other open Work threads of its own Project", async () => {
+  it("lets a Work turn list, read, and wait on the other open folder threads of its own Project", async () => {
     const { tools, call, threads } = harness({ mode: "work" });
-    // The same Project, now a Work Project: every thread in it is a Work thread.
+    // The same Project, now a Work Project: every thread in it is a folder thread.
     for (const [key, entry] of threads) threads.set(key, { ...entry, mode: "work" });
     const schema = tools.definitions[0]?.inputSchema as {
       readonly properties: Record<string, { readonly enum?: ReadonlyArray<string> }>;
@@ -1063,7 +1063,7 @@ describe("the sibling threads tool", () => {
     ).toMatchObject({ status: "refused", reason: "rate-limited" });
   });
 
-  it("a Work turn's search finds a sibling Work thread by title and by message text and marks the caller", async () => {
+  it("a Work turn's search finds a sibling folder thread by title and by message text and marks the caller", async () => {
     const said = new Map([[String(ids.idle), "The deploy checklist lives in docs/release.md."]]);
     const threadsForPort = new Map<string, SiblingThreadSnapshot>();
     const reads = workReadsOver(threadsForPort, said);
@@ -1215,14 +1215,14 @@ describe("the sibling threads tool", () => {
     });
   });
 
-  it("never lets a Work turn see a Code thread, nor a Code turn a Work thread", async () => {
+  it("never lets a Work turn see a checkout thread, nor a Code turn a folder thread", async () => {
     const work = harness({ mode: "work" });
     work.threads.set(String(ids.caller), snapshot(ids.caller, { mode: "work" }));
 
     const listed = unframe((await work.call({ operation: "list" })).result) as {
       readonly threads: ReadonlyArray<{ readonly reference: string }>;
     };
-    // Of this mixed Project only its one Work thread is the Work caller's sibling.
+    // Of this mixed Project only its one folder thread is the Work caller's sibling.
     expect(listed.threads.map((row) => row.reference)).toEqual([referenceTo(ids.work)]);
     expect(
       (await work.call({ operation: "read", reference: referenceTo(ids.idle) })).result,

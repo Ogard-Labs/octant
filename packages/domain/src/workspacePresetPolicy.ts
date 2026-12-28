@@ -158,7 +158,7 @@ export function reportWorkspacePresetSkills(
 
 /**
  * The pane a preset's surfaces should open against: the one already showing
- * this Code thread.
+ * this checkout thread.
  *
  * Resolved from the window's own layout rather than from the request, so a
  * preset lands on a thread the window already has open. A caller naming a

@@ -99,7 +99,7 @@ describe("review source", () => {
     expect(wired.work.queryBoard).not.toHaveBeenCalled();
   });
 
-  it("dates a Code thread by when its last turn ended, not by the board's activity time", async () => {
+  it("dates a checkout thread by when its last turn ended, not by the board's activity time", async () => {
     const wired = clients({
       code: {
         // The board's time moves whenever anything touches the thread, including
@@ -218,7 +218,7 @@ describe("review source", () => {
     expect(facts.has("work:draft")).toBe(false);
   });
 
-  it("reads a Work thread's last reply and the files it wrote", async () => {
+  it("reads a folder thread's last reply and the files it wrote", async () => {
     const workEntry: ReviewEntry = {
       ...codeEntry,
       mode: "work",

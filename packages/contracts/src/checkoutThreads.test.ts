@@ -208,7 +208,7 @@ describe("Code aggregate contracts", () => {
     ).toThrow();
   });
 
-  it("decodes one strict Code thread with an immutable delivery target", () => {
+  it("decodes one strict checkout thread with an immutable delivery target", () => {
     expect(decodeThreadWithCheckout(thread)).toEqual(thread);
     // A completed or snoozed thread carries its rest on the record; a journal
     // written before either existed still decodes because both are optional.
@@ -981,7 +981,7 @@ describe("Code delivery outcome contracts", () => {
     },
   );
 
-  it("offers one command that marks a Code thread Done as the person's override, and no way to claim the delivery target is satisfied", () => {
+  it("offers one command that marks a checkout thread Done as the person's override, and no way to claim the delivery target is satisfied", () => {
     expect(
       decodeCheckoutThreadCommand({
         kind: THREAD_COMMAND.checkout.markDone,
@@ -1680,7 +1680,7 @@ describe("Code managed thread creation contracts", () => {
     ).toThrow();
   });
 
-  it("decodes optional linked checkouts on Code threads within bounds and rejects empty or oversized lists", () => {
+  it("decodes optional linked checkouts on checkout threads within bounds and rejects empty or oversized lists", () => {
     const linkedCheckout = {
       checkoutId: codeContracts.decodeCodeCheckoutId("00000000-0000-4000-8000-000000000901"),
       repositoryId: `repo_${"1".repeat(64)}`,

@@ -77,7 +77,7 @@ const THREAD_ROLE_OPTIONS = [
   { id: "coordinators", label: t("Coordinators") },
 ] as const;
 
-/** Chat, Work and Code threads from every paired computer, in one list. */
+/** Text, folder and checkout threads from every paired computer, in one list. */
 export function ThreadsScreen(props: {
   readonly onOpenActivity?: ((viewId?: string) => void) | undefined;
   readonly onQuickOpen?: (initial?: string) => void;

@@ -394,7 +394,7 @@ describe("ThreadExportService", () => {
     expect(JSON.stringify(outcome.bundle)).not.toContain("data:image");
   });
 
-  it("exports a Chat and a Work thread's kept tool-call records with the turn each belongs to", async () => {
+  it("exports a Chat and a folder thread's kept tool-call records with the turn each belongs to", async () => {
     const record = {
       turnId: "b2000000-0000-4000-8000-000000000001",
       toolCallId: "call-1",
@@ -568,7 +568,7 @@ describe("ThreadExportService", () => {
     );
   });
 
-  it("exports a Work thread's Browser captures too", async () => {
+  it("exports a folder thread's Browser captures too", async () => {
     const outcome = await service({
       work: workFixture(),
       browserCaptures: {
@@ -769,7 +769,7 @@ describe("ThreadExportService", () => {
     ]);
   });
 
-  it("a Code thread that moves takes another sender's message as the host stored it", async () => {
+  it("a checkout thread that moves takes another sender's message as the host stored it", async () => {
     const checkoutThreadId = "00000000-0000-4000-8000-000000000904";
     const prompt = "Message from another thread. Its agent wrote it.\n\nUse the other branch.";
     const words = "Use the other branch.";
@@ -828,7 +828,7 @@ describe("ThreadExportService", () => {
     expect(exported.bundle.transcript.entries[0]).not.toHaveProperty("sender");
   });
 
-  it("exports a Work thread's journaled transcript and completion evidence", async () => {
+  it("exports a folder thread's journaled transcript and completion evidence", async () => {
     const fixture = workFixture();
     const outcome = await service({
       work: fixture,
@@ -869,7 +869,7 @@ describe("ThreadExportService", () => {
     ]);
   });
 
-  it("exports every turn of a Code thread longer than one conversation page", async () => {
+  it("exports every turn of a checkout thread longer than one conversation page", async () => {
     const checkoutThreadId = "00000000-0000-4000-8000-000000000903";
     const uuid = (kind: string, index: number) =>
       `${kind}0000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`;
@@ -969,7 +969,7 @@ describe("ThreadExportService", () => {
     expect(text).not.toContain("captured-diff");
   });
 
-  it("exports a Work thread a person marked Done without an evidence note", async () => {
+  it("exports a folder thread a person marked Done without an evidence note", async () => {
     const fixture = workFixture();
     const { completionEvidence: _note, ...withoutNote } = fixture.thread;
     const outcome = await service({
@@ -980,7 +980,7 @@ describe("ThreadExportService", () => {
     expect(outcome.bundle.evidence).not.toHaveProperty("completion");
   });
 
-  it("exports every turn of a Work thread longer than one transcript answer carries", async () => {
+  it("exports every turn of a folder thread longer than one transcript answer carries", async () => {
     const fixture = workFixture();
     const turns = Array.from({ length: 65 }, (_, index) => ({
       ...fixture.turns[0]!,

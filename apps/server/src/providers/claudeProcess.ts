@@ -1471,7 +1471,7 @@ function confineClaudeLaunch(
       ...(openProfile ? { protectedFiles: "provider-sign-ins" as const } : {}),
       // The runtime calls its own control plane, so it resolves the runtime
       // egress policy rather than the thread default. This driver
-      // carries Code threads, and the policy no longer reads the mode.
+      // carries checkout threads, and the policy no longer reads the mode.
       // With limits on, the launch's own listener is all it reaches.
       networkEgress:
         confinement.network === undefined

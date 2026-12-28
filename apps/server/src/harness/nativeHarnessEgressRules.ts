@@ -227,7 +227,7 @@ export interface ToolEgressRulesOptions {
     "append" | "replayAggregateType" | "aggregateVersions" | "transaction"
   >;
   /**
-   * The Work or Code thread rules may be granted on, or nothing for any other
+   * The folder or checkout thread rules may be granted on, or nothing for any other
    * thread, and whether its harness commands run on `proxied` network now.
    * Work and Code share the shell at the thread's level, so both hold rules.
    */
@@ -796,7 +796,7 @@ export class ToolEgressRules {
     }));
   }
 
-  /** The Project a Work or Code thread's rules belong to, or `undefined` for any other thread. */
+  /** The Project a folder or checkout thread's rules belong to, or `undefined` for any other thread. */
   threadProject(threadId: string): string | undefined {
     try {
       return this.#options.readThread(threadId)?.projectId;

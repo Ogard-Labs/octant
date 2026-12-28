@@ -59,7 +59,7 @@ export interface CodeTerminalPaneProps {
    */
   readonly onAddSelectionToChat?: (selection: string) => void;
   /**
-   * Offers to restart this Code thread terminal with its Browser grant on.
+   * Offers to restart this checkout thread terminal with its Browser grant on.
    * Only a thread terminal this surface can restart offers it; the host still
    * decides, admitting a local window or a Full person-paired device and
    * refusing every other caller.

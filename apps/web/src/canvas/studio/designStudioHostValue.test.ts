@@ -650,7 +650,7 @@ describe("Design Studio host", () => {
     ).toBeUndefined();
   });
 
-  it("hands the design to a Code thread draft, sending nothing itself", () => {
+  it("hands the design to a checkout thread draft, sending nothing itself", () => {
     const startCheckoutThread = vi.fn();
     const host = buildDesignStudioHost(hostInput(canvas([design("a")]), { startCheckoutThread }));
     host.buildInCode?.({ blockId: "a", frameIds: ["pricing"] });

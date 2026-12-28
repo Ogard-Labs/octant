@@ -50,7 +50,7 @@ type StreamEnd =
   | "read-silent";
 
 /**
- * Follows a Work thread while its screen is in front, over one stream the
+ * Follows a folder thread while its screen is in front, over one stream the
  * computer keeps open and sends each change on as it happens. The caller holds the turns and
  * their place in the feed, since its reads change both; this loop says when to
  * put frames on them. A reply's first words are put on at once and what

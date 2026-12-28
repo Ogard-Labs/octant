@@ -299,7 +299,7 @@ describe("paired to-do thread navigation", () => {
     expect(remoteReads.folderlessThreadNavigation).toHaveBeenCalledOnce();
   });
 
-  it("keeps a completed Chat thread when Code navigation fails", async () => {
+  it("keeps a completed text thread when Code navigation fails", async () => {
     const completedAt = "2026-11-14T10:00:00.000Z";
     remoteReads.projectBootstrap.mockResolvedValue({ active: [] });
     remoteReads.folderlessThreadNavigation.mockResolvedValue({

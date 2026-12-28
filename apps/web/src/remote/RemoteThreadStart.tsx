@@ -107,7 +107,7 @@ function selectedTerminalSessionFrom(session: TerminalSessionSummary): SelectedT
 
 /**
  * Picks a Claude Code or Codex session in the Project's folder on the host to
- * start a new Work or Code thread with a labeled text handoff. Rendered only
+ * start a new folder or checkout thread with a labeled text handoff. Rendered only
  * when the host admits this paired session as its own person.
  */
 function RemoteSessionHandoffPicker(props: {
@@ -412,7 +412,7 @@ export interface RemoteCheckoutThreadStartProps {
 }
 
 /**
- * Starts a Code thread from a browser the host's own person paired, or from a
+ * Starts a checkout thread from a browser the host's own person paired, or from a
  * device only the hub introduced within the member's Act item, by the
  * steps a local window's start screen takes: prepare the Project's checkout,
  * create the thread on it at the Project's mode or the default (Full access

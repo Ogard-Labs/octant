@@ -155,7 +155,7 @@ const TASK_NOT_A_THREAD: ReadonlyArray<{ readonly where: RegExp; readonly text: 
       /^(remote\/RemoteHostSettings\.tsx|settings\/(octantSettingsNavigation\.ts|ProviderComputerPicker\.tsx)|shell\/SettingsView\.tsx):/,
     text: /\bbackground tasks?\b/,
   },
-  // Remote provider cloud jobs (explicitly separate from the local Code thread).
+  // Remote provider cloud jobs (explicitly separate from the local checkout thread).
   {
     where: /^(code\/ProviderCloudSessions|settings\/harness\/ProviderCloudOptIn)\.tsx:/,
     text: /\btasks?\b/i,

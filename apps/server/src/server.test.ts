@@ -2521,7 +2521,7 @@ describe("startOctantServer", () => {
     }
   });
 
-  it("starts a Code thread on the plain folder when Git is not required, and files resolve to it", async () => {
+  it("starts a checkout thread on the plain folder when Git is not required, and files resolve to it", async () => {
     const projectId = "00000000-0000-4000-8000-000000001331";
     const revisionId = "00000000-0000-4000-8000-000000001332";
     const root = "/private/plain-folder-project";
@@ -3986,7 +3986,7 @@ describe("startOctantServer", () => {
     expect(serveCalls).toBe(0);
   });
 
-  it("offers Work and Code threads to the cross-mode thread-mention picker", async () => {
+  it("offers folder and checkout threads to the cross-mode thread-mention picker", async () => {
     const directory = mkdtempSync(join(tmpdir(), "octant-server-thread-mentions-"));
     directories.push(directory);
     let routeHandler: ((request: Request) => Response | Promise<Response>) | undefined;

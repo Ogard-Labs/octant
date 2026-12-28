@@ -4258,7 +4258,7 @@ describe("useFolderlessThreadController thread windows", () => {
   const indexes = (view: FolderlessThreadView | undefined) =>
     (view?.turns ?? []).map((turn) => Number(String(turn.id).slice(-6)) - 100_000);
 
-  it("opens a long Chat thread on its newest turns without the whole-thread read", async () => {
+  it("opens a long text thread on its newest turns without the whole-thread read", async () => {
     const host = windowHost(100);
     const { result } = renderWindowed(host);
 

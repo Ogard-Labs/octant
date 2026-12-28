@@ -73,7 +73,7 @@ export const DEFAULT_REVIEW_FLOWS_BOUNDS: Readonly<Record<ReviewFlowsBoundName, 
   fixesAfterFailedCheck: 1,
 };
 
-/** Which threads read flows: a coordinator and its workers, or every Code thread as well. */
+/** Which threads read flows: a coordinator and its workers, or every checkout thread as well. */
 export const ReviewFlowsUseIn = Schema.Literals([
   "coordinator-threads",
   THREAD_PROTOCOL.everyCheckoutThread,

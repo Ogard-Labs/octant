@@ -77,7 +77,7 @@ export interface SkillDiscoveryServiceOptions {
 /**
  * Host-internal location of a discovered `SKILL.md` package and any sibling
  * companion folders (`references/`, `scripts/`, `assets/`). Never serialized
- * onto `ExtensionSnapshot` or exposed to Chat threads.
+ * onto `ExtensionSnapshot` or exposed to text threads.
  */
 export interface SkillDirectoryContext {
   readonly directory: string;

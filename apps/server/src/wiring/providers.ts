@@ -1340,7 +1340,7 @@ export function wireProviders(deps: ProvidersDependencies) {
     const pinnedExtensionIds = (projectId: string): ReadonlyArray<string> =>
       extensionProjectPinStore.list(projectId);
     // A connector marked for every new thread is copied into each Chat, Work
-    // and Code thread as it is created; turns read the thread's copy, so a
+    // and checkout thread as it is created; turns read the thread's copy, so a
     // change to the marks never alters a thread that is already running.
     const extensionNewThreadOfferStore = new ExtensionNewThreadOfferStore({
       journal: persistence.journal,
@@ -1485,9 +1485,9 @@ export function wireProviders(deps: ProvidersDependencies) {
             readVerifiedPublisherKey(persistence.connection, version),
           updateLine: (version) => readUpdateLine(persistence.connection, version),
         }),
-        // A Code thread's Project decides, as it does for a merge from the
-        // shell; a Code thread whose Project cannot be read is refused its
-        // merge, and a Work or Chat thread has no such switch.
+        // A checkout thread's Project decides, as it does for a merge from the
+        // shell; a checkout thread whose Project cannot be read is refused its
+        // merge, and a folder or text thread has no such switch.
         agentsMayMerge: (threadId) => {
           try {
             const thread = persistence.readThreadWithCheckout(decodeThreadId(threadId));

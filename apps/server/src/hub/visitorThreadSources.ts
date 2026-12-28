@@ -67,7 +67,7 @@ function asked(text: string, sender: MessageSender | undefined): Message {
 type VisitorThreadState = Extract<VisitorThreadRead, { status: "found" }>["state"];
 
 /**
- * Whether a Code thread's turn runs or waits on the person, as its sidebar row
+ * Whether a checkout thread's turn runs or waits on the person, as its sidebar row
  * says. The projection this source reads does not hold it; the Code service does.
  */
 export type CheckoutTurnActivity = (threadId: ThreadId) => {
@@ -75,7 +75,7 @@ export type CheckoutTurnActivity = (threadId: ThreadId) => {
   readonly awaitingInput?: boolean;
 };
 
-/** A Code thread's state as a visitor reads it, from its lifecycle and its turn's activity. */
+/** A checkout thread's state as a visitor reads it, from its lifecycle and its turn's activity. */
 export function codeVisitorState(
   lifecycle: ThreadWithCheckout["lifecycle"],
   activity: ReturnType<CheckoutTurnActivity>,
@@ -92,7 +92,7 @@ export type ChatLatestAttempt = {
 };
 
 /**
- * A Chat thread's state as a visitor reads it, from each turn's latest attempt
+ * A text thread's state as a visitor reads it, from each turn's latest attempt
  * in order. Regenerating an older reply adds its attempt to that older turn, so
  * a run or a question on any turn counts, not only on the last. A usage-limit
  * stop is different: it waits on the owner only while it is the last turn's
@@ -113,7 +113,7 @@ export function chatVisitorState(
   return deciding ? "owner-deciding" : "idle";
 }
 
-/** What a Work thread's state is read from: the same activity its board row shows. */
+/** What a folder thread's state is read from: the same activity its board row shows. */
 export type FolderTurnActivity = {
   readonly executing: boolean;
   readonly awaitingInput: boolean;
@@ -122,7 +122,7 @@ export type FolderTurnActivity = {
 };
 
 /**
- * A Work thread's state as a visitor reads it. A question, an approval, or a
+ * A folder thread's state as a visitor reads it. A question, an approval, or a
  * waiting child is the owner deciding, as on Code. A usage-limit stop parks
  * the latest turn as waiting: it waits on the owner until a move to another
  * account released it, as on Chat, and is idle after.
@@ -139,7 +139,7 @@ export function workVisitorState(
 }
 
 /**
- * The Work threads and turns this host holds in memory, and each thread's
+ * The folder threads and turns this host holds in memory, and each thread's
  * activity. Only the fields named here are read; a turn's tool steps, files,
  * attachments and response record are never looked at.
  */
@@ -407,9 +407,9 @@ function readChat(connection: SqliteConnection, threadId: string): VisitorThread
 }
 
 /**
- * Reads Code and Chat threads from this host's projections, Code's turn
- * activity from its service, and Work threads from Work's own projections;
- * without them a Work thread is missing.
+ * Reads checkout and text threads from this host's projections, Code's turn
+ * activity from its service, and folder threads from Work's own projections;
+ * without them a folder thread is missing.
  */
 export function visitorThreadSource(
   connection: () => SqliteConnection,

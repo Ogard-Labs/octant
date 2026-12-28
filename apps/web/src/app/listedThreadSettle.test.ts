@@ -65,7 +65,7 @@ describe("Settle on a page that lists finished threads", () => {
     ["carries an old Done mark", { markedDone: true }],
     ["is a coordinator", { coordinator: true }],
     ["is a coordinator's worker", { coordinatorThreadId: decodeThreadId(OTHER) }],
-  ])("is not offered on a Code thread that %s", (_state, row) => {
+  ])("is not offered on a checkout thread that %s", (_state, row) => {
     const settle = listedThreadSettle(unsent, [codeRow(row)], []);
     expect(settle({ mode: "code", threadId: CODE })).toBeUndefined();
   });
@@ -76,7 +76,7 @@ describe("Settle on a page that lists finished threads", () => {
     ["is settled", { completedAt: "2026-07-22T10:00:00.000Z" }],
     ["carries an old Done mark", { workDone: true }],
     ["is a coordinator's worker", { coordinatorThreadId: OTHER }],
-  ])("is not offered on a Work thread that %s", (_state, row) => {
+  ])("is not offered on a folder thread that %s", (_state, row) => {
     const settle = listedThreadSettle(unsent, [], [workRow(row)]);
     expect(settle({ mode: "work", threadId: WORK })).toBeUndefined();
   });

@@ -515,7 +515,7 @@ export interface ChatEnvironmentProjection {
 }
 
 /**
- * Project authoritative Chat thread context into the thread-local Environment.
+ * Project authoritative text thread context into the thread-local Environment.
  * Chat never gains filesystem, Git, terminal, artifact, or approval authority.
  * A missing referenced Project fails closed; an unfiled thread remains an
  * explicit virtual context without Project-scoped memory.
@@ -1147,7 +1147,7 @@ function validateTabContext(
     }
   }
   if (tab.kind === "canvas") {
-    // A tab naming no Project shows a Canvas owned by a Chat thread outside
+    // A tab naming no Project shows a Canvas owned by a text thread outside
     // every Project; it rests in Chat whatever Project the context binds,
     // because the Canvas itself has none to match.
     if (tab.projectId === null) {
@@ -1495,7 +1495,7 @@ export function activePaneContext(
 export interface DeskThread {
   readonly mode: ThreadRoute;
   readonly threadId: string;
-  /** `null` for a Chat thread outside every Project. */
+  /** `null` for a text thread outside every Project. */
   readonly projectId: ProjectId | null;
 }
 
@@ -1512,7 +1512,7 @@ export interface WindowReach extends Pick<WindowWorkspace, "contextByMode" | "la
 /**
  * Whether one mode of a window reaches a Project: its lead's, a visible
  * pane's, or that of a thread on the Zen desk in front of it.
- * `null` asks about Chat threads outside every Project, which a window reaches
+ * `null` asks about text threads outside every Project, which a window reaches
  * when its lead, one of its panes or a thread on that desk names no Project.
  */
 export function windowAdmitsProject(
@@ -1742,9 +1742,9 @@ export function resolveSurfaceDescriptors(
   context: WorkspaceContextKey,
 ): ReadonlyArray<WorkspaceSurfaceDescriptor> {
   const hasBoundRoot = context.boundRoot !== null;
-  // terminal, diff, and git-review surfaces require an active Code thread
+  // terminal, diff, and git-review surfaces require an active checkout thread
   // context and are not independently launchable from the New Tab launcher;
-  // they are opened within a Code thread via the code surface controls.
+  // they are opened within a checkout thread via the code surface controls.
   return [
     { kind: "thread", label: "Thread", available: true },
     { kind: "side-chat", label: "Side Chat", available: true },

@@ -41,11 +41,11 @@ export interface ZenTerminalCardProps {
 }
 
 /**
- * A pinned window onto a terminal a Code thread already owns.
+ * A pinned window onto a terminal a checkout thread already owns.
  *
  * The card binds by naming the shell and asking the server to hand back its
  * current state; it never starts one, and it never restarts one. Starting a
- * shell is something the Code thread does, and a card that could do it would be
+ * shell is something the checkout thread does, and a card that could do it would be
  * reaching past what it was pinned to.
  */
 export function ZenTerminalCard(props: ZenTerminalCardProps) {

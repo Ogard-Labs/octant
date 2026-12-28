@@ -128,7 +128,7 @@ function folderlessThreadService(
   const service = {
     toolsOff: () => false,
     read: (id: ThreadId) => {
-      if (thread === undefined || id !== thread.id) throw new Error("Chat thread is missing.");
+      if (thread === undefined || id !== thread.id) throw new Error("text thread is missing.");
       return { thread, turns: sent } as never;
     },
     execute,
@@ -253,7 +253,7 @@ describe("createAutomationFolderlessDispatchPort", () => {
     expect(execute.mock.calls[0]?.[1]).toEqual({ hostRun: true, sender: followUpSender(run) });
   });
 
-  it("accepts and runs a recurring routine in a Chat thread", async () => {
+  it("accepts and runs a recurring routine in a text thread", async () => {
     const { service, execute } = folderlessThreadService({
       existing: true,
       model: "the-thread-model",

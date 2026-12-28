@@ -40,7 +40,7 @@ export interface ChatModelChoice {
 }
 
 /**
- * The selected Chat thread. `focusTurnId` is a message search hit's turn: when
+ * The selected text thread. `focusTurnId` is a message search hit's turn: when
  * it is older than the newest window, earlier pages are read until it is held,
  * so the screen lands on it as it did when the phone read the whole thread.
  */

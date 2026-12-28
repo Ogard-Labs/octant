@@ -1884,7 +1884,7 @@ describe("thread-finished follow-ups and routine waits", () => {
     expect(mergedSmallRemote.filter((item) => item.memberId === undefined)).toHaveLength(120);
     expect(mergedSmallRemote.filter((item) => item.memberId !== undefined)).toHaveLength(20);
 
-    // Plain-folder (non-Git) Code thread keeps mode="code", and brand-new idle
+    // Plain-folder (non-Git) checkout thread keeps mode="code", and brand-new idle
     // thread with hasCompletedTurn=false is not falsely marked alreadyTurnFinished.
     const memberId = "d0000000-0000-4000-8000-000000000009";
     const listed = await listRemoteFinishWaitTargets({

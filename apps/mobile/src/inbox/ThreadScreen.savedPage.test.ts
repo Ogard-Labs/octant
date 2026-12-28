@@ -64,7 +64,7 @@ const { context, cachedFiles, nothing, kept, transcriptCalls, header, workReads,
       scrolls: [] as Array<unknown>,
     };
   });
-// The Work thread's two reads; the computer answers them only while it can be reached.
+// The folder thread's two reads; the computer answers them only while it can be reached.
 vi.mock("@octant/client-runtime", async () => ({
   ...(await vi.importActual<Record<string, unknown>>("@octant/client-runtime")),
   loadMobileChatTail: context.chatTail,

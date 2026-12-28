@@ -195,7 +195,7 @@ export type ShellActions = {
    * sidebar that owns the request.
    */
   readonly requestMoveToProject: (request: ThreadMoveRequest | undefined) => void;
-  /** Opens the Turn into Project dialog for a scratch-folder Work thread. */
+  /** Opens the Turn into Project dialog for a scratch-folder folder thread. */
   readonly requestPromoteScratchProject: (
     request: PromoteScratchProjectRequest | undefined,
   ) => void;

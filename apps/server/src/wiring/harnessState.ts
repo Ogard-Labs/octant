@@ -116,7 +116,7 @@ export function wireHarnessState(deps: HarnessStateDependencies) {
           const thread = folderThreadProjection.read(decodeThreadId(threadId));
           return thread === undefined ? undefined : workApprovalPostureOf(thread);
         }
-        // A Chat thread holds no posture a person can change.
+        // A text thread holds no posture a person can change.
         return readToolEnabledThreadWithoutFolder(persistence, decodeThreadId(threadId)) ===
           undefined
           ? undefined
@@ -168,7 +168,7 @@ export function wireHarnessState(deps: HarnessStateDependencies) {
     },
   });
 
-  // The lead's own question parks a Work thread on the person as a pending
+  // The lead's own question parks a folder thread on the person as a pending
   // Work question does. Code shows it through its inline question path, and a
   // Chat lead's question is journaled on the Chat attempt, not here.
   const threadAwaitsHarnessQuestion = (threadId: string): boolean =>

@@ -33,7 +33,7 @@ export interface FolderlessCitedFilesViewerProps {
 }
 
 /**
- * Read-only viewer for files a Chat reply cited. Chat threads have no bound
+ * Read-only viewer for files a Chat reply cited. Text threads have no bound
  * Project folder, so every open goes through the host's read-only cited-file
  * route and nothing here edits, saves, lists a folder, or widens thread access.
  */

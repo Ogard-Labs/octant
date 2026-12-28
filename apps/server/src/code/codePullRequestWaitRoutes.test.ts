@@ -59,7 +59,7 @@ const stop = (
     }),
   });
 
-describe("Code thread pull-request wait routes", () => {
+describe("Checkout thread pull-request wait routes", () => {
   it("lists a thread's waits only to an authenticated window that can open the thread", async () => {
     const { handle, threadWaits } = setup();
     expect((await handle(read(String(threadId), {})))?.status).toBe(401);

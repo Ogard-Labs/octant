@@ -23,7 +23,7 @@ export interface BoardEntry extends ThreadBoardGroupableCard {
 /** The Board's own reads, for a page that lists some of the Board's threads. */
 export interface ThreadBoardSource {
   readonly loadCode: (query: CodeBoardQuery) => Promise<CodeBoardView>;
-  /** Absent while the window's Work threads are off. */
+  /** Absent while the window's folder threads are off. */
   readonly loadWork?: ((query: WorkBoardQuery) => Promise<WorkBoardView>) | undefined;
   readonly coordinators?: CodeBoardCoordinators | undefined;
 }
@@ -86,7 +86,7 @@ function matchesPullRequest(card: WorkBoardCard, query: CodeBoardQuery): boolean
 export function boardListsEntry(
   entry: Pick<BoardEntry, "card">,
   window: {
-    /** Whether the window's Work threads are on. */
+    /** Whether the window's folder threads are on. */
     readonly work: boolean;
     readonly coordinators: CodeBoardCoordinators | undefined;
   },

@@ -12,7 +12,7 @@ import type { OctantHostBridge } from "../shell/hostBridge";
 import { VISUAL_NOW } from "./fixtures";
 
 /**
- * Fixed data and stand-in clients for the surface scenes: a Code thread's
+ * Fixed data and stand-in clients for the surface scenes: a checkout thread's
  * terminal, files, review and browser panes. Shapes follow the fixtures the
  * component tests of each pane already use (`CodeDeliveryPane.test-fixtures`,
  * `CodeFilesViewer.test`, `CodeDiffPane.test`, `BrowserWorkspace.test`). A

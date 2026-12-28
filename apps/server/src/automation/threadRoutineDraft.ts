@@ -58,7 +58,7 @@ export interface ThreadRoutineDraftDependencies {
   readonly readProject: (projectId: string) => RoutineSourceProject | undefined;
   readonly checkoutAvailable: (checkoutId: string, repositoryId: string) => boolean;
   readonly profiles: () => ReadonlyArray<AgentProfile>;
-  /** Whether this Code thread coordinates now and its Project keeps this playbook. */
+  /** Whether this checkout thread coordinates now and its Project keeps this playbook. */
   readonly coordinatorKeepsPlaybook?: (
     threadId: string,
     projectId: string,

@@ -120,7 +120,7 @@ function resolveBindingRoot(
 }
 
 /**
- * Authorized managed-worktree Code thread creation reachable through the common
+ * Authorized managed-worktree checkout thread creation reachable through the common
  * Code command path (window capability), not the desktop-only bridge.
  *
  * The port is deliberately two-phase so the command handler can run every

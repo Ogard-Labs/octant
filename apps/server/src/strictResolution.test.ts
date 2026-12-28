@@ -58,7 +58,7 @@ describe("Strict resolution", () => {
     expect(resolve("thread.checkout")).toBe(false);
     state.checkoutThreadStrict = true;
     expect(resolve("thread.checkout")).toBe(true);
-    // A Chat thread has no switch of its own and follows either default.
+    // A text thread has no switch of its own and follows either default.
     expect(resolve("thread.text")).toBe(true);
     state.codeDefault = false;
     expect(resolve("thread.text")).toBe(false);

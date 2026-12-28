@@ -11,7 +11,7 @@ export interface NativeHarnessRecoveryFacts {
   readonly providerInstance: (
     id: ProviderInstanceId,
   ) => Pick<ProviderInstance, "enabled"> | undefined;
-  /** The checkout a Code thread is bound to, if the thread and checkout still exist. */
+  /** The checkout a checkout thread is bound to, if the thread and checkout still exist. */
   readonly codeCheckout: (
     threadId: string,
   ) => Pick<CodeCheckoutIdentity, "availability"> | undefined;

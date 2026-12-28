@@ -116,7 +116,7 @@ export type ThreadWaitActionOutcome =
 
 /**
  * Local-state read and person-controlled actions for everything an idle Work or
- * Code thread waits on: live tasks, Code pull-request waits, pending or missed
+ * checkout thread waits on: live tasks, Code pull-request waits, pending or missed
  * wake-ups, and working children (managed runs, provider-started children, and
  * side-task threads). Makes no forge call and introduces no journal event shape.
  */

@@ -665,7 +665,7 @@ const SHEET_READING_BLOCKS: ReadonlyArray<unknown> = [
   },
 ];
 
-/** Where the create scenes stand: a Chat thread with no Project. */
+/** Where the create scenes stand: a text thread with no Project. */
 const CREATE_CONTEXT: CanvasCreationContext = {
   hostId: "local" as HostId,
   mode: "chat",

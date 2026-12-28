@@ -63,7 +63,7 @@ const checkpoint = {
 };
 
 describe("forks and checkpoints from the terminal", () => {
-  it("forks a Code thread at its newest finished reply through the host's fork command", async () => {
+  it("forks a checkout thread at its newest finished reply through the host's fork command", async () => {
     const seen: LocalControlRequest[] = [];
     const result = await forkAgentThread(
       session(() => ({ status: 200, body: { kind: "managed-thread-created" } }), seen),
@@ -168,7 +168,7 @@ describe("forks and checkpoints from the terminal", () => {
     });
   });
 
-  it("refuses to fork or checkpoint a Work thread rather than pretending to", async () => {
+  it("refuses to fork or checkpoint a folder thread rather than pretending to", async () => {
     const seen: LocalControlRequest[] = [];
     const host = session(() => ({ status: 200, body: {} }), seen);
     const work = snapshot("work", [turn("00000000-0000-4000-8000-000000000071", "completed")]);

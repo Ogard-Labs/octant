@@ -299,13 +299,13 @@ export interface FolderTurnRuntimeOptions {
   readonly connectorAppNotes?: (threadId: string) => ReadonlyArray<ProviderContextBlock>;
 }
 
-/** The key a Work thread's kept provider session is held under. */
+/** The key a folder thread's kept provider session is held under. */
 export function workSessionKey(threadId: ThreadId): string {
   return `work:${String(threadId)}`;
 }
 
 /**
- * The terms a Work thread's session is started on: its level, its provider
+ * The terms a folder thread's session is started on: its level, its provider
  * and model, and the folder authority its Project grants it (the Project's
  * current binding and root, the thread's approved working folder, and the
  * extra folders). A kept session started on other terms is stopped, so it
@@ -372,7 +372,7 @@ export class FolderTurnRuntime implements FolderTurnRuntimePort {
   async forceStop(requestId: string): Promise<boolean> {
     return (await this.#forceStops.get(requestId)?.kill()) ?? false;
   }
-  /** Each running turn's review rows, by thread: one Work thread runs one turn at a time. */
+  /** Each running turn's review rows, by thread: one folder thread runs one turn at a time. */
   readonly #shieldReviews = new Map<string, (review: WorkShieldReview) => void>();
   /** Each running turn's stop, by thread, read by a kept session's request reviews. */
   readonly #turnSignals = new Map<string, AbortSignal>();

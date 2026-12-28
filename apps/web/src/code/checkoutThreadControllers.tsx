@@ -35,9 +35,9 @@ function sameCodeProviderRequestsByThreadId(
 }
 
 /**
- * The Code threads a window currently has open, each with its own controller.
+ * The checkout threads a window currently has open, each with its own controller.
  *
- * A Code thread's surfaces are spread across the split tree — overview,
+ * A checkout thread's surfaces are spread across the split tree — overview,
  * terminal, tests, Git — so the controller cannot live with any one of them.
  * It cannot live with the window either: one controller for the window means
  * one thread's transcript, runtime, and stream, and every other open Code
@@ -333,7 +333,7 @@ function sameStringArray(left: ReadonlyArray<string>, right: ReadonlyArray<strin
 }
 
 /**
- * Selects only the slow-changing shell facts of the active Code thread so
+ * Selects only the slow-changing shell facts of the active checkout thread so
  * `LaunchedShell` does not re-render on every composer keystroke or 50ms
  * streaming text delta.
  */
@@ -427,7 +427,7 @@ export function useShownCheckoutThreadController(
 }
 
 /**
- * Reads live provider requests for every open Code thread so attention signals
+ * Reads live provider requests for every open checkout thread so attention signals
  * can surface background approvals, not just the thread in front.
  */
 export function useOpenCheckoutThreadProviderRequests(
@@ -481,7 +481,7 @@ export interface CheckoutThreadControllerSlotsProps {
 }
 
 /**
- * Holds a controller open for every Code thread the window has open.
+ * Holds a controller open for every checkout thread the window has open.
  *
  * Rendered once, near the top of the shell, and draws nothing. Its position in
  * the tree is deliberate: a controller has to outlive the panes that read it,

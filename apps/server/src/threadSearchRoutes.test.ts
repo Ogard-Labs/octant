@@ -24,7 +24,7 @@ const absentProjectId = "86000000-0000-4000-8000-00000000000a";
 const now = "2026-11-14T10:00:00.000Z";
 
 describe("search across modes", () => {
-  it("limits search and find to ordinary Chat threads for a restricted reader", async () => {
+  it("limits search and find to ordinary text threads for a restricted reader", async () => {
     const search = vi.fn((): ThreadSearchRows => ({ matches: [], truncated: false }));
     const route = fixture({
       search,

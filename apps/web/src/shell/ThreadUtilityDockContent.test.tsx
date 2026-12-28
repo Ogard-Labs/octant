@@ -255,7 +255,7 @@ describe("thread utility dock content", () => {
     expect(await screen.findByText("iOS Simulator can't open here")).toBeVisible();
   });
 
-  it("renders the read-only cited files viewer when Files is open on a Chat thread", async () => {
+  it("renders the read-only cited files viewer when Files is open on a text thread", async () => {
     render(
       <ThreadUtilityDockContent
         {...props()}
@@ -475,7 +475,7 @@ describe("thread utility dock content", () => {
     expect(stop).not.toHaveBeenCalled();
   });
 
-  it("opens Review for the Code thread without a workspace diff tab", async () => {
+  it("opens Review for the checkout thread without a workspace diff tab", async () => {
     render(<ThreadUtilityDockContent {...props()} surface="review" />);
     expect(await screen.findByRole("alert")).toHaveTextContent("Git status is unavailable");
     expect(screen.queryByText(/code-diff/)).not.toBeInTheDocument();
@@ -502,7 +502,7 @@ describe("thread utility dock content", () => {
     expect(screen.queryByRole("button", { name: "Propose plan" })).not.toBeInTheDocument();
   });
 
-  it("renders the Android emulator pane from a Code thread without an Xcode project", async () => {
+  it("renders the Android emulator pane from a checkout thread without an Xcode project", async () => {
     render(
       <ThreadUtilityDockContent
         {...props()}

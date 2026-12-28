@@ -301,7 +301,7 @@ function takeStockInstruction(reasons: ReadonlyArray<WorkResumeBriefReason>): st
  */
 export const WORK_TRANSCRIPT_WINDOW_BYTES = 2 * 1024 * 1024;
 
-/** Why the host refuses a turn on a Work thread a person marked Done. */
+/** Why the host refuses a turn on a folder thread a person marked Done. */
 const WORK_REWIND_WHILE_TURN_RUNS =
   "A turn is running in this thread. Wait for it to finish or stop it, then rewind.";
 export const FOLDER_THREAD_MARKED_DONE_TURN_REFUSAL =
@@ -465,7 +465,7 @@ export interface FolderTurnStartOptions {
 }
 
 /**
- * Work threads in a Project on a registered server. Canonical:
+ * folder threads in a Project on a registered server. Canonical:
  * docs/design/server-projects.md § Work Projects. The Project is in its own
  * catalog, so `readProject` never names it; its turn runs on the Octant
  * Harness with every tool on the server, or not at all.
@@ -726,7 +726,7 @@ export interface FolderTurnServiceDependencies {
     /** The disposable desktop lease bound to Computer for this turn, if any. */
     readonly computerUseDestination?: ComputerUseDestinationSelection;
   }) => AppManagedToolSet | undefined;
-  /** The Work thread's sole running desktop when the host has no screen of its own. */
+  /** The folder thread's sole running desktop when the host has no screen of its own. */
   readonly threadDesktopDestination?: (
     thread: ThreadWithFolderGrant,
   ) => ComputerUseDestinationSelection | undefined;
@@ -738,7 +738,7 @@ export interface FolderTurnServiceDependencies {
     readonly destination: ComputerUseDestinationSelection;
     readonly routineRun?: AutomationRunReference;
   }) => boolean;
-  /** Work threads in a Project on a registered server, whose turns act there. */
+  /** Folder threads in a Project on a registered server, whose turns act there. */
   readonly serverProjects?: ServerFolderTurns;
   /** The harness around a turn: stable instructions in front, the reply observed after. */
   /**
@@ -808,7 +808,7 @@ export interface FolderTurnServiceDependencies {
   }) => ReadonlyArray<OctantInstructionsBlock>;
   /**
    * Host-written roster and worker state notices for a designated Work
-   * coordinator's turn; absent for ordinary Work threads.
+   * coordinator's turn; absent for ordinary folder threads.
    */
   readonly coordinatorContext?: (threadId: string) => string | undefined;
   /** Whether the thread is currently its Work Project's designated coordinator. */
@@ -903,7 +903,7 @@ export interface FolderTurnServiceDependencies {
   readonly peekIssueContextFramed?: (threadId: string) => FramedExternalContent | undefined;
   readonly consumeIssueContextFramed?: (threadId: string) => void;
   /**
-   * The agent messages waiting for a Work thread, rechecked, marked on the
+   * The agent messages waiting for a folder thread, rechecked, marked on the
    * thread, and framed as data for the turn about to start. Absent, Work
    * turns carry no messages.
    */
@@ -2737,7 +2737,7 @@ export class FolderTurnService {
       // was adopted under; the provider's exact-resume checks still apply.
       // A thread a rewind emptied also has no turn, but its adopted session
       // still holds the removed turns: it is not resumed, and the thread
-      // starts again in a fresh session, as a Code thread rewound to its
+      // starts again in a fresh session, as a checkout thread rewound to its
       // first message does.
       const adopted =
         previous === undefined && !fresh && !this.#projection.rewoundSinceLatest(command.threadId)
@@ -2901,8 +2901,8 @@ export class FolderTurnService {
         nativeConversation || fresh
           ? []
           : this.#priorTranscriptContributions(command.threadId, issueContext.length === 0);
-      // A sibling Work thread's messages reach this thread's next turn, as a
-      // Code thread's do. Carrying marks the thread as having read outside
+      // A sibling folder thread's messages reach this thread's next turn, as a
+      // Checkout thread's do. Carrying marks the thread as having read outside
       // content before the text is returned. A failed read costs the turn its
       // messages, not the person their turn; the messages wait for the next.
       // A turn the runtime started sends nothing, so it carries none.
@@ -3837,7 +3837,7 @@ export class FolderTurnService {
   }
 
   /**
-   * Every turn of any non-deleted Work thread on this host, oldest first, for
+   * Every turn of any non-deleted folder thread on this host, oldest first, for
    * local-owner host export only (including archived threads and threads in
    * archived Projects). Ordinary routes still call `transcript` or `turns`.
    */
@@ -3867,7 +3867,7 @@ export class FolderTurnService {
   }
 
   /**
-   * Octant Shield's decision on an approval a Work thread's own tools asked
+   * Octant Shield's decision on an approval a folder thread's own tools asked
    * for (the Octant Harness's), shown as a review row on its running turn.
    */
   recordShieldReview(
@@ -4030,7 +4030,7 @@ export class FolderTurnService {
     /** Where the thread's runtime keeps its own scratch. */
     readonly runtimeScratch?: ProviderRuntimeScratch;
     /**
-     * A server Work thread's tools, all acting on the server. Its folder is a
+     * A server folder thread's tools, all acting on the server. Its folder is a
      * path there, so nothing watches it here and no host tool is offered.
      */
     readonly serverTools?: AppManagedToolSet;

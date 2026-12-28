@@ -191,7 +191,7 @@ async function startIn(
   return sent;
 }
 
-describe("starting a Code thread from a browser the host's own person paired", () => {
+describe("starting a checkout thread from a browser the host's own person paired", () => {
   it("keeps the desktop draft's words and line breaks until the person starts the thread", async () => {
     const draft = createNewTaskDrafts();
     const scope = newThreadDraftScope("code");
@@ -835,7 +835,7 @@ describe("starting a Code thread from a browser the host's own person paired", (
     expect(JSON.stringify(fallback)).toContain('"branchIntent":"henrik/fix-login-timeout"');
   });
 
-  it("starts a Code thread from a host terminal session handoff when authorized and hides the trigger otherwise", async () => {
+  it("starts a checkout thread from a host terminal session handoff when authorized and hides the trigger otherwise", async () => {
     const sent: Array<CheckoutThreadCommand> = [];
     const execute = vi.fn(async (command: CheckoutThreadCommand) => {
       if (command.kind === "prepare-code-project-checkout") {
@@ -1138,7 +1138,7 @@ describe("starting a Code thread from a browser the host's own person paired", (
     expect(draft).toHaveValue("Draft a letter");
   });
 
-  it("starts a Work thread from a host terminal session handoff when authorized", async () => {
+  it("starts a folder thread from a host terminal session handoff when authorized", async () => {
     const workProject = decodeProjectSummary({
       id: "80000000-0000-4000-8000-000000000021",
       type: "work",

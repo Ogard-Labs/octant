@@ -236,7 +236,7 @@ describe("Chat routes", () => {
     expect(navigation).not.toHaveBeenCalled();
   });
 
-  it("pages archived Chat threads through the archive read and refuses a limit above 100, a stray query or a write", async () => {
+  it("pages archived text threads through the archive read and refuses a limit above 100, a stray query or a write", async () => {
     const archived = { ...threadFixture, lifecycle: "archived" };
     const archivedThreads = vi.fn(() => ({ threads: [archived], nextCursor: "next" }));
     const route = routeFixture({ archivedThreads });

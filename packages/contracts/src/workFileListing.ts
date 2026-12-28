@@ -86,7 +86,7 @@ export const WorkFileListingEntry = Schema.Union([
 export type WorkFileListingEntry = typeof WorkFileListingEntry.Type;
 
 /**
- * One bounded, ephemeral listing of the folder bound to a Work thread's
+ * One bounded, ephemeral listing of the folder bound to a folder thread's
  * Project. `truncated` is authoritative: the panel must tell the user the
  * listing is incomplete rather than presenting a partial walk as the folder.
  */

@@ -46,7 +46,7 @@ export interface NavigatorAssistantBindingStore {
   bind(input: { readonly threadId: ThreadId; readonly boundAt: string }): ThreadId;
   /**
    * The bound Navigator thread id, for the Chat hidden-thread seam. The
-   * Navigator conversation is an ordinary Chat thread that must never appear
+   * Navigator conversation is an ordinary text thread that must never appear
    * in Recents, Unfiled, Project nesting, search, or the mention picker.
    */
   hiddenThreadIds(): ReadonlySet<string>;

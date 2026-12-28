@@ -81,7 +81,7 @@ const THREADS = {
   code: ["00000000-0000-4000-8000-000000000904"],
 } as const;
 
-/** A Canvas a Chat thread owns outside every Project, as the live wiring lists it. */
+/** A Canvas a text thread owns outside every Project, as the live wiring lists it. */
 const THREAD_OWNED_CANVAS = {
   canvasId: "11111111-1111-4111-8111-111111111112",
   projectId: null,
@@ -313,7 +313,7 @@ describe("host export", () => {
     );
   });
 
-  it("exports one bundle per projected thread in every mode, carries a Chat thread's own Canvas whole, and never writes a seeded credential", async () => {
+  it("exports one bundle per projected thread in every mode, carries a text thread's own Canvas whole, and never writes a seeded credential", async () => {
     const resident: number[] = [];
     const fixture = service({
       pageSize: 1,
@@ -1225,7 +1225,7 @@ describe("live GET /api/host-control/export across multiple and archived Project
     return { ids, secretInCode, secretInWork };
   }
 
-  it("exports all Code and Work threads across multiple, non-open, and archived Projects without widening window-scoped routes", async () => {
+  it("exports all checkout and folder threads across multiple, non-open, and archived Projects without widening window-scoped routes", async () => {
     const root = mkdtempSync(join(tmpdir(), "octant-host-export-live-"));
     tempDirectories.push(root);
     const dataDirectory = join(root, "data");

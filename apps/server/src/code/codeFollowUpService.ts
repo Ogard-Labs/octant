@@ -74,13 +74,13 @@ export class CodeFollowUpServiceError extends Error {
 }
 
 /**
- * Owns the persistent {@link CheckoutThreadFollowUp} obligation for Code threads.
+ * Owns the persistent {@link CheckoutThreadFollowUp} obligation for checkout threads.
  *
  * Follow-up is a durable user obligation, deliberately independent of unread,
  * runtime status, and work-item state. It reuses the mode-neutral
  * `thread-follow-up` aggregate and its journal-rebuildable projection so a
  * single normalized model spans Chat, Work, and Code; only the thread guard
- * (a real, active Code thread) and the Code follow-up policy are Code-specific.
+ * (a real, active checkout thread) and the Code follow-up policy are Code-specific.
  * Manual `Mark for follow-up` and automatic edge triggers open it; only an
  * explicit `Complete follow-up` acknowledges the current trigger. Viewing a
  * thread never clears it.

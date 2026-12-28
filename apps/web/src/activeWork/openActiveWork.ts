@@ -9,7 +9,7 @@ export interface ActiveWorkOpeners {
 
 /**
  * A thread on a paired computer opens in that computer's Code start screen,
- * which cannot show a Work or Chat thread.
+ * which cannot show a folder or text thread.
  */
 export function canOpenActiveWork(
   host: { readonly hostId: string },

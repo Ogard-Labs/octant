@@ -14,7 +14,7 @@ export function movedThreadBranchIntent(threadId: string): string {
 }
 
 /**
- * Whether this host has any record of a Code thread under this id. The journal
+ * Whether this host has any record of a checkout thread under this id. The journal
  * covers a thread a projection does not list; the purge record covers one whose
  * history was erased, which would otherwise read as never made.
  */

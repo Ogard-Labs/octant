@@ -18,7 +18,7 @@ function persistence(project: unknown, threads = [checkoutThread(threadId, "feat
 }
 
 describe("what a thread's shell may push and merge", () => {
-  it("lets a Code thread merge from its shell unless the person turned its Project's Agents may merge switch off", () => {
+  it("lets a checkout thread merge from its shell unless the person turned its Project's Agents may merge switch off", () => {
     expect(checkoutThreadBranches(persistence({ type: "code" }), threadId)).toMatchObject({
       ownBranch: "feature/mine",
       agentsMayMerge: true,
@@ -33,7 +33,7 @@ describe("what a thread's shell may push and merge", () => {
     ).toBe(false);
   });
 
-  it("refuses a Code thread's shell merge when its Project cannot be read", () => {
+  it("refuses a checkout thread's shell merge when its Project cannot be read", () => {
     expect(checkoutThreadBranches(persistence(undefined), threadId).agentsMayMerge).toBe(false);
   });
 
@@ -54,14 +54,14 @@ describe("what a thread's shell may push and merge", () => {
     });
   });
 
-  it("holds no merge switch against a thread that is not a Code thread, and names no branches for it", () => {
+  it("holds no merge switch against a thread that is not a checkout thread, and names no branches for it", () => {
     expect(checkoutThreadBranches(persistence({ type: "code" }, []), threadId)).toEqual({
       otherThreadBranches: [],
       agentsMayMerge: true,
     });
   });
 
-  it("names a Code thread as one, so its shell merge is credited to Agents may merge and a Work thread's to Full access", () => {
+  it("names a checkout thread as one, so its shell merge is credited to Agents may merge and a folder thread's to Full access", () => {
     expect(checkoutThreadBranches(persistence({ type: "code" }), threadId).checkoutThread).toBe(
       true,
     );

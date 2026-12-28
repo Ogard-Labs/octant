@@ -79,7 +79,7 @@ export interface NavigatorAssistantServiceDependencies {
     ref: NavigatorAssistantModelRef,
   ) => NavigatorAssistantImageModelFacts | undefined;
   readonly clock?: () => string;
-  /** Mints the Chat thread id the Navigator conversation is claimed at. */
+  /** Mints the text thread id the Navigator conversation is claimed at. */
   readonly uuid?: () => string;
 }
 
@@ -304,11 +304,11 @@ export class NavigatorAssistantService {
   }
 
   /**
-   * Claim the binding first, then create the Chat thread the claim names.
+   * Claim the binding first, then create the text thread the claim names.
    *
    * Binding already came before the model pin so a pin that fails could not
    * strand an unhidden orphan; the bind itself failing was the gap that
-   * ordering did not cover. Creating first committed a Chat thread that the
+   * ordering did not cover. Creating first committed a text thread that the
    * binding — and therefore the hidden-thread seam that reads it — might never
    * name, leaving an ordinary "Navigator" conversation in Recents and letting
    * the next attempt mint another. Claiming first closes that: nothing reaches

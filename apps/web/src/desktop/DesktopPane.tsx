@@ -83,7 +83,7 @@ type Shown =
   | { readonly leaseId: DesktopLeaseId; readonly presence: "open"; readonly view: OpenView };
 
 /**
- * A Code thread's disposable desktops in the dock. The host decides every
+ * A checkout thread's disposable desktops in the dock. The host decides every
  * state; this pane shows it and carries the person's input. A tab shows a
  * screen only after the person starts a desktop here or presses Show desktop:
  * a tab restored from a saved layout or a reload never reconnects on its own,

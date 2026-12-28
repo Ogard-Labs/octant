@@ -26,8 +26,8 @@ export interface ThreadDialogueServiceOptions {
   ) => Promise<ReadonlyArray<{ readonly threadId: MentionableThreadId; readonly title: string }>>;
   readonly readThreadWithoutFolder: (threadId: ThreadId) => FolderlessThreadView;
   /**
-   * Whether a mentioned id names a Chat thread at all. A turn that mentions
-   * only Work or Code threads is not offered the ask, because every call would
+   * Whether a mentioned id names a text thread at all. A turn that mentions
+   * only folder or checkout threads is not offered the ask, because every call would
    * refuse; the call still re-resolves its target on the window's authority.
    */
   readonly isThreadWithoutFolder: (threadId: string) => boolean;
@@ -42,7 +42,7 @@ export interface ThreadDialogueServiceOptions {
     },
   ) => Promise<unknown>;
   /**
-   * Whether a Chat thread is a Side Chat sidecar. A sidecar exists to read one
+   * Whether a text thread is a Side Chat sidecar. A sidecar exists to read one
    * source thread, and its composer can `#`-mention that source like any other
    * thread; without this check the mention granted the dialogue tool and a
    * Side Chat could append a turn to the thread it promises never to change.

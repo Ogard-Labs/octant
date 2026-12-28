@@ -5,7 +5,7 @@ const threadId = "10000000-0000-4000-8000-000000000001";
 const checkoutId = "20000000-0000-4000-8000-000000000002";
 
 describe("resolveZenTerminalPinTarget", () => {
-  it("names the Code thread's existing default terminal without starting a process", () => {
+  it("names the checkout thread's existing default terminal without starting a process", () => {
     const target = resolveZenTerminalPinTarget(
       {
         hostId: "local-host",

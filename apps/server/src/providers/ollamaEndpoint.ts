@@ -267,7 +267,7 @@ export async function probeOllama(endpoint: OllamaEndpoint): Promise<OllamaProbe
       // their history and rebuilds a fresh session from it after a compaction.
       sessionCompaction: { chat: "unsupported", work: "unsupported", code: "supported" },
       compactionPoint: "supported",
-      // A rewound Code thread continues a copy of its own transcript cut back at
+      // A rewound checkout thread continues a copy of its own transcript cut back at
       // the last kept turn, so the removed turns never reach the model.
       sessionRollback: "supported",
     },

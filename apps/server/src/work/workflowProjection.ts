@@ -27,7 +27,7 @@ export class WorkflowProjection {
   // The same entries, grouped by the thread their newest version names. The
   // service asks for one thread's workflows once or twice per thread
   // lifecycle fact while it hydrates; scanning every workflow for each ask
-  // took 110–150 ms of a host start with 2,000 Work threads.
+  // took 110–150 ms of a host start with 2,000 folder threads.
   readonly #byThread = new Map<string, Map<WorkflowId, WorkflowEntry>>();
   #appliedCounter = 0;
 

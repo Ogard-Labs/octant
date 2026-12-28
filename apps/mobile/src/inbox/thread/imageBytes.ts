@@ -32,7 +32,7 @@ export function acceptedMediaType(input: {
   readonly accepted: ReadonlyArray<string>;
 }): string | undefined {
   const reported = input.reported?.split(";", 1)[0]?.trim().toLowerCase();
-  // A Work or Code thread takes a file of any type (`*/*`); one the picker
+  // A folder or checkout thread takes a file of any type (`*/*`); one the picker
   // cannot name is sent as a byte stream and named to the agent by path.
   const anyFile = input.accepted.includes("*/*");
   if (reported !== undefined && reported !== "") {

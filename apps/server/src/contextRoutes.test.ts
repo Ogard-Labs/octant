@@ -190,7 +190,7 @@ describe("context routes", () => {
     },
   );
 
-  it("refuses to compact a Code thread this window cannot open before it has any effect", async () => {
+  it("refuses to compact a checkout thread this window cannot open before it has any effect", async () => {
     const execute = vi.fn(() => ({ kind: "compaction-started" }) as never);
     const windowCanOpenThread = vi.fn(async () => false);
     const route = handler({ execute }, windowCanOpenThread);
@@ -221,7 +221,7 @@ describe("context routes", () => {
       for (const command of commandsFor(threadSubject)) {
         const response = await route(request("/api/context/commands", command));
         expect(response?.status).toBe(200);
-        // The service learns which window asked: a Code thread's session is
+        // The service learns which window asked: a checkout thread's session is
         // opened in its checkout under that window's authority.
         expect(execute).toHaveBeenLastCalledWith(command, "local-window", windowId);
       }

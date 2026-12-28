@@ -1601,7 +1601,7 @@ describe("DraftThreadWorkspace", () => {
     await user.click(screen.getByRole("button", { name: "Create thread" }));
   }
 
-  it("starts a new Code thread in the Project's stored managed-worktree habit", async () => {
+  it("starts a new checkout thread in the Project's stored managed-worktree habit", async () => {
     const user = userEvent.setup();
     const onCreateCheckoutThread = vi.fn();
     render(
@@ -1688,7 +1688,7 @@ describe("DraftThreadWorkspace", () => {
     );
   });
 
-  it("uses a connected GitHub Project identity for the first Code thread", async () => {
+  it("uses a connected GitHub Project identity for the first checkout thread", async () => {
     const user = userEvent.setup();
     const onCreateCheckoutThread = vi.fn();
     const connectedProjects = projects.map((candidate) =>
@@ -2342,7 +2342,7 @@ describe("DraftThreadWorkspace", () => {
     );
   });
 
-  it("starts a Work thread from a terminal session picked from Create from", async () => {
+  it("starts a folder thread from a terminal session picked from Create from", async () => {
     const user = userEvent.setup();
     const onCreateThread = vi.fn();
     const fetch = vi.fn(async () =>

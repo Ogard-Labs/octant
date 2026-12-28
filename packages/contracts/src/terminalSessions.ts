@@ -1,6 +1,6 @@
 /**
  * Terminal sessions: conversations a person had with a provider's own
- * command-line tool on this Mac, which a new Work or Code thread can start
+ * command-line tool on this Mac, which a new folder or checkout thread can start
  * from. The host reads them from the provider's own folder, never uploads
  * them, and treats every word of them as outside content.
  */

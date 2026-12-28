@@ -660,7 +660,7 @@ describe("reconcileCodeRestart", () => {
     }
   });
 
-  it("keeps the listed Code threads of a store with 5,000 archived ones under 3 MB", () => {
+  it("keeps the listed checkout threads of a store with 5,000 archived ones under 3 MB", () => {
     const { connection, journal } = openStore();
     try {
       appendFixture(journal);
@@ -1273,7 +1273,7 @@ describe("reconcileCodeRestart", () => {
   });
 });
 
-describe("decoded Code thread rows kept between list reads", () => {
+describe("decoded checkout thread rows kept between list reads", () => {
   function withHost(check: (store: PersistenceService) => void) {
     const directory = mkdtempSync(join(tmpdir(), "octant-navigation-"));
     directories.push(directory);

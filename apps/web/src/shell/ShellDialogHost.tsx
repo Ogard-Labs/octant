@@ -20,7 +20,7 @@ const FirstRunOnboarding = lazyOr<FirstRunOnboardingProps>(
   async () => (await import("../onboarding/FirstRunOnboarding")).FirstRunOnboarding,
   () => null,
 );
-// Quick-open mounts only while a Code thread is in view, so a window that
+// Quick-open mounts only while a checkout thread is in view, so a window that
 // never shows one never loads it.
 const CodeSearchDialog = lazyOr<CodeSearchDialogProps>(
   async () => (await import("../code/CodeSearchDialog")).CodeSearchDialog,
@@ -206,7 +206,7 @@ export function ShellDialogHost(props: ShellDialogHostProps) {
           the same way to anything from either surface (maintainer request,
           2026-12-01). */}
       <CommandPalette />
-      {/* One quick-open for the window, scoped to the Code thread currently
+      {/* One quick-open for the window, scoped to the checkout thread currently
           in view. Mounting it per tab would make one chord open a dialog for
           every split pane at once. */}
       {props.zenActive || props.activeCheckoutThreadView === undefined ? null : (

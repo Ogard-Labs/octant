@@ -172,7 +172,7 @@ export type ComputerUseDependencies = Pick<ServerStart, "options" | "persistence
     | "folderThreadProjection"
     | "resolveThreadStrict"
   > & {
-    /** The level a Work thread's running turn holds; wired later, read per call. */
+    /** The level a folder thread's running turn holds; wired later, read per call. */
     readonly runningFolderTurnAccess: (threadId: string) => FolderThreadAccess | undefined;
     /** Marks a thread's running turn as answered from outside a local window; wired later. */
     readonly answeredElsewhere: (threadId: string) => void;
@@ -208,11 +208,11 @@ export function wireComputerUse(deps: ComputerUseDependencies) {
   });
   const computerUseDesktop =
     options.computerUseDesktop ?? createDesktopComputerUsePort(process.env);
-  // A Code thread leases from the recipe its Project stores; with none, every
+  // A checkout thread leases from the recipe its Project stores; with none, every
   // lease command refuses as a value. The service reconciles and sweeps so a
   // lease journaled before a restart is torn down on start. An agent's turn bound to one of its
   // thread's leases operates it as that thread's agent and asks in its thread
-  // through the Computer tool. A person reaches a Code thread's leases from
+  // through the Computer tool. A person reaches a checkout thread's leases from
   // its Desktop tab, as the window or paired device that may open the thread.
   // A person acquiring a host-local desktop has already decided; a person's
   // billed lease starts only with the confirmation their own tab sends.
@@ -613,7 +613,7 @@ export function wireComputerUse(deps: ComputerUseDependencies) {
               : [],
           // Read from the thread as it stands now, so lowering a thread from
           // Full access brings back the ask on its next action. A Code
-          // owner also carries its turn's posture, and a Work thread's
+          // owner also carries its turn's posture, and a folder thread's
           // running turn its own level, either of which may sit below the
           // thread's (a routine under a lower ceiling); Chat has no Full access.
           fullAccess: (owner) =>

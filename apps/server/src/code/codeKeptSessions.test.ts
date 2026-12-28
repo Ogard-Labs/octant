@@ -69,7 +69,7 @@ function codeProject(overrides: Record<string, unknown> = {}): Project {
   } as never;
 }
 
-/** Keeps one session with a running background task for the idle Code thread. */
+/** Keeps one session with a running background task for the idle checkout thread. */
 async function keptSession() {
   const stopped: Array<string> = [];
   const work = {
@@ -114,7 +114,7 @@ async function keptSession() {
   return { keeper, stopped };
 }
 
-/** The listener's reads: Code threads and Projects are both applied inside the append. */
+/** The listener's reads: checkout threads and Projects are both applied inside the append. */
 const reads = (
   keeper: OutlivingSessions,
   project: Project = codeProject(),

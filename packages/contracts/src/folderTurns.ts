@@ -526,7 +526,7 @@ export const MAX_WORK_TRANSCRIPT_TURNS = 64;
 
 /**
  * Thread-scoped transcript bootstrap for reconnect. Returns the newest
- * `MAX_WORK_TRANSCRIPT_TURNS` turns, oldest first, of the exact Work thread
+ * `MAX_WORK_TRANSCRIPT_TURNS` turns, oldest first, of the exact folder thread
  * the window is authorized to read.
  */
 export const FolderThreadTranscript = Schema.Struct({
@@ -540,7 +540,7 @@ export const FolderThreadTranscript = Schema.Struct({
 export type FolderThreadTranscript = typeof FolderThreadTranscript.Type;
 
 /**
- * One page of a Work thread: a contiguous run of at most
+ * One page of a folder thread: a contiguous run of at most
  * `MAX_WORK_TRANSCRIPT_TURNS` turns, oldest first, that may stop short of the
  * limit to keep the answer's text bounded. Without an anchor it is the newest
  * turns; with `before` it is the turns just before the named one, so a client
@@ -738,7 +738,7 @@ export const FolderTurnUpdated = Schema.Struct({
 export type FolderTurnUpdated = typeof FolderTurnUpdated.Type;
 
 /**
- * Rewind a Work thread in place to just before one of its turns. Work takes no
+ * Rewind a folder thread in place to just before one of its turns. Work takes no
  * file checkpoints, so only the conversation is taken back; the files stay as
  * they are. `rewindId` names the journaled removal, so a retry answers from it.
  */

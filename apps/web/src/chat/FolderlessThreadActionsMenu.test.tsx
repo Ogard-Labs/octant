@@ -75,7 +75,7 @@ const projectView = {
 /** An export client, so the thread has more actions than Copy and Save. */
 const exporting = { exportThread: vi.fn(), readToolCallRecords: vi.fn() };
 
-describe("handing off a Chat thread from its actions menu", () => {
+describe("handing off a text thread from its actions menu", () => {
   it("names its lone ellipsis in a tooltip", async () => {
     const user = userEvent.setup();
     render(<FolderlessThreadActionsMenu exportClient={exporting} view={projectView} />);
@@ -218,7 +218,7 @@ describe("handing off a Chat thread from its actions menu", () => {
   });
 });
 
-describe("where the Chat thread actions button stands", () => {
+describe("where the text thread actions button stands", () => {
   it("stands in the pane header's place when one is offered, and is not drawn before that place exists", () => {
     const place = document.createElement("span");
     document.body.append(place);
@@ -236,7 +236,7 @@ describe("where the Chat thread actions button stands", () => {
   });
 });
 
-describe("moving a No-project Chat thread into a Project from its actions menu", () => {
+describe("moving a No-project text thread into a Project from its actions menu", () => {
   const projectId = "20000000-0000-4000-8000-000000000001" as never;
   const projects = [{ id: projectId, name: "Trip planning" }];
 
@@ -300,7 +300,7 @@ describe("moving a No-project Chat thread into a Project from its actions menu",
   });
 });
 
-describe("moving a Chat thread to another account from its actions menu", () => {
+describe("moving a text thread to another account from its actions menu", () => {
   const personal = "84000000-0000-4000-8000-0000000000b2" as never;
   const accounts = [{ id: personal, name: "Personal" }];
 

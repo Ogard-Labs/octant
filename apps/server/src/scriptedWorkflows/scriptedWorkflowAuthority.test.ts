@@ -305,7 +305,7 @@ describe("the live authority facts", () => {
       expect(claimTimeFacts).toEqual(["hold"]);
     });
 
-    it("a Code thread at another level reads as thread-changed", async () => {
+    it("a checkout thread at another level reads as thread-changed", async () => {
       const host = await realHost();
       const runId = await startAgent(host);
       await vi.waitFor(() => expect(host.names(runId)).toContain("step-settled"), WAIT);

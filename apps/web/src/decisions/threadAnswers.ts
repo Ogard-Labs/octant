@@ -83,7 +83,7 @@ export function sessionAnswers(view: NativeHarnessSessionView): ReadonlyArray<Th
   return newestFirst([...questions, ...approvals]);
 }
 
-/** The questions a Chat thread's replies asked while they were being written. */
+/** The questions a text thread's replies asked while they were being written. */
 export function chatAnswers(view: FolderlessThreadView): ReadonlyArray<ThreadAnswer> {
   return newestFirst(
     view.turns

@@ -326,7 +326,7 @@ function octantTools(context: AgentPromptContext): ReadonlyArray<ProviderToolDef
         sideTaskDefinition("chat", false),
         chatRoutineProposalDefinition,
         THREAD_DIALOGUE_TOOL_DEFINITION,
-        // A Zen space's assistant is a Chat thread with this beside the rest.
+        // A Zen space's assistant is a text thread with this beside the rest.
         ZEN_ASSISTANT_TOOL_DEFINITION,
         // That thread is Navigator's conversation, which also follows the
         // person's threads and asks before it steers one.

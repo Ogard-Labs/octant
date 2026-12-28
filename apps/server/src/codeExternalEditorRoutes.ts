@@ -235,7 +235,7 @@ export function createCodeCheckoutOpenRouteHandler(options: {
 }
 
 /**
- * Who printed a path a terminal link names: a Code thread's terminal, or a
+ * Who printed a path a terminal link names: a checkout thread's terminal, or a
  * local Project's terminal (named, so the host knows the folder it started
  * in; the Project's main folder when it is not).
  */

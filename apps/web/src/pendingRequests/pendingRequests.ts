@@ -127,7 +127,7 @@ export function isLeadApprovalPendingRequest(
 }
 
 /**
- * A Work thread's agent waiting on its own question. The row finds the
+ * A folder thread's agent waiting on its own question. The row finds the
  * question; the question card in the thread is where it is answered, so there
  * is nothing to answer here.
  */
@@ -143,7 +143,7 @@ export function isLeadQuestionPendingRequest(
 }
 
 /**
- * A provider question asking for a secret, in a Code, Work or Chat thread.
+ * A provider question asking for a secret, in a checkout, folder or text thread.
  * Its answer is typed only into the thread's masked field, which sends it in
  * the command and never records it, so a list never answers it.
  */

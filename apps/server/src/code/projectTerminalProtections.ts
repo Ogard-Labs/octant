@@ -33,7 +33,7 @@ export async function prepareProjectTerminalProtections(
     readonly mode: "code" | "work";
     readonly executionPolicy: ProviderExecutionPolicy;
     readonly folderThreadId?: string;
-    /** A Work thread's agent terminal, which outlives the turn running when it starts. */
+    /** A folder thread's agent terminal, which outlives the turn running when it starts. */
     readonly outlivesParentTurn?: true;
   },
   network: ProviderRuntimeNetworkPort | undefined,

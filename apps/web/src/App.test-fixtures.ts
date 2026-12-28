@@ -409,7 +409,7 @@ export function chats(options: { readonly threadProjectId?: string } = {}): Fold
   };
 }
 
-/** One archived Chat thread, as only the host's thread search can report it. */
+/** One archived text thread, as only the host's thread search can report it. */
 export function archivedFolderlessThread(): ThreadWithoutFolder {
   const now = "2026-07-20T08:00:00.000Z";
   return decodeThreadWithoutFolder({
@@ -428,7 +428,7 @@ export function archivedFolderlessThread(): ThreadWithoutFolder {
 }
 
 /**
- * The Code thread `codes()` lists, then `count - 1` more in the same Project, as
+ * The checkout thread `codes()` lists, then `count - 1` more in the same Project, as
  * a host with that many listed threads answers. Rows are fresh objects on every
  * call, so a list read after a change never shares identity with the one before.
  */

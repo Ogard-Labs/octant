@@ -169,7 +169,7 @@ export class MachineChangeFeed {
         mode === undefined || !topic.endsWith("-navigation") || topic === `${mode}-navigation`;
       for (const topic of topicsForEvent(event)) if (changes(topic)) topics.add(topic);
       if (isChatStreamDeltaEvent(event)) {
-        // Streaming text/tool/citation chunks wake held Chat thread streams
+        // Streaming text/tool/citation chunks wake held text thread streams
         // without broadcasting a sidebar navigation invalidation to every window.
         wakeChatWaiters = true;
       }
@@ -195,7 +195,7 @@ export class MachineChangeFeed {
    * The one mode whose lists this event can change, when the event, or an
    * earlier one this process saw, names it. Only Work and Code narrow: the
    * window's Needs you read follows their notices and not Chat's, so anything
-   * of a Chat thread's keeps every list. A run, routine run or session this
+   * of a text thread's keeps every list. A run, routine run or session this
    * process did not see start also keeps every list.
    */
   #onlyModeChanged(event: {
@@ -299,7 +299,7 @@ export class MachineChangeFeed {
 
   /**
    * Whether this event asks or settles a harness question, the lead's own or a
-   * subagent's. Either one parks a Work or Code thread on the person and
+   * subagent's. Either one parks a folder or checkout thread on the person and
    * moves its sidebar mark, board status, and Inbox entry; a Chat lead's
    * question is journaled on the Chat attempt, which the Chat topic covers.
    * A settle can come from a surface or a resume that never saw the ask, so
@@ -566,7 +566,7 @@ function topicsForEvent(event: {
     ];
   // A deferral names its question by an opaque key, so any list may hold it.
   if (aggregateType === "pending-question-deferral") return ALL_NAVIGATION;
-  // Only Work and Code threads close a turn with a decision.
+  // Only folder and checkout threads close a turn with a decision.
   if (aggregateType === "decision-review")
     return [THREAD_NAVIGATION_TOPIC.folder, THREAD_NAVIGATION_TOPIC.checkout];
   if (aggregateType === "thread.text" || aggregateType.startsWith("chat-")) {

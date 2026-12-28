@@ -108,7 +108,7 @@ const FIRST_PICTURE_MS = 5_000;
 const NEW_SCREEN_MS = 300;
 
 /**
- * A Code thread's Simulator on the phone: the booted Simulators to choose
+ * A checkout thread's Simulator on the phone: the booted Simulators to choose
  * from, the chosen one's screen as the host streams it, and taps, swipes,
  * typing, and Home sent back to it.
  *

@@ -28,7 +28,7 @@ export type ComposerPromptAdmit = (input: {
  */
 export function createComposerPromptAdmission(deps: {
   readonly canvases: Pick<CanvasProjection, "byThread">;
-  /** The thread's Project, null for a Chat thread without one, undefined for no such thread. */
+  /** The thread's Project, null for a text thread without one, undefined for no such thread. */
   readonly threadProjectId: (
     mode: ComposerPromptMode,
     threadId: string,
@@ -39,7 +39,7 @@ export function createComposerPromptAdmission(deps: {
       const projectId = deps.threadProjectId(mode, threadId);
       if (projectId === undefined) throw new Error("The thread is not on this computer.");
       const owned = deps.canvases.byThread({ mode, threadId, projectId });
-      // A Chat thread in a Project also keeps the Canvases it made before it
+      // A text thread in a Project also keeps the Canvases it made before it
       // joined one, as its card list does.
       const earlier =
         mode === "chat" && projectId !== null
@@ -66,7 +66,7 @@ type ComposerThreadRead = (
 
 /**
  * Where a thread of each mode keeps its Project, read from the mode's own
- * store; a Chat thread outside any Project answers null. A mode left out, an
+ * store; a text thread outside any Project answers null. A mode left out, an
  * id that does not decode, or a thread the store does not hold answers
  * undefined.
  */

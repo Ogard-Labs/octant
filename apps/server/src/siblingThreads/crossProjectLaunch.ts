@@ -123,7 +123,7 @@ export interface CrossProjectLaunchDeps {
       readonly providerInstanceId?: string;
       readonly modelId?: string;
       readonly modelOptionValues?: ProviderModelOptionValues;
-      /** A Code thread's checkout in that Project: its root, or a new worktree. */
+      /** A checkout thread's checkout in that Project: its root, or a new worktree. */
       readonly workspaceStrategy?: ThreadWorkspaceStrategy;
     },
   ) => Promise<
@@ -146,7 +146,7 @@ export interface CrossProjectLaunchDeps {
   ) => ExternalContentIngestionResult;
   /** Asks the person on the caller's thread. */
   readonly askApproval?: AskPerson;
-  /** Where a launched Code thread's structured result is expected and kept. */
+  /** Where a launched checkout thread's structured result is expected and kept. */
   readonly structuredOutputs?: Pick<StructuredOutputStore, "expect" | "clear">;
   /**
    * Records who started a thread before its first message goes; false keeps
@@ -167,9 +167,9 @@ export type LaunchStartRecord = "recorded" | "unrecorded" | "above-grant";
  * entry's level, checkout and model are decided before anything asks or
  * starts, so a card is never shown for an entry that could not run. One card
  * covers the call when Strict is on or an entry names a level above the
- * caller's; on a decline, or any entry refused, nothing starts. A Code thread may start on a new worktree of that
+ * caller's; on a decline, or any entry refused, nothing starts. A checkout thread may start on a new worktree of that
  * Project and be asked for a structured result, as in the caller's own
- * Project; a Work thread takes neither, as Work's own launch refuses them.
+ * Project; a folder thread takes neither, as Work's own launch refuses them.
  */
 export function createCrossProjectLaunch(deps: CrossProjectLaunchDeps): CrossProjectLaunch {
   return async (input, signal) => {

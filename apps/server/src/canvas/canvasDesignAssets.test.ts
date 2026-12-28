@@ -162,7 +162,7 @@ describe("resolveCanvasDesignAssets", () => {
       },
     ]);
 
-    it("draws the screenshot a Work or Code thread kept, asked for by that thread alone", async () => {
+    it("draws the screenshot a folder or checkout thread kept, asked for by that thread alone", async () => {
       for (const mode of ["work", "code"] as const) {
         const capture = vi.fn(async (_input: { readonly threadId: string }) => ({
           status: "read" as const,

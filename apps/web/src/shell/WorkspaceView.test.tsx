@@ -67,7 +67,7 @@ const ids = {
 
 /*
  * Each row names what proves the surface itself rendered inside the boundary.
- * Most surfaces state themselves with a heading; a Code thread does not — it is
+ * Most surfaces state themselves with a heading; a checkout thread does not — it is
  * named by the pane that holds it, so the region it publishes is what says the
  * thread and not a fallback is on screen.
  */
@@ -1541,8 +1541,8 @@ describe("WorkspaceView pull request a thread worked on", () => {
   });
 });
 
-describe("WorkspaceView concurrent Code threads", () => {
-  it("shows each open Code thread its own composition rather than the focused one's", async () => {
+describe("WorkspaceView concurrent checkout threads", () => {
+  it("shows each open checkout thread its own composition rather than the focused one's", async () => {
     const threadBId = "b0000000-0000-4000-8000-000000000002";
     const checkoutBId = "20000000-0000-4000-8000-000000000002";
     const tabA = codeTab("thread", "Thread A");
@@ -1622,7 +1622,7 @@ describe("WorkspaceView concurrent Code threads", () => {
     expect(within(paneA).queryByText(waitingNotice)).toBeNull();
   });
 
-  it("waits for a Code thread's own controller instead of borrowing another thread's", async () => {
+  it("waits for a checkout thread's own controller instead of borrowing another thread's", async () => {
     const base = propsFor(codeTab("thread", "Thread A"));
 
     render(
@@ -1776,7 +1776,7 @@ describe("WorkspaceView subagent tray", () => {
     }
   });
 
-  it("keeps a Chat thread's composer free of a subagent tray", async () => {
+  it("keeps a text thread's composer free of a subagent tray", async () => {
     const { tab, folderlessThreadClient } = chatPane(ids.project);
     const onOpenSubagent = vi.fn();
     render(
@@ -1797,7 +1797,7 @@ describe("WorkspaceView subagent tray", () => {
     expect(screen.queryByRole("form", { name: "Create subagent" })).not.toBeInTheDocument();
   });
 
-  it("forwards the Browser reveal callback from a Chat thread's live Browser preview", async () => {
+  it("forwards the Browser reveal callback from a text thread's live Browser preview", async () => {
     const user = userEvent.setup();
     const now = "2026-07-28T16:00:00.000Z";
     const providerId = "20000000-0000-4000-8000-000000000001";
@@ -2015,7 +2015,7 @@ describe("WorkspaceView subagent tray", () => {
     await waitFor(() => expect(onFolderlessTurnRevealed).toHaveBeenCalledOnce());
   });
 
-  it("keeps a Work thread's composer free of a subagent tray", async () => {
+  it("keeps a folder thread's composer free of a subagent tray", async () => {
     const tab = {
       id: ids.tab,
       kind: "thread",
@@ -2050,7 +2050,7 @@ describe("WorkspaceView subagent tray", () => {
     expect(screen.queryByRole("group", { name: "Agents" })).toBeNull();
   });
 
-  it("shows a Code thread's working subagent in Environment rather than in its composer", async () => {
+  it("shows a checkout thread's working subagent in Environment rather than in its composer", async () => {
     render(
       <WorkspaceView
         {...propsFor(codeTab("thread", "Overview"))}
@@ -2332,7 +2332,7 @@ describe("WorkspaceView agent approval card", () => {
     } as never;
   }
 
-  it("shows a Code thread's own pending approval above its composer and decides it there", async () => {
+  it("shows a checkout thread's own pending approval above its composer and decides it there", async () => {
     const client = harnessClient([approval]);
     render(
       <WorkspaceView {...propsFor(codeTab("thread", "Overview"))} nativeHarnessClient={client} />,
@@ -2447,7 +2447,7 @@ describe("WorkspaceView agent question card", () => {
     );
   }
 
-  it("reads an opened Work thread's harness session once for the cards above its composer and the notes in it", async () => {
+  it("reads an opened folder thread's harness session once for the cards above its composer and the notes in it", async () => {
     const client = harnessClient("work", ids.thread, false);
     renderFolderThread(client);
     await waitFor(() => expect(document.querySelector(".composer")).not.toBeNull(), {
@@ -2459,7 +2459,7 @@ describe("WorkspaceView agent question card", () => {
     expect(client.session).toHaveBeenCalledExactlyOnceWith(ids.thread);
   });
 
-  it("shows a Work thread's own pending question above its composer and answers it there", async () => {
+  it("shows a folder thread's own pending question above its composer and answers it there", async () => {
     const client = harnessClient("work", ids.thread);
     renderFolderThread(client);
     const card = await screen.findByRole(
@@ -2478,7 +2478,7 @@ describe("WorkspaceView agent question card", () => {
     );
   });
 
-  it("leaves a Code thread's question to Code's own inline question", async () => {
+  it("leaves a checkout thread's question to Code's own inline question", async () => {
     const client = harnessClient("code", codeIds.thread);
     render(
       <WorkspaceView
@@ -3359,8 +3359,8 @@ describe("WorkspaceView Work overview", () => {
   });
 });
 
-describe("WorkspaceView Work thread tab", () => {
-  it("renders a functional Work thread workspace composer", async () => {
+describe("WorkspaceView folder thread tab", () => {
+  it("renders a functional folder thread workspace composer", async () => {
     const mutate = vi.fn().mockResolvedValue({
       outcome: {
         kind: "created",
@@ -3495,7 +3495,7 @@ describe("WorkspaceView Work thread tab", () => {
     expect(bootstrap).not.toHaveBeenCalled();
   });
 
-  it("renders a live Browser picture-in-picture card on a Work thread only while its Browser tab is hidden", async () => {
+  it("renders a live Browser picture-in-picture card on a folder thread only while its Browser tab is hidden", async () => {
     const thread = {
       id: ids.thread,
       projectId: ids.project,
@@ -4185,7 +4185,7 @@ describe("WorkspaceView Chat surfaces", () => {
 
 const now = "2026-07-29T12:00:00.000Z";
 
-describe("WorkspaceView Chat thread Environment", () => {
+describe("WorkspaceView text thread Environment", () => {
   it("mounts authoritative Chat context inside the tab without filesystem or approval sections", async () => {
     const user = userEvent.setup();
     const now = "2026-07-28T16:00:00.000Z";
@@ -4459,7 +4459,7 @@ function propsFor(tab: WorkspaceTab): WorkspaceViewProps {
     projectServerUrl: "http://localhost:0",
     projectWindowCapability: "test-capability",
   } as WorkspaceViewProps;
-  // At runtime the shell holds one controller per open Code thread; these tests
+  // At runtime the shell holds one controller per open checkout thread; these tests
   // stand in one for the thread the fixture tab is bound to.
   checkoutThreadControllers.publish(codeIds.thread as never, props.checkoutThreadController);
   if ("threadId" in tab)

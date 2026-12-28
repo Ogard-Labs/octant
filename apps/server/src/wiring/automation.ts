@@ -1359,7 +1359,7 @@ export function wireAutomation(deps: AutomationDependencies) {
     return current() ? current : undefined;
   }
   /**
-   * The level a Code or Work thread runs at now, Auto included; none for a
+   * The level a checkout or folder thread runs at now, Auto included; none for a
    * thread that is gone or cannot be read. An agent's change to a routine
    * compares it with the agent's own.
    */
@@ -1476,7 +1476,7 @@ export function wireAutomation(deps: AutomationDependencies) {
     };
   };
 
-  /** Only a Code thread has a folder that is looked at again; the host looks as itself. */
+  /** Only a checkout thread has a folder that is looked at again; the host looks as itself. */
   const recheckThreadFolder = async ({
     mode,
     threadId,
@@ -2356,7 +2356,7 @@ export function wireAutomation(deps: AutomationDependencies) {
   // routine records alone, so a server thread is offered the same proposal
   // and routine tools, with the same asks and refusals, as a local one.
   contributeServerCodeTools(routineToolsForCheckoutTurn);
-  // A Chat thread in a Chat Project may set up a routine that runs in
+  // A text thread in a Chat Project may set up a routine that runs in
   // itself, and nothing else; one outside a Project has nowhere for a routine
   // to live. Chat has no level, so Strict and the person's setting decide the
   // card. Its answer is the host's own receipt, so it does not mark the thread.

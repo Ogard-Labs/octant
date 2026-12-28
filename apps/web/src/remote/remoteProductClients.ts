@@ -320,13 +320,13 @@ export interface RemoteProductClients {
   readonly playbooks?: Pick<PlaybookClient, "read" | "execute">;
   readonly harnessQuestions?: Pick<NativeHarnessClient, "session" | "answerQuestion">;
   /**
-   * A Code thread's files, listed, searched and watched for the Files panel.
+   * A checkout thread's files, listed, searched and watched for the Files panel.
    * The host judges every read: its folder for any session that can open the
    * thread, a file elsewhere on the host for its own person alone.
    */
   readonly codeFileListing?: CodeFileListingClient;
   /**
-   * A Code thread's iOS Simulator: its destinations, its live screen and its
+   * A checkout thread's iOS Simulator: its destinations, its live screen and its
    * input. The host takes it from a device its own person paired at Full or
    * at Approve and steer.
    */

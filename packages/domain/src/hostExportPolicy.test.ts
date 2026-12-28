@@ -47,7 +47,7 @@ const threadOwnedCanvas = {
 };
 
 describe("projectHostExportCanvas", () => {
-  it("keeps a Canvas owned by a Chat thread outside every Project, with its whole definition", () => {
+  it("keeps a Canvas owned by a text thread outside every Project, with its whole definition", () => {
     expect(projectHostExportCanvas(threadOwnedCanvas)).toEqual(threadOwnedCanvas);
   });
 

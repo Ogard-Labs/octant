@@ -9,7 +9,7 @@ import {
 import { ProjectPolicyRejected } from "./projectPolicy";
 
 /**
- * Per-Project default for how new Code threads start.
+ * Per-Project default for how new checkout threads start.
  *
  * This is a Project habit, not a second workspace product: the only values are
  * the checkout kinds Code already creates, the create dialog still overrides

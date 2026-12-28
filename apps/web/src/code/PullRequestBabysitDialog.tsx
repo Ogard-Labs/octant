@@ -130,7 +130,7 @@ export function OverviewBabysitDialog(props: {
   readonly client: BabysitClient;
   readonly row: CodeProjectPullRequestRow;
   /**
-   * Starts a Code thread in the request's Project that asks to babysit it.
+   * Starts a checkout thread in the request's Project that asks to babysit it.
    * With nothing linked it is the way on: the dialog said where to go and
    * offered only Close.
    */
@@ -163,7 +163,7 @@ export function OverviewBabysitDialog(props: {
       placeholder="Choose the thread for repairs"
       missing="Choose a thread first."
       // The list has no action that links a thread, so the sentence names the
-      // places that do: the Code thread that made the request, or a new one
+      // places that do: the checkout thread that made the request, or a new one
       // started from its branch.
       empty={
         onStartThread === undefined

@@ -111,7 +111,7 @@ describe("a phone's own Private page", () => {
   });
 });
 
-describe("importing an HTML page into a Canvas from a Chat thread on the phone", () => {
+describe("importing an HTML page into a Canvas from a text thread on the phone", () => {
   it("names the thread's Project in the workspace scope and asks for no more than a Chat Canvas", () => {
     const request = mobileChatCanvasHtmlImport({
       requestId: "50000000-0000-4000-8000-000000000001",

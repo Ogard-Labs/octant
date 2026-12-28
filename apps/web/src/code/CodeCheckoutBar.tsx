@@ -4,7 +4,7 @@ import { useCodeCheckout } from "../environment/CodeCheckoutContext";
 import { GitBranch, GitPullRequest, Worktree } from "../ui/icons";
 
 /**
- * Where a Code thread runs, at the start of its strip. A local thread names its
+ * Where a checkout thread runs, at the start of its strip. A local thread names its
  * branch, or its worktree, and opens the Environment panel, which holds its Git.
  * A thread in a server Project has no checkout this host reads: it names the
  * server and folder, and carries the Git tab and Create pull request itself.

@@ -62,7 +62,7 @@ export const threadFolderNameKey = (name: string): string => name.trim().normali
 export const THREAD_FOLDER_LISTS = ["work", "code"] as const satisfies ReadonlyArray<ThreadRoute>;
 export type ThreadFolderList = (typeof THREAD_FOLDER_LISTS)[number];
 
-/** The list a computer files a thread in. Chat threads are filed with Work, as its sidebar lists them. */
+/** The list a computer files a thread in. Text threads are filed with Work, as its sidebar lists them. */
 export const threadFolderList = (mode: ThreadRoute): ThreadFolderList =>
   mode === "code" ? "code" : "work";
 

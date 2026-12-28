@@ -1597,7 +1597,7 @@ describe("FolderlessThreadService", () => {
         hostId: "local",
         title: prompt,
       });
-      if (created.kind !== "thread-created") throw new Error("Expected a Chat thread.");
+      if (created.kind !== "thread-created") throw new Error("Expected a text thread.");
       const threadId = created.thread.id;
       const sent = await service.execute(
         {
@@ -2684,7 +2684,7 @@ describe("FolderlessThreadService", () => {
     expect(fakeDriver.sentTurns).toHaveLength(0);
   });
 
-  it("leaves an ordinary Chat thread's turn untouched by the Side Chat resolver", async () => {
+  it("leaves an ordinary text thread's turn untouched by the Side Chat resolver", async () => {
     const { service, fakeDriver } = openFixture({
       // Undefined means "not a sidecar": an ordinary thread must not gain a
       // source-context block, and must not be refused.
@@ -3380,7 +3380,7 @@ describe("FolderlessThreadService", () => {
     expect(bootstrap.threads).toEqual([]);
   });
 
-  it("excludes archived Chat threads from the bootstrap navigation source", async () => {
+  it("excludes archived text threads from the bootstrap navigation source", async () => {
     const { service } = openFixture();
     const active = await service.execute({
       kind: THREAD_COMMAND.text.create,
@@ -3792,7 +3792,7 @@ describe("FolderlessThreadService", () => {
     expect(service.read(created.thread.id).thread.projectId).toBeUndefined();
   });
 
-  it("moves a No-project Chat thread into a Chat Project without changing its kind, history or settings", async () => {
+  it("moves a No-project text thread into a Chat Project without changing its kind, history or settings", async () => {
     const { service } = openFixture();
     const created = await service.execute({
       kind: THREAD_COMMAND.text.create,
@@ -5110,7 +5110,7 @@ describe("FolderlessThreadService", () => {
       hostId: "local",
       title: "Scratch",
     });
-    if (created.kind !== "thread-created") throw new Error("Expected a Chat thread.");
+    if (created.kind !== "thread-created") throw new Error("Expected a text thread.");
     await service.execute({
       kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
@@ -5132,7 +5132,7 @@ describe("FolderlessThreadService", () => {
       hostId: "local",
       title: "Scratch",
     });
-    if (created.kind !== "thread-created") throw new Error("Expected a Chat thread.");
+    if (created.kind !== "thread-created") throw new Error("Expected a text thread.");
 
     const sent = await service.execute({
       kind: THREAD_COMMAND.text.sendTurn,
@@ -5350,7 +5350,7 @@ describe("FolderlessThreadService", () => {
     ).toBeUndefined();
   });
 
-  it("offers a connector marked for every new thread in a new Chat thread without @, and unmarking leaves that thread unchanged", async () => {
+  it("offers a connector marked for every new thread in a new text thread without @, and unmarking leaves that thread unchanged", async () => {
     const marked = "30000000-0000-4000-8000-000000000009";
     let marks: ReadonlyArray<string> = [];
     const resolveExtensionSelectionContext = vi.fn(async (input) => ({
@@ -5396,7 +5396,7 @@ describe("FolderlessThreadService", () => {
     expect(service.read(after.thread.id).turns[0]?.extensionSelections).toBeUndefined();
   });
 
-  it("a Chat thread on a model without tool support skips its offered connectors and still runs", async () => {
+  it("a text thread on a model without tool support skips its offered connectors and still runs", async () => {
     const marked = "30000000-0000-4000-8000-000000000010";
     const resolveExtensionSelectionContext = vi.fn(async (input) => ({
       selections: input.selections,
@@ -9505,7 +9505,7 @@ describe("FolderlessThreadService", () => {
     });
   });
 
-  it("lists only an active Chat thread as one a Needs you row may name", async () => {
+  it("lists only an active text thread as one a Needs you row may name", async () => {
     const { service } = openFixture({});
     const created = await service.execute({
       kind: THREAD_COMMAND.text.create,
@@ -11106,9 +11106,9 @@ describe("FolderlessThreadService", () => {
     expect(service.read(created.thread.id).turns).toHaveLength(0);
   });
 
-  it("offers a harness Chat thread with research on exactly one web search", async () => {
+  it("offers a harness text thread with research on exactly one web search", async () => {
     const windowId = "84000000-0000-4000-8000-000000000097" as WindowId;
-    // The harness's own tool set offers `web-search` to a Chat thread with
+    // The harness's own tool set offers `web-search` to a text thread with
     // research on; the turn must not add a second search beside it.
     const harnessSearch = vi.fn(async () => ({ result: { query: "x", results: [] } }));
     const { service, fakeDriver } = openFixture({
@@ -13473,7 +13473,7 @@ describe("FolderlessThreadService provider session recovery", () => {
   });
 });
 
-describe("completing and snoozing a Chat thread", () => {
+describe("completing and snoozing a text thread", () => {
   const later = "2099-01-02T09:00:00.000Z";
 
   async function createThread(service: FolderlessThreadService) {
@@ -13665,7 +13665,7 @@ describe("completing and snoozing a Chat thread", () => {
   });
 });
 
-describe("pinning a Chat thread to the sidebar", () => {
+describe("pinning a text thread to the sidebar", () => {
   async function createThread(service: FolderlessThreadService) {
     const created = await service.execute({
       kind: THREAD_COMMAND.text.create,
@@ -13837,7 +13837,7 @@ describe("pinning a Chat thread to the sidebar", () => {
   });
 });
 
-describe("a Chat thread a person only renamed, pinned or snoozed", () => {
+describe("a text thread a person only renamed, pinned or snoozed", () => {
   const renamedAt = "2026-07-19T22:20:00.000Z";
   const pinnedAt = "2026-07-19T22:30:00.000Z";
   const snoozedAt = "2026-07-19T22:40:00.000Z";
@@ -13906,7 +13906,7 @@ describe("a Chat thread a person only renamed, pinned or snoozed", () => {
   });
 });
 
-describe("an Undo of a Chat thread's Settle", () => {
+describe("an Undo of a text thread's Settle", () => {
   const settledAt = "2026-07-19T22:20:00.000Z";
   const answeredAt = "2026-07-19T22:30:00.000Z";
   const undoneAt = "2026-07-19T22:40:00.000Z";
@@ -15030,7 +15030,7 @@ describe("agent result delivery", () => {
         hostId: "local",
         title,
       });
-      if (result.kind !== "thread-created") throw new Error("Expected a Chat thread.");
+      if (result.kind !== "thread-created") throw new Error("Expected a text thread.");
       return result.thread;
     };
     let parent = await create("Parent");
@@ -15376,7 +15376,7 @@ describe("agent result delivery", () => {
   });
 });
 
-describe("a Chat thread made from a thread marked with outside content", () => {
+describe("a text thread made from a thread marked with outside content", () => {
   const windowId = "84000000-0000-4000-8000-0000000000f0" as WindowId;
 
   /** A source thread with one answered turn, ready to branch from. */
@@ -18302,7 +18302,7 @@ describe("moving a personal conversation", () => {
       hostId: "local",
       title: "Release notes",
     });
-    if (created.kind !== "thread-created") throw new Error("Expected a Chat thread.");
+    if (created.kind !== "thread-created") throw new Error("Expected a text thread.");
     const threadId = created.thread.id;
     if (citationUrl)
       await laptop.service.execute({
@@ -19292,7 +19292,7 @@ describe("moving a personal conversation", () => {
   });
 });
 
-describe("the model a Chat thread's agents run on", () => {
+describe("the model a text thread's agents run on", () => {
   const person = {
     initiator: "user" as const,
     windowId: decodeWindowId(ids.actor),

@@ -518,7 +518,7 @@ describe("a workflow waiting on a pull request", () => {
     },
   );
 
-  it("offers Retry after a Code thread is archived during a pull request read", async () => {
+  it("offers Retry after a checkout thread is archived during a pull request read", async () => {
     let archived = false;
     const { h, demands, observe } = host({ threadInProject: () => !archived });
     const { run, replay, options } = await publishedStep(h);

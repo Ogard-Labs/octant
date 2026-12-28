@@ -426,7 +426,7 @@ describe("UsageResumeService", () => {
     );
   });
 
-  it("settles invalidated when a provider turn runs on a scheduled Code thread", async () => {
+  it("settles invalidated when a provider turn runs on a scheduled checkout thread", async () => {
     const connection = openConnection();
     const spies = { chat: portSpies(), work: portSpies(), code: portSpies() };
     const { store } = serviceWith(connection, spies);

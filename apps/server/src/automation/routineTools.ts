@@ -674,7 +674,7 @@ function refused(reason: string, message: string): ToolOutcome {
 }
 
 /**
- * The routine tools for one Work or Code thread's turn. Reads show the
+ * The routine tools for one folder or checkout thread's turn. Reads show the
  * routines a thread like this one could have made, in its own Project and
  * mode. Octant's own tools show no card outside Strict (maintainer decision,
  * 2026-12-07), so there a pause or archive of this thread's own routine, and a
@@ -723,7 +723,7 @@ export function createRoutineTools(input: {
   readonly now: () => number;
 }): AppManagedToolSet {
   const mode = input.thread.mode;
-  // Chat has no routines a thread can see or change, so a Chat thread is
+  // Chat has no routines a thread can see or change, so a text thread is
   // never offered the tool, and a call that names it anyway is refused here.
   if (mode === "chat") {
     return {
@@ -746,7 +746,7 @@ export function createRoutineTools(input: {
   /**
    * A change waits for the person under Strict, and also where the turn's
    * level cannot be read: Plan cannot then be ruled out, and Plan changes no
-   * routine. A Work thread with no running turn reads no level.
+   * routine. A folder thread with no running turn reads no level.
    */
   const waitsForThePerson = (posture: ProviderExecutionPolicy | undefined) =>
     strict() || posture === undefined;

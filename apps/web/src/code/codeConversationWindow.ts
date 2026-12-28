@@ -9,7 +9,7 @@ import { refreshNewestTurns } from "@octant/domain";
 import type { LoadEarlierMessagesState } from "../transcript/LoadEarlierMessages";
 import type { CodeConversationMessage, CheckoutTurnUsage } from "./checkoutThreadControllerState";
 
-/** How many turns a Code thread opens on, and how many each Load earlier adds. */
+/** How many turns a checkout thread opens on, and how many each Load earlier adds. */
 export const CODE_CONVERSATION_PAGE_TURNS = 20;
 
 /**

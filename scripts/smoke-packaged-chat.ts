@@ -494,7 +494,7 @@ async function smokeFolderlessTurn(
   const view = await readThreadWithoutFolder(capability, threadId);
   const thread = isRecord(view.thread) ? view.thread : undefined;
   if (thread === undefined || typeof thread.version !== "number") {
-    throw new Error("Packaged Chat thread version evidence is invalid.");
+    throw new Error("Packaged text thread version evidence is invalid.");
   }
   const result = await chatRequest("/api/chat/commands", capability, {
     kind: THREAD_COMMAND.text.sendTurn,

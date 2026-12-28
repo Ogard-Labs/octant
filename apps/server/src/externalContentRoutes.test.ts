@@ -496,7 +496,7 @@ describe("the thread's own mode, read through its message queue", () => {
 
 describe("a thread with a message still in its queue", () => {
   it("refuses the clear while a moving or paused queue holds a message, and clears once it is empty", async () => {
-    // An idle Chat thread as its own mode sees it: no attempt queued or running.
+    // An idle text thread as its own mode sees it: no attempt queued or running.
     const port = createThreadMessageQueuePort({
       persistence: {
         readThreadWithoutFolder: () => ({

@@ -716,7 +716,7 @@ describe("LocalServerService stop", () => {
     expect(stop).toHaveBeenCalledTimes(1);
   });
 
-  it("rejects every command when the thread is not a bound Code thread", async () => {
+  it("rejects every command when the thread is not a bound checkout thread", async () => {
     const service = new LocalServerService({
       listeners: { observe: async () => ({ status: "observed", listeners: [] }) },
       hostScopes: noHostScopes,

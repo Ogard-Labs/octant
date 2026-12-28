@@ -24,7 +24,7 @@ const decodeAnswer = Schema.decodeUnknownSync(CredentialRequestAnswer, {
 });
 
 /**
- * Lists pending and settled one-use credential requests for one Code thread on
+ * Lists pending and settled one-use credential requests for one checkout thread on
  * a paired host. Throws on non-2xx so callers can separate empty from error.
  */
 export async function listMobileCredentialRequests(input: {
@@ -62,7 +62,7 @@ export async function answerMobileCredentialRequest(input: {
 
 /**
  * Reads saved command bindings, pending run requests, and recent receipts for
- * one Code thread on a paired host.
+ * one checkout thread on a paired host.
  */
 export async function readMobileCommandCredentials(input: {
   readonly transport: MobileRemoteTransport;

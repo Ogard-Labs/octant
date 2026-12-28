@@ -13,7 +13,7 @@ import {
 } from "../documents/cloudDocumentScope.test-support";
 import { createOfficeScope } from "./previewOfficeScope";
 
-it("requires the same active local Work thread and refuses Done, Plan, a running Plan turn or a rebound Project", () => {
+it("requires the same active local folder thread and refuses Done, Plan, a running Plan turn or a rebound Project", () => {
   const { owner, work, context } = documentTask("work");
   const target = decodePreviewTarget({
     kind: "file",

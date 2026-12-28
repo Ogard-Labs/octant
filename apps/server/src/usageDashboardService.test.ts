@@ -200,7 +200,7 @@ describe("readUsageDashboard", () => {
     expect(records.map((record) => record.outputTokens)).toEqual([70, 70]);
   });
 
-  it("resolves Project attribution from the durable chat thread projection", () => {
+  it("resolves Project attribution from the durable text thread projection", () => {
     const connection = connect();
     seedFolderlessThread(connection, ids.project);
     seedUsageRow(connection);
@@ -348,7 +348,7 @@ describe("readUsageDashboard", () => {
     expect(read(connection).detail.map((row) => row.subjectId)).toEqual([libraryJob]);
   });
 
-  it("filters Chat and Code thread usage by the durable Project", () => {
+  it("filters text and checkout thread usage by the durable Project", () => {
     const connection = connect();
     seedFolderlessThread(connection, ids.project);
     seedCheckoutThread(connection, ids.project);

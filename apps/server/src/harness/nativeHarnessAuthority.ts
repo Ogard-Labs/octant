@@ -26,7 +26,7 @@ export interface NativeHarnessAuthorityOptions {
   >;
   readonly folderThreads: Pick<FolderThreadProjection, "read">;
   /**
-   * The access a Work thread's running turn holds. A goal-loop round can run
+   * The access a folder thread's running turn holds. A goal-loop round can run
    * ask-first on an auto-accept thread; edits answer to the round, not the
    * thread. Without it, or with no turn running, Work edits ask first.
    */
@@ -35,12 +35,12 @@ export interface NativeHarnessAuthorityOptions {
   /** Whether Strict is on for a thread now; absent reads as Strict. */
   readonly readStrict?: (threadId: string) => boolean;
   /**
-   * Whether a Code thread runs in a server Project, on the checkout that
+   * Whether a checkout thread runs in a server Project, on the checkout that
    * Project derives. Such a Project lives in its own catalog, not in the
    * Project catalog the resolver reads.
    */
   readonly holdsServerCheckoutThread?: (thread: ThreadWithCheckout) => boolean;
-  /** Whether a Work thread runs in a server Work Project, on the binding that Project derives. */
+  /** Whether a folder thread runs in a server Work Project, on the binding that Project derives. */
   readonly holdsServerFolderThread?: (thread: ThreadWithFolderGrant) => boolean;
   readonly clock?: () => string;
 }
@@ -55,7 +55,7 @@ export interface NativeHarnessAuthority {
  * The harness's view of the single authority choke point.
  *
  * Granted authority comes from the thread's own durable record — a Chat
- * thread and its Project when it has one, a Work thread's bound root, a Code
+ * thread and its Project when it has one, a folder thread's bound root, a Code
  * thread's checkout — and the live facts the policy needs come from the same
  * records plus the taint projection. Nothing is taken from the model's request.
  */
@@ -68,8 +68,8 @@ export function createNativeHarnessAuthority(
     persistence: options.persistence,
     folderThreads: options.folderThreads,
   });
-  // Chat resolves through the same resolver as Work and Code. A Chat thread
-  // needs no Project to hold authority: most new Chat threads have none, and
+  // Chat resolves through the same resolver as Work and Code. A text thread
+  // needs no Project to hold authority: most new text threads have none, and
   // requiring one refused every harness tool call on them as stale.
   // A server thread holds its Project's authority as a local thread holds
   // its own: active thread, enabled provider, and the root and checkout its

@@ -93,7 +93,7 @@ export interface ThreadMessageQueuePortDependencies {
     thread: ThreadWithCheckout,
   ) => ThreadWithCheckout;
   /**
-   * Where a Code thread's managed worktree stands when the host removed its
+   * Where a checkout thread's managed worktree stands when the host removed its
    * folder. A message for such a thread is refused with the host's sentence
    * about it, not a bare "unavailable".
    */
@@ -391,7 +391,7 @@ export function createThreadMessageQueuePort(
         facts.thread.completedAt !== undefined ||
         (facts.thread.projectId !== undefined && project?.lifecycle !== "active") ||
         ("checkoutAvailable" in facts && !facts.checkoutAvailable) ||
-        // A Work thread a person marked Done takes no new message: the queue
+        // A folder thread a person marked Done takes no new message: the queue
         // keeps what it holds, shown as held, until the thread is reopened.
         ("markedDone" in facts && facts.markedDone))
     )

@@ -1267,7 +1267,7 @@ describe("octant_report_finished tool and receipt store", () => {
     }
   });
 
-  it("marks a Work receipt stale when a sibling Work thread edits files in the same Project folder, while keeping distinct folders isolated", async () => {
+  it("marks a Work receipt stale when a sibling folder thread edits files in the same Project folder, while keeping distinct folders isolated", async () => {
     const { journal } = openTestJournal();
     const { store, unsubscribe } = makeStore(journal);
     try {
@@ -1375,7 +1375,7 @@ describe("octant_report_finished tool and receipt store", () => {
       await recordReceiptFor(workDisjointSubdir, String(PROJECT_ID));
       await recordReceiptFor(workOtherProject, String(otherProjectId));
 
-      // Sibling Work thread B writes a file in the shared Project folder (`docs`).
+      // Sibling folder thread B writes a file in the shared Project folder (`docs`).
       journal.append({
         aggregate: {
           aggregateType: "work-turn",

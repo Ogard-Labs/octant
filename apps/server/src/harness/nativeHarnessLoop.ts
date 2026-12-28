@@ -89,7 +89,7 @@ function workStillReflected(mode: ThreadRoute | undefined): string {
 /**
  * The note in front of a cut. It names message numbers only when the lead is
  * offered `journal-lookup` and every number it names is already journaled, so
- * the model is never handed a handle it cannot fetch. A Chat thread has no
+ * the model is never handed a handle it cannot fetch. A text thread has no
  * folder, so its note does not point the lead at files it cannot reach.
  */
 function omittedHistoryNote(

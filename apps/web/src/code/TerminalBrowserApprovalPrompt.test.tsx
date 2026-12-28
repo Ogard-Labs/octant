@@ -255,7 +255,7 @@ describe("TerminalBrowserApprovalPrompt", () => {
     expect(screen.queryByRole("button", { name: "Allow all sites in this profile" })).toBeNull();
   });
 
-  it("shows only this Code thread's requests, not another thread's or a Work thread's", async () => {
+  it("shows only this checkout thread's requests, not another thread's or a folder thread's", async () => {
     const browser = client([
       approval({ threadId: "33333333-3333-4333-8333-333333333333" }),
       approval({ mode: "work" }),

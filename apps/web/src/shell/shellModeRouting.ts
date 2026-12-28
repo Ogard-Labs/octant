@@ -5,7 +5,7 @@ import type { ThreadNavigationItem, ThreadRowActivity } from "./navigationModel"
 import type { ThreadSearchListingStatus } from "./ThreadSearchOverlay";
 
 /**
- * What a Code thread's status dot says.
+ * What a checkout thread's status dot says.
  *
  * A turn parked on the agent's own approval says `attention` before anything
  * else: the thread cannot go on until the person decides, so it is not working.

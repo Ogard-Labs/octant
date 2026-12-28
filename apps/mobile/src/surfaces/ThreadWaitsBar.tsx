@@ -152,7 +152,7 @@ function wakeupEntry(
 
 /**
  * One line above the composer for the pull requests and wake-ups an idle Work
- * or Code thread waits on; a tap opens each with what ends it. The one thing
+ * or checkout thread waits on; a tap opens each with what ends it. The one thing
  * waiting is ended from the line. Tasks and subagents are the agents pill's.
  */
 export function ThreadWaitsBar(props: ThreadWaitsBarProps) {

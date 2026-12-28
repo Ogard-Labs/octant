@@ -430,7 +430,7 @@ describe("a marked run's ingestion receipt", () => {
     90_000,
   );
 
-  it("a person who clears a continued Code thread and starts a turn while the step's send is staged gets no receipt in the middle of their turn, and the step runs after it", async () => {
+  it("a person who clears a continued checkout thread and starts a turn while the step's send is staged gets no receipt in the middle of their turn, and the step runs after it", async () => {
     const host = await realHost({ mode: "code" });
     const runId = await host.startRun(enable(host, "code"));
     markRun(host, runId);
@@ -487,7 +487,7 @@ describe("a marked run's ingestion receipt", () => {
     expect(host.provider.requestsMarked("[fx:second]")).toHaveLength(1);
   }, 90_000);
 
-  it("a person's turn started on a Work thread while the step's continuation is prepared supersedes the continuation, and no receipt is recorded in the middle of that turn", async () => {
+  it("a person's turn started on a folder thread while the step's continuation is prepared supersedes the continuation, and no receipt is recorded in the middle of that turn", async () => {
     const host = await realHost();
     const runId = await host.startRun(enable(host, "work"));
     markRun(host, runId);

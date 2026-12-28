@@ -219,7 +219,7 @@ export function wireReplica(deps: ReplicaDependencies) {
     syncOff: () => replicaStoreSettingsService.turnSyncOff(),
   });
   // Publish and pull for artifacts. With sync off, or no identity in a
-  // replica, nothing is queued and no store is called; a Code thread under
+  // replica, nothing is queued and no store is called; a checkout thread under
   // Plan mode publishes nothing, the same promise the mirror keeps.
   const syncStore = () => (connectLibrary.isOn ? connectLibrary.replica : replicaMembershipService);
   const artifactSyncService = new ReplicaArtifactSyncService({
@@ -240,7 +240,7 @@ export function wireReplica(deps: ReplicaDependencies) {
     canvasIds: () => persistence.canvasProjection.snapshot().keys(),
     projectName: (projectId) =>
       persistence.readProjects().find((project) => String(project.id) === projectId)?.name,
-    // A Work or Code thread in Plan syncs nothing out; Chat has no Plan.
+    // A folder or checkout thread in Plan syncs nothing out; Chat has no Plan.
     planMode: (version) => {
       const provenance = version.definition.provenance;
       if (provenance.mode === "work")

@@ -168,7 +168,7 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
     hostId: previewHostId,
     uuid: randomUUID,
   });
-  // Shared by the Files panel route and a Side Chat about a Work thread, so
+  // Shared by the Files panel route and a Side Chat about a folder thread, so
   // both list a Project folder with the same confinement and ordering.
   const workFileListingService = new WorkFileListingService({
     filesystem: liveWorkFilesystem,

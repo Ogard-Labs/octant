@@ -32,7 +32,7 @@ interface SideTaskThreadStanding {
   readonly projectId?: ProjectId | undefined;
   /**
    * Whether the thread's own agent could put the outside-content question to
-   * its person at the thread's level. A Work or Code thread in Plan asks
+   * its person at the thread's level. A folder or checkout thread in Plan asks
    * nobody, so a yes on the card would start what that agent could not.
    */
   readonly personAnswersOutsideContent: boolean;
@@ -167,8 +167,8 @@ function threadStanding(
       parent.parentRoute.projectId === undefined
         ? undefined
         : decodeProjectId(parent.parentRoute.projectId),
-    // A Chat thread's grant is fixed at Plan and its turns still ask their
-    // person. A Work or Code thread in Plan has no ask, so its agent is
+    // A text thread's grant is fixed at Plan and its turns still ask their
+    // person. A folder or checkout thread in Plan has no ask, so its agent is
     // refused there and a click is too.
     personAnswersOutsideContent:
       parent.parentMode === "chat" || parent.liveAuthority.executionPolicy !== "plan",

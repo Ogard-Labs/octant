@@ -11,7 +11,7 @@ import { drawn } from "./surfaceScenes";
 
 /**
  * A paragraph of a Word file on this computer, edited from the Document tool
- * beside its Work thread and refused at Save because the file changed: the
+ * beside its folder thread and refused at Save because the file changed: the
  * words as they were, as they are now, the proposal and the notice over it.
  */
 

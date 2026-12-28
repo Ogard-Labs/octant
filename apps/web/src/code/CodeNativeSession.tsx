@@ -96,7 +96,7 @@ const lastWritten = (milliseconds: number) =>
   });
 
 /**
- * Starting an empty Work or Code thread from a session its provider keeps for
+ * Starting an empty folder or checkout thread from a session its provider keeps for
  * this folder and account, begun outside Octant, and, once started from one,
  * the session's own id in the thread's details. Nothing shows for a thread
  * that has messages of its own and was not started from a session, or while

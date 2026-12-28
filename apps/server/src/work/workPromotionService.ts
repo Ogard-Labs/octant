@@ -48,7 +48,7 @@ export interface WorkPromotionProjectPort {
 }
 
 /**
- * Port for creating the linked Code thread on approval. Implementations MUST
+ * Port for creating the linked checkout thread on approval. Implementations MUST
  * be idempotent on `proposalId`: calling `createApprovalGatedThread` twice
  * with the same `proposalId` returns the same `checkoutThreadId`. `cancelCheckoutThread`
  * is best-effort cleanup for the race where a concurrent dismiss/expire wins
@@ -139,7 +139,7 @@ function mapEventStoreFailure(
  * linked-promotion proposal when Work work becomes software engineering,
  * never switches mode silently, and never carries Work filesystem authority
  * into Code. The user approves the promotion; the approve command creates the
- * linked Code thread through the ordinary authoritative flow with an
+ * linked checkout thread through the ordinary authoritative flow with an
  * approval-gated execution policy. Dismiss and expire are the user and system
  * terminal transitions. Every transition is journaled as a versioned
  * `work.promotion-recorded@1` event and applied to the rebuildable
@@ -350,7 +350,7 @@ export class WorkPromotionService {
       );
     }
 
-    // The Code thread port is idempotent on proposalId. If the journal
+    // The checkout thread port is idempotent on proposalId. If the journal
     // append below fails because a concurrent dismiss/expire won the race,
     // we best-effort cancel the created thread to avoid an orphan. The
     // event journal remains the authoritative record of the approval.

@@ -33,7 +33,7 @@ export interface WorkSessionRouteDependencies {
   readonly windowAuthorityStore: WindowAuthorityStore;
   /**
    * Whether this window may read and stop the thread's live tasks: a window
-   * on this host holding the thread's Project, as for a Code thread's.
+   * on this host holding the thread's Project, as for a checkout thread's.
    */
   readonly canOpenThread: (windowId: WindowId, threadId: ThreadId) => boolean;
   readonly liveTasks: (threadId: ThreadId) => LiveTasks | undefined;
@@ -54,8 +54,8 @@ export interface WorkSessionRouteDependencies {
 }
 
 /**
- * The Work thread's kept provider session, as Code's session routes read a
- * Code thread's. `GET /api/work-live-tasks?threadId=` reads the background
+ * The folder thread's kept provider session, as Code's session routes read a
+ * checkout thread's. `GET /api/work-live-tasks?threadId=` reads the background
  * tasks it still runs after its turn completed and `POST
  * /api/work-live-tasks/stop` stops them with the session, both for a window
  * that holds the thread's Project. `GET /api/work-native-sessions?threadId=`

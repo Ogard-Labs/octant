@@ -539,7 +539,7 @@ describe("phone thread panes", () => {
     });
   });
 
-  it("takes a Code thread's context fill from the newest turn that reported one", async () => {
+  it("takes a checkout thread's context fill from the newest turn that reported one", async () => {
     const turn = (operationId: string, usage?: Record<string, number>) => ({
       operationId,
       providerInstanceId: "10000000-0000-4000-8000-000000000001",

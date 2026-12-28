@@ -34,7 +34,7 @@ type SourcePoint = Readonly<Record<string, string | number>>;
 interface ParentContextSource {
   readonly mode: ThreadRoute;
   readonly threadId: string;
-  /** Absent for a Chat thread outside any Project. */
+  /** Absent for a text thread outside any Project. */
   readonly projectId?: string;
   readonly threadVersion: number;
   readonly externalContentIngested: boolean;
@@ -844,7 +844,7 @@ type CodeScan =
     }
   | { readonly status: "unavailable"; readonly reason: AgentRunParentContextUnavailableReason };
 
-/** Feeds one Code thread's public messages, oldest first, into a shared window. */
+/** Feeds one checkout thread's public messages, oldest first, into a shared window. */
 function scanCodeConversation(
   input: AdmittedParentCodeContextInput,
   selected: ReturnType<typeof recentMessages>,

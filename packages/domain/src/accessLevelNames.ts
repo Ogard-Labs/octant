@@ -19,7 +19,7 @@ const ACCESS_LEVEL_NAMES: Readonly<Record<PermissionMode, string>> = {
 
 /**
  * A level's name from any of the forms it is stored in: a picker's mode, a
- * Work thread's access or a Code posture. The approval-gated posture is Ask
+ * folder thread's access or a Code posture. The approval-gated posture is Ask
  * first, and Auto where a reviewer answers its prompts (`reviewed`).
  */
 export function accessLevelName(

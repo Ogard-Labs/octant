@@ -362,7 +362,7 @@ export interface CanvasRouteDependencies {
    */
   readonly desktopBridgeSecret?: string;
   /**
-   * The host's snapshot of a page a Work or Code thread published, when the
+   * The host's snapshot of a page a folder or checkout thread published, when the
    * window may read that thread. Absent leaves published pages unrunnable.
    */
   readonly findPublishedSnapshot?: (
@@ -3007,7 +3007,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
           // A Canvas carries its Project, so a choice made here is remembered
           // for that Project. The host folder is the same choice made for a
           // thread filed nowhere, and travels through the same command; a
-          // Canvas owned by a Chat thread outside every Project uses it.
+          // Canvas owned by a text thread outside every Project uses it.
           const provenance = entry.currentVersion.definition.provenance;
           const scope: CanvasExportFolderScope = provenance.projectId === null ? "host" : "project";
           const folder = folders.folderFor(
@@ -3221,7 +3221,7 @@ type AuthorizedCanvasContext =
   | {
       readonly kind: "ok";
       readonly activeContext: CanvasActiveContext;
-      /** Absent for a Canvas owned by a Chat thread outside every Project. */
+      /** Absent for a Canvas owned by a text thread outside every Project. */
       readonly project:
         | {
             readonly id: string;
@@ -3413,7 +3413,7 @@ async function resolveThreadReferenceCards(
     );
   }
   const { windowId } = reader;
-  // A Chat thread in no Project lists the Canvases it owns itself; they are
+  // A text thread in no Project lists the Canvases it owns itself; they are
   // read wherever the thread is, so a window in Chat is all it takes.
   if (projectId === null) {
     if (mode !== "chat") return [];
@@ -3478,7 +3478,7 @@ async function resolveAuthorizedContext(
   }
   if (activeContext === undefined) return { kind: "unauthorized" };
   const provenance = entry.currentVersion.definition.provenance;
-  // A Canvas owned by a Chat thread outside every Project has no Project to
+  // A Canvas owned by a text thread outside every Project has no Project to
   // match the window against: any window in Chat reaches it, and the Canvas
   // authority itself checks that its thread still exists.
   if (provenance.projectId === null) {
@@ -3756,7 +3756,7 @@ async function resolvePairedReadContext(
     mode: provenance.mode,
     projectId: provenance.projectId,
   };
-  // A Chat thread's own Canvas, from before the thread was filed anywhere,
+  // A text thread's own Canvas, from before the thread was filed anywhere,
   // stays the thread's wherever it is filed now.
   if (provenance.projectId === null) return { kind: "ok", activeContext, project: undefined };
   if (thread.projectId === null || String(thread.projectId) !== String(provenance.projectId)) {

@@ -26,7 +26,7 @@ it("opens a thread here through its own mode's sidebar choice", () => {
   expect(made.openPairedComputerThread).not.toHaveBeenCalled();
 });
 
-it("opens a Code thread on the computer that listed it, and no thread a paired computer's screen cannot show", () => {
+it("opens a checkout thread on the computer that listed it, and no thread a paired computer's screen cannot show", () => {
   const made = openers();
   openActiveWork(made, mini, { mode: "code", threadId });
   openActiveWork(made, mini, { mode: "work", threadId });

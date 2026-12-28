@@ -19,7 +19,7 @@ export const CLAUDE_ARTIFACTS_TELEMETRY_WARNING =
 
 /**
  * The person's setting that makes Claude's own Artifact tool available to
- * this account's Work and Code threads. Off unless they enable it, and only
+ * this account's folder and checkout threads. Off unless they enable it, and only
  * from a window on this host or a Full person-paired device (the server
  * refuses others). Canvas stays the default: each thread then chooses
  * artifacts for itself. Enabling it is a privacy decision, because a thread

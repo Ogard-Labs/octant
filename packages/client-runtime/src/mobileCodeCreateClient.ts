@@ -57,7 +57,7 @@ export interface MobileCodeProjectOption {
   readonly cloudMachine?: ServerProjectCloudMachine;
 }
 
-/** Where a new Code thread starts when its Project never chose. */
+/** Where a new checkout thread starts when its Project never chose. */
 export function mobileCodeProjectWorkspace(
   project: MobileCodeProjectOption,
 ): CodeNewThreadWorkspace {
@@ -616,7 +616,7 @@ async function openCheckoutThread(
 }
 
 /**
- * Make a Code thread under an id the phone chose, without a turn. Asked again
+ * Make a checkout thread under an id the phone chose, without a turn. Asked again
  * under that id it answers the thread already there, so it is made once.
  */
 export async function openMobileCheckoutThread(
@@ -632,7 +632,7 @@ export async function openMobileCheckoutThread(
 }
 
 /**
- * Create a project-backed, approval-gated Code thread and launch its first
+ * Create a project-backed, approval-gated checkout thread and launch its first
  * provider turn. Mobile never inherits remembered Full access implicitly.
  */
 export async function createMobileCodeFromPrompt(input: {
@@ -652,7 +652,7 @@ export async function createMobileCodeFromPrompt(input: {
   readonly terminalSession?: TerminalSessionImportRequest;
   /** The issue this thread starts from; the host reads it again itself. */
   readonly issue?: MobileThreadIssue;
-  /** When true, marks the new Code thread as a coordinator before its first turn. */
+  /** When true, marks the new checkout thread as a coordinator before its first turn. */
   readonly coordinator?: boolean;
   /** Optional branch review. Returning undefined cancels before thread creation. */
   readonly reviewCheckout?: (

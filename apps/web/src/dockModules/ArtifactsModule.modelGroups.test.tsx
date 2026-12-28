@@ -69,7 +69,7 @@ function canvasClientFor(mode: "chat" | "work", threadId: string, projectId: str
   };
 }
 
-it("hands a Chat thread's Canvas the Chat picker, so its model decides what the marks carry", async () => {
+it("hands a text thread's Canvas the Chat picker, so its model decides what the marks carry", async () => {
   const threadId = "11111111-1111-4111-8111-111111111112";
   render(
     <ArtifactsModule
@@ -87,7 +87,7 @@ it("hands a Chat thread's Canvas the Chat picker, so its model decides what the 
   expect(seen.props.at(-1)?.["providerGroups"]).toBe(chatGroups);
 });
 
-it("hands a Work thread's Canvas the Work picker", async () => {
+it("hands a folder thread's Canvas the Work picker", async () => {
   vi.stubGlobal(
     "fetch",
     vi.fn(async () => Response.json({ error: "Not in this test." }, { status: 404 })),

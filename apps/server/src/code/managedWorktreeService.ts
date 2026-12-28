@@ -291,7 +291,7 @@ export interface ManagedWorktreeGitPort {
 
 export interface ManagedWorktreeAuthorityPort {
   /**
-   * Whether this host has any record of a Code thread under this id: it exists,
+   * Whether this host has any record of a checkout thread under this id: it exists,
    * its history is journaled, or it was purged. Throws when that cannot be read.
    * A port without it cannot resume a half-finished creation rollback.
    */
@@ -371,7 +371,7 @@ type ManagedWorktreeDeferred = Readonly<{
 
 export interface ManagedWorktreeCreationInput {
   readonly personalMove?: true;
-  /** A delegated child has no Code thread binding. Its receipt gates execution. */
+  /** A delegated child has no checkout thread binding. Its receipt gates execution. */
   readonly child?: true;
   readonly seed?: ChildWorktreeSnapshotData;
   readonly authenticatedWindowId: WindowId;
@@ -786,12 +786,12 @@ export class ManagedWorktreeService {
 
   /**
    * Rolls back a managed worktree whose creation never completed binding to a
-   * Code thread (for example a journal failure or cancellation after the
+   * checkout thread (for example a journal failure or cancellation after the
    * worktree became ready). It removes the just-created worktree and marks the
    * receipt removed, without the thread-based cleanup authority check, because
    * no thread owns this worktree yet, forcing past any changes in it. A removal
    * that cannot complete leaves the receipt in cleanup-pending, and a later call
-   * resumes it only when no Code thread was ever recorded under its id: an
+   * resumes it only when no checkout thread was ever recorded under its id: an
    * archive cleanup leaves the same state, and purging its thread would
    * otherwise make that thread's work look like a leftover.
    */

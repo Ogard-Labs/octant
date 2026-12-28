@@ -762,7 +762,7 @@ export function useShellController(options: ShellControllerOptions) {
     const entries = contentTabs.get(paneId) ?? [];
     const entry = entries.find((candidate) => candidate.id === tabId);
     const shown = pane !== undefined && pane.surface.id === tabId;
-    // The user's Close on a Code thread's own tab destroys it whether or not
+    // The user's Close on a checkout thread's own tab destroys it whether or not
     // the pane currently shows it; moving a tab between panes goes through
     // `forgetMovedContentTab`, which destroys nothing and asks nothing.
     const target = shown ? pane.surface : entry;
@@ -1142,7 +1142,7 @@ export function useShellController(options: ShellControllerOptions) {
    * Resolves to whether the pane's surface actually left the workspace. When
    * the pane showed the last remaining welcome surface, closing it recreates
    * the default welcome pane and this reports `false` — nothing was lost.
-   * A Code thread's pane first asks about its Files drafts.
+   * A checkout thread's pane first asks about its Files drafts.
    */
   async function closePane(paneId: PaneId): Promise<boolean> {
     const before = committedShell.current;
@@ -1438,7 +1438,7 @@ export function useShellController(options: ShellControllerOptions) {
   return {
     activatePane,
     announcement: announcementEvent.message,
-    // The host reads a window's Code threads only in this Project.
+    // The host reads a window's checkout threads only in this Project.
     boundCodeProjectId: authoritative?.workspace.contextByMode.code.projectId ?? undefined,
     announcementSequence: announcementEvent.sequence,
     availableSurfaces,
@@ -2519,7 +2519,7 @@ function surfaceTab(
 
 /**
  * The Files close scope of the thread a surface owns, or nothing when the
- * surface is not a Code thread's own tab. An overview shares its thread's
+ * surface is not a checkout thread's own tab. An overview shares its thread's
  * scope; a file tab keeps a scope of its own so closing the thread's pane
  * leaves a file tab in another pane unasked. The host comes from the
  * surface itself — never the window's focus — so a close asks about the

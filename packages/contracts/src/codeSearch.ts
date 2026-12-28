@@ -72,7 +72,7 @@ export const CodeSearchMatch = Schema.Union([
 export type CodeSearchMatch = typeof CodeSearchMatch.Type;
 
 /**
- * One bounded, ephemeral search of the checkout bound to a Code thread.
+ * One bounded, ephemeral search of the checkout bound to a checkout thread.
  *
  * `truncated` is authoritative in the same way the listing's is: the renderer
  * must say the results are incomplete rather than presenting a bounded walk as

@@ -56,7 +56,7 @@ describe("guardrail levels", () => {
       "full-access",
     );
     expect(workProjectNewThreadAccess({}, "auto")).toBe("auto");
-    // Settings › Threads never saved: new Work threads start at Ask first.
+    // Settings › Threads never saved: new folder threads start at Ask first.
     expect(workProjectNewThreadAccess({}, undefined)).toBe("ask-first");
   });
 
@@ -797,7 +797,7 @@ describe("who reviews at Auto", () => {
 });
 
 describe("outside content at each level", () => {
-  it("is recorded only for a Work or Code thread at Full access, and gates everywhere else", () => {
+  it("is recorded only for a folder or checkout thread at Full access, and gates everywhere else", () => {
     for (const mode of ["work", "code"] as const) {
       expect(outsideContentRecordedOnly({ mode, executionPolicy: "full-access" })).toBe(true);
       for (const executionPolicy of ["approval-gated", "auto-accept-edits", "plan"] as const) {
@@ -835,7 +835,7 @@ describe("lowering and scope", () => {
     expect(threadAccessRaised("auto", "auto")).toBe(false);
   });
 
-  it("starts a Work thread at its Project's mode, else Work's default, else Ask first", () => {
+  it("starts a folder thread at its Project's mode, else Work's default, else Ask first", () => {
     const settings = { defaultAccess: "auto" } as const;
     expect(
       defaultWorkPermissionModeFor({ project: { defaultPermissionMode: "full-access" }, settings }),

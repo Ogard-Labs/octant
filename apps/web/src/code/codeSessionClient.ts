@@ -52,7 +52,7 @@ export interface ThreadSessionClient<Id extends string> {
 }
 
 /**
- * Reads and stops the background work a Code thread's provider session keeps
+ * Reads and stops the background work a checkout thread's provider session keeps
  * running, and starts an empty thread from a session begun outside Octant.
  */
 export interface CodeSessionClient {

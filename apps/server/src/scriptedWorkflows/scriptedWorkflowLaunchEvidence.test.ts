@@ -1701,7 +1701,7 @@ describe("Code launch evidence through the real Code runtime", () => {
     expect(selected).not.toBe(second.identity.sessionId);
   }, 120_000);
 
-  it("a marked run's new Code thread passes its creation boundary, is marked after creation, and its turn is accepted", async () => {
+  it("a marked run's new checkout thread passes its creation boundary, is marked after creation, and its turn is accepted", async () => {
     const host = await codeHost();
     const definitionId = host.enable("code-step", "auto", PERSON, host.codeProjectId);
     const runId = await host.startRun(definitionId);
@@ -1885,7 +1885,7 @@ describe("Code launch evidence through the real Code runtime", () => {
     return gate;
   }
 
-  /** The step's new Code thread, as Code holds it. */
+  /** The step's new checkout thread, as Code holds it. */
   function stepThread(host: RealWorkflowHost, runId: string) {
     const threadId = scriptedWorkflowNewThreadId(runId, 1, 1);
     const thread = host.engine.host.code?.readThread(threadId);

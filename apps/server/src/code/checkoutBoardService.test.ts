@@ -664,7 +664,7 @@ describe("CheckoutBoardService derivation", () => {
     expect(view.cards.some((card) => card.threadId === ids.waiting)).toBe(false);
   });
 
-  it("scopes cards to Code threads of the requested Project", async () => {
+  it("scopes cards to checkout threads of the requested Project", async () => {
     const board = service({ threads: allThreads });
     const view = await board.query(
       decodeCodeBoardQuery({ version: 1, projectIds: [ids.projectB] }),

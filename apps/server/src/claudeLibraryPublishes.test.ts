@@ -27,7 +27,7 @@ function toolFrame(
 }
 
 describe("Claude pages read from each thread's journal", () => {
-  it("keeps every published page in a Code thread's summary, so the library finds it there", () => {
+  it("keeps every published page in a checkout thread's summary, so the library finds it there", () => {
     const frames = [
       toolFrame(1, { toolCallId: "call-1", state: "running" }),
       toolFrame(2, { toolCallId: "call-1", state: "succeeded", published: page }),
@@ -37,7 +37,7 @@ describe("Claude pages read from each thread's journal", () => {
     expect(summary.some((frame) => frame.cursor === 2)).toBe(true);
   });
 
-  it("reads a Work turn's published step and a Code thread's published frame, each call once", () => {
+  it("reads a Work turn's published step and a checkout thread's published frame, each call once", () => {
     const publishes = makeClaudeLibraryPublishes({
       folderThreads: () => [{ id: "thread.folder", projectId: project, title: "Landing page" }],
       folderTurns: () =>
@@ -109,7 +109,7 @@ describe("Claude pages read from each thread's journal", () => {
     expect(sameTurn[0]).toMatchObject({ title: "Final", toolCallId: "a-update" });
   });
 
-  it("lists nothing for a Code thread whose summary must be rebuilt first", () => {
+  it("lists nothing for a checkout thread whose summary must be rebuilt first", () => {
     const publishes = makeClaudeLibraryPublishes({
       folderThreads: () => [],
       folderTurns: () => [],

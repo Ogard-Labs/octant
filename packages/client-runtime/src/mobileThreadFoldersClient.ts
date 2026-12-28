@@ -8,11 +8,11 @@ import type { MobileRemoteTransport } from "./mobileInboxClient";
 import { changeMobileHostSettings } from "./mobileThreadViewsClient";
 
 const PATH = "/api/thread-folders";
-/** A computer files Chat threads in the Work list. */
+/** A computer files text threads in the Work list. */
 const LISTS: ReadonlyArray<ThreadRoute> = ["work", "code"];
 
 export type MobileThreadFolders =
-  /** Code threads have folders of their own; Chat and Work share theirs. */
+  /** Checkout threads have folders of their own; Chat and Work share theirs. */
   | { readonly status: "on"; readonly lists: ReadonlyArray<ThreadFolderState> }
   /** The person has not turned groups on there. */
   | { readonly status: "off" }

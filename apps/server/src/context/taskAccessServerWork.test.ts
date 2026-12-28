@@ -198,7 +198,7 @@ async function fixture() {
   };
 }
 describe("server Work standing through authenticated task access", () => {
-  it("reports a real catalog-held Work thread without manufacturing a local Project", async () => {
+  it("reports a real catalog-held folder thread without manufacturing a local Project", async () => {
     const f = await fixture();
     expect(serverWorkProjectOf(f.store, f.thread)).toEqual(f.project);
     const report = await f.client.taskAccess?.(f.subject);

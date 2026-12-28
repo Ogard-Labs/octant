@@ -1493,7 +1493,7 @@ describe("importing Octant's data into Nightly", () => {
     });
   });
 
-  it("brings a Chat thread waiting on a usage limit with its scheduled resume settled, so Nightly schedules nothing", () => {
+  it("brings a text thread waiting on a usage limit with its scheduled resume settled, so Nightly schedules nothing", () => {
     const paths = folders();
     const octant = openStore(paths.octant);
     createThread(octant, ids.shared, "Waiting on a limit");
@@ -1605,7 +1605,7 @@ describe("importing Octant's data into Nightly", () => {
     });
   });
 
-  it("brings Work and Code threads waiting on a usage limit with their resumes settled, and takes Octant's next update for each later", () => {
+  it("brings folder and checkout threads waiting on a usage limit with their resumes settled, and takes Octant's next update for each later", () => {
     const paths = folders();
     const folderThread = "0c7a0000-0000-4000-8000-000000000f01";
     const checkoutThread = "0c7a0000-0000-4000-8000-000000000f02";

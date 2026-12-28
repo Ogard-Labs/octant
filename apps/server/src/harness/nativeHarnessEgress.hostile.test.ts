@@ -4439,7 +4439,7 @@ describe("native harness tool egress grants and learn mode", () => {
 
   // Native probes: real Seatbelt on macOS, the real bubblewrap capsule and its
   // forwarder on Linux. Each command runs exactly as a harness `bash` call
-  // does, composed for an approval-gated or auto-accept-edits Code thread; the
+  // does, composed for an approval-gated or auto-accept-edits checkout thread; the
   // only fixture is "the public internet", one loopback origin the proxy
   // reaches through its injected resolver and dialer.
   describe("a marked thread's command confirmation", () => {

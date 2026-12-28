@@ -85,7 +85,7 @@ afterEach(() => {
 });
 
 describe("WorkProjectCoordinator", () => {
-  it("designates a Work thread as coordinator, lists active workers, and opens a worker in one click", async () => {
+  it("designates a folder thread as coordinator, lists active workers, and opens a worker in one click", async () => {
     const user = userEvent.setup();
     const coordinatorThread = makeThread(coordinatorId, "Launch hub");
     const workerThread = makeThread(workerId, "Pricing summary", {

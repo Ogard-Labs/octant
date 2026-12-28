@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { cleanedUpWorktreeNotice } from "./cleanedUpWorktreeNotice";
 
-describe("the cleaned-up worktree notice above a Code thread's composer", () => {
+describe("the cleaned-up worktree notice above a checkout thread's composer", () => {
   it("says the worktree was cleaned up and the branch is kept, and offers Restore worktree", () => {
     const onRestore = vi.fn();
     const notice = cleanedUpWorktreeNotice({ standing: "cleaned-up", onRestore });

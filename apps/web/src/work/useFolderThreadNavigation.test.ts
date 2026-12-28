@@ -441,7 +441,7 @@ describe("buildFolderThreadNavigation rest and attention", () => {
   });
 });
 
-describe("a Work thread stopped on a usage limit", () => {
+describe("a folder thread stopped on a usage limit", () => {
   it("carries the host's limit fact onto its sidebar row", () => {
     const [row] = buildFolderThreadNavigation(
       [folderThread()],
@@ -466,7 +466,7 @@ describe("a Work thread stopped on a usage limit", () => {
   });
 });
 
-describe("Work threads' read state", () => {
+describe("Folder threads' read state", () => {
   const otherId = decodeThreadId("10000000-0000-4000-8000-000000000102");
   const reading = (position: number | undefined) => ({
     threads: [folderThread()],
@@ -475,7 +475,7 @@ describe("Work threads' read state", () => {
     ],
   });
 
-  it("reads a Work thread whose turn finished while the person was in another thread as ready for review, and lists it on the Review page", async () => {
+  it("reads a folder thread whose turn finished while the person was in another thread as ready for review, and lists it on the Review page", async () => {
     const store = createFolderThreadReadCursorStore(memoryStorage());
     store.seedBaseline(4);
     const bootstrap = vi.fn(async () => decodeFolderThreadBootstrap(reading(9)));
@@ -644,7 +644,7 @@ describe("Work threads' read state", () => {
     unmount();
   });
 
-  it("reads a finished Work thread as read once Mark as read runs, and as unread again after Mark as unread", async () => {
+  it("reads a finished folder thread as read once Mark as read runs, and as unread again after Mark as unread", async () => {
     const store = createFolderThreadReadCursorStore(memoryStorage());
     store.seedBaseline(4);
     const bootstrap = vi.fn(async () => decodeFolderThreadBootstrap(reading(9)));

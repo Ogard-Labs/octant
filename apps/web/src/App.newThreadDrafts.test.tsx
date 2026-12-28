@@ -2216,7 +2216,7 @@ describe("Work scratch folders and Turn into Project", () => {
             threads.push(created);
             return { kind: "thread-created" as const, thread: created };
           }
-          throw new Error(`Unhandled work thread command ${command.kind}`);
+          throw new Error(`Unhandled folder thread command ${command.kind}`);
         },
       ),
       queryBoard: vi.fn(async () => ({ cards: [] })),
@@ -2275,7 +2275,7 @@ describe("Work scratch folders and Turn into Project", () => {
     },
   }).settings;
 
-  it("starts a Work thread at the level chosen for it, and leaves the next one at its Project's", async () => {
+  it("starts a folder thread at the level chosen for it, and leaves the next one at its Project's", async () => {
     const user = userEvent.setup();
     const { folderThreadClient, folderTurnClient } = makeFolderThreadClients();
     render(
@@ -2426,7 +2426,7 @@ describe("Work scratch folders and Turn into Project", () => {
     );
   });
 
-  it("starts a Work thread with No Project in a scratch folder, surfaces a non-blocking warning, and hides the scratch Project from pickers", async () => {
+  it("starts a folder thread with No Project in a scratch folder, surfaces a non-blocking warning, and hides the scratch Project from pickers", async () => {
     const user = userEvent.setup();
     writeThreadArrangement("projects", undefined, globalThis, "all");
     const activeProjects: ProjectBootstrap["active"][number][] = [workProjectSummary({})];
@@ -2543,7 +2543,7 @@ describe("Work scratch folders and Turn into Project", () => {
       expect([...disk.recovered.values()].some((record) => record.firstSend)).toBe(false),
     );
 
-    // The first Work thread loads its composer on demand.
+    // The first folder thread loads its composer on demand.
     await act(() => vi.dynamicImportSettled());
     expect(await screen.findByText(scratchWarning, {}, { timeout: 8000 })).toBeVisible();
 

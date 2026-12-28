@@ -296,7 +296,7 @@ function hitOf(match: ThreadSearchRows["matches"][number], thread: SearchableThr
         ? {}
         : { canvasTitle: match.canvasTitle.trim() }),
       title: thread.title,
-      // A waiting or interrupted Code thread is listed with the live ones.
+      // A waiting or interrupted checkout thread is listed with the live ones.
       lifecycle: thread.lifecycle === "archived" ? "archived" : "active",
       ...(thread.projectId === undefined ? {} : { projectId: thread.projectId }),
       updatedAt: thread.updatedAt,

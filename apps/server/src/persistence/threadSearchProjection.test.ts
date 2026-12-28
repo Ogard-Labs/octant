@@ -429,7 +429,7 @@ describe("search across modes", () => {
     }
   });
 
-  it("finds a Chat thread by words the person steered into its running turn", () => {
+  it("finds a text thread by words the person steered into its running turn", () => {
     const store = openStore();
     try {
       const folderlessThread = "85000000-0000-4000-8000-0000000003b0";
@@ -593,7 +593,7 @@ describe("search across modes", () => {
     }
   });
 
-  it("indexes a persisted legacy Code thread missing outcomeKind and preserves its Canvas across rewinds", () => {
+  it("indexes a persisted legacy checkout thread missing outcomeKind and preserves its Canvas across rewinds", () => {
     const store = openStore();
     try {
       const legacyThreadId = "84000000-0000-4000-8000-000000000999";
@@ -601,7 +601,7 @@ describe("search across modes", () => {
       const op1 = "84000000-0000-4000-8000-000000000901";
       const rewindOp = "84000000-0000-4000-8000-000000000902";
 
-      // Simulate a historical Code thread event written before deliveryTarget.outcomeKind existed.
+      // Simulate a historical checkout thread event written before deliveryTarget.outcomeKind existed.
       store.connection
         .prepare(`
           INSERT INTO event_journal (

@@ -19,7 +19,7 @@ interface CommittedEvent {
 
 export interface WorkKeptSessionReads {
   readonly keeper: Pick<OutlivingSessions, "stopThreadIfChanged" | "keptKeys">;
-  /** The Work thread projection, which a committed thread change has not reached yet. */
+  /** The folder thread projection, which a committed thread change has not reached yet. */
   readonly readThread: (threadId: ThreadId) => ThreadWithFolderGrant | undefined;
   /**
    * The Project as committed: the Project projection is applied inside the
@@ -35,10 +35,10 @@ export interface WorkKeptSessionReads {
  *
  * A thread's terms come from the committed change itself, never from the Work
  * thread projection: the journal tells its listeners of an append
- * synchronously, before the Work thread service applies it to that
+ * synchronously, before the folder thread service applies it to that
  * projection, so a read of the projection here saw the thread as it was before
  * the change and left a session running at a level the person had just
- * lowered. Every Work thread event carries the whole thread; one that cannot
+ * lowered. Every folder thread event carries the whole thread; one that cannot
  * be read, and a purge, count as a thread that can run no turn.
  *
  * A Project change (an extra folder removed, a relink, an archive) touches no

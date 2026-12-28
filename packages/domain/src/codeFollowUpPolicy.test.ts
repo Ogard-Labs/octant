@@ -14,7 +14,7 @@ import {
 const threadId = decodeThreadId("20000000-0000-4000-8000-000000000001");
 const now = "2026-07-21T12:00:00.000Z" as UtcTimestamp;
 
-describe("code thread follow-up policy", () => {
+describe("checkout thread follow-up policy", () => {
   it("opens follow-up on a new trigger and adopts newer, ignores older", () => {
     const first = evaluateCodeFollowUpTrigger(threadId, undefined, {
       sequence: 5,

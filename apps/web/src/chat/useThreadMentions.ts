@@ -30,7 +30,7 @@ export interface ThreadMentionsOptions {
   readonly dialogueEnabled?: boolean;
   /**
    * The composer's own thread, when it has one. The host lists only what this
-   * composer may attach: a Code thread its own Project's Code threads.
+   * composer may attach: a checkout thread its own Project's checkout threads.
    */
   readonly readerThreadId?: MentionableThreadId;
   /**

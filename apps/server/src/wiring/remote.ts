@@ -496,7 +496,7 @@ export type RemoteDependencies = {
     readonly navigatorThreadId: () => string | undefined;
     /** Work's thread actions and launch host, which another member's agent acts through here. */
     readonly folderThreadActionsSlot?: FolderThreadActionsSlot;
-    /** The Code route service a delegated Code thread is created and started through. */
+    /** The Code route service a delegated checkout thread is created and started through. */
     readonly routeCheckoutThreadService: Pick<
       CodeRouteService,
       "execute" | "read" | "stageEvidence" | "executeOperation" | "conversationWindow"
@@ -2127,7 +2127,7 @@ export function wireRemote(deps: RemoteDependencies) {
     attempt.outcome === "queued" ||
     attempt.outcome === "streaming" ||
     attempt.outcome === "waiting";
-  // The host turn a Work or Code thread takes for a computer-link card's answer.
+  // The host turn a folder or checkout thread takes for a computer-link card's answer.
   const threadWakeupPortOf = (thread: MovedThreadReference) =>
     thread.mode === "work"
       ? deps.folderThreadWakeupPort

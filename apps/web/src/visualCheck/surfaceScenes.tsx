@@ -131,7 +131,7 @@ import {
 } from "./surfaceFixtures";
 
 /**
- * Scenes for the surfaces a Code thread works in: its transcript, and the
+ * Scenes for the surfaces a checkout thread works in: its transcript, and the
  * Terminal, Files, Review and Browser panes beside it, each drawn by the real
  * components over fixed data with no host behind them.
  */
@@ -270,7 +270,7 @@ function UserTurn(props: { readonly text: string; readonly at: string }) {
 }
 
 /**
- * A Code thread's transcript as the workspace lays it out: a settled turn
+ * A checkout thread's transcript as the workspace lays it out: a settled turn
  * (its steps folded, then opened by the scene; the markdown reply, its code
  * in the editor's colours; the files it changed, the finished receipt and its
  * actions) and a second turn still

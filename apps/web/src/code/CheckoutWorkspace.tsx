@@ -497,7 +497,7 @@ export interface CheckoutWorkspaceProps {
     title: string,
     projectId: ThreadWithCheckout["projectId"],
   ) => void;
-  /** Starts a new Code thread in the same Project, such as when this one's provider session cannot be resumed. */
+  /** Starts a new checkout thread in the same Project, such as when this one's provider session cannot be resumed. */
   readonly onNewThreadInProject?: (projectId: ThreadWithCheckout["projectId"]) => void;
   /**
    * A coordinator's proposed workers, shown above the composer with the other
@@ -542,7 +542,7 @@ export interface CheckoutWorkspaceProps {
 const NO_PROVIDER_GROUPS: ReadonlyArray<PickerGroup> = [];
 
 /**
- * Conversation-first Code thread center (design §6.3).
+ * Conversation-first checkout thread center (design §6.3).
  * Overview/Git/Terminal remain secondary surfaces opened from the thread toolbar.
  */
 export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
@@ -555,7 +555,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
   const archiveRestore = useArchivedThreadRestore();
   const turnSendPreference = useTurnSendPreference();
   const worktreeLaunch = useContext(WorktreeLaunchContext)?.launches.get(props.threadId);
-  // The pane header's place for the thread's own menu, as a Chat thread has.
+  // The pane header's place for the thread's own menu, as a text thread has.
   const headerActionsPlace = useContext(ThreadHeaderActionsContext);
   const continuation = useContinuationInputPolicy("code", String(props.threadId), props.serverUrl);
   const view =

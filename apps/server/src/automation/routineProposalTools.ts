@@ -160,7 +160,7 @@ export const routineProposalDefinition: ProviderToolDefinition = {
 };
 
 /**
- * A Chat thread's routine: one that runs in the thread itself, as a
+ * A text thread's routine: one that runs in the thread itself, as a
  * follow-up or on a schedule. Chat has no folder to give a routine that
  * starts new threads, and no level to pick, so there is no requested or level
  * choice; a follow-up always waits on the person's card.
@@ -237,7 +237,7 @@ function refused(reason: string, message: string) {
  * Automation create path. Outside Strict the same path creates it with no card
  * (a suggestion starts paused below Full access). Plan mode may propose, as it may offer a side task: recording a
  * proposal changes nothing, and the routine the person confirms takes none of
- * the thread's posture. A Chat thread in a Chat Project may set up only a
+ * the thread's posture. A text thread in a Chat Project may set up only a
  * routine that runs in itself: a follow-up, which always waits on the card,
  * or an interval or weekly routine. A routine's own unattended turn is
  * refused it, because

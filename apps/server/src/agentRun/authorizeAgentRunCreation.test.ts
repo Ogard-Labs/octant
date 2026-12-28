@@ -1293,7 +1293,7 @@ describe("a parent at Auto", () => {
     expect(readWork()?.liveAuthority.executionPolicy).toBe("approval-gated");
     expect(readWork("ask-first")?.parentReviewed).toBeUndefined();
     // Under Strict a Work parent's helpers stay at Ask first, so neither
-    // Accept edits nor Auto starts below an Auto Work thread there.
+    // Accept edits nor Auto starts below an Auto folder thread there.
     expect(readWork(undefined, true)?.parentReviewed).toBeUndefined();
     expect(readWork("auto", true)?.parentReviewed).toBeUndefined();
 

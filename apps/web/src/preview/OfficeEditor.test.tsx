@@ -704,7 +704,7 @@ function reportThread(access: "plan" | "ask-first", version = access === "plan" 
   });
 }
 
-it("withdraws editing when the active Work thread enters Plan but keeps quoting available", async () => {
+it("withdraws editing when the active folder thread enters Plan but keeps quoting available", async () => {
   const threadClient = { execute: vi.fn() } as never;
   const pane = (thread: ReturnType<typeof reportThread>) => (
     <FolderWorkspace

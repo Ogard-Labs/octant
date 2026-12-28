@@ -2623,7 +2623,7 @@ describe("CodeOperationEventStore conversation window", () => {
   }
 });
 
-describe("what Octant Shield reads from a Code thread", () => {
+describe("what Octant Shield reads from a checkout thread", () => {
   it("reads only the prompts the person wrote, oldest first, never a delivered result or tool output", () => {
     const fixture = openJournal();
     const store = createStore(fixture.journal);

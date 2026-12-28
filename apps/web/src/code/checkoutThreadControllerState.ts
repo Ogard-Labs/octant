@@ -355,7 +355,7 @@ export function createCheckoutThreadReadCursorStore(
 }
 
 /**
- * What a Code thread has consumed, and the provider usage windows it last
+ * What a checkout thread has consumed, and the provider usage windows it last
  * heard about. Every figure comes from the provider: a provider that reports
  * no cost leaves `costUsd` absent rather than showing a derived number.
  */

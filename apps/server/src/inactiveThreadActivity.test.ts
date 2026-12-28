@@ -22,7 +22,7 @@ function database() {
 }
 
 describe("quiet-thread activity reads", () => {
-  it("reads the latest turn time of every Code thread in one statement", () => {
+  it("reads the latest turn time of every checkout thread in one statement", () => {
     const connection = database();
     const prepared: string[] = [];
     const counting = {
@@ -40,7 +40,7 @@ describe("quiet-thread activity reads", () => {
     expect(prepared).toHaveLength(1);
   });
 
-  it("reads the latest attempt time of every Chat thread, grouped, in one statement", () => {
+  it("reads the latest attempt time of every text thread, grouped, in one statement", () => {
     const connection = database();
     const prepared: string[] = [];
     const counting = {
@@ -58,7 +58,7 @@ describe("quiet-thread activity reads", () => {
     expect(prepared).toHaveLength(1);
   });
 
-  it("counts a Code thread's last turn, not a later read of its checkout", () => {
+  it("counts a checkout thread's last turn, not a later read of its checkout", () => {
     const connection = database();
     // code-a's newest operation event (sequence 3, 9 September) is a read a
     // window made; its last turn moved on 5 September.

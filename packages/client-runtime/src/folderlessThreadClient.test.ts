@@ -404,7 +404,7 @@ describe("chat client", () => {
     );
   });
 
-  it("reads a page of archived Chat threads by cursor from the archive route", async () => {
+  it("reads a page of archived text threads by cursor from the archive route", async () => {
     const archived = {
       id: threadId,
       title: "Replay",

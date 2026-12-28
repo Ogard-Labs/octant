@@ -475,7 +475,7 @@ describe("native harness composition", () => {
       expect(webFetch).toHaveBeenCalledOnce();
     });
 
-    it("offers and runs web-fetch in a Chat thread only while its research is on", async () => {
+    it("offers and runs web-fetch in a text thread only while its research is on", async () => {
       const { composition, webFetch } = harness();
       const researchOff = composition.forChat({
         thread: { ...folderlessThread(), researchEnabled: false },
@@ -496,7 +496,7 @@ describe("native harness composition", () => {
       expect(webFetch).toHaveBeenCalledOnce();
     });
 
-    it("fetches a page from a Work thread in a folder", async () => {
+    it("fetches a page from a folder thread in a folder", async () => {
       const { composition, webFetch } = harness();
       const tools = composition.forWork({
         thread: folderThread,
@@ -1006,7 +1006,7 @@ describe("native harness composition", () => {
         "octant_side_chat_list_files",
         "octant_side_chat_read_file",
       ]);
-      // An ordinary Chat thread keeps every one of them.
+      // An ordinary text thread keeps every one of them.
       expect(names(finalSet(false))).toEqual(
         expect.arrayContaining([
           "octant_ask_thread",
@@ -1020,7 +1020,7 @@ describe("native harness composition", () => {
       );
     });
 
-    it("leaves a provider runtime's Chat thread with octant_agents and no harness tools", () => {
+    it("leaves a provider runtime's text thread with octant_agents and no harness tools", () => {
       const { composition } = harness(false, {
         ...productionPorts,
         isHarnessProvider: () => false,
@@ -1401,7 +1401,7 @@ describe("native harness composition", () => {
     });
   });
 
-  describe("Octant Shield answering a Code thread's prompts at Auto", () => {
+  describe("Octant Shield answering a checkout thread's prompts at Auto", () => {
     const providerInstanceId = "00000000-0000-4000-8000-0000000000e5";
     const projectId = "00000000-0000-4000-8000-0000000000b5";
     const revisionId = "00000000-0000-4000-8000-0000000000c5";
@@ -1441,7 +1441,7 @@ describe("native harness composition", () => {
       readonly branchesUnavailable?: boolean;
       /** Whether the thread's Project lets agents merge; left out, the host cannot tell. */
       readonly agentsMayMerge?: boolean;
-      /** Whether the host reads the thread as a Code thread. */
+      /** Whether the host reads the thread as a checkout thread. */
       readonly checkoutThread?: boolean;
       readonly projectForge?: "gitlab";
       /** A host whose shell runs with no Octant sandbox, refusing what it names. */
@@ -1974,7 +1974,7 @@ describe("native harness composition", () => {
       );
     });
 
-    it("lets Shield answer a Work thread's command at Auto, judged against its Project folder", async () => {
+    it("lets Shield answer a folder thread's command at Auto, judged against its Project folder", async () => {
       const ran: string[] = [];
       const asked = vi.fn(async (_ask: unknown) => "approved" as const);
       const review = vi.fn(async () => decision("allow"));

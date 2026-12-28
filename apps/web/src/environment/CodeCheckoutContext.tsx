@@ -16,7 +16,7 @@ export interface CodeCheckoutState {
 const CodeCheckoutContext = createContext<CodeCheckoutState | undefined>(undefined);
 
 /**
- * The checkout a Code thread is bound to, offered to the pane inside it.
+ * The checkout a checkout thread is bound to, offered to the pane inside it.
  *
  * The Environment component already observes this and wraps the workspace, so
  * the surfaces below it read the same observation rather than starting a second

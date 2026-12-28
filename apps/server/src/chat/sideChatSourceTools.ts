@@ -100,7 +100,7 @@ export type SideChatFileSource =
     };
 
 /**
- * Read-only file tools for one Side Chat turn about a Work or Code thread.
+ * Read-only file tools for one Side Chat turn about a folder or checkout thread.
  *
  * These exist so a Side Chat can answer "what does that file say now" without
  * holding any of the source thread's authority. They reach the source through

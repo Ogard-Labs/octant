@@ -41,9 +41,9 @@ export interface ReviewFacts {
   readonly branch?: string;
   readonly base?: string;
   readonly commits?: number;
-  /** The checkout a Code thread's diff is read from. */
+  /** The checkout a checkout thread's diff is read from. */
   readonly checkoutId?: CodeCheckoutId;
-  /** Artifacts a Work thread produced, as its board card counts them. */
+  /** Artifacts a folder thread produced, as its board card counts them. */
   readonly artifacts?: number;
 }
 
@@ -185,7 +185,7 @@ async function readNewestWindowTurn(
 }
 
 /**
- * The newest turn of a Code thread, read the way the thread's own transcript
+ * The newest turn of a checkout thread, read the way the thread's own transcript
  * reads it, without activating the thread: opening a thread to see its last
  * answer would spend its unread mark.
  *
@@ -294,7 +294,7 @@ async function readWorkReply(
 
 export function createReviewSource(clients: ReviewSourceClients): ReviewSource {
   const nextUuid = clients.nextUuid ?? (() => globalThis.crypto.randomUUID());
-  // When each Code thread's last turn ended. The board's own activity time moves
+  // When each checkout thread's last turn ended. The board's own activity time moves
   // whenever anything touches the thread, including this page reading its diff,
   // so a thread whose changes had been looked at would read "just now" and sort
   // last. The turn's own end does not move until the thread runs again, and a

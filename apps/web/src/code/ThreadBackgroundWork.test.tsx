@@ -240,7 +240,7 @@ describe("a thread's background work", () => {
     render(<Window />);
     await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
 
-    // A live step in any Code thread raises only the Code navigation notice.
+    // A live step in any checkout thread raises only the Code navigation notice.
     host.publish(["code-navigation"]);
     await waitFor(() =>
       expect(screen.getByLabelText("Checkout navigation notices").textContent).toBe("1"),

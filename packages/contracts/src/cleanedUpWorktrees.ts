@@ -4,7 +4,7 @@ import { ThreadId } from "./threadId";
 import { ProjectId } from "./projects";
 
 /**
- * A Code thread whose worktree folder the host removed to save space and can
+ * A checkout thread whose worktree folder the host removed to save space and can
  * bring back: its branch, history and checkpoints are kept. `cleaning-up` and
  * `restoring` are a cleanup or restore a restart interrupted; the thread takes
  * no turn in any of the three states until the checkout is restored.

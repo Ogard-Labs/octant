@@ -586,7 +586,7 @@ describe("createAutomationFolderDispatchPort", () => {
     }
   });
 
-  it("creates a Work thread from the definition snapshot and reuses the dispatcher thread id", async () => {
+  it("creates a folder thread from the definition snapshot and reuses the dispatcher thread id", async () => {
     const threads = createThreads();
     const port = createAutomationFolderDispatchPort({
       threads,
@@ -621,7 +621,7 @@ describe("createAutomationFolderDispatchPort", () => {
     });
   });
 
-  it("returns existing when the deterministic Work thread is already present", async () => {
+  it("returns existing when the deterministic folder thread is already present", async () => {
     const threads = createThreads({
       bootstrap: vi.fn(async () => ({ threads: [{ id: threadId }] })),
       execute: vi.fn(async () => {
@@ -646,7 +646,7 @@ describe("createAutomationFolderDispatchPort", () => {
     expect(threads.execute).not.toHaveBeenCalled();
   });
 
-  it("creates no Work thread in a Project on a server that cannot be reached, saying so", async () => {
+  it("creates no folder thread in a Project on a server that cannot be reached, saying so", async () => {
     const threads = createThreads();
     const port = createAutomationFolderDispatchPort({
       threads,
@@ -976,7 +976,7 @@ describe("unavailableAutomationFolderDispatchPort", () => {
   });
 });
 
-describe("a recurring routine's run in its own Work thread", () => {
+describe("a recurring routine's run in its own folder thread", () => {
   const origin = {
     originThreadId: threadId,
     targetPolicy: "same-thread" as const,

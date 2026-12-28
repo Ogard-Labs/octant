@@ -766,7 +766,7 @@ export class CheckoutTurnRunner {
                     yield* handleLoopOutcome(loopCheck.loop);
                   }
                 }
-                // A tool call's content is for a Chat or Work thread's record.
+                // A tool call's content is for a text or folder thread's record.
                 // Code keeps none, so it is dropped before it can be counted,
                 // sanitized, or journaled.
                 if (event.kind === "tool-call-content") return;

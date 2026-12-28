@@ -191,7 +191,7 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
     }
 
     try {
-      // A device only the hub introduced starts Code threads only in a
+      // A device only the hub introduced starts checkout threads only in a
       // Project the member's Act item names, so the Code Projects it reads
       // are those, read at this request; the Code route refuses the rest.
       const actScope = boundPrincipalIsHubIntroduced(request)

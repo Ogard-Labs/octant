@@ -313,15 +313,15 @@ export type FolderThreadDependencies = Pick<ServerStart, "persistence"> & {
   readonly threadSecretFacts: ThreadSecretTurnFacts;
   readonly projectHooks: ProjectHookService;
   readonly hostSiblingThreadsSlot?: HostSiblingThreadsSlot;
-  /** Paged reads of the Code threads a Work turn may read whole. */
+  /** Paged reads of the checkout threads a Work turn may read whole. */
   readonly checkoutThreadReads?: ThreadReadToolPort;
-  /** Filled here once Work has wired, for Code turns acting on Work threads. */
+  /** Filled here once Work has wired, for Code turns acting on folder threads. */
   readonly folderThreadActionsSlot?: FolderThreadActionsSlot;
   /** Filled once the workflow engine attaches, for a Work turn's `octant_workflows`. */
   readonly scriptedWorkflowToolsSlot?: { current?: ScriptedWorkflowToolSource };
-  /** Code's thread actions for a Work turn acting on a Code thread in another Project. */
+  /** Code's thread actions for a Work turn acting on a checkout thread in another Project. */
   readonly checkoutThreadActionsFor?: ThreadActionsForOutsideCaller;
-  /** Where a Code thread launched from a Work turn keeps its structured result. */
+  /** Where a checkout thread launched from a Work turn keeps its structured result. */
   readonly structuredOutputs?: StructuredOutputStore;
   /** Optional opt-in thread folder service for Work agent proposals. */
   readonly threadFolderService?: WorkspaceWiring["threadFolderService"];
@@ -479,7 +479,7 @@ export type FolderThreadDependencies = Pick<ServerStart, "persistence"> & {
     | "threadWakeups"
     | "usageLimitHandoffContinuation"
   > & {
-    /** Earliest wait time per Work thread across all wait sources, for the sidebar. */
+    /** Earliest wait time per folder thread across all wait sources, for the sidebar. */
     readonly threadsWaitingSince?: (
       threadIds?: ReadonlyArray<string>,
     ) => ReadonlyMap<string, string>;
@@ -497,7 +497,7 @@ export type FolderThreadDependencies = Pick<ServerStart, "persistence"> & {
   };
 
 export function wireFolderThreads(deps: FolderThreadDependencies) {
-  // Where each Work thread's agent shell was started, so a later turn in
+  // Where each folder thread's agent shell was started, so a later turn in
   // another folder ends it instead of reusing it.
   const workTerminalFolders = new Map<string, WorkTerminalStart>();
   const imageDescriber = deps.imageDescriber;
@@ -694,7 +694,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
       },
       onError: (message, error) => console.error(`[live tasks] ${message}`, error),
     });
-    // Every change to a Work thread or its Project passes through the journal
+    // Every change to a folder thread or its Project passes through the journal
     // (its level, provider or model, its folder, a move, an archive, a Done
     // mark, a deletion; the Project's relink, archive or extra folders), so a
     // kept session started on terms the thread no longer has is stopped here
@@ -716,7 +716,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
           );
       }
     });
-    // Where each Work thread's latest turn event sits in the journal, for the
+    // Where each folder thread's latest turn event sits in the journal, for the
     // read position clients compare with. Turns are written from several
     // places (a person's send, a routine, a usage-limit resume, a fork), so the
     // committed append is the one place that sees them all.
@@ -729,7 +729,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
         }
       }
     });
-    // The ceiling a Work thread holds now: its Strict value, and the level its
+    // The ceiling a folder thread holds now: its Strict value, and the level its
     // running turn holds, or its own between turns.
     const folderThreadCeilingNow = (threadId: string): WorkTerminalCeiling | undefined => {
       try {
@@ -744,7 +744,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
         return undefined;
       }
     };
-    // The folder a Work thread works in now: undefined once it is archived,
+    // The folder a folder thread works in now: undefined once it is archived,
     // deleted, or its Project no longer binds it as it did.
     const folderThreadFolderNow = async (threadId: ThreadId) => {
       const thread = folderThreadProjection.read(threadId);
@@ -763,7 +763,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
         thread.workingDirectory ?? decodeThreadWorkingDirectory("."),
       ).catch(() => undefined);
     };
-    // A Work thread's agent shell ends as the change that leaves it behind is
+    // A folder thread's agent shell ends as the change that leaves it behind is
     // committed (an archive, a deletion, a move to another folder, the
     // Project's relink or archive, or a narrower level or Strict), not at the
     // agent's next terminal call.
@@ -926,7 +926,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
       }),
       projectLabel: (projectId) => persistence.readProject(projectId as ProjectId)?.name,
     });
-    // Search and paged reads of Work threads for the threads tool, from Work
+    // Search and paged reads of folder threads for the threads tool, from Work
     // and Code turns alike. A paged read reaches every turn, and its activity
     // view each tool call's kept input and output.
     const folderThreadReads = createFolderThreadReadPort({
@@ -941,7 +941,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
         }),
     });
 
-    // The thread actions a Work turn takes on Work threads of its own
+    // The thread actions a Work turn takes on folder threads of its own
     // Project, through Work's own commands as the turn's window: every
     // running turn outside Plan gets them, a routine run and a message wake
     // included. The tool refuses Plan and a restricted paired device's turn;
@@ -949,7 +949,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
     const decodeSanitizedAnswer = Schema.decodeUnknownSync(WorkRequestSanitizedText);
     const decodeEventActor = Schema.decodeUnknownSync(EventActor);
     // The card an action asks under Strict, or a launch above its caller's
-    // level, shows on the calling Work thread.
+    // level, shows on the calling folder thread.
     const askOnFolderThread =
       (thread: ThreadWithFolderGrant) => async (summary: string, signal?: AbortSignal) => {
         const outcome = await nativeHarnessApprovals.ask({
@@ -975,8 +975,8 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
         providerRuntimeRegistry.observedState(instanceId),
       );
     /**
-     * The Work thread actions for one turn: a Work turn's own, or a Code
-     * turn's acting on a Work thread in another Project (`outsideCaller`).
+     * The folder thread actions for one turn: a Work turn's own, or a Code
+     * turn's acting on a folder thread in another Project (`outsideCaller`).
      */
     const folderThreadActionsFor = (input: {
       readonly windowId: WindowId;
@@ -986,7 +986,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
         signal?: AbortSignal,
       ) => Promise<"approved" | "denied" | "cancelled" | "expired" | "unavailable">;
       readonly outsideCaller?: { readonly threadId: string; readonly projectId: string };
-      /** The launching caller's level, where it is not its Work thread's own running turn's: a helper's. */
+      /** The launching caller's level, where it is not its folder thread's own running turn's: a helper's. */
       readonly callerAccess?: () => FolderThreadAccess;
     }) => {
       const readThread = (threadId: ThreadId) => {
@@ -1281,7 +1281,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
               },
               signal: new AbortController().signal,
             });
-      // A Work thread's card is answered only by the person: a device paired
+      // A folder thread's card is answered only by the person: a device paired
       // below Full answers just the child requests its own turns raised, so
       // an ask the routine tools hold to the person needs nothing more here.
       const askWorkRoutineConfirm = routineTurn.isAutomationOrigin
@@ -1306,7 +1306,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
           };
       const routineManagement = routineProposalService.managementPort(askWorkRoutineConfirm);
       const workRoutineLevels: Pick<RoutineToolPorts, "readProjectLevel" | "readThreadLevel"> = {
-        // A Work routine runs in Work threads only.
+        // A Work routine runs in folder threads only.
         readProjectLevel: ({ mode, projectId }) => {
           if (mode !== "work") return undefined;
           try {
@@ -1402,7 +1402,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
       carryAgentMessages: (threadId) => agentMessageService.carryIntoTurn(threadId),
       confirmAgentMessagesDelivered: (messageIds) =>
         agentMessageService.confirmDelivered(messageIds),
-      // A Work thread started from a provider session begun outside Octant
+      // A folder thread started from a provider session begun outside Octant
       // is journaled on the thread, marked as carrying outside content first.
       recordAdoptedSession: (thread, adopted, history, actor) =>
         folderThreadService.recordAdoptedSession(thread, adopted, history, actor),
@@ -1622,7 +1622,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
             .readProviderCatalog?.(providerInstanceId)
             ?.models.find((model) => String(model.id) === String(modelId)),
       },
-      // A server Work thread's turn has only the harness's tools there; with
+      // A server folder thread's turn has only the harness's tools there; with
       // no harness composed, it cannot run at all.
       serverProjects: {
         holds: (thread) => serverWorkProjectOf(serverProjectStore, thread) !== undefined,
@@ -2306,7 +2306,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
                     // characters, and the 8,192-character bound is the command's own.
                     detail: command,
                     approvalClass: "terminal",
-                    // Each command is its own answer, as in a Code thread's terminal.
+                    // Each command is its own answer, as in a checkout thread's terminal.
                     singleUse: true,
                     signal,
                   });
@@ -3202,11 +3202,11 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
       windowAuthorityStore,
     });
     // Work workflow projection: a downstream side channel driven by
-    // already-authorized Work thread lifecycle facts, never an independent
+    // already-authorized folder thread lifecycle facts, never an independent
     // authority source. `withWorkflowLifecycle` wraps the thread route
     // service so every successful create/lifecycle-change also feeds the
     // rebuildable workflow projection Overview reads from.
-    // A goal loop keeps working on a Work thread's goal without a person
+    // A goal loop keeps working on a folder thread's goal without a person
     // watching. It runs ordinary Work turns through the same service a person's
     // turn goes through, so it adds no place work happens and no authority the
     // thread did not already have; everything it may or may not do is decided
@@ -3256,7 +3256,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
       // a ceiling asking for less than this is refused when the loop starts
       // rather than quietly ignored on every round.
       modePosture: (threadId) => folderTurnPosture(threadId) ?? WORK_TURN_POSTURE,
-      // Between rounds a Work thread has nothing pending. Its approvals are
+      // Between rounds a folder thread has nothing pending. Its approvals are
       // asked inside a running turn, and a turn's open requests are
       // interrupted when its provider session ends, so each round's requests
       // end with that round, shell and Git requests included.
@@ -3667,14 +3667,14 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
         : { structuredOutputs: deps.structuredOutputs }),
     });
     /**
-     * `octant_threads` for one caller Work thread: a Work turn's own, or the
+     * `octant_threads` for one caller folder thread: a Work turn's own, or the
      * parent thread of a helper, which reads with its parent turn's scope and
      * acts at its own level. Everything but the caller is the host's.
      */
     const folderThreadsToolsFor: FolderThreadsToolsFor = (caller) => {
       const { thread, windowId, reader } = caller;
-      // The other open Work threads of this Project (and on person-started turns,
-      // every open Work and Code thread this window can reach plus connected hub
+      // The other open folder threads of this Project (and on person-started turns,
+      // every open folder and checkout thread this window can reach plus connected hub
       // members), to read and to message: a Work turn carries the messages its
       // siblings left it.
       const fallbackWorkSource = workSiblingThreadSource(
@@ -3724,7 +3724,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
         }),
         deviceRestricted: isRestrictedDeviceScope(windowId),
         ...(deps.checkoutThreadReads === undefined ? {} : { codeReads: deps.checkoutThreadReads }),
-        // A Code thread stands in another Project; acting on one, and
+        // A checkout thread stands in another Project; acting on one, and
         // launching into another Project, go through the host's own
         // paths as this caller's window, with the card on its thread.
         otherModeLifecycle: () =>
@@ -4300,8 +4300,8 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
         };
       }
     };
-    // A Work thread's live tasks are read and stopped by a window on this
-    // host holding its Project, as a Code thread's are; a paired device does
+    // A folder thread's live tasks are read and stopped by a window on this
+    // host holding its Project, as a checkout thread's are; a paired device does
     // not see them yet. Its outside sessions answer only the person, and the
     // turn service judges the thread, its Project and folder.
     const workSessionRoutes = createWorkSessionRouteHandler({
@@ -4395,7 +4395,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
         : { status: "refused", message: "The turn was not admitted." };
     };
     const workCoordinatorCounts = createCoordinatorCountStore(persistence.connection);
-    // A message wakes a Work thread whose switch is on, as it wakes a Code
+    // A message wakes a folder thread whose switch is on, as it wakes a Code
     // thread, counted in the store Code's wakes use so a restart keeps the
     // hourly and round bounds.
     const workMessageWake = new WorkMessageWake({

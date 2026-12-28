@@ -49,7 +49,7 @@ export interface FolderThreadClient {
   thread?(threadId: string, signal?: AbortSignal): Promise<ThreadWithFolderGrant>;
   execute(command: FolderThreadCommand): Promise<FolderThreadCommandResult>;
   queryBoard(query: WorkBoardQuery): Promise<WorkBoardView>;
-  /** Message search over the Work threads the host lists for this window. */
+  /** Message search over the folder threads the host lists for this window. */
   searchTranscript(query: string): Promise<FolderTranscriptSearch>;
   /** Reads a Work Project's coordinator designation and pending/recent proposals. */
   readCoordinator?(projectId: ProjectId): Promise<WorkCoordinatorView>;
@@ -484,7 +484,7 @@ function validateLoopbackBaseUrl(baseUrl: string): void {
 }
 
 /**
- * The Work thread with this id, archived or not, or `undefined` when this
+ * The folder thread with this id, archived or not, or `undefined` when this
  * computer has no such thread for the window. A host that predates the
  * per-thread read answers 404; bootstrap then lists every thread, archived
  * ones included. Any other failure (a lost connection) is thrown, so a caller

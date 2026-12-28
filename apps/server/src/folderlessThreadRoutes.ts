@@ -121,7 +121,7 @@ export interface ChatRouteDependencies {
   readonly idleWaitMs?: number;
   /** The member's Act item for its hub, which bounds where a device only the hub introduced may act in Chat. */
   readonly hubActScope?: () => HubActScopePort | undefined;
-  /** Strict for a Chat thread now; absent fails closed as Strict. */
+  /** Strict for a text thread now; absent fails closed as Strict. */
   readonly resolveStrict?: (threadId: string) => boolean;
   /** Protected-files refusal policy for cited host files; defaults to the host's configured secret guard. */
   readonly protectedRefusal?: (path: string) => string | undefined;
@@ -678,7 +678,7 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
           return jsonResponse(decodeFolderlessThreadCommandResult(result), 200, origin);
         }
         // A device only the hub introduced creates, steers, stops, or answers
-        // Chat threads only inside a Project the member's Act item names, read
+        // Text threads only inside a Project the member's Act item names, read
         // at each request. A thread without a Project or a host-wide setting
         // names no Project, so it is refused while this host is in a hub.
         if (boundPrincipalIsHubIntroduced(request)) {

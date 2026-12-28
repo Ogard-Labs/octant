@@ -292,7 +292,7 @@ describe("person memory", () => {
     ).toEqual(["Prefers CSV over spreadsheets.", "Wrote an invoice export for the shop."]);
   });
 
-  it("leaves out of a Chat thread's messages a turn that delivered a subagent's result", () => {
+  it("leaves out of a text thread's messages a turn that delivered a subagent's result", () => {
     const asked = Schema.decodeUnknownSync(FolderlessContentReference)({
       contentId: "cccccccc-0000-4000-8000-000000000001",
       digest: "a".repeat(64),
@@ -753,7 +753,7 @@ describe("who person memory reaches", () => {
     expect(access.childToolsFor(otherLead, { tools: true })).toBeUndefined();
   });
 
-  it("withholds person memory from a peer-delegated Work thread and its subagents, including after journal replay", async () => {
+  it("withholds person memory from a peer-delegated folder thread and its subagents, including after journal replay", async () => {
     const h = harness([
       {
         id: THREAD_1,
@@ -1341,7 +1341,7 @@ describe("saving what the person asks to be remembered, at once", () => {
     );
   });
 
-  it("offers the tool to a Chat thread with no Project, and a Work or Code thread in one", async () => {
+  it("offers the tool to a text thread with no Project, and a folder or checkout thread in one", async () => {
     const { access, scope } = saving();
     for (const thread of [
       { ...scope },
@@ -1971,7 +1971,7 @@ describe("which turns the person typed", () => {
     expect(h.store.countsAsPersonWords(turn("old", "2026-11-01T11:00:00.000Z"))).toBe(true);
   });
 
-  it("picks the person's words out of a Chat thread by their marks", () => {
+  it("picks the person's words out of a text thread by their marks", () => {
     const h = harness([]);
     h.advance("2026-11-01T12:00:00.000Z");
     h.store.typedSince();

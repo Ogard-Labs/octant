@@ -163,7 +163,7 @@ export class CodeFileService {
   }
 
   /**
-   * List the confined checkout bound to a Code thread. Fails closed as
+   * List the confined checkout bound to a checkout thread. Fails closed as
    * `unavailable` when no listing capability was supplied, so a host that never
    * wired one answers honestly instead of pretending the repository is empty.
    */

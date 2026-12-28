@@ -136,7 +136,7 @@ export interface RemoteWorkspaceProps {
   readonly canWatchVideoClips?: boolean;
   /**
    * True for a browser its host's person paired at Full or at Approve and
-   * steer: it drives a Code thread's Simulator and confirms its own actions
+   * steer: it drives a checkout thread's Simulator and confirms its own actions
    * on the page, where a window confirms natively.
    */
   readonly confirmsOwnActions?: boolean;
@@ -863,9 +863,9 @@ function RemoteWorkSurface(
 }
 
 /**
- * A Work thread in a paired browser with its Browser and (for a server Project)
+ * A folder thread in a paired browser with its Browser and (for a server Project)
  * Vitals beside it, for the host's own person: the same tool row and panel as
- * a Code thread's.
+ * a checkout thread's.
  */
 function RemoteFolderThreadWithTools(props: {
   readonly browserClient: RemoteProductClients["browserAutomation"];
@@ -1018,7 +1018,7 @@ export interface RemoteCodeSurfaceProps extends Omit<RemoteSurfaceProps, "client
 }
 
 /**
- * A host's Code threads over a remote session: the list, the start form for a
+ * A host's checkout threads over a remote session: the list, the start form for a
  * device the host's own person paired, and the open thread. The paired browser
  * shows its host's; a desktop window shows a paired computer's here too.
  */

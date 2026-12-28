@@ -56,7 +56,7 @@ export interface ExtensionMaterialLoaderPort {
 }
 
 /**
- * The thread an extension tool call answers to. Chat, Work, and Code threads
+ * The thread an extension tool call answers to. Text, folder and checkout threads
  * all carry these, and a call is refused when they do not match the scope its
  * MCP session was connected for.
  */
@@ -71,7 +71,7 @@ export interface ExtensionToolThread {
   readonly planTurn?: boolean;
   /**
    * The thread runs at Full access, where a tool call asks nobody. Chat has
-   * no such level, so a Chat thread never carries this.
+   * no such level, so a text thread never carries this.
    */
   readonly fullAccessTurn?: boolean;
 }
@@ -212,7 +212,7 @@ function formatSkillInstructionsWithDirectory(
  * Skills declare the modes they apply to, and the host filters the catalog by
  * that declaration. Reading the mode from the thread rather than from a literal
  * is what keeps that filter honest: a resolver that always says "chat" would
- * hand a Work or Code thread the Chat catalog and call it scoped.
+ * hand a folder or checkout thread the Chat catalog and call it scoped.
  */
 export interface ExtensionSelectionSubject {
   readonly mode: ThreadRoute;

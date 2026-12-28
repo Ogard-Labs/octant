@@ -500,7 +500,7 @@ describe("the buttons and waits a run answer carries", () => {
     expect(foundRun(service, runId).steps.items[0]?.agent).toMatchObject({ position: "ended" });
   });
 
-  it("a Code Project's agent step names its Code thread once it exists and its turn wait carries the Code mode", async () => {
+  it("a Code Project's agent step names its checkout thread once it exists and its turn wait carries the Code mode", async () => {
     const h = newHarness();
     const runId = await h.start(h.enable("triage"), "start-code-position");
     h.receiver.plan({ reply: "All good." });

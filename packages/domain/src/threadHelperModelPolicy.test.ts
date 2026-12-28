@@ -206,7 +206,7 @@ describe("which thread reads review flows", () => {
     },
   } as const;
 
-  it("gives an ordinary Code thread its block under Every Code thread while its agents use model roles by Settings", () => {
+  it("gives an ordinary checkout thread its block under Every checkout thread while its agents use model roles by Settings", () => {
     expect(reviewFlowsFramingFor(ordinary)).toEqual({ kind: "ordinary-thread" });
   });
 

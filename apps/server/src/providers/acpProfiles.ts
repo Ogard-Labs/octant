@@ -972,10 +972,10 @@ const vibeProfile: AcpProviderProfile = {
   // `chat` was removed in 2.23.3 and `default` became `ask` in 2.24.1, so the
   // names below and the version floor have to agree. `accept-edits` approves
   // Vibe's own file writes and edits and asks for everything else, which is
-  // Octant's Accept edits level, so a Work or Code thread at that level runs
+  // Octant's Accept edits level, so a folder or checkout thread at that level runs
   // in it inside the Accept edits wall, which holds writes to the Project
   // (maintainer decision, 2026-11-14). `auto-approve` is Vibe's own answer to
-  // its prompts, so a Code thread at Reviewed that chose it runs in that mode
+  // its prompts, so a checkout thread at Reviewed that chose it runs in that mode
   // inside the same confined launch as Guarded; the host withdraws it on a
   // thread marked by outside content.
   sessionMode: (mode, policy, autoReview) => {

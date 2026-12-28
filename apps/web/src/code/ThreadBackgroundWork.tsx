@@ -38,7 +38,7 @@ const ThreadBackgroundWorkDetails = lazy(() =>
 );
 
 /**
- * Everything an idle Work or Code thread still waits on, in one pill above
+ * Everything an idle folder or checkout thread still waits on, in one pill above
  * the composer: live background tasks, Code pull requests, scheduled or
  * missed wake-ups, and working agents. Nothing shows while a turn holds the
  * thread or when nothing waits.

@@ -54,7 +54,7 @@ function readyLeaseOptions(
 }
 
 /**
- * Tracks a Work or Code thread's ready disposable desktop leases and per-turn
+ * Tracks a folder or checkout thread's ready disposable desktop leases and per-turn
  * `computerUseDestination` selection on the phone, matching desktop semantics:
  * - On a Mac with its own screen, default (`undefined`) targets This Mac.
  * - On a headless host with 1 ready lease, default preserves auto-binding.

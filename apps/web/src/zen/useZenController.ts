@@ -1082,7 +1082,7 @@ export function useZenController(options: UseZenControllerOptions) {
   );
 
   /**
-   * Pin a terminal one of this window's Code threads owns.
+   * Pin a terminal one of this window's checkout threads owns.
    *
    * The request names the shell; the card is written by the server, so nothing
    * here decides what a terminal card is allowed to be.

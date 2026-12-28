@@ -314,12 +314,12 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
   } = deps;
   return Effect.gen(function* () {
     let threadDialogueService: ThreadDialogueService | undefined;
-    // Side Chat sidecars are ordinary Chat threads that must not appear in
+    // Side Chat sidecars are ordinary text threads that must not appear in
     // Recents/Unfiled/Project listings; the store is the single source of which
     // ids stay hidden, while read() still opens them for the Side Chat tab.
     const sideChatSidecars = new SideChatSidecarStore(chatDataDirectory);
     yield* Effect.promise(() => sideChatSidecars.hydrate());
-    // The host-owned Navigator conversation is an ordinary Chat thread that
+    // The host-owned Navigator conversation is an ordinary text thread that
     // must stay out of every listing, so it rides the same hidden-thread seam
     // as a Side Chat sidecar rather than a second hiding mechanism. Its
     // binding is journaled, so the conversation survives a restart.
@@ -893,7 +893,7 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
                   port: canvasAgentToolPort,
                 }),
                 // Sees images for a model that cannot read images: only the
-                // thread's own attachments, since a Chat thread has no folder.
+                // thread's own attachments, since a text thread has no folder.
                 // It runs its own Watcher wrapper and marks nothing.
                 chatImageDescriptionInput === undefined
                   ? undefined
@@ -929,7 +929,7 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
                   },
                 }),
                 // Outside the taint wrapper too: it returns Project memory the
-                // person approved, and a Chat thread outside a Project gets no
+                // person approved, and a text thread outside a Project gets no
                 // tool. Chat has no Plan posture.
                 projectMemoryAccess.toolsFor({
                   windowId,
@@ -957,7 +957,7 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
                 }),
                 // Outside the taint wrapper, as in Work and Code: an offer's
                 // answer is Octant's own receipt of what the model wrote, and
-                // inside the wrapper offering one card marked a Chat thread as
+                // inside the wrapper offering one card marked a text thread as
                 // having read outside content.
                 createSideTaskTools({
                   store: sideTasks,
@@ -1026,7 +1026,7 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
       readSidecar: readOrdinaryChat,
       // Every mode contributes its own already-authorized listing, because a
       // mention resolves exactly what the principal can Open —
-      // Chat alone would make a Work or Code thread unmentionable from any
+      // Chat alone would make a folder or checkout thread unmentionable from any
       // composer, including its own.
       directories: [
         createFolderlessThreadMentionDirectory({
@@ -1063,7 +1063,7 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
       // window showing that composer alone would reach: the composer's own
       // Project of that mode, any other composer's lead. Another pane's
       // Project never becomes mentionable by sitting beside it (maintainer
-      // decision, 2026-11-14). Work threads open in every window, so their
+      // decision, 2026-11-14). Folder threads open in every window, so their
       // reach is unchanged. A paired device holds no workspace and keeps its
       // reach.
       admitsMention: ({ windowId, readerThreadId, thread }) => {

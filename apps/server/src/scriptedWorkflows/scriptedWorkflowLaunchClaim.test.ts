@@ -888,7 +888,7 @@ describe("a step that settles while a person cancels", () => {
   });
 });
 
-describe("a new Code thread at its creation boundary, on the real Code runtime", () => {
+describe("a new checkout thread at its creation boundary, on the real Code runtime", () => {
   const hosts: RealWorkflowHost[] = [];
   afterEach(async () => {
     for (const host of hosts.splice(0)) await host.close();
@@ -946,7 +946,7 @@ describe("a new Code thread at its creation boundary, on the real Code runtime",
     expect(host.provider.requests).toHaveLength(0);
   }, 60_000);
 
-  it("a Disable after the boundary lets the Code thread be created and refuses its send as revoked", async () => {
+  it("a Disable after the boundary lets the checkout thread be created and refuses its send as revoked", async () => {
     const host = await codeHost();
     let definition = "";
     host.codeBarriers.afterCreationBoundary = () => host.disable(definition);

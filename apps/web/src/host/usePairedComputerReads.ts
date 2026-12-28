@@ -34,7 +34,7 @@ interface PairedReads {
 const EMPTY: PairedReads = { items: [], failures: [] };
 
 /**
- * Every paired computer's Code threads and asks, for this window's lists
+ * Every paired computer's checkout threads and asks, for this window's lists
  * (maintainer request, 2026-11-19). This computer's own rows come from its own
  * controllers, so only paired computers are read. A computer that stops
  * answering keeps its last rows, marked stale and read-only, and one host's

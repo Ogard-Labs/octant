@@ -273,7 +273,7 @@ export interface ThreadPaneContainerProps {
   /** A page, Settings or Zen covers the panes: nobody is looking at their threads. */
   readonly threadsCovered: boolean;
   readonly hostBridge?: OctantHostBridge;
-  /** Opens worktree setup for one Code thread's checkout. */
+  /** Opens worktree setup for one checkout thread's checkout. */
   readonly onOpenWorktrees?: (target: PreparationTarget) => void;
   readonly hosts: NonNullable<WorkspaceViewProps["hosts"]>;
   readonly imageGenerationProfiles?: ReturnType<typeof listEligibleImageProfiles>;
@@ -520,7 +520,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     touchMemoryRevision,
     viewAllChatProjectThreads,
   } = actions;
-  // A Code thread pane's header menu carries the thread's coordinator items,
+  // A checkout thread pane's header menu carries the thread's coordinator items,
   // with the sidebar row menu's own handlers (docs/design/workspace.md#coordinators).
   const hostPlatform = useHostPlatform();
   const coordinatorActions = checkoutThreadCoordinatorActions(actions);
@@ -1346,7 +1346,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                           mode: card.scope.mode,
                           title: card.title,
                           canvasId: card.canvasId,
-                          // Null for a Canvas owned by a Chat thread outside a Project.
+                          // Null for a Canvas owned by a text thread outside a Project.
                           projectId: card.scope.workspace.projectId,
                         })
                       }

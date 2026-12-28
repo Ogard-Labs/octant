@@ -154,7 +154,7 @@ export async function createCodeProject(input: {
 }
 
 /**
- * A local compatible provider nothing listens behind, and a Code thread on
+ * A local compatible provider nothing listens behind, and a checkout thread on
  * the Project's checkout that names it. No smoke that uses this starts a turn.
  */
 export async function createUnusedProviderThread(input: {
@@ -215,10 +215,10 @@ export async function createUnusedProviderThread(input: {
         updatedAt: now,
       },
     },
-    "create a Code thread",
+    "create a checkout thread",
   );
   if (!isRecord(created) || created.kind !== "thread-created") {
-    throw new Error("Packaged smoke did not create its Code thread.");
+    throw new Error("Packaged smoke did not create its checkout thread.");
   }
   return threadId;
 }

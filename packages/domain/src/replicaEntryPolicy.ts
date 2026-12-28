@@ -654,8 +654,8 @@ export type ReplicaBindingDecision =
  * Whether a synced artifact may be bound to this thread (bind to a
  * compatible thread, not merely a Project). The thread's own mode, Project,
  * and authority decide; the artifact brings none of its origin's. A Chat
- * artifact goes to a Chat thread, a Work artifact to a Work thread, and a
- * Code artifact to a Code thread whose checkout is available and that is
+ * artifact goes to a text thread, a Work artifact to a folder thread, and a
+ * Code artifact to a checkout thread whose checkout is available and that is
  * not in Plan mode, so binding never widens what a thread may do.
  */
 export function decideReplicaArtifactBinding(

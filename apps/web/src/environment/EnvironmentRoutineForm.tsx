@@ -38,7 +38,7 @@ function localTimeZone(): string {
  * asks for a schedule, with the parts that carry authority left out. The host
  * takes this thread's Project, mode, binding, and an approval-gated profile
  * from the thread itself, so the form cannot name anything wider. A Chat
- * thread's routine runs in that thread: one that starts a new Chat thread per
+ * thread's routine runs in that thread: one that starts a new text thread per
  * run is made in Automations.
  */
 export function EnvironmentRoutineForm(props: {

@@ -442,7 +442,7 @@ export default function ArtifactsModule(props: Props) {
     return <OctantEmpty state="loading" title="Loading artifacts" />;
   }
 
-  // Project-less Chat threads with multiple thread-owned artifacts list them directly.
+  // Project-less text threads with multiple thread-owned artifacts list them directly.
   if (projectId === undefined && threadCards.length > 0) {
     return (
       <section aria-label="Thread artifacts" className="dock-artifacts tool-pane">

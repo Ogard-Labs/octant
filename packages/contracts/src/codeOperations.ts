@@ -1111,7 +1111,7 @@ const PreviewCodeRewind = Schema.Struct({
   fromOperationId: CodeOperationId,
 });
 /**
- * Rewind a Code thread in place to just before one of its turns.
+ * Rewind a checkout thread in place to just before one of its turns.
  *
  * The host resolves which checkpoint the files come back from; the client
  * names only the turn. A file restore is journaled as an ordinary restore
@@ -2708,7 +2708,7 @@ export const CodeConversationUsageTotals = Schema.Struct({
 export type CodeConversationUsageTotals = typeof CodeConversationUsageTotals.Type;
 
 /**
- * One page of a Code thread for a client that opens on its newest turns: a
+ * One page of a checkout thread for a client that opens on its newest turns: a
  * contiguous run of the thread's own turns, oldest first. Without an anchor
  * it is the newest turns; `before` is the page just before the named turn and
  * `through` the page that ends with it. `earlierUsage` folds every turn of the
@@ -2813,7 +2813,7 @@ export const CodeMetadataFreshness = Schema.Literals(["fresh", "stale"]);
 export type CodeMetadataFreshness = typeof CodeMetadataFreshness.Type;
 
 /**
- * The checkout/worktree a Code thread operates in. `unavailable` means the
+ * The checkout/worktree a checkout thread operates in. `unavailable` means the
  * managed worktree could not be observed this projection; its Git-derived
  * metadata is therefore treated as stale.
  */
@@ -2965,7 +2965,7 @@ export type CheckoutThreadDeliverySatisfaction = typeof CheckoutThreadDeliverySa
 
 /**
  * The journal-rebuildable operational metadata projection for a single
- * non-archived Code thread: worktree/branch, changed-file state, linked pull
+ * non-archived checkout thread: worktree/branch, changed-file state, linked pull
  * request, checks, review state, active child-agent summary, and last
  * meaningful activity, plus the legacy completion mark and recovery
  * status. Every field is a projection over the operation journal, the Git
@@ -3006,7 +3006,7 @@ export type CheckoutThreadOperationalMetadataView =
 const NonNegativeInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 
 /**
- * Persistent follow-up marker for a single Code thread. It is a user obligation
+ * Persistent follow-up marker for a single checkout thread. It is a user obligation
  * to revisit the thread, deliberately independent of unread, runtime status, and
  * work-item state: viewing the thread, completing every task, or a runtime status
  * change never clears it. Only an explicit `complete-code-follow-up` command
@@ -3026,7 +3026,7 @@ export const CheckoutThreadFollowUp = Schema.Struct({
 export type CheckoutThreadFollowUp = typeof CheckoutThreadFollowUp.Type;
 
 /**
- * Opens (or re-triggers) follow-up on a Code thread. `manual` origin is a direct
+ * Opens (or re-triggers) follow-up on a checkout thread. `manual` origin is a direct
  * user `Mark for follow-up`; `automatic` origin is an edge-derived trigger (a new
  * approval, question, waiting task, or failed operation). `triggerSequence` is the
  * monotonic source sequence used for edge-based, idempotent, replay-safe
@@ -3081,7 +3081,7 @@ export type PersistedCheckoutThreadFollowUpUpdated =
   typeof PersistedCheckoutThreadFollowUpUpdated.Type;
 
 /**
- * The follow-up projection for one Code thread. `followUpVersion` is the
+ * The follow-up projection for one checkout thread. `followUpVersion` is the
  * authoritative aggregate version callers echo back as `expectedVersion`;
  * `followUp` is absent until the marker is first opened.
  */
@@ -3099,7 +3099,7 @@ export const MAX_CODE_BOARD_CARDS = 5_000;
 export const MAX_CODE_BOARD_CARD_BLOCKING_REASON_BYTES = 2_048;
 
 /**
- * The runtime-derived status of a Code thread on the board. It is the shared
+ * The runtime-derived status of a checkout thread on the board. It is the shared
  * Work and Code `ThreadBoardStatus`: always projected from authoritative
  * runtime, recovery, and delivery-target evidence, never assigned by hand.
  * Ambiguous or stale evidence can never produce `done`.
@@ -3166,7 +3166,7 @@ export const CodeBoardQuery = Schema.Struct({
 export type CodeBoardQuery = typeof CodeBoardQuery.Type;
 
 /**
- * One normalized, server-resolved board card per non-archived Code thread that
+ * One normalized, server-resolved board card per non-archived checkout thread that
  * matches the active query. It composes the journal-rebuildable operational
  * metadata (worktree/branch, changed files, linked PR, checks, review, child
  * agents, recovery, delivery satisfaction, activity) with the derived board

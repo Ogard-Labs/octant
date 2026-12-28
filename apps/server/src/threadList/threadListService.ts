@@ -347,7 +347,7 @@ export class ThreadListService<
     shelf: ThreadListQuery["shelf"],
   ): Promise<ReadonlyArray<Candidate>> {
     const now = new Date(this.#sources.now()).toISOString();
-    // Navigation reads omit archived Work and Code threads. Use the same
+    // Navigation reads omit archived folder and checkout threads. Use the same
     // authorized listing as Search only when the person requests Archive.
     if (shelf === "archived" && mode !== "chat") {
       const source = this.#sources[mode];

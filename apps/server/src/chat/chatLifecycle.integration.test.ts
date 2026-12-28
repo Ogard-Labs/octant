@@ -466,7 +466,7 @@ describe("Chat lifecycle integration", () => {
       hostId: "local",
       title: "Retry",
     });
-    if (created.kind !== "thread-created") throw new Error("Expected a created Chat thread.");
+    if (created.kind !== "thread-created") throw new Error("Expected a created text thread.");
     await fixture.service.execute({
       kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
@@ -526,7 +526,7 @@ describe("Chat lifecycle integration", () => {
         hostId: "local",
         title: "Retry admitted originals",
       });
-      if (created.kind !== "thread-created") throw new Error("Expected a created Chat thread.");
+      if (created.kind !== "thread-created") throw new Error("Expected a created text thread.");
       const attachment = await fixture.service.uploadAttachment({
         threadId: created.thread.id,
         attachmentId: decodeFolderlessAttachmentId(ids.attachment),
@@ -599,7 +599,7 @@ describe("Chat lifecycle integration", () => {
       hostId: "local",
       title: "Running",
     });
-    if (running.kind !== "thread-created") throw new Error("Expected a created Chat thread.");
+    if (running.kind !== "thread-created") throw new Error("Expected a created text thread.");
     const pendingSend = fixture.service.execute({
       kind: THREAD_COMMAND.text.sendTurn,
       threadId: running.thread.id,
@@ -617,7 +617,7 @@ describe("Chat lifecycle integration", () => {
       hostId: "local",
       title: "Other",
     });
-    if (other.kind !== "thread-created") throw new Error("Expected a created Chat thread.");
+    if (other.kind !== "thread-created") throw new Error("Expected a created text thread.");
 
     await expect(
       fixture.service.execute({
@@ -654,7 +654,7 @@ describe("Chat lifecycle integration", () => {
       hostId: "local",
       title: "Readiness-gated handoff",
     });
-    if (created.kind !== "thread-created") throw new Error("Expected a created Chat thread.");
+    if (created.kind !== "thread-created") throw new Error("Expected a created text thread.");
 
     await expect(
       fixture.service.execute({
@@ -678,7 +678,7 @@ describe("Chat lifecycle integration", () => {
       hostId: "local",
       title: "Settling provider",
     });
-    if (created.kind !== "thread-created") throw new Error("Expected a created Chat thread.");
+    if (created.kind !== "thread-created") throw new Error("Expected a created text thread.");
 
     const changed = await fixture.service.execute({
       kind: THREAD_COMMAND.text.changeProvider,
@@ -703,7 +703,7 @@ describe("Chat lifecycle integration", () => {
       hostId: "local",
       title: "Unready provider",
     });
-    if (created.kind !== "thread-created") throw new Error("Expected a created Chat thread.");
+    if (created.kind !== "thread-created") throw new Error("Expected a created text thread.");
 
     await expect(
       fixture.service.execute({
@@ -725,7 +725,7 @@ describe("Chat lifecycle integration", () => {
       hostId: "local",
       title: "Restart-safe checkpoint",
     });
-    if (created.kind !== "thread-created") throw new Error("Expected a created Chat thread.");
+    if (created.kind !== "thread-created") throw new Error("Expected a created text thread.");
 
     await fixture.service.execute({
       kind: THREAD_COMMAND.text.sendTurn,
@@ -763,7 +763,7 @@ describe("Chat lifecycle integration", () => {
       hostId: "local",
       title: "Restart continuation",
     });
-    if (created.kind !== "thread-created") throw new Error("Expected a created Chat thread.");
+    if (created.kind !== "thread-created") throw new Error("Expected a created text thread.");
     const pending = fixture.service.execute({
       kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
@@ -805,7 +805,7 @@ describe("Chat lifecycle integration", () => {
         hostId: "local",
         title: "Waiting question",
       });
-      if (created.kind !== "thread-created") throw new Error("Expected a created Chat thread.");
+      if (created.kind !== "thread-created") throw new Error("Expected a created text thread.");
 
       // The send parks on the provider's question and stays open on purpose —
       // the turn never settles before the restart.
@@ -910,7 +910,7 @@ describe("Chat lifecycle integration", () => {
       hostId: "local",
       title: "Provider-owned waiting question",
     });
-    if (created.kind !== "thread-created") throw new Error("Expected a created Chat thread.");
+    if (created.kind !== "thread-created") throw new Error("Expected a created text thread.");
 
     const pendingSend = fixture.service.execute({
       kind: THREAD_COMMAND.text.sendTurn,
@@ -960,7 +960,7 @@ describe("Chat lifecycle integration", () => {
       hostId: "local",
       title: "Unresumable waiting question",
     });
-    if (created.kind !== "thread-created") throw new Error("Expected a created Chat thread.");
+    if (created.kind !== "thread-created") throw new Error("Expected a created text thread.");
 
     const pendingSend = fixture.service.execute({
       kind: THREAD_COMMAND.text.sendTurn,
@@ -1047,7 +1047,7 @@ describe("Chat lifecycle integration", () => {
       hostId: "local",
       title: "Secret waiting question",
     });
-    if (created.kind !== "thread-created") throw new Error("Expected a created Chat thread.");
+    if (created.kind !== "thread-created") throw new Error("Expected a created text thread.");
 
     const pendingSend = fixture.service.execute({
       kind: THREAD_COMMAND.text.sendTurn,
@@ -1091,7 +1091,7 @@ describe("Chat lifecycle integration", () => {
       hostId: "local",
       title: "Superseded waiting question",
     });
-    if (nextThread.kind !== "thread-created") throw new Error("Expected a created Chat thread.");
+    if (nextThread.kind !== "thread-created") throw new Error("Expected a created text thread.");
     const pendingNext = nextFixture.service.execute({
       kind: THREAD_COMMAND.text.sendTurn,
       threadId: nextThread.thread.id,
@@ -1129,7 +1129,7 @@ describe("Chat lifecycle integration", () => {
       hostId: "local",
       title: "Handoff lifecycle",
     });
-    if (created.kind !== "thread-created") throw new Error("Expected a created Chat thread.");
+    if (created.kind !== "thread-created") throw new Error("Expected a created text thread.");
 
     const attachment = await fixture.service.uploadAttachment({
       threadId: created.thread.id,
@@ -1354,7 +1354,7 @@ describe("Chat lifecycle integration", () => {
       hostId: "local",
       title: "Purge lifecycle",
     });
-    if (created.kind !== "thread-created") throw new Error("Expected a created Chat thread.");
+    if (created.kind !== "thread-created") throw new Error("Expected a created text thread.");
     await fixture.service.execute({
       kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
@@ -1405,7 +1405,7 @@ describe("Chat lifecycle integration", () => {
     fixture.close();
   });
 
-  it("refuses a Chat thread or branch under the id of a marked Code or Work thread and leaves that thread's mark", async () => {
+  it("refuses a text thread or branch under the id of a marked checkout or folder thread and leaves that thread's mark", async () => {
     for (const mode of ["code", "work"] as const) {
       const fixture = createFixture({ providerA: ["complete"] });
       const { connection, journal } = fixture.persistence;
@@ -1462,7 +1462,7 @@ describe("Chat lifecycle integration", () => {
         hostId: "local",
         title: "Source",
       });
-      if (source.kind !== "thread-created") throw new Error("Expected a created Chat thread.");
+      if (source.kind !== "thread-created") throw new Error("Expected a created text thread.");
       await fixture.service.execute({
         kind: THREAD_COMMAND.text.sendTurn,
         threadId: source.thread.id,
@@ -1501,7 +1501,7 @@ describe("Chat lifecycle integration", () => {
       hostId: "local",
       title: "Restart attached files",
     });
-    if (created.kind !== "thread-created") throw new Error("Expected a created Chat thread.");
+    if (created.kind !== "thread-created") throw new Error("Expected a created text thread.");
     const beforeRestartAttachment = await fixture.service.uploadAttachment({
       threadId: created.thread.id,
       attachmentId: decodeFolderlessAttachmentId(ids.attachment),

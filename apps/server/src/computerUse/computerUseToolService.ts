@@ -133,7 +133,7 @@ export function createComputerUseToolService(options: {
   readonly toolConstraints: (owner: ComputerUseOwner) => ReadonlyArray<string>;
   /**
    * Whether the owner's thread stands at Full access now. The owner's own
-   * `executionPolicy` cannot say: a Work thread's owner never carries its
+   * `executionPolicy` cannot say: a folder thread's owner never carries its
    * level, and a thread lowered since the turn began must ask again.
    */
   readonly fullAccess: (owner: ComputerUseOwner) => boolean;

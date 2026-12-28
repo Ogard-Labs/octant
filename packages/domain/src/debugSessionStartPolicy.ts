@@ -11,7 +11,7 @@ import type { ProviderExecutionPolicy } from "@octant/contracts/providers";
 import type { ToolExtensionId } from "@octant/contracts/tool-actions";
 
 /**
- * Whether a debug session may start for a Code thread, and how its capsule is
+ * Whether a debug session may start for a checkout thread, and how its capsule is
  * confined if it may. Canonical: docs/design/language-services.md § Approval
  * and starting.
  *

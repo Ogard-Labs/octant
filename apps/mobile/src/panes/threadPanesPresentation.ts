@@ -43,8 +43,8 @@ export function listMobileThreadPanes(
 
 /**
  * The device's own tools a thread's sheet offers, as the paired browser does:
- * a Work or Code thread's Project terminal and Private page once its Project
- * is known, a Chat thread's Import HTML. The host takes them only from a
+ * a folder or checkout thread's Project terminal and Private page once its Project
+ * is known, a text thread's Import HTML. The host takes them only from a
  * device its own person paired, so no other session is offered them; the
  * host still decides each one and says why when it refuses.
  */

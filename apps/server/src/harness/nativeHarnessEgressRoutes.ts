@@ -50,7 +50,7 @@ function failure(message: string, status: number, origin: string | null): Respon
 }
 
 /**
- * A Code thread's `network-access` surface: its rules, its Project's rules,
+ * A checkout thread's `network-access` surface: its rules, its Project's rules,
  * and its open learn-mode proposals, and a person's answers to them. The
  * principal comes from the authenticated request, never from the body; a
  * paired device keeps the clamps it has for the thread's approvals and may

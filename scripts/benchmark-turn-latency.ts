@@ -217,7 +217,7 @@ try {
             updatedAt: now,
           },
         },
-        "create a Code thread",
+        "create a checkout thread",
       );
       return { threadId, sessionId: randomUUID() };
     };

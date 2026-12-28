@@ -2269,7 +2269,7 @@ describe("FolderTurnService", () => {
       const compaction = new SessionCompactionService({
         harness: contextHarness,
         threads: {
-          // The same Work service calls the host wires for a Work thread.
+          // The same Work service calls the host wires for a folder thread.
           "thread.folder": {
             read: () => ({
               mode: "work",
@@ -3630,7 +3630,7 @@ describe("FolderTurnService", () => {
     });
   });
 
-  it("carries a sibling Work thread's message into the turn and confirms delivery only once the provider has it", async () => {
+  it("carries a sibling folder thread's message into the turn and confirms delivery only once the provider has it", async () => {
     const contexts: Array<ReadonlyArray<{ readonly kind: string; readonly text: string }>> = [];
     const confirmed: Array<ReadonlyArray<string>> = [];
     const carried = vi.fn(async () => [{ messageId: "message-1", text: "Framed sibling message" }]);
@@ -5926,7 +5926,7 @@ describe("FolderTurnService", () => {
       });
     });
 
-    it("opens a long Work thread on its newest turns", async () => {
+    it("opens a long folder thread on its newest turns", async () => {
       const fixture = serviceFixture();
       await settleTurns(fixture, 65);
 
@@ -6798,7 +6798,7 @@ describe("FolderTurnService", () => {
     },
   );
 
-  describe("rewinding a Work thread in place", () => {
+  describe("rewinding a folder thread in place", () => {
     const secondRequest = decodeFolderTurnRequestId("cccccccc-cccc-4ccc-8ccc-cccccccccccc");
     const thirdRequest = decodeFolderTurnRequestId("99999999-9999-4999-8999-999999999999");
     const secondCommand = () => ({
@@ -10087,7 +10087,7 @@ describe("continuing a Work turn a restart cut off", () => {
   });
 });
 
-describe("loop stops on a Work thread", () => {
+describe("loop stops on a folder thread", () => {
   it("journals work.turn-loop-stopped@1 under Strict and lets the thread accept the next message straight away", async () => {
     let call = 0;
     const fixture = serviceFixture({

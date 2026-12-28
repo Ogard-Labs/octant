@@ -858,7 +858,7 @@ describe("RemoteShellView", () => {
     );
   });
 
-  it("opens a Chat thread from the paired host and sends a real turn over the remote session", async () => {
+  it("opens a text thread from the paired host and sends a real turn over the remote session", async () => {
     const user = userEvent.setup();
     const seen: ProductRequest[] = [];
     const { bridge, server } = await readyBridge(
@@ -1344,7 +1344,7 @@ describe("RemoteShellView", () => {
     }
   });
 
-  it("starts a Work thread in a Project from a browser the host's own person paired", async () => {
+  it("starts a folder thread in a Project from a browser the host's own person paired", async () => {
     const user = userEvent.setup();
     const seen: ProductRequest[] = [];
     const { bridge } = await readyBridge(seen, false, true, false, true);
@@ -1386,7 +1386,7 @@ describe("RemoteShellView", () => {
     ).toBeInTheDocument();
   });
 
-  it("starts a Code thread at its Project's mode, Full access included, from a browser the host's own person paired", async () => {
+  it("starts a checkout thread at its Project's mode, Full access included, from a browser the host's own person paired", async () => {
     const user = userEvent.setup();
     const seen: ProductRequest[] = [];
     const { bridge } = await readyBridge(seen, false, true, false, true);
@@ -1431,7 +1431,7 @@ describe("RemoteShellView", () => {
     );
   });
 
-  it("refuses to start a Code thread when the host cannot say which remote the repository delivers to", async () => {
+  it("refuses to start a checkout thread when the host cannot say which remote the repository delivers to", async () => {
     const user = userEvent.setup();
     const seen: ProductRequest[] = [];
     const known = remoteFacts;
@@ -1465,7 +1465,7 @@ describe("RemoteShellView", () => {
     }
   });
 
-  it("offers a restricted session no way to start a Work thread, and a Code thread only in the Projects its host lists", async () => {
+  it("offers a restricted session no way to start a folder thread, and a checkout thread only in the Projects its host lists", async () => {
     const user = userEvent.setup();
     const { bridge } = await readyBridge([], false, false, false, true);
     render(<RemoteShellView bridge={bridge} onReset={vi.fn()} />);

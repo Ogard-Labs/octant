@@ -94,7 +94,7 @@ export interface OctantImportCopiesResult {
   readonly copies: ReadonlyArray<OctantImportCopy>;
   /** Copies this import made. */
   readonly made: ReadonlyArray<OctantImportCopy>;
-  /** Conflicting threads that got no copy: Code threads and threads whose journal cannot be copied. */
+  /** Conflicting threads that got no copy: checkout threads and threads whose journal cannot be copied. */
   readonly uncopied: ReadonlySet<string>;
   readonly events: number;
   readonly contentRows: number;

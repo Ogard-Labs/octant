@@ -102,7 +102,7 @@ const RESTING_CAPABILITIES: DockToolCapabilities = {
  * The tools of a thread whose pane is not the focused one, from its own mode.
  * Its header draws Environment's button only where that mode has Environment,
  * and the side panel's toggle only where it has a tool: copying the focused
- * thread's would give a Chat pane beside a Code thread a Code thread's
+ * thread's would give a Chat pane beside a checkout thread a checkout thread's
  * Environment.
  */
 export function restingDockToolButtons(mode: ThreadRoute): DockToolButtonsModel {
@@ -251,7 +251,7 @@ export function PaneDockToolGroup(props: {
   // screen hold the focused thread's tools.
   const sideShown = props.active && tools.sidePanelShown;
   const bottomShown = props.active && tools.bottomPanelShown === true;
-  // A Chat thread has no bottom panel, whichever thread has the focus.
+  // A text thread has no bottom panel, whichever thread has the focus.
   const bottomToggled =
     tools.bottomPanelShown !== undefined && (props.active || restMode !== "chat");
   // While the side panel is expanded on a wide window, both panel toggles live

@@ -53,7 +53,7 @@ export interface AnnouncedStopsOptions {
 /**
  * Drops a stop this client already announced, or showed on the thread the
  * person was watching, and records the rest in this device's local storage.
- * A Work thread has no read state, and a Chat or Code stop stays unread until
+ * A folder thread has no read state, and a Chat or Code stop stays unread until
  * the thread is opened, so without this a standing stop would be announced on
  * every window load. Only the newest stop per thread is kept. A stop the
  * host does not name, and every signal, passes through unchanged.

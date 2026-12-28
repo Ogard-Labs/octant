@@ -170,7 +170,7 @@ export function designRunRuntimeFor(
 }
 
 /**
- * The run runtime for the snapshot of a page a Work or Code thread published,
+ * The run runtime for the snapshot of a page a folder or checkout thread published,
  * or `undefined` when the host cannot serve it. The host builds the page from
  * that thread's own journal; it never runs on open.
  */

@@ -305,7 +305,7 @@ export function resolveNetworkEgressPolicy(input: {
 }
 
 /**
- * Profile allowlists name the app-managed tools a Code thread may call
+ * Profile allowlists name the app-managed tools a checkout thread may call
  * (`octant_browser`), not the closed-catalog capability ids those tools
  * authorize through (`browser-automation`). Matching the catalog id denied
  * an allowlisted browser call after the managed-tool gate had already

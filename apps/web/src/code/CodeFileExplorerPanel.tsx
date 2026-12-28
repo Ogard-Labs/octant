@@ -55,7 +55,7 @@ export interface CodeFileExplorerPanelProps {
 /**
  * Mountable container for the repository file explorer.
  *
- * A Code thread without a resolved checkout has no repository to list, so the
+ * A checkout thread without a resolved checkout has no repository to list, so the
  * panel says so rather than rendering an empty tree that looks like an empty
  * repository. Truncation and failure are stated in words next to an icon, never
  * signalled by colour alone.

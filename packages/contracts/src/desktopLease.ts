@@ -773,7 +773,7 @@ export const decodeHostDisplayAnswer = Schema.decodeUnknownSync(
 );
 
 /**
- * What a person's Desktop tab asks the host for one Code thread. The host
+ * What a person's Desktop tab asks the host for one checkout thread. The host
  * derives the person from the authenticated window or paired device that
  * sent it, never from the body.
  */

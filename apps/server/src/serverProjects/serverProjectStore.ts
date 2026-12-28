@@ -188,13 +188,13 @@ export class ServerProjectStore {
     return this.#removed.has(projectId);
   }
 
-  /** A server Project whose threads are Code threads; a Work one is not. */
+  /** A server Project whose threads are checkout threads; a Work one is not. */
   codeProject(projectId: string): ServerProject | undefined {
     const project = this.#projects.get(projectId);
     return project === undefined || project.mode === "work" ? undefined : project;
   }
 
-  /** A server Project whose threads are Work threads. */
+  /** A server Project whose threads are folder threads. */
   workProject(projectId: string): ServerProject | undefined {
     const project = this.#projects.get(projectId);
     return project?.mode === "work" ? project : undefined;

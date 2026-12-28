@@ -88,7 +88,7 @@ export interface PreviewActiveContext {
 }
 
 /**
- * Resolve the authoritative Project and Code thread from the shell workspace.
+ * Resolve the authoritative Project and checkout thread from the shell workspace.
  * Uses the active pane's own context (never the window lead's alone) so a
  * split pane holding another Project never pairs the lead Project with the
  * active pane's thread. When a target is supplied, admits any Project visible
@@ -572,7 +572,7 @@ export async function resolvePreviewAuthority(
  * Resolve Preview authority for a local window or a person-paired device. A
  * device the host's own person paired has no desktop shell workspace on this
  * host, so when `resolvePreviewAuthority` finds no workspace matching the
- * target it verifies the target's host, active Project, and bound Code thread
+ * target it verifies the target's host, active Project, and bound checkout thread
  * directly. Hub-introduced and restricted devices never use this fallback.
  */
 async function resolvePersonPreviewAuthority(

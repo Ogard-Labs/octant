@@ -86,7 +86,7 @@ export default function CodeWorkspaceTab(props: {
   readonly coordinatorWorkerAsks?: CodeWorkspaceProps["coordinatorWorkerAsks"];
   readonly coordinatorWorkers?: CodeWorkspaceProps["coordinatorWorkers"];
   /**
-   * Opens a Code thread this workspace started, such as a fork of the one in
+   * Opens a checkout thread this workspace started, such as a fork of the one in
    * view. Absent on a surface with no tab of its own.
    */
   readonly onOpenCheckoutThread?: (

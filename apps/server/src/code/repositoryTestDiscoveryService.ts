@@ -62,7 +62,7 @@ export interface RepositoryTestDiscoveryServiceOptions {
 }
 
 /**
- * Server-authoritative discovery of the repository tests a Code thread may run.
+ * Server-authoritative discovery of the repository tests a checkout thread may run.
  *
  * The renderer never authors a test definition: it picks one of these. Reading
  * is confined to the checkout root's `package.json` and `.octant/tests.json`,

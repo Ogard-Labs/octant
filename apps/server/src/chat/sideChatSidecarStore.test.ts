@@ -57,7 +57,7 @@ describe("SideChatSidecarStore", () => {
     expect(store.hiddenThreadIds().size).toBe(0);
   });
 
-  it("records one sidecar per source thread and hides its Chat thread", async () => {
+  it("records one sidecar per source thread and hides its text thread", async () => {
     const recorded = await store.record(sidecar());
     await store.confirmInheritance(sidecar().sourceThreadId);
 
@@ -258,7 +258,7 @@ describe("SideChatSidecarStore", () => {
     const reopened = new SideChatSidecarStore(root);
     await reopened.hydrate();
 
-    // The row that decoded still hides its Chat thread, so it does not
+    // The row that decoded still hides its text thread, so it does not
     // reappear in Recents…
     expect(reopened.list()).toEqual([sidecar()]);
     expect([...reopened.hiddenThreadIds()]).toEqual(["00000000-0000-4000-8000-000000000201"]);

@@ -57,9 +57,9 @@ export interface ScriptedWorkflowAuthorityFactSources {
   readonly offeredModelIds: (providerInstanceId: string) => ReadonlyArray<string> | undefined;
   /** Absent on a host with no device records: a remote-device approver then fails closed. */
   readonly device?: ScriptedWorkflowDeviceReader;
-  /** A Work thread, as the fence compares a step's thread with the run. */
+  /** A folder thread, as the fence compares a step's thread with the run. */
   readonly readThread: (threadId: string) => ScriptedWorkflowStepThreadFacts | undefined;
-  /** A Code thread, read when no Work thread has the id. Absent on a host with no Code. */
+  /** A checkout thread, read when no folder thread has the id. Absent on a host with no Code. */
   readonly readThreadWithCheckout?: (
     threadId: string,
   ) => ScriptedWorkflowStepThreadFacts | undefined;
@@ -237,7 +237,7 @@ function runLevelOf(
  * It does not reuse the routine reader, which counts any non-empty captured
  * digest as a match.
  *
- * A Work thread takes no agent profile, so the snapshot holds no profile fact.
+ * A folder thread takes no agent profile, so the snapshot holds no profile fact.
  */
 export function createScriptedWorkflowLiveFacts(
   sources: ScriptedWorkflowAuthorityFactSources & {

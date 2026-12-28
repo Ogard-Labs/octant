@@ -68,7 +68,7 @@ export interface WorkFilesPanelProps {
 }
 
 /**
- * The files in the folder this Work thread's Project is bound to.
+ * The files in the folder this folder thread's Project is bound to.
  *
  * The panel answers "what did this work produce" before "what else is here",
  * so the host's own attribution decides the grouping: files Work wrote are

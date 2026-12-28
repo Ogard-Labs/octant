@@ -142,7 +142,7 @@ describe.skipIf(!canRunThrowawaySshd)("a server Project's file browser", () => {
       clock: () => "2026-11-01T12:00:00.000Z",
     });
 
-  it("lists a Work thread through real SSH without minting previews or falling back locally", async () => {
+  it("lists a folder thread through real SSH without minting previews or falling back locally", async () => {
     const project = Schema.decodeUnknownSync(ServerProject)({
       id: "11111111-1111-4111-8111-111111111112",
       name: "Server notes",

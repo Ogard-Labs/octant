@@ -16,7 +16,7 @@ export interface ZenTerminalPinTarget {
 }
 
 /**
- * Resolve the default terminal a Code thread owns. Zen can pin that existing
+ * Resolve the default terminal a checkout thread owns. Zen can pin that existing
  * process, but it must not start or restart one from the focus-zone surface.
  */
 export function resolveZenTerminalPinTarget(

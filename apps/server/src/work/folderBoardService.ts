@@ -28,7 +28,7 @@ const DEFAULT_WORKING_DIRECTORY = decodeThreadWorkingDirectory(".");
 const decodeTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
 
 /**
- * A non-archived Work thread the board should resolve, plus the permission-
+ * A non-archived folder thread the board should resolve, plus the permission-
  * and projection-filtered context the card needs. Follow-up never influences
  * runtime status. Client unread is not a server card field.
  */
@@ -204,10 +204,10 @@ export interface FolderBoardServiceDependencies {
 }
 
 /**
- * Resolves the shared, runtime-derived Work Thread Board read model. It
+ * Resolves the shared, runtime-derived folder thread Board read model. It
  * composes rebuildable Work projections with live turn/request/child-run
  * activity and the domain status derivation to produce one ordered card per
- * non-archived Work thread that matches the active query.
+ * non-archived folder thread that matches the active query.
  */
 export class FolderBoardService {
   readonly #threads: WorkBoardThreadSource;

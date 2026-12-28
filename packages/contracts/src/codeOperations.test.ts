@@ -1917,7 +1917,7 @@ describe("Code board contracts", () => {
   });
 });
 
-describe("Code thread follow-up contracts", () => {
+describe("Checkout thread follow-up contracts", () => {
   const openFollowUp = {
     threadId: ids.thread,
     state: "open",

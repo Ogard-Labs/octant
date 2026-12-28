@@ -395,7 +395,7 @@ describe("mobileInboxClient", () => {
     ).toBe(folderThread.updatedAt);
   });
 
-  it("ages a thread list row by a Code thread's last turn when the computer sends one", () => {
+  it("ages a thread list row by a checkout thread's last turn when the computer sends one", () => {
     const turned = "2026-08-08T09:30:00.000Z";
     const row = {
       mode: "code" as const,
@@ -474,7 +474,7 @@ describe("mobileInboxClient", () => {
     expect(live("Work 2")).toBe("needs-input");
   });
 
-  it("lists Code threads from the navigation read without reading the Code bootstrap", async () => {
+  it("lists checkout threads from the navigation read without reading the Code bootstrap", async () => {
     const paths: string[] = [];
     const rows = await listMobileInbox({
       hostId,
@@ -713,7 +713,7 @@ describe("mobileInboxClient", () => {
     });
   });
 
-  it("loads a chat thread view and sends a follow-up", async () => {
+  it("loads a text thread view and sends a follow-up", async () => {
     const view = decodeFolderlessThreadView({
       thread: folderlessThread,
       turns: [],
@@ -761,7 +761,7 @@ describe("mobileInboxClient", () => {
     );
   });
 
-  describe("opening a Chat thread on its newest window", () => {
+  describe("opening a text thread on its newest window", () => {
     const emptyView = () =>
       decodeFolderlessThreadView({
         thread: folderlessThread,
@@ -898,7 +898,7 @@ describe("mobileInboxClient", () => {
     return { hostId, authenticatedFetch: fetch as MobileRemoteTransport["authenticatedFetch"] };
   }
 
-  it("shows a chat thread whose answer carries fields this build does not know", async () => {
+  it("shows a text thread whose answer carries fields this build does not know", async () => {
     const answer = chatViewAnswer(
       { futureActivity: [{ id: "step-1", name: "search", state: "succeeded" }] },
       { pagination: { before: null } },
@@ -910,7 +910,7 @@ describe("mobileInboxClient", () => {
     expect(view).not.toHaveProperty("pagination");
   });
 
-  it("still refuses a chat thread whose known field has the wrong type", async () => {
+  it("still refuses a text thread whose known field has the wrong type", async () => {
     const answer = chatViewAnswer({ outcome: 7 });
     await expect(
       loadMobileFolderlessThread(transportAnswering(answer), folderlessThread.id),
@@ -1114,7 +1114,7 @@ describe("mobileInboxClient", () => {
     expect(transport.authenticatedFetch).not.toHaveBeenCalled();
   });
 
-  it("changes a Chat thread's option values before the follow-up when the person chose them", async () => {
+  it("changes a text thread's option values before the follow-up when the person chose them", async () => {
     const bodies: Array<{ kind?: string; modelOptionValues?: Record<string, string> }> = [];
     const fetch = vi.fn(async ({ body }: { body?: string }) => {
       const payload = JSON.parse(body ?? "{}") as { kind?: string };
@@ -1147,7 +1147,7 @@ describe("mobileInboxClient", () => {
     expect(bodies[0]?.modelOptionValues).toEqual({ effort: "high" });
   });
 
-  it("creates a host Chat thread and starts the first turn", async () => {
+  it("creates a host text thread and starts the first turn", async () => {
     const created = {
       kind: "thread-created",
       thread: { ...folderlessThread, title: "Ship mobile create", version: 1 },

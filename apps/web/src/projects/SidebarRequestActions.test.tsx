@@ -395,11 +395,11 @@ describe("answering a Needs-you row from the sidebar", () => {
     rerender(<Sidebar source={at(0, 2)} />);
     await settled();
     expect(reader.list).toHaveBeenCalledOnce();
-    // A Chat thread that moves while it waits reaches no other read.
+    // A text thread that moves while it waits reaches no other read.
     const movedInChat = { ...waiting, updatedAt: new Date(BOARD_NOW - 60_000).toISOString() };
     rerender(<Sidebar source={at(0, 3)} thread={movedInChat} />);
     await waitFor(() => expect(reader.list).toHaveBeenCalledTimes(2));
-    // A Code thread that moves arrives with a Code change, which the window's
+    // A checkout thread that moves arrives with a Code change, which the window's
     // read already follows: one read, not one from each.
     const movedInCode = { ...waiting, updatedAt: new Date(BOARD_NOW - 30_000).toISOString() };
     rerender(<Sidebar source={at(1, 3)} thread={movedInCode} />);

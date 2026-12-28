@@ -209,7 +209,7 @@ describe("CodeTerminalPane", () => {
     expect(runtime.endFind).toHaveBeenCalledOnce();
   });
 
-  it("Mod+click on a path in a Code thread's terminal opens the Open in editor, and a plain click opens the Files tab", async () => {
+  it("Mod+click on a path in a checkout thread's terminal opens the Open in editor, and a plain click opens the Files tab", async () => {
     const runtime = xtermRuntime();
     const openCitedFile = vi.fn();
     const editor = vi.fn(async () => undefined);

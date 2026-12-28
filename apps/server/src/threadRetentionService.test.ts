@@ -482,7 +482,7 @@ describe("ThreadRetentionService", () => {
     expect(() => canvasNetwork.set(canvasId, true)).not.toThrow();
   });
 
-  it("erases the Canvas a purged Chat thread outside every Project owned, from the journal and the live projection", async () => {
+  it("erases the Canvas a purged text thread outside every Project owned, from the journal and the live projection", async () => {
     const { connection, journal, runtime, service } = openHarness();
     const canvasId = "c1000000-0000-4000-8000-0000000000a5";
     seedFolderlessThread(journal, connection, ids.thread, "Has its own artifact", "body");
@@ -628,7 +628,7 @@ describe("a purged thread's presentation choices", () => {
       "local-window",
     );
 
-  it("leave with a purged Chat thread", async () => {
+  it("leave with a purged text thread", async () => {
     const { connection, journal, service, forgottenPresentation } = openHarness();
     seedFolderlessThread(journal, connection, ids.thread, "Gone", "body");
     seedFolderlessThread(journal, connection, ids.other, "Kept", "body");
@@ -636,7 +636,7 @@ describe("a purged thread's presentation choices", () => {
     expect(forgottenPresentation).toEqual([`chat:${ids.thread}`]);
   });
 
-  it("leave with a purged Work thread", async () => {
+  it("leave with a purged folder thread", async () => {
     const projectId = "c1000000-0000-4000-8000-0000000000c1";
     const { service, forgottenPresentation } = openHarness({
       folderThreads: [{ id: ids.thread, projectId, updatedAt: now }],
@@ -645,7 +645,7 @@ describe("a purged thread's presentation choices", () => {
     expect(forgottenPresentation).toEqual([`work:${ids.thread}`]);
   });
 
-  it("leave with a purged Code thread", async () => {
+  it("leave with a purged checkout thread", async () => {
     const projectId = "c1000000-0000-4000-8000-0000000000c2";
     const { connection, service, forgottenPresentation } = openHarness();
     seedProject(connection, projectId);

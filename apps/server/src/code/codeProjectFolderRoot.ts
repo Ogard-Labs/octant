@@ -28,7 +28,7 @@ function projectCoversPath(
 }
 
 /**
- * Resolves the effective extra bound roots for a Code thread.
+ * Resolves the effective extra bound roots for a checkout thread.
  *
  * - For ordinary (single-repo or current-checkout) threads: returns the
  *   Project's extra folders unchanged.

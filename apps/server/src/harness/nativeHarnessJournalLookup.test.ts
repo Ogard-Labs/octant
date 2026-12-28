@@ -22,7 +22,7 @@ const cursor: ProviderResumeCursor = { driverKind: "openai-compatible", value: S
 const projectRoot = "/tmp/octant-journal-lookup";
 type Mode = ThreadRoute;
 
-/** A Chat thread's authority names no Project, root, or worktree: it has no folder to reach. */
+/** A text thread's authority names no Project, root, or worktree: it has no folder to reach. */
 const authorityFor = (mode: Mode) =>
   ({
     hostId: "00000000-0000-4000-8000-0000000000aa",
@@ -261,7 +261,7 @@ describe("journal lookup", () => {
     },
   );
 
-  it("reads a Chat thread's session from the attempt it created last, even one regenerating an earlier turn", () => {
+  it("reads a text thread's session from the attempt it created last, even one regenerating an earlier turn", () => {
     const at = (createdAt: string, value: string) => ({
       providerInstanceId: instanceId,
       createdAt,

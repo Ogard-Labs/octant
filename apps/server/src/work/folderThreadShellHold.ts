@@ -1,7 +1,7 @@
 import type { ThreadWithFolderGrant } from "@octant/contracts";
 
 /**
- * Whether a shell started for a Work thread may keep running: the thread is
+ * Whether a shell started for a folder thread may keep running: the thread is
  * still there and active, has not been marked Done or reopened since, and
  * still decides the same folder, level and protections the shell was started
  * under, with the same provider (a provider task's terminal runs it).

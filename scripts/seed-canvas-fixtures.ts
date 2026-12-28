@@ -55,7 +55,7 @@ import { OCTANT_LOCAL_ACTOR_ID } from "../apps/server/src/shellService";
 
 /**
  * Seeds one scratch data directory with a Chat Project and, for each requested
- * fixture, a Chat thread that holds one settled turn and the Canvas that turn
+ * fixture, a text thread that holds one settled turn and the Canvas that turn
  * left behind. Everything goes through the host's own services and journal, so a
  * rendered check that needs a finished turn can run without a provider.
  *
@@ -678,7 +678,7 @@ async function seedInto(input: {
         title: fixture.title,
         projectId,
       });
-      if (created.kind !== "thread-created") throw new Error("Expected a created Chat thread.");
+      if (created.kind !== "thread-created") throw new Error("Expected a created text thread.");
       thread = created.thread;
     }
     const threadKey = thread.id;

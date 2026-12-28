@@ -1216,7 +1216,7 @@ describe("Code app-managed tools", () => {
       },
     );
 
-    it("evaluates default personal profiles through a real BrowserToolApprovalService instance for Code threads", async () => {
+    it("evaluates default personal profiles through a real BrowserToolApprovalService instance for checkout threads", async () => {
       const personPhone = "10000000-0000-4000-8000-0000000000cc" as WindowId;
       const restrictedPhone = "10000000-0000-4000-8000-0000000000dd" as WindowId;
       const approvals = new BrowserToolApprovalService({

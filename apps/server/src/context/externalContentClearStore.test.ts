@@ -391,7 +391,7 @@ describe("clearing a thread's outside-content mark", () => {
   it("refuses to clear a mark whose id threads of two modes share, and journals nothing", () => {
     const host = openHost();
     // History from before the journal refused a second mode's thread under a
-    // held id: one mark answers for a Chat and a Code thread.
+    // held id: one mark answers for a Chat and a checkout thread.
     for (const aggregateType of ["thread.text", "thread.checkout"]) {
       host.connection
         .prepare(

@@ -972,7 +972,7 @@ describe("Codex launch confinement", () => {
     if (prepared.status === "prepared") prepared.launch.release();
   });
 
-  it("launches a Work or Code thread outside Strict as the program itself, in Codex's own sandbox", () => {
+  it("launches a folder or checkout thread outside Strict as the program itself, in Codex's own sandbox", () => {
     for (const mode of ["work", "code"] as const) {
       let wrapped = false;
       const prepared = prepareCodexLaunch({
@@ -1162,7 +1162,7 @@ describe("Codex launch confinement", () => {
     expect(prepare).not.toHaveBeenCalled();
   });
 
-  it("launches a Windows Chat thread outside Strict unwrapped, since Codex there has no execution environment, and refuses it under Strict", () => {
+  it("launches a Windows text thread outside Strict unwrapped, since Codex there has no execution environment, and refuses it under Strict", () => {
     const prepare = vi.fn(() => {
       throw Error("No confinement may be prepared.");
     });

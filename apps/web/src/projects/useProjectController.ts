@@ -311,7 +311,7 @@ export function useProjectController(options: ProjectControllerOptions) {
   }
 
   /**
-   * Record how new Code threads in this Project should start.
+   * Record how new checkout threads in this Project should start.
    *
    * The habit lives on the Project record so every window sees the same
    * default; the create dialog still overrides it for one thread without
@@ -319,7 +319,7 @@ export function useProjectController(options: ProjectControllerOptions) {
    */
   /**
    * Record the mode a Code or Work Project's new threads start in; absent
-   * follows Settings. No Work thread starts in Plan, so a Work Project takes
+   * follows Settings. No folder thread starts in Plan, so a Work Project takes
    * the other four.
    */
   async function setCodePermissionMode(

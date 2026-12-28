@@ -455,7 +455,7 @@ export interface AgentThreadRow {
 
 /**
  * Active threads, most recently updated first: one Project's when `project`
- * is given, otherwise every Work and Code Project's and the Chat threads.
+ * is given, otherwise every Work and Code Project's and the text threads.
  */
 export async function listRecentAgentThreads(
   session: OpenedLocalControlSession,
@@ -484,7 +484,7 @@ export async function listRecentAgentThreads(
       title: thread.title,
       ...(projectName === undefined ? {} : { projectName }),
       // When the thread last moved: a pin, a rename or a snooze is not that,
-      // and a Code or Work thread's last turn is, which its record does not follow.
+      // and a checkout or folder thread's last turn is, which its record does not follow.
       updatedAt: threadActivityTime(thread),
     };
   };

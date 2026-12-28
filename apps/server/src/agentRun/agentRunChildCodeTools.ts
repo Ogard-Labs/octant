@@ -156,7 +156,7 @@ export function childTerminalTools(
       | "noteAgentCommand"
       | "noteAgentInterrupt"
     >;
-    /** The shell and confinement a Code thread's own terminal gets at this level. */
+    /** The shell and confinement a checkout thread's own terminal gets at this level. */
     readonly launchFor: (child: {
       readonly thread: ThreadWithCheckout;
       readonly folder: string;

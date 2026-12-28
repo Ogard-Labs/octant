@@ -361,7 +361,7 @@ export interface AgentToolPolicy {
   readonly tools: ReadonlySet<string>;
   readonly projectAllowed: (projectId: string) => boolean;
   readonly threadAllowed: (threadId: string) => boolean;
-  /** The level a new Work or Code thread starts at when the call names none. */
+  /** The level a new folder or checkout thread starts at when the call names none. */
   readonly defaultAccess: PermissionMode;
   /** Whether the person chose Full access for this caller's grant, so a call may name it. */
   readonly allowsFullAccess: boolean;

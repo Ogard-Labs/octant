@@ -14,7 +14,7 @@ export function isDeviceRegistrationCurrent(
 }
 
 /**
- * Whether a Chat thread still stands where a prompt recorded it: active, and
+ * Whether a text thread still stands where a prompt recorded it: active, and
  * in the same Chat Project, or in none when the prompt recorded none. A thread
  * archived or moved since the call was made no longer carries its authority.
  */
@@ -37,12 +37,12 @@ export function folderlessThreadStandsInProject(
 /**
  * Whether a local window may drive the thread of a prompt it did not raise (a
  * host-run turn's, or a paired device's), routed by the Project the prompt
- * recorded, never by trying each mode: Work and Code thread ids are separate
+ * recorded, never by trying each mode: folder and checkout thread ids are separate
  * namespaces, so a raw id alone could match an unrelated thread. No window
- * binding holds a Chat thread, so every local window reaches one while it
- * still stands where the prompt recorded it; before this, a Chat thread's
+ * binding holds a text thread, so every local window reaches one while it
+ * still stands where the prompt recorded it; before this, a text thread's
  * host-run prompt reached no window at all and could only be refused. A Work
- * or Code thread is reached only through the window's own Project binding.
+ * or checkout thread is reached only through the window's own Project binding.
  */
 export function windowReachesPromptThread(
   prompt: { readonly threadId: string; readonly projectId: string | undefined },

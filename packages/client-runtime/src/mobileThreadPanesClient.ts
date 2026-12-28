@@ -76,7 +76,7 @@ export interface MobileThreadScope {
   readonly checkoutId: string;
 }
 
-/** The checkout the Code thread works in: name, branch, folder and uncommitted totals. */
+/** The checkout the checkout thread works in: name, branch, folder and uncommitted totals. */
 export function loadMobileCodeEnvironment(
   transport: MobileRemoteTransport,
   scope: Pick<MobileThreadScope, "threadId" | "projectId">,
@@ -565,9 +565,9 @@ export type MobileContextMeter =
   | { readonly kind: "unreported" };
 
 /**
- * How full the thread's context window is. A Code thread's runtime reports
+ * How full the thread's context window is. A checkout thread's runtime reports
  * its own window with each turn's usage, so the newest turn that reported one
- * is the figure; a Chat or Work thread's window is the host's own plan, read
+ * is the figure; a text or folder thread's window is the host's own plan, read
  * through the context inspector. Nothing is estimated on the phone.
  */
 export function loadMobileContextMeter(

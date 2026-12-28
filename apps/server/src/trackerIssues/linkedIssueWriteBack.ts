@@ -50,7 +50,7 @@ export interface LinkedIssueWriteBackOptions {
 }
 
 /**
- * Keeps the issues linked to a Code thread current, when its Project asks:
+ * Keeps the issues linked to a checkout thread current, when its Project asks:
  * In Progress when a turn starts, In Review once the thread's pull request is
  * open, Done with a comment once it merged. It also offers Merge when ready
  * on a linked thread's open pull request, which the person turns on; the

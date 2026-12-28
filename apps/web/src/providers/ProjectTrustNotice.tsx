@@ -70,7 +70,7 @@ export function projectTrustSentence(
 }
 
 /**
- * The one prompt a Strict Work or Code thread shows when its Project holds
+ * The one prompt a Strict folder or checkout thread shows when its Project holds
  * its key provider's own Project code that the person has not allowed.
  * Adding the Project is already the person's trust decision for every agent
  * (maintainer decision, 2026-11-18), so the host answers untrusted only under

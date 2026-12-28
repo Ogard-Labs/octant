@@ -437,7 +437,7 @@ async function propose(h: ReturnType<typeof harness>, input = weeklyInput) {
 }
 
 describe("routine proposals from a thread", () => {
-  it("waits for a named Project pull request and resumes only the calling Work thread, asking below Full access only under Strict", async () => {
+  it("waits for a named Project pull request and resumes only the calling folder thread, asking below Full access only under Strict", async () => {
     const h = harness();
     const scheduleMerge = vi.fn(async () => ({
       status: "scheduled" as const,
@@ -1046,7 +1046,7 @@ describe("one-time follow-ups in the same thread", () => {
     });
   });
 
-  it("sets up a follow-up for a Chat thread that keeps Chat's authority", async () => {
+  it("sets up a follow-up for a text thread that keeps Chat's authority", async () => {
     const h = harness({ mode: "chat" });
     const created = await followUps(h.handler, {
       kind: "schedule-follow-up",
@@ -2664,7 +2664,7 @@ describe("routines an agent repeats in its own thread", () => {
     expect(firstRoutine(fresh)?.sessionPolicy).toBe("fresh-each-run");
   });
 
-  it("accepts and runs a recurring routine in a Chat thread", async () => {
+  it("accepts and runs a recurring routine in a text thread", async () => {
     const h = harness({ mode: "chat" });
     const response = await threadRoutines(h.handler, {
       ...manualRoutine,

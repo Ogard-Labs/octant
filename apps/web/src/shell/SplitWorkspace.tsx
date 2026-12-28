@@ -133,7 +133,7 @@ export interface SplitWorkspaceProps {
   readonly renderSurface: (surface: WorkspaceTab, paneId: PaneId) => React.ReactNode;
   /**
    * Menu items the surface's own thread offers, placed in the pane's header
-   * menu above Close pane, such as a Code thread's coordinator items. Answers
+   * menu above Close pane, such as a checkout thread's coordinator items. Answers
    * nothing for a surface with no thread items.
    */
   readonly threadMenuItems?: (surface: WorkspaceTab, active: boolean) => React.ReactNode;
@@ -760,7 +760,7 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
     active &&
     (surface.kind === "draft-thread" || (surface.kind === "welcome" && surface.mode !== "chat"));
   const [draftTools, setDraftTools] = useState<HTMLElement | null>(null);
-  // A Chat or Code thread's menu stands in its header, before the panel
+  // A text or checkout thread's menu stands in its header, before the panel
   // toggles. The place is offered only while the header's lead is drawn.
   const offersThreadActions =
     surface.kind === "thread" && surface.mode !== "work" && (showHeader || showTabs);

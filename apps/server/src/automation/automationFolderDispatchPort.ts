@@ -87,7 +87,7 @@ export interface CreateAutomationFolderDispatchPortOptions {
     readonly contentReference: string;
   }) => boolean;
   /**
-   * Whether a run's Project on a server can be reached now. A Work thread
+   * Whether a run's Project on a server can be reached now. A folder thread
    * there is created on this host alone, so without asking first a server
    * that cannot be reached would show only as the turn's refused calls.
    */

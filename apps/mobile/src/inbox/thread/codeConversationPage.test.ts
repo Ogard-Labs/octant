@@ -87,7 +87,7 @@ describe("the Code page the phone shows", () => {
   });
 });
 
-describe("whether the phone keeps re-reading a Code thread", () => {
+describe("whether the phone keeps re-reading a checkout thread", () => {
   it("re-reads while a turn runs or waits, so a message sent into it shows, and stops once it settles", () => {
     expect(rereadsCheckoutThread([{ status: "completed" }, { status: "incomplete" }])).toBe(true);
     expect(rereadsCheckoutThread([{ status: "waiting" }])).toBe(true);

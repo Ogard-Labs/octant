@@ -268,7 +268,7 @@ async function crash(host: RealWorkflowHost): Promise<void> {
 }
 
 describe("a Code agent step through the real Code runtime", () => {
-  it("runs as an ordinary Code thread in the host's own scope with no window open, at the run's level in the thread's stored policy and the turn's session configuration", async () => {
+  it("runs as an ordinary checkout thread in the host's own scope with no window open, at the run's level in the thread's stored policy and the turn's session configuration", async () => {
     const host = await codeHost();
     const levels = ["ask-first", "auto", "full-access"] as const;
     reply(
@@ -313,9 +313,9 @@ describe("a Code agent step through the real Code runtime", () => {
         expect(await windowShows(host, threadId), level).toBe(false);
       }
 
-      // An ordinary Code thread of the Code Project, whose stored policy is the run's level.
+      // An ordinary checkout thread of the Code Project, whose stored policy is the run's level.
       const thread = code(host).readThread(threadId);
-      if (thread === undefined) throw new Error("the step's Code thread is gone");
+      if (thread === undefined) throw new Error("the step's checkout thread is gone");
       const access = threadAccessOf(permissionModeOfFolderThreadAccess(level));
       expect(String(thread.projectId)).toBe(host.codeProjectId);
       expect(folderThreadAccessOfPermissionMode(permissionModeOf(thread)), level).toBe(level);
@@ -365,7 +365,7 @@ describe("a Code agent step through the real Code runtime", () => {
     expect(lastCodeEnd(host, operationId)?.state).toBe("completed");
     expect(settledPayload(host, runId)).toMatchObject({ outcome: "done", reply: "Noted it." });
     expect(claimsOf(host, runId).map((claim) => claim.output?.value)).toEqual([{ label: "bug" }]);
-    // The script reads the accepted value, the final reply and a ref to the step's Code thread.
+    // The script reads the accepted value, the final reply and a ref to the step's checkout thread.
     await host.settle(runId);
     expect(host.script(runId).agent("waits", options)).toMatchObject({
       type: "recorded",

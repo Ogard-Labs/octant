@@ -1220,7 +1220,7 @@ export class CodeProjectPullRequestService {
   }
 
   /**
-   * Whether this window may act on one pull request, and which Code threads
+   * Whether this window may act on one pull request, and which checkout threads
    * are linked to it. The pull-request switches ask before every effect, with
    * the same Project-to-repository check the merge makes.
    */
@@ -1310,7 +1310,7 @@ export class CodeProjectPullRequestService {
   }
 
   /**
-   * The pull requests this window can see that are linked to one Code thread
+   * The pull requests this window can see that are linked to one checkout thread
    * and not known to be merged or closed: the board's own join, so the thread
    * watches the pull request its card shows. Never reaches GitHub.
    */

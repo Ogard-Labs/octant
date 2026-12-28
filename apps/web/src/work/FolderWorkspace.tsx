@@ -502,11 +502,11 @@ function rememberRecentFolderThread(
   }
 }
 
-/** How many turns a Work thread opens on, and how many each Load earlier adds. */
+/** How many turns a folder thread opens on, and how many each Load earlier adds. */
 const WORK_TRANSCRIPT_PAGE_TURNS = 30;
 
 /**
- * The newest page of a Work thread, read through the window route, or through
+ * The newest page of a folder thread, read through the window route, or through
  * the whole-transcript route from a host that has no window route. That host
  * answers with everything it will send, so nothing earlier is offered.
  */
@@ -1194,7 +1194,7 @@ async function waitForWorkStreamReconnect(signal: AbortSignal, delayMs: number):
 }
 
 /**
- * A Work thread in a Project on a server runs on the Octant Harness with every
+ * A folder thread in a Project on a server runs on the Octant Harness with every
  * tool on the server, so the view offers nothing that acts on this host: no
  * Browser, extension, image generation, or file mention, and only the Octant
  * Harness among runtimes. The host refuses each of them for such a thread.
@@ -2561,7 +2561,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
     const refreshAbort = new AbortController();
 
     // Bounded throttle + dirty-rerun loop: continuous 200ms changeRevision ticks
-    // from another streaming Work thread coalesce without aborting in-flight reads
+    // from another streaming folder thread coalesce without aborting in-flight reads
     // or starving newly requested user input.
     const run = () => {
       if (!active) return;

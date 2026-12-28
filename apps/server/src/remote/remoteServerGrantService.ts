@@ -228,7 +228,7 @@ export interface RemoteServerGrantServiceOptions {
     holder: LocalListenerHolder,
     signal?: AbortSignal,
   ) => Promise<LocalListenerHolding>;
-  /** Whether Code is on; a grant is a Code thread's, so it closes when Code is off. */
+  /** Whether Code is on; a grant is a checkout thread's, so it closes when Code is off. */
   readonly areCheckoutThreadsEnabled: () => boolean;
   /** Optional server Project relayed previews owned by person-paired devices. */
   readonly serverProjectPreviews?: Pick<ServerPreviewTunnels, "hasRelayGrant" | "openRelayStream">;
@@ -957,8 +957,8 @@ export class RemoteServerGrantService {
   }
 
   /**
-   * Close grants a committed journal append ends: a Code thread that stops
-   * being active, and a Code thread that is purged. Each event is judged on its
+   * Close grants a committed journal append ends: a checkout thread that stops
+   * being active, and a checkout thread that is purged. Each event is judged on its
    * own payload, and one that cannot be read never stops the rest.
    */
   observeCommitted(append: CommittedAppend): void {

@@ -407,7 +407,7 @@ describe("FolderWorkspace", () => {
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   });
 
-  it("opens a Work thread that the list leaves out, such as an archived one, by reading it by id", async () => {
+  it("opens a folder thread that the list leaves out, such as an archived one, by reading it by id", async () => {
     const { threadClient, turnClient } = queuedFolderThreadClients("completed");
     vi.mocked(threadClient.bootstrap).mockResolvedValue({ threads: [], runtime: [] });
     threadClient.thread = vi.fn(async () => folderThread({ lifecycle: "archived" }));
@@ -858,7 +858,7 @@ describe("FolderWorkspace", () => {
     );
   });
 
-  it("asks before a selected MCP server's tool runs in this Work thread", async () => {
+  it("asks before a selected MCP server's tool runs in this folder thread", async () => {
     const user = userEvent.setup();
     const approval = {
       approvalId: "90000000-0000-4000-8000-000000000002",
@@ -912,7 +912,7 @@ describe("FolderWorkspace", () => {
     );
   });
 
-  it("offers sign-in to a server this Work thread's next turn needs", async () => {
+  it("offers sign-in to a server this folder thread's next turn needs", async () => {
     const awaiting = vi.fn(async () => ({
       servers: [
         {
@@ -1110,7 +1110,7 @@ describe("FolderWorkspace", () => {
     });
   });
 
-  it("notifies the sidebar after an authoritative Work thread update", async () => {
+  it("notifies the sidebar after an authoritative folder thread update", async () => {
     const user = userEvent.setup();
     const updated = folderThread({
       providerInstanceId: alternateProviderId,
@@ -1514,7 +1514,7 @@ describe("FolderWorkspace", () => {
     });
   });
 
-  it("rewinds a Work thread to a message, conversation only, and returns that message to the composer", async () => {
+  it("rewinds a folder thread to a message, conversation only, and returns that message to the composer", async () => {
     const user = userEvent.setup();
     const first = folderTurn();
     const second = folderTurn({
@@ -1574,7 +1574,7 @@ describe("FolderWorkspace", () => {
     expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("Shorten it");
   });
 
-  it("forks a Work thread from a reply into a new thread and opens it", async () => {
+  it("forks a folder thread from a reply into a new thread and opens it", async () => {
     const user = userEvent.setup();
     const forked = folderThread({
       id: "20000000-0000-4000-8000-000000000999",
@@ -2049,7 +2049,7 @@ describe("FolderWorkspace", () => {
     expect(cancelFirstTurn).not.toHaveBeenCalled();
   });
 
-  it("moves the task to Plan from its composer's mode picker, as a Code thread moves", async () => {
+  it("moves the task to Plan from its composer's mode picker, as a checkout thread moves", async () => {
     const user = userEvent.setup();
     const execute = vi.fn(async () => ({
       kind: "thread-updated" as const,
@@ -2125,7 +2125,7 @@ describe("FolderWorkspace", () => {
     );
   });
 
-  it("reopens a Work thread marked Done by an older client", async () => {
+  it("reopens a folder thread marked Done by an older client", async () => {
     const user = userEvent.setup();
     const execute = vi.fn(async () => ({
       kind: "thread-updated" as const,
@@ -3831,7 +3831,7 @@ describe("FolderWorkspace", () => {
     expect(subscribe).toHaveBeenCalledOnce();
   });
 
-  it("aborts obsolete transcript reads when the user switches Work threads", async () => {
+  it("aborts obsolete transcript reads when the user switches folder threads", async () => {
     const nextThreadId = decodeThreadId("10000000-0000-4000-8000-000000000102");
     let firstSignal: AbortSignal | undefined;
     const transcript = vi.fn((requestedThreadId, signal?: AbortSignal) => {
@@ -5293,7 +5293,7 @@ describe("FolderWorkspace", () => {
     expect(await screen.findByText(/Rebind this thread before sending/)).toBeInTheDocument();
   });
 
-  it("offers a file picker on an existing Work thread that can send images", async () => {
+  it("offers a file picker on an existing folder thread that can send images", async () => {
     const threadClient = {
       bootstrap: vi.fn(async () => ({ threads: [folderThread()] })),
       execute: vi.fn(),
@@ -5861,7 +5861,7 @@ it("refuses a native folder as an attachment when the desktop extraction bridge 
   expect(await screen.findByText(/Folder drops need the desktop app/)).toBeVisible();
 });
 
-it("offers an empty Work thread its folder's outside sessions and shows live tasks with Stop above the composer", async () => {
+it("offers an empty folder thread its folder's outside sessions and shows live tasks with Stop above the composer", async () => {
   const clients = queuedFolderThreadClients();
   vi.mocked(clients.turnClient.transcriptWindow).mockResolvedValue(
     decodeFolderThreadTranscriptWindow({
@@ -5939,7 +5939,7 @@ it("refreshes pending Work requests within a bounded delay during continuous 200
     const baselineCalls = requestClient.list.mock.calls.length;
     expect(baselineCalls).toBeGreaterThanOrEqual(1);
 
-    // Continuous 200ms host-wide changeRevision ticks (e.g. another streaming Work thread)
+    // Continuous 200ms host-wide changeRevision ticks (e.g. another streaming folder thread)
     // must refresh on a bounded throttle instead of postponing indefinitely.
     for (let rev = 2; rev <= 6; rev += 1) {
       await act(async () => {

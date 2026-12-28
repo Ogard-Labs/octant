@@ -2390,7 +2390,7 @@ export class CodeOperationService {
   }
 
   /**
-   * Live count of starting or running terminals per Code thread, queried from
+   * Live count of starting or running terminals per checkout thread, queried from
    * active owners and the terminal port so shells that exit on their own drop
    * out immediately without waiting for another terminal command.
    */
@@ -2529,7 +2529,7 @@ export class CodeOperationService {
     if (command.kind === "resolve-unconfirmed-step") {
       return this.#resolveUnconfirmedStep(windowId, command, initiator);
     }
-    // A Code thread imported from Octant still names Octant's worktree; its
+    // A checkout thread imported from Octant still names Octant's worktree; its
     // first turn here moves it onto one of this host's own, and the turn then
     // starts there, as if the window had already seen the move.
     if (

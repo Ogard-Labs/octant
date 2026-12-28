@@ -69,7 +69,7 @@ const liveProjectId = "00000000-0000-4000-8000-0000000000b2";
 interface ThreadState {
   /** The offering thread's mode, Chat unless named. */
   mode?: ThreadRoute;
-  /** The level the thread runs at now. A Chat thread's grant reads Plan at every level. */
+  /** The level the thread runs at now. A text thread's grant reads Plan at every level. */
   level?: AgentRunAuthority["executionPolicy"];
   /** The Project the thread is in now. */
   projectId?: string;

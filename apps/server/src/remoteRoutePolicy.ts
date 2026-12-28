@@ -1448,7 +1448,7 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     maxResponseBytes: 512 * 1_024,
   },
   {
-    // A Code thread's network access: its rules, its Project's rules and its
+    // A checkout thread's network access: its rules, its Project's rules and its
     // open proposals, and the person's answers to them. It has no catalogued
     // action, so only a device the host's own person paired reaches it; the
     // route names that device in every rule and change it records.
@@ -2510,7 +2510,7 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     allowedContentTypes: ["application/json"] as const,
     maxBodyBytes: 16 * 1_024,
   },
-  // Kept provider sessions, background live tasks, and what a Code thread waits
+  // Kept provider sessions, background live tasks, and what a checkout thread waits
   // on, for a device the host's own person paired; each route refuses
   // restricted devices.
   ...[

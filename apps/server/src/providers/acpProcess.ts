@@ -934,7 +934,7 @@ export function makeAcpConfinementLive(options: AcpConfinementOptions = {}): Acp
           homedir(),
         );
         const configuredBinaryDirectory = dirname(input.binaryPath);
-        // Connection checks are not Chat threads. They must reach the
+        // Connection checks are not text threads. They must reach the
         // provider's own control plane to authenticate and discover models,
         // while remaining read-only and rooted in the managed home.
         const networkEgress =

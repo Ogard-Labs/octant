@@ -370,7 +370,7 @@ const runningServiceRow = () =>
 
 /**
  * A member in a hub whose Act item names `act.projects` while `act.ticked`,
- * one Code thread in each Project, and a listing that answers `observed`.
+ * one checkout thread in each Project, and a listing that answers `observed`.
  */
 function hubMember(observed: { value: RemoteThreadServerObservation }) {
   const act: { ticked: boolean; projects: ReadonlyArray<string> } = {

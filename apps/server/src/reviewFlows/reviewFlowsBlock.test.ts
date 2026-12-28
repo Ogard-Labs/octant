@@ -88,7 +88,7 @@ function world(overrides: Partial<World> = {}): { state: World; sources: ReviewF
 const coordinator = { projectId: PROJECT };
 const workerWith = (flow: string) => ({ projectId: PROJECT, coordinatorFlow: flow });
 
-describe("the review flows block for a Code thread's turn", () => {
+describe("the review flows block for a checkout thread's turn", () => {
   it("gives a coordinator every flow under one fixed key, with the role each worker starts on", () => {
     const block = reviewFlowsBlockFor(world().sources, coordinator, true);
     expect(block).toMatchObject({ kind: "review-flows", key: REVIEW_FLOWS_CONTEXT_KEY });

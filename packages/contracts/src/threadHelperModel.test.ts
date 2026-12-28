@@ -89,7 +89,7 @@ describe("a thread's choice of the model its agents run on", () => {
     expect(() => decodeThreadHelperModel({ kind: "thread-model", modelId: "model-b" })).toThrow();
   });
 
-  it("is absent by default on a Chat, Work and Code thread, so a stored record decodes unchanged", () => {
+  it("is absent by default on a text, folder and checkout thread, so a stored record decodes unchanged", () => {
     expect(decodeThreadWithoutFolder(folderlessThread)).not.toHaveProperty("helperModel");
     expect(decodeThreadWithFolderGrant(folderThread)).not.toHaveProperty("helperModel");
     const code = decodeThreadWithCheckout(checkoutThread);
@@ -97,7 +97,7 @@ describe("a thread's choice of the model its agents run on", () => {
     expect(code).not.toHaveProperty("helperModel");
   });
 
-  it("is kept on a Chat, Work and Code thread's own record", () => {
+  it("is kept on a text, folder and checkout thread's own record", () => {
     for (const helperModel of choices) {
       expect(decodeThreadWithoutFolder({ ...folderlessThread, helperModel }).helperModel).toEqual(
         helperModel,

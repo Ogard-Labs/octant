@@ -34,7 +34,7 @@ const RUNTIME_OBSERVATION_CONCURRENCY = 4;
 const ALL_BOARD_STATUSES: readonly CodeBoardStatus[] = ["ready", "in-progress", "waiting", "done"];
 
 /**
- * A non-archived Code thread the board should resolve, plus the permission- and
+ * A non-archived checkout thread the board should resolve, plus the permission- and
  * projection-filtered context the card needs: its bound Project identity,
  * whether that Project projection is currently present, and the follow-up flag
  * (which never influences runtime status). Client unread is not a server card
@@ -254,10 +254,10 @@ export interface CheckoutBoardServiceDependencies {
 }
 
 /**
- * Resolves the shared, runtime-derived Code Thread Board read model. It composes
+ * Resolves the shared, runtime-derived checkout thread Board read model. It composes
  * a journal-rebuildable thread-metadata projection port with the live operation
  * runtime and the domain status derivation to produce one ordered card per
- * non-archived Code thread that matches the active query. The server stays
+ * non-archived checkout thread that matches the active query. The server stays
  * authoritative for status, delivery satisfaction, and Project membership;
  * grouping is a pure client projection over this ordered result.
  */

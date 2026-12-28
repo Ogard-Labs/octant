@@ -758,7 +758,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     mode === "code" &&
     String(code.thread?.id) === threadId &&
     (code.checkoutKind === "existing-worktree" || code.checkoutKind === "managed-worktree");
-  // The Project the selected Work or Code thread belongs to, once it has loaded.
+  // The Project the selected folder or checkout thread belongs to, once it has loaded.
   const routinesProjectId =
     mode === "work"
       ? work.thread === undefined
@@ -2098,7 +2098,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     // The same hit tapped again later jumps to it again.
     landed.current = undefined;
     // Chat and Work show their whole conversation, so they go to its end at
-    // once; a Code thread waits for its newest page unless already on it.
+    // once; a checkout thread waits for its newest page unless already on it.
     if (mode === "code") {
       if (shownPage !== undefined && !shownPage.hasLater) {
         toNewest.current = false;
@@ -2259,7 +2259,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
   // Another thread or transport changes `refresh`, which reads above.
   const lastReach = useRef({ refresh, unreachable });
   // The live page replaces every row, and the list loses its end doing so while
-  // a message waits below (seen on a Work thread), so a reader there is put back.
+  // a message waits below (seen on a folder thread), so a reader there is put back.
   const followReturn = useRef(false);
   useEffect(() => {
     const before = lastReach.current;
@@ -3131,7 +3131,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                       testID: "mobile-thread-changes-open",
                       bar: true,
                       // Where the panes have no column of their own, Changes is a
-                      // Code thread's everyday one.
+                      // Checkout thread's everyday one.
                       prominent: !usesInspectorColumn,
                     },
                   ]

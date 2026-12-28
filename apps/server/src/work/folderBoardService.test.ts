@@ -147,7 +147,7 @@ function cardFor(cards: readonly WorkBoardCard[], threadId: unknown): WorkBoardC
 }
 
 describe("FolderBoardService derivation", () => {
-  it("does not attach Project-scoped Code pull requests to sibling Work threads", async () => {
+  it("does not attach Project-scoped Code pull requests to sibling folder threads", async () => {
     const board = service({
       threads: [
         boardThread({ thread: thread({ id: ids.ready, title: "First Work thread" }) }),
@@ -160,7 +160,7 @@ describe("FolderBoardService derivation", () => {
     expect(view.cards.every((card) => card.pullRequestSummaries.items.length === 0)).toBe(true);
   });
 
-  it("files a Work thread whose finished turn asked a decision under Waiting", async () => {
+  it("files a folder thread whose finished turn asked a decision under Waiting", async () => {
     const board = service({
       threads: allThreads,
       runtime: () => ({ ...idleRuntime(), decisionPending: true }),
@@ -417,7 +417,7 @@ describe("FolderBoardService filters", () => {
     expect(view.cards.some((card) => card.status === "done")).toBe(true);
   });
 
-  it("scopes cards to Work threads of the requested Project", async () => {
+  it("scopes cards to folder threads of the requested Project", async () => {
     const view = await query(decodeWorkBoardQuery({ version: 1, projectIds: [ids.projectB] }));
     expect(view.cards).toHaveLength(1);
     expect(view.cards[0]?.projectId).toBe(ids.projectB);
@@ -458,7 +458,7 @@ describe("FolderBoardService filters", () => {
   });
 });
 
-describe("a Work thread at rest, read from its journal", () => {
+describe("a folder thread at rest, read from its journal", () => {
   const turnEvents = (last: Record<string, unknown> | undefined, accepted = {}) => {
     const turnId = "00000000-0000-4000-8000-000000007021";
     const requestId = "00000000-0000-4000-8000-000000007022";

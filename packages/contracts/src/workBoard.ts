@@ -35,7 +35,7 @@ export const MAX_WORK_BOARD_CARD_BLOCKING_REASON_BYTES = 2_048;
 export const MAX_WORK_BOARD_CARD_SUMMARY_BYTES = 512;
 
 /**
- * The runtime-derived status of a Work thread on the board. It is the shared
+ * The runtime-derived status of a folder thread on the board. It is the shared
  * Work and Code `ThreadBoardStatus`: always projected from authoritative
  * runtime, recovery, and delivery-target evidence, never assigned by hand.
  * Ambiguous or stale evidence can never produce `done`.

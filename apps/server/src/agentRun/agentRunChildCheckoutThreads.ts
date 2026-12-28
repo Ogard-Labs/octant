@@ -49,7 +49,7 @@ export interface AgentRunChildCheckoutThreadsOptions {
 /**
  * Code children, as threads the Code services can read.
  *
- * The language, debug and device services authorize a Code thread and its
+ * The language, debug and device services authorize a checkout thread and its
  * checkout by id. A child run is neither: without this, a child's call could
  * only name its parent's thread, and would act in its parent's checkout. Each
  * child gets an in-memory thread under its own run id, in its own worktree,

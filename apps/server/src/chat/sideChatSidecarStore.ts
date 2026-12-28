@@ -38,7 +38,7 @@ interface RegisteredSidecar {
  * Persisted Side Chat sidecar registry.
  *
  * The registry is the authority for two facts the renderer must never decide:
- * which source thread owns which sidecar, and which Chat threads are hidden
+ * which source thread owns which sidecar, and which text threads are hidden
  * sidecars. Chat's own bootstrap consults {@link SideChatSidecarStore.hiddenThreadIds}
  * so a sidecar never appears in Recents, Unfiled, or Project nesting — hiding
  * it in the browser instead would leave the thread listable by any other
@@ -81,7 +81,7 @@ export class SideChatSidecarStore {
    *
    * What freezing cannot recover is a link whose row did not decode at all:
    * its sidecar thread id is unreadable, so that thread is listed as an
-   * ordinary Chat thread until the file is repaired. Nothing else records the
+   * ordinary text thread until the file is repaired. Nothing else records the
    * link — this is the honest limit of a registry that is not journalled, not
    * a reason to guess a source thread from a sidecar's title.
    */
@@ -139,7 +139,7 @@ export class SideChatSidecarStore {
   }
 
   /**
-   * The sidecar link a Chat thread id belongs to, when that thread is itself a
+   * The sidecar link a text thread id belongs to, when that thread is itself a
    * usable sidecar. Chat's send path asks this way round: it holds the thread
    * being sent to and needs the source thread that lane is about. An
    * unfinished claim answers nothing here, so a turn on the thread it named
@@ -152,7 +152,7 @@ export class SideChatSidecarStore {
   }
 
   /**
-   * Chat thread ids that are hidden sidecars. Chat's bootstrap and search
+   * text thread ids that are hidden sidecars. Chat's bootstrap and search
    * filter against this set so a sidecar is unlisted everywhere at once.
    * Unfinished claims count: the thread they named may already exist, and it
    * is a sidecar rather than an ordinary Recent.
@@ -181,7 +181,7 @@ export class SideChatSidecarStore {
   /**
    * Record the sidecar claim for a source thread. Returns the sidecar that is
    * now authoritative: an existing link wins, so a racing second open reuses
-   * the first sidecar instead of stranding a duplicate Chat thread.
+   * the first sidecar instead of stranding a duplicate text thread.
    *
    * A new claim is written unfinished. Only {@link confirmInheritance} makes
    * it usable, so a crash, a restart, or a failed provider handoff leaves a
@@ -232,7 +232,7 @@ export class SideChatSidecarStore {
     });
   }
 
-  /** Forget the link that points at a sidecar Chat thread id. */
+  /** Forget the link that points at a sidecar text thread id. */
   async forgetSidecarThread(sidecarThreadId: ThreadId): Promise<void> {
     await this.hydrate();
     // Unfinished claims included: the thread Chat committed for one is still

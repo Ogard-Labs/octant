@@ -221,7 +221,7 @@ export function pageTranscript(page: {
 }
 
 /**
- * One turn of a Work or Code thread, as a paged read lists it. Each mode maps
+ * One turn of a folder or checkout thread, as a paged read lists it. Each mode maps
  * its own turn record into this, so both page the same way.
  */
 export interface TranscriptTurn {

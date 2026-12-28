@@ -148,7 +148,7 @@ describe("a thread's mode on a phone the host's own person paired", () => {
     expect(document.body.textContent).toContain("The host did not change this thread's access.");
   });
 
-  it("offers a Work thread Plan and sends it as the Work level change", async () => {
+  it("offers a folder thread Plan and sends it as the Work level change", async () => {
     const { transport, sent } = host("host-w");
     const onChanged = vi.fn();
     mount({

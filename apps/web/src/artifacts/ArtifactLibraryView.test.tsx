@@ -216,7 +216,7 @@ describe("the artifact gallery", () => {
     expect(within(none).getByRole("button", { name: /^Schema map/ })).toBeInTheDocument();
   });
 
-  it("names no Project for a Canvas a Chat thread owns, and files it under No Project", () => {
+  it("names no Project for a Canvas a text thread owns, and files it under No Project", () => {
     const threadOwned = {
       ...listing,
       entries: [

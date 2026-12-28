@@ -58,7 +58,7 @@ export interface NavigatorDockContext {
 
 export interface ThreadUtilityDockSubject {
   readonly checkoutId?: CodeCheckoutId;
-  /** Where the thread runs, as workspace Code thread tabs carry it; absent means this computer. */
+  /** Where the thread runs, as workspace checkout thread tabs carry it; absent means this computer. */
   readonly hostId?: string;
   readonly mode: ThreadRoute;
   readonly projectId?: ProjectId;
@@ -104,12 +104,12 @@ export interface ThreadUtilityDockContentProps {
   readonly folderlessThreadReadCursorStore: FolderlessThreadReadCursorStore;
   readonly checkoutThreadClient?: CheckoutThreadClient;
   /**
-   * The Code thread's own controller, for the tools built on the Code workspace
+   * The checkout thread's own controller, for the tools built on the Code workspace
    * tab (Terminal, Tests, iOS Simulator). Every other tool reads the view and
    * the client, so a streaming turn redraws only the tools that show it.
    */
   readonly checkoutThreadController?: CheckoutThreadController;
-  /** The Code thread as its own controller last read it. */
+  /** The checkout thread as its own controller last read it. */
   readonly checkoutThreadView?: CheckoutThreadView;
   /** Settings › Editor & terminal's diff layout, the default while the thread has no stored choice. */
   readonly codeDiffLayout?: CheckoutThreadBootstrap["settings"]["defaultDiffLayout"];
@@ -124,7 +124,7 @@ export interface ThreadUtilityDockContentProps {
   /** Navigator context when the host serves Navigator, for the thread dock tab. */
   readonly navigator?: NavigatorDockContext;
   readonly onOpenFile: (relativePath: CodeRelativePath) => void;
-  /** Opens the Code thread's Git view, where its changes are committed. */
+  /** Opens the checkout thread's Git view, where its changes are committed. */
   readonly onOpenGit?: () => void;
   readonly onBrowserContextCreated?: (contextId: string) => void;
   /** Selects one of the active Project's pull requests for the dock's Review pane. */

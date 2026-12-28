@@ -232,7 +232,7 @@ export interface BrowserAutomationRouteDependencies {
   readonly maxRequestBodySize: number;
   /** The member's Act item for its hub, which bounds where a device only the hub introduced may answer. */
   readonly hubActScope?: () => HubActScopePort | undefined;
-  /** The Project of a Code or Work thread; undefined for a thread this host does not hold. */
+  /** The Project of a checkout or folder thread; undefined for a thread this host does not hold. */
   readonly workspaceThreadProjectId?: (threadId: string) => string | undefined;
   /**
    * Records that someone other than a local window answered a prompt in this
@@ -261,7 +261,7 @@ export function createBrowserAutomationRouteHandler(
   // window of another thread. The thread need not be live: captures are its
   // history, and an archived thread opened from the archive still shows them.
   // A paired browser has no desktop layout, so who asked decides it with the
-  // scope: without the device, a Chat thread would look closed to it.
+  // scope: without the device, a text thread would look closed to it.
   const captureReadRefusal = async (
     windowId: WindowId,
     principal: ClientPrincipal,
@@ -1026,7 +1026,7 @@ export function createBrowserAutomationRouteHandler(
         }
         const { kind: _kind, ...rawDecision } = decoded.value as Record<string, unknown>;
         const decision = decodeBrowserToolApprovalDecision(rawDecision);
-        // A device only the hub introduced answers a Code or Work thread's
+        // A device only the hub introduced answers a checkout or folder thread's
         // prompt only in a Project the member's Act item names, read at this
         // answer. A prompt it may not answer is refused by the service anyway,
         // and Chat is not held to the Act item.

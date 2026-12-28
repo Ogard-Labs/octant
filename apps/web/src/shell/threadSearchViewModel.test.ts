@@ -117,7 +117,7 @@ describe("buildThreadSearchResults", () => {
     expect(flattenThreadSearchHits(results).map((hit) => hit.projectId)).toEqual(["p2", undefined]);
   });
 
-  it("labels a Chat thread with no Project No Project by default", () => {
+  it("labels a text thread with no Project No Project by default", () => {
     const results = buildThreadSearchResults({
       query: "notes",
       threads: [thread({ threadId: "t1", title: "Release notes" })],

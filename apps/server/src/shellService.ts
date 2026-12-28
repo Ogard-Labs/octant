@@ -110,9 +110,9 @@ export interface ServerCodeProjectBindings {
   readonly has: (projectId: ProjectId) => boolean;
   /** Whether the thread runs in a server Project, on the checkout that Project derives. */
   readonly holdsThread: (thread: ThreadWithCheckout) => boolean;
-  /** Whether a server Project holds Work threads; a window binds one as it binds a Code one. */
+  /** Whether a server Project holds folder threads; a window binds one as it binds a Code one. */
   readonly hasWork?: (projectId: ProjectId) => boolean;
-  /** Whether the Work thread runs in a server Work Project, on the binding that Project derives. */
+  /** Whether the folder thread runs in a server Work Project, on the binding that Project derives. */
   readonly holdsFolderThread?: (thread: ThreadWithFolderGrant) => boolean;
 }
 
@@ -1560,7 +1560,7 @@ function resolveTabContext(
     if (project === undefined || project.lifecycle !== "active" || project.type !== "code") {
       return undefined;
     }
-    // Reject stale Code threads whose binding revision no longer matches the
+    // Reject stale checkout threads whose binding revision no longer matches the
     // Project's latest binding, so a relinked repository cannot be opened
     // under the wrong authority.
     const latestRevision = project.bindingHistory[project.bindingHistory.length - 1];

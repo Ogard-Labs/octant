@@ -14,7 +14,7 @@ const brandedUuid = <B extends string>(brand: Parameters<typeof Schema.brand<B>>
 /**
  * Branded identity for a Work-to-Code promotion proposal. One proposal
  * owns one origin Work Project, one target Code Project, and one linked
- * Code thread (set when the user approves). The proposal never changes mode
+ * checkout thread (set when the user approves). The proposal never changes mode
  * silently and never carries Work filesystem authority into Code.
  */
 export const WorkPromotionProposalId = brandedUuid("WorkPromotionProposalId");
@@ -36,7 +36,7 @@ const WorkPromotionSummaryText = Schema.Trimmed.check(
 );
 
 /**
- * Selected context carried from the Work thread into the promotion
+ * Selected context carried from the folder thread into the promotion
  * proposal. The summary is sanitized free text; `artifactRefs` are opaque
  * renderer-facing refs (already path-separator-free via `WorkArtifactRef`)
  * the host re-resolves inside the Code Project only after the user approves.
@@ -60,7 +60,7 @@ export type WorkPromotionStatus = typeof WorkPromotionStatus.Type;
 /**
  * The Code execution policy a promotion may propose. Structurally restricted
  * to `approval-gated` so a proposal can never carry `full-access` or `plan`
- * into Code. This enforces the product invariant that a promoted Code thread
+ * into Code. This enforces the product invariant that a promoted checkout thread
  * starts approval-gated regardless of any remembered Code Project access.
  */
 export const WorkPromotionCodeExecutionPolicy = Schema.Literal("approval-gated");
@@ -73,7 +73,7 @@ export type WorkPromotionCodeExecutionPolicy = typeof WorkPromotionCodeExecution
  * `proposedCodeExecutionPolicy` is structurally `approval-gated`, so the
  * proposal never silently starts Code with Full access. `linkedCheckoutThreadId`
  * is absent while the proposal is `proposed` and set when the user approves,
- * binding the proposal to the Code thread created through the ordinary
+ * binding the proposal to the checkout thread created through the ordinary
  * authoritative flow. The proposal never carries the Work binding root,
  * canonical root, binding receipt, or any host path; only the sanitized
  * `selectedContext` travels with it.
@@ -116,10 +116,10 @@ const ProposalTransitionFields = {
 /**
  * Authoritative Work promotion command. `propose-work-promotion` creates a
  * `proposed` proposal; `approve-work-promotion` is the only command that
- * transitions a proposal to `approved` and creates the linked Code thread, so
+ * transitions a proposal to `approved` and creates the linked checkout thread, so
  * the mode never switches silently. `dismiss-work-promotion` and
  * `expire-work-promotion` are the user and system terminal transitions. The
- * approve command carries the Code thread configuration the user selects at
+ * approve command carries the checkout thread configuration the user selects at
  * approval time; it never inherits Work filesystem authority. The server
  * derives `proposedBy`, `proposedAt`, and `decidedAt` from its own
  * authenticated actor and clock so callers cannot forge audit identity or
@@ -227,7 +227,7 @@ export type WorkPromotionList = typeof WorkPromotionList.Type;
  * `version`, backing optimistic concurrency on `expectedVersion`. The frame
  * carries the sanitized proposal snapshot (no host path, no credential, no
  * Work binding authority) plus the transition kind; the approved frame also
- * carries the linked Code thread id, which must match the proposal's
+ * carries the linked checkout thread id, which must match the proposal's
  * `linkedCheckoutThreadId` and require `status === "approved"`. Projections replay
  * frames to rebuild proposal state idempotently.
  */

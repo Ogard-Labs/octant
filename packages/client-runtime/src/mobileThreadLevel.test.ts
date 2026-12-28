@@ -40,7 +40,7 @@ function host(status: number, answer: unknown) {
 }
 
 describe("a thread's level on the phone", () => {
-  it("reads a Code and a Work thread's level in the product's own five modes", () => {
+  it("reads a Code and a folder thread's level in the product's own five modes", () => {
     expect(mobileThreadLevel({ mode: "code", thread: checkoutThread as never })).toBe("auto");
     expect(mobileThreadLevel({ mode: "work", thread: folderThread as never })).toBe("accept-edits");
     expect(
@@ -48,7 +48,7 @@ describe("a thread's level on the phone", () => {
     ).toBe("plan");
   });
 
-  it("offers Plan for a Work thread and as a Work default, as for Code", () => {
+  it("offers Plan for a folder thread and as a Work default, as for Code", () => {
     expect(mobileThreadLevelChoices()).toEqual([
       "auto",
       "ask-first",
@@ -69,7 +69,7 @@ describe("a thread's level on the phone", () => {
     expect(mobileDefaultLevelChoices("ask-first")).toEqual(["ask-first", "plan"]);
   });
 
-  it("sends a Code thread's Full access as the command a window sends, with nothing unlocked first", async () => {
+  it("sends a checkout thread's Full access as the command a window sends, with nothing unlocked first", async () => {
     const { transport, sent } = host(200, { kind: "thread-updated" });
     const result = await changeMobileThreadLevel({
       transport,
@@ -93,7 +93,7 @@ describe("a thread's level on the phone", () => {
     ]);
   });
 
-  it("sends a Work thread's Full access to the Work thread commands", async () => {
+  it("sends a folder thread's Full access to the folder thread commands", async () => {
     const { transport, sent } = host(200, { kind: "thread-updated" });
     await changeMobileThreadLevel({
       transport,
@@ -134,7 +134,7 @@ describe("a thread's level on the phone", () => {
     ).toEqual({ status: "refused", message });
   });
 
-  it("sends a Work thread's Plan as the level change a window sends", async () => {
+  it("sends a folder thread's Plan as the level change a window sends", async () => {
     const work = host(200, { kind: "thread-updated" });
     expect(
       await changeMobileThreadLevel({
@@ -327,7 +327,7 @@ describe("the Project and default levels on the phone", () => {
     ]);
   });
 
-  it("sets Work's default to Plan, so new Work threads start read-only", async () => {
+  it("sets Work's default to Plan, so new folder threads start read-only", async () => {
     const { transport, sent } = host(200, { kind: "settings-updated" });
     expect(
       await changeMobileDefaultLevel({

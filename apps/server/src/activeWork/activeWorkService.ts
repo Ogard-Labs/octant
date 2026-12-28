@@ -36,7 +36,7 @@ export interface ActiveWorkSources {
    */
   readonly code: (windowId: WindowId) => Promise<ReadonlyArray<ActiveWorkFacts>>;
   readonly work: (windowId: WindowId) => Promise<ReadonlyArray<ActiveWorkFacts>>;
-  /** Every active Chat thread, idle ones included: an idle Chat may hold a running subagent. */
+  /** Every active text thread, idle ones included: an idle Chat may hold a running subagent. */
   readonly chat: (visibility: { readonly excludeToolsOff: boolean }) => ReadonlyArray<{
     readonly threadId: string;
     readonly title: string;
@@ -91,7 +91,7 @@ export class ActiveWorkService {
       if (parent === undefined || parent.mode !== subagent.mode) return [];
       const readable = principal.kind === "local-window" && subagent.readableBy(windowId);
       // A Work or Code board already counts this subagent for the reader; a
-      // Chat thread's subagents show only to a window that may read them.
+      // Text thread's subagents show only to a window that may read them.
       if (subagent.mode === "chat" && !readable) return [];
       return [
         {

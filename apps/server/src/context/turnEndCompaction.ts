@@ -73,7 +73,7 @@ export interface TurnEndCompactionOptions {
  *
  * It asks through the same service a window's **Compact session** does, as
  * `host-policy`, so every refusal a requested compaction meets applies; a
- * refused rule leaves nothing behind. A Code thread is compacted only under
+ * refused rule leaves nothing behind. A checkout thread is compacted only under
  * the window whose turn crossed the rule, because its session runs in the
  * checkout that window resolved.
  */
@@ -129,7 +129,7 @@ export class TurnEndCompactions {
       fill.keeper === "octant" &&
       this.#options.background?.(fill.providerInstanceId) === true
     ) {
-      // Octant Harness prepares a Code thread's summary inside its own
+      // Octant Harness prepares a checkout thread's summary inside its own
       // session, at a step boundary, and swaps it in at a later one.
       if (String(input.subject.aggregateType) === "thread.checkout") return "skipped";
       const prepared = this.#options.compactions.prepare?.(command, decided.cause);

@@ -305,7 +305,7 @@ const THREAD_READS: ReadonlyArray<RegExp> = [
   /^\/api\/chat\/threads\/([^/]+)$/,
   /^\/api\/code\/threads\/([^/]+)(?:\/conversation(?:\/window)?)?$/,
   /^\/api\/work\/turns\/transcript\/([^/]+)$/,
-  // One Work thread, archived or not: lists leave archived threads out, so an
+  // One folder thread, archived or not: lists leave archived threads out, so an
   // agent restoring one reads its version here.
   /^\/api\/work\/threads\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i,
   /^\/api\/native-harness\/sessions\/([^/]+)$/,
@@ -432,7 +432,7 @@ export function guardAgentRequest(input: {
       }
       return prompt(body["threadId"]);
     }
-    // Creating a Chat thread takes no model, so start_work with a model sets
+    // Creating a text thread takes no model, so start_work with a model sets
     // it straight after. A thread this grant made still at its first version
     // (the create event alone; any turn moves it on, and the host refuses a
     // stale version) is part of that start, not a change to an existing thread.

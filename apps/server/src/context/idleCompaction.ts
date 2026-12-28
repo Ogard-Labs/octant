@@ -43,7 +43,7 @@ interface QuietThread {
  * set, so the turn they come back to starts from a summary.
  *
  * It knows the threads whose turns ended while this host ran, with the window
- * each turn ran under: a Code thread is compacted only under that window, and
+ * each turn ran under: a checkout thread is compacted only under that window, and
  * only while it is still open (D-4). A thread whose last turn ended before
  * the host started is left alone. Each quiet spell gets one attempt, under an
  * id derived from the turn that began it, so a pass that runs twice, or a

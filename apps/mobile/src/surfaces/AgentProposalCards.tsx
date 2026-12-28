@@ -423,7 +423,7 @@ function routineWords(request: RoutineAgentRequest): {
     resolvedTimeZone(request.trigger.timeZone) !== resolvedTimeZone(undefined)
       ? ` ${shortZoneName(undefined, firstRunAt)}`
       : "";
-  // The proposing turn's level, stored on the proposal; a Chat thread has none.
+  // The proposing turn's level, stored on the proposal; a text thread has none.
   // Without one, a run in this thread takes the thread's level and a new thread asks first.
   const levelClause =
     request.mode === "chat"

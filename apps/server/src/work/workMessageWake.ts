@@ -13,7 +13,7 @@ import { describeWorkerOutcome, type WorkerOutcome } from "../coordinator/worker
 
 const HOUR_MS = 60 * 60_000;
 
-/** What the wake decision reads of a Work thread. */
+/** What the wake decision reads of a folder thread. */
 export interface WorkMessageWakeThread {
   readonly lifecycle: string;
   /** The thread's Wake when a message arrives switch. */
@@ -28,7 +28,7 @@ export interface WorkMessageWakeThread {
 }
 
 export interface WorkMessageWakePorts {
-  /** A Work thread this host holds, or `undefined` (a Code thread is not woken here). */
+  /** A folder thread this host holds, or `undefined` (a checkout thread is not woken here). */
   readonly readThread: (threadId: string) => WorkMessageWakeThread | undefined;
   /** Whether a turn on the thread is accepted, running, or waiting on the person. */
   readonly turnActive: (threadId: string) => boolean;
@@ -59,7 +59,7 @@ export interface WorkMessageWakePorts {
 }
 
 /**
- * A message waking a Work thread, as it wakes a Code thread
+ * A message waking a folder thread, as it wakes a checkout thread
  * (docs/design/coordinator-threads.md#talking-to-workers).
  *
  * The decision is Code's own (`decideMessageWake`) under Settings' bounds:

@@ -24,7 +24,7 @@ describe("paired device approval authority", () => {
     expect(isDeviceRegistrationCurrent(undefined, now)).toBe(false);
   });
 
-  it("refuses a Chat thread that was archived, moved to another Project, or is gone", () => {
+  it("refuses a text thread that was archived, moved to another Project, or is gone", () => {
     const projectId = "77000000-0000-4000-8000-000000000001";
     expect(folderlessThreadStandsInProject({ lifecycle: "active", projectId }, projectId)).toBe(
       true,
@@ -76,7 +76,7 @@ describe("a local window reaching a waiting prompt's thread", () => {
     );
   }
 
-  it("reaches a Chat thread, which no window binding holds, while it stands where the prompt recorded it", () => {
+  it("reaches a text thread, which no window binding holds, while it stands where the prompt recorded it", () => {
     expect(reach(undefined, { chat: { lifecycle: "active" } })).toBe(true);
     expect(reach(chatProject, { chat: { lifecycle: "active", projectId: chatProject } })).toBe(
       true,
@@ -92,10 +92,10 @@ describe("a local window reaching a waiting prompt's thread", () => {
     expect(reach(undefined, {})).toBe(false);
   });
 
-  it("reaches a Work or Code thread only through the window's own Project binding", () => {
+  it("reaches a folder or checkout thread only through the window's own Project binding", () => {
     expect(reach(workProject, { windowDrives: true })).toBe(true);
     expect(reach(workProject, { windowDrives: false })).toBe(false);
-    // A Chat thread that happens to share the id never stands in for it.
+    // A text thread that happens to share the id never stands in for it.
     expect(reach(workProject, { chat: { lifecycle: "active", projectId: workProject } })).toBe(
       false,
     );

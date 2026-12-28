@@ -84,7 +84,7 @@ export interface SupportBundleFacts {
   readonly confinement?: {
     readonly defaultExecutionPolicy?: string;
     readonly defaultPermissionPersistence?: string;
-    /** Code threads per execution policy: counts only. */
+    /** Checkout threads per execution policy: counts only. */
     readonly threadsByExecutionPolicy: Readonly<Record<string, number>>;
     /** Sandbox and service tools the host found on this machine. */
     readonly platformCapabilities: ReadonlyArray<string>;

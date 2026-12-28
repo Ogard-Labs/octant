@@ -85,7 +85,7 @@ export interface GitHubIssueBrowserProps {
    * opens on that repository instead of on every recent one.
    */
   readonly projectRepository?: { readonly owner: string; readonly name: string };
-  /** Hands the issue being read to a new Code thread as its context. */
+  /** Hands the issue being read to a new checkout thread as its context. */
   readonly onStartThread?: (issue: RepositoryIssueRow) => void;
   /** Injectable for tests; defaults to `window.localStorage` when available. */
   readonly storage?: Pick<Storage, "getItem" | "setItem">;

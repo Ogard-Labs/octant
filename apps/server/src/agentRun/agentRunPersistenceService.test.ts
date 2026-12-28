@@ -998,7 +998,7 @@ describe("AgentRunPersistenceService", () => {
     ).toEqual(manifest);
     expect(harness.service.resultText(accepted.run.id)).toBe(childReply);
 
-    // Permanently deleting the parent Chat thread is what the chat purge runs,
+    // Permanently deleting the parent text thread is what the chat purge runs,
     // on the command path and on projection replay alike. Afterwards neither
     // the parent's words nor the child's reply are recoverable anywhere.
     purgeThreadContent(harness.connection, String(ids.thread));

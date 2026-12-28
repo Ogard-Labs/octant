@@ -344,7 +344,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
     // rebuild by replay. The in-memory view advances only after the append
     // commits, so a failed write leaves both the journal and the served
     // aggregate on the last durable state.
-    // A Goal and its loop both belong to a Work thread, so the window must
+    // A Goal and its loop both belong to a folder thread, so the window must
     // currently show, in Work, the Project that owns the thread. Read the
     // window's own workspace, never a scope the caller supplied.
     const authorizeFolderThreadForWindow = ({
@@ -373,7 +373,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
     );
     yield* Effect.addFinalizer(() => Effect.sync(stopGoalChanges));
     const goalService = new GoalService({ store: goalStore });
-    // A Code thread's plan or goal is reached only from a window currently in
+    // A checkout thread's plan or goal is reached only from a window currently in
     // Code on the Project that owns the thread: read the window's own
     // workspace, never a scope the caller supplied.
     // A window in Code holds a Project its lead or one of its panes shows.
@@ -434,8 +434,8 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
     const goalRoutes = createGoalRouteHandler({
       service: goalService,
       windowAuthorityStore,
-      // A Goal belongs to a Work or Code thread, so the window must currently
-      // be in that mode on the Project that owns the thread. A Code thread's
+      // A Goal belongs to a folder or checkout thread, so the window must currently
+      // be in that mode on the Project that owns the thread. A checkout thread's
       // goal is the one a harness lead can verify with goal-check.
       authorizeThread: (input) =>
         authorizeGoalThread(input, {
@@ -445,7 +445,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
             authorizeFolderThreadForWindow(request) || authorizeCheckoutThreadForWindow(request),
         }),
     });
-    // Only a Work thread's goal runs a loop.
+    // Only a folder thread's goal runs a loop.
     const authorizeGoalLoopThread = (input: GoalThreadRequest): boolean =>
       authorizeGoalThread(input, {
         lookup: threadPlanLookup,
@@ -508,7 +508,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
     const planRoutes = createPlanRouteHandler({
       service: planService,
       windowAuthorityStore,
-      // A ThreadPlan belongs to an active Work or Code thread in an active
+      // A ThreadPlan belongs to an active folder or checkout thread in an active
       // Project. Local windows must hold that Project in their workspace;
       // paired devices have no workspace on the host and reach active threads.
       authorizeThread: (input) =>
@@ -523,7 +523,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
           input,
         ),
     });
-    // A coordinator is a Code thread, so a window reaches its playbooks by the
+    // A coordinator is a checkout thread, so a window reaches its playbooks by the
     // same rule as its plan: in Code on the Project that owns the thread.
     const playbookRoutes = createPlaybookRouteHandler({
       service: playbookService,

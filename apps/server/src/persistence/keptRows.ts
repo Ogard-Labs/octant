@@ -11,10 +11,10 @@ import type { SqliteConnection } from "./sqlitePort";
 
 /**
  * How many characters of stored row JSON, per kind of row, one store keeps
- * decoded between reads. Decoding the Code thread rows was about half of a
+ * decoded between reads. Decoding the checkout thread rows was about half of a
  * 100 ms Code list read at 6,000 threads (Effect Schema plus the row checks),
  * and every list read decoded every row again although almost none had
- * changed. A Code thread row measured about 1 KB of JSON, so this keeps about
+ * changed. A checkout thread row measured about 1 KB of JSON, so this keeps about
  * 4,000 threads in total, or roughly 4 MB of text plus its decoded copy.
  * Past it the least recently read rows are decoded afresh on their next read,
  * as the kept operation histories are past their frame bound.
@@ -36,7 +36,7 @@ interface KeptRow<V> {
  * version, the same aggregate version, the same checked columns and the very
  * same stored JSON it was decoded from. Decoding is a pure function of those, so a read never returns
  * a value older than the row it just read, even for a row rewritten at an
- * unchanged version (Chat thread rows are upserted on `>=`). Commits, purges
+ * unchanged version (text thread rows are upserted on `>=`). Commits, purges
  * and rebuilds also drop rows, so what is kept does not outlive its row.
  */
 export class KeptRows<V> {

@@ -43,7 +43,7 @@ export interface AppToolThreadLevel {
 }
 
 /**
- * The level a Work or Code thread stores, as the tool gate reads it, with the
+ * The level a folder or checkout thread stores, as the tool gate reads it, with the
  * thread's Strict value and trusted-Project flag where the caller resolved them.
  */
 export function appToolThreadLevel(
@@ -79,7 +79,7 @@ export type AppToolCapabilities = Pick<
  * `mixed` means the runtime could not prove Octant's tools are the only ones
  * entering it, so the tools are offered and labelled rather than withheld. It
  * exists at Full access, where the same agent already holds an unwrapped
- * shell, and, for a runtime that reports it, on a Work or Code thread below
+ * shell, and, for a runtime that reports it, on a folder or checkout thread below
  * Full access and outside Plan when either outside Strict or running in a
  * Project trusted for that provider (where the launch loads the Project's own
  * configuration and admits Octant's tools beside it). A thread that keeps the
@@ -114,7 +114,7 @@ export function threadAppToolSupport(
 
 /**
  * Matches the runtime gate, including endpoint models verified independently.
- * A caller that decides for one Work or Code thread passes its level, so a
+ * A caller that decides for one folder or checkout thread passes its level, so a
  * mixed runtime carries Octant's tools at Full access and nowhere below it.
  */
 export function browserToolTransport(

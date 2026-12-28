@@ -654,7 +654,7 @@ function threadVideoAgentToolPort(input: ThreadVideoGenerationHostPortInput): Vi
         ...withSignal(signal),
       }),
     askSave: async (offer, signal) =>
-      // A Chat thread has no folder, so it is never asked to save.
+      // A text thread has no folder, so it is never asked to save.
       scope.threadKind === "thread.text"
         ? { status: "cancelled" }
         : input.offers.offerSave({

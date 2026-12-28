@@ -147,7 +147,7 @@ export type CoordinatorDoneWhenThread = typeof CoordinatorDoneWhenThread.Type;
 /**
  * One host-checked condition a person sets on a coordinator thread
  * (docs/design/coordinator-threads.md). Closed set: a pull request merged,
- * a pull request's required checks green, or a Code thread Done.
+ * a pull request's required checks green, or a checkout thread Done.
  */
 export const CoordinatorDoneWhenItem = Schema.Union([
   CoordinatorDoneWhenPullRequest,
@@ -417,7 +417,7 @@ const RetiredSandboxOffSwitch = Schema.optional(Schema.Boolean).pipe(
 export const MAX_CHECKOUT_THREAD_LINKED_CHECKOUTS = 15;
 
 /**
- * A secondary Git checkout reachable from a multi-repository Code thread for
+ * A secondary Git checkout reachable from a multi-repository checkout thread for
  * per-repository Diff, Git, and pull-request actions. Absent on single-repo
  * threads so their records and wire payloads stay unchanged.
  */
@@ -862,7 +862,7 @@ export const CheckoutSettings = Schema.Struct({
   defaultPermissionPersistence: PermissionPersistence,
   externalEditor: Schema.optional(CodeExternalEditor),
   /**
-   * Whether a Code thread may only start in a folder that is a Git repository.
+   * Whether a checkout thread may only start in a folder that is a Git repository.
    * Off by default so Code can start in a plain folder or without a chosen
    * Project (using the default Project under `<default folder>/Code`), with
    * Git-backed features reporting unavailable when no repository is present.
@@ -872,7 +872,7 @@ export const CheckoutSettings = Schema.Struct({
   requireGitRepository: Schema.Boolean.pipe(Schema.withDecodingDefaultType(Effect.succeed(false))),
   allowDefaultFolderThreads: RetiredDefaultFolderThreadsSwitch,
   /**
-   * The Review layout a Code thread uses until this window stores one for it.
+   * The Review layout a checkout thread uses until this window stores one for it.
    * A store persisted before the choice existed decodes to unified.
    */
   defaultDiffLayout: CodeDiffLayout.pipe(Schema.withDecodingDefaultType(Effect.succeed("unified"))),
@@ -896,12 +896,12 @@ export const CheckoutSettings = Schema.Struct({
    */
   defaultAutoApprove: Schema.optional(Schema.Boolean),
   /**
-   * New Code threads at Full access keep the sandbox (`fullAccessSandbox`)
+   * New checkout threads at Full access keep the sandbox (`fullAccessSandbox`)
    * unless the thread says otherwise. Absent is off: Full access stays open.
    */
   defaultFullAccessSandbox: Schema.optional(Schema.Boolean),
   /**
-   * Strict for Code threads whose thread and Project did not choose. Absent
+   * Strict for checkout threads whose thread and Project did not choose. Absent
    * is off: the provider's own settings decide.
    */
   defaultStrict: Schema.optional(Schema.Boolean),
@@ -1688,7 +1688,7 @@ export const CheckoutThreadCommand = Schema.Union([
     ...CheckoutThreadCommandFields,
     documentDelivery: ThreadDocumentDelivery,
   }) /**
-   * Files a Code thread into another Code Project bound to the same folder
+   * Files a checkout thread into another Code Project bound to the same folder
    * (or one that contains it, when the thread's checkout stays valid there).
    * The thread keeps its history, guardrail level and checkout; the host
    * refuses any Project under which the checkout would not stay valid.

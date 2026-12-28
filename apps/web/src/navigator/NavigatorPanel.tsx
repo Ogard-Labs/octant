@@ -92,7 +92,7 @@ export interface NavigatorPanelProps {
   /** The shared Navigator reader. Both fronts are handed the same controller. */
   readonly controller: NavigatorAssistantController;
   /**
-   * Absent on a surface that cannot show a Chat thread, which then says so
+   * Absent on a surface that cannot show a text thread, which then says so
    * rather than presenting an empty conversation.
    */
   readonly conversation?: NavigatorConversationClients;
@@ -149,7 +149,7 @@ export interface NavigatorPanelProps {
  *
  * Navigator is host-owned: readiness, the bound conversation, and the model it
  * runs on all come from the host's snapshot. The conversation itself is shown
- * with the same workspace every Chat thread uses, so a reply streams, renders
+ * with the same workspace every text thread uses, so a reply streams, renders
  * as markdown, shows its tool activity and can be stopped.
  *
  * The panel has no mutation authority. It opens the host's conversation, and
@@ -488,7 +488,7 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
 }
 
 /**
- * Navigator's conversation, live, in the workspace every Chat thread uses.
+ * Navigator's conversation, live, in the workspace every text thread uses.
  *
  * The controller is built from the host's bound thread id, so this streams the
  * one Navigator conversation whatever the window behind it has open.

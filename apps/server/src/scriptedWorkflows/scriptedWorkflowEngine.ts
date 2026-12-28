@@ -352,7 +352,7 @@ export function createScriptedWorkflowEngine(
             return thread === undefined
               ? undefined
               : {
-                  // The level a Code thread runs at, in the words the run's level uses.
+                  // The level a checkout thread runs at, in the words the run's level uses.
                   access: folderThreadAccessOfPermissionMode(permissionModeOf(thread)),
                   providerInstanceId: String(thread.providerInstanceId),
                   modelId: String(thread.modelId),

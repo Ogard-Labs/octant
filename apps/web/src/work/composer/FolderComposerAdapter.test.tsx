@@ -786,7 +786,7 @@ describe("FolderComposerAdapter interactions", () => {
     });
   });
 
-  it("with ⌘↩ always, ⌘⇧↩ starts a Work thread and stays", async () => {
+  it("with ⌘↩ always, ⌘⇧↩ starts a folder thread and stays", async () => {
     writeComposerSendKey("mod-enter");
     const user = userEvent.setup();
     const onCreateThread = vi.fn(

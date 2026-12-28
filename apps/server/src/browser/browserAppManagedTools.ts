@@ -235,7 +235,7 @@ export interface BrowserAppManagedToolsOptions {
     ) => BrowserAutomationSnapshot;
   };
   /**
-   * Lent only to a Work thread's own tool: the bounded script runner, and the
+   * Lent only to a folder thread's own tool: the bounded script runner, and the
    * level the thread holds now (undefined once it differs from the level this
    * turn began with). Chat has no Full access, and terminal, routine and
    * delegated-child tools are lent none, so `run-script` is refused there.
@@ -284,7 +284,7 @@ export interface BrowserAppManagedToolsOptions {
    */
   readonly flows?: BrowserFlowToolPort;
   /**
-   * The thread's workspace: the Work thread's Project folder. An upload sends
+   * The thread's workspace: the folder thread's Project folder. An upload sends
    * files only from it, and a saved download lands only in its `downloads/`
    * folder. Absent, both are refused.
    */

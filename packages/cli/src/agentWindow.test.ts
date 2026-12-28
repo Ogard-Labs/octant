@@ -59,7 +59,7 @@ describe("opening a thread in the terminal's window", () => {
     expect(surfaces[1]).toMatchObject({ threadId: "thread-1", mode: "code" });
   });
 
-  it("opens a Chat thread with no Project as the thread alone, and one in a Project after it", async () => {
+  it("opens a text thread with no Project as the thread alone, and one in a Project after it", async () => {
     const bare = recordingSession(true);
     await openAgentWindow(bare.session, {
       mode: "chat",

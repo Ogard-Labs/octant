@@ -797,7 +797,7 @@ function SectionBody(
 const ARCHIVED_THREADS_PAGE = 50;
 
 /**
- * The Project's archived Chat threads, read from the host a page at a time,
+ * The Project's archived text threads, read from the host a page at a time,
  * because the Chat lists hold active threads only. The read is made again when
  * the Project's listed threads change, so a thread archived or restored moves
  * between the two lists. A host that predates the Project filter refuses the

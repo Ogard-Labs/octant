@@ -90,7 +90,7 @@ export interface InactiveThreadSettleSweepSummary {
 
 /**
  * The host's own timer for quiet threads: every pass settles the Chat, Work
- * and Code threads that have had no turn or message for the number of days
+ * and checkout threads that have had no turn or message for the number of days
  * Settings names. It runs on the host, so it runs while no window is open
  * (when Octant stays running in the background) and, as the first pass starts
  * with the host, catches up after a restart. Passes never overlap, a pass that

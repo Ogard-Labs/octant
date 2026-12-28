@@ -771,7 +771,7 @@ describe("follow-up fire-time decision", () => {
     expect(decide({ modelId: "model-b" })).toMatchObject({ reason: "execution-profile-mismatch" });
   });
 
-  it("sends a follow-up into a Full access Code thread at the thread's level", () => {
+  it("sends a follow-up into a Full access checkout thread at the thread's level", () => {
     expect(decide({ executionPolicy: "full-access" })).toEqual({ kind: "ready" });
   });
 

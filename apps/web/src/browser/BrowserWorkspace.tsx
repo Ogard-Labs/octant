@@ -172,7 +172,7 @@ export interface BrowserWorkspaceProps {
   readonly serverUrl?: string;
   readonly windowCapability?: string;
   /**
-   * The Code thread's Project. With it, a Browser that has no page yet offers
+   * The checkout thread's Project. With it, a Browser that has no page yet offers
    * the servers running for that checkout instead of a placeholder address.
    */
   readonly projectId?: ProjectId;
@@ -2313,7 +2313,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   const sideBySide = browserPages?.onSideBySide;
   // One predicate for the more menu's Login permission item and the control that
   // answers it: a live native page or a person-paired device holding a native
-  // page in a Work or Code thread has a review to open. A headless page has no
+  // page in a folder or checkout thread has a review to open. A headless page has no
   // brokered fill, so the host refuses it there.
   const credentialContext =
     (nativeContext ||

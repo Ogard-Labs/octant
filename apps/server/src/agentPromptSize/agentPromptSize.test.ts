@@ -93,15 +93,15 @@ describe("agent prompt size", () => {
   it("measures the widest form of a tool whose definition depends on the turn", () => {
     const schemaOf = (context: ThreadRoute, name: string) =>
       JSON.stringify(promptTools(context).find((tool) => tool.name === name));
-    // A Code thread with linked issues may update them.
+    // A checkout thread with linked issues may update them.
     expect(schemaOf("code", "octant_github")).toContain('"close"');
     expect(schemaOf("code", "octant_linear")).toContain('"set-state"');
-    // A Code thread on its Project's shared checkout may ask to move off it.
+    // A checkout thread on its Project's shared checkout may ask to move off it.
     expect(schemaOf("code", "octant_threads")).toContain('"move-to-worktree"');
     // The widest single shipped profile is described: Runway with both presets.
     expect(schemaOf("work", "octant_create_video")).toContain("model gen4.5:");
     expect(schemaOf("work", "octant_create_video")).toContain("model gen4_turbo:");
-    // A Zen space's assistant is a Chat thread carrying its own tool too.
+    // A Zen space's assistant is a text thread carrying its own tool too.
     expect(schemaOf("chat", "octant_zen")).not.toBe(undefined);
   });
 

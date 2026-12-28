@@ -111,7 +111,7 @@ function controller(): FolderlessThreadController {
 /** The row that leads with this name. */
 const rowOf = (name: string) => screen.getByText(name).closest(".environment-row");
 
-describe("the Chat thread environment summary", () => {
+describe("the text thread environment summary", () => {
   it("shows only the active tab view's Environment for two views of the same thread", async () => {
     const authoritative = controller();
 

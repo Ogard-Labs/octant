@@ -121,7 +121,7 @@ export const CodeRepositoryTestDefinitionFile = Schema.Struct({
 export type CodeRepositoryTestDefinitionFile = typeof CodeRepositoryTestDefinitionFile.Type;
 
 /**
- * The repository tests a Code thread may run, as discovered by the host for one
+ * The repository tests a checkout thread may run, as discovered by the host for one
  * checkout. The list is authoritative and may be empty: a repository with no
  * structured tests is an ordinary answer, not a failure. A renderer never
  * authors a definition — it selects one of these and submits it back.

@@ -298,7 +298,7 @@ workflow({ async run() {} });`,
     expect(h.receiver.sends).toHaveLength(0);
   }, 60_000);
 
-  it("replays command results into both script forms and passes a Code thread by reference", async () => {
+  it("replays command results into both script forms and passes a checkout thread by reference", async () => {
     const launches: ScriptedWorkflowCommandInput[] = [];
     const result = {
       termination: "exited",

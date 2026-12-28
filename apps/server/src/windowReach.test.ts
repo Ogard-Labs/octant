@@ -112,7 +112,7 @@ describe("what a window shows", () => {
     expect(admits("work", onDesk)).toBe(false);
   });
 
-  it("counts a Work thread, and a Chat thread outside every Project", () => {
+  it("counts a folder thread, and a text thread outside every Project", () => {
     const bare = fixture({ space: desk() });
     expect(bare.admits("work", onDesk)).toBe(false);
     expect(bare.admits("chat", null)).toBe(false);
@@ -188,7 +188,7 @@ describe("what a window shows", () => {
   });
 });
 
-describe("a Code thread on the Zen desk", () => {
+describe("a checkout thread on the Zen desk", () => {
   it("can be reached while the desk is in front, and a turn there still reaches only its own Project", () => {
     let space: ZenSpace | undefined = desk(card("code", ids.code));
     const { readWindowReach } = fixture({

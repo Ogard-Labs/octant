@@ -18,7 +18,7 @@ export interface ThreadAttentionSources {
   readonly folderlessThreads: ReadonlyArray<ThreadNavigationItem>;
   readonly folderThreads: ReadonlyArray<ThreadNavigationItem>;
   readonly checkoutThreads: ReadonlyArray<CheckoutThreadNavigationItem>;
-  /** Live provider requests keyed by Code thread id for every open thread. */
+  /** Live provider requests keyed by checkout thread id for every open thread. */
   readonly codeProviderRequestsByThreadId?: Readonly<
     Record<string, ReadonlyArray<CodeProviderRequest>>
   >;

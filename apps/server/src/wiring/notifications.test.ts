@@ -56,7 +56,7 @@ function workRequestEvents(
 }
 
 describe("wireThreadNotifications live-status precedence", () => {
-  it("reports pending asks on Work and Code threads ahead of an active LiveTurnRegistry entry and restores working once settled", async () => {
+  it("reports pending asks on folder and checkout threads ahead of an active LiveTurnRegistry entry and restores working once settled", async () => {
     const dir = mkdtempSync(join(tmpdir(), "octant-notify-wiring-test-"));
     vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
     try {
@@ -328,7 +328,7 @@ describe("wireThreadNotifications live-status precedence", () => {
             expect(yield* queueChanged(false, true)).toMatchObject({ needsYou: 1, working: 1 });
             workerRequests = [];
 
-            // 3. In-memory waiting ask on a running Code thread also takes precedence over working.
+            // 3. In-memory waiting ask on a running checkout thread also takes precedence over working.
             let browserPending = true;
             notifications.notifyWaitingAsk(
               { threadId: checkoutThreadId, askId: "browser-ask-1" },

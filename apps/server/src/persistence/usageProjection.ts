@@ -114,7 +114,7 @@ export class UsageProjection implements Projection {
 
     // A child run's usage is journaled beside the run, not on it, but it is
     // the run's spend: its subject is the run itself.
-    // A Shield review is the reviewed Code or Work thread's spend, and a
+    // A Shield review is the reviewed checkout or folder thread's spend, and a
     // person-memory distillation is the distilled thread's.
     const subject = manifest?.subject ?? {
       aggregateType:
@@ -558,7 +558,7 @@ function projectBearingSubjectCount(includeImageJobs: boolean): number {
  *
  * Every usage read resolves Project the same way — from the host's own durable
  * ownership records — so a scoped read cannot report a Project the host would
- * not attribute to it. A subject the host cannot place (an unfiled Chat thread,
+ * not attribute to it. A subject the host cannot place (an unfiled text thread,
  * or a subject type that carries no Project at all, such as the
  * `context-ledger` fallback used when no manifest names a subject) is nobody's
  * Project row and stays out.
@@ -853,7 +853,7 @@ function decodeUsageRow(row: UsageRecordProjectionRow): UsageRecord {
 }
 
 /**
- * A review is journaled under the thread id alone. A Work thread's id has a
+ * A review is journaled under the thread id alone. A folder thread's id has a
  * journal of its own, or a purge tombstone once that journal is erased.
  */
 function shieldReviewedThreadType(

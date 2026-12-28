@@ -14,14 +14,14 @@ import type { SiblingThreadSnapshot, SiblingThreadSource } from "./siblingThread
 
 /**
  * The host facts a Code turn's threads tool reads. Every one is the
- * host's own record, never a renderer value: the persisted Code threads, the
+ * host's own record, never a renderer value: the persisted checkout threads, the
  * runtime work the board folds, the running turn's open approvals and
  * questions, the decision a finished turn closed with, and the `#thread`
  * mention read.
  */
 export interface CodeSiblingThreadEvidence {
   /**
-   * Every persisted Code thread. A deleted thread's row is erased with it, and
+   * Every persisted checkout thread. A deleted thread's row is erased with it, and
    * a child run never has one, so neither can be listed or resolved.
    */
   readonly threads: () => ReadonlyArray<ThreadWithCheckout>;
@@ -72,7 +72,7 @@ export function codeSiblingThreadSource(
 }
 
 /**
- * What a Code thread is doing, from the same evidence that files it on the
+ * What a checkout thread is doing, from the same evidence that files it on the
  * Code board. A running turn or other running work is `working`; work owed by
  * the person (an unanswered approval or question, a step whose outcome is
  * unconfirmed or that waits on a decision, an interrupted last turn, or a

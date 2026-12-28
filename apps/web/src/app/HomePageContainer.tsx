@@ -37,7 +37,7 @@ export type HomeThreadStart =
 
 type CodeProject = Extract<ProjectSummary, { readonly type: "code" }>;
 
-/** What Home's issue and Code thread rows read from and open, beside the window's sources. */
+/** What Home's issue and checkout thread rows read from and open, beside the window's sources. */
 export interface HomePageRows {
   /** Present while GitHub is on. */
   readonly githubClient?: GithubClient | undefined;

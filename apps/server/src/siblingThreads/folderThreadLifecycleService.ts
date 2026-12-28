@@ -58,7 +58,7 @@ const decodeQueueMessageId = Schema.decodeUnknownSync(ThreadQueueMessageId);
 const decodeQueueRequestId = Schema.decodeUnknownSync(ThreadMessageQueueRequestId);
 const decodeAggregateVersion = Schema.decodeUnknownSync(AggregateVersion);
 
-/** A pending question on a Work thread, never an approval: agents answer questions only. */
+/** A pending question on a folder thread, never an approval: agents answer questions only. */
 export interface WorkPendingQuestion {
   readonly requestId: string;
   readonly text: string;
@@ -76,25 +76,25 @@ export interface WorkPendingQuestion {
 /** The host's Work records and commands the thread actions act through. */
 export interface FolderThreadLifecycleDeps {
   /**
-   * The calling turn's thread when it is not a Work thread: a Code turn acting
-   * on a Work thread in another Project. Absent, the caller is a Work thread.
+   * The calling turn's thread when it is not a folder thread: a Code turn acting
+   * on a folder thread in another Project. Absent, the caller is a folder thread.
    */
   readonly outsideCaller?: OutsideCaller;
   readonly uuid: () => string;
   readonly clock: () => string;
-  /** Search and paged reads of Work threads, under the tool's admission. */
+  /** Search and paged reads of folder threads, under the tool's admission. */
   readonly reads: ThreadReadToolPort;
   readonly readThread: (threadId: ThreadId) => ThreadWithFolderGrant | undefined;
   /** The level the thread's running turn holds now, or its own when none runs. */
   readonly accessOf: (thread: ThreadWithFolderGrant) => FolderThreadAccess;
-  /** One Work thread command, as the window; throws when the host refuses it. */
+  /** One folder thread command, as the window; throws when the host refuses it. */
   readonly executeThreadCommand: (
     windowId: WindowId,
     command: FolderThreadCommand,
     /** Host-only: who a Settle is recorded as, never read from the command. */
     context?: { readonly settledBy?: "agent" },
   ) => Promise<void>;
-  /** Creates a Work thread in the caller's Project as the window; false when refused. */
+  /** Creates a folder thread in the caller's Project as the window; false when refused. */
   readonly createThread: (
     windowId: WindowId,
     input: {
@@ -187,7 +187,7 @@ export interface FolderThreadLifecycleDeps {
   ) => Promise<"approved" | "denied" | "cancelled" | "expired" | "unavailable">;
 }
 
-/** The thread a call acts for: a Work thread, or a Code thread in another Project. */
+/** The thread a call acts for: a folder thread, or a checkout thread in another Project. */
 interface ActingCaller {
   readonly id: string;
   readonly projectId: string;
@@ -251,11 +251,11 @@ const ATTACHMENT_MEDIA_TYPES: Readonly<Record<string, string>> = {
 };
 
 /**
- * The thread actions for Work threads, on threads of the caller's own
+ * The thread actions for folder threads, on threads of the caller's own
  * Project, in the order the Code port uses: resolve the target, ask when the
  * rule says so, mark the target before any text reaches it, frame that text
  * as data, then act through Work's own command as the turn's window. Actions
- * a Work thread has no state for (mark-unread, merge-back, the
+ * a folder thread has no state for (mark-unread, merge-back, the
  * worktree reads) refuse with {@link CHECKOUT_REQUIRED_MESSAGE}.
  */
 export function createFolderThreadLifecyclePort(

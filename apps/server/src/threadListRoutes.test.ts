@@ -51,7 +51,7 @@ interface Seed {
   readonly snoozeUntil?: UtcTimestamp;
   readonly quietUpdate?: { readonly at: UtcTimestamp; readonly activityAt: UtcTimestamp };
   readonly settledFrom?: { readonly at: UtcTimestamp; readonly activityAt: UtcTimestamp };
-  /** A Code thread's last turn as its activity entry lists it, a Work thread's as its runtime row does. */
+  /** A checkout thread's last turn as its activity entry lists it, a folder thread's as its runtime row does. */
   readonly lastTurnAt?: UtcTimestamp;
   readonly executing?: boolean;
   readonly awaitingInput?: boolean;
@@ -706,7 +706,7 @@ describe("thread list", () => {
     expect(page.rows[1]).not.toHaveProperty("quietUpdate");
   });
 
-  it("carries a Code or Work thread's last turn, which its update time does not follow", async () => {
+  it("carries a checkout or folder thread's last turn, which its update time does not follow", async () => {
     const made = iso(NOW - 72 * HOUR);
     const lastTurn = iso(NOW - 5 * 60_000);
     const seeds: Seed[] = [
@@ -921,7 +921,7 @@ describe("thread list", () => {
     }
   });
 
-  it("marks only the Work thread with a visible pending request on the phone", async () => {
+  it("marks only the folder thread with a visible pending request on the phone", async () => {
     const work = { mode: "work", lifecycle: "active", updatedAt: iso(NOW) } as const;
     const handler = route([
       { ...work, id: "asking", awaitingInput: true },

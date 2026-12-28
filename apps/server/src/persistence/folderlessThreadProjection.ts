@@ -965,7 +965,7 @@ export function readThreadWithoutFolder(
 }
 
 /**
- * The Chat threads with an attempt still queued or streaming, in the order
+ * The text threads with an attempt still queued or streaming, in the order
  * `readThreadsWithoutFolder` lists them. The start-time reaper reads only these: it
  * used to decode every thread view, about 150 ms at 6,000 threads, to find
  * the few a stopped host left running.
@@ -2128,7 +2128,7 @@ function readStoredThread(
  * activity cannot be read from its own row; it takes the fold over the thread.
  * A rewound turn is marked on its own row but takes part in the same fold.
  */
-/** The turns a Chat thread shows: not superseded by an edit, not rewound. */
+/** The turns a text thread shows: not superseded by an edit, not rewound. */
 export function readActiveFolderlessTurnIds(
   connection: SqliteConnection,
   threadId: string,

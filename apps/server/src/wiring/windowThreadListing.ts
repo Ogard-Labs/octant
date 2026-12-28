@@ -5,7 +5,7 @@ import type { WorkspaceWiring } from "./workspace";
 
 /**
  * Whether a thread is one an authenticated window's sidebar already lists: a
- * live, active Chat, Code, or Work thread, in an active Project when it has
+ * live, active text, checkout or folder thread, in an active Project when it has
  * one. A sidebar follow-up and a Full paired device's harness session both
  * need this check without requiring a pane open on the host. Neither can
  * use a Tools off thread, even when the person can see it in the sidebar.

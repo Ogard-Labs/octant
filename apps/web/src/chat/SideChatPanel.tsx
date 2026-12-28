@@ -19,7 +19,7 @@ export interface SideChatPanelProps {
   /**
    * Renders the sidecar's ordinary Chat surface. The panel owns only the
    * sidecar's identity and lifecycle; the caller owns the Chat controller, so
-   * the sidecar is a real Chat thread rather than a second chat implementation.
+   * the sidecar is a real text thread rather than a second chat implementation.
    */
   readonly renderSidecar: (
     sidecarThreadId: ThreadId,
@@ -122,7 +122,7 @@ export function SideChatPanel(props: SideChatPanelProps) {
 
 /**
  * What this Side Chat can read, said per source mode once the host has named
- * the source. A Chat thread has no files or checkout, so claiming them there
+ * the source. A text thread has no files or checkout, so claiming them there
  * would promise answers the Side Chat cannot give.
  */
 function sideChatReach(sourceMode: SideChatSidecar["sourceMode"]): string {

@@ -35,7 +35,7 @@ export interface ChatMarkdownExport {
 const IN_PROGRESS_OUTCOMES = new Set(["queued", "streaming", "waiting"]);
 
 /**
- * Renders a Chat thread as Markdown.
+ * Renders a text thread as Markdown.
  *
  * The exported transcript is the active conversation: revised messages and the
  * exchanges they superseded are journaled but are not part of the conversation

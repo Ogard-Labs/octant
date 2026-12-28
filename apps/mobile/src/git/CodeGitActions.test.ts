@@ -111,7 +111,7 @@ async function sample() {
   return { transport, thread };
 }
 
-describe("what the phone offers on a Code thread's checkout", () => {
+describe("what the phone offers on a checkout thread's checkout", () => {
   const offers = (
     policy: ThreadWithCheckout["executionPolicy"],
     standing: Partial<CodeGitStanding>,

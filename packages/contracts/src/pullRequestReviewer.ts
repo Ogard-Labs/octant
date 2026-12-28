@@ -1,7 +1,7 @@
 /**
  * Pull request reviewer plugin contribution contracts.
  *
- * A pull request reviewer inspects one pushed head of a Code thread's pull
+ * A pull request reviewer inspects one pushed head of a checkout thread's pull
  * request through narrow, host-mediated ports and produces findings for the
  * host's existing `CodeReviewFinding` contract. Reviewers receive no raw
  * filesystem path, shell handle, or forge token, and the seam never exposes

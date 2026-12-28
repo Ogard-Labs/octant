@@ -269,7 +269,7 @@ function fixture(options: {
 }
 
 describe("host sibling thread source — cross-Project status, turn gate, and row facts", () => {
-  it("lists open Work and Code threads across Projects on a wider-view turn with activeWorkRow facts and no PR/issue titles", async () => {
+  it("lists open folder and checkout threads across Projects on a wider-view turn with activeWorkRow facts and no PR/issue titles", async () => {
     const { service, source } = fixture({ widerView: true, crossProjectReadB: "enabled" });
     const outcome = await service.answer({
       callerThreadId: decodeSiblingThreadId(String(threadA)),
@@ -406,7 +406,7 @@ describe("host sibling thread source — cross-Project status, turn gate, and ro
       message: SIBLING_THREAD_UNREACHABLE,
     });
 
-    // Switch enabled -> cross-Project read succeeds for both Code and Work threads.
+    // Switch enabled -> cross-Project read succeeds for both checkout and folder threads.
     const on = fixture({ widerView: true, crossProjectReadB: "enabled" });
     const codeRead = await on.service.answer({
       callerThreadId: decodeSiblingThreadId(String(threadA)),
@@ -464,7 +464,7 @@ describe("host sibling thread source — cross-Project status, turn gate, and ro
     ]);
   });
 
-  it("reports authoritative doneAt timestamps in peer thread state for done Code and Work threads", () => {
+  it("reports authoritative doneAt timestamps in peer thread state for done checkout and folder threads", () => {
     const { slot, checkoutThreads, folderThreads } = fixture({ widerView: true });
     const hostDeps = slot.currentHost();
     if (hostDeps === undefined) throw new Error("expected host deps");
@@ -492,7 +492,7 @@ describe("host sibling thread source — cross-Project status, turn gate, and ro
       doneAt: "2026-11-29T12:50:00.000Z",
     });
 
-    // A Work thread a person marked Done and that stayed out reports its mark,
+    // A folder thread a person marked Done and that stayed out reports its mark,
     // not the time of its last unrelated change.
     folderThreads[0] = {
       ...folderThreads[0],

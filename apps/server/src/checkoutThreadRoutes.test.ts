@@ -1901,7 +1901,7 @@ describe("Code routes", () => {
     expect(execute).toHaveBeenCalledTimes(2);
   });
 
-  it("lets a hub-introduced device start a Code thread only in a Project the member's Act item names, and refuses the next once Act is unticked", async () => {
+  it("lets a hub-introduced device start a checkout thread only in a Project the member's Act item names, and refuses the next once Act is unticked", async () => {
     const execute = vi.fn(async () => ({ kind: "thread-created" }));
     const grant: { current: HubGrant } = {
       current: { items: ["roster", "introduce", "act"], actProjects: [thread.projectId] },
@@ -4728,7 +4728,7 @@ describe("Code routes", () => {
     expect(openFile).not.toHaveBeenCalled();
   });
 
-  it("stages provider-turn prompt evidence for an authorized Code thread", async () => {
+  it("stages provider-turn prompt evidence for an authorized checkout thread", async () => {
     const stageEvidence = vi.fn(async () => ({
       contentId,
       digest,

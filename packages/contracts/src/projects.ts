@@ -380,7 +380,7 @@ export type ProjectExtraFolders = typeof ProjectExtraFolders.Type;
 
 /**
  * Whether agents in other Projects on this host may read transcripts of open
- * Work or Code threads in this Project through `octant_threads read`. Absent
+ * folder or checkout threads in this Project through `octant_threads read`. Absent
  * means disabled (off by default); only the person sets it.
  */
 export const ProjectCrossProjectThreadReads = Schema.Literals(["enabled", "disabled"]);
@@ -572,7 +572,7 @@ export type ProjectActions = typeof ProjectActions.Type;
  * terminal and Project actions today; Git and pull-request panels where they
  * exist), and who last turned them on or off and when. A person sets it from a
  * window on the host; an agent, a routine, or an import never does. It changes
- * what the Project shows, never what its threads may do: a Work thread runs
+ * what the Project shows, never what its threads may do: a folder thread runs
  * commands and `git` through its shell at its level with it off. Absent means
  * off.
  */
@@ -603,7 +603,7 @@ export const WorkProject = Schema.Struct({
   statusFile: Schema.optional(WorkProjectStatusFile),
   developerTools: Schema.optional(WorkProjectDeveloperTools),
   /**
-   * The mode this Project's new Work threads start in, overriding Work's
+   * The mode this Project's new folder threads start in, overriding Work's
    * default in Settings. Absent follows Settings.
    */
   defaultPermissionMode: Schema.optional(WorkProjectPermissionMode),

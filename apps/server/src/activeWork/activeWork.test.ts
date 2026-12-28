@@ -238,7 +238,7 @@ describe("an active-work row", () => {
     ]);
   });
 
-  it("is made for a Chat thread only while it runs or waits on the person", () => {
+  it("is made for a text thread only while it runs or waits on the person", () => {
     const chat = {
       id: decodeThreadId(id("31")),
       title: "Plan",
@@ -378,7 +378,7 @@ describe("a host's active work", () => {
     expect((await activity.list(windowId, device({ admittedBy: "hub" }))).rows).toEqual([]);
   });
 
-  it("keeps a Chat thread's subagents from a reader that may not read them", async () => {
+  it("keeps a text thread's subagents from a reader that may not read them", async () => {
     const sources: Partial<ActiveWorkSources> = {
       chat: () => [{ threadId: id("21"), title: "Plan", facts: undefined }],
       subagents: () => [subagent("running", { mode: "chat" })],

@@ -5197,7 +5197,7 @@ describe("useCheckoutThreadController", () => {
     unmount();
   });
 
-  it("keeps the Code thread usable when conversation replay is temporarily unavailable", async () => {
+  it("keeps the checkout thread usable when conversation replay is temporarily unavailable", async () => {
     const client = fakeClient({
       conversation: vi.fn(async () => Promise.reject(new Error("offline"))),
     });
@@ -5294,7 +5294,7 @@ describe("useCheckoutThreadController", () => {
     const snapshot = bootstrap(1, 8);
     const activity = snapshot.activity[0];
     const made = snapshot.threads[0]?.updatedAt;
-    if (activity === undefined || made === undefined) throw new Error("Expected a Code thread");
+    if (activity === undefined || made === undefined) throw new Error("Expected a checkout thread");
     const turned = new Date(Date.parse(made) + 3 * 86_400_000).toISOString();
     const rowAt = async (listed: typeof activity) => {
       const client = fakeClient({ bootstrap: async () => ({ ...snapshot, activity: [listed] }) });
@@ -6711,7 +6711,7 @@ describe("useCheckoutThreadController conversation window", () => {
     back.unmount();
   });
 
-  it("opens a long Code thread on its newest turns with one conversation read", async () => {
+  it("opens a long checkout thread on its newest turns with one conversation read", async () => {
     const host = windowedHost({ [ids.thread]: { turns: turnsOf("own", 60) } });
     const client = fakeClient(host.client);
     const { result, unmount } = renderHook(() =>

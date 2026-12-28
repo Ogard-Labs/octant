@@ -126,7 +126,7 @@ export interface HostSiblingThreadSourceInput {
   readonly windowId: WindowId;
   /**
    * True for every running turn on this host but an outside agent's: the turn
-   * reads Work and Code threads in the other Projects its window reaches.
+   * reads folder and checkout threads in the other Projects its window reaches.
    */
   readonly widerView: boolean;
   /**
@@ -143,7 +143,7 @@ export interface HostSiblingThreadSourceInput {
 /**
  * Builds the `SiblingThreadSource` for one Code or Work turn.
  *
- * When `widerView` is true, `list` reads every open Work and Code thread the
+ * When `widerView` is true, `list` reads every open folder and checkout thread the
  * turn's window can reach on this host (through `activeWorkRow` for rich row
  * facts), and with `hubReads` exposes connected full hub members; `wait` and
  * `read` look up across Work and Code on this host, enforcing the target
@@ -309,7 +309,7 @@ export function hostSiblingThreadSource(input: HostSiblingThreadSourceInput): Si
 }
 
 /**
- * Asked-host port for `PeerThreadsService`, reading open Work and Code threads,
+ * Asked-host port for `PeerThreadsService`, reading open folder and checkout threads,
  * transcripts, and closed state summaries using the same `activeWorkRow`
  * builder as Active work.
  */

@@ -61,7 +61,7 @@ export interface NativeHarnessSessionStoreOptions {
   readonly actor: typeof EventActor.Type;
   readonly clock: () => string;
   /**
-   * Whether a Code thread's checkout is a folder on another machine, from a
+   * Whether a checkout thread's checkout is a folder on another machine, from a
    * build that could run threads there. Restart reconciliation marks its turn
    * interrupted, so nothing is left to answer its parked approvals or
    * questions: they are settled at start-up rather than left for a resume.

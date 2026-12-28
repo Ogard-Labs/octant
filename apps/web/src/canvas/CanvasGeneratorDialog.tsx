@@ -26,7 +26,7 @@ import {
 import type { CanvasGeneratorKind } from "./canvasGeneratorContext";
 import { CanvasPictureThumb } from "./CanvasPictureThumb";
 
-/** Where the generator's thread opens: an ordinary Chat thread, or the current Project. */
+/** Where the generator's thread opens: an ordinary text thread, or the current Project. */
 export type CanvasGeneratorPlace =
   | { readonly kind: "chat" }
   | {

@@ -16,10 +16,10 @@ import {
 
 /**
  * What Navigator's conversation sees through `octant_threads`: the open Work
- * and Code threads the turn's window reaches, with Navigator itself resolved
+ * and checkout threads the turn's window reaches, with Navigator itself resolved
  * as the caller.
  *
- * Navigator is a Chat thread in no Project, so the Work and Code sources never
+ * Navigator is a text thread in no Project, so the Work and Code sources never
  * resolve it and its every call would refuse as an unknown caller. `reach` is
  * the host's wider view for the same window; it still decides, call by call,
  * which threads that window may see and which provider rules admit the model.
@@ -62,14 +62,14 @@ export function navigatorThreadSource(input: {
 /**
  * The threads tool for one Chat turn, or nothing unless that turn is
  * Navigator's own and a person sent it: the tool reads in every Project, so
- * no other Chat thread, and no turn the host started by itself, is offered it.
+ * no other text thread, and no turn the host started by itself, is offered it.
  */
 export function navigatorThreadTools(deps: {
   /** The host's one Navigator conversation, once it exists. */
   readonly navigatorThreadId: () => ThreadId | undefined;
   /** Whether a person sent this turn from a local window or a device they paired in full. */
   readonly personTurn: (windowId: WindowId) => boolean;
-  /** The host's wider view of open Work and Code threads for this window and model. */
+  /** The host's wider view of open folder and checkout threads for this window and model. */
   readonly reach: (windowId: WindowId, thread: ThreadWithoutFolder) => SiblingThreadSource;
   readonly conversation: (threadId: ThreadId) => ThreadWithoutFolder | undefined;
   readonly service: Pick<SiblingThreadsService, "answer">;
@@ -112,7 +112,7 @@ export function navigatorThreadTools(deps: {
 }
 
 /**
- * The open Work or Code thread a reference names, if Navigator may see it
+ * The open folder or checkout thread a reference names, if Navigator may see it
  * now: the rule `octant_threads` lists by, asked again wherever a reference
  * comes back, so a reference alone reaches nothing.
  */

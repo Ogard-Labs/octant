@@ -83,7 +83,7 @@ export function createPersonMemoryAccess(input: {
   readonly isRestrictedDeviceScope?: (scopeId: WindowId) => boolean;
   /**
    * Threads that must never read host-wide person memory even under a host
-   * scope (for example, Work threads created to run a peer-delegated task).
+   * scope (for example, folder threads created to run a peer-delegated task).
    */
   readonly isThreadWithheld?: (threadId: string) => boolean;
   readonly projectLabel: (projectId: string) => string | undefined;

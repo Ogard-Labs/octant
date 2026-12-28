@@ -224,7 +224,7 @@ export interface HubOwnerRouteOptions {
   readonly spoke: SpokeLinkService;
   readonly unlock: OwnerUnlockService;
   readonly postures: OwnerPostureHost;
-  /** A Code thread's wake switches; absent on a host that runs no Code service. */
+  /** A checkout thread's wake switches; absent on a host that runs no Code service. */
   readonly threadWakes?: OwnerThreadWakeHost;
   readonly credentials: OwnerCredentialCopyService;
   readonly provision: SpokeProvisionService;

@@ -41,11 +41,11 @@ export interface ProjectTerminalSheetProps {
   readonly onClose: () => void;
   readonly transport: MobileRemoteTransport;
   readonly projectId: string;
-  /** Set when opened from a Work thread so the host binds the thread's folder and posture. */
+  /** Set when opened from a folder thread so the host binds the thread's folder and posture. */
   readonly folderThreadId?: string | undefined;
   /** Optional handler to open a tapped file path from terminal output. */
   readonly onOpenFile?: ((path: string) => void) | undefined;
-  /** Optional handler to revoke an active Terminal Browser grant on a Code thread terminal. */
+  /** Optional handler to revoke an active Terminal Browser grant on a checkout thread terminal. */
   readonly onRevokeBrowserGrant?: ((terminalId: string) => Promise<string | undefined>) | undefined;
   readonly pollIntervalMs?: number;
 }

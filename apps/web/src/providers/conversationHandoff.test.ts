@@ -230,7 +230,7 @@ describe("a handoff that stopped before it finished", () => {
   });
 });
 
-describe("the session a Chat thread's next message takes up", () => {
+describe("the session a text thread's next message takes up", () => {
   const attempt = (providerInstanceId: string, createdAt: string) =>
     ({ providerInstanceId, modelId: "m", createdAt, outcome: "completed" }) as never;
   const turn = (id: string, sequence: number, attempts: ReadonlyArray<never>, rewoundAt?: string) =>

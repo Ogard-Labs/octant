@@ -72,7 +72,7 @@ function authorized(url = listingUrl): Request {
 }
 
 describe("Work file listing route", () => {
-  it("lists an admitted server Work thread without resolving a folder on this host", async () => {
+  it("lists an admitted server folder thread without resolving a folder on this host", async () => {
     const store = new WindowAuthorityStore();
     store.register({ windowId, capability, now: 0 });
     const localList = vi.fn();
@@ -118,7 +118,7 @@ describe("Work file listing route", () => {
     expect(JSON.stringify(await response?.json())).not.toContain("summary.md");
   });
 
-  it("lists a server Work thread for a device the host's own person paired, and refuses a restricted device before dispatching", async () => {
+  it("lists a server folder thread for a device the host's own person paired, and refuses a restricted device before dispatching", async () => {
     const store = new WindowAuthorityStore();
     const serverList = vi.fn(async () => listedResult());
     const handler = createWorkFileListingRouteHandler({

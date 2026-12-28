@@ -1006,7 +1006,7 @@ describe("model picker policy", () => {
       ).toEqual(["Fixed:m-b"]);
     });
 
-    it("keeps every other provider for a started Code thread, since a switch hands its conversation over", () => {
+    it("keeps every other provider for a started checkout thread, since a switch hands its conversation over", () => {
       expect(
         modelIds(
           startedCheckoutThreadPickerGroups(groups, {
@@ -1017,7 +1017,7 @@ describe("model picker policy", () => {
       ).toEqual(["Fixed:m-b", "Switching:m-a", "Switching:m-b"]);
     });
 
-    it("still offers the other providers when the Code thread's own provider is gone", () => {
+    it("still offers the other providers when the checkout thread's own provider is gone", () => {
       expect(
         modelIds(
           startedCheckoutThreadPickerGroups(groups, {

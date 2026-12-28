@@ -5,7 +5,7 @@ type ModeMenuOpener = () => void;
 const PENDING_OPEN_TTL_MS = 5_000;
 
 /**
- * Window-local registry connecting a Code thread's Plan-mode panes (Git, Pull
+ * Window-local registry connecting a checkout thread's Plan-mode panes (Git, Pull
  * request, Terminal, Tests) to that thread's composer Access menu.
  *
  * Clicking "Change access" opens the composer's Access menu so the person chooses

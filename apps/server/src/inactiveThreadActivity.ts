@@ -29,7 +29,7 @@ function time(connection: Reader, sql: string, threadId: string): UtcTimestamp |
 }
 
 /**
- * When each Code thread's last turn moved, in one statement for the whole
+ * When each checkout thread's last turn moved, in one statement for the whole
  * host. The activity projection keeps that time beside the sequence of the
  * thread's latest operation event, which also moves when a window only reads
  * the thread's checkout; a thread that never ran a turn is absent.
@@ -43,7 +43,7 @@ export function readCheckoutThreadActivityTimes(connection: Reader): ReadonlyMap
   );
 }
 
-/** When one Code thread's last turn moved, if it ever ran one. */
+/** When one checkout thread's last turn moved, if it ever ran one. */
 export function readCheckoutThreadActivityTime(
   connection: Reader,
   threadId: string,
@@ -58,7 +58,7 @@ export function readCheckoutThreadActivityTime(
 }
 
 /**
- * When each Chat thread last journaled an attempt event, in one grouped
+ * When each text thread last journaled an attempt event, in one grouped
  * statement for the whole host (the attempt table's thread index serves it).
  * ISO times sort as text, so MAX picks the latest.
  */
@@ -72,7 +72,7 @@ export function readFolderlessThreadActivityTimes(connection: Reader): ReadonlyM
   );
 }
 
-/** When one Chat thread last journaled an attempt event, if it ever did. */
+/** When one text thread last journaled an attempt event, if it ever did. */
 export function readFolderlessThreadActivityTime(
   connection: Reader,
   threadId: string,

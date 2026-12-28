@@ -435,7 +435,7 @@ describe("Send to… execution, composer handoff, and stale computer refusal", (
     });
   });
 
-  it("populates an existing Work or Code thread composer through its existing attachment route without auto-sending", async () => {
+  it("populates an existing folder or checkout thread composer through its existing attachment route without auto-sending", async () => {
     const paths: string[] = [];
     const transport = makeTransport(HOST_READY.hostId, (request) => {
       paths.push(`${request.method} ${request.path}`);

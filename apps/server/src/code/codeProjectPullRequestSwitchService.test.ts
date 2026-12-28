@@ -258,7 +258,7 @@ function fixture(
 const MERGE_WHEN_READY = "code.project-pull-request-merge-when-ready-recorded@1";
 const AUTO_FIX = "code.project-pull-request-auto-fix-recorded@1";
 
-describe("Babysit from a Code thread", () => {
+describe("Babysit from a checkout thread", () => {
   it("revalidates a paired owner's session on a headless host and stops on revocation", async () => {
     const f = fixture({ localWindows: () => [] });
     let current = true;

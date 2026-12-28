@@ -127,11 +127,11 @@ describe("WorkPromotionContextSelection", () => {
 });
 
 describe("WorkPromotionProposal", () => {
-  it("decodes a valid proposed proposal without a linked Code thread", () => {
+  it("decodes a valid proposed proposal without a linked checkout thread", () => {
     expect(decodeWorkPromotionProposal(baseProposedProposal)).toEqual(baseProposedProposal);
   });
 
-  it("decodes a valid approved proposal with a linked Code thread", () => {
+  it("decodes a valid approved proposal with a linked checkout thread", () => {
     expect(decodeWorkPromotionProposal(approvedProposal)).toEqual(approvedProposal);
   });
 
@@ -145,7 +145,7 @@ describe("WorkPromotionProposal", () => {
     ).toThrow();
   });
 
-  it("rejects a proposed proposal that already carries a linked Code thread", () => {
+  it("rejects a proposed proposal that already carries a linked checkout thread", () => {
     expect(() =>
       decodeWorkPromotionProposal({
         ...baseProposedProposal,
@@ -154,7 +154,7 @@ describe("WorkPromotionProposal", () => {
     ).toThrow();
   });
 
-  it("rejects an approved proposal without a linked Code thread", () => {
+  it("rejects an approved proposal without a linked checkout thread", () => {
     expect(() =>
       decodeWorkPromotionProposal({
         ...baseProposedProposal,
@@ -165,7 +165,7 @@ describe("WorkPromotionProposal", () => {
     ).toThrow();
   });
 
-  it("rejects a dismissed proposal that carries a linked Code thread", () => {
+  it("rejects a dismissed proposal that carries a linked checkout thread", () => {
     expect(() =>
       decodeWorkPromotionProposal({
         ...baseProposedProposal,
@@ -240,7 +240,7 @@ describe("WorkPromotionCommand", () => {
     expect(decodeWorkPromotionCommand(command)).toEqual(command);
   });
 
-  it("decodes an approve command carrying Code thread configuration", () => {
+  it("decodes an approve command carrying checkout thread configuration", () => {
     const command = {
       kind: "approve-work-promotion",
       proposalId: ids.proposal,

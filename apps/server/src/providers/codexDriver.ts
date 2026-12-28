@@ -182,7 +182,7 @@ export interface CodexThreadStartInput {
   /**
    * app-server config overrides: `model_reasoning_effort` carries the reasoning
    * selection, every thread carries its Project skills switched off, and a
-   * Work or Chat thread carries its mode's overrides.
+   * folder or text thread carries its mode's overrides.
    */
   readonly config?: CodexThreadConfig;
   /** An empty list gives the thread no execution environment (Chat). */
@@ -273,7 +273,7 @@ export interface CodexThreadResumeInput {
 }
 
 /**
- * Chat has no shell, so a Chat thread starts with Codex's shell tools
+ * Chat has no shell, so a text thread starts with Codex's shell tools
  * switched off rather than offered and asked about. Declining `command`
  * approvals alone is not enough: measured against codex-cli 0.155.1 under the
  * read-only sandbox, `echo` ran with no approval request at all, because a
@@ -293,7 +293,7 @@ const CODEX_SHELL_OFF_CONFIG = {
  * still reads the whole disk: measured against codex-cli 0.159.2, a Chat turn
  * in its scratch directory ran `ls` and `cat` on another repository and read
  * the user's Codex memories without asking, because reads never escalate. A
- * Chat thread therefore gets no execution environment at all (`environments:
+ * text thread therefore gets no execution environment at all (`environments:
  * []` on the thread and on every turn), which removes the shell, `apply_patch`,
  * and `view_image` together. The feature overrides say the same thing to a
  * CLI that ignores `environments`, and switching plugins and apps off removes
@@ -316,7 +316,7 @@ const CODEX_CHAT_CONFIG = {
 } as const satisfies CodexThreadConfig;
 
 /**
- * A Chat thread whose person let Codex use their own tool servers: still no
+ * A text thread whose person let Codex use their own tool servers: still no
  * execution environment, shell, or image view, but the person's MCP servers,
  * plugins, and apps stay as their Codex config has them. Those run with their
  * own reach, which Chat's no-filesystem rule does not cover, and the switch
@@ -358,10 +358,10 @@ function codexRunsOwnSubagents(input: {
 }
 
 /**
- * A Chat thread's overrides: `CODEX_CHAT_CONFIG` plus every MCP server in the
+ * A text thread's overrides: `CODEX_CHAT_CONFIG` plus every MCP server in the
  * effective config at `cwd`, switched off by name. The names go in a nested
  * table rather than dotted keys, which would split a server named with a dot.
- * A Chat thread whose servers cannot be listed does not start.
+ * A text thread whose servers cannot be listed does not start.
  */
 function codexFolderlessThreadConfig(
   client: CodexClientPort,
@@ -810,7 +810,7 @@ interface SessionState {
   readonly allowsAppApprovals: boolean;
   /**
    * Whether a secret question Codex asks is shown to the person: a session
-   * outside Strict, whose surface (a Code, Work or Chat thread, or a subagent
+   * outside Strict, whose surface (a checkout, folder or text thread, or a subagent
    * of one) answers it masked and keeps the typed value out of every record.
    * A Strict session, or one whose surface never said, refuses it unseen.
    */
@@ -938,7 +938,7 @@ const capabilities = {
   harnessAutoReview: "supported",
   reviewVerdicts: { allow: "supported", deny: "supported" },
   modelSwitch: "supported",
-  // A rewound Code thread continues Codex's own `thread/fork` copy cut at the
+  // A rewound checkout thread continues Codex's own `thread/fork` copy cut at the
   // last kept turn's anchor (`lastTurnId`, from 0.143.0), leaving the source
   // untouched; probing an older release lowers this to unsupported.
   sessionRollback: "supported",
@@ -4358,7 +4358,7 @@ function makeConnection(
                   // `read-only` still wrote in-root without asking. The posture is
                   // re-asserted per turn instead, where it does take effect.
                   // `config` is different: measured against codex-cli 0.155.1, a
-                  // Work thread started with its shell off had it back after a
+                  // Folder thread started with its shell off had it back after a
                   // plain resume, and had it off again when the resume carried
                   // the same overrides, so they are stated on every resume.
                   client.threadResume({

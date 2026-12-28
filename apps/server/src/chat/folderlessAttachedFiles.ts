@@ -14,7 +14,7 @@ import { extractedDocumentText } from "../harness/nativeHarnessFileSystem";
  * - a Word, PowerPoint or Excel file or a PDF goes in as the text Octant's own
  *   read takes out of it, under the read's limits;
  * - anything else is refused before the turn is accepted, with a sentence
- *   saying it belongs in a Work or Code thread, where the agent opens it from
+ *   saying it belongs in a folder or checkout thread, where the agent opens it from
  *   the thread's attachments folder.
  *
  * Text is bounded per turn so one large log cannot fill the model's context

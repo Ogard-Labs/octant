@@ -11,7 +11,7 @@ export function minutesAgo(minutes: number): string {
 }
 
 /**
- * What the host lists for a Work thread's waiting approval or question. The
+ * What the host lists for a folder thread's waiting approval or question. The
  * handle is built from the thread id so a test can tell which card answered.
  */
 export function workRequest(input: {
@@ -40,7 +40,7 @@ export function workRequest(input: {
   } as unknown as ThreadPendingRequest;
 }
 
-/** What the host lists for a Code thread's waiting approval or question. */
+/** What the host lists for a checkout thread's waiting approval or question. */
 export function codeRequest(input: {
   readonly threadId: string;
   readonly threadTitle: string;
@@ -103,7 +103,7 @@ export function answerClients() {
   };
 }
 
-/** What the host lists for a Code thread whose finished turn closed by asking. */
+/** What the host lists for a checkout thread whose finished turn closed by asking. */
 export function codeDecisionRequest(input: {
   readonly threadId: string;
   readonly threadTitle: string;

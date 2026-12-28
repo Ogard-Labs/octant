@@ -340,7 +340,7 @@ describe("App", () => {
       const baseChat = chats();
       const baseBootstrap = await baseChat.bootstrap();
       const threadRecord = baseBootstrap.threads[0];
-      if (threadRecord === undefined) throw new Error("Missing chat thread fixture.");
+      if (threadRecord === undefined) throw new Error("Missing text thread fixture.");
       const snapshot = decodeFolderlessThreadView({
         thread: threadRecord,
         turns: [
@@ -1004,7 +1004,7 @@ describe("App", () => {
     },
   );
 
-  it("starts a Code thread with ⌘↩ without opening it, and reports its refusal to the composer that stayed", async () => {
+  it("starts a checkout thread with ⌘↩ without opening it, and reports its refusal to the composer that stayed", async () => {
     const user = userEvent.setup();
     const base = codes();
     const initial = await base.bootstrap();
@@ -1168,7 +1168,7 @@ describe("App", () => {
     );
   });
 
-  it("starts a fresh Code thread on the default saved after onboarding", async () => {
+  it("starts a fresh checkout thread on the default saved after onboarding", async () => {
     const user = userEvent.setup();
     const providerApi = providersWithToolModel();
     const catalog = await providerApi.bootstrap();
@@ -2454,7 +2454,7 @@ describe("App", () => {
     expect(openBrowserExternal).toHaveBeenCalledWith(url);
   });
 
-  it("offers Tasks from the side panel's + for a Chat thread showing a task list", async () => {
+  it("offers Tasks from the side panel's + for a text thread showing a task list", async () => {
     const user = userEvent.setup();
     const now = "2026-07-20T08:00:00.000Z";
     const turnId = "00000000-0000-4000-8000-000000000971";
@@ -2467,7 +2467,7 @@ describe("App", () => {
     };
     const baseChat = chats();
     const threadRecord = (await baseChat.bootstrap()).threads[0];
-    if (threadRecord === undefined) throw new Error("Missing chat thread fixture.");
+    if (threadRecord === undefined) throw new Error("Missing text thread fixture.");
     const snapshot = decodeFolderlessThreadView({
       thread: threadRecord,
       turns: [
@@ -2599,7 +2599,7 @@ describe("App", () => {
     chatApi.bootstrap = vi.fn(async () => {
       const value = await originalBootstrap();
       const first = value.threads[0];
-      if (first === undefined) throw new Error("Expected a Chat thread.");
+      if (first === undefined) throw new Error("Expected a text thread.");
       return {
         ...value,
         threads: [
@@ -3666,7 +3666,7 @@ describe("App", () => {
     },
   );
 
-  it("opens the created Project Chat thread when its first turn cannot be dispatched", async () => {
+  it("opens the created Project text thread when its first turn cannot be dispatched", async () => {
     const user = userEvent.setup();
     const chatApi = chats();
     const execute = vi.mocked(chatApi.execute);
@@ -3744,7 +3744,7 @@ describe("App", () => {
     ).toHaveLength(1);
   });
 
-  it("keeps the created Project Chat thread unsent when opening it is refused", async () => {
+  it("keeps the created Project text thread unsent when opening it is refused", async () => {
     const user = userEvent.setup();
     const chatApi = chats();
     const chatProject = {
@@ -3900,7 +3900,7 @@ describe("App", () => {
     expect(await screen.findByRole("button", { name: "Restore draft" })).toBeVisible();
   });
 
-  it("starts a Chat thread with ⌘↩ without opening it, and reports a first-turn refusal to the stayed composer", async () => {
+  it("starts a text thread with ⌘↩ without opening it, and reports a first-turn refusal to the stayed composer", async () => {
     const user = userEvent.setup();
     const chatApi = chats();
     const execute = vi.mocked(chatApi.execute);
@@ -4049,7 +4049,7 @@ describe("App", () => {
     execute.mockImplementation(async (command) => {
       if (command.kind === THREAD_COMMAND.text.changeProvider) {
         const created = await baseExecute({ kind: THREAD_COMMAND.text.create, title: "ignored" });
-        if (created?.kind !== "thread-created") throw new Error("Expected created Chat thread");
+        if (created?.kind !== "thread-created") throw new Error("Expected created text thread");
         return decodeFolderlessThreadCommandResult({
           kind: "thread-updated",
           thread: {
@@ -4163,7 +4163,7 @@ describe("App", () => {
     execute.mockImplementation(async (command) => {
       if (command.kind === THREAD_COMMAND.text.changeProvider) {
         const created = await baseExecute({ kind: THREAD_COMMAND.text.create, title: "ignored" });
-        if (created?.kind !== "thread-created") throw new Error("Expected created Chat thread");
+        if (created?.kind !== "thread-created") throw new Error("Expected created text thread");
         return decodeFolderlessThreadCommandResult({
           kind: "thread-updated",
           thread: {
@@ -4429,7 +4429,7 @@ describe("App", () => {
     );
   });
 
-  it("enables overview Start task and opens the created Work thread", async () => {
+  it("enables overview Start task and opens the created folder thread", async () => {
     const user = userEvent.setup();
     const shellApi = client(workShellBootstrap());
     const folderThreadClient = {
@@ -4805,7 +4805,7 @@ describe("App", () => {
     ).toBeNull();
   });
 
-  it("creates a Work thread from a draft tab and opens the authoritative thread tab", async () => {
+  it("creates a folder thread from a draft tab and opens the authoritative thread tab", async () => {
     const user = userEvent.setup();
     const shellApi = client(workDraftShellBootstrap());
     const folderThreadClient = {
@@ -4900,7 +4900,7 @@ describe("App", () => {
     );
   });
 
-  it("starts a Work thread with ⌘↩ without opening it, and reports a first-turn refusal to the stayed composer", async () => {
+  it("starts a folder thread with ⌘↩ without opening it, and reports a first-turn refusal to the stayed composer", async () => {
     const user = userEvent.setup();
     const shellApi = client(workDraftShellBootstrap());
     const secondFolderThreadId = "77777777-7777-4777-8777-777777777772";
@@ -6010,7 +6010,7 @@ describe("App", () => {
     expect(await screen.findByRole("region", { name: "Workspace pane: Older chat" })).toBeVisible();
   });
 
-  it("keeps the owning Code Project active while a Code thread tab is selected", async () => {
+  it("keeps the owning Code Project active while a checkout thread tab is selected", async () => {
     const user = userEvent.setup();
     const projectApi = projects({
       ...projectBootstrap(),
@@ -7361,7 +7361,7 @@ describe("App", () => {
     expect(home).not.toHaveAttribute("aria-current");
   });
 
-  it("opens a Work draft over Home and resumes it from a Code thread with Mod+N", async () => {
+  it("opens a Work draft over Home and resumes it from a checkout thread with Mod+N", async () => {
     const user = userEvent.setup();
     const shell = client(codeShellBootstrap());
     render(

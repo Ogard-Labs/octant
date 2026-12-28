@@ -28,7 +28,7 @@ export type ReplayableRunCaseModel = typeof ReplayableRunCaseModel.Type;
 
 /**
  * One replayable run case derived from a recorded finished report
- * (`thread.finished-receipt-recorded@1`) for a non-untraced Work or Code thread.
+ * (`thread.finished-receipt-recorded@1`) for a non-untraced folder or checkout thread.
  * Rebuilt idempotently from the journal and capped to the newest 200 cases.
  */
 export const ReplayableRunCase = Schema.Struct({

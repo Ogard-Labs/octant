@@ -26,7 +26,7 @@ export interface TerminalBrowserApprovalPromptProps {
 }
 
 /**
- * Asks the person before a program in one of this Code thread's terminals
+ * Asks the person before a program in one of this checkout thread's terminals
  * opens a new site in the thread's Browser.
  *
  * In Code, the host's Browser approval service is asked by a terminal's
@@ -37,7 +37,7 @@ export interface TerminalBrowserApprovalPromptProps {
  * mistake it for the thread's own agent. A site ask that names a signed-in
  * profile is the agent's: a terminal's grant cannot reach a profile. An
  * upload or a save is the agent's too, since a terminal's grant cannot
- * transfer a file, and its card is the one a Work thread shows.
+ * transfer a file, and its card is the one a folder thread shows.
  */
 export function TerminalBrowserApprovalPrompt(props: TerminalBrowserApprovalPromptProps) {
   const [approvals, setApprovals] = useState<ReadonlyArray<BrowserToolApproval>>([]);

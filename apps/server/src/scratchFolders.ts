@@ -216,7 +216,7 @@ export interface ScratchThreadWorkPorts {
 
 /**
  * A scratch thread's facts for the cleanup policy, read as the worktree
- * cleanup reads a Code thread's: its latest activity is the later of its own
+ * cleanup reads a checkout thread's: its latest activity is the later of its own
  * record and its latest turn (turns are journaled apart from the thread, so a
  * finished turn does not move the thread's record), and it is settled from
  * the time it was put away (`completedAt`), with or without the Done mark.

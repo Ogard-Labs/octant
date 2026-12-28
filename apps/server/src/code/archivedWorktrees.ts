@@ -95,7 +95,7 @@ export interface FolderSize {
 }
 
 /**
- * The managed worktrees archived Code threads still keep on disk. Archiving
+ * The managed worktrees archived checkout threads still keep on disk. Archiving
  * removes a thread's worktree only when it is clean and its work is pushed or
  * merged; everything else stays here until a person removes it. Removal goes
  * through the managed-worktree cleanup, which refuses uncommitted changes and
@@ -236,7 +236,7 @@ export function createArchivedWorktrees(dependencies: ArchivedWorktreesDependenc
     },
 
     /**
-     * Called once a Code thread is archived, by a person or the host's timer.
+     * Called once a checkout thread is archived, by a person or the host's timer.
      * The cleanup decides: it removes only a clean worktree whose commit is
      * pushed or merged, and refuses everything else, which then stays listed.
      */
@@ -284,7 +284,7 @@ export function createArchivedWorktrees(dependencies: ArchivedWorktreesDependenc
     },
 
     /**
-     * What the host calls once a Code thread is archived: the removal waits
+     * What the host calls once a checkout thread is archived: the removal waits
      * out Archive's Undo, and `reclaimOnArchive` reads the thread again then,
      * so a thread restored meanwhile keeps its worktree as it was. A second
      * Archive of the same thread restarts the wait.

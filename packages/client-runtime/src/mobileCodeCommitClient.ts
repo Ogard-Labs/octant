@@ -268,7 +268,7 @@ async function observe(
   }
 }
 
-/** The uncommitted changes in a Code thread's checkout, as the commit form lists them. */
+/** The uncommitted changes in a checkout thread's checkout, as the commit form lists them. */
 export async function loadMobileCommitChanges(
   transport: MobileRemoteTransport,
   thread: CommitScope,

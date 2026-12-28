@@ -208,7 +208,7 @@ export interface ThreadNavigationItem {
    */
   readonly stopId?: string;
   /**
-   * Between turns the thread waits on something outside it (a Code thread's
+   * Between turns the thread waits on something outside it (a checkout thread's
    * pull request), since this time. Absent while it works or needs the person.
    */
   readonly waitingSince?: string;
@@ -229,7 +229,7 @@ export interface ThreadNavigationItem {
   };
   /**
    * The visible thread this one was forked or branched from. Absent when the
-   * thread started on its own. Work threads never carry this: they have no
+   * thread started on its own. Folder threads never carry this: they have no
    * fork provenance.
    */
   readonly lineageParentThreadId?: string;
@@ -242,8 +242,8 @@ export interface ThreadNavigationItem {
   /**
    * The exact linked pull requests the host joined for a Code row, from its
    * cached snapshot. Absent when there are none, when GitHub authority is
-   * gone, or on Chat and Work rows: a Work thread has no authoritative link to
-   * the Code thread that carries its pull request, so it shows none rather
+   * gone, or on Chat and Work rows: a folder thread has no authoritative link to
+   * the checkout thread that carries its pull request, so it shows none rather
    * than a guess — the same closed door the Work board keeps.
    */
   readonly pullRequests?: ThreadBoardPullRequestSummaries;
@@ -265,12 +265,12 @@ export interface ThreadNavigationItem {
   /** When the person completed the thread. Absent while it is in play. */
   readonly completedAt?: string;
   /**
-   * A legacy Done mark on a Code thread.
+   * A legacy Done mark on a checkout thread.
    * Reopen clears it. Absent on Chat and Work rows.
    */
   readonly markedDone?: boolean;
   /**
-   * A person marked this Work thread Done. Reopen clears it, so an Undo of a
+   * A person marked this folder thread Done. Reopen clears it, so an Undo of a
    * reopen marks it Done again. Absent on Chat and Code rows.
    */
   readonly workDone?: boolean;

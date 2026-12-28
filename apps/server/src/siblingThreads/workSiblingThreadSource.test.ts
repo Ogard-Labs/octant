@@ -48,7 +48,7 @@ function evidenceFor(
 }
 
 describe("Work sibling-thread source", () => {
-  it("files a Work thread's state by the activity the Work board reads", () => {
+  it("files a folder thread's state by the activity the Work board reads", () => {
     const running = folderThread("a2000000-0000-4000-8000-000000000011");
     const asking = folderThread("a2000000-0000-4000-8000-000000000012");
     const interrupted = folderThread("a2000000-0000-4000-8000-000000000013");
@@ -81,7 +81,7 @@ describe("Work sibling-thread source", () => {
     expect(at(fresh)).toMatchObject({ state: "idle", stateChangedAt: created });
   });
 
-  it("lists the asked Project's Work threads and marks Done, archived, and deleting ones closed", () => {
+  it("lists the asked Project's folder threads and marks Done, archived, and deleting ones closed", () => {
     const open = folderThread("a2000000-0000-4000-8000-000000000021");
     const done = folderThread("a2000000-0000-4000-8000-000000000022", {
       completionConfirmed: true,

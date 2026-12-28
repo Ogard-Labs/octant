@@ -109,7 +109,7 @@ export const THREAD_DELETION_EVENT_NAMES: ReadonlySet<string> = new Set([
  * Startup compaction renumbers `code-checkout` streams in each store on its
  * own; and a dropped purge record shifts the `thread-retention` stream.
  * Every other stream is appended only where Nightly's head is exactly where
- * Octant's next event expects it: Chat threads, queues and routines store
+ * Octant's next event expects it: text threads, queues and routines store
  * their version in the payload, and a shifted copy fails the rebuild or every
  * later command's concurrency check.
  */

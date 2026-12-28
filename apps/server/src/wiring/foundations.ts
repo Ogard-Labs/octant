@@ -341,7 +341,7 @@ export function wireFoundations(deps: FoundationsDependencies) {
       ...selection,
     });
 
-  // A Code thread's whole public conversation, for what the host summarizes
+  // A checkout thread's whole public conversation, for what the host summarizes
   // on the thread's behalf (a compaction rule's handover).
   const codeSessionConversation = (threadId: ThreadId) =>
     readCodeSessionConversation(threadId, {

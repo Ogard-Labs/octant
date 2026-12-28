@@ -298,7 +298,7 @@ describe("mobile fork and rewind", () => {
     });
   });
 
-  it("asks the host to fork a Code thread through the turn the person chose", async () => {
+  it("asks the host to fork a checkout thread through the turn the person chose", async () => {
     const { transport, authenticatedFetch } = transportReturning({ kind: "nope" });
     await expect(
       forkMobileCheckoutThread({

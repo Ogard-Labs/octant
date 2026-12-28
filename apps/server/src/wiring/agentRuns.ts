@@ -462,7 +462,7 @@ function resolveAgentRunCenterContext(input: {
 
 /**
  * A thread's title and Project as its own record holds them now. A harness
- * session keeps the Project it started under, which a moved Chat thread has
+ * session keeps the Project it started under, which a moved text thread has
  * left, so anything that names the thread's Project reads it here.
  */
 export function resolveHarnessThreadFacts(input: {
@@ -637,7 +637,7 @@ function outsideContentGatesHelpers(
  * or a Work Project's designated coordinator) and a worker, known by the
  * lineage the host recorded when a coordinator started it. A worker keeps
  * that lineage after its coordinator stops coordinating. Every other thread,
- * a Chat thread and one a routine started included, is a thread the person
+ * a text thread and one a routine started included, is a thread the person
  * starts and follows their choice in Settings.
  */
 export function helpersFollowModelRoles(input: {
@@ -865,7 +865,7 @@ export type AgentRunsDependencies = Pick<ServerStart, "options" | "persistence">
     readonly configuredDriverOptions: () => ConfiguredProviderDriverOptions;
     /** Available once the integration ports are wired, before any child starts. */
     readonly projectGithubAccounts: () => Pick<ProjectGithubAccounts, "launch">;
-    /** The level a Work thread's running turn holds; wired later, read per call. */
+    /** The level a folder thread's running turn holds; wired later, read per call. */
     readonly runningFolderTurnAccess: (threadId: string) => FolderThreadAccess | undefined;
     /** Whether that turn started with the kept sandbox; wired later, read per call. */
     readonly runningFolderTurnSandbox: (threadId: string) => boolean | undefined;
@@ -1015,7 +1015,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
       );
       if (managed !== undefined) return managed;
       // Octant-managed helpers live apart from the provider's own child
-      // events, which only a Code thread's history keeps. The whole history:
+      // events, which only a checkout thread's history keeps. The whole history:
       // its summary drops the ends of turns a later completion supersedes.
       const history = codeBoardEventStore.historyForThread(decodeThreadId(parentThreadId));
       return history.status === "ok"
@@ -1158,7 +1158,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     externalContentIngestionStore.record(input),
   );
   // Areas built after this one add tools to a managed child's session (the
-  // native harness, then Canvas), the way they add tools to a Chat thread, so
+  // native harness, then Canvas), the way they add tools to a text thread, so
   // agent runs never hold the service behind them.
   const childToolContributors: Array<
     (input: AgentRunChildToolsInput) => AppManagedToolSet | undefined

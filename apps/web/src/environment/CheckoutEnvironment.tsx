@@ -278,7 +278,7 @@ export interface CheckoutEnvironmentProps {
 const NO_OPEN_IN_APPLICATIONS: ReadonlyArray<OpenInApplicationId> = [];
 
 /**
- * A Code thread's Environment: the computer, the checkout with its branch and
+ * A checkout thread's Environment: the computer, the checkout with its branch and
  * changes, what runs, and usage. Every fact is the host's own reading.
  */
 export function CheckoutEnvironment(props: CheckoutEnvironmentProps) {

@@ -455,7 +455,7 @@ const SIDE_CHAT_READ_TOOL_NAMES: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * The aggregates whose rows can feed one Chat thread's event stream, all keyed
+ * The aggregates whose rows can feed one text thread's event stream, all keyed
  * by the thread id. Chat frames are not confined to the thread.text stream:
  * work-list and follow-up updates journal on their own aggregates, and a
  * session's compaction settles on the context ledger.
@@ -487,7 +487,7 @@ const CHAT_EVENT_NAMES = new Set([
   "chat.deleted@1",
 ]);
 
-/** The context-ledger events that end a compaction of a Chat thread's session. */
+/** The context-ledger events that end a compaction of a text thread's session. */
 const COMPACTION_SETTLED_EVENT_NAMES = new Set<string>([
   CONTEXT_COMPACTION_EVENT_NAMES.completed,
   CONTEXT_COMPACTION_EVENT_NAMES.failed,
@@ -1124,8 +1124,8 @@ export interface FolderlessThreadServiceOptions {
     readonly clearRetry?: (scope: NativeHarnessTurnScope) => void;
   };
   /**
-   * Chat threads that are hidden sidecars. A Side Chat sidecar is an
-   * ordinary Chat thread that must not appear in Recents, Unfiled, or Project
+   * text threads that are hidden sidecars. A Side Chat sidecar is an
+   * ordinary text thread that must not appear in Recents, Unfiled, or Project
    * nesting; hiding it here rather than in the renderer means every client of
    * this host sees the same list, and the sidecar is still fully readable by
    * id from its Side Chat tab. Absent means nothing is hidden.
@@ -1219,7 +1219,7 @@ export interface FolderlessThreadServiceOptions {
   /**
    * Helpers' waiting questions. A `deliver-chat-helper-question` command is
    * admitted only while each named question waits on the thread, and its
-   * note is composed here. Absent means this host wakes no Chat thread for
+   * note is composed here. Absent means this host wakes no text thread for
    * a helper's question.
    */
   readonly helperQuestions?: HelperQuestionAdmission & {
@@ -1380,7 +1380,7 @@ function withReadableSenders<View extends Pick<FolderlessThreadView, "turns" | "
 }
 
 /**
- * A Chat thread as {@link FolderlessThreadService.read} answers it: refused while it is
+ * A text thread as {@link FolderlessThreadService.read} answers it: refused while it is
  * missing, deleting, or deleted, and carrying its journal head as its
  * version. It reads only persistence, so an area built before the service
  * (an agent run reading its Chat parent) reads a thread the same way.
@@ -1407,7 +1407,7 @@ export function readFolderlessThreadView(
 }
 
 /**
- * The Chat thread read rule every Open of a Chat thread applies, exported so
+ * The text thread read rule every Open of a text thread applies, exported so
  * a reader that serves something a thread owns asks this same rule rather
  * than a copy of it. Returns the thread it admitted.
  */
@@ -2067,7 +2067,7 @@ export class FolderlessThreadService {
   }
 
   /**
-   * Running Chat threads for lightweight fleet/status polling without computing
+   * Running text threads for lightweight fleet/status polling without computing
    * subagent counts or formatting idle rows.
    */
   runningThreads(): ReadonlyArray<{
@@ -2321,7 +2321,7 @@ export class FolderlessThreadService {
       try {
         return this.#persistence.readThreadWithoutFolder(decodeThreadId(threadId));
       } catch {
-        // Not a Chat thread id.
+        // Not a text thread id.
         return undefined;
       }
     })();
@@ -3328,7 +3328,7 @@ export class FolderlessThreadService {
    * Refuses a helper choice the thread may not keep, checked the same way at
    * creation and at a later change. Only the person sets it: the route marks
    * their command `user`, so a host caller, a routine and an agent's tool,
-   * which carry no such mark, are refused. A Chat thread is never a
+   * which carry no such mark, are refused. A text thread is never a
    * coordinator or a worker.
    */
   #requireHelperModel(
@@ -4903,11 +4903,11 @@ export class FolderlessThreadService {
   }
 
   /**
-   * Start a second Chat thread carrying this thread's conversation through one
+   * Start a second text thread carrying this thread's conversation through one
    * turn, so the same conversation can be taken in a second direction without
    * disturbing the first.
    *
-   * The branch is created as an ordinary Chat thread in one journal append: its
+   * The branch is created as an ordinary text thread in one journal append: its
    * creation, its carried turns, and its settled version commit together, so a
    * crash cannot leave a half-seeded branch. Provider, model, Project scope,
    * research settings, and instructions are copied from the server's copy of
@@ -10418,7 +10418,7 @@ export class FolderlessThreadService {
   }
 
   /**
-   * Settle a quiet Chat thread on the host's behalf, for the inactivity rule.
+   * Settle a quiet text thread on the host's behalf, for the inactivity rule.
    * Chat's own Settle passes `awaitingInput: false` on purpose (its durable
    * follow-up is the person's own mark as often as the agent's question), so
    * the holds here are a running answer and unfinished side work; a queued

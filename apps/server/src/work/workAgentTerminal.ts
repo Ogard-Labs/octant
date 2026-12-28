@@ -10,7 +10,7 @@ import type {
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
 import { taintAppManagedToolResults } from "../providers/appManagedToolTaint";
 
-/** Where a Work thread's shell was started, and the ceiling it started under, kept between turns. */
+/** Where a folder thread's shell was started, and the ceiling it started under, kept between turns. */
 export interface WorkTerminalStart {
   readonly folder: string;
   /** Whether it started under Strict. */
@@ -23,7 +23,7 @@ export interface WorkTerminalStart {
   readonly current: () => boolean;
 }
 
-/** The ceiling a Work thread holds now: its Strict value and the level its turns run at. */
+/** The ceiling a folder thread holds now: its Strict value and the level its turns run at. */
 export interface WorkTerminalCeiling {
   readonly strict: boolean;
   readonly executionPolicy: ProviderExecutionPolicy;
@@ -54,18 +54,18 @@ export function workTerminalCeilingHolds(
   return LEVEL_WIDTH[now.executionPolicy] >= LEVEL_WIDTH[start.executionPolicy];
 }
 
-/** The one terminal id of a Work thread's agent terminal, so every turn reaches the same shell. */
+/** The one terminal id of a folder thread's agent terminal, so every turn reaches the same shell. */
 export function workAgentTerminalId(threadId: string): string {
   const digest = createHash("sha256").update(`octant.work-terminal.v1\0${threadId}`).digest("hex");
   return `${digest.slice(0, 8)}-${digest.slice(8, 12)}-4${digest.slice(13, 16)}-8${digest.slice(17, 20)}-${digest.slice(20, 32)}`;
 }
 
 /**
- * `octant_terminal` for a Work thread: one shell in the thread's own folder,
+ * `octant_terminal` for a folder thread: one shell in the thread's own folder,
  * at the thread's level and confined as its own commands are, never the wider
  * shell a person's own terminal outside Strict gets. Plan refuses it; below
  * Full access each command, and each input to a running program, asks the
- * person, as a Code thread's terminal does, and where nobody can be asked it
+ * person, as a checkout thread's terminal does, and where nobody can be asked it
  * runs only at Full access. Windows has no Octant sandbox, so there it runs
  * unconfined outside Strict and rests on those asks alone (maintainer
  * decision, 2026-11-26). It carries no credentials and lives until the agent
@@ -161,7 +161,7 @@ export function createWorkTerminalTools(input: {
         stateScope: `work:${input.threadId}`,
         executionPolicy,
         ...protections,
-        // Windows has no sandbox to hold Strict to, as for a Code thread's terminal.
+        // Windows has no sandbox to hold Strict to, as for a checkout thread's terminal.
         // Elsewhere the shell is confined at the thread's level, as the thread's own
         // commands are, and runs natively only at Full access outside Strict: a
         // turn outside Strict prepares `strict: false`, which opened an
@@ -226,7 +226,7 @@ export function createWorkTerminalTools(input: {
 }
 
 /**
- * Ends each Work thread's shell whose thread is no longer active in the folder
+ * Ends each folder thread's shell whose thread is no longer active in the folder
  * it started in (archived, deleted, its Project unbound, or moved to another
  * folder) or whose ceiling no longer holds, as the change is committed, rather
  * than at the agent's next terminal call. Returns the unsubscribe.

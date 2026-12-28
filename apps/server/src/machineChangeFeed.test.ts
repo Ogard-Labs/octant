@@ -213,7 +213,7 @@ describe("MachineChangeFeed", () => {
       });
     }
 
-    // A question, the lead's own or a subagent's, parks a Work or Code thread
+    // A question, the lead's own or a subagent's, parks a folder or checkout thread
     // on the person, so its ask and its settle move those sidebars and boards.
     // A Chat lead's question is journaled on the Chat attempt instead.
     feed.publishCommitted({
@@ -427,7 +427,7 @@ describe("MachineChangeFeed", () => {
     controller.abort();
   });
 
-  it("keeps every list for a Chat thread's subagent, whose waits the window reads from the Work and Code notices", async () => {
+  it("keeps every list for a text thread's subagent, whose waits the window reads from the Work and Code notices", async () => {
     const feed = new MachineChangeFeed();
     const controller = new AbortController();
     const stream = feed.subscribe({ afterSequence: 0, signal: controller.signal });
@@ -782,7 +782,7 @@ describe("MachineChangeFeed", () => {
     controller.abort();
   });
 
-  it("a message steered into a Chat turn refreshes the Chat thread list, not the Work one", async () => {
+  it("a message steered into a Chat turn refreshes the text thread list, not the Work one", async () => {
     const feed = new MachineChangeFeed();
     const controller = new AbortController();
     const stream = feed.subscribe({ afterSequence: 0, signal: controller.signal });

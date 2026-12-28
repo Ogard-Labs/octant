@@ -1067,7 +1067,7 @@ describe("FolderlessComposer slash commands", () => {
     expect(screen.getByLabelText("Message")).toHaveValue("");
   });
 
-  it("lists the Chat thread's provider's own commands and writes the chosen one into the message", async () => {
+  it("lists the text thread's provider's own commands and writes the chosen one into the message", async () => {
     const user = userEvent.setup();
     const onResolveExtensionReference = vi.fn(async () => true);
     const providerGroups: ReadonlyArray<PickerGroup> = [

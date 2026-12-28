@@ -26,7 +26,7 @@ describe("the surfaces a thread offers on the phone", () => {
     ]);
   });
 
-  it("offers the Simulator for a Code thread the session can reach, and not for Chat or Work", () => {
+  it("offers the Simulator for a checkout thread the session can reach, and not for Chat or Work", () => {
     const person = { session: { actsAsHostPerson: true, accessLevel: "full" as const } };
     expect(listMobileThreadSurfaces({ mode: "code", ...person })).toContainEqual({
       id: "simulator",

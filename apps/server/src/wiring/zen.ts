@@ -83,7 +83,7 @@ export type ZenDependencies = Pick<ServerStart, "persistence"> &
     FoundationsWiring,
     "providerRuntimeRegistry" | "folderThreadProjection" | "resolveThreadStrict" | "zenDeskSlot"
   > & {
-    /** The host's view of open Work and Code threads, bound once those runtimes exist. */
+    /** The host's view of open folder and checkout threads, bound once those runtimes exist. */
     readonly hostSiblingThreadsSlot: HostSiblingThreadsSlot;
     /** The host's Stop for a thread, bound after this is built. */
     readonly navigatorStopSlot: NavigatorStopSlot;

@@ -44,7 +44,7 @@ export interface WorkMutationRouteDependencies {
     ): Promise<WorkMutationReply>;
   };
   readonly persistence: Pick<PersistenceService, "readProject">;
-  /** A Work thread's Project and working directory, for an artifact made for it. */
+  /** A folder thread's Project and working directory, for an artifact made for it. */
   readonly readThread?: (threadId: ThreadId) =>
     | {
         readonly projectId: ProjectId;

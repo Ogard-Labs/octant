@@ -149,7 +149,7 @@ describe("usePreviewController", () => {
     },
   );
 
-  it("keeps the requested Code thread on chunk reads when the host omits it from the manifest", async () => {
+  it("keeps the requested checkout thread on chunk reads when the host omits it from the manifest", async () => {
     const target = { ...stableTarget, checkoutThreadId: threadId };
     const client = makeClient();
     const { result } = renderHook(() => usePreviewController({ client, target, enabled: true }));

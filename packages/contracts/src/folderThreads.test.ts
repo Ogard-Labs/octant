@@ -31,7 +31,7 @@ const threadFixture = {
   updatedAt: now,
 } as const;
 
-describe("work thread contracts", () => {
+describe("folder thread contracts", () => {
   it("brands ThreadId and rejects non-uuid values", () => {
     expect(decodeThreadId(ids.thread)).toBe(ids.thread);
     expect(() => decodeThreadId("not-a-uuid")).toThrow();
@@ -309,7 +309,7 @@ describe("work thread contracts", () => {
     ).toMatchObject({ modelOptionValues: { effort: "high" } });
   });
 
-  it("marks a Work thread Done by its named delivery target, with an evidence note optional", () => {
+  it("marks a folder thread Done by its named delivery target, with an evidence note optional", () => {
     expect(
       decodeFolderThreadCommand({
         kind: THREAD_COMMAND.folder.confirmCompletion,
@@ -377,7 +377,7 @@ describe("work thread contracts", () => {
   });
 });
 
-describe("Work thread rest commands", () => {
+describe("Folder thread rest commands", () => {
   it("decodes complete, reopen, snooze, and wake, and a thread that carries its rest", () => {
     for (const kind of [
       THREAD_COMMAND.folder.complete,

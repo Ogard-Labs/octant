@@ -81,7 +81,7 @@ describe("hostRestartNotice", () => {
     });
   });
 
-  it("counts and opens Chat and Work threads by their own mode", () => {
+  it("counts and opens text and folder threads by their own mode", () => {
     const notice = hostRestartNotice(
       {
         at,

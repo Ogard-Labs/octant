@@ -92,7 +92,7 @@ function groupThread(thread: ThreadNavigationItem): GroupThread | undefined {
   return mode === undefined || toolsOff === true ? undefined : { mode, threadId };
 }
 
-/** One id can name a Code thread and another kind's, so a title is found by both. */
+/** One id can name a checkout thread and another kind's, so a title is found by both. */
 const titleKey = ({ mode, threadId }: GroupThread) => `${threadFolderList(mode)}:${threadId}`;
 
 /** The titles of the threads a group can hold. */

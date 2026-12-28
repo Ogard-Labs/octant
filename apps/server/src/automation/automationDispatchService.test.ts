@@ -924,7 +924,7 @@ describe("AutomationDispatchService", () => {
     }
   });
 
-  it("creates exactly one Code thread per occurrence and links the dispatch intent", async () => {
+  it("creates exactly one checkout thread per occurrence and links the dispatch intent", async () => {
     const session = openSession();
     const definition = codeDefinition();
     const run = claimQueuedRun(session, definition);

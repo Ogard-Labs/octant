@@ -147,7 +147,7 @@ export class PlaybookService {
   }
 
   /**
-   * The playbook port a turn gets: only a Code thread in a Project that
+   * The playbook port a turn gets: only a checkout thread in a Project that
    * coordinates now. Helpers and workers never coordinate, so they never get
    * it; the role is read again on every call.
    */

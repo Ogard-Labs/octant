@@ -88,7 +88,7 @@ export const PAIRED_COMPUTER_REQUEST_LIMITS = {
 /**
  * What a window may ask a paired computer for, as exact method and path
  * patterns. Query parameters are free except where a route requires them.
- * Thread and evidence ids match only lowercase UUIDs. Code thread events are
+ * Thread and evidence ids match only lowercase UUIDs. Checkout thread events are
  * carried only with `wait=0`, because without it the host holds the read open
  * past this channel's time limit. To-do routes refuse any device but the
  * person's own. A member of this host's hub, pinned from the host's roster,
@@ -229,7 +229,7 @@ export const PAIRED_COMPUTER_ALLOWED_REQUESTS: ReadonlyArray<{
   // Restoring a cleaned-up worktree before the next turn on a paired Code
   // thread; the remote host admits only its own person's device.
   { method: "POST", path: "/api/code/cleaned-up-worktrees/restore" },
-  // Coordinator proposals on a paired Code thread: reading a Project's pending
+  // Coordinator proposals on a paired checkout thread: reading a Project's pending
   // proposals (keyed by Project UUID) and approving or declining one.
   { method: "GET", path: "/api/code/planner/:id" },
   { method: "POST", path: "/api/code/planner/proposals/commands" },
@@ -319,7 +319,7 @@ export const PAIRED_COMPUTER_ALLOWED_REQUESTS: ReadonlyArray<{
   // Saved Project terminal actions and terminal shells on person-paired computers;
   // the remote host refuses every restricted, read-only, or hub-introduced device.
   { method: "POST", path: "/api/code/project-terminals" },
-  // Structured tool-call records for Chat and Work threads on person-paired
+  // Structured tool-call records for text and folder threads on person-paired
   // computers; the remote host refuses restricted and hub-introduced devices.
   { method: "POST", path: "/api/threads/tool-call-records" },
   // Artifact sync status, replica store, replica membership, and artifact mirror

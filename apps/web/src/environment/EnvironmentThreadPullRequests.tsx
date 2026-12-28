@@ -45,7 +45,7 @@ export interface EnvironmentThreadPullRequestsProps {
    * point. Absent while the host is not known: those steps are not offered.
    */
   readonly repositoryHost?: string | undefined;
-  /** The Code thread this Environment belongs to, enabling Unlink from thread in row menus. */
+  /** The checkout thread this Environment belongs to, enabling Unlink from thread in row menus. */
   readonly threadId?: ThreadId | undefined;
 }
 

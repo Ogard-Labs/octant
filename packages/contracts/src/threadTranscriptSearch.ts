@@ -24,7 +24,7 @@ const TranscriptSearchHitFields = {
   title: NonEmptyTrimmedString,
   /**
    * Where the thread is listed: `archived` under Archived, `active` with the
-   * live threads. A Code thread that is waiting or interrupted is listed with
+   * live threads. A checkout thread that is waiting or interrupted is listed with
    * the live threads, so it reads `active`.
    */
   lifecycle: Schema.Literals(["active", "archived"]),
@@ -126,7 +126,7 @@ export const FolderlessThreadSearchHit = Schema.Struct({
   threadId: ThreadId,
   turnId: Schema.optional(FolderlessTurnId),
   ...ThreadSearchHitFields,
-  // A Chat thread may sit in no Project.
+  // A text thread may sit in no Project.
   projectId: Schema.optional(ProjectId),
 });
 

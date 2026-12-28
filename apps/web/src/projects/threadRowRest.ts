@@ -5,7 +5,7 @@ import type { ThreadNavigationItem } from "../shell/navigationModel";
  * What a thread's rest and pin choices read from its row. The row menu and the
  * command palette both ask here, so neither can offer a state the other denies.
  *
- * Older Code and Work threads can carry a Done mark without a settlement.
+ * Older checkout and folder threads can carry a Done mark without a settlement.
  * Reopen clears the mark. A settled thread uses Un-settle.
  */
 export function threadRowRestState(

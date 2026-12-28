@@ -209,7 +209,7 @@ export const decodeScriptedWorkflowRouteCommand = Schema.decodeUnknownSync(
 
 const TurnIdText = Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(128));
 
-/** Asks whether a workflow run owns one turn: a Work thread's turn, or a Code thread's operation. */
+/** Asks whether a workflow run owns one turn: a folder thread's turn, or a checkout thread's operation. */
 export const ScriptedWorkflowRouteTurnOwnerQuery = Schema.Union([
   Schema.Struct({
     mode: Schema.Literal(THREAD_ROUTE.folder),

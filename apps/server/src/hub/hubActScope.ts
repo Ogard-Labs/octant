@@ -116,7 +116,7 @@ export function hubActRefusal(
 }
 
 /**
- * The Project of a Code or Work thread, for a route that answers a prompt
+ * The Project of a checkout or folder thread, for a route that answers a prompt
  * naming only its thread. Undefined for any other thread, such as a Chat
  * thread, and for an id that names no thread here.
  */

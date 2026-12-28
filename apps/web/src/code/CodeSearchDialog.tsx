@@ -71,7 +71,7 @@ export interface CodeSearchDialogProps {
 
 /**
  * Quick open by file name (`Cmd/Ctrl+P`) and search across file contents
- * (`Cmd/Ctrl+Shift+F`) for the checkout bound to a Code thread.
+ * (`Cmd/Ctrl+Shift+F`) for the checkout bound to a checkout thread.
  *
  * Both chords open the same dialog in different scopes, because they are the
  * same question about the same repository and switching between them mid-query

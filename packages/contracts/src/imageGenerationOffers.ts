@@ -65,7 +65,7 @@ export const ImageGenerationGenerateOffer = Schema.Struct({
 export type ImageGenerationGenerateOffer = typeof ImageGenerationGenerateOffer.Type;
 
 /**
- * An agent asking, in a Work or Code thread whose level asks before edits, to
+ * An agent asking, in a folder or checkout thread whose level asks before edits, to
  * save an image this thread generated as a new file under the folder its turn
  * works in. The path is relative to that folder; the host confines it there
  * and never overwrites a file.

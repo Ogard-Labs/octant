@@ -947,7 +947,7 @@ describe("workflow agent steps through the real Code runtime", () => {
     expect(marked.map((request) => request.toolResults.length)).toEqual([0, 1]);
     expect(marked[0]?.tools).toContain("octant_submit_output");
     expect(JSON.parse(marked[1]?.toolResults[0] ?? "null")).toMatchObject({ status: "accepted" });
-    // The thread is a Code thread of the Code Project, and the turn ran on it.
+    // The thread is a checkout thread of the Code Project, and the turn ran on it.
     const threadId = threadOf(host, runId);
     expect(String(host.engine.host.code?.readThread(threadId)?.projectId)).toBe(host.codeProjectId);
     const operationId = claim?.identity.mode === "code" ? claim.identity.operationId : "";

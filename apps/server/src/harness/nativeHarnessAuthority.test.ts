@@ -88,7 +88,7 @@ describe("native harness authority", () => {
   });
 });
 
-describe("native harness authority for a Work thread on a server", () => {
+describe("native harness authority for a folder thread on a server", () => {
   const folderThread = {
     id: threadId,
     lifecycle: "active",

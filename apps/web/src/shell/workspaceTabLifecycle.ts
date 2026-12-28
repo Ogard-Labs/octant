@@ -77,7 +77,7 @@ export function activeDraftTabKey(
 }
 
 /**
- * The local Code thread the active pane is showing. When the active pane shows
+ * The local checkout thread the active pane is showing. When the active pane shows
  * a utility surface (Browser, Files, Side Chat, Preview) instead, the Code
  * thread visible in a sibling pane stays active so its transcript is not
  * unloaded just because the user clicked into the other pane.
@@ -90,7 +90,7 @@ export function activeCheckoutThreadTabId(
   const focused = localCheckoutThreadTabId(surface);
   if (focused !== undefined) return focused;
   if (surface?.kind === "agent-run" && surface.mode === "code") {
-    // The subagent's own parent, not whichever Code thread is first in view.
+    // The subagent's own parent, not whichever checkout thread is first in view.
     return decodeThreadId(String(surface.parentThreadId));
   }
   switch (surface?.kind) {
@@ -105,7 +105,7 @@ export function activeCheckoutThreadTabId(
 }
 
 /**
- * Every local Code thread this window has open, in any pane of the Code tree.
+ * Every local checkout thread this window has open, in any pane of the Code tree.
  *
  * Keyed on the thread, not the surface: a thread's overview, terminal,
  * and workbench are several views of one conversation, and giving each its own
@@ -132,7 +132,7 @@ export function openLocalCheckoutThreadIds(layout: WorkspaceLayoutNode): Readonl
 function openCodeTabThreadId(surface: WorkspaceTab): ThreadId | undefined {
   const local = localCheckoutThreadTabId(surface);
   if (local !== undefined) return local;
-  // An Apple workbench surface is bound to a Code thread like the others. The
+  // An Apple workbench surface is bound to a checkout thread like the others. The
   // active-thread lookup leaves it out because focus resting there does not
   // make it the thread in view; it still needs that thread's own controller.
   if (surface.kind !== "apple-workbench") return undefined;

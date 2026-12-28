@@ -58,7 +58,7 @@ function dependencies(
 }
 
 describe("follow-up creation", () => {
-  it("offers a worktree only to a Code thread and keeps a new thread in the same mode and Project", () => {
+  it("offers a worktree only to a checkout thread and keeps a new thread in the same mode and Project", () => {
     const suggestion = (target: "new-thread" | "new-worktree") =>
       ({
         id: "00000000-0000-4000-8000-000000000041",
@@ -81,7 +81,7 @@ describe("follow-up creation", () => {
     });
   });
 
-  it("creates a Chat thread in the parent's Project under the suggesting model and names it", async () => {
+  it("creates a text thread in the parent's Project under the suggesting model and names it", async () => {
     const calls: unknown[] = [];
     const outcome = await createFollowUp(dependencies({ calls }), {
       windowId,
@@ -105,7 +105,7 @@ describe("follow-up creation", () => {
     ]);
   });
 
-  it("says when a new Chat thread could not take the suggesting model", async () => {
+  it("says when a new text thread could not take the suggesting model", async () => {
     const outcome = await createFollowUp(
       dependencies({
         chat: {
@@ -126,7 +126,7 @@ describe("follow-up creation", () => {
     expect(outcome).toMatchObject({ kind: "created", onSuggestingModel: false });
   });
 
-  it("creates a Work thread on the Project's current binding and refuses without a Project", async () => {
+  it("creates a folder thread on the Project's current binding and refuses without a Project", async () => {
     const calls: unknown[] = [];
     const deps = dependencies({
       calls,

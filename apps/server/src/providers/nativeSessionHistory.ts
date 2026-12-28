@@ -1,5 +1,5 @@
 /**
- * The earlier conversation of a provider session a Work or Code thread was
+ * The earlier conversation of a provider session a folder or checkout thread was
  * started from, imported into the thread at adoption (maintainer decision,
  * 2026-11-20).
  *

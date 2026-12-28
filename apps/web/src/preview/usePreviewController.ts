@@ -377,7 +377,7 @@ async function runPreview(
     const { manifest } = outcome;
     const { sourceVersion } = manifest;
     // The host builds the manifest from its file record, which can omit the
-    // Code thread. Check any returned binding and keep the original on every read.
+    // Checkout thread. Check any returned binding and keep the original on every read.
     if (!matchesManifest(target, manifest)) {
       return stale();
     }

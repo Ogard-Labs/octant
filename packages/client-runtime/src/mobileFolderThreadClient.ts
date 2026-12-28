@@ -505,7 +505,7 @@ async function decodeJson<T>(
 }
 
 /**
- * The host-owned Work thread, archived or not, or unavailable. The list read
+ * The host-owned folder thread, archived or not, or unavailable. The list read
  * leaves archived threads out, so a thread opened from search or the Archive
  * page needs its own read; a host that predates it answers 404 and still lists
  * every thread in bootstrap.
@@ -542,7 +542,7 @@ export async function loadMobileFolderThread(
   return thread;
 }
 
-/** The durable turns of a Work thread, oldest first. */
+/** The durable turns of a folder thread, oldest first. */
 export async function loadMobileFolderTranscript(
   transport: MobileRemoteTransport,
   threadId: string,
@@ -567,7 +567,7 @@ export async function loadMobileFolderTranscript(
 /** How many Work turns the phone reads per window; the host answers at most 64. */
 export const MOBILE_WORK_WINDOW_TURNS = 30;
 
-/** One run of a Work thread's turns and whether the thread holds earlier ones. */
+/** One run of a folder thread's turns and whether the thread holds earlier ones. */
 export interface MobileFolderTurns {
   readonly turns: ReadonlyArray<FolderTurnState>;
   readonly hasEarlier: boolean;
@@ -580,7 +580,7 @@ export interface MobileFolderTurns {
 }
 
 /**
- * A Work thread's newest window of turns, or the page before `before` (the
+ * A folder thread's newest window of turns, or the page before `before` (the
  * request id of the oldest turn the phone holds). The transcript route lists
  * every turn on the host and has no byte bound, so only a host without the
  * window read, which answers 404, is read that way.
@@ -626,7 +626,7 @@ export async function loadMobileFolderTurns(
   };
 }
 
-/** How a live read of a Work thread's turns ended. */
+/** How a live read of a folder thread's turns ended. */
 export type MobileWorkFollow =
   /** The stream was open, and the host or the way to it closed it. */
   | { readonly status: "closed" }
@@ -634,7 +634,7 @@ export type MobileWorkFollow =
   | { readonly status: "unsupported" };
 
 /**
- * Follows a Work thread's running turn over one held answer. The host sends
+ * Follows a folder thread's running turn over one held answer. The host sends
  * each change as it happens, and `onFrames` gets those that arrived together
  * at once. A `snapshot-required` frame says the frames no longer follow the
  * turns held: the caller reads them again. `onHeard` is told each time
@@ -679,7 +679,7 @@ export async function followMobileFolderTurns(input: {
 }
 
 /**
- * Start a turn on an existing Work thread. Authority is the thread's own:
+ * Start a turn on an existing folder thread. Authority is the thread's own:
  * its Project, binding, working directory, provider, and model, confined to
  * the project root. The phone chooses none of it, so a follow-up can never
  * reach past what the thread was created with.
@@ -781,7 +781,7 @@ export async function sendMobileFolderTurn(input: {
   return result.turn;
 }
 
-/** Create a Work thread on the host without starting a turn. */
+/** Create a folder thread on the host without starting a turn. */
 export async function createMobileFolderThread(input: {
   readonly transport: MobileRemoteTransport;
   readonly projectId: string;
@@ -863,7 +863,7 @@ async function createFolderThreadOnHost(input: {
 }
 
 /**
- * Create a Work thread from a prompt and send that prompt as its first turn.
+ * Create a folder thread from a prompt and send that prompt as its first turn.
  * A thread whose first turn fails to start is still created and listed; the
  * failure says so, rather than reporting a thread that silently swallowed
  * what the user typed.
@@ -880,7 +880,7 @@ export async function createMobileWorkFromPrompt(input: {
   readonly workingDirectory?: string;
   readonly modelOptionValues?: ProviderModelOptionValues;
   readonly terminalSession?: TerminalSessionImportRequest;
-  /** When true, designates the created Work thread as the Project's coordinator before its first turn. */
+  /** When true, designates the created folder thread as the Project's coordinator before its first turn. */
   readonly coordinator?: boolean;
   /**
    * Told as soon as the host has made the thread, before its first turn: a
@@ -961,7 +961,7 @@ export async function createMobileWorkFromPrompt(input: {
 }
 
 /**
- * The Work thread's requests waiting on a person, oldest first. The host scopes
+ * The folder thread's requests waiting on a person, oldest first. The host scopes
  * the list to what this device may answer; the phone filters nothing in.
  */
 export async function listMobileWorkRequests(
@@ -1136,7 +1136,7 @@ export async function loadMobileWorkCoordinatorProposals(
   );
 }
 
-/** Designates a Work thread as its Project's coordinator (host-person paired device only). */
+/** Designates a folder thread as its Project's coordinator (host-person paired device only). */
 export async function designateMobileWorkCoordinator(
   transport: MobileRemoteTransport,
   input: {

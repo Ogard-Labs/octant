@@ -56,7 +56,7 @@ function sortByKindAndPath(
 }
 
 /**
- * Lists or searches files in a Work or Code thread for `@` composer mentions
+ * Lists or searches files in a folder or checkout thread for `@` composer mentions
  * using only the host routes already forwarded to paired devices
  * (`/api/code/files/search`, `/api/code/files/listing`, and
  * `/api/work/files/listing`). Never adds host reach or reveals absolute roots.
@@ -81,7 +81,7 @@ export async function listMobileThreadMentionFiles(input: {
 }
 
 /**
- * Lists one directory of a Work or Code thread for the read-only Files pane,
+ * Lists one directory of a folder or checkout thread for the read-only Files pane,
  * keeping directories first and files after them.
  */
 export async function listMobileThreadDirectory(input: {

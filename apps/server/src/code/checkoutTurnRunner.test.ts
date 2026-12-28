@@ -186,7 +186,7 @@ describe("CheckoutTurnRunner", () => {
     expect(outcomes).toEqual([["failed", "Session could not be saved."]]);
   });
 
-  it("starts the provider with the reasoning choice saved on the Code thread", async () => {
+  it("starts the provider with the reasoning choice saved on the checkout thread", async () => {
     const connection = fakeConnection({
       subscribe: Effect.succeed(Stream.make(event({ kind: "completed" }))),
     });

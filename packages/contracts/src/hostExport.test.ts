@@ -38,7 +38,7 @@ const threadOwnedCanvas = {
 };
 
 describe("host export canvas", () => {
-  it("carries a Canvas owned by a Chat thread with no Project beside an older Project Canvas", () => {
+  it("carries a Canvas owned by a text thread with no Project beside an older Project Canvas", () => {
     expect(decodeHostExportCanvas(threadOwnedCanvas).projectId).toBeNull();
     const projectCanvas = {
       ...threadOwnedCanvas,

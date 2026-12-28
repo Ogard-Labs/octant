@@ -152,7 +152,7 @@ const MAX_ENTRY_CHARACTERS = 4_000;
 const SOURCE_LABEL = "sibling-thread";
 
 /**
- * One Work or Code thread as the host holds it now. A child run and a deleted
+ * One folder or checkout thread as the host holds it now. A child run and a deleted
  * thread never resolve here, so the policy never sees them and their ids
  * refuse like unknown ones.
  */
@@ -205,11 +205,11 @@ export interface SiblingThreadSource {
   readonly widerView?: boolean;
   /**
    * True only where the caller is Navigator's conversation, the host's own
-   * Chat thread: `thread` then resolves that conversation as the caller.
+   * text thread: `thread` then resolves that conversation as the caller.
    */
   readonly hostConversation?: boolean;
   /**
-   * All Work and Code threads this host can inspect for a wider-view `list`,
+   * All folder and checkout threads this host can inspect for a wider-view `list`,
    * carrying rich row facts from the shared active-work builder.
    */
   readonly allThreads?: () =>
@@ -240,7 +240,7 @@ export interface SiblingThreadSource {
    * every action, so lowering or ending the grant holds the threads they started.
    */
   readonly memberActs?: (memberId: string, projectId: ProjectId) => FolderThreadAccess | undefined;
-  /** A Work or Code thread's level now, where the source can read it. */
+  /** A folder or checkout thread's level now, where the source can read it. */
   readonly threadLevel?: (threadId: SiblingThreadId) => FolderThreadAccess | undefined;
   readonly readCapabilities?: (input: {
     readonly projectId?: ProjectId;
@@ -1567,7 +1567,7 @@ export interface CoordinatorToolPort {
 export function createThreadsTools(input: {
   readonly operationId?: string;
   readonly mode: ThreadRoute;
-  /** Navigator's conversation, the one Chat thread this tool reaches. */
+  /** Navigator's conversation, the one text thread this tool reaches. */
   readonly hostConversation?: boolean;
   readonly windowId: WindowId;
   readonly service: Pick<SiblingThreadsService, "answer"> &
@@ -1645,14 +1645,14 @@ export function createThreadsTools(input: {
    */
   readonly lifecycle?: ThreadLifecycleToolPort;
   /**
-   * Search and paged reads of Work threads. It offers `search` on its own, and
-   * a paged `read` of a Work thread goes here, unless the caller is a Work
-   * turn whose `lifecycle` is Work's own port, which reads Work threads itself.
+   * Search and paged reads of folder threads. It offers `search` on its own, and
+   * a paged `read` of a folder thread goes here, unless the caller is a Work
+   * turn whose `lifecycle` is Work's own port, which reads folder threads itself.
    */
   readonly workReads?: ThreadReadToolPort;
   /**
-   * Paged reads of Code threads for a Work turn. A Work turn that may read a
-   * Code thread whole pages it here, under the same admission.
+   * Paged reads of checkout threads for a Work turn. A Work turn that may read a
+   * checkout thread whole pages it here, under the same admission.
    */
   readonly codeReads?: ThreadReadToolPort;
   /**
@@ -2870,7 +2870,7 @@ export function createThreadsTools(input: {
           }
         | undefined;
       // A structured result is kept by the target's mode: a Work turn waits
-      // on a Code thread's result through Code's actions.
+      // on a checkout thread's result through Code's actions.
       const outputPort =
         wantsUntilOutput && typeof fields.reference === "string"
           ? actionPortFor(fields.reference, true)

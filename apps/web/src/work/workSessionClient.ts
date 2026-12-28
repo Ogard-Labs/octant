@@ -9,8 +9,8 @@ import {
 import type { ThreadSessionClient } from "../code/codeSessionClient";
 
 /**
- * Reads and stops the background work a Work thread's provider session keeps
- * running, and starts an empty Work thread from a session begun outside
+ * Reads and stops the background work a folder thread's provider session keeps
+ * running, and starts an empty folder thread from a session begun outside
  * Octant, through the host's Work session routes.
  */
 export function createWorkSessionClient(options: {

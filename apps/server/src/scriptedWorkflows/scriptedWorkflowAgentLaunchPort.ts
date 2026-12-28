@@ -748,7 +748,7 @@ export function createScriptedWorkflowWorkLaunchPort(
 }
 
 /**
- * What a thread wait reads of a Work thread, as an automation's thread-finish
+ * What a thread wait reads of a folder thread, as an automation's thread-finish
  * wait reads it: only a turn that completed counts as finished, newest by its
  * last update, and Done is the thread's completion mark. A thread a purge
  * erased is `purged`; one archived, moved to another Project or deleted is
@@ -792,7 +792,7 @@ function readThreadWaitFacts(
  * The launch port the driver takes: Work's and Code's adapters behind one
  * port. A claim goes to the adapter of its identity's mode, which the claim
  * journaled from the Project's mode. A thread is Code's when Code's adapter
- * knows it, otherwise Work's. Thread waits read Work threads only.
+ * knows it, otherwise Work's. Thread waits read folder threads only.
  */
 export function createScriptedWorkflowLaunchPort(input: {
   readonly work: ScriptedWorkflowAgentLaunchPort;

@@ -246,7 +246,7 @@ describe("thread secrets in a Code or Work turn", () => {
   );
 });
 
-describe("what a Code thread may ask a handle for", () => {
+describe("what a checkout thread may ask a handle for", () => {
   const consumers = new Set<string | undefined>([
     "webhook-signing-secret",
     "browser-type-secret",
@@ -496,7 +496,7 @@ describe("a message sent now on a thread", () => {
     expect(closedByMessage).toHaveBeenCalledWith(base.id);
   });
 
-  it("closes no card for a Chat thread's message", () => {
+  it("closes no card for a text thread's message", () => {
     const { sent, closedByMessage } = listener();
     sent({ scope: scope("chat"), windowId, hubIntroduced: false });
     expect(closedByMessage).not.toHaveBeenCalled();

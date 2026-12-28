@@ -18,7 +18,7 @@ export const RUNTIME_STARTED_TURN_PROMPT =
 /**
  * What the host sends, as itself, to start the turn after the person approved
  * a plan. Fixed text: it tells the agent to go on and records in the thread
- * why a turn nobody typed exists. A Code and a Work thread send the same one.
+ * why a turn nobody typed exists. A Code and a folder thread send the same one.
  */
 export const PLAN_APPROVED_TURN_PROMPT =
   "Octant started this turn: the person approved your plan and the thread has left Plan. Carry the plan out now.";
@@ -34,7 +34,7 @@ export const CodeLiveTask = Schema.Struct({
 export type CodeLiveTask = typeof CodeLiveTask.Type;
 
 /**
- * The background tasks a Code thread's provider session still runs after the
+ * The background tasks a checkout thread's provider session still runs after the
  * turn that started them completed. Empty when no session is kept. Not
  * journaled: the tasks are processes on this host, and a restart ends them.
  */
@@ -89,7 +89,7 @@ export const CodeNativeSession = Schema.Struct({
 export type CodeNativeSession = typeof CodeNativeSession.Type;
 
 /**
- * What a Code thread offers of its provider's own sessions. `adopted` names
+ * What a checkout thread offers of its provider's own sessions. `adopted` names
  * the session the thread continues, when it was started from one, with the
  * earlier conversation its adoption imported; `sessions`
  * lists those it may still start from, and is empty once the thread has a
@@ -131,7 +131,7 @@ export const decodeCodeNativeSessionsBefore = Schema.decodeUnknownSync(
 );
 
 /**
- * The person starts an empty Code thread from a provider session begun
+ * The person starts an empty checkout thread from a provider session begun
  * outside Octant: the thread's next turn resumes that session.
  */
 export const AdoptCodeNativeSession = Schema.Struct({

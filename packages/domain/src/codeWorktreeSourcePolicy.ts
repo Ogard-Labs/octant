@@ -48,7 +48,7 @@ export function defaultStartFromOrigin(
 }
 
 /**
- * The default delivery branch intent for a new managed Code thread. It must
+ * The default delivery branch intent for a new managed checkout thread. It must
  * never collide with the base branch (e.g. `development`), which normally
  * exists. The default is a unique `octant/<short-id>` branch that the user
  * can override explicitly before submit.

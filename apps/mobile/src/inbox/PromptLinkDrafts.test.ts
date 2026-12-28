@@ -329,7 +329,7 @@ describe("prompt links in NewThreadContext", () => {
     expect(uploadAttachmentsMock).not.toHaveBeenCalled();
   });
 
-  it("starts a Code thread from an issue in its repository's Project, and only while it is named", async () => {
+  it("starts a checkout thread from an issue in its repository's Project, and only while it is named", async () => {
     let page: ReturnType<typeof useNewThreadPage> | undefined;
     let actions: ReturnType<typeof useNewThread> | undefined;
     await mount(
@@ -1137,7 +1137,7 @@ describe("prompt links in NewThreadContext", () => {
     expect(page?.draftNotice).toContain("branch Octant can't use");
     expect(page?.linkedBranch).toBeUndefined();
 
-    // Valid branch is exposed visibly on the page and overrides proposedBaseBranch when starting Code thread.
+    // Valid branch is exposed visibly on the page and overrides proposedBaseBranch when starting checkout thread.
     await act(async () => {
       triggerLink?.({
         mode: "code",

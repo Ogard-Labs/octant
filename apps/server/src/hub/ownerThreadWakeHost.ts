@@ -30,7 +30,7 @@ export interface OwnerThreadWakeHost {
 }
 
 /**
- * An owner device's view of one Code thread's wake switches, read and changed
+ * An owner device's view of one checkout thread's wake switches, read and changed
  * against the host's current state. The coordinator role is not here: making
  * or stopping a coordinator stays a person's choice at a window on this host.
  */

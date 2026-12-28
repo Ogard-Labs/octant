@@ -403,7 +403,7 @@ export class AgentMessageService {
 
   #mayReadReceipts(threadId: string): boolean {
     const endpoint = this.#resolveEndpoint(threadId);
-    // Code and Work turns carry messages; a Chat thread neither sends nor receives.
+    // Code and Work turns carry messages; a text thread neither sends nor receives.
     return (
       endpoint !== undefined &&
       (endpoint.mode === "code" || endpoint.mode === "work") &&

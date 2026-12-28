@@ -227,7 +227,7 @@ describe("createCanvasAgentTools", () => {
     expect(create).not.toHaveBeenCalled();
   });
 
-  it("offers the Canvas tool to a Chat thread outside a Chat Project and binds its Canvas to the thread alone", async () => {
+  it("offers the Canvas tool to a text thread outside a Chat Project and binds its Canvas to the thread alone", async () => {
     const { projectId: _projectId, ...projectless } = thread as unknown as Record<string, unknown>;
     const create = vi.fn((..._args: ReadonlyArray<unknown>) => ({
       kind: "accepted" as const,
@@ -2634,7 +2634,7 @@ describe("createCanvasAgentTools", () => {
     expect(create).not.toHaveBeenCalled();
   });
 
-  describe("in a Work or Code thread", () => {
+  describe("in a folder or checkout thread", () => {
     const workspaces = {
       work: { kind: "work-root", projectId, rootId: "77777777-7777-4777-8777-777777777777" },
       code: {
@@ -3144,7 +3144,7 @@ describe("an inline Canvas's revision", () => {
   });
 });
 
-describe("a Chat thread's Canvas reads", () => {
+describe("a text thread's Canvas reads", () => {
   const canvasId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
   const get = () => ({
     kind: "ready" as const,

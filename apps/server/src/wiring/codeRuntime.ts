@@ -759,11 +759,11 @@ export type CodeRuntimeDependencies = Pick<ServerStart, "options" | "persistence
     | "usageLimitHandoffContinuation"
     | "resolveThreadStrict"
   > & {
-    /** Earliest wait time per Code thread across all wait sources, for the sidebar. */
+    /** Earliest wait time per checkout thread across all wait sources, for the sidebar. */
     readonly threadsWaitingSince?: (
       threadIds?: ReadonlyArray<string>,
     ) => ReadonlyMap<string, string>;
-    /** Work thread search and paged reads, bound after Work wiring completes. */
+    /** Folder thread search and paged reads, bound after Work wiring completes. */
     readonly folderThreadReadsSlot?: { current?: ThreadReadToolPort };
     /** Work's thread actions and launch host, filled once Work has wired. */
     readonly folderThreadActionsSlot?: FolderThreadActionsSlot;
@@ -989,7 +989,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             : persistence.automationProjection.getDefinition(run.automationId),
       });
     };
-    // A Work turn pages the Code threads it may read whole through this.
+    // A Work turn pages the checkout threads it may read whole through this.
     const checkoutThreadReads = createCheckoutThreadReadPort({
       readThread: (threadId) => persistence.readThreadWithCheckout(threadId),
       listThreads: () => persistence.readThreadsWithCheckout(),
@@ -1109,7 +1109,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       },
       onError: (message, error) => console.error(`[live tasks] ${message}`, error),
     });
-    // Every change to a Code thread or its Project passes through the journal
+    // Every change to a checkout thread or its Project passes through the journal
     // (a level or model change, a checkout rebind, an archive, a move, a
     // deletion; the Project's relink, archive or extra folders), so a kept
     // session started on terms the thread no longer has is stopped here
@@ -1145,7 +1145,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     let pullRequestGuideService: PullRequestGuideService | undefined;
     let pullRequestExtendedPort: CodePullRequestExtendedPort | undefined;
     // Areas built after this one add tools to a Code turn here, as they do to
-    // a Chat thread, so the runtime never holds the services behind them.
+    // a text thread, so the runtime never holds the services behind them.
     const codeToolContributors: Array<
       NonNullable<CodeOperationRuntimeOptions["contributedTools"]>
     > = [];
@@ -1710,7 +1710,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       );
       /**
        * Code's thread actions for one turn: a Code turn's own, or a Work
-       * turn's acting on a Code thread in another Project (`outsideCaller`),
+       * turn's acting on a checkout thread in another Project (`outsideCaller`),
        * whose cards show on the caller's own thread.
        */
       checkoutThreadActionsFor = ({ windowId, askApproval, outsideCaller }) =>
@@ -3787,7 +3787,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       ROUTINE_HOST_SCOPE_ID,
     );
     yield* Effect.addFinalizer(() => Effect.promise(() => unconfirmedStepLook.stop()));
-    // Code threads already have an inline question surface; the same question
+    // Checkout threads already have an inline question surface; the same question
     // shows there so the answer can come from the thread itself.
     onHarnessQuestionAsked(({ threadId, mode, question }) => {
       if (mode !== "code" || question.source !== undefined) return;
@@ -3888,7 +3888,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         pullRequestLinks: pullRequestLinkService,
       });
     const checkoutThreadMetadataService = metadataFor();
-    // Puts a Code thread away once its pull request merged, read from the same
+    // Puts a checkout thread away once its pull request merged, read from the same
     // cached projection the board shows. Only the in-process service can act
     // as the host; an injected route service is a test double and gets none.
     const hostCheckoutThreadService = builtCheckoutThreadService;
@@ -3965,7 +3965,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       uuid: randomUUID,
       clock: () => new Date().toISOString(),
     });
-    // Keeps the issues linked to Code threads current when their Project asks,
+    // Keeps the issues linked to checkout threads current when their Project asks,
     // and offers Merge when ready on a linked thread's open pull request. It
     // reads the same cached pull-request evidence the board shows; GitHub and
     // Linear are written only through the tracker port.
@@ -4067,7 +4067,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       linkedIssuePullRequestsCreated.current = (threadId) =>
         void linkedIssueWriteBack.onPullRequestCreated(threadId).catch(() => undefined);
     }
-    // The Project planner: one designated Code thread per Code Project that
+    // The Project planner: one designated checkout thread per Code Project that
     // may read the Project's board and propose work. A confirmed proposal
     // creates its thread through the ordinary creation command path below;
     // the planner has no creation authority of its own. Only the host's own
@@ -4542,7 +4542,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         );
     });
     /**
-     * Whether a Code thread's turn on this window reads hub members on other
+     * Whether a checkout thread's turn on this window reads hub members on other
      * computers: a person-started turn, or a coordinator's own turn outside a
      * routine run. The helper of a turn asks the same question of its parent.
      */
@@ -4566,7 +4566,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       return personTurn || coordinatorOwnTurn;
     };
     /**
-     * `octant_threads` for one caller Code thread: a Code turn's own, or the
+     * `octant_threads` for one caller checkout thread: a Code turn's own, or the
      * parent thread of a helper, which reads with its parent turn's scope and
      * acts at its own level. Only the thread's own turn carries what belongs to
      * its operation: the planner, the worktree move and the coordinator start.
@@ -4640,12 +4640,12 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         ...(helper === true ? { helper: true } : {}),
         ...(ownTurn?.worktreeMove === undefined ? {} : { worktreeMove: ownTurn.worktreeMove }),
         ...(lifecycle === undefined ? {} : { lifecycle }),
-        // A Code turn that searches and pages Code threads does the same for
-        // the Work threads its plain read admits.
+        // A Code turn that searches and pages checkout threads does the same for
+        // the folder threads its plain read admits.
         ...(lifecycle === undefined || deps.folderThreadReadsSlot?.current === undefined
           ? {}
           : { workReads: deps.folderThreadReadsSlot.current }),
-        // A Work thread stands in another Project; acting on one, and
+        // A folder thread stands in another Project; acting on one, and
         // launching into another Project, go through Work's and the host's
         // own paths as this caller's window, with the card on its thread.
         ...(lifecycle === undefined
@@ -5545,7 +5545,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             },
           }),
     };
-    // A Code thread's live tasks and pull-request waits are read and stopped by
+    // A checkout thread's live tasks and pull-request waits are read and stopped by
     // a window, or the host person's own paired device, that can open the thread.
     const canOpenCheckoutThread = (windowId: WindowId, threadId: ThreadId): boolean => {
       const device = deps.isPairedDeviceScope(windowId);
@@ -5853,7 +5853,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       androidToolchainRoutes,
       appleToolchainRoutes,
       baseRouteCheckoutThreadService,
-      /** Code's thread actions for a Work turn acting on a Code thread in another Project. */
+      /** Code's thread actions for a Work turn acting on a checkout thread in another Project. */
       checkoutThreadActionsFor: (input: Parameters<ThreadActionsForCaller>[0]) =>
         checkoutThreadActionsFor?.(input),
       checkoutThreadsToolsFor,

@@ -20,7 +20,7 @@ import {
 export const ThreadNativeSetupChoice = Schema.Literals(["on", "off", "inherit"]);
 export type ThreadNativeSetupChoice = typeof ThreadNativeSetupChoice.Type;
 
-/** A Chat, Work, or Code thread's id; the aggregate id of its choice. */
+/** A text, folder or checkout thread's id; the aggregate id of its choice. */
 export const ThreadNativeSetupThreadId = GuidString;
 
 export const THREAD_NATIVE_SETUP_AGGREGATE = "thread-native-setup";

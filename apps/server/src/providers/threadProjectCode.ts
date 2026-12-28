@@ -26,7 +26,7 @@ export interface ThreadProjectCodeSources {
 }
 
 /**
- * Whether a Work or Code thread's Project holds its key provider's own
+ * Whether a folder or checkout thread's Project holds its key provider's own
  * Project code, and whether the Project trusts that provider for it: outside
  * Strict every Project the person added does, so only a Strict thread whose
  * Project's code the person has not confirmed answers untrusted. Reads

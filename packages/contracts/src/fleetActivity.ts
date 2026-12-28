@@ -36,7 +36,7 @@ export const FleetActivityThread = Schema.Struct({
   ),
   /** Navigation hint for the local menu bar; never a capability. */
   offerWindowId: Schema.optional(WindowId),
-  /** Absent for a Chat thread filed under no Project. */
+  /** Absent for a text thread filed under no Project. */
   projectName: Schema.optional(
     Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(MAX_FLEET_ACTIVITY_TITLE_LENGTH)),
   ),

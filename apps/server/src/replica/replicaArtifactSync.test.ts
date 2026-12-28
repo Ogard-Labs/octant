@@ -1840,8 +1840,8 @@ describe("synced artifacts in the library", () => {
     await studio.commit(canvasVersion({ versionId: ids.v1, sequence: 1, text: "Ship it." }));
     await laptop.sync.pull();
 
-    // Nothing on the laptop can take a Work artifact: an archived Work thread
-    // and a Code thread in Plan mode. The refusal says so, and nothing binds.
+    // Nothing on the laptop can take a Work artifact: an archived folder thread
+    // and a checkout thread in Plan mode. The refusal says so, and nothing binds.
     laptop.threads.push(
       folderThread("40000000-0000-4000-8000-0000000000a1", { active: false }),
       folderThread("40000000-0000-4000-8000-0000000000a2", { mode: "code", readOnly: true }),

@@ -624,7 +624,7 @@ describe("CanvasService", () => {
     ).toBe(true);
   });
 
-  it("opens a Canvas owned by a Chat thread outside every Project, lists it with the thread wherever it goes, revises it, and replays it", () => {
+  it("opens a Canvas owned by a text thread outside every Project, lists it with the thread wherever it goes, revises it, and replays it", () => {
     const threadOwnedService = () =>
       createService(
         undefined,
@@ -695,7 +695,7 @@ describe("CanvasService", () => {
     ).toEqual([[created, 2]]);
   });
 
-  it("gives a Chat thread's own Canvas no file, shell, or Git authority and no Canvas at all when the thread is in a Project", () => {
+  it("gives a text thread's own Canvas no file, shell, or Git authority and no Canvas at all when the thread is in a Project", () => {
     const owning = createService(
       undefined,
       undefined,

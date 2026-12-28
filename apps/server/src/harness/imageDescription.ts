@@ -264,7 +264,7 @@ export class ImageDescriber {
     const facts = (candidate: NativeHarnessSlotCandidate): NativeHarnessCandidateFacts => {
       const fact = factsOf(candidate);
       const refusals: NativeHarnessCandidateRejectionReason[] = [];
-      // A Chat thread outside any Project, or in a Chat Project, has no
+      // A text thread outside any Project, or in a Chat Project, has no
       // provider policy to apply; every other Project's rules are read.
       const ruled = project !== undefined && project.type !== "chat";
       if (ruled && !fact.allowed) refusals.push("project-incompatible");

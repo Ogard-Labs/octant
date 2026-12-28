@@ -364,7 +364,7 @@ export const ToolEgressProposalView = Schema.Struct({
 export type ToolEgressProposalView = typeof ToolEgressProposalView.Type;
 
 /**
- * One Code thread's egress rules, its Project's, and its open proposals, as
+ * One checkout thread's egress rules, its Project's, and its open proposals, as
  * the host answers the caller asking. `projectGrant` says whether this caller
  * may grant a Project rule here, and why not.
  */

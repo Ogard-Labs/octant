@@ -222,7 +222,7 @@ describe("ShellProjection", () => {
     ).toMatchObject({ context });
   });
 
-  it("restores persisted Chat thread surfaces without downgrading them", () => {
+  it("restores persisted text thread surfaces without downgrading them", () => {
     const chat = workspace.layouts.chat;
     if (chat.kind !== "pane") throw new Error("fixture chat layout must be a pane");
     const folderlessThreadSurface = {
@@ -516,7 +516,7 @@ describe("ShellProjection", () => {
     expect(restoredCode.surface).not.toHaveProperty("relativePath");
   });
 
-  it("recovers a malformed persisted Chat thread surface through the welcome-in-place path", () => {
+  it("recovers a malformed persisted text thread surface through the welcome-in-place path", () => {
     const chat = workspace.layouts.chat;
     if (chat.kind !== "pane") throw new Error("fixture chat layout must be a pane");
 
@@ -546,7 +546,7 @@ describe("ShellProjection", () => {
     });
   });
 
-  it("recovers a persisted Chat thread surface found outside the Chat layout", () => {
+  it("recovers a persisted text thread surface found outside the Chat layout", () => {
     const code = workspace.layouts.code;
     if (code.kind !== "pane") throw new Error("fixture Code layout must be a pane");
 
@@ -575,7 +575,7 @@ describe("ShellProjection", () => {
     });
   });
 
-  it("replays a valid Chat thread surface through the durable shell projection", () => {
+  it("replays a valid text thread surface through the durable shell projection", () => {
     const chat = workspace.layouts.chat;
     if (chat.kind !== "pane") throw new Error("fixture chat layout must be a pane");
     const folderlessThreadSurface = {

@@ -114,7 +114,7 @@ export interface ScriptedWorkflowWorkReceiverDependencies {
   readonly readThread: (
     threadId: ReturnType<typeof decodeThreadId>,
   ) => ThreadWithFolderGrant | undefined;
-  /** The host's record that a purge erased this Work thread. */
+  /** The host's record that a purge erased this folder thread. */
   readonly purgeRecorded: (threadId: string) => boolean;
   readonly readProject: (projectId: Project["id"]) => Project | undefined;
   readonly resetValid: (stop: {
@@ -245,7 +245,7 @@ export function wakeScriptedWorkflowRunsOnFolderTurns(input: {
 }
 
 /**
- * Wakes the runs waiting on a Work thread whenever Work commits a change to
+ * Wakes the runs waiting on a folder thread whenever Work commits a change to
  * the thread or to one of its turns, which is when a finished turn or a Done
  * can have settled a thread wait. As for turns, the wake is only a wake-up:
  * the run reads the thread again and judges the wait on what it finds.
@@ -284,7 +284,7 @@ export function wakeScriptedWorkflowRunsOnThreads(input: {
   });
 }
 
-/** A new Code thread for a step: the run decides its model and level, the host its checkout. */
+/** A new checkout thread for a step: the run decides its model and level, the host its checkout. */
 export interface ScriptedWorkflowCheckoutThreadCreation {
   readonly threadId: string;
   readonly projectId: string;
@@ -311,7 +311,7 @@ export interface ScriptedWorkflowCodeReceiver {
   /** A provider turn runs or is being prepared on the thread in this process. */
   readonly threadBusy: (threadId: string) => boolean;
   /**
-   * Creates a managed Code thread from the Project's checkout in the host's
+   * Creates a managed checkout thread from the Project's checkout in the host's
    * scope. `onCreationBoundary` runs just before Code makes the worktree, and
    * a throw from it stops the creation. Throws Code's own refusal.
    */
@@ -386,7 +386,7 @@ export interface ScriptedWorkflowCodeReceiverDependencies {
   readonly readCheckout: (checkoutId: CodeCheckoutId) => CodeCheckoutIdentity | undefined;
   readonly readRuntimeWorks: (threadId: ThreadId) => ReadonlyArray<ProjectedCodeRuntimeWork>;
   readonly threadOnRecord: (threadId: string) => boolean;
-  /** The host's record that a purge erased this Code thread. */
+  /** The host's record that a purge erased this checkout thread. */
   readonly purgeRecorded: (threadId: string) => boolean;
   readonly readEvidence: (reference: CodeEvidenceReference) => string | undefined;
   readonly replyOf: (threadId: ThreadId, operationId: CodeOperationId) => string | undefined;

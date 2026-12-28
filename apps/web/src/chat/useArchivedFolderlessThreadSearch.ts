@@ -23,7 +23,7 @@ export interface ArchivedFolderlessThreadSearch {
 }
 
 /**
- * Archived Chat threads for the Thread Search overlay.
+ * Archived text threads for the Thread Search overlay.
  *
  * The Chat bootstrap is deliberately active-only because it feeds the sidebar,
  * so the overlay's Archived group has to come from the host's own

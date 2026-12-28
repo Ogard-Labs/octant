@@ -104,7 +104,7 @@ const KINDS: ReadonlyArray<ArtifactKind> = [
  */
 const ANY = "";
 
-/** A Canvas a Chat thread owns outside every Project files under this label. */
+/** A Canvas a text thread owns outside every Project files under this label. */
 const NO_PROJECT = "No Project";
 /** In the By tag arrangement, an artifact that carries no tag files under this. */
 const NO_TAG = "No tags";

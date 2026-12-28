@@ -565,7 +565,7 @@ export function wireHarness(deps: HarnessDependencies) {
   const runtimeRemoteCommands = new RuntimeRemoteCommands((input) =>
     shieldServerStore.recordRemoteCommand(input),
   );
-  /** The Project a Code or Work thread belongs to, whose own server list applies. */
+  /** The Project a checkout or folder thread belongs to, whose own server list applies. */
   const threadProjectId = (threadId: string): string | undefined => {
     const projectId =
       persistence.readThreadWithCheckout(threadId as never)?.projectId ??
@@ -1391,7 +1391,7 @@ export function wireHarness(deps: HarnessDependencies) {
       readThreadWithCheckout: (threadId) => persistence.readThreadWithCheckout(threadId),
       codeOperationRuntime: { threadWithActiveTurnPosture: codeParentActiveTurn },
     }),
-    // Work threads are reviewed at Auto as Code threads are; a Work turn's
+    // Folder threads are reviewed at Auto as checkout threads are; a Work turn's
     // level is its running turn's, else the thread's own.
     readThreadWithFolderGrant: (threadId) => folderThreadProjection.read(threadId),
     readFolderTurnAccess: (threadId) => runningFolderTurnAccess(threadId),
@@ -1956,12 +1956,12 @@ export function wireHarness(deps: HarnessDependencies) {
 export type HarnessWiring = ReturnType<typeof wireHarness>;
 
 /**
- * A Code thread's own delivery branch, the branches the other active threads
+ * A checkout thread's own delivery branch, the branches the other active threads
  * of its Project work on, which its shell never pushes to, and whether its
- * Project lets agents merge. A Work thread has no branch of its own, no Code
+ * Project lets agents merge. A folder thread has no branch of its own, no Code
  * threads beside it and no Agents may merge switch the person could have
  * turned off, so a merge from its shell is not refused. A thread that cannot be
- * read may be a Code thread whose Project turned the switch off, so its merge
+ * read may be a checkout thread whose Project turned the switch off, so its merge
  * is refused.
  */
 export function checkoutThreadBranches(
@@ -1975,7 +1975,7 @@ export function checkoutThreadBranches(
   readonly otherThreadBranches: ReadonlyArray<string>;
   readonly agentsMayMerge: boolean;
   /**
-   * Set for a Code thread alone: a Work thread's merge is let through by Full
+   * Set for a checkout thread alone: a folder thread's merge is let through by Full
    * access, not by a switch it does not have.
    */
   readonly checkoutThread?: true;
@@ -1991,7 +1991,7 @@ export function checkoutThreadBranches(
   return {
     checkoutThread: true,
     ownBranch: own.deliveryTarget.branchIntent,
-    // A Code thread whose Project cannot be read is refused its merge.
+    // A checkout thread whose Project cannot be read is refused its merge.
     agentsMayMerge: codeProjectAgentsMayMerge(persistence.readProject(own.projectId)),
     otherThreadBranches: persistence
       .readThreadsWithCheckout()

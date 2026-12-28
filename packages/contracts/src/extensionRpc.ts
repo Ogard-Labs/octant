@@ -364,7 +364,7 @@ export const ConnectorAccessRequest = Schema.Union([
     providerInstanceId: ProviderInstanceId,
     mode: ConnectorAccessMode,
   }),
-  /** Offer this connector in every Chat, Work and Code thread started from now on. */
+  /** Offer this connector in every text, folder and checkout thread started from now on. */
   Schema.Struct({
     kind: Schema.Literal("set-new-thread-offer"),
     ...signInTarget,

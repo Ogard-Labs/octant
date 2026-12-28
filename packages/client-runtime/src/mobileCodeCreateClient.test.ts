@@ -294,7 +294,7 @@ describe("mobile Code creation", () => {
     },
   );
 
-  it("starts a Code thread from the phone without reading the host's Code bootstrap", async () => {
+  it("starts a checkout thread from the phone without reading the host's Code bootstrap", async () => {
     const paths: string[] = [];
     const fetch = vi.fn(async (request: { method: string; path: string }) => {
       paths.push(request.path);

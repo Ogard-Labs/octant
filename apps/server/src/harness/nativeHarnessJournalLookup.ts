@@ -192,7 +192,7 @@ export interface NativeHarnessJournaledSession {
 }
 
 /**
- * The session a Chat thread's running attempt uses: the attempt created last.
+ * The session a text thread's running attempt uses: the attempt created last.
  * That is not always the last turn's: regenerating an earlier turn appends its
  * attempt to that turn after the tail ran, on a session of its own.
  */
@@ -222,7 +222,7 @@ export function newestFolderlessAttemptSession(
 /**
  * A thread's lookup. The conversation is the one the thread's running turn
  * uses, read from the thread's own journal when the call runs (a Chat
- * thread's attempts, a Work thread's turns, a Code thread's
+ * thread's attempts, a folder thread's turns, a checkout thread's
  * `provider-session-ready`), so a call can only ever reach that thread's
  * conversation; one on another provider, mode, or a session the harness did
  * not run refuses. A session the thread rebuilt is a new conversation, so an

@@ -75,7 +75,7 @@ describe("one set of groups from every list", () => {
     const launch = folders[0];
     expect(folderOf(row("a"))).toBe(launch);
     expect(folderOf(row("b", { mode: "work" }))).toBe(launch);
-    // A computer files its Chat threads with Work.
+    // A computer files its text threads with Work.
     expect(folderOf(row("talk", { mode: "chat" }))).toBe(launch);
     expect(folderOf(row("a", { hostId: "laptop" }))).toBe(launch);
     // The same id in another kind of thread is another thread.

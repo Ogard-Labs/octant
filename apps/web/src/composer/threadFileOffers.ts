@@ -16,7 +16,7 @@ export function offerRowFiles(
 }
 
 /**
- * Hands this Chat thread's offered files to its composer while it is open.
+ * Hands this text thread's offered files to its composer while it is open.
  * `take` resolves with whether Chat accepted the file or refused it with a
  * reason, so a drop of several files can name every refusal.
  */

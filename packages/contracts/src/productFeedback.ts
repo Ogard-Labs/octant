@@ -359,7 +359,7 @@ export const UpdateProductFeedbackCommand = Schema.Struct({
 );
 
 /**
- * Pick one element of a Work or Code thread's Browser for the composer. The
+ * Pick one element of a folder or checkout thread's Browser for the composer. The
  * host resolves it exactly as it resolves a pointed-at note, marks the thread
  * as holding outside content, and answers with a snapshot; nothing is kept.
  */

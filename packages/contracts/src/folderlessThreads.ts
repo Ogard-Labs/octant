@@ -577,7 +577,7 @@ export const FolderlessTurn = Schema.Struct({
 export type FolderlessTurn = typeof FolderlessTurn.Type;
 
 /**
- * Provenance for a Chat thread created by branching another Chat thread at one
+ * Provenance for a text thread created by branching another text thread at one
  * turn. The branch is an ordinary, independent thread: it carries a copy of the
  * source conversation through `turnId` and then diverges. `sourceVersion` is
  * the source aggregate version the copy was taken at, so a reader can tell
@@ -613,7 +613,7 @@ export const ThreadConversationFields = {
    * providerInstanceId/modelId above, unchanged.
    */
   multiModelPool: Schema.optional(MultiModelPool),
-  /** Present only on threads created by branching another Chat thread. */
+  /** Present only on threads created by branching another text thread. */
   branchedFrom: Schema.optional(ConversationBranchOrigin),
   /**
    * The attempt the latest provider change released: it had stopped on the
@@ -965,7 +965,7 @@ export const RewindFolderlessThreadCommand = Schema.Struct({
 });
 
 /**
- * Start a second Chat thread that carries this thread's conversation through
+ * Start a second text thread that carries this thread's conversation through
  * `turnId` and then diverges. The branch inherits the source thread's Project
  * scope, provider, and model verbatim from the server's copy of the thread;
  * this command cannot choose them. `expectedVersion` pins the exact source
@@ -1382,7 +1382,7 @@ export type FolderlessThreadView = typeof FolderlessThreadView.Type;
 export const MAX_FOLDERLESS_THREAD_WINDOW_TURNS = 50;
 
 /**
- * One page of a Chat thread for a client that opens on its newest turns: a
+ * One page of a text thread for a client that opens on its newest turns: a
  * contiguous run of the thread's active turns, oldest first, inside the same
  * view shape the whole-thread read answers. Superseded turns are never paged;
  * `supersededTurnCount` says how many the thread holds, so the revised-message
@@ -1572,7 +1572,7 @@ export const FolderlessThreadNavigation = Schema.Struct({
 export type FolderlessThreadNavigation = typeof FolderlessThreadNavigation.Type;
 
 /**
- * One page of archived Chat threads, newest first; see `CheckoutArchivedThreads`.
+ * One page of archived text threads, newest first; see `CheckoutArchivedThreads`.
  * Navigation and bootstrap list active threads only, and the title search
  * answers nothing for an empty query, so the Archive page reads them here.
  */

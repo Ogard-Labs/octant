@@ -387,7 +387,7 @@ describe("compacting in the background after a turn ends", () => {
     expect(String(starts[0]?.[0].compactionId)).toBe(String(prepares[0]?.[0].compactionId));
   });
 
-  it("leaves an Octant Harness Code thread to the summary its own session prepares", () => {
+  it("leaves an Octant Harness checkout thread to the summary its own session prepares", () => {
     const { compactions, starts, prepares, drain } = harness({ fill: full, background: true });
     compactions.turnEnded({ subject, turnKey: "turn-a", windowId });
     drain();

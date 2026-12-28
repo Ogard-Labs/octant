@@ -80,7 +80,7 @@ import type {
 import { toDefinitionTargets, toDiagnostics, toReferenceTargets } from "./languageServerResults";
 
 /**
- * Language reads for Code threads, answered by confined language servers the
+ * Language reads for checkout threads, answered by confined language servers the
  * host starts on demand. Canonical: docs/design/language-services.md.
  *
  * Every request is authorized when it runs, and every authority check runs

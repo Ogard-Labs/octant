@@ -4,7 +4,7 @@ import type { CodeDiffLayout } from "@octant/contracts/checkout-threads";
 export const CODE_DIFF_LAYOUT_STORAGE_KEY = "octant.code.diff-layout.v1";
 
 /**
- * Each Code thread's Unified / Side by side choice lives in this window.
+ * Each checkout thread's Unified / Side by side choice lives in this window.
  * Missing or unreadable storage is the Settings default, not a hard failure.
  */
 export function readCodeDiffLayout(

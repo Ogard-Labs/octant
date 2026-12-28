@@ -116,7 +116,7 @@ describe("thread board pull-request policy", () => {
     ).toBe(false);
   });
 
-  it("matches project pull-request rows to a Code thread by linked-thread evidence", () => {
+  it("matches project pull-request rows to a checkout thread by linked-thread evidence", () => {
     const matches = matchPullRequestRowsToCheckoutThread({
       threadId: String(threadId),
       rows: [

@@ -15,7 +15,7 @@ import {
  * The delivery names the parent at the version Chat checks against, the
  * thread aggregate's head, which every turn advances. The projected thread
  * row keeps the version of the last thread update instead, so once the parent
- * had taken a turn a delivery addressed with it was refused as "Chat thread
+ * had taken a turn a delivery addressed with it was refused as "text thread
  * changed" and journaled as a failed delivery. A refusal that only says the
  * parent is busy or moved on is waited out, as Work does; the parent's next
  * commit or the retry cadence tries again.

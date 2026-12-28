@@ -72,7 +72,7 @@ describe("the parent's authority for a child that waited", () => {
     expect(authorityFor({ parentLiveAuthority: () => undefined })).toBeUndefined();
   });
 
-  it("treats a Chat thread in no Project as the same place as a child routed under none", () => {
+  it("treats a text thread in no Project as the same place as a child routed under none", () => {
     const chatRun = { routingReceipt: {} } as never;
     expect(parentThreadStillHostsRun({ lifecycle: "active", projectId: null }, chatRun)).toBe(true);
     expect(parentThreadStillHostsRun({ lifecycle: "active" }, chatRun)).toBe(true);

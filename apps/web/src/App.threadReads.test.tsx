@@ -18,7 +18,7 @@ import {
 } from "./App.test-fixtures";
 import { writeInAppNotices } from "./notifications/desktopNotificationMode";
 
-/** Two Code threads, the first open in the pane, each with activity to have read. */
+/** Two checkout threads, the first open in the pane, each with activity to have read. */
 async function twoThreads(): Promise<CheckoutThreadClient> {
   const base = codes();
   const threads = (await checkoutThreadRows(base, 2))();
@@ -31,7 +31,7 @@ async function twoThreads(): Promise<CheckoutThreadClient> {
   };
 }
 
-/** Zen with one card, live on the given Code thread. */
+/** Zen with one card, live on the given checkout thread. */
 function zenShowing(threadId: string, title: string): ZenClient {
   const at = "2026-07-26T12:00:00.000Z";
   const sourceContext = {
@@ -88,7 +88,7 @@ function zenShowing(threadId: string, title: string): ZenClient {
   } as never;
 }
 
-/** The Code threads this window keeps as marked unread. */
+/** The checkout threads this window keeps as marked unread. */
 function markedUnread(): ReadonlyArray<string> {
   const kept = JSON.parse(localStorage.getItem("octant.code.readCursors.v2") ?? "{}");
   return Object.values(kept.hosts ?? {}).flatMap(

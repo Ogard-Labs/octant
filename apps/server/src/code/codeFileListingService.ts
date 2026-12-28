@@ -54,7 +54,7 @@ export interface CodeFileListingServiceOptions {
 }
 
 /**
- * Bounded, read-only listing of the repository bound to a Code thread.
+ * Bounded, read-only listing of the repository bound to a checkout thread.
  *
  * Every path this service touches runs the same confinement sequence the Work
  * research source port uses — canonicalize the relative path, realpath the

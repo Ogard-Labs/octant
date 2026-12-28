@@ -109,7 +109,7 @@ const providers = {
 
 /**
  * A loopback host that answers the routes `octant agent` walks to start a
- * Code thread, and records what the terminal asked for.
+ * checkout thread, and records what the terminal asked for.
  */
 function host(codeAccessPersistence: "current-session" | "project-default") {
   const seen: LocalControlRequest[] = [];
@@ -350,7 +350,7 @@ function workHost() {
   return { session, workCommands };
 }
 
-describe("starting a Code thread from the terminal", () => {
+describe("starting a checkout thread from the terminal", () => {
   it("asks for the Project's remembered Full access, the request the app's composer sends", async () => {
     const fake = host("project-default");
 
@@ -508,8 +508,8 @@ describe("starting a Code thread from the terminal", () => {
   });
 });
 
-describe("starting a Work thread from the terminal with an asked-for access", () => {
-  it("creates a Work thread with its requested access atomically", async () => {
+describe("starting a folder thread from the terminal with an asked-for access", () => {
+  it("creates a folder thread with its requested access atomically", async () => {
     const fake = workHost();
 
     const result = await createAgentThread(fake.session, {
@@ -526,7 +526,7 @@ describe("starting a Work thread from the terminal with an asked-for access", ()
     expect(change).toMatchObject({ access: "full-access" });
   });
 
-  it("carries the sandbox with the Work thread's initial Full access", async () => {
+  it("carries the sandbox with the folder thread's initial Full access", async () => {
     const fake = workHost();
 
     const result = await createAgentThread(fake.session, {
@@ -544,7 +544,7 @@ describe("starting a Work thread from the terminal with an asked-for access", ()
     expect(change).toMatchObject({ access: "full-access", fullAccessSandbox: true });
   });
 
-  it("moves a new Work thread to Plan through the composer's access command", async () => {
+  it("moves a new folder thread to Plan through the composer's access command", async () => {
     const fake = workHost();
 
     const result = await createAgentThread(fake.session, {
@@ -561,7 +561,7 @@ describe("starting a Work thread from the terminal with an asked-for access", ()
     expect(change).toMatchObject({ access: "plan", expectedVersion: 1 });
   });
 
-  it("keeps the per-run Full access flag on a Work thread created at Full access", async () => {
+  it("keeps the per-run Full access flag on a folder thread created at Full access", async () => {
     const fake = workHost();
 
     const result = await createAgentThread(fake.session, {
@@ -626,7 +626,7 @@ describe("starting a Work thread from the terminal with an asked-for access", ()
     expect(turns[0]?.body).toMatchObject({ threadMentionIds: [mentionId] });
   });
 
-  it("reads an archived Work thread through its own route, which the list read leaves out", async () => {
+  it("reads an archived folder thread through its own route, which the list read leaves out", async () => {
     const fake = workHost();
     const archivedId = "71000000-0000-4000-8000-0000000000a1";
     const reads: string[] = [];
@@ -693,7 +693,7 @@ describe("starting a Work thread from the terminal with an asked-for access", ()
     expect(fake.workCommands()).toEqual([]);
   });
 
-  it("refuses --access on a Chat thread", async () => {
+  it("refuses --access on a text thread", async () => {
     const fake = chatHost();
 
     const result = await createAgentThread(fake.session, {
@@ -721,7 +721,7 @@ const folderlessThread = {
   updatedAt: now,
 };
 
-/** A host that holds one Chat thread and no Projects, and records the shell commands it is sent. */
+/** A host that holds one text thread and no Projects, and records the shell commands it is sent. */
 function chatHost(
   options: {
     duplicateNames?: boolean;
@@ -811,7 +811,7 @@ function chatHost(
   return { session, shell, commands, probed };
 }
 
-describe("a Chat thread in the terminal's window", () => {
+describe("a text thread in the terminal's window", () => {
   it("waits for cold provider discovery before selecting an account", async () => {
     const fake = chatHost({ cold: true });
     expect(
@@ -854,7 +854,7 @@ describe("a Chat thread in the terminal's window", () => {
     expect(fake.commands).toEqual([]);
   });
 
-  it("selects the requested CLI account before returning a new Chat thread", async () => {
+  it("selects the requested CLI account before returning a new text thread", async () => {
     const fake = chatHost();
     expect(
       await createAgentThread(fake.session, {
@@ -949,7 +949,7 @@ describe("a Chat thread in the terminal's window", () => {
   });
 });
 
-/** A Chat thread whose newest turn is parked on the lead's question. */
+/** A text thread whose newest turn is parked on the lead's question. */
 function chatViewParkedOnQuestion(version = 7, outcome: "waiting" | "completed" = "waiting") {
   const digest = "a".repeat(64);
   const turnId = "61000000-0000-4000-8000-000000000001";
@@ -1190,7 +1190,7 @@ describe("a Chat lead's question in the terminal", () => {
   });
 });
 
-describe("Code threads in the terminal", () => {
+describe("Checkout threads in the terminal", () => {
   const threadId = "84000000-0000-4000-8000-000000000001";
   const threadView = {
     thread: {

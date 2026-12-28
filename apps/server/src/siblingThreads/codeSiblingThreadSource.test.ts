@@ -171,7 +171,7 @@ describe("Code sibling-thread state", () => {
 });
 
 describe("Code sibling-thread source", () => {
-  it("lists the persisted Code threads of the asked Project and marks completed and archived ones closed", () => {
+  it("lists the persisted checkout threads of the asked Project and marks completed and archived ones closed", () => {
     const open = checkoutThread("a1000000-0000-4000-8000-000000000031");
     const completed = checkoutThread("a1000000-0000-4000-8000-000000000032", {
       completedAt: "2026-10-14T07:00:00.000Z",
@@ -208,7 +208,7 @@ describe("Code sibling-thread source", () => {
     });
   });
 
-  it("resolves nothing for an id with no Code thread row, such as a child run or a deleted thread", () => {
+  it("resolves nothing for an id with no checkout thread row, such as a child run or a deleted thread", () => {
     const source = codeSiblingThreadSource(
       evidenceFor({ threads: [checkoutThread("a1000000-0000-4000-8000-000000000041")] }),
       windowId,

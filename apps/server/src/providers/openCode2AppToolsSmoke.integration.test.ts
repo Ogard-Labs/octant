@@ -277,7 +277,7 @@ describe("OpenCode 2.x app-managed tools", () => {
         expect(probe.detectedVersion).toMatch(/^opencode v2\./);
         expect(probe.capabilities.appManagedTools).toBe("supported");
 
-        // The turn runs through the driver's own send, as a Chat thread with
+        // The turn runs through the driver's own send, as a text thread with
         // app tools does, with this test answering as Octant's host.
         const sessionId = decodeProviderSessionId("80000000-0000-4000-8000-000000000459");
         const tools = [

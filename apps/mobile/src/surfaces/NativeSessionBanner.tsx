@@ -31,7 +31,7 @@ export interface NativeSessionBannerProps {
 
 /**
  * Says that a thread continues a session started outside Octant, with the
- * conversation it brought along, and on an empty Work or Code thread lets the
+ * conversation it brought along, and on an empty folder or checkout thread lets the
  * host's own person pick such a session to continue.
  */
 export function NativeSessionBanner(props: NativeSessionBannerProps) {

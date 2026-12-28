@@ -45,7 +45,7 @@ export function WorkPromotionFlow(props: WorkPromotionFlowProps) {
   >([]);
   const errorMessage = localError ?? props.controller.errorMessage;
   // Every Code model this host reports may be unusable for Code. Approving with
-  // no choice would create a linked Code thread with no model, so the flow says
+  // no choice would create a linked checkout thread with no model, so the flow says
   // so and refuses instead of presenting an empty picker and a dead button.
   const selectedArtifact = props.controller.availableArtifactRefs[Number(artifactIndex)];
   const selectedTarget = props.targetCodeProjectLabels[Number(targetIndex)];

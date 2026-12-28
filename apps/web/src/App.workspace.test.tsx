@@ -143,7 +143,7 @@ async function openQuickDockTool(
   else await openFromPanelAdd(user, tool);
 }
 
-/** The Code thread's Browser with a live page, as the host reads it. */
+/** The checkout thread's Browser with a live page, as the host reads it. */
 function liveBrowserSnapshot(contextId: string) {
   return {
     status: "running",
@@ -618,7 +618,7 @@ describe("App", () => {
       );
       const rail = await screen.findByRole("navigation", { name: "Destinations" });
       const pin = await within(rail).findByRole("button", { name: "Octant, unread" });
-      // The initial Code thread composer loads on demand and takes focus on mount.
+      // The initial checkout thread composer loads on demand and takes focus on mount.
       // Let it settle before moving keyboard focus to the sidebar rail pin so it
       // cannot steal focus between `pin.focus()` and `Enter` under CI load.
       // Run on its own, the composer's chunk is cold and took longer than the
@@ -1894,7 +1894,7 @@ describe("App", () => {
     ).toHaveLength(1);
   });
 
-  it("opens the exact Code thread carried by an Electron Project-window target", async () => {
+  it("opens the exact checkout thread carried by an Electron Project-window target", async () => {
     const shellApi = client(bootstrap());
     const hostBridge: OctantHostBridge = {
       ...credentialHostOperations(),
@@ -2213,7 +2213,7 @@ describe("App", () => {
     expect(screen.queryByRole("dialog", { name: "Search threads" })).toBeNull();
   }, 15_000);
 
-  it("lists an archived Chat thread the host search reports in the Archived group", async () => {
+  it("lists an archived text thread the host search reports in the Archived group", async () => {
     const user = userEvent.setup();
     const chatApi = chats();
     vi.mocked(chatApi.search).mockResolvedValue([archivedFolderlessThread()]);
@@ -2682,7 +2682,7 @@ describe("App", () => {
     const user = userEvent.setup();
     const initial = codeShellBootstrap();
     const firstPane = initial.workspace.layouts.code;
-    if (firstPane.kind !== "pane") throw new Error("Expected the Code thread pane.");
+    if (firstPane.kind !== "pane") throw new Error("Expected the checkout thread pane.");
     const secondPaneId = "00000000-0000-4000-8000-000000000912" as never;
     const secondThreadId = "30000000-0000-4000-8000-000000000913" as never;
     const split = applyWorkspaceOperation(initial.workspace, {
@@ -3997,7 +3997,7 @@ describe("App", () => {
     const user = userEvent.setup();
     const initial = codeShellBootstrap();
     const firstPane = initial.workspace.layouts.code;
-    if (firstPane.kind !== "pane") throw new Error("Expected the Code thread pane.");
+    if (firstPane.kind !== "pane") throw new Error("Expected the checkout thread pane.");
     const secondPaneId = "00000000-0000-4000-8000-000000000912" as never;
     const secondThreadId = "30000000-0000-4000-8000-000000000913" as never;
     const split = applyWorkspaceOperation(initial.workspace, {
@@ -4748,7 +4748,7 @@ describe("App", () => {
     };
     const initial = codeShellBootstrap();
     const firstPane = initial.workspace.layouts.code;
-    if (firstPane.kind !== "pane") throw new Error("Expected the Code thread pane.");
+    if (firstPane.kind !== "pane") throw new Error("Expected the checkout thread pane.");
     const draftPaneId = "00000000-0000-4000-8000-000000000928" as never;
     const split = applyWorkspaceOperation(initial.workspace, {
       kind: "split-pane",
@@ -4862,7 +4862,7 @@ describe("App", () => {
     const user = userEvent.setup();
     const initial = codeShellBootstrap();
     const firstPane = initial.workspace.layouts.code;
-    if (firstPane.kind !== "pane") throw new Error("Expected the Code thread pane.");
+    if (firstPane.kind !== "pane") throw new Error("Expected the checkout thread pane.");
     const projectPaneId = "00000000-0000-4000-8000-000000000918" as never;
     const split = applyWorkspaceOperation(initial.workspace, {
       kind: "split-pane",
@@ -5159,7 +5159,7 @@ describe("App", () => {
     );
   }, 15_000);
 
-  it("opens Review beside the active Code thread from Environment's Changes row", async () => {
+  it("opens Review beside the active checkout thread from Environment's Changes row", async () => {
     const user = userEvent.setup();
     const projectApi = projects({
       ...projectBootstrap(),
@@ -5993,7 +5993,7 @@ describe("prompt links", () => {
       ] as const;
     };
 
-    // The Code thread's composer, empty.
+    // The checkout thread's composer, empty.
     const [alone, withProject] = await openMenu();
     expect(alone).toHaveAttribute("aria-disabled", "true");
     expect(withProject).toHaveAttribute("aria-disabled", "true");
@@ -6049,7 +6049,7 @@ describe("prompt links", () => {
     expect(writeText).not.toHaveBeenCalled();
   });
 
-  it("puts a linked prompt into a Code, Work or Chat thread's composer, asks before replacing its words, and sends nothing", async () => {
+  it("puts a linked prompt into a checkout, folder or text thread's composer, asks before replacing its words, and sends nothing", async () => {
     const user = userEvent.setup();
     const { hostBridge, send } = linkBridge();
     const codeApi = renderWith(hostBridge);
@@ -6194,7 +6194,7 @@ describe("prompt links", () => {
     expect(screen.queryByRole("option", { name: /^Whole Project conversation/ })).toBeNull();
   });
 
-  it("puts a linked prompt into a Work thread's composer and sends nothing", async () => {
+  it("puts a linked prompt into a folder thread's composer and sends nothing", async () => {
     const { hostBridge, send } = linkBridge();
     const folderThread = decodeThreadWithFolderGrant({
       id: folderThreadId,

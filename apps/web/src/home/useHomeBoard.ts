@@ -7,16 +7,16 @@ import type {
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { readThreadBoard, type BoardEntry } from "../threadBoard/readThreadBoard";
 
-/** The window's own board reads, for the one read Home makes of its Code and Work threads. */
+/** The window's own board reads, for the one read Home makes of its checkout and folder threads. */
 export interface HomeBoardSource {
   readonly loadCode: (query: CodeBoardQuery) => Promise<CodeBoardView>;
-  /** Absent while the window's Work threads are off. */
+  /** Absent while the window's folder threads are off. */
   readonly loadWork?: ((query: WorkBoardQuery) => Promise<WorkBoardView>) | undefined;
   /** Moves when a thread's facts may have changed; nothing here runs on a timer. */
   readonly revision: string;
 }
 
-/** What the host's board says of the Code and Work threads, latest first. */
+/** What the host's board says of the checkout and folder threads, latest first. */
 export interface HomeBoard {
   /** `failed` keeps whatever entries were read before. */
   readonly status: "loading" | "ready" | "failed";

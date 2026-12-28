@@ -64,7 +64,7 @@ export function reviewFlowsRoleNames(
 }
 
 /**
- * The `review-flows` block for one Code thread's turn, or undefined when the
+ * The `review-flows` block for one checkout thread's turn, or undefined when the
  * thread reads none. Who reads flows is decided by the pure
  * `reviewFlowsFramingFor`; this only gathers its facts.
  */

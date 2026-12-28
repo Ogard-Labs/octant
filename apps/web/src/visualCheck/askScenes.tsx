@@ -175,7 +175,7 @@ const harnessClient: Pick<NativeHarnessClient, "decideApproval" | "command"> = {
   }),
 };
 
-/** One of each kind of ask, in the order a Code thread's stack holds them. */
+/** One of each kind of ask, in the order a checkout thread's stack holds them. */
 function AskFamily() {
   return (
     <>

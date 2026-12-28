@@ -259,7 +259,7 @@ it("saves RF64 WAV audio returned by the configured voice endpoint", async () =>
   expect(Uint8Array.from(await readFile(join(folder, "audio", "rf64.wav")))).toEqual(rf64Bytes);
 });
 
-it("writes into a Code thread's linked git worktree rather than the main project checkout", async () => {
+it("writes into a checkout thread's linked git worktree rather than the main project checkout", async () => {
   const projectRoot = join(dir, "project");
   const worktreeRoot = join(dir, "worktree");
   await mkdir(projectRoot);

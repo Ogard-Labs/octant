@@ -87,7 +87,7 @@ describe("mobile mock scenarios", () => {
     const threadId = "50000000-0000-4000-8000-000000000001";
     const read = await readMobileThreadGoal(transport, threadId);
     const goal = read.status === "ready" ? read.projection.goal : null;
-    if (goal === null) throw new Error("The sample Work thread has no goal.");
+    if (goal === null) throw new Error("The sample folder thread has no goal.");
     const pause = {
       kind: "pause-thread-goal",
       threadId: goal.threadId,
@@ -658,7 +658,7 @@ describe("the sample workspace a store reviewer browses", () => {
     ).toBe(true);
   });
 
-  it("gives each Code thread the pull request the Pull requests list links to it", async () => {
+  it("gives each checkout thread the pull request the Pull requests list links to it", async () => {
     const scenario = createMobileMockScenario("full");
     const transport = scenario.transports[0]!;
     const board = decodeCodeBoardView(

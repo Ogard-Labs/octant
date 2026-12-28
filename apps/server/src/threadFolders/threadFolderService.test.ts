@@ -299,7 +299,7 @@ describe("ThreadFolderService", () => {
     }
   });
 
-  it("never moves a pinned Work or Chat thread either", () => {
+  it("never moves a pinned folder or text thread either", () => {
     const open = {
       projectId: PROJECT_A,
       lifecycle: "active",

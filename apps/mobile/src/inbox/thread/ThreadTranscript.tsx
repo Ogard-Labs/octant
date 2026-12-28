@@ -104,7 +104,7 @@ export interface ThreadTranscriptProps {
   readonly onContinueOnDesktop?:
     | ((turnId: string, message: ContinuationMessage) => void)
     | undefined;
-  /** Opens a Code thread's changes; absent where they cannot be read. */
+  /** Opens a checkout thread's changes; absent where they cannot be read. */
   readonly onOpenReview?: (() => void) | undefined;
   /** Opens a file a Code reply cites; absent where the host cannot be asked to place it. */
   readonly onOpenCitedFile?: ((path: string) => void) | undefined;

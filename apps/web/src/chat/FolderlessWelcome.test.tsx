@@ -512,7 +512,7 @@ describe("FolderlessWelcome", () => {
     expect(screen.queryByText(/started/)).toBeNull();
   });
 
-  it("with ⌘↩ always, ⌘⇧↩ starts a Chat thread and stays while Enter breaks the line", async () => {
+  it("with ⌘↩ always, ⌘⇧↩ starts a text thread and stays while Enter breaks the line", async () => {
     writeComposerSendKey("mod-enter");
     const user = userEvent.setup();
     const onCreateChat = vi.fn(

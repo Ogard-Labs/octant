@@ -83,7 +83,7 @@ export interface CanvasDesignAssetPorts {
     readonly maximumBytes: number;
   }) => Promise<CanvasDesignAssetRead>;
   /**
-   * A file under the folder a Work thread is bound to, or the checkout a Code
+   * A file under the folder a folder thread is bound to, or the checkout a Code
    * thread is bound to. Never called for Chat.
    */
   readonly projectFile: (input: {

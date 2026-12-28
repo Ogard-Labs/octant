@@ -40,7 +40,7 @@ function chatTab(index: number) {
   };
 }
 
-/** The focused thread's controls: a Code thread's, with Environment, unless `environment` is false. */
+/** The focused thread's controls: a checkout thread's, with Environment, unless `environment` is false. */
 function paneTools(
   options: { readonly environment?: boolean; readonly sidePanelShown?: boolean } = {},
 ) {
@@ -1029,7 +1029,7 @@ describe("SplitWorkspace", () => {
     expect(tools.onTogglePanel).toHaveBeenCalledWith(firstPaneId, "side", side, false);
   });
 
-  it("offers a Chat thread and a Code thread a place in their header for their own menu, before the panel toggles", () => {
+  it("offers a text thread and a checkout thread a place in their header for their own menu, before the panel toggles", () => {
     function ThreadMenu() {
       const place = useContext(ThreadHeaderActionsContext);
       if (place === undefined) return <span>No place offered</span>;
@@ -1077,7 +1077,7 @@ describe("SplitWorkspace", () => {
         />
       </PaneDockToolsContext.Provider>,
     );
-    // A Code thread's Share as link, Export and Hand off stand in the same place.
+    // A checkout thread's Share as link, Export and Hand off stand in the same place.
     expect(screen.queryByText("No place offered")).toBeNull();
     const codePane = screen.getByRole("region", { name: "Workspace pane: Code task" });
     const codePlace = within(codePane)
@@ -1103,7 +1103,7 @@ describe("SplitWorkspace", () => {
         />
       </PaneDockToolsContext.Provider>,
     );
-    // The focused Chat thread has no Environment; the resting Code thread has
+    // The focused text thread has no Environment; the resting checkout thread has
     // Environment, bottom panel (left) and side panel (right) from its mode.
     expect(headerControls(screen.getByRole("region", { name: "Workspace pane: Chat 0" }))).toEqual([
       "Show bottom panel",
@@ -1121,7 +1121,7 @@ describe("SplitWorkspace", () => {
     expect(tools.onTogglePanel).toHaveBeenCalledWith(secondPaneId, "side", side, true);
   });
 
-  it("offers a resting Chat thread none of the focused Code thread's controls", () => {
+  it("offers a resting text thread none of the focused checkout thread's controls", () => {
     render(
       <PaneDockToolsContext.Provider value={paneTools()}>
         <SplitWorkspace

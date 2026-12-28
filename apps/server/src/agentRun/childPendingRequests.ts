@@ -102,7 +102,7 @@ export interface ChildParentReads {
 
 /**
  * Whether a window may list a child waiting under `threadId`: the parent is a
- * live, active Code or Work thread in an active project that window is bound
+ * live, active checkout or folder thread in an active project that window is bound
  * to. A purged, archived, or unknown parent, or one whose project is gone,
  * lists nothing.
  */

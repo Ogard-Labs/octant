@@ -89,7 +89,7 @@ function createService(
     cancellations: [],
     fail: false,
     async createApprovalGatedThread(input) {
-      if (checkoutThreadPort.fail) throw new Error("code thread unavailable");
+      if (checkoutThreadPort.fail) throw new Error("checkout thread unavailable");
       checkoutThreadPort.creations.push({
         proposalId: input.proposalId,
         originArtifactRefs: input.originArtifactRefs,
@@ -194,7 +194,7 @@ describe("WorkPromotionService", () => {
     expect(projection.lookup(ids.proposal)?.proposal.status).toBe("proposed");
   });
 
-  it("approves a proposed promotion and creates a linked approval-gated Code thread", async () => {
+  it("approves a proposed promotion and creates a linked approval-gated checkout thread", async () => {
     const { service, projection, checkoutThreadPort } = createService();
     await service.execute(proposeCommand());
     const result = await service.execute(approveCommand(1));
@@ -241,7 +241,7 @@ describe("WorkPromotionService", () => {
     expect(harness.checkoutThreadPort.creations).toHaveLength(0);
   });
 
-  it("dismisses a proposed promotion without creating a Code thread", async () => {
+  it("dismisses a proposed promotion without creating a checkout thread", async () => {
     const { service, projection, checkoutThreadPort } = createService();
     await service.execute(proposeCommand());
     const result = await service.execute(transitionCommand("dismiss-work-promotion", 1));
@@ -254,7 +254,7 @@ describe("WorkPromotionService", () => {
     expect(projection.lookup(ids.proposal)?.proposal.status).toBe("dismissed");
   });
 
-  it("expires a proposed promotion without creating a Code thread", async () => {
+  it("expires a proposed promotion without creating a checkout thread", async () => {
     const { service, projection } = createService();
     await service.execute(proposeCommand());
     const result = await service.execute(transitionCommand("expire-work-promotion", 1));
@@ -264,7 +264,7 @@ describe("WorkPromotionService", () => {
     expect(projection.lookup(ids.proposal)?.proposal.status).toBe("expired");
   });
 
-  it("denies approval of an already-approved promotion (no second Code thread)", async () => {
+  it("denies approval of an already-approved promotion (no second checkout thread)", async () => {
     const { service, checkoutThreadPort } = createService();
     await service.execute(proposeCommand());
     await service.execute(approveCommand(1));
@@ -347,7 +347,7 @@ describe("WorkPromotionService", () => {
     expect(result.failure.code).toBe("conflict");
   });
 
-  it("rejects approval when the linked Code thread cannot be created", async () => {
+  it("rejects approval when the linked checkout thread cannot be created", async () => {
     const harness = createService();
     await harness.service.execute(proposeCommand());
     harness.checkoutThreadPort.fail = true;
@@ -509,7 +509,7 @@ describe("WorkPromotionService", () => {
     expect(result.failure.code).toBe("unauthorized");
   });
 
-  it("cancels the created Code thread when a concurrent dismiss wins the approval race", async () => {
+  it("cancels the created checkout thread when a concurrent dismiss wins the approval race", async () => {
     const harness = createService();
     await harness.service.execute(proposeCommand());
     // Simulate a concurrent dismiss winning: the projection is updated to
@@ -536,7 +536,7 @@ describe("WorkPromotionService", () => {
     expect(harness.checkoutThreadPort.cancellations[0]?.checkoutThreadId).toBe(ids.checkoutThread);
   });
 
-  it("does not cancel the Code thread when a transient journal outage fails the append", async () => {
+  it("does not cancel the checkout thread when a transient journal outage fails the append", async () => {
     const harness = createService();
     await harness.service.execute(proposeCommand());
     // Simulate a transient journal outage: the append fails but the
@@ -553,7 +553,7 @@ describe("WorkPromotionService", () => {
     expect(harness.checkoutThreadPort.cancellations).toHaveLength(0);
   });
 
-  it("does not cancel the Code thread when a concurrent approve wins the race", async () => {
+  it("does not cancel the checkout thread when a concurrent approve wins the race", async () => {
     const harness = createService();
     await harness.service.execute(proposeCommand());
     // Simulate a concurrent approve winning: the projection is updated to

@@ -695,7 +695,7 @@ describe("how a turn that did not finish ended", () => {
     expect(host.textContent).toContain("Running");
   });
 
-  it("keeps one line for each usage-limit stop of a Work thread but the one the working pill names", () => {
+  it("keeps one line for each usage-limit stop of a folder thread but the one the working pill names", () => {
     const resetsAt = "2026-11-25T14:30:00.000Z";
     const held = (kind: string, reset?: string) => ({
       status: "waiting",
@@ -739,7 +739,7 @@ describe("how a turn that did not finish ended", () => {
     expect(text("mobile-work-limit-w4")).toMatch(/reached a temporary rate limit/);
   });
 
-  it("keeps a line for the stop that holds a Code thread, and for no stop before it", () => {
+  it("keeps a line for the stop that holds a checkout thread, and for no stop before it", () => {
     const held = { status: "waiting" as const, reply: "", usageLimit: { kind: "temporary" } };
     const thread = code([held, held] as never);
     const { text, draw } = transcript({ ...thread, stopInPill: "op2" });

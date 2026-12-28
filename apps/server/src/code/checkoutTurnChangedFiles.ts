@@ -51,7 +51,7 @@ export interface RepositoryTreeChanges {
 
 /**
  * Combine tree changes observed across several repositories in a multi-repo
- * Code thread, tagging each entry with its repository label and checkout id
+ * checkout thread, tagging each entry with its repository label and checkout id
  * while keeping the single global path bound (`MAX_CODE_TURN_CHANGED_PATHS`).
  */
 export function turnChangedFilesAcrossRepositories(

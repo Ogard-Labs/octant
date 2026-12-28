@@ -622,7 +622,7 @@ describe("Code language reads", () => {
     ...overrides,
   });
 
-  it("lets a Code thread read under every posture, Plan and a marked thread included, without asking", () => {
+  it("lets a checkout thread read under every posture, Plan and a marked thread included, without asking", () => {
     for (const executionPolicy of [
       "plan",
       "approval-gated",

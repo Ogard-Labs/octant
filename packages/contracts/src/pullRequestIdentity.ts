@@ -152,7 +152,7 @@ export const CodePullRequestLinkCreatedV2 = Schema.Struct({
 export type CodePullRequestLinkCreatedV2 = typeof CodePullRequestLinkCreatedV2.Type;
 
 /**
- * Records an additional Code thread linked to an existing pull-request link.
+ * Records an additional checkout thread linked to an existing pull-request link.
  * Forge-neutral already, so it stays `@1` for every forge.
  */
 export const CodePullRequestLinkThreadAttached = Schema.Struct({

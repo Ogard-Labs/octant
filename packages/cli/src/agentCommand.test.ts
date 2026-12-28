@@ -29,7 +29,7 @@ function session(
 }
 
 /**
- * The routes the terminal walks to open an existing Chat thread in its window
+ * The routes the terminal walks to open an existing text thread in its window
  * before it reads the thread's harness session; undefined for any other route.
  */
 function folderlessThreadOpening(
@@ -522,7 +522,7 @@ describe("octant agent command line", () => {
       }
     });
 
-    it("adds nothing after a no and starts the Chat thread the folder gave before", async () => {
+    it("adds nothing after a no and starts the text thread the folder gave before", async () => {
       const { root, inside } = await checkout();
       try {
         const { requests, stdout, created } = await run({ cwd: inside, answer: "n\n" });
@@ -1428,7 +1428,7 @@ describe("octant agent Chat lead question", () => {
   const attemptId = "62000000-0000-4000-8000-000000000001";
   const now = "2026-10-16T09:00:00.000Z";
 
-  /** The Chat thread as the host reads it: parked on a question, then finished. */
+  /** The text thread as the host reads it: parked on a question, then finished. */
   function chatView(state: "parked" | "answered", asked?: Record<string, unknown>) {
     const digest = "a".repeat(64);
     const base = folderlessThreadOpening(threadId, {

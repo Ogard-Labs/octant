@@ -162,7 +162,7 @@ export interface ZenServiceDependencies {
   readonly localHostId: HostId;
   readonly threadCatalog?: Pick<ZenThreadCatalog, "resolve" | "search">;
   /**
-   * Whether a terminal is one this window's Code thread owns. Zen pins a shell
+   * Whether a terminal is one this window's checkout thread owns. Zen pins a shell
    * it can name; whether the caller may reach it stays Code's decision.
    */
   readonly codeTerminals?: ZenCodeTerminalPort;
@@ -427,7 +427,7 @@ export class ZenService {
   }
 
   /**
-   * Pin a terminal one of this window's Code threads owns.
+   * Pin a terminal one of this window's checkout threads owns.
    *
    * The card is written by the server from a terminal the caller merely names.
    * Two questions are asked before it exists, and both are asked of whoever
@@ -593,7 +593,7 @@ export class ZenService {
   }
 
   /**
-   * Dock a research browser onto a Work or Code thread this window may see.
+   * Dock a research browser onto a folder or checkout thread this window may see.
    *
    * Resolved through the same thread catalog that pins a card, so the dock
    * carries the thread's own source context and nothing the caller wrote. The

@@ -16,7 +16,7 @@ import type {
 } from "./managedWorktreeService";
 
 /**
- * What a Code thread imported from Octant has to continue from: Octant's
+ * What a checkout thread imported from Octant has to continue from: Octant's
  * worktree as it stands, or, once that folder is gone, the branch it was on.
  * Everything here only reads. Octant's folder is Octant's checkout, so its
  * status is read with Git's optional locks off and nothing is written there
@@ -40,7 +40,7 @@ export type ImportedCodeWorktreeReading =
   | Readonly<{ status: "unavailable" }>;
 
 /**
- * Which Code threads came from Octant and have not yet moved onto a worktree
+ * Which checkout threads came from Octant and have not yet moved onto a worktree
  * of this host's own. A thread on a checkout both apps reach (the Project's
  * own folder) has no receipt to say so, so the import's own record does.
  */
@@ -255,7 +255,7 @@ export function importedThreadContinuationMessage(
 }
 
 /**
- * Reads which Code threads came from Octant from the import's own records,
+ * Reads which checkout threads came from Octant from the import's own records,
  * and whether each has since left for a worktree of this host's own (its move
  * record says `fromOctant`). Read on each turn start, so the answer follows
  * the journal without a cache to keep current.

@@ -279,7 +279,7 @@ export interface CheckoutThreadClient extends Partial<ProjectHookClient> {
     readonly before?: string;
     readonly limit?: number;
   }): Promise<CheckoutArchivedThreads>;
-  /** Message search over the Code threads the host lists for this window. */
+  /** Message search over the checkout threads the host lists for this window. */
   searchTranscript(query: string): Promise<CodeTranscriptSearch>;
   thread(threadId: ThreadId, signal?: AbortSignal): Promise<CheckoutThreadView>;
   execute(
@@ -376,7 +376,7 @@ export interface CheckoutThreadClient extends Partial<ProjectHookClient> {
   setProjectPullRequestAutoFix?(
     command: CodeProjectPullRequestAutoFixCommand,
   ): Promise<CodeProjectPullRequestSwitchOutcome>;
-  /** Tells the host the person is composing in a Code thread, so Auto-fix holds back. */
+  /** Tells the host the person is composing in a checkout thread, so Auto-fix holds back. */
   noteComposerActivity?(threadId: ThreadId): Promise<void>;
   /**
    * The authorized Code Home activity view: one initial read with totals and
@@ -452,7 +452,7 @@ export interface CheckoutThreadClient extends Partial<ProjectHookClient> {
    * Open a path a reply cited, as the reply wrote it. The host answers with a
    * checkout-relative path for `openFile`, or a read-only file elsewhere on
    * the host whose text is fetched through `content`, or why it refused.
-   * Optional because only the Code thread surfaces carry it.
+   * Optional because only the checkout thread surfaces carry it.
    */
   openCitedFile?(
     threadId: ThreadId,

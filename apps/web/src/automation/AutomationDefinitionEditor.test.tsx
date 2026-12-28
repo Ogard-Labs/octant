@@ -604,7 +604,7 @@ describe("AutomationDefinitionEditor creation", () => {
     expect(screen.queryByLabelText("Access for each run")).toBeNull();
     expect(screen.queryByLabelText(/Stay quiet/)).toBeNull();
     expect(screen.getByText(/without access to files, commands or Git/)).toBeVisible();
-    // A Chat routine may also continue in a Chat thread of its Project.
+    // A Chat routine may also continue in a text thread of its Project.
     expect(screen.getByLabelText("Each run")).toHaveTextContent("Starts a new thread");
     await userEvent.type(screen.getByLabelText("Name"), "Morning briefing");
     await userEvent.type(screen.getByLabelText("Task for each run"), "Brief me on the day.");

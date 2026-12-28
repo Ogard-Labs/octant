@@ -114,7 +114,7 @@ export interface HomeStartInput {
   readonly folderlessThreadClient: FolderlessThreadClient;
   readonly codeCheckouts: ReadonlyArray<CodeCheckoutIdentity>;
   readonly checkoutThreadClient: CheckoutThreadClient;
-  /** Active Code threads held in window memory across all modes, for Pinned threads. */
+  /** Active checkout threads held in window memory across all modes, for Pinned threads. */
   readonly checkoutThreadNavigation?: ReadonlyArray<CheckoutThreadNavigationItem> | undefined;
   /** The Chat and Work rows the window lists, whichever mode is in front, for Pinned threads. */
   readonly pinnableThreads?: ReadonlyArray<WorkingNowThread> | undefined;
@@ -200,7 +200,7 @@ export interface HomeStartInput {
   readonly workRequestClient: LaunchedShellClients["workRequestClient"];
   readonly folderTurnClient: FolderTurnClient;
   readonly workspace: ShellController["workspace"];
-  /** The host's board of Code and Work threads, read while Home is open. */
+  /** The host's board of checkout and folder threads, read while Home is open. */
   readonly board: HomeBoard;
   readonly onOpenBoardEntry: (entry: BoardEntry) => void;
   /** Whether the sidebar is on screen and lists threads. */
@@ -233,7 +233,7 @@ export type HomeSources = Omit<
   /** What the window's thread lists count, for Home's own line of them. */
   readonly counts: HomeThreadCounts;
   readonly loadCodeBoard: (query: CodeBoardQuery) => Promise<CodeBoardView>;
-  /** Absent while Work threads are off. */
+  /** Absent while folder threads are off. */
   readonly loadWorkBoard: FolderThreadClient["queryBoard"] | undefined;
 };
 

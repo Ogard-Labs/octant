@@ -254,7 +254,7 @@ describe("placing cited paths for Work and Chat", () => {
     });
   });
 
-  it("refuses relative paths for Chat threads and canonicalizes absolute and tilde paths", async () => {
+  it("refuses relative paths for text threads and canonicalizes absolute and tilde paths", async () => {
     expect(await locateHostOnlyCitedFile("notes/plan.md", outside)).toEqual({
       kind: "no-folder",
     });

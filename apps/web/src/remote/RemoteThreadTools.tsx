@@ -119,7 +119,7 @@ export function RemoteThreadToolPanel(props: {
 }
 
 /**
- * A Code thread's iOS Simulator over the device session: the destinations,
+ * A checkout thread's iOS Simulator over the device session: the destinations,
  * the live screen and the input, the same workbench a window draws. The live
  * view needs the Octant desktop app on the Mac, which the host says when it
  * is missing. In a Full-access thread input just runs; below it, the device
@@ -164,7 +164,7 @@ export function RemoteCodeSimulator(props: {
 }
 
 /**
- * A Code thread's changes over the device session: the same Review a window
+ * A checkout thread's changes over the device session: the same Review a window
  * draws, file by file, with the turn a card named. Staging and reversing
  * hunks just run in a Full-access thread; below it, the device confirms each
  * on this page, where a window would confirm natively.
@@ -203,7 +203,7 @@ export function RemoteCodeReview(props: {
 type GitObservation = Extract<CodeOperationResult, { readonly kind: "git-observed" }>;
 
 /**
- * A Code thread's Pull request form and review over the device session. A
+ * A checkout thread's Pull request form and review over the device session. A
  * device the host's own person paired at Full also reads and attaches the
  * thread's Browser proof; every other device is offered no proof option and
  * is refused proof reads by the host.
@@ -482,7 +482,7 @@ function setRememberedTerminalId(
 }
 
 /**
- * A Code thread's terminal over the device session for a Full person-paired
+ * A checkout thread's terminal over the device session for a Full person-paired
  * browser: reuses `CodeTerminalPane` with its Browser grant switch and host
  * state, attaching an existing shell or starting one for this session.
  */

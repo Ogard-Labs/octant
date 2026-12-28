@@ -97,8 +97,8 @@ const pickedModel: ThreadHelperModel = {
   modelId: "b" as never,
 };
 
-describe("the review flows block for a Code thread a person started", () => {
-  it("sends the ordinary block where flows are for every Code thread and Settings routes agents by model roles", () => {
+describe("the review flows block for a checkout thread a person started", () => {
+  it("sends the ordinary block where flows are for every checkout thread and Settings routes agents by model roles", () => {
     const block = reviewFlowsBlockFor(sources({ helperModels: settingsRoles }), started(), false);
     expect(block?.kind).toBe("review-flows");
     expect(block?.text).toContain("Say which flow you chose.");

@@ -18,7 +18,7 @@ describe("projectWork", () => {
     expect([...counts.keys()]).toEqual(["chat-project"]);
   });
 
-  it("counts Work and Code threads that are not archived, and not a Project's own conversation", () => {
+  it("counts folder and checkout threads that are not archived, and not a Project's own conversation", () => {
     const counts = projectWork({
       modeThreads: [
         { id: "work-a", lifecycle: "active", projectId: "work-project" },

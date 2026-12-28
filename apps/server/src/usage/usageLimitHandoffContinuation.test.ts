@@ -364,7 +364,7 @@ const workStop: HandedOffStop = { ...chatStop, mode: "work", stopId: ids.turn };
 const codeStop: HandedOffStop = { ...chatStop, mode: "code", stopId: ids.turn };
 
 describe("continuing a thread on the account it was handed to", () => {
-  it("resends a Code thread's stopped prompt once on the account it was handed to and records that it continued", async () => {
+  it("resends a checkout thread's stopped prompt once on the account it was handed to and records that it continued", async () => {
     const executeOperation = vi.fn(async (..._args: ReadonlyArray<unknown>) => ({
       kind: "provider-turn-state" as const,
       operationId: decodeCodeOperationId(ids.turn),
@@ -382,7 +382,7 @@ describe("continuing a thread on the account it was handed to", () => {
     expect(recorded).toHaveLength(1);
   });
 
-  it("resends a Work thread's stopped prompt at the stopped turn's held level on the new account", async () => {
+  it("resends a folder thread's stopped prompt at the stopped turn's held level on the new account", async () => {
     const startFirstTurn = vi.fn(async (..._args: ReadonlyArray<unknown>) => ({
       kind: "accepted" as const,
       turn: stoppedFolderTurn(),
@@ -400,7 +400,7 @@ describe("continuing a thread on the account it was handed to", () => {
     );
   });
 
-  it("retries a Chat thread's stopped attempt on the account it was handed to, not the limited one", async () => {
+  it("retries a text thread's stopped attempt on the account it was handed to, not the limited one", async () => {
     const execute = vi.fn(
       async (_input: unknown, context?: FolderlessThreadServiceExecutionContext) => {
         context?.onTurnAccepted?.({} as FolderlessThreadCommandResult);

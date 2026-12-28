@@ -34,7 +34,7 @@ export interface PreviewAuthorityInput {
   readonly projectType: ProjectType;
   readonly activeProjectId: ProjectId;
   readonly activeHostId: PreviewHostId;
-  // Optional: the active Code thread when mode is `code`. Lets the pure
+  // Optional: the active checkout thread when mode is `code`. Lets the pure
   // authority policy fail closed across worktrees within the same Code
   // Project; the host still enforces worktree containment.
   readonly activeThreadId?: ThreadId;

@@ -668,7 +668,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
   // The Review page acts through each thread's own host command, the same one
   // its sidebar row uses, but asks for the host's answer as a value: the page
   // shows a refusal beside the thread it concerns instead of in a shared
-  // notice. Each mode keeps its own command, so a Chat thread never reaches a
+  // notice. Each mode keeps its own command, so a text thread never reaches a
   // Work or Code command.
   const reviewPageProps = useMemo<ReviewPageProps | undefined>(
     () =>

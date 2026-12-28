@@ -157,7 +157,7 @@ export const decodeThreadWakeupChanged = Schema.decodeUnknownSync(
   STRICT_DECODE_OPTIONS,
 );
 
-/** Only a Code thread's GitLab merge wait uses @2, including its later changes. */
+/** Only a checkout thread's GitLab merge wait uses @2, including its later changes. */
 export const ThreadWakeupChangedV2 = Schema.Struct({
   wakeup: Schema.Struct({
     ...ThreadWakeup.fields,

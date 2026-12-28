@@ -98,7 +98,7 @@ interface PendingDirectory {
 }
 
 /**
- * Bounded, read-only listing of the folder bound to a Work thread's Project.
+ * Bounded, read-only listing of the folder bound to a folder thread's Project.
  *
  * Every path this service touches runs the shared Work confinement sequence,
  * and every directory is enumerated through a handle whose identity must match

@@ -225,7 +225,7 @@ export const ThreadForgeReferences = Schema.Array(ThreadForgeReference).check(
 );
 
 /**
- * How a Work or Code thread delivers a document it makes: as a Canvas, or
+ * How a folder or checkout thread delivers a document it makes: as a Canvas, or
  * with the runtime's own artifact tool, which publishes it to the person's
  * account with the model's provider (Claude artifacts). Absent on a thread
  * means the person has not chosen: it delivers Canvases, and Octant may offer

@@ -40,21 +40,21 @@ export interface DockToolCapabilities {
   readonly hasAppleSimulator: boolean;
   readonly hasChildRuns: boolean | "unknown";
   readonly addAgentInvoked: boolean;
-  /** An existing Chat, Work, or Code thread, including one with zero children. */
+  /** An existing text, folder or checkout thread, including one with zero children. */
   readonly hasExistingThread: boolean;
   /** Whether Navigator is available on this host and may be added as a thread dock tab. */
   readonly hasNavigator?: boolean;
   /**
-   * The thread is a Code thread in a Project on one of the person's servers.
+   * The thread is a checkout thread in a Project on one of the person's servers.
    * Absent for every other thread.
    */
   readonly serverCheckout?: boolean;
   /**
-   * The thread is a Work thread in a Project on one of the person's servers.
+   * The thread is a folder thread in a Project on one of the person's servers.
    * Absent for every other thread.
    */
   readonly serverWork?: boolean;
-  /** The active thread is a Chat thread (no bound Project folder). */
+  /** The active thread is a text thread (no bound Project folder). */
   readonly chatMode?: boolean;
   /** A cited file was opened in this thread during this session. */
   readonly hasCitedFile?: boolean;

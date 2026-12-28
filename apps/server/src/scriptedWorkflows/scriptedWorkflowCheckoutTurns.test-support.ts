@@ -14,7 +14,7 @@ import {
 
 /*
  * Real Code turns on a booted workflow host: a Code Project on a git folder,
- * a Code thread on the fixture provider, and turns started through the host's
+ * a checkout thread on the fixture provider, and turns started through the host's
  * own Code routes as a window and as a device paired at Full. The Code
  * builders, the provider path and the tool set are the host's; nothing here
  * calls them directly. It is kept apart from the Work turn support so each
@@ -115,7 +115,7 @@ export async function createCodeProject(host: RealWorkflowHost): Promise<CodeFix
   };
 }
 
-/** A Code thread on the fixture provider at the posture given; returns its id. */
+/** A checkout thread on the fixture provider at the posture given; returns its id. */
 export async function createCheckoutThread(
   host: RealWorkflowHost,
   project: CodeFixtureProject,
@@ -153,7 +153,7 @@ export async function createCheckoutThread(
     }),
   );
   if (created["kind"] !== "thread-created") {
-    throw new Error(`The Code thread was not created: ${JSON.stringify(created)}`);
+    throw new Error(`The checkout thread was not created: ${JSON.stringify(created)}`);
   }
   return threadId;
 }

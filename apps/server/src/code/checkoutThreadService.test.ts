@@ -4437,7 +4437,7 @@ describe("CheckoutThreadService commands", () => {
     expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
   });
 
-  it("starts a Code thread with the connectors marked for every new thread, never the ones its command carries", async () => {
+  it("starts a checkout thread with the connectors marked for every new thread, never the ones its command carries", async () => {
     const marked = "30000000-0000-4000-8000-000000000009";
     const fixture = serviceFixture({ threads: [], newThreadOfferIds: () => [marked as never] });
     const carried = thread({
@@ -5732,7 +5732,7 @@ describe("CheckoutThreadService commands", () => {
       },
     );
 
-    it("clears an explicit Strict and legacy choice when the person returns a Code thread to inheritance", async () => {
+    it("clears an explicit Strict and legacy choice when the person returns a checkout thread to inheritance", async () => {
       const f = serviceFixture({
         threads: [
           thread({ executionPolicy: "full-access", strict: true, fullAccessSandbox: true }),
@@ -5753,7 +5753,7 @@ describe("CheckoutThreadService commands", () => {
       expect(result.thread).toMatchObject({ executionPolicy: "full-access" });
     });
 
-    it("keeps a Code thread's sandbox at Full access, takes a new choice with the mode, and drops it below Full access", async () => {
+    it("keeps a checkout thread's sandbox at Full access, takes a new choice with the mode, and drops it below Full access", async () => {
       const raised = serviceFixture({
         threads: [thread({ executionPolicy: "full-access" })],
         approve: false,
@@ -5786,7 +5786,7 @@ describe("CheckoutThreadService commands", () => {
       ).toBeUndefined();
     });
 
-    it("keeps a Code thread's Strict choice across a mode change and drops it when the change returns the thread to its defaults", async () => {
+    it("keeps a checkout thread's Strict choice across a mode change and drops it when the change returns the thread to its defaults", async () => {
       const kept = serviceFixture({
         threads: [thread({ executionPolicy: "approval-gated", strict: false })],
         approve: false,
@@ -8890,7 +8890,7 @@ describe("CheckoutThreadService checkout rebind", () => {
   });
 });
 
-describe("moving a Code thread to another Project", () => {
+describe("moving a checkout thread to another Project", () => {
   const otherProject = decodeProjectId("00000000-0000-4000-8000-000000007001");
   const otherBinding = decodeBindingRevisionId("00000000-0000-4000-8000-000000007002");
   const otherCheckout = decodeCodeCheckoutIdentity({
@@ -11006,7 +11006,7 @@ function eventEnvelope(
   };
 }
 
-describe("completing and snoozing a Code thread", () => {
+describe("completing and snoozing a checkout thread", () => {
   const providerTurn = (state: "running" | "waiting" | "completed") => [
     {
       work: decodeCodeRuntimeWork({
@@ -11515,7 +11515,7 @@ describe("completing and snoozing a Code thread", () => {
     );
   });
 
-  it("refuses a routine or anything else acting as the host when it tries to mark a Code thread Done", async () => {
+  it("refuses a routine or anything else acting as the host when it tries to mark a checkout thread Done", async () => {
     const fixture = serviceFixture();
 
     await expect(
@@ -11894,7 +11894,7 @@ describe("completing and snoozing a Code thread", () => {
     expect(() => stuck.service.noteProviderTurnRequested(ids.thread)).toThrow();
   });
 
-  it("records quiet routine settlement as the system unless the Code thread is held open", () => {
+  it("records quiet routine settlement as the system unless the checkout thread is held open", () => {
     const settled = serviceFixture({ threads: [thread()] });
     expect(settled.service.settleQuietRoutineThread(ids.thread, now)).toBe(true);
     expect(settled.persistence.journal.append).toHaveBeenCalledWith(
@@ -11945,7 +11945,7 @@ describe("completing and snoozing a Code thread", () => {
     }
   });
 
-  it("settles a quiet Code thread for the inactivity rule as the system, and leaves a Never or just-reopened thread alone", () => {
+  it("settles a quiet checkout thread for the inactivity rule as the system, and leaves a Never or just-reopened thread alone", () => {
     const quiet = "2026-07-01T00:00:00.000Z";
     const input = { afterDays: 7, now, readLastActivityAt: () => quiet };
     const settled = serviceFixture({ threads: [thread()] });
@@ -12076,7 +12076,7 @@ function reasoningProbe() {
   });
 }
 
-describe("scheduling a Code thread's usage-limit resume", () => {
+describe("scheduling a checkout thread's usage-limit resume", () => {
   const operationId = testUuid(3100);
   const resetsAt = "2026-07-19T13:00:00.000Z";
 
@@ -12570,7 +12570,7 @@ describe("scheduling a Code thread's usage-limit resume", () => {
   });
 });
 
-describe("moving a Code thread to another account", () => {
+describe("moving a checkout thread to another account", () => {
   const personal = "00000000-0000-4000-8000-0000000010e1";
   const operationId = testUuid(3200);
   const account = (id: string, displayName: string, enabled = true) =>
@@ -13120,7 +13120,7 @@ describe("a Code snooze until checks finish", () => {
   });
 });
 
-describe("the model a Code thread's agents run on", () => {
+describe("the model a checkout thread's agents run on", () => {
   const person = { fromPerson: true as const };
   const pickedModel = {
     kind: "model" as const,

@@ -45,7 +45,7 @@ export interface CodeFileWatchServiceOptions {
 }
 
 /**
- * Live notice that files under a Code thread's checkout changed.
+ * Live notice that files under a checkout thread's checkout changed.
  *
  * The service reports identity and nothing else. It never reads a changed
  * file, never resolves a reported name back to a host path, and never widens

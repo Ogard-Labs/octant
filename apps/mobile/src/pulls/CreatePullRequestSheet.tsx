@@ -30,7 +30,7 @@ export interface CreatePullRequestSheetProps {
 }
 
 /**
- * Lets the person open a pull request for a Code thread's delivery branch from
+ * Lets the person open a pull request for a checkout thread's delivery branch from
  * the phone: title, body, base branch, draft toggle, push-before-open toggle,
  * and optional Browser check summary.
  */

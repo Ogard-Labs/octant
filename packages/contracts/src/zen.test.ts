@@ -808,7 +808,7 @@ describe("ZenResearchDock", () => {
     threadId: folderlessThreadId(),
   };
 
-  it("docks onto the browsing context of a Work or Code thread", () => {
+  it("docks onto the browsing context of a folder or checkout thread", () => {
     const dock = decodeResearchDock({
       sourceContext: codeSource,
       width: 480,
@@ -818,7 +818,7 @@ describe("ZenResearchDock", () => {
     expect(dock.collapsed).toBe(false);
   });
 
-  it("refuses to dock onto a Chat thread, which has no browsing context", () => {
+  it("refuses to dock onto a text thread, which has no browsing context", () => {
     expect(() =>
       decodeResearchDock({
         sourceContext: {

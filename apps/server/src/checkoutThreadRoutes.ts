@@ -426,7 +426,7 @@ export interface CodeRouteService {
   /** Starts a thread in a Code Project on what New thread gives there; see `CheckoutThreadService`. */
   readonly startProjectThread?: CheckoutThreadService["startProjectThread"];
   readonly settings: CheckoutThreadService["settings"];
-  /** Running Code threads for lightweight fleet/status polling; see `CheckoutThreadService`. */
+  /** Running checkout threads for lightweight fleet/status polling; see `CheckoutThreadService`. */
   readonly runningThreads?: CheckoutThreadService["runningThreads"];
   readonly providerFileReview?: (
     windowId: WindowId,
@@ -442,7 +442,7 @@ export interface CodeRouteService {
   readonly bootstrap: (
     authenticatedWindowId: WindowId,
   ) => Promise<CheckoutThreadBootstrap> | CheckoutThreadBootstrap;
-  /** Message search over listed Code threads; absent, the route answers unavailable. */
+  /** Message search over listed checkout threads; absent, the route answers unavailable. */
   readonly searchTranscript?: (
     authenticatedWindowId: WindowId,
     query: string,
@@ -587,7 +587,7 @@ export interface CodeRouteService {
     signal: AbortSignal,
     caller: "local-window" | "remote-device",
   ) => Promise<CodeProjectPullRequestActionContext>;
-  /** Starts a dedicated PR-branch worktree Code thread and links the PR. */
+  /** Starts a dedicated PR-branch worktree checkout thread and links the PR. */
   readonly startProjectPullRequestImplementationThread?: (
     authenticatedWindowId: WindowId,
     command: CodeProjectPullRequestImplementationThreadCommand,
@@ -615,7 +615,7 @@ export interface CodeRouteService {
     actor: EventActor,
     device?: PullRequestPairedSession,
   ) => Promise<CodeProjectPullRequestSwitchOutcome>;
-  /** A window's person is composing in a Code thread; Auto-fix holds back. */
+  /** A window's person is composing in a checkout thread; Auto-fix holds back. */
   readonly noteComposerActivity?: (
     authenticatedWindowId: WindowId,
     activity: CheckoutThreadComposerActivity,
@@ -2955,7 +2955,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
         case "project-pull-request-thread": {
           requireMethodAndEmptyQuery(request, url, "POST");
           requireJsonContentType(request);
-          // Prepares a dedicated PR-branch worktree, creates a Code thread, and
+          // Prepares a dedicated PR-branch worktree, creates a checkout thread, and
           // links the PR: requires host-person standing (local window or
           // Full-access host-person-paired device) and refuses restricted,
           // hub-introduced, and agent-grant devices before anything decodes.

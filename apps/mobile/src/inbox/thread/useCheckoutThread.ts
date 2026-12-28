@@ -90,7 +90,7 @@ function turnActivitySignature(turns: ReadonlyArray<ShownTurn>): string {
 }
 
 /**
- * The selected Code thread. `focusOperationId` is a message search hit's
+ * The selected checkout thread. `focusOperationId` is a message search hit's
  * provider turn: when it is older than the newest page, the thread opens on
  * the page ending with it, anchored there across refreshes until the reader
  * jumps to the latest turns or sends a follow-up.

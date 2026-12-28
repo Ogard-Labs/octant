@@ -8,7 +8,7 @@ import type { CodeOperationRuntime } from "./codeOperationRuntime";
 import type { CodeSessionAuthorityStore } from "./codeSessionAuthorityStore";
 
 /**
- * A Code thread's access posture as its running turn may use it: the window's
+ * A checkout thread's access posture as its running turn may use it: the window's
  * session grant, clamped to the posture the turn holds. A turn narrowed to Plan
  * on a thread stored wider reads Plan here, so everything that asks (the offered
  * tools, a command's network, the call-time authority) agrees with the turn.
@@ -42,7 +42,7 @@ export function checkoutTurnExecutionPolicyReader(input: {
 }
 
 /**
- * Whether a Code thread's running turn may use Auto: a routine's turn keeps
+ * Whether a checkout thread's running turn may use Auto: a routine's turn keeps
  * the Auto or Ask first it was given, which share a posture, so the stored
  * thread's Auto does not answer for it. One that cannot be read is not Auto.
  */

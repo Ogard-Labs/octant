@@ -339,7 +339,7 @@ describe("thread rest from the sidebar", () => {
     },
   );
 
-  it("says why the host refused to snooze a Code thread from its sidebar row", async () => {
+  it("says why the host refused to snooze a checkout thread from its sidebar row", async () => {
     const codeApi: CheckoutThreadClient = {
       ...codes(),
       execute: vi.fn(async () => {
@@ -367,7 +367,7 @@ describe("thread rest from the sidebar", () => {
     expect(await screen.findByText("This thread is waiting on you.")).toBeVisible();
   });
 
-  it("snoozes the Code thread in front from the command palette", async () => {
+  it("snoozes the checkout thread in front from the command palette", async () => {
     const codeApi: CheckoutThreadClient = {
       ...codes(),
       execute: vi.fn(async () => {
@@ -468,7 +468,7 @@ describe("thread rest from the sidebar", () => {
     expect(screen.queryByRole("option", { name: /^Settle/ })).not.toBeInTheDocument();
   });
 
-  it("shelves a snoozed Code thread whose lifecycle still rests on waiting", async () => {
+  it("shelves a snoozed checkout thread whose lifecycle still rests on waiting", async () => {
     const base = codes();
     const snoozedThreads = async () => {
       const listed = (await base.bootstrap()).threads[0];
@@ -502,7 +502,7 @@ describe("thread rest from the sidebar", () => {
     expect(shelf.getByRole("button", { name: /Controller foundation/ })).toBeVisible();
   });
 
-  it("says why the host refused to snooze a Chat thread from its sidebar row", async () => {
+  it("says why the host refused to snooze a text thread from its sidebar row", async () => {
     const chatApi: FolderlessThreadClient = {
       ...chats(),
       execute: vi.fn(async () => {
@@ -547,7 +547,7 @@ describe("thread rest from the sidebar", () => {
   });
 
   /**
-   * A row's own menu, on a Chat or a Work thread: Pin to sidebar, then Unpin
+   * A row's own menu, on a Chat or a folder thread: Pin to sidebar, then Unpin
    * from sidebar once the host's answer reaches the row, then Archive, which
    * takes the row out of the list. Each goes out as that mode's own command.
    */
@@ -604,7 +604,7 @@ describe("thread rest from the sidebar", () => {
     );
   }
 
-  it("pins, unpins and archives a Chat thread from its sidebar row", async () => {
+  it("pins, unpins and archives a text thread from its sidebar row", async () => {
     const base = chats();
     const listed = (await base.bootstrap()).threads[0];
     if (listed === undefined) throw new Error("The Chat fixture listed no thread.");
@@ -675,7 +675,7 @@ describe("thread rest from the sidebar", () => {
     });
   });
 
-  it("pins, unpins and archives a Work thread from its sidebar row", async () => {
+  it("pins, unpins and archives a folder thread from its sidebar row", async () => {
     let held = decodeThreadWithFolderGrant({
       id: folderThreadId,
       projectId: workProjectId,
@@ -767,7 +767,7 @@ describe("thread rest from the sidebar", () => {
       // The host's own check: a command that names an older version is refused.
       const execute = vi.fn<FolderThreadClient["execute"]>(async (command) => {
         if (!("expectedVersion" in command) || command.expectedVersion !== held.version) {
-          throw new Error("Work thread changed; reload and retry.");
+          throw new Error("folder thread changed; reload and retry.");
         }
         const { pinned: _pinned, completedAt: _completedAt, ...rest } = held;
         const version = held.version + 1;

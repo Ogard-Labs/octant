@@ -2277,7 +2277,7 @@ function collectSessionEvents(
         ),
         Stream.runForEach((event) =>
           Effect.gen(function* () {
-            // For a Chat or Work thread's tool-call record; a helper keeps none.
+            // For a text or folder thread's tool-call record; a helper keeps none.
             if (event.kind === "tool-call-content") return;
             input.toolEffects?.observe(event, input.appManagedTools);
             if (event.kind === "outside-content-result") {

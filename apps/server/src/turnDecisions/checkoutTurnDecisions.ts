@@ -16,7 +16,7 @@ import type { ProjectedCodeRuntimeWork } from "../persistence/checkoutThreadProj
 
 export interface CheckoutTurnDecisionSources {
   /**
-   * The Code threads this window's thread list holds, which is the reach the
+   * The checkout threads this window's thread list holds, which is the reach the
    * Code send command checks before it starts a turn.
    */
   readonly threads: (windowId: WindowId) => Promise<ReadonlyArray<ThreadWithCheckout>>;
@@ -45,7 +45,7 @@ export interface CheckoutTurnDecisionSources {
 const MAX_REMEMBERED_TURNS = 512;
 
 /**
- * The decision a Code thread's latest finished turn closed with, read from
+ * The decision a checkout thread's latest finished turn closed with, read from
  * the journal so a restart lists exactly what it listed before. The reply is
  * the turn's message content in journal order, the same normalized text its
  * transcript shows; nothing a provider adapter emits outside that content can

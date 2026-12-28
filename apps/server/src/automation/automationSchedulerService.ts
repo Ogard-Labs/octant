@@ -157,7 +157,7 @@ export interface AutomationSchedulerServiceOptions {
         readonly prompt: string;
       }
     | undefined;
-  /** Only the persisted Chat thread; never starts or recovers a provider call. */
+  /** Only the persisted text thread; never starts or recovers a provider call. */
   readonly readThreadWithoutFolder?: (threadId: ThreadId) =>
     | {
         readonly thread: { readonly id: ThreadId; readonly projectId?: ProjectId | undefined };

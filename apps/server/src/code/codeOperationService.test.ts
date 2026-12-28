@@ -3603,7 +3603,7 @@ describe("CodeOperationService", () => {
     expect(fixture.turns.start).toHaveBeenCalledOnce();
   });
 
-  it("offers the connectors a Code thread was created with on a turn that names none", async () => {
+  it("offers the connectors a checkout thread was created with on a turn that names none", async () => {
     const tools = {
       definitions: [{ name: "notes_search", inputSchema: { type: "object" } }],
       execute: async () => ({ result: "framed notes" }),
@@ -5690,7 +5690,7 @@ const codeRunFor = (parentThreadId: string, overrides: Record<string, unknown> =
   });
 
 /**
- * A full-access Code thread whose provider turns can be inspected: the fake
+ * A full-access checkout thread whose provider turns can be inspected: the fake
  * turn port records exactly what the host decided to send, so a test can say
  * what the provider saw and what the journal kept, separately.
  */

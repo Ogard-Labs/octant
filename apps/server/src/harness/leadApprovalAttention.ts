@@ -157,7 +157,7 @@ export interface LeadRowAccess {
   /**
    * The thread's title and Project as its own record holds them now, or
    * nothing for a thread that is gone. The session keeps the Project it was
-   * started under, which a moved Chat thread has left.
+   * started under, which a moved text thread has left.
    */
   readonly threadFacts: (input: {
     readonly threadId: string;

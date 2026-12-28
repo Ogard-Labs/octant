@@ -211,7 +211,7 @@ export function inboxWaitingThreads(
     if (readOnly || !isDue) continue;
     threads.add(key);
     if (request.kind === "decision" && key === watchedKey) watchedDecision = true;
-    // Paired computers expose Code threads through the desktop's Code surface.
+    // Paired computers expose checkout threads through the desktop's Code surface.
     if (request.mode !== "code") continue;
     pairedTargets.push({
       hostId,

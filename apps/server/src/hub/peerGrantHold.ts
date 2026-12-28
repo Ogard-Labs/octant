@@ -4,7 +4,7 @@
 import type { ProjectId, FolderThreadAccess } from "@octant/contracts";
 import { folderThreadAccessWithin } from "@octant/domain";
 
-/** A Work or Code thread here, as the hold reads it. */
+/** A folder or checkout thread here, as the hold reads it. */
 export interface HeldThread {
   readonly threadId: string;
   readonly mode: "work" | "code";

@@ -307,7 +307,7 @@ describe("whether model roles route a thread's helper that names no model", () =
       mode,
     });
 
-  it("follows the person's choice in a thread they start, a Chat thread and an unknown one included", () => {
+  it("follows the person's choice in a thread they start, a text thread and an unknown one included", () => {
     for (const [mode, threadId] of [
       ["chat", ids.chat],
       ["work", work.ordinary],

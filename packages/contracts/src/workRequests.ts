@@ -18,7 +18,7 @@ const brandedUuid = <B extends string>(brand: Parameters<typeof Schema.brand<B>>
 
 /**
  * Branded identity for one durable Work pending-approval or user-input
- * request. One request owns exactly one Project, one Work thread, and one
+ * request. One request owns exactly one Project, one folder thread, and one
  * originating provider session; it never spans Projects or threads.
  */
 export const WorkRequestId = brandedUuid("WorkRequestId");

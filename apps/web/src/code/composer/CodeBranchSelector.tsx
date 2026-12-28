@@ -38,7 +38,7 @@ export interface CodeBranchSelectorProps {
 }
 
 /**
- * Branch / worktree source selector for new Code threads. Presentational and
+ * Branch / worktree source selector for new checkout threads. Presentational and
  * controlled: the ref catalog is server-authoritative
  * (`list-code-worktree-refs`) and selection only updates composer state; the
  * authoritative fetch and worktree creation stay on the server.

@@ -1779,7 +1779,7 @@ describe("CheckoutBoard", () => {
 
   it("renders a recoverable error state when the first board query fails", async () => {
     const loadBoard = vi.fn(async () => {
-      throw new Error("Code Thread Board is unavailable.");
+      throw new Error("checkout thread Board is unavailable.");
     });
     render(<CheckoutBoard loadBoard={loadBoard} projects={projects} storage={memoryStorage()} />);
 

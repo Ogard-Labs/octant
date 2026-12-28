@@ -725,7 +725,7 @@ class AgentScreen {
     if (navigationFailed) this.#note = "Thread list unavailable; retrying.";
     else if (this.#note === "Thread list unavailable; retrying.") this.#note = "";
     this.#threads = navigation;
-    // A Code thread's checkout can change without its Project changing, and a
+    // A checkout thread's checkout can change without its Project changing, and a
     // managed worktree is not the Project root, so the cache follows both.
     const filesKey = `${thread?.projectId ?? ""}\u0000${thread?.checkoutId ?? ""}`;
     if (filesKey !== this.#filesKey) {
@@ -2433,7 +2433,7 @@ class AgentScreen {
         this.#draw();
         return;
       }
-      // A Code thread acts only through a window that has it open.
+      // A checkout thread acts only through a window that has it open.
       if (result.mode === "code") {
         const attached = await attachAgentThread(this.#input.session, {
           threadId: result.threadId,

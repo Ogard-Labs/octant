@@ -200,7 +200,7 @@ export interface CanvasClient {
     readonly blockId: string;
   }): Promise<CanvasVideoTicketStart>;
   /**
-   * A single-use page for the snapshot of a page a Work or Code thread
+   * A single-use page for the snapshot of a page a folder or checkout thread
    * published, built by the host from that thread's own journal. A host
    * without the route omits it and such a page says it cannot run here.
    */

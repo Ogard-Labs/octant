@@ -200,7 +200,7 @@ export interface PendingQuestionCardsProps {
 }
 
 /**
- * A Chat or Code thread's waiting question, one or a questionnaire, on the
+ * A text or checkout thread's waiting question, one or a questionnaire, on the
  * shared question card beside the composer. The turn is held on it, so it is
  * read often while the screen is open.
  */

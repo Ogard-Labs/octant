@@ -154,7 +154,7 @@ function isAnswerStep(event: Pick<ProviderRuntimeEvent, "kind">): boolean {
  * Providers stream an answer as bare text deltas, and every runner joins a
  * turn's deltas into one message. Text the agent wrote after a tool step then
  * ran straight on from the text before it ("…the repository.Let me
- * understand…", seen on an ACP Code thread in October 2026). A delta that
+ * understand…", seen on an ACP checkout thread in October 2026). A delta that
  * resumes the answer after a step starts a new paragraph. Codex sends its own
  * break between agent messages, and a delta that already starts on a new line
  * is left as it is.

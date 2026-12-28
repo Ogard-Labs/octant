@@ -417,7 +417,7 @@ describe("Home's sources", () => {
     expect(remoteBuilt?.branchesToPush.read).toBeUndefined();
   });
 
-  it("lists pinned active Code threads from every Project, whichever mode the window is in", () => {
+  it("lists pinned active checkout threads from every Project, whichever mode the window is in", () => {
     const closeWorkspaceReaders = vi.fn();
     const selectThread = vi.fn();
     const projectId = decodeProjectId("10000000-0000-4000-8000-000000000031");

@@ -23,7 +23,7 @@ export function quietThreadHeld(sources: QuietThreadHoldSources) {
   return (mode: ThreadRoute) =>
     (threadId: string): boolean => {
       if (sources.hasQueuedMessage(mode, threadId)) return true;
-      // Chat threads have no wake-ups.
+      // Text threads have no wake-ups.
       if (mode !== "chat" && sources.hasWakeup(mode, threadId)) return true;
       if (sources.hasRoutine(threadId)) return true;
       if (sources.hasPendingDecision(mode, threadId)) return true;

@@ -68,7 +68,7 @@ describe("Octant Shield as the host wires it", () => {
     expect(decision).toMatchObject({ verdict: "allow", rule: "read-only-git" });
   });
 
-  it("reviews a Work thread at Auto as it reviews a Code thread, and leaves its other levels alone", async () => {
+  it("reviews a folder thread at Auto as it reviews a checkout thread, and leaves its other levels alone", async () => {
     const work = (access: ThreadWithFolderGrant["access"]) =>
       ({
         id: threadId,
@@ -356,7 +356,7 @@ describe("Octant Shield as the host wires it", () => {
     expect(resolveDriver).not.toHaveBeenCalled();
   });
 
-  describe("on a Work thread", () => {
+  describe("on a folder thread", () => {
     const work = (access: ThreadWithFolderGrant["access"] = "auto") =>
       ({
         id: threadId,

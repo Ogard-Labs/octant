@@ -456,7 +456,7 @@ const managedCommand = {
   remoteName: "origin",
 } as const;
 
-describe("managed Code thread creation (composer submit -> worktree -> thread binding)", () => {
+describe("managed checkout thread creation (composer submit -> worktree -> thread binding)", () => {
   it("forks a thread onto its own worktree at the files the chosen turn left, uncommitted work included", async () => {
     const recordedRevision = "e".repeat(40);
     const files = { worktree: "f".repeat(40), index: "d".repeat(40) };
@@ -1212,7 +1212,7 @@ describe("a thread made from a thread marked with outside content", () => {
     }
   });
 
-  it("refuses a fork under the id a marked Chat thread holds before making a worktree, and leaves that thread's mark as it was", async () => {
+  it("refuses a fork under the id a marked text thread holds before making a worktree, and leaves that thread's mark as it was", async () => {
     const host = markingHost();
     host.markSource();
     host.connection
@@ -1789,7 +1789,7 @@ describe("moving a thread into its own worktree", () => {
   });
 });
 
-describe("continuing a Code thread imported from Octant", () => {
+describe("continuing a checkout thread imported from Octant", () => {
   const importedCheckoutId = "60000000-0000-4000-8000-000000000081";
   const importedReceiptId = "60000000-0000-4000-8000-000000000082";
   const octantHead = "e".repeat(40);
@@ -2079,7 +2079,7 @@ describe("continuing a Code thread imported from Octant", () => {
   });
 });
 
-describe("continuing a Code thread imported from Octant on the Project's own checkout", () => {
+describe("continuing a checkout thread imported from Octant on the Project's own checkout", () => {
   const sharedCheckoutId = "60000000-0000-4000-8000-000000000083";
   const sharedHead = "c".repeat(40);
   const nightlyPath = `/workspace/.octant-nightly-worktrees/${repositoryId}/${sourceThreadId}`;
@@ -2221,7 +2221,7 @@ describe("continuing a Code thread imported from Octant on the Project's own che
   });
 });
 
-describe("which Code threads came from Octant", () => {
+describe("which checkout threads came from Octant", () => {
   const imported = "60000000-0000-4000-8000-000000000090";
   const record = (checkoutThreadIds?: ReadonlyArray<string>) => ({
     aggregateVersion: 1,

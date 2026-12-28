@@ -61,7 +61,7 @@ async function realHost(options: { readonly quiesceTimeoutMs?: number } = {}) {
   return host;
 }
 
-/** A Work thread the person made, through Work's own route. */
+/** A folder thread the person made, through Work's own route. */
 async function personThread(host: RealWorkflowHost): Promise<string> {
   const threadId = randomUUID();
   const bindingRevisionId = host.engine.host.work.bindingRevisionOf(host.projectId);

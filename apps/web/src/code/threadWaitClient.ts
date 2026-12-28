@@ -7,13 +7,13 @@ import type {
   ThreadWaits,
 } from "@octant/contracts/thread-waits";
 
-/** Reads and stops the pull requests a Code thread waits on between turns. */
+/** Reads and stops the pull requests a checkout thread waits on between turns. */
 export interface ThreadWaitClient {
   readonly waits: (threadId: ThreadId) => Promise<ReadonlyArray<ThreadPullRequestWait>>;
   readonly stop: (threadId: ThreadId, wait: ThreadPullRequestWait) => Promise<boolean>;
 }
 
-/** Reads and acts on everything an idle Work or Code thread waits on. */
+/** Reads and acts on everything an idle folder or checkout thread waits on. */
 export interface UnifiedThreadWaitsClient {
   readonly read: (mode: ThreadWakeupMode, threadId: string) => Promise<ThreadWaits>;
   readonly execute: (command: ThreadWaitCommand) => Promise<ThreadWaitCommandResult>;

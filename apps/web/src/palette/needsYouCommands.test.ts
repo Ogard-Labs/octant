@@ -125,7 +125,7 @@ describe("the Needs you commands", () => {
     });
   });
 
-  it("opens a Chat thread filed under no Project without inventing one", () => {
+  it("opens a text thread filed under no Project without inventing one", () => {
     const onOpenThread = vi.fn();
     const commands = buildNeedsYouCommands(
       sources({ requests: [folderlessQuestion()], onOpenThread }),

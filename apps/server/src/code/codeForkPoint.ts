@@ -11,7 +11,7 @@ import type { ReadCodeConversationInput } from "./codeOperationEventStore";
 const MAX_FORK_PAGES = 64;
 
 /**
- * Every turn of a Code thread, oldest first, or undefined when the history is
+ * Every turn of a checkout thread, oldest first, or undefined when the history is
  * longer than a fork reads — a fork point past that would be placed wrongly.
  */
 export function checkoutThreadTurns(

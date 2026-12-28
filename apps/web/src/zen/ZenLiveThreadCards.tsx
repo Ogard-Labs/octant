@@ -166,7 +166,7 @@ function buildCardSurface(
 }
 
 /**
- * One Chat thread, live inside its card.
+ * One text thread, live inside its card.
  *
  * The controller is built from this card's thread id, so the card streams its
  * own conversation regardless of what the workspace behind Zen has open.
@@ -231,7 +231,7 @@ function ZenChatCardSurface(props: {
   );
 }
 
-/** One Work thread, live inside its card, bound to that thread's own root. */
+/** One folder thread, live inside its card, bound to that thread's own root. */
 function ZenWorkCardSurface(props: {
   readonly hostId: HostId;
   readonly mutationClient?: WorkMutationClient;
@@ -284,7 +284,7 @@ function ZenWorkCardSurface(props: {
   );
 }
 
-/** One Code thread, live inside its card, bound to the card's controller. */
+/** One checkout thread, live inside its card, bound to the card's controller. */
 function ZenCodeCardSurface(props: {
   readonly checkoutThreadClient: CheckoutThreadClient;
   readonly providerController?: ZenCardProviderView;

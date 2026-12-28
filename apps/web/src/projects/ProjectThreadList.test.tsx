@@ -1689,7 +1689,7 @@ describe("ProjectThreadRows", () => {
     expect(onSelectThread).not.toHaveBeenCalled();
   });
 
-  it("shows a Code thread's linked pull request in the info card and opens it in Review", async () => {
+  it("shows a checkout thread's linked pull request in the info card and opens it in Review", async () => {
     const user = userEvent.setup();
     const onOpenPullRequest = vi.fn();
     const onOpenPullRequestOnGithub = vi.fn();

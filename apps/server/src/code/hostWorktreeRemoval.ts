@@ -72,7 +72,7 @@ export interface HostWorktreeRemovalDependencies {
 
 /**
  * The folders Disk cleanup leaves to their threads and never removes: the
- * worktree each Code thread's receipt names, and every worktree that came with
+ * worktree each checkout thread's receipt names, and every worktree that came with
  * data imported from Octant. Once an imported thread moves to a worktree of
  * this host's own, no thread points at Octant's folder any more, but it is
  * still Octant's live checkout.

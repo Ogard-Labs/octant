@@ -84,7 +84,7 @@ export interface WorkApprovalKeptForSession {
 
 /**
  * Journals a decline reason the runtime took as the answerer's message on the
- * Work thread's running turn, the way a steered message is. Never marked as
+ * folder thread's running turn, the way a steered message is. Never marked as
  * typed by the person.
  */
 export interface WorkRequestDeclineReasonPort {
@@ -898,7 +898,7 @@ export class WorkRequestService {
     return pending.filter((request) => !this.#providerAuthorityDenied(request));
   }
 
-  /** All requests (pending or settled) for one Project-scoped Work thread. */
+  /** All requests (pending or settled) for one Project-scoped folder thread. */
   listForThread(projectId: ProjectId, threadId: ThreadId): ReadonlyArray<WorkRequest> {
     if (!this.#projects.isActiveWorkProject(projectId)) return [];
     return this.#projection

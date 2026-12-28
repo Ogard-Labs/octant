@@ -10,7 +10,7 @@ const ConfirmedBoolean = Schema.Boolean.check(Schema.makeFilter((value) => value
 const PositiveDays = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 3_650 }));
 
 /**
- * Data-lifecycle retention and purge for Chat, Work, and Code threads.
+ * Data-lifecycle retention and purge for text, folder and checkout threads.
  *
  * Setting a window never deletes. A purge requires `confirm: true` and reports
  * exactly which scopes it removed and which it retained.

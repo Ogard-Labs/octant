@@ -30,7 +30,7 @@ export function modelRoleProviderOptions(
 /**
  * Every enabled provider's models as the compact chooser lists them, grouped by
  * provider. A role holds any connected provider's model, because coordinator
- * workers run as ordinary Code threads; the harness itself steps past the ones
+ * workers run as ordinary checkout threads; the harness itself steps past the ones
  * it cannot run. Chat's grouping lists every model, Chat-only ones included,
  * because a role may answer without tools and the panel says so beside the choice.
  */

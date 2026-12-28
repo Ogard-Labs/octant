@@ -27,7 +27,7 @@ export interface ThreadReferenceLists {
     readonly connectedRepository?: ConnectedGitHubRepository | undefined;
   }>;
   readonly onOpen: (thread: CommandThread) => void;
-  /** The Code threads this window lists from the person's other computers, each opened there. */
+  /** The checkout threads this window lists from the person's other computers, each opened there. */
   readonly elsewhere?: ReadonlyArray<FederatedReadItem<PairedComputerThreadPayload>> | undefined;
   readonly onOpenElsewhere?: ((hostId: string, threadId: string) => void) | undefined;
   /**

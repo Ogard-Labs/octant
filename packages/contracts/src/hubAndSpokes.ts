@@ -151,13 +151,13 @@ export const PeerDelegationGrant = Schema.Struct({
 });
 export type PeerDelegationGrant = typeof PeerDelegationGrant.Type;
 
-/** How much of a Project's open Work and Code threads another member may read. */
+/** How much of a Project's open folder and checkout threads another member may read. */
 export const PEER_READ_THREADS_DEPTHS = ["status", "status-and-text"] as const;
 export const PeerReadThreadsDepth = Schema.Literals(PEER_READ_THREADS_DEPTHS);
 export type PeerReadThreadsDepth = typeof PeerReadThreadsDepth.Type;
 
 /**
- * What a spoke lets one other member read of its open Work and Code threads:
+ * What a spoke lets one other member read of its open folder and checkout threads:
  * every Project or named ones (none is off), at the chosen depth, bound to the
  * member's identity key fingerprint when granted. The full-member grant reads
  * every Project with text; a swapped key drops it.

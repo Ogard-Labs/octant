@@ -66,7 +66,7 @@ describe("the dock's Terminal in a Work window", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("This computer is busy.");
   });
 
-  it("says where the Terminal opens when the Work thread has no Project here", () => {
+  it("says where the Terminal opens when the folder thread has no Project here", () => {
     const execute = vi.fn();
     render(
       <TerminalModule

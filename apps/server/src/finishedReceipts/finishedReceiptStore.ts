@@ -101,9 +101,9 @@ export class ThreadFinishedReceiptStore {
   readonly #threads = new Map<string, ThreadReceiptRecord>();
   /** Project main and extra folder roots folded in journal order so replay matches the binding active at each event. */
   readonly #projectFolders = new Map<string, ProjectFolderRegistry>();
-  /** Current Work folder scope per Work thread id, populated from thread.folder and work-turn journal events. */
+  /** Current Work folder scope per folder thread id, populated from thread.folder and work-turn journal events. */
   readonly #folderThreadFolders = new Map<string, WorkFolderScope>();
-  /** Work thread ids that currently hold at least one recorded finished receipt. */
+  /** Folder thread ids that currently hold at least one recorded finished receipt. */
   readonly #folderThreadsWithReceipts = new Set<string>();
   /** Retained folder scope per Work artifact id from created/revised/in-app-exported frames so deletes and exports stay folder-accurate. */
   readonly #workArtifactFolders = new Map<string, WorkFolderScope>();
@@ -222,7 +222,7 @@ export class ThreadFinishedReceiptStore {
     }
     if (!Number.isFinite(minReceiptSequence)) return;
 
-    // Work threads with receipts need work-turn/work-artifact folder history
+    // Folder threads with receipts need work-turn/work-artifact folder history
     // folded in order with projects and receipts so folder-scoped invalidation
     // resolves the exact binding active at each receipt.
     if (this.#folderThreadsWithReceipts.size > 0) {

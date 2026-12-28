@@ -52,7 +52,7 @@ export const ThreadListRow = Schema.Struct({
   /** A Chat the phone can only read. Absent on ordinary threads and older hosts. */
   toolsOff: Schema.optional(Schema.Literal(true)),
   ...ThreadRestFields,
-  /** A manual mark on an older Work or Code thread that still needs Reopen. */
+  /** A manual mark on an older folder or checkout thread that still needs Reopen. */
   legacyDone: Schema.optional(Schema.Literal(true)),
   ...ThreadActivityFields,
   pinned: Schema.optional(Schema.Literal(true)),
@@ -64,7 +64,7 @@ export const ThreadListRow = Schema.Struct({
   ...ThreadTurnProgressFields,
   lastSequence: Schema.optional(GlobalSequence),
   /**
-   * A Code or Work thread's last turn, which its record's `updatedAt` does not
+   * A checkout or folder thread's last turn, which its record's `updatedAt` does not
    * follow; a reader ages and orders the row by the later of the two. Absent
    * for a thread that never ran a turn, for Chat, and from an older host.
    */
@@ -78,7 +78,7 @@ export const ThreadListRow = Schema.Struct({
    * no position for the thread.
    */
   ...ThreadReadStateFields,
-  /** Code threads of the current shelf only. */
+  /** Checkout threads of the current shelf only. */
   reviewState: Schema.optional(ThreadReviewState.fields.state),
   branch: Schema.optional(Schema.String),
   pullRequestSummaries: Schema.optional(ThreadBoardPullRequestSummaries),

@@ -23,7 +23,7 @@ export interface ShipRouteDependencies {
   readonly service: ShipService;
   readonly windowAuthorityStore: WindowAuthorityStore;
   /**
-   * Resolve and authorize the Code thread a ship command names.
+   * Resolve and authorize the checkout thread a ship command names.
    *
    * A window capability proves the caller is a live renderer of this host and
    * says nothing about which checkout it may publish from. Required rather than

@@ -4,7 +4,7 @@ import type { CoordinatorWorkerRow } from "../code/coordinatorWorkerPanel";
 import type { ThreadNavigationItem } from "../shell/navigationModel";
 
 /**
- * The Work coordinator's workers from the window's Work thread list, newest
+ * The Work coordinator's workers from the window's folder thread list, newest
  * change first. Only workers visible to this window are listed.
  */
 export function workCoordinatorWorkerRows(

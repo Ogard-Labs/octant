@@ -86,7 +86,7 @@ const EXTRACTED_DOCUMENT_MEDIA_TYPES: ReadonlyArray<string> = [
  * undefined when it can: natively where the provider and model take its type,
  * otherwise as text when its bytes are text or it is a document whose text the
  * host reads out. Chat has no folder for the model to open any other file
- * from, so that file belongs in a Work or Code thread.
+ * from, so that file belongs in a folder or checkout thread.
  */
 export function chatFileRefusal(
   observation: ProviderObservedState | undefined,

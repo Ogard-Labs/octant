@@ -342,7 +342,7 @@ describe("NavigatorAssistantService", () => {
     // The transient failure clears and the user tries again.
     await navigatorAssistant.execute(windowId, { kind: "open-conversation" });
 
-    // Every Chat thread this host committed is one the hidden-thread seam
+    // Every text thread this host committed is one the hidden-thread seam
     // covers. A committed thread the binding does not name is an ordinary
     // "Navigator" conversation sitting in the user's Recents.
     const hidden = bindings.hiddenThreadIds();

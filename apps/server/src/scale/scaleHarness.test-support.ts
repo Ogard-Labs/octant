@@ -93,7 +93,7 @@ export interface ScaleHost {
 /**
  * Seeds the scale store, starts the host on it, pairs one device, and runs
  * `body`. Reads go through the paired device's session: that is the route the
- * phone's thread reads take, and the one that admits a Code thread by id.
+ * phone's thread reads take, and the one that admits a checkout thread by id.
  */
 export async function withScaleHost<A>(input: {
   readonly directory: string;

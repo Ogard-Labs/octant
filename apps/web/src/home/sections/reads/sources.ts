@@ -112,7 +112,7 @@ export interface FinishedThreadsReadSource {
   readonly threads: ReadonlyArray<WorkingNowThread>;
   readonly projectNames: ReadonlyMap<string, string>;
   readonly onOpenThread: (thread: WorkingNowThread) => void;
-  /** Opens a Code thread on its changes. */
+  /** Opens a checkout thread on its changes. */
   readonly onReview: (entry: BoardEntry) => void;
   /** The Inbox, which lists every finished thread that is not settled, opened or not. */
   readonly onOpenAll: () => void;
@@ -174,11 +174,11 @@ export interface BranchesToPushReadSource {
 
 /** One active thread already in window memory, for Pinned threads. */
 export interface PinnedThreadEntry {
-  /** The mode the thread opens in; a Code thread when absent. */
+  /** The mode the thread opens in; a checkout thread when absent. */
   readonly mode?: ThreadRoute;
   readonly threadId: string;
   readonly title: string;
-  /** Absent on a Chat thread filed under no Project. */
+  /** Absent on a text thread filed under no Project. */
   readonly projectId?: string;
   readonly pinned?: boolean;
   readonly lifecycle: ThreadWithCheckout["lifecycle"];

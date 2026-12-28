@@ -128,7 +128,7 @@ describe("ThreadDialogueService", () => {
     expect(executeChat).not.toHaveBeenCalled();
   });
 
-  it("is offered as octant_ask_thread only when the turn mentions a Chat thread", async () => {
+  it("is offered as octant_ask_thread only when the turn mentions a text thread", async () => {
     const folderThreadId = decodeMentionableThreadId("80000000-0000-4000-8000-000000000001");
     const resolveChatTargets = vi.fn(async () => [
       { threadId: targetThreadId, title: "Target Chat" },

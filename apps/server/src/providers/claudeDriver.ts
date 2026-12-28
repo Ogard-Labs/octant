@@ -3479,7 +3479,7 @@ function makeConnection(
   extraFolders: ReadonlyArray<string>,
   mode: ProviderAcquireInput["mode"],
   factories: ConnectionFactories,
-  /** The Work thread this connection serves, which names it to the network reviewer. */
+  /** The folder thread this connection serves, which names it to the network reviewer. */
   folderThreadId?: string,
   /** The thread's attachments folder, which the session reads and never writes. */
   attachmentsFolder?: string,

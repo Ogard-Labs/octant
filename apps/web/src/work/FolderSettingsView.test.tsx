@@ -55,7 +55,7 @@ describe("FolderSettingsView", () => {
     expect(work.update).toHaveBeenCalledWith({ defaultAccess: "full-access" });
   });
 
-  it("saves Plan as the default access, so new Work threads start read-only", () => {
+  it("saves Plan as the default access, so new folder threads start read-only", () => {
     const work = controller();
     render(<FolderSettingsView controller={work} />);
 
@@ -63,7 +63,7 @@ describe("FolderSettingsView", () => {
     expect(work.update).toHaveBeenCalledWith({ defaultAccess: "plan" });
   });
 
-  it("turns off Continue after restart for every Work thread and shows the stored choice", () => {
+  it("turns off Continue after restart for every folder thread and shows the stored choice", () => {
     const work = controller();
     const { rerender } = render(<FolderSettingsView controller={work} />);
 

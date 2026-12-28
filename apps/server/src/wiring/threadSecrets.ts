@@ -190,7 +190,7 @@ export function threadSecretReach(
 }
 
 /**
- * A message sent now on a Code or Work thread closes that thread's waiting
+ * A message sent now on a checkout or folder thread closes that thread's waiting
  * secret cards, when its sender may answer an approval card there. The queue
  * route passes no agent's grant, and a Read only device cannot send; a device
  * only the hub introduced must also be inside its Act item for the thread's
@@ -281,7 +281,7 @@ function commandsConfined(
  * back leaves the tool as the provider's session first saw it.
  */
 /**
- * What a Code thread's turn could hand a handle to, by the handle's purpose.
+ * What a checkout thread's turn could hand a handle to, by the handle's purpose.
  * One for no purpose goes to Octant Browser or, off a disposable desktop,
  * Computer use; a webhook signing secret goes to a routine proposal, only in
  * a turn whose routine tool may spend a card's handle (the same test the

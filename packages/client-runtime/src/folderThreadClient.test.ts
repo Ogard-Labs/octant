@@ -55,7 +55,7 @@ describe("createFolderThreadClient", () => {
     expect(fetch).toHaveBeenCalledTimes(4);
   });
 
-  it("loads Work thread bootstrap from the authenticated route", async () => {
+  it("loads folder thread bootstrap from the authenticated route", async () => {
     const fetch = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ threads: [thread()] }), {
         status: 200,
@@ -113,7 +113,7 @@ describe("createFolderThreadClient", () => {
     );
   });
 
-  it("reads a page of archived Work threads by cursor from the archive route", async () => {
+  it("reads a page of archived folder threads by cursor from the archive route", async () => {
     const fetch = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ threads: [thread()], nextCursor: "cursor-2" }), {
         status: 200,
@@ -132,7 +132,7 @@ describe("createFolderThreadClient", () => {
     );
   });
 
-  it("finds an archived Work thread through its own read, and falls back to bootstrap only on a host that answers 404", async () => {
+  it("finds an archived folder thread through its own read, and falls back to bootstrap only on a host that answers 404", async () => {
     const answers = (status: number, body: unknown) =>
       new Response(JSON.stringify(body), { status });
     const current = vi.fn().mockResolvedValue(answers(200, { thread: thread() }));
@@ -193,7 +193,7 @@ describe("createFolderThreadClient", () => {
     );
   });
 
-  it("removes a Work thread and its runtime while appending new rows after the survivors", async () => {
+  it("removes a folder thread and its runtime while appending new rows after the survivors", async () => {
     const survivor = { ...thread(), id: "21000000-0000-4000-8000-000000000004" };
     const added = { ...thread(), id: "21000000-0000-4000-8000-000000000005" };
     const before = {
@@ -226,7 +226,7 @@ describe("createFolderThreadClient", () => {
     ]);
   });
 
-  it("posts Work thread commands to the authenticated route", async () => {
+  it("posts folder thread commands to the authenticated route", async () => {
     const fetch = vi.fn().mockResolvedValue(
       new Response(JSON.stringify(successResult()), {
         status: 200,

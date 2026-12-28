@@ -51,7 +51,7 @@ export type CloudMachineProjectWakeState =
       readonly message: string;
     };
 
-/** A Work Project on a server, with the binding its Work threads are created against. */
+/** A Work Project on a server, with the binding its folder threads are created against. */
 export interface ServerWorkProject extends ServerCodeProject {
   readonly bindingRevisionId: BindingRevisionId;
   readonly developerToolsEnabled?: boolean;
@@ -176,7 +176,7 @@ export function useServerCodeProjectsSource(
             ...(project.cloudMachine === undefined ? {} : { cloudMachine: project.cloudMachine }),
           };
         };
-        // A Work Project on a server holds Work threads, never Code ones.
+        // A Work Project on a server holds folder threads, never Code ones.
         const next = view.projects
           .filter((project) => project.mode !== "work")
           .map((project): ServerCodeProject => ({

@@ -480,7 +480,7 @@ export const DEFAULT_WEB_SEARCH_RESULTS = 5;
 
 /**
  * Octant's one web search. The harness offers it as its own `web-search`
- * tool, and a Chat thread with research on is offered this same definition
+ * tool, and a text thread with research on is offered this same definition
  * whatever its provider, so a model meets one name, one schema, and one
  * result shape wherever it searches.
  */
@@ -1060,7 +1060,7 @@ export type NativeHarnessFollowUpSet = typeof NativeHarnessFollowUpSet.Type;
 
 /**
  * Exactly what activating a suggestion would create. A worktree needs a
- * checkout, so only a Code thread can be the target of one.
+ * checkout, so only a checkout thread can be the target of one.
  */
 export const NativeHarnessFollowUpCreation = Schema.Union([
   Schema.Struct({

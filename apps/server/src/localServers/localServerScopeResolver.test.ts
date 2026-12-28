@@ -58,7 +58,7 @@ function resolver(
   });
 }
 
-describe("code thread local server scope", () => {
+describe("checkout thread local server scope", () => {
   it("resolves the thread posture and the visible user project roots", async () => {
     const scope = await resolver({ ownedPids: new Set([4213]) }).resolve(
       windowId,

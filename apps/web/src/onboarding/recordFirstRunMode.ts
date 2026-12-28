@@ -13,8 +13,8 @@ export interface FirstRunModeWriters {
 }
 
 /**
- * Records the first-run answer as the default for new Code threads and new
- * Work threads, Plan included.
+ * Records the first-run answer as the default for new checkout threads and new
+ * folder threads, Plan included.
  * The answer counts as recorded only when every default that exists took it.
  */
 export async function recordFirstRunMode(

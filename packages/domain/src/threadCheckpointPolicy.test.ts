@@ -115,7 +115,7 @@ describe("marking a checkpoint", () => {
     expect(decision).toEqual({ status: "refuses", reason: "thread-unavailable" });
   });
 
-  it("marks an unfiled Chat thread without inventing a Project", () => {
+  it("marks an unfiled text thread without inventing a Project", () => {
     const { projectId: _unfiled, ...unfiled } = chatFacts;
     const decision = planThreadCheckpointMark({
       anchor: { mode: "chat", threadId: ids.folderlessThread, turnId: ids.folderlessTurn },
@@ -141,7 +141,7 @@ describe("restoring from a checkpoint", () => {
     });
   });
 
-  it("starts a Code thread on its own worktree at the marked revision", () => {
+  it("starts a checkout thread on its own worktree at the marked revision", () => {
     const decision = planThreadCheckpointRestore({
       checkpoint: codeCheckpoint,
       thread: codeFacts,

@@ -192,7 +192,7 @@ describe("webhook triggers through the hub", () => {
         bootstrap: async () => ({ threads: [] }),
         execute: async (_scope, raw) => {
           if (typeof raw !== "object" || raw === null || !("threadId" in raw)) {
-            throw new Error("Missing created work thread identity.");
+            throw new Error("Missing created folder thread identity.");
           }
           const threadId = decodeThreadId(raw.threadId);
           launchedThreads.push(String(threadId));

@@ -760,7 +760,7 @@ export function modelCanTakeDelegatedWork(
 }
 
 /**
- * The choices a started Code thread can actually take. Its conversation lives
+ * The choices a started checkout thread can actually take. Its conversation lives
  * in the provider session it opened, so the host refuses a turn on another
  * provider, and on another model unless the provider can carry the session
  * over. Offering those choices let a person switch and then have every later
@@ -787,7 +787,7 @@ export function startedThreadPickerGroups(
 }
 
 /**
- * The choices a started Code thread can take. Its own provider keeps the
+ * The choices a started checkout thread can take. Its own provider keeps the
  * session, so only the models that provider can carry the session on to are
  * offered from it. Any other provider starts a new session with a disclosed
  * text handoff of the thread's own conversation, so every other provider
@@ -804,7 +804,7 @@ export function startedCheckoutThreadPickerGroups(
 }
 
 /**
- * The choices a started Chat or Work thread can take. A provider that keeps
+ * The choices a started text or folder thread can take. A provider that keeps
  * the conversation itself holds the thread's session, so only the models it
  * can carry that session on to are offered from it. Every other provider is
  * offered: one that keeps its own session starts a new session with a

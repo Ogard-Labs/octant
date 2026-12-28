@@ -22,9 +22,9 @@ export interface CreateWorkPromotionCheckoutThreadPortOptions {
  * Promotion from a folder to a checkout is idempotent. Creates linked checkout
  * threads through the ordinary authoritative Code command flow with
  * approval-gated execution policy only. Uses the promotion proposal id as the
- * Code thread id so retries and restart recovery bind to the same thread.
+ * checkout thread id so retries and restart recovery bind to the same thread.
  * Never passes Work filesystem authority, canonical roots, or binding
- * receipts into Code thread creation.
+ * receipts into checkout thread creation.
  */
 export function createWorkPromotionCheckoutThreadPort(
   options: CreateWorkPromotionCheckoutThreadPortOptions,

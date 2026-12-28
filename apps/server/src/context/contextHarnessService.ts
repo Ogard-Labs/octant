@@ -1474,7 +1474,7 @@ export class ContextHarnessService {
    * runtime keeps the summary, so the receipt holds only what it reported and
    * what the host already knew of the window. Its usage is priced against the
    * subject's latest plan where it has one; a subject the host never planned
-   * (a Code thread) carries the figures on the receipt alone, as its turns do.
+   * (a checkout thread) carries the figures on the receipt alone, as its turns do.
    */
   settleRuntimeCompaction(input: {
     readonly subject: ContextSubjectRef;

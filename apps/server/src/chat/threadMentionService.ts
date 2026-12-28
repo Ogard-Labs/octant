@@ -133,7 +133,7 @@ export type SideChatSourceResolution =
 /**
  * Mints the Chat-mode sidecar thread for a Side Chat. Kept a port so the
  * mention service never reaches into Chat's command surface directly, and so
- * the sidecar is always an ordinary Chat thread rather than a new domain
+ * the sidecar is always an ordinary text thread rather than a new domain
  * thread type.
  *
  * The thread id is the caller's, not the port's: the registry claims the link
@@ -634,7 +634,7 @@ export class ThreadMentionService {
       return { kind: "failed", requestId: command.requestId, reason: "unauthorized" };
     }
     // Even an already-linked source goes through the admission below rather
-    // than returning here: a claim whose Chat thread was never created must be
+    // than returning here: a claim whose text thread was never created must be
     // finished, and only the admission path can see that.
     //
     // Reading the map and writing it are synchronous, so exactly one request
@@ -676,7 +676,7 @@ export class ThreadMentionService {
   /**
    * Claim the sidecar link first, then make Chat hold the thread it names.
    *
-   * Creating first committed a Chat thread that the registry — and therefore
+   * Creating first committed a text thread that the registry — and therefore
    * the hidden-thread seam reading it — might never name: a link write that
    * failed left that thread durable, unlinked, and visible in Recents, and
    * every retry minted another one, because no winning link existed to reuse.
@@ -740,7 +740,7 @@ interface SideChatAdmission {
 const THREAD_MENTION_SOURCE_LABEL = "thread-mention";
 
 /**
- * Whether a window reaches a mentioned Code thread's Project for a composer,
+ * Whether a window reaches a mentioned checkout thread's Project for a composer,
  * as a window showing that composer alone would: a Code composer reaches its
  * own Project, any other composer the window's Code lead. Another pane's
  * Project never joins that reach by sitting beside the composer.
@@ -755,16 +755,16 @@ export function codeMentionWithinReach(input: {
 }
 
 /**
- * Whether a window reaches a mentioned Chat thread's Project for a composer,
+ * Whether a window reaches a mentioned text thread's Project for a composer,
  * as a window showing that composer alone would: a Chat composer reaches its
  * own Project (`null` for an unscoped Chat), any other composer the window's
- * Chat lead. A Chat thread opens only in a window whose Chat layout shows its
+ * Chat lead. A text thread opens only in a window whose Chat layout shows its
  * Project, so without this a Chat pane of another Project would make its
  * threads attachable from the composer beside it.
  */
 export function chatMentionWithinReach(input: {
   readonly workspace: WindowWorkspace;
-  /** The composer's Chat Project; `undefined` when the composer is not a Chat thread. */
+  /** The composer's Chat Project; `undefined` when the composer is not a text thread. */
   readonly readerChatProjectId: ProjectId | null | undefined;
   readonly mentionedProjectId: ProjectId | null;
 }): boolean {
@@ -1003,7 +1003,7 @@ export function createFolderlessThreadMentionDirectory(input: {
 
 /**
  * Side Chat sidecar factory over the existing Chat command surface. The
- * sidecar is created as an ordinary unfiled Chat thread at the id the registry
+ * sidecar is created as an ordinary unfiled text thread at the id the registry
  * already claimed, and then, when a selection was supplied, handed that
  * provider/model through the same `change-chat-provider` command a user would
  * issue.
@@ -1086,7 +1086,7 @@ function folderlessThreadFacts(value: unknown):
 }
 
 /**
- * Work-mode directory over the existing Work thread and turn services.
+ * Work-mode directory over the existing folder thread and turn services.
  *
  * Openability is exactly what Work's own bootstrap allows: it re-derives the
  * accessible Work Projects for this window and returns only threads filed
@@ -1310,7 +1310,7 @@ export function createCheckoutThreadMentionDirectory(input: {
 }
 
 /**
- * Every turn of a Code thread, in order, read through the operation-scoped
+ * Every turn of a checkout thread, in order, read through the operation-scoped
  * conversation reader that re-authorizes the thread on each page, or
  * `undefined` when the walk could not reach the newest turn.
  *
@@ -1352,7 +1352,7 @@ export async function walkCodeConversation<Turn>(
 }
 
 /**
- * Page budget for one mentioned Code thread. Each page is a bounded journal
+ * Page budget for one mentioned checkout thread. Each page is a bounded journal
  * scan, so the walk to the newest turn is capped rather than unbounded; a
  * thread that cannot be walked within it resolves as unreadable.
  */

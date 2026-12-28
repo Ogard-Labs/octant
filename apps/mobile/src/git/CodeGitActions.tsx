@@ -17,7 +17,7 @@ import { CODE_GIT_COPY as COPY } from "./codeGitCopy";
 import { announceGitOutcome, type GitNotice } from "./GitSheetParts";
 import { SwitchBranchSheet } from "./SwitchBranchSheet";
 
-/** What this device may ask of a Code thread's checkout; the host decides each step again. */
+/** What this device may ask of a checkout thread's checkout; the host decides each step again. */
 export interface CodeGitStanding {
   readonly watchingOnly: boolean;
   readonly actsAsHostPerson: boolean;
@@ -46,7 +46,7 @@ export function codeGitOffers(
 }
 
 /**
- * Commit, push and switch branch for a Code thread, where its branch and its
+ * Commit, push and switch branch for a checkout thread, where its branch and its
  * changes are shown. `Environment` has all three rows; `Review` only Commit,
  * over the list it commits from.
  */

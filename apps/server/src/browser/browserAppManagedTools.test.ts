@@ -2570,7 +2570,7 @@ describe("bounded page script input", () => {
   });
 });
 
-describe("a Work thread's bounded page script", () => {
+describe("a folder thread's bounded page script", () => {
   const workAuthority = { ...authority, mode: "work" } as unknown as ToolActionAuthority;
   const context = {
     contextId: "50000000-0000-4000-8000-000000000001" as never,

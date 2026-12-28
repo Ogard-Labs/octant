@@ -45,7 +45,7 @@ export interface LocalServerRouteDependencies {
 }
 
 /**
- * Authoritative Local servers surface for bound Code threads, and the
+ * Authoritative Local servers surface for bound checkout threads, and the
  * host-wide Running services read of the same service.
  *
  * A host-wide command names no Project, so there is no Project to check here:

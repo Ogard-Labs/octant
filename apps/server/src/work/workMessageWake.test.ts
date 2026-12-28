@@ -80,8 +80,8 @@ const idle = (overrides: Partial<WorkMessageWakeThread> = {}): WorkMessageWakeTh
   ...overrides,
 });
 
-describe("a message waking a Work thread", () => {
-  it("starts a turn on an idle Work thread whose Wake when a message arrives switch is on", async () => {
+describe("a message waking a folder thread", () => {
+  it("starts a turn on an idle folder thread whose Wake when a message arrives switch is on", async () => {
     const h = harness();
     h.threads.set(B, idle());
     h.wake.onCommittedEvents([sent(A, B)]);
@@ -105,7 +105,7 @@ describe("a message waking a Work thread", () => {
     h.wake.onCommittedEvents([sent(A, B)]);
     h.threads.set(B, idle({ lifecycle: "archived" }));
     h.wake.onCommittedEvents([sent(A, B)]);
-    // A thread this host's Work does not hold (a Code thread) is not woken here.
+    // A thread this host's Work does not hold (a checkout thread) is not woken here.
     h.wake.onCommittedEvents([sent(A, "71000000-0000-4000-8000-0000000000e5")]);
     await h.settle();
     expect(h.started).toEqual([]);
@@ -140,7 +140,7 @@ describe("a message waking a Work thread", () => {
     expect(h.started).toHaveLength(10);
   });
 
-  it("stops two Work threads waking each other after ten rounds, until a person runs a turn", async () => {
+  it("stops two folder threads waking each other after ten rounds, until a person runs a turn", async () => {
     const h = harness();
     h.threads.set(A, idle());
     h.threads.set(B, idle());
@@ -158,7 +158,7 @@ describe("a message waking a Work thread", () => {
     expect(h.started).toHaveLength(11);
   });
 
-  it("wakes a Work thread at most thirty times in an hour", async () => {
+  it("wakes a folder thread at most thirty times in an hour", async () => {
     const h = harness();
     h.threads.set(B, idle());
     for (let index = 0; index < 32; index += 1) {

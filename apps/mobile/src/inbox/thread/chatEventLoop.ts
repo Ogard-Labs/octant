@@ -26,7 +26,7 @@ function awaitsReply(view: FolderlessThreadView): boolean {
 }
 
 /**
- * Follows a chat thread's events and grows the held view from the streamed
+ * Follows a text thread's events and grows the held view from the streamed
  * frames, so a reply shows as it is written and no frame costs a thread read.
  * A reply's first words show at once and what follows is gathered, so it is
  * drawn a few times a second and a backlog once; any other change is drawn

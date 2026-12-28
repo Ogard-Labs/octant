@@ -1128,7 +1128,7 @@ describe("ZenService Navigator", () => {
     expect(current.assistant?.threadId).toBe(ids.thread);
   });
 
-  it("coalesces parallel first-open requests into one ordinary Chat thread", async () => {
+  it("coalesces parallel first-open requests into one ordinary text thread", async () => {
     let current = space();
     const thread = assistantThread();
     let finishCreate!: (value: ThreadWithoutFolder) => void;
@@ -1439,7 +1439,7 @@ describe("ZenService terminal cards", () => {
     });
   });
 
-  it("refuses to pin a terminal this window's Code thread does not own", async () => {
+  it("refuses to pin a terminal this window's checkout thread does not own", async () => {
     const { append, service } = terminalFixture({ owned: false });
 
     await expect(service.pinTerminal(ids.window, request)).rejects.toThrow(/unavailable-source/);

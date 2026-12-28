@@ -78,7 +78,7 @@ import { heldFromWaiting, heldToWait, newThreadToWait } from "./waitingNewThread
 import { useNewThreadAttachments, type HeldAttachment } from "./useNewThreadAttachments";
 import { t } from "../language/translate";
 
-/** Context passed when starting a Code thread from a pull request. */
+/** Context passed when starting a checkout thread from a pull request. */
 export interface PullRequestCheckoutThreadSource {
   readonly hostId: string;
   readonly projectId: string;
@@ -93,7 +93,7 @@ export interface PullRequestCheckoutThreadSource {
   readonly url?: string | undefined;
 }
 
-/** An issue a new Code thread starts from, by the reference its computer reads it with. */
+/** An issue a new checkout thread starts from, by the reference its computer reads it with. */
 export interface IssueCheckoutThreadSource {
   readonly hostId: string;
   /** How the prompt and the page name it, such as `acme/octant#41` or `ENG-12`. */
@@ -118,7 +118,7 @@ export interface NewThread {
   readonly staleReason: string | undefined;
 }
 
-/** The checkout a new Code thread uses, chosen before Send. */
+/** The checkout a new checkout thread uses, chosen before Send. */
 export interface NewCodeCheckout {
   readonly workspace: CodeNewThreadWorkspace;
   /** False for Server Projects, which run directly in their bound folder without local worktrees. */
@@ -258,7 +258,7 @@ export interface NewThreadPage {
     /** Opens the + sheet, which copies a prompt link even where no file is taken. */
     readonly onPressAttach: (() => void) | undefined;
   };
-  /** Where a new Code thread starts. */
+  /** Where a new checkout thread starts. */
   readonly checkout: NewCodeCheckout | undefined;
   /** Terminal session handoff for local Work/Code Projects; absent on Server Projects or restricted pairings. */
   readonly terminalSession?: {
@@ -266,7 +266,7 @@ export interface NewThreadPage {
     readonly onOpenPicker: () => void;
     readonly onClear: () => void;
   };
-  /** Start this Code or Work thread as a Coordinator; absent for Chat, scratch Work, or restricted sessions. */
+  /** Start this checkout or folder thread as a Coordinator; absent for Chat, scratch Work, or restricted sessions. */
   readonly coordinator?: {
     readonly enabled: boolean;
     readonly onToggle: (enabled: boolean) => void;
@@ -427,7 +427,7 @@ export function NewThreadProvider(props: {
   >();
   const [issueSource, setIssueSource] = useState<IssueCheckoutThreadSource | undefined>();
   const [pendingRetry, setCodeRetry] = useState<PendingCodeRetry>();
-  // The person's choices for the next Code thread; a Project's own habit
+  // The person's choices for the next checkout thread; a Project's own habit
   // stands until they choose where it starts.
   const [codeWorkspace, setCodeWorkspace] = useState<CodeNewThreadWorkspace | undefined>();
   const [codeChecked, setCodeChecked] = useState(false);

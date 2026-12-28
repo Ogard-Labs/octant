@@ -298,7 +298,7 @@ describe("useShellController", () => {
     );
   });
 
-  it("reports failure when opening a Chat thread cannot be committed", async () => {
+  it("reports failure when opening a text thread cannot be committed", async () => {
     const threadId = decodeThreadId("00000000-0000-4000-8000-000000000897");
     const client: ShellClient = {
       bootstrap: vi.fn(async () => initialBootstrap()),
@@ -1127,7 +1127,7 @@ describe("useShellController", () => {
     expect(server.execute.mock.calls.length).toBe(executeCalls);
   });
 
-  it("opens the Work thread Browser surface for a first session", async () => {
+  it("opens the folder thread Browser surface for a first session", async () => {
     const bootstrap = folderThreadBootstrap();
     const server = statefulClient({
       ...bootstrap,
@@ -1846,8 +1846,8 @@ describe("useShellController", () => {
     );
   });
 
-  it("treats a Code thread as one surface regardless of reporting host", async () => {
-    // A Code thread is the same conversation whichever host reports it, so a
+  it("treats a checkout thread as one surface regardless of reporting host", async () => {
+    // A checkout thread is the same conversation whichever host reports it, so a
     // second selection carrying a different host activates the visible pane
     // instead of minting a second view of the same thread.
     const server = statefulClient();
@@ -1962,8 +1962,8 @@ describe("useShellController", () => {
     );
   });
 
-  it("replaces the pane when the same Work thread arrives from a different host", async () => {
-    // Work threads keep their host qualification: the hostless Project row is
+  it("replaces the pane when the same folder thread arrives from a different host", async () => {
+    // Folder threads keep their host qualification: the hostless Project row is
     // a different surface from the host-qualified one, so it opens fresh — in
     // the same pane, because open replaces — rather than activating the
     // host-qualified view.

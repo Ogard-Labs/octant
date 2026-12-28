@@ -63,7 +63,7 @@ const cursor = (value: string, instance?: string) => ({
 describe("Provider session ownership from the journal", () => {
   it("holds every session a journaled cursor of the kind names, for every instance of the kind, including ones journaled after the first read", () => {
     const connection = openStore();
-    // A Code operation's session, and a Work thread's adopted session.
+    // A Code operation's session, and a folder thread's adopted session.
     insertEvent(connection, {
       threadId: "t1",
       event: { kind: "provider-session-ready", resumeCursor: cursor("ses_code", instanceId) },

@@ -11,8 +11,8 @@ import { applyThreadGoalCommand, GoalPolicyRejection, type GoalAggregate } from 
 import type { SampleClock } from "./sampleClock";
 
 /*
- * The sample computer's goals: one the person drives on a Work thread, and one
- * a Code thread's agent set and checks. Commands go through the same policy a
+ * The sample computer's goals: one the person drives on a folder thread, and one
+ * a checkout thread's agent set and checks. Commands go through the same policy a
  * computer applies, so the sample can refuse what a computer refuses.
  */
 

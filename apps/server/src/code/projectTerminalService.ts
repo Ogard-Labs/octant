@@ -338,14 +338,14 @@ type Authority =
 /**
  * Terminals a person opens for a Work or Code Project without a thread.
  *
- * The shell is the same confined terminal a Code thread gets, started at the
+ * The shell is the same confined terminal a checkout thread gets, started at the
  * Project's bound root. What differs is who may reach it: nothing but the
  * person, at a local window that holds the Project or a device that acts as
  * them. A plain shell they opened from one of those can be picked up from
  * another. No provider, tool, or thread is handed a way to name one, which is
  * why it needs no approval prompt — the person opening their own shell is the
  * approval, exactly as it is for a user-started terminal in an
- * approval-gated Code thread.
+ * approval-gated checkout thread.
  */
 export class ProjectTerminalService {
   readonly #options: ProjectTerminalServiceOptions;
@@ -1341,7 +1341,7 @@ export class ProjectTerminalService {
         providerProgram = confined;
       }
       // The program runs the way the task's turns do (maintainer decision,
-      // 2026-11-21), by the rule a Code thread's provider terminal follows:
+      // 2026-11-21), by the rule a checkout thread's provider terminal follows:
       // where a turn runs without Octant's sandbox, so does the program, on
       // the provider's own approvals; under Strict, a kept Full-access
       // sandbox or a chosen sandbox policy it stays confined at the task's

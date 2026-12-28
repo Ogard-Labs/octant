@@ -715,7 +715,7 @@ describe("createPhase1RuntimeRegistries", () => {
     ).toThrow();
   });
 
-  it("replays pre-outcome Code thread events by defaulting the missing outcomeKind", () => {
+  it("replays pre-outcome checkout thread events by defaulting the missing outcomeKind", () => {
     const registry = createPhase1RuntimeRegistries().events;
     const now = "2026-07-20T22:00:00.000Z";
     const preOutcomeThread = {
@@ -837,7 +837,7 @@ describe("createPhase1RuntimeRegistries", () => {
     },
   );
 
-  it("registers strict Work thread event schemas", () => {
+  it("registers strict folder thread event schemas", () => {
     const registry = createPhase1RuntimeRegistries().events;
     const now = "2026-07-26T22:00:00.000Z";
     const thread = {

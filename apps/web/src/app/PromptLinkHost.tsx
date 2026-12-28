@@ -594,7 +594,7 @@ function openThread(actions: ShellActions, thread: PromptLinkHostProps["threads"
   actions.selectThread(thread.mode, thread.threadId);
 }
 
-/** The Code thread that links the pull request, as the side panel finds one. */
+/** The checkout thread that links the pull request, as the side panel finds one. */
 function pullRequestThreadOf(
   navigation: CheckoutThreadController["navigation"],
   repo: LinkedRepository,

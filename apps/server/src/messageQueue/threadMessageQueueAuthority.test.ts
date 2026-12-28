@@ -54,7 +54,7 @@ describe("who a queued message may wait for", () => {
     expect(authority.canAccess(deviceId, "code", codeProject, "dispatch")).toBe(false);
   });
 
-  it("lets an owner device the host honors read and queue a Code thread's messages outside the Act item, until its standing ends", () => {
+  it("lets an owner device the host honors read and queue a checkout thread's messages outside the Act item, until its standing ends", () => {
     let honored = true;
     const authority = createThreadMessageQueueAuthority({
       isLocalWindowLive: () => false,

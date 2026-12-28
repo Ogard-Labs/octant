@@ -45,7 +45,7 @@ export function reviewFlowsBounds(
   };
 }
 
-/** Which threads read flows: coordinator threads until the person chooses every Code thread. */
+/** Which threads read flows: coordinator threads until the person chooses every checkout thread. */
 export function reviewFlowsUseIn(document: ReviewFlowsDocument): ReviewFlowsUseIn {
   return document.useFlowsIn ?? DEFAULT_REVIEW_FLOWS_USE_IN;
 }
@@ -467,11 +467,11 @@ export interface ReviewFlowsReader {
  * Who reads flows, and as what. This is the one place that decides it: the
  * Project's Off takes the block from every thread of the Project, a
  * coordinator reads every flow, and a worker reads the one it was started
- * with. A Code thread a person started reads them as an ordinary thread only
- * where **Use flows in** is Every Code thread and its agents use model roles,
+ * with. A checkout thread a person started reads them as an ordinary thread only
+ * where **Use flows in** is Every checkout thread and its agents use model roles,
  * by its own choice or by Settings, since flows are part of the same logic.
  * Every other thread reads none: a worker started without a flow, a helper, a
- * provider's own subagent and a Chat or Work thread, none of which reaches
+ * provider's own subagent and a text or folder thread, none of which reaches
  * this with those facts.
  */
 export function reviewFlowsFramingFor(reader: ReviewFlowsReader): ReviewFlowsFraming | undefined {

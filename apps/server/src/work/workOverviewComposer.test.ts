@@ -56,7 +56,7 @@ describe("composeWorkOverviewProjection", () => {
     expect(overview.versions).toEqual([]);
   });
 
-  it("composes active Work threads from the Work thread spine", () => {
+  it("composes active folder threads from the folder thread spine", () => {
     const threadId = decodeThreadId("88888888-8888-4888-8888-888888888888");
     const overview = composeWorkOverviewProjection(new WorkArtifactProjection(), ids.project, [
       decodeThreadWithFolderGrant({

@@ -11,7 +11,7 @@ export {
 } from "./terminalBrowserEnvironment";
 
 /**
- * The two variables a Code thread terminal is started with when its Browser
+ * The two variables a checkout thread terminal is started with when its Browser
  * grant is on. The first is the loopback address of the terminal's own
  * endpoint, the second the bearer token for it. A provider CLI the person types
  * into that terminal inherits them; nothing else on the machine receives them.

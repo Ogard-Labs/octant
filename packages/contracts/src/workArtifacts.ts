@@ -198,7 +198,7 @@ export const WorkMutationRequest = Schema.Union([
     displayName: WorkArtifactDisplayName,
     content: NonEmptyTrimmedString,
     /**
-     * The Work thread the artifact is made for. The host places the file in
+     * The folder thread the artifact is made for. The host places the file in
      * the folder that thread works in; absent, it goes to the Project's main
      * folder. The request never names a path.
      */

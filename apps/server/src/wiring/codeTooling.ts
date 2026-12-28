@@ -765,7 +765,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
         // the next command or the periodic check.
         if (event.aggregateType === "remote-device" || event.aggregateType === "remote-host")
           queueMicrotask(() => void projectTerminals.settleAuthorities().catch(() => undefined));
-        // The Work thread service applies a thread's change to its projection
+        // The folder thread service applies a thread's change to its projection
         // after the append returns, and a shell started for the thread holds
         // only while that projection agrees; read at once, the archive, Done
         // or delete that should end the shell was not there yet.
@@ -1658,7 +1658,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
         }
       },
     });
-    // A Code thread's checkout root, for a window that may use the thread.
+    // A checkout thread's checkout root, for a window that may use the thread.
     const threadCheckoutRoot = async (windowId: WindowId, thread: ThreadWithCheckout) => {
       const checkout = persistence.readCodeCheckout(thread.checkoutId);
       if (checkout === undefined || !isCodeCheckoutOpenTargetCurrent({ thread, checkout })) {

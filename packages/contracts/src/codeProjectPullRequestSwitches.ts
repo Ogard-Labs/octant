@@ -277,7 +277,7 @@ export const CodeProjectPullRequestSwitchOutcome = Schema.Union([
 export type CodeProjectPullRequestSwitchOutcome = typeof CodeProjectPullRequestSwitchOutcome.Type;
 
 /**
- * A window saying its person is composing in a Code thread. Auto-fix holds
+ * A window saying its person is composing in a checkout thread. Auto-fix holds
  * its wake back while this is recent, so it never talks over the person.
  */
 export const CheckoutThreadComposerActivity = Schema.Struct({
@@ -289,7 +289,7 @@ export type CheckoutThreadComposerActivity = typeof CheckoutThreadComposerActivi
 export const MAX_CHECKOUT_THREAD_PULL_REQUEST_WAITS = 32;
 
 /**
- * One pull request a Code thread waits on between turns: the agent's own
+ * One pull request a checkout thread waits on between turns: the agent's own
  * watch, or Auto-fix or babysitting this thread repairs. Merge when ready is
  * the pull request's, so it is never a thread's wait.
  */

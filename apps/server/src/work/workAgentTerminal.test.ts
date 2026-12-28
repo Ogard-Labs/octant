@@ -123,7 +123,7 @@ function tools(
   };
 }
 
-describe("a Work thread's terminal", () => {
+describe("a folder thread's terminal", () => {
   beforeEach(() => {
     folder.current = "/work/folder";
     started.current = undefined;

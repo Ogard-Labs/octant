@@ -499,7 +499,7 @@ export const AGENT_RUN_USAGE_AGGREGATE_TYPE = "agent-run-usage";
 export const SHIELD_REVIEW_REQUEST_SHAPE = "shield-review";
 
 /**
- * The per-thread aggregate a Code thread's Shield reviews are journaled on,
+ * The per-thread aggregate a checkout thread's Shield reviews are journaled on,
  * apart from the thread's own versions. The usage ledger records each under
  * the reviewed thread, so the thread's and its Project's spend ceilings count
  * it.
@@ -515,7 +515,7 @@ export const PROVIDER_CLOUD_TURN_REQUEST_SHAPE = "provider-cloud-turn";
 
 /**
  * The per-thread aggregate a thread's distillation is journaled on. The usage
- * ledger records it under the distilled Chat, Work, or Code thread.
+ * ledger records it under the distilled text, folder or checkout thread.
  */
 export const PERSON_MEMORY_USAGE_AGGREGATE_TYPE = "person-memory-usage";
 
@@ -529,7 +529,7 @@ export const DECISION_REVIEW_USAGE_AGGREGATE_TYPE = "decision-review-usage";
 /**
  * One image described by the Sees images model for a thread whose model
  * cannot read images. Like a second opinion it has no context plan, and it is
- * recorded under the Chat, Work, or Code thread whose image it was.
+ * recorded under the text, folder or checkout thread whose image it was.
  */
 export const IMAGE_DESCRIPTION_REQUEST_SHAPE = "image-description";
 export const IMAGE_DESCRIPTION_USAGE_AGGREGATE_TYPE = "image-description-usage";
@@ -548,7 +548,7 @@ export const PROMPT_PREDICTION_USAGE_AGGREGATE_TYPE = "prompt-prediction-usage";
 export const THREAD_TITLE_REQUEST_SHAPE = "thread-title";
 export const THREAD_TITLE_USAGE_AGGREGATE_TYPE = "thread-title-usage";
 
-/** A Tools off exchange has no context plan. Its usage belongs to the Chat thread. */
+/** A Tools off exchange has no context plan. Its usage belongs to the text thread. */
 export const TOOLS_OFF_CHAT_REQUEST_SHAPE = "tools-off-chat-turn";
 export const TOOLS_OFF_CHAT_USAGE_AGGREGATE_TYPE = "tools-off-chat-usage";
 

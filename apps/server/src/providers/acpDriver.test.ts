@@ -3782,7 +3782,7 @@ describe("ACP provider driver profile quirks", () => {
     }
   });
 
-  it("runs Mistral Vibe in its own accept-edits mode only for a Work or Code thread at Accept edits", () => {
+  it("runs Mistral Vibe in its own accept-edits mode only for a folder or checkout thread at Accept edits", () => {
     expect(vibe.sessionMode("code", "auto-accept-edits")).toBe("accept-edits");
     expect(vibe.sessionMode("work", "auto-accept-edits")).toBe("accept-edits");
     expect(vibe.sessionMode("chat", "auto-accept-edits")).toBe("ask");

@@ -383,7 +383,7 @@ describe("a Work stream that ends", () => {
   });
 });
 
-describe("a Work thread at rest", () => {
+describe("a folder thread at rest", () => {
   const closed: Answer = async ({ onHeard }) => {
     onHeard();
     return { status: "closed" };

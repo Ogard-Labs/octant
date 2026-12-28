@@ -652,7 +652,7 @@ describe("workspace validation", () => {
     ).toThrow(ShellPolicyRejected);
   });
 
-  it("rejects Chat thread surfaces outside Chat layouts and accepts them in Chat", () => {
+  it("rejects text thread surfaces outside Chat layouts and accepts them in Chat", () => {
     const base = defaultWindowWorkspace(ids.window);
     const chat = onlyPane(base.layouts.chat);
     const code = onlyPane(base.layouts.code);
@@ -1476,8 +1476,8 @@ describe("workspace surface descriptors", () => {
     });
     expect(code.find((d) => d.kind === "browser")?.available).toBe(true);
     expect(code.find((d) => d.kind === "files")?.available).toBe(true);
-    // terminal, diff, and git-review require an active Code thread context and
-    // are opened within a Code thread via code surface controls, so they are
+    // terminal, diff, and git-review require an active checkout thread context and
+    // are opened within a checkout thread via code surface controls, so they are
     // not advertised in the surface catalog.
     expect(code.some((d) => d.kind === "terminal")).toBe(false);
     expect(code.some((d) => d.kind === "diff")).toBe(false);
@@ -1724,7 +1724,7 @@ describe("workspace context resolution", () => {
     expect(codePane(switched).surface).toEqual(projectSurface);
   });
 
-  it("opens a Chat thread outside any Project by switching back to the no-Project context", () => {
+  it("opens a text thread outside any Project by switching back to the no-Project context", () => {
     const base = defaultWindowWorkspace(ids.window);
     const chat = onlyPane(base.layouts.chat);
     const outgoingSurface = decodeWorkspaceTab({
@@ -2397,7 +2397,7 @@ describe("environment capability sections", () => {
     expect(sections.find((s) => s.id === "project-instructions")?.available).toBe(true);
   });
 
-  it("fails closed when authoritative Chat thread context is unavailable", () => {
+  it("fails closed when authoritative text thread context is unavailable", () => {
     const sections = filterEnvironmentSections("chat", {
       hasBoundRoot: false,
       hasAuthoritativeContext: false,
@@ -2436,7 +2436,7 @@ describe("chat environment projection", () => {
     );
   });
 
-  it("names a Chat thread in no Project No Project and keeps project memory unavailable", () => {
+  it("names a text thread in no Project No Project and keeps project memory unavailable", () => {
     const projection = deriveChatEnvironmentProjection({
       controllerStatus: "ready",
       hasAuthoritativeThread: true,

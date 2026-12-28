@@ -28,7 +28,7 @@ const send = (overrides: Record<string, unknown> = {}) => ({
   }),
 });
 
-/** The sender as the host holds it: an open Code thread of the Project. */
+/** The sender as the host holds it: an open checkout thread of the Project. */
 const source: SiblingThreadSource = {
   thread: (threadId) =>
     String(threadId) === senderThreadId

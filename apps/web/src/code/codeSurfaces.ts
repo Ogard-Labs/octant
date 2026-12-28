@@ -12,7 +12,7 @@ export function codeSurfaceTitle(kind: CodeOverviewSurfaceKind): string {
 }
 
 /**
- * The surfaces a reader can open beside a Code thread from the tab launcher.
+ * The surfaces a reader can open beside a checkout thread from the tab launcher.
  *
  * Git and pull-request surfaces are absent on purpose: they are reached from
  * the work they belong to, not from a list of things to open. Each surface here

@@ -303,7 +303,7 @@ export function changeCodeProjectAccess(
 
 /**
  * Set the mode a Work Project's new threads start in, or return it to Work's
- * default in Settings. Work shares Code's levels; no Work thread starts in Plan.
+ * default in Settings. Work shares Code's levels; no folder thread starts in Plan.
  */
 export function changeWorkProjectPermissionMode(
   project: Project,
@@ -850,7 +850,7 @@ export function changeProjectAgentMemoryWrites(
 
 /**
  * Let agents in other Projects on this host read transcripts of open Work or
- * Code threads here, or stop that. Off by default; Chat Projects do not take
+ * checkout threads here, or stop that. Off by default; Chat Projects do not take
  * part in cross-Project thread reads. Rejects a no-op change.
  */
 export function changeProjectCrossProjectThreadReads(

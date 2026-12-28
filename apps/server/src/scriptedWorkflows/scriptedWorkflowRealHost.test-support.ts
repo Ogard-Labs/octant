@@ -1213,7 +1213,7 @@ export class RealWorkflowHost {
   }
 
   /**
-   * A Work thread the person creates in a window on the fixture provider, at
+   * A folder thread the person creates in a window on the fixture provider, at
    * the access and Strict setting given; returns its id.
    */
   async createFolderThread(
@@ -1241,7 +1241,7 @@ export class RealWorkflowHost {
       !("kind" in created) ||
       created.kind !== "thread-created"
     ) {
-      throw new Error(`The Work thread was not created: ${JSON.stringify(created)}`);
+      throw new Error(`The folder thread was not created: ${JSON.stringify(created)}`);
     }
     return threadId;
   }

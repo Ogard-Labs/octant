@@ -1,7 +1,7 @@
 import type { AggregateReference, CommittedAppend } from "@octant/contracts";
 
 /**
- * A Code thread's `waiting` and `interrupted` are a turn's state after a
+ * A checkout thread's `waiting` and `interrupted` are a turn's state after a
  * restart, not the thread leaving the lists, so only these count.
  */
 const LEFT_THE_LISTS = new Set(["archived", "deleting", "deleted"]);
@@ -44,7 +44,7 @@ export function threadsArchivedBy(append: CommittedAppend): ReadonlyArray<string
 }
 
 /**
- * The Chat and Work threads a committed append archived, deleted or marked
+ * The text and folder threads a committed append archived, deleted or marked
  * Done. None of them takes a next request, so a summary written in the
  * background for one is dropped here rather than kept until a restart.
  */

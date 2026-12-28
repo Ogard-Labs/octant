@@ -331,7 +331,7 @@ describe("reading the host's artifact library", () => {
     ).toBeUndefined();
   });
 
-  it("lists a Canvas a Chat thread owns under no Project, for a window on this host only", () => {
+  it("lists a Canvas a text thread owns under no Project, for a window on this host only", () => {
     const withThreadOwned = library({ threadHoldsCanvas: true });
 
     const local = withThreadOwned.list({ tab: "all" } as never, localWindow);

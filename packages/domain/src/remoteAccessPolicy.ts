@@ -137,11 +137,11 @@ const REMOTE_APPROVABLE_ACTIONS = new Set([
   "code.local-servers.open",
   "code.local-servers.stop-owned",
   "project.overview.read",
-  // Language services: diagnostics and definitions for a Code thread the device
+  // Language services: diagnostics and definitions for a checkout thread the device
   // already reaches, answered by a confined server. Starting a server that runs
   // the repository's own tooling is not a read and is not listed here.
   "code.language.read",
-  // Disposable desktops: any client that may open a Code thread may watch and
+  // Disposable desktops: any client that may open a checkout thread may watch and
   // operate the thread's leased desktop, which holds nothing of the host's.
   // Starting one that bills the person still needs that person's confirmation.
   "code.desktop.operate",
@@ -155,7 +155,7 @@ const REMOTE_APPROVABLE_ACTIONS = new Set([
   "browser.observe",
   "browser.interact",
   "simulator.observe",
-  // A Code thread's Simulator, driven as the thread's own pane drives it:
+  // A checkout thread's Simulator, driven as the thread's own pane drives it:
   // its destinations, builds and input. Every action still follows the
   // thread's access, so below Full access the device confirms it first.
   "simulator.operate",

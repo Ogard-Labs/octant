@@ -54,7 +54,7 @@ describe("changing a thread's place in the list from the phone", () => {
     expect(result).toEqual({ status: "done", version: 5, settledFrom });
   });
 
-  it("snoozes a Work thread with the version the phone read", async () => {
+  it("snoozes a folder thread with the version the phone read", async () => {
     const { transport, sent } = recordingTransport(
       () => new Response(JSON.stringify({ message: "Snoozing is paused." }), { status: 400 }),
     );
@@ -77,7 +77,7 @@ describe("changing a thread's place in the list from the phone", () => {
     expect(result).toEqual({ status: "refused", message: "Snoozing is paused." });
   });
 
-  it("pins a Chat and a Work thread through their own commands, and shows an older host's refusal in its words", async () => {
+  it("pins a Chat and a folder thread through their own commands, and shows an older host's refusal in its words", async () => {
     const { transport, sent } = recordingTransport(
       () =>
         new Response(JSON.stringify({ message: "This computer does not know that command." }), {

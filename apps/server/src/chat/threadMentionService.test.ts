@@ -143,7 +143,7 @@ function folderlessThreadCommandSurface(): {
       };
       const key = String(command.threadId);
       if (command.kind === THREAD_COMMAND.text.create) {
-        if (threads.has(key)) throw new Error("Chat thread already exists.");
+        if (threads.has(key)) throw new Error("text thread already exists.");
         threads.set(key, { version: 1 });
         return { kind: "thread-created", thread: { id: key, version: 1 } };
       }
@@ -763,7 +763,7 @@ describe("ThreadMentionService side chat", () => {
     expect(second.created).toBe(false);
   });
 
-  it("admits one sidecar when two opens race, stranding no orphan Chat thread", async () => {
+  it("admits one sidecar when two opens race, stranding no orphan text thread", async () => {
     const { threads, service } = createService([directory("chat", [thread(folderlessThreadId)])]);
 
     const [first, second] = await Promise.all([
@@ -777,7 +777,7 @@ describe("ThreadMentionService side chat", () => {
       ),
     ]);
 
-    // A losing open must never have committed a second Chat thread: an
+    // A losing open must never have committed a second text thread: an
     // uncommitted loser is the only way Recents stays free of an orphaned
     // "Side Chat about …" thread that no sidecar link hides.
     expect(threads.minted.size).toBe(1);
@@ -905,7 +905,7 @@ describe("ThreadMentionService side chat", () => {
   });
 
   it("mints no second sidecar over a registry it could not read", async () => {
-    // The registry is the only record of which Chat threads are sidecars, so
+    // The registry is the only record of which text threads are sidecars, so
     // reading a corrupt one as "no sidecars" would mint a duplicate for a
     // source that already has one and flush the corrupt file away with it.
     await mkdir(join(root, "side-chat"), { recursive: true });
@@ -933,7 +933,7 @@ describe("ThreadMentionService side chat", () => {
     );
   });
 
-  it("mints no Chat thread when the sidecar link cannot be written, and one on retry", async () => {
+  it("mints no text thread when the sidecar link cannot be written, and one on retry", async () => {
     // The registry directory is a file, so every write fails until it is gone.
     const blockedRoot = join(root, "unwritable");
     await writeFile(blockedRoot, "");
@@ -954,7 +954,7 @@ describe("ThreadMentionService side chat", () => {
     );
 
     expect(failed).toEqual({ kind: "failed", requestId, reason: "unavailable" });
-    // A Chat thread committed before the link that hides it is an orphan: it
+    // A text thread committed before the link that hides it is an orphan: it
     // is durable, unlinked, and therefore an ordinary Recent forever.
     expect(threads.minted.size).toBe(0);
 
@@ -1070,7 +1070,7 @@ describe("createFolderlessThreadMentionDirectory", () => {
     };
   }
 
-  it("lists active chat threads and labels their placement from the server", async () => {
+  it("lists active text threads and labels their placement from the server", async () => {
     const chat = createFolderlessThreadMentionDirectory({
       bootstrap: async () => ({
         threads: [
@@ -1120,7 +1120,7 @@ describe("createFolderlessThreadMentionDirectory", () => {
     ]);
   });
 
-  it("a #thread mention of a Chat thread carries what the person steered into its turns", async () => {
+  it("a #thread mention of a text thread carries what the person steered into its turns", async () => {
     const chat = createFolderlessThreadMentionDirectory({
       bootstrap: async () => ({ threads: [] }),
       read: () => ({
@@ -1274,7 +1274,7 @@ describe("createFolderlessThreadMentionDirectory", () => {
 describe("createFolderlessSideChatFactory", () => {
   const claimedThreadId = decodeThreadId("00000000-0000-4000-8000-000000000201");
 
-  it("creates the claimed Chat thread and hands it the inherited selection", async () => {
+  it("creates the claimed text thread and hands it the inherited selection", async () => {
     const execute = vi
       .fn()
       .mockResolvedValueOnce({
@@ -1352,7 +1352,7 @@ describe("createFolderThreadMentionDirectory", () => {
     };
   }
 
-  it("lists exactly the Work threads this window's own bootstrap returned", async () => {
+  it("lists exactly the folder threads this window's own bootstrap returned", async () => {
     const bootstrap = vi.fn(async () => ({
       threads: [folderThread(), folderThread({ id: archivedThreadId, lifecycle: "archived" })],
     }));
@@ -1501,7 +1501,7 @@ describe("createCheckoutThreadMentionDirectory", () => {
     });
   }
 
-  it("lists exactly the Code threads this window's own bootstrap returned", async () => {
+  it("lists exactly the checkout threads this window's own bootstrap returned", async () => {
     const bootstrap = vi.fn(async () => ({
       threads: [checkoutThread(), checkoutThread({ id: archivedThreadId, lifecycle: "archived" })],
     }));
@@ -1764,7 +1764,7 @@ describe("a Code mention's reach in a window showing several Projects", () => {
     ).toBe(false);
   });
 
-  it("reaches only the Code lead for a composer that is not a Code thread", () => {
+  it("reaches only the Code lead for a composer that is not a checkout thread", () => {
     expect(
       codeMentionWithinReach({
         workspace,
@@ -1819,7 +1819,7 @@ describe("a Chat mention's reach in a window showing several Projects", () => {
     ).toBe(false);
   });
 
-  it("reaches only the Chat lead for a composer that is not a Chat thread", () => {
+  it("reaches only the Chat lead for a composer that is not a text thread", () => {
     expect(
       chatMentionWithinReach({
         workspace,
@@ -1836,7 +1836,7 @@ describe("a Chat mention's reach in a window showing several Projects", () => {
     ).toBe(false);
   });
 
-  it("keeps an unscoped Chat thread within reach of an unscoped composer only", () => {
+  it("keeps an unscoped text thread within reach of an unscoped composer only", () => {
     expect(
       chatMentionWithinReach({ workspace, readerChatProjectId: null, mentionedProjectId: null }),
     ).toBe(true);

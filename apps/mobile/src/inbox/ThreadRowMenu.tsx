@@ -11,7 +11,7 @@ export interface ThreadRowMenuProps {
   readonly details?: { readonly shown: boolean; readonly toggle: () => void } | undefined;
   /** Files the thread in one of the person's folders; absent where its computer has none. */
   readonly onMoveToFolder?: (() => void) | undefined;
-  /** Turns a scratch-folder Work thread into a named Work Project (host-person only). */
+  /** Turns a scratch-folder folder thread into a named Work Project (host-person only). */
   readonly onPromoteScratch?: (() => void) | undefined;
   readonly children: (offer: {
     /**

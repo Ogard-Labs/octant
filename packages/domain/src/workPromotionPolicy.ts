@@ -80,7 +80,7 @@ export type WorkPromotionTransition = "approve" | "dismiss" | "expire";
  * proposal may be approved, dismissed, or expired; an already-approved,
  * dismissed, or expired proposal is terminal and cannot be re-transitioned.
  * This prevents a stale or replayed command from silently re-opening a
- * closed promotion or creating a second linked Code thread.
+ * closed promotion or creating a second linked checkout thread.
  */
 export function classifyPromotionTransition(input: {
   readonly currentStatus: WorkPromotionStatus;

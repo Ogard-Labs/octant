@@ -14,7 +14,7 @@ function turn(index: number, status: string, assistant: ReadonlyArray<string>) {
   };
 }
 
-describe("reading a Code thread's conversation for a summary", () => {
+describe("reading a checkout thread's conversation for a summary", () => {
   it("reads prompts and finished replies across pages, oldest first, leaving unfinished replies out", () => {
     const pages = [
       { turns: [turn(1, "completed", ["reply-1a", "reply-1b"])], nextCursor: 1, hasMore: true },

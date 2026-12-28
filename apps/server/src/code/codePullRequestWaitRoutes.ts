@@ -27,7 +27,7 @@ export interface ThreadPullRequestWaitSource {
 
 export interface CodePullRequestWaitRouteDependencies {
   readonly windowAuthorityStore: WindowAuthorityStore;
-  /** Whether this window may open the Code thread, judged as reading the thread is. */
+  /** Whether this window may open the checkout thread, judged as reading the thread is. */
   readonly canOpenThread: (windowId: WindowId, threadId: ThreadId) => boolean;
   /** A window on this host or the host's own paired device; never an agent or a routine. */
   readonly isPerson: (windowId: WindowId) => boolean;

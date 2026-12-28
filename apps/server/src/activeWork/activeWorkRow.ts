@@ -168,7 +168,7 @@ export function workActiveWork(input: {
 }
 
 /**
- * A Chat thread while it runs or waits on the person. Chat has no board and no
+ * A text thread while it runs or waits on the person. Chat has no board and no
  * delivery, so an idle Chat is no work to list; the same derivation names the
  * two states it can have.
  */

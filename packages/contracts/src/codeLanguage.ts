@@ -11,7 +11,7 @@ import { ProjectId } from "./projects";
 import type { ProviderToolDefinition } from "./providers";
 
 /**
- * Language reads for one file of a Code thread: diagnostics and
+ * Language reads for one file of a checkout thread: diagnostics and
  * go-to-definition, answered by a confined language server the host runs for
  * the thread's checkout. Canonical: docs/design/language-services.md.
  *

@@ -10,7 +10,7 @@ const admitsOnly =
     String(id) === String(shown);
 
 describe("chatImageScopeAllowedForWindow", () => {
-  it("allows a living Chat thread that belongs to the window's Chat Project", () => {
+  it("allows a living text thread that belongs to the window's Chat Project", () => {
     expect(
       chatImageScopeAllowedForWindow({
         chatAdmits: admitsOnly(projectId),
@@ -19,7 +19,7 @@ describe("chatImageScopeAllowedForWindow", () => {
     ).toBe(true);
   });
 
-  it("allows an unscoped Chat thread only when the window Chat context is unscoped", () => {
+  it("allows an unscoped text thread only when the window Chat context is unscoped", () => {
     expect(
       chatImageScopeAllowedForWindow({
         chatAdmits: admitsOnly(null),
@@ -28,7 +28,7 @@ describe("chatImageScopeAllowedForWindow", () => {
     ).toBe(true);
   });
 
-  it("refuses a Chat thread from another Project", () => {
+  it("refuses a text thread from another Project", () => {
     expect(
       chatImageScopeAllowedForWindow({
         chatAdmits: admitsOnly(projectId),
@@ -37,7 +37,7 @@ describe("chatImageScopeAllowedForWindow", () => {
     ).toBe(false);
   });
 
-  it("refuses a deleted Chat thread even on the matching Project", () => {
+  it("refuses a deleted text thread even on the matching Project", () => {
     expect(
       chatImageScopeAllowedForWindow({
         chatAdmits: admitsOnly(projectId),

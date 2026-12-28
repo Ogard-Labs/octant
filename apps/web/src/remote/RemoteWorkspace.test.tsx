@@ -345,7 +345,7 @@ describe("RemoteWorkspace", () => {
     expect(screen.queryByRole("textbox", { name: "First message" })).toBeNull();
   });
 
-  it("lists a host-created Work thread after navigation refresh without remounting", async () => {
+  it("lists a host-created folder thread after navigation refresh without remounting", async () => {
     vi.useFakeTimers();
     let threads: ReturnType<typeof hostCreatedThread>[] = [];
     const bootstrap = vi.fn(async () => decodeFolderThreadBootstrap({ threads }));
@@ -454,7 +454,7 @@ describe("RemoteWorkspace", () => {
     expect(read).toHaveBeenCalledTimes(2);
   });
 
-  it("opens the selected Code thread’s desktop only when the paired person asks", async () => {
+  it("opens the selected checkout thread’s desktop only when the paired person asks", async () => {
     const { clients, coordinator } = coordinatorFixture();
     const request = vi.fn(async () => ({ status: "refused", reason: "not-permitted" }) as const);
     render(
@@ -474,7 +474,7 @@ describe("RemoteWorkspace", () => {
     );
   });
 
-  it("opens a Code thread's files beside it in a paired browser, read over the session", async () => {
+  it("opens a checkout thread's files beside it in a paired browser, read over the session", async () => {
     const { clients, coordinator } = coordinatorFixture();
     const list = vi.fn(async () => ({
       status: "listed",
@@ -729,7 +729,7 @@ describe("RemoteWorkspace", () => {
     expect(within(restrictedTools).queryByRole("button", { name: "Browser" })).toBeNull();
   });
 
-  it("opens a Code thread's changes in Review beside it in a paired browser", async () => {
+  it("opens a checkout thread's changes in Review beside it in a paired browser", async () => {
     const { clients } = coordinatorFixture();
     render(<RemoteWorkspace actsAsHostPerson clients={clients} connected mode="code" />);
 
@@ -1340,7 +1340,7 @@ describe("RemoteWorkspace", () => {
     expect(onActiveThreadChange).toHaveBeenLastCalledWith(undefined);
   });
 
-  it("opens a to-do-selected Code thread while continuation links are isolated", async () => {
+  it("opens a to-do-selected checkout thread while continuation links are isolated", async () => {
     const { clients, coordinator } = coordinatorFixture();
     render(
       <RemoteCodeSurface
@@ -1614,7 +1614,7 @@ describe("RemoteWorkspace", () => {
     }
   });
 
-  it("shows Server Project vitals in Work Thread tools only for an authorized host-person session", async () => {
+  it("shows Server Project vitals in folder thread tools only for an authorized host-person session", async () => {
     const folderThread = hostCreatedThread();
     const resources = vi.fn(async () => ({
       status: "ready" as const,
@@ -1862,7 +1862,7 @@ describe("RemoteWorkspace", () => {
     }
   });
 
-  it("wakes a suspended cloud-machine server Project when a host-person-paired browser opens its Code thread, and never auto-wakes in read-only mode", async () => {
+  it("wakes a suspended cloud-machine server Project when a host-person-paired browser opens its checkout thread, and never auto-wakes in read-only mode", async () => {
     const { clients, coordinator } = coordinatorFixture();
     const remoteCheckout = {
       id: coordinator.checkoutId,
@@ -1980,7 +1980,7 @@ describe("RemoteWorkspace", () => {
     personView.unmount();
   });
 
-  it("reads expandable structured tool-call records for Full host-person Work threads and refuses reads when restricted or read-only", async () => {
+  it("reads expandable structured tool-call records for Full host-person folder threads and refuses reads when restricted or read-only", async () => {
     const user = userEvent.setup();
     const thread = hostCreatedThread();
     const requestId = "20000000-0000-4000-8000-000000000091";
@@ -2160,7 +2160,7 @@ describe("RemoteWorkspace", () => {
     }
   });
 
-  it("wires Project memory confirmation cards, one-use credential cards, and saved-command run approvals in a host-person paired Code thread and hides them when restricted", async () => {
+  it("wires Project memory confirmation cards, one-use credential cards, and saved-command run approvals in a host-person paired checkout thread and hides them when restricted", async () => {
     const user = userEvent.setup();
     const { clients, coordinator } = coordinatorFixture();
     const proposalId = "70000000-0000-4000-8000-000000000501";
@@ -2444,7 +2444,7 @@ describe("RemoteWorkspace", () => {
       };
     }
 
-    it("shows the mark in a host-person-paired Code thread, opens Review, and clears at the expected version", async () => {
+    it("shows the mark in a host-person-paired checkout thread, opens Review, and clears at the expected version", async () => {
       const { clients, coordinator } = coordinatorFixture();
       const taint = fakeOutsideContentClient(String(coordinator.id), 4);
       const user = userEvent.setup();
@@ -2489,7 +2489,7 @@ describe("RemoteWorkspace", () => {
       expect(screen.queryByRole("region", { name: "Outside content" })).toBeNull();
     });
 
-    it("keeps the outside-content row reachable to review and clear in a Full access paired Code thread", async () => {
+    it("keeps the outside-content row reachable to review and clear in a Full access paired checkout thread", async () => {
       const { clients, coordinator } = coordinatorFixture();
       const fullAccessThread = decodeThreadWithCheckout({
         ...coordinator,
@@ -2664,7 +2664,7 @@ describe("RemoteWorkspace", () => {
       expect(screen.queryByRole("button", { name: "Share as link" })).toBeNull();
     });
 
-    it("shows and clears the outside-content mark in host-person-paired Chat and Work threads", async () => {
+    it("shows and clears the outside-content mark in host-person-paired text and folder threads", async () => {
       const user = userEvent.setup();
       const folderlessThreadId = chatView.thread.id;
       const chatTaint = fakeOutsideContentClient(folderlessThreadId, 2);
@@ -2817,7 +2817,7 @@ describe("RemoteWorkspace", () => {
     });
   });
 
-  it("offers Terminal with Browser grant switch in a Full person-paired Code thread and hides it when restricted or read-only", async () => {
+  it("offers Terminal with Browser grant switch in a Full person-paired checkout thread and hides it when restricted or read-only", async () => {
     const { clients, coordinator } = coordinatorFixture();
     const operations: Array<Record<string, unknown>> = [];
     const executeOperation = vi.fn(
@@ -3279,7 +3279,7 @@ describe("RemoteWorkspace", () => {
     expect(screen.queryByRole("button", { name: "Ask again" })).toBeNull();
   });
 
-  it("offers Claude artifacts on a Work thread only for a Full host-person paired browser", async () => {
+  it("offers Claude artifacts on a folder thread only for a Full host-person paired browser", async () => {
     const claudeId = "10000000-0000-4000-8000-000000000055";
     const claudeInstance = decodeProviderInstance({
       id: claudeId,

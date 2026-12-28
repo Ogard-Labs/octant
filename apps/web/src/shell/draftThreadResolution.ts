@@ -74,7 +74,7 @@ export function unresolvedDraftProjectMessage(
 }
 
 /**
- * Any directory can be bound as a Code Project, but a Code thread still needs a
+ * Any directory can be bound as a Code Project, but a checkout thread still needs a
  * repository checkout. Say what to do instead of a generic preparation error.
  */
 export function checkoutNotPreparedMessage(projectName: string): string {
@@ -82,7 +82,7 @@ export function checkoutNotPreparedMessage(projectName: string): string {
 }
 
 /**
- * The model a new Work thread starts on: the one picked in the composer, then
+ * The model a new folder thread starts on: the one picked in the composer, then
  * Work's default from Settings, then the first available. A default the host
  * no longer offers falls through rather than starting a thread nothing serves.
  */
@@ -107,7 +107,7 @@ export function resolveWorkProviderChoice(
 }
 
 /**
- * The model a new Work thread starts on. A pick made in the Work composer
+ * The model a new folder thread starts on. A pick made in the Work composer
  * wins, then the Work default from Settings, then the first model. While the
  * host has not yet said what the default is there is no choice at all, so a
  * thread cannot start on a guess. A host without Work settings keeps the older

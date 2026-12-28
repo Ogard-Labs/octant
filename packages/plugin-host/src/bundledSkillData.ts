@@ -708,7 +708,7 @@ workflow({
     const pullRequest = await w.agent("publish", {
       thread: fix.thread,
       brief:
-        "Push the fix and open a draft pull request. Link it to this Code thread and reply with its URL.",
+        "Push the fix and open a draft pull request. Link it to this thread and reply with its URL.",
     });
     const checks = await w.wait("wait-for-checks", {
       pullRequest: pullRequest.thread,

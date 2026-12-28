@@ -50,9 +50,9 @@ export interface OutsideCaller {
   readonly fromComputer?: string;
 }
 
-/** The levels a launched Code thread may name. */
+/** The levels a launched checkout thread may name. */
 export const CODE_LAUNCH_LEVELS = ["approval-gated", "auto-accept-edits", "full-access"] as const;
-/** The levels a launched Work thread may name. */
+/** The levels a launched folder thread may name. */
 export const WORK_LAUNCH_LEVELS = [
   "ask-first",
   "auto-accept-edits",

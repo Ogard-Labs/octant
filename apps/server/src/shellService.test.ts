@@ -332,7 +332,7 @@ describe("ShellService", () => {
     expect(fixture.append).toHaveBeenCalledOnce();
   });
 
-  it("resolves a bound Work thread to its active Project context", () => {
+  it("resolves a bound folder thread to its active Project context", () => {
     const base = { ...defaultWindowWorkspace(ids.window), activeMode: "work" as const };
     const work = base.layouts.work;
     if (work.kind !== "pane") throw new Error("expected pane");
@@ -383,7 +383,7 @@ describe("ShellService", () => {
   });
 
   it("binds the window to the Project a draft thread names", () => {
-    // Choosing a folder in the composer is how a Code thread starts. Leaving
+    // Choosing a folder in the composer is how a checkout thread starts. Leaving
     // that window unbound refused every Code command about the folder, and the
     // composer reported the refusal as a missing Git checkout.
     const base = { ...defaultWindowWorkspace(ids.window), activeMode: "code" as const };
@@ -485,7 +485,7 @@ describe("ShellService", () => {
     });
   });
 
-  it("opens no tab for a Code thread whose Project the catalog no longer holds", () => {
+  it("opens no tab for a checkout thread whose Project the catalog no longer holds", () => {
     // Threads of a Project that was bound to a folder on an SSH target keep
     // their journal, but the Project itself is gone, so nothing resolves them.
     const remoteThreadId = "00000000-0000-4000-8000-000000000241";
@@ -1063,7 +1063,7 @@ describe("ShellService", () => {
     expect(missingSurface?.kind).toBe("welcome");
   });
 
-  it("restores a Canvas tab that names no Project while its Chat thread still holds the Canvas, and quarantines it otherwise", () => {
+  it("restores a Canvas tab that names no Project while its text thread still holds the Canvas, and quarantines it otherwise", () => {
     const canvasId = "11111111-1111-4111-8111-111111111112" as never;
     const ownerThread = (lifecycle: ThreadWithoutFolder["lifecycle"]) =>
       ({
@@ -1170,7 +1170,7 @@ describe("ShellService", () => {
     expect(surfaceWith(new CanvasProjection(), ownerThread("active"))?.kind).toBe("welcome");
   });
 
-  it("refuses to open a Canvas tab naming no Project once the owning Chat thread is deleted", () => {
+  it("refuses to open a Canvas tab naming no Project once the owning text thread is deleted", () => {
     const canvasId = "11111111-1111-4111-8111-111111111113" as never;
     const projection = new CanvasProjection();
     projection.applyCreated({
@@ -2372,7 +2372,7 @@ describe("ShellService", () => {
     service.forgetThreadReplyDetails([
       { mode: "work", threadId: "gone" },
       { mode: "code", threadId: "gone-too" },
-      // Same id, other mode: the chat thread's level is not this thread's.
+      // Same id, other mode: the text thread's level is not this thread's.
       { mode: "work", threadId: "kept" },
     ]);
     expect(append).toHaveBeenCalledWith(

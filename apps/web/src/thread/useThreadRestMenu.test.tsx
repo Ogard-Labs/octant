@@ -94,7 +94,7 @@ describe("the row's actions in a thread header's menu", () => {
     expect(actions[handler]).toHaveBeenCalledExactlyOnceWith(...args);
   });
 
-  it("offers a Code thread's pending checks beside the times, and snoozes the version it opened on", async () => {
+  it("offers a checkout thread's pending checks beside the times, and snoozes the version it opened on", async () => {
     const user = userEvent.setup();
     const codeVersion = decodeAggregateVersion(8);
     const choice = {

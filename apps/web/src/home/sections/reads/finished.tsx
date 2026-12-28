@@ -15,7 +15,7 @@ import { boardEntryRowId } from "./threads";
  * The threads the sidebar counts as Finished: a turn that ended and that the
  * person has not opened since, latest first, of every kind. The window knows
  * them without asking, so the list is full on Home's first frame; the host's
- * board adds what came out of a Work or Code thread once it has answered.
+ * board adds what came out of a folder or checkout thread once it has answered.
  */
 export function useFinishedThreadsReading(sources: HomeReadSources): HomeWidgetReading {
   const { board, finished: source } = sources;

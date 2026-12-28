@@ -852,7 +852,7 @@ describe("WorkRequestRuntime", () => {
     });
   });
 
-  describe("with Octant Shield answering a Work thread's approvals", () => {
+  describe("with Octant Shield answering a folder thread's approvals", () => {
     // Each runtime names its pending call its own way; Shield judges the
     // connection's call, never the event's text.
     const runtimes = [

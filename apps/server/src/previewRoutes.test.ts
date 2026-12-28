@@ -470,7 +470,7 @@ describe("Preview routes", () => {
     expect(codeFile).toHaveBeenCalledTimes(1);
   });
 
-  it("authorizes a thread-bound Code target only for the active Code thread", async () => {
+  it("authorizes a thread-bound Code target only for the active checkout thread", async () => {
     const codeRoot = realpathSync(mkdtempSync(join(tmpdir(), "preview-code-routes-")));
     writeFileSync(join(codeRoot, "notes.md"), "# Code\n");
     const codeRecords = new Map([
@@ -888,7 +888,7 @@ describe("Preview routes", () => {
 });
 
 describe("resolvePreviewActiveContext", () => {
-  it("derives the active Project and Code thread from the active pane's surface", () => {
+  it("derives the active Project and checkout thread from the active pane's surface", () => {
     const bootstrap = decodeShellBootstrap({
       settings: {
         textThreadsEnabled: true,

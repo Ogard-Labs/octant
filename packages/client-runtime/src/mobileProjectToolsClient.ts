@@ -72,7 +72,7 @@ export async function sendMobileProjectBrowser(
 
 /**
  * The authority a Canvas import asks for, the same a Canvas created from a
- * Chat thread asks for: tools only, at Plan. The import widens nothing.
+ * text thread asks for: tools only, at Plan. The import widens nothing.
  */
 const CANVAS_IMPORT_AUTHORITY = {
   filesystem: false,
@@ -86,7 +86,7 @@ const CANVAS_IMPORT_AUTHORITY = {
 } as const;
 
 /**
- * An HTML page brought into a new Canvas from a Chat thread on the phone. A
+ * An HTML page brought into a new Canvas from a text thread on the phone. A
  * device has no workspace on the host, so the request names the thread's
  * Project (or none) in its workspace scope and the host checks it before it
  * journals anything.

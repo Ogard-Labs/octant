@@ -112,7 +112,7 @@ export interface ThreadRowActions {
   /** Asks the list to open its rename field; the list owns the commit. */
   readonly onStartRenameThread?: (rowKey: string) => void;
   /**
-   * Opens the choice of Project to file a Work or Code thread into. The row's
+   * Opens the choice of Project to file a folder or checkout thread into. The row's
    * Project id is passed so the dialog can compare folders. Absent when the
    * host cannot move this kind of thread.
    */
@@ -127,7 +127,7 @@ export interface ThreadRowActions {
    */
   readonly canMoveToProject?: (threadId: string) => boolean;
   /**
-   * Turns a scratch-folder Work thread's Project into an ordinary Work Project
+   * Turns a scratch-folder folder thread's Project into an ordinary Work Project
    * in place. Only offered on rows belonging to a scratch Project.
    */
   readonly onTurnIntoProject?: (
@@ -212,7 +212,7 @@ export type ThreadCoordinatorActions = Pick<
 >;
 
 /**
- * The coordinator items a Code thread's menu offers, in the row menu and the
+ * The coordinator items a checkout thread's menu offers, in the row menu and the
  * thread pane's header menu alike (docs/design/workspace.md#coordinators).
  * A worker belongs to the coordinator that started it and never becomes one,
  * so it offers the worker's own switch in place of the role. The designated

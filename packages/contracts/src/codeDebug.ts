@@ -13,7 +13,7 @@ import { ProjectId } from "./projects";
 import type { ProviderToolDefinition } from "./providers";
 
 /**
- * Debug configurations for a Code thread: Octant's own record of what a debug
+ * Debug configurations for a checkout thread: Octant's own record of what a debug
  * session runs. Canonical: docs/design/language-services.md § Debug
  * configurations.
  *

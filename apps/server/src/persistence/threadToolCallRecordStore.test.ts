@@ -208,7 +208,7 @@ describe("thread tool-call record store", () => {
     ]);
   });
 
-  it("removes a Chat thread's records when the thread is deleted, and keeps none that arrive afterwards", () => {
+  it("removes a text thread's records when the thread is deleted, and keeps none that arrive afterwards", () => {
     const connection = open();
     const chat = { mode: "chat" as const, threadId, turnId };
     writeThreadToolCallPart(connection, part({ mode: "chat" }));

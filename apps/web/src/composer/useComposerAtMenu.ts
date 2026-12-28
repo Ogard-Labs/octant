@@ -105,7 +105,7 @@ export type ThreadProviderMentionsTarget =
     };
 
 /**
- * The selected provider's skills and plugins for a Work or Code thread or
+ * The selected provider's skills and plugins for a folder or checkout thread or
  * draft. Starts with the account-level mentions from the picker group and
  * refreshes from the host when `@` opens so Project skills appear (labeled
  * "Project") only while the thread's launch actually loads them.

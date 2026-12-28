@@ -54,7 +54,7 @@ export interface SkillAudience {
  *
  * A thread-scoped skill reaches only its exact thread, a Project-scoped skill
  * reaches every thread of that Project and mode, and an unscoped skill (the
- * user-global directory, bundled skills) reaches every thread. A Chat thread
+ * user-global directory, bundled skills) reaches every thread. A text thread
  * matches no Project scope: Chat Projects have no filesystem, so a skill found
  * at a Work or Code Project root never reaches Chat.
  */

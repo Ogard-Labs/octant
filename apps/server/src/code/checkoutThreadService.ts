@@ -1100,7 +1100,7 @@ export interface CheckoutThreadServiceOptions {
   readonly liveTurns?: LiveTurnRegistry;
   /** Running child subagent counts keyed by parent thread id, for sidebar rows. */
   readonly runningSubagentCounts?: () => ReadonlyMap<string, number>;
-  /** Live running terminal counts keyed by Code thread id, for sidebar rows. */
+  /** Live running terminal counts keyed by checkout thread id, for sidebar rows. */
   readonly runningTerminalCounts?: () => ReadonlyMap<string, number>;
   /**
    * Whether the agent's own harness approval is waiting on a person in this
@@ -1275,7 +1275,7 @@ export interface CheckoutThreadServiceOptions {
    * taken as this host's own.
    */
   readonly importedWorktrees?: ImportedCodeWorktreePort;
-  /** Which Code threads came from Octant, for those on a checkout with no receipt. */
+  /** Which checkout threads came from Octant, for those on a checkout with no receipt. */
   readonly importedThreads?: ImportedCheckoutThreadProvenance;
   /** Where a fork starts; without it a fork refuses as unavailable. */
   readonly forkPoints?: CodeForkPointPort;
@@ -1336,13 +1336,13 @@ export interface CheckoutThreadServiceOptions {
     ) => Promise<string | undefined>;
   };
   /**
-   * Told once a Code thread is archived, by a person or the host's timer,
+   * Told once a checkout thread is archived, by a person or the host's timer,
    * after the journal records it. Archiving keeps the thread; this lets the
    * host reclaim the disk its managed worktree holds when that loses nothing.
    */
   readonly onThreadArchived?: (threadId: ThreadId) => void;
   /**
-   * Told once a Code thread has moved off a checkout, after the journal
+   * Told once a checkout thread has moved off a checkout, after the journal
    * records the move. A shell the thread started there is reachable only
    * under that checkout, which the thread no longer has, so nothing else
    * could ever end it.
@@ -2046,7 +2046,7 @@ export class CheckoutThreadService {
   }
 
   /**
-   * Running Code threads for lightweight fleet/status polling without fetching
+   * Running checkout threads for lightweight fleet/status polling without fetching
    * PR snapshots, linked/touched issues, checkouts, planners, or conversations.
    */
   async runningThreads(authenticatedWindowId: WindowId): Promise<
@@ -2703,7 +2703,7 @@ export class CheckoutThreadService {
     });
   }
 
-  /** Authoritative sidebar status facts for one Code thread, used by folder rules. */
+  /** Authoritative sidebar status facts for one checkout thread, used by folder rules. */
   threadStatusFacts(
     thread: ThreadWithCheckout,
     nowIso: string,
@@ -3169,7 +3169,7 @@ export class CheckoutThreadService {
   }
 
   /**
-   * Reads any projected Code thread on this host without window-pane or
+   * Reads any projected checkout thread on this host without window-pane or
    * active-Project checks. Used only by local-owner host export; ordinary
    * window routes still call `read`.
    */
@@ -6728,7 +6728,7 @@ export class CheckoutThreadService {
   }
 
   /**
-   * List the checkout bound to a Code thread.
+   * List the checkout bound to a checkout thread.
    *
    * Listing is a read, so every posture including Plan may perform it; the
    * gate that matters is the same root authority the save path uses. Resolving
@@ -6819,7 +6819,7 @@ export class CheckoutThreadService {
   }
 
   /**
-   * Search the checkout bound to a Code thread by path or by content.
+   * Search the checkout bound to a checkout thread by path or by content.
    *
    * Search is a read under the same checkout authority the listing uses, so
    * every posture including Plan may run one. The searcher owns confinement
@@ -6866,7 +6866,7 @@ export class CheckoutThreadService {
   }
 
   /**
-   * Read one file of the checkout bound to a Code thread, without the file
+   * Read one file of the checkout bound to a checkout thread, without the file
    * helper the editor's open needs.
    *
    * Same checkout authority as the listing, so every posture including Plan may
@@ -7068,7 +7068,7 @@ export class CheckoutThreadService {
   }
 
   /**
-   * Watch the checkout bound to a Code thread for changes.
+   * Watch the checkout bound to a checkout thread for changes.
    *
    * Authority is resolved once, before the subscription exists, through the
    * same checkout read the listing uses, and the stream is then registered
@@ -7207,7 +7207,7 @@ export class CheckoutThreadService {
   }
 
   /**
-   * Open the confined file bound to a Code thread for the editor surface.
+   * Open the confined file bound to a checkout thread for the editor surface.
    *
    * Opening is a read: every posture including Plan may perform it through the
    * same checkout authority as the file listing, and no journal event is
@@ -7832,7 +7832,7 @@ export class CheckoutThreadService {
   }
 
   /**
-   * Files a Code thread into another Code Project. The thread keeps its kind,
+   * Files a checkout thread into another Code Project. The thread keeps its kind,
    * history and guardrail level and is moved only when its checkout stays valid
    * under the new Project: the same repository, at the same folder. A Project
    * whose folder merely contains the thread's is refused, because the thread's
@@ -8587,7 +8587,7 @@ export class CheckoutThreadService {
   }
 
   /**
-   * Gives a Code thread imported from Octant a worktree of this host's own
+   * Gives a checkout thread imported from Octant a worktree of this host's own
    * before its first turn here, so the two apps never run turns in one
    * checkout (docs/design/nightly-app.md#importing-from-octant). The new
    * worktree is made on a new branch at the commit Octant's worktree is on,
