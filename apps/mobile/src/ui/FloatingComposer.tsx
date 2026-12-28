@@ -8,7 +8,16 @@ import type {
   MobileProviderDirectoryEntry,
   MobileRemoteTransport,
 } from "@octant/client-runtime";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+} from "react";
 import {
   Keyboard,
   Platform,
@@ -86,6 +95,7 @@ export interface FloatingComposerProps {
   readonly onFocusChange?: (focused: boolean) => void;
   readonly onKeyboardChange?: (open: boolean) => void;
   readonly inserts?: ComposerInserts | undefined;
+  readonly openInsertRef?: Ref<() => void> | undefined;
   readonly onInsertsChange?: (open: boolean) => void;
   /** When set with busy, show Stop instead of Send (interrupt in-flight turn). */
   readonly onStop?: () => void;
@@ -133,6 +143,7 @@ export interface FloatingComposerProps {
   readonly testID?: string;
   readonly footerHint?: string | undefined;
   readonly busyLabel?: string;
+  readonly onPressBusy?: (() => void) | undefined;
   readonly agents?: ReactNode;
   readonly queueSummary?: string | undefined;
   /** What a screen reader hears of the busy label, where it differs. */
@@ -392,6 +403,13 @@ export function FloatingComposer(props: FloatingComposerProps) {
   useEffect(() => {
     if (!picking) setPicker(undefined);
   }, [picking]);
+  const openInsert = useCallback(() => {
+    if (!inserts || picking) return;
+    resumeTyping.current = focused;
+    setPicker({ scope: insertScope, transport: inserts.transport, draft: drafted, selection });
+    inputRef.current?.blur();
+  }, [inserts, picking, focused, insertScope, drafted, selection]);
+  useImperativeHandle(props.openInsertRef, () => openInsert, [openInsert]);
   const { onInsertsChange } = props;
   useEffect(() => {
     if (!picking) return;
@@ -407,7 +425,7 @@ export function FloatingComposer(props: FloatingComposerProps) {
     (props.value ?? "").trim().length > 0 &&
     props.onSubmit !== undefined;
 
-  const showVoice = open && props.voice !== undefined;
+  const showVoice = open && props.voice !== undefined && props.voice.unavailable !== true;
   const showStop = props.busy === true && props.onStop !== undefined;
   const showSend = props.onSubmit !== undefined && (!showStop || (queues && canSend));
   // Measure the pane, not the whole tablet. Keep space for a useful line
@@ -548,16 +566,7 @@ export function FloatingComposer(props: FloatingComposerProps) {
         <IconButton
           accessibilityLabel={t("Insert prompt, snippet or reference")}
           name="bookmark-outline"
-          onPress={() => {
-            resumeTyping.current = focused;
-            setPicker({
-              scope: insertScope,
-              transport: inserts.transport,
-              draft: drafted,
-              selection,
-            });
-            inputRef.current?.blur();
-          }}
+          onPress={openInsert}
           size={34}
           variant="ghost"
           testID="mobile-composer-insert"
@@ -701,6 +710,7 @@ export function FloatingComposer(props: FloatingComposerProps) {
     props.busy === true ? (
       <WorkingPill
         label={props.busyLabel ?? MOBILE_COPY.working}
+        onPress={props.onPressBusy}
         since={props.busySince}
         spoken={props.busySpoken}
       />

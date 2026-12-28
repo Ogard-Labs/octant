@@ -145,7 +145,12 @@ export function activityPullRequests(
 export type ActivityPull = ReturnType<typeof activityPullRequests>[number];
 
 export interface DecisionReview {
-  readonly items: ReadonlyArray<Pick<MobileInboxRow, "hostId" | "mode" | "threadId">>;
+  readonly items: ReadonlyArray<
+    Pick<MobileInboxRow, "hostId" | "mode" | "threadId"> & {
+      readonly reviewId?: string;
+      readonly requestId?: string;
+    }
+  >;
   readonly position: number;
   readonly collectionId?: string | undefined;
 }
@@ -157,11 +162,17 @@ export function startReview(
   return {
     position: 0,
     collectionId,
-    items: rows.map(({ hostId, mode, threadId }) => ({ hostId, mode, threadId })),
+    items: rows.map(({ hostId, mode, threadId, waitingAsk }) => ({
+      hostId,
+      mode,
+      threadId,
+      ...(waitingAsk?.reviewId ? { reviewId: waitingAsk.reviewId } : {}),
+      ...(waitingAsk?.requestId ? { requestId: waitingAsk.requestId } : {}),
+    })),
   };
 }
 
-/** Keep the original thread order, but use each thread's current requests. */
+/** A different request in the same thread does not replace the one the person opened. */
 export function reviewStep(
   queue: DecisionReview,
   rows: ReadonlyArray<MobileInboxRow>,
@@ -171,18 +182,28 @@ export function reviewStep(
   const byId = new Map(rows.map((row) => [reviewKey(row), row]));
   const item = queue.items[queue.position];
   const active = item && current.has(item.hostId) ? byId.get(reviewKey(item)) : undefined;
-  const waiting = (row: MobileInboxRow) =>
+  const waiting = (row: MobileInboxRow, target: DecisionReview["items"][number]) =>
+    (target.reviewId === undefined || row.waitingAsk?.reviewId === target.reviewId) &&
+    (target.requestId === undefined || row.waitingAsk?.requestId === target.requestId) &&
     row.status !== "archived" &&
     mobileThreadShelf(row, now) === "active" &&
     activityState(row, now) === "asking";
-  const state = !active ? t("Unavailable") : waiting(active) ? t("Waiting") : t("Resolved");
+  const pending = !!active && !!item && waiting(active, item);
+  const state = !active
+    ? t("Unavailable")
+    : pending
+      ? t("Waiting")
+      : active.waitingAsk
+        ? t("Request changed")
+        : t("Resolved");
   for (let position = queue.position + 1; position < queue.items.length; position++) {
     const candidate = queue.items[position];
     if (!candidate || !current.has(candidate.hostId)) continue;
     const row = byId.get(reviewKey(candidate));
-    if (row && waiting(row)) return { state, next: { row, queue: { ...queue, position } } };
+    if (row && waiting(row, candidate))
+      return { state, pending, next: { row, queue: { ...queue, position } } };
   }
-  return { state, next: undefined };
+  return { state, pending, next: undefined };
 }
 
 function reviewKey(row: DecisionReview["items"][number]) {

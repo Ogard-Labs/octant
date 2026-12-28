@@ -182,18 +182,85 @@ describe("the Scheduled panel on the phone", () => {
     expect(await show([])).toBe("");
   });
 
+  it("does not retain a previous pairing's routines when its replacement cannot read", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const render = async (answer: () => Response) =>
+      act(async () =>
+        root.render(
+          createElement(ThemeProvider, {
+            preference: "light",
+            children: createElement(ThreadRoutinesPanel, {
+              threadId: THREAD,
+              mode: "work",
+              projectId: PROJECT,
+              transport: { hostId: "host-1", authenticatedFetch: async () => answer() },
+            }),
+          }),
+        ),
+      );
+    await render(() => Response.json({ kind: "automation-list", items: [routine(false)] }));
+    expect(host.textContent).toContain("Demo: Workspace Summary");
+    await render(() => new Response("{}", { status: 500 }));
+    expect(host.textContent).not.toContain("Demo: Workspace Summary");
+    expect(host.textContent).not.toContain("Run now");
+  });
+
   it("keeps what it showed when a later read fails", async () => {
     const list = () => Response.json({ kind: "automation-list", items: [routine(false)] });
     const [first, second] = await showPolls([list, () => new Response("{}", { status: 500 })]);
     expect(first).toContain("Demo: Workspace Summary");
     expect(second).toContain("Demo: Workspace Summary");
+    expect(second).toContain("Refresh to check");
+    expect(second).not.toContain("Run now");
   });
 
-  it("shows nothing once the host refuses this phone the read", async () => {
+  it("drops private automation names and explains when the computer refuses the read", async () => {
     const list = () => Response.json({ kind: "automation-list", items: [routine(false)] });
     const [first, second] = await showPolls([list, () => new Response("{}", { status: 403 })]);
     expect(first).toContain("Demo: Workspace Summary");
-    expect(second).toBe("");
+    expect(second).not.toContain("Demo: Workspace Summary");
+    expect(second).toContain("isn't allowed to see automations");
+    expect(second).toContain("Refresh");
+  });
+
+  it("names the scope and offers a refresh without attempting a read outside the project", async () => {
+    const onRefresh = vi.fn();
+    const authenticatedFetch = vi.fn<MobileRemoteTransport["authenticatedFetch"]>();
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    roots.push(root);
+    await act(async () =>
+      root.render(
+        createElement(
+          ThemeProvider,
+          null,
+          createElement(ThreadRoutinesPanel, {
+            mode: "work",
+            threadId: THREAD,
+            transport: { hostId: "host-1", authenticatedFetch },
+            scope: {
+              computer: "Studio",
+              thread: "Weekly update",
+              coordinator: false,
+              watchingOnly: false,
+              actsAsHostPerson: true,
+              connected: true,
+              onRefresh,
+              onDetails: vi.fn(),
+            },
+          }),
+        ),
+      ),
+    );
+    expect(host.textContent).toContain("Studio · Weekly update");
+    expect(host.textContent).toContain("find its project");
+    expect(authenticatedFetch).not.toHaveBeenCalled();
+    act(() => host.querySelector<HTMLElement>("[role=button]")?.click());
+    expect(onRefresh).toHaveBeenCalledOnce();
   });
 
   it("keeps foreground wakes on a single polling chain and ignores superseded reads", async () => {

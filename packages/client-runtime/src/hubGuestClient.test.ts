@@ -256,7 +256,10 @@ describe("a guest joining with an owner code", () => {
   const PIN = `sha256-${Buffer.alloc(32, 9).toString("base64url")}`;
 
   /** A hub that approves the pairing at once and records the join request the guest sends. */
-  async function joinBody(ownerUnlockPublicKey?: string): Promise<Record<string, unknown>> {
+  async function joinBody(
+    ownerUnlockPublicKey?: string,
+    expire = false,
+  ): Promise<Record<string, unknown>> {
     const built = buildPairingCode({
       origin: ORIGIN,
       ticketId: "3f6c1d2e-8a4b-4c5d-9e6f-7a8b9c0d1e2f",
@@ -265,6 +268,8 @@ describe("a guest joining with an owner code", () => {
     });
     if (built.status !== "built") throw new Error(built.reason);
     let sent: Record<string, unknown> | undefined;
+    let now = Date.now();
+    const expiresAt = new Date(now + 300_000).toISOString();
     const transport: PinnedListenerTransportPort = () => ({
       status: "available",
       fetch: async (input, init) => {
@@ -298,13 +303,14 @@ describe("a guest joining with an owner code", () => {
             sourceClass: "tailscale",
             comparisonCode: "123456",
             claimedAt: new Date().toISOString(),
-            expiresAt: new Date(Date.now() + 300_000).toISOString(),
+            expiresAt,
           });
         }
         if (url.pathname === "/api/hub/join") {
           sent = JSON.parse(String(init?.body)) as Record<string, unknown>;
           return Response.json({ status: "refused", kind: "not-approved" }, { status: 403 });
         }
+        if (expire) return Response.json({ status: "failed" });
         return Response.json({
           status: "approved",
           deviceId: "00000000-0000-4000-8000-000000000002",
@@ -315,6 +321,7 @@ describe("a guest joining with an owner code", () => {
 
     const started = await joinHubAsGuest({
       code: built.code,
+      now: () => now,
       deviceLabel: "Phone",
       transport,
       webBuildVersion: "0.1.0",
@@ -322,7 +329,13 @@ describe("a guest joining with an owner code", () => {
       ...(ownerUnlockPublicKey === undefined ? {} : { ownerUnlockPublicKey }),
     });
     if (started.status !== "awaiting-approval") throw new Error(JSON.stringify(started));
-    await started.finish();
+    expect(started.expiresAt).toBe(expiresAt);
+    if (expire) now += 301_000;
+    const result = await started.finish();
+    if (expire) {
+      expect(sent).toBeUndefined();
+      return result;
+    }
     if (sent === undefined) throw new Error("The guest sent no join request.");
     return sent;
   }
@@ -338,6 +351,13 @@ describe("a guest joining with an owner code", () => {
 
   it("sends no unlock key when the person did not choose an owner code", async () => {
     expect(await joinBody()).not.toHaveProperty("ownerUnlockPublicKey");
+  });
+
+  it("distinguishes expired invitations from a declined request without joining", async () => {
+    expect(await joinBody(undefined, true)).toEqual({
+      status: "refused",
+      kind: "invitation-expired",
+    });
   });
 });
 

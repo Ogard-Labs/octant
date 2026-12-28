@@ -12,6 +12,26 @@ import { t } from "../language/translate";
 
 export type MobileThreadPaneId = "environment" | "review" | "files" | "context" | "agents";
 
+/** In memory for one mounted thread and checkout. The two layouts swap out
+ * the panes, so they cannot keep navigation in the pane component alone. */
+export function createThreadPanePaths() {
+  let directory: string | undefined;
+  let review:
+    | { readonly request: string | undefined; readonly path: string | undefined }
+    | undefined;
+  return {
+    directory: () => directory,
+    visitDirectory: (path: string | undefined) => {
+      directory = path;
+    },
+    review: (request: string | undefined) => (review?.request === request ? review : undefined),
+    visitReview: (request: string | undefined, path: string | undefined) => {
+      review = { request, path };
+    },
+  };
+}
+export type ThreadPanePaths = ReturnType<typeof createThreadPanePaths>;
+
 export interface MobileThreadPaneOption {
   readonly id: MobileThreadPaneId;
   readonly label: string;

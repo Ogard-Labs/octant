@@ -1,11 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AppState } from "react-native";
-import {
-  readMobileSpeechReadiness,
-  synthesizeMobileReply,
-  type MobileRemoteTransport,
-} from "@octant/client-runtime";
+import { synthesizeMobileReply, type MobileRemoteTransport } from "@octant/client-runtime";
 import { useOptionalAppearance } from "../appearance/AppearanceContext";
+import { t, tShared } from "../language/translate";
 import { mobileLiveStatusPreferences } from "../notifications/liveStatusPreferences";
 import { createExpoReadAloudPlayer } from "./expoReadAloudPlayer";
 import { ReadAloud, type ReadAloudOptions, type ReadAloudView } from "./readAloud";
@@ -14,6 +11,7 @@ import { READ_ALOUD_COPY } from "./readAloudCopy";
 import { claimReading, endParkedReading, parkReading } from "./readAloudParking";
 import type { ReadAloudPlayerPort } from "./readAloudPlayerPort";
 import { lockScreenTitle, type ReadAloudThread } from "./readAloudTitle";
+import { useVoiceSource } from "./useVoiceSource";
 
 /** The offline demo reads without a computer or a speaker. */
 export interface ReadAloudDemo {
@@ -75,6 +73,10 @@ export function useMobileReadAloud(input: {
     [],
   );
   const { demo, thread } = input;
+  const { source, problem } = useVoiceSource(
+    input.enabled && !demo ? input.transport : undefined,
+    "synthesis",
+  );
   const [readAloud, setReadAloud] = useState(
     () => new ReadAloud({ ...options, player: demo?.player ?? createExpoReadAloudPlayer() }),
   );
@@ -103,28 +105,14 @@ export function useMobileReadAloud(input: {
   }, [owner, options]);
 
   useEffect(() => {
-    if (input.demo !== undefined) {
-      readAloud.setReady(input.enabled);
-      return;
-    }
-    const transport = input.transport;
-    readAloud.setReady(false);
-    if (transport === undefined || !input.enabled) return;
-    let current = true;
-    const readReadiness = () => {
-      void readMobileSpeechReadiness({ transport }).then((readiness) => {
-        if (current) readAloud.setReady(readiness.synthesis === "ready");
-      });
-    };
-    readReadiness();
-    let previous = AppState.currentState;
+    readAloud.setReady(input.demo ? input.enabled : source !== undefined);
+  }, [readAloud, input.demo, input.enabled, source]);
+  useEffect(() => {
+    if (input.demo || !input.transport || !input.enabled) return;
     const subscription = AppState.addEventListener("change", (next) => {
       readAloud.setAway(next === "background");
-      if (next === "active" && previous !== "active") readReadiness();
-      previous = next;
     });
     return () => {
-      current = false;
       subscription.remove();
       readAloud.setReady(false);
     };
@@ -155,6 +143,17 @@ export function useMobileReadAloud(input: {
   const reading = view.kind !== "hidden" && view.kind !== "idle";
   return {
     context,
-    notice: notice ?? (demo !== undefined && reading ? READ_ALOUD_COPY.demoSilent : undefined),
+    notice:
+      notice !== undefined
+        ? source
+          ? `${source} · ${tShared(notice)}`
+          : notice
+        : demo && reading
+          ? READ_ALOUD_COPY.demoSilent
+          : source && reading
+            ? t`Read aloud · ${source}`
+            : problem
+              ? t`Read aloud unavailable · ${problem}`
+              : undefined,
   };
 }

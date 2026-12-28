@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ActivityIndicator, Image, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Image, Pressable, StyleSheet, View } from "react-native";
 import { loadMobileCanvasHtmlFile, type MobileRemoteTransport } from "@octant/client-runtime";
 import {
   decodeCanvasId,
@@ -11,6 +11,8 @@ import { canvasDeckSlideBlocks, canvasDeckSlideTitle } from "@octant/domain";
 import { radii, space, typography, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
 import { ToolButton } from "../ui/ToolButton";
+import { ZoomImage } from "./CanvasFullScreen";
+import { useCanvasSelection } from "./canvasReadingPlace";
 import { Text } from "../ui/Text";
 import { t, tShared } from "../language/translate";
 
@@ -42,12 +44,23 @@ export function CanvasDeckView(props: {
   const { colors, scheme } = useTheme();
   const { deck, blocks, canvasId, versionId, transport } = props;
   const entries = useMemo(() => canvasDeckSlideBlocks(deck, blocks), [deck, blocks]);
-  const [at, setAt] = useState(0);
+  const [slide, select] = useCanvasSelection(
+    `slide:${deck.blockId}`,
+    entries[0]?.slide.slideId ?? "",
+  );
+  const [expanded, setExpanded] = useState(false);
+  const goTo = (index: number) => {
+    const item = entries[index];
+    if (item !== undefined) select(item.slide.slideId);
+  };
   const [pictures, setPictures] = useState<ReadonlyMap<string, SlidePicture>>(new Map());
   // The slides already asked for, by version and the scheme they were drawn in.
   const asked = useRef(new Set<string>());
   const count = entries.length;
-  const position = Math.min(at, Math.max(0, count - 1));
+  const position = Math.max(
+    0,
+    entries.findIndex((item) => item.slide.slideId === slide),
+  );
   const entry = entries[position];
   const slideNodeId = entry?.slide.slideId;
   const deckId = String(deck.blockId);
@@ -176,22 +189,37 @@ export function CanvasDeckView(props: {
           testID={`mobile-canvas-deck-slide-${deckId}`}
         >
           {picture.kind === "drawn" ? (
-            <Image
-              resizeMode="contain"
-              source={{ uri: picture.uri }}
+            <Pressable
               style={styles.picture}
-              testID={`mobile-canvas-deck-picture-${deckId}`}
-            />
+              accessibilityRole="button"
+              accessibilityLabel={t`Full screen · ${name}`}
+              onPress={() => setExpanded(true)}
+            >
+              <Image
+                resizeMode="contain"
+                source={{ uri: picture.uri }}
+                style={styles.picture}
+                testID={`mobile-canvas-deck-picture-${deckId}`}
+              />
+            </Pressable>
           ) : (
             <ActivityIndicator color={colors.accent} size="small" />
           )}
         </View>
       )}
+      {picture.kind === "drawn" && expanded ? (
+        <ZoomImage
+          blockId={`deck:${deckId}:${entry.slide.slideId}`}
+          uri={picture.uri}
+          title={name}
+          onClose={() => setExpanded(false)}
+        />
+      ) : null}
       <View style={styles.nav}>
         <ToolButton
           disabled={position === 0}
           label={MOBILE_COPY.canvasDeckPrevious}
-          onPress={() => setAt(Math.max(0, position - 1))}
+          onPress={() => goTo(position - 1)}
           testID={`mobile-canvas-deck-previous-${deckId}`}
         />
         <Text numberOfLines={1} style={[styles.name, { color: colors.textPrimary }]}>
@@ -200,10 +228,17 @@ export function CanvasDeckView(props: {
         <ToolButton
           disabled={position >= count - 1}
           label={MOBILE_COPY.canvasDeckNext}
-          onPress={() => setAt(Math.min(count - 1, position + 1))}
+          onPress={() => goTo(position + 1)}
           testID={`mobile-canvas-deck-next-${deckId}`}
         />
       </View>
+      {picture.kind === "drawn" ? (
+        <ToolButton
+          label={t("Full screen")}
+          onPress={() => setExpanded(true)}
+          testID={`mobile-canvas-deck-full-${deckId}`}
+        />
+      ) : null}
     </View>
   );
 }

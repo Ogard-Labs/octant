@@ -12,6 +12,8 @@ export interface KeptDraft {
   readonly thread: string;
   readonly text: string;
   readonly fileMentions?: ReadonlyArray<string>;
+  /** Labels only, never paths, upload ids or content. Each needs a fresh pick. */
+  readonly attachmentNames?: ReadonlyArray<string>;
   /** The Side Chat replies its words took in, which the computer checks as it is sent. */
   readonly sideChatReturns?: ReadonlyArray<SideChatDraftReturnReference>;
   readonly mode?: DraftMode;
@@ -32,6 +34,8 @@ export interface ThreadDrafts {
   readonly readMode: (thread: string) => DraftMode | undefined;
   readonly readFileMentions: (thread: string) => ReadonlyArray<string>;
   readonly keepFileMentions: (thread: string, paths: ReadonlyArray<string>) => void;
+  readonly readAttachmentNames: (thread: string) => ReadonlyArray<string>;
+  readonly keepAttachmentNames: (thread: string, names: ReadonlyArray<string>) => void;
   readonly readSideChatReturns: (thread: string) => ReadonlyArray<SideChatDraftReturnReference>;
   /**
    * Puts a Side Chat reply after the words already written, and keeps where it
@@ -59,7 +63,7 @@ export interface ThreadDrafts {
   readonly noteMayBeSent: (thread: string, text: string | undefined) => void;
   /** Drops what was written to a computer that is no longer on the phone. */
   readonly keepOnly: (held: (thread: string) => boolean) => void;
-  /** Every draft that holds words or a mark. */
+  /** Every draft that holds words, attachment labels or a mark. */
   readonly entries: () => ReadonlyArray<KeptDraft>;
   /** Fills threads with nothing written this run, so what is typed now wins. */
   readonly restore: (kept: ReadonlyArray<KeptDraft>) => void;
@@ -102,6 +106,7 @@ export function createThreadDrafts(now: () => number = Date.now): ThreadDrafts {
   const modes = new Map<string, DraftMode>();
   const projects = new Map<string, string>();
   const mentions = new Map<string, ReadonlyArray<string>>();
+  const attachments = new Map<string, ReadonlyArray<string>>();
   const returns = new Map<string, ReadonlyArray<SideChatDraftReturnReference>>();
   const unanswered = new Map<string, UnansweredMessage>();
   const unclear = new Map<string, string>();
@@ -142,6 +147,14 @@ export function createThreadDrafts(now: () => number = Date.now): ThreadDrafts {
         changed(thread);
     },
     readFileMentions: (thread) => mentions.get(thread) ?? EMPTY_MENTIONS,
+    readAttachmentNames: (thread) => attachments.get(thread) ?? EMPTY_MENTIONS,
+    keepAttachmentNames: (thread, names) => {
+      const before = attachments.get(thread) ?? EMPTY_MENTIONS;
+      if (before.length === names.length && before.every((name, i) => name === names[i])) return;
+      if (names.length === 0) attachments.delete(thread);
+      else attachments.set(thread, names);
+      changed(thread);
+    },
     keepFileMentions: (thread, paths) => {
       const before = mentions.get(thread) ?? EMPTY_MENTIONS;
       if (paths.length === 0) mentions.delete(thread);
@@ -180,6 +193,7 @@ export function createThreadDrafts(now: () => number = Date.now): ThreadDrafts {
     sent: (thread, text) => {
       if (held.get(thread) === text) {
         held.delete(thread);
+        attachments.delete(thread);
         mentions.delete(thread);
         returns.delete(thread);
         modes.delete(thread);
@@ -207,8 +221,18 @@ export function createThreadDrafts(now: () => number = Date.now): ThreadDrafts {
     },
     keepOnly: (kept) => {
       let dropped = false;
-      for (const map of [held, modes, projects, mentions, returns, unanswered, unclear, changedAt])
-        for (const thread of [...map.keys()])
+      for (const map of [
+        held,
+        modes,
+        projects,
+        mentions,
+        attachments,
+        returns,
+        unanswered,
+        unclear,
+        changedAt,
+      ])
+        for (const thread of map.keys())
           if (!kept(thread)) {
             map.delete(thread);
             dropped = true;
@@ -216,8 +240,16 @@ export function createThreadDrafts(now: () => number = Date.now): ThreadDrafts {
       if (dropped) for (const watcher of watchers) watcher();
     },
     entries: () =>
-      [...new Set([...held.keys(), ...unanswered.keys(), ...unclear.keys()])].map((thread) => {
+      [
+        ...new Set([
+          ...held.keys(),
+          ...attachments.keys(),
+          ...unanswered.keys(),
+          ...unclear.keys(),
+        ]),
+      ].map((thread) => {
         const files = mentions.get(thread);
+        const names = attachments.get(thread);
         const sideChat = returns.get(thread);
         const mode = modes.get(thread);
         const projectId = projects.get(thread);
@@ -227,6 +259,7 @@ export function createThreadDrafts(now: () => number = Date.now): ThreadDrafts {
           thread,
           text: held.get(thread) ?? "",
           ...(files === undefined ? {} : { fileMentions: files }),
+          ...(names === undefined ? {} : { attachmentNames: names }),
           ...(sideChat === undefined ? {} : { sideChatReturns: sideChat }),
           ...(mode === undefined ? {} : { mode }),
           ...(projectId === undefined ? {} : { projectId }),
@@ -245,6 +278,7 @@ export function createThreadDrafts(now: () => number = Date.now): ThreadDrafts {
         if (entry.mode !== undefined) modes.set(thread, entry.mode);
         if (entry.projectId !== undefined) projects.set(thread, entry.projectId);
         if (entry.fileMentions !== undefined) mentions.set(thread, entry.fileMentions);
+        if (entry.attachmentNames !== undefined) attachments.set(thread, entry.attachmentNames);
         if (entry.sideChatReturns !== undefined) returns.set(thread, entry.sideChatReturns);
         if (entry.unanswered !== undefined) unanswered.set(thread, entry.unanswered);
         if (entry.mayBeSent !== undefined) unclear.set(thread, entry.mayBeSent);
@@ -272,7 +306,8 @@ export function acceptContinuationDraft(drafts: ThreadDrafts, thread: string, te
     drafts.read(thread) ||
     drafts.unanswered(thread) ||
     drafts.mayBeSent(thread) ||
-    drafts.readFileMentions(thread).length > 0
+    drafts.readFileMentions(thread).length > 0 ||
+    drafts.readAttachmentNames(thread).length > 0
   )
     return false;
   drafts.keep(thread, text);

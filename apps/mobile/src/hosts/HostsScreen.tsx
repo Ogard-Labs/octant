@@ -7,6 +7,7 @@ import { AppearanceBackgroundPanel } from "../appearance/AppearanceBackgroundPan
 import { useAppearance } from "../appearance/AppearanceContext";
 import type { AppearancePreferences } from "../appearance/AppearanceStore";
 import { themeName } from "../appearance/lookOptions";
+import { TextSizeSection } from "../appearance/TextSizeSection";
 import { NavigationSettings } from "../navigation/NavigationSettings";
 import { ConnectPanel } from "../connect/ConnectPanel";
 import { PHONE_OFFERS_PROVIDER } from "../connect/phoneConnect";
@@ -39,8 +40,10 @@ import { KeyboardSettings } from "../settings/KeyboardSettings";
 import { NotificationSettings } from "../settings/NotificationSettings";
 import {
   findInPage,
+  searchTarget,
   searchWords,
   SETTINGS_TOPICS,
+  type SearchTarget,
   type SettingsTopicId,
 } from "../settings/settingsTopics";
 import { ThreadSettings } from "../settings/ThreadSettings";
@@ -77,11 +80,9 @@ export type SettingsPage =
       /** One part of the computer's page on its own. */
       readonly section?: ComputerSection | undefined;
     }
-  | { readonly kind: "appearance" }
+  | SearchTarget
   | {
       readonly kind:
-        | "general"
-        | "notifications"
         | "threads"
         | "voice"
         | "navigation"
@@ -409,9 +410,17 @@ export function HostsScreen(props: {
       ) : null}
     </>
   );
-  const computerRows = hosts.filter(
-    (host) => findInPage(host.label, COMPUTER_HOLDS, wanted) !== undefined,
-  );
+  const computerRows = hosts.flatMap((host) => {
+    const matches = findInPage(host.label, COMPUTER_HOLDS, wanted);
+    if (matches === undefined) return [];
+    const section =
+      environment.kind === "live" && matches.length === 1
+        ? (Object.keys(COMPUTER_SECTIONS) as ComputerSection[]).find(
+            (key) => COMPUTER_SECTIONS[key] === matches[0],
+          )
+        : undefined;
+    return [{ host, section }];
+  });
   const offersAdd =
     props.onAddComputer !== undefined &&
     environment.kind === "live" &&
@@ -524,9 +533,11 @@ export function HostsScreen(props: {
       const topic = SETTINGS_TOPICS[row.id];
       const settings = findInPage(topic.label, topic.holds, wanted);
       if (row.onPress === undefined || settings === undefined) return [];
+      const target = searchTarget(topic.holds, settings);
       return [
         {
           ...row,
+          onPress: target === undefined ? row.onPress : open(target),
           label: topic.label,
           detail: settings.length === 0 ? row.detail : settings.join(", "),
         },
@@ -628,12 +639,17 @@ export function HostsScreen(props: {
             </>
           )
         ) : page?.kind === "appearance" ? (
-          <AppearanceBackgroundPanel sample={offlineDemo} />
+          page.only === "text" ? (
+            <TextSizeSection />
+          ) : (
+            <AppearanceBackgroundPanel sample={offlineDemo} />
+          )
         ) : page?.kind === "general" ? (
-          <GeneralSettings />
+          <GeneralSettings only={page.only} />
         ) : page?.kind === "notifications" ? (
           <NotificationSettings
             hosts={hosts}
+            summary={page.summary === true}
             onOpenComputer={(hostId) =>
               props.onOpenPage?.({ kind: "computer", hostId, section: "notifications" })
             }
@@ -757,17 +773,21 @@ export function HostsScreen(props: {
                     : undefined
                 }
               >
-                {computerRows.map((host, index) => {
+                {computerRows.map(({ host, section }, index) => {
                   const status = healthByHostId.get(host.hostId);
                   const tone = hostHealthTone(status?.kind ?? "idle");
                   return (
                     <ListRow
                       accessory={props.onOpenPage === undefined ? "none" : "chevron"}
-                      detail={`${connectionLabel(status?.kind ?? "idle")}${
-                        status?.diagnosis
-                          ? ` · ${tShared(hostConnectionStoppedAt(status.diagnosis))}`
-                          : ""
-                      }`}
+                      detail={
+                        section !== undefined
+                          ? t`${COMPUTER_SECTIONS[section]} · Managed on this computer`
+                          : `${connectionLabel(status?.kind ?? "idle")}${
+                              status?.diagnosis
+                                ? ` · ${tShared(hostConnectionStoppedAt(status.diagnosis))}`
+                                : ""
+                            }`
+                      }
                       detailTone={tone === "neutral" ? undefined : healthTint[tone]}
                       icon="desktop-outline"
                       iconTone={tone === "neutral" ? colors.paletteBlue : healthTint[tone]}
@@ -777,7 +797,12 @@ export function HostsScreen(props: {
                       onPress={
                         props.onOpenPage === undefined
                           ? undefined
-                          : () => props.onOpenPage?.({ kind: "computer", hostId: host.hostId })
+                          : () =>
+                              props.onOpenPage?.({
+                                kind: "computer",
+                                hostId: host.hostId,
+                                ...(section ? { section } : {}),
+                              })
                       }
                       testID={`mobile-host-${host.hostId}`}
                     />

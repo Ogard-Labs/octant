@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useCallback, useMemo, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../ui/Text";
@@ -7,6 +8,7 @@ import type { MobileInboxRow } from "@octant/client-runtime";
 import { MOBILE_COPY, mobileHostHealthLabel, MOBILE_SCREEN_TITLES } from "../copy";
 import { LARGE_TEXT, radii, space, typography, useTheme } from "../../design-system";
 import { hostHealthTone } from "../hosts/hostHealthTone";
+import { useLastContact } from "../hosts/useLastContact";
 import type { CountedThreads } from "../navigation/routes";
 import { NEW_BUTTON_CLEARANCE } from "../navigation/places";
 import { ScreenHeader } from "../navigation/ScreenHeader";
@@ -18,7 +20,8 @@ import { ListSection } from "../ui/NativeChrome";
 import { WelcomeReturnLink } from "../demo/MobileEntryGate";
 import { inboxEmptyState } from "./inboxEmptyState";
 import { inboxStatusCounts, overviewThreads } from "./inboxWorkPresentation";
-import { useThreadViews } from "./useThreadViews";
+import { useOverviewThreads } from "./useOverviewThreads";
+import { useNewThread } from "./NewThreadContext";
 import { useMobileThreads } from "./MobileThreadsContext";
 import { useFollowThreadList } from "./useFollowThreadList";
 import { useMinute } from "./useMinute";
@@ -39,6 +42,7 @@ export interface HomeScreenProps {
   readonly onOpenCounted: (view: CountedThreads) => void;
   readonly onOpenThreads: () => void;
   readonly onOpenTodos: () => void;
+  readonly onOpenArtifacts: () => void;
   readonly onOpenAutomations: () => void;
   readonly onOpenSettings: () => void;
   readonly onOpenWorkspace: (hostId: string) => void;
@@ -50,6 +54,7 @@ export interface HomeScreenProps {
   readonly onOpenConnect: () => void;
   readonly onOpenThread: (row: MobileInboxRow) => void;
   /** Rendered inside the iPad/tablet workbench stage (no full-width system bar). */
+  readonly overview?: boolean;
   readonly embeddedInStage?: boolean | undefined;
   /** The threads list in sight beside this one already shows the threads waiting to move. */
   readonly movesBeside?: boolean | undefined;
@@ -61,9 +66,14 @@ const OVERVIEW_THREAD_LIMIT = 5;
 export function HomeScreen(props: HomeScreenProps) {
   const embedded = props.embeddedInStage === true;
   const { backgroundActive, colors } = useTheme();
-  const { connect, hosts, hostsLoaded, health, transports } = useMobileSession();
+  const { connect, hosts, hostsLoaded, health, transports, setInboxHostFilter } =
+    useMobileSession();
   const { loading, refreshIfStale } = useMobileThreads();
-  const { rows } = useThreadViews().focus;
+  const { rows, selected, status, away, recovery } = useOverviewThreads(props);
+  const { startCheckoutThreadFromProject } = useNewThread();
+  const lastContact = useLastContact(selected?.hostId ?? "all");
+  const openThreads =
+    selected === undefined ? props.onOpenThreads : () => props.onOpenWorkspace(selected.hostId);
   useFollowThreadList();
   const emptyState = inboxEmptyState({ hosts, hostsLoaded });
   const pairing = emptyState !== undefined;
@@ -107,6 +117,19 @@ export function HomeScreen(props: HomeScreenProps) {
         },
         computersSection: {
           marginTop: space.md,
+        },
+        scope: {
+          flexDirection: "row",
+          alignItems: "center",
+          paddingHorizontal: space.md,
+          gap: space.sm,
+          marginBottom: space.sm,
+        },
+        recovery: {
+          flexDirection: "row",
+          alignItems: "center",
+          flexWrap: "wrap",
+          columnGap: space.md,
         },
         tiles: {
           flexDirection: stacked ? "column" : "row",
@@ -188,8 +211,14 @@ export function HomeScreen(props: HomeScreenProps) {
             {
               label: t("Search threads"),
               icon: "search",
-              onPress: props.onOpenThreads,
+              onPress: openThreads,
               testID: "mobile-home-search",
+            },
+            {
+              label: MOBILE_SCREEN_TITLES.artifacts,
+              icon: "layers-outline",
+              onPress: props.onOpenArtifacts,
+              testID: "mobile-home-open-artifacts",
             },
             {
               label: MOBILE_SCREEN_TITLES.todos,
@@ -210,8 +239,8 @@ export function HomeScreen(props: HomeScreenProps) {
               testID: "mobile-home-settings",
             },
           ]}
-          place
-          title={MOBILE_SCREEN_TITLES.home}
+          place={props.overview !== true}
+          title={props.overview ? MOBILE_COPY.overviewTitle : MOBILE_SCREEN_TITLES.home}
         />
       )}
       <PageScroll
@@ -224,9 +253,11 @@ export function HomeScreen(props: HomeScreenProps) {
           {pairing ? null : <ThreadListNotices />}
           {props.movesBeside === true
             ? null
-            : transports.map((transport) => (
-                <IncomingMoveCards key={transport.hostId} transport={transport} />
-              ))}
+            : transports
+                .filter((transport) => !selected || transport.hostId === selected.hostId)
+                .map((transport) => (
+                  <IncomingMoveCards key={transport.hostId} transport={transport} />
+                ))}
           {pairing ? (
             <View style={styles.firstRun} testID="mobile-home-first-run">
               <View style={styles.firstRunWords}>
@@ -244,35 +275,75 @@ export function HomeScreen(props: HomeScreenProps) {
             </View>
           ) : (
             <View>
-              <View style={styles.tiles} testID="mobile-home-count-tiles">
-                <CountTile
-                  count={counts.needsAttention}
-                  hue={threadRowInk("asking", colors)}
-                  icon="file-tray"
-                  label={MOBILE_COPY.needsAttention}
-                  onPress={() => props.onOpenCounted("attention")}
-                  stacked={stacked}
-                  testID="mobile-tile-attention"
-                />
-                <CountTile
-                  count={counts.working}
-                  hue={threadRowInk("working", colors)}
-                  icon="play-circle"
-                  label={MOBILE_COPY.working}
-                  onPress={() => props.onOpenCounted("working")}
-                  stacked={stacked}
-                  testID="mobile-tile-working"
-                />
-                <CountTile
-                  count={counts.toReview}
-                  hue={threadRowInk("finished", colors)}
-                  icon="checkmark-circle"
-                  label={MOBILE_COPY.toReview}
-                  onPress={() => props.onOpenCounted("review")}
-                  stacked={stacked}
-                  testID="mobile-tile-review"
-                />
-              </View>
+              {selected === undefined ? null : (
+                <View
+                  style={[
+                    styles.scope,
+                    recovery ? { flexDirection: "column", alignItems: "stretch", gap: 0 } : null,
+                  ]}
+                  testID="mobile-home-scope"
+                >
+                  <View style={recovery ? { gap: 2 } : styles.computerBody}>
+                    <Text style={styles.computerName}>{selected.label}</Text>
+                    {away ? (
+                      <Text style={{ ...typography.detail, color: colors.textSecondary }}>
+                        {[mobileHostHealthLabel(status ?? "idle"), lastContact].join(" · ")}
+                      </Text>
+                    ) : null}
+                  </View>
+                  <View style={styles.recovery}>
+                    {recovery ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={recovery.onPress}
+                        style={[styles.seeAll, { paddingHorizontal: 0 }]}
+                        testID="mobile-home-recover-computer"
+                      >
+                        <Text style={styles.seeAllLabel}>{recovery.label}</Text>
+                      </Pressable>
+                    ) : null}
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => setInboxHostFilter("all")}
+                      style={recovery ? [styles.seeAll, { paddingHorizontal: 0 }] : styles.seeAll}
+                      testID="mobile-home-show-all"
+                    >
+                      <Text style={styles.seeAllLabel}>{t("Show all")}</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              )}
+              {away && rows.length === 0 ? null : (
+                <View style={styles.tiles} testID="mobile-home-count-tiles">
+                  <CountTile
+                    count={counts.needsAttention}
+                    hue={threadRowInk("asking", colors)}
+                    icon="file-tray"
+                    label={MOBILE_COPY.needsAttention}
+                    onPress={() => props.onOpenCounted("attention")}
+                    stacked={stacked}
+                    testID="mobile-tile-attention"
+                  />
+                  <CountTile
+                    count={counts.working}
+                    hue={threadRowInk("working", colors)}
+                    icon="play-circle"
+                    label={MOBILE_COPY.working}
+                    onPress={() => props.onOpenCounted("working")}
+                    stacked={stacked}
+                    testID="mobile-tile-working"
+                  />
+                  <CountTile
+                    count={counts.toReview}
+                    hue={threadRowInk("finished", colors)}
+                    icon="checkmark-circle"
+                    label={MOBILE_COPY.toReview}
+                    onPress={() => props.onOpenCounted("review")}
+                    stacked={stacked}
+                    testID="mobile-tile-review"
+                  />
+                </View>
+              )}
 
               {threads.rows.length > 0 ? (
                 <View testID="mobile-home-threads">
@@ -286,9 +357,7 @@ export function HomeScreen(props: HomeScreenProps) {
                     <Pressable
                       accessibilityRole="button"
                       hitSlop={8}
-                      onPress={
-                        embedded ? () => props.onOpenCounted("attention") : props.onOpenThreads
-                      }
+                      onPress={embedded ? () => props.onOpenCounted("attention") : openThreads}
                       style={({ pressed }) => [
                         styles.seeAll,
                         pressed ? styles.seeAllPressed : null,
@@ -301,15 +370,13 @@ export function HomeScreen(props: HomeScreenProps) {
                 </View>
               ) : null}
 
-              {loading && rows.length === 0 ? <SkeletonRows rows={3} /> : null}
+              {!away && loading && rows.length === 0 ? <SkeletonRows rows={3} /> : null}
               <View style={styles.computersSection}>
                 <ListSection title={MOBILE_COPY.workspaces}>
                   {hosts.map((host) => {
                     const kind = health.find((entry) => entry.hostId === host.hostId);
                     const ready = kind?.kind === "ready";
-                    const detail = `${mobileHostHealthLabel(kind?.kind ?? "idle")}${
-                      kind?.detail !== undefined ? ` · ${kind.detail}` : ""
-                    }`;
+                    const detail = mobileHostHealthLabel(kind?.kind ?? "idle");
                     return (
                       <Pressable
                         accessibilityLabel={`${host.label}, ${tShared(detail)}`}
@@ -327,9 +394,7 @@ export function HomeScreen(props: HomeScreenProps) {
                           <Icon color={colors.textSecondary} name="desktop-outline" size={18} />
                         </View>
                         <View style={styles.computerBody}>
-                          <Text numberOfLines={1} style={styles.computerName}>
-                            {host.label}
-                          </Text>
+                          <Text style={styles.computerName}>{host.label}</Text>
                           <View style={styles.computerState}>
                             <View
                               style={[
@@ -353,7 +418,7 @@ export function HomeScreen(props: HomeScreenProps) {
                   {props.onOpenCloneRepos !== undefined && hosts.length > 0 ? (
                     <Pressable
                       accessibilityRole="button"
-                      onPress={() => props.onOpenCloneRepos?.()}
+                      onPress={() => props.onOpenCloneRepos?.(selected?.hostId)}
                       style={({ pressed }) => [
                         styles.computer,
                         styles.computerRule,
@@ -405,8 +470,13 @@ export function HomeScreen(props: HomeScreenProps) {
       </PageScroll>
       <AddProjectSheet
         computers={projectComputers}
+        startsOn={selected?.hostId}
         onClose={() => setAddingProject(false)}
-        onOpen={({ hostId, projectId }) => {
+        onOpen={({ hostId, projectId, mode }) => {
+          if (mode === THREAD_ROUTE.checkout) {
+            startCheckoutThreadFromProject({ hostId, projectId });
+            return;
+          }
           livePlaceListState.threads.keep({
             search: "",
             saved: undefined,

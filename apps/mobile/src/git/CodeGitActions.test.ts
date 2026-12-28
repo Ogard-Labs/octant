@@ -16,10 +16,6 @@ vi.mock("../ui/BottomSheet", () => ({
   BottomSheet: (props: { visible: boolean; children: unknown }) =>
     props.visible ? props.children : null,
 }));
-vi.mock("../pulls/CreatePullRequestSheet", () => ({
-  CreatePullRequestSheet: (props: { visible: boolean }) =>
-    props.visible ? createElement("div", { "data-testid": "pull-request-sheet" }) : null,
-}));
 vi.mock("../../design-system", async () => ({
   ...(await import("../../design-system/theme")),
   ...(await import("../../design-system/tokens")),
@@ -40,6 +36,7 @@ const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve
 /** The rows over the sample computer's Full access thread, whose checkout has four changes. */
 async function render(standing: Partial<CodeGitStanding> = {}, refuse?: string) {
   const { transport, thread } = await sample();
+  let revision = "a".repeat(40);
   const sent: Array<Record<string, unknown>> = [];
   const done = vi.fn();
   const container = document.createElement("div");
@@ -63,6 +60,15 @@ async function render(standing: Partial<CodeGitStanding> = {}, refuse?: string) 
                   ? (JSON.parse(request.body) as Record<string, unknown>)
                   : undefined;
               if (body !== undefined) sent.push(body);
+              if (body?.kind === "observe-git") {
+                const observed = (await (await transport.authenticatedFetch(request)).json()) as {
+                  head: { oid: string };
+                };
+                observed.head.oid = revision;
+                return Response.json(observed);
+              }
+              if (body?.kind === "create-pull-request" && body.kind === refuse)
+                return new Response("", { status: 502 });
               if (body !== undefined && body.kind === refuse)
                 return Response.json({
                   kind: "git-mutation-state",
@@ -100,7 +106,18 @@ async function render(standing: Partial<CodeGitStanding> = {}, refuse?: string) 
     });
   };
   const kinds = () => sent.map(({ kind }) => kind).filter((kind) => kind !== "observe-git");
-  return { container, done, find, kinds, press, sent, type };
+  return {
+    container,
+    done,
+    find,
+    kinds,
+    press,
+    sent,
+    type,
+    advance: () => {
+      revision = "b".repeat(40);
+    },
+  };
 }
 
 async function sample() {
@@ -159,6 +176,9 @@ describe("committing on the phone", () => {
     await view.type("mobile-commit-branch-name", "feature/environment first");
     expect(view.container.textContent).toContain(COPY.newBranchInvalid);
     await view.type("mobile-commit-branch-name", "feature/environment-first");
+    expect(view.container.textContent).toContain("acme/octant");
+    expect(view.container.textContent).toContain("aaaaaaa");
+    expect(view.container.textContent).toContain("→ feature/environment-first");
     expect(view.find("mobile-commit-submit")?.textContent).toBe("Commit 3 files");
     await view.press("mobile-commit-submit");
 
@@ -181,7 +201,44 @@ describe("committing on the phone", () => {
       COPY.pushed("feature/environment-first", "origin"),
     );
     await view.press("mobile-commit-create-pr");
-    expect(view.find("pull-request-sheet")).not.toBeNull();
+    expect(view.find("mobile-create-pr-target")?.textContent).toContain(
+      "feature/environment-first",
+    );
+    expect(view.container.textContent).toContain("Local revision aaaaaaa won’t be pushed.");
+    await view.type("mobile-create-pr-title", "Keep this PR");
+    await view.type("mobile-create-pr-body", "And this description");
+    view.advance();
+    const sentBefore = view.kinds();
+    await view.press("mobile-create-pr-submit");
+    expect(view.kinds()).toEqual(sentBefore);
+    expect(view.find("mobile-create-pr-error")?.textContent).toContain("checkout changed");
+    expect(view.find("mobile-create-pr-target")?.textContent).toContain("bbbbbbb");
+    expect((view.find("mobile-create-pr-title") as HTMLInputElement).value).toBe("Keep this PR");
+    expect((view.find("mobile-create-pr-body") as HTMLTextAreaElement).value).toBe(
+      "And this description",
+    );
+  });
+
+  it("shows which step finished and retries only creation if its answer was lost", async () => {
+    const view = await render({}, "create-pull-request");
+    await view.press("mobile-code-git-commit");
+    await view.type("mobile-commit-message", "Keep this change");
+    await view.press("mobile-commit-new-branch");
+    await view.type("mobile-commit-branch-name", "feature/keep");
+    await view.press("mobile-commit-submit");
+    await view.press("mobile-commit-create-pr");
+    await view.type("mobile-create-pr-title", "Keep the title");
+    await view.press("mobile-create-pr-submit");
+    const error = view.find("mobile-create-pr-error")?.textContent;
+    expect(error).toContain(COPY.pushed("feature/keep", "origin"));
+    expect(error).toContain("did not confirm pull request creation");
+    expect((view.find("mobile-create-pr-title") as HTMLInputElement).value).toBe("Keep the title");
+    await view.press("mobile-create-pr-submit");
+    expect(view.kinds().slice(-3)).toEqual([
+      "push-git",
+      "create-pull-request",
+      "create-pull-request",
+    ]);
   });
 
   it("keeps the message and ticks when the commit is refused after the branch was made", async () => {
@@ -225,6 +282,8 @@ describe("switching branch on the phone", () => {
     await view.press("mobile-switch-branch-feature/home-widgets");
     await view.press("mobile-switch-submit");
     expect(view.container.textContent).toContain(COPY.dirtyBody);
+    expect(view.find("mobile-switch-dirty")?.textContent).toContain("aaaaaaa");
+    expect(view.find("mobile-switch-dirty")?.textContent).toContain("→ feature/home-widgets");
     expect(view.container.textContent).toContain("docs/notes/mobile-panes.md");
     expect(view.kinds()).toEqual(["list-code-worktree-refs"]);
     await view.press("mobile-switch-stash");

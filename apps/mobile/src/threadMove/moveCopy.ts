@@ -47,6 +47,8 @@ export const MOVE_COPY = {
 
   // Review
   question: (name: string) => t`Move to ${name}?`,
+  destination: (name: string, host: string) =>
+    t`Continue on ${name} until you move again. The original on ${host} becomes read-only. No sharing link is created.`,
   reviewing: t("Checking what moves…"),
   moves: t("What moves"),
   stays: (host: string) => t`What stays on ${host}`,

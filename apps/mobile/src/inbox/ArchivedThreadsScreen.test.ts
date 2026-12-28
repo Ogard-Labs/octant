@@ -30,7 +30,11 @@ vi.mock("../../design-system", async () => ({
 // The header belongs to the navigation stack, which this screen is drawn without.
 vi.mock("../navigation/ScreenHeader", () => ({ ScreenHeader: () => null }));
 vi.mock("../session/MobileSessionContext", () => ({
-  useMobileSession: () => ({ transports: paired.transports }),
+  useMobileSession: () => ({
+    transports: paired.transports,
+    hosts: paired.transports.map(({ hostId }) => ({ hostId, label: "Name " + hostId })),
+    inboxHostFilter: "all",
+  }),
 }));
 vi.mock("./MobileThreadsContext", () => {
   const lastStanding = (hostId: string) =>
@@ -284,6 +288,12 @@ describe("the Archived screen", () => {
     ]);
     expect(shownTitles(host)).toEqual(["Studio thread 20"]);
     expect(host.textContent).not.toContain(MOBILE_COPY.archivedUnread);
+  });
+
+  it("keeps an offline computer distinct from an empty archive", async () => {
+    const host = await openArchived();
+    expect(host.textContent).toContain("Connect to read archived threads.");
+    expect(host.textContent).not.toContain(MOBILE_COPY.archivedNone);
   });
 
   it("says nothing is archived, and offers no more, when the archives are empty", async () => {

@@ -86,6 +86,7 @@ export function MemoryProposalCard(props: AgentProposalCardProps) {
         return (
           <ProposalFrame
             key={String(pending.proposalId)}
+            requestId={String(pending.proposalId)}
             allowLabel={change.kind === "retract" ? t("Retract") : t("Save to memory")}
             answer={answer}
             denyLabel={t("Decline")}
@@ -159,6 +160,7 @@ export function RoutineProposalCard(props: AgentProposalCardProps) {
         return (
           <ProposalFrame
             key={String(pending.proposalId)}
+            requestId={String(pending.proposalId)}
             allowLabel={words.allowLabel}
             answer={answer}
             denyLabel={words.denyLabel}
@@ -247,6 +249,7 @@ function useProposalAnswer(
 }
 
 function ProposalFrame(props: {
+  readonly requestId: string;
   readonly props: AgentProposalCardProps;
   readonly testID: string;
   readonly summary: string;
@@ -261,7 +264,7 @@ function ProposalFrame(props: {
   const { colors } = useTheme();
   const caption = { ...mobileTypography.caption, color: colors.textSecondary };
   return (
-    <AskSlot>
+    <AskSlot requestId={props.requestId}>
       <AskCard testID={props.testID}>
         <AskCardHead kind="proposal" />
         <Text style={[mobileTypography.rowLabel, { color: colors.textStrong }]}>

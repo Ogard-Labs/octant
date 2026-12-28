@@ -39,6 +39,7 @@ import {
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
 import { radii, useTheme } from "../../design-system";
 import { browserSurfaceReachNote, browserSurfaceStatusNote } from "./threadSurfacePresentation";
+import { BrowserDownloads } from "./BrowserDownloads";
 import { BrowserSavedLoginSheet } from "./BrowserSavedLoginSheet";
 import { BrowserRecordingPlayer } from "./BrowserRecordingPlayer";
 import { t, tShared } from "../language/translate";
@@ -105,7 +106,11 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
   const [typedText, setTypedText] = useState("");
   const [savedLoginOpen, setSavedLoginOpen] = useState(false);
   const [captures, setCaptures] = useState<ReadonlyArray<BrowserCapture>>([]);
-  const [downloads, setDownloads] = useState<ReadonlyArray<MobileBrowserDownloadEntry>>([]);
+  const [downloads, setDownloads] = useState<{
+    readonly threadId: string;
+    readonly transport: MobileRemoteTransport;
+    readonly items: ReadonlyArray<MobileBrowserDownloadEntry>;
+  }>();
   const [activeMedia, setActiveMedia] = useState<{
     readonly captureId: string;
     readonly mediaType: string;
@@ -152,7 +157,11 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
           loadMobileBrowserDownloads(props.transport, props.threadId),
         ]).then(([nextCaptures, nextDownloads]) => {
           setCaptures(nextCaptures);
-          setDownloads(nextDownloads);
+          setDownloads({
+            transport: props.transport,
+            threadId: props.threadId,
+            items: nextDownloads.filter((entry) => String(entry.threadId) === props.threadId),
+          });
         });
       }
     } catch (cause) {
@@ -886,37 +895,11 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
           })}
         </View>
       ) : null}
-      {downloads.length > 0 ? (
-        <View style={{ gap: mobileSpacing.xs }} testID="mobile-browser-surface-downloads">
-          <Text
-            style={[mobileTypography.caption, { color: colors.textSecondary, fontWeight: "600" }]}
-          >{t`Downloads (${String(downloads.length)})`}</Text>
-          {downloads.slice(0, 8).map((entry, index) => (
-            <View
-              key={`${entry.origin}-${String(index)}`}
-              style={{
-                paddingHorizontal: mobileSpacing.sm,
-                paddingVertical: mobileSpacing.xs,
-                borderRadius: radii.sm,
-                borderWidth: StyleSheet.hairlineWidth,
-                borderColor: colors.hairline,
-                backgroundColor: colors.surface,
-              }}
-            >
-              <Text
-                numberOfLines={1}
-                style={[mobileTypography.caption, { color: colors.textPrimary }]}
-              >
-                {entry.kind === "saved" ? entry.path : entry.name}
-              </Text>
-              <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
-                {entry.kind === "saved"
-                  ? t`${String(Math.max(1, Math.round(entry.sizeBytes / 1024)))} KB · ${entry.mediaType}`
-                  : t`Blocked (${entry.reason})`}
-              </Text>
-            </View>
-          ))}
-        </View>
+      {!appHidden &&
+      props.reach !== "unavailable" &&
+      downloads?.transport === props.transport &&
+      downloads.threadId === props.threadId ? (
+        <BrowserDownloads downloads={downloads.items} />
       ) : null}
       <Pressable onPress={() => void refresh()} testID="mobile-browser-surface-refresh">
         <Text style={styles.refresh}>{t("Refresh")}</Text>

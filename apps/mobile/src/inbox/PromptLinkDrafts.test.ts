@@ -329,6 +329,39 @@ describe("prompt links in NewThreadContext", () => {
     expect(uploadAttachmentsMock).not.toHaveBeenCalled();
   });
 
+  it("refreshes Projects after adding a folder on the selected computer without sending the draft", async () => {
+    checkoutProjects.mockResolvedValueOnce([
+      { projectId: projectAId, name: "Alpha", connectedRepository: "ogard-labs/alpha" },
+    ]);
+    let page: ReturnType<typeof useNewThreadPage> | undefined;
+    let actions: ReturnType<typeof useNewThread> | undefined;
+    await mount(
+      createElement(NewThreadProvider, {
+        onOpenPage: () => undefined,
+        onOpenThread: () => undefined,
+        children: createElement(Probe, {
+          onPage: (next) => {
+            page = next;
+          },
+          onActions: (next) => {
+            actions = next;
+          },
+        }),
+      }),
+    );
+    expect(page?.projects.some((p) => p.id === projectBId)).toBe(false);
+    await act(async () => page?.onChangePrompt("Keep this in the first draft"));
+    await act(async () =>
+      actions?.startCheckoutThreadFromProject({ hostId, projectId: projectBId }),
+    );
+    expect(page?.selectedHostId).toBe(hostId);
+    expect(page?.selectedProjectId).toBe(projectBId);
+    expect(page?.projects.some((p) => p.id === projectBId)).toBe(true);
+    expect(page?.sourceIssue).toBeUndefined();
+    expect(page?.prompt).toBe("");
+    expect(createCodeMock).not.toHaveBeenCalled();
+  });
+
   it("starts a checkout thread from an issue in its repository's Project, and only while it is named", async () => {
     let page: ReturnType<typeof useNewThreadPage> | undefined;
     let actions: ReturnType<typeof useNewThread> | undefined;
@@ -364,6 +397,10 @@ describe("prompt links in NewThreadContext", () => {
     expect(page?.prompt).toBe("Work on Ogard-Labs/beta#412: Sync stops after sleep");
     expect(page?.selectedProjectId).toBe(projectBId);
     expect(page?.sourceLabel).toBe("Issue Ogard-Labs/beta#412");
+    expect(page?.sourceIssue).toEqual({
+      hostId,
+      issue: { forge: "github", owner: "ogard-labs", name: "beta", number: 412 },
+    });
     expect(createCodeMock).not.toHaveBeenCalled();
     createCodeMock.mockResolvedValueOnce({ mode: "code", threadId: "first", hostId });
     await act(async () => page?.onSubmit());

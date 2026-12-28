@@ -88,7 +88,9 @@ describe("sharing a thread with a visitor from the phone", () => {
       }
       return { setup: "ready", published: true, links };
     });
-    expect(container.textContent).toContain("read-only link to “Can we ship”.");
+    expect(container.textContent).toContain("read-only link to “Can we ship”");
+    expect(container.textContent).toContain("The thread stays on Studio Mac.");
+    expect(container.textContent).toContain("until it expires or you stop sharing");
     expect(container.textContent).toContain("Nothing is shared with a visitor.");
     await press("mobile-visitor-hour");
     await press("mobile-visitor-make");

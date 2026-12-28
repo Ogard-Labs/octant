@@ -133,6 +133,7 @@ export interface GuestHubRecord {
 
 export type GuestJoinRefusal =
   | "refused-code"
+  | "invitation-expired"
   | "hub-declined"
   | "hub-refused-join"
   | "hub-answer-invalid"
@@ -146,6 +147,8 @@ export type GuestJoinStart =
       readonly hubKeyFingerprint: string;
       /** The short code the person compares with the one the hub shows. */
       readonly comparisonCode: string;
+      /** Approval deadline for this invitation. No access has been granted yet. */
+      readonly expiresAt: string;
       readonly finish: () => Promise<GuestJoinFinish>;
     }
   | { readonly status: "refused"; readonly message: string }
@@ -245,7 +248,12 @@ async function continueGuestJoin(
   const finish = async (): Promise<GuestJoinFinish> => {
     const polled = await opened.client.pollPairingStatus({ ticket: opened.ticket, claim });
     if (polled.kind === "pending") return { status: "awaiting-approval" };
-    if (polled.kind !== "approved") return { status: "refused", kind: "hub-declined" };
+    if (polled.kind !== "approved") {
+      return {
+        status: "refused",
+        kind: polled.category === "expired" ? "invitation-expired" : "hub-declined",
+      };
+    }
     const keyPair = await options.deviceKeyStore
       .get(polled.approval.deviceKeyId)
       .catch(() => undefined);
@@ -338,6 +346,7 @@ async function continueGuestJoin(
     hubName: hello.displayName,
     hubKeyFingerprint: hello.hostKeyFingerprint,
     comparisonCode: claim.comparisonCode,
+    expiresAt: claim.expiresAt,
     finish,
   };
 }

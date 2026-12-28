@@ -45,6 +45,8 @@ const harness = vi.hoisted(() => {
     changes: false,
     checkoutKind: "existing-worktree",
     headerActions: [] as ReadonlyArray<string | undefined>,
+    startFind: undefined as (() => void) | undefined,
+    searchable: false,
     hideOldest: false,
     loadEarlier: vi.fn(),
     openPull: vi.fn(),
@@ -164,6 +166,9 @@ vi.mock("../navigation/ScreenHeader", () => ({
   }) => {
     harness.headerSubtitle = props.subtitle;
     harness.headerActions = props.actions?.map((action) => action.testID) ?? [];
+    harness.startFind = props.actions?.find(
+      (action) => action.testID === "mobile-thread-find",
+    )?.onPress;
     harness.onToggleInspector = props.actions?.find(
       (action) => action.testID === "mobile-thread-inspector-toggle",
     )?.onPress;
@@ -464,6 +469,7 @@ vi.mock("./thread/ThreadTranscript", () => ({
     [
       {
         key: "r0",
+        findText: harness.searchable ? ["Check the older version"] : undefined,
         mark: { status: "completed" },
         focused:
           input.focus?.turnId === "turn-1" ||
@@ -473,6 +479,7 @@ vi.mock("./thread/ThreadTranscript", () => ({
       },
       {
         key: "r1",
+        findText: harness.searchable ? ["Check the current version"] : undefined,
         mark: { status: "completed", ...(harness.finishedInPlace ? { files: 1 } : {}) },
         focused:
           input.focus?.turnId === "turn-2" ||
@@ -672,6 +679,8 @@ beforeEach(() => {
   harness.picture = "plain";
   harness.checkoutKind = "existing-worktree";
   harness.headerActions = [];
+  harness.startFind = undefined;
+  harness.searchable = false;
   harness.hideOldest = false;
   harness.openPull.mockClear();
   harness.loadEarlier.mockClear();
@@ -1004,6 +1013,40 @@ it.each([true, false])(
   },
 );
 
+it("searches the previous page on request and closes at the same line with the draft intact", async () => {
+  harness.searchable = true;
+  harness.hideOldest = true;
+  await renderThread({ mode: "code" });
+  await act(async () => harness.latestComposerOnChange?.("Check the unsent note"));
+  harness.anchor = { key: "r1", offset: 21 };
+  await act(async () => harness.startFind?.());
+  const input = control("mobile-find-thread-input");
+  expect(input).toBeInstanceOf(HTMLInputElement);
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
+      input,
+      "version",
+    );
+    input?.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  expect(harness.loadEarlier).not.toHaveBeenCalled();
+  expect(container.textContent).toContain("1 of 1");
+  await act(async () => control("mobile-find-thread-earlier")?.click());
+  expect(harness.loadEarlier).toHaveBeenCalledOnce();
+  harness.hideOldest = false;
+  await renderThread({ mode: "code" });
+  expect(container.textContent).toContain("1 of 2");
+  expect(harness.restored.at(-1)?.key).toBe("r0");
+  await act(async () => control("mobile-find-thread-next")?.click());
+  expect(harness.restored.at(-1)?.key).toBe("r1");
+  await act(async () => control("mobile-find-thread-previous")?.click());
+  expect(harness.restored.at(-1)?.key).toBe("r0");
+  await act(async () => control("mobile-find-thread-close")?.click());
+  expect(control("mobile-find-thread-input")).toBeNull();
+  expect(harness.restored.at(-1)).toMatchObject({ key: "r1", viewOffset: -21 });
+  expect(harness.latestComposerValue).toBe("Check the unsent note");
+});
+
 it("restores a row loaded above the original window without treating that page as new", async () => {
   harness.hideOldest = true;
   await renderThread({ mode: "code" });
@@ -1112,7 +1155,7 @@ it("says what a held checkout turn waits for only once the thread list says whet
     harness.listRead = true;
     harness.rows = [asks];
     await renderThread({ mode: "code" });
-    expect(said.mock.calls).toEqual([["Needs you"]]);
+    expect(said.mock.calls).toEqual([["Needs you · Run bun test"]]);
     // Read again after a reconnect, the same wait is not said twice.
     harness.listRead = false;
     await renderThread({ mode: "code" });

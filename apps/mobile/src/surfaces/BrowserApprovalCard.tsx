@@ -169,7 +169,7 @@ function BrowserApprovalItem(props: {
   };
 
   return (
-    <AskSlot>
+    <AskSlot requestId={String(pending.approvalId)}>
       <AskCard testID="mobile-browser-approval">
         {/* A sign-in or a secret hands the page to the person for one entry; the
             rest ask permission for something the agent or a program would do. */}

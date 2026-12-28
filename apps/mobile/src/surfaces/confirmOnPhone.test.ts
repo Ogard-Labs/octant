@@ -133,6 +133,14 @@ describe("confirming actions on the phone", () => {
       approvalId,
     );
     expect(approvals.ask).toHaveBeenCalledWith({ effect: { kind: "operation", command } });
+    const scope = "example/app · feature/one · aaaaaaa";
+    await confirmCodeOperationOnPhone(approvals, alert, allowAuth)(command, scope);
+    expect(alert).toHaveBeenLastCalledWith(
+      challenge.message,
+      `${challenge.detail}\n\n${scope}`,
+      expect.any(Array),
+      expect.any(Object),
+    );
 
     await expect(confirmAndroidOnPhone(approvals, alert, allowAuth)(androidRequest)).resolves.toBe(
       approvalId,

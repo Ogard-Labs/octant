@@ -131,6 +131,7 @@ export function TerminalSessionPickerSheet(props: TerminalSessionPickerSheetProp
               return (
                 <Pressable
                   accessibilityRole="button"
+                  accessibilityState={{ selected }}
                   key={`${session.provider}:${String(session.sessionId)}`}
                   onPress={() => {
                     props.onSelect(session);

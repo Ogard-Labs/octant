@@ -13,13 +13,13 @@ import { BottomSheet } from "../ui/BottomSheet";
 import { ChoicePill } from "../ui/ChoicePill";
 import { hapticFailure, hapticSuccess } from "../ui/haptics";
 import { Icon } from "../ui/Icon";
-import { ListSection } from "../ui/NativeChrome";
+import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
 import { SwitchRow } from "../ui/SwitchRow";
 import { Text, TextInput } from "../ui/Text";
 import { ToolButton } from "../ui/ToolButton";
 import { ADD_PROJECT_COPY, FOLDER_BROWSER_COPY } from "./addProjectCopy";
 import type { ProjectComputer } from "./useProjectComputers";
-import { tShared } from "../language/translate";
+import { t, tShared } from "../language/translate";
 
 /** A folder just added, or the Project already bound to it. */
 export interface OpenableProject {
@@ -51,9 +51,13 @@ export function AddProjectSheet(props: {
   const [busy, setBusy] = useState(false);
   const [page, setPage] = useState<"form" | "folder">("form");
   const [hostId, setHostId] = useState<string>();
-  const computer =
-    props.computers.find((entry) => entry.hostId === (hostId ?? props.startsOn)) ??
-    props.computers[0];
+  const initial =
+    props.startsOn && props.startsOn !== "all" ? props.startsOn : props.computers[0]?.hostId;
+  const computer = props.computers.find((entry) => entry.hostId === (hostId ?? initial));
+  // A changing list of reachable computers must never redirect a folder choice.
+  useEffect(() => {
+    if (props.visible && !hostId && initial) setHostId(initial);
+  }, [props.visible, hostId, initial]);
   return (
     <BottomSheet
       dismissible={!busy}
@@ -71,7 +75,27 @@ export function AddProjectSheet(props: {
       }
       visible={props.visible}
     >
-      {props.visible && computer !== undefined ? (
+      {props.visible && !computer ? (
+        <ListSection title={ADD_PROJECT_COPY.computer} testID="mobile-add-project-no-computer">
+          <ListNote
+            text={t(
+              "Reconnect the selected computer with Full access, or choose another computer.",
+            )}
+          />
+          {props.computers.map((other, index) => (
+            <ListRow
+              key={other.hostId}
+              label={other.label}
+              testID={`mobile-add-project-switch-${other.hostId}`}
+              onPress={() => {
+                setPage("form");
+                setHostId(other.hostId);
+              }}
+              last={index === props.computers.length - 1}
+            />
+          ))}
+        </ListSection>
+      ) : props.visible && computer !== undefined ? (
         <AddProjectForm
           {...props}
           busy={busy}
@@ -107,14 +131,17 @@ function AddProjectForm(props: {
   const [initializeGit, setInitializeGit] = useState(true);
   const [failure, setFailure] = useState<string>();
   const [outcome, setOutcome] = useState<Outcome>();
-  const alive = useRef(true);
+  const generation = useRef(0);
   useEffect(() => {
-    alive.current = true;
+    setFolder(undefined);
+    setOutcome(undefined);
+    setFailure(undefined);
+    onPage("form");
     return () => {
-      alive.current = false;
+      generation.current += 1;
       onBusy(false);
     };
-  }, [onBusy]);
+  }, [computer.transport, onBusy, onPage]);
 
   // The folder receipt belongs to the computer that issued it.
   const forgetFolder = () => {
@@ -127,6 +154,7 @@ function AddProjectForm(props: {
 
   const add = async () => {
     if (!ready || busy) return;
+    const current = generation.current;
     onBusy(true);
     setFailure(undefined);
     const answer = await addMobileProject(computer.transport, {
@@ -136,7 +164,7 @@ function AddProjectForm(props: {
       initializeGit,
     });
     if (answer.status === "created" || answer.status === "already-added") void refresh();
-    if (!alive.current) return;
+    if (current !== generation.current) return;
     onBusy(false);
     if (answer.status === "created" || answer.status === "already-added") {
       hapticSuccess();
@@ -284,14 +312,18 @@ function AddProjectForm(props: {
             title={ADD_PROJECT_COPY.computer}
           />
         </View>
-      ) : null}
+      ) : (
+        <Text style={styles.about} testID="mobile-add-project-target">
+          {`${ADD_PROJECT_COPY.computer} · ${computer.label}`}
+        </Text>
+      )}
       <Text style={styles.about}>{ADD_PROJECT_COPY.aboutFolder}</Text>
       <ListSection title={ADD_PROJECT_COPY.folder}>
         <Pressable
           accessibilityLabel={
             folder === undefined
               ? ADD_PROJECT_COPY.chooseFolder
-              : `${ADD_PROJECT_COPY.folder}, ${folder.displayName}, ${ADD_PROJECT_COPY.changeFolder}`
+              : `${ADD_PROJECT_COPY.folder}, ${folder.trail ?? folder.displayName}, ${ADD_PROJECT_COPY.changeFolder}`
           }
           accessibilityRole="button"
           accessibilityState={{ disabled: busy }}
@@ -311,7 +343,7 @@ function AddProjectForm(props: {
               { color: folder === undefined ? colors.accent : colors.textPrimary },
             ]}
           >
-            {folder?.displayName ?? ADD_PROJECT_COPY.chooseFolder}
+            {folder?.trail ?? folder?.displayName ?? ADD_PROJECT_COPY.chooseFolder}
           </Text>
           {folder === undefined ? (
             <Icon color={colors.textTertiary} name="chevron-forward" size={17} />

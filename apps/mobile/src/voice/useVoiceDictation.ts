@@ -1,17 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AppState } from "react-native";
-import {
-  readMobileTranscriptionReadiness,
-  transcribeMobileClip,
-  type MobileRemoteTransport,
-} from "@octant/client-runtime";
+import { transcribeMobileClip, type MobileRemoteTransport } from "@octant/client-runtime";
 import { useExpoVoiceRecorder } from "./expoVoiceRecorder";
+import { useVoiceSource } from "./useVoiceSource";
 import { VoiceDictation, type VoiceDictationView } from "./voiceDictation";
-import { t } from "../language/translate";
+import { t, tShared } from "../language/translate";
 
 /** What a composer needs to draw its microphone; absent, it draws none. */
 export interface ComposerVoice {
   readonly state: "idle" | "recording" | "transcribing";
+  /** Keep the interruption notice without drawing a microphone. */
+  readonly unavailable?: boolean;
+  readonly source?: string;
+  readonly onShowSource?: () => void;
   readonly onPress: () => void;
   readonly notice: string | undefined;
 }
@@ -27,6 +28,13 @@ export function useVoiceDictation(input: {
   readonly appendToDraft: (text: string) => void;
 }): ComposerVoice | undefined {
   const recorder = useExpoVoiceRecorder();
+  const { source, problem } = useVoiceSource(input.transport, "transcription");
+  const [showSource, setShowSource] = useState(false);
+  useEffect(() => {
+    if (!showSource) return;
+    const timer = setTimeout(() => setShowSource(false), 5000);
+    return () => clearTimeout(timer);
+  }, [showSource]);
   const [view, setView] = useState<VoiceDictationView>({ kind: "hidden" });
   const [notice, setNotice] = useState<string | undefined>();
   const transportRef = useRef(input.transport);
@@ -59,30 +67,43 @@ export function useVoiceDictation(input: {
   );
 
   useEffect(() => {
-    const transport = input.transport;
-    dictation.setReady(false);
-    if (transport === undefined) return;
-    let current = true;
-    const readReadiness = () => {
-      void readMobileTranscriptionReadiness({ transport }).then((readiness) => {
-        if (current) dictation.setReady(readiness === "ready");
-      });
-    };
-    readReadiness();
-    let previous = AppState.currentState;
+    dictation.setReady(source !== undefined);
+  }, [dictation, source]);
+  useEffect(() => {
+    if (!input.transport) return;
     const subscription = AppState.addEventListener("change", (next) => {
-      if (next !== "active") void dictation.cancel();
-      else if (previous !== "active") readReadiness();
-      previous = next;
+      if (next !== "active") void dictation.cancel(true);
     });
     return () => {
-      current = false;
       subscription.remove();
       void dictation.cancel();
     };
   }, [dictation, input.transport]);
 
+  if (!source) {
+    if (!problem || !input.editable || !recorder.available) return undefined;
+    return {
+      state: "idle",
+      unavailable: true,
+      onPress: () => undefined,
+      notice: t`Dictation unavailable · ${problem}`,
+    };
+  }
   if (view.kind === "hidden") return undefined;
   if (view.kind === "idle" && !input.editable) return undefined;
-  return { state: view.kind, onPress: () => void dictation.press(), notice };
+  return {
+    state: view.kind,
+    source,
+    onShowSource: () => setShowSource(true),
+    onPress: () => {
+      setShowSource(false);
+      void dictation.press();
+    },
+    notice:
+      notice !== undefined
+        ? `${source} · ${tShared(notice)}`
+        : view.kind !== "idle" || showSource
+          ? t`Dictation · ${source}`
+          : undefined,
+  };
 }

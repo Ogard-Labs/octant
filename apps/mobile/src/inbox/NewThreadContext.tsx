@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type RefObject,
 } from "react";
 import {
   createMobileCodeFromPrompt,
@@ -46,6 +47,7 @@ import type { TerminalSessionSummary } from "@octant/client-runtime";
 import type { Todo } from "@octant/contracts/todos";
 import { isValidBranchName } from "@octant/domain/code-worktree-naming";
 import * as Clipboard from "expo-clipboard";
+import type { MobileIssueRouteParams } from "../issues/issuePresentation";
 import { MOBILE_COPY } from "../copy";
 import { buildMobilePromptDeepLink, type MobilePromptLinkTarget } from "../notifications/deepLinks";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
@@ -77,7 +79,13 @@ import { useOutboxIfAny } from "../outbox/OutboxContext";
 import type { WaitingMessage } from "../outbox/outbox";
 import { WAITING_FILES_COPY } from "../outbox/waitingFilesCopy";
 import { heldFromWaiting, heldToWait, newThreadToWait } from "./waitingNewThread";
-import { useNewThreadAttachments, type HeldAttachment } from "./useNewThreadAttachments";
+import {
+  useNewThreadAttachments,
+  type HeldAttachment,
+  type HeldUploadState,
+} from "./useNewThreadAttachments";
+import { leaveUnattachedLabels, useDraftAttachments } from "./useDraftAttachments";
+import type { MissingDraftFilesProps } from "./MissingDraftFiles";
 import { t } from "../language/translate";
 
 /** Context passed when starting a checkout thread from a pull request. */
@@ -111,6 +119,10 @@ export interface IssueCheckoutThreadSource {
 export interface NewThread {
   readonly openNewThread: () => void;
   /** Opens the New thread page in Code mode pre-scoped to one pull request. */
+  readonly startCheckoutThreadFromProject: (source: {
+    readonly hostId: string;
+    readonly projectId: string;
+  }) => void;
   readonly startCheckoutThreadFromPullRequest: (source: PullRequestCheckoutThreadSource) => void;
   /** Opens the New thread page in Code mode on one issue; nothing starts until Send. */
   readonly startCheckoutThreadFromIssue: (source: IssueCheckoutThreadSource) => void;
@@ -185,6 +197,7 @@ interface RetainedNewThreadDraft {
   readonly projectId?: string | undefined;
   readonly hostId?: string | undefined;
   readonly attachments: ReadonlyArray<HeldAttachment>;
+  readonly missingFiles: ReadonlyArray<string>;
   readonly codeRetry?: PendingCodeRetry;
   readonly linkedModelOptionId?: string | undefined;
   readonly linkedModelOptionValues?: ProviderModelOptionValues | undefined;
@@ -206,6 +219,7 @@ interface PendingPromptHints {
 
 export interface NewThreadPage {
   readonly inserts: ComposerInserts | undefined;
+  readonly openInsertRef: RefObject<(() => void) | null>;
   readonly agentMentionScope: AgentMentionScope | undefined;
   readonly providerDirectory: ReadonlyArray<MobileProviderDirectoryEntry>;
   readonly mode: MobileCreateMode;
@@ -219,6 +233,7 @@ export interface NewThreadPage {
   readonly slashProviderLabel: string | undefined;
   readonly placementLabel: string | undefined;
   readonly projectLabel: string | undefined;
+  readonly canStartWithoutFolder: boolean;
   /** The host is making the thread. */
   readonly creating: boolean;
   readonly editable: boolean;
@@ -228,7 +243,11 @@ export interface NewThreadPage {
   readonly promptLinkNotice?: string | undefined;
   readonly error: string | undefined;
   /** Projects on the selected computer, plus its private folder option. */
-  readonly projects: ReadonlyArray<{ readonly id: string; readonly label: string }>;
+  readonly projects: ReadonlyArray<{
+    readonly id: string;
+    readonly label: string;
+    readonly detail?: string;
+  }>;
   /** The paired computers a new thread may go to. */
   readonly hosts: ReadonlyArray<{ readonly id: string; readonly label: string }>;
   readonly selectedHostId: string | undefined;
@@ -240,6 +259,7 @@ export interface NewThreadPage {
   readonly voice: ComposerVoice | undefined;
   /** Where the draft came from ("From to-do"); removing it leaves an ordinary draft. */
   readonly sourceLabel: string | undefined;
+  readonly sourceIssue?: MobileIssueRouteParams | undefined;
   readonly onRemoveSource: () => void;
   readonly onChangePrompt: (value: string) => void;
   readonly onPressModel: () => void;
@@ -256,6 +276,8 @@ export interface NewThreadPage {
   /** The files the first message carries, and the way to add one where this mode takes them. */
   readonly attachments: {
     readonly held: ReadonlyArray<HeldAttachment>;
+    readonly progress: ReadonlyMap<string, HeldUploadState>;
+    readonly missing: MissingDraftFilesProps;
     readonly onRemove: (id: string) => void;
     /** Opens the + sheet, which copies a prompt link even where no file is taken. */
     readonly onPressAttach: (() => void) | undefined;
@@ -298,6 +320,29 @@ const HOME_TYPED_SCOPE = "mobile-home";
 
 /** Sentinel for a fresh, host-created working folder. Never sent as a Project ID. */
 export const NO_PROJECT_OPTION_ID = "__octant_no_project__";
+/** For hosts that already offer a folderless start, never serialized as a project. */
+export const WITHOUT_FOLDER_OPTION_ID = "__octant_without_folder__";
+
+function sourceIssueRoute(source: IssueCheckoutThreadSource): MobileIssueRouteParams {
+  const issue = source.issue;
+  return {
+    hostId: source.hostId,
+    issue:
+      "issueContext" in issue
+        ? {
+            forge: "github",
+            owner: issue.issueContext.owner,
+            name: issue.issueContext.name,
+            number: issue.issueContext.number,
+          }
+        : {
+            forge: "linear",
+            issueId: issue.linearIssueContext.id,
+            identifier: source.reference,
+            accountRef: issue.linearIssueContext.accountRef,
+          },
+  };
+}
 
 const PROMPT_LINK_NOTICE_MS = 2_500;
 
@@ -544,7 +589,18 @@ export function NewThreadProvider(props: {
     const before = keptDraftKey.current;
     keptDraftKey.current = newDraftKey;
     // The words went with the page to another computer; they are not kept twice.
-    if (before !== undefined && before !== newDraftKey) drafts.keep(before, "");
+    if (before !== undefined && before !== newDraftKey) {
+      const names = drafts.readAttachmentNames(before);
+      // Keep a file-only reminder on its original computer. A live file
+      // selection follows the composer separately when the person moves it.
+      if (names.length && prompt !== "") {
+        drafts.keepAttachmentNames(newDraftKey, names);
+        drafts.keepAttachmentNames(before, []);
+      } else if (names.length) {
+        leaveUnattachedLabels(drafts, before, heldAttachmentsRef.current);
+      }
+      drafts.keep(before, "");
+    }
     // Until the kept words are back, an empty page does not delete them; once
     // words were typed here, an empty page does.
     if (prompt !== "") {
@@ -611,6 +667,7 @@ export function NewThreadProvider(props: {
     [attachmentMode, effectiveSelectedModel, waits],
   );
   const [attachOpen, setAttachOpen] = useState(false);
+  const openInsertRef = useRef<(() => void) | null>(null);
   const [promptLinkNotice, setPromptLinkNotice] = useState<string>();
   useEffect(() => {
     if (promptLinkNotice === undefined) return;
@@ -623,6 +680,10 @@ export function NewThreadProvider(props: {
     onError: setComposerError,
     waits,
   });
+  const draftFiles = useDraftAttachments(drafts, newDraftKey, firstFiles.held);
+  const clearDraftFiles = draftFiles.clear;
+  const missingFiles = useRef(draftFiles.missing);
+  missingFiles.current = draftFiles.missing;
   const codeRetry =
     pendingRetry !== undefined &&
     pendingRetry.pairing === pairing &&
@@ -733,7 +794,13 @@ export function NewThreadProvider(props: {
   const captureCurrentDraft = useCallback((): RetainedNewThreadDraft | undefined => {
     const currentPrompt = promptRef.current;
     const currentAttachments = takeAll();
-    if (currentPrompt.trim().length === 0 && currentAttachments.length === 0) return undefined;
+    clearDraftFiles();
+    if (
+      currentPrompt.trim().length === 0 &&
+      currentAttachments.length === 0 &&
+      missingFiles.current.length === 0
+    )
+      return undefined;
     const mode = composerModeRef.current;
     const retainedProjectId = codeRetry?.projectId ?? projectIdRef.current;
     return {
@@ -743,6 +810,7 @@ export function NewThreadProvider(props: {
       prompt: currentPrompt,
       ...(retainedProjectId === undefined ? {} : { projectId: retainedProjectId }),
       attachments: currentAttachments,
+      missingFiles: missingFiles.current,
       ...(codeRetry === undefined ? {} : { codeRetry }),
       ...(linkedModelOptionIdRef.current === undefined
         ? {}
@@ -759,7 +827,7 @@ export function NewThreadProvider(props: {
         : { pullRequestSource: pullRequestSourceRef.current }),
       ...(issueSourceRef.current === undefined ? {} : { issueSource: issueSourceRef.current }),
     };
-  }, [takeAll, hostId, codeRetry, retryHostId]);
+  }, [takeAll, hostId, codeRetry, retryHostId, clearDraftFiles]);
 
   const retainCurrentDraft = useCallback(() => {
     const saved = captureCurrentDraft();
@@ -906,7 +974,7 @@ export function NewThreadProvider(props: {
       // Said to the kept draft as well: a page that closed meanwhile has no
       // prompt left to clear, and its words would come back to be sent twice.
       if (newDraftKey !== undefined && drafts.read(newDraftKey) === outgoing)
-        drafts.keep(newDraftKey, "");
+        drafts.sent(newDraftKey, outgoing);
       setLinkedModelOptionId(undefined);
       setLinkedModelOptionValues({});
       setPullRequestSource(undefined);
@@ -920,7 +988,7 @@ export function NewThreadProvider(props: {
   };
 
   const createThread = async (mode: MobileCreateMode) => {
-    if (creatingRef.current) return;
+    if (creatingRef.current || draftFiles.missing.length > 0) return;
     if (waits) {
       await keepThread(mode);
       return;
@@ -928,6 +996,12 @@ export function NewThreadProvider(props: {
     // Capture the prompt, attachments, and draft-scoped overrides synchronously
     // before any await so no concurrent draft action can mutate an outgoing send.
     const outgoingPrompt = prompt;
+    const sent = () => {
+      firstFiles.sent();
+      if (newDraftKey !== undefined && drafts.read(newDraftKey) === outgoingPrompt)
+        drafts.sent(newDraftKey, outgoingPrompt);
+      if (promptRef.current === outgoingPrompt) setPrompt("");
+    };
     const outgoingAttachments = [...firstFiles.held];
     const outgoingLinkedModel = linkedModel;
     const outgoingSelectedModel = effectiveSelectedModel;
@@ -1061,13 +1135,12 @@ export function NewThreadProvider(props: {
           ...(attach === undefined ? {} : { attach }),
           ...(codeRetry === undefined ? {} : { retry: codeRetry.retry }),
         });
-        firstFiles.sent();
+        sent();
         // A restored draft has no upload record here. Reconciliation can confirm
         // the original turn without calling attach again.
         if (codeRetry !== undefined) {
           for (const file of outgoingAttachments) firstFiles.remove(file.id);
         }
-        if (promptRef.current === outgoingPrompt) setPrompt("");
         setLinkedModelOptionId(undefined);
         setLinkedModelOptionValues({});
         setLinkedBranch(undefined);
@@ -1110,8 +1183,7 @@ export function NewThreadProvider(props: {
           onCreated: started,
           ...(attach === undefined ? {} : { attach }),
         });
-        firstFiles.sent();
-        if (promptRef.current === outgoingPrompt) setPrompt("");
+        sent();
         setLinkedModelOptionId(undefined);
         setLinkedModelOptionValues({});
         setLinkedBranch(undefined);
@@ -1136,8 +1208,7 @@ export function NewThreadProvider(props: {
                 : { modelOptionValues: outgoingModelOptionValues }),
             },
       );
-      firstFiles.sent();
-      if (promptRef.current === outgoingPrompt) setPrompt("");
+      sent();
       setLinkedModelOptionId(undefined);
       setLinkedModelOptionValues({});
       setLinkedBranch(undefined);
@@ -1173,15 +1244,33 @@ export function NewThreadProvider(props: {
     }
   };
 
+  const canStartWithoutFolder =
+    !canStartScratch &&
+    hostId !== undefined &&
+    placementAccessReason === undefined &&
+    !issueSource &&
+    !pullRequestSource &&
+    !todoSource;
+  const offeredProjects = [...checkoutProjects, ...folderProjects];
   const projectChoices = [
     ...(canStartScratch
       ? [{ id: NO_PROJECT_OPTION_ID, label: MOBILE_COPY.workNoProjectOption }]
       : []),
-    ...[...checkoutProjects, ...folderProjects]
-      .map((project) => ({
-        id: project.projectId,
-        label: formatScreenshotSafeLabel(project.name),
-      }))
+    ...offeredProjects
+      .map((project) => {
+        const duplicate = offeredProjects.some(
+          (other) => other !== project && other.name === project.name,
+        );
+        const path =
+          "root" in project
+            ? project.root.split(/[\\/]/).filter(Boolean).slice(-2).join("/")
+            : undefined;
+        return {
+          id: project.projectId,
+          label: formatScreenshotSafeLabel(project.name),
+          ...(duplicate ? { detail: formatScreenshotSafeLabel(path || t("Shared project")) } : {}),
+        };
+      })
       .sort((a, b) => a.label.localeCompare(b.label)),
   ];
   const chosenProject =
@@ -1232,6 +1321,35 @@ export function NewThreadProvider(props: {
     setCodeRetry(undefined);
     openPage();
   }, [codeRetry, firstFiles.held.length, hostId, openPage, pendingRetry]);
+  const startCheckoutThreadFromProject = useCallback(
+    (source: { readonly hostId: string; readonly projectId: string }) => {
+      if (creatingRef.current) return;
+      retainCurrentDraft();
+      setSelectedTerminalSession(undefined);
+      setStartAsCoordinator(false);
+      setPlacementHostId(source.hostId);
+      setSelection({
+        mode: THREAD_ROUTE.checkout,
+        hostId: source.hostId,
+        projectId: source.projectId,
+      });
+      // Add and Clone can complete without changing the selected computer.
+      setProjectReads((count) => count + 1);
+      setTodoSource(undefined);
+      setPullRequestSource(undefined);
+      setIssueSource(undefined);
+      setLinkedModelOptionId(undefined);
+      setLinkedModelOptionValues({});
+      setLinkedBranch(undefined);
+      setCodeWorkspace(undefined);
+      setPendingPromptHints(undefined);
+      setPrompt("");
+      setComposerError(undefined);
+      setCodeRetry(undefined);
+      openPage();
+    },
+    [openPage, retainCurrentDraft, setPlacementHostId],
+  );
   const startCheckoutThreadFromPullRequest = useCallback(
     (source: PullRequestCheckoutThreadSource) => {
       if (creatingRef.current) return;
@@ -1405,6 +1523,12 @@ export function NewThreadProvider(props: {
       }
       setStartAsCoordinator(retry?.coordinator ?? false);
       setPrompt(target.prompt);
+      if (targetHost && target.missingFiles.length) {
+        drafts.keepAttachmentNames(
+          `${targetHost.hostKeyFingerprint}:${targetHost.hostId}:new`,
+          target.missingFiles,
+        );
+      }
       firstFiles.replaceAll(target.attachments);
       setLinkedModelOptionId(retry?.modelOptionId ?? target.linkedModelOptionId);
       setLinkedModelOptionValues(retry?.modelOptionValues ?? target.linkedModelOptionValues ?? {});
@@ -1417,7 +1541,7 @@ export function NewThreadProvider(props: {
       setDraftNotice(undefined);
       setCodeRetry(retry);
     },
-    [captureCurrentDraft, firstFiles, hostId, hosts, setPlacementHostId],
+    [captureCurrentDraft, drafts, firstFiles, hostId, hosts, setPlacementHostId],
   );
 
   // Edit in the Outbox: the thread comes back to the page it was written on.
@@ -1483,11 +1607,12 @@ export function NewThreadProvider(props: {
       promptLinkStart.branch !== undefined ||
       promptLinkStart.provider !== undefined ||
       promptLinkStart.model !== undefined;
-    const hasDraft = promptRef.current.trim().length > 0 || heldAttachmentsRef.current.length > 0;
+    const hasFiles = heldAttachmentsRef.current.length > 0 || missingFiles.current.length > 0;
+    const hasDraft = promptRef.current.trim().length > 0 || hasFiles;
     const sameText =
       composerModeRef.current === promptLinkStart.mode &&
       promptRef.current === promptLinkStart.prompt &&
-      heldAttachmentsRef.current.length === 0;
+      !hasFiles;
     // A link can replace the model or folder even when its text is identical.
     if (
       creatingRef.current ||
@@ -1599,6 +1724,7 @@ export function NewThreadProvider(props: {
   const value = useMemo<NewThread>(
     () => ({
       openNewThread,
+      startCheckoutThreadFromProject,
       startCheckoutThreadFromPullRequest,
       startCheckoutThreadFromIssue,
       accessReason: placementAccessReason,
@@ -1613,6 +1739,7 @@ export function NewThreadProvider(props: {
       placementTransport,
       staleGate,
       startCheckoutThreadFromIssue,
+      startCheckoutThreadFromProject,
       startCheckoutThreadFromPullRequest,
       waits,
     ],
@@ -1620,6 +1747,7 @@ export function NewThreadProvider(props: {
 
   const page: NewThreadPage = {
     inserts: composerInserts?.(placementTransport, standing, undefined, focus),
+    openInsertRef,
     providerDirectory: models.providerDirectory,
     agentMentionScope:
       usingScratch || composerMode === THREAD_ROUTE.text
@@ -1649,12 +1777,22 @@ export function NewThreadProvider(props: {
     waits,
     projectLabel: usingScratch ? MOBILE_COPY.workNoProjectOption : chosenProject?.name,
     projects: projectChoices,
+    canStartWithoutFolder,
     selectedProjectId: usingScratch ? NO_PROJECT_OPTION_ID : chosenProject?.projectId,
     hosts: hosts.map((host) => ({ id: host.hostId, label: host.label })),
     // The person's choice, also while that computer is out of reach, so the
     // menu stays to choose another.
     selectedHostId: placementHostId ?? placementTransport?.hostId,
     voice,
+    sourceIssue:
+      issueSource &&
+      !todoSource &&
+      !pullRequestSource &&
+      composerMode === THREAD_ROUTE.checkout &&
+      issueSource.hostId === placementTransport?.hostId &&
+      selectedCodeProject?.onServer !== true
+        ? sourceIssueRoute(issueSource)
+        : undefined,
     sourceLabel:
       todoSource !== undefined
         ? MOBILE_COPY.todoSource
@@ -1681,7 +1819,17 @@ export function NewThreadProvider(props: {
     },
     attachments: {
       held: firstFiles.held,
+      progress: firstFiles.progress,
+      missing: {
+        names: draftFiles.missing,
+        onReattach:
+          composerEditable && !creating && attachmentOffer.sources.length > 0
+            ? () => setAttachOpen(true)
+            : undefined,
+        onForget: draftFiles.forget,
+      },
       onRemove: (id) => {
+        draftFiles.remove(id);
         firstFiles.remove(id);
         setCodeRetry(undefined);
       },
@@ -1743,7 +1891,7 @@ export function NewThreadProvider(props: {
       id: entry.id,
       mode: entry.mode,
       prompt: entry.prompt,
-      attachmentCount: entry.attachments.length,
+      attachmentCount: entry.attachments.length + entry.missingFiles.length,
       onRestore: () => restoreRetainedDraft(entry.id),
       onDiscard: () => discardRetainedDraft(entry.id),
     })),
@@ -1770,10 +1918,13 @@ export function NewThreadProvider(props: {
     },
     onSelectProject: (nextProjectId) => {
       if (creatingRef.current || nextProjectId === projectId) return;
+      const withoutFolder = canStartWithoutFolder && nextProjectId === WITHOUT_FOLDER_OPTION_ID;
+      if (withoutFolder && composerMode === THREAD_ROUTE.text) return;
       const isCode = checkoutProjects.some((project) => project.projectId === nextProjectId);
       if (
         !isCode &&
         !folderProjects.some((project) => project.projectId === nextProjectId) &&
+        !withoutFolder &&
         !(canStartScratch && nextProjectId === NO_PROJECT_OPTION_ID)
       )
         return;
@@ -1785,14 +1936,18 @@ export function NewThreadProvider(props: {
             : undefined,
       );
       setLinkedBranch(undefined);
-      setSelection({
-        mode: isCode ? THREAD_ROUTE.checkout : THREAD_ROUTE.folder,
-        hostId,
-        projectId: nextProjectId,
-      });
+      setSelection(
+        withoutFolder
+          ? { mode: THREAD_ROUTE.text, hostId, projectId: undefined }
+          : {
+              mode: isCode ? THREAD_ROUTE.checkout : THREAD_ROUTE.folder,
+              hostId,
+              projectId: nextProjectId,
+            },
+      );
       setComposerError(undefined);
       setCodeWorkspace(undefined);
-      if (nextProjectId === NO_PROJECT_OPTION_ID) setStartAsCoordinator(false);
+      if (withoutFolder || nextProjectId === NO_PROJECT_OPTION_ID) setStartAsCoordinator(false);
       setCodeRetry(undefined);
       setSelectedTerminalSession(undefined);
     },
@@ -1833,6 +1988,9 @@ export function NewThreadProvider(props: {
     <Context.Provider value={value}>
       <PageContext.Provider value={page}>{props.children}</PageContext.Provider>
       <AttachSourceSheet
+        onInsert={
+          page.inserts && page.editable && !creating ? () => openInsertRef.current?.() : undefined
+        }
         onClose={() => setAttachOpen(false)}
         onPasteImage={() => {
           setAttachOpen(false);

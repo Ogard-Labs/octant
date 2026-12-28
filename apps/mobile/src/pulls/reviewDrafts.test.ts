@@ -82,6 +82,7 @@ describe("unfinished pull request reviews", () => {
     const next = reviewOnHead(review, "new", [{ path: review.path }]);
     expect(next).toMatchObject({
       headSha: "new",
+      previousHead: head,
       total: 1,
       reviewed: [],
       hideReviewed: false,

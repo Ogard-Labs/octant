@@ -71,9 +71,13 @@ function useAskEntry(shown: boolean) {
  * is simply drawn, so a card used elsewhere is never hidden by a count nobody
  * shows.
  */
-export function AskSlot(props: { readonly children: ReactNode }) {
+export function AskSlot(props: {
+  readonly children: ReactNode;
+  readonly requestId?: string | undefined;
+}) {
   const stack = useContext(AskStackContext);
-  const id = useId();
+  const slot = useId();
+  const id = props.requestId === undefined ? slot : JSON.stringify(props.requestId) + ":" + slot;
   const shown = stack?.shown === id;
   const entry = useAskEntry(shown);
   const enter = stack?.enter;

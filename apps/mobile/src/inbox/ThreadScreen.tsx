@@ -77,6 +77,7 @@ import { BottomSheet } from "../ui/BottomSheet";
 import { IconButton } from "../ui/IconButton";
 import type { ContinuationMessage, ContinuationLine } from "@octant/contracts/continue-on-desktop";
 import { WorkspaceContinuityRows } from "./WorkspaceContinuity";
+import { confirmDesktopOffer, desktopOfferSent } from "./desktopOffer";
 import {
   phoneWorkspace,
   requestDesktopContinuation,
@@ -87,6 +88,7 @@ import type { RemoteThreadSurfaceKind } from "@octant/client-runtime";
 import { MemoryProposalCard, RoutineProposalCard } from "../surfaces/AgentProposalCards";
 import { AndroidEmulatorSurfacePanel } from "../surfaces/AndroidEmulatorSurfacePanel";
 import { BrowserSurfacePanel } from "../surfaces/BrowserSurfacePanel";
+import type { RemoteTarget } from "../surfaces/useRemoteTarget";
 import { DesktopSurfacePanel } from "../surfaces/DesktopSurfacePanel";
 import { InlineThreadPlan, useMobileThreadPlan } from "../surfaces/InlineThreadPlan";
 import { SimulatorSurfacePanel } from "../surfaces/SimulatorSurfacePanel";
@@ -137,10 +139,12 @@ import { ThreadGoalLine } from "../goal/ThreadGoalLine";
 import { ThreadGoalSheet } from "../goal/ThreadGoalSheet";
 import { useThreadGoal } from "../goal/useThreadGoal";
 import { SIDE_CHAT_COPY } from "../sideChat/sideChatCopy";
+import { forkSourceRow } from "./thread/forkSource";
 import { sideChatSourceRow } from "../sideChat/sideChatRow";
 import { useSideChatEntry, useSideChatReturn } from "../sideChat/useSideChat";
 import { OpenBesideContext } from "./openBeside";
 import { messageIdentity } from "./threadDrafts";
+import { useDraftAttachments } from "./useDraftAttachments";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { useMobileSession } from "../session/MobileSessionContext";
 import { chosenReasoningLabel, selectableModelSettings } from "./modelSettings";
@@ -162,7 +166,8 @@ import { useThreadSubagents } from "../agents/useThreadSubagents";
 import type { MobileDesignFocus, MobileDiffFocus } from "../navigation/routes";
 import type { MobileThreadPaneId } from "../panes/threadPanesPresentation";
 import { ThreadPanesContent, ThreadPanesSheet, type ThreadTool } from "../panes/ThreadPanesSheet";
-import { listMobileThreadTools } from "../panes/threadPanesPresentation";
+import { createThreadPanePaths, listMobileThreadTools } from "../panes/threadPanesPresentation";
+import { usePublishThreadSearch } from "../panes/threadSearchActions";
 import { CanvasLibrarySheet } from "../canvas/CanvasLibrarySheet";
 import { ThreadInlineCanvases, ThreadCanvasSlot } from "../canvas/ThreadInlineCanvases";
 import { CanvasHtmlImportSheet } from "../surfaces/CanvasHtmlImportSheet";
@@ -196,6 +201,7 @@ import { JumpToLatest, TranscriptFootFade } from "./thread/JumpToLatest";
 import type { AnswerFocus } from "../surfaces/AskSlot";
 import { WaitingAsks } from "../surfaces/WaitingAsks";
 import { readingKey } from "./thread/readingPositions";
+import { useFindInThread } from "./thread/FindInThread";
 import { useThreadReading } from "./thread/useThreadReading";
 import { CATCH_UP_HEIGHT, ThreadCatchUp } from "./thread/ThreadCatchUp";
 import { ConnectorAppStage, ConnectorAppViewport } from "./thread/ConnectorAppStage";
@@ -490,6 +496,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const [folderlessModelOpen, setFolderlessModelOpen] = useState(false);
   const modelSearch = useRef<ModelSearch | undefined>(undefined);
   const [attachOpen, setAttachOpen] = useState(false);
+  const openInsertRef = useRef<(() => void) | null>(null);
   const { width: windowWidth } = useWindowDimensions();
   // A beside thread shares the stage side-by-side with the main thread, so it
   // does not have room for an inline inspector column and uses the sheet instead.
@@ -618,6 +625,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
     [selected?.mode, standing.accessLevel, standing.actsAsHostPerson],
   );
   const activeSurface = surfaces.some((entry) => entry.id === surface) ? surface : "conversation";
+  const [reportedTarget, setReportedTarget] = useState<RemoteTarget>();
+  const remoteTarget = reportedTarget?.surface === activeSurface ? reportedTarget : undefined;
   // A view can shrink to a small card over the conversation, so the person can
   // read the reply and watch the page at once; a view always opens full size.
   const [viewFloating, setViewFloating] = useState(false);
@@ -801,6 +810,10 @@ export function ThreadScreen(props: ThreadScreenProps) {
   );
 
   const [openTool, setOpenTool] = useState<ThreadTool>();
+  const panePaths = useMemo(
+    () => createThreadPanePaths(),
+    [identity, routinesProjectId, checkoutState.thread?.checkoutId],
+  );
   const [canvasesOpen, setCanvasesOpen] = useState(false);
   const [openingCanvas, setOpeningCanvas] = useState<{
     readonly canvasId: string;
@@ -1066,6 +1079,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
         ? checkoutState
         : textState;
   const pendingAttachments = threadAttachments.pendingAttachments;
+  const draftFiles = useDraftAttachments(drafts, draftKey, pendingAttachments);
   const receiveStagedAttachments = threadAttachments.receiveStagedAttachments;
   useEffect(() => {
     void handoffVersion;
@@ -1140,7 +1154,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     transport,
     threadId: selected?.threadId,
     enabled: !offlineDemo && selected?.mode === THREAD_ROUTE.checkout && isCoordinator,
-    allowMutations: staleGate.allowProductMutations,
+    allowMutations: staleGate.allowProductMutations && standing.actsAsHostPerson && !watchingOnly,
     ...(staleGate.message === undefined ? {} : { blockedMessage: staleGate.message }),
   });
   const threadPlan = useMobileThreadPlan({
@@ -1764,6 +1778,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
   // one that is not known yet, it would start a second turn.
   const sendOpen =
     draftOpen &&
+    draftFiles.missing.length === 0 &&
     !accessHeld &&
     !uploading &&
     !keepingFiles &&
@@ -1940,6 +1955,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
       identity === undefined
     )
       return undefined;
+    const computer = formatScreenshotSafeLabel(hostLabel ?? t("your computer"));
     const send = async (
       location: {
         readonly turnId?: string;
@@ -1960,14 +1976,9 @@ export function ThreadScreen(props: ThreadScreenProps) {
       const result = await guard.guarded(identity, () =>
         requestDesktopContinuation(transport, hostId, { mode, threadId, ...location }, draftText),
       );
-      if (result.status === "stale") return;
-      const computer = hostLabel ?? t("your computer");
+      if (result.status === "stale" || !nativeAppActivity.isActive()) return;
       if (result.status === "done" && result.value === "offered") {
-        const choice = draftText === undefined ? t("Open") : t("Open with draft");
-        Alert.alert(
-          t("Ready on desktop"),
-          t`Choose ${choice} in Octant on ${computer} to continue there.`,
-        );
+        desktopOfferSent(computer, draftText !== undefined, () => confirm(location));
       } else {
         Alert.alert(
           t("Couldn’t continue on desktop"),
@@ -1977,19 +1988,15 @@ export function ThreadScreen(props: ThreadScreenProps) {
         );
       }
     };
-    return (location: Parameters<typeof send>[0] = {}) => {
-      const text = promptNow.current;
-      if (!text.trim()) return void send(location);
-      Alert.alert(
-        t("Continue on desktop"),
-        t("Copy draft text too? Attachments stay here. Nothing is sent to the conversation."),
-        [
-          { text: t("Cancel"), style: "cancel" },
-          { text: t("Location only"), onPress: () => void send(location) },
-          { text: t("Include draft"), onPress: () => void send(location, text) },
-        ],
-      );
+    const confirm = (location: Parameters<typeof send>[0] = {}) => {
+      if (!guard.isSelected(identity) || !nativeAppActivity.isActive()) return;
+      confirmDesktopOffer({
+        computer,
+        currentDraft: () => promptNow.current,
+        send: (text) => void send(location, text),
+      });
     };
+    return confirm;
   }, [canActAsHostPerson, guard, hostId, hostLabel, identity, mode, threadId, transport]);
   const continueTurn = useMemo(
     () =>
@@ -2111,6 +2118,20 @@ export function ThreadScreen(props: ThreadScreenProps) {
   });
   // Set below, once it is known what floats over the transcript.
   const listTop = useRef(0);
+  const finder = useFindInThread({
+    scope:
+      !identity ||
+      unavailable ||
+      fullView ||
+      props.onScreen === false ||
+      hostHealth === "unauthorized"
+        ? undefined
+        : JSON.stringify([identity, props.focusNonce]),
+    list: listRef,
+    top: listTop,
+    rows: transcriptRows,
+    earlier,
+  });
   const {
     awayFromEnd,
     restoring,
@@ -2134,7 +2155,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
       transport !== undefined &&
       livePage !== undefined &&
       !(mode === THREAD_ROUTE.checkout && checkoutState.conversation?.hasLater),
-    focused: props.focusTurnId !== undefined || props.decisionReview !== undefined,
+    focused: finder.open || props.focusTurnId !== undefined || props.decisionReview !== undefined,
     reduceMotion,
   });
   // A search hit lands on its turn once that turn has been read.
@@ -2526,12 +2547,45 @@ export function ThreadScreen(props: ThreadScreenProps) {
     retryLabel: harnessRetry,
   });
   const pillShown = !pillHidden && pillState !== undefined;
-  const pillLabel =
-    mode !== THREAD_ROUTE.text && subagentsWorking > 0 && pillState?.label === MOBILE_COPY.working
+  const requestLabel =
+    needsPerson && !usageLimitPill
+      ? checkedRow?.waitingAsk?.label
+        ? formatScreenshotSafeLabel(tShared(checkedRow.waitingAsk.label))
+        : question
+          ? t("Question")
+          : undefined
+      : undefined;
+  const pillLabel = requestLabel
+    ? [MOBILE_COPY.needsAttention, requestLabel].join(" · ")
+    : mode !== THREAD_ROUTE.text && subagentsWorking > 0 && pillState?.label === MOBILE_COPY.working
       ? MOBILE_COPY.waitingOnSubagents(subagentsWorking)
       : (pillState?.label ?? MOBILE_COPY.working);
   const pillSpoken = turnLive ? usageLimitPill?.spoken : undefined;
   const onScreen = props.onScreen !== false;
+  usePublishThreadSearch({
+    identity:
+      onScreen &&
+      identity !== undefined &&
+      !historyOnly &&
+      !offlineDemo &&
+      transport !== undefined &&
+      hostHealth === "ready" &&
+      !selected?.sideChat &&
+      props.stageBar?.onCloseBeside === undefined
+        ? JSON.stringify([identity, routinesProjectId, checkoutState.thread?.checkoutId])
+        : undefined,
+    row: selected,
+    changes: hasGitCheckout,
+    files:
+      routinesProjectId !== undefined &&
+      (mode === THREAD_ROUTE.checkout || mode === THREAD_ROUTE.folder),
+    actions: threadTools.includes("actions") && !watchingOnly && staleGate.allowProductMutations,
+    openPane: openPanes,
+    openActions: () => {
+      setPanesOpen(false);
+      setOpenTool("actions");
+    },
+  });
   useKeepScreenOn(
     appearance?.preferences.keepScreenOn === true && onScreen && turnLive && !needsPerson,
   );
@@ -2907,6 +2961,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
           />
         </View>
         <ThreadPanesContent
+          paths={panePaths}
           besideThread
           agents={threadAgents}
           onOpenAgents={() => setAgentsOpen(true)}
@@ -2977,6 +3032,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     initialPane,
     inspectorHost,
     offlineDemo,
+    panePaths,
     panesOpen,
     props.onOpenPullRequest,
     routinesProjectId,
@@ -3004,6 +3060,34 @@ export function ThreadScreen(props: ThreadScreenProps) {
     );
   }
 
+  const coordinatorRow =
+    selected.coordinatorThreadId === undefined
+      ? undefined
+      : allThreadRows.find(
+          (row) =>
+            row.hostId === selected.hostId &&
+            row.mode === selected.mode &&
+            row.threadId === selected.coordinatorThreadId &&
+            row.restored !== true,
+        );
+  const routineScope = {
+    computer: hostLabel,
+    project: threadProject?.name,
+    thread: selected.title,
+    coordinator: isCoordinator,
+    watchingOnly,
+    actsAsHostPerson: standing.actsAsHostPerson,
+    connected: transport !== undefined && !unreachable && staleGate.allowProductMutations,
+    onRefresh: () => void refresh(),
+    onDetails: () => setDetailsOpen(true),
+    onCoordinator:
+      coordinatorRow === undefined
+        ? undefined
+        : () => {
+            setDetailsOpen(false);
+            props.onOpenThread(coordinatorRow);
+          },
+  };
   const title = unavailable
     ? MOBILE_SCREEN_TITLES.thread
     : selected.sideChat === undefined
@@ -3070,6 +3154,20 @@ export function ThreadScreen(props: ThreadScreenProps) {
   ]
     .filter((part) => part !== undefined)
     .join(" · ");
+  const revealDestination = unavailable
+    ? undefined
+    : () => {
+        Alert.alert(
+          title,
+          [
+            project,
+            hostLabel && formatScreenshotSafeLabel(hostLabel),
+            linkedPull && threadPullRequestStatus(linkedPull),
+          ]
+            .filter(Boolean)
+            .join("\n"),
+        );
+      };
   const openLinkedPull = () => {
     const linked = linkedPull;
     if (transport === undefined || linked === undefined || props.onOpenPullRequest === undefined) {
@@ -3174,8 +3272,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
       ? []
       : [
           {
-            label: t`Next: ${formatScreenshotSafeLabel(nextThread.title)}`,
-            icon: "arrow-forward",
+            label: t`Open next request · ${formatScreenshotSafeLabel(nextThread.title)}`,
+            icon: "arrow-forward-circle-outline",
             onPress: () => onOpenThread(nextThread),
             testID: NEXT_THREAD_ACTION,
             bar: true,
@@ -3306,7 +3404,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
             ];
   // A saved page offers no view that needs its computer. The linked pull
   // request has a saved page of its own, where the link names it whole.
-  const headerActions = everyHeaderAction.filter(
+  const permittedActions = everyHeaderAction.filter(
     (action) =>
       saved.shown === undefined ||
       action.testID === NEXT_THREAD_ACTION ||
@@ -3317,6 +3415,43 @@ export function ThreadScreen(props: ThreadScreenProps) {
         selected.pullRequests.repositoryName !== undefined),
   );
 
+  const forkSource =
+    hostHealth !== "ready" || historyOnly || selected.sideChat || saved.shown
+      ? undefined
+      : forkSourceRow(
+          allThreadRows,
+          selected,
+          selected.mode === THREAD_ROUTE.text
+            ? textState.view?.thread
+            : selected.mode === THREAD_ROUTE.folder
+              ? folderState.thread
+              : checkoutState.thread,
+        );
+  const headerActions: ReadonlyArray<ScreenHeaderAction> = [
+    ...permittedActions,
+    ...(forkSource === undefined
+      ? []
+      : [
+          {
+            label: t`Back to ${formatScreenshotSafeLabel(forkSource.title)}`,
+            icon: "return-up-back-outline" as const,
+            testID: "mobile-fork-source",
+            folds: true,
+            onPress: () => props.onOpenThread(forkSource),
+          },
+        ]),
+    ...(finder.available
+      ? [
+          {
+            label: t("Find in thread"),
+            icon: "search-outline" as const,
+            onPress: finder.start,
+            testID: "mobile-thread-find",
+            folds: true,
+          },
+        ]
+      : []),
+  ];
   const agents =
     threadAgents.liveTasks.length || threadAgents.subagents.length ? (
       <SubagentsPill
@@ -3369,6 +3504,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
         next={next}
         reading={reading}
         subtitle={headerSubtitle}
+        onTitlePress={revealDestination}
         subtitleMarks={pullMarks}
         title={title}
       />
@@ -3376,6 +3512,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
       <ScreenHeader
         actions={headerActions}
         subtitle={headerSubtitle}
+        onTitlePress={revealDestination}
         subtitleMarks={pullMarks}
         title={title}
       />
@@ -3389,7 +3526,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     initialScrollAtEnd: props.focusTurnId === undefined && !restoring,
     keyboardOffset: insets.bottom,
     scrollEnabled: !touchingSimulator,
-    maintainScrollAtEnd: props.focusTurnId === undefined && !restoring,
+    maintainScrollAtEnd: !finder.open && props.focusTurnId === undefined && !restoring,
     onScroll: noteScroll,
     // The scroll indicator starts under the floating bar. iOS adds the safe area itself.
     scrollIndicatorInsets: { top: transcriptTop - stageBarTopInset },
@@ -3404,20 +3541,21 @@ export function ThreadScreen(props: ThreadScreenProps) {
     ) : null;
   const offersJump = awayFromEnd && !fullView && !earlierCode;
   // The fade and the button ride on the keyboard with the foot they stand over.
-  const jumpToLatest = fullView ? null : (
-    <View pointerEvents="box-none" style={styles.jumpPlace}>
-      {picture === "plain" ? (
-        <KeyboardRoom leaves={insets.bottom} style={styles.footFade}>
-          <TranscriptFootFade underJump={offersJump} />
-        </KeyboardRoom>
-      ) : null}
-      {offersJump ? (
-        <KeyboardRoom leaves={insets.bottom}>
-          <JumpToLatest onPress={latest} />
-        </KeyboardRoom>
-      ) : null}
-    </View>
-  );
+  const jumpToLatest =
+    fullView || finder.open ? null : (
+      <View pointerEvents="box-none" style={styles.jumpPlace}>
+        {picture === "plain" ? (
+          <KeyboardRoom leaves={insets.bottom} style={styles.footFade}>
+            <TranscriptFootFade underJump={offersJump} />
+          </KeyboardRoom>
+        ) : null}
+        {offersJump ? (
+          <KeyboardRoom leaves={insets.bottom}>
+            <JumpToLatest onPress={latest} />
+          </KeyboardRoom>
+        ) : null}
+      </View>
+    );
   // Outside the transcript, which opens at its newest turn.
   const notices = (
     <View style={[styles.composerColumn, footGround]}>
@@ -3466,10 +3604,34 @@ export function ThreadScreen(props: ThreadScreenProps) {
     mode === THREAD_ROUTE.text
       ? runningFolderlessTurn?.createdAt
       : (runningFolderTurn?.acceptedAt ?? runningCheckoutTurn?.startedAt);
+  const openRequest = () => {
+    if (earlierCode) {
+      toNewest.current = true;
+      void checkoutState.jumpToLatest();
+    } else latest();
+    if (!waitingForAnswer && checkedRow?.waitingAsk) {
+      const ask = checkedRow.waitingAsk;
+      Alert.alert(
+        formatScreenshotSafeLabel(tShared(ask.label)),
+        [
+          [project, hostLabel].filter(Boolean).join(" · "),
+          ask.text ? formatScreenshotSafeLabel(ask.text) : undefined,
+          offlineDemo
+            ? t("This sample decision is read-only. Open a paired thread to answer a request.")
+            : watchingOnly
+              ? t("This connection is read-only. Respond on the computer.")
+              : undefined,
+        ]
+          .filter(Boolean)
+          .join("\n"),
+      );
+    }
+  };
   const composer = (
     <FloatingComposer
       busy={pillShown}
       busyLabel={pillLabel}
+      onPressBusy={needsPerson && !usageLimitPill ? openRequest : undefined}
       busySince={
         pillState?.showsClock !== true
           ? undefined
@@ -3496,6 +3658,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
       prediction={prediction}
       onKeyboardChange={setTyping}
       inserts={inserts}
+      openInsertRef={openInsertRef}
       agentMentionScope={agentMentionScope}
       moveComputers={selected.sideChat === undefined ? moveAndShare.computers : undefined}
       providerDirectory={models.providerDirectory}
@@ -3586,7 +3749,10 @@ export function ThreadScreen(props: ThreadScreenProps) {
         else if (selected.mode === THREAD_ROUTE.folder) void folderState.refresh({ quiet: true });
         else void checkoutState.refresh({ quiet: true });
       }}
-      onOpenCanvases={() => setCanvasesOpen(true)}
+      onOpenCanvases={(canvasId) => {
+        setOpeningCanvas({ canvasId });
+        setCanvasesOpen(true);
+      }}
       origin={selectedOrigin}
       projectId={
         selected.mode === THREAD_ROUTE.text
@@ -3626,7 +3792,11 @@ export function ThreadScreen(props: ThreadScreenProps) {
           </ReadAloudStage>
           <KeyboardRoom key="foot" leaves={insets.bottom}>
             {notices}
-            <View key="composer" style={styles.composerColumn}>
+            {finder.bar}
+            <View
+              key="composer"
+              style={[styles.composerColumn, finder.open ? styles.hiddenComposer : null]}
+            >
               {composer}
             </View>
           </KeyboardRoom>
@@ -3666,7 +3836,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
           {jumpToLatest}
         </View>
         {notices}
-        {toolsOff && !unavailable ? (
+        {finder.open ? <KeyboardRoom leaves={insets.bottom}>{finder.bar}</KeyboardRoom> : null}
+        {toolsOff && !unavailable && !finder.open ? (
           <View style={[styles.composerColumn, styles.toolsOffNote]}>
             <Text
               accessibilityLiveRegion="polite"
@@ -3709,7 +3880,11 @@ export function ThreadScreen(props: ThreadScreenProps) {
         {!fullView ? null : (
           <View style={styles.viewBar} testID="mobile-thread-view-bar">
             <Pressable
-              accessibilityLabel={t("Back to the conversation")}
+              accessibilityLabel={
+                remoteTarget
+                  ? t`Stop viewing ${remoteTarget.label} and return to the conversation`
+                  : t("Back to the conversation")
+              }
               accessibilityRole="button"
               hitSlop={{ top: (MIN_TARGET - 30) / 2, bottom: (MIN_TARGET - 30) / 2 }}
               onPress={() => openSurface("conversation")}
@@ -3717,11 +3892,20 @@ export function ThreadScreen(props: ThreadScreenProps) {
               testID="mobile-thread-view-return"
             >
               <Icon color={colors.accent} name="chevron-back" size={15} />
-              <Text style={styles.viewReturnLabel}>{MOBILE_COPY.threadViewReturn}</Text>
+              <Text style={styles.viewReturnLabel}>
+                {remoteTarget ? t("Stop viewing") : MOBILE_COPY.threadViewReturn}
+              </Text>
             </Pressable>
             <Text numberOfLines={1} style={styles.viewName}>
-              {surfaces.find((entry) => entry.id === activeSurface)?.label ?? ""}
+              {remoteTarget?.label ??
+                surfaces.find((entry) => entry.id === activeSurface)?.label ??
+                ""}
             </Text>
+            {remoteTarget ? (
+              <Text style={styles.viewReturnLabel} testID="mobile-remote-mode">
+                {remoteTarget.control ? t("Control") : t("View")}
+              </Text>
+            ) : null}
             {/* Only the Browser has a small form; a live device is too
               small to use in one. */}
             {activeSurface === "browser" ? (
@@ -3863,7 +4047,23 @@ export function ThreadScreen(props: ThreadScreenProps) {
                   )}
                   {/* What waits on the person comes last, beside the composer,
                       one ask at a time. */}
-                  <WaitingAsks onAnswerFocus={setAnswerFocus} onWaitingChange={setWaitingForAnswer}>
+                  <WaitingAsks
+                    onAnswerFocus={setAnswerFocus}
+                    onWaitingChange={setWaitingForAnswer}
+                    reviewId={props.decisionReview?.reviewId}
+                    requestId={
+                      props.decisionReview
+                        ? props.decisionReview.requestId
+                        : selected.waitingAsk?.requestId
+                    }
+                    review={
+                      !props.decisionReview
+                        ? undefined
+                        : props.decisionReview.waiting
+                          ? "waiting"
+                          : "completed"
+                    }
+                  >
                     {offlineDemo ||
                     transport === undefined ||
                     selected.mode === THREAD_ROUTE.text ? null : (
@@ -4037,6 +4237,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                     transport !== undefined &&
                     checkoutState.thread !== undefined ? (
                       <CoordinatorProposalsPanel
+                        scope={routineScope}
                         actsAsHostPerson={standing.actsAsHostPerson}
                         mode={THREAD_ROUTE.checkout}
                         thread={checkoutState.thread}
@@ -4049,6 +4250,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                     transport !== undefined &&
                     folderState.thread !== undefined ? (
                       <CoordinatorProposalsPanel
+                        scope={routineScope}
                         actsAsHostPerson={standing.actsAsHostPerson}
                         mode={THREAD_ROUTE.folder}
                         thread={folderState.thread}
@@ -4155,6 +4357,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                   selected.mode === THREAD_ROUTE.folder) &&
                 transport !== undefined ? (
                   <DesktopSurfacePanel
+                    onTarget={setReportedTarget}
                     key={`desktop:${selected.hostId}:${selected.mode}:${selected.threadId}`}
                     mode={selected.mode}
                     onTouchingScreen={setTouchingSimulator}
@@ -4170,6 +4373,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 checkoutState.thread !== undefined &&
                 transport !== undefined ? (
                   <SimulatorSurfacePanel
+                    onTarget={setReportedTarget}
                     // A grant remembered, or a Simulator chosen, belongs to one thread.
                     key={`${selected.hostId}:${selected.threadId}`}
                     actsAsHostPerson={standing.actsAsHostPerson}
@@ -4191,6 +4395,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 checkoutState.thread !== undefined &&
                 transport !== undefined ? (
                   <AndroidEmulatorSurfacePanel
+                    onTarget={setReportedTarget}
                     key={`android:${selected.hostId}:${selected.threadId}`}
                     actsAsHostPerson={standing.actsAsHostPerson}
                     {...(standing.accessLevel === undefined
@@ -4252,7 +4457,18 @@ export function ThreadScreen(props: ThreadScreenProps) {
           >
             <ComposerAttachments
               attachments={pendingAttachments}
-              onRemove={threadAttachments.removeAttachment}
+              missing={{
+                names: draftFiles.missing,
+                onReattach:
+                  turnLive || fromMemory || uploading || keepingFiles
+                    ? undefined
+                    : attachProps.onPressAttach,
+                onForget: draftFiles.forget,
+              }}
+              onRemove={(id) => {
+                draftFiles.remove(id);
+                threadAttachments.removeAttachment(id);
+              }}
               reached={!unreached}
               saving={keepingFiles}
               uploading={uploading}
@@ -4512,14 +4728,24 @@ export function ThreadScreen(props: ThreadScreenProps) {
               />
             ) : null}
           </View>
+          {finder.bar}
           <View
             key="composer"
-            style={[styles.composerColumn, answering ? styles.hiddenComposer : null]}
+            style={[styles.composerColumn, answering || finder.open ? styles.hiddenComposer : null]}
           >
             {composer}
           </View>
         </KeyboardRoom>
         <SubagentsSheet
+          goal={goalPane}
+          selectedThread={checkedRow}
+          threadRows={allThreadRows}
+          onOpenThread={props.onOpenThread}
+          onOpenRequest={
+            needsPerson || checkedRow?.waitingAsk || checkedRow?.live === "needs-input"
+              ? openRequest
+              : undefined
+          }
           liveTasks={threadAgents.liveTasks}
           onClose={() => setAgentsOpen(false)}
           providerDirectory={models.providerDirectory}
@@ -4575,6 +4801,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
         />
         {!offlineDemo && selected.mode === THREAD_ROUTE.checkout && isCoordinator ? (
           <CoordinatorPlaybooksSheet
+            scope={routineScope}
             actsAsHostPerson={standing.actsAsHostPerson}
             allowMutations={staleGate.allowProductMutations}
             coordinatorThreadId={selected.threadId}
@@ -4916,12 +5143,9 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 watchingOnly={watchingOnly}
               />
             ) : null}
-            {!offlineDemo &&
-            transport !== undefined &&
-            (selected.mode === THREAD_ROUTE.text ||
-              ((selected.mode === THREAD_ROUTE.folder || selected.mode === THREAD_ROUTE.checkout) &&
-                routinesProjectId !== undefined)) ? (
+            {!offlineDemo ? (
               <ThreadRoutinesPanel
+                scope={routineScope}
                 mode={selected.mode}
                 onOpen={
                   props.onOpenAutomation === undefined
@@ -4950,6 +5174,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
         )}
         {offlineDemo || transport === undefined || usesInspectorColumn ? null : (
           <ThreadPanesSheet
+            paths={panePaths}
             agents={threadAgents}
             onOpenAgents={() => {
               setPanesOpen(false);
@@ -5002,6 +5227,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
         )}
         {(offlineDemo && openingCanvas === undefined) || transport === undefined ? null : (
           <CanvasLibrarySheet
+            computerLabel={hostLabel}
+            offlineDemo={offlineDemo}
             actsAsHostPerson={standing.actsAsHostPerson}
             onClose={() => {
               setCanvasesOpen(false);
@@ -5046,6 +5273,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
         )}
         {offlineDemo || transport === undefined ? null : selected.mode === THREAD_ROUTE.text ? (
           <CanvasHtmlImportSheet
+            canImport={canActAsHostPerson}
+            threadTitle={formatScreenshotSafeLabel(selected.title)}
             onClose={() => setOpenTool(undefined)}
             projectId={
               textState.view?.thread.projectId === undefined
@@ -5079,6 +5308,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
               folderThreadId={selected.mode === THREAD_ROUTE.folder ? selected.threadId : undefined}
             />
             <ProjectTerminalSheet
+              projectName={threadProject?.name}
               onClose={() => setOpenTool(undefined)}
               onOpenFile={citedFilesReady ? (path) => void citedFiles.open(path) : undefined}
               onRevokeBrowserGrant={
@@ -5158,6 +5388,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
           watchingOnly={watchingOnly}
         />
         <AttachSourceSheet
+          onInsert={inserts ? () => openInsertRef.current?.() : undefined}
           onClose={() => setAttachOpen(false)}
           onPasteImage={pasteImageFromClipboard}
           onSelect={attachFrom}

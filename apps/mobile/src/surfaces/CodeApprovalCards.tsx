@@ -147,7 +147,10 @@ export function CodeApprovalCards(props: CodeApprovalCardsProps) {
   return (
     <>
       {approvals.map((request) => (
-        <AskSlot key={String(request.answer.approvalId)}>
+        <AskSlot
+          key={String(request.answer.approvalId)}
+          requestId={String(request.answer.approvalId)}
+        >
           <CodeApprovalCard
             actsAsHostPerson={props.actsAsHostPerson === true}
             authenticator={authenticator}

@@ -22,6 +22,7 @@ export interface MobileCodeBranch {
 export interface MobileBranchChoices {
   readonly branches: ReadonlyArray<MobileCodeBranch>;
   readonly current: string | undefined;
+  readonly headOid?: string;
   readonly stateToken: string;
   readonly changedPaths: ReadonlyArray<string>;
 }
@@ -86,6 +87,7 @@ export async function loadMobileBranchChoices(
               ref.name !== current && (ref.hasWorktree === true || ref.isCurrent === true),
           })),
         current,
+        ...(head.kind === "unborn" ? {} : { headOid: head.oid }),
         stateToken: checkout.value.stateToken,
         changedPaths: checkout.value.status.map((entry) => entry.path),
       },

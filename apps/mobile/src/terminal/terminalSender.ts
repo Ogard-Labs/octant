@@ -6,6 +6,8 @@ export type TerminalSend =
 export interface TerminalSender {
   readonly write: (data: string) => void;
   readonly resize: (columns: number, rows: number) => void;
+  /** A connection loss invalidates input that has not left this device. */
+  readonly discardPending: () => void;
   /** Drops what is waiting, as when the shell is stopped. */
   readonly close: () => void;
 }
@@ -56,6 +58,9 @@ export function createTerminalSender(send: (item: TerminalSend) => Promise<void>
   return {
     write: (data) => enqueue({ kind: "write", data }),
     resize: (columns, rows) => enqueue({ kind: "resize", columns, rows }),
+    discardPending: () => {
+      waiting.length = 0;
+    },
     close: () => {
       closed = true;
       waiting.length = 0;

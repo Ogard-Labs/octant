@@ -53,7 +53,7 @@ interface InlineSettings {
   readonly mode: MobileInboxMode;
   readonly threadId: string;
   readonly canMutate: boolean;
-  readonly onOpenCanvases: () => void;
+  readonly onOpenCanvases: (canvasId: string) => void;
   readonly focusVisualId?: string | undefined;
   readonly onVisualOffset?: ((offset: number) => void) | undefined;
 }
@@ -338,7 +338,7 @@ function ThreadCanvasItem({
       {designBlocks.length === 0 && compactChoices.length === 0 ? (
         <Pressable
           accessibilityRole="button"
-          onPress={props.onOpenCanvases}
+          onPress={() => props.onOpenCanvases(String(item.canvasId))}
           style={[
             styles.openChip,
             { backgroundColor: colors.surface, borderColor: colors.hairlineStrong },

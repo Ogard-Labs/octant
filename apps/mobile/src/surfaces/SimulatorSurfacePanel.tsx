@@ -53,8 +53,10 @@ import {
   type TouchSample,
 } from "./simulatorSurfacePresentation";
 import { t, tShared } from "../language/translate";
+import { useRemoteTarget, type ReportRemoteTarget } from "./useRemoteTarget";
 
 export interface SimulatorSurfacePanelProps {
+  readonly onTarget?: ReportRemoteTarget;
   readonly transport: MobileRemoteTransport;
   readonly thread: Pick<
     ThreadWithCheckout,
@@ -399,6 +401,35 @@ export function SimulatorSurfacePanel(props: SimulatorSurfacePanelProps) {
     actsWithoutAsking: runtime?.capabilities?.actsWithoutAsking === true,
   });
 
+  const screen = live.status === "live" ? screenFacing(live.screen, live.frame?.size) : undefined;
+  const orientation =
+    runtime?.orientations?.find((entry) => String(entry.simulatorId) === shownId)?.orientation ??
+    (live.status === "live" ? live.orientation : undefined);
+  const currentTarget = useRemoteTarget({
+    surface: "simulator",
+    report: props.onTarget,
+    name: shown?.name,
+    connected: appActive && live.status === "live" && access.kind !== "closed",
+    control: access.kind === "open",
+    scope: JSON.stringify([
+      thread.id,
+      thread.checkoutId,
+      shownId,
+      viewAttempt,
+      orientation,
+      screen?.width,
+      screen?.height,
+      stage.width,
+      stage.height,
+    ]),
+  });
+  useEffect(() => {
+    touchDown.current = undefined;
+    if (holding.current !== undefined) clearTimeout(holding.current);
+    onTouchingScreen?.(false);
+  }, [currentTarget, onTouchingScreen]);
+  useEffect(() => setTypedText(""), [shownId]);
+
   const send = useCallback(
     async (request: AppleActionRequest) => {
       // Inputs land in the order they were made.
@@ -408,6 +439,10 @@ export function SimulatorSurfacePanel(props: SimulatorSurfacePanelProps) {
         release = resolve;
       });
       await previous;
+      if (!currentTarget()) {
+        release();
+        return false;
+      }
       setBusy(true);
       setMessage(undefined);
       try {
@@ -425,7 +460,7 @@ export function SimulatorSurfacePanel(props: SimulatorSurfacePanelProps) {
         release();
       }
     },
-    [client],
+    [client, currentTarget],
   );
 
   const sendInput = (intent: Exclude<SimulatorInputIntent, { readonly kind: "open-input" }>) => {
@@ -434,7 +469,7 @@ export function SimulatorSurfacePanel(props: SimulatorSurfacePanelProps) {
       setMessage(access.reason);
       return;
     }
-    if (shownId === undefined) return;
+    if (shownId === undefined || !currentTarget()) return;
     void send(
       simulatorActionRequest({
         scope,
@@ -564,12 +599,6 @@ export function SimulatorSurfacePanel(props: SimulatorSurfacePanelProps) {
     );
   }
 
-  const screen = live.status === "live" ? screenFacing(live.screen, live.frame?.size) : undefined;
-  // A turn the host made since the view began is in its snapshot; a view that
-  // began on a Simulator already turned was told so by the stream itself.
-  const orientation =
-    runtime?.orientations?.find((entry) => String(entry.simulatorId) === shownId)?.orientation ??
-    (live.status === "live" ? live.orientation : undefined);
   const turned = screen !== undefined && pictureIsTurned(orientation, screen);
   const turnedPicture = turned
     ? drawnScreenIn(stage, { width: screen.height, height: screen.width })
@@ -580,7 +609,7 @@ export function SimulatorSurfacePanel(props: SimulatorSurfacePanelProps) {
       <Text style={styles.note} testID="mobile-simulator-surface-note">
         {access.kind === "open" ? SIMULATOR_INPUT_NOTE : tShared(access.reason)}
       </Text>
-      {access.kind === "ask" && shownId !== undefined ? (
+      {access.kind === "ask" && shownId !== undefined && live.status === "live" ? (
         <Pressable
           accessibilityRole="button"
           disabled={busy}
@@ -725,7 +754,7 @@ export function SimulatorSurfacePanel(props: SimulatorSurfacePanelProps) {
           )}
         </View>
       )}
-      {shown === undefined || access.kind !== "open" ? null : (
+      {shown === undefined || live.status !== "live" || access.kind !== "open" ? null : (
         <>
           <View style={styles.actionsRow}>
             <Pressable

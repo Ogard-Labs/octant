@@ -56,6 +56,7 @@ export function useIssueList(input: {
   readonly transport: MobileRemoteTransport | undefined;
   /** False for a phone this computer lets read no issues. */
   readonly allowed: boolean;
+  readonly pairing?: string | undefined;
   readonly choice: IssueListChoice;
   readonly query: string;
   /** Changes when the list has to be read again: the page came back, or an answer changed one. */
@@ -77,7 +78,12 @@ export function useIssueList(input: {
   namedRepository.current = repository !== undefined;
   const [sources, setSources] = useState<IssueSources>();
   const [sourcesUnread, setSourcesUnread] = useState<Unread & { readonly key: string }>();
-  const sourcesKey = `${hostId ?? ""}:${tracker}:${tracker === "linear" ? (accountRef ?? "") : ""}`;
+  const sourcesKey = JSON.stringify([
+    hostId,
+    input.pairing,
+    tracker,
+    tracker === "linear" ? accountRef : undefined,
+  ]);
   useEffect(() => {
     if (transport === undefined || !allowed) return;
     const stop = new AbortController();
@@ -97,7 +103,7 @@ export function useIssueList(input: {
     return () => stop.abort();
   }, [accountRef, allowed, freshness, refreshes, sourcesKey, tracker, transport]);
 
-  const known = sources?.key === sourcesKey ? sources : undefined;
+  const known = allowed && sources?.key === sourcesKey ? sources : undefined;
   const workspace =
     known?.workspaces.find((entry) => entry.accountRef === accountRef) ?? known?.workspaces[0];
   const recents = known?.recents ?? NO_SOURCES.recents;
@@ -157,8 +163,17 @@ export function useIssueList(input: {
           }),
     [query, repository, state, teamId, tracker, workspace?.accountRef],
   );
-  const latest = useRef(listKey);
-  latest.current = listKey;
+  const latest = useRef<string | undefined>(undefined);
+  latest.current = allowed ? listKey : undefined;
+  useEffect(() => {
+    if (allowed) return;
+    setSources(undefined);
+    setSourcesUnread(undefined);
+    setKept(undefined);
+    setFailed(undefined);
+    setMoreFailed(undefined);
+    setRefreshing(false);
+  }, [allowed]);
   useEffect(() => {
     if (transport === undefined || !allowed || !ready) return;
     const stop = new AbortController();
@@ -181,10 +196,10 @@ export function useIssueList(input: {
     return () => stop.abort();
   }, [allowed, freshness, listKey, readPage, ready, recentNames, refreshes, transport]);
 
-  const page = kept?.key === listKey ? kept.page : undefined;
+  const page = allowed && kept?.key === listKey ? kept.page : undefined;
   const cursor = page?.cursor;
   const loadMore = useCallback(() => {
-    if (transport === undefined || cursor === undefined || loadingMore) return;
+    if (!allowed || transport === undefined || cursor === undefined || loadingMore) return;
     setLoadingMore(true);
     setMoreFailed(undefined);
     void readPage(transport, cursor, {}).then((answer) => {
@@ -207,7 +222,7 @@ export function useIssueList(input: {
         };
       });
     });
-  }, [cursor, listKey, loadingMore, readPage, transport]);
+  }, [allowed, cursor, listKey, loadingMore, readPage, transport]);
   const refresh = useCallback(() => {
     if (transport === undefined || !allowed) return;
     setRefreshing(true);
@@ -217,7 +232,9 @@ export function useIssueList(input: {
     sourcesUnread?.key === sourcesKey && (tracker === "linear" || repository === undefined)
       ? sourcesUnread
       : undefined;
-  const unread = unreadSources ?? (failed?.key === listKey ? failed.unread : undefined);
+  const unread = allowed
+    ? (unreadSources ?? (failed?.key === listKey ? failed.unread : undefined))
+    : undefined;
   return useMemo(
     () => ({
       recents,
@@ -235,7 +252,7 @@ export function useIssueList(input: {
         !needsRepository,
       refreshing,
       loadingMore,
-      moreFailed: moreFailed?.key === listKey ? moreFailed.text : undefined,
+      moreFailed: allowed && moreFailed?.key === listKey ? moreFailed.text : undefined,
       refresh,
       loadMore,
     }),

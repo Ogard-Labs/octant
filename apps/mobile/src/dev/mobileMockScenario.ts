@@ -67,6 +67,7 @@ import { createMockThreadMoves } from "./mobileMockMove";
 import { createMockThreadSharing } from "./mobileMockThreadSharing";
 import { createMockGoals } from "./mobileMockGoals";
 import { createMockSideChats } from "./mobileMockSideChats";
+import { mockArtifactLibrary } from "./mobileMockArtifacts";
 import { createMockThreadFolders } from "./mobileMockThreadFolders";
 import { sampleClock, type SampleClock } from "./sampleClock";
 import {
@@ -1308,7 +1309,7 @@ function createMockTransport(input: {
           {
             toolCallId: "mail",
             toolName: "Search",
-            state: "running",
+            state: "completed",
             summary: "The venue's last message",
           },
         ],
@@ -1316,9 +1317,8 @@ function createMockTransport(input: {
           { taskId: "1", state: "completed", summary: "Draft the visa letters" },
           {
             taskId: "2",
-            state: "running",
-            summary: "Chase the venue deposit",
-            runningSummary: "Reading the venue's last message",
+            state: "waiting",
+            summary: "Approve the venue deposit",
           },
           { taskId: "3", state: "pending", summary: "Update the checklist" },
         ],
@@ -1600,6 +1600,7 @@ function createMockTransport(input: {
     settings: { ...defaultShellSettings(), ...mockReplyDetail(), threadFoldersEnabled: true },
     version: decodeAggregateVersion(1),
   };
+  let library: ReturnType<typeof mockArtifactLibrary> | undefined;
   const answerFolders = createMockThreadFolders({
     clock,
     on: () => shellSettings.settings.threadFoldersEnabled,
@@ -1609,6 +1610,19 @@ function createMockTransport(input: {
   return {
     hostId: input.hostId,
     async authenticatedFetch(request) {
+      if (request.method === "POST" && request.path === "/api/artifacts/library") {
+        library ??= mockArtifactLibrary(clock.now);
+        return mockJsonResponse(library.list(String(request.body)));
+      }
+      if (
+        request.method === "GET" &&
+        (request.path.startsWith("/api/canvas/get?") ||
+          request.path.startsWith("/api/canvas/history?"))
+      ) {
+        library ??= mockArtifactLibrary(clock.now);
+        const result = library.read(request.path);
+        if (result !== undefined) return mockJsonResponse(result);
+      }
       const queued = messageQueue(request);
       if (queued !== undefined) return queued;
       if (request.method === "GET" && request.path === "/api/theme/bootstrap") {

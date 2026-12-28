@@ -1,5 +1,9 @@
 import { useEffect, useState } from "react";
-import { fetchMobilePushDeliveries, type MobileRemoteTransport } from "@octant/client-runtime";
+import {
+  fetchMobilePushDeliveries,
+  hostConnectionStoppedAt,
+  type MobileRemoteTransport,
+} from "@octant/client-runtime";
 import { useTheme } from "../../design-system";
 import { MOBILE_COPY, mobileHostHealthLabel } from "../copy";
 import { useMobileThreads } from "../inbox/MobileThreadsContext";
@@ -9,6 +13,7 @@ import { ListRow, ListSection } from "../ui/NativeChrome";
 import { messageTime } from "../ui/turnTime";
 import { ConnectionDiagnosisPanel } from "./ConnectionDiagnosisPanel";
 import { hostHealthTone } from "./hostHealthTone";
+import { useLastContact } from "./useLastContact";
 import { t, tShared } from "../language/translate";
 
 export function connectionLabel(kind: MobileHostHealthKind): string {
@@ -87,15 +92,23 @@ export function ConnectionSummary(
   props: ConnectionProps & { readonly onOpenDetails?: (() => void) | undefined },
 ) {
   const { colors } = useTheme();
-  const { currentLists } = useMobileThreads();
   const { hostId, status } = props;
   const { kind, tone, transport } = connectionNow(props);
-  const readAt = transport && currentLists.get(transport);
+  const contact = useLastContact(hostId);
+  const reason =
+    kind === "stale"
+      ? MOBILE_COPY.settingsConnectionEnded
+      : kind === "unauthorized"
+        ? MOBILE_COPY.settingsConnectionRefused
+        : kind === "unavailable" && status?.diagnosis !== undefined
+          ? tShared(hostConnectionStoppedAt(status.diagnosis))
+          : kind === "unavailable"
+            ? t("Check that the computer is awake and Octant is open.")
+            : undefined;
   const detail = [
+    contact,
     ...(kind === "ready" && props.through !== undefined ? [props.through] : []),
-    ...(readAt === undefined ? [] : [updatedAt(readAt)]),
-    ...(kind === "stale" ? [MOBILE_COPY.settingsConnectionEnded] : []),
-    ...(kind === "unauthorized" ? [MOBILE_COPY.settingsConnectionRefused] : []),
+    ...(reason ? [reason] : []),
   ].join(" · ");
   return (
     <>
@@ -106,7 +119,8 @@ export function ConnectionSummary(
         testID={`mobile-settings-computer-${hostId}`}
       >
         <ListRow
-          detail={detail === "" ? undefined : tShared(detail)}
+          detail={detail}
+          detailLines={4}
           icon="desktop-outline"
           iconTone={
             tone === "negative"

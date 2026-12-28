@@ -4,8 +4,8 @@ import {
   noteTypedComposerText,
   typedClaimFor,
 } from "@octant/client-runtime/typed-composer-text";
-import { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text, TextInput } from "../ui/Text";
 import type { MobileInboxRow, RemoteSessionStanding } from "@octant/client-runtime";
 import { radii, space, typography, useTheme } from "../../design-system";
@@ -14,6 +14,7 @@ import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { useMobileSession } from "../session/MobileSessionContext";
 import { usePlacementHostModels } from "../session/usePlacementHostModels";
 import { BottomSheet } from "../ui/BottomSheet";
+import { useWhileHere } from "../ui/useWhileHere";
 import { ComposerSurface } from "../ui/ComposerSurface";
 import { Icon } from "../ui/Icon";
 import { IconButton } from "../ui/IconButton";
@@ -27,19 +28,20 @@ import {
   type ShareDestination,
 } from "./shareDestinations";
 import { prepareShareForThread, sendSharedNewThread } from "./sendSharedNewThread";
+import { newShareDelivery, sameSharePairing, shareDrafts, type ShareDraft } from "./shareDrafts";
+import { isShareExpired } from "./shareManifest";
 import type { PendingAttachment } from "../inbox/thread/pendingAttachments";
 import type { ValidatedStagedShare } from "./shareValidation";
 import { t, tShared } from "../language/translate";
 
-const SHARE_NEW_THREAD_SCOPE = "mobile-share-new-thread";
-
 export interface SendToSheetProps {
-  readonly share: ValidatedStagedShare | undefined;
+  readonly share: ValidatedStagedShare;
   readonly rows: ReadonlyArray<MobileInboxRow>;
   readonly bots?: ReadonlyArray<ShareBotRow> | undefined;
   readonly projectName: (row: MobileInboxRow) => string | undefined;
   readonly standingForHost: (hostId: string) => RemoteSessionStanding | undefined;
   readonly onDiscard: (shareId: string) => void;
+  readonly onKeep: (shareId: string) => void;
   readonly onNewThreadSent: (shareId: string, row: MobileInboxRow) => void;
   readonly onPopulateThread: (handoff: {
     readonly shareId: string;
@@ -95,27 +97,28 @@ export function SendToSheet(props: SendToSheetProps) {
     return hostOptions.find((host) => host.enabled)?.hostId ?? hostOptions[0]?.hostId;
   }, [hostOptions, placementHostId]);
 
-  const [selectedHostId, setSelectedHostId] = useState<string | undefined>(defaultHostId);
+  const { share } = props;
+  const whileHere = useWhileHere();
+  const discard = useRef(false);
+  const sending = useRef(false);
+  const [saved, setSaved] = useState(() => shareDrafts().read(share, hosts));
+  const [needsText] = useState(saved?.composing && saved.text === undefined);
+  const [selectedHostId, setSelectedHostId] = useState(saved?.hostId ?? defaultHostId);
   const [query, setQuery] = useState("");
-  const [step, setStep] = useState<"pick" | "new-thread">("pick");
-  const [draft, setDraft] = useState("");
+  const step = saved?.composing ? "new-thread" : "pick";
+  const draft = saved?.text ?? "";
+  const scope = "mobile-share-new-thread:" + share.id + ":" + selectedHostId;
+  const uncertain = saved?.delivery?.attempted === true;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>();
 
-  const shareId = props.share?.id;
-  // Reset share-specific state only when a different staged share arrives.
-  // Host availability changes reconcile separately so a momentary reconnect
-  // never wipes an edited New thread draft or clears an in-flight send.
-  useEffect(() => {
-    setStep("pick");
-    setQuery("");
-    setDraft("");
-    setBusy(false);
-    setError(undefined);
-    setSelectedHostId(undefined);
-  }, [shareId]);
+  const remember = (next: ShareDraft) => {
+    setSaved(next);
+    shareDrafts().remember(next);
+  };
 
   useEffect(() => {
+    if (step === "new-thread" || busy) return;
     setSelectedHostId((currentHostId) =>
       reconcileSelectedShareHost({
         currentHostId,
@@ -125,19 +128,38 @@ export function SendToSheet(props: SendToSheetProps) {
         busy,
       }),
     );
-  }, [busy, defaultHostId, hostOptions, shareId, step]);
+  }, [busy, defaultHostId, hostOptions, step]);
 
   useEffect(() => {
     if (step === "new-thread") {
-      composerValueShown(SHARE_NEW_THREAD_SCOPE, draft);
+      composerValueShown(scope, draft);
     }
-  }, [draft, step]);
+  }, [draft, scope, step]);
 
-  const activeHost = hostOptions.find((host) => host.hostId === selectedHostId) ?? hostOptions[0];
+  const registration = hosts.find((host) => host.hostId === selectedHostId);
+  const activeHost =
+    saved?.composing && (!registration || !sameSharePairing(saved, registration))
+      ? undefined
+      : hostOptions.find((host) => host.hostId === selectedHostId);
   const activeHostId = activeHost?.hostId;
   const activeTransport = activeHostId === undefined ? undefined : transportForHost(activeHostId);
   const models = usePlacementHostModels(activeTransport);
   const defaultThreadModel = models.options[0];
+  const live = useRef(false);
+  useEffect(() => {
+    live.current = true;
+    return () => {
+      live.current = false;
+    };
+  }, []);
+  const current = useRef(registration);
+  current.current = activeHost?.enabled ? registration : undefined;
+  const stillWanted = () =>
+    live.current &&
+    current.current !== undefined &&
+    registration !== undefined &&
+    sameSharePairing(current.current, registration) &&
+    !isShareExpired(share.createdAt, Date.now());
 
   const destinations = useMemo<ReadonlyArray<ShareDestination>>(
     () =>
@@ -265,13 +287,16 @@ export function SendToSheet(props: SendToSheetProps) {
     [colors],
   );
 
-  const share = props.share;
-  if (share === undefined) return null;
-
   const handleChooseDestination = async (destination: ShareDestination) => {
-    if (busy || activeHost === undefined) return;
+    if (
+      sending.current ||
+      !registration ||
+      !activeHost ||
+      destination.hostId !== registration.hostId
+    )
+      return;
     setError(undefined);
-    if (!activeHost.enabled) {
+    if (!stillWanted()) {
       setError(activeHost.disabledReason ?? MOBILE_COPY.shareComputerUnreachable);
       return;
     }
@@ -289,8 +314,17 @@ export function SendToSheet(props: SendToSheetProps) {
         setError(mapped.reason);
         return;
       }
-      setDraft(mapped.text);
-      setStep("new-thread");
+      const previous = saved && sameSharePairing(saved, registration) ? saved : undefined;
+      remember({
+        id: share.id,
+        createdAt: share.createdAt,
+        hostId: registration.hostId,
+        hostKeyFingerprint: registration.hostKeyFingerprint,
+        keyId: registration.keyId,
+        composing: true,
+        text: previous?.text ?? mapped.text,
+        ...(previous?.delivery === undefined ? {} : { delivery: previous.delivery }),
+      });
       return;
     }
 
@@ -313,6 +347,7 @@ export function SendToSheet(props: SendToSheetProps) {
       setError(mapped.reason);
       return;
     }
+    sending.current = true;
     setBusy(true);
     try {
       const prepared = await prepareShareForThread({
@@ -327,6 +362,7 @@ export function SendToSheet(props: SendToSheetProps) {
         setError(prepared.message);
         return;
       }
+      if (!stillWanted()) return;
       props.onPopulateThread({
         shareId: share.id,
         row: destination.row,
@@ -334,12 +370,13 @@ export function SendToSheet(props: SendToSheetProps) {
         attachments: prepared.uploaded,
       });
     } finally {
+      sending.current = false;
       setBusy(false);
     }
   };
 
   const handleSendNewThread = async () => {
-    if (busy || activeHost === undefined) return;
+    if (sending.current || !saved || !activeHost || !stillWanted()) return;
     setError(undefined);
     const mapped = mapShareForDestination({
       share,
@@ -350,7 +387,8 @@ export function SendToSheet(props: SendToSheetProps) {
       setError(mapped.reason);
       return;
     }
-    const typedClaim = typedClaimFor(SHARE_NEW_THREAD_SCOPE, draft);
+    const typedClaim = typedClaimFor(scope, draft);
+    sending.current = true;
     setBusy(true);
     try {
       const outcome = await sendSharedNewThread({
@@ -362,14 +400,21 @@ export function SendToSheet(props: SendToSheetProps) {
         prompt: draft,
         ...(typedClaim.typedByPerson === true ? { typedByPerson: true as const } : {}),
         attachments: mapped.attachments,
+        delivery: saved.delivery ?? newShareDelivery(mapped.attachments.length),
+        stillWanted,
+        remember: async (delivery) => {
+          remember({ ...saved, delivery });
+          await shareDrafts().flush();
+        },
         onCleanupStaged: async () => undefined,
       });
       if (outcome.status === "refused") {
         setError(outcome.message);
         return;
       }
-      props.onNewThreadSent(share.id, outcome.row);
+      if (live.current) props.onNewThreadSent(share.id, outcome.row);
     } finally {
+      sending.current = false;
       setBusy(false);
     }
   };
@@ -378,7 +423,26 @@ export function SendToSheet(props: SendToSheetProps) {
     <BottomSheet
       contentStyle={styles.content}
       dismissible={!busy}
-      onClose={() => props.onDiscard(share.id)}
+      onClose={() => (discard.current ? props.onDiscard(share.id) : props.onKeep(share.id))}
+      onCloseRequest={(close, stay) =>
+        Alert.alert(
+          t("Keep shared items?"),
+          t("Kept items reopen when you return to Octant. They expire one day after sharing."),
+          [
+            { text: t("Keep"), onPress: whileHere(close) },
+            {
+              text: MOBILE_COPY.shareDiscard,
+              style: "destructive",
+              onPress: whileHere(() => {
+                discard.current = true;
+                close();
+              }),
+            },
+            { text: t("Cancel"), style: "cancel", onPress: whileHere(stay) },
+          ],
+          { cancelable: false },
+        )
+      }
       size="full"
       testID="mobile-share-send-to-sheet"
       title={MOBILE_COPY.shareTitle}
@@ -402,7 +466,7 @@ export function SendToSheet(props: SendToSheetProps) {
         </Text>
       ) : null}
 
-      {step === "pick" ? (
+      {step === "pick" || saved === undefined ? (
         <>
           <ScrollView keyboardShouldPersistTaps="handled" style={styles.scroll}>
             <ListSection title={MOBILE_COPY.workspaces}>
@@ -420,7 +484,7 @@ export function SendToSheet(props: SendToSheetProps) {
                     labelTone={host.enabled ? undefined : colors.textTertiary}
                     last={index === hostOptions.length - 1}
                     onPress={
-                      host.enabled
+                      host.enabled && !busy
                         ? () => {
                             setSelectedHostId(host.hostId);
                             setError(undefined);
@@ -528,17 +592,19 @@ export function SendToSheet(props: SendToSheetProps) {
       ) : (
         <View style={styles.composerWrap} testID="mobile-share-new-thread-composer">
           <View style={styles.footerBar}>
-            <Pressable
-              accessibilityRole="button"
-              disabled={busy}
-              onPress={() => {
-                setStep("pick");
-                setError(undefined);
-              }}
-              testID="mobile-share-back"
-            >
-              <Text style={styles.backText}>{MOBILE_COPY.shareBack}</Text>
-            </Pressable>
+            {uncertain ? null : (
+              <Pressable
+                accessibilityRole="button"
+                disabled={busy}
+                onPress={() => {
+                  remember({ ...saved, composing: false });
+                  setError(undefined);
+                }}
+                testID="mobile-share-back"
+              >
+                <Text style={styles.backText}>{MOBILE_COPY.shareBack}</Text>
+              </Pressable>
+            )}
             <Text style={styles.hintText}>
               {activeHost === undefined
                 ? ""
@@ -554,13 +620,26 @@ export function SendToSheet(props: SendToSheetProps) {
             </Pressable>
           </View>
 
+          {!activeHost?.enabled || uncertain || saved.text === undefined ? (
+            <Text style={styles.hintText}>
+              {!activeHost?.enabled
+                ? (activeHost?.disabledReason ?? MOBILE_COPY.shareComputerUnreachable)
+                : saved.text === undefined
+                  ? t(
+                      "The edited message was kept in memory only. Check the conversation before typing it again.",
+                    )
+                  : t(
+                      "Send again to confirm delivery in the same thread. The message will only be accepted once.",
+                    )}
+            </Text>
+          ) : null}
           <ComposerSurface contentStyle={styles.composerCard}>
             <TextInput
-              editable={!busy}
+              editable={!busy && (!uncertain || needsText === true)}
               multiline
               onChangeText={(next) => {
-                noteTypedComposerText(SHARE_NEW_THREAD_SCOPE, next);
-                setDraft(next);
+                noteTypedComposerText(scope, next);
+                remember({ ...saved, text: next });
               }}
               placeholder={MOBILE_COPY.shareNewThreadPlaceholder}
               placeholderTextColor={colors.textTertiary}
@@ -606,9 +685,11 @@ export function SendToSheet(props: SendToSheetProps) {
               <ActivityIndicator color={colors.primaryForeground} />
             ) : (
               <Text style={styles.sendButtonText}>
-                {activeHost === undefined
-                  ? t("Send")
-                  : MOBILE_COPY.shareNewThreadSendTo(formatScreenshotSafeLabel(activeHost.label))}
+                {uncertain
+                  ? t("Send again")
+                  : activeHost === undefined
+                    ? t("Send")
+                    : MOBILE_COPY.shareNewThreadSendTo(formatScreenshotSafeLabel(activeHost.label))}
               </Text>
             )}
           </Pressable>

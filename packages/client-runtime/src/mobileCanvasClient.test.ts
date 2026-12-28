@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   CANVAS_SCHEMA_VERSION,
+  MAX_VIDEO_CLIP_BYTES,
+  decodeCanvasBlockId,
   decodeCanvasId,
+  decodeCanvasNodeId,
   decodeCanvasVersionId,
   decodeUtcTimestamp,
 } from "@octant/contracts";
@@ -13,9 +16,16 @@ import {
   listMobileCanvasPublicShares,
   listMobileThreadCanvases,
   loadMobileCanvas,
+  loadMobileCanvasChoiceAnswers,
+  loadMobileCanvasHtmlFile,
+  loadMobileCanvasHistory,
+  loadMobileCanvasImage,
   loadMobileCanvasExportOffers,
   loadMobileCanvasNetworkAccess,
   prepareMobileCanvasExport,
+  readMobileCanvasVideo,
+  reviseMobileCanvasChoiceAnswers,
+  runMobileCanvasDesign,
   reviseMobileCanvasDocument,
   reviseMobileCanvasPlanTask,
   revokeMobileCanvasPublicShare,
@@ -45,6 +55,202 @@ function transportWith(
 }
 
 describe("mobile Canvas client", () => {
+  const block = { canvasId, versionId, blockId: decodeCanvasBlockId("hero") };
+  const signal = new AbortController().signal;
+  it("does not show a different artifact's publication controls", async () => {
+    const other = transportWith(() =>
+      Response.json({
+        schemaVersion: 1,
+        kind: "canvas-public-share-list",
+        canvasId: nextVersionId,
+        enabled: true,
+        serviceUrl: "https://share.example.test",
+        shares: [],
+      }),
+    );
+    await expect(listMobileCanvasPublicShares(other, canvasId)).rejects.toThrow(
+      /different artifact/,
+    );
+  });
+  it("rejects a preview ticket, slide or response for a different artifact", async () => {
+    const design = transportWith(() =>
+      Response.json({
+        kind: "ready",
+        ...block,
+        blockId: "other",
+        page: "/api/canvas/design-page?ticket=" + "x".repeat(43),
+      }),
+    );
+    await expect(runMobileCanvasDesign(design, block)).rejects.toThrow(
+      /different artifact preview/,
+    );
+    const slide = transportWith(() =>
+      Response.json({
+        kind: "ready-binary",
+        canvasId,
+        versionId: nextVersionId,
+        fileName: "slide.png",
+        mimeType: "image/png",
+        base64: "AQID",
+      }),
+    );
+    await expect(
+      loadMobileCanvasHtmlFile(slide, {
+        kind: "canvas-html-file",
+        schemaVersion: 1,
+        canvasId,
+        versionId,
+        form: "slide-png",
+        slide: { deckBlockId: block.blockId, slideId: decodeCanvasNodeId("slide") },
+      }),
+    ).rejects.toThrow(/different artifact version/);
+    const reader = transportWith(() =>
+      Response.json({ kind: "ready", canvasId: nextVersionId, sequence: 1, answers: [] }),
+    );
+    await expect(loadMobileCanvasChoiceAnswers(reader, canvasId)).rejects.toThrow(
+      /different artifact/,
+    );
+    const writer = transportWith(() =>
+      Response.json({ kind: "accepted", canvasId: nextVersionId, sequence: 2 }),
+    );
+    await expect(
+      reviseMobileCanvasChoiceAnswers(writer, {
+        kind: "canvas-choice-answers-revise",
+        canvasId,
+        expectedSequence: 1,
+        changes: [
+          { kind: "clear", blockId: block.blockId, questionId: "flavor", questionFingerprint: "a" },
+        ],
+      }),
+    ).rejects.toThrow(/different artifact/);
+  });
+  it("reads the requested artifact's own history and retains a read refusal", async () => {
+    const history = { canvasId, currentVersionId: versionId, entries: [] };
+    const reader = transportWith(() => Response.json({ kind: "ready", history }));
+    await expect(loadMobileCanvasHistory(reader, canvasId, signal)).resolves.toMatchObject({
+      history,
+    });
+    expect(reader.authenticatedFetch).toHaveBeenCalledWith({
+      method: "GET",
+      path: `/api/canvas/history?canvasId=${canvasId}`,
+      signal,
+    });
+    const refused = transportWith(() => Response.json({ kind: "unauthorized", canvasId }));
+    await expect(loadMobileCanvasHistory(refused, canvasId)).resolves.toEqual({
+      kind: "unauthorized",
+      canvasId,
+    });
+    const different = transportWith(() =>
+      Response.json({ kind: "ready", history: { ...history, canvasId: nextVersionId } }),
+    );
+    await expect(loadMobileCanvasHistory(different, canvasId)).rejects.toThrow(
+      /different artifact/,
+    );
+  });
+
+  it("requires a recorded image for this exact version and block", async () => {
+    const picture = { assetId: "image", status: "resolved", mediaType: "image/png", data: "AQID" };
+    const response = { kind: "ready", ...block, assets: [picture] };
+    const reader = transportWith(() => Response.json(response));
+    await expect(loadMobileCanvasImage(reader, block, signal)).resolves.toBe(
+      "data:image/png;base64,AQID",
+    );
+    expect(reader.authenticatedFetch).toHaveBeenCalledWith({
+      method: "GET",
+      path: `/api/canvas/design-assets?canvasId=${canvasId}&versionId=${versionId}&blockId=hero&marks=recorded`,
+      signal,
+    });
+    for (const variation of [
+      { versionId: nextVersionId },
+      { blockId: "other" },
+      { assets: [] },
+      { assets: [{ ...picture, mark: "unrecorded" }] },
+      { assets: [{ ...picture, mediaType: "font/woff2" }] },
+    ]) {
+      const host = transportWith(() => Response.json({ ...response, ...variation }));
+      await expect(loadMobileCanvasImage(host, block, signal)).resolves.toBeUndefined();
+    }
+  });
+
+  const url = `/api/video/clip?ticket=${"Z".repeat(43)}`;
+  const ready = { kind: "ready", ...block, url, expiresAt: now };
+  it("does not treat a refused, expired or non-video response as a playable clip", async () => {
+    for (const error of [
+      new Response(null, { status: 401 }),
+      new Response(null, { status: 403 }),
+      new Response(null, { status: 404 }),
+      new Response("<p>", {
+        status: 206,
+        headers: { "content-range": "bytes 0-2/3", "content-type": "text/html" },
+      }),
+    ]) {
+      const reader = transportWith(({ method }) =>
+        method === "POST" ? Response.json(ready) : error,
+      );
+      const write = vi.fn();
+      await expect(readMobileCanvasVideo(reader, block, signal, write)).rejects.toThrow();
+      expect(write).not.toHaveBeenCalled();
+      expect(reader.authenticatedFetch).toHaveBeenCalledTimes(2);
+    }
+  });
+  it("plays an embedded clip via its artifact grant and bounded authenticated byte ranges", async () => {
+    const reader = transportWith(({ method }) =>
+      method === "POST"
+        ? Response.json(ready)
+        : new Response(new Uint8Array([1, 2, 3]), {
+            status: 206,
+            headers: { "content-range": "bytes 0-2/3" },
+          }),
+    );
+    const write = vi.fn();
+    await readMobileCanvasVideo(reader, block, signal, write);
+    expect(reader.authenticatedFetch).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        method: "POST",
+        path: "/api/canvas/video-ticket",
+        body: JSON.stringify(block),
+        signal,
+      }),
+    );
+    expect(reader.authenticatedFetch).toHaveBeenNthCalledWith(2, {
+      method: "GET",
+      path: "/api/video/clip",
+      query: url.slice("/api/video/clip".length),
+      headers: { range: "bytes=0-4194303" },
+      signal,
+    });
+    expect(write).toHaveBeenCalledWith(new Uint8Array([1, 2, 3]));
+  });
+
+  it("stops at a refused, mismatched or invalid ticket and at oversized or inconsistent totals", async () => {
+    const write = vi.fn();
+    for (const answer of [
+      { kind: "unauthorized", canvasId },
+      { ...ready, versionId: nextVersionId },
+      { ...ready, url: "/unexpected" },
+    ]) {
+      const reader = transportWith(() => Response.json(answer));
+      await expect(readMobileCanvasVideo(reader, block, signal, write)).rejects.toThrow();
+      expect(reader.authenticatedFetch).toHaveBeenCalledTimes(1);
+    }
+    for (const range of [
+      "bytes 1-2/3",
+      "bytes 0-2/3",
+      `bytes 0-4194303/${MAX_VIDEO_CLIP_BYTES + 1}`,
+    ]) {
+      const reader = transportWith(({ method }) =>
+        method === "POST"
+          ? Response.json(ready)
+          : new Response(new Uint8Array(2), { status: 206, headers: { "content-range": range } }),
+      );
+      await expect(readMobileCanvasVideo(reader, block, signal, write)).rejects.toThrow(
+        /incomplete/,
+      );
+    }
+    expect(write).not.toHaveBeenCalled();
+  });
+
   it("lists thread canvases and library artifacts and maps 403 mutation refusals to typed denials", async () => {
     const requests: Array<{ readonly method: string; readonly path: string }> = [];
     const transport = transportWith((request) => {

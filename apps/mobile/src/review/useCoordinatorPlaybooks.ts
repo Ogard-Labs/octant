@@ -29,6 +29,7 @@ export interface CoordinatorPlaybooksState {
   readonly summaryLabel: string | undefined;
   readonly busy: boolean;
   readonly message: string | undefined;
+  readonly readProblem?: "failed" | "refused" | undefined;
   readonly refresh: () => void;
   readonly execute: (command: PlaybookPersonCommand) => Promise<boolean>;
 }
@@ -48,9 +49,6 @@ export function useCoordinatorPlaybooks(input: {
   readonly blockedMessage?: string;
 }): CoordinatorPlaybooksState {
   const { transport, threadId, enabled } = input;
-  const allowMutations = input.allowMutations !== false;
-  const allowMutationsRef = useRef(allowMutations);
-  allowMutationsRef.current = allowMutations;
   const blockedMessageRef = useRef(input.blockedMessage);
   blockedMessageRef.current = input.blockedMessage;
   const client = useMemo(
@@ -59,11 +57,20 @@ export function useCoordinatorPlaybooks(input: {
   );
   const [state, setState] = useState<{
     readonly threadId: string;
-    readonly view: PlaybooksView;
+    readonly client: typeof client;
+    readonly view: PlaybooksView | undefined;
+    readonly problem?: "failed" | "refused";
   }>();
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string>();
+  const current =
+    enabled && threadId !== undefined && state?.threadId === threadId && state.client === client
+      ? state
+      : undefined;
+  // A confirmation can outlive the read or session that offered it.
+  const writable = useRef<typeof current>(undefined);
+  writable.current = input.allowMutations !== false && !current?.problem ? current : undefined;
 
   const refresh = useCallback(() => {
     setRevision((value) => value + 1);
@@ -71,7 +78,7 @@ export function useCoordinatorPlaybooks(input: {
 
   useEffect(() => {
     setMessage(undefined);
-  }, [threadId]);
+  }, [client, threadId]);
 
   useEffect(() => {
     if (!enabled || client === undefined || threadId === undefined) return;
@@ -89,13 +96,31 @@ export function useCoordinatorPlaybooks(input: {
         const nextView = await client.read(threadId);
         if (!disposed && run === generation) {
           setState((previous) =>
-            previous?.threadId === threadId && samePolledValue(previous.view, nextView)
+            previous?.threadId === threadId &&
+            previous.client === client &&
+            previous.problem === undefined &&
+            samePolledValue(previous.view, nextView)
               ? previous
-              : { threadId, view: nextView },
+              : { client, threadId, view: nextView },
           );
         }
-      } catch {
-        // A failed read keeps the last snapshot; the next poll tries again.
+      } catch (error) {
+        if (!disposed && run === generation) {
+          const problem =
+            error instanceof PlaybookClientFailure && (error.status === 401 || error.status === 403)
+              ? "refused"
+              : "failed";
+          setState((previous) => {
+            const same = previous?.client === client && previous.threadId === threadId;
+            if (same && previous.problem === problem) return previous;
+            return {
+              client,
+              threadId,
+              problem,
+              view: same && problem === "failed" ? previous.view : undefined,
+            };
+          });
+        }
       }
       if (!disposed && run === generation && isActive()) {
         timer = setTimeout(() => void read(), POLL_INTERVAL_MS);
@@ -121,7 +146,11 @@ export function useCoordinatorPlaybooks(input: {
 
   const execute = useCallback(
     async (command: PlaybookPersonCommand): Promise<boolean> => {
-      if (!allowMutationsRef.current) {
+      if (
+        !writable.current ||
+        writable.current.client !== client ||
+        writable.current.threadId !== threadId
+      ) {
         setMessage(
           blockedMessageRef.current ??
             t("This computer is out of reach right now. Playbook changes are paused."),
@@ -150,11 +179,10 @@ export function useCoordinatorPlaybooks(input: {
         setBusy(false);
       }
     },
-    [client],
+    [client, threadId],
   );
 
-  const view =
-    enabled && threadId !== undefined && state?.threadId === threadId ? state.view : undefined;
+  const view = current?.view;
   const liveRuns = useMemo(
     () => (view?.runs ?? []).filter((run) => run.settled === undefined),
     [view],
@@ -180,5 +208,15 @@ export function useCoordinatorPlaybooks(input: {
     return `Playbook: ${String(done)}/${String(first.steps.length)}`;
   }, [liveRuns, waitingAsks.length]);
 
-  return { view, liveRuns, waitingAsks, summaryLabel, busy, message, refresh, execute };
+  return {
+    view,
+    liveRuns,
+    waitingAsks,
+    summaryLabel,
+    busy,
+    message,
+    readProblem: current?.problem,
+    refresh,
+    execute,
+  };
 }

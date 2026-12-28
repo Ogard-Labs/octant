@@ -15,6 +15,8 @@ export interface CountTileProps {
   readonly onPress: () => void;
   /** At the largest text sizes the tiles stack, each a full-width row. */
   readonly stacked?: boolean;
+  /** A single strip of activity counts on the phone, above the waiting threads. */
+  readonly compact?: boolean;
   readonly selected?: boolean;
   readonly testID?: string;
 }
@@ -35,6 +37,7 @@ export function CountTile(props: CountTileProps) {
   const quiet = props.count === 0;
   const ink = quiet ? colors.textTertiary : props.hue;
   const stacked = props.stacked === true;
+  const compact = props.compact === true && !stacked;
   const styles = useMemo(
     () =>
       StyleSheet.create({
@@ -50,38 +53,42 @@ export function CountTile(props: CountTileProps) {
               paddingVertical: 10,
             }
           : {
-              minHeight: 78,
-              justifyContent: "space-between",
-              gap: 6,
-              paddingHorizontal: 14,
-              paddingVertical: 12,
+              minHeight: compact ? 60 : 78,
+              justifyContent: compact ? "center" : "space-between",
+              gap: compact ? 2 : 6,
+              paddingHorizontal: compact ? 4 : 14,
+              paddingVertical: compact ? 6 : 12,
             },
         top: {
           flexDirection: "row",
           alignItems: "center",
-          justifyContent: "space-between",
-          gap: 7,
+          justifyContent: compact ? "center" : "space-between",
+          gap: compact ? 4 : 7,
         },
         count: {
-          fontSize: typography.large.fontSize,
+          fontSize: compact ? typography.rowLabel.fontSize : typography.large.fontSize,
           fontWeight: "700",
           letterSpacing: -0.4,
           fontVariant: ["tabular-nums"],
-          lineHeight: 28,
+          lineHeight: compact ? typography.rowLabel.lineHeight : 28,
         },
         label: {
           ...(stacked ? { flex: 1 } : null),
+          ...(compact ? { textAlign: "center" } : null),
           fontSize: typography.detail.fontSize,
           fontWeight: "600",
         },
       }),
-    [stacked],
+    [stacked, compact],
   );
 
   const icon = <Icon color={ink} name={props.icon} size={stacked ? 20 : 16} />;
   const count = <Text style={[styles.count, { color: ink }]}>{props.count}</Text>;
   const label = (
-    <Text numberOfLines={stacked ? 3 : 2} style={[styles.label, { color: colors.textSecondary }]}>
+    <Text
+      numberOfLines={compact ? 0 : stacked ? 3 : 2}
+      style={[styles.label, { color: colors.textSecondary }]}
+    >
       {props.label}
     </Text>
   );

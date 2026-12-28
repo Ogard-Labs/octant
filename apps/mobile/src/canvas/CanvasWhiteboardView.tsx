@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { CanvasPicture } from "./CanvasFullScreen";
 import { StyleSheet, View } from "react-native";
 import type { CanvasWhiteboardBlock, CanvasWhiteboardTone } from "@octant/contracts";
 import {
@@ -12,8 +12,6 @@ import { ListRow, ListSection } from "../ui/NativeChrome";
 import { Text } from "../ui/Text";
 import { t } from "../language/translate";
 
-/** The tallest a phone draws a board before the list below carries the rest. */
-const MAX_PICTURE_HEIGHT = 420;
 /** Below this scale a note's words are too small to read, so only its tile is drawn. */
 const MIN_WORDS_SCALE = 0.45;
 
@@ -30,80 +28,74 @@ export function CanvasWhiteboardView(props: {
   readonly pictures?: WhiteboardPictureWords;
 }) {
   const { colors } = useTheme();
-  const [width, setWidth] = useState(0);
   const layout = layoutCanvasWhiteboard(props.block);
   const outline = whiteboardOutline(props.block, props.pictures);
   const { bounds } = layout;
-  const scale =
-    width === 0
-      ? 0
-      : Math.min(
-          width / Math.max(1, bounds.width),
-          MAX_PICTURE_HEIGHT / Math.max(1, bounds.height),
-        );
-  const ink = (tone: CanvasWhiteboardTone | undefined): string =>
-    tone === "accent"
-      ? colors.accent
-      : tone === "success"
-        ? colors.success
-        : tone === "danger"
-          ? colors.danger
-          : colors.textSecondary;
-  const x = (value: number) => (value - bounds.x) * scale;
-  const y = (value: number) => (value - bounds.y) * scale;
-  // Pictures draw first, below connectors and notes, so a picture never
-  // covers a note.
-  const itemView = ({ item, box, lines, role }: (typeof layout.items)[number]) => {
-    const tone = item.type === "note" || item.type === "shape" ? item.tone : undefined;
-    const note = item.type === "note";
-    const picture = item.type === "image";
+  const draw = (width: number) => {
+    const scale = width / Math.max(1, bounds.width);
+    const ink = (tone: CanvasWhiteboardTone | undefined): string =>
+      tone === "accent"
+        ? colors.accent
+        : tone === "success"
+          ? colors.success
+          : tone === "danger"
+            ? colors.danger
+            : colors.textSecondary;
+    const x = (value: number) => (value - bounds.x) * scale;
+    const y = (value: number) => (value - bounds.y) * scale;
+    // Pictures draw first, below connectors and notes, so a picture never
+    // covers a note.
+    const itemView = ({ item, box, lines, role }: (typeof layout.items)[number]) => {
+      const tone = item.type === "note" || item.type === "shape" ? item.tone : undefined;
+      const note = item.type === "note";
+      const picture = item.type === "image";
+      return (
+        <View
+          key={`item-${String(item.itemId)}`}
+          style={[
+            styles.item,
+            {
+              left: x(box.x),
+              top: y(box.y),
+              width: box.width * scale,
+              height: box.height * scale,
+              borderRadius:
+                item.type === "shape" && item.shape === "ellipse"
+                  ? (Math.min(box.width, box.height) * scale) / 2
+                  : radii.xs,
+              borderWidth: item.type === "text" ? 0 : 1,
+              borderColor: note || picture ? colors.separator : ink(tone),
+              backgroundColor: note || picture ? colors.surfaceElevated : "transparent",
+              padding: item.type === "text" ? 0 : 4 * scale + 2,
+              justifyContent: item.type === "shape" ? "center" : "flex-start",
+            },
+          ]}
+        >
+          {note && tone !== undefined && tone !== "neutral" ? (
+            <View
+              style={[StyleSheet.absoluteFill, { backgroundColor: ink(tone), opacity: 0.16 }]}
+            />
+          ) : null}
+          {scale < MIN_WORDS_SCALE ? null : (
+            <Text
+              numberOfLines={lines.length}
+              style={{
+                color: colors.textPrimary,
+                fontSize: WHITEBOARD_TYPE[role].fontSize * scale,
+                lineHeight: WHITEBOARD_TYPE[role].lineHeight * scale,
+                textAlign: item.type === "shape" ? "center" : "left",
+                fontWeight: role === "title" ? "600" : "400",
+              }}
+            >
+              {lines.join("\n")}
+            </Text>
+          )}
+        </View>
+      );
+    };
     return (
       <View
-        key={`item-${String(item.itemId)}`}
-        style={[
-          styles.item,
-          {
-            left: x(box.x),
-            top: y(box.y),
-            width: box.width * scale,
-            height: box.height * scale,
-            borderRadius:
-              item.type === "shape" && item.shape === "ellipse"
-                ? (Math.min(box.width, box.height) * scale) / 2
-                : radii.xs,
-            borderWidth: item.type === "text" ? 0 : 1,
-            borderColor: note || picture ? colors.separator : ink(tone),
-            backgroundColor: note || picture ? colors.surfaceElevated : "transparent",
-            padding: item.type === "text" ? 0 : 4 * scale + 2,
-            justifyContent: item.type === "shape" ? "center" : "flex-start",
-          },
-        ]}
-      >
-        {note && tone !== undefined && tone !== "neutral" ? (
-          <View style={[StyleSheet.absoluteFill, { backgroundColor: ink(tone), opacity: 0.16 }]} />
-        ) : null}
-        {scale < MIN_WORDS_SCALE ? null : (
-          <Text
-            numberOfLines={lines.length}
-            style={{
-              color: colors.textPrimary,
-              fontSize: WHITEBOARD_TYPE[role].fontSize * scale,
-              lineHeight: WHITEBOARD_TYPE[role].lineHeight * scale,
-              textAlign: item.type === "shape" ? "center" : "left",
-              fontWeight: role === "title" ? "600" : "400",
-            }}
-          >
-            {lines.join("\n")}
-          </Text>
-        )}
-      </View>
-    );
-  };
-  return (
-    <View style={styles.wrap}>
-      <View
         accessibilityLabel={t`${props.block.title ?? t("Whiteboard")}, drawn`}
-        onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
         style={[
           styles.picture,
           {
@@ -154,6 +146,17 @@ export function CanvasWhiteboardView(props: {
               ...layout.items.filter((placed) => placed.item.type !== "image").map(itemView),
             ]}
       </View>
+    );
+  };
+  return (
+    <View style={styles.wrap}>
+      <CanvasPicture
+        blockId={props.block.blockId}
+        title={props.block.title ?? t("Whiteboard")}
+        width={Math.max(1, bounds.width)}
+        height={Math.max(1, bounds.height)}
+        draw={draw}
+      />
       {outline.groups.map((group) => (
         <ListSection
           key={group.sectionId ?? "loose"}
@@ -201,7 +204,6 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: radii.md,
-    marginBottom: space.md,
   },
   section: {
     position: "absolute",

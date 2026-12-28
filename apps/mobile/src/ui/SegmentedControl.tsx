@@ -4,7 +4,11 @@ import { Text } from "./Text";
 import { radii, space, typography, useTheme } from "../../design-system";
 
 export interface SegmentedControlProps<Id extends string> {
-  readonly options: ReadonlyArray<{ readonly id: Id; readonly label: string }>;
+  readonly options: ReadonlyArray<{
+    readonly id: Id;
+    readonly label: string;
+    readonly spoken?: string;
+  }>;
   readonly selected: Id;
   readonly onSelect: (id: Id) => void;
   readonly testID?: string;
@@ -61,6 +65,7 @@ export function SegmentedControl<Id extends string>(props: SegmentedControlProps
         return (
           <Pressable
             accessibilityRole="tab"
+            accessibilityLabel={option.spoken ?? option.label}
             accessibilityState={{ selected }}
             hitSlop={{ top: 7, bottom: 7 }}
             key={option.id}

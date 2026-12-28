@@ -152,6 +152,8 @@ export interface ThreadTranscriptProps {
 export interface TranscriptRow extends MarkedRow {
   /** The turn a message search named. */
   readonly focused: boolean;
+  /** References to the text drawn in this row, never put in reading positions. */
+  readonly findText?: readonly (string | undefined)[];
   /** Load earlier and the Chat head: they stay above the turns as earlier ones arrive. */
   readonly aboveTurns?: true;
   readonly node: ReactElement;
@@ -1328,9 +1330,16 @@ export function useThreadTranscriptRows(
   );
   return useMemo(() => {
     const rows: TranscriptRow[] = [];
-    const row = (key: string, node: ReactElement, focused = false, mark?: TurnMark) =>
+    const row = (
+      key: string,
+      node: ReactElement,
+      focused = false,
+      mark?: TurnMark,
+      findText?: TranscriptRow["findText"],
+    ) =>
       rows.push({
         key,
+        ...(findText === undefined ? {} : { findText }),
         focused,
         node: (
           <MessageActionsDisabledContext.Provider value={awaitingLiveRead}>
@@ -1407,6 +1416,7 @@ export function useThreadTranscriptRows(
           </View>,
           focused,
           { status: attempt?.outcome ?? "message" },
+          [textFor(prompt, "user"), answer],
         );
       });
       return rows;
@@ -1444,6 +1454,7 @@ export function useThreadTranscriptRows(
             files: turn.wroteFiles?.paths.length,
             truncated: turn.wroteFiles?.truncated,
           },
+          [turn.prompt, turn.response],
         );
       });
     }
@@ -1475,6 +1486,7 @@ export function useThreadTranscriptRows(
           />,
           id === focusTurnId,
           { status: turn.status, files: turn.changedFiles?.total },
+          [turn.prompt, turn.reply],
         );
       });
     }
@@ -1620,6 +1632,7 @@ export function useThreadTranscriptRows(
             status:
               outcomeByContentId.get(String(reply?.refs.at(-1)?.contentId ?? id)) ?? "message",
           },
+          [reply?.body ?? content.body],
         );
         for (const attempt of unanswered) {
           const attemptId = String(attempt.id);

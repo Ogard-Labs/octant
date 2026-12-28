@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { Text, TextInput } from "../ui/Text";
 import {
@@ -15,7 +15,8 @@ import { mobileSpacing, mobileTypography } from "../theme/tokens";
 import { pickHtmlPage, type PickedHtmlPage } from "./pickHtmlPage";
 import { importDropLines } from "./projectToolsPresentation";
 import { ToolButton } from "./ProjectToolSheets";
-import { tShared } from "../language/translate";
+import { t, tShared } from "../language/translate";
+import { rememberImportReport } from "../canvas/canvasImportReport";
 
 type Imported = Extract<CanvasHtmlImportResult, { readonly kind: "imported" }>;
 type Source = "file" | "paste";
@@ -25,6 +26,8 @@ export interface CanvasHtmlImportSheetProps {
   readonly onClose: () => void;
   readonly transport: MobileRemoteTransport;
   readonly threadId: string;
+  readonly threadTitle: string;
+  readonly canImport: boolean;
   /** The text thread's Project, or undefined for a thread in none. */
   readonly projectId: string | undefined;
   /** Picks and reads a file; the phone's document picker when absent. */
@@ -50,6 +53,7 @@ export function CanvasHtmlImportSheet(props: CanvasHtmlImportSheetProps) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
   const [imported, setImported] = useState<Imported>();
+  const visit = useRef(0);
 
   const reset = () => {
     setFile(undefined);
@@ -59,16 +63,23 @@ export function CanvasHtmlImportSheet(props: CanvasHtmlImportSheetProps) {
     setImported(undefined);
   };
   useEffect(() => {
-    if (props.visible) reset();
-  }, [props.visible, props.threadId]);
+    reset();
+    setBusy(false);
+    return () => {
+      visit.current += 1;
+    };
+  }, [props.visible, props.threadId, props.transport, props.canImport]);
 
   const html = source === "file" ? file?.html : pasted;
   const ready = html !== undefined && html.trim().length > 0;
 
   const chooseFile = async () => {
+    if (!props.visible || !props.canImport || busy) return;
+    const current = visit.current;
     setProblem(undefined);
     try {
       const picked = await (props.pickFile ?? pickHtmlPage)();
+      if (visit.current !== current) return;
       if (picked.status === "too-large") setProblem(TOO_LARGE);
       else if (picked.status === "picked") {
         setFile({
@@ -77,12 +88,13 @@ export function CanvasHtmlImportSheet(props: CanvasHtmlImportSheetProps) {
         });
       }
     } catch {
-      setProblem(MOBILE_COPY.canvasImportFailed);
+      if (visit.current === current) setProblem(MOBILE_COPY.canvasImportFailed);
     }
   };
 
   const submit = async () => {
-    if (!ready || busy) return;
+    if (!ready || busy || !props.visible || !props.canImport) return;
+    const current = visit.current;
     setBusy(true);
     setProblem(undefined);
     try {
@@ -98,12 +110,27 @@ export function CanvasHtmlImportSheet(props: CanvasHtmlImportSheetProps) {
           fileName: source === "file" ? file?.fileName : undefined,
         }),
       );
-      if (result.kind === "imported") setImported(result);
-      else setProblem(result.message);
+      if (result.kind === "imported" && result.receipt.originThreadId === props.threadId)
+        rememberImportReport(props.transport, result);
+      if (visit.current !== current) return;
+      if (result.kind === "imported") {
+        if (
+          result.receipt.originThreadId !== props.threadId ||
+          result.card.originThreadId !== props.threadId ||
+          result.card.canvasId !== result.receipt.canvasId ||
+          result.receipt.versionId !== result.card.versionId
+        ) {
+          setProblem(MOBILE_COPY.canvasImportFailed);
+          return;
+        }
+        setImported(result);
+        setFile(undefined);
+        setPasted("");
+      } else setProblem(result.message);
     } catch {
-      setProblem(MOBILE_COPY.canvasImportFailed);
+      if (visit.current === current) setProblem(MOBILE_COPY.canvasImportFailed);
     } finally {
-      setBusy(false);
+      if (visit.current === current) setBusy(false);
     }
   };
 
@@ -116,10 +143,20 @@ export function CanvasHtmlImportSheet(props: CanvasHtmlImportSheetProps) {
       visible={props.visible}
     >
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-        {imported !== undefined ? (
+        <Text
+          style={[mobileTypography.body, { color: colors.textPrimary }]}
+        >{t`Destination · ${props.threadTitle}`}</Text>
+        {!props.canImport ? (
+          <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
+            {t("Import requires a live connection with Full access.")}
+          </Text>
+        ) : imported !== undefined ? (
           <View style={styles.result} testID="mobile-canvas-import-result">
             <Text style={[mobileTypography.section, { color: colors.textPrimary }]}>
               {MOBILE_COPY.canvasImportReady(imported.card.title)}
+            </Text>
+            <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
+              {t("Version 1 · No public link created")}
             </Text>
             <Text style={[mobileTypography.body, { color: colors.textPrimary }]}>
               {imported.frame === "running"
@@ -145,6 +182,9 @@ export function CanvasHtmlImportSheet(props: CanvasHtmlImportSheetProps) {
           </View>
         ) : (
           <>
+            <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
+              {t("Import adds a new artifact to this thread. It does not publish a public link.")}
+            </Text>
             <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
               {MOBILE_COPY.canvasImportHelp}
             </Text>

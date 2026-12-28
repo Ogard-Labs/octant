@@ -12,6 +12,7 @@ import {
   loadMobileCoordinatorProposals,
   loadMobileWorkCoordinatorProposals,
   mobileCoordinatorProposalPort,
+  MobileInboxFailure,
   type MobileCoordinatorProposal,
   type MobileRemoteTransport,
   type MobileWorkCoordinatorProposal,
@@ -23,8 +24,9 @@ import { radii, space, typography } from "../../design-system/tokens";
 import { AskCard, AskCardHead, AskWell } from "../surfaces/AskCard";
 import { AskSlot } from "../surfaces/AskSlot";
 import { t, tShared } from "../language/translate";
+import { routineScopeLabel, type ThreadRoutineScope } from "./threadRoutineScope";
 
-type CoordinatorProposalProps =
+type CoordinatorProposalProps = { readonly scope?: ThreadRoutineScope | undefined } & (
   | {
       readonly mode?: typeof THREAD_ROUTE.checkout;
       readonly transport: MobileRemoteTransport;
@@ -38,7 +40,8 @@ type CoordinatorProposalProps =
       readonly thread: ThreadWithFolderGrant;
       /** What the host said of this session; absent or false shows no decision. */
       readonly actsAsHostPerson?: boolean;
-    };
+    }
+);
 
 type ProposalItem =
   | { readonly mode: typeof THREAD_ROUTE.checkout; readonly entry: MobileCoordinatorProposal }
@@ -54,12 +57,27 @@ type ProposalItem =
  * refuses its decision.
  */
 export function CoordinatorProposalsPanel(props: CoordinatorProposalProps) {
+  return (
+    <ThreadProposals
+      key={JSON.stringify([
+        props.transport.hostId,
+        props.mode,
+        props.thread.projectId,
+        props.thread.id,
+      ])}
+      {...props}
+    />
+  );
+}
+
+function ThreadProposals(props: CoordinatorProposalProps) {
   const { colors } = useTheme();
   const mode = props.mode ?? THREAD_ROUTE.checkout;
   const { transport } = props;
   const { id, projectId } = props.thread;
   const threadId = String(id);
   const [proposals, setProposals] = useState<{
+    readonly transport: MobileRemoteTransport;
     readonly threadId: string;
     readonly mode: FolderBoundRoute;
     readonly entries: ReadonlyArray<ProposalItem>;
@@ -67,6 +85,7 @@ export function CoordinatorProposalsPanel(props: CoordinatorProposalProps) {
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string>();
+  const [problem, setProblem] = useState<"failed" | "refused">();
 
   const decide = async (run: () => Promise<string | undefined>) => {
     setBusy(true);
@@ -147,16 +166,26 @@ export function CoordinatorProposalsPanel(props: CoordinatorProposalProps) {
                 })
               ).map((entry) => ({ mode: THREAD_ROUTE.checkout, entry }));
         if (!disposed && run === generation) {
+          setProblem(undefined);
           setProposals((previous) =>
-            previous?.threadId === threadId &&
+            previous?.transport === transport &&
+            previous.threadId === threadId &&
             previous.mode === mode &&
             samePolledValue(previous.entries, entries)
               ? previous
-              : { threadId, mode, entries },
+              : { transport, threadId, mode, entries },
           );
         }
-      } catch {
-        // A failed read keeps the last one; the next poll tries again.
+      } catch (error) {
+        if (!disposed && run === generation) {
+          if (error instanceof MobileInboxFailure && error.category === "rejected") {
+            setProposals(undefined);
+            setMessage(undefined);
+            setProblem("refused");
+          } else {
+            setProblem("failed");
+          }
+        }
       }
       if (!disposed && run === generation && isActive()) {
         timer = setTimeout(() => void read(), 10_000);
@@ -191,8 +220,39 @@ export function CoordinatorProposalsPanel(props: CoordinatorProposalProps) {
   ]);
 
   const entries =
-    proposals?.threadId === threadId && proposals.mode === mode ? proposals.entries : [];
-  if (entries.length === 0 && message === undefined) return null;
+    proposals?.transport === transport && proposals.threadId === threadId && proposals.mode === mode
+      ? proposals.entries
+      : [];
+  const { scope } = props;
+  const failed = problem !== undefined || scope?.connected === false;
+  const canAct = !failed && props.actsAsHostPerson === true && !scope?.watchingOnly;
+  const refresh = () => {
+    if (scope?.connected === false) scope.onRefresh();
+    setRevision((value) => value + 1);
+  };
+  const hint = failed
+    ? problem === "refused"
+      ? t("This computer has not granted access to worker proposals.")
+      : t("Refresh to check worker proposals before deciding.")
+    : t("This session is view-only. Approve at a window on this computer.");
+  const guidance = (
+    <Text style={[styles.meta, { color: colors.textSecondary }]}>
+      {scope === undefined ? null : `${routineScopeLabel(scope)}\n`}
+      {hint}
+      {scope === undefined ? null : (
+        <Text
+          accessibilityRole="link"
+          style={{ color: colors.accent }}
+          onPress={failed ? refresh : scope.onDetails}
+          testID="mobile-coordinator-proposals-help"
+        >
+          {failed ? ` ${t("Refresh")}` : ` ${t("Thread details")}`}
+        </Text>
+      )}
+    </Text>
+  );
+  if (entries.length === 0 && message === undefined)
+    return scope?.coordinator && problem ? guidance : null;
 
   return (
     <View style={styles.stack} testID="mobile-coordinator-proposals">
@@ -217,7 +277,7 @@ export function CoordinatorProposalsPanel(props: CoordinatorProposalProps) {
                   style={[styles.meta, { color: colors.textSecondary }]}
                 >{t`Requested level: ${requestedLevel} or lower`}</Text>
               )}
-              {props.actsAsHostPerson === true ? (
+              {canAct ? (
                 <View style={styles.actions}>
                   <Pressable
                     accessibilityRole="button"
@@ -249,9 +309,7 @@ export function CoordinatorProposalsPanel(props: CoordinatorProposalProps) {
                   </Pressable>
                 </View>
               ) : (
-                <Text style={[styles.meta, { color: colors.textSecondary }]}>
-                  {t("Approve at a window on this computer.")}
-                </Text>
+                guidance
               )}
             </AskCard>
           </AskSlot>

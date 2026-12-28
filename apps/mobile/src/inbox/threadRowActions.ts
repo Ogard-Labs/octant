@@ -237,26 +237,28 @@ export function threadSelectionActions(
  * Idle can also contain stopped turns. A reset only ends the countdown, so
  * leave those rows to the person's explicit per-thread choice, even then.
  */
+export function settleExclusion(
+  row: MobileInboxRow,
+  standingOf: (hostId: string) => { readonly accessLevel?: string } | undefined,
+  now: Date,
+): string | undefined {
+  if (standingOf(row.hostId)?.accessLevel === "read-only") return t("View only");
+  if (row.toolsOff) return t("Tools are off");
+  if (row.legacyDone) return t("Already done");
+  if (row.restored) return t("Saved copy");
+  if (lifecycleNeedsPerson(row.status) || hasTurnStop(row)) return t("Needs your attention");
+  const state = activeThreadState(row, now);
+  return state === "finished" || state === "idle" || state === "in-review" || state === "approved"
+    ? undefined
+    : t("Still active or already settled");
+}
+
 export function settleableRows(
   rows: ReadonlyArray<MobileInboxRow>,
   standingOf: (hostId: string) => { readonly accessLevel?: string } | undefined,
   now: Date = new Date(),
 ): ReadonlyArray<MobileInboxRow> {
-  return rows.filter((row) => {
-    if (
-      row.toolsOff ||
-      row.legacyDone ||
-      row.restored ||
-      lifecycleNeedsPerson(row.status) ||
-      hasTurnStop(row) ||
-      standingOf(row.hostId)?.accessLevel === "read-only"
-    )
-      return false;
-    const state = activeThreadState(row, now);
-    return (
-      state === "finished" || state === "idle" || state === "in-review" || state === "approved"
-    );
-  });
+  return rows.filter((row) => settleExclusion(row, standingOf, now) === undefined);
 }
 
 function snoozeTimes(now: Date): ReadonlyArray<ThreadRowAction> {

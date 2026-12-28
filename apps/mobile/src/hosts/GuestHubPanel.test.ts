@@ -153,6 +153,7 @@ async function enterComparing(host: HTMLElement) {
     status: "awaiting-approval",
     hubName: "Home Hub",
     comparisonCode: "123-456",
+    expiresAt: "2026-11-12T18:23:00Z",
     finish: vi.fn(),
   });
   await typeCode(host, "octant-join-fixture");
@@ -176,6 +177,24 @@ async function toggleOwner(host: HTMLElement) {
 }
 
 describe("GuestHubPanel", () => {
+  it("names the requested role and invitation deadline, then drops the expired code", async () => {
+    vi.useFakeTimers();
+    harness.finishGuestJoin.mockResolvedValueOnce({
+      status: "refused",
+      kind: "invitation-expired",
+    });
+    const { host } = mountPanel();
+    await enterComparing(host);
+    expect(host.textContent).toContain("Home Hub");
+    expect(host.textContent).toContain("Guest access requested");
+    expect(host.textContent).toContain("Invitation expires");
+    await act(async () => vi.advanceTimersByTimeAsync(3_000));
+    expect(host.textContent).toContain("invitation expired");
+    expect(host.textContent).not.toContain("declined");
+    await press(host, "mobile-guest-hub-retry");
+    const field = find(host, "mobile-guest-hub-code");
+    expect(field instanceof HTMLInputElement && field.value).toBe("");
+  });
   it("does not reset the 3s polling timer when the parent re-renders with a new onJoined callback", async () => {
     vi.useFakeTimers();
     harness.finishGuestJoin.mockResolvedValue({ status: "waiting" });

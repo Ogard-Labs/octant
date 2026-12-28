@@ -33,8 +33,10 @@ import { Icon } from "../ui/Icon";
 import { Text, TextInput } from "../ui/Text";
 import { drawnScreenIn } from "./simulatorSurfacePresentation";
 import { t, tShared } from "../language/translate";
+import { useRemoteTarget, type ReportRemoteTarget } from "./useRemoteTarget";
 
 export interface DesktopSurfacePanelProps {
+  readonly onTarget?: ReportRemoteTarget;
   readonly transport: MobileRemoteTransport;
   readonly threadId: string;
   readonly mode: DesktopLeaseMode;
@@ -367,14 +369,14 @@ export function DesktopSurfacePanel(props: DesktopSurfacePanelProps) {
             setFrameUri(uri);
           }
         } else if (answer.status === "refused") {
+          setFrameUri(undefined);
           setNotice(refusalCopy(answer.reason));
           if (answer.reason === "view-ended") {
             setView(undefined);
-            setFrameUri(undefined);
           }
         }
       } catch {
-        // Keep the last frame on transient frame read failures.
+        if (active && mountedRef.current) setFrameUri(undefined);
       } finally {
         inFlight = false;
       }
@@ -460,8 +462,35 @@ export function DesktopSurfacePanel(props: DesktopSurfacePanelProps) {
     );
   };
 
+  const canControl =
+    appActive &&
+    interactive &&
+    frameUri !== undefined &&
+    view !== undefined &&
+    selectedLease?.state === "ready" &&
+    selectedLease.leaseId === view.leaseId;
+  const currentTarget = useRemoteTarget({
+    surface: "desktop",
+    report: props.onTarget,
+    name: selectedLease ? leaseLabel(selectedLease, overview?.providers ?? []) : undefined,
+    connected: canControl,
+    control: canControl,
+    scope: JSON.stringify([
+      threadId,
+      view?.leaseId,
+      view?.viewId,
+      stageSize.width,
+      stageSize.height,
+      frameSize.width,
+      frameSize.height,
+    ]),
+  });
+  useEffect(() => () => onTouchingScreen?.(false), [currentTarget, onTouchingScreen]);
+  useEffect(() => setTypedText(""), [selectedLease?.leaseId]);
+
   const handleStageTap = async (event: GestureResponderEvent) => {
-    if (!interactive || view === undefined || stageSize.width <= 0 || stageSize.height <= 0) return;
+    if (!currentTarget() || view === undefined || stageSize.width <= 0 || stageSize.height <= 0)
+      return;
     const { locationX, locationY } = event.nativeEvent;
     const point = desktopPointFromStageTap({ x: locationX, y: locationY }, stageSize, frameSize);
     if (point === undefined) return;
@@ -488,7 +517,7 @@ export function DesktopSurfacePanel(props: DesktopSurfacePanelProps) {
 
   const sendTypedText = async () => {
     const trimmed = typedText;
-    if (!interactive || view === undefined || trimmed.length === 0) return;
+    if (!currentTarget() || view === undefined || trimmed.length === 0) return;
     setTypedText("");
     try {
       await ask({
@@ -504,7 +533,7 @@ export function DesktopSurfacePanel(props: DesktopSurfacePanelProps) {
   };
 
   const sendKey = async (key: string) => {
-    if (!interactive || view === undefined) return;
+    if (!currentTarget() || view === undefined) return;
     try {
       await ask({
         kind: "input",
@@ -819,7 +848,7 @@ export function DesktopSurfacePanel(props: DesktopSurfacePanelProps) {
         ) : null}
       </View>
 
-      {interactive && isReady && view !== undefined ? (
+      {canControl ? (
         <>
           <View style={styles.inputRow}>
             <TextInput
@@ -844,7 +873,14 @@ export function DesktopSurfacePanel(props: DesktopSurfacePanelProps) {
             </Pressable>
           </View>
           <View style={styles.actionsRow}>
-            {([t("Enter"), t("Escape"), t("Backspace"), t("Tab")] as const).map((keyName) => (
+            {(
+              [
+                ["Enter", t("Enter")],
+                ["Escape", t("Escape")],
+                ["Backspace", t("Backspace")],
+                ["Tab", t("Tab")],
+              ] as const
+            ).map(([keyName, label]) => (
               <Pressable
                 accessibilityRole="button"
                 key={keyName}
@@ -852,7 +888,7 @@ export function DesktopSurfacePanel(props: DesktopSurfacePanelProps) {
                 style={styles.actionButton}
                 testID={`mobile-desktop-key-${keyName.toLowerCase()}`}
               >
-                <Text style={styles.actionLabel}>{keyName}</Text>
+                <Text style={styles.actionLabel}>{label}</Text>
               </Pressable>
             ))}
           </View>

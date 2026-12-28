@@ -16,8 +16,22 @@ vi.mock("../../design-system", async () => ({
   ...(await vi.importActual<object>("../../design-system/tone")),
 }));
 
-import { PageScroll, useRunsUnderBar } from "./pageScroll";
+import { canMinimizeTabs, PageScroll, useRunsUnderBar } from "./pageScroll";
 import { ScreenBody } from "./ScreenBody";
+
+it("keeps the phone tabs expanded for a short list, bounce and scroll-to-top", () => {
+  const scroll = (height: number, y: number) =>
+    canMinimizeTabs({
+      layoutMeasurement: { width: 390, height: 720 },
+      contentInset: { top: 100, bottom: 60, left: 0, right: 0 },
+      contentOffset: { x: 0, y },
+      contentSize: { width: 390, height },
+    });
+  expect(scroll(540, 24)).toBe(false);
+  expect(scroll(1100, -120)).toBe(false);
+  expect(scroll(1100, -100)).toBe(false);
+  expect(scroll(1100, -50)).toBe(true);
+});
 
 const BAR = 100;
 let host: HTMLElement;

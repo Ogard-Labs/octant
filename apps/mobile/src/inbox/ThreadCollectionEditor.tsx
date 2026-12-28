@@ -162,6 +162,7 @@ export function ThreadCollectionEditor(props: {
 }
 
 export function CollectionSection(props: {
+  readonly activeId?: string | undefined;
   readonly shared: Views;
   readonly pending: boolean;
   readonly onApply: (id: string) => void;
@@ -193,41 +194,43 @@ export function CollectionSection(props: {
               )
       }
     >
-      {shared.collections.map((c) => {
-        const title = formatScreenshotSafeLabel(c.name);
-        const computers = new Set(c.members.map((m) => m.hostId)).size;
-        const missing = c.members.filter((m) => !memberView(m, shared.byHost)).length;
-        return (
-          <ListRow
-            key={c.id}
-            label={title}
-            accessory="chevron"
-            disabled={pending}
-            icon="layers-outline"
-            detail={[
-              computers === 1 ? t`${computers} computer` : t`${computers} computers`,
-              c.members.length === 1 ? t`${c.members.length} view` : t`${c.members.length} views`,
-              ...(missing ? [t`${missing} unavailable`] : []),
-            ].join(" · ")}
-            testID={`mobile-collection-${c.id}`}
-            onPress={() => props.onApply(c.id)}
-            longPressLabel={t("Edit or remove collection")}
-            onLongPress={() =>
-              Alert.alert(
-                title,
-                t(
-                  "Removing this collection leaves its filters and notification profiles unchanged.",
-                ),
-                [
-                  { text: t("Cancel"), style: "cancel" },
-                  { text: t("Edit"), onPress: () => props.onEdit(c) },
-                  { text: t("Remove"), style: "destructive", onPress: () => props.onRemove(c) },
-                ],
-              )
-            }
-          />
-        );
-      })}
+      {[...shared.collections]
+        .sort((a, b) => Number(b.id === props.activeId) - Number(a.id === props.activeId))
+        .map((c) => {
+          const title = formatScreenshotSafeLabel(c.name);
+          const computers = new Set(c.members.map((m) => m.hostId)).size;
+          const missing = c.members.filter((m) => !memberView(m, shared.byHost)).length;
+          return (
+            <ListRow
+              key={c.id}
+              label={title}
+              accessory={c.id === props.activeId ? "check" : "chevron"}
+              disabled={pending}
+              icon="layers-outline"
+              detail={[
+                computers === 1 ? t`${computers} computer` : t`${computers} computers`,
+                c.members.length === 1 ? t`${c.members.length} view` : t`${c.members.length} views`,
+                ...(missing ? [t`${missing} unavailable`] : []),
+              ].join(" · ")}
+              testID={`mobile-collection-${c.id}`}
+              onPress={() => props.onApply(c.id)}
+              longPressLabel={t("Edit or remove collection")}
+              onLongPress={() =>
+                Alert.alert(
+                  title,
+                  t(
+                    "Removing this collection leaves its filters and notification profiles unchanged.",
+                  ),
+                  [
+                    { text: t("Cancel"), style: "cancel" },
+                    { text: t("Edit"), onPress: () => props.onEdit(c) },
+                    { text: t("Remove"), style: "destructive", onPress: () => props.onRemove(c) },
+                  ],
+                )
+              }
+            />
+          );
+        })}
       <ListRow
         label={t("New collection")}
         icon="add-circle-outline"

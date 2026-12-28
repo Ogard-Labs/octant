@@ -59,4 +59,18 @@ describe("sending a shell what the phone types", () => {
     sender.write("c");
     expect(sent).toEqual([{ kind: "write", data: "a" }]);
   });
+
+  it("drops queued strokes on disconnect and never replays them after reconnect", async () => {
+    const { sent, send, answer } = host();
+    const sender = createTerminalSender(send);
+    sender.write("a");
+    sender.write("\r");
+    sender.discardPending();
+    await answer();
+    sender.write("b");
+    expect(sent).toEqual([
+      { kind: "write", data: "a" },
+      { kind: "write", data: "b" },
+    ]);
+  });
 });
