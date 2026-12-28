@@ -420,8 +420,8 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
   const showDials = choiceFor(background.kind) !== "none";
   const picture = background.kind === "builtin" || background.kind === "photo";
   const savedEffect = currentEffect(background);
-  // The pixel field has no plain print; a field saved without one dithers.
-  const effect: AppBackgroundEffect = field && savedEffect === "none" ? "dither" : savedEffect;
+  // The pixel field has two prints; it dithers unless it was told to pixelate.
+  const effect: AppBackgroundEffect = field && savedEffect !== "pixelate" ? "dither" : savedEffect;
   const printed = (picture && effect !== "none") || field;
   // A picture is printed, whether the ground is a photo or the pixel ground's
   // Picture scene.

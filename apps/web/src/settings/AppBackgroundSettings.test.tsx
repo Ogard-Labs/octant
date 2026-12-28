@@ -1241,6 +1241,19 @@ describe("AppBackgroundSettings", () => {
       );
     });
 
+    it("shows Dither on the pixel ground when the picture before it was printed as ASCII", async () => {
+      const view = openBackground({ kind: "builtin", presetId: "lofoten-night", effect: "ascii" });
+
+      await view.bring("Pixels");
+      await openAdjust(view.user);
+
+      const effect = within(screen.getByRole("group", { name: "Background effect" }));
+      expect(effect.getByRole("button", { name: "Dither" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+    });
+
     it("shows the outline on a tile whose photo can no longer be read", async () => {
       openBackground(oldPhoto, { fetch: vi.fn(async () => Promise.reject(new Error("gone"))) });
 
