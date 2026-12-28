@@ -1,4 +1,7 @@
-import type { PullRequestReviewClient } from "@octant/client-runtime/pull-request-review-client";
+import {
+  PullRequestReviewClientFailure,
+  type PullRequestReviewClient,
+} from "@octant/client-runtime/pull-request-review-client";
 import {
   GithubRepositoryName,
   GithubRepositoryOwner,
@@ -346,6 +349,34 @@ describe("second-model pull request reviewer UI", () => {
         }),
       ),
     );
+  });
+
+  it("says why the reviewer is off in a GitLab Project, and lets nobody turn it on there", async () => {
+    const reason = "The reviewer does not run on GitLab merge requests yet.";
+    const client = makeClient();
+    vi.mocked(client.queryProject).mockRejectedValue(
+      new PullRequestReviewClientFailure(reason, 400, "unsupported"),
+    );
+    render(
+      <ProjectPullRequestReviewerSection
+        client={client}
+        projectId={PROJECT_ID}
+        providerSnapshot={SNAPSHOT}
+      />,
+    );
+
+    // A fact about the Project, and no failed read.
+    expect(await screen.findByRole("status")).toHaveTextContent(reason);
+    expect(screen.queryByRole("alert")).toBeNull();
+    for (const name of ["Review pushed PR heads", "Post findings as a PR comment"]) {
+      const control = screen.getByRole("switch", { name });
+      expect(control).toHaveAttribute("aria-checked", "false");
+      expect(control).toHaveAttribute("aria-disabled", "true");
+      expect(control).toHaveAttribute("aria-description", reason);
+      fireEvent.click(control);
+    }
+    expect(screen.queryByText(/Pick a model below first/)).toBeNull();
+    expect(client.updateProject).not.toHaveBeenCalled();
   });
 
   it("renders per-thread override and per-PR blocking-findings hand-back toggle off by default and persists toggles via keyboard", async () => {

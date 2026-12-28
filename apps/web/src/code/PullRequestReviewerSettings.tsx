@@ -210,6 +210,16 @@ export function PullRequestReviewStatusBanner(props: PullRequestReviewStatusBann
   return null;
 }
 
+/**
+ * The host's sentence where the reviewer cannot run at all, as in a GitLab
+ * Project. That is a fact about the Project and no failed read.
+ */
+function notOfferedHere(caught: unknown): string | undefined {
+  return caught instanceof Error && "reason" in caught && caught.reason === "unsupported"
+    ? caught.message
+    : undefined;
+}
+
 export interface ProjectPullRequestReviewerSectionProps {
   readonly client: PullRequestReviewClient;
   readonly projectId: ProjectId;
@@ -227,6 +237,7 @@ export function ProjectPullRequestReviewerSection(props: ProjectPullRequestRevie
   const [view, setView] = useState<PullRequestReviewProjectView>();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
+  const [notOffered, setNotOffered] = useState<string>();
   const enabledDescId = useId();
   const commentDescId = useId();
 
@@ -237,17 +248,20 @@ export function ProjectPullRequestReviewerSection(props: ProjectPullRequestRevie
       .then((next) => {
         if (!controller.signal.aborted) {
           setView(next);
+          setNotOffered(undefined);
           setError(undefined);
         }
       })
       .catch((caught: unknown) => {
-        if (!controller.signal.aborted) {
-          setError(
-            caught instanceof Error
-              ? caught.message
-              : "Pull request reviewer settings are unavailable.",
-          );
-        }
+        if (controller.signal.aborted) return;
+        const reason = notOfferedHere(caught);
+        setNotOffered(reason);
+        if (reason !== undefined) return;
+        setError(
+          caught instanceof Error
+            ? caught.message
+            : "Pull request reviewer settings are unavailable.",
+        );
       });
     return () => controller.abort();
   }, [props.client, props.projectId]);
@@ -304,12 +318,14 @@ export function ProjectPullRequestReviewerSection(props: ProjectPullRequestRevie
 
   return (
     <div className="pr-reviewer-settings">
+      {notOffered === undefined ? null : <OctantAlert layout="row">{notOffered}</OctantAlert>}
       <div className="pr-reviewer-settings__row">
         <div className="pr-reviewer-settings__label">
           <strong>Review pushed PR heads</strong>
           <p className="pr-reviewer-settings__hint" id={enabledDescId}>
             Have a second model review the newest push to a thread&apos;s pull request once the
-            thread&apos;s turn is done. It only reads. Pick a model below first.
+            thread&apos;s turn is done. It only reads.
+            {notOffered === undefined ? " Pick a model below first." : null}
           </p>
         </div>
         <OctantSwitch
@@ -317,7 +333,7 @@ export function ProjectPullRequestReviewerSection(props: ProjectPullRequestRevie
           describedBy={enabledDescId}
           disabled={disabled || (!hasRoute && settings?.enabled !== true)}
           {...(!hasRoute && settings?.enabled !== true
-            ? { disabledReason: "Pick a reviewer model first." }
+            ? { disabledReason: notOffered ?? "Pick a reviewer model first." }
             : {})}
           label="Review pushed PR heads"
           onCheckedChange={(checked) => {
@@ -403,6 +419,7 @@ export function ProjectPullRequestReviewerSection(props: ProjectPullRequestRevie
           checked={settings?.postSummaryComment === true}
           describedBy={commentDescId}
           disabled={disabled}
+          {...(notOffered === undefined ? {} : { disabledReason: notOffered })}
           label="Post findings as a PR comment"
           onCheckedChange={(checked) => {
             if (settings === undefined) return;

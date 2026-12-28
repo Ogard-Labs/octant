@@ -18,7 +18,7 @@ const PROJECT_CLIENT = codeProjectClient();
 export function ProjectPageScene(
   props: Pick<
     ComponentProps<typeof ProjectOverview>,
-    "modelRoles" | "providerSnapshot" | "reviewFlowsSettings"
+    "modelRoles" | "providerSnapshot" | "pullRequestReviewClient" | "reviewFlowsSettings"
   >,
 ) {
   if (CODE_PROJECT.type !== "code") return null;

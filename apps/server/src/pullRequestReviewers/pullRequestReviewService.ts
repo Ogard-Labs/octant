@@ -844,6 +844,9 @@ export class PullRequestReviewService {
     windowId: WindowId,
     projectId: ProjectId,
   ): Promise<PullRequestReviewSettingResult<PullRequestReviewProjectView>> {
+    if (await this.#onGitlab(windowId, projectId)) {
+      return { status: "refused", reason: "unsupported", message: REVIEWER_NOT_ON_GITLAB };
+    }
     if (!(await this.#authority.canAccessProject(windowId, projectId))) {
       return {
         status: "refused",
@@ -873,6 +876,9 @@ export class PullRequestReviewService {
         message:
           "Pull request reviewer settings may only be changed from a local window or a device paired by the host's person.",
       };
+    }
+    if (await this.#onGitlab(windowId, command.projectId)) {
+      return { status: "refused", reason: "unsupported", message: REVIEWER_NOT_ON_GITLAB };
     }
     if (!(await this.#authority.canAccessProject(windowId, command.projectId))) {
       return {
@@ -951,6 +957,9 @@ export class PullRequestReviewService {
     if (thread === undefined) {
       return { status: "refused", reason: "not-found", message: "Code thread was not found." };
     }
+    if (await this.#onGitlab(windowId, thread.projectId)) {
+      return { status: "refused", reason: "unsupported", message: REVIEWER_NOT_ON_GITLAB };
+    }
     if (!(await this.#authority.canAccessProject(windowId, thread.projectId))) {
       return {
         status: "refused",
@@ -988,6 +997,9 @@ export class PullRequestReviewService {
     const thread = this.#threads.readThread(command.threadId);
     if (thread === undefined) {
       return { status: "refused", reason: "not-found", message: "Code thread was not found." };
+    }
+    if (await this.#onGitlab(windowId, thread.projectId)) {
+      return { status: "refused", reason: "unsupported", message: REVIEWER_NOT_ON_GITLAB };
     }
     if (!(await this.#authority.canAccessProject(windowId, thread.projectId))) {
       return {

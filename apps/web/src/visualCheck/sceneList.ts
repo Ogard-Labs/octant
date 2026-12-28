@@ -240,6 +240,8 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     open: 'button[aria-label="Manage Coordinator and workers"]',
     waitFor: ".code-project-planner__controls",
   },
+  // The reviewer of a Project on GitLab, where it does not run.
+  { id: "project-page-reviewer-gitlab" },
   // Which way each computer is reached, and then what one card opens to say.
   { id: "settings-connections-map", narrow: true, waitFor: "path[data-line][d]" },
   {

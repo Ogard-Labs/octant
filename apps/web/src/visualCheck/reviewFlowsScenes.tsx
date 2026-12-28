@@ -27,7 +27,7 @@ import { EXAMPLE_REVIEW_FLOWS } from "../reviewFlows/reviewFlowEdits";
 import { OrchestrationRolesAndFlows } from "../reviewFlows/OrchestrationRolesAndFlows";
 import type { ReviewFlowsRecordClient } from "../reviewFlows/useReviewFlowsRecord";
 import { SettingsView } from "../shell/SettingsView";
-import { USAGE_LIMIT_ACCOUNTS, VISUAL_NOW } from "./fixtures";
+import { pullRequestReviewClient, USAGE_LIMIT_ACCOUNTS, VISUAL_NOW } from "./fixtures";
 import { ProjectPageScene } from "./projectPageScene";
 import { drawn } from "./surfaceScenes";
 
@@ -408,6 +408,31 @@ async function projectModelsInView(): Promise<void> {
   document.querySelector(".project-model-roles")?.scrollIntoView({ block: "start" });
 }
 
+async function projectReviewerInView(): Promise<void> {
+  await projectPageTab("Settings");
+  const row = 'button[aria-label="Manage Pull request reviewer"]';
+  await drawn(row)();
+  const toggle = document.querySelector<HTMLElement>(row);
+  if (toggle?.getAttribute("aria-expanded") === "false") toggle.click();
+  await drawn(".pr-reviewer-settings .callout")();
+  document.querySelector(".pr-reviewer-settings")?.scrollIntoView({ block: "center" });
+}
+
+/** What the host answers for a Project whose pull requests live on GitLab. */
+const REVIEWER_ON_GITLAB = {
+  ...pullRequestReviewClient(),
+  queryProject: () =>
+    Promise.reject(
+      Object.assign(new Error("The reviewer does not run on GitLab merge requests yet."), {
+        reason: "unsupported",
+      }),
+    ),
+};
+
+function ProjectReviewerOnGitlabScene() {
+  return <ProjectPageScene pullRequestReviewClient={REVIEWER_ON_GITLAB} />;
+}
+
 /** A Project's page over the same providers, for its Models. */
 function ProjectModelsScene() {
   const controller = providerController();
@@ -459,5 +484,10 @@ export const REVIEW_FLOWS_RENDERERS = [
     id: "project-page-memory",
     render: () => <ProjectModelsScene />,
     settled: projectMemoryInView,
+  },
+  {
+    id: "project-page-reviewer-gitlab",
+    render: () => <ProjectReviewerOnGitlabScene />,
+    settled: projectReviewerInView,
   },
 ];

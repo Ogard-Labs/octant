@@ -1214,9 +1214,11 @@ a GitLab merge request are not available yet. Nothing was sent." before any
 read of who wrote the thread's code, and a note sends nothing (a later layer).
 The Guide answers "The Guide does not run on GitLab merge requests yet." and
 the reviewer settings "The reviewer does not run on GitLab merge requests
-yet."; neither falls back to GitHub, and neither reads or sends the merge
-request anywhere. The `#` mention catalog and pull-request chips remain
-GitHub-only even when the thread has a linked GitLab merge request.
+yet.", for one merge request, for a thread and for the Project, whose switches
+then stand off and disabled (2026-12-28). Neither falls back to GitHub, and
+neither reads or sends the merge request anywhere. The `#` mention catalog and
+pull-request chips remain GitHub-only even when the thread has a linked GitLab
+merge request.
 
 **The sent message** keeps the chip, drawn as a reference in the sentence. The turn stores each mentioned item's kind,
 source, id and URL, each item once, in the order the text shows them, at most

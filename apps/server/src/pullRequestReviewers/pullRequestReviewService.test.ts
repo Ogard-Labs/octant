@@ -502,7 +502,7 @@ describe("second-model pull request reviewer service", () => {
     expect(h.workerWakes).toHaveLength(0);
   });
 
-  it("the reviewer's settings refuse a GitLab merge request with their stated reason and journal nothing", async () => {
+  it("the reviewer's settings refuse a GitLab Project, its threads and its merge requests with their stated reason and journal nothing", async () => {
     const h = createHarness();
     const service = h.makeService({ projectForge: async () => "gitlab" });
     const appendsBefore = h.journalAppends();
@@ -512,6 +512,24 @@ describe("second-model pull request reviewer service", () => {
       message: "The reviewer does not run on GitLab merge requests yet.",
     };
 
+    await expect(service.queryProjectSettings(WINDOW_ID, PROJECT_ID)).resolves.toEqual(refusal);
+    await expect(
+      service.updateProjectSettings(
+        WINDOW_ID,
+        { projectId: PROJECT_ID, enabled: true, route: REVIEWER_ROUTE, postSummaryComment: false },
+        "local-window",
+        LOCAL_ACTOR,
+      ),
+    ).resolves.toEqual(refusal);
+    await expect(service.queryThreadSettings(WINDOW_ID, THREAD_ID)).resolves.toEqual(refusal);
+    await expect(
+      service.updateThreadOverride(
+        WINDOW_ID,
+        { threadId: THREAD_ID, mode: "enabled", route: REVIEWER_ROUTE },
+        "local-window",
+        LOCAL_ACTOR,
+      ),
+    ).resolves.toEqual(refusal);
     await expect(service.queryPullRequestSettings(WINDOW_ID, TARGET)).resolves.toEqual(refusal);
     await expect(
       service.updatePullRequestSettings(
@@ -535,6 +553,14 @@ describe("second-model pull request reviewer service", () => {
       message: "This window cannot access that pull request.",
     };
 
+    await expect(service.queryProjectSettings(WINDOW_ID, PROJECT_ID)).resolves.toEqual({
+      ...refusal,
+      message: "This window cannot access that Code Project.",
+    });
+    await expect(service.queryThreadSettings(WINDOW_ID, THREAD_ID)).resolves.toEqual({
+      ...refusal,
+      message: "This window cannot access that Code thread's Project.",
+    });
     await expect(service.queryPullRequestSettings(WINDOW_ID, TARGET)).resolves.toEqual(refusal);
     await expect(
       service.updatePullRequestSettings(
