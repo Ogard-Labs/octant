@@ -29,8 +29,8 @@ describe("a message's words without its Markdown marks", () => {
       "A map of f(x)",
     ],
     [
-      "Read [notes](My Files/notes (old).md), [plan](<My Files/plan.md>) and [log](log.md 'Log')",
-      "Read notes, plan and log",
+      "![Shot 1](My Files/Shot (1) at 10.00.png) of [the page](app/(auth)/page.tsx)",
+      "Shot 1 of the page",
     ],
     ["<https://x.test/a_b_> or **https://x.test/a**", "https://x.test/a_b_ or https://x.test/a"],
     ["Title\n===\nText\n\n---\n\nMore", "Title Text More"],
@@ -49,6 +49,7 @@ describe("a message's words without its Markdown marks", () => {
     "2 * 3 * 4 is 24, and 2**3**4 is not",
     "Lint *.ts, *.tsx and src/**/*.css, then **/*.md",
     "Call f(*args, **kwargs) or matrix[0](1)",
+    "[Bug](it crashes when I open it) again",
     "-5 degrees, #42 and a#b, ~/notes and ~5 minutes",
     "a | b || c",
     "A single ` backtick, one * star and an_underscore_",
