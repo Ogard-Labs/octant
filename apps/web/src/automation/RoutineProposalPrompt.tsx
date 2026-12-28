@@ -44,7 +44,7 @@ interface AnswerFailure {
  * oldest first.
  */
 export function RoutineProposalPrompt(props: {
-  readonly client: AutomationClient | undefined;
+  readonly client: Pick<AutomationClient, "decideProposal" | "listProposals"> | undefined;
   readonly threadId: string | undefined;
   /** A running turn is polled often, because its call is waiting on the answer. */
   readonly turnActive: boolean;
