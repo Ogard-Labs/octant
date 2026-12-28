@@ -83,17 +83,17 @@ describe("WorkPromotionProjection", () => {
     const entry = projection.lookup(ids.proposal);
     expect(entry).toBeDefined();
     expect(entry?.proposal.status).toBe("proposed");
-    expect(entry?.linkedCodeThreadId).toBeUndefined();
+    expect(entry?.proposal.linkedCodeThreadId).toBeUndefined();
   });
 
-  it("applies an approved frame and records the linked Code thread id", () => {
+  it("applies an approved frame and records the linked thread ID", () => {
     const projection = new WorkPromotionProjection();
     projection.apply(proposedFrame());
     projection.apply(approvedFrame());
     const entry = projection.lookup(ids.proposal);
     expect(entry?.proposal.status).toBe("approved");
     expect(entry?.proposal.linkedCodeThreadId).toBe(ids.checkoutThread);
-    expect(entry?.linkedCodeThreadId).toBe(ids.checkoutThread);
+    expect(entry).toStrictEqual({ proposalId: ids.proposal, proposal: approvedFrame().proposal });
   });
 
   it("applies a dismissed frame and marks the proposal terminal", () => {
@@ -102,7 +102,7 @@ describe("WorkPromotionProjection", () => {
     projection.apply(dismissedFrame());
     const entry = projection.lookup(ids.proposal);
     expect(entry?.proposal.status).toBe("dismissed");
-    expect(entry?.linkedCodeThreadId).toBeUndefined();
+    expect(entry?.proposal.linkedCodeThreadId).toBeUndefined();
   });
 
   it("replays frames idempotently to identical state", () => {

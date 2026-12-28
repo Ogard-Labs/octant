@@ -436,13 +436,13 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
         : new ProjectTerminalService({
             network: deps.providerRuntimeNetwork,
             ...serverActions,
-            strict: ({ projectId, workThreadId }) =>
-              workThreadId === undefined
+            strict: ({ projectId, folderThreadId }) =>
+              folderThreadId === undefined
                 ? deps.resolveProjectStrict(String(projectId))
-                : deps.resolveThreadStrict(workThreadId),
+                : deps.resolveThreadStrict(folderThreadId),
             terminals: sharedTerminals,
-            providerTerminal: ({ workThreadId, shell, strict, sandboxPolicySelected }) => {
-              const thread = folderThreadProjection.read(workThreadId);
+            providerTerminal: ({ folderThreadId, shell, strict, sandboxPolicySelected }) => {
+              const thread = folderThreadProjection.read(folderThreadId);
               const access = thread === undefined ? undefined : folderAccessOf(thread.access);
               return resolveProviderTerminal({
                 instance:
@@ -473,7 +473,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
                         {
                           providerInstanceId: thread.providerInstanceId,
                           projectId: thread.projectId,
-                          threadId: String(workThreadId),
+                          threadId: String(folderThreadId),
                           mode: "work",
                           executionPolicy:
                             access?.executionPolicy === "auto-accept-edits"

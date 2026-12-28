@@ -40,7 +40,10 @@ import {
 import { rebuildProjection } from "../persistence/projection";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
 import { openSqlite } from "../persistence/sqlitePort";
-import { ProjectTerminalService } from "./projectTerminalService";
+import {
+  ProjectTerminalService,
+  type ProjectTerminalServiceOptions,
+} from "./projectTerminalService";
 import { configureSandboxRestrictionsAuthority } from "../process/sandboxRuntimePolicy";
 import type { SandboxPolicySelection } from "@octant/contracts/sandbox-policy";
 import type { ProviderTerminalLaunch } from "../providers/providerTerminal";
@@ -232,7 +235,7 @@ function harness(
       typeof ProjectTerminalService
     >[0]["isPersonPairedDeviceCurrent"];
     readonly deviceName?: (deviceId: string) => string | undefined;
-    readonly strict?: boolean;
+    readonly strict?: boolean | ProjectTerminalServiceOptions["strict"];
     readonly shell?: string;
     readonly launchThrows?: boolean;
     readonly providerTerminal?: ConstructorParameters<
@@ -299,7 +302,12 @@ function harness(
       ? {}
       : { isPersonPairedDeviceCurrent: options.isPersonPairedDeviceCurrent }),
     ...(options.deviceName === undefined ? {} : { deviceName: options.deviceName }),
-    ...(options.strict === undefined ? {} : { strict: () => options.strict === true }),
+    ...(options.strict === undefined
+      ? {}
+      : {
+          strict:
+            typeof options.strict === "function" ? options.strict : () => options.strict === true,
+        }),
     ...(options.shell === undefined ? {} : { shell: () => options.shell ?? "" }),
     ...(options.providerTerminal === undefined
       ? {}
@@ -1423,7 +1431,7 @@ describe("Project terminals", () => {
 
     it("admits local Work task preview-action and start-action for a person-paired device without a window workspace", async () => {
       const actionId = "92000000-0000-4000-8000-000000000001";
-      const workThreadId = "92000000-0000-4000-8000-000000000055" as never;
+      const folderThreadId = decodeThreadId("92000000-0000-4000-8000-000000000055");
       const workProject = project({
         type: "work",
         actions: [{ id: actionId, name: "Build", command: "make docs", directory: "." }],
@@ -1453,7 +1461,7 @@ describe("Project terminals", () => {
           kind: "preview-action",
           projectId,
           actionId: actionId as never,
-          workThreadId,
+          workThreadId: folderThreadId,
         },
         deviceActor,
         binding,
@@ -1467,7 +1475,7 @@ describe("Project terminals", () => {
           projectId,
           terminalId,
           actionId: actionId as never,
-          workThreadId,
+          workThreadId: folderThreadId,
           columns: 100,
           rows: 30,
         },
@@ -2765,11 +2773,11 @@ it("starts a Work terminal in its task folder and refuses a withdrawn task witho
   }
 });
 
-describe("Work task provider terminal", () => {
-  const workThreadId = "94000000-0000-4000-8000-000000000001";
+describe("provider terminal with a folder grant", () => {
+  const folderThreadId = decodeThreadId("94000000-0000-4000-8000-000000000001");
   function providerHarness(
     options: {
-      readonly strict?: boolean;
+      readonly strict?: boolean | ProjectTerminalServiceOptions["strict"];
       readonly executionPolicy?: "approval-gated" | "full-access" | "plan";
       readonly fullAccessSandbox?: boolean;
       readonly network?: ConstructorParameters<typeof ProjectTerminalService>[0]["network"];
@@ -2777,7 +2785,7 @@ describe("Work task provider terminal", () => {
   ) {
     const providerTerminal = vi.fn(
       (input: {
-        readonly workThreadId: string;
+        readonly folderThreadId: string;
         readonly shell: string;
         readonly strict: boolean;
         readonly sandboxPolicySelected: boolean;
@@ -2815,9 +2823,14 @@ describe("Work task provider terminal", () => {
     return { ...f, providerTerminal };
   }
   const providerStart = (overrides: Readonly<Record<string, unknown>> = {}) =>
-    decodeProjectTerminalCommand({ ...start(), workThreadId, program: "provider", ...overrides });
+    decodeProjectTerminalCommand({
+      ...start(),
+      workThreadId: folderThreadId,
+      program: "provider",
+      ...overrides,
+    });
 
-  it("opens the Work task's provider program with its account environment in the task's folder", async () => {
+  it("opens the thread's provider program with its account environment in the bound folder", async () => {
     const f = providerHarness();
     try {
       expect(await f.service.execute(windowId, "local-window", providerStart())).toMatchObject({
@@ -2826,7 +2839,7 @@ describe("Work task provider terminal", () => {
       });
       // No Strict value reads as Strict, so the program gets the guarded environment.
       expect(f.providerTerminal).toHaveBeenCalledWith({
-        workThreadId,
+        folderThreadId,
         shell: "/bin/zsh",
         strict: true,
         sandboxPolicySelected: false,
@@ -2839,6 +2852,29 @@ describe("Work task provider terminal", () => {
       });
       // Under Strict it stays confined as the task's terminals are.
       expect(f.terminals.launches[0]).not.toHaveProperty("strict", false);
+    } finally {
+      f.connection.close();
+    }
+  });
+
+  it("rechecks the owning thread's Strict setting without using it in a different window", async () => {
+    let enabled = true;
+    const f = providerHarness({
+      strict: (owner) =>
+        owner.projectId === projectId && owner.folderThreadId === folderThreadId && enabled,
+    });
+    try {
+      expect(await f.service.execute(windowId, "local-window", providerStart())).toMatchObject({
+        kind: "project-terminal",
+        terminal: { state: "running" },
+      });
+      expect(f.providerTerminal).toHaveBeenCalledWith(
+        expect.objectContaining({ folderThreadId, strict: true }),
+      );
+      expect(f.service.strictFor(windowId, projectId, terminalId)).toBe(true);
+      expect(f.service.strictFor(otherWindowId, projectId, terminalId)).toBe(false);
+      enabled = false;
+      expect(f.service.strictFor(windowId, projectId, terminalId)).toBe(false);
     } finally {
       f.connection.close();
     }
@@ -2878,7 +2914,7 @@ describe("Work task provider terminal", () => {
       await plain.service.execute(
         windowId,
         "local-window",
-        decodeProjectTerminalCommand({ ...start(), workThreadId }),
+        decodeProjectTerminalCommand({ ...start(), workThreadId: folderThreadId }),
       );
       expect(f.events()[0]).toMatchObject({
         name: "code.project-terminal-started@1",

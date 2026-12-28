@@ -380,8 +380,8 @@ export function mergeOctantSnapshot(input: {
   const heldBack = [...held.entries()]
     .filter(([key]) => !nightlySpans.has(key) || folderMirrorStreams.has(key))
     .map(([, entry]) => entry);
-  // Copies are never Code threads, so only threads appended under their own ids are listed.
-  const codeThreadIds = [...importedThreads]
+  // Copies have no checkout. Only list threads appended under their own IDs.
+  const checkoutThreadIds = [...importedThreads]
     .filter((thread) => octantThreads.get(thread)?.includes("code") === true)
     .sort();
   appendImportRecord(input, {
@@ -390,7 +390,7 @@ export function mergeOctantSnapshot(input: {
     conflicts: conflictList,
     heldBack,
     counts,
-    codeThreadIds,
+    codeThreadIds: checkoutThreadIds,
   });
   // The next start verifies the merged journal whole, not from a watermark
   // that described Nightly's journal before the merge.
@@ -721,7 +721,7 @@ function appendImportRecord(
     readonly conflicts: ReadonlyArray<OctantImportConflict>;
     readonly heldBack: ReadonlyArray<OctantImportHeldBack>;
     readonly counts: OctantImportCounts;
-    /** The Code threads this import appended events for; a reader unions every record's. */
+    /** The versioned import event lists threads with a checkout. Readers combine all records. */
     readonly codeThreadIds: ReadonlyArray<string>;
   },
 ): void {

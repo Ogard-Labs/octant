@@ -64,7 +64,7 @@ export interface ServerActionTask {
   readonly current: () => boolean;
 }
 export interface ServerWorkActionTask {
-  readonly workThreadId: ThreadId;
+  readonly folderThreadId: ThreadId;
   readonly root: string;
   readonly executionPolicy: ProviderExecutionPolicy;
   readonly authorityRevision: string;
@@ -149,20 +149,19 @@ export function createServerProjectActions(options: {
       const action = project.actions?.find((row) => row.id === command.actionId);
       if (action === undefined || action.preparesWorktrees === true)
         return refused("This server Project has no such runnable saved action.");
-      if (command.thread !== undefined && command.workThreadId !== undefined)
+      const { workThreadId: folderThreadId } = command;
+      if (command.thread !== undefined && folderThreadId !== undefined)
         return refused("Choose one thread for this action.");
-      if (
-        project.mode === "work" ? command.thread !== undefined : command.workThreadId !== undefined
-      )
-        return refused("This server action cannot use a thread from another mode.");
+      if (project.mode === "work" ? command.thread !== undefined : folderThreadId !== undefined)
+        return refused("The thread needs a compatible binding for this server action.");
       const task =
-        command.workThreadId !== undefined
-          ? await options.workTask?.(windowId, project.id, command.workThreadId)
+        folderThreadId !== undefined
+          ? await options.workTask?.(windowId, project.id, folderThreadId)
           : command.thread === undefined
             ? undefined
             : await options.task(windowId, project.id, command.thread);
       if (
-        (command.thread !== undefined || command.workThreadId !== undefined) &&
+        (command.thread !== undefined || folderThreadId !== undefined) &&
         (task === undefined || !task.current())
       )
         return refused("This server checkout or thread authority changed.");
@@ -234,8 +233,8 @@ export function createServerProjectActions(options: {
               task === undefined
                 ? undefined
                 : {
-                    ...("workThreadId" in task
-                      ? { workThreadId: task.workThreadId }
+                    ...("folderThreadId" in task
+                      ? { workThreadId: task.folderThreadId }
                       : { threadId: task.threadId, checkoutId: task.checkoutId }),
                     authority: task.authorityRevision,
                   },
@@ -249,8 +248,8 @@ export function createServerProjectActions(options: {
         ...(branch === "" ? {} : { branch }),
         ...(task === undefined
           ? {}
-          : "workThreadId" in task
-            ? { workThreadId: task.workThreadId }
+          : "folderThreadId" in task
+            ? { workThreadId: task.folderThreadId }
             : {
                 thread: {
                   threadId: task.threadId,

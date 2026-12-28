@@ -1467,54 +1467,68 @@ describe("useShellController", () => {
     expect(allPanes.filter((pane) => pane.surface.kind === "draft-thread")).toEqual([]);
   });
 
-  it("opens one durable preview pane per opaque target and reuses it on repeat selection", async () => {
-    const projectId = decodeProjectId("00000000-0000-4000-8000-000000000899");
-    const base = workBootstrap();
-    const workContext = base.workspace.contextByMode.work;
-    const bootstrap: ShellBootstrap = {
-      ...base,
-      workspace: {
-        ...base.workspace,
-        contextByMode: {
-          ...base.workspace.contextByMode,
-          work: { ...workContext, projectId, boundRoot: "/home/folder" },
+  it.each(["work", "code"] as const)(
+    "preserves the binding when reopening a preview through %s",
+    async (mode) => {
+      const projectId = decodeProjectId("00000000-0000-4000-8000-000000000899");
+      const base = mode === "code" ? codeBootstrap() : workBootstrap();
+      const checkoutThreadId =
+        mode === "code" ? decodeThreadId("00000000-0000-4000-8000-000000000895") : undefined;
+      const context = base.workspace.contextByMode[mode];
+      const bootstrap: ShellBootstrap = {
+        ...base,
+        workspace: {
+          ...base.workspace,
+          contextByMode: {
+            ...base.workspace.contextByMode,
+            [mode]: { ...context, projectId, boundRoot: "/home/folder" },
+          },
         },
-      },
-    };
-    const server = statefulClient(bootstrap);
-    const targetId = decodePreviewTargetId("11111111-2222-4333-8444-555555555555");
-    const { result } = renderHook(() =>
-      useShellController({ client: server.client, serverUrl: "http://127.0.0.1:13773", windowId }),
-    );
-    await waitFor(() => expect(result.current.status).toBe("ready"));
+      };
+      const server = statefulClient(bootstrap);
+      const targetId = decodePreviewTargetId("11111111-2222-4333-8444-555555555555");
+      const { result } = renderHook(() =>
+        useShellController({
+          client: server.client,
+          serverUrl: "http://127.0.0.1:13773",
+          windowId,
+        }),
+      );
+      await waitFor(() => expect(result.current.status).toBe("ready"));
 
-    const previewInput = {
-      mode: "work" as const,
-      title: "report.pdf",
-      targetId,
-      projectId,
-      hostId: decodePreviewHostId("22222222-3333-4444-8555-666666666666"),
-      targetKind: "file" as const,
-      opaqueRef: decodePreviewOpaqueRef("opaque-token"),
-      displayName: "report.pdf",
-    };
-    await act(async () => result.current.openPreview(previewInput));
-    await act(async () => result.current.openPreview(previewInput));
+      const previewInput = {
+        mode,
+        ...(checkoutThreadId === undefined ? {} : { checkoutThreadId }),
+        title: "report.pdf",
+        targetId,
+        projectId,
+        hostId: decodePreviewHostId("22222222-3333-4444-8555-666666666666"),
+        targetKind: "file" as const,
+        opaqueRef: decodePreviewOpaqueRef("opaque-token"),
+        displayName: "report.pdf",
+      };
+      await act(async () => result.current.openPreview(previewInput));
+      await act(async () => result.current.openPreview(previewInput));
 
-    expect(result.current.workspace?.activeMode).toBe("work");
-    const previewPanes = panes(result.current.workspace!.layouts.work).filter(
-      (pane) => pane.surface.kind === "preview" && pane.surface.targetId === targetId,
-    );
-    expect(previewPanes).toHaveLength(1);
-    expect(String(result.current.workspace!.activePaneIds.work)).toBe(
-      String(previewPanes[0]!.paneId),
-    );
-    expect(server.client.execute).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        operation: expect.objectContaining({ kind: "open-surface", mode: "work" }),
-      }),
-    );
-  });
+      expect(result.current.workspace?.activeMode).toBe(mode);
+      const previewPanes = panes(result.current.workspace!.layouts[mode]).filter(
+        (pane) => pane.surface.kind === "preview" && pane.surface.targetId === targetId,
+      );
+      expect(previewPanes).toHaveLength(1);
+      const surface = previewPanes[0]!.surface;
+      if (checkoutThreadId === undefined) expect(surface).not.toHaveProperty("boundCodeThreadId");
+      else expect(surface).toMatchObject({ boundCodeThreadId: checkoutThreadId });
+      expect(surface).not.toHaveProperty("checkoutThreadId");
+      expect(String(result.current.workspace!.activePaneIds[mode])).toBe(
+        String(previewPanes[0]!.paneId),
+      );
+      expect(server.client.execute).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          operation: expect.objectContaining({ kind: "open-surface", mode }),
+        }),
+      );
+    },
+  );
 
   it("opens one durable canvas pane per canvasId and reuses it on repeat selection", async () => {
     const projectId = decodeProjectId("00000000-0000-4000-8000-000000000899");

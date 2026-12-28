@@ -64,7 +64,7 @@ export function createServerWorkActionTask(options: {
     };
     if (!current()) return undefined;
     return {
-      workThreadId: thread.id,
+      folderThreadId: thread.id,
       root: posix.resolve(project.folder, thread.workingDirectory ?? "."),
       executionPolicy: folderAccessOf(thread.access).executionPolicy,
       authorityRevision,

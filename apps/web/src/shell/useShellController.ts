@@ -176,7 +176,7 @@ export interface PreviewTabInput {
   readonly targetKind: PreviewTargetKind;
   readonly opaqueRef: PreviewOpaqueRef;
   readonly displayName: string;
-  readonly boundCodeThreadId?: ThreadId;
+  readonly checkoutThreadId?: ThreadId;
 }
 
 /** A subagent to open as a thread of its own, from the thread that started it. */
@@ -1719,9 +1719,9 @@ function createWorkspaceMutation(
         targetKind: intent.tab.targetKind,
         opaqueRef: intent.tab.opaqueRef,
         displayName: intent.tab.displayName,
-        ...(intent.tab.boundCodeThreadId === undefined
+        ...(intent.tab.checkoutThreadId === undefined
           ? {}
-          : { boundCodeThreadId: intent.tab.boundCodeThreadId }),
+          : { boundCodeThreadId: intent.tab.checkoutThreadId }),
       };
       const existing = findVisibleSurfacePane(layout, surface);
       return {

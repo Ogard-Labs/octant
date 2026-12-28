@@ -32,7 +32,7 @@ export async function prepareProjectTerminalProtections(
     readonly root: string;
     readonly mode: "code" | "work";
     readonly executionPolicy: ProviderExecutionPolicy;
-    readonly workThreadId?: string;
+    readonly folderThreadId?: string;
     /** A Work thread's agent terminal, which outlives the turn running when it starts. */
     readonly outlivesParentTurn?: true;
   },
@@ -45,7 +45,7 @@ export async function prepareProjectTerminalProtections(
     mode: input.mode,
     provider: "terminal",
     executionRoute: "terminal",
-    ...(input.workThreadId === undefined ? {} : { parentThreadId: input.workThreadId }),
+    ...(input.folderThreadId === undefined ? {} : { parentThreadId: input.folderThreadId }),
     ...(input.outlivesParentTurn === true ? { outlivesParentTurn: true } : {}),
   });
   if (admitted.status === "refused") return admitted;

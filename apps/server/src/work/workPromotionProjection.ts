@@ -3,18 +3,16 @@ import type {
   WorkPromotionProposalId,
   WorkPromotionFrame,
 } from "@octant/contracts/work-promotion";
-import type { ThreadId } from "@octant/contracts/thread-id";
 
 export interface WorkPromotionEntry {
   readonly proposalId: WorkPromotionProposalId;
   readonly proposal: WorkPromotionProposal;
-  readonly linkedCodeThreadId?: ThreadId;
 }
 
 /**
  * Rebuildable in-memory Work promotion projection. The promotion service
  * replays journaled `WorkPromotionFrame` events into this projection to
- * reconstruct proposal state, current status, and the linked Code thread id
+ * reconstruct proposal state, current status, and the linked thread ID
  * for an approved promotion. The projection is idempotent: replaying the same
  * frame sequence produces identical state, so reconnect or restart rebuilds
  * promotion state from the authoritative event journal without a separate
@@ -34,25 +32,8 @@ export class WorkPromotionProjection {
     if (existing !== undefined && proposal.version <= existing.proposal.version) {
       return;
     }
-    switch (frame.kind) {
-      case "proposed": {
-        this.#entries.set(proposal.proposalId, { proposalId: proposal.proposalId, proposal });
-        return;
-      }
-      case "approved": {
-        this.#entries.set(proposal.proposalId, {
-          proposalId: proposal.proposalId,
-          proposal,
-          linkedCodeThreadId: frame.linkedCodeThreadId,
-        });
-        return;
-      }
-      case "dismissed":
-      case "expired": {
-        this.#entries.set(proposal.proposalId, { proposalId: proposal.proposalId, proposal });
-        return;
-      }
-    }
+    // The checked proposal already carries the link for an approved frame.
+    this.#entries.set(proposal.proposalId, { proposalId: proposal.proposalId, proposal });
   }
 
   lookup(proposalId: WorkPromotionProposalId): WorkPromotionEntry | undefined {

@@ -2307,7 +2307,7 @@ export function wireWork(deps: WorkDependencies) {
                       root,
                       mode: "work",
                       executionPolicy,
-                      workThreadId: String(input.thread.id),
+                      folderThreadId: String(input.thread.id),
                       outlivesParentTurn: true,
                     },
                     deps.providerRuntimeNetwork,

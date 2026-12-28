@@ -346,7 +346,7 @@ export class PreviewService {
       ...(resolution.confinedRead === undefined ? {} : { confinedRead: resolution.confinedRead }),
       ...(input.target.boundCodeThreadId === undefined
         ? {}
-        : { boundCodeThreadId: input.target.boundCodeThreadId }),
+        : { checkoutThreadId: input.target.boundCodeThreadId }),
       budget: this.#budget,
     });
     if (!manifest.ok) {
@@ -552,7 +552,7 @@ export class PreviewService {
       ...(resolution.confinedRead === undefined ? {} : { confinedRead: resolution.confinedRead }),
       ...(input.target.boundCodeThreadId === undefined
         ? {}
-        : { boundCodeThreadId: input.target.boundCodeThreadId }),
+        : { checkoutThreadId: input.target.boundCodeThreadId }),
       budget: this.#budget,
     });
     if (!manifest.ok) {

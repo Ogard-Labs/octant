@@ -53,7 +53,7 @@ it("binds Work action authority to the live window's exact server task and inval
   });
   const admitted = await resolve(windowId, project.id, thread.id);
   expect(admitted).toMatchObject({
-    workThreadId: thread.id,
+    folderThreadId: thread.id,
     root: "/srv/notes/reports",
     executionPolicy: "approval-gated",
   });
