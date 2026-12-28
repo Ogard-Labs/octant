@@ -3411,8 +3411,9 @@ and the transcript says the reply was cut short instead of showing it whole.
   per turn** (`toolStepsPerTurn`, 1 to 4,096, default 64) for a turn below
   Full access, and **Tool steps kept per turn at Full access**
   (`fullAccessToolStepsPerTurn`, 0 to 4,096, default 0). At Full access 0 is
-  off: every call is kept, and the spend ceiling is what bounds the turn; a
-  person may set a number there too. The level read is the level the turn
+  off: every call is kept; a person may set a number there too. A used-up
+  [spend ceiling](provider-usage.md#spend-ceilings-and-accounting) refuses the
+  next turn and does not stop a running one (2026-12-28). The level read is the level the turn
   runs at, so a Work turn a caller's ceiling holds below a Full access
   thread's level keeps the lower level's limit. Chat has no Full access. The
   host reads the setting when a turn starts. Spend ceilings and every other
@@ -3426,8 +3427,8 @@ and the transcript says the reply was cut short instead of showing it whole.
   access at 0, the default there) gives none. The budget stops a Work or
   Code turn only under Strict (maintainer decision, 2026-11-25): outside
   Strict the turn keeps running past it and nothing is journaled for it. A
-  Chat turn still stops at it. The spend ceiling, the stalled-turn limit, the streamed-output budget
-  and Stop still bound it. Code reads the same two numbers by the level its
+  Chat turn still stops at it. The stalled-turn limit, the streamed-output budget
+  and Stop still bound it; a used-up spend ceiling only refuses the next turn. Code reads the same two numbers by the level its
   turn runs at. No ceiling ends a turn the person did not choose to bound.
   Memory stays bounded without the count: the answered-request ids a runner
   keeps to refuse a repeat, and the tool names Code carries to a call's

@@ -713,7 +713,7 @@ once there is one, with the **Advisor** under it; before that its empty line and
 the Advisor are in Advanced. **Advanced** holds,
 in this order: Defaults (How long approvals last, whose choices **Up to the whole
 session** and **One action at a time** say what each does, in a select wide enough
-for both; Octant keeps no answer for the Project, 2026-12-28), the endpoint line, **ACP
+for both; neither choice keeps an answer for the Project, 2026-12-28), the endpoint line, **ACP
 agents**, the Advisor, Claude Code, Provider channels and Let through under Strict, Octant's
 own OpenCode copy, and the Provider catalog. On a paired computer it holds the same
 rows but for the OpenCode copy. It opens by itself for a link to one
