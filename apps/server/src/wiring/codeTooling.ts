@@ -17,7 +17,6 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import {
   decodeBrowserThreadId,
-  decodeChatThreadId,
   decodeCodeCheckoutId,
   decodeCodeFileId,
   decodeCodeTerminalId,
@@ -26,7 +25,6 @@ import {
   type CodeThread,
   type CodeThreadId,
   decodeProjectId,
-  decodeWorkThreadId,
   decodeWindowId,
   type UtcTimestamp,
   type WindowId,
@@ -64,6 +62,7 @@ import {
   observeCheckoutSubmodules,
 } from "../code/managedWorktreeSubmodules";
 import { threadReachesCheckout } from "@octant/domain";
+import { createActivityThreadReader } from "../activityHistory/activityThreadReader";
 import { CodeHomeActivityService } from "../activityHistory/codeHomeActivityService";
 import {
   activityRepositoryScope,
@@ -130,7 +129,6 @@ import { createCodeThreadLocalServerScopeResolver } from "../localServers/localS
 import { createRunningServiceScopeResolver } from "../localServers/runningServiceScopeResolver";
 import { LocalServerService } from "../localServers/localServerService";
 import { defaultShellSettings, enabledModes, projectExtraFolderRoots } from "@octant/domain";
-import { windowAdmitsProject } from "@octant/domain/shell-policy";
 import { pathIsProjectConfined } from "./providers";
 import { MAX_JSON_REQUEST_BODY_SIZE, type ServerStart } from "./serverShape";
 import type { AuthorityWiring } from "./authority";
@@ -1160,59 +1158,22 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
       listRepositories: listActivityRepositories,
       now: Date.now,
     });
-    // Code Home history reads authorized thread-by-thread against the same
-    // Project access the Code routes use: an admitted window sees a fact only
-    // while its witness thread still lives in a Project that window may read.
     const codeHomeActivity = new CodeHomeActivityService({
       listProjects: async (windowId) =>
         (await projectService.bootstrap(windowId)).active.map((project) => String(project.id)),
-      canReadThread: async ({ windowId, mode, threadId, projectId }) => {
-        // A projection can still hold a purged thread's row, so the tombstone
-        // — not the projection alone — is the purge authority, as the
-        // AgentRun parent-thread check treats it.
-        if (
+      canReadThread: createActivityThreadReader({
+        isPurged: (threadId) =>
           persistence.connection
             .prepare("SELECT 1 FROM thread_purge_tombstone WHERE thread_id = ?")
-            .get(threadId) !== undefined
-        )
-          return false;
-        if (mode === "code") {
-          const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
-          if (thread === undefined) return false;
-          return (
-            String(thread.projectId) === projectId &&
-            canAccessCodeProject(windowId, thread.projectId)
-          );
-        }
-        if (mode === "work") {
-          const thread = workThreadProjection.read(decodeWorkThreadId(threadId));
-          if (thread === undefined) return false;
-          return (
-            String(thread.projectId) === projectId &&
-            (personPairedDevice(windowId) ||
-              windowCanAccessWorkProject({
-                workspace: readWindowReach(windowId),
-                projectId: thread.projectId,
-              }))
-          );
-        }
-        const thread = persistence.readChatThread(decodeChatThreadId(threadId));
-        if (
-          thread === undefined ||
-          thread.lifecycle === "deleting" ||
-          thread.lifecycle === "deleted"
-        )
-          return false;
-        // A projectless Chat turn is the person's own; the route already
-        // admits only the host person and paired devices acting as them.
-        if (thread.projectId === undefined) return projectId === null;
-        const workspace = readWindowReach(windowId);
-        return (
-          String(thread.projectId) === projectId &&
-          (personPairedDevice(windowId) ||
-            (workspace !== undefined && windowAdmitsProject(workspace, "chat", thread.projectId)))
-        );
-      },
+            .get(threadId) !== undefined,
+        readCodeThread: (threadId) => persistence.readCodeThread(threadId),
+        readWorkThread: (threadId) => workThreadProjection.read(threadId),
+        readChatThread: (threadId) => persistence.readChatThread(threadId),
+        canAccessCodeProject,
+        readWindowReach,
+        isPairedDevice: deps.isPairedDeviceScope,
+        isPersonPairedDevice: personPairedDevice,
+      }),
       readFacts: (input) => readActivityFacts(persistence.connection, input),
       projectionHeld: () => activityHistoryHeld(persistence.connection),
       listForgeScope: async (windowId) =>

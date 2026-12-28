@@ -90,15 +90,19 @@ const WORK_READS = ["waiting-requests", "working-threads", "finished-threads"] a
 /** The reads whose rows say something the host's board answered. */
 const BOARD_READS = ["finished-threads", "recent-threads", "pinned-threads"] as const;
 
-/** A Home with nothing on it yet: what it will show, once, in the page's middle. */
-function HomeNothingYet() {
+/**
+ * A Home with nothing on it: what it will show, once, in the page's middle.
+ * "Yet" holds only for a window with no threads. Beside a sidebar of them,
+ * work may have finished and been looked at the same day.
+ */
+function HomeNothingYet(props: { readonly hasThreads: boolean }) {
   return (
     <div className="surface-page-empty">
       <OctantEmpty
-        detail="Threads that need you, work or finish are listed here, from every Project."
+        detail="Threads that need you, work or finish show here, from every Project."
         icon={<House size={24} />}
         layout="line"
-        title="Nothing here yet"
+        title={props.hasThreads ? "Nothing new right now" : "Nothing here yet"}
       />
     </div>
   );
@@ -481,7 +485,16 @@ export function HomeSectionsView(props: HomeSectionsProps) {
           <>
             <StaleReport onStale={props.onStale} stale={stale} />
             <HomeColumns
-              empty={answered ? <HomeNothingYet /> : undefined}
+              empty={
+                answered ? (
+                  <HomeNothingYet
+                    hasThreads={
+                      props.sources.recentWork.listedInSidebar ||
+                      props.sources.recentWork.threads.length > 0
+                    }
+                  />
+                ) : undefined
+              }
               main={columnOf("main")}
               quiet={quiet}
               side={columnOf("side")}

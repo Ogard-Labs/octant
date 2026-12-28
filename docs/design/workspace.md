@@ -4004,7 +4004,8 @@ the host's placement. Touch and keyboard use never hold, because neither hovers.
 An empty Board says “No open threads in Work or Code” once, in the page's one
 empty box, and draws no lane. Its sentence says what the Board lists, since the
 sidebar beside it may list settled threads and Chats: “Each one shows here until
-you settle it, and Chats stay in the sidebar.” (2026-12-28). A ready, unfiltered Board offers **New thread** when the window can
+you settle it, and Chats stay in the sidebar.” (2026-12-28).
+A ready, unfiltered Board offers **New thread** when the window can
 open the usual draft. It sends nothing. A filtered Board offers **Clear
 filters** instead. Clearing the filters returns focus to **Search threads**.
 **Filter** opens a bar under the toolbar

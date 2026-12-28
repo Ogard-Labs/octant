@@ -646,10 +646,12 @@ wears a chip. Home has no frosted or glass surface
 **A quiet Home.** When nothing waits, works or has finished, Home is the title
 and whichever of pull requests, limits and numbers have data. With none of those
 either, and once every read has answered, the page's middle says once what it is
-for: "Nothing here yet" over "Threads that need you, work or finish are listed
-here, from every Project." The ground then stands behind the page and
-keeps clear of its words ([Application ground](application-ground.md#the-ground)). Steps that only set a source up are left out of a quiet
-Home; a read that failed is still said.
+for: "Nothing here yet" over "Threads that need you, work or finish show here,
+from every Project." A window that lists threads has had something, so there the
+title is "Nothing new right now" (2026-12-28). The ground then stands behind the
+page and keeps clear of its words
+([Application ground](application-ground.md#the-ground)). Steps that only set a
+source up are left out of a quiet Home; a read that failed is still said.
 
 **Loading.** The opening outline draws the page's own head and only what the
 window already knows is coming: Needs you, Working and Finished
@@ -999,11 +1001,14 @@ cancelled outcome, and a Code turn counts as canceled when the journal recorded
 the person's stop request before it was interrupted. Any other interruption,
 such as a restart, counts as failed.
 
-The read authorizes every record against the thread that witnessed it and
-freezes the answer in a snapshot that the drill-down pages from. Losing access
-to any witness, including one that counted only toward the comparison, or a
-change to the Project set expires the snapshot, and the page answers
-`authorization-changed` with no totals.
+The read authorizes every record against the thread that witnessed it. A merge
+or a closure asks that the window hold the thread's Project. A finished run says
+no more than the sidebar already does, so a window on this computer counts it
+for every thread it lists, whichever Project is open (2026-12-28); a paired
+device keeps the Project rule. The read freezes the answer in a snapshot that
+the drill-down pages from. Losing access to any witness, including one that
+counted only toward the comparison, or a change to the Project set expires the
+snapshot, and the page answers `authorization-changed` with no totals.
 
 A GitHub source answers through the connected account's `gh` and counts only
 that account's own merges, closures and releases. Each count is a

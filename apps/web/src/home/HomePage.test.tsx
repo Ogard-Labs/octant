@@ -119,12 +119,22 @@ describe("the Home page", () => {
     expect(within(quiet!).getByText("Nothing here yet")).toBeVisible();
     expect(
       within(quiet!).getByText(
-        "Threads that need you, work or finish are listed here, from every Project.",
+        "Threads that need you, work or finish show here, from every Project.",
       ),
     ).toBeVisible();
     // Nothing is announced at zero, and no step is asked for on an empty day.
     expect(pageHeader()).not.toHaveTextContent(/\b0\b|\bNo threads?\b/);
     expect(container.querySelector(".home-note")).toBeNull();
+  });
+
+  it("does not say yet beside a sidebar of threads the person has already looked at", async () => {
+    renderHome({
+      sources: homeSources({
+        recentWork: { ...homeSources().recentWork, listedInSidebar: true },
+      }),
+    });
+    expect(await screen.findByText("Nothing new right now")).toBeVisible();
+    expect(screen.queryByText("Nothing here yet")).toBeNull();
   });
 
   it("puts what works first, then the day's and week's numbers and the limits beside it, in their period", async () => {
