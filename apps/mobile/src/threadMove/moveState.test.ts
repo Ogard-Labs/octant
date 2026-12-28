@@ -27,7 +27,7 @@ const preview: MovePreview = {
   turns: 1,
   bytes: 900,
 };
-const checkout: NonNullable<MovePreview[typeof THREAD_ROUTE.checkout]> = {
+const checkout: NonNullable<MovePreview["checkout"]> = {
   checkout: {
     repository: "b".repeat(64),
     head: "c".repeat(40),
@@ -38,7 +38,7 @@ const checkout: NonNullable<MovePreview[typeof THREAD_ROUTE.checkout]> = {
   project: { projectId: destination, bindingRevisionId: destination, name: "Octant" },
 };
 
-const folder: NonNullable<MovePreview[typeof THREAD_ROUTE.folder]> = {
+const folder: NonNullable<MovePreview["folder"]> = {
   source: { nameDigest: "a".repeat(64), bindingDigest: "a".repeat(64), plan: true },
   project: { ...checkout.project, version: 1, providerVersion: 1 },
 };
@@ -81,8 +81,8 @@ describe("where a move stands on the phone", () => {
   });
 
   it("measures the one message in bytes for a checkout and characters elsewhere", () => {
-    const checkedOut = { [THREAD_ROUTE.checkout]: checkout };
-    const folderOnly = { [THREAD_ROUTE.folder]: folder };
+    const checkedOut = { checkout };
+    const folderOnly = { folder };
     expect(movedThreadRoute(checkedOut)).toBe(THREAD_ROUTE.checkout);
     expect(movedThreadRoute(folderOnly)).toBe(THREAD_ROUTE.folder);
     expect(movedThreadRoute({})).toBe(THREAD_ROUTE.text);
@@ -97,18 +97,18 @@ describe("where a move stands on the phone", () => {
 
   it("continues only where the new computer can take the first message", () => {
     expect(moveCanContinue(preview)).toBe(true);
-    expect(moveCanContinue({ ...preview, [THREAD_ROUTE.checkout]: checkout })).toBe(false);
+    expect(moveCanContinue({ ...preview, checkout })).toBe(false);
     const ready: MovePreview = {
       ...preview,
-      canContinueCode: true,
-      [THREAD_ROUTE.checkout]: {
+      canStartCheckout: true,
+      checkout: {
         ...checkout,
         project: { ...checkout.project, versions: { project: 1, provider: 1 } },
       },
     };
     expect(moveCanContinue(ready)).toBe(true);
-    expect(moveCanContinue({ ...preview, [THREAD_ROUTE.folder]: folder })).toBe(true);
-    expect(moveCanContinue({ ...ready, [THREAD_ROUTE.folder]: folder })).toBe(false);
+    expect(moveCanContinue({ ...preview, folder })).toBe(true);
+    expect(moveCanContinue({ ...ready, folder })).toBe(false);
     expect(
       moveCanContinue({ ...preview, attachmentReview: [{ turn: 1, name: "a.txt", bytes: 1 }] }),
     ).toBe(false);
@@ -120,7 +120,7 @@ describe("what the review says", () => {
     const review = moveReview(
       {
         ...preview,
-        [THREAD_ROUTE.checkout]: checkout,
+        checkout,
         commitReview: [{ subject: "", paths: ["a.ts", "b.ts"] }],
         workingChanges: [{ path: "gone.ts", staged: true, unstaged: false, deleted: true }],
         untracked: ["new.ts"],
@@ -169,7 +169,7 @@ describe("what the review says", () => {
     const review = moveReview(
       {
         ...preview,
-        [THREAD_ROUTE.folder]: folder,
+        folder,
       },
       "Studio Mac",
     );

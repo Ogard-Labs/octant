@@ -1,4 +1,3 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   PersonalMoveCommand,
   PersonalMoveResult,
@@ -23,8 +22,8 @@ export function MoveContentReview({
 }) {
   const {
     projectChoice,
-    [THREAD_ROUTE.folder]: folderMove,
-    [THREAD_ROUTE.checkout]: checkoutMove,
+    folder: folderMove,
+    checkout: checkoutMove,
     turns,
     bytes,
     sourceSchedules,

@@ -3,6 +3,7 @@ import {
   GitHandoverRecord,
   PersonalMoveHistory,
   PersonalMoveRecord,
+  PersistedPersonalMoveRecord,
 } from "@octant/contracts/thread-move-requests";
 import { CHANGE_NOTICE_DISMISSED, ChangeNoticeDismissed } from "@octant/contracts/access-activity";
 import {
@@ -908,7 +909,9 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register(CONTEXT_COMPACTION_EVENT_NAMES.requested, 1, ContextCompactionRequested)
     .register(CONTEXT_COMPACTION_EVENT_NAMES.completed, 1, ContextCompactionCompleted)
     .register(CONTEXT_COMPACTION_EVENT_NAMES.failed, 1, ContextCompactionFailed)
-    .register("thread.personal-move@1", 1, PersonalMoveRecord)
+    .register("thread.personal-move@1", 1, PersonalMoveRecord, {
+      persistedSchema: PersistedPersonalMoveRecord,
+    })
     .register("thread.git-handover@1", 1, GitHandoverRecord)
     .register("thread.personal-history@1", 1, PersonalMoveHistory)
     .register("chat.settings-updated@1", 1, FolderlessSettingsUpdated)

@@ -1,4 +1,4 @@
-import { THREAD_ROUTE, MOVE_FIELD, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
 import { lstat, realpath, readdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -100,7 +100,7 @@ function portableTurn(turn: FolderTurnState) {
 }
 
 export function folderMoveCommand(move: PersonalMove, threadId: string, title: string) {
-  const folderTarget = move[THREAD_ROUTE.folder];
+  const folderTarget = move.folder;
   if (!folderTarget) throw new Error("Missing Project.");
   const { project, source } = folderTarget;
   return decodeFolderThreadCommand({
@@ -149,7 +149,7 @@ export function personalFolderMoves(options: {
     return { project, revision, provider, model };
   }
   function current(move: PersonalMove, createdId?: string) {
-    const folderTarget = move[THREAD_ROUTE.folder];
+    const folderTarget = move.folder;
     if (!folderTarget) return false;
     const { project } = folderTarget;
     const bound = persistence.readProject(decodeProjectId(project.projectId));
@@ -224,7 +224,7 @@ export function personalFolderMoves(options: {
       );
     },
     canReceiveDocuments(move: PersonalMove, conversation: MovedConversation) {
-      const folderTarget = move[THREAD_ROUTE.folder];
+      const folderTarget = move.folder;
       if (!folderTarget?.source.scratch || conversation.commits || !conversation.files)
         return false;
       const project = persistence.readProject(decodeProjectId(folderTarget.project.projectId));
@@ -281,7 +281,7 @@ export function personalFolderMoves(options: {
         provider: provider.id,
         providerName: provider.displayName,
         model,
-        [MOVE_FIELD.folderProject]: {
+        folderProject: {
           name: project.name,
           projectId: project.id,
           bindingRevisionId: revision.revisionId,
@@ -438,7 +438,7 @@ export function personalFolderMoves(options: {
       authorized: () => boolean,
       commit: (write: () => void) => void,
     ) {
-      const folderTarget = move[THREAD_ROUTE.folder];
+      const folderTarget = move.folder;
       if (!folderTarget || !current(move) || !authorized())
         throw new Error("The thread move changed.");
       if (folderTarget.source.scratch) {

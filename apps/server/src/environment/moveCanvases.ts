@@ -93,10 +93,7 @@ export function bindMoveCanvases(histories: Histories, move: PersonalMove, threa
   if (!reviewCanvases(histories, move.threadId, mode)) throw Error("Unsupported artifact history.");
   const provenance = {
     hostId: LOCAL_HOST_ID,
-    projectId:
-      move[THREAD_ROUTE.checkout]?.project.projectId ??
-      move[THREAD_ROUTE.folder]?.project.projectId ??
-      null,
+    projectId: move.checkout?.project.projectId ?? move.folder?.project.projectId ?? null,
     threadId,
   };
   return histories.map((history): Parameters<CanvasService["carryMovedCanvas"]>[0] => {

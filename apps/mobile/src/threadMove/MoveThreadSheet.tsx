@@ -1,4 +1,3 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   AccessibilityInfo,
@@ -428,7 +427,7 @@ function Review(
     preview.canSummarize === true &&
     preview.summaryProvider !== undefined &&
     preview.summaryModel !== undefined &&
-    (preview[THREAD_ROUTE.folder] !== undefined || preview[THREAD_ROUTE.checkout] !== undefined);
+    (preview.folder !== undefined || preview.checkout !== undefined);
   // The offer holds for the review it was made with; a changed review asks again.
   const summarize = canSummarize && summaryOf === preview.review;
   const ready = mayContinue && actsThere(destination);
@@ -462,7 +461,7 @@ function Review(
     );
   };
   const selectFile = (path: string) => {
-    const { [THREAD_ROUTE.checkout]: checkout, untracked } = preview;
+    const { checkout, untracked } = preview;
     if (checkout === undefined || untracked === undefined) return;
     const chosen = new Set(preview.selectedUntracked);
     if (!chosen.delete(path)) chosen.add(path);
@@ -476,7 +475,7 @@ function Review(
       selectedUntracked: untracked.filter((file) => chosen.has(file)),
     });
   };
-  const newFiles = preview[THREAD_ROUTE.checkout] === undefined ? [] : (preview.untracked ?? []);
+  const newFiles = preview.checkout === undefined ? [] : (preview.untracked ?? []);
   const model = `${preview.providerName} · ${preview.model}`;
   return (
     <>
@@ -538,7 +537,7 @@ function Review(
               : !ready
                 ? MOVE_COPY.continueLost(name)
                 : !fits
-                  ? preview[THREAD_ROUTE.checkout] === undefined
+                  ? preview.checkout === undefined
                     ? MOVE_COPY.tooLong
                     : MOVE_COPY.tooLongCheckout
                   : MOVE_COPY.continueCost(name, model)

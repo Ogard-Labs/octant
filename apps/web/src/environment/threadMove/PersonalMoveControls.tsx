@@ -283,7 +283,7 @@ function ConfirmMove({
     preview.canSummarize &&
     preview.summaryProvider &&
     preview.summaryModel &&
-    (preview[THREAD_ROUTE.folder] || preview[THREAD_ROUTE.checkout])
+    (preview.folder || preview.checkout)
       ? JSON.stringify([preview.review, preview.summaryProvider, preview.summaryModel])
       : undefined;
   const summarize = !!summary && summaryReview === summary;
@@ -383,7 +383,7 @@ function ConfirmMove({
             rows={3}
             onChange={(event) => message?.change({ continuing, prompt: event.target.value })}
           />
-          {preview[THREAD_ROUTE.checkout] && exceedsLimit ? (
+          {preview.checkout && exceedsLimit ? (
             <span>Shorten the next message to 64 KiB or less.</span>
           ) : null}
           {!ready && (

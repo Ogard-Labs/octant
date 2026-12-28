@@ -142,14 +142,20 @@ describe("asking to move the current thread", () => {
 describe("move continuation", () => {
   it("accepts a move without a message or a single reviewed route", () => {
     expect(requestedMoveContinuation({})).toBeUndefined();
-    expect(requestedMoveContinuation({ continueChat: true })).toBe("chat");
-    expect(requestedMoveContinuation({ continueWork: true })).toBe("work");
-    expect(requestedMoveContinuation({ continueCode: true })).toBe("code");
+    expect(requestedMoveContinuation({ continueText: true })).toBe("chat");
+    expect(requestedMoveContinuation({ continueFolder: true })).toBe("work");
+    expect(requestedMoveContinuation({ continueCheckout: true })).toBe("code");
   });
 
   it("rejects conflicting requests from any pair of routes", () => {
-    expect(requestedMoveContinuation({ continueChat: true, continueWork: true })).toBe("conflict");
-    expect(requestedMoveContinuation({ continueChat: true, continueCode: true })).toBe("conflict");
-    expect(requestedMoveContinuation({ continueWork: true, continueCode: true })).toBe("conflict");
+    expect(requestedMoveContinuation({ continueText: true, continueFolder: true })).toBe(
+      "conflict",
+    );
+    expect(requestedMoveContinuation({ continueText: true, continueCheckout: true })).toBe(
+      "conflict",
+    );
+    expect(requestedMoveContinuation({ continueFolder: true, continueCheckout: true })).toBe(
+      "conflict",
+    );
   });
 });

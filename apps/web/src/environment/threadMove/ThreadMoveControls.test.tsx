@@ -649,7 +649,7 @@ it("reviews every commit and its files before moving even when the working tree 
           model: "Example",
           turns: 2,
           bytes: 900,
-          code: {
+          checkout: {
             checkout: {
               repository: "a".repeat(64),
               head: "d".repeat(40),

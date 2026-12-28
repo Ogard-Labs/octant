@@ -324,7 +324,7 @@ export function gitHandovers(options: {
         const start = options.managedMoveCommand(
           {
             ...settings,
-            [THREAD_ROUTE.checkout]: {
+            checkout: {
               checkout,
               project: { ...projectChoice, name: project.name },
             },

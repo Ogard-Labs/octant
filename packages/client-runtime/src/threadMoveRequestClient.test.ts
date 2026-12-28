@@ -364,14 +364,17 @@ describe("a move a paired phone asks its thread's computer for", () => {
       name: "Devbox",
       destination,
       destinationThreadId: thread.threadId,
-      nextChat: next,
+      nextText: next,
     } as const;
     expect(movedFirstMessage("chat", complete)).toEqual(next);
     expect(movedFirstMessage("work", complete)).toBeUndefined();
-    expect(movedFirstMessage("chat", { ...complete, nextWork: next })).toBeUndefined();
-    expect(movedFirstMessage("work", { ...complete, nextWork: next })).toBeUndefined();
+    expect(movedFirstMessage("chat", { ...complete, nextFolder: next })).toBeUndefined();
+    expect(movedFirstMessage("work", { ...complete, nextFolder: next })).toBeUndefined();
     expect(
-      movedFirstMessage("code", { ...complete, nextCode: { ...next, checkoutId: destination } }),
+      movedFirstMessage("code", {
+        ...complete,
+        nextCheckout: { ...next, checkoutId: destination },
+      }),
     ).toBeUndefined();
     const there = { hostId: destination, authenticatedFetch: vi.fn(async () => Response.json({})) };
     const send = (hostId: string) =>
@@ -402,8 +405,8 @@ describe("a move a paired phone asks its thread's computer for", () => {
 
 describe("continuing after a move", () => {
   it("requests exactly one start using the installed host's field for the selected route", () => {
-    expect(moveContinuation("chat")).toEqual({ continueChat: true });
-    expect(moveContinuation("work")).toEqual({ continueWork: true });
-    expect(moveContinuation("code")).toEqual({ continueCode: true });
+    expect(moveContinuation("chat")).toEqual({ continueText: true });
+    expect(moveContinuation("work")).toEqual({ continueFolder: true });
+    expect(moveContinuation("code")).toEqual({ continueCheckout: true });
   });
 });

@@ -1,7 +1,9 @@
-import { THREAD_ROUTE, MOVE_FIELD } from "@octant/contracts/thread-protocol";
+import {} from "@octant/contracts/thread-protocol";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
 import {
   PERSONAL_MOVE_COMMAND_PATH,
+  decodePersonalMoveCommand,
+  encodePersonalMoveResult,
   type PersonalMoveCommand,
   type PersonalMoveResult,
 } from "@octant/contracts/thread-move-requests";
@@ -29,7 +31,7 @@ export function createMockThreadMoves(input: {
   readonly folderThreadIds: ReadonlySet<string>;
   readonly provider: { readonly id: string; readonly name: string; readonly model: string };
   readonly project: { readonly projectId: string; readonly bindingRevisionId: string };
-}): (request: MockRequest) => PersonalMoveResult | undefined {
+}): (request: MockRequest) => ReturnType<typeof encodePersonalMoveResult> | undefined {
   const moves = new Map<string, "pending" | "complete">();
   const name = input.computers.find(({ memberId }) => memberId === input.reachable)?.name ?? "";
   const destination = input.reachable;
@@ -48,13 +50,13 @@ export function createMockThreadMoves(input: {
       return {
         ...common,
         canSummarize: true,
-        [MOVE_FIELD.canStartCheckout]: true,
+        canStartCheckout: true,
         summaryProvider: input.provider.name,
         summaryModel: input.provider.model,
         turns: 25,
         bytes: 48_300,
         projectChoice: input.project,
-        [THREAD_ROUTE.checkout]: {
+        checkout: {
           checkout: {
             repository: REVIEW,
             head: COMMIT,
@@ -84,7 +86,7 @@ export function createMockThreadMoves(input: {
         ...common,
         turns: 3,
         bytes: 9_400,
-        [THREAD_ROUTE.folder]: {
+        folder: {
           source: { nameDigest: REVIEW, bindingDigest: REVIEW, plan: false },
           project: { ...input.project, name: "Launch", version: 1, providerVersion: 1 },
         },
@@ -127,6 +129,8 @@ export function createMockThreadMoves(input: {
   };
   return (request) =>
     request.method === "POST" && request.path === PERSONAL_MOVE_COMMAND_PATH
-      ? answer(JSON.parse(String(request.body ?? "{}")) as PersonalMoveCommand)
+      ? encodePersonalMoveResult(
+          answer(decodePersonalMoveCommand(JSON.parse(String(request.body ?? "{}")))),
+        )
       : undefined;
 }

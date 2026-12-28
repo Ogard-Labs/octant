@@ -1,4 +1,4 @@
-import { THREAD_PROTOCOL, THREAD_ROUTE, MOVE_FIELD } from "@octant/contracts/thread-protocol";
+import { THREAD_PROTOCOL, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createHash, randomUUID } from "node:crypto";
 import {
   automationIsFollowUp,
@@ -177,8 +177,8 @@ const reviewOf = ({
   digest: sum,
   provider,
   model,
-  [THREAD_ROUTE.checkout]: checkoutTarget,
-  [THREAD_ROUTE.folder]: folderTarget,
+  checkout: checkoutTarget,
+  folder: folderTarget,
 }: Omit<PersonalMove, "moveId">) =>
   digest(
     JSON.stringify([
@@ -865,9 +865,9 @@ export class PersonalThreadMoves {
           ? { withUntracked: true as const }
           : {}),
         ...(snapshot.checkout
-          ? { checkout: snapshot.checkout, [MOVE_FIELD.offerCheckoutStart]: true as const }
+          ? { checkout: snapshot.checkout, offerCheckoutStart: true as const }
           : {}),
-        ...(snapshot.folder ? { [THREAD_ROUTE.folder]: snapshot.folder } : {}),
+        ...(snapshot.folder ? { folder: snapshot.folder } : {}),
       });
     if (!authorized()) return unavailable;
     let peer = await check();
@@ -971,8 +971,7 @@ export class PersonalThreadMoves {
         "The destination could not confirm support for new files. Check its connection and version or review the move without those files.",
       );
     if (projectChoice) {
-      const match =
-        peer?.status === "ready" ? (peer.project ?? peer[MOVE_FIELD.folderProject]) : undefined;
+      const match = peer?.status === "ready" ? (peer.project ?? peer.folderProject) : undefined;
       if (
         !match ||
         match.projectId !== projectChoice.projectId ||
@@ -990,7 +989,7 @@ export class PersonalThreadMoves {
       ((snapshot.conversation.files || snapshot.conversation.commits) &&
         (snapshot.folder?.scratch ? !peer.canReceiveDocuments : !peer.project?.versions)) ||
       Boolean(peer.project) !== Boolean(snapshot.checkout) ||
-      Boolean(peer[MOVE_FIELD.folderProject]) !== Boolean(snapshot.folder)
+      Boolean(peer.folderProject) !== Boolean(snapshot.folder)
     )
       return snapshot.folder
         ? refuse(
@@ -1001,12 +1000,12 @@ export class PersonalThreadMoves {
               "The destination needs a Project with the same repository at this commit and an enabled provider.",
             )
           : unavailable;
-    const folderProject = peer[MOVE_FIELD.folderProject];
+    const folderProject = peer.folderProject;
     const target =
       snapshot.folder && folderProject
-        ? { [THREAD_ROUTE.folder]: { source: snapshot.folder, project: folderProject } }
+        ? { folder: { source: snapshot.folder, project: folderProject } }
         : snapshot.checkout && peer.project
-          ? { [THREAD_ROUTE.checkout]: { checkout: snapshot.checkout, project: peer.project } }
+          ? { checkout: { checkout: snapshot.checkout, project: peer.project } }
           : {};
     const { revision, digest: sum } = snapshot;
     const { provider, model } = peer;
@@ -1087,7 +1086,7 @@ export class PersonalThreadMoves {
 
   #threadHead(move: Omit<PersonalMove, "moveId">) {
     return this.#options.persistence.journal.latestAggregateEvent({
-      aggregateType: move[THREAD_ROUTE.checkout] ? "thread.checkout" : "thread.folder",
+      aggregateType: move.checkout ? "thread.checkout" : "thread.folder",
       aggregateId: move.threadId,
     });
   }
@@ -1208,7 +1207,7 @@ export class PersonalThreadMoves {
     const { threadId } = move;
     // A planned move already holds its source. Check stability under the
     // caller's own authority without applying the scheduler's hold filter.
-    const { [THREAD_ROUTE.checkout]: checkoutTarget, [THREAD_ROUTE.folder]: folderTarget } = move;
+    const { checkout: checkoutTarget, folder: folderTarget } = move;
     const projectMove = checkoutTarget || folderTarget;
     const before = projectMove && windowId && (await this.#sourceFingerprint(threadId, windowId));
     if (projectMove && !before) return;
@@ -1235,14 +1234,14 @@ export class PersonalThreadMoves {
 
   async #settleCheckpoint(sender: string, move: PersonalMove): Promise<PersonalMoveReply> {
     const { threadId } = move;
-    const { [THREAD_ROUTE.checkout]: checkoutTarget, [THREAD_ROUTE.folder]: folderTarget } = move;
+    const { checkout: checkoutTarget, folder: folderTarget } = move;
     const { canCheckpoint, permissionVersion, self } = this.#options;
     const current = () =>
       move.source === self() && move.destination === sender && canCheckpoint?.(sender, "send");
     if (
       !move.checkpoint ||
       !current() ||
-      move[MOVE_FIELD.continueCheckout] ||
+      move.continueCheckout ||
       Boolean(checkoutTarget) === Boolean(folderTarget)
     )
       return denied;
@@ -1518,7 +1517,7 @@ export class PersonalThreadMoves {
           items.push({
             from,
             moveId: move.moveId,
-            mode: move[THREAD_ROUTE.checkout] ? THREAD_ROUTE.checkout : THREAD_ROUTE.folder,
+            mode: move.checkout ? THREAD_ROUTE.checkout : THREAD_ROUTE.folder,
             title: row.title,
             takenAt: move.checkpoint.takenAt,
           });
@@ -1536,7 +1535,7 @@ export class PersonalThreadMoves {
       !admitsCheckpoint?.(windowId, move)
     )
       return unavailable;
-    const { [THREAD_ROUTE.checkout]: checkoutTarget, [THREAD_ROUTE.folder]: folderTarget } = move;
+    const { checkout: checkoutTarget, folder: folderTarget } = move;
     const projectId = checkoutTarget?.project.projectId ?? folderTarget?.project.projectId;
     if (!projectId) return unavailable;
     const started = {
@@ -1576,8 +1575,7 @@ export class PersonalThreadMoves {
         if (!target || !("project" in target) || !target.project) return unavailable;
       } else if (folderTarget) {
         const target = await folderMoves?.target(folderTarget.source, folderTarget.project);
-        if (!target || !(MOVE_FIELD.folderProject in target) || !target[MOVE_FIELD.folderProject])
-          return unavailable;
+        if (!target || !("folderProject" in target) || !target.folderProject) return unavailable;
       } else return unavailable;
       if (!ready() || moveHead(journal, INCOMING_MOVE, moveId)?.version !== head.version)
         return unavailable;
@@ -1775,7 +1773,7 @@ export class PersonalThreadMoves {
           !attachmentReview.length &&
           snapshot.checkout &&
           peer.project?.versions &&
-          peer[MOVE_FIELD.canStartCheckout];
+          peer.canStartCheckout;
         const tracked = conversation.files?.filter((file) => !file.untracked);
         let phoneRequestId: string | undefined;
         if (peer.phoneRequired) {
@@ -1871,7 +1869,7 @@ export class PersonalThreadMoves {
                   })),
                 }
               : {}),
-            ...(canStartCheckout ? { [MOVE_FIELD.canStartCheckout]: canStartCheckout } : {}),
+            ...(canStartCheckout ? { canStartCheckout } : {}),
             ...chosen,
             ...target,
             destination,
@@ -2014,7 +2012,7 @@ export class PersonalThreadMoves {
               moveId: command.phoneRequestId ?? randomUUID(),
               ...(stored ? { noteDigest: stored.digest } : {}),
               ...(continuation === THREAD_ROUTE.checkout
-                ? { [MOVE_FIELD.continueCheckout]: true as const }
+                ? { continueCheckout: true as const }
                 : {}),
             };
             this.#record(
@@ -2046,7 +2044,7 @@ export class PersonalThreadMoves {
       }
       if (!head || head.record.phase === "cancelled") return this.#status(head);
       const { move } = head.record;
-      const { [THREAD_ROUTE.checkout]: checkoutTarget, [THREAD_ROUTE.folder]: folderTarget } = move;
+      const { checkout: checkoutTarget, folder: folderTarget } = move;
       const { destination, moveId } = move;
       const allowed = () => sourceCurrent() && move.source === self() && this.#canSend(destination);
       if (!allowed()) return this.#status(head);
@@ -2140,13 +2138,13 @@ export class PersonalThreadMoves {
         const claimCheckoutStart =
           command.kind === "confirm" &&
           continuation === THREAD_ROUTE.checkout &&
-          move[MOVE_FIELD.continueCheckout] &&
+          move.continueCheckout &&
           this.#options.permissionVersion(destination) === move.sendVersion;
         const reply = await send(destination, {
           kind: "activate",
           move,
           destinationThreadId,
-          ...(claimCheckoutStart ? { [MOVE_FIELD.claimCheckoutStart]: true as const } : {}),
+          ...(claimCheckoutStart ? { claimCheckoutStart: true as const } : {}),
         });
         if (
           reply?.status === "active" &&
@@ -2170,20 +2168,16 @@ export class PersonalThreadMoves {
               destinationThreadId,
               name: this.#name(destination),
             };
-            const {
-              [MOVE_FIELD.newCheckout]: newCheckout,
-              [MOVE_FIELD.textVersion]: textVersion,
-              [MOVE_FIELD.folderVersion]: folderVersion,
-            } = reply;
+            const { newCheckout, textVersion, folderVersion } = reply;
             if (
               continuation === THREAD_ROUTE.checkout &&
-              move[MOVE_FIELD.continueCheckout] &&
+              move.continueCheckout &&
               checkoutTarget &&
               newCheckout
             )
               return {
                 ...completed,
-                [MOVE_FIELD.nextCheckout]: {
+                nextCheckout: {
                   ...newCheckout,
                   submissionId: moveId,
                 },
@@ -2196,7 +2190,7 @@ export class PersonalThreadMoves {
             )
               return {
                 ...completed,
-                [MOVE_FIELD.nextText]: {
+                nextText: {
                   expectedVersion: textVersion,
                   submissionId: moveId,
                 },
@@ -2204,7 +2198,7 @@ export class PersonalThreadMoves {
             if (continuation === THREAD_ROUTE.folder && folderTarget && folderVersion)
               return {
                 ...completed,
-                [MOVE_FIELD.nextFolder]: {
+                nextFolder: {
                   expectedVersion: folderVersion,
                   submissionId: moveId,
                 },
@@ -2251,7 +2245,7 @@ export class PersonalThreadMoves {
         );
       }
       if (request.kind === "check") {
-        const folderSource = request[THREAD_ROUTE.folder];
+        const folderSource = request.folder;
         const receiveVersion = this.#options.permissionVersion(sender);
         if (folderSource && request.checkout) return denied;
         if (
@@ -2271,8 +2265,7 @@ export class PersonalThreadMoves {
         if (request.withUntracked && !request.withFiles) return denied;
         if (request.withUntracked && !request.checkout) return denied;
         if (
-          ((request.withFiles && !folderSource?.scratch) ||
-            request[MOVE_FIELD.offerCheckoutStart]) &&
+          ((request.withFiles && !folderSource?.scratch) || request.offerCheckoutStart) &&
           !request.checkout
         )
           return denied;
@@ -2314,7 +2307,7 @@ export class PersonalThreadMoves {
                 bytes,
                 request.projectChoice,
                 request.withFiles,
-                request[MOVE_FIELD.offerCheckoutStart],
+                request.offerCheckoutStart,
                 request.findBase,
               )
             : undefined;
@@ -2346,14 +2339,14 @@ export class PersonalThreadMoves {
         };
       }
       const { move } = request;
-      const { [THREAD_ROUTE.checkout]: checkoutTarget, [THREAD_ROUTE.folder]: folderTarget } = move;
+      const { checkout: checkoutTarget, folder: folderTarget } = move;
       const { moveId } = move;
       if (
         move.source !== sender ||
         move.destination !== self() ||
         (folderTarget && checkoutTarget) ||
         (move.noteDigest && !folderTarget && !checkoutTarget) ||
-        (move[MOVE_FIELD.continueCheckout] && !checkoutTarget?.project.versions)
+        (move.continueCheckout && !checkoutTarget?.project.versions)
       )
         return denied;
       const head = moveHead(journal, INCOMING_MOVE, moveId);
@@ -2365,7 +2358,7 @@ export class PersonalThreadMoves {
         ((request.kind !== "prepare" && request.kind !== "prepare-part") ||
           !this.#canKeep(move) ||
           phoneRequired ||
-          move[MOVE_FIELD.continueCheckout] ||
+          move.continueCheckout ||
           folderTarget?.source.scratch ||
           (!folderTarget && !checkoutTarget?.project.versions) ||
           (request.kind === "prepare" &&
@@ -2388,7 +2381,7 @@ export class PersonalThreadMoves {
       if (
         prior &&
         (reviewOf(prior.move) !== reviewOf(move) ||
-          prior.move[MOVE_FIELD.continueCheckout] !== move[MOVE_FIELD.continueCheckout] ||
+          prior.move.continueCheckout !== move.continueCheckout ||
           prior.move.noteDigest !== move.noteDigest)
       )
         return denied;
@@ -2396,7 +2389,7 @@ export class PersonalThreadMoves {
         moveId +
         ":" +
         reviewOf(move) +
-        (move[MOVE_FIELD.continueCheckout] ? ":continue" : "") +
+        (move.continueCheckout ? ":continue" : "") +
         (move.noteDigest ?? "") +
         JSON.stringify(move.checkpoint ?? null);
       const discard = () => {
@@ -2480,8 +2473,7 @@ export class PersonalThreadMoves {
         );
         if (target && "reason" in target && target.reason)
           return { status: "refused", reason: target.reason };
-        if (!target || !(MOVE_FIELD.folderProject in target) || !target[MOVE_FIELD.folderProject])
-          return denied;
+        if (!target || !("folderProject" in target) || !target.folderProject) return denied;
       }
       if (checkoutTarget) {
         const target = await checkoutMoves?.target(
@@ -2533,7 +2525,7 @@ export class PersonalThreadMoves {
           if (!this.#options.canvases) return denied;
           bindMoveCanvases(request.conversation.canvases, move, destinationThreadId);
         }
-        if (move[MOVE_FIELD.continueCheckout] && request.conversation.attachments) return denied;
+        if (move.continueCheckout && request.conversation.attachments) return denied;
         if ((folderTarget || checkoutTarget) && researchSummary(request.conversation))
           return denied;
         if (
@@ -2588,7 +2580,7 @@ export class PersonalThreadMoves {
         return { status: "prepared", ...receipt };
       }
       if (!head) return denied;
-      return await this.#activate(head, ready, request[MOVE_FIELD.claimCheckoutStart]);
+      return await this.#activate(head, ready, request.claimCheckoutStart);
     } catch {
       return denied;
     }
@@ -2608,7 +2600,7 @@ export class PersonalThreadMoves {
     const { move, destinationThreadId } = prior;
     if (prior.phase !== "prepared" || !prior.contentId || !destinationThreadId || !ready())
       return denied;
-    const { [THREAD_ROUTE.checkout]: checkoutTarget, [THREAD_ROUTE.folder]: folderTarget } = move;
+    const { checkout: checkoutTarget, folder: folderTarget } = move;
     const { moveId, source: sender } = move;
     const receipt = { destinationThreadId, moveId, digest: move.digest };
     const discard = () =>
@@ -2672,7 +2664,7 @@ export class PersonalThreadMoves {
         else discard();
         const checkoutStart =
           claimCheckoutStart &&
-          move[MOVE_FIELD.continueCheckout] &&
+          move.continueCheckout &&
           this.#options.permissionVersion(sender) === move.receiveVersion
             ? checkoutMoves?.firstTurn(destinationThreadId)
             : undefined;
@@ -2684,7 +2676,7 @@ export class PersonalThreadMoves {
             phase: "active",
             move,
             destinationThreadId,
-            ...(checkoutStart ? { [MOVE_FIELD.checkoutStart]: checkoutStart } : {}),
+            ...(checkoutStart ? { checkoutStart } : {}),
             ...(restored ? { restoredInventory: restored } : {}),
           },
           remoteActor,
@@ -2761,14 +2753,14 @@ export class PersonalThreadMoves {
     if (active?.phase !== "active") return denied;
     const newCheckout =
       this.#options.permissionVersion(sender) === move.receiveVersion
-        ? active[MOVE_FIELD.checkoutStart]
+        ? active.checkoutStart
         : undefined;
     return {
       status: "active",
       ...receipt,
-      ...(textVersion ? { [MOVE_FIELD.textVersion]: textVersion } : {}),
-      ...(folderVersion ? { [MOVE_FIELD.folderVersion]: folderVersion } : {}),
-      ...(newCheckout ? { [MOVE_FIELD.newCheckout]: newCheckout } : {}),
+      ...(textVersion ? { textVersion } : {}),
+      ...(folderVersion ? { folderVersion } : {}),
+      ...(newCheckout ? { newCheckout } : {}),
     };
   }
 }

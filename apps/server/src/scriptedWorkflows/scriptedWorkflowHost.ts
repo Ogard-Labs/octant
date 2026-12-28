@@ -543,7 +543,7 @@ export function createScriptedWorkflowCodeReceiver(
           runtimeWorks: deps.readRuntimeWorks,
           resumability: (held, continuation, cutOffOperationId) => {
             const receipt = moveHead(deps.journal, INCOMING_MOVE, cutOffOperationId)?.record;
-            if (receipt?.codeStart && receipt.destinationThreadId === held.id)
+            if (receipt?.checkoutStart && receipt.destinationThreadId === held.id)
               return {
                 kind: "held",
                 detail:

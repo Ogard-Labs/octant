@@ -1,10 +1,6 @@
 import { MAX_CODE_OPERATION_TEXT_BYTES } from "@octant/contracts/code-operations";
-import type { FolderBoundRoute, ThreadRoute } from "@octant/contracts/thread-route";
-import {
-  MOVE_FIELD,
-  THREAD_ROUTE,
-  type MoveContinuationField,
-} from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE, type MoveContinuationField } from "@octant/contracts/thread-protocol";
 import { agentMentionNames, findAgentMentions } from "./agentMentions";
 import type {
   PersonalMoveCommand,
@@ -16,11 +12,7 @@ import type {
 export function requestedMoveContinuation(
   request: Pick<Extract<PersonalMoveCommand, { kind: "confirm" }>, MoveContinuationField>,
 ): ThreadRoute | "conflict" | undefined {
-  const {
-    [MOVE_FIELD.continueText]: text,
-    [MOVE_FIELD.continueFolder]: folder,
-    [MOVE_FIELD.continueCheckout]: checkout,
-  } = request;
+  const { continueText: text, continueFolder: folder, continueCheckout: checkout } = request;
   if ([text, folder, checkout].filter(Boolean).length > 1) return "conflict";
   if (checkout) return THREAD_ROUTE.checkout;
   if (folder) return THREAD_ROUTE.folder;
@@ -66,19 +58,19 @@ export function moveReviewDestination(result: PersonalMoveResult | undefined): s
 }
 
 type MovePreview = Extract<PersonalMoveResult, { status: "preview" }>;
-type MoveBinding = Pick<MovePreview, FolderBoundRoute>;
+type MoveBinding = Pick<MovePreview, "folder" | "checkout">;
 
 /** Reviews and signed moves use the same binding keys. Validate conflicts before acting. */
 export function movedThreadRoute(move: MoveBinding): ThreadRoute {
-  if (move[THREAD_ROUTE.checkout]) return THREAD_ROUTE.checkout;
-  if (move[THREAD_ROUTE.folder]) return THREAD_ROUTE.folder;
+  if (move.checkout) return THREAD_ROUTE.checkout;
+  if (move.folder) return THREAD_ROUTE.folder;
   return THREAD_ROUTE.text;
 }
 
 /** Checkout messages use a UTF-8 byte limit. The other composers count characters. */
 export function movedMessageCharacterLimit(move: MoveBinding): number | undefined {
-  if (move[THREAD_ROUTE.checkout]) return undefined;
-  return move[THREAD_ROUTE.folder] ? 200_000 : 1_000_000;
+  if (move.checkout) return undefined;
+  return move.folder ? 200_000 : 1_000_000;
 }
 
 export function movedMessageFits(move: MoveBinding, text: string): boolean {
@@ -91,7 +83,7 @@ export function movedMessageFits(move: MoveBinding, text: string): boolean {
 /** A new file selection can keep the message only for the same checkout,
  * Project, provider and model. */
 export function moveMessageKey(preview: MovePreview) {
-  const checkout = preview[THREAD_ROUTE.checkout];
+  const checkout = preview.checkout;
   return checkout
     ? JSON.stringify([preview.destination, preview.provider, preview.model, checkout])
     : preview.review;
@@ -99,13 +91,11 @@ export function moveMessageKey(preview: MovePreview) {
 
 /** The direct pairing is checked separately by the device sending the message. */
 export function moveCanContinue(preview: MovePreview): boolean {
-  const checkout = preview[THREAD_ROUTE.checkout];
+  const checkout = preview.checkout;
   if (preview.attachmentReview?.length) return false;
   if (!checkout) return true;
   return (
-    !preview[THREAD_ROUTE.folder] &&
-    preview[MOVE_FIELD.canStartCheckout] === true &&
-    checkout.project.versions !== undefined
+    !preview.folder && preview.canStartCheckout === true && checkout.project.versions !== undefined
   );
 }
 

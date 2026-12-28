@@ -2,6 +2,8 @@ import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { moveHead, OUTGOING_MOVE, threadMoveHeld } from "../persistence/threadMoveOwnership";
 import {
   decodePersonalMoveRequest,
+  encodePersonalMoveRequest,
+  encodePersonalMoveReply,
   decodePersonalMoveReply,
   PERSONAL_MOVE_PART_BYTES,
 } from "@octant/contracts/thread-move-requests";
@@ -18287,9 +18289,13 @@ describe("moving a personal conversation", () => {
             return replies.find((r) => r.status === "active");
           }
           const result = decodePersonalMoveReply(
-            await receiver().receive(
-              source,
-              decodePersonalMoveRequest(JSON.parse(JSON.stringify(request))),
+            encodePersonalMoveReply(
+              await receiver().receive(
+                source,
+                decodePersonalMoveRequest(
+                  JSON.parse(JSON.stringify(encodePersonalMoveRequest(request))),
+                ),
+              ),
             ),
           );
           if (request.kind === "check" && access.startWorkOnCheck) access.busy = true;
@@ -18822,7 +18828,7 @@ describe("moving a personal conversation", () => {
     });
     expect(JSON.stringify(reviewed)).not.toContain("Do not show");
     expect(box.persistence.readThreadsWithoutFolder()).toHaveLength(0);
-    expect(await command({ ...(await confirm()), continueChat: true })).toMatchObject({
+    expect(await command({ ...(await confirm()), continueText: true })).toMatchObject({
       status: "refused",
     });
     access.concurrentActivation = true;
@@ -19108,24 +19114,24 @@ describe("moving a personal conversation", () => {
 
   it("hands only the confirming window one fresh Chat submission after activation", async () => {
     const { command, confirm, threadId, box } = await pair();
-    const request = { ...(await confirm()), continueChat: true as const };
+    const request = { ...(await confirm()), continueText: true as const };
     const receipt = await command(request);
-    if (receipt.status !== "complete" || !receipt.nextChat)
+    if (receipt.status !== "complete" || !receipt.nextText)
       throw new Error("Missing turn receipt.");
     const id = decodeThreadId(receipt.destinationThreadId);
-    expect(box.service.read(id).thread.version).toBe(receipt.nextChat.expectedVersion);
+    expect(box.service.read(id).thread.version).toBe(receipt.nextText.expectedVersion);
     expect(box.fakeDriver.sentTurns).toHaveLength(0);
     for (const duplicate of [
       request,
       { kind: "retry" as const, threadId },
       { kind: "inspect" as const, threadId },
     ]) {
-      expect(await command(duplicate)).not.toHaveProperty("nextChat");
+      expect(await command(duplicate)).not.toHaveProperty("nextText");
     }
     const next = {
       kind: THREAD_COMMAND.text.sendTurn,
       threadId: id,
-      ...receipt.nextChat,
+      ...receipt.nextText,
       prompt: "Draft the conclusion",
     };
     const window = { windowId: decodeWindowId(crypto.randomUUID()) };
@@ -19147,7 +19153,7 @@ describe("moving a personal conversation", () => {
   it("keeps the original read-only across lost activation receipts, with one paused copy on retry", async () => {
     const { laptop, box, access, threadId, command, confirm, send } = await pair();
     access.lost = "activate";
-    expect(await command({ ...(await confirm()), continueChat: true })).toMatchObject({
+    expect(await command({ ...(await confirm()), continueText: true })).toMatchObject({
       status: "pending",
       canCancel: false,
     });
@@ -19160,7 +19166,7 @@ describe("moving a personal conversation", () => {
     access.lost = "";
     const result = await command({ kind: "retry", threadId });
     if (result.status !== "complete") throw new Error(JSON.stringify(result));
-    expect(result.nextChat).toBeUndefined();
+    expect(result.nextText).toBeUndefined();
     expect(await command({ kind: "retry", threadId })).toEqual(result);
     expect(box.persistence.readThreadsWithoutFolder()).toHaveLength(1);
     const moved = box.service.read(decodeThreadId(result.destinationThreadId));

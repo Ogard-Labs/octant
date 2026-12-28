@@ -2301,7 +2301,7 @@ it("binds a moved conversation to one managed worktree and frames its history on
       digest,
       provider: managedCommand.providerInstanceId,
       model: managedCommand.modelId,
-      code: {
+      checkout: {
         checkout: {
           repository: "f".repeat(64),
           head: recordedRevision,

@@ -17,6 +17,8 @@ import {
 } from "@octant/contracts";
 import {
   decodePersonalMoveRequest,
+  encodePersonalMoveRequest,
+  encodePersonalMoveReply,
   decodePersonalMoveReply,
   type PersonalMoveRequest,
 } from "@octant/contracts/thread-move-requests";
@@ -1012,9 +1014,13 @@ async function moveWork(
             await writeFile(join(root, "target", "agenda.md"), "Someone else’s draft");
           if (request.kind === "activate") moveId = request.move.moveId;
           const reply = decodePersonalMoveReply(
-            await receiver().receive(
-              source.id,
-              decodePersonalMoveRequest(JSON.parse(JSON.stringify(request))),
+            encodePersonalMoveReply(
+              await receiver().receive(
+                source.id,
+                decodePersonalMoveRequest(
+                  JSON.parse(JSON.stringify(encodePersonalMoveRequest(request))),
+                ),
+              ),
             ),
           );
           if (
@@ -1210,7 +1216,7 @@ async function moveWork(
           status: "preview",
           turns: source.turns.length,
           ...(choose ? { attachmentReview: [{ turn: 1, name: "agenda.txt", bytes: 6 }] } : {}),
-          work: { project: { projectId: target.projectId, name: "Design" } },
+          folder: { project: { projectId: target.projectId, name: "Design" } },
         });
         if (result.status !== "preview") throw new Error("Expected Work preview");
         const command = {
@@ -1218,9 +1224,9 @@ async function moveWork(
           ...(choose || scratch ? { projectChoice } : {}),
           kind: "confirm",
           review: result.review,
-          ...(!choose ? { continueWork: true as const } : {}),
+          ...(!choose ? { continueFolder: true as const } : {}),
         } as const;
-        expect(await run({ ...command, continueChat: true })).toMatchObject({ status: "refused" });
+        expect(await run({ ...command, continueText: true })).toMatchObject({ status: "refused" });
         let phoneRequestId: string | undefined;
         if (requirePhone) {
           expect(result.phoneRequired).toBe(true);
@@ -1335,7 +1341,7 @@ async function moveWork(
             () => true,
             source.windowId,
           );
-          expect(receipt).not.toHaveProperty("nextWork");
+          expect(receipt).not.toHaveProperty("nextFolder");
           expect(sent).toBe(2);
           expect([count(a), count(b)]).toEqual([1, 1]);
         }
@@ -1370,7 +1376,7 @@ async function moveWork(
         else
           expect(receipt).toMatchObject({
             status: "complete",
-            nextWork: { submissionId: moveId, expectedVersion: 1 },
+            nextFolder: { submissionId: moveId, expectedVersion: 1 },
           });
         if (scratch && loseReceipt) {
           expect(target.projection.list()).toHaveLength(0);
@@ -1410,9 +1416,9 @@ async function moveWork(
         ).toEqual({ status: "skipped", reason: "busy" });
         const recovered = await run({ kind: "retry", threadId });
         expect(recovered).toMatchObject({ status: "complete" });
-        expect(recovered).not.toHaveProperty("nextWork");
-        expect(await run(command)).not.toHaveProperty("nextWork");
-        expect(await run({ kind: "inspect", threadId })).not.toHaveProperty("nextWork");
+        expect(recovered).not.toHaveProperty("nextFolder");
+        expect(await run(command)).not.toHaveProperty("nextFolder");
+        expect(await run({ kind: "inspect", threadId })).not.toHaveProperty("nextFolder");
         expect(target.projection.list()).toHaveLength(1);
         const [moved] = target.projection.list();
         if (!moved) throw new Error("Expected a thread");

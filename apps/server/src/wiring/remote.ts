@@ -2387,16 +2387,16 @@ export function wireRemote(deps: RemoteDependencies) {
     personDevice: isPersonDevice,
     ...movesTransport,
     admitsCheckpoint: (windowId, move) => {
-      if (move.code)
+      if (move.checkout)
         return codeProjectAccess.canAccessProject(
           windowId,
-          decodeProjectId(move.code.project.projectId),
+          decodeProjectId(move.checkout.project.projectId),
         );
       return (
-        !!move.work &&
+        !!move.folder &&
         windowCanAccessFolderProject({
           workspace: readWindowReach(windowId),
-          projectId: decodeProjectId(move.work.project.projectId),
+          projectId: decodeProjectId(move.folder.project.projectId),
         })
       );
     },

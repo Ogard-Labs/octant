@@ -1,4 +1,4 @@
-import { THREAD_ROUTE, MOVE_FIELD, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
 import { movedThreadBranchIntent } from "../checkout/leftoverCreationSweep";
 import type { CodeOperationRuntime } from "../checkout/codeOperationRuntime";
@@ -54,11 +54,11 @@ import { moveAttachments } from "./moveAttachments";
 import { personalMoveHistory } from "./personalMoveHistory";
 
 export function managedMoveCommand(
-  move: PersonalMove | Pick<PersonalMove, typeof THREAD_ROUTE.checkout | "model" | "provider">,
+  move: PersonalMove | Pick<PersonalMove, "checkout" | "model" | "provider">,
   destinationThreadId: string,
   title: string,
 ) {
-  const checkoutTarget = move[THREAD_ROUTE.checkout];
+  const checkoutTarget = move.checkout;
   if (!checkoutTarget) throw new Error("Missing checkout.");
   const { project, checkout } = checkoutTarget;
   return decodeCheckoutThreadCommand({
@@ -98,7 +98,7 @@ export function moveProvider(persistence: PersistenceService) {
 }
 
 function currentCheckoutTarget(persistence: PersistenceService, move: PersonalMove) {
-  const checkoutTarget = move[THREAD_ROUTE.checkout];
+  const checkoutTarget = move.checkout;
   const settings = moveProvider(persistence);
   if (
     !checkoutTarget ||
@@ -112,7 +112,7 @@ function currentCheckoutTarget(persistence: PersistenceService, move: PersonalMo
   return (
     project?.type === THREAD_ROUTE.checkout &&
     project.lifecycle === "active" &&
-    (!move[MOVE_FIELD.continueCheckout] ||
+    (!move.continueCheckout ||
       (versions !== undefined && !project.actions?.some((action) => action.preparesWorktrees))) &&
     (!versions ||
       (project.name === checkoutTarget.project.name &&
@@ -134,11 +134,11 @@ export async function inspectMovedCheckoutTurn(
 ): Promise<(() => boolean) | undefined> {
   const active = moveHead(persistence.journal, INCOMING_MOVE, operationId)?.record;
   if (active?.phase !== "active") return;
-  const { move, [MOVE_FIELD.checkoutStart]: checkoutStart } = active;
-  const checkoutTarget = move[THREAD_ROUTE.checkout];
+  const { move, checkoutStart } = active;
+  const checkoutTarget = move.checkout;
   if (
     active.destinationThreadId !== thread.id ||
-    !active.move[MOVE_FIELD.continueCheckout] ||
+    !active.move.continueCheckout ||
     !checkoutTarget ||
     !checkoutStart ||
     checkout.kind !== "managed-worktree"
@@ -328,7 +328,7 @@ export function personalCheckoutMoves(options: {
       return {
         ...configured,
         project,
-        ...(canContinue ? { [MOVE_FIELD.canStartCheckout]: true as const } : {}),
+        ...(canContinue ? { canStartCheckout: true as const } : {}),
       };
     }
     if (issue) return issue;
@@ -359,7 +359,7 @@ export function personalCheckoutMoves(options: {
       if (created) return { expectedVersion: created.version, checkoutId: created.checkoutId };
     },
     async canReceiveFiles(move: PersonalMove, { files, commits }: MovedConversation) {
-      const checkoutTarget = move[THREAD_ROUTE.checkout];
+      const checkoutTarget = move.checkout;
       if (!checkoutTarget || !current(move)) return false;
       const project = persistence.readProject(decodeProjectId(checkoutTarget.project.projectId));
       if (project?.type !== THREAD_ROUTE.checkout) return false;
@@ -526,7 +526,7 @@ export function personalCheckoutMoves(options: {
       authorized: () => boolean,
       commit: (write: () => void) => void,
     ) {
-      const checkoutTarget = move[THREAD_ROUTE.checkout];
+      const checkoutTarget = move.checkout;
       if (!checkoutTarget || !current(move) || !authorized())
         throw new Error("The thread move changed.");
       const project = persistence.readProject(decodeProjectId(checkoutTarget.project.projectId));

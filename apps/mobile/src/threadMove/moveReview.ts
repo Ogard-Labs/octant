@@ -1,4 +1,3 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { accessLevelName } from "@octant/domain/access-level-names";
 import { MOVE_COPY } from "./moveCopy";
 import type { MovePreview } from "./moveState";
@@ -37,12 +36,7 @@ function formatBytes(bytes: number): string {
  * the preview names is left out: the person confirms exactly this.
  */
 export function moveReview(preview: MovePreview, host: string): MoveReview {
-  const {
-    [THREAD_ROUTE.folder]: folderMove,
-    [THREAD_ROUTE.checkout]: checkoutMove,
-    sourceSchedules: schedules,
-    name,
-  } = preview;
+  const { folder: folderMove, checkout: checkoutMove, sourceSchedules: schedules, name } = preview;
   const moves: MoveReviewEntry[] = [];
   const stays: MoveReviewEntry[] = [];
   const project = folderMove !== undefined || checkoutMove !== undefined;

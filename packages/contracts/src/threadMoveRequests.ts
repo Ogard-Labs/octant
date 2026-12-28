@@ -1,4 +1,4 @@
-import { MOVE_FIELD, THREAD_ROUTE } from "./threadProtocol";
+import { MOVE_WIRE_KEYS } from "./threadMoveWire";
 import { CanvasVersion } from "./canvas";
 /**
  * A thread's cards about the person's linked computers: the agent's request
@@ -240,14 +240,18 @@ export const PersonalMoveCommand = Schema.Union([
     ...selection,
     review: moveDigest,
     summarize: Schema.optional(Schema.Literal(true)),
-    [MOVE_FIELD.continueText]: Schema.optional(Schema.Literal(true)),
-    [MOVE_FIELD.continueFolder]: Schema.optional(Schema.Literal(true)),
-    [MOVE_FIELD.continueCheckout]: Schema.optional(Schema.Literal(true)),
-  }),
+    continueText: Schema.optional(Schema.Literal(true)),
+    continueFolder: Schema.optional(Schema.Literal(true)),
+    continueCheckout: Schema.optional(Schema.Literal(true)),
+  }).pipe(Schema.encodeKeys(MOVE_WIRE_KEYS.confirm)),
   Schema.Struct({ kind: Schema.Literal("retry"), ...source }),
   Schema.Struct({ kind: Schema.Literal("cancel"), ...source }),
 ]);
 export type PersonalMoveCommand = typeof PersonalMoveCommand.Type;
+export const encodePersonalMoveCommand = Schema.encodeSync(
+  PersonalMoveCommand,
+  STRICT_DECODE_OPTIONS,
+);
 export const decodePersonalMoveCommand = Schema.decodeUnknownSync(
   PersonalMoveCommand,
   STRICT_DECODE_OPTIONS,
@@ -287,14 +291,10 @@ const MoveFolderProject = Schema.Struct({
   version: Schema.Int.check(Schema.isGreaterThan(0)),
   providerVersion: Schema.Int.check(Schema.isGreaterThan(0)),
 });
-// The two optional fields keep their published names in reviews and signed receipts.
+// Reviews and received moves use the same Project binding.
 const projectTarget = {
-  [THREAD_ROUTE.folder]: Schema.optional(
-    Schema.Struct({ source: MoveFolderSource, project: MoveFolderProject }),
-  ),
-  [THREAD_ROUTE.checkout]: Schema.optional(
-    Schema.Struct({ checkout: MoveCheckout, project: MoveProject }),
-  ),
+  folder: Schema.optional(Schema.Struct({ source: MoveFolderSource, project: MoveFolderProject })),
+  checkout: Schema.optional(Schema.Struct({ checkout: MoveCheckout, project: MoveProject })),
 };
 
 const computer = Schema.Struct({ memberId: GuidString, name: bounded(256) });
@@ -416,7 +416,7 @@ export const PersonalMoveResult = Schema.Union([
     summaryModel: Schema.optional(bounded(256)),
     phoneRequired: Schema.optional(Schema.Literal(true)),
     phoneRequestId: Schema.optional(GuidString),
-    [MOVE_FIELD.canStartCheckout]: Schema.optional(Schema.Literal(true)),
+    canStartCheckout: Schema.optional(Schema.Literal(true)),
     canvasReview: Schema.optional(
       Schema.Array(
         Schema.Struct({ title: bounded(256), versions: Schema.Int.check(Schema.isGreaterThan(0)) }),
@@ -481,7 +481,7 @@ export const PersonalMoveResult = Schema.Union([
         }),
       ),
     ),
-  }),
+  }).pipe(Schema.encodeKeys(MOVE_WIRE_KEYS.preview)),
   Schema.Struct({
     status: Schema.Literal("refused"),
     message: bounded(512),
@@ -505,14 +505,16 @@ export const PersonalMoveResult = Schema.Union([
     name: bounded(256),
     ...destination,
     destinationThreadId: GuidString,
-    [MOVE_FIELD.nextText]: Schema.optional(firstMessage),
-    [MOVE_FIELD.nextFolder]: Schema.optional(firstMessage),
-    [MOVE_FIELD.nextCheckout]: Schema.optional(
-      Schema.Struct({ ...checkoutStart, submissionId: GuidString }),
-    ),
-  }),
+    nextText: Schema.optional(firstMessage),
+    nextFolder: Schema.optional(firstMessage),
+    nextCheckout: Schema.optional(Schema.Struct({ ...checkoutStart, submissionId: GuidString })),
+  }).pipe(Schema.encodeKeys(MOVE_WIRE_KEYS.complete)),
 ]);
 export type PersonalMoveResult = typeof PersonalMoveResult.Type;
+export const encodePersonalMoveResult = Schema.encodeSync(
+  PersonalMoveResult,
+  STRICT_DECODE_OPTIONS,
+);
 export const decodePersonalMoveResult = Schema.decodeUnknownSync(
   PersonalMoveResult,
   STRICT_DECODE_OPTIONS,
@@ -590,7 +592,7 @@ const transfer = {
     }),
   ),
   noteDigest: Schema.optional(moveDigest),
-  [MOVE_FIELD.continueCheckout]: Schema.optional(Schema.Literal(true)),
+  continueCheckout: Schema.optional(Schema.Literal(true)),
   moveId: GuidString,
   sendVersion: permissionVersion,
   receiveVersion: permissionVersion,
@@ -604,6 +606,7 @@ const transfer = {
 };
 export const PersonalMove = Schema.Struct(transfer);
 export type PersonalMove = typeof PersonalMove.Type;
+const PeerMove = PersonalMove.pipe(Schema.encodeKeys(MOVE_WIRE_KEYS.move));
 export const PersonalMoveRecord = Schema.Struct({
   note: Schema.optional(
     Schema.Struct({
@@ -622,7 +625,7 @@ export const PersonalMoveRecord = Schema.Struct({
   sourceProjectTerminal: Schema.optional(Schema.Literal(true)),
   sourceScheduleDigest: Schema.optional(moveDigest),
   restoredInventory: Schema.optional(moveDigest),
-  [MOVE_FIELD.checkoutStart]: Schema.optional(Schema.Struct(checkoutStart)),
+  checkoutStart: Schema.optional(Schema.Struct(checkoutStart)),
   move: PersonalMove,
   keptUntil: Schema.optional(UtcTimestamp),
   checkpointOutcome: Schema.optional(checkpointOutcome),
@@ -644,6 +647,16 @@ export const decodePersonalMoveRecord = Schema.decodeUnknownSync(
   PersonalMoveRecord,
   STRICT_DECODE_OPTIONS,
 );
+// Replay can encounter records written before a computer upgraded. New
+// appends accept only the current shape, including after a failed transfer.
+export const PersistedPersonalMoveRecord = Schema.Union([
+  PersonalMoveRecord,
+  Schema.Struct({
+    ...PersonalMoveRecord.fields,
+    move: PeerMove,
+  }).pipe(Schema.encodeKeys(MOVE_WIRE_KEYS.record)),
+]);
+
 export const MovePhoneCard = Schema.Struct({
   requestId: GuidString,
   source: bounded(256),
@@ -665,11 +678,11 @@ export const decodeMovePhoneAnswer = Schema.decodeUnknownSync(
 export const MOVE_PHONE_PATH = "/api/thread-move-requests/phone";
 export const PersonalMoveRequest = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("checkpoint-probe") }),
-  Schema.Struct({ kind: Schema.Literal("checkpoint-continued"), move: PersonalMove }),
+  Schema.Struct({ kind: Schema.Literal("checkpoint-continued"), move: PeerMove }),
   Schema.Struct({ kind: Schema.Literal("handover"), ...notice }),
   Schema.Struct({
     kind: Schema.Literal("phone"),
-    move: PersonalMove,
+    move: PeerMove,
     review: moveDigest,
     title: bounded(512),
     ask: Schema.Boolean,
@@ -690,19 +703,19 @@ export const PersonalMoveRequest = Schema.Union([
     ),
     checkout: Schema.optional(MoveCheckout),
     findBase: Schema.optional(Schema.Literal(true)),
-    [MOVE_FIELD.offerCheckoutStart]: Schema.optional(Schema.Literal(true)),
-    [THREAD_ROUTE.folder]: Schema.optional(MoveFolderSource),
-  }),
+    offerCheckoutStart: Schema.optional(Schema.Literal(true)),
+    folder: Schema.optional(MoveFolderSource),
+  }).pipe(Schema.encodeKeys(MOVE_WIRE_KEYS.check)),
   Schema.Struct({
     kind: Schema.Literal("prepare"),
     note: Schema.optional(Schema.String),
-    move: PersonalMove,
+    move: PeerMove,
     conversation: MovedConversation,
   }),
   Schema.Struct({
     kind: Schema.Literal("prepare-part"),
     note: Schema.optional(Schema.String),
-    move: PersonalMove,
+    move: PeerMove,
     totalBytes: Schema.Int.check(
       Schema.isBetween({
         minimum: PERSONAL_MOVE_INLINE_BYTES + 1,
@@ -714,15 +727,19 @@ export const PersonalMoveRequest = Schema.Union([
     ),
     data: bounded(4 * Math.ceil(PERSONAL_MOVE_PART_BYTES / 3)),
   }),
-  Schema.Struct({ kind: Schema.Literal("cancel"), move: PersonalMove }),
+  Schema.Struct({ kind: Schema.Literal("cancel"), move: PeerMove }),
   Schema.Struct({
     kind: Schema.Literal("activate"),
-    [MOVE_FIELD.claimCheckoutStart]: Schema.optional(Schema.Literal(true)),
-    move: PersonalMove,
+    claimCheckoutStart: Schema.optional(Schema.Literal(true)),
+    move: PeerMove,
     destinationThreadId: GuidString,
-  }),
+  }).pipe(Schema.encodeKeys(MOVE_WIRE_KEYS.activate)),
 ]);
 export type PersonalMoveRequest = typeof PersonalMoveRequest.Type;
+export const encodePersonalMoveRequest = Schema.encodeSync(
+  PersonalMoveRequest,
+  STRICT_DECODE_OPTIONS,
+);
 export const decodePersonalMoveRequest = Schema.decodeUnknownSync(
   PersonalMoveRequest,
   STRICT_DECODE_OPTIONS,
@@ -776,13 +793,13 @@ export const PersonalMoveReply = Schema.Union([
     canReceiveResearch: Schema.optional(Schema.Literal(true)),
     canReceiveAttachments: Schema.optional(Schema.Literal(true)),
     canReceiveImages: Schema.optional(Schema.Literal(true)),
-    [MOVE_FIELD.canStartCheckout]: Schema.optional(Schema.Literal(true)),
+    canStartCheckout: Schema.optional(Schema.Literal(true)),
     receiveVersion: permissionVersion,
     project: Schema.optional(MoveProject),
-    [MOVE_FIELD.folderProject]: Schema.optional(MoveFolderProject),
+    folderProject: Schema.optional(MoveFolderProject),
     providerName: bounded(256),
     ...provider,
-  }),
+  }).pipe(Schema.encodeKeys(MOVE_WIRE_KEYS.ready)),
   Schema.Struct({
     status: Schema.Literal("refused"),
     reason: Schema.optional(MovePreflightIssue),
@@ -794,12 +811,13 @@ export const PersonalMoveReply = Schema.Union([
     moveId: GuidString,
     destinationThreadId: GuidString,
     digest: moveDigest,
-    [MOVE_FIELD.textVersion]: Schema.optional(Schema.Int.check(Schema.isGreaterThan(0))),
-    [MOVE_FIELD.folderVersion]: Schema.optional(Schema.Int.check(Schema.isGreaterThan(0))),
-    [MOVE_FIELD.newCheckout]: Schema.optional(Schema.Struct(checkoutStart)),
-  }),
+    textVersion: Schema.optional(Schema.Int.check(Schema.isGreaterThan(0))),
+    folderVersion: Schema.optional(Schema.Int.check(Schema.isGreaterThan(0))),
+    newCheckout: Schema.optional(Schema.Struct(checkoutStart)),
+  }).pipe(Schema.encodeKeys(MOVE_WIRE_KEYS.activated)),
 ]);
 export type PersonalMoveReply = typeof PersonalMoveReply.Type;
+export const encodePersonalMoveReply = Schema.encodeSync(PersonalMoveReply, STRICT_DECODE_OPTIONS);
 export const decodePersonalMoveReply = Schema.decodeUnknownSync(
   PersonalMoveReply,
   STRICT_DECODE_OPTIONS,

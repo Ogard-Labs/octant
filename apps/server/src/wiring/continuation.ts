@@ -1,9 +1,4 @@
-import {
-  THREAD_PROTOCOL,
-  THREAD_ROUTE,
-  MOVE_FIELD,
-  THREAD_COMMAND,
-} from "@octant/contracts/thread-protocol";
+import { THREAD_PROTOCOL, THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { type FolderBoundRoute, type ThreadStream } from "@octant/contracts/thread-route";
 import {
   readToolEnabledThreadWithoutFolder,
@@ -1464,7 +1459,7 @@ export function continueCheckoutTurns(
     attempts: createCheckoutThreadRestartContinuationAttempts(persistence.connection),
     resumability: (thread, continuation, cutOffOperationId) => {
       const receipt = moveHead(persistence.journal, INCOMING_MOVE, cutOffOperationId)?.record;
-      if (receipt?.[MOVE_FIELD.checkoutStart] && receipt.destinationThreadId === thread.id)
+      if (receipt?.checkoutStart && receipt.destinationThreadId === thread.id)
         return {
           kind: "held",
           detail:

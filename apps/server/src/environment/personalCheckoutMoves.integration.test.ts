@@ -613,7 +613,7 @@ it.each([
               }
             }
             if (request.kind === "activate" && reply?.status === "active" && !continued)
-              expect(reply).not.toHaveProperty("newCode");
+              expect(reply).not.toHaveProperty("newCheckout");
             if (request.kind === "activate" && loseReceipt && reply?.status === "active") {
               loseReceipt = false;
               return undefined;
@@ -1174,10 +1174,15 @@ it.each([
             olderDestination = true;
             const paused = await run(preview);
             expect(paused).toMatchObject({ status: "preview", canSummarize: false });
-            expect(paused).not.toHaveProperty("canContinueCode");
+            expect(paused).not.toHaveProperty("canStartCheckout");
             if (paused.status !== "preview") throw new Error("Missing compatible preview.");
             expect(
-              await run({ ...preview, kind: "confirm", review: paused.review, continueCode: true }),
+              await run({
+                ...preview,
+                kind: "confirm",
+                review: paused.review,
+                continueCheckout: true,
+              }),
             ).toMatchObject({ status: "refused" });
             expect(threadMoveHeld(sourceDb.journal, threadId)).toBe(false);
             expect(targetDb.readThreadsWithCheckout()).toHaveLength(0);
@@ -1291,10 +1296,10 @@ it.each([
             status: "preview",
             ...(withAttachment
               ? { attachmentReview: [{ turn: 1, name: "sketch.md", bytes: 5 }] }
-              : { canContinueCode: true }),
+              : { canStartCheckout: true }),
             turns: 1,
             provider: target.provider.id,
-            code: {
+            checkout: {
               project: { projectId: target.projectId },
               checkout: { branch: "feature/notes", head: tip },
             },
@@ -1303,7 +1308,7 @@ it.each([
           if (continuationOnly) expect(review.canSummarize).toBe(false);
           if (withCommits) {
             expect(review).toMatchObject({
-              code: { checkout: { commits: { base: head, count: 2 } } },
+              checkout: { checkout: { commits: { base: head, count: 2 } } },
               commitReview: ["Draft a chapter", "Revise the chapter"].map((subject) => ({
                 subject,
                 paths: ["notes draft.md"],
@@ -1312,7 +1317,7 @@ it.each([
             await expect(git("-C", devbox, "cat-file", "-e", tip)).rejects.toThrow();
           }
           if (state === "edited") {
-            expect(review.code?.project.versions).toBeDefined();
+            expect(review.checkout?.project.versions).toBeDefined();
             expect(review).toMatchObject({
               workingChanges: [
                 { path: "new.md", staged: true, unstaged: false },
@@ -1354,7 +1359,7 @@ it.each([
           expect(JSON.stringify(choices)).not.toContain("private-duplicate-folder");
           const chosen = await run({ ...preview, projectChoice });
           if (chosen.status !== "preview") throw new Error("Missing selected Project preview.");
-          expect(chosen.code?.project.projectId).toBe(duplicate.projectId);
+          expect(chosen.checkout?.project.projectId).toBe(duplicate.projectId);
           target.allowed.delete(duplicate.projectId);
           expect(
             await run({ ...preview, kind: "confirm", projectChoice, review: chosen.review }),
@@ -1392,10 +1397,10 @@ it.each([
             destination: target.id,
             review: finalReview.review,
             ...(state !== "clean" && state !== "committed only"
-              ? { continueCode: true as const }
+              ? { continueCheckout: true as const }
               : {}),
           } as const;
-          expect(await run({ ...confirm, continueWork: true })).toMatchObject({
+          expect(await run({ ...confirm, continueFolder: true })).toMatchObject({
             status: "refused",
           });
           // Two windows can have valid offers for the same review. Pause after the
@@ -1452,7 +1457,7 @@ it.each([
           if (continued) {
             expect(confirmed).toMatchObject({
               status: "complete",
-              nextCode: {
+              nextCheckout: {
                 submissionId: moveId,
                 expectedVersion: 1,
                 checkoutId: targetDb.readThreadsWithCheckout()[0]?.checkoutId,
@@ -1493,9 +1498,9 @@ it.each([
           ).rejects.toMatchObject({ failure: { category: "unavailable" } });
           const result = await run({ kind: "retry", threadId });
           if (result.status !== "complete") throw new Error("Retry did not recover the receipt.");
-          expect(result).not.toHaveProperty("nextCode");
-          expect(await run(confirm)).not.toHaveProperty("nextCode");
-          expect(await run({ kind: "inspect", threadId })).not.toHaveProperty("nextCode");
+          expect(result).not.toHaveProperty("nextCheckout");
+          expect(await run(confirm)).not.toHaveProperty("nextCheckout");
+          expect(await run({ kind: "inspect", threadId })).not.toHaveProperty("nextCheckout");
           expect(await run({ kind: "retry", threadId })).toEqual(result);
           const id = decodeThreadId(result.destinationThreadId);
           const workspace = defaultWindowWorkspace(target.windowId);

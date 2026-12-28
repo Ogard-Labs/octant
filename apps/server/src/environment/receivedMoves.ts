@@ -46,7 +46,7 @@ export function receivedMoves(input: {
       !moveMatchesThread(move, thread)
     )
       continue;
-    const destination = move.work?.project ?? move.code?.project;
+    const destination = move.folder?.project ?? move.checkout?.project;
     if (destination) {
       const { projectId } = thread;
       if (
@@ -55,17 +55,17 @@ export function receivedMoves(input: {
         thread.bindingRevisionId !== destination.bindingRevisionId ||
         thread.completionConfirmed ||
         thread.completionEvidence ||
-        (move.code && thread.markedDoneAt)
+        (move.checkout && thread.markedDoneAt)
       )
         continue;
       const project = persistence.readProject(projectId);
       if (
-        project?.type !== (move.code ? THREAD_ROUTE.checkout : THREAD_ROUTE.folder) ||
+        project?.type !== (move.checkout ? THREAD_ROUTE.checkout : THREAD_ROUTE.folder) ||
         project.lifecycle !== "active" ||
         project.bindingHistory.at(-1)?.revisionId !== destination.bindingRevisionId
       )
         continue;
-      const visible = move.code
+      const visible = move.checkout
         ? windowCanAccessCheckoutProject({
             workspace,
             projectId,

@@ -1,9 +1,4 @@
-import {
-  MOVE_FIELD,
-  THREAD_ROUTE,
-  THREAD_COMMAND,
-  THREAD_HEADERS,
-} from "@octant/contracts/thread-protocol";
+import { THREAD_ROUTE, THREAD_COMMAND, THREAD_HEADERS } from "@octant/contracts/thread-protocol";
 import {
   CodeEvidenceReference,
   CodeOperationResult,
@@ -20,6 +15,7 @@ import {
   decodeReceivedMoves,
   type ReceivedMoves,
   decodePersonalMoveResult,
+  encodePersonalMoveCommand,
   type PersonalMoveCommand,
   PersonalMoveResult,
   decodeThreadMoveRequestOutcome,
@@ -185,14 +181,13 @@ function checkedMoveReply(
     const candidates = new Set(reply.untracked);
     if (
       ((candidates.size || reply.excludedUntracked) &&
-        (!reply[THREAD_ROUTE.checkout] || !reply.selectedUntracked)) ||
+        (!reply.checkout || !reply.selectedUntracked)) ||
       selected.length !== requested.length ||
       selected.some((path, index) => requested[index] !== path || !candidates.has(path)) ||
       (command.selectedUntracked &&
         (command.destination !== reply.destination ||
-          command.projectChoice?.projectId !== reply[THREAD_ROUTE.checkout]?.project.projectId ||
-          command.projectChoice?.bindingRevisionId !==
-            reply[THREAD_ROUTE.checkout]?.project.bindingRevisionId ||
+          command.projectChoice?.projectId !== reply.checkout?.project.projectId ||
+          command.projectChoice?.bindingRevisionId !== reply.checkout?.project.bindingRevisionId ||
           command.projectChoice?.projectId !== reply.projectChoice?.projectId ||
           command.projectChoice?.bindingRevisionId !== reply.projectChoice?.bindingRevisionId))
     )
@@ -217,7 +212,7 @@ export async function requestPersonalMove(
         "x-octant-window-capability": options.windowCapability,
         "content-type": "application/json",
       },
-      body: JSON.stringify(command),
+      body: JSON.stringify(encodePersonalMoveCommand(command)),
     });
     if (!response.ok) return unavailable;
     return checkedMoveReply(command, decodePersonalMoveResult(await response.json()));
@@ -275,8 +270,7 @@ export async function previewPromptedMove(
         result.status === "projects" ||
         result.status === "scratch" ||
         (result.status === "preview" &&
-          (result[THREAD_ROUTE.checkout] ?? result[THREAD_ROUTE.folder])?.project.projectId !==
-            target.projectId) ||
+          (result.checkout ?? result.folder)?.project.projectId !== target.projectId) ||
         (result.status === "refused" && result.setup)
       )
         return refused(mismatch);
@@ -303,7 +297,7 @@ export async function requestMobilePersonalMove(
     const response = await transport.authenticatedFetch({
       method: "POST",
       path: PERSONAL_MOVE_COMMAND_PATH,
-      body: JSON.stringify(command),
+      body: JSON.stringify(encodePersonalMoveCommand(command)),
       contentType: "application/json",
       ...(signal === undefined ? {} : { signal }),
     });
@@ -321,9 +315,9 @@ type MovePreview = Extract<PersonalMoveResult, { status: "preview" }>;
 type MoveComplete = Extract<PersonalMoveResult, { status: "complete" }>;
 
 const CONTINUE_MOVE = {
-  [THREAD_ROUTE.text]: { [MOVE_FIELD.continueText]: true },
-  [THREAD_ROUTE.folder]: { [MOVE_FIELD.continueFolder]: true },
-  [THREAD_ROUTE.checkout]: { [MOVE_FIELD.continueCheckout]: true },
+  [THREAD_ROUTE.text]: { continueText: true },
+  [THREAD_ROUTE.folder]: { continueFolder: true },
+  [THREAD_ROUTE.checkout]: { continueCheckout: true },
 } as const;
 
 /** The confirmer asks for exactly one first message on the reviewed route. */
@@ -332,10 +326,7 @@ export function moveContinuation(route: MovedThreadReference["mode"]) {
 }
 
 export type MovedFirstMessage = NonNullable<
-  MoveComplete[
-    | typeof MOVE_FIELD.nextText
-    | typeof MOVE_FIELD.nextFolder
-    | typeof MOVE_FIELD.nextCheckout]
+  MoveComplete["nextText" | "nextFolder" | "nextCheckout"]
 >;
 
 /** A conflicting or mismatched reply cannot authorize another submission. */
@@ -344,9 +335,9 @@ export function movedFirstMessage(
   reply: MoveComplete,
 ): MovedFirstMessage | undefined {
   const messages = {
-    [THREAD_ROUTE.text]: reply[MOVE_FIELD.nextText],
-    [THREAD_ROUTE.folder]: reply[MOVE_FIELD.nextFolder],
-    [THREAD_ROUTE.checkout]: reply[MOVE_FIELD.nextCheckout],
+    [THREAD_ROUTE.text]: reply.nextText,
+    [THREAD_ROUTE.folder]: reply.nextFolder,
+    [THREAD_ROUTE.checkout]: reply.nextCheckout,
   };
   if (Object.values(messages).filter(Boolean).length !== 1) return undefined;
   return messages[route];
@@ -367,7 +358,7 @@ export async function sendMovedMessage(input: {
 }): Promise<boolean> {
   const { preview, threadId, next, instruction, signal } = input;
   const { destination } = preview;
-  if (preview[THREAD_ROUTE.checkout])
+  if (preview.checkout)
     return (
       "checkoutId" in next &&
       submitMovedCheckoutMessage({
@@ -381,7 +372,7 @@ export async function sendMovedMessage(input: {
     );
   const transport = input.transport();
   if (transport?.hostId !== destination || signal.aborted) return false;
-  const folder = preview[THREAD_ROUTE.folder];
+  const folder = preview.folder;
   const response = await transport.authenticatedFetch({
     method: "POST",
     path: folder ? "/api/work/turns" : "/api/chat/commands",
@@ -443,7 +434,7 @@ export async function submitMovedCheckoutMessage(input: {
   readonly transport: () => FederatedRemoteTransport | undefined;
   readonly destination: string;
   readonly threadId: string;
-  readonly next: NonNullable<MoveComplete[typeof MOVE_FIELD.nextCheckout]>;
+  readonly next: NonNullable<MoveComplete["nextCheckout"]>;
   readonly instruction: string;
   readonly signal: AbortSignal;
 }) {

@@ -13,6 +13,7 @@ import {
   RECEIVED_MOVES_PATH,
   type ReceivedMoves,
   decodePersonalMoveCommand,
+  encodePersonalMoveResult,
   decodeMovedThreadReference,
   decodeThreadMoveRequestCommand,
   type ThreadMoveRequestOutcome,
@@ -189,11 +190,13 @@ export function createThreadMoveRequestRouteHandler(options: ThreadMoveRequestRo
         }
         if (byDevice && !isDeviceMoveCommand(command)) return refused();
         return respond(
-          await options.transfer.command(
-            command,
-            eventActorForPrincipal(principal),
-            current,
-            context.scopeId,
+          encodePersonalMoveResult(
+            await options.transfer.command(
+              command,
+              eventActorForPrincipal(principal),
+              current,
+              context.scopeId,
+            ),
           ),
           200,
           origin,
