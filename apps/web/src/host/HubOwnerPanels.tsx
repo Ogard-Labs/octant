@@ -194,7 +194,8 @@ export function OwnerDevices(props: {
             title={`Add ${reviewing.name} as an owner of this computer?`}
           >
             An owner device can do here what you could do at this window, with no unlock unless you
-            require one. Add it only if both fingerprints match the ones on the device.
+            require one. Changing the owners or the hub always needs one. Add it only if both
+            fingerprints match the ones on the device.
           </OctantConfirmDialog>
         )}
       </OctantDialogPresence>

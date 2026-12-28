@@ -486,6 +486,11 @@ describe("HubSettingsSection owner devices", () => {
     });
 
     const owners = await screen.findByRole("list", { name: "Owner devices" });
+    expect(
+      screen.getByRole("checkbox", {
+        name: "Owners · Let the owner devices you confirm act here as you, with no unlock unless you require one. Changing the owners or the hub always needs one.",
+      }),
+    ).toBeChecked();
     expect(owners).toHaveTextContent(
       "Henrik's iPhone acts as you on this computer, with no unlock.",
     );
@@ -549,9 +554,10 @@ describe("HubSettingsSection owner devices", () => {
     expect(dialog).toHaveTextContent("Henrik's iPhone");
     expect(dialog).toHaveTextContent("2".repeat(64));
     expect(dialog).toHaveTextContent("4".repeat(64));
-    // The unlock is a choice made for a device afterwards, so adding one never promises it.
+    // The unlock is a choice made for a device afterwards, so adding one never promises it,
+    // except where the hub's own rules always need it.
     expect(dialog).toHaveTextContent(
-      "An owner device can do here what you could do at this window, with no unlock unless you require one.",
+      "An owner device can do here what you could do at this window, with no unlock unless you require one. Changing the owners or the hub always needs one.",
     );
     expect(calls.some((call) => call.operation === "owners-add")).toBe(false);
     await user.click(within(dialog).getByRole("button", { name: "Add Henrik's iPhone" }));

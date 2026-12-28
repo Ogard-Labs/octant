@@ -81,7 +81,7 @@ const GRANT_ITEM_COPY: Readonly<Record<HubGrantItem, { label: string; line: stri
   wake: { label: "Wake", line: "Hold this computer's automation wake times and wake it." },
   owners: {
     label: "Owners",
-    line: "Let the owner devices you confirm act here as you, with no unlock unless you require one.",
+    line: "Let the owner devices you confirm act here as you, with no unlock unless you require one. Changing the owners or the hub always needs one.",
   },
   standby: {
     label: "Standby",
