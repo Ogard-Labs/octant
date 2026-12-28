@@ -70,6 +70,24 @@ describe("the Zen wall", () => {
     for (const tile of narrow) expect(tile.width).toBeGreaterThanOrEqual(MIN_ZEN_ELEMENT_WIDTH);
   });
 
+  it("takes narrower columns rather than running past the foot of a laptop's desk", () => {
+    const chrome = { insetTop: 56, insetBottom: 88 };
+    for (const area of [
+      { width: 1280, height: 800 },
+      { width: 1024, height: 768 },
+    ]) {
+      for (let count = 1; count <= 20; count += 1) {
+        for (const tile of planZenWall(count, area, chrome)) {
+          expect(tile.y + tile.height, `${count} cards`).toBeLessThanOrEqual(area.height - 88);
+          expect(tile.x + tile.width, `${count} cards`).toBeLessThanOrEqual(area.width);
+        }
+      }
+      // Six cards have the room, so they keep their measure.
+      for (const tile of planZenWall(6, area, chrome))
+        expect(tile.width).toBeGreaterThanOrEqual(420);
+    }
+  });
+
   it("keeps every tile inside the contract's size range", () => {
     for (const area of [AREA, LAPTOP, { width: 420, height: 300 }]) {
       for (let count = 1; count <= 12; count += 1) {

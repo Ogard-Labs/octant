@@ -37,7 +37,8 @@ export interface ZenWallOptions {
   /**
    * The narrowest a card may be before the wall spends a column instead. A
    * thread card is a reading, and a reading needs a measure; three columns on
-   * a laptop would leave each one too narrow to read a reply in.
+   * a laptop would leave each one too narrow to read a reply in. More cards
+   * than the area has rows for go narrower, so none stands past its foot.
    */
   readonly minTileWidth?: number;
 }
@@ -77,8 +78,14 @@ export function planZenWall(
   const innerWidth = Math.max(0, area.width - gap * 2 - insetLeft);
   const innerHeight = Math.max(0, area.height - gap * 2 - insetTop - insetBottom);
 
-  const fitting = Math.floor((innerWidth + gap) / (minTileWidth + gap));
-  const columns = Math.max(1, Math.min(preferredColumns(count), Math.max(1, fitting)));
+  const columnsAt = (width: number) => Math.floor((innerWidth + gap) / (width + gap));
+  const rowsThatFit = Math.floor((innerHeight + gap) / (MIN_ZEN_ELEMENT_HEIGHT + gap));
+  const columns = Math.max(
+    1,
+    Math.min(preferredColumns(count), columnsAt(minTileWidth)),
+    // The columns it takes for the rows to fit, down to the least width of a card.
+    Math.min(Math.ceil(count / Math.max(1, rowsThatFit)), columnsAt(MIN_ZEN_ELEMENT_WIDTH)),
+  );
   const rows = Math.ceil(count / columns);
   const rowHeight = Math.max(
     MIN_ZEN_ELEMENT_HEIGHT,

@@ -2578,8 +2578,9 @@ tiled. That is drawn and not stored, so the person's arrangement returns with th
 larger window, until they move or size a window in the small one, which makes what
 they see there the arrangement (2026-12-28). **Tidy**, top right, re-tiles every window in reading order
 into the room the surface has, leaving the spaces bar and the Navigator bar
-their own edges; the column count follows the window count and drops when the
-area is too narrow for a readable measure. A space that has never been arranged
+their own edges; the column count follows the window count, drops when the
+area is too narrow for a readable measure and rises where the rows would run
+past its foot (2026-12-28). A space that has never been arranged
 is tiled once when it opens and that tiling is written down as each window's
 own geometry, so nothing jumps when a person first drags one.
 
