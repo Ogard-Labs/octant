@@ -608,6 +608,18 @@ export const SidebarRowLines = Schema.Struct({
 export type SidebarRowLines = typeof SidebarRowLines.Type;
 
 /**
+ * How each fact that is off the row is drawn when it comes back, so a choice
+ * made while it is hidden is kept with the rest of the layout.
+ */
+export const SidebarRowHiddenDisplays = Schema.Struct({
+  environment: Schema.optional(SidebarRowItemDisplay),
+  branch: Schema.optional(SidebarRowItemDisplay),
+  "time-and-status": Schema.optional(SidebarRowTimeDisplay),
+  "pull-request": Schema.optional(SidebarRowPullRequestDisplay),
+});
+export type SidebarRowHiddenDisplays = typeof SidebarRowHiddenDisplays.Type;
+
+/**
  * Where each fact appears on a sidebar thread row, and whether rows size to
  * their populated lines (`fit`) or share a uniform height (`uniform`).
  *
@@ -617,6 +629,7 @@ export type SidebarRowLines = typeof SidebarRowLines.Type;
 export const SidebarRowLayout = Schema.Struct({
   lines: SidebarRowLines,
   rowHeight: SidebarRowHeightMode,
+  hiddenDisplays: Schema.optional(SidebarRowHiddenDisplays),
 }).check(
   Schema.makeFilter(
     (layout) => {

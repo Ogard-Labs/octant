@@ -394,7 +394,8 @@ preview shows where the Computer field stands. A chip's moves stand on a small b
 is pointed at or holds focus, so a hover moves no other chip. The customizer
 offers one-click presets (**Compact**, **Default**, **Detailed**), copying a
 layout from the other view (stripping the Activity-only Project fields when copying
-into Projects), editable display pickers on hidden chips, half-chip drag
+into Projects), editable display pickers on hidden chips (the choice is stored with the layout
+and holds through a preset; only **Reset** clears it, 2026-12-28), half-chip drag
 insertion with a draggable **+ Spacer**, keyboard left/right/up/down reordering,
 and a live preview that switches between curated samples and the current
 sidebar's real threads. Available tokens cover Thread title (required on one
