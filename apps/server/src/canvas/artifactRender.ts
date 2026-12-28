@@ -1073,7 +1073,7 @@ function timeline(y: number, width: number, palette: ArtifactThumbnailPalette): 
  * A board drawn from the same domain layout the renderer uses, scaled into
  * the band: the same nodes in the same places, with their shapes, edge
  * styles, and group tones. Labels are drawn once the scale leaves them
- * legible.
+ * legible, each cut to its box.
  */
 function diagram(
   block: Extract<CanvasBlock, { readonly kind: "diagram" }>,
@@ -1090,7 +1090,7 @@ function diagram(
       x: PADDING + (width - layout.width * scale) / 2,
       y,
       scale,
-      label: (value) => value,
+      label: fitted,
     }),
     height: Math.ceil(layout.height * scale),
   };
@@ -1123,7 +1123,8 @@ function diagramToneInk(
 /**
  * Draw a laid-out diagram as plain SVG elements: no ids, no markers, no
  * script, so several can sit in one document. Arrowheads are drawn as small
- * triangles on the last segment. `label` decides what text may leave the host.
+ * triangles on the last segment. `label` decides what text may leave the host,
+ * and is told the width the words have and their size, so a picture can cut them.
  */
 export function drawCanvasDiagramLayout(
   layout: CanvasDiagramLayout,
@@ -1132,7 +1133,7 @@ export function drawCanvasDiagramLayout(
     readonly x: number;
     readonly y: number;
     readonly scale: number;
-    readonly label: (value: string) => string;
+    readonly label: (value: string, room: number, size: number) => string;
   },
 ): string {
   const { scale } = placement;
@@ -1153,7 +1154,7 @@ export function drawCanvasDiagramLayout(
         text(
           px(group.x + 10),
           py(group.y + 15),
-          placement.label(group.label),
+          placement.label(group.label, (group.width - 20) * scale, fontSize),
           fontSize,
           palette.ink,
         ),
@@ -1189,7 +1190,8 @@ export function drawCanvasDiagramLayout(
         text(
           px(edge.labelX),
           py(edge.labelY),
-          placement.label(edge.label),
+          // An edge's words stand in no box, and the layout keeps room for them.
+          placement.label(edge.label, Infinity, fontSize),
           fontSize,
           palette.muted,
         ),
@@ -1211,6 +1213,11 @@ export function drawCanvasDiagramLayout(
       // Icon, label, and subtitle sit where the board puts them, scaled with
       // the picture. An icon is a stroked 24-unit glyph, so it needs no image.
       const content = canvasDiagramNodeContent(node);
+      // The words stand in the middle of what an icon leaves of the box. A
+      // diamond is narrower at the top and the foot of its letters.
+      const width =
+        node.shape === "decision" ? node.width * 0.82 : (node.x + node.width - content.labelX) * 2;
+      const room = (width - 8) * scale;
       if (content.icon !== undefined) {
         // Not rounded: the glyph's scale is a fraction of its 24-unit grid
         // (16px is 2/3 at full size), and a whole number would draw it at 24px
@@ -1221,11 +1228,12 @@ export function drawCanvasDiagramLayout(
         );
       }
       parts.push(
-        `<text x="${String(px(content.labelX))}" y="${String(py(content.labelY))}" font-size="${String(fontSize)}" fill="${palette.ink}" text-anchor="middle" dominant-baseline="middle">${escapeXml(placement.label(node.label))}</text>`,
+        `<text x="${String(px(content.labelX))}" y="${String(py(content.labelY))}" font-size="${String(fontSize)}" fill="${palette.ink}" text-anchor="middle" dominant-baseline="middle">${escapeXml(placement.label(node.label, room, fontSize))}</text>`,
       );
       if (content.detail !== undefined) {
+        const size = round(fontSize * 0.85);
         parts.push(
-          `<text x="${String(px(content.detail.x))}" y="${String(py(content.detail.y))}" font-size="${String(round(fontSize * 0.85))}" fill="${palette.muted}" text-anchor="middle" dominant-baseline="middle">${escapeXml(placement.label(content.detail.text))}</text>`,
+          `<text x="${String(px(content.detail.x))}" y="${String(py(content.detail.y))}" font-size="${String(size)}" fill="${palette.muted}" text-anchor="middle" dominant-baseline="middle">${escapeXml(placement.label(content.detail.text, room, size))}</text>`,
         );
       }
     }

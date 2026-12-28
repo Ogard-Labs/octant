@@ -758,7 +758,7 @@ function drawnOn(markup: string) {
     .map(Number);
   const words = [
     ...markup.matchAll(
-      /<text x="([\d.]+)" y="([\d.]+)" font-size="([\d.]+)"[^>]*?(?: text-anchor="(\w+)")?>([^<]*)</g,
+      /<text x="([\d.]+)" y="([\d.]+)" font-size="([\d.]+)"[^>]*?(?: text-anchor="(\w+)"(?: dominant-baseline="middle")?)?>([^<]*)</g,
     ),
   ].map(([, x, y, size, anchor, said = ""]) => {
     // A letter of the interface face is a little over half as wide as it is high.
@@ -781,7 +781,13 @@ function drawnOn(markup: string) {
     x2: dx + Number(x2) * zoom,
     y2: dy + Number(y2) * zoom,
   }));
-  return { words, lines };
+  const boxes = [
+    ...markup.matchAll(/<rect data-node-id="[^"]*" x="([\d.]+)" y="[\d.]+" width="([\d.]+)"/g),
+  ].map(([, x, width]) => ({
+    left: dx + Number(x) * zoom,
+    right: dx + (Number(x) + Number(width)) * zoom,
+  }));
+  return { words, lines, boxes };
 }
 
 const LONG_NAMES = [
@@ -907,6 +913,48 @@ describe("keeping the words in a card's picture clear of each other", () => {
 
     expect(name).toBeDefined();
     expect(divider - (name?.right ?? divider)).toBeGreaterThan(5);
+  });
+
+  const diagram = (nodes: ReadonlyArray<object>, fields: object = {}) =>
+    drawnOn(
+      renderArtifactThumbnail(
+        definition([
+          long("diagram", {
+            flow: "right",
+            nodes: nodes.map((node, index) => ({ nodeId: `n${index}`, ...node })),
+            edges: [],
+            ...fields,
+          }),
+        ]),
+      ),
+    );
+
+  it.each([1, 2])("cuts long names to their boxes in a diagram of %i, and no others", (count) => {
+    const long = ["Reconcile the warehouse ledger", "Announce the numbers to everyone"];
+    const { words, boxes } = diagram(long.slice(0, count).map((label) => ({ label })));
+    expect(boxes).toHaveLength(count);
+    for (const [index, box] of boxes.entries()) {
+      expect(words[index]?.said).toMatch(/\w…$/);
+      expect(words[index]?.left).toBeGreaterThan(box.left);
+      expect(words[index]?.right).toBeLessThan(box.right);
+    }
+
+    const whole = ["Sign-in service", "Validate the signature"].slice(0, count);
+    const fits = diagram(whole.map((label) => ({ label })));
+    expect(fits.words.map((drawn) => drawn.said)).toEqual(whole);
+  });
+
+  it("cuts a diagram's name sooner beside an icon and in a diamond, and a group's to its frame", () => {
+    const label = "Reconcile the warehouse ledger with the payments of the last quarter";
+    const letters = (node: object) => diagram([{ label, ...node }]).words[0]?.said.length ?? 0;
+    expect(letters({ icon: "database" })).toBeLessThan(letters({}));
+    expect(letters({ role: "decision" })).toBeLessThan(letters({}));
+
+    const [group, inside] = diagram([{ label: "Ledger" }], {
+      groups: [{ groupId: "group", label, nodeIds: ["n0"] }],
+    }).words;
+    expect(group?.said).toMatch(/^Reconcile .*…$/);
+    expect(inside?.said).toBe("Ledger");
   });
 
   it("cuts a long heading to the card on a page of text alone", () => {
