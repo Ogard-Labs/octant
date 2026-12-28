@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { decodeLocalUsageHistoryResponse, type LocalUsageHistoryResponse } from "@octant/contracts";
 import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import { ProviderUsageHistoryWorkspace } from "./ProviderUsageHistoryWorkspace";
+import { HISTORY_SERIES_ORDER } from "./usageHistoryPresentation";
 import { chooseSelectFieldOption } from "../test/chooseSelectFieldOption.test-support";
 
 /** The view opens on cost, so a token assertion asks for tokens first. */
@@ -401,8 +402,10 @@ describe("Local provider usage history", () => {
     );
 
     expect(await screen.findByText("2 days reported · Sep 7 – Sep 9")).toBeVisible();
-    expect(container.querySelectorAll(".provider-history__point")).toHaveLength(2);
-    expect(container.querySelector(".provider-history__area")).toBeNull();
+    // The zero is a line of its own, the missing day only the dotted baseline.
+    expect(container.querySelectorAll(".provider-history__bar")).toHaveLength(2);
+    expect(container.querySelectorAll(".provider-history__segment")).toHaveLength(1);
+    expect(container.querySelectorAll(".provider-history__zero")).toHaveLength(1);
     const latest = screen.getByRole("img", { name: /Sep 9.*Codex \$1\.25/ });
     act(() => latest.focus());
     await userEvent.keyboard("{ArrowLeft}");
@@ -414,6 +417,122 @@ describe("Local provider usage history", () => {
       (tick) => tick.textContent,
     );
     expect(ticks).toEqual(["$0", "$0.50", "$1", "$1.50"]);
+  });
+
+  /** The history with a row a day for each provider named, at the cost given. */
+  const stacked = (day: string, costs: Readonly<Record<string, number>>) => {
+    const base = history();
+    const row = base.days[0];
+    const provider = base.providers[0];
+    if (row === undefined || provider === undefined) throw new Error("Expected a fixture day");
+    return decodeLocalUsageHistoryResponse({
+      ...base,
+      providers: Object.keys(costs).map((key) => ({
+        ...provider,
+        key,
+        label: key,
+        providerKey: key,
+      })),
+      days: Object.entries(costs).map(([providerKey, apiEstimateUsd]) => ({
+        ...row,
+        day,
+        providerKey,
+        cost: { ...row.cost, apiEstimateUsd },
+      })),
+    });
+  };
+  const segments = (container: HTMLElement) =>
+    [...container.querySelectorAll(".provider-history__segment")].map((segment) => ({
+      series: segment.getAttribute("data-series"),
+      y: Number(segment.getAttribute("y")),
+      height: Number(segment.getAttribute("height")),
+      width: Number(segment.getAttribute("width")),
+    }));
+
+  it("stacks a day's providers in one fixed order from the baseline, with ground between them", async () => {
+    // Listed the other way round, they stack the same.
+    const data = stacked("2026-09-09", { opencode: 1, "claude-code": 2, codex: 3 });
+    const { container } = render(
+      <ProviderUsageHistoryWorkspace client={{ load: async () => data }} />,
+    );
+    await screen.findByText("1 day reported · Sep 9");
+    const drawn = segments(container);
+    expect(drawn.map(({ series }) => series)).toEqual(["codex", "claude-code", "opencode"]);
+    const [codex, claude, opencode] = drawn;
+    if (codex === undefined || claude === undefined || opencode === undefined) {
+      throw new Error("Expected three parts");
+    }
+    expect(codex.y + codex.height).toBe(204);
+    expect(claude.y + claude.height).toBe(codex.y - 2);
+    expect(opencode.y + opencode.height).toBe(claude.y - 2);
+    // The scale covers the day's total, not its largest provider.
+    const ticks = container.querySelectorAll(".provider-history__tick");
+    expect(ticks[ticks.length - 1]).toHaveTextContent("$6");
+    expect(opencode.y).toBe(36);
+    for (const { width } of drawn) expect(width).toBeLessThanOrEqual(34);
+  });
+
+  it("keeps a provider's colour when another leaves the period, and folds the rest into Other", async () => {
+    const seriesOf = (container: HTMLElement) =>
+      [...container.querySelectorAll(".provider-history__providers li")].map((row) => [
+        row.querySelector(".provider-history__provider-name")?.textContent,
+        row.querySelector(".provider-history__swatch")?.getAttribute("data-series"),
+      ]);
+    const alone = render(
+      <ProviderUsageHistoryWorkspace
+        client={{ load: async () => stacked("2026-09-09", { "claude-code": 2 }) }}
+      />,
+    );
+    await screen.findByText("1 day reported · Sep 9");
+    expect(seriesOf(alone.container)).toEqual([["Claude Code", "claude-code"]]);
+    expect(screen.queryByText(/^Other:/)).toBeNull();
+    alone.unmount();
+
+    const { container } = render(
+      <ProviderUsageHistoryWorkspace
+        client={{
+          load: async () =>
+            stacked("2026-09-09", { zeta: 1, codex: 1, "claude-code": 2, alpha: 1 }),
+        }}
+      />,
+    );
+    await screen.findByText("1 day reported · Sep 9");
+    expect(seriesOf(container)).toEqual([
+      ["zeta", "other"],
+      ["Codex", "codex"],
+      ["Claude Code", "claude-code"],
+      ["alpha", "other"],
+    ]);
+    expect(segments(container).map(({ series }) => series)).toEqual([
+      "codex",
+      "claude-code",
+      "other",
+    ]);
+    expect(screen.getByText(/Other: zeta, alpha/)).toBeVisible();
+    // A reading still names every provider.
+    expect(screen.getByRole("img", { name: /zeta \$1\.00.*alpha \$1\.00/ })).toBeVisible();
+  });
+
+  it("marks the day being read and sets the others back", async () => {
+    const base = history();
+    const days = base.days.flatMap((row) => [
+      { ...row, day: "2026-09-08" },
+      { ...row, day: "2026-09-09" },
+    ]);
+    const { container } = render(
+      <ProviderUsageHistoryWorkspace client={{ load: async () => ({ ...base, days }) }} />,
+    );
+    const latest = await screen.findByRole("img", { name: /Sep 9.*Codex/ });
+    const quiet = () =>
+      [...container.querySelectorAll(".provider-history__bar")].map((bar) =>
+        bar.getAttribute("data-quiet"),
+      );
+    expect(quiet()).toEqual([null, null]);
+    act(() => latest.focus());
+    expect(quiet()).toEqual(["true", null]);
+    expect(container.querySelector(".provider-history__reading")).not.toBeNull();
+    await userEvent.keyboard("{Escape}");
+    expect(quiet()).toEqual([null, null]);
   });
 
   it("marks the edges of the requested range in the reporting time zone", async () => {
@@ -936,15 +1055,28 @@ describe("Provider usage history chart layout", () => {
     expect(css).toMatch(/\.provider-history__chart > svg \{\s*width: 100%;\s*height: 240px;/);
   });
 
-  it("distinguishes the providers' points and matching swatches by shape under Mono", () => {
+  it("gives every provider one colour of its own, and a step of the ink under Mono", () => {
     const css = readFileSync(resolve(import.meta.dirname, "providerUsageHistory.css"), "utf8");
-    // The first provider keeps the round mark. Each later provider gets a different shape.
-    const shapes = [...css.matchAll(/--usage-marker:\s*([^;]+);/g)].map((match) => match[1]);
-    expect(new Set(shapes).size).toBe(5);
-    for (const part of ["point", "swatch"]) {
-      expect(css).toMatch(
-        new RegExp(`\\.provider-history__${part} \\{[^}]*clip-path: var\\(--usage-marker,`),
+    const inksOf = (prefix: string) =>
+      HISTORY_SERIES_ORDER.map(
+        (series) =>
+          new RegExp(
+            `^${prefix}\\.provider-history \\[data-series="${series}"\\] \\{\\s*--usage-series-color: ([^;]+);`,
+            "m",
+          ).exec(css)?.[1],
       );
-    }
+    // The app's own chart colours, told apart by a contract of their own.
+    expect(inksOf("")).toEqual([
+      "var(--oct-series-3)",
+      "var(--oct-series-2)",
+      "var(--oct-series-1)",
+      "var(--oct-series-4)",
+      "var(--oct-series-5)",
+      "var(--oct-meta)",
+    ]);
+    const mono = inksOf(':root\\[data-octant-style="mono"\\] ');
+    expect(mono).not.toContain(undefined);
+    expect(new Set(mono).size).toBe(HISTORY_SERIES_ORDER.length);
+    for (const ink of mono) expect(ink).toContain("var(--oct-fg)");
   });
 });

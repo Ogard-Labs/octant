@@ -41,11 +41,10 @@ export function providerGlyphColorForKind(
 }
 
 /**
- * Hues for a provider's usage marks (a rail ring, a limit bar, a history
- * series) where its logo is an ink mark by its owner's design. Such a logo has
- * no glyph colour, so without this table its usage would draw in the same grey
- * as every other ink-mark provider and two accounts could not be told apart at
- * a glance.
+ * Hues for a provider's usage marks (a rail ring, a limit bar) where its logo
+ * is an ink mark by its owner's design. Such a logo has no glyph colour, so
+ * without this table its usage would draw in the same grey as every other
+ * ink-mark provider and two accounts could not be told apart at a glance.
  */
 export const PROVIDER_USAGE_COLOR_FALLBACKS: Readonly<Record<string, string>> = {
   codex: "#10a37f",

@@ -2489,11 +2489,18 @@ legend and in the reading above the plot: a grey block as tall as the plot was
 the loudest thing on a chart of what was not measured. The total and each
 figure that cannot be given is left out, not shown as Unavailable, while there
 is anything else to read. A reported zero is a reading, and
-an unpriced record reads **Unavailable** under Cost. Sparse series show the
-measured points in the provider's colour, with distinct marks under Mono.
-Round ticks start at zero. A tick or cost under a cent keeps enough digits
+an unpriced record reads **Unavailable** under Cost. Each day is one bar, stacked by provider from the baseline in a fixed order, Codex
+first, with 2px of the page between two parts and a round top on the bar alone (4px, less on a
+narrow bar). A bar is at most 34px wide and narrows as the days grow. A day that
+reported zero is a solid line on the baseline, never the dotted one (2026-12-28:
+separate points per provider left the day's sum to be worked out).
+A provider keeps one of the app's chart series colours, the nearest to its mark that holds
+against its neighbours for every kind of colour vision, whatever else the period
+holds; the dot on its row is the chart's legend. Providers without a colour of their own share
+one quiet part, named **Other** over the plot when there are several. Under Mono the
+parts are steps of the one ink. Round ticks start at zero and cover the largest day. A tick or cost under a cent keeps enough digits
 to distinguish it from zero. Pointing at a day or focusing it shows its
-readings above the plot. The plot is one tab stop. The arrow keys, Home and
+readings above the plot, washes its column and sets the other bars back. The plot is one tab stop. The arrow keys, Home and
 End move between days, Escape closes the readout, and each day's mark is
 named with its readings.
 

@@ -3,12 +3,14 @@ import type { LocalUsageHistoryResponse } from "@octant/contracts";
 import { useSettingsDisplay } from "../privacy/displayMask";
 import {
   axisValue,
-  historyProviderColor,
   historyProviderName,
+  historySeries,
+  HISTORY_SERIES_ORDER,
   dollars,
   formatDay,
   type HistoryMetric,
   type HistoryCostBasis,
+  type HistorySeries,
 } from "./usageHistoryPresentation";
 import {
   usageCalendarDays as calendarDays,
@@ -19,6 +21,9 @@ import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 const PLOT_START = 64;
 const PLOT_TOP = 36;
 const BASELINE = 204;
+const MAX_BAR = 34;
+/** The page's ground between two parts of a day's bar. */
+const BAR_GAP = 2;
 
 /** The day table carries the same readings for people who cannot use the chart. */
 export function ProviderUsageHistoryChart(props: {
@@ -64,14 +69,14 @@ export function ProviderUsageHistoryChart(props: {
   const lastReport = days.findLast((day) => reported.has(day));
   const valueOf = (row: (typeof rows)[number]) =>
     props.metric === "tokens" ? row.totals.totalTokens : row.cost[props.basis];
-  const series = (props.data?.providers ?? []).map((provider, index) => {
+  const series = (props.data?.providers ?? []).map((provider) => {
     const own = new Map(
       rows.filter((row) => row.providerKey === provider.key).map((row) => [row.day, row]),
     );
     return {
       key: provider.key,
       name: display.label(historyProviderName(provider.key, provider.label)),
-      index,
+      part: historySeries(provider.key),
       // No record and a record with no price both leave a gap. Only the latter
       // has a report for this provider when the person inspects the day.
       values: days.map((day) => {
@@ -81,11 +86,28 @@ export function ProviderUsageHistoryChart(props: {
     };
   });
   const known = series.flatMap((row) => row.values.filter((value) => typeof value === "number"));
-  const ticks = roundTicks(Math.max(0, ...known));
+  /** Each day's bar from the baseline up; undefined where nobody gave a figure. */
+  const bars = days.map((_day, index) => {
+    const values = series.flatMap((row) => {
+      const value = row.values[index];
+      return typeof value === "number" ? [{ part: row.part, value }] : [];
+    });
+    return values.length === 0
+      ? undefined
+      : HISTORY_SERIES_ORDER.map((part) => ({
+          part,
+          value: values.reduce((sum, each) => (each.part === part ? sum + each.value : sum), 0),
+        })).filter(({ value }) => value > 0);
+  });
+  const others = series.filter((row) => row.part === "other");
+  const ticks = roundTicks(
+    Math.max(0, ...bars.map((parts) => (parts ?? []).reduce((sum, { value }) => sum + value, 0))),
+  );
   const top = ticks[ticks.length - 1] ?? 1;
   const gaps = missingRuns(days, reported);
   const band = (plotEnd - PLOT_START) / Math.max(days.length, 1);
-  const pointSize = Math.min(8, Math.max(2, band * 0.85));
+  // Whole pixels, so a narrow bar and the ground beside it stay sharp.
+  const bar = Math.max(1, Math.round(Math.min(MAX_BAR, band * 0.7)));
   const x = (index: number) => PLOT_START + (index + 0.5) * band;
   const y = (value: number) => BASELINE - (value / top) * (BASELINE - PLOT_TOP);
   const label = (value: number) =>
@@ -139,6 +161,12 @@ export function ProviderUsageHistoryChart(props: {
         {known.length > 0 && days.length > reported.size ? (
           <span className="provider-history__missing">No report</span>
         ) : null}
+        {others.length < 2 ? null : (
+          <span>
+            <span className="provider-history__swatch" data-series="other" aria-hidden="true" />{" "}
+            Other: {others.map((row) => row.name).join(", ")}
+          </span>
+        )}
       </figcaption>
       {known.length === 0 ? (
         <div className="provider-history__chart-empty">
@@ -195,36 +223,47 @@ export function ProviderUsageHistoryChart(props: {
                 y2={BASELINE}
               />
             ))}
-            {series.map((row) => (
-              <g
-                key={row.key}
-                className="provider-history__series"
-                data-series={row.index % 6}
-                style={seriesStyle(row.key)}
-                aria-hidden="true"
-              >
-                {row.values.map((value, index) =>
-                  typeof value === "number" ? (
-                    <rect
-                      key={days[index]}
-                      className="provider-history__point"
-                      x={x(index) - pointSize / 2}
-                      y={y(value) - pointSize / 2}
-                      width={pointSize}
-                      height={pointSize}
-                    />
-                  ) : null,
-                )}
-              </g>
-            ))}
             {readIndex < 0 ? null : (
-              <line
-                className="provider-history__guide"
-                x1={x(readIndex)}
-                x2={x(readIndex)}
-                y1={PLOT_TOP}
-                y2={BASELINE}
+              <rect
+                className="provider-history__reading"
+                x={PLOT_START + readIndex * band}
+                y={PLOT_TOP}
+                width={band}
+                height={BASELINE - PLOT_TOP}
               />
+            )}
+            {bars.map((parts, index) =>
+              parts === undefined ? null : (
+                <g
+                  key={days[index]}
+                  className="provider-history__bar"
+                  data-quiet={(readIndex >= 0 && readIndex !== index) || undefined}
+                  style={{ "--usage-bar-round": `${Math.min(4, bar / 4)}px` } as CSSProperties}
+                  aria-hidden="true"
+                >
+                  {parts.length === 0 ? (
+                    <rect
+                      className="provider-history__zero"
+                      x={Math.round(x(index) - bar / 2)}
+                      y={BASELINE - 2}
+                      width={bar}
+                      height={2}
+                    />
+                  ) : (
+                    stackSegments(parts, top).map((segment) => (
+                      <rect
+                        key={segment.part}
+                        className="provider-history__segment"
+                        data-series={segment.part}
+                        x={Math.round(x(index) - bar / 2)}
+                        y={segment.y}
+                        width={bar}
+                        height={segment.height}
+                      />
+                    ))
+                  )}
+                </g>
+              ),
             )}
             <g onPointerLeave={() => setReading(undefined)}>
               {days.map((day, index) => (
@@ -325,7 +364,33 @@ function missingRuns(
   return runs;
 }
 
-function seriesStyle(providerKey: string): CSSProperties | undefined {
-  const color = historyProviderColor(providerKey);
-  return color === undefined ? undefined : ({ "--usage-provider-color": color } as CSSProperties);
+/**
+ * Where each part of a day's bar stands, from the baseline up. The ground
+ * between two parts is cut from the upper one, or from the one under it when
+ * the upper is too thin to give it, so the bar keeps its own height.
+ */
+function stackSegments(
+  parts: ReadonlyArray<{ readonly part: HistorySeries; readonly value: number }>,
+  top: number,
+): ReadonlyArray<{ readonly part: HistorySeries; readonly y: number; readonly height: number }> {
+  const segments: Array<{ part: HistorySeries; y: number; height: number }> = [];
+  let sum = 0;
+  let below = BASELINE;
+  for (const { part, value } of parts) {
+    sum += value;
+    // A part that was reported is never thinner than a line.
+    const y = Math.min(below - 1, Math.round(BASELINE - (sum / top) * (BASELINE - PLOT_TOP)));
+    const segment = { part, y, height: below - y };
+    const under = segments[segments.length - 1];
+    if (under !== undefined) {
+      if (segment.height > BAR_GAP) segment.height -= BAR_GAP;
+      else if (under.height > BAR_GAP) {
+        under.y += BAR_GAP;
+        under.height -= BAR_GAP;
+      }
+    }
+    segments.push(segment);
+    below = y;
+  }
+  return segments;
 }

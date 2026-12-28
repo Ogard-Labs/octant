@@ -149,59 +149,44 @@
   border-radius: var(--oct-radius-pill);
   background: var(--usage-series-color);
 }
-.provider-history [data-series="0"] {
-  --usage-series-color: var(--usage-provider-color, var(--oct-fg));
+/* Each provider's colour is its own whatever else the period holds: the chart
+   series nearest its mark, which hold 3:1 on the page in both themes. */
+.provider-history [data-series="codex"] {
+  --usage-series-color: var(--oct-series-3);
 }
-.provider-history [data-series="1"] {
-  --usage-series-color: var(--usage-provider-color, var(--octant-palette-orange));
+.provider-history [data-series="claude-code"] {
+  --usage-series-color: var(--oct-series-2);
 }
-.provider-history [data-series="2"] {
-  --usage-series-color: var(--usage-provider-color, var(--octant-palette-blue));
+.provider-history [data-series="opencode"] {
+  --usage-series-color: var(--oct-series-1);
 }
-.provider-history [data-series="3"] {
-  --usage-series-color: var(--usage-provider-color, var(--octant-palette-purple));
+.provider-history [data-series="oh-my-pi"] {
+  --usage-series-color: var(--oct-series-4);
 }
-.provider-history [data-series="4"] {
-  --usage-series-color: var(--usage-provider-color, var(--octant-palette-green));
+.provider-history [data-series="pi"] {
+  --usage-series-color: var(--oct-series-5);
 }
-.provider-history [data-series="5"] {
-  --usage-series-color: var(--usage-provider-color, var(--octant-palette-red));
+.provider-history [data-series="other"] {
+  --usage-series-color: var(--oct-meta);
 }
-/* The plotted points and the legend share shapes as well as ink under Mono. */
-:root[data-octant-style="mono"] .provider-history [data-series] {
+/* Without colour the parts are steps of the one ink, neighbours far apart. */
+:root[data-octant-style="mono"] .provider-history [data-series="codex"] {
   --usage-series-color: var(--oct-fg);
 }
-:root[data-octant-style="mono"] .provider-history [data-series="1"] {
-  --usage-marker: inset(0);
+:root[data-octant-style="mono"] .provider-history [data-series="claude-code"] {
+  --usage-series-color: color-mix(in srgb, var(--oct-fg) 55%, var(--octant-workspace));
 }
-:root[data-octant-style="mono"] .provider-history [data-series="2"] {
-  --usage-marker: polygon(50% 0, 100% 100%, 0 100%);
+:root[data-octant-style="mono"] .provider-history [data-series="opencode"] {
+  --usage-series-color: color-mix(in srgb, var(--oct-fg) 85%, var(--octant-workspace));
 }
-:root[data-octant-style="mono"] .provider-history [data-series="3"] {
-  --usage-marker: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+:root[data-octant-style="mono"] .provider-history [data-series="oh-my-pi"] {
+  --usage-series-color: color-mix(in srgb, var(--oct-fg) 62%, var(--octant-workspace));
 }
-:root[data-octant-style="mono"] .provider-history [data-series="4"] {
-  --usage-marker: polygon(0 0, 100% 0, 50% 100%);
+:root[data-octant-style="mono"] .provider-history [data-series="pi"] {
+  --usage-series-color: color-mix(in srgb, var(--oct-fg) 92%, var(--octant-workspace));
 }
-:root[data-octant-style="mono"] .provider-history [data-series="5"] {
-  --usage-marker: polygon(
-    35% 0,
-    65% 0,
-    65% 35%,
-    100% 35%,
-    100% 65%,
-    65% 65%,
-    65% 100%,
-    35% 100%,
-    35% 65%,
-    0 65%,
-    0 35%,
-    35% 35%
-  );
-}
-:root[data-octant-style="mono"] .provider-history__swatch {
-  border-radius: 0;
-  clip-path: var(--usage-marker, circle(50%));
+:root[data-octant-style="mono"] .provider-history [data-series="other"] {
+  --usage-series-color: color-mix(in srgb, var(--oct-fg) 72%, var(--octant-workspace));
 }
 .provider-history__chart {
   margin: 0;
@@ -247,18 +232,29 @@
   stroke: var(--oct-hairline);
   stroke-width: 1;
 }
-.provider-history__point {
+.provider-history__segment {
   fill: var(--usage-series-color);
-  clip-path: var(--usage-marker, circle(50%)) fill-box;
+}
+/* The bar has one round top, however thin the part that ends it: 4px, and less
+   on a bar so narrow that 4px would make its end a point. */
+.provider-history__bar {
+  clip-path: inset(0 round var(--usage-bar-round) var(--usage-bar-round) 0 0) fill-box;
+}
+/* The other days step back while one is read. */
+.provider-history__bar[data-quiet="true"] {
+  opacity: 0.4;
+}
+/* A reported zero is a reading: a solid line where a missing day is dotted. */
+.provider-history__zero {
+  fill: var(--oct-muted);
 }
 .provider-history__gap {
   stroke: var(--oct-muted);
   stroke-width: 1;
   stroke-dasharray: 2 4;
 }
-.provider-history__guide {
-  stroke: var(--oct-muted);
-  stroke-width: 1;
+.provider-history__reading {
+  fill: var(--oct-wash-hover);
 }
 .provider-history__day {
   fill: transparent;

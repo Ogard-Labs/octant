@@ -1,5 +1,5 @@
 import { OctantEmpty } from "../ui/base/OctantEmpty";
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, RefreshCw } from "../ui/icons";
 import type { LocalUsageHistoryResponse, LocalUsageHistoryGroup } from "@octant/contracts";
 import type { LocalUsageHistoryClient } from "@octant/client-runtime/provider-usage-history-client";
@@ -33,7 +33,7 @@ import "./usageWorkspace.css";
 
 import {
   compactTokens,
-  historyProviderColor,
+  historySeries,
   historyProviderDriverKind,
   historyProviderName,
   dollars,
@@ -350,15 +350,14 @@ export function ProviderUsageHistoryWorkspace(props: {
                     )}
                   </p>
                   <ul className="provider-history__providers" aria-label="Usage by provider">
-                    {data?.providers.map((provider, index) => {
+                    {data?.providers.map((provider) => {
                       const name = display.label(historyProviderName(provider.key, provider.label));
                       return (
                         <li key={provider.key}>
                           <span className="provider-history__provider-label">
                             <span
                               className="provider-history__swatch"
-                              data-series={index % 6}
-                              style={swatchStyle(provider.key)}
+                              data-series={historySeries(provider.key)}
                               aria-hidden="true"
                             />
                             <ProviderGlyph
@@ -692,10 +691,6 @@ function nothingPriced(data: LocalUsageHistoryResponse): boolean {
     data.cost.apiEstimateUsd === undefined &&
     data.cost.providerRecordedUsd === undefined
   );
-}
-function swatchStyle(providerKey: string): CSSProperties | undefined {
-  const color = historyProviderColor(providerKey);
-  return color === undefined ? undefined : ({ "--usage-provider-color": color } as CSSProperties);
 }
 function displayValue(value: number | undefined, metric: HistoryMetric): string {
   return value === undefined ? "—" : metric === "tokens" ? compactTokens(value) : dollars(value);

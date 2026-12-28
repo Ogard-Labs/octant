@@ -1189,7 +1189,7 @@ export function unpricedUsageHistoryFixture(): LocalUsageHistoryResponse {
   });
 }
 
-/** Fixed local provider history: two providers over five days, so the chart draws lines. */
+/** Fixed local provider history: two providers over five days, so the chart stacks bars. */
 export function localUsageHistoryFixture(): LocalUsageHistoryResponse {
   const totalsFor = (tokens: number, sessions: number) => ({
     inputTokens: Math.round(tokens * 0.8),
