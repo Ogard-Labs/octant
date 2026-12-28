@@ -1053,9 +1053,16 @@ describe("MachineConnectionsMap", () => {
   it.each([
     [
       "tapped",
-      (home: HTMLElement) => userEvent.setup().pointer({ keys: "[TouchA]", target: home }),
+      async (home: HTMLElement) => {
+        await userEvent.setup().pointer({ keys: "[TouchA]", target: home });
+      },
     ],
-    ["pointed at", async (home: HTMLElement) => void fireEvent.pointerEnter(home)],
+    [
+      "pointed at",
+      async (home: HTMLElement) => {
+        fireEvent.pointerEnter(home);
+      },
+    ],
     [
       "reached by keyboard",
       async (home: HTMLElement) => {
