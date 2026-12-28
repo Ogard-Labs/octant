@@ -1920,7 +1920,9 @@ float follows [Translucency](#translucency).
 - **States.** Hover fills (ghost and outline take `--muted`), press darkens and
   moves nothing, `aria-expanded` and keyboard focus fill ghost and outline,
   `aria-invalid` danger border. Disabled is the shared 0.75 opacity
-  (`--oct-disabled-opacity`). A held-back button is one look whatever its
+  (`--oct-disabled-opacity`), also on a button that stays in the keyboard's
+  reach while it is held (`focusableWhenDisabled`, `aria-disabled`), which takes
+  no hover or press fill either (2026-12-28: it was drawn as ready). A held-back button is one look whatever its
   rank: the primary (`default`, `solid`), `outline` and `secondary` drop their
   fill and edge for `--oct-fill-2` with the secondary ink, quiet, its label
   still 3:1 or more and the button still a shape on its ground, in light and

@@ -48,6 +48,29 @@ describe("OctantButton", () => {
     expect(button.className).toBe(screen.getByRole("button", { name: "Send" }).className);
   });
 
+  it("draws a button held within the keyboard's reach as held, whatever its rank", () => {
+    for (const variant of ["default", "outline", "secondary", "ghost", "danger"] as const) {
+      const { unmount } = render(
+        <OctantButton disabled focusableWhenDisabled type="button" variant={variant}>
+          Attach
+        </OctantButton>,
+      );
+      const button = screen.getByRole("button", { name: "Attach" });
+      expect(button).toHaveAttribute("aria-disabled", "true");
+      // It never matches `:disabled`, which the recipe used to ask for alone.
+      expect(button).not.toHaveAttribute("disabled");
+      expect(button).toHaveClass("held:opacity-(--oct-disabled-opacity)");
+      if (variant !== "ghost") {
+        expect(button).toHaveClass("held:bg-(--oct-fill-2)", "held:text-(--oct-fg-2)");
+      }
+      // Its words keep the pointer: a tooltip there says why it is held.
+      expect(button.className).not.toContain("held:pointer-events-none");
+      unmount();
+    }
+    const styles = readFileSync(resolve(process.cwd(), "src/styles/tailwind.css"), "utf8");
+    expect(styles).toContain('@custom-variant held (&:is(:disabled, [aria-disabled="true"]));');
+  });
+
   it("keeps icon-only and ghost buttons without a fill", () => {
     render(
       <>
