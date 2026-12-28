@@ -1,6 +1,6 @@
 import { useTheme } from "../../design-system";
 import { useMemo, useState } from "react";
-import { SectionList } from "react-native";
+import { SectionList, View } from "react-native";
 import type { MobileInboxRow } from "@octant/client-runtime";
 import type { ActivitySection } from "../appearance/AppearanceStore";
 import type { MobilePullRequestRouteParams } from "../navigation/routes";
@@ -9,6 +9,7 @@ import { BottomSheet } from "../ui/BottomSheet";
 import { ChoicePill } from "../ui/ChoicePill";
 import { GroupHeading } from "../ui/GroupHeading";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
+import { ToolButton } from "../ui/ToolButton";
 import {
   activityBriefing,
   startReview,
@@ -144,38 +145,31 @@ export function ActivityBriefing(
   };
   return (
     <>
-      <ListSection
-        title={t("Briefing")}
-        testID="mobile-briefing"
-        footer={coverage || undefined}
-        action={{
-          label: t("Details"),
-          testID: "mobile-briefing-details",
-          onPress: () => setOpen(true),
-        }}
-      >
-        <ChoicePill<BriefingPeriod>
-          title={t("Period")}
-          options={periods}
-          selected={period}
-          onSelect={selectPeriod}
-          look="setting"
-          testID="mobile-briefing-period"
+      <View testID="mobile-briefing">
+        <ToolButton
+          label={t("Briefing")}
+          testID="mobile-briefing-details"
+          onPress={() => setOpen(true)}
         />
-        <ListNote text={t`${tShared(summary)}\nLatest · ${now}`} last />
-      </ListSection>
-      <BottomSheet
-        visible={open}
-        title={periods.find((p) => p.id === period)?.label ?? t("Briefing")}
-        size="full"
-        onClose={close}
-      >
+      </View>
+      <BottomSheet visible={open} title={t("Briefing")} size="full" onClose={close}>
         <SectionList
           sections={sections}
           stickySectionHeadersEnabled={false}
           keyExtractor={(row) => JSON.stringify([row.hostId, row.mode, row.threadId])}
           ListHeaderComponent={
             <>
+              <ListSection footer={coverage || undefined}>
+                <ChoicePill<BriefingPeriod>
+                  title={t("Period")}
+                  options={periods}
+                  selected={period}
+                  onSelect={selectPeriod}
+                  look="setting"
+                  testID="mobile-briefing-period"
+                />
+                <ListNote text={t`${tShared(summary)}\nLatest · ${now}`} last />
+              </ListSection>
               {asking.length ? (
                 <ListRow
                   label={t("Review decisions")}
@@ -186,15 +180,8 @@ export function ActivityBriefing(
                   }}
                 />
               ) : null}
-              {!sections.length ? (
-                <ListNote
-                  text={
-                    firstVisit || !current.size
-                      ? tShared(summary)
-                      : t("No matching thread updates.")
-                  }
-                  last
-                />
+              {!sections.length && !firstVisit && current.size ? (
+                <ListNote text={t("No matching thread updates.")} last />
               ) : null}
             </>
           }

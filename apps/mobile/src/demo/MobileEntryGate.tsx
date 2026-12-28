@@ -18,6 +18,7 @@ import {
 } from "react-native";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { Text } from "../ui/Text";
+import { OctantMark } from "../ui/OctantMark";
 import { space, typography, useTheme } from "../../design-system";
 import { StartChoices } from "../connect/StartChoices";
 import { MOBILE_COPY } from "../copy";
@@ -210,21 +211,10 @@ function MobileEntryWelcome(props: {
           paddingTop: insets.top + space.xl,
           paddingBottom: Math.max(space.lg, insets.bottom + space.sm),
         },
-        column: { gap: space.xl, width: "100%", maxWidth: 460, alignSelf: "center" },
+        column: { gap: space.lg, width: "100%", maxWidth: 460, alignSelf: "center" },
         checking: { flex: 1, justifyContent: "center", alignItems: "center" },
         intro: { gap: space.sm },
-        title: {
-          color: colors.textStrong,
-          fontSize: typography.hero.fontSize,
-          fontWeight: "700",
-          letterSpacing: -0.9,
-          lineHeight: 38,
-        },
-        body: {
-          color: colors.textSecondary,
-          fontSize: typography.body.fontSize,
-          lineHeight: 23,
-        },
+        title: { ...typography.large, color: colors.textStrong },
         demo: { minHeight: 48, alignItems: "center", justifyContent: "center", gap: 2 },
         demoLabel: {
           color: colors.accent,
@@ -256,11 +246,10 @@ function MobileEntryWelcome(props: {
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.column}>
           <View style={styles.intro}>
-            {/* At the largest sizes the 34pt title broke "workspace" mid-word. */}
+            <OctantMark size={30} color={colors.textStrong} />
             <Text accessibilityRole="header" maxFontSizeMultiplier={1.6} style={styles.title}>
               {MOBILE_COPY.entryTitle}
             </Text>
-            <Text style={styles.body}>{MOBILE_COPY.entryBody}</Text>
           </View>
           <StartChoices
             onConnect={() => props.onChoose("connect")}

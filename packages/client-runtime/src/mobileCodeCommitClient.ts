@@ -36,6 +36,7 @@ export interface MobileCommitFile {
 /** The uncommitted changes the person is shown, and the state they are bound to. */
 export interface MobileCommitChanges {
   readonly stateToken: string;
+  readonly headOid?: string;
   readonly head:
     | { readonly kind: "branch"; readonly name: string }
     | { readonly kind: "detached" }
@@ -74,6 +75,7 @@ function commitChanges(observed: GitObservation, thread: CommitScope): MobileCom
   const push = mobilePushTarget(observed, thread);
   return {
     stateToken: observed.stateToken,
+    ...(head.kind === "unborn" ? {} : { headOid: head.oid }),
     head: head.kind === "detached" ? { kind: "detached" } : { kind: head.kind, name: head.name },
     entries: observed.status,
     files: observed.status.map((entry) => ({

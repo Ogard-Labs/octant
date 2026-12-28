@@ -483,6 +483,9 @@ function Review(
         {MOVE_COPY.question(name)}
       </Text>
       <Text style={[styles.model, { color: colors.textSecondary }]}>{model}</Text>
+      <Text style={[styles.model, { color: colors.textPrimary }]}>
+        {MOVE_COPY.destination(name, host)}
+      </Text>
       <ListSection testID="mobile-move-moves" title={MOVE_COPY.moves}>
         <Entries entries={review.moves} />
       </ListSection>

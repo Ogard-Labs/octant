@@ -126,6 +126,7 @@ export function StageHeaderBar(props: {
   readonly title: string;
   readonly subtitle?: string | undefined;
   readonly titleTone?: string | undefined;
+  readonly onTitlePress?: (() => void) | undefined;
   readonly subtitleMarks?: ReadonlyArray<TextMark> | undefined;
   readonly actions?: ReadonlyArray<ScreenHeaderAction> | undefined;
   readonly floating?: boolean | undefined;
@@ -175,7 +176,7 @@ export function StageHeaderBar(props: {
         solid: {
           backgroundColor: floating || !backgroundActive ? topTone : "transparent",
         },
-        titles: { flex: 1, minWidth: 0, gap: 1 },
+        titles: { flex: 1, minWidth: 0, minHeight: 48, justifyContent: "center", gap: 1 },
         // The phone bar's title and second line, so one thread reads the same in both.
         title: { ...typography.pageTitle, color: colors.textStrong },
         subtitle: { ...typography.meta, color: colors.textSecondary },
@@ -187,7 +188,20 @@ export function StageHeaderBar(props: {
       {floating ? <UnderBarFade top="100%" /> : null}
       <View pointerEvents="box-none" style={barStyles.bar}>
         <StageSidebarToggle controls={props.controls} />
-        <View style={barStyles.titles}>
+        <Pressable
+          disabled={!props.onTitlePress}
+          accessible={!!props.onTitlePress}
+          accessibilityRole={props.onTitlePress ? "button" : undefined}
+          accessibilityLabel={
+            props.onTitlePress
+              ? [props.title, props.subtitle].filter(Boolean).join(", ")
+              : undefined
+          }
+          accessibilityHint={props.onTitlePress ? t("Show full title and destination") : undefined}
+          onPress={props.onTitlePress}
+          style={barStyles.titles}
+          testID={props.onTitlePress ? "mobile-title-details" : undefined}
+        >
           <Text
             accessibilityRole="header"
             maxFontSizeMultiplier={BAR_TEXT_SCALE}
@@ -208,7 +222,7 @@ export function StageHeaderBar(props: {
               {markedText(props.subtitle, props.subtitleMarks)}
             </Text>
           ) : null}
-        </View>
+        </Pressable>
         {props.next}
       </View>
       {props.catchUp}

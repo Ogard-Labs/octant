@@ -24,6 +24,7 @@ import { ScreenBody } from "../navigation/ScreenBody";
 import { ScreenHeader } from "../navigation/ScreenHeader";
 import { mobileId } from "../runtime/mobileId";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
+import { ActionMenu } from "../ui/ActionMenu";
 import { askFirst } from "../ui/askFirst";
 import { EmptyPlace } from "../ui/EmptyPlace";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
@@ -42,7 +43,7 @@ import {
 } from "./automationsPresentation";
 import { useAutomationChange } from "./useAutomationChange";
 import { useAutomationDetail } from "./useAutomationDetail";
-import { spokenLabels, tParts, tShared } from "../language/translate";
+import { spokenLabels, t, tParts, tShared } from "../language/translate";
 
 const DONE = AUTOMATIONS_COPY.done;
 
@@ -173,6 +174,11 @@ export function AutomationDetail(props: {
   const active = runs.find((entry) => automationRunIsActive(entry.lifecycle));
   const latest = active ?? runs[0];
   const archived = automation.lifecycle === "archived";
+  const failure =
+    !archived && (latest?.lifecycle === "failed" || latest?.lifecycle === "interrupted")
+      ? latest
+      : undefined;
+  const history = failure === undefined ? runs : runs.slice(1);
   const now = new Date().toISOString();
   const base = { automationId: automation.id, expectedVersion: automation.version };
   // The ids are phone-made UUIDs, which the command carries as branded text.
@@ -185,6 +191,29 @@ export function AutomationDetail(props: {
     if (row === undefined) return;
     props.onOpenThread(rows.includes(row) ? row : { ...row, title: automation.displayName });
   };
+  const runRow = (entry: AutomationRun, last: boolean) => (
+    <RunRow
+      busy={busy}
+      key={String(entry.id)}
+      last={last}
+      prominent={entry === failure}
+      run={entry}
+      {...(entry.threadId === undefined ? {} : { onOpen: () => openThread(entry) })}
+      {...(active === undefined && automationRunCanRetry(automation, entry)
+        ? {
+            onRetry: () =>
+              send(
+                {
+                  kind: "run-now-automation",
+                  retryRunId: entry.id,
+                  runNowRequestId: mobileId(),
+                },
+                DONE.retried,
+              ),
+          }
+        : {})}
+    />
+  );
   const archive = () =>
     askFirst({
       title: AUTOMATIONS_COPY.archiveTitle(name),
@@ -237,84 +266,6 @@ export function AutomationDetail(props: {
               .join(" · ")}
           </Text>
         </View>
-        {archived ? null : (
-          <View style={styles.buttons}>
-            {active?.lifecycle === "awaiting-confirmation" ? (
-              <ToolButton
-                disabled={busy}
-                label={AUTOMATIONS_COPY.sendNow}
-                onPress={() =>
-                  send(
-                    {
-                      kind: "confirm-automation-run",
-                      runId: active.id,
-                      expectedRunVersion: active.version,
-                    },
-                    DONE.runConfirmed,
-                  )
-                }
-                primary
-                testID="mobile-automation-send-now"
-              />
-            ) : null}
-            {active === undefined ? (
-              <ToolButton
-                disabled={busy}
-                label={AUTOMATIONS_COPY.runNow}
-                onPress={() =>
-                  send(
-                    { kind: "run-now-automation", runNowRequestId: mobileId() },
-                    DONE.runRequested,
-                  )
-                }
-                testID="mobile-automation-run-now"
-              />
-            ) : (
-              <ToolButton
-                disabled={busy}
-                label={AUTOMATIONS_COPY.cancelRun}
-                onPress={() =>
-                  send(
-                    {
-                      kind: "cancel-current-automation-run",
-                      runId: active.id,
-                      cancelRunRequestId: mobileId(),
-                      expectedRunVersion: active.version,
-                    },
-                    DONE.runCancelled,
-                  )
-                }
-                testID="mobile-automation-cancel-run"
-              />
-            )}
-            {automation.lifecycle === "enabled" ? (
-              <ToolButton
-                disabled={busy}
-                label={AUTOMATIONS_COPY.pause}
-                onPress={() => send({ kind: "pause-automation" }, DONE.paused)}
-                testID="mobile-automation-pause"
-              />
-            ) : (
-              <ToolButton
-                disabled={busy}
-                label={AUTOMATIONS_COPY.resume}
-                onPress={() => send({ kind: "resume-automation" }, DONE.resumed)}
-                testID="mobile-automation-resume"
-              />
-            )}
-            <ToolButton
-              label={AUTOMATIONS_COPY.edit}
-              onPress={props.onEdit}
-              testID="mobile-automation-edit"
-            />
-            <ToolButton
-              disabled={busy}
-              label={AUTOMATIONS_COPY.archive}
-              onPress={archive}
-              testID="mobile-automation-archive"
-            />
-          </View>
-        )}
       </View>
       <OutcomeNote outcome={changes.outcome} />
       {problem === undefined ? null : (
@@ -334,6 +285,92 @@ export function AutomationDetail(props: {
             text={tShared(automationBlockedMessage(automation, runs))}
           />
         </ListSection>
+      )}
+      {failure === undefined ? null : (
+        <ListSection testID="mobile-automation-failure">{runRow(failure, true)}</ListSection>
+      )}
+      {archived ? null : (
+        <View style={[styles.head, styles.buttons]}>
+          {active?.lifecycle === "awaiting-confirmation" ? (
+            <ToolButton
+              disabled={busy}
+              label={AUTOMATIONS_COPY.sendNow}
+              onPress={() =>
+                send(
+                  {
+                    kind: "confirm-automation-run",
+                    runId: active.id,
+                    expectedRunVersion: active.version,
+                  },
+                  DONE.runConfirmed,
+                )
+              }
+              primary
+              testID="mobile-automation-send-now"
+            />
+          ) : null}
+          {active === undefined ? (
+            <ToolButton
+              disabled={busy}
+              label={AUTOMATIONS_COPY.runNow}
+              onPress={() =>
+                send({ kind: "run-now-automation", runNowRequestId: mobileId() }, DONE.runRequested)
+              }
+              testID="mobile-automation-run-now"
+            />
+          ) : (
+            <ToolButton
+              disabled={busy}
+              label={AUTOMATIONS_COPY.cancelRun}
+              onPress={() =>
+                send(
+                  {
+                    kind: "cancel-current-automation-run",
+                    runId: active.id,
+                    cancelRunRequestId: mobileId(),
+                    expectedRunVersion: active.version,
+                  },
+                  DONE.runCancelled,
+                )
+              }
+              testID="mobile-automation-cancel-run"
+            />
+          )}
+          {automation.lifecycle === "enabled" ? (
+            <ToolButton
+              disabled={busy}
+              label={AUTOMATIONS_COPY.pause}
+              onPress={() => send({ kind: "pause-automation" }, DONE.paused)}
+              testID="mobile-automation-pause"
+            />
+          ) : (
+            <ToolButton
+              disabled={busy}
+              label={AUTOMATIONS_COPY.resume}
+              onPress={() => send({ kind: "resume-automation" }, DONE.resumed)}
+              testID="mobile-automation-resume"
+            />
+          )}
+          <ToolButton
+            label={AUTOMATIONS_COPY.edit}
+            onPress={props.onEdit}
+            testID="mobile-automation-edit"
+          />
+          <ActionMenu
+            icon="ellipsis-horizontal"
+            label={t("More")}
+            items={[
+              {
+                id: "archive",
+                label: AUTOMATIONS_COPY.archive,
+                icon: "archive-outline",
+                disabled: busy,
+                onPress: archive,
+              },
+            ]}
+            testID="mobile-automation-more"
+          />
+        </View>
       )}
       {active?.lifecycle === "awaiting-confirmation" ? (
         <ListSection>
@@ -395,7 +432,7 @@ export function AutomationDetail(props: {
         <Fact
           label={AUTOMATIONS_COPY.schedule}
           testID="mobile-automation-schedule"
-          value={automationTriggerSummary(automation.trigger, spokenLabels())}
+          value={scheduleLabel(automation.trigger)}
         />
         <Fact label={AUTOMATIONS_COPY.task} last value={automation.taskPrompt} />
       </ListSection>
@@ -418,44 +455,34 @@ export function AutomationDetail(props: {
           <Fact key={label} label={label} last={index === facts.length - 1} value={value} />
         ))}
       </ListSection>
-      <ListSection testID="mobile-automation-history" title={AUTOMATIONS_COPY.runHistory}>
-        {latest === undefined ? <ListNote last text={AUTOMATIONS_COPY.noRuns} /> : null}
-        {runs.map((entry, index) => (
-          <RunRow
-            busy={busy}
-            key={String(entry.id)}
-            last={index === runs.length - 1 && more === undefined}
-            run={entry}
-            {...(entry.threadId === undefined ? {} : { onOpen: () => openThread(entry) })}
-            {...(active === undefined && automationRunCanRetry(automation, entry)
-              ? {
-                  onRetry: () =>
-                    send(
-                      {
-                        kind: "run-now-automation",
-                        retryRunId: entry.id,
-                        runNowRequestId: mobileId(),
-                      },
-                      DONE.retried,
-                    ),
-                }
-              : {})}
-          />
-        ))}
-        {more?.failed === true ? <ListNote text={AUTOMATIONS_COPY.runsNotRead} /> : null}
-        {more === undefined ? null : (
-          <ListRow
-            accessory="none"
-            disabled={more.loading}
-            label={AUTOMATIONS_COPY.moreRuns}
-            last
-            onPress={() => void more.load()}
-            testID="mobile-automation-more-runs"
-          />
-        )}
-      </ListSection>
+      {failure !== undefined && history.length === 0 && more === undefined ? null : (
+        <ListSection testID="mobile-automation-history" title={AUTOMATIONS_COPY.runHistory}>
+          {latest === undefined ? <ListNote last text={AUTOMATIONS_COPY.noRuns} /> : null}
+          {history.map((entry, index) =>
+            runRow(entry, index === history.length - 1 && more === undefined),
+          )}
+          {more?.failed === true ? <ListNote text={AUTOMATIONS_COPY.runsNotRead} /> : null}
+          {more === undefined ? null : (
+            <ListRow
+              accessory="none"
+              disabled={more.loading}
+              label={AUTOMATIONS_COPY.moreRuns}
+              last
+              onPress={() => void more.load()}
+              testID="mobile-automation-more-runs"
+            />
+          )}
+        </ListSection>
+      )}
     </>,
   );
+}
+
+function scheduleLabel(trigger: AutomationThreadDefinition["trigger"]): string {
+  if (trigger.kind === "weekly-local" && new Set(trigger.weekdays).size === 7) {
+    return t`Daily at ${trigger.localTime} (${trigger.timeZone})`;
+  }
+  return automationTriggerSummary(trigger, spokenLabels());
 }
 
 function eachRunText(automation: AutomationThreadDefinition): string {
@@ -512,6 +539,7 @@ function RunRow(props: {
   readonly run: AutomationRun;
   readonly busy: boolean;
   readonly last: boolean;
+  readonly prominent: boolean;
   readonly onOpen?: () => void;
   readonly onRetry?: () => void;
 }) {
@@ -553,6 +581,15 @@ function RunRow(props: {
       ))}
       {props.onOpen === undefined && props.onRetry === undefined ? null : (
         <View style={styles.runButtons}>
+          {props.onRetry === undefined ? null : (
+            <ToolButton
+              disabled={props.busy}
+              label={AUTOMATIONS_COPY.retryRun}
+              onPress={props.onRetry}
+              primary={props.prominent}
+              testID={`mobile-automation-retry-${String(run.id)}`}
+            />
+          )}
           {props.onOpen === undefined ? null : (
             <ToolButton
               accessibilityLabel={AUTOMATIONS_COPY.openThreadOf(
@@ -560,13 +597,6 @@ function RunRow(props: {
               )}
               label={AUTOMATIONS_COPY.openThread}
               onPress={props.onOpen}
-            />
-          )}
-          {props.onRetry === undefined ? null : (
-            <ToolButton
-              disabled={props.busy}
-              label={AUTOMATIONS_COPY.retryRun}
-              onPress={props.onRetry}
             />
           )}
         </View>

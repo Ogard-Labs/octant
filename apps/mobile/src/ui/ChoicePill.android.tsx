@@ -4,6 +4,7 @@ import { Text } from "./Text";
 import { MenuView, type MenuAction } from "@expo/ui/community/menu";
 import { radii, typography, useTheme } from "../../design-system";
 import type { ChoicePillProps } from "./ChoicePill";
+import { choiceMenuLabel, choicePillLabels } from "./choicePillLabels";
 import { Icon } from "./Icon";
 
 /** No option is called this, so the menu can tell the action from a choice. */
@@ -12,7 +13,7 @@ const ACTION_ID = "choice-pill:action";
 /** A Material 3 dropdown backed by Compose's DropdownMenu. */
 export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
   const { colors, scheme } = useTheme();
-  const chosen = props.options.find((option) => option.id === props.selected);
+  const { label, spoken } = choicePillLabels(props);
   const on = props.neutral !== undefined && props.selected !== props.neutral;
   const look = props.look ?? "pill";
 
@@ -69,7 +70,7 @@ export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
       actions={[
         ...props.options.map((option): MenuAction => ({
           id: option.id,
-          title: option.label,
+          title: choiceMenuLabel(option),
           state: option.id === props.selected ? "on" : "off",
         })),
         ...(props.action === undefined ? [] : [{ id: ACTION_ID, title: props.action.label }]),
@@ -85,12 +86,7 @@ export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
       }}
       testID={props.testID}
     >
-      <View
-        accessibilityLabel={chosen === undefined ? props.title : `${props.title}, ${chosen.label}`}
-        accessibilityRole="button"
-        accessible
-        style={styles.target}
-      >
+      <View accessibilityLabel={spoken} accessibilityRole="button" accessible style={styles.target}>
         <View
           style={[
             styles.pill,
@@ -107,7 +103,7 @@ export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
               look === "title" ? styles.title : null,
             ]}
           >
-            {chosen?.label ?? props.title}
+            {label}
           </Text>
           <Icon color={on ? colors.accent : colors.textTertiary} name="chevron-down" size={14} />
         </View>

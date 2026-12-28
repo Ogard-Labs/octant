@@ -32,11 +32,19 @@ describe("access activity on the phone", () => {
         reason: "expired",
         actor: { kind: "host" },
       },
+      {
+        ...base,
+        kind: "removed",
+        deviceLabel: "Tablet",
+        reason: "revoked",
+        actor: { kind: "local-person" },
+      },
     ];
     expect(entries.map(describeAccessEntry)).toEqual([
       "Tablet added at Full",
       "Tablet changed from Full to Read only",
       "Tablet pairing expired",
+      "Tablet access revoked",
     ]);
     expect(
       [device, agent, { kind: "local-person" }, { kind: "host" }, { kind: "owner-device" }].map(

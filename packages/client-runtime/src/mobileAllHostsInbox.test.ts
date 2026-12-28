@@ -536,7 +536,12 @@ describe("listAllHostsMobileInbox", () => {
     expect(opened("code", browserThreadId)).toMatchObject({
       title: "Browse docs",
       live: "needs-input",
-      waitingAsk: { label: "Browser approval", text: "Open the docs site" },
+      waitingAsk: {
+        label: "Browser approval",
+        text: "Open the docs site",
+        requestId: "00000000-0000-4000-8000-0000000000cc",
+        reviewId: JSON.stringify(["approval", "00000000-0000-4000-8000-0000000000cc"]),
+      },
     });
     expect(opened("work", leadThreadId)).toMatchObject({
       waitingAsk: { label: "Approval", text: "Run the build" },

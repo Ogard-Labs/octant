@@ -291,7 +291,7 @@ export function NativeHarnessSessionPanel(props: NativeHarnessSessionPanelProps)
         </AskSlot>
       )}
       {asked.map((approval) => (
-        <AskSlot key={String(approval.id)}>
+        <AskSlot key={String(approval.id)} requestId={String(approval.id)}>
           <NativeHarnessApprovalCard
             approval={approval}
             busy={busy}
@@ -327,7 +327,7 @@ export function NativeHarnessSessionPanel(props: NativeHarnessSessionPanelProps)
       {secrets.map((question) => {
         const source = sourceOf(question);
         return (
-          <AskSlot key={String(question.id)}>
+          <AskSlot key={String(question.id)} requestId={String(question.id)}>
             <AskCard testID="mobile-native-harness-secret">
               <AskCardHead kind="sign-in" />
               <Text style={[mobileTypography.rowLabel, { color: colors.textStrong }]}>
@@ -340,7 +340,7 @@ export function NativeHarnessSessionPanel(props: NativeHarnessSessionPanelProps)
         );
       })}
       {questions.map((question) => (
-        <AskSlot key={String(question.id)}>
+        <AskSlot key={String(question.id)} requestId={String(question.id)}>
           <QuestionnaireCard
             ask={
               question.questionnaire === undefined

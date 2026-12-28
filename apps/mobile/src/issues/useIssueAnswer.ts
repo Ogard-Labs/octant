@@ -96,9 +96,11 @@ export function useIssueAnswer(transport: MobileRemoteTransport | undefined): {
         reply.status === "no-answer" ||
         (reply.status === "answered" && reply.value.status === "unconfirmed");
       if (done || unsure) issuesPlace.changed();
+      // A hidden review keeps its state while React pauses its effects.
+      // Always finish the send, but only announce it on the visible page.
+      setBusy(false);
+      setNotice(next);
       if (!gone.current) {
-        setBusy(false);
-        setNotice(next);
         AccessibilityInfo.announceForAccessibility(next.text);
         if (done) hapticSuccess();
         else hapticFailure();

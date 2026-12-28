@@ -4,6 +4,7 @@ import { Text } from "./Text";
 import { Icon } from "./Icon";
 import type { MobileIconName } from "./symbols";
 import type { MobileAttachmentSource } from "@octant/client-runtime";
+import { t } from "../language/translate";
 import { MOBILE_COPY } from "../copy";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
 import { radii, useTheme } from "../../design-system";
@@ -14,6 +15,7 @@ export interface AttachSourceSheetProps {
   /** Only the sources this thread's mode and model take; the host decides the rest. */
   readonly sources: ReadonlyArray<MobileAttachmentSource>;
   readonly onClose: () => void;
+  readonly onInsert?: (() => void) | undefined;
   readonly onSelect: (source: MobileAttachmentSource) => void;
   /** Where the file goes, when that is not straight to the computer. */
   readonly help?: string | undefined;
@@ -36,9 +38,9 @@ export function AttachSourceSheet(props: AttachSourceSheetProps) {
   const { promptLink } = props;
   const takesFiles = props.sources.length > 0;
   // The camera or picker opens once this sheet has gone, and a notice shows then.
-  const chosen = useRef<MobileAttachmentSource | "clipboard" | "prompt-link" | undefined>(
-    undefined,
-  );
+  const chosen = useRef<
+    MobileAttachmentSource | "clipboard" | "prompt-link" | "insert" | undefined
+  >(undefined);
   const styles = useMemo(
     () =>
       StyleSheet.create({
@@ -83,6 +85,7 @@ export function AttachSourceSheet(props: AttachSourceSheetProps) {
         const source = chosen.current;
         chosen.current = undefined;
         if (source === "clipboard") props.onPasteImage?.();
+        else if (source === "insert") props.onInsert?.();
         else if (source === "prompt-link") promptLink?.onCopy();
         else if (source !== undefined) props.onSelect(source);
       }}
@@ -128,6 +131,22 @@ export function AttachSourceSheet(props: AttachSourceSheetProps) {
             <Icon color={colors.textPrimary} name="copy-outline" size={18} />
           </View>
           <Text style={styles.label}>{MOBILE_COPY.attachFromClipboard}</Text>
+        </Pressable>
+      ) : null}
+      {props.onInsert ? (
+        <Pressable
+          accessibilityRole="button"
+          style={styles.row}
+          testID="mobile-attach-insert"
+          onPress={() => {
+            chosen.current = "insert";
+            props.onClose();
+          }}
+        >
+          <View style={styles.icon}>
+            <Icon color={colors.textPrimary} name="bookmark-outline" size={18} />
+          </View>
+          <Text style={styles.label}>{t("Insert reference")}</Text>
         </Pressable>
       ) : null}
       {promptLink === undefined ? null : (

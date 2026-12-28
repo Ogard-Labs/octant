@@ -138,11 +138,16 @@ export function PlaceTabs(props: PlaceTabsProps) {
         colorScheme={scheme}
         ios={{
           tabBarTintColor: colors.accent,
-          // The bar shrinks to the current place while a page scrolls down and
-          // comes back on the way up; it never leaves. The system shrinks it for
-          // a list it finds as the screen's first view (Settings), not yet for
-          // a place's list under its filter row or a thread's transcript.
-          ...(hasLiquidGlass() ? { tabBarMinimizeBehavior: "onScrollDown" as const } : {}),
+          // A minimized bar follows the user back to the next list, even when
+          // that list is too short to scroll up and bring the other tabs back.
+          ...(hasLiquidGlass()
+            ? {
+                tabBarMinimizeBehavior:
+                  props.atRoot && !props.rootScrolled
+                    ? ("never" as const)
+                    : ("onScrollDown" as const),
+              }
+            : {}),
         }}
         navStateRequest={
           request.selectedScreenKey === selected

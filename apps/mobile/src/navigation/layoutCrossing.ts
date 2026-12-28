@@ -22,13 +22,22 @@ export interface PhoneStack {
   readonly pages: ReadonlyArray<CarriedPage>;
 }
 
+/** Folding carries the visible selection, even if the other list has a saved detail. */
+export function visibleReview(
+  list: "issues" | "pulls",
+  pullRequest: MobilePullRequestRouteParams | undefined,
+  issue: MobileIssueRouteParams | undefined,
+): Pick<PadLayout, "issue" | "pullRequest"> {
+  return list === "issues" ? { issue } : { pullRequest };
+}
+
 /** What the iPad workbench shows: the place, its stage, and the pages pushed over it. */
 export interface PadLayout {
   readonly place: "threads" | "inbox" | "prs";
   readonly thread?:
     | Pick<
         MobileStackParams["thread"],
-        "row" | "focusTurnId" | "focusVisualId" | "focusDiff" | "focusMessage"
+        "row" | "focusTurnId" | "focusVisualId" | "focusDiff" | "focusMessage" | "focusDesign"
       >
     | undefined;
   readonly pullRequest?: MobilePullRequestRouteParams | undefined;
@@ -74,6 +83,7 @@ export function padFromPhone(stack: PhoneStack): PadLayout {
   if (
     stack.place === "activity" ||
     stack.place === "todos" ||
+    stack.place === "artifacts" ||
     stack.place === "automations" ||
     stack.place === "settings"
   ) {
@@ -94,6 +104,7 @@ export function padFromPhone(stack: PhoneStack): PadLayout {
         row: params.row,
         focusTurnId: params.focusTurnId,
         focusVisualId: params.focusVisualId,
+        focusDesign: params.focusDesign,
         focusDiff: params.focusDiff,
         focusMessage: params.focusMessage,
       },
@@ -137,6 +148,7 @@ export function phoneFromPad(
               name: "thread",
               params: {
                 row: layout.thread.row,
+                ...(layout.thread.focusDesign ? { focusDesign: layout.thread.focusDesign } : {}),
                 ...(layout.thread.focusMessage ? { focusMessage: layout.thread.focusMessage } : {}),
                 ...(layout.thread.focusDiff ? { focusDiff: layout.thread.focusDiff } : {}),
                 ...(layout.thread.focusVisualId === undefined
@@ -157,6 +169,7 @@ export function phoneFromPad(
     stage.length === 0 &&
     (place === "activity" ||
       place === "todos" ||
+      place === "artifacts" ||
       place === "automations" ||
       place === "settings") &&
     (tabs.includes(place) || hasMoreTab(tabs))

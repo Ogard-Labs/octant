@@ -2,7 +2,11 @@
 import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { MobileProviderDirectoryEntry, MobileSubagent } from "@octant/client-runtime";
+import type {
+  MobileInboxRow,
+  MobileProviderDirectoryEntry,
+  MobileSubagent,
+} from "@octant/client-runtime";
 import { ThemeProvider } from "../../design-system/theme";
 import { SubagentsPill, SubagentsSheet } from "./SubagentsSheet";
 
@@ -167,6 +171,107 @@ describe("a thread's subagents on the phone", () => {
     expect(text.indexOf("Find every caller")).toBeLessThan(text.indexOf("Condense group A"));
     expect(text).toContain("Condense group A areas8m 42sFinished · Claude · Opus 5.5 · Medium");
     expect(text).toContain("Group A is done.");
+  });
+
+  it("shows waiting and failed agents before running tasks, and folds only finished rows in long lists", () => {
+    const host = show(
+      createElement(SubagentsSheet, {
+        visible: true,
+        onClose: vi.fn(),
+        liveTasks: [],
+        providerDirectory: directory,
+        subagents: [
+          finished,
+          { ...finished, id: "other", task: "Old report", status: "cancelled" },
+          working,
+          {
+            ...finished,
+            id: "failed",
+            task: "Compile app",
+            latest: "Missing dependency",
+            status: "failed",
+            parentId: working.id,
+          },
+          { ...working, id: "waiting", task: "Choose target", status: "waiting" },
+        ],
+      }),
+    );
+    const order = () =>
+      Array.from(host.querySelectorAll('[data-testid^="mobile-subagent-"]'), (element) =>
+        element.getAttribute("data-testid"),
+      );
+    expect(order()).toEqual([
+      "mobile-subagent-waiting",
+      "mobile-subagent-failed",
+      "mobile-subagent-obs-1",
+    ]);
+    expect(host.textContent).toContain("From Find every caller");
+    expect(host.textContent).toContain("Missing dependency");
+    expect(host.textContent).toContain("2 finished");
+    press(host, "mobile-subagents-finished");
+    expect(order().slice(-2)).toEqual(["mobile-subagent-run-1", "mobile-subagent-other"]);
+    press(host, "mobile-subagents-finished");
+    expect(order()).toHaveLength(3);
+  });
+
+  it("opens requests only for the current thread and its workers, and links the available goal", () => {
+    const coordinator: MobileInboxRow = {
+      hostId: "studio",
+      mode: "code",
+      threadId: "lead",
+      coordinator: true,
+      title: "Refresh site",
+      status: "waiting",
+      freshness: "now",
+      waitingAsk: { label: "Question", text: "Keep the logo?" },
+    };
+    const worker: MobileInboxRow = {
+      hostId: "studio",
+      mode: "code",
+      threadId: "worker",
+      coordinatorThreadId: "lead",
+      title: "Publish docs",
+      status: "waiting",
+      freshness: "now",
+      waitingAsk: { label: "Approval", text: "Publish to staging?" },
+    };
+    const onOpenThread = vi.fn();
+    const onOpenRequest = vi.fn();
+    const onOpen = vi.fn();
+    const onClose = vi.fn();
+    const host = show(
+      createElement(SubagentsSheet, {
+        visible: true,
+        selectedThread: coordinator,
+        onOpenThread,
+        onOpenRequest,
+        onClose,
+        goal: { detail: "Update the site", onOpen },
+        threadRows: [
+          coordinator,
+          worker,
+          { ...worker, hostId: "other", title: "Foreign" },
+          { ...worker, mode: "work", title: "Foreign" },
+          { ...worker, coordinatorThreadId: "other", title: "Foreign" },
+          { ...worker, restored: true, title: "Foreign" },
+        ],
+        liveTasks: [],
+        subagents: [working],
+        providerDirectory: directory,
+      }),
+    );
+    expect(host.textContent).toContain("Keep the logo?");
+    expect(host.textContent).toContain("Publish docs");
+    expect(host.textContent).toContain("Publish to staging?");
+    expect(host.textContent).not.toContain("Foreign");
+    expect(host.textContent).toContain("Update the site");
+    press(host, "mobile-subagents-worker-worker");
+    expect(onOpenThread).toHaveBeenCalledWith(worker);
+    press(host, "mobile-subagents-request");
+    expect(onOpenRequest).toHaveBeenCalledOnce();
+    press(host, "mobile-subagents-goal");
+    expect(onOpen).toHaveBeenCalledOnce();
+    expect(onClose).toHaveBeenCalledTimes(3);
   });
 
   it("opens a subagent's reply, and stops one at work only after the person confirms", async () => {

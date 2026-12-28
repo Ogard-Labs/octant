@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import {
   copyMobileClaudeArtifactToCanvas,
@@ -20,20 +20,32 @@ import {
   decodeArtifactLibraryQuery,
   type ArtifactLibraryClaudeEntry,
   type ArtifactLibraryEntry,
-  type ArtifactLibraryTag,
+  type ArtifactLibraryListing,
+  type ArtifactLibrarySource,
 } from "@octant/contracts/artifact-library";
 import { radii, space, typography, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { BottomSheet } from "../ui/BottomSheet";
+import { MIN_TAP_TARGET } from "../ui/touchTarget";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
 import { SegmentedControl } from "../ui/SegmentedControl";
 import { Text, TextInput } from "../ui/Text";
 import { ToolButton } from "../ui/ToolButton";
+import { ArtifactRows } from "./ArtifactRows";
+import { artifactCount, type LibraryMedia } from "./artifactResults";
+import { ArtifactScroll, OnArtifactPage } from "./ArtifactScroll";
+import { LibraryMediaView } from "./LibraryMediaView";
+import { ChoicePill } from "../ui/ChoicePill";
+import { rememberImportReport } from "./canvasImportReport";
 import { CanvasDetailView } from "./CanvasDetailView";
-import { t, tShared } from "../language/translate";
+import { spokenLocale, t, tShared } from "../language/translate";
 
 export interface CanvasLibrarySheetProps {
+  readonly offlineDemo?: boolean | undefined;
+  readonly computerLabel?: string | undefined;
+  readonly embedded?: boolean;
+  readonly computerPicker?: ReactNode;
   readonly visible: boolean;
   readonly onClose: () => void;
   readonly transport: MobileRemoteTransport;
@@ -66,6 +78,13 @@ interface SelectedCanvas {
   readonly blockId?: string;
 }
 
+function mediaDate(value: string) {
+  return new Date(value).toLocaleString(spokenLocale(), {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+}
+
 /**
  * Calm mobile Canvas & Artifact sheet. Shows the thread's Canvases and the
  * host's Artifact library in one sheet and swaps cleanly to `CanvasDetailView`
@@ -79,8 +98,23 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
   const [error, setError] = useState<string>();
   const [threadCards, setThreadCards] = useState<ReadonlyArray<CanvasThreadReferenceCard>>([]);
   const [libraryEntries, setLibraryEntries] = useState<ReadonlyArray<ArtifactLibraryEntry>>([]);
-  const [claudeEntries, setClaudeEntries] = useState<ReadonlyArray<ArtifactLibraryClaudeEntry>>([]);
-  const [libraryTags, setLibraryTags] = useState<ReadonlyArray<ArtifactLibraryTag>>([]);
+  const [listing, setListing] = useState<ArtifactLibraryListing>();
+  const [query, setQuery] = useState("");
+  const [source, setSource] = useState<ArtifactLibrarySource | "all">("all");
+  const [media, setMedia] = useState<LibraryMedia>();
+  const [attempt, setAttempt] = useState(0);
+  const libraryTags = listing?.tags ?? [];
+  const claudeEntries = listing?.claude ?? [];
+  const images = listing?.images ?? [];
+  const videos = listing?.videos ?? [];
+  const count = listing && artifactCount(listing);
+  const search = query.trim();
+  const thread = threadScope?.threadId;
+  const mode = threadScope?.mode;
+  const projectId = threadScope?.projectId;
+  const position = useRef(0);
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const restore = useRef(false);
   const [activeTag, setActiveTag] = useState<string>();
   const [selected, setSelected] = useState<SelectedCanvas>();
   const [creatingOpen, setCreatingOpen] = useState(false);
@@ -104,7 +138,20 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
             }
           : undefined));
 
+  const session = useRef(0);
+  useEffect(() => {
+    session.current += 1;
+    setCopyingClaudeId(undefined);
+    setCreateBusy(false);
+    setCreateNotice(undefined);
+    return () => {
+      session.current += 1;
+    };
+  }, [thread, mode, transport, visible, canMutate]);
+
   const handleCreateCanvas = async () => {
+    if (!visible || !canMutate) return;
+    const current = session.current;
     if (threadScope === undefined || creatableWorkspace === undefined || createBusy) return;
     const title = createTitle.trim() || t("Untitled artifact");
     const prompt = createPrompt.trim();
@@ -134,6 +181,7 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
           permissionPersistence: "current-session",
         },
       });
+      if (current !== session.current) return;
       if (result.kind === "accepted") {
         setCreatingOpen(false);
         setCreateTitle("");
@@ -143,13 +191,16 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
         setCreateNotice(result.message);
       }
     } catch {
-      setCreateNotice(t("Could not create the artifact on this computer."));
+      if (current === session.current)
+        setCreateNotice(t("Could not create the artifact on this computer."));
     } finally {
-      setCreateBusy(false);
+      if (current === session.current) setCreateBusy(false);
     }
   };
 
   const handleCopyClaude = async (entry: ArtifactLibraryClaudeEntry) => {
+    if (!visible || !canMutate || copyingClaudeId !== undefined) return;
+    const current = session.current;
     setCopyingClaudeId(entry.toolCallId);
     setCreateNotice(undefined);
     try {
@@ -159,80 +210,114 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
         toolCallId: entry.toolCallId,
         title: entry.title,
       });
+      if (current !== session.current) return;
       if (result.kind === "imported") {
+        rememberImportReport(transport, result);
         setSelected({ canvasId: String(result.receipt.canvasId), title: entry.title });
       } else {
         setCreateNotice(result.message);
       }
     } catch {
-      setCreateNotice(t("Could not copy the Claude artifact into Artifacts."));
+      if (current === session.current)
+        setCreateNotice(t("Could not copy the Claude artifact into Artifacts."));
     } finally {
-      setCopyingClaudeId(undefined);
+      if (current === session.current) setCopyingClaudeId(undefined);
     }
   };
 
   useEffect(() => {
-    if (!visible) return;
-    setSelected(props.opening === undefined ? undefined : { ...props.opening });
-    setTab(threadScope === undefined ? "library" : "thread");
+    if (!visible || props.embedded) return;
+    position.current = 0;
+    setQuery("");
+    setSource("all");
+    setMedia(undefined);
+    setSelected(props.opening);
+    setTab(thread === undefined ? "library" : "thread");
     setActiveTag(undefined);
-  }, [visible, threadScope?.threadId, props.opening]);
+  }, [visible, thread, props.opening, props.embedded]);
 
   useEffect(() => {
-    if (!visible || selected !== undefined) return;
-    let active = true;
+    if (!visible || selected !== undefined || media !== undefined) return;
+    const controller = new AbortController();
+    const { signal } = controller;
     setLoading(true);
     setError(undefined);
-    void (async () => {
+    const read = async () => {
       try {
-        if (tab === "thread" && threadScope !== undefined) {
-          const outcome = await listMobileThreadCanvases(transport, threadScope);
-          if (!active) return;
-          setThreadCards(outcome.cards);
-        } else {
-          const listing = await listMobileArtifactLibrary(
+        if (tab === "thread" && thread !== undefined && mode !== undefined) {
+          const outcome = await listMobileThreadCanvases(
             transport,
-            decodeArtifactLibraryQuery(
-              activeTag === undefined ? { tab: "all" } : { tab: "by-tag", tag: activeTag },
-            ),
+            { mode, threadId: thread, projectId },
+            signal,
           );
-          if (!active) return;
-          setLibraryEntries(listing.entries);
-          setClaudeEntries(listing.claude ?? []);
-          setLibraryTags(listing.tags ?? []);
+          if (!signal.aborted) setThreadCards(outcome.cards);
+        } else {
+          const result = await listMobileArtifactLibrary(
+            transport,
+            decodeArtifactLibraryQuery({
+              ...(activeTag === undefined ? { tab: "all" } : { tab: "by-tag", tag: activeTag }),
+              ...(search === "" ? {} : { query: search }),
+              ...(source === "all" ? {} : { source }),
+            }),
+            signal,
+          );
+          if (signal.aborted) return;
+          setLibraryEntries(result.entries);
+          setListing(result);
         }
       } catch {
-        if (active) setError(t("Could not load artifacts from this computer."));
+        if (!signal.aborted) setError(t("Could not load artifacts from this computer."));
       } finally {
-        if (active) setLoading(false);
+        if (!signal.aborted) setLoading(false);
       }
-    })();
-    return () => {
-      active = false;
     };
-  }, [activeTag, selected, tab, threadScope, transport, visible]);
+    const timer = search && tab === "library" ? setTimeout(() => void read(), 220) : undefined;
+    if (timer === undefined) void read();
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [
+    activeTag,
+    attempt,
+    selected,
+    media,
+    tab,
+    thread,
+    mode,
+    projectId,
+    transport,
+    visible,
+    search,
+    source,
+  ]);
 
-  return (
-    <BottomSheet
-      onClose={onClose}
-      size="full"
-      testID="mobile-canvas-sheet"
-      title={
-        selected?.title === undefined
-          ? MOBILE_COPY.canvasesTitle
-          : formatScreenshotSafeLabel(selected.title)
-      }
-      visible={visible}
-    >
-      {selected !== undefined ? (
+  const backToList = () => {
+    restore.current = true;
+    setSelected(undefined);
+    setMedia(undefined);
+  };
+  const content =
+    media !== undefined ? (
+      <LibraryMediaView
+        visible={visible}
+        canExport={canMutate && visible}
+        computerLabel={props.computerLabel}
+        media={media}
+        transport={transport}
+        onBack={props.embedded ? undefined : backToList}
+      />
+    ) : selected !== undefined ? (
+      visible ? (
         <CanvasDetailView
+          offlineDemo={props.offlineDemo === true}
           actsAsHostPerson={actsAsHostPerson}
           canvasId={selected.canvasId}
           copyText={props.copyText}
           {...(selected.blockId === undefined ? {} : { focusBlockId: selected.blockId })}
           initialTags={selected.tags}
           initialTitle={selected.title}
-          onBack={() => setSelected(undefined)}
+          onBack={props.embedded ? undefined : backToList}
           // A Canvas opened by id alone takes its own title once it is read.
           onTitle={(id, title) => {
             setSelected((current) =>
@@ -260,130 +345,180 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
           transport={transport}
           watchingOnly={watchingOnly}
         />
-      ) : (
-        <View style={styles.fill}>
-          {threadScope === undefined ? null : (
-            <View style={styles.switcher}>
-              <SegmentedControl
-                onSelect={setTab}
-                optionTestID={(id) => `mobile-canvas-tab-${id}`}
-                options={[
-                  { id: "thread", label: MOBILE_COPY.canvasesThisThread },
-                  { id: "library", label: MOBILE_COPY.canvasesLibrary },
+      ) : null
+    ) : (
+      <View style={styles.fill}>
+        {threadScope === undefined ? null : (
+          <View style={styles.switcher}>
+            <SegmentedControl
+              onSelect={setTab}
+              optionTestID={(id) => `mobile-canvas-tab-${id}`}
+              options={[
+                { id: "thread", label: MOBILE_COPY.canvasesThisThread },
+                { id: "library", label: MOBILE_COPY.canvasesLibrary },
+              ]}
+              selected={tab}
+              testID="mobile-canvas-tabs"
+            />
+          </View>
+        )}
+        <ArtifactScroll
+          testID="mobile-artifact-library-list"
+          contentContainerStyle={styles.body}
+          keyboardShouldPersistTaps="handled"
+          ref={scroll}
+          scrollEventThrottle={64}
+          onScroll={(event) => {
+            if (!restore.current) position.current = Math.max(0, event.nativeEvent.contentOffset.y);
+          }}
+          onContentSizeChange={() => {
+            if (loading || !restore.current) return;
+            scroll.current?.scrollTo({ y: position.current, animated: false });
+            restore.current = false;
+          }}
+        >
+          {tab === "library" ? (
+            <View style={styles.search}>
+              <TextInput
+                accessibilityLabel={t("Search artifacts")}
+                placeholder={t("Search artifacts")}
+                placeholderTextColor={colors.textTertiary}
+                autoCapitalize="none"
+                autoCorrect={false}
+                clearButtonMode="while-editing"
+                maxLength={256}
+                onChangeText={setQuery}
+                returnKeyType="search"
+                style={[
+                  styles.input,
+                  {
+                    flex: 1,
+                    minWidth: 0,
+                    backgroundColor: colors.surface,
+                    color: colors.textPrimary,
+                    borderColor: colors.hairline,
+                  },
                 ]}
-                selected={tab}
-                testID="mobile-canvas-tabs"
+                testID="mobile-artifact-search"
+                value={query}
+              />
+              <ChoicePill<ArtifactLibrarySource | "all">
+                selected={source}
+                neutral="all"
+                title={t("Artifact type")}
+                onSelect={setSource}
+                options={[
+                  { id: "all", label: t("All types") },
+                  { id: "canvas", label: t("Artifacts") },
+                  { id: "image", label: t("Images") },
+                  { id: "video", label: t("Videos") },
+                  { id: "claude", label: t("Claude pages") },
+                ]}
+                testID="mobile-artifact-source"
               />
             </View>
-          )}
-          <ScrollView contentContainerStyle={styles.body}>
-            {canMutate && creatableWorkspace !== undefined ? (
-              <View style={styles.createArea}>
-                {creatingOpen ? (
-                  <View
+          ) : null}
+          {canMutate && creatableWorkspace !== undefined ? (
+            <View style={styles.createArea}>
+              {creatingOpen ? (
+                <View
+                  style={[
+                    styles.createCard,
+                    { backgroundColor: colors.surface, borderColor: colors.hairlineStrong },
+                  ]}
+                  testID="mobile-canvas-create-form"
+                >
+                  <TextInput
+                    accessibilityLabel={t("Artifact title")}
+                    editable={!createBusy}
+                    onChangeText={setCreateTitle}
+                    placeholder={t("Artifact title")}
+                    placeholderTextColor={colors.textTertiary}
                     style={[
-                      styles.createCard,
-                      { backgroundColor: colors.surface, borderColor: colors.hairlineStrong },
+                      styles.input,
+                      { color: colors.textPrimary, borderColor: colors.hairlineStrong },
                     ]}
-                    testID="mobile-canvas-create-form"
-                  >
-                    <TextInput
-                      accessibilityLabel={t("Artifact title")}
-                      editable={!createBusy}
-                      onChangeText={setCreateTitle}
-                      placeholder={t("Artifact title")}
-                      placeholderTextColor={colors.textTertiary}
-                      style={[
-                        styles.input,
-                        { color: colors.textPrimary, borderColor: colors.hairlineStrong },
-                      ]}
-                      testID="mobile-canvas-create-title"
-                      value={createTitle}
-                    />
-                    <TextInput
-                      accessibilityLabel={t("Optional prompt")}
-                      editable={!createBusy}
-                      multiline
-                      onChangeText={setCreatePrompt}
-                      placeholder={t("Optional prompt (leave empty for a blank artifact)")}
-                      placeholderTextColor={colors.textTertiary}
-                      style={[
-                        styles.input,
-                        { color: colors.textPrimary, borderColor: colors.hairlineStrong },
-                      ]}
-                      testID="mobile-canvas-create-prompt"
-                      value={createPrompt}
-                    />
-                    <View style={styles.createActions}>
-                      <ToolButton
-                        disabled={createBusy}
-                        label={createBusy ? t("Creating…") : t("Create artifact")}
-                        onPress={() => void handleCreateCanvas()}
-                        primary
-                        testID="mobile-canvas-create-submit"
-                      />
-                      <ToolButton
-                        disabled={createBusy}
-                        label={t("Cancel")}
-                        onPress={() => setCreatingOpen(false)}
-                        testID="mobile-canvas-create-cancel"
-                      />
-                    </View>
-                  </View>
-                ) : (
+                    testID="mobile-canvas-create-title"
+                    value={createTitle}
+                  />
+                  <TextInput
+                    accessibilityLabel={t("Optional prompt")}
+                    editable={!createBusy}
+                    multiline
+                    onChangeText={setCreatePrompt}
+                    placeholder={t("Optional prompt (leave empty for a blank artifact)")}
+                    placeholderTextColor={colors.textTertiary}
+                    style={[
+                      styles.input,
+                      { color: colors.textPrimary, borderColor: colors.hairlineStrong },
+                    ]}
+                    testID="mobile-canvas-create-prompt"
+                    value={createPrompt}
+                  />
                   <View style={styles.createActions}>
                     <ToolButton
-                      label={t("New artifact")}
-                      onPress={() => {
-                        setCreateNotice(undefined);
-                        setCreatingOpen(true);
-                      }}
-                      testID="mobile-canvas-create-open"
+                      disabled={createBusy}
+                      label={createBusy ? t("Creating…") : t("Create artifact")}
+                      onPress={() => void handleCreateCanvas()}
+                      primary
+                      testID="mobile-canvas-create-submit"
+                    />
+                    <ToolButton
+                      disabled={createBusy}
+                      label={t("Cancel")}
+                      onPress={() => setCreatingOpen(false)}
+                      testID="mobile-canvas-create-cancel"
                     />
                   </View>
-                )}
-              </View>
-            ) : null}
-            {createNotice === undefined ? null : (
-              <View style={styles.createArea}>
-                <Text
-                  style={[styles.notice, { color: colors.textSecondary }]}
-                  testID="mobile-canvas-create-notice"
-                >
-                  {tShared(createNotice)}
-                </Text>
-              </View>
-            )}
-            {tab === "library" && libraryTags.length > 0 ? (
-              <View style={styles.tagFilterRow}>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => setActiveTag(undefined)}
-                  style={[
-                    styles.tagChip,
-                    {
-                      borderColor: activeTag === undefined ? colors.accent : colors.hairlineStrong,
-                      backgroundColor: activeTag === undefined ? colors.selection : "transparent",
-                    },
-                  ]}
-                  testID="mobile-canvas-filter-tag-all"
-                >
-                  <Text
-                    style={[
-                      styles.tagChipLabel,
-                      { color: activeTag === undefined ? colors.accent : colors.textSecondary },
-                    ]}
+                </View>
+              ) : (
+                <View style={styles.createActions}>
+                  <ToolButton
+                    label={t("New artifact")}
+                    onPress={() => {
+                      setCreateNotice(undefined);
+                      setCreatingOpen(true);
+                    }}
+                    testID="mobile-canvas-create-open"
+                  />
+                </View>
+              )}
+            </View>
+          ) : null}
+          {createNotice === undefined ? null : (
+            <View style={styles.createArea}>
+              <Text
+                style={[styles.notice, { color: colors.textSecondary }]}
+                testID="mobile-canvas-create-notice"
+              >
+                {tShared(createNotice)}
+              </Text>
+            </View>
+          )}
+          {tab === "library" && (libraryTags.length > 0 || activeTag !== undefined) ? (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={styles.tagFilterRow}
+            >
+              {[undefined, ...libraryTags].map((tag) => {
+                const chosen = activeTag === tag?.name;
+                const label = tag ? formatScreenshotSafeLabel(tag.name) : t("All");
+                return (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: chosen }}
+                    key={tag ? `tag:${tag.name}` : "all"}
+                    onPress={() => setActiveTag(chosen ? undefined : tag?.name)}
+                    style={styles.tagTarget}
+                    testID={
+                      tag
+                        ? `mobile-canvas-filter-tag-name-${tag.name}`
+                        : "mobile-canvas-filter-tag-all"
+                    }
                   >
-                    {t("All")}
-                  </Text>
-                </Pressable>
-                {libraryTags.map((tag) => {
-                  const chosen = activeTag === String(tag.name);
-                  return (
-                    <Pressable
-                      accessibilityRole="button"
-                      key={String(tag.name)}
-                      onPress={() => setActiveTag(chosen ? undefined : String(tag.name))}
+                    <View
                       style={[
                         styles.tagChip,
                         {
@@ -391,140 +526,247 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
                           backgroundColor: chosen ? colors.selection : "transparent",
                         },
                       ]}
-                      testID={`mobile-canvas-filter-tag-${String(tag.name)}`}
                     >
                       <Text
+                        numberOfLines={1}
                         style={[
                           styles.tagChipLabel,
-                          { color: chosen ? colors.accent : colors.textSecondary },
+                          {
+                            color: chosen ? colors.accent : colors.textSecondary,
+                          },
                         ]}
                       >
-                        {String(tag.name)} ({tag.artifactCount})
+                        {tag ? `${label} (${tag.artifactCount})` : label}
                       </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            ) : null}
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          ) : null}
 
-            {loading ? (
-              <ActivityIndicator color={colors.accent} style={styles.spinner} />
-            ) : error !== undefined ? (
-              <ListSection>
-                <ListNote last text={tShared(error)} tone={colors.danger} />
-              </ListSection>
-            ) : tab === "thread" ? (
-              <ListSection>
-                {threadCards.length === 0 ? (
-                  <ListNote
-                    last
-                    text={MOBILE_COPY.canvasesEmptyThread}
-                    tone={colors.textSecondary}
-                  />
-                ) : (
-                  threadCards.map((card, index) => (
-                    <ListRow
-                      accessory="chevron"
-                      {...(card.summary === undefined
-                        ? {}
-                        : { detail: formatScreenshotSafeLabel(card.summary) })}
-                      icon="layers-outline"
-                      key={String(card.canvasId)}
-                      label={formatScreenshotSafeLabel(card.title)}
-                      last={index === threadCards.length - 1}
-                      onPress={() =>
-                        setSelected({ canvasId: String(card.canvasId), title: card.title })
-                      }
-                      testID={`mobile-canvas-row-${String(card.canvasId)}`}
-                    />
-                  ))
-                )}
-              </ListSection>
-            ) : (
-              <ListSection>
-                {libraryEntries.length === 0 ? (
-                  <ListNote
-                    last
-                    text={MOBILE_COPY.canvasesEmptyLibrary}
-                    tone={colors.textSecondary}
-                  />
-                ) : (
-                  libraryEntries.map((entry, index) => {
-                    const detail = [
-                      entry.kind,
-                      entry.tags !== undefined && entry.tags.length > 0
-                        ? entry.tags.join(", ")
-                        : undefined,
-                    ]
-                      .filter((part) => part !== undefined)
-                      .join(" · ");
-                    return (
-                      <ListRow
-                        accessory="chevron"
-                        detail={formatScreenshotSafeLabel(detail)}
-                        icon="layers-outline"
-                        key={String(entry.canvasId)}
-                        label={formatScreenshotSafeLabel(entry.title)}
-                        last={index === libraryEntries.length - 1}
-                        onPress={() =>
-                          setSelected({
-                            canvasId: String(entry.canvasId),
-                            title: entry.title,
-                            ...(entry.tags === undefined ? {} : { tags: entry.tags }),
-                          })
-                        }
-                        testID={`mobile-canvas-row-${String(entry.canvasId)}`}
-                      />
-                    );
-                  })
-                )}
-              </ListSection>
-            )}
-            {tab === "library" && claudeEntries.length > 0 ? (
-              <ListSection title={t("Claude pages")}>
-                {claudeEntries.map((entry, index) => (
+          {tab === "library" && !loading && error === undefined && count?.limited ? (
+            <ListSection>
+              <ListNote
+                last
+                text={t`Showing ${count.shown} of ${count.total}. Search or choose a type to narrow the results.`}
+                tone={colors.textSecondary}
+              />
+            </ListSection>
+          ) : null}
+          {loading ? (
+            <ActivityIndicator color={colors.accent} style={styles.spinner} />
+          ) : error !== undefined ? (
+            <ListSection>
+              <ListNote text={tShared(error)} tone={colors.danger} />
+              <ListRow
+                icon="refresh-outline"
+                label={t("Try again")}
+                last
+                onPress={() => setAttempt((value) => value + 1)}
+              />
+            </ListSection>
+          ) : tab === "thread" ? (
+            <ListSection>
+              {threadCards.length === 0 ? (
+                <ListNote last text={MOBILE_COPY.canvasesEmptyThread} tone={colors.textSecondary} />
+              ) : (
+                threadCards.map((card, index) => (
                   <ListRow
-                    accessory="none"
-                    detail={
-                      copyingClaudeId === entry.toolCallId
-                        ? t("Copying into Artifacts…")
-                        : `${entry.artifactType} · ${formatScreenshotSafeLabel(entry.projectName)}`
+                    accessory="chevron"
+                    {...(card.summary === undefined
+                      ? {}
+                      : { detail: formatScreenshotSafeLabel(card.summary) })}
+                    icon="layers-outline"
+                    key={String(card.canvasId)}
+                    label={formatScreenshotSafeLabel(card.title)}
+                    last={index === threadCards.length - 1}
+                    onPress={() =>
+                      setSelected({ canvasId: String(card.canvasId), title: card.title })
                     }
-                    icon="copy-outline"
-                    key={`${entry.threadId}:${entry.toolCallId}`}
-                    label={formatScreenshotSafeLabel(entry.title)}
-                    last={index === claudeEntries.length - 1}
-                    onPress={
-                      canMutate && copyingClaudeId === undefined
-                        ? () => void handleCopyClaude(entry)
-                        : undefined
-                    }
-                    testID={`mobile-canvas-claude-${entry.toolCallId}`}
-                    {...(canMutate ? { value: t("Copy into Artifacts") } : {})}
+                    testID={`mobile-canvas-row-${String(card.canvasId)}`}
                   />
-                ))}
-              </ListSection>
-            ) : null}
-          </ScrollView>
-        </View>
-      )}
+                ))
+              )}
+            </ListSection>
+          ) : (
+            <>
+              {libraryEntries.length > 0 || count?.shown === 0 ? (
+                <ListSection>
+                  {libraryEntries.length === 0 ? (
+                    <ListNote
+                      last
+                      text={
+                        search || activeTag || source !== "all"
+                          ? t("No artifacts match these filters.")
+                          : MOBILE_COPY.canvasesEmptyLibrary
+                      }
+                      tone={colors.textSecondary}
+                    />
+                  ) : (
+                    <ArtifactRows
+                      entries={libraryEntries}
+                      onOpen={(entry) =>
+                        setSelected({
+                          canvasId: String(entry.canvasId),
+                          title: entry.title,
+                          ...(entry.tags === undefined ? {} : { tags: entry.tags }),
+                        })
+                      }
+                    />
+                  )}
+                </ListSection>
+              ) : null}
+              {images.length > 0 ? (
+                <ListSection title={t("Images")}>
+                  {images.map((item, index) => (
+                    <ListRow
+                      key={item.attachmentId}
+                      label={formatScreenshotSafeLabel(item.prompt ?? t("Generated image"))}
+                      detail={formatScreenshotSafeLabel(
+                        [item.projectName, mediaDate(item.createdAt), item.mime]
+                          .filter(Boolean)
+                          .join(" · "),
+                      )}
+                      icon={
+                        item.threadKind === "image-library" ? "desktop-outline" : "image-outline"
+                      }
+                      last={index === images.length - 1}
+                      onPress={() => setMedia({ kind: "image", item })}
+                      testID={`mobile-library-image-${item.attachmentId}`}
+                    />
+                  ))}
+                </ListSection>
+              ) : null}
+              {videos.length > 0 ? (
+                <ListSection title={t("Videos")}>
+                  {videos.map((item, index) => (
+                    <ListRow
+                      key={item.jobId}
+                      label={formatScreenshotSafeLabel(item.prompt ?? t("Video"))}
+                      detail={formatScreenshotSafeLabel(
+                        [
+                          item.projectName,
+                          mediaDate(item.createdAt),
+                          `${item.durationSeconds}s`,
+                          item.resolution,
+                        ]
+                          .filter(Boolean)
+                          .join(" · "),
+                      )}
+                      icon="videocam-outline"
+                      last={index === videos.length - 1}
+                      onPress={() => setMedia({ kind: "video", item })}
+                      testID={`mobile-library-video-${item.jobId}`}
+                    />
+                  ))}
+                </ListSection>
+              ) : null}
+            </>
+          )}
+          {tab === "library" && !loading && !error && claudeEntries.length > 0 ? (
+            <ListSection title={t("Claude pages")}>
+              {claudeEntries.map((entry, index) => (
+                <ListRow
+                  accessory="none"
+                  detail={
+                    copyingClaudeId === entry.toolCallId
+                      ? t("Copying into Artifacts…")
+                      : `${entry.artifactType} · ${formatScreenshotSafeLabel(entry.projectName)}`
+                  }
+                  icon="copy-outline"
+                  key={`${entry.threadId}:${entry.toolCallId}`}
+                  label={formatScreenshotSafeLabel(entry.title)}
+                  last={index === claudeEntries.length - 1}
+                  onPress={
+                    canMutate && copyingClaudeId === undefined
+                      ? () => void handleCopyClaude(entry)
+                      : undefined
+                  }
+                  testID={`mobile-canvas-claude-${entry.toolCallId}`}
+                  {...(canMutate ? { value: t("Copy into Artifacts") } : {})}
+                />
+              ))}
+            </ListSection>
+          ) : null}
+        </ArtifactScroll>
+      </View>
+    );
+  if (props.embedded) {
+    // The native Back button leaves this page. Keep the way back to the
+    // filtered library beside the computer, even deep in a document.
+    const itemOpen = selected !== undefined || media !== undefined;
+    return (
+      <OnArtifactPage value>
+        {props.computerPicker || itemOpen ? (
+          <View style={styles.libraryBar}>
+            {props.computerPicker}
+            {itemOpen && (
+              <ToolButton
+                label={MOBILE_COPY.canvasesLibrary}
+                accessibilityLabel={t("Back to artifacts")}
+                onPress={backToList}
+                testID="mobile-canvas-back"
+              />
+            )}
+          </View>
+        ) : null}
+        {content}
+      </OnArtifactPage>
+    );
+  }
+  return (
+    <BottomSheet
+      onClose={onClose}
+      size="full"
+      testID="mobile-canvas-sheet"
+      title={
+        selected?.title === undefined
+          ? MOBILE_COPY.canvasesTitle
+          : formatScreenshotSafeLabel(selected.title)
+      }
+      visible={visible}
+    >
+      {content}
     </BottomSheet>
   );
 }
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  libraryBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    flexWrap: "wrap",
+    columnGap: space.sm,
+    paddingHorizontal: space.md,
+    minHeight: MIN_TAP_TARGET,
+  },
+  search: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.sm,
+    paddingHorizontal: space.md,
+    paddingBottom: space.sm,
+  },
   switcher: { paddingHorizontal: space.md, paddingBottom: space.md },
   body: { paddingBottom: space.lg },
   spinner: { marginVertical: space.lg },
   tagFilterRow: {
     flexDirection: "row",
-    flexWrap: "wrap",
     gap: space.xs,
     paddingHorizontal: space.md,
     paddingBottom: space.sm,
   },
+  tagTarget: {
+    minHeight: MIN_TAP_TARGET,
+    minWidth: MIN_TAP_TARGET,
+    maxWidth: 230,
+    justifyContent: "center",
+  },
   tagChip: {
+    alignItems: "center",
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: radii.pill,
     paddingHorizontal: space.sm,
@@ -547,7 +789,7 @@ const styles = StyleSheet.create({
     gap: space.sm,
   },
   input: {
-    minHeight: 38,
+    minHeight: MIN_TAP_TARGET,
     paddingHorizontal: space.sm,
     paddingVertical: space.xs,
     borderWidth: StyleSheet.hairlineWidth,

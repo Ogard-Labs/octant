@@ -120,6 +120,8 @@ describe("moving a thread from the phone", () => {
     await openSheet("mobile-move-open");
     await press(`mobile-move-to-${TRAVEL}`);
     expect(container.textContent).toContain("Move to Travel MacBook?");
+    expect(container.textContent).toContain("The original on Studio Mac becomes read-only.");
+    expect(container.textContent).toContain("No sharing link is created.");
     expect(container.textContent).toContain("What stays on Studio Mac");
     expect(container.textContent).toContain("connect this phone to Travel MacBook");
     await press("mobile-move-file-scripts/try-review.ts");
@@ -247,6 +249,8 @@ describe("moving a thread from the phone", () => {
     await render({ transport: sampleComputer(), thread: chatThread });
     await openSheet("mobile-share-as-link-open");
     expect(container.textContent).toContain("Nothing leaves Studio Mac until you share the copy.");
+    expect(container.textContent).toContain("link shares only this snapshot");
+    expect(container.textContent).toContain("set an expiry and optional password");
     await press("mobile-share-as-link-confirm");
     expect(onOpenCanvas).toHaveBeenCalledWith("88000000-0000-4000-8000-000000000001");
   });

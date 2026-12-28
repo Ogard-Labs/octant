@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Pressable, StyleSheet, View, Platform } from "react-native";
+import { Pressable, StyleSheet, View, Platform, Share } from "react-native";
 import { Text } from "../ui/Text";
+import { MIN_TAP_TARGET } from "../ui/touchTarget";
 import { useEvent } from "expo";
 import type { File } from "expo-file-system";
 import { useVideoPlayer, VideoView } from "expo-video";
@@ -18,8 +19,8 @@ import {
 import { useTheme } from "../../design-system";
 import { usePolledResource } from "../runtime/usePolledResource";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
-import { cacheVideoClip } from "./videoClipCache";
-import { saveVideoClip } from "./videoClipSave";
+import { cacheVideoClip, cacheVideoSource, type ClipReader } from "./videoClipCache";
+import { saveVideoClip, supportsVideoSave } from "./videoClipSave";
 import { t } from "../language/translate";
 
 export function ThreadVideoClips(props: {
@@ -103,7 +104,14 @@ export function ThreadVideoClips(props: {
                 {t`${clip.durationSeconds} s · ${clip.resolution}`}
               </Text>
             </Pressable>
-            {open ? <CachedClip client={client} jobId={id} size={clip.size} /> : null}
+            {open ? (
+              <CachedClip
+                client={client}
+                jobId={id}
+                size={clip.size}
+                aspectRatio={clip.aspectRatio}
+              />
+            ) : null}
           </View>
         );
       })}
@@ -111,47 +119,98 @@ export function ThreadVideoClips(props: {
   );
 }
 
-function CachedClip(props: {
+function playerRatio(aspectRatio?: string): number {
+  const match = /^(\d{1,4}):(\d{1,4})$/.exec(aspectRatio ?? "");
+  const ratio = Number(match?.[1]) / Number(match?.[2]);
+  return ratio >= 0.4 && ratio <= 2.5 ? ratio : 16 / 9;
+}
+
+export function CachedClip(props: {
   readonly client: MobileThreadVideos;
   readonly jobId: VideoJobId;
   readonly size: number;
+  readonly aspectRatio?: string;
+  readonly canSave?: boolean;
+  readonly canShare?: boolean;
+}) {
+  const { client, jobId, size } = props;
+  const load = useCallback(
+    (signal: AbortSignal) => cacheVideoClip(client, { jobId, size, signal }),
+    [client, jobId, size],
+  );
+  return (
+    <VideoSource
+      load={load}
+      ratio={playerRatio(props.aspectRatio)}
+      canSave={props.canSave !== false && supportsVideoSave()}
+      canShare={props.canShare === true && Platform.OS === "ios"}
+    />
+  );
+}
+
+/** A view of a clip through an artifact does not grant the thread's save action. */
+export function ReadOnlyClip({ read }: { readonly read: ClipReader }) {
+  const load = useCallback((signal: AbortSignal) => cacheVideoSource(signal, read), [read]);
+  return <VideoSource load={load} canSave={false} canShare={false} />;
+}
+
+function VideoSource({
+  load,
+  ratio = 16 / 9,
+  canSave,
+  canShare,
+}: {
+  readonly canShare: boolean;
+  readonly load: (signal: AbortSignal) => Promise<File>;
+  readonly ratio?: number;
+  readonly canSave: boolean;
 }) {
   const { colors } = useTheme();
-  const { client, jobId, size } = props;
   const [state, setState] = useState<
-    { readonly file: File; readonly signal: AbortSignal } | { readonly failed: true }
+    ({ readonly file: File; readonly signal: AbortSignal } | { readonly failed: true }) & {
+      readonly source: typeof load;
+    }
   >();
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
     let cached: File | undefined;
-    void cacheVideoClip(client, { jobId, size, signal: controller.signal }).then(
+    void load(controller.signal).then(
       (file) => {
         if (controller.signal.aborted) {
           if (file.exists) file.delete();
           return;
         }
         cached = file;
-        setState({ file, signal: controller.signal });
+        setState({ file, signal: controller.signal, source: load });
       },
       () => {
-        if (!controller.signal.aborted) setState({ failed: true });
+        if (!controller.signal.aborted) setState({ failed: true, source: load });
       },
     );
     return () => {
       controller.abort();
       if (cached?.exists === true) cached.delete();
     };
-  }, [attempt, client, jobId, size]);
+  }, [attempt, load]);
 
-  if (state === undefined)
+  if (state === undefined || state.source !== load)
     return (
       <Text accessibilityLiveRegion="polite" style={{ color: colors.textPrimary }}>
         {t("Preparing video…")}
       </Text>
     );
-  if ("file" in state) return <ClipPlayer file={state.file} signal={state.signal} />;
+  if ("file" in state)
+    return (
+      <ClipPlayer
+        file={state.file}
+        signal={state.signal}
+        canSave={canSave}
+        canShare={canShare}
+        ratio={ratio}
+      />
+    );
 
   return (
     <View style={styles.clip}>
@@ -172,7 +231,19 @@ function CachedClip(props: {
   );
 }
 
-function ClipPlayer({ file, signal }: { readonly file: File; readonly signal: AbortSignal }) {
+function ClipPlayer({
+  file,
+  ratio,
+  signal,
+  canSave,
+  canShare,
+}: {
+  readonly canShare: boolean;
+  readonly file: File;
+  readonly ratio: number;
+  readonly signal: AbortSignal;
+  readonly canSave: boolean;
+}) {
   const { colors } = useTheme();
   const player = useVideoPlayer(file.uri, (opened) => {
     // SDK 58 lets a clip mix with other apps' audio on iOS; it has always
@@ -180,11 +251,28 @@ function ClipPlayer({ file, signal }: { readonly file: File; readonly signal: Ab
     if (Platform.OS === "ios") opened.audioMixingMode = "doNotMix";
   });
   const { status } = useEvent(player, "statusChange", { status: player.status });
-  const [saveStatus, setSaveStatus] = useState<"saving" | "saved" | "failed">();
+  const [saveStatus, setSaveStatus] = useState<
+    "saving" | "saved" | "failed" | "sharing" | "share-failed"
+  >();
+  const busy = saveStatus === "saving" || saveStatus === "sharing";
   const saving = useRef(false);
 
+  const shareVideo = async () => {
+    if (!canShare || saving.current || signal.aborted) return;
+    saving.current = true;
+    setSaveStatus("sharing");
+    try {
+      await Share.share({ url: file.uri, title: "video.mp4" });
+      if (!signal.aborted) setSaveStatus(undefined);
+    } catch {
+      if (!signal.aborted) setSaveStatus("share-failed");
+    } finally {
+      saving.current = false;
+    }
+  };
+
   const saveVideo = async () => {
-    if (saving.current || signal.aborted) return;
+    if (!canSave || saving.current || signal.aborted) return;
     saving.current = true;
     setSaveStatus("saving");
     try {
@@ -207,20 +295,45 @@ function ClipPlayer({ file, signal }: { readonly file: File; readonly signal: Ab
           {t("This video could not be played.")}
         </Text>
       ) : (
-        <VideoView nativeControls player={player} style={styles.player} />
+        <VideoView
+          nativeControls
+          contentFit="contain"
+          fullscreenOptions={{ enable: true }}
+          player={player}
+          style={[styles.player, { aspectRatio: ratio }]}
+        />
       )}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={t("Save video")}
-        accessibilityState={{ disabled: saveStatus === "saving", busy: saveStatus === "saving" }}
-        disabled={saveStatus === "saving"}
-        onPress={() => void saveVideo()}
-        style={styles.action}
-      >
-        <Text style={{ color: colors.accent }}>
-          {saveStatus === "saving" ? t("Saving video…") : t("Save video")}
+      {canSave ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t("Save video")}
+          accessibilityState={{ disabled: busy, busy }}
+          disabled={busy}
+          onPress={() => void saveVideo()}
+          style={styles.action}
+        >
+          <Text style={{ color: colors.accent }}>
+            {saveStatus === "saving" ? t("Saving video…") : t("Save video")}
+          </Text>
+        </Pressable>
+      ) : null}
+      {canShare ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t("Share video")}
+          accessibilityState={{ disabled: busy, busy }}
+          disabled={busy}
+          onPress={() => void shareVideo()}
+          style={styles.action}
+        >
+          <Text style={{ color: colors.accent }}>{t("Share video")}</Text>
+        </Pressable>
+      ) : null}
+      {saveStatus === "share-failed" ? (
+        <Text accessibilityLiveRegion="polite" style={{ color: colors.textPrimary }}>
+          {t("Could not share the video.")}
         </Text>
-      </Pressable>
+      ) : null}
       {saveStatus === "saved" || saveStatus === "failed" ? (
         <Text accessibilityLiveRegion="polite" style={{ color: colors.textPrimary }}>
           {saveStatus === "saved" ? t("Video saved.") : t("Could not save the video.")}
@@ -235,10 +348,12 @@ const styles = StyleSheet.create({
   clip: { gap: mobileSpacing.xs },
   title: { ...mobileTypography.body, fontWeight: "600" },
   action: {
+    minHeight: MIN_TAP_TARGET,
+    alignItems: "center",
     flexDirection: "row",
     justifyContent: "space-between",
     gap: mobileSpacing.sm,
     paddingVertical: mobileSpacing.sm,
   },
-  player: { width: "100%", aspectRatio: 16 / 9, backgroundColor: "black" },
+  player: { width: "100%", maxHeight: 640, backgroundColor: "black" },
 });

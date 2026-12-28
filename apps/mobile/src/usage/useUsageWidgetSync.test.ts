@@ -52,8 +52,8 @@ function Harness(props: Props) {
 }
 
 const HOSTS = [
-  { hostId: "h1", label: "Studio Mac" },
-  { hostId: "h2", label: "Linux Box" },
+  { hostId: "h1", label: "Studio Mac", keyId: "first", hostKeyFingerprint: "studio" },
+  { hostId: "h2", label: "Linux Box", keyId: "second", hostKeyFingerprint: "linux" },
 ];
 
 describe("useUsageWidgetSync", () => {
@@ -86,6 +86,49 @@ describe("useUsageWidgetSync", () => {
     await view.rerender({ ...base, health: [{ hostId: "h1", kind: "unauthorized" }] });
     expect(calls).toEqual([{ kind: "drop", hostIds: ["h1"] }]);
     await view.unmount();
+  });
+
+  it("forgets the previous pairing even if the new computer has the same name and id", async () => {
+    const { publisher, calls } = recordingPublisher();
+    const base: Props = {
+      enabled: true,
+      hosts: HOSTS,
+      hostsLoaded: true,
+      health: [],
+      transportForHost: () => undefined,
+      publisher,
+    };
+    const view = await mount(base);
+    await view.rerender({
+      ...base,
+      hosts: HOSTS.map((host) => (host.hostId === "h1" ? { ...host, keyId: "replacement" } : host)),
+    });
+    expect(calls).toEqual([{ kind: "drop", hostIds: ["h1"] }]);
+    await view.unmount();
+  });
+
+  it("discards a widget refresh that outlives the unlocked session", async () => {
+    const { publisher, calls } = recordingPublisher();
+    let resolve: ((enabled: boolean) => void) | undefined;
+    const isOn = () =>
+      new Promise<boolean>((done) => {
+        resolve = done;
+      });
+    const view = await mount({
+      enabled: true,
+      hosts: HOSTS,
+      hostsLoaded: true,
+      health: [],
+      transportForHost: () => undefined,
+      publisher: { ...publisher, isOn },
+    });
+    await act(async () => {
+      for (const listener of appState.listeners) listener("active");
+    });
+    expect(resolve).toBeDefined();
+    await view.unmount();
+    await act(async () => resolve?.(true));
+    expect(calls).toEqual([]);
   });
 
   it("keeps a computer removed while the foreground read was out of the write", async () => {

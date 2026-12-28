@@ -12,11 +12,13 @@ import {
   type TabNavigationState,
   type TabRouterOptions,
 } from "@react-navigation/native";
-import { useRef, useState, type ReactNode } from "react";
+import { useCallback, useRef, useState, type ReactNode } from "react";
 import { useAppearance } from "../appearance/AppearanceContext";
 import { useInboxCount } from "../inbox/useInboxCount";
+import { hasLiquidGlass } from "../ui/systemVersion";
 import { MoreMenuSheet } from "../ui/MoreMenuSheet";
 import { PlaceTabs } from "./PlaceTabs";
+import { RootListScrolled } from "./pageScroll";
 import { hiddenPlaces, placeFor, screenHidesTabs, type MobilePlaceId } from "./places";
 import { SetSelectingThreads } from "./stageBar";
 import { t } from "../language/translate";
@@ -73,13 +75,27 @@ function PlaceTabNavigator({ onNew, newDisabled, ...options }: Props) {
   const inboxCount = useInboxCount();
   const focused = state.routes[state.index];
   if (focused !== undefined) opened.current.add(focused.key);
+  const activePage = focused === undefined ? undefined : getFocusedRouteNameFromRoute(focused);
 
+  const atRoot = activePage === undefined || activePage.endsWith("Root");
+  const rootKey = atRoot && hasLiquidGlass() ? focused?.key : undefined;
+  const [scrolledRoot, setScrolledRoot] = useState<string>();
+  const noteScroll = useCallback(
+    (scrolled: boolean) => {
+      setScrolledRoot((current) =>
+        scrolled ? rootKey : current === rootKey ? undefined : current,
+      );
+    },
+    [rootKey],
+  );
   const screens: Partial<Record<MobilePlaceId, ReactNode>> = {};
   for (const route of state.routes) {
     if (opened.current.has(route.key)) {
       screens[placeFor(route.name)] = (
         <SetSelectingThreads.Provider value={setSelecting}>
-          {descriptors[route.key]?.render()}
+          <RootListScrolled value={route.key === rootKey ? noteScroll : undefined}>
+            {descriptors[route.key]?.render()}
+          </RootListScrolled>
         </SetSelectingThreads.Provider>
       );
     }
@@ -100,9 +116,9 @@ function PlaceTabNavigator({ onNew, newDisabled, ...options }: Props) {
         active={placeFor(focused?.name ?? "threads")}
         inboxCount={inboxCount}
         newHidden={selecting}
-        tabsHidden={
-          focused !== undefined && screenHidesTabs(getFocusedRouteNameFromRoute(focused) ?? "")
-        }
+        tabsHidden={screenHidesTabs(activePage ?? "")}
+        atRoot={atRoot}
+        rootScrolled={rootKey !== undefined && scrolledRoot === rootKey}
         newDisabled={newDisabled}
         onNew={onNew}
         onSelect={select}

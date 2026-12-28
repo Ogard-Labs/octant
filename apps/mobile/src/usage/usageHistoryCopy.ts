@@ -39,6 +39,7 @@ export const USAGE_HISTORY_COPY = {
   keepReading: t("Keep reading"),
   overview: t("Overview"),
   noUsage: t("No usage in this period."),
+  noReports: t("No usage reports for this period."),
   noUsageNoSource: t("Usage shows here once a provider keeps a local history on this computer."),
   noUsageLonger: t("Try a longer period, or check the source coverage below."),
   collecting: t("Collecting usage"),
@@ -68,11 +69,8 @@ export const USAGE_HISTORY_COPY = {
   chartWholePeriod: t("Whole period"),
   chartNextDay: t("Next day"),
   chartPreviousDay: t("Previous day"),
-  daysReported: (days: number, first: string, last: string): string =>
-    days === 1
-      ? t`1 day reported · ${first}`
-      : t`${count(days)} days reported · ${first} – ${last}`,
-  daysMissing: t("The marks along the bottom are days without a report."),
+  daysReported: (days: number, period: number): string =>
+    t`${count(days)} of ${count(period)} days reported`,
   noReport: t("No report"),
   noFigure: t("Unavailable"),
   noPricedActivity: t("No priced activity in this period"),

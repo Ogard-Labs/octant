@@ -16,7 +16,7 @@ import { t, tShared } from "../language/translate";
 const REMOVAL_WORDS: Readonly<
   Record<Extract<AccessActivityEntry, { kind: "removed" }>["reason"], string>
 > = {
-  revoked: "removed",
+  revoked: t("access revoked"),
   "signed-out": t("signed out with every other device"),
   "self-revoked": t("removed itself"),
   expired: t("pairing expired"),
@@ -29,9 +29,9 @@ export const ACCESS_ACTIVITY_EMPTY = t("No devices added, removed or re-levelled
 export function describeAccessEntry(entry: AccessActivityEntry): string {
   switch (entry.kind) {
     case "added":
-      return t`${entry.deviceLabel} added at ${DEVICE_ACCESS_LEVEL_LABELS[entry.accessLevel]}`;
+      return t`${entry.deviceLabel} added at ${tShared(DEVICE_ACCESS_LEVEL_LABELS[entry.accessLevel])}`;
     case "relevelled":
-      return t`${entry.deviceLabel} changed from ${DEVICE_ACCESS_LEVEL_LABELS[entry.previousLevel]} to ${DEVICE_ACCESS_LEVEL_LABELS[entry.accessLevel]}`;
+      return t`${entry.deviceLabel} changed from ${tShared(DEVICE_ACCESS_LEVEL_LABELS[entry.previousLevel])} to ${tShared(DEVICE_ACCESS_LEVEL_LABELS[entry.accessLevel])}`;
     case "removed":
       return `${entry.deviceLabel} ${REMOVAL_WORDS[entry.reason]}`;
   }

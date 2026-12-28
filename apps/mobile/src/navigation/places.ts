@@ -14,6 +14,7 @@ export type Destination =
   | "settings"
   | "activity"
   | "todos"
+  | "artifacts"
   | "automations";
 export type MobilePlaceId = "home" | "bots" | Destination;
 
@@ -110,6 +111,16 @@ export const MOBILE_PLACES: ReadonlyArray<MobilePlace> = [
     page: true,
   },
   {
+    id: "artifacts",
+    label: t("Artifacts"),
+    symbol: "square.stack.3d.up",
+    selectedSymbol: "square.stack.3d.up.fill",
+    icon: "layers-outline",
+    selectedIcon: "layers",
+    shipped: true,
+    page: true,
+  },
+  {
     id: "automations",
     label: t("Automations"),
     symbol: "calendar",
@@ -142,6 +153,16 @@ export function hiddenPlaces(ids: ReadonlyArray<Destination> = DEFAULT_DESTINATI
   return shippedMobilePlaces().filter((place) => !ids.includes(place.id));
 }
 
+/** Keep the outgoing tab's slot and every other selection exactly as shown in the preview. */
+export function replacePhoneTab(
+  ids: ReadonlyArray<Destination>,
+  outgoing: Destination,
+  incoming: Destination,
+) {
+  if (!ids.includes(outgoing) || ids.includes(incoming)) return ids;
+  return ids.map((id) => (id === outgoing ? incoming : id));
+}
+
 export const MORE_TAB: MobilePlace<"more"> = {
   id: "more",
   label: t("More"),
@@ -152,7 +173,7 @@ export const MORE_TAB: MobilePlace<"more"> = {
 };
 
 export function hasMoreTab(ids: ReadonlyArray<Destination>) {
-  // With all four original places present, Activity, To-dos and Automations have
+  // With all four original places present, Activity, Artifacts, To-dos and Automations have
   // buttons in Threads. Keep the familiar bar in that case.
   return DEFAULT_DESTINATIONS.some((id) => !ids.includes(id));
 }

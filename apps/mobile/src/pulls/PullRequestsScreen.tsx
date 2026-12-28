@@ -20,13 +20,14 @@ import { SidebarHeader } from "../navigation/SidebarHeader";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { useMobileSession } from "../session/MobileSessionContext";
 import { BottomSheet } from "../ui/BottomSheet";
-import { ChipStrip } from "../ui/ChipStrip";
 import { ChoicePill } from "../ui/ChoicePill";
 import { EmptyPlace } from "../ui/EmptyPlace";
 import { Icon } from "../ui/Icon";
+import { IconButton } from "../ui/IconButton";
+import { ForgeFilters } from "../ui/ForgeFilters";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
 import { FilterWord } from "../ui/FilterWord";
-import { FILTER_WORD, filterLine } from "../ui/filterLine";
+import { FILTER_WORD } from "../ui/filterLine";
 import { PullRequestGroup } from "./PullRequestGroup";
 import {
   filterAndSortMobilePullRequests,
@@ -135,6 +136,7 @@ export function PullRequestsScreen(props: {
     loadSavedPullRequestViews(),
   );
   const [activeViewId, setActiveViewId] = useState<string | undefined>();
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [viewsOpen, setViewsOpen] = useState(false);
   const [outOfReachOpen, setOutOfReachOpen] = useState(false);
   const [newViewName, setNewViewName] = useState("");
@@ -440,7 +442,6 @@ export function PullRequestsScreen(props: {
           paddingBottom: embedded ? SIDEBAR_FOOT_CLEARANCE : NEW_BUTTON_CLEARANCE,
           flexGrow: 1,
         },
-        filterRow: { flexGrow: 0 },
         // A computer out of reach is a failure, not a wait on the person: it
         // takes the negative ink, as its row does on Home, never amber.
         warning: {
@@ -449,7 +450,7 @@ export function PullRequestsScreen(props: {
           alignItems: "center",
           gap: 4,
           paddingLeft: space.sm,
-          paddingRight: embedded ? SIDEBAR_ROW.edge : space.md,
+          paddingRight: space.sm,
         },
         warningPressed: { opacity: 0.6 },
         warningCount: { ...FILTER_WORD.text, color: colors.danger },
@@ -493,6 +494,35 @@ export function PullRequestsScreen(props: {
   // With nothing listed the notices are the answer, so they stand open.
   const nothingListed = !firstRead && groups.length === 0;
   const unreached = outOfReachOpen || nothingListed ? outOfReach : [];
+  const activeValues = [
+    filter.query.trim() ? `“${filter.query.trim()}”` : undefined,
+    filter.stateFilter !== "any"
+      ? STATE_OPTIONS.find((o) => o.id === filter.stateFilter)?.label
+      : undefined,
+    filter.reviewFilter !== "any"
+      ? reviewOptions.find((o) => o.id === filter.reviewFilter)?.label
+      : undefined,
+    filter.hostId !== "all" ? label(filter.hostId) : undefined,
+    filter.project !== "all"
+      ? formatScreenshotSafeLabel(
+          projectOptions.find((o) => `${o.hostId}:${o.projectId}` === selectedProjectId)?.name ??
+            t("Unavailable project"),
+        )
+      : undefined,
+    filter.groupBy !== "status"
+      ? GROUP_OPTIONS.find((o) => o.id === filter.groupBy)?.label
+      : undefined,
+    filter.sort !== "updated" ? SORT_OPTIONS.find((o) => o.id === filter.sort)?.label : undefined,
+  ].filter((value) => value !== undefined);
+  const summary =
+    activeValues.length > 0
+      ? activeValues.join(" · ")
+      : (activeView?.name ?? MOBILE_COPY.pullRequestsStateAny);
+  const resetFilters = () => {
+    updateFilter(DEFAULT_PULL_REQUEST_VIEW_FILTER);
+    setActiveViewId(undefined);
+    setFiltersOpen(false);
+  };
   const viewsButtonLabel = activeView?.name ?? MOBILE_COPY.pullRequestsViews;
 
   return (
@@ -527,10 +557,27 @@ export function PullRequestsScreen(props: {
           />
         }
       >
-        <ChipStrip
-          contentContainerStyle={filterLine(embedded)}
+        <ForgeFilters
+          prefix="mobile-prs"
           embedded={embedded}
-          end={
+          summary={summary}
+          count={activeValues.length}
+          open={filtersOpen}
+          onToggle={() => setFiltersOpen((open) => !open)}
+          onReset={filtered ? resetFilters : undefined}
+          leading={
+            <IconButton
+              variant="ghost"
+              name="bookmark-outline"
+              size={FILTER_WORD.height}
+              iconSize={19}
+              color={activeView === undefined ? colors.textSecondary : colors.accent}
+              accessibilityLabel={`${MOBILE_COPY.pullRequestsViews}, ${viewsButtonLabel}`}
+              onPress={() => setViewsOpen(true)}
+              testID="mobile-prs-views"
+            />
+          }
+          trailing={
             outOfReach.length === 0 || nothingListed ? undefined : (
               <Pressable
                 accessibilityLabel={MOBILE_COPY.pullRequestsOutOfReach(outOfReach.length)}
@@ -545,19 +592,9 @@ export function PullRequestsScreen(props: {
               </Pressable>
             )
           }
-          style={styles.filterRow}
         >
-          <FilterWord
-            chevron
-            icon="bookmark-outline"
-            label={viewsButtonLabel}
-            on={activeView !== undefined}
-            onPress={() => setViewsOpen(true)}
-            spoken={`${MOBILE_COPY.pullRequestsViews}, ${viewsButtonLabel}`}
-            testID="mobile-prs-views"
-          />
           <ChoicePill
-            look="filter"
+            look="setting"
             onSelect={(groupBy) => updateFilter({ groupBy })}
             options={GROUP_OPTIONS}
             selected={filter.groupBy}
@@ -565,7 +602,7 @@ export function PullRequestsScreen(props: {
             title={MOBILE_COPY.pullRequestsGroupBy}
           />
           <ChoicePill
-            look="filter"
+            look="setting"
             neutral="any"
             onSelect={(stateFilter) => updateFilter({ stateFilter })}
             options={STATE_OPTIONS}
@@ -574,7 +611,7 @@ export function PullRequestsScreen(props: {
             title={MOBILE_COPY.pullRequestsStateFilter}
           />
           <ChoicePill
-            look="filter"
+            look="setting"
             neutral="any"
             onSelect={(reviewFilter) => updateFilter({ reviewFilter })}
             options={reviewOptions}
@@ -583,7 +620,7 @@ export function PullRequestsScreen(props: {
             title={MOBILE_COPY.pullRequestsReviewFilter}
           />
           <ChoicePill
-            look="filter"
+            look="setting"
             neutral="updated"
             onSelect={(sort) => updateFilter({ sort })}
             options={SORT_OPTIONS}
@@ -591,9 +628,9 @@ export function PullRequestsScreen(props: {
             testID="mobile-prs-sort"
             title={MOBILE_COPY.pullRequestsSort}
           />
-          {severalHosts ? (
+          {severalHosts || filter.hostId !== "all" ? (
             <ChoicePill
-              look="filter"
+              look="setting"
               neutral="all"
               onSelect={(hostId) => updateFilter({ hostId })}
               options={[
@@ -605,9 +642,9 @@ export function PullRequestsScreen(props: {
               title={MOBILE_COPY.workspaces}
             />
           ) : null}
-          {projectOptions.length > 0 ? (
+          {projectOptions.length > 0 || filter.project !== "all" ? (
             <ChoicePill
-              look="filter"
+              look="setting"
               neutral="all"
               onSelect={(id) => {
                 const chosen = projectOptions.find(
@@ -642,7 +679,7 @@ export function PullRequestsScreen(props: {
               testID="mobile-prs-active-query"
             />
           ) : null}
-        </ChipStrip>
+        </ForgeFilters>
 
         {notices.length === 0 && unreached.length === 0 ? null : (
           <View style={styles.notices}>
@@ -731,9 +768,7 @@ export function PullRequestsScreen(props: {
             label={MOBILE_COPY.pullRequestsViewsDefault}
             last={savedViews.length === 0}
             onPress={() => {
-              props.onExternalQueryChange?.(DEFAULT_PULL_REQUEST_VIEW_FILTER.query);
-              setFilter(DEFAULT_PULL_REQUEST_VIEW_FILTER);
-              setActiveViewId(undefined);
+              resetFilters();
               setViewsOpen(false);
             }}
             testID="mobile-prs-view-reset"
@@ -747,6 +782,7 @@ export function PullRequestsScreen(props: {
               onPress={() => {
                 const nextFilter = extractPullRequestViewFilter(view);
                 props.onExternalQueryChange?.(nextFilter.query);
+                setFiltersOpen(false);
                 setFilter(nextFilter);
                 setActiveViewId(view.id);
                 setViewsOpen(false);

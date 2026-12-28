@@ -40,6 +40,7 @@ const outbox = {
   unsaved: false,
   remove: vi.fn(),
   tryAgain: vi.fn(),
+  repairFile: vi.fn(),
 };
 vi.mock("./OutboxContext", async () => {
   const { useState } = await import("react");
@@ -73,6 +74,67 @@ vi.mock("../inbox/MobileThreadsContext", () => ({
 }));
 
 afterEach(() => vi.restoreAllMocks());
+
+it.each(["inbox", "activity"] as const)(
+  "opens a blocked attachment first from %s and lets the person repair only that send",
+  async (place) => {
+    const node = document.createElement("div");
+    const root = createRoot(node);
+    const file = {
+      id: "broken",
+      displayName: "sketch.jpg",
+      mediaType: "image/jpeg",
+      byteLength: 9,
+    };
+    const blocked = waiting("blocked", { refused: "Unreadable", files: [file] });
+    outbox.messages = [
+      waiting("first", { threadId: "not-yet-created", start: {} }),
+      blocked,
+      waiting("uncertain", {
+        threadId: "two",
+        attempted: true,
+        refused: "Too old",
+        start: {},
+        files: [{ ...file, id: "maybe" }],
+      }),
+    ];
+    const alert = vi.spyOn(Alert, "alert").mockImplementation(() => undefined);
+    const click = async (id: string) => {
+      const button = node.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+      expect(button).not.toBeNull();
+      await act(async () => button?.click());
+    };
+    try {
+      await act(async () =>
+        root.render(
+          createElement(ThemeProvider, {
+            preference: "light",
+            children: createElement(OutboxEntry, { onOpenThread: vi.fn(), place }),
+          }),
+        ),
+      );
+      await click("mobile-open-outbox");
+      const text = node.textContent ?? "";
+      expect(text.indexOf("Words blocked")).toBeGreaterThan(-1);
+      expect(text.indexOf("Words blocked")).toBeLessThan(text.indexOf("Words first"));
+      expect(node.querySelector('[data-testid="mobile-outbox-replace-maybe"]')).toBeNull();
+      await click("mobile-outbox-replace-broken");
+      expect(alert.mock.calls[0]?.[2]?.map((button) => button.text)).toContain(
+        MOBILE_COPY.attachFromFiles,
+      );
+      await click("mobile-outbox-remove-broken");
+      await act(async () =>
+        alert.mock.calls[1]?.[2]?.find((button) => button.style === "destructive")?.onPress?.(),
+      );
+      expect(outbox.repairFile).toHaveBeenCalledWith(blocked, file, undefined);
+      expect(outbox.remove).not.toHaveBeenCalled();
+      expect(outbox.tryAgain).not.toHaveBeenCalled();
+    } finally {
+      outbox.messages = [];
+      act(() => root.unmount());
+    }
+  },
+);
 
 it("shows only a nonempty Outbox, links the exact thread and never retries an uncertain send", async () => {
   const node = document.createElement("div");

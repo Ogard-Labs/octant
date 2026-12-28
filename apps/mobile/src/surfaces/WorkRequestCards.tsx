@@ -102,7 +102,7 @@ export function WorkRequestCards(props: WorkRequestCardsProps) {
   return (
     <>
       {requests.map((request) => (
-        <AskSlot key={String(request.requestId)}>
+        <AskSlot key={String(request.requestId)} requestId={String(request.requestId)}>
           <WorkRequestCard
             authenticator={authenticator}
             onSettled={() => void resource.reload()}

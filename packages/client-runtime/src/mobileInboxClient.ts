@@ -85,6 +85,10 @@ export interface MobileThreadRuntimeReport extends MobileThreadRuntimeFacts {
  * thread's own card answers it.
  */
 export interface MobileWaitingAsk {
+  /** Stable host identity when this request has its own native answer card. */
+  readonly requestId?: string;
+  /** Retain the identity for ordered review even if this request has no native answer. */
+  readonly reviewId?: string;
   readonly label: string;
   readonly text?: string;
   /** A choice the person makes (a decision or a proposal); any other wait is absent here. */
@@ -1054,7 +1058,19 @@ function pendingRequestAsk(item: unknown): MobileListedAsk | undefined {
       request.mode === "code" && request.kind === "approval" && request.browserOrigin !== undefined
         ? WAITING_ASK_LABELS["browser-approval"]
         : PENDING_REQUEST_LABELS[request.kind];
+    const requestId =
+      request.kind === "approval"
+        ? String(request.mode === "code" ? request.answer.approvalId : request.answer.requestId)
+        : request.kind === "question"
+          ? String(request.answer.requestId)
+          : undefined;
+    const reviewId =
+      request.kind === "decision"
+        ? String(request.mode === "code" ? request.answer.operationId : request.answer.turnId)
+        : (requestId ?? request.deferralKey ?? request.requestedAt);
     return listedAsk(request, {
+      ...(requestId === undefined ? {} : { requestId }),
+      reviewId: JSON.stringify([request.kind, reviewId]),
       label,
       text: request.text,
       ...(request.kind === "decision" ? { decision: true } : {}),
@@ -1074,6 +1090,8 @@ function waitingAskItem(item: unknown): MobileListedAsk | undefined {
   try {
     const ask = decodeWaitingAskItem(item);
     return listedAsk(ask, {
+      reviewId: JSON.stringify([ask.kind, ask.askId]),
+      ...(ask.kind === "browser-sign-in" ? {} : { requestId: String(ask.askId) }),
       label: WAITING_ASK_LABELS[ask.kind],
       text: ask.text,
       ...(ask.kind === "memory-proposal" || ask.kind === "routine-proposal"
