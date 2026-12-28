@@ -276,6 +276,7 @@ describe("secret guard refusal", () => {
     expect(message).toContain("~/.ssh/id_* (not .pub)");
     expect(message).toContain("SSH private keys");
     expect(message).toContain("SSH agent");
+    expect(message).toContain("with Strict on no command can open it");
     expect(message).toContain("Settings › Permissions › Protected files");
     expect(protectedEntryDisplay(entry, HOME)).toBe("~/.ssh/id_* (not .pub)");
   });

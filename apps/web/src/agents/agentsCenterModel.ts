@@ -82,7 +82,7 @@ export function agentRunAcknowledgementLabel(
 export function agentRunRecoveryLabel(recoveryReason: string | undefined): string | undefined {
   if (recoveryReason === undefined) return undefined;
   if (recoveryReason === "Managed AgentRun turn exceeded its runtime deadline.")
-    return "Reached the 30-minute working-time limit. Retry or Resume starts a fresh window; approval and answer waits do not count.";
+    return "Reached its working-time limit. Retry or Resume starts the time again. Waiting for your approval or answer does not count.";
   if (recoveryReason === AGENT_RUN_DEPENDENCY_WAITING_REASON) {
     return "Starts when the runs it comes after finish.";
   }

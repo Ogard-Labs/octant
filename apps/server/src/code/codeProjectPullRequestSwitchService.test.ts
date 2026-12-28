@@ -1153,6 +1153,19 @@ describe("Auto-fix", () => {
     });
   });
 
+  it("says one attempt when the person allowed one", async () => {
+    const f = fixture({ limits: () => ({ watchWakes: 10, watchDays: 3, autoFixAttempts: 1 }) });
+    await f.service.setAutoFix(windowId, { kind: "enable", target, threadId }, "user");
+    for (const head of ["a1", "a2"]) {
+      f.observe(observed({ headSha: head, failures: [lint] }));
+      await f.service.tick(signal);
+    }
+    expect(f.threads.notifyPerson).toHaveBeenCalledExactlyOnceWith(
+      threadId,
+      expect.stringContaining("Auto-fix stopped after 1 attempt on the same failure."),
+    );
+  });
+
   it("stops and tells the person after three attempts on the same failure", async () => {
     const f = fixture();
     await f.service.setAutoFix(windowId, { kind: "enable", target, threadId }, "user");

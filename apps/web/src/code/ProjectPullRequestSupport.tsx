@@ -404,8 +404,9 @@ export function autoFixCopy(
   forge?: CodeProjectPullRequestForge,
 ): string {
   const thread = threadTitle === undefined ? "the linked thread" : `“${threadTitle}”`;
+  const tries = attempts === 1 ? "1 try" : `${attempts} tries`;
   if (state.status === "off") {
-    return `Off. Turn on to let ${thread} fix failed checks, review comments, and merge conflicts, up to ${attempts} tries each.`;
+    return `Off. Turn on to let ${thread} fix failed checks, review comments, and merge conflicts, up to ${tries} each.`;
   }
   if (state.status === "stopped") {
     if (state.reason === "ready")
@@ -415,7 +416,7 @@ export function autoFixCopy(
     if (state.reason === "feedback-limit")
       return "The watch reached its feedback turn limit. Review the new feedback before restarting.";
     if (state.reason === "attempt-limit") {
-      return `Stopped after ${attempts} tries on the same failure. Look at the thread, then turn it on again.`;
+      return `Stopped after ${tries} on the same failure. Look at the thread, then turn it on again.`;
     }
     const noun = forge === "gitlab" ? "merge request" : "pull request";
     if (state.reason === "merged") return `Stopped: the ${noun} merged.`;

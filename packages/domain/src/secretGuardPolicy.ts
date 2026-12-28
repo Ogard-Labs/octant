@@ -561,7 +561,7 @@ export function protectedFilesChannelGuidance(channel: ProtectedFilesChannel): s
 export function protectedFileRefusal(entry: ResolvedProtectedEntry, homeDirectory: string): string {
   return [
     `Refused by the secret guard: ${protectedEntryDisplay(entry, homeDirectory)} is a protected file (${entry.label}).`,
-    "Octant's own tools refuse it at every level, and below Full access no command can open it.",
+    "Octant's own tools leave it alone here, and with Strict on no command can open it.",
     protectedFilesChannelGuidance(entry.channel),
     "The list is in Settings › Permissions › Protected files.",
   ].join(" ");
