@@ -6,11 +6,9 @@ import {
 import { homeSectionsOf } from "@octant/domain/home-sections";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { createPortal } from "react-dom";
 import { describe, expect, it, vi } from "vitest";
 import { SurfaceLoading } from "../surface/SurfaceLoading";
 import { PlanUsageProvider } from "../usage/PlanUsageContext";
-import { useHomeComposerSlot } from "./homeComposerSlot";
 import { homeGreeting } from "./homeCounts";
 import {
   activityView,
@@ -42,6 +40,7 @@ function homePage(overrides: Partial<HomePageProps> = {}) {
       counts={{ needYou: 0, working: 0, finished: 0 }}
       customization={UNARRANGED}
       onCustomizationChange={vi.fn()}
+      onNewThread={vi.fn()}
       sources={homeSources()}
       {...overrides}
     />
@@ -86,42 +85,43 @@ describe("the Home page", () => {
     ).toBeVisible();
   });
 
-  it("gives the workspace's composer its place straight under the title", () => {
-    function Workspace() {
-      const slot = useHomeComposerSlot();
-      return slot === null ? null : createPortal(<p>The draft you had</p>, slot);
-    }
-    const { container } = render(
-      <>
-        <Workspace />
-        {homePage({
-          counts: { needYou: 0, working: 1, finished: 0 },
-          sources: homeSources({
-            workingNow: {
-              ...homeSources().workingNow,
-              threads: [listedThread(1, { activity: "working" })],
-            },
-          }),
-        })}
-      </>,
+  it("is read and not written in: New thread is the way to write, before and after there is work", async () => {
+    const user = userEvent.setup();
+    const onNewThread = vi.fn();
+    const { rerender } = renderHome({ onNewThread });
+    await user.click(within(pageHeader()).getByRole("button", { name: "New thread" }));
+    expect(onNewThread).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    rerender(
+      homePage({
+        counts: { needYou: 0, working: 1, finished: 0 },
+        onNewThread,
+        sources: homeSources({
+          workingNow: {
+            ...homeSources().workingNow,
+            threads: [listedThread(1, { activity: "working" })],
+          },
+        }),
+      }),
     );
-    const composer = screen.getByText("The draft you had");
-    expect(composer.closest(".home-composer")).not.toBeNull();
-    expect(pageHeader().compareDocumentPosition(composer)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-    expect(composer.compareDocumentPosition(sectionOf("working-now"))).toBe(
-      Node.DOCUMENT_POSITION_FOLLOWING,
-    );
-    // The composer sends what New thread sends, so the page offers no second way there.
-    expect(container.querySelector('button[aria-label="New thread"]')).toBeNull();
+    expect(sectionOf("working-now")).toBeVisible();
+    expect(within(pageHeader()).getByRole("button", { name: "New thread" })).toBeVisible();
+    expect(screen.queryByRole("textbox")).toBeNull();
   });
 
-  it("is the title, the composer and the drawn ground when nothing waits, works or finished", async () => {
+  it("says once what it will list when nothing waits, works or finished, over the drawn ground", async () => {
     const { container } = renderHome();
     await waitFor(() =>
       expect(within(pageHeader()).getByText("Updated just now")).toBeInTheDocument(),
     );
     expect(sectionOrder()).toEqual([]);
-    expect(container.querySelector(".home-columns[data-quiet]")).not.toBeNull();
+    const quiet = container.querySelector<HTMLElement>(".home-columns[data-quiet]");
+    expect(within(quiet!).getByText("Nothing here yet")).toBeVisible();
+    expect(
+      within(quiet!).getByText(
+        "Threads that need you, work or finish are listed here, from every Project.",
+      ),
+    ).toBeVisible();
     // Nothing is announced at zero, and no step is asked for on an empty day.
     expect(pageHeader()).not.toHaveTextContent(/\b0\b|\bNo threads?\b/);
     expect(container.querySelector(".home-note")).toBeNull();
@@ -340,8 +340,6 @@ describe("arranging Home", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Customize Home" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Done" })).toHaveFocus();
     expect(sectionOrder()).toEqual(["recent-work", "new-issues", "activity"]);
-    // The composer keeps its place, out of reach until the page is itself again.
-    expect(document.querySelector(".home-composer")).toHaveAttribute("inert");
     for (const name of ["Recent work", "New issues"]) {
       expect(screen.getByRole("button", { name: `Arrange ${name}` })).toBeVisible();
       expect(screen.getByRole("button", { name: `Hide ${name}` })).toBeVisible();

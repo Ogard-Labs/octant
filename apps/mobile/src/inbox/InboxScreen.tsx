@@ -6,13 +6,19 @@ import type { MobileInboxRow } from "@octant/client-runtime";
 import { MOBILE_COPY, MOBILE_SCREEN_TITLES } from "../copy";
 import { radii, space, typography, useTheme } from "../../design-system";
 import { livePlaceListState, usePlaceList } from "../navigation/placeListState";
-import { SIDEBAR_SEARCH_CLEARANCE } from "../navigation/columns";
+import { SIDEBAR_FOOT_CLEARANCE } from "../navigation/columns";
 import { NEW_BUTTON_CLEARANCE } from "../navigation/places";
 import { ScreenHeader } from "../navigation/ScreenHeader";
+import { SidebarHeader } from "../navigation/SidebarHeader";
 import { useMobileSession } from "../session/MobileSessionContext";
 import { FilterChips } from "../ui/FilterChips";
 import { GroupHeading } from "../ui/GroupHeading";
-import { inboxFilterCounts, MOBILE_INBOX_FILTERS, rowsForInboxFilter } from "./inboxFilters";
+import {
+  inboxFilterCounts,
+  MOBILE_INBOX_FILTERS,
+  offeredInboxFilters,
+  rowsForInboxFilter,
+} from "./inboxFilters";
 import { EmptyPlace } from "../ui/EmptyPlace";
 import { useThreadViews } from "./useThreadViews";
 import { useMobileThreadActions, useMobileThreads } from "./MobileThreadsContext";
@@ -28,6 +34,7 @@ import { SearchPill } from "./SearchPill";
 import { OutboxEntry } from "../outbox/OutboxEntry";
 import { ThreadListNotices } from "./ThreadListNotices";
 import { ThreadList } from "./ThreadList";
+import { runsOnSeveralComputers } from "./threadRowPresentation";
 import { useThreadSelection } from "./useThreadSelection";
 import { ThreadUndo } from "./ThreadUndo";
 import { flattenThreadGroups } from "./threadArrangement";
@@ -85,11 +92,16 @@ export function InboxScreen(props: {
   // A snooze that runs out brings its thread here with no word from the computer.
   const now = useMinute();
   const counts = useMemo(() => inboxFilterCounts(rows, now), [now, rows]);
-  const shown = useMemo(() => {
-    return rowsForInboxFilter(rows, filter, now).filter((row) =>
-      threadMatchesQuery(row, query, { projectName, computerLabel: hostLabel }),
-    );
-  }, [filter, hostLabel, now, projectName, query, rows]);
+  const offered = offeredInboxFilters(counts, filter);
+  const listed = useMemo(() => rowsForInboxFilter(rows, filter, now), [filter, now, rows]);
+  const namesComputer = useMemo(() => runsOnSeveralComputers(listed), [listed]);
+  const shown = useMemo(
+    () =>
+      listed.filter((row) =>
+        threadMatchesQuery(row, query, { projectName, computerLabel: hostLabel }),
+      ),
+    [hostLabel, listed, projectName, query],
+  );
 
   const listItems = useMemo(
     () =>
@@ -135,7 +147,7 @@ export function InboxScreen(props: {
     () =>
       StyleSheet.create({
         content: {
-          paddingBottom: embedded ? SIDEBAR_SEARCH_CLEARANCE : NEW_BUTTON_CLEARANCE,
+          paddingBottom: embedded ? SIDEBAR_FOOT_CLEARANCE : NEW_BUTTON_CLEARANCE,
           flexGrow: 1,
         },
         searchPill: { paddingHorizontal: space.md },
@@ -194,7 +206,19 @@ export function InboxScreen(props: {
   const selection = useThreadSelection(listItems);
   return (
     <ScreenBody style={{ flex: 1 }} testID="mobile-inbox">
-      {embedded ? null : (
+      {embedded ? (
+        <SidebarHeader
+          action={{
+            label: MOBILE_COPY.selectThreads,
+            icon: "checkmark-circle-outline",
+            onPress: selection.start,
+            testID: "mobile-sidebar-select",
+          }}
+          spoken={MOBILE_SCREEN_TITLES.inbox}
+          testID="mobile-sidebar-title"
+          title={MOBILE_SCREEN_TITLES.inbox}
+        />
+      ) : (
         <ScreenHeader
           selection={selection}
           actions={
@@ -305,17 +329,17 @@ export function InboxScreen(props: {
           <>
             <ThreadListNotices inset={embedded} />
             <OutboxEntry onOpenThread={props.onOpenThread} />
-            <FilterChips
-              inset={embedded}
-              onSelect={(chosen) => keep({ filter: chosen })}
-              options={MOBILE_INBOX_FILTERS.map((option) => ({
-                id: option.id,
-                label: option.label,
-                count: counts[option.id],
-              }))}
-              selected={filter}
-              testID="mobile-inbox-filter"
-            />
+            {offered.length === 0 ? null : (
+              <FilterChips
+                inset={embedded}
+                onSelect={(chosen) => keep({ filter: chosen })}
+                options={MOBILE_INBOX_FILTERS.filter((option) => offered.includes(option.id)).map(
+                  (option) => ({ id: option.id, label: option.label, count: counts[option.id] }),
+                )}
+                selected={filter}
+                testID="mobile-inbox-filter"
+              />
+            )}
             {/* The sidebar's own search field already shows its words. */}
             {embedded ? null : (
               <View style={styles.searchPill}>
@@ -348,6 +372,7 @@ export function InboxScreen(props: {
         }
         inset={embedded}
         items={listItems}
+        namesComputer={namesComputer}
         onOpen={props.onOpenThread}
         kept={livePlaceListState.inbox}
         selectedKey={props.selectedKey}

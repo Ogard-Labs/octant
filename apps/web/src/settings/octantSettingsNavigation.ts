@@ -57,6 +57,7 @@ const PAGES_TAKEN_IN: Readonly<
   >
 > = {
   appearance: [{ label: "Background" }],
+  sidebar: [{ label: "Thread folders" }],
   code: [
     { label: "Code" },
     { label: "Chat" },
@@ -80,12 +81,7 @@ const PAGES_TAKEN_IN: Readonly<
     { label: "Linear", contributedSection: "linear" },
   ],
   data: [{ label: "To-dos" }],
-  experimental: [
-    { label: "Public entrance" },
-    { label: "Workflows" },
-    { label: "Thread folders" },
-    { label: "WebMCP" },
-  ],
+  experimental: [{ label: "Public entrance" }, { label: "Workflows" }, { label: "WebMCP" }],
   connectors: [
     { label: "Connectors" },
     { label: "MCP" },

@@ -98,11 +98,14 @@ export async function waitForStartupControls(
   }
 }
 
-// With no saved Projects, New thread opens the Code composer directly.
-// Chat can show the same picker while its starter ideas are still on screen.
+// With no saved Projects, New thread opens the Code composer directly. Chat's
+// start can still be on screen with the same picker; only Code's has an access level.
 const noProjectPicker = "Project: No Project";
 export const noProjectPickerReady = (snapshot: string): boolean => {
-  if (hasNamedControl(snapshot, "AXButton", "Write")) return false;
+  if (
+    namedControlRows(snapshot, "AXPopUpButton", (name) => name.startsWith("Access: ")).length !== 1
+  )
+    return false;
   const rows = namedControlRows(snapshot, "AXPopUpButton", (name) => name.startsWith("Project: "));
   return rows.length === 1 && rows[0] !== undefined && controlName(rows[0]) === noProjectPicker;
 };

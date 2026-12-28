@@ -2060,7 +2060,7 @@ export function startOctantServer(
           ) {
             return {
               status: "refused",
-              message: "The Canvas Project is unavailable.",
+              message: "The artifact's Project is unavailable.",
             };
           }
           const workspace =
@@ -3009,6 +3009,7 @@ export function startOctantServer(
     });
     const {
       artifactSyncService,
+      connectLibrary,
       replicaMembershipRoutes,
       replicaMembershipService,
       replicaStoreSettingsRoutes,
@@ -3023,6 +3024,7 @@ export function startOctantServer(
       folderBrowseService,
       options,
       persistence,
+      providerDataDirectory,
       replicaArtifactSync,
       resolveCanvasWorkspace,
       windowAuthorityStore,
@@ -4122,6 +4124,7 @@ export function startOctantServer(
       remoteHost,
       stopBackgroundTimers: stopRemoteBackgroundTimers,
     } = wireRemote({
+      connectLibrary,
       readWindowReach,
       observeEveryTurnEnd,
       navigatorThreadId: () => navigatorAssistantBindings.read(),

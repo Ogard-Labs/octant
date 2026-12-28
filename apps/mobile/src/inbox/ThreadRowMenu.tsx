@@ -7,6 +7,8 @@ export interface ThreadRowMenuProps {
   readonly transport: MobileRemoteTransport | undefined;
   readonly onChanged: () => void;
   readonly onSelect?: (() => void) | undefined;
+  /** Opens or closes the row's details; absent where it has none to add. */
+  readonly details?: { readonly shown: boolean; readonly toggle: () => void } | undefined;
   /** Files the thread in one of the person's folders; absent where its computer has none. */
   readonly onMoveToFolder?: (() => void) | undefined;
   /** Turns a scratch-folder Work thread into a named Work Project (host-person only). */
@@ -34,6 +36,7 @@ export function ThreadRowMenu(props: ThreadRowMenuProps) {
         <ThreadRowActionsSheet
           onChanged={props.onChanged}
           onSelect={props.onSelect}
+          details={props.details}
           onClose={() => {
             setOpen(false);
             setRenaming(false);

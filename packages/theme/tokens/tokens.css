@@ -68,14 +68,18 @@
   --oct-meta: var(--octant-text-muted);
   --oct-muted: var(--octant-text-secondary);
   --octant-primary-foreground: #ffffff;
-  --octant-text-faint: #5f636e;
-  --octant-text-muted: #8d919c;
+  --octant-text-faint: #5b5f69;
+  --octant-text-muted: #868a94;
+  --octant-text-muted-glass-strong: #aaaeb5;
+  --octant-text-muted-glass-subtle: #9498a1;
   --octant-text-muted-high-contrast: #c2c2c7;
-  --octant-text-primary: #e3e5ea;
+  --octant-text-primary: #d8dadf;
   --octant-text-primary-high-contrast: #ffffff;
-  --octant-text-secondary: #b9bcc5;
+  --octant-text-secondary: #a8abb4;
+  --octant-text-secondary-glass-strong: #bdc0c7;
+  --octant-text-secondary-glass-subtle: #b0b3bb;
   --octant-text-secondary-high-contrast: #d5d5da;
-  --octant-text-strong: #f3f4f6;
+  --octant-text-strong: #eceef1;
   /* ── Borders and hairlines ── */
   --oct-border: var(--octant-border);
   --oct-border-soft: color-mix(in oklab, var(--octant-border) 55%, var(--octant-workspace));
@@ -207,7 +211,7 @@
   --oct-tracking-widest: 0.3em;
   --oct-tracking-wordmark: 0.04em;
   /* ── Type roles: one recipe per kind of text, read from the stylesheet's role classes ── */
-  --oct-role-meta-leading: var(--oct-leading-meta);
+  --oct-role-meta-leading: var(--oct-line-meta);
   --oct-role-meta-mono-family: var(--oct-font-mono);
   --oct-role-meta-mono-size: var(--oct-text-2xs);
   --oct-role-meta-mono-tracking: 0;
@@ -379,7 +383,8 @@
   --oct-z-toast: 55;
   /* ── Support: tokens an exported value reads ── */
   --oct-contrast-scale: 1;
-  --oct-line-chrome: round(calc(1.23 * 1em), 1px);
+  --oct-line-chrome: round(calc(1.23 * 1em), 2px);
+  --oct-line-meta: round(calc(var(--oct-leading-meta) * 1em), 1px);
   --oct-type-meta: var(--oct-text-xs);
   --oct-type-row-label: var(--oct-text-detail);
   --oct-wash-ink: var(--octant-text-strong);

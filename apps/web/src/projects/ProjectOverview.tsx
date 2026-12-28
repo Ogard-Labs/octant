@@ -1243,7 +1243,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                 {props.canvasInventory === undefined ? null : (
                   <ProjectOverviewInspector
                     key={`${String(props.project.id)}-canvases`}
-                    label="Canvases"
+                    label="Artifacts"
                     summary="Boards and visual artifacts saved with this Project"
                   >
                     {props.canvasInventory}

@@ -24,9 +24,8 @@ cares about — Projects, threads, memory, event history, credential references,
 layouts — stays on the host machine. Artifact versions are the one exception
 once sync is enabled: they are copied into a folder or bucket the person owns.
 They may also be kept on an Octant Connect server the person chooses, locked so
-that whoever runs it cannot read them (maintainer decision, 2026-12-27; the
-locking is built and nothing offers it yet: [Connect artifact
-library](design/connect-artifact-library.md)). No
+that whoever runs it cannot read them (maintainer decision, 2026-12-27:
+[Connect artifact library](design/connect-artifact-library.md)). No
 readable copy ever goes into an Octant-operated cloud. The event journal never
 leaves the host. See [Persistence](#persistence).
 
@@ -426,8 +425,7 @@ bulk content and record tombstones so rebuilds never resurrect purged threads.
 Outside-content taint is journaled and reviewable/clearable from desktop and
 paired browser. Single-thread export works from desktop and paired browser;
 whole-host export stays host-local. Artifacts mirror and sync only to a folder
-or bucket the person owns, or locked to an Octant Connect server they choose
-(designed, not built).
+or bucket the person owns, or locked to an Octant Connect server they choose.
 
 - [Persistence](design/journal-and-replay.md#persistence)
 - [Desktop and host lifecycle](design/host-lifecycle.md#process-diagram-and-desktop-ownership)
@@ -710,11 +708,12 @@ access levels (`Full`, `Approve and steer`, `Read only`).
   between them. The service keeps that list, the names of what is signed in and
   the public keys of passkeys. It carries a device's encrypted connection to a
   computer while away and optionally keeps their profile and [signed thread
-  settings](design/octant-connect.md#thread-settings) separately. An email code
-  or a provider alone shows no name and changes nothing on the account until the
-  new device is accepted. Whoever runs the service can read what it keeps. It
-  cannot accept, pair, approve or open a computer. Without it Octant has no
-  account and everything works as before. See [Octant
+  settings](design/octant-connect.md#thread-settings) separately. It can keep their
+  [artifacts](design/connect-artifact-library.md) in step, locked so that it cannot
+  read them. An email code or a provider alone shows no name and changes nothing on
+  the account until the new device is accepted. Whoever runs the service can read the
+  rest of what it keeps. It cannot accept, pair, approve or open a computer. Without
+  it Octant has no account and everything works as before. See [Octant
   Connect](design/octant-connect.md).
 - **Retired multi-member complexity.** Multi-member hub delegation,
   cross-member thread moving, visitor-link comment posting into threads
@@ -778,22 +777,23 @@ desktop and paired browser.
 
 ## Package map
 
-| Package                   | Responsibility                                                                                                                                                                         | Depends on                                                        |
-| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| `packages/contracts`      | Effect Schema entities, commands, events, RPC and wire contracts; no runtime logic                                                                                                     | `effect`                                                          |
-| `packages/domain`         | Pure policies and state transitions (modes, tool calls, approvals, remote access, boards, canvas, …)                                                                                   | contracts, theme                                                  |
-| `packages/theme`          | Semantic theme schema, presets, backgrounds, typography, importer, contrast                                                                                                            | contracts                                                         |
-| `packages/provider-sdk`   | `ProviderDriver` interface, normalized runtime events, discovery, conformance harnesses                                                                                                | contracts, `effect`                                               |
-| `packages/plugin-host`    | Internal feature ports (`@octant/plugin-host/ports`), extension activation ladder, addressing, bundled skills, built-in feature switch catalog, and internal MCP server package loader | contracts, `yaml`                                                 |
-| `packages/host-runtime`   | Host paths, owner receipts, service lifecycle, credential broker, host OAuth runners, bridge secret, diagnostics, redaction and bounded Browser capture (shared by desktop and CLI)    | —                                                                 |
-| `packages/client-runtime` | Authenticated transport, per-feature clients, reconnect, remote pairing, host federation registry and merged reads                                                                     | contracts, domain                                                 |
-| `packages/cli`            | `octant` binary: headless server run, service manager, status, `web` launcher, artifact install                                                                                        | contracts, host-runtime                                           |
-| `apps/server`             | Authoritative control plane: routes, services, journal, projections, providers, tools, extensions, remote gateway                                                                      | contracts, domain, plugin-host, host-runtime, provider-sdk, theme |
-| `apps/desktop`            | Electron shell: windows, menus, native credential-store integration, pickers, signed updates, server process lifecycle, packaging                                                      | contracts, domain, host-runtime                                   |
-| `apps/web`                | React renderer for desktop and paired browsers                                                                                                                                         | client-runtime, contracts, domain, plugin-host, theme             |
-| `apps/mobile`             | Expo iOS/Android companion remote-control client                                                                                                                                       | client-runtime, contracts, domain                                 |
-| `apps/share`              | Self-hostable public Canvas share service (reference implementation users deploy themselves)                                                                                           | contracts, domain                                                 |
-| `apps/connect`            | Self-hostable Octant Connect: sign-in, the list of a person's computers and devices, the relay between them and optional profile and thread settings sync                              | contracts, domain                                                 |
+| Package                   | Responsibility                                                                                                                                                                                                                     | Depends on                                                                     |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `packages/contracts`      | Effect Schema entities, commands, events, RPC and wire contracts; no runtime logic                                                                                                                                                 | `effect`                                                                       |
+| `packages/domain`         | Pure policies and state transitions (modes, tool calls, approvals, remote access, boards, canvas, …)                                                                                                                               | contracts, theme                                                               |
+| `packages/theme`          | Semantic theme schema, presets, backgrounds, typography, importer, contrast                                                                                                                                                        | contracts                                                                      |
+| `packages/provider-sdk`   | `ProviderDriver` interface, normalized runtime events, discovery, conformance harnesses                                                                                                                                            | contracts, `effect`                                                            |
+| `packages/plugin-host`    | Internal feature ports (`@octant/plugin-host/ports`), extension activation ladder, addressing, bundled skills, built-in feature switch catalog, and internal MCP server package loader                                             | contracts, `yaml`                                                              |
+| `packages/host-runtime`   | Host paths, owner receipts, service lifecycle, credential broker, host OAuth runners, bridge secret, diagnostics, redaction and bounded Browser capture (shared by desktop and CLI)                                                | —                                                                              |
+| `packages/push-sender`    | Sends checked and encrypted phone notifications to Apple and Google with an app's push keys; shared by the server and Octant Connect                                                                                               | contracts, domain                                                              |
+| `packages/client-runtime` | Authenticated transport, per-feature clients, reconnect, remote pairing, host federation registry and merged reads                                                                                                                 | contracts, domain                                                              |
+| `packages/cli`            | `octant` binary: headless server run, service manager, status, `web` launcher, artifact install                                                                                                                                    | contracts, host-runtime                                                        |
+| `apps/server`             | Authoritative control plane: routes, services, journal, projections, providers, tools, extensions, remote gateway                                                                                                                  | contracts, domain, plugin-host, host-runtime, provider-sdk, push-sender, theme |
+| `apps/desktop`            | Electron shell: windows, menus, native credential-store integration, pickers, signed updates, server process lifecycle, packaging                                                                                                  | contracts, domain, host-runtime                                                |
+| `apps/web`                | React renderer for desktop and paired browsers                                                                                                                                                                                     | client-runtime, contracts, domain, plugin-host, theme                          |
+| `apps/mobile`             | Expo iOS/Android companion remote-control client                                                                                                                                                                                   | client-runtime, contracts, domain                                              |
+| `apps/share`              | Self-hostable public Canvas share service (reference implementation users deploy themselves)                                                                                                                                       | contracts, domain                                                              |
+| `apps/connect`            | Self-hostable Octant Connect: sign-in, the list of a person's computers and devices, the relay between them, optional profile and thread settings sync, locked artifacts, and phone notifications for computers without a push key | contracts, domain, push-sender                                                 |
 
 Dependencies point inward: no package imports an app, and `contracts` imports
 nothing first-party.
@@ -861,7 +861,7 @@ Windows:
 - **Workspace, Canvas, and media:** Home with custom widgets, rendered
   file previews (HTML, Markdown, images) with clickable citations across modes,
   Canvas documents/designs/prototypes with opt-in self-hosted public links
-  (`apps/share`, no Ogard Labs instance), image generation, and video generation
+  (`apps/share`, and one beside the public Octant Connect for people signed in there), image generation, and video generation
   (Gemini Omni Flash, Runway, fal) on the person's own keys.
 - **Tools, Browser, devices, and cloud machines:** Agent Browser (profiles,
   extensions, flows, captures, uploads/downloads, sign-in handoff), Computer
@@ -876,12 +876,16 @@ Windows:
   tool-call records, Project memory and one-use credential cards, host
   administration), companion-focused Expo mobile app (threads, diffs, Canvas,
   approvals, Browser, Simulator, quick terminal sheet, saved actions,
-  No-project scratch threads, direct APNs/FCM push on the person's own
-  credentials), a public entrance on the chosen computer (read-only visitor links,
+  No-project scratch threads, APNs/FCM push on the person's own credentials or
+  through a phone notification service), a public entrance on the chosen computer (read-only visitor links,
   signed webhooks, end-to-end encrypted device relay), and self-hosted Octant
-  Connect (`apps/connect`, no Ogard Labs instance: one optional sign-in and one
-  accept for each device to have all the person's computers, at home and away, and
-  optionally sync the profile and thread settings).
+  Connect (`apps/connect`: one optional sign-in and one accept for each device to
+  have all the person's computers, at home and away, optionally sync the profile,
+  thread settings and locked artifacts, and [phone
+  notifications](design/octant-connect.md#phone-notifications) without an
+  account). Ogard Labs runs one public Connect at `connect.octant.sh` (maintainer
+  decision, 2026-12-27), [the address Octant comes
+  with](design/octant-connect.md#the-address-octant-comes-with).
 - **Guardrails, security, and recovery:** Ask first, Accept edits, Auto, Full
   access, Plan, optional Strict confinement, Secret guard, Octant Shield
   (Watcher and Judge), automatic startup projection recovery and desktop
@@ -895,10 +899,10 @@ simplification, plugin extraction, and maintainer live smokes — live in Linear
 **Out of scope and retired.** The following are explicitly out of scope and
 require an approved design change to revisit:
 
-- An agent starting a force-push on its own initiative, cloud scheduling, an
-  Octant-operated hosted service, cloud account, relay, push gateway, or
-  telemetry. Octant Connect, which a person runs on their own server, is not one
-  of these. A Connect server is held to one rule whoever runs it, Ogard Labs
+- An agent starting a force-push on its own initiative, cloud scheduling, a
+  cloud account Octant needs, telemetry, or an Octant-operated hosted service
+  other than the one public Octant Connect above. Everything in Octant works
+  without a Connect, and anyone can run their own. A Connect server is held to one rule whoever runs it, Ogard Labs
   included: it never holds a copy of an artifact, a thread or a Project that it
   could read. A [link the person publishes](design/canvas-public-links.md) is a
   readable copy, and the approval says so.

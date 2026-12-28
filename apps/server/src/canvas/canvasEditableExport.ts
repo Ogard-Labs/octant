@@ -130,7 +130,7 @@ export function renderCanvasEditableExport(
         code: "unavailable",
         message:
           blockId === undefined
-            ? "This Canvas holds no spreadsheet to export."
+            ? "This artifact holds no spreadsheet to export."
             : "The selected workbook is unavailable in this version.",
       };
     }

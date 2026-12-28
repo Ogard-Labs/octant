@@ -468,7 +468,7 @@ own block. It shows whole up to 2,000 px, tall enough for a few metric tiles,
 charts, a map with stops, and a review's screenshots to read without a click (a benchmark with
 its screenshots is about 1,480 px at the thread's width; maintainer decision,
 2026-12-03, raised from 1,200 px), and the part past it fades into
-**Show the whole Canvas** and the Canvas's open control, and the wheel stays
+**Show the whole artifact** and the Canvas's open control, and the wheel stays
 with the thread until the person focuses the expanded Canvas. A board drawn
 there has no layout runtime, so it pans and zooms but its nodes do not move; a
 `plan` drawn there gets no task-edit or Start runtime (view switching stays

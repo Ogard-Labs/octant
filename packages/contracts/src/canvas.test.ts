@@ -152,12 +152,12 @@ const heading = {
   schemaVersion: CANVAS_SCHEMA_VERSION,
   kind: "heading",
   level: 1,
-  text: "A bounded Canvas",
+  text: "A bounded artifact",
 } as const;
 
 const definition = {
   schemaVersion: CANVAS_SCHEMA_VERSION,
-  title: "Canvas contract fixture",
+  title: "Artifact contract fixture",
   provenance,
   sourceManifest: [source],
   blocks: [heading],
@@ -2463,7 +2463,7 @@ describe("tabs and columns layout groups", () => {
       "suggest",
     );
     expect(() => decodeCanvasDefinition(at(CANVAS_AGENT_SUGGESTIONS_SCHEMA_VERSION - 1))).toThrow(
-      `Having the agent suggest its changes requires Canvas schema version ${String(CANVAS_AGENT_SUGGESTIONS_SCHEMA_VERSION)}.`,
+      `Having the agent suggest its changes requires artifact schema version ${String(CANVAS_AGENT_SUGGESTIONS_SCHEMA_VERSION)}.`,
     );
     // Direct edits are the absence of the setting; no other value is a setting.
     expect(() =>
@@ -2521,7 +2521,7 @@ describe("tabs and columns layout groups", () => {
       expect(() =>
         decodeCanvasDefinition(document([sheet, reader], CANVAS_SHEET_READINGS_SCHEMA_VERSION - 1)),
       ).toThrow(
-        `A metric or table that reads a sheet requires Canvas schema version ${String(CANVAS_SHEET_READINGS_SCHEMA_VERSION)}.`,
+        `A metric or table that reads a sheet requires artifact schema version ${String(CANVAS_SHEET_READINGS_SCHEMA_VERSION)}.`,
       );
     }
     expect(() =>
@@ -2559,7 +2559,7 @@ describe("tabs and columns layout groups", () => {
       motion: { seconds: 12 },
     });
     expect(() => decodeCanvasDefinition(document([animated], 45))).toThrow(
-      "A design's motion requires Canvas schema version 46.",
+      "A design's motion requires artifact schema version 46.",
     );
     for (const seconds of [0, 61, 2.5]) {
       expect(() =>
@@ -2571,7 +2571,7 @@ describe("tabs and columns layout groups", () => {
       data: [{ name: "sales", blockId: "sales" }],
     });
     expect(() => decodeCanvasDefinition(document([sales, reading], 46))).toThrow(
-      "A design that reads the Canvas's tables and sheets requires Canvas schema version 47.",
+      "A design that reads the artifact's tables and sheets requires artifact schema version 47.",
     );
     for (const name of ["Sales", "1st", "sales data", ""]) {
       expect(() =>
@@ -2603,7 +2603,7 @@ describe("tabs and columns layout groups", () => {
     ]) {
       expect(decodeCanvasDefinition(document(block, 38)).blocks[0]).toMatchObject(block);
       expect(() => decodeCanvasDefinition(document(block, 37))).toThrow(
-        "Running brands and kit libraries require Canvas schema version 38.",
+        "Running brands and kit libraries require artifact schema version 38.",
       );
     }
     expect(() => decodeCanvasDefinition(document({ ...running, libraries: [] }, 38))).toThrow();
@@ -2641,7 +2641,7 @@ describe("tabs and columns layout groups", () => {
     };
     expect(decodeCanvasDefinition(document(components, 43)).blocks[0]).toMatchObject(components);
     expect(() => decodeCanvasDefinition(document(components, 42))).toThrow(
-      "Design components require Canvas schema version 43.",
+      "Design components require artifact schema version 43.",
     );
     expect(() =>
       decodeCanvasDefinition(
@@ -2671,7 +2671,7 @@ describe("tabs and columns layout groups", () => {
         schemaVersion: 44,
       });
       expect(() => decodeCanvasDefinition(document(block, 43))).toThrow(
-        "React in the kit and scripts written as JSX require Canvas schema version 44.",
+        "React in the kit and scripts written as JSX require artifact schema version 44.",
       );
     }
     // The other kit libraries keep their earlier floor.
@@ -3205,14 +3205,14 @@ describe("tabs and columns layout groups", () => {
         schemaVersion: 30,
         blocks: [videoBlock],
       }),
-    ).toThrow(/Canvas schema version 31/);
+    ).toThrow(/artifact schema version 31/);
     expect(() =>
       decodeCanvasDefinition({
         ...definition,
         schemaVersion: 30,
         blocks: [spreadsheetBlock],
       }),
-    ).toThrow(/Canvas schema version 31/);
+    ).toThrow(/artifact schema version 31/);
   });
 
   it("lets an image block draw a generated image from version 30, and keeps the reference through a version round trip", () => {
@@ -3243,7 +3243,7 @@ describe("tabs and columns layout groups", () => {
     expect(decodeCanvasVersion(version).definition.blocks).toEqual([generated]);
     expect(() =>
       decodeCanvasDefinition({ ...current, schemaVersion: CANVAS_DECISION_FORM_SCHEMA_VERSION }),
-    ).toThrow(/generated image requires Canvas schema version 30/);
+    ).toThrow(/generated image requires artifact schema version 30/);
     expect(() => decodeCanvasBlock({ ...generated, sourceId: ids.source })).toThrow();
     const { generatedImageId: _omitted, ...neither } = generated;
     expect(() => decodeCanvasBlock(neither)).toThrow();
@@ -3551,7 +3551,7 @@ describe("choice block", () => {
         schemaVersion: CANVAS_CHOICE_SCHEMA_VERSION - 1,
         blocks: [{ ...choice, schemaVersion: CANVAS_CHOICE_SCHEMA_VERSION - 1 }],
       }),
-    ).toThrow(/choice block requires Canvas schema version 27/);
+    ).toThrow(/choice block requires artifact schema version 27/);
   });
 
   it("holds the questionnaire's per-question bounds: at least one question with distinct ids and valid limits", () => {
@@ -3602,7 +3602,7 @@ describe("choice block", () => {
         schemaVersion: 28,
         blocks: [{ ...form, schemaVersion: 28 }],
       }),
-    ).toThrow(/sections and per-question notes require Canvas schema version 29/);
+    ).toThrow(/sections and per-question notes require artifact schema version 29/);
     for (const bad of [
       [{ id: "s1", title: "Only", questionIds: ["a"] }],
       [
@@ -3656,7 +3656,7 @@ describe("choice block", () => {
         schemaVersion: CANVAS_CHOICE_CANDIDATES_SCHEMA_VERSION - 1,
         blocks: [{ ...offered, schemaVersion: CANVAS_CHOICE_CANDIDATES_SCHEMA_VERSION - 1 }],
       }),
-    ).toThrow(/candidates require Canvas schema version/);
+    ).toThrow(/candidates require artifact schema version/);
     const [look] = candidates;
     for (const bad of [
       [{ ...look, questionId: "nowhere" }],
@@ -3906,7 +3906,7 @@ describe("waterfall, bullet, and slope charts at version 48", () => {
           schemaVersion: 47,
           blocks: [{ ...block, schemaVersion: 47 }],
         }),
-      ).toThrow("Waterfall, bullet, and slope charts require Canvas schema version 48.");
+      ).toThrow("Waterfall, bullet, and slope charts require artifact schema version 48.");
     }
   });
 
@@ -4109,7 +4109,7 @@ describe("a chart's data story at version 49", () => {
         schemaVersion: 48,
         blocks: [{ ...chart, schemaVersion: 48 }],
       }),
-    ).toThrow("A chart's data story requires Canvas schema version 49.");
+    ).toThrow("A chart's data story requires artifact schema version 49.");
   });
 
   it("tells a story only on a line, area, scatter, bar, or grouped bar chart of its own readings", () => {
@@ -4508,7 +4508,7 @@ describe("a sheet's named ranges and summaries at version 50", () => {
           schemaVersion: 49,
           blocks: [{ ...older, schemaVersion: 49 }],
         }),
-      ).toThrow("Named ranges and sheet summaries require Canvas schema version 50.");
+      ).toThrow("Named ranges and sheet summaries require artifact schema version 50.");
     }
   });
 
@@ -4642,7 +4642,7 @@ describe("an interactive slide at version 52", () => {
         ],
       }),
     ).toThrow(
-      "A deck slide that shows a design that runs script requires Canvas schema version 52.",
+      "A deck slide that shows a design that runs script requires artifact schema version 52.",
     );
   });
 
@@ -4702,7 +4702,7 @@ describe("reveal.js from the kit at version 53", () => {
         schemaVersion: 52,
         blocks: [{ ...slideshow, schemaVersion: 52 }],
       }),
-    ).toThrow("reveal.js in the kit requires Canvas schema version 53.");
+    ).toThrow("reveal.js in the kit requires artifact schema version 53.");
   });
 
   it("leaves the kit's other libraries at their own floor", () => {
@@ -4759,7 +4759,7 @@ describe("a flow transition's motion at version 54", () => {
         decodeCanvasDefinition(document([...screens, flow(transition)], 54)).blocks[2],
       ).toMatchObject({ edges: [{ transition }] });
       expect(() => decodeCanvasDefinition(document([...screens, flow(transition)], 53))).toThrow(
-        "A flow transition's motion requires Canvas schema version 54.",
+        "A flow transition's motion requires artifact schema version 54.",
       );
     }
     // A flow without one, the cut every older flow makes, decodes at 53.
@@ -4820,7 +4820,7 @@ describe("a picture on a whiteboard at version 51", () => {
           { ...board, schemaVersion: 50 },
         ],
       }),
-    ).toThrow("A picture on a whiteboard requires Canvas schema version 51.");
+    ).toThrow("A picture on a whiteboard requires artifact schema version 51.");
   });
 
   it("holds a picture to a box and a block name, with no source of its own", () => {
@@ -4873,7 +4873,7 @@ describe("a range of cells in a format of its own at version 55", () => {
   it("decodes cell formats at version 55 and refuses them in a document that declares 54", () => {
     expect(decodeCanvasDefinition(document(55, formats)).blocks[0]).toEqual(book(formats, 55));
     expect(() => decodeCanvasDefinition(document(54, formats))).toThrow(
-      "A format on a range of cells requires Canvas schema version 55.",
+      "A format on a range of cells requires artifact schema version 55.",
     );
   });
 

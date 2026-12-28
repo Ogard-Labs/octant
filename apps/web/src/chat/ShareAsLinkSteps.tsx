@@ -6,7 +6,7 @@ export function ShareAsLinkSteps(props: { readonly what: "conversation" | "threa
     <ol className="share-as-link__steps">
       <li>
         Octant copies the newest messages of this {props.what}, without files or tool records, into
-        a private Canvas and opens it.
+        a private artifact and opens it.
       </li>
       <li>Review the copy there.</li>
       <li>Choose Export, then Public link.</li>

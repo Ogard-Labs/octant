@@ -152,7 +152,7 @@ export function ThreadSearchOverlay(props: ThreadSearchOverlayProps) {
       : `${hits.length} matching thread${hits.length === 1 ? "" : "s"}.${
           results.truncated ? " Showing the most recent matches." : ""
         }`;
-  const placeholder = "Search titles, messages, Canvas, and tool output";
+  const placeholder = "Search titles, messages, artifacts, and tool output";
 
   let flatIndex = -1;
   return (
@@ -271,7 +271,7 @@ export function ThreadSearchOverlay(props: ThreadSearchOverlayProps) {
                   ) : null}
                   {hit.field === "tool" || hit.field === "canvas" ? (
                     <span className="thread-search__result-state">
-                      {hit.field === "tool" ? "Tool output" : "Canvas"}
+                      {hit.field === "tool" ? "Tool output" : "Artifact"}
                     </span>
                   ) : null}
                   <span className="thread-search__result-label">
@@ -327,7 +327,7 @@ export function ThreadSearchOverlay(props: ThreadSearchOverlayProps) {
         </div>
       )}
       <p className="thread-search__scope" role="note">
-        Searches titles, messages, attachment names, Canvas, and tool output in live and archived
+        Searches titles, messages, attachment names, artifacts, and tool output in live and archived
         threads. Every word must appear. Quote a phrase to match it exactly.
       </p>
     </OctantDialog>

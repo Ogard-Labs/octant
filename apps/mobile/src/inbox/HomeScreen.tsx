@@ -24,7 +24,7 @@ import { useFollowThreadList } from "./useFollowThreadList";
 import { useMinute } from "./useMinute";
 import { ThreadListNotices } from "./ThreadListNotices";
 import { ThreadGroup } from "./ThreadGroup";
-import { threadRowInk } from "./threadRowPresentation";
+import { runsOnSeveralComputers, threadRowInk } from "./threadRowPresentation";
 import { PageScroll } from "../navigation/pageScroll";
 import { livePlaceListState } from "../navigation/placeListState";
 import { ADD_PROJECT_COPY } from "../projects/addProjectCopy";
@@ -51,6 +51,8 @@ export interface HomeScreenProps {
   readonly onOpenThread: (row: MobileInboxRow) => void;
   /** Rendered inside the iPad/tablet workbench stage (no full-width system bar). */
   readonly embeddedInStage?: boolean | undefined;
+  /** The threads list in sight beside this one already shows the threads waiting to move. */
+  readonly movesBeside?: boolean | undefined;
 }
 
 /** Enough to show what needs the person without pushing Computers off the first screen. */
@@ -220,9 +222,11 @@ export function HomeScreen(props: HomeScreenProps) {
         <View style={embedded ? styles.stageColumn : undefined}>
           {/* Before the first computer there is no session to explain. */}
           {pairing ? null : <ThreadListNotices />}
-          {transports.map((transport) => (
-            <IncomingMoveCards key={transport.hostId} transport={transport} />
-          ))}
+          {props.movesBeside === true
+            ? null
+            : transports.map((transport) => (
+                <IncomingMoveCards key={transport.hostId} transport={transport} />
+              ))}
           {pairing ? (
             <View style={styles.firstRun} testID="mobile-home-first-run">
               <View style={styles.firstRunWords}>
@@ -274,6 +278,7 @@ export function HomeScreen(props: HomeScreenProps) {
                 <View testID="mobile-home-threads">
                   <ThreadGroup
                     label={embedded ? MOBILE_COPY.needsAttention : MOBILE_COPY.homeRecent}
+                    namesComputer={runsOnSeveralComputers(threads.rows)}
                     onOpen={props.onOpenThread}
                     rows={threads.rows}
                   />

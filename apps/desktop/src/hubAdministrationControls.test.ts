@@ -357,16 +357,24 @@ describe("hub administration controls", () => {
     await sendHubAdministrationOperation(controls, "direct-push-credential-remove", {
       platform: "ios",
     });
+    await sendHubAdministrationOperation(controls, "push-sender-route", {
+      route: "service",
+      address: "https://connect.example",
+    });
     expect(calls.map((call) => call.url)).toEqual([
       "http://127.0.0.1:4317/api/desktop/push-sender",
       "http://127.0.0.1:4317/api/desktop/push-sender",
       "http://127.0.0.1:4317/api/desktop/push-sender/environment",
       "http://127.0.0.1:4317/api/desktop/push-sender/credential/remove",
+      "http://127.0.0.1:4317/api/desktop/push-sender/route",
     ]);
 
     for (const [operation, body] of [
       ["direct-push", { enabled: "yes" }],
       ["direct-push-environment", { environment: "staging" }],
+      ["push-sender-route", { route: "hub" }],
+      ["push-sender-route", { route: "service", address: "http://connect.example" }],
+      ["push-sender-route", { route: "own-key", address: "https://connect.example" }],
       ["direct-push-credential", { platform: "android" }],
       ["direct-push-credential", { platform: "android", serviceAccount: "{}", extra: 1 }],
       ["direct-push-credential", { platform: "ios", keyId: "x", teamId: "x", bundleId: "x" }],
@@ -376,7 +384,7 @@ describe("hub administration controls", () => {
         status: 400,
       });
     }
-    expect(calls).toHaveLength(4);
+    expect(calls).toHaveLength(5);
   });
 
   it("sends an offer, and a proposal's apply, only with a body that carries no secret", async () => {
@@ -547,11 +555,18 @@ describe("hub administration controls", () => {
       reachable: true,
     });
     await sendHubAdministrationOperation(controls, "connect-account", undefined);
+    await sendHubAdministrationOperation(controls, "connect-library", undefined);
+    await sendHubAdministrationOperation(controls, "connect-library-command", {
+      kind: "turn-on",
+      send: "new",
+    });
     expect(calls.map(({ init, url }) => `${init?.method} ${new URL(url).pathname}`)).toEqual([
       "GET /api/desktop/connect/status",
       "POST /api/desktop/connect/look",
       "POST /api/desktop/connect/command",
       "GET /api/desktop/connect/account",
+      "GET /api/desktop/connect/library",
+      "POST /api/desktop/connect/library/command",
     ]);
     const refused: ReadonlyArray<readonly [string, unknown]> = [
       ["connect-open", { hostId: MEMBER_ID }],
@@ -559,13 +574,14 @@ describe("hub administration controls", () => {
       ["connect-look", { address: "https://octant.example.com/path" }],
       ["connect-command", { kind: "pair" }],
       ["connect-command", { kind: "reach", reachable: true, deviceId: MEMBER_ID }],
+      ["connect-library-command", { kind: "turn-on" }],
     ];
     for (const [operation, body] of refused) {
       expect(await sendHubAdministrationOperation(controls, operation, body)).toMatchObject({
         status: 400,
       });
     }
-    expect(calls).toHaveLength(4);
+    expect(calls).toHaveLength(6);
   });
 
   it("throws when the host cannot be reached", async () => {

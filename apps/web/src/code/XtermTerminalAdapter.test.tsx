@@ -557,7 +557,7 @@ describe("XtermTerminalAdapter", () => {
     expect(live.setColors).toHaveBeenLastCalledWith(
       expect.objectContaining({
         minimumContrastRatio: 4.5,
-        palette: expect.objectContaining({ background: "#141519", foreground: "#e3e5ea" }),
+        palette: expect.objectContaining({ background: "#141519", foreground: "#d8dadf" }),
       }),
     );
 

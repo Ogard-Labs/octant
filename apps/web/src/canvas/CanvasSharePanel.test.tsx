@@ -514,7 +514,7 @@ describe("CanvasSharePanel", () => {
     expect(view).toHaveTextContent("Quarterly summary snapshot");
     expect(view).toHaveTextContent("Signed Q3 numbers");
     expect(view).toHaveTextContent("Revenue grew steadily.");
-    expect(view).toHaveTextContent("not the live canvas");
+    expect(view).toHaveTextContent("not the live artifact");
 
     fireEvent.click(screen.getByTestId("canvas-share-snapshot-close"));
     expect(screen.queryByTestId("canvas-share-snapshot-view")).toBeNull();

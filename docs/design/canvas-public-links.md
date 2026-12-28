@@ -5,7 +5,8 @@ switch, publishing through the export approval card, what leaves the host,
 the link's terms, the host's record of each link, and the reference Canvas
 share service that stores and serves them, which lives at `apps/share` in this
 repository and is self-hosted: every user runs it on their own host (or points
-Octant at another service they choose), and Ogard Labs operates no instance.
+Octant at another service they choose). Ogard Labs runs one, beside its public
+[Octant Connect](octant-connect.md) and only for people signed in there.
 Architecture owns the
 boundary: the external call it adds
 ([Overview and principles](../architecture.md#overview-and-principles)), what
@@ -19,15 +20,15 @@ Authenticated snapshots and exports to a folder or a gist stay as
 Approved by the maintainer on 2026-10-20: the service can read what it is
 sent, so it can draw the page and link previews. The host side, the wire
 contract, and the reference service (`apps/share`) are implemented. On
-2026-11-07 the maintainer decided the service is self-hosted only: no
-Ogard-operated instance, no default service address, and the reference app
-moved into this repository for one-command deploys (see
+2026-11-07 the maintainer decided that no service address is set by default, and
+moved the reference app into this repository for one-command deploys. On
+2026-12-27 the maintainer put one beside the public Octant Connect (see
 [Current Release Boundary](../architecture.md#current-release-boundary)).
 
 ## Off until the person turns it on
 
 - Settings › Computers & devices › **Public links** is off by default, and no service
-  address is set by default: Octant operates no share service, so the person
+  address is set by default: the person
   enters the address of one they run or trust (the reference app at
   `apps/share`). A computer signed in to [Octant Connect](octant-connect.md#share-links)
   is offered the address of the share service beside it, and uses it only when the
@@ -661,7 +662,7 @@ signing out. Without the key the service works as described above.
   update writes a payload that has a tombstone. The viewer names
   the operator's abuse contact when `OCTANT_SHARE_ABUSE_CONTACT` is set.
 - **Link previews.** Open Graph and card tags carry the title and summary. A
-  password-protected link previews as "Password-protected Canvas" and shows
+  password-protected link previews as "Password-protected artifact" and shows
   neither. A preview image is allowed by this rule but not produced yet.
 - Expired payloads are deleted by a sweep that runs at start and hourly.
 

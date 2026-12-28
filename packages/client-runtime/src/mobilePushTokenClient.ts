@@ -108,6 +108,11 @@ export async function registerMobilePushToken(input: {
   readonly platform: RemotePushPlatform;
   readonly token: string;
   readonly preferences: RemotePushPreferencesV1;
+  /**
+   * The public key this phone made for the host to seal alert text to. Only for
+   * a host whose status said `takesTextKey`: an older one refuses the field.
+   */
+  readonly textKey?: string | undefined;
 }): Promise<RemotePushTokenReceiptV1> {
   const response = await input.transport.authenticatedFetch({
     method: "PUT",
@@ -117,6 +122,7 @@ export async function registerMobilePushToken(input: {
       platform: input.platform,
       token: input.token,
       preferences: input.preferences,
+      ...(input.textKey === undefined ? {} : { textKey: input.textKey }),
     }),
   });
   if (!response.ok) {

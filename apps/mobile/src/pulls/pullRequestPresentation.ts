@@ -693,11 +693,14 @@ export function pullRequestStateMark(row: Pick<CodeProjectPullRequestRow, "state
  * closed request with the open one's glyph, so the word says which), else the
  * one fact that holds it back, or undefined when ready.
  */
-export function pullRequestRowAttention(
-  row: CodeProjectPullRequestRow,
-):
+export function pullRequestRowAttention(row: CodeProjectPullRequestRow):
   | { readonly label: string; readonly state: Exclude<PullRequestState, "open"> }
-  | { readonly label: string; readonly tone: StatusTone }
+  | {
+      readonly label: string;
+      readonly tone: StatusTone;
+      /** Said by the row's own count of its checks, where it has one. */
+      readonly ofChecks?: true;
+    }
   | undefined {
   const state = pullRequestState(row);
   if (state !== "open") return { label: PULL_REQUEST_STATE_LABEL[state], state };
@@ -705,7 +708,11 @@ export function pullRequestRowAttention(
     return { label: MOBILE_COPY.pullRequestConflicting, tone: "negative" };
   }
   if (row.checks === "failing") {
-    return { label: MOBILE_COPY.pullRequestChecksFailing, tone: CHECK_PRESENTATION.failing.tone };
+    return {
+      label: MOBILE_COPY.pullRequestChecksFailing,
+      tone: CHECK_PRESENTATION.failing.tone,
+      ofChecks: true,
+    };
   }
   if (row.review === "changes-requested") {
     return {
@@ -714,7 +721,11 @@ export function pullRequestRowAttention(
     };
   }
   if (row.checks === "pending") {
-    return { label: MOBILE_COPY.pullRequestChecksPending, tone: CHECK_PRESENTATION.pending.tone };
+    return {
+      label: MOBILE_COPY.pullRequestChecksPending,
+      tone: CHECK_PRESENTATION.pending.tone,
+      ofChecks: true,
+    };
   }
   if (row.review === "pending") {
     return { label: MOBILE_COPY.pullRequestReviewPending, tone: REVIEW_PRESENTATION.pending.tone };

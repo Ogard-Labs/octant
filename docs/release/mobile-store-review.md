@@ -35,9 +35,12 @@ legal assessment still owns their final store presentation.
    On the first screen, **Sign in to Octant Connect** and **Pair with a code** use
    the normal vault, sign-in and pairing requirements. A phone with saved computers keeps its normal vault
    startup rather than silently switching to sample data.
-5. **Sign in to Octant Connect** needs the address of a server the person runs.
-   Ogard Labs runs none, so it cannot be tried without one, and neither pairing
-   nor the demo needs an account. On iPhone and iPad it offers an email code and a
+5. **Sign in to Octant Connect** needs an account on a server. While the app
+   comes with no address, that is a server the person runs, so it cannot be tried
+   without one. Once it comes with [the public
+   one](../design/octant-connect.md#the-address-octant-comes-with), give the
+   reviewer an address that may sign in there. Neither pairing nor the demo needs
+   an account. On iPhone and iPad it offers an email code and a
    passkey, and no third-party account. The passkey opens in the system's sign-in
    sheet at that server's address.
 
@@ -73,10 +76,16 @@ video from a paired phone. The microphone is never used in the background. The
 offline demo has no voice, so a reviewer needs a paired computer to hear it.
 
 For [phone notifications](../design/mobile-maturity.md#direct-delivery-any-host-and-hub),
-the paired computer can send directly or use a linked sender or hub with
-permission. A delegated sender receives the phone token and checked message.
-Apple APNs or Google FCM receives the token, alert title and body, kind and
-computer identifier. The message can include a thread identifier and mode.
+the paired computer can send directly, through a [phone notification
+service](../design/octant-connect.md#phone-notifications), or use a linked
+sender or hub with permission. A delegated sender receives the phone token and
+checked message. Apple APNs or Google FCM receives the token, alert title and
+body, kind and computer identifier. The message can include a thread identifier
+and mode. Through a service, an alert's title and body are a fixed text and the
+rest is encrypted to the phone. The service receives the token, the computer's
+network address, and what a Live Activity says. If Ogard Labs runs the service a
+reviewer's build uses, that makes Ogard Labs a recipient of those, and the
+disclosures must say so.
 Thread names are off by default. In the
 [local recipient pilot](../design/mobile-maturity.md#local-recipient-pilot),
 confirm generic text, absence of thread identifiers and mode, and direct

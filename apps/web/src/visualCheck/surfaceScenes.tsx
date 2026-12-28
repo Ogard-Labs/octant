@@ -15,6 +15,7 @@ import {
   decodeFinishedReceiptId,
   decodeHostAnswer,
   decodeProjectId,
+  decodeThreadFollowUpSuggestions,
   decodeThreadMessageQueueSnapshot,
   decodeTurnMetricsRecord,
   decodeUtcTimestamp,
@@ -41,7 +42,6 @@ import type { CodeTurnChangedFiles } from "@octant/contracts/code-operations";
 import { CANVAS_DESIGN_BRIDGE_CHANNEL } from "@octant/contracts/canvas";
 import type { ConnectorAppRunOutcome } from "@octant/contracts/connector-apps";
 import { useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
 import { BrowserCaptureList } from "../browser/BrowserCaptureList";
 import { BrowserWorkspace } from "../browser/BrowserWorkspace";
 import { BrowserPagesContext, type BrowserPages } from "../shell/browserPages";
@@ -51,7 +51,6 @@ import { CodeFilesViewer } from "../code/CodeFilesViewer";
 import { CodeTerminalPane } from "../code/CodeTerminalPane";
 import { ProjectPullRequestReviewPane } from "../code/ProjectPullRequestReviewPane";
 import { DockProjectPullRequestReviewTool } from "../shell/DockProjectPullRequestReviewTool";
-import { DraftThreadWorkspace } from "../shell/DraftThreadWorkspace";
 import { PullRequestActionsContext, type PullRequestActions } from "../code/PullRequestActionsMenu";
 import {
   PullRequestCatalogContext,
@@ -60,8 +59,11 @@ import {
 import { CodeTurnChangedFilesCard } from "../code/CodeTurnChangedFilesCard";
 import { ComposerInput } from "../composer/ComposerInput";
 import { ThreadComposer } from "../composer/ThreadComposer";
+import {
+  FollowUpSuggestionContext,
+  type ComposerOffers,
+} from "../followUps/FollowUpSuggestionChips";
 import { PermissionModePicker } from "../code/PermissionModePicker";
-import { ComposerOnHomeContext, useHomeComposerSlot } from "../home/homeComposerSlot";
 import { HomeSectionsView } from "../home/sections/HomeSectionsView";
 import { HomeWidgetGallery } from "../home/sections/HomeWidgetGallery";
 import type { HomeReadSources } from "../home/sections/reads/sources";
@@ -656,6 +658,79 @@ function ComposerPillsScene() {
   );
 }
 
+/** What the latest reply offered next: a task for a thread of its own, and one for this thread. */
+const FOLLOW_UP_OFFERS: ComposerOffers = {
+  client: {
+    suggestions: async () =>
+      decodeThreadFollowUpSuggestions({
+        threadId: SURFACE_IDS.thread,
+        mode: "code",
+        projectId: CODE_PROJECT.id,
+        suggestedBy: {
+          providerInstanceId: "66000000-0000-4000-8000-000000000001",
+          modelId: "model-fast",
+        },
+        followUps: {
+          turnId: "66000000-0000-4000-8000-0000000000d1",
+          suggestions: [
+            {
+              id: "66000000-0000-4000-8000-0000000000e1",
+              title: "Round the invoice PDF the same way",
+              prompt:
+                "Use roundTotal from total.ts in the invoice PDF, add a test for a total that ends in half a cent, and check that the email and the PDF show the same amount.",
+              target: "new-worktree",
+            },
+            {
+              id: "66000000-0000-4000-8000-0000000000e2",
+              title: "Open a pull request",
+              prompt: "Open a pull request with what changed and how it was checked.",
+              target: "same-thread",
+            },
+          ],
+        },
+        activatedFollowUpIds: [],
+      }),
+    preview: async () => await new Promise<never>(noop),
+    activate: async () => await new Promise<never>(noop),
+    dismiss: async () => await new Promise<never>(noop),
+  },
+  threadId: SURFACE_IDS.thread,
+  mode: "code",
+  onCreated: noop,
+};
+
+/** A finished turn whose reply offered what to do next, as cards over the composer. */
+function FollowUpCardsScene() {
+  return (
+    <section aria-label="Code thread" className="code-thread-workspace">
+      <div className="code-thread-workspace__conversation transcript-scroll">
+        <div className="code-thread-workspace__transcript thread-column">
+          <UserTurn at={beforeNow(180)} text="Round the total the same way everywhere." />
+        </div>
+      </div>
+      <FollowUpSuggestionContext value={FOLLOW_UP_OFFERS}>
+        <ThreadComposer
+          className="thread-composer code-thread-workspace__composer thread-column"
+          input={
+            <ComposerInput
+              aria-label="Follow-up message"
+              className="composer-input"
+              onChange={noop}
+              placeholder="Reply…"
+              value=""
+            />
+          }
+          notices={[]}
+          row={{
+            actions: { kind: "send", send: { ariaLabel: "Send", disabled: true } },
+            access: <PermissionModePicker autoSupported onChange={noop} value="ask-first" />,
+          }}
+        />
+      </FollowUpSuggestionContext>
+    </section>
+  );
+}
+
 const CI_PROJECT = CODE_PROJECT.id;
 
 /** Two open pull requests with failing checks, one of them failing twice. */
@@ -1049,55 +1124,26 @@ function homeSources(): HomeReadSources {
   };
 }
 
-/** New thread's composer in the place Home gives it, as the workspace lends it. */
-function LentHomeComposer() {
-  const slot = useHomeComposerSlot();
-  const groups = modelPickerGroups();
-  const chosen = groups[0];
-  const model = chosen?.sections[0]?.models[0]?.model.id;
-  if (slot === null) return null;
-  return createPortal(
-    <ComposerOnHomeContext.Provider value>
-      <DraftThreadWorkspace
-        branchName="feature/settings-setup-guides"
-        mode="code"
-        onCancel={noop}
-        onCreateThread={noop}
-        onSelectProvider={noop}
-        projectId={CODE_PROJECT.id}
-        projectName="Octant"
-        projects={[CODE_PROJECT]}
-        providerGroups={groups}
-        {...(chosen === undefined ? {} : { selectedProviderInstanceId: chosen.instance.id })}
-        {...(model === undefined ? {} : { selectedModelId: model })}
-      />
-    </ComposerOnHomeContext.Provider>,
-    slot,
-  );
-}
-
-/** Matches once a busy Home's sections have read their rows and its composer stands whole. */
+/** Matches once a busy Home's sections have read their rows. */
 export const BUSY_HOME_READY =
-  '.home-page:has(.home-composer [aria-label="Saved drafts"]):has([data-widget="pull-requests"][data-state="ready"]):has([data-widget="needs-you"][data-state="ready"]):has([data-widget="activity"][data-state="ready"])';
+  '.home-page:has([data-widget="pull-requests"][data-state="ready"]):has([data-widget="needs-you"][data-state="ready"]):has([data-widget="activity"][data-state="ready"])';
 
 /**
- * Home with work on it: the question and its counts, the composer, what needs
- * the person, what works and what finished, then pull requests, with the
- * plan's limits and the week's numbers beside them. The ground scenes draw it
- * too, to show its rows on the page's veil over each ground.
+ * Home with work on it: its title and counts, what needs the person, what
+ * works and what finished, then pull requests, with the plan's limits and the
+ * week's numbers beside them. The ground scenes draw it too, to show its rows
+ * on the page's veil over each ground.
  */
 export function BusyHome() {
   return (
-    <>
-      <HomePage
-        counts={{ needYou: 1, working: 2, finished: 3 }}
-        customization={{ order: [], visibility: [] }}
-        displayName="Grace"
-        onCustomizationChange={noop}
-        sources={homeSources()}
-      />
-      <LentHomeComposer />
-    </>
+    <HomePage
+      counts={{ needYou: 1, working: 2, finished: 3 }}
+      customization={{ order: [], visibility: [] }}
+      displayName="Grace"
+      onCustomizationChange={noop}
+      onNewThread={noop}
+      sources={homeSources()}
+    />
   );
 }
 
@@ -1166,20 +1212,18 @@ function homeEmptySources(): HomeReadSources {
 /** Home when nothing waits, works or has finished, with whatever limits the window reads. */
 export function QuietHome() {
   return (
-    <>
-      <HomePage
-        counts={{ needYou: 0, working: 0, finished: 0 }}
-        customization={{ order: [], visibility: [] }}
-        displayName="Grace"
-        onCustomizationChange={noop}
-        sources={homeEmptySources()}
-      />
-      <LentHomeComposer />
-    </>
+    <HomePage
+      counts={{ needYou: 0, working: 0, finished: 0 }}
+      customization={{ order: [], visibility: [] }}
+      displayName="Grace"
+      onCustomizationChange={noop}
+      onNewThread={noop}
+      sources={homeEmptySources()}
+    />
   );
 }
 
-/** A quiet Home with no plan limit either: the question, the composer and nothing else. */
+/** A quiet Home with no plan limit either: its title and what an empty Home says. */
 function HomeEmptyScene() {
   return (
     <div className="visual-check__pane">
@@ -1207,8 +1251,8 @@ function HomeWidgetGalleryScene() {
 }
 
 /**
- * Home while its page's code loads: the same header and the composer's box,
- * with a place held only for what the window already counts.
+ * Home while its page's code loads: the same header, with a place held only
+ * for what the window already counts.
  */
 function HomeOutlineScene() {
   return (
@@ -2383,6 +2427,11 @@ export const SURFACE_RENDERERS: ReadonlyArray<SurfaceRenderer> = [
   { id: "message-queue", render: () => <MessageQueueScene /> },
   { id: "composer-pills", render: () => <ComposerPillsScene /> },
   { id: "composer-pills-agents", render: () => <ComposerPillsScene /> },
+  {
+    id: "composer-follow-ups",
+    render: () => <FollowUpCardsScene />,
+    settled: drawn(".follow-up-card"),
+  },
   {
     id: "reading-references",
     render: () => <ReadingReferencesScene />,

@@ -29,7 +29,11 @@ import {
 import { hostNotRunningMessage, resolveCliHostTarget, type CliHostTarget } from "./cliHostTarget";
 import { homedir, networkInterfaces, tmpdir, userInfo } from "node:os";
 import { readDiskEncryption } from "./diskEncryption";
-import { resolveConnectCliCommand, runConnectCliCommand } from "./connectCommand";
+import {
+  connectSignInUsage,
+  resolveConnectCliCommand,
+  runConnectCliCommand,
+} from "./connectCommand";
 import {
   resolveHubCliCommand,
   resolveSetupCliCommand,
@@ -196,7 +200,7 @@ export function parseArgs(argv: ReadonlyArray<string>): ParsedArgs | undefined {
         return undefined;
       // A second selector must never silently redirect a confirmed action.
       if (
-        (command === "host" || (command === "connect" && name === "groups")) &&
+        (command === "host" || (command === "connect" && (name === "groups" || name === "send"))) &&
         Object.hasOwn(flags, name)
       )
         return undefined;
@@ -1642,13 +1646,15 @@ const USAGE: ReadonlyArray<{ readonly octant: string; readonly nightly?: string 
   },
   { octant: "setup offer <computer-id> agent-profile|model-endpoint|routine <fields.json>" },
   { octant: "setup apply <offer-id> [--project <project-id>] | dismiss|withdraw <offer-id>" },
-  { octant: "connect sign-in <address> [--email <email> | --provider]" },
+  { octant: `${connectSignInUsage()} [--email <email> | --provider]` },
   { octant: "connect accept [<code>] | decline | start-over | put-back" },
   { octant: "connect status [--json] | reach on|off | sign-out" },
   {
     octant: `connect thread-settings on [--groups <list>]  (default ${DEFAULT_CONNECT_THREAD_GROUPS.join(",")}, choose from ${CONNECT_THREAD_GROUPS.join(",")})`,
   },
   { octant: "connect thread-settings off | use-here | use-connect" },
+  { octant: "connect library [--json] | on [--send new|everything] | off" },
+  { octant: "connect library code | use-code | go-on | delete | stop-deletion" },
   { octant: "public on [--funnel [--port 443|10000]] | off | status | address <https-url>|clear" },
   { octant: "public fronts <tailscale-address>... | fronts --clear" },
   {

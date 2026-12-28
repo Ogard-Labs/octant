@@ -21,7 +21,7 @@ export function decodeCanvasForRender(input: unknown): CanvasRenderGate {
     return {
       ok: false,
       code: "invalid-schema",
-      message: "Canvas definition could not be validated.",
+      message: "Artifact definition could not be validated.",
     };
   }
 }

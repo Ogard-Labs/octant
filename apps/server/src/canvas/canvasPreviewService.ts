@@ -367,22 +367,22 @@ function resolveVersion(
     const outcome = canvas.get(request.canvasId, context, project);
     return outcome.kind === "ready"
       ? { kind: "ready", version: outcome.version }
-      : { kind: "unavailable", message: "That Canvas is unavailable." };
+      : { kind: "unavailable", message: "That artifact is unavailable." };
   }
   const history = canvas.history(request.canvasId, context, project);
   if (history.kind !== "ready")
-    return { kind: "unavailable", message: "That Canvas is unavailable." };
+    return { kind: "unavailable", message: "That artifact is unavailable." };
   const entry = history.history.entries.find((row) => row.sequence === request.version);
   if (entry === undefined) {
     return {
       kind: "unavailable",
-      message: `This Canvas has no version ${String(request.version)}.`,
+      message: `This artifact has no version ${String(request.version)}.`,
     };
   }
   const outcome = canvas.get(request.canvasId, context, project, entry.versionId);
   return outcome.kind === "ready"
     ? { kind: "ready", version: outcome.version }
-    : { kind: "unavailable", message: "That Canvas version is unavailable." };
+    : { kind: "unavailable", message: "That artifact version is unavailable." };
 }
 
 type CanvasServiceVersion = Extract<

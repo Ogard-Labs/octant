@@ -39,7 +39,7 @@ export function CanvasToolRail(props: {
 }) {
   return (
     <OctantToggleGroup<CanvasTool>
-      aria-label="Canvas tools"
+      aria-label="Artifact tools"
       className="canvas-tool-rail"
       onValueChange={(value) => {
         const next = value[0];

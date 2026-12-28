@@ -185,6 +185,8 @@ export interface ChatThreadNavigationItem {
   /** The owning mode when rows from different lists are shown together. */
   readonly mode?: OctantMode;
   readonly toolsOff?: true;
+  /** A row read from the host's archive, which can be opened or restored and nothing else. */
+  readonly archived?: true;
   /** Absent leaves the row's dot idle rather than inventing a state. */
   readonly activity?: ThreadRowActivity;
   /**

@@ -74,6 +74,25 @@ export function inboxFilterCounts(
   return counts;
 }
 
+/**
+ * The filters worth a word: those that hold something, and the chosen one. None
+ * at all where each would only show the same threads again: with one approval
+ * waiting, All, Urgent, Decide, Stuck, Finished and Failed stood over one row.
+ */
+export function offeredInboxFilters(
+  counts: Readonly<Record<MobileInboxFilter, number>>,
+  chosen: MobileInboxFilter,
+): ReadonlyArray<MobileInboxFilter> {
+  const offered = MOBILE_INBOX_FILTERS.map((option) => option.id).filter(
+    (id) => id === "all" || id === chosen || counts[id] > 0,
+  );
+  // Finished and Failed threads are not among All's, so their word always leads somewhere.
+  const leadsElsewhere = offered.some(
+    (id) => id === "finished" || id === "failed" || counts[id] !== counts.all,
+  );
+  return chosen === "all" && !leadsElsewhere ? [] : offered;
+}
+
 const WAITING_RANK = { approval: 0, question: 1, failed: 2, finished: 3 } as const;
 
 function waitingRank(row: MobileInboxRow, now: Date): number | undefined {

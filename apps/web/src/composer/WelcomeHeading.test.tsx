@@ -45,16 +45,28 @@ describe("WelcomeHeading", () => {
     expect(heading).toHaveTextContent("What should we build in Two?");
   });
 
-  it("places the 36px Octant aperture emblem above the question", () => {
-    const { container } = render(<WelcomeHeading />);
-    const emblem = container.querySelector("svg.welcome__emblem");
-    expect(emblem).not.toBeNull();
-    expect(emblem?.querySelector("use")).toHaveAttribute("href", "./icons.svg#aperture");
-    expect(emblem).toHaveAttribute("width", "36");
-    expect(emblem).toHaveAttribute("height", "36");
-    const heading = screen.getByRole("heading");
-    expect(
-      emblem!.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+  it("draws no mark over the question", () => {
+    const { container } = render(<WelcomeHeading projectName="Octant" />);
+    expect(container.firstElementChild).toBe(screen.getByRole("heading"));
+    expect(container.querySelector("svg")).toBeNull();
+  });
+
+  it("puts the Project's own picker where its name stands, and still reads as one question", () => {
+    render(
+      <WelcomeHeading
+        project={<button aria-label="Project: Octant">Octant</button>}
+        projectName="Octant"
+      />,
+    );
+    const heading = screen.getByRole("heading", { name: "What should we build in Octant?" });
+    expect(heading).toContainElement(screen.getByRole("button", { name: "Project: Octant" }));
+    expect(heading).toHaveTextContent("What should we build in Octant?");
+  });
+
+  it("says under the question what an out of the ordinary thread will be", () => {
+    render(<WelcomeHeading note="One thread plans the work." projectName="Octant" />);
+    expect(screen.getByRole("heading").nextElementSibling).toBe(
+      screen.getByText("One thread plans the work."),
+    );
   });
 });

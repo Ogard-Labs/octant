@@ -59,9 +59,10 @@ export const MOBILE_COPY = {
   countedNoneToReview: t("No finished turns waiting."),
   projects: t("Projects"),
   arrangement: t("Arrange"),
-  moveToFolder: t("Move to folder…"),
+  moveToFolder: t("Move to group…"),
   threadsNone: t("No threads yet. Start one with New."),
   allProjects: t("All Projects"),
+  allThreads: t("All threads"),
   newThread: t("New thread"),
   // The New tab's caption. UIKit captions a search-role tab "Search" unless it has a title.
   newTab: t("New"),
@@ -277,7 +278,7 @@ export const MOBILE_COPY = {
   threadViewReturn: t("Conversation"),
   searchMessages: t("In threads"),
   searchToolOutput: t("Tool output"),
-  searchCanvas: t("Canvas"),
+  searchCanvas: t("Artifact"),
   threadDetails: t("Thread details"),
   /** The bar's one menu holding a screen's actions after its first. */
   screenMoreActions: t("More"),
@@ -362,6 +363,10 @@ export const MOBILE_COPY = {
   startConnectBody: t(
     "All your computers at once, at home and away. It needs an Octant Connect of your own, or of someone you trust.",
   ),
+  /** Where Octant comes with an address, so there is a service for everyone. */
+  startConnectHereBody: t(
+    "All your computers at once, at home and away. Sign in with your email address.",
+  ),
   startPair: t("Pair with a code"),
   startPairBody: t(
     "One computer, with no account. Scan the code in Octant › Settings › Computers & devices on it.",
@@ -419,7 +424,7 @@ export const MOBILE_COPY = {
   connectSignIn: t("Sign in to Octant Connect"),
   connectNotAccepted: t("This phone is not accepted yet"),
   connectBesidePairing: t(
-    "Sign in once to your own Octant Connect, and all your computers are here, at home and away. Pairing one with a code needs no account.",
+    "Sign in once to Octant Connect, and all your computers are here, at home and away. Pairing one with a code needs no account.",
   ),
   settingsReconnect: t("Reconnect"),
   settingsConnectionEnded: t("The last session ran out"),
@@ -625,8 +630,6 @@ export const MOBILE_COPY = {
   harnessAdvisor: (said: string): string => t`Advisor: ${said}`,
   followUpHere: t("Do it here"),
   followUpNewThread: t("New thread"),
-  followUpNewChat: t("New chat"),
-  followUpNewWorktree: t("New worktree"),
   followUpCancel: t("Cancel"),
   followUpRunsHere: t("Continues in this thread."),
   followUpStartsThread: t("Starts a new thread."),
@@ -741,11 +744,11 @@ export const MOBILE_COPY = {
   projectPageOpen: t("Open"),
   projectPageRefresh: t("Refresh"),
   projectPageClose: t("Close page"),
-  canvasSection: t("Canvas"),
+  canvasSection: t("Artifact"),
   canvasImportHtml: t("Import HTML…"),
   canvasImportTitle: t("Import HTML"),
   canvasImportHelp: t(
-    "Bring a single HTML page into a new Canvas. Octant takes out anything it would load from the internet and tells you what it removed.",
+    "Bring a single HTML page into a new artifact. Octant takes out anything it would load from the internet and tells you what it removed.",
   ),
   canvasImportFromFile: t("File"),
   canvasImportFromPaste: t("Paste"),
@@ -756,12 +759,12 @@ export const MOBILE_COPY = {
   canvasImportBusy: t("Importing…"),
   canvasImportReady: (title: string) => t`“${title}” is ready`,
   canvasImportRunning: t(
-    "It runs its own script, contained like any Canvas prototype: it starts when you open it on your computer.",
+    "It runs its own script, contained like any artifact prototype: it starts when you open it on your computer.",
   ),
   canvasImportStatic: t("It is drawn as a static page and runs no script."),
   canvasImportNothingTaken: t("Nothing needed to be taken out."),
   canvasImportTakenOut: t(
-    "Taken out, because a Canvas design loads nothing from the internet and links nowhere outside itself:",
+    "Taken out, because an artifact design loads nothing from the internet and links nowhere outside itself:",
   ),
   canvasImportAnother: t("Import another"),
   canvasImportFailed: t("The page could not be imported. Try again."),
@@ -1166,12 +1169,12 @@ export const MOBILE_COPY = {
   sidebarReconnectingMany: (count: number): string => t`Reconnecting ${count} computers`,
   sidebarComputersAttentionOne: t("1 computer needs attention"),
   sidebarComputersAttentionMany: (count: number): string => t`${count} computers need attention`,
-  canvasesTitle: t("Canvases"),
+  canvasesTitle: t("Artifacts"),
   canvasesThisThread: t("This thread"),
   canvasesLibrary: t("All artifacts"),
-  canvasesEmptyThread: t("No Canvases in this thread yet."),
-  canvasesEmptyLibrary: t("No Canvases on this computer yet."),
-  canvasesLoading: t("Loading Canvases…"),
+  canvasesEmptyThread: t("No artifacts in this thread yet."),
+  canvasesEmptyLibrary: t("No artifacts on this computer yet."),
+  canvasesLoading: t("Loading artifacts…"),
   canvasCopySnapshot: t("Copy snapshot"),
   canvasDeckPrevious: t("Previous"),
   canvasDeckNext: t("Next"),
@@ -1185,7 +1188,7 @@ export const MOBILE_COPY = {
   canvasTagPlaceholder: t("Add a tag…"),
   canvasTagAdd: t("Add"),
   canvasPublicLinksTitle: t("Public links"),
-  canvasPublicLinksEmpty: t("No public link is published from this Canvas."),
+  canvasPublicLinksEmpty: t("No public link is published from this artifact."),
   canvasPublicLinksOff: t("Public links are not configured on this computer."),
   canvasPublicLinkCreate: t("Create public link"),
   canvasPublicLinkUpdate: t("Update public link"),
@@ -1200,7 +1203,7 @@ export const MOBILE_COPY = {
   canvasPublicLinkPasswordPlaceholder: t("Optional password (8+ characters)"),
   canvasNetworkTitle: t("Allow network"),
   canvasNetworkWarning: t(
-    "While this is on, a running prototype can send anything this Canvas holds to any public address on the internet, through this computer's connection. It still cannot reach Octant, your files, or your local network.",
+    "While this is on, a running prototype can send anything this artifact holds to any public address on the internet, through this computer's connection. It still cannot reach Octant, your files, or your local network.",
   ),
   canvasNetworkActiveNote: t(
     "Run a prototype again for it to use the network. Turning this off stops its requests at once.",

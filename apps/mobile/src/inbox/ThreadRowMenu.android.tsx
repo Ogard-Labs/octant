@@ -6,6 +6,7 @@ import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { MOBILE_COPY } from "../copy";
 import { OPEN_BESIDE_ACTION, OpenBesideContext, openBesideFor } from "./openBeside";
 import { ThreadRowActionsSheet } from "./ThreadRowActionsSheet";
+import { rowDetailsLabel } from "./rowDetailsLabel";
 import type { ThreadRowMenuProps } from "./ThreadRowMenu";
 import {
   threadRowActions,
@@ -17,6 +18,7 @@ import { tShared } from "../language/translate";
 
 const PROMOTE_SCRATCH_ACTION = "promote-scratch";
 const MOVE_TO_FOLDER_ACTION = "move-to-folder";
+const DETAILS_ACTION = "details";
 
 function item(action: ThreadRowAction): MenuAction {
   return {
@@ -70,6 +72,14 @@ export function ThreadRowMenu(props: ThreadRowMenuProps) {
           ...(openBeside === undefined
             ? []
             : [{ id: OPEN_BESIDE_ACTION, title: MOBILE_COPY.openBeside } satisfies MenuAction]),
+          ...(props.details === undefined
+            ? []
+            : [
+                {
+                  id: DETAILS_ACTION,
+                  title: rowDetailsLabel(props.details.shown),
+                } satisfies MenuAction,
+              ]),
           ...direct.map(offered),
           ...(props.onMoveToFolder === undefined
             ? []
@@ -97,6 +107,10 @@ export function ThreadRowMenu(props: ThreadRowMenuProps) {
           }
           if (nativeEvent.event === OPEN_BESIDE_ACTION) {
             openBeside?.();
+            return;
+          }
+          if (nativeEvent.event === DETAILS_ACTION) {
+            props.details?.toggle();
             return;
           }
           if (nativeEvent.event === MOVE_TO_FOLDER_ACTION) {
@@ -135,6 +149,7 @@ export function ThreadRowMenu(props: ThreadRowMenuProps) {
           customSnooze={customSnooze}
           onChanged={props.onChanged}
           onSelect={props.onSelect}
+          details={props.details}
           onClose={() => {
             setOpen(false);
             setRenaming(false);

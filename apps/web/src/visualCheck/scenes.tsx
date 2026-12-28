@@ -40,6 +40,7 @@ import { DESIGN_STUDIO_RENDERERS } from "./designStudioScenes";
 import { askRenderers } from "./askScenes";
 import { composerRenderers } from "./composerScenes";
 import { OctantConnectQuestionScene, OctantConnectScene } from "./octantConnectScene";
+import { PhoneNotificationScene } from "./phoneNotificationScene";
 import type { ComposerNoticeItem } from "../composer/ComposerNotice";
 import { GitBranch, Monitor } from "../ui/icons";
 import {
@@ -49,6 +50,7 @@ import {
 } from "../shell/threadNotices";
 import { DEFAULT_THEME_SETTINGS, type ThemeSettings } from "@octant/contracts/theme";
 import type { AutomationEventSourceChoice } from "@octant/contracts";
+import { LOCAL_HOST_ID, type HostId, type HostIdentity } from "@octant/contracts/host";
 import { decodePaneId, decodeWindowId, decodeWorkspaceLayoutNode } from "@octant/contracts/shell";
 import { defaultShellSettings, defaultWindowWorkspace } from "@octant/domain/shell-policy";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -68,6 +70,7 @@ import { PermissionModePicker } from "../code/PermissionModePicker";
 import { PullRequestActionsContext, type PullRequestActions } from "../code/PullRequestActionsMenu";
 import { ComposerAttachButton } from "../composer/ComposerAttachButton";
 import { ComposerMark } from "../composer/ComposerMark";
+import type { ComposerSuggestionOffer } from "../composer/useComposerSuggestionInput";
 import { ComposerPlace } from "../composer/ComposerPlace";
 import { ThreadComposer, type ThreadComposerRow } from "../composer/ThreadComposer";
 import { CodeThreadEnvironment } from "../environment/CodeThreadEnvironment";
@@ -111,7 +114,10 @@ import {
   CODE_PROJECT,
   CODE_SOURCES,
   CODE_TAB,
+  CODE_LINKED_ISSUES,
   CODE_THREAD_PULL_REQUESTS,
+  CODE_TOUCHED_ISSUES,
+  CODE_TRACKER_PORTS,
   FIELD_NOTES,
   FIRST_RUN_READINESS,
   FIRST_RUN_SETUP,
@@ -155,6 +161,7 @@ import { requestThreadControl } from "../composer/threadControlNavigation";
 import { approvalReason } from "../transcript/approvalReason";
 import { PendingRequests } from "../transcript/PendingRequests";
 import { ProviderApprovalPrompt } from "../transcript/ProviderApprovalPrompt";
+import { TrackerReferenceProvider } from "../tracker/TrackerReferenceContext";
 import type { TurnActivity } from "../transcript/turnActivity";
 import { TurnActivityRows } from "../transcript/TurnActivityRows";
 import { groundRenderers } from "./groundScenes";
@@ -313,14 +320,29 @@ const SLASH_COMMANDS: ReadonlyArray<OctantCommand> = [
   },
 ];
 
+/** The computers a new thread may start on, so the page names the one it will. */
+const NEW_THREAD_HOSTS: ReadonlyArray<HostIdentity> = [
+  { hostId: LOCAL_HOST_ID, displayName: "Studio", health: "healthy", capabilities: ["code"] },
+  {
+    hostId: "00000000-0000-4000-8000-000000000631" as HostId,
+    displayName: "Mac mini",
+    health: "healthy",
+    capabilities: ["code"],
+  },
+];
+
 /**
- * New thread as the window draws it, from its own component: the question,
- * the box with the Project, its branch and Create from leading the row under
- * it and the model and access control at its end, Code's four suggestions,
- * and at the page's foot the line of counts and the way to Home. With
- * `prompt`, that text waits in the box, as a row on Home hands it over.
+ * New thread as the window draws it, from its own component: the question with
+ * the Project's name in it, the box, and under the box the computer, the
+ * worktree and the branch, then Coordinator and the access level. With
+ * `prompt`, that text waits in the box, as a row on Home hands it over. With
+ * `coordinator`, its thread will hand work to others.
  */
-function NewThreadScene(props: { readonly prompt?: string; readonly errorMessage?: string }) {
+function NewThreadScene(props: {
+  readonly prompt?: string;
+  readonly errorMessage?: string;
+  readonly coordinator?: boolean;
+}) {
   const groups = modelPickerGroups();
   const chosen = groups[0];
   const model = chosen?.sections[0]?.models[0]?.model.id;
@@ -328,10 +350,13 @@ function NewThreadScene(props: { readonly prompt?: string; readonly errorMessage
     <PlanUsageProvider client={planUsageClient()} instances={RAIL_ACCOUNTS}>
       <DraftThreadWorkspace
         branchName="feature/settings-setup-guides"
-        foot={{ needYou: 2, working: 2, onOpenHome: noop }}
+        hosts={NEW_THREAD_HOSTS}
         mode="code"
         onCancel={noop}
+        onCoordinate={noop}
+        onCreateCodeThread={noop}
         onCreateThread={noop}
+        onSelectHost={noop}
         onSelectProvider={noop}
         projectId={CODE_PROJECT.id}
         projectName="Octant"
@@ -341,6 +366,16 @@ function NewThreadScene(props: { readonly prompt?: string; readonly errorMessage
         {...(model === undefined ? {} : { selectedModelId: model })}
         {...(props.prompt === undefined ? {} : { pendingPrompt: props.prompt })}
         {...(props.errorMessage === undefined ? {} : { errorMessage: props.errorMessage })}
+        {...(props.coordinator === true
+          ? {
+              coordinator: {
+                projectId: CODE_PROJECT.id,
+                choices: {},
+                onCancel: noop,
+                onChoicesChange: noop,
+              },
+            }
+          : {})}
       />
     </PlanUsageProvider>
   );
@@ -571,6 +606,8 @@ function ThreadScene(props: {
   readonly picker?: ReactNode;
   readonly asks?: ReactNode;
   readonly prompt?: string;
+  /** The reply's suggested next message, in the empty prompt. */
+  readonly suggestion?: ComposerSuggestionOffer;
   /** What the composer holds above its prompt: an attachment strip. */
   readonly chips?: ReactNode;
   /** What the sent message carried under its words. */
@@ -647,6 +684,8 @@ function ThreadScene(props: {
             className="composer-input"
             onChange={noop}
             placeholder="Reply…"
+            suggestion={props.suggestion}
+            data-suggested={props.suggestion === undefined ? undefined : "true"}
             value={props.prompt ?? ""}
           />
         }
@@ -1015,6 +1054,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     render: () => ACCESS_LEVEL_RENDERERS.find((r) => r.id === "qa-paired-devices")?.render(),
   },
   { id: "new-thread", render: () => <NewThreadScene /> },
+  { id: "new-thread-coordinator", render: () => <NewThreadScene coordinator /> },
   { id: "new-thread-no-project", render: () => <FolderlessDraftScene /> },
   { id: "new-thread-tools-off", render: () => <FolderlessDraftScene toolsOff /> },
   { id: "new-thread-projects", render: () => <NewThreadProjectsScene /> },
@@ -1114,36 +1154,43 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
       return (
         <Pane>
           <div style={{ width: 320 }}>
-            <PullRequestActionsContext.Provider value={pullRequestActions}>
-              <ThreadSubagentsContext value={subagentsRead(SUBAGENT_TRAY_ENTRIES)}>
-                <CodeThreadEnvironment
-                  active
-                  agentRunClient={SCENE_SUBAGENTS_CLIENT}
-                  automationClient={threadRoutinesClient()}
-                  environmentOpen
-                  onExecute={async () => undefined}
-                  onOpenAgents={noop}
-                  onOpenChanges={noop}
-                  onOpenGit={noop}
-                  onOpenPullRequests={noop}
-                  onOpenRoutine={noop}
-                  onOpenThreadPullRequest={noop}
-                  onOpenUsageDashboard={noop}
-                  onCreatePullRequest={noop}
-                  project={CODE_PROJECT}
-                  projectClient={codeProjectClient()}
-                  pullRequestReviewClient={pullRequestReviewClient()}
-                  sourceClient={codeSourceClient()}
-                  sources={CODE_SOURCES}
-                  tab={CODE_TAB}
-                  threadMove={{ hostName: "Studio", isThisComputer: true }}
-                  threadPullRequests={CODE_THREAD_PULL_REQUESTS}
-                  usageDashboardClient={threadUsageClient()}
-                >
-                  {null}
-                </CodeThreadEnvironment>
-              </ThreadSubagentsContext>
-            </PullRequestActionsContext.Provider>
+            <TrackerReferenceProvider ports={CODE_TRACKER_PORTS}>
+              <PullRequestActionsContext.Provider value={pullRequestActions}>
+                <ThreadSubagentsContext value={subagentsRead(SUBAGENT_TRAY_ENTRIES)}>
+                  <CodeThreadEnvironment
+                    active
+                    agentRunClient={SCENE_SUBAGENTS_CLIENT}
+                    automationClient={threadRoutinesClient()}
+                    environmentOpen
+                    onExecute={async () => undefined}
+                    onOpenAgents={noop}
+                    onOpenChanges={noop}
+                    onOpenGit={noop}
+                    onOpenPullRequests={noop}
+                    onOpenRoutine={noop}
+                    onOpenThreadPullRequest={noop}
+                    onOpenUsageDashboard={noop}
+                    onCreatePullRequest={noop}
+                    project={CODE_PROJECT}
+                    projectClient={codeProjectClient()}
+                    pullRequestReviewClient={pullRequestReviewClient()}
+                    sourceClient={codeSourceClient()}
+                    sources={CODE_SOURCES}
+                    tab={CODE_TAB}
+                    threadMove={{ hostName: "Studio", isThisComputer: true }}
+                    linkedIssues={CODE_LINKED_ISSUES}
+                    onLinkIssue={async () => undefined}
+                    onOpenThreadPage={noop}
+                    onUnlinkIssue={async () => undefined}
+                    threadIssues={CODE_TOUCHED_ISSUES}
+                    threadPullRequests={CODE_THREAD_PULL_REQUESTS}
+                    usageDashboardClient={threadUsageClient()}
+                  >
+                    {null}
+                  </CodeThreadEnvironment>
+                </ThreadSubagentsContext>
+              </PullRequestActionsContext.Provider>
+            </TrackerReferenceProvider>
           </div>
         </Pane>
       );
@@ -1263,6 +1310,14 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   },
   { id: "settings-connections-map", render: () => <ConnectionsMapScene /> },
   { id: "settings-connections-map-details", render: () => <ConnectionsMapScene /> },
+  {
+    id: "settings-phone-notifications",
+    render: () => <PhoneNotificationScene sender="service" />,
+  },
+  {
+    id: "settings-phone-notifications-own-keys",
+    render: () => <PhoneNotificationScene sender="own-keys" />,
+  },
   { id: "settings-octant-connect", render: () => <OctantConnectScene /> },
   {
     id: "settings-octant-connect-list",
@@ -1288,6 +1343,21 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     id: "settings-octant-connect-sign-in",
     render: () => <OctantConnectScene state="ended" />,
     settled: drawn('[data-setting-id="connect-address"] button'),
+  },
+  {
+    id: "settings-sync-connect",
+    render: () => <OctantConnectScene state="syncing" />,
+    settled: drawn('[data-setting-id="sync-connect-code"] button'),
+  },
+  {
+    id: "settings-sync-connect-code",
+    render: () => <OctantConnectScene state="syncing" />,
+    settled: drawn('[data-setting-id="sync-connect-code"] button'),
+  },
+  {
+    id: "settings-sync-connect-turn-on",
+    render: () => <OctantConnectScene state="not-syncing" />,
+    settled: drawn('[data-setting-id="sync-connect"] [role="switch"]'),
   },
   {
     id: "settings-usage",

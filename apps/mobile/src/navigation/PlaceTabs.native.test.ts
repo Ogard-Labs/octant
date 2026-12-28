@@ -67,6 +67,8 @@ async function render(
         preference: "light",
         children: createElement(PlaceTabs, {
           active: "threads",
+          inboxCount: 0,
+          tabsHidden: false,
           newHidden: false,
           newDisabled: false,
           onNew: () => undefined,
@@ -184,6 +186,28 @@ it("keeps a phone's bar to icons, each place named only to VoiceOver", async () 
     "Pull requests",
     "Settings",
   ]);
+});
+
+it("wears the threads that wait for the person on Inbox alone, and nothing when none do", async () => {
+  await render(vi.fn(), { inboxCount: 3 });
+  const badges = () => drawnTabs().flatMap((tab) => ("badgeValue" in tab ? [tab] : []));
+  expect(badges().map((tab) => [tab["screenKey"], tab["badgeValue"]])).toEqual([["inbox", "3"]]);
+  act(() => root.unmount());
+  native.screens = [];
+  await render(vi.fn(), { inboxCount: 120 });
+  expect(badges()[0]?.["badgeValue"]).toBe("99+");
+  act(() => root.unmount());
+  native.screens = [];
+  await render(vi.fn());
+  expect(badges()).toEqual([]);
+});
+
+it("puts the bar away on a page that ends in a reply field", async () => {
+  await render(vi.fn(), { tabsHidden: true });
+  expect(native.host).toMatchObject({ tabBarHidden: true });
+  act(() => root.unmount());
+  await render(vi.fn());
+  expect(native.host).toMatchObject({ tabBarHidden: false });
 });
 
 it("sets explicit Android Material tab bar glyph tints in both light and dark schemes", async () => {

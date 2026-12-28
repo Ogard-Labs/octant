@@ -17,6 +17,24 @@ public class OctantShareModule: Module {
       self.shareRootURL() != nil
     }
 
+    // The app's words for the share sheet, written at each start where
+    // `OutsideWords` reads them in the extension.
+    AsyncFunction("setOutsideWords") { (json: String) -> Bool in
+      guard
+        let folder = self.containerURL()?
+          .appendingPathComponent("Library", isDirectory: true)
+          .appendingPathComponent("Application Support", isDirectory: true)
+      else { return false }
+      do {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data(json.utf8).write(
+          to: folder.appendingPathComponent("octant-words.json"), options: .atomic)
+        return true
+      } catch {
+        return false
+      }
+    }
+
     AsyncFunction("listShareFolders") { () -> [[String: Any]] in
       guard let root = self.shareRootURL() else { return [] }
       let fm = FileManager.default
@@ -81,13 +99,16 @@ public class OctantShareModule: Module {
     }
   }
 
-  private func shareRootURL() -> URL? {
+  private func containerURL() -> URL? {
     guard
       let group = Bundle.main.object(forInfoDictionaryKey: "OctantShareAppGroup") as? String,
-      !group.isEmpty,
-      let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)
+      !group.isEmpty
     else { return nil }
-    return container
+    return FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)
+  }
+
+  private func shareRootURL() -> URL? {
+    containerURL()?
       .appendingPathComponent("Library", isDirectory: true)
       .appendingPathComponent("Caches", isDirectory: true)
       .appendingPathComponent("share", isDirectory: true)

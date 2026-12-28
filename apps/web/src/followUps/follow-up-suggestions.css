@@ -1,21 +1,34 @@
 /*
  * Follow-up suggestions are cards at the foot of the thread, just above the
  * composer, so the next task reads as the last thing the agent offered rather
- * than as a row of chips inside what the person types.
+ * than as a row of chips inside what the person types. A card is always
+ * narrower than the composer: over it the card stands in the middle, and in a
+ * transcript it starts where the replies do.
  */
 .follow-up-cards {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--oct-space-2);
   margin-bottom: var(--oct-space-2);
 }
 
+.follow-up-cards > * {
+  width: var(--oct-foot-width);
+}
+
+.thread-composer .follow-up-cards,
+.follow-up-cards.remote-workspace__proposals {
+  justify-items: center;
+}
+
 .follow-up-card {
   display: grid;
+  box-sizing: border-box;
   gap: var(--oct-space-1);
-  padding: var(--oct-space-2) var(--oct-space-3) var(--oct-space-3);
-  border: 1px solid var(--oct-border);
-  border-radius: var(--oct-radius-md);
-  background: var(--oct-surface);
+  padding: var(--oct-space-3) var(--oct-space-4);
+  border: 1px solid var(--oct-hairline);
+  border-radius: var(--oct-radius-lg);
+  background: var(--octant-decision-surface);
 }
 
 .follow-up-card__head {

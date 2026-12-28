@@ -24,12 +24,12 @@ describe("CanvasView while its code loads", () => {
     });
     const CanvasView = await importCanvasViewWith(async () => {
       await arrival;
-      return { CanvasDocument: () => <h1>Loaded canvas</h1> };
+      return { CanvasDocument: () => <h1>Loaded artifact</h1> };
     });
     render(<CanvasView input={canvasFixture} />);
-    expect(screen.getByRole("status")).toHaveTextContent("Opening canvas");
+    expect(screen.getByRole("status")).toHaveTextContent("Opening artifact");
     release();
-    expect(await screen.findByRole("heading", { name: "Loaded canvas" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Loaded artifact" })).toBeVisible();
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
 
@@ -38,7 +38,7 @@ describe("CanvasView while its code loads", () => {
     const CanvasView = await importCanvasViewWith(() => {
       attempts += 1;
       if (attempts === 1) throw new Error("chunk failed");
-      return { CanvasDocument: () => <h1>Loaded canvas</h1> };
+      return { CanvasDocument: () => <h1>Loaded artifact</h1> };
     });
     vi.spyOn(console, "error").mockImplementation(() => {});
     render(
@@ -47,10 +47,10 @@ describe("CanvasView while its code loads", () => {
         <CanvasView input={canvasFixture} />
       </main>,
     );
-    expect(await screen.findByRole("alert")).toHaveTextContent("Canvas could not be shown");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Artifact could not be shown");
     expect(screen.getByText("Sibling content")).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
-    expect(await screen.findByRole("heading", { name: "Loaded canvas" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Loaded artifact" })).toBeVisible();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });

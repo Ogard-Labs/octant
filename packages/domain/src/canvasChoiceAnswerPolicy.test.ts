@@ -181,7 +181,7 @@ describe("Canvas choice answers", () => {
       expect(admit(revise(changes))).toEqual({
         kind: "rejected",
         code: "malformed-request",
-        message: "Canvas answers change names a question more than once.",
+        message: "Artifact answers change names a question more than once.",
       });
     }
   });

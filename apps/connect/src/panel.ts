@@ -602,8 +602,9 @@ export class Panel {
       )
       .slice(0, BUSIEST_SHOWN);
     const emails = store.emailsOf(busiest.map(({ accountId }) => accountId));
-    const { admissions, operators } = store;
+    const { admissions, library, operators } = store;
     const app = operators.authenticator();
+    const { allBytes, takes } = library.rules();
     return {
       status: "ok",
       at: clock(),
@@ -628,6 +629,7 @@ export class Panel {
       server: await readVitals(dataDir),
       certificateEndsAt: await this.#certificate.end(clock()),
       backedUpAt: store.backedUpAt(),
+      library: { takes, used: library.spaceOfAll().bytes, total: allBytes },
       passkeys: operators.passkeys().map(({ addedAt, lastUsedAt, name }) => ({
         name,
         addedAt,
@@ -644,6 +646,7 @@ export class Panel {
   #people(find: string): object {
     const { relay, store } = this.#on;
     const online = new Map(relay.use().accounts.map((each) => [each.accountId, each.connections]));
+    const kept = new Map(store.library.accounts().map((each) => [each.accountId, each.bytes]));
     // One more than is shown, to say that there are more.
     const people = store.people(find.trim().toLowerCase().slice(0, 320), PEOPLE_SHOWN + 1);
     return {
@@ -653,6 +656,7 @@ export class Panel {
         ...person,
         hasAccount: accountId !== undefined,
         connected: accountId !== undefined && online.has(accountId),
+        libraryBytes: kept.get(accountId ?? "") ?? 0,
       })),
     };
   }

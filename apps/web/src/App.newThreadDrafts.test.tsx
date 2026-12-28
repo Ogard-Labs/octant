@@ -382,12 +382,12 @@ describe("New thread's drafts", () => {
     const text = "Plan the launch. ".repeat(9) + "Book Oslo";
     await user.click(prompt);
     await user.paste(text);
-    await user.click(await welcome.findByRole("button", { name: "Save draft" }));
+    await chooseFromPlus(user, "Save draft");
     await waitFor(() => expect(prompt).toHaveValue(""));
     await user.type(prompt, "Another plan");
-    await user.click(welcome.getByRole("button", { name: "Save draft" }));
+    await chooseFromPlus(user, "Save draft");
     await waitFor(() => expect(prompt).toHaveValue(""));
-    await user.click(welcome.getByRole("button", { name: "Saved drafts" }));
+    await chooseFromPlus(user, "Saved drafts");
     const list = within(await screen.findByRole("dialog", { name: "Saved drafts" }));
     const search = list.getByRole("searchbox", { name: "Search drafts" });
     await user.type(search, "OSLO");
@@ -395,9 +395,8 @@ describe("New thread's drafts", () => {
     await user.keyboard("{Enter}");
     await waitFor(() => expect(prompt).toHaveValue(text));
     expect([...disk.saved.values()].map((entry) => entry.draft.text)).toEqual(["Another plan"]);
-    // With words in the box its one drafts button saves them; what was kept
-    // before is in the plus menu.
-    expect(welcome.queryByRole("button", { name: "Saved drafts" })).toBeNull();
+    // The box itself has no drafts button: the plus menu holds both.
+    expect(welcome.queryByRole("button", { name: /^Saved? drafts?$/ })).toBeNull();
     await chooseFromPlus(user, "Saved drafts");
     const picker = within(await screen.findByRole("dialog", { name: "Saved drafts" }));
     await user.click(picker.getByRole("button", { name: /Delete saved draft .*Another plan/ }));
@@ -439,7 +438,7 @@ describe("New thread's drafts", () => {
     await act(() => vi.dynamicImportSettled());
     await user.click(await screen.findByRole("button", { name: "New thread in Planning" }));
     await act(() => vi.dynamicImportSettled());
-    await user.click(await screen.findByRole("button", { name: "Saved drafts" }));
+    await chooseFromPlus(user, "Saved drafts");
     const dialog = await screen.findByRole("dialog", { name: "Saved drafts" });
     const list = within(dialog);
     const search = list.getByRole("searchbox", { name: "Search drafts" });
@@ -616,7 +615,7 @@ describe("New thread's drafts", () => {
     ]);
   });
 
-  it("moves the words sent from Home into recovery and leaves Chat's welcome under it alone", async () => {
+  it("moves the words sent from New thread into recovery and leaves Chat's welcome alone", async () => {
     const user = userEvent.setup();
     const base = chats();
     const chatApi = {
@@ -638,37 +637,44 @@ describe("New thread's drafts", () => {
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providers()}
-        shellClient={client(chatShellBootstrap())}
+        shellClient={client(chatDraftShellBootstrap())}
       />,
     );
     await backFromLaunchHome(user);
     await act(() => vi.dynamicImportSettled());
+    await user.type(
+      await screen.findByRole("textbox", { name: "First message" }),
+      "Words sent from New thread",
+    );
+    await waitFor(() =>
+      expect([...disk.recovered.values()].map(({ draft }) => draft.text)).toContain(
+        "Words sent from New thread",
+      ),
+    );
+    // Closing the draft's pane keeps the draft; the window shows Chat's welcome.
+    await user.keyboard("{Escape}");
     const welcome = await screen.findByRole("region", { name: "Thread welcome" });
     await user.type(
       within(welcome).getByRole("textbox", { name: "First message" }),
       "Words for the welcome",
     );
-    await user.click(screen.getByRole("button", { name: "Home" }));
-    const home = within(await screen.findByRole("region", { name: "Home" }));
-    await user.type(
-      await home.findByRole("textbox", { name: "First message" }),
-      "Words sent from Home",
-    );
-    await waitFor(() =>
-      expect([...disk.recovered.values()].map(({ draft }) => draft.text)).toContain(
-        "Words sent from Home",
-      ),
-    );
+    await pressCompose(user, "New thread");
+    const page = within(await screen.findByRole("region", { name: "New thread" }));
+    const prompt = await page.findByRole("textbox", { name: "First message" });
+    expect(prompt).toHaveValue("Words sent from New thread");
+    await user.click(prompt);
     await user.keyboard("{Enter}");
 
     expect(await screen.findByRole("button", { name: "Check again" })).toBeVisible();
     await waitFor(() =>
-      expect(home.getByRole("textbox", { name: "First message" })).toHaveValue(""),
+      expect(page.getByRole("textbox", { name: "First message" })).toHaveValue(""),
     );
     expect(
-      [...disk.recovered.values()].filter(({ draft }) => draft.text === "Words sent from Home"),
+      [...disk.recovered.values()].filter(
+        ({ draft }) => draft.text === "Words sent from New thread",
+      ),
     ).toMatchObject([{ firstSend: { mode: "chat", phase: "creating" } }]);
-    await user.click(screen.getByRole("button", { name: "Back" }));
+    await user.keyboard("{Escape}");
     expect(
       await within(await screen.findByRole("region", { name: "Thread welcome" })).findByRole(
         "textbox",
@@ -677,7 +683,7 @@ describe("New thread's drafts", () => {
     ).toHaveValue("Words for the welcome");
   });
 
-  it("shows and sends on Home the access of the Project it names while the window has another open", async () => {
+  it("shows and sends the access of the Project New thread names while the window has another open", async () => {
     const user = userEvent.setup();
     const codeApi = codesRecordingCreates();
     const directory = projectBootstrap();
@@ -709,22 +715,27 @@ describe("New thread's drafts", () => {
       />,
     );
     await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
-    await user.click(screen.getByRole("button", { name: "Home" }));
-    const home = within(await screen.findByRole("region", { name: "Home" }));
+    await pressCompose(user, "New thread");
+    await user.click(
+      within(await screen.findByRole("dialog", { name: "Start a thread in" })).getByRole("option", {
+        name: /^Octant/,
+      }),
+    );
+    const page = within(await screen.findByRole("region", { name: "New thread" }));
 
     for (const [project, access] of [
       ["Octant", "Access: Ask first"],
       ["Open", "Access: Full access"],
       ["Careful", "Access: Plan"],
     ] as const) {
-      await user.click(await home.findByRole("button", { name: /^Project: / }));
+      await user.click(await page.findByRole("button", { name: /^Project: / }));
       await user.click(await screen.findByRole("option", { name: new RegExp(`^${project}`) }));
-      await home.findByRole("button", { name: `Project: ${project}` });
-      expect(await home.findByRole("button", { name: /^Access:/ })).toHaveAccessibleName(access);
+      await page.findByRole("button", { name: `Project: ${project}` });
+      expect(await page.findByRole("button", { name: /^Access:/ })).toHaveAccessibleName(access);
     }
 
-    await user.type(home.getByRole("textbox", { name: "First message" }), "Map the parser");
-    await user.click(home.getByRole("button", { name: "Create thread" }));
+    await user.type(page.getByRole("textbox", { name: "First message" }), "Map the parser");
+    await user.click(page.getByRole("button", { name: "Create thread" }));
     await waitFor(() =>
       expect(codeApi.execute).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -1213,13 +1224,14 @@ describe("New thread's drafts", () => {
         shellClient={client(codeDraftShellBootstrap(projectId))}
       />,
     );
+    await backFromLaunchHome(user);
     await act(() => vi.dynamicImportSettled());
     const access = () => screen.findByRole("button", { name: /^Access:/ });
     const prompt = () => screen.getByRole("textbox", { name: "First message" });
     await user.click(await access());
     await user.click(await screen.findByRole("menuitemradio", { name: /^Plan/ }));
     await user.type(prompt(), "Read the parser");
-    await user.click(screen.getByRole("button", { name: "Save draft" }));
+    await chooseFromPlus(user, "Save draft");
     await waitFor(() => expect(disk.saved.size).toBe(1));
     await waitFor(() => expect(prompt()).toHaveValue(""));
     await waitFor(async () => expect(await access()).toHaveAccessibleName("Access: Ask first"));
@@ -1247,7 +1259,7 @@ describe("New thread's drafts", () => {
     const composer = await screen.findByRole("textbox", { name: "First message" });
     await user.type(composer, "Fix the parser");
 
-    await user.click(screen.getByRole("button", { name: "Save draft" }));
+    await chooseFromPlus(user, "Save draft");
 
     await waitFor(() => expect(composer).toHaveValue(""));
     expect(screen.getByRole("button", { name: "Project: Octant" })).toBeVisible();
@@ -1308,7 +1320,7 @@ describe("New thread's drafts", () => {
       { timeout: 5000 },
     );
     await user.type(composer, "Review design notes");
-    await user.click(screen.getByRole("button", { name: "Save draft" }));
+    await chooseFromPlus(user, "Save draft");
     await waitFor(() => expect(composer).toHaveValue(""));
     const row = await screen.findByRole("button", { name: "Draft: Review design notes" });
     return { user, row };
@@ -1331,7 +1343,7 @@ describe("New thread's drafts", () => {
 
   it("closes Saved drafts on the first Escape after removing the last draft through search", async () => {
     const { user } = await saveFirstMessage();
-    await user.click(screen.getByRole("button", { name: "Saved drafts" }));
+    await chooseFromPlus(user, "Saved drafts");
     const dialog = await screen.findByRole("dialog", { name: "Saved drafts" });
     await user.type(within(dialog).getByRole("searchbox"), "design");
     await user.click(within(dialog).getByRole("button", { name: /^Delete saved draft/ }));
@@ -1445,7 +1457,7 @@ describe("New thread's drafts", () => {
     );
     const composer = await screen.findByRole("textbox", { name: "First message" });
     await user.type(composer, "Fix the parser");
-    await user.click(screen.getByRole("button", { name: "Save draft" }));
+    await chooseFromPlus(user, "Save draft");
     await waitFor(() => expect(composer).toHaveValue(""));
     await user.type(composer, "Tidy the README");
     // The open draft is followed on this client before another is opened.
@@ -1613,12 +1625,17 @@ describe("New thread's drafts", () => {
       await screen.findByRole("textbox", { name: "First message" }),
       "Ordinary words",
     );
-    expect(screen.queryByRole("heading", { name: "New coordinator" })).toBeNull();
+    const coordinates = async (chosen: boolean) =>
+      expect(await screen.findByRole("button", { name: "Coordinator" })).toHaveAttribute(
+        "aria-pressed",
+        String(chosen),
+      );
+    await coordinates(false);
 
     await user.keyboard("{Control>}{Alt>}c{/Alt}{/Control}");
     await pickOctant();
 
-    expect(await screen.findByRole("heading", { name: "New coordinator" })).toBeVisible();
+    await waitFor(() => coordinates(true));
     expect(screen.queryByDisplayValue("Ordinary words")).toBeNull();
     expect([...disk.saved.values()].map((entry) => entry.draft.text)).toContain("Ordinary words");
 
@@ -1630,21 +1647,82 @@ describe("New thread's drafts", () => {
         name: "Draft: Coordinate work, in Octant",
       }),
     );
-    expect(await screen.findByRole("heading", { name: "New coordinator" })).toBeVisible();
+    await waitFor(() => coordinates(true));
     expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue("Coordinate work");
 
     await user.click(screen.getByRole("button", { name: "Home" }));
     await screen.findByRole("region", { name: "Home" });
     await pressCompose(user, "New thread");
-    expect(await screen.findByRole("heading", { name: "New coordinator" })).toBeVisible();
+    await waitFor(() => coordinates(true));
     expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue("Coordinate work");
 
     await user.click(await screen.findByRole("button", { name: "New thread in Octant" }));
-    await waitFor(() =>
-      expect(screen.queryByRole("heading", { name: "New coordinator" })).toBeNull(),
-    );
+    await waitFor(() => coordinates(false));
     expect(screen.getByRole("button", { name: "Project: Octant" })).toBeVisible();
     expect([...disk.saved.values()].map((entry) => entry.draft.text)).toContain("Coordinate work");
+  });
+
+  it("turns a draft into a coordinator's in place, takes that along to another Project and drops it with No Project", async () => {
+    const user = userEvent.setup();
+    const codeApi = codes();
+    const codeBootstrap = codeApi.bootstrap;
+    codeApi.bootstrap = vi.fn(async () => {
+      const value = await codeBootstrap();
+      return { ...value, settings: { ...value.settings, requireGitRepository: false } };
+    });
+    const directory = projectBootstrap();
+    const [octant] = directory.active;
+    if (octant === undefined) throw new Error("The fixture lists no Project.");
+    const active = [
+      octant,
+      { ...octant, id: siteProjectId, name: "Site", pinned: false },
+    ] as ProjectBootstrap["active"];
+    render(
+      <App
+        codeClient={codeApi}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects({ ...directory, active, availability: [] })}
+        projectWindowCapability={projectWindowCapability}
+        shellClient={client(codeHomeShellBootstrap())}
+      />,
+    );
+    await act(() => vi.dynamicImportSettled());
+    await pressCompose(user, "New thread");
+    await user.click(
+      within(await screen.findByRole("dialog", { name: "Start a thread in" })).getByRole("option", {
+        name: /^Octant/,
+      }),
+    );
+    const composer = await screen.findByRole("textbox", { name: "First message" });
+    await user.type(composer, "Plan the release");
+    const option = () => screen.queryByRole("button", { name: "Coordinator" });
+    const choose = async (from: string, to: RegExp) => {
+      await user.click(await screen.findByRole("button", { name: `Project: ${from}` }));
+      await user.click(
+        within(await screen.findByRole("listbox", { name: "Project options" })).getByRole(
+          "option",
+          { name: to },
+        ),
+      );
+    };
+
+    // The option changes what the thread will be, and nothing that was written.
+    await user.click(await screen.findByRole("button", { name: "Coordinator" }));
+    await waitFor(() => expect(option()).toHaveAttribute("aria-pressed", "true"));
+    expect(screen.getByRole("textbox", { name: "First message" })).toBe(composer);
+    expect(composer).toHaveValue("Plan the release");
+
+    await choose("Octant", /^Site/);
+    await screen.findByRole("button", { name: "Project: Site" });
+    await waitFor(() => expect(option()).toHaveAttribute("aria-pressed", "true"));
+
+    // A coordinator is a Project's thread.
+    await choose("Site", /^No Project/);
+    await waitFor(() => expect(option()).toBeNull());
+    await choose("No Project", /^Octant/);
+    await waitFor(() => expect(option()).toHaveAttribute("aria-pressed", "false"));
+    expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue("Plan the release");
   });
 
   it("keeps a draft started from a Project's row in that Project", async () => {
@@ -1839,7 +1917,7 @@ describe("New thread's drafts", () => {
     await waitFor(() =>
       expect(screen.queryByRole("button", { name: `Project: ${projectName}` })).toBeNull(),
     );
-    expect(screen.getByRole("region", { name: "Home" })).toBeVisible();
+    expect(screen.getByRole("region", { name: "New thread" })).toBeVisible();
     expect(screen.getByRole("textbox", { name: "First message" })).toBe(composer);
     expect(composer).toHaveValue("Half a thought");
     expect(
@@ -1878,15 +1956,11 @@ describe("New thread's drafts", () => {
         name: /Octant/,
       }),
     );
-    const onHome = await screen.findByRole("textbox", { name: "First message" });
-    await user.type(onHome, "Secret plan");
-    // The same draft on its pane's start screen, where Environment is.
-    await user.click(screen.getByRole("button", { name: "Back" }));
     const composer = await screen.findByRole("textbox", { name: "First message" });
-    expect(composer).toHaveValue("Secret plan");
+    await user.type(composer, "Secret plan");
     await user.click(await screen.findByRole("button", { name: "Environment" }));
     expect(await screen.findByRole("region", { name: "Environment details" })).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Save draft" }));
+    await chooseFromPlus(user, "Save draft");
     await waitFor(() => expect(composer).toHaveValue(""));
     await user.type(composer, "Another secret");
     await user.click(screen.getByRole("button", { name: "Home" }));
@@ -2259,7 +2333,7 @@ describe("Work scratch folders and Turn into Project", () => {
     await user.click(await access());
     await user.click(await screen.findByRole("menuitemradio", { name: "Plan" }));
     await user.type(prompt(), text);
-    await user.click(screen.getByRole("button", { name: "Save draft" }));
+    await chooseFromPlus(user, "Save draft");
     await waitFor(() => expect(disk.saved.size).toBe(1));
     // The draft took its level along; the next one starts at its Project's.
     await waitFor(() => expect(prompt()).toHaveValue(""));

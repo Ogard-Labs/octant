@@ -9,7 +9,7 @@ import { CANVAS_TOOL_NAME } from "./canvasAgentTools";
  * tool description does not. It names no provider and grants nothing.
  */
 export const CANVAS_DELIVERY_INSTRUCTIONS =
-  "Deliver a document, report, memo, plan, deck, dashboard, page, or prototype the person will keep or share as a Canvas with the octant_canvas tool, not as a file written with your own file tools and not as a long reply, unless the person asks for a file or for plain text. Lead findings that carry numbers, a trend, or a comparison (or screenshots from a visual review) with an inline Canvas summary drawn above your reply, and reply with only what it does not already say. An assessment, audit or review is an octant_html scorecard instead, when offered.";
+  "Deliver a document, report, memo, plan, deck, dashboard, page, or prototype the person will keep or share as an Octant artifact with the octant_canvas tool, not as a file from your own file tools or a long reply, unless the person asks for a file or plain text. Lead findings that carry numbers, a trend, or a comparison (or screenshots from a visual review) with an inline artifact summary drawn above your reply, and reply with only what it does not already say. An assessment, audit or review is an octant_html scorecard instead, when offered.";
 
 /**
  * Sent in place of the Canvas rule when the person turned on delivering
@@ -24,7 +24,7 @@ export function nativeArtifactDeliveryInstructions(input: {
   readonly canvasOffered: boolean;
 }): string {
   const fallback = input.canvasOffered
-    ? ` When the person asks for a Canvas, or when the ${input.toolName} tool is not available to you, deliver it as a Canvas with the ${CANVAS_TOOL_NAME} tool instead.`
+    ? ` When the person asks for an Octant artifact, or when the ${input.toolName} tool is not available to you, deliver it with the ${CANVAS_TOOL_NAME} tool instead.`
     : "";
   return `Deliver a document, report, memo, plan, deck, dashboard, page, or prototype the person will keep or share with your ${input.toolName} tool: write it as one .html or .md file in the working folder, then publish that file with ${input.toolName}, which puts it on the person's own account with this model's provider, outside this computer. Do not leave it only as a file or as a long reply unless the person asks for a file or for plain text.${fallback}`;
 }

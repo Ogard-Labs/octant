@@ -646,7 +646,7 @@ describe("search across modes", () => {
       store.thread(ids.thread, "Active thread", now);
       store.turn(ids.thread, op1, "Draft the chart", ["Chart created"]);
       store.canvas(1, "Quarterly architecture diagram", [
-        { blockId: "intro", kind: "rich-text", text: "Keep this canvas searchable after rewind" },
+        { blockId: "intro", kind: "rich-text", text: "Keep this artifact searchable after rewind" },
       ]);
       store.rewind(ids.thread, rewindOp, op1, "conversation");
 

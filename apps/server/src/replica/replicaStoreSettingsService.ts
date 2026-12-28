@@ -93,6 +93,8 @@ export interface ReplicaStoreSettingsServiceDependencies {
    * membership projection on every change.
    */
   readonly memberOfReplica: () => boolean;
+  /** Whether artifacts sync through Octant Connect here, which leaves this off. */
+  readonly connectLibraryOn?: () => boolean;
 }
 
 type OpenedStore =
@@ -110,6 +112,8 @@ const REFUSAL_TEXT: Readonly<Record<ReplicaStoreRefusalReason, string>> = {
   "not-configured": "Choose a store before turning sync on.",
   "member-of-replica":
     "This computer belongs to a replica in this store. Leave the replica first to choose another store.",
+  "connect-library-on":
+    "This computer syncs its artifacts through Octant Connect. Turn that off first to use a store of your own.",
 };
 
 export function replicaStoreRefusal(
@@ -318,6 +322,9 @@ export class ReplicaStoreSettingsService {
       }
       if (input.syncOn && this.#settings.store.kind === "none") {
         return replicaStoreRefusal("not-configured");
+      }
+      if (input.syncOn && this.#dependencies.connectLibraryOn?.() === true) {
+        return replicaStoreRefusal("connect-library-on");
       }
       if (input.syncOn === this.#settings.syncOn) return this.view();
       return this.#commit(this.#settings.store, input.syncOn, input.actor);

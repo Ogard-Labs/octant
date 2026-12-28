@@ -147,7 +147,7 @@ export function CanvasHtmlImport(props: CanvasHtmlImportProps) {
         >
           <p className="canvas-html-import__line">
             {imported.frame === "running"
-              ? "It runs its own script, contained like any Canvas prototype: it starts when you open it in the sidebar, or when you press Run in the thread."
+              ? "It runs its own script, contained like any artifact prototype: it starts when you open it in the sidebar, or when you press Run in the thread."
               : "It is drawn as a static page and runs no script."}
           </p>
           {(imported.kitLibraries?.length ?? 0) > 0 ? (
@@ -274,8 +274,8 @@ export function DroppedSummary(props: { readonly dropped: ReadonlyArray<CanvasHt
   return (
     <div className="canvas-html-import__dropped" data-testid="canvas-import-html-dropped">
       <p className="canvas-start-from__note">
-        Taken out, because a Canvas design loads nothing from the internet and links nowhere outside
-        itself:
+        Taken out, because an artifact design loads nothing from the internet and links nowhere
+        outside itself:
       </p>
       <ul className="canvas-html-import__drop-list">
         {props.dropped.map((drop) => {

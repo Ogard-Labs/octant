@@ -68,6 +68,17 @@ export function isGroundSample(canvas: HTMLElement): boolean {
   return canvas.closest("[data-octant-ground-sample]") !== null;
 }
 
+/**
+ * Whether what lies over the ground at `canvas` calms it, so the ground draws
+ * every part at full strength. A sample has nothing to clear. Behind everything
+ * each surface brings its own calm: a thread's and a page's veil, a start
+ * screen's wash and the sidebar's colour. Calmed here as well, a ground kept a
+ * thirtieth of its ink down the middle of a thread and seemed to be missing.
+ */
+function isCalmedElsewhere(canvas: HTMLElement): boolean {
+  return isGroundSample(canvas) || canvas.closest('[data-placement="shell"]') !== null;
+}
+
 /** Where the start screen's stage begins, in window pixels; undefined with no stage to compose for. */
 export function readStageStart(canvas: HTMLElement): number | undefined {
   if (isGroundSample(canvas)) return undefined;
@@ -81,7 +92,7 @@ export function readContentColumns(
   canvas: HTMLElement,
   width: number,
 ): ReadonlyArray<ContentColumn> {
-  if (isGroundSample(canvas)) return [];
+  if (isCalmedElsewhere(canvas)) return [];
   const origin = canvas.getBoundingClientRect();
   const stage = canvas.closest(".app-backdrop")?.parentElement;
   const content = stage?.querySelector(".welcome");
@@ -98,7 +109,7 @@ export function readContentColumns(
  * keeps a fifth of its strength there whatever the scene's own floor is.
  */
 export function readSidebarColumns(canvas: HTMLElement): ReadonlyArray<ContentColumn> {
-  if (isGroundSample(canvas)) return [];
+  if (isCalmedElsewhere(canvas)) return [];
   const origin = canvas.getBoundingClientRect();
   const sidebar = document.querySelector("[data-octant-sidebar]");
   if (!(sidebar instanceof HTMLElement)) return [];

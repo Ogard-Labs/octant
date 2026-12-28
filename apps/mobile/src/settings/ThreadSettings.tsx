@@ -7,8 +7,8 @@ import { ActivityChoices } from "../inbox/ActivityChoices";
 import { ReplyDetailDefaults } from "../inbox/ReplyDetailChoice";
 import { RowDensityChoice } from "../inbox/RowDensityChoice";
 import { sayViewsNotSaved, ThreadDetailChoices } from "../inbox/ThreadDetailChoices";
-import { shownArrangement, threadArrangementChoices } from "../inbox/threadArrangement";
-import { useThreadFolders } from "../inbox/useThreadFolders";
+import { shownArrangement } from "../inbox/threadArrangement";
+import { useThreadArrangementChoice, useThreadFolders } from "../inbox/useThreadFolders";
 import { useThreadViews } from "../inbox/useThreadViews";
 import { ChoiceRow } from "../ui/ChoiceRow";
 import { ListSection } from "../ui/NativeChrome";
@@ -24,6 +24,7 @@ export function ThreadSettings() {
   const { preferences, setThreadArrangement } = useAppearance();
   const { demo, save, sources } = useThreadViews();
   const foldersOn = useThreadFolders().on;
+  const arrangementChoice = useThreadArrangementChoice(setThreadArrangement);
   return (
     <>
       <ListSection
@@ -32,9 +33,9 @@ export function ThreadSettings() {
       >
         <View style={[styles.arrangement, { borderBottomColor: colors.hairline }]}>
           <SegmentedControl
-            onSelect={setThreadArrangement}
+            onSelect={arrangementChoice.select}
             optionTestID={(id) => `mobile-settings-arrangement-${id}`}
-            options={threadArrangementChoices(foldersOn)}
+            options={arrangementChoice.options}
             selected={shownArrangement(preferences.threadArrangement, foldersOn)}
           />
         </View>
@@ -56,7 +57,7 @@ export function ThreadSettings() {
   );
 }
 
-/** Whether each computer keeps folders. The choice is that computer's, for every device. */
+/** Whether each computer keeps groups. The choice is that computer's, for every device. */
 function FolderSwitches() {
   const { computers, turn } = useThreadFolders();
   const [asked, setAsked] = useState<ReadonlyMap<string, boolean>>(new Map());
@@ -70,15 +71,15 @@ function FolderSwitches() {
   };
   return (
     <ListSection
-      title={t("Thread folders")}
+      title={t("Thread groups")}
       footer={t(
-        "Hold a thread to move it to a folder of your own, then choose Folders for the thread list. Turning this off keeps the folders. Saved on the computer for all your devices.",
+        "Hold a thread to move it to a group of your own. Choosing Groups for the thread list turns this on, and turning it off keeps the groups. Saved on the computer for all your devices.",
       )}
     >
       {computers.map(({ hostId, label, on }) => (
         <SwitchRow
           key={hostId}
-          label={computers.length === 1 ? t("Folders") : formatScreenshotSafeLabel(label)}
+          label={computers.length === 1 ? t("Groups") : formatScreenshotSafeLabel(label)}
           onValueChange={(next) => void change(hostId, next)}
           testID={`mobile-settings-folders-${hostId}`}
           value={asked.get(hostId) ?? on}

@@ -148,9 +148,15 @@ describe("AppearanceStore", () => {
     const back = await store.setThemePresetId("system");
     expect(back.themePresetId).toBeUndefined();
     expect((await createAppearanceStore(storage).load()).themePresetId).toBeUndefined();
-    // Unknown or single-mode preset IDs fall back to default.
+    // Unknown, retired, or single-mode preset IDs fall back to default.
     expect(
       parseAppearancePreferences(JSON.stringify({ themePresetId: "unknown" })).themePresetId,
+    ).toBeUndefined();
+    expect(
+      parseAppearancePreferences(JSON.stringify({ themePresetId: "pride" })).themePresetId,
+    ).toBeUndefined();
+    expect(
+      parseAppearancePreferences(JSON.stringify({ themePresetId: "norway" })).themePresetId,
     ).toBeUndefined();
     expect(
       parseAppearancePreferences(JSON.stringify({ themePresetId: "dark" })).themePresetId,

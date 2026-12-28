@@ -72,6 +72,7 @@ import {
   resolveQaWindowsPrebuiltNativeDirectory,
 } from "./build-windows-native-artifacts";
 import { buildDesktopDiskImage, diskImageFileName } from "./desktop-disk-image";
+import { WINDOWS_COMPANY_NAME } from "./windows-package-metadata";
 import { prepareComputerUseDriver } from "./prepare-computer-use-driver";
 import { prepareManagedTools } from "./prepare-managed-tools";
 import {
@@ -1021,7 +1022,7 @@ export function createPackagerOptions(
       : {}),
     ...(target.platform === "win32"
       ? {
-          win32metadata: { CompanyName: "Ogard Labs" },
+          win32metadata: { CompanyName: WINDOWS_COMPANY_NAME },
           // Packager writes the PE appVersion into the copied package.json
           // after sanitizing it. Restore the preview or candidate suffix
           // before Electron reads the version and verifies the app's flavor.

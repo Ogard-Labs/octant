@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { contrastRatio, hexToOklch } from "./color";
-import { MINIMUM_CONTRAST, meetsContrast, paintedRoles, workspaceSurfaces } from "./contrast";
+import {
+  MINIMUM_CONTRAST,
+  inksOverGlass,
+  meetsContrast,
+  mixHex,
+  paintedRoles,
+  workspaceSurfaces,
+} from "./contrast";
 import { THEME_PRESETS, resolveThemePresetTokens } from "./presets";
 
 describe("theme contrast validation", () => {
@@ -87,6 +94,39 @@ describe("the colours a window paints", () => {
       }
       for (const under of spoken) {
         expect(meetsContrast(role("text-secondary"), under, "normal-text"), name).toBe(true);
+      }
+    }
+  });
+
+  it("lifts the two quiet inks together over a window's glass, as far as its density asks and no further", () => {
+    for (const { name, mode, tokens, surfaces } of schemes) {
+      const painted = paintedRoles(tokens, surfaces, mode);
+      const own = (role: string): string => painted[role] ?? "";
+      const desktop = mode === "light" ? "#000000" : "#ffffff";
+      const over = (ink: string, density: number): number =>
+        Math.min(
+          ...["workspace", "sidebar"].map((ground) =>
+            contrastRatio(ink, mixHex(desktop, own(ground), density / 100)),
+          ),
+        );
+      // An opaque window asks for nothing.
+      expect(inksOverGlass(painted, mode, 100), name).toEqual({
+        secondary: own("text-secondary"),
+        muted: own("text-muted"),
+      });
+      let before = 1;
+      for (const density of [92, 88, 81, 75]) {
+        const { secondary, muted } = inksOverGlass(painted, mode, density);
+        const where = `${name} at ${density}`;
+        // The reading ink is as far as a quiet ink goes, even where that is short.
+        expect(over(muted, density), where).toBeGreaterThanOrEqual(
+          Math.min(4.5, over(own("text-primary"), density)),
+        );
+        expect(over(secondary, density), where).toBeGreaterThanOrEqual(over(muted, density));
+        // Thinner glass lifts further.
+        const lift = contrastRatio(muted, own("text-muted"));
+        expect(lift, where).toBeGreaterThanOrEqual(before);
+        before = lift;
       }
     }
   });

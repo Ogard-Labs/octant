@@ -21,11 +21,8 @@ export function showsInspectorColumn(width: number): boolean {
   return width >= INSPECTOR_MIN_WIDTH;
 }
 
-/**
- * Room a sidebar list leaves at its foot for the search field floating over
- * it, so the last row can scroll clear of the field.
- */
-export const SIDEBAR_SEARCH_CLEARANCE = 84;
+/** Room a sidebar list leaves at its foot, so its last row scrolls clear of the screen's edge. */
+export const SIDEBAR_FOOT_CLEARANCE = 36;
 
 /**
  * Narrowest the stage may be beside the sidebar; below it the sidebar slides
@@ -95,7 +92,7 @@ const WORKBENCH_FULL_HEIGHT = 480;
  * controls on wide screens. On unfolded iPhone Duo in landscape the status bar
  * moves to the side so `insets.top` drops to 0 while UIKit's native stack bar
  * still positions its back button and title around a 48pt centerline (24pt
- * from the top edge). Using a 16pt floor aligns the sidebar wordmark, stage
+ * from the top edge). Using a 16pt floor aligns the sidebar's mark, stage
  * header, native pushed bar, and trailing controls onto one baseline.
  */
 export function workbenchTopInset(input: {

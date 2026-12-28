@@ -160,7 +160,7 @@ describe("Canvas create result", () => {
       decodeCanvasCreateResult({
         kind: "denied",
         denialCode: "unauthorized",
-        message: "Canvas create is not authorized.",
+        message: "Artifact create is not authorized.",
       }),
     ).toMatchObject({ kind: "denied", denialCode: "unauthorized" });
   });

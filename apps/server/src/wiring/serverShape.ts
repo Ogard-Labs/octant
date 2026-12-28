@@ -215,7 +215,7 @@ export interface StartOctantServerOptions {
   readonly claudeResumeIdentityStore?: ClaudeResumeIdentityStore;
   readonly isProjectConfinedPath?: (projectRoot: string, absolutePath: string) => boolean;
   readonly gitEnvironmentPort?: Pick<GitEnvironmentPort, "observe" | "close"> &
-    Partial<Pick<GitEnvironmentPort, "commitsBehind" | "remoteDefaultBranch">>;
+    Partial<Pick<GitEnvironmentPort, "branchChanges" | "commitsBehind" | "remoteDefaultBranch">>;
   readonly codeService?: CodeRouteService;
   readonly codeOperationRuntime?: CodeOperationRuntime;
   readonly computerUseRuntime?: ComputerUseRuntime;

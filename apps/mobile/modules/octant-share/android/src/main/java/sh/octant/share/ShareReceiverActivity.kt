@@ -78,7 +78,7 @@ class ShareReceiverActivity : Activity() {
     when (outcome) {
       is StageOutcome.Staged -> openOctantShare()
       is StageOutcome.Refused -> {
-        Toast.makeText(applicationContext, outcome.message, Toast.LENGTH_LONG).show()
+        Toast.makeText(applicationContext, OctantShareWords.text(this, outcome.message), Toast.LENGTH_LONG).show()
         if (outcome.openOctant) {
           openOctantShare()
         }

@@ -27,9 +27,10 @@ import {
 import { isLiquidGlassAvailable } from "expo-glass-effect";
 import { useTheme } from "../../design-system";
 import type { ChoicePillProps } from "./ChoicePill";
+import { FILTER_WORD } from "./filterLine";
 import { systemSymbol } from "./symbols";
 
-/** A filter as the system's own pull-down button, with its choice checked in the menu. */
+/** The system's own pull-down button, with its choice checked in the menu. */
 export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
   const { colors, scheme, surfaceStyle } = useTheme();
   const glass = surfaceStyle !== "flat" && isLiquidGlassAvailable();
@@ -57,7 +58,9 @@ export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
                     frame({ minHeight: 44 }),
                     contentShape(shapes.rectangle()),
                   ]
-                : []
+                : look === "filter"
+                  ? [frame({ minHeight: FILTER_WORD.height }), contentShape(shapes.rectangle())]
+                  : []
             }
           >
             {setting ? (

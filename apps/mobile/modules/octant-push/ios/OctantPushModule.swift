@@ -1,10 +1,10 @@
 // The phone's side of push notifications on iOS, as the Expo module the push
-// port calls: the system's permission, the Apple push token, and tracking
-// which paired computers have been forgotten so the keyless notification
-// service extension hides late alerts after removal. It also keeps the
-// per-computer Live Activity: the one the app starts itself, the token a
-// computer starts one with while the app is closed, and the end of any card
-// for a computer the phone no longer follows.
+// port calls: the system's permission, the Apple push token, the keys computers
+// seal alerts to, and tracking which paired computers have been forgotten so
+// the notification service extension hides late alerts after removal. It also
+// keeps the per-computer Live Activity: the one the app starts itself, the
+// token a computer starts one with while the app is closed, and the end of any
+// card for a computer the phone no longer follows.
 //
 // Push is reported unsupported on the Simulator, which has no Apple push token
 // to give, and in builds made without the push capability.
@@ -44,7 +44,7 @@ public class OctantPushModule: Module {
         return false
       #else
         // The build's config plugin writes this key only when the app was made
-        // with the push entitlement and the keyless notification extension.
+        // with the push entitlement and the notification extension.
         let built = Bundle.main.object(forInfoDictionaryKey: "OctantPushEnabled") as? Bool
         return built == true
       #endif
@@ -158,6 +158,20 @@ public class OctantPushModule: Module {
       return await PushTokenReceiver.shared.next(timeout: 10)
     }
 
+    // The public half of the key one computer seals this phone's alerts to,
+    // made on first use. Nil on iOS 16, which could not open what is sealed
+    // to it, and in a build whose extension could not read the key.
+    AsyncFunction("textKey") { (hostId: String, deviceId: String) -> String? in
+      guard SealedPushText.canOpen else { return nil }
+      return NotificationKeyVault()?.publicKey(hostId: hostId, deviceId: deviceId)
+    }
+
+    // The names this phone knows its paired computers by, for a Live Activity
+    // whose computer left its own out.
+    AsyncFunction("setComputerNames") { (names: [String: String]) -> Bool in
+      ComputerNames.write(names)
+    }
+
     // Starts or updates this computer's Live Activity from the app's own
     // session and emits ActivityKit push token updates so the host can also
     // push directly when credentials are configured. Answers whether a card
@@ -225,6 +239,20 @@ public class OctantPushModule: Module {
       return removed
     }
 
+    // The app's words for what the system draws, written at each start. Only a
+    // change of language redraws anything.
+    AsyncFunction("setOutsideWords") { (json: String) async -> Bool in
+      guard let changed = OutsideWords.save(Data(json.utf8)) else { return false }
+      if changed {
+        OctantPushAppDelegateSubscriber.offerNotificationActions()
+        Self.reloadStatus()
+        #if canImport(WidgetKit)
+          WidgetCenter.shared.reloadTimelines(ofKind: UsageWidgetSnapshotStore.widgetKind)
+        #endif
+      }
+      return true
+    }
+
     // The usage widget: present only when the status App Group exists (a build
     // made with the widget extension). Writes the backup-excluded snapshot
     // under App Group Library/Caches, or deletes it when the person turns the
@@ -257,8 +285,9 @@ public class OctantPushModule: Module {
     }
 
     // Removes delivered notifications, ends any Live Activity, drops widget
-    // rows for one computer, and marks it forgotten in the shared App Group so
-    // late alerts from that computer are replaced with a generic placeholder.
+    // rows for one computer, deletes the key it sealed alerts to, and marks it
+    // forgotten in the shared App Group so late alerts from that computer are
+    // replaced with a generic placeholder.
     AsyncFunction("forgetHost") { (hostId: String) async -> Bool in
       let center = UNUserNotificationCenter.current()
       let delivered = await center.deliveredNotifications()
@@ -269,7 +298,8 @@ public class OctantPushModule: Module {
       await self.endLiveActivities(for: hostId)
       _ = WidgetSnapshotStore.removeHost(hostId)
       Self.reloadStatus()
-      return ForgottenHostStore.forget(hostId: hostId)
+      let keyForgotten = NotificationKeyVault()?.forget(hostId: hostId) ?? true
+      return ForgottenHostStore.forget(hostId: hostId) && keyForgotten
     }
   }
 
@@ -498,6 +528,20 @@ public class OctantPushAppDelegateSubscriber: ExpoAppDelegateSubscriber, UNUserN
   ) -> Bool {
     // Set before launch finishes, so a tap that launched the app is delivered.
     UNUserNotificationCenter.current().delegate = self
+    Self.offerNotificationActions()
+    #if canImport(ActivityKit)
+      if #available(iOS 16.2, *) {
+        LiveStatusWatcher.start()
+      }
+    #endif
+    if let shortcutItem = launchOptions?[.shortcutItem] as? UIApplicationShortcutItem {
+      Self.openQuickAction(shortcutItem)
+    }
+    return true
+  }
+
+  /// The buttons on a notification, named in the app's language.
+  static func offerNotificationActions() {
     let categories = DirectNotificationCategory.allCases.map { category in
       UNNotificationCategory(
         identifier: category.identifier,
@@ -509,15 +553,6 @@ public class OctantPushAppDelegateSubscriber: ExpoAppDelegateSubscriber, UNUserN
         intentIdentifiers: [], options: [])
     }
     UNUserNotificationCenter.current().setNotificationCategories(Set(categories))
-    #if canImport(ActivityKit)
-      if #available(iOS 16.2, *) {
-        LiveStatusWatcher.start()
-      }
-    #endif
-    if let shortcutItem = launchOptions?[.shortcutItem] as? UIApplicationShortcutItem {
-      Self.openQuickAction(shortcutItem)
-    }
-    return true
   }
 
   public func application(

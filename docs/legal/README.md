@@ -1,8 +1,9 @@
 # Terms and privacy documentation
 
 Octant is MIT-licensed, self-hosted software distributed by Ogard Labs. Ogard
-Labs receives no workspace data and operates no content service or telemetry
-collection. The documentation follows that scope:
+Labs collects no telemetry and receives no workspace data, apart from what a
+person sends through [its public Octant
+Connect](../design/octant-connect.md#the-address-octant-comes-with). The documentation follows that scope:
 
 - [LICENSE](../../LICENSE) is the software licence; keep its copyright and
   permission notice with redistributed copies.

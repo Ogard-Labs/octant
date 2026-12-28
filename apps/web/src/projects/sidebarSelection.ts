@@ -2,6 +2,7 @@ import { createContext, type KeyboardEvent } from "react";
 import type { ChatThreadNavigationItem } from "../shell/navigationModel";
 import type { ThreadRowActions } from "./ThreadRowMenu";
 import { sidebarThreadKey } from "./projectThreadGrouping";
+import type { ThreadRowGrouping } from "./threadGroupStore";
 import { threadRowRestState } from "./threadRowRest";
 
 /** What the selection needs from a drawn row: its thread, commands and position. */
@@ -140,8 +141,8 @@ export interface SidebarSelectionOffers {
   readonly markRead: boolean;
   readonly markUnread: boolean;
   readonly archive: boolean;
-  /** The folders to file the selection under; absent while sidebar thread folders are off. */
-  readonly folders: ReadonlyArray<{ readonly id: string; readonly name: string }> | undefined;
+  /** What each selected thread can be grouped with; absent while groups are off. */
+  readonly grouping: ReadonlyArray<ThreadRowGrouping> | undefined;
 }
 
 export function sidebarSelectionOffers(
@@ -156,8 +157,7 @@ export function sidebarSelectionOffers(
   const pinned = (entry: Pick<SidebarSelectionEntry, "thread">) => entry.thread.pinned === true;
   const unread = (entry: Pick<SidebarSelectionEntry, "thread">) => entry.thread.unread === true;
   const allSettled = every((entry) => entry.thread.completedAt !== undefined);
-  const folderMoves = entries.map((entry) => entry.actions.folderMove);
-  const firstFolders = folderMoves[0];
+  const groupings = entries.flatMap((entry) => entry.actions.grouping ?? []);
   return {
     settle: every((entry) => !closed(entry) && entry.actions.onCompleteThread !== undefined),
     reopen: every((entry) => closed(entry) && entry.actions.onReopenThread !== undefined),
@@ -169,10 +169,7 @@ export function sidebarSelectionOffers(
     markRead: every((entry) => unread(entry) && entry.actions.onMarkThreadRead !== undefined),
     markUnread: every((entry) => !unread(entry) && entry.actions.onMarkThreadUnread !== undefined),
     archive: every((entry) => entry.actions.onArchiveThread !== undefined),
-    folders:
-      firstFolders !== undefined && folderMoves.every((move) => move !== undefined)
-        ? firstFolders.folders
-        : undefined,
+    grouping: groupings.length > 0 && groupings.length === entries.length ? groupings : undefined,
   };
 }
 

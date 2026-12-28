@@ -320,28 +320,31 @@ export function admitCanvasDesignSystemApply(
   try {
     command = decodeCanvasDesignSystemApplyCommand(input);
   } catch {
-    return reject("malformed-request", "Canvas design system switch is malformed.");
+    return reject("malformed-request", "Artifact design system switch is malformed.");
   }
   if (command.actor.kind !== "local-user" && command.actor.kind !== "agent") {
     return reject(
       "unauthorized",
-      "Canvas design system switch must be authored by a user or agent.",
+      "Artifact design system switch must be authored by a user or agent.",
     );
   }
   if (command.expectedSequence !== current.sequence) {
-    return reject("stale-version", "Canvas design system switch targets a stale Canvas sequence.");
+    return reject(
+      "stale-version",
+      "Artifact design system switch targets a stale artifact sequence.",
+    );
   }
   if (
     String(command.canvasId) !== String(current.canvasId) ||
     String(command.versionId) === String(current.versionId)
   ) {
-    return reject("malformed-request", "Canvas design system switch targets the wrong version.");
+    return reject("malformed-request", "Artifact design system switch targets the wrong version.");
   }
   if ((command.designSystem === null) !== (designSystem === undefined)) {
-    return reject("malformed-request", "Canvas design system switch was not resolved.");
+    return reject("malformed-request", "Artifact design system switch was not resolved.");
   }
   if (designSystem === undefined && current.definition.designSystem === undefined) {
-    return reject("malformed-request", "This Canvas follows no design system already.");
+    return reject("malformed-request", "This artifact follows no design system already.");
   }
   let definition: CanvasDefinition;
   try {
@@ -351,7 +354,7 @@ export function admitCanvasDesignSystemApply(
   } catch (error) {
     return reject(
       "malformed-request",
-      error instanceof Error ? error.message : "Canvas design system switch failed validation.",
+      error instanceof Error ? error.message : "Artifact design system switch failed validation.",
     );
   }
   const next: CanvasVersion = {
@@ -366,7 +369,10 @@ export function admitCanvasDesignSystemApply(
   try {
     decodeCanvasVersion(next);
   } catch {
-    return reject("malformed-request", "Canvas design system switch produced an invalid version.");
+    return reject(
+      "malformed-request",
+      "Artifact design system switch produced an invalid version.",
+    );
   }
   return { kind: "accepted", next };
 }

@@ -2532,7 +2532,7 @@ const MENUS = {
   settheme: () => ["System", "Light", "Dark"].map((l) => ({ label: l, on: themeLabel() === l })),
   setbg: [
     { label: "Off", on: true },
-    { label: "Octant canvas" },
+    { label: "Octant artifact" },
     { label: "Atmosphere photo" },
     { label: "Your photo" },
   ],

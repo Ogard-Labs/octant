@@ -38,7 +38,7 @@ function refused(code: CanvasExportRefusal["code"], message: string): CanvasExpo
 
 /** The note the card shows, so who can read the link is said before it exists. */
 export function publicLinkNote(serviceHost: string): string {
-  return `Anyone with the link can open it. ${serviceHost} stores this Canvas, can read it, and shows its title and summary in link previews.`;
+  return `Anyone with the link can open it. ${serviceHost} stores this artifact, can read it, and shows its title and summary in link previews.`;
 }
 
 /**
@@ -115,7 +115,10 @@ export function createPublicLinkExportTarget(
 
     async exportDocument(output, confirmed) {
       if (output.format !== "share-document") {
-        return refused("unsupported-format", "A public link carries the Canvas's share document.");
+        return refused(
+          "unsupported-format",
+          "A public link carries the artifact's share document.",
+        );
       }
       if (!(confirmed instanceof PublicLinkDestination) || confirmed.link === undefined) {
         return refused("approval-required", "A public link needs the terms approved on its card.");

@@ -407,8 +407,13 @@ html[data-octant-reduced-motion="true"] .ask-card:not(.canvas-choice *) {
 
 /* Shared field paint (`ui/shadcn/field-paint.ts`). A float restates its meta
    in the secondary ink, 7:1; a placeholder keeps the page's muted ink, a hint,
-   so it is resolved on the root in both modes. */
+   so it is resolved on the root in both modes. On a field's wash in a dark
+   dialog the muted ink alone read 4.1:1, so there the hint leans a fifth of the
+   way to the secondary ink. */
 :root {
+  --oct-field-hint: color-mix(in srgb, var(--octant-text-muted) 78%, var(--octant-text-secondary));
+}
+html[data-octant-theme-mode="light"] {
   --oct-field-hint: var(--octant-text-muted);
 }
 .oct-field {
@@ -987,7 +992,7 @@ html[data-octant-reduced-motion="true"]
   border-radius: var(--oct-radius-sm);
   font: inherit;
   font-size: var(--oct-text-detail);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-regular);
   /* The menu row's line: inherited, the line was 21px and 4px of padding made
      the Project picker's rows 29px beside every other menu's 28. */
   line-height: var(--oct-line-chrome);
@@ -1379,8 +1384,8 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   flex: 1 1 0;
   min-width: 0;
   overflow: hidden;
-  color: var(--oct-fg);
-  font-weight: var(--oct-weight-medium);
+  color: var(--oct-muted);
+  font-weight: var(--oct-weight-regular);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -1400,8 +1405,8 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
 
 .turn-activity__count {
   flex: none;
-  color: var(--oct-fg);
-  font-weight: var(--oct-weight-medium);
+  color: var(--oct-muted);
+  font-weight: var(--oct-weight-regular);
 }
 
 .turn-activity__files {
@@ -1620,7 +1625,7 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
 
 .turn-activity__pre {
   margin: 0;
-  color: var(--oct-fg);
+  color: var(--oct-muted);
   font-family: var(--oct-font-mono);
   font-size: var(--oct-text-detail);
   line-height: 1.5;

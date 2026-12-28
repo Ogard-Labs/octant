@@ -1,6 +1,7 @@
 // The phone's side of push notifications on Android, as the Expo module the
 // push port calls: whether this build can receive push at all, the
-// notification setting, the Firebase token, and tracking forgotten computers.
+// notification setting, the Firebase token, the keys computers seal alerts to,
+// and tracking forgotten computers.
 //
 // Push is reported unsupported when the build carries no Firebase project
 // (`google-services.json`), which is how a build made without push credentials
@@ -62,6 +63,18 @@ class OctantPushModule : Module() {
       }
     }
 
+    // The public half of the key one computer seals this phone's alerts to,
+    // made on first use, or null when the phone cannot keep one.
+    AsyncFunction("textKey") { hostId: String, deviceId: String ->
+      NotificationKeyVault(context).publicKey(hostId, deviceId)
+    }
+
+    // The names this phone knows its paired computers by, for a live status
+    // whose computer left its own out.
+    AsyncFunction("setComputerNames") { names: Map<String, String> ->
+      OctantComputerNames.write(context, names)
+    }
+
     AsyncFunction("updateLiveStatus") { hostId: String, payloadJson: String ->
       val parsed = LiveStatusNotificationParser.parseJson(payloadJson, OctantForgottenHosts.read(context))
         ?: return@AsyncFunction false
@@ -91,15 +104,25 @@ class OctantPushModule : Module() {
       OctantStatusWidget.update(context, removeHost = hostId)
     }
 
+    // The app's words for what Android draws, written at each start. Only a
+    // change of language redraws the widget.
+    AsyncFunction("setOutsideWords") { json: String ->
+      val changed = OctantOutsideWords.save(context, json)
+      if (changed == true) OctantStatusWidget.update(context)
+      changed != null
+    }
+
     AsyncFunction("allowHost") { hostId: String ->
       OctantForgottenHosts.allow(context, hostId)
       true
     }
 
     // Removes delivered alerts and ongoing live-status notifications for one
-    // computer and marks it forgotten so late messages from it are dropped.
+    // computer and marks it forgotten, so late messages from it are dropped.
+    // The key it sealed alerts to stays until none can be on its way.
     AsyncFunction("forgetHost") { hostId: String ->
       val forgotten = OctantForgottenHosts.forget(context, hostId)
+      val keyForgotten = NotificationKeyVault(context).forget(hostId)
       val cleared = OctantStatusWidget.update(context, removeHost = hostId)
       val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
       val liveTag = OctantMessagingService.liveStatusTag(hostId)
@@ -107,7 +130,7 @@ class OctantPushModule : Module() {
         if (active.tag == hostId || active.tag == liveTag) manager.cancel(active.tag, active.id)
       }
       OctantMessagingService.cancelLiveStatus(context, hostId)
-      forgotten && cleared
+      forgotten && keyForgotten && cleared
     }
   }
 }

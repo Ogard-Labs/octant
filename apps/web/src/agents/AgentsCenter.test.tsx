@@ -588,9 +588,9 @@ describe("AgentsCenter", () => {
     render(<AgentsCenter client={createClient({ snapshotCanvas })} onOpenCanvas={onOpenCanvas} />);
     await user.click(await screen.findByRole("button", { name: "Graph" }));
     await user.click(screen.getByRole("button", { name: "More actions" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Save as Canvas" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Save as artifact" }));
     expect(snapshotCanvas).toHaveBeenCalledWith(summary.parentThreadId);
-    expect(await screen.findByText("Saved the graph as a Canvas.")).toBeVisible();
+    expect(await screen.findByText("Saved the graph as an artifact.")).toBeVisible();
     expect(onOpenCanvas).toHaveBeenCalledWith({
       mode: "chat",
       title: "Design chat agent graph",
@@ -619,7 +619,7 @@ describe("AgentsCenter", () => {
     );
     await user.click(await screen.findByRole("button", { name: "Graph" }));
     await user.click(screen.getByRole("button", { name: "More actions" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Save as Canvas" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Save as artifact" }));
     expect(snapshotCanvas).not.toHaveBeenCalled();
     expect(await screen.findByText("Select a run first.")).toBeVisible();
   });
@@ -655,7 +655,7 @@ describe("AgentsCenter", () => {
     await user.click(await screen.findByRole("button", { name: "Graph" }));
     await user.click(screen.getByRole("button", { name: "Code work" }));
     await user.click(screen.getByRole("button", { name: "More actions" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Save as Canvas" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Save as artifact" }));
     expect(snapshotCanvas).toHaveBeenCalledWith(other.parentThreadId);
   });
 

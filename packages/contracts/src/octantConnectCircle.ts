@@ -257,6 +257,8 @@ export const decodeConnectIntroductionAnswer = Schema.decodeUnknownSync(
 export const ConnectCircleContactMessage = Schema.Union([
   ConnectContactMessage,
   Schema.Struct({ kind: Schema.Literal("circle") }),
+  /** There may be something new in the artifact library, for a computer that said it keeps one. */
+  Schema.Struct({ kind: Schema.Literal("library") }),
   Schema.Struct({
     kind: Schema.Literal("introduction"),
     introductionId: GuidString,

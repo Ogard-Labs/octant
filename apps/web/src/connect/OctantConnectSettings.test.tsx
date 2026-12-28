@@ -36,6 +36,14 @@ import {
 } from "./connectHub.test-support";
 import { connectHostOf, ConnectHostStore } from "./useConnectHost";
 
+// The address Octant comes with is not set yet; a test that needs one says so.
+const octant = vi.hoisted(() => ({ address: undefined as string | undefined }));
+vi.mock("@octant/domain/public-octant-connect", () => ({
+  get PUBLIC_OCTANT_CONNECT() {
+    return octant.address;
+  },
+}));
+
 const PROFILE = decodeUserProfile({ accent: "indigo", avatar: { kind: "initials" } });
 const REQUEST = "22222222-2222-4222-8222-222222222222";
 const STUDIO = "44444444-4444-4444-8444-444444444444";
@@ -45,7 +53,10 @@ const PASSKEY = "88888888-8888-4888-8888-888888888888";
 const NOW = Date.parse("2026-12-22T12:00:00.000Z");
 const minutesAgo = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
 
-beforeEach(() => localStorage.clear());
+beforeEach(() => {
+  localStorage.clear();
+  octant.address = undefined;
+});
 afterEach(() => void vi.useRealTimers());
 
 const NONE_PAIRED = () => undefined;
@@ -225,6 +236,51 @@ describe("Octant Connect on Settings › Computers & devices", () => {
     expect(operations).not.toContain("connect-account");
     expect(screen.queryByRole("group", { name: "Account" })).toBeNull();
     expect(screen.queryByRole("switch")).toBeNull();
+  });
+
+  it("goes straight to the email address at the service Octant comes with, or to another server", async () => {
+    octant.address = "https://connect.octant.example";
+    const { commands, hub, operations } = connectHub({
+      status: connectStatus(),
+      answer: (command) => ({
+        status: "ok",
+        connect: connectStatus(
+          command.kind === "ask-email-code"
+            ? { signIn: waiting({ kind: "email", email: command.email, delivery: "mail" }) }
+            : {},
+        ),
+      }),
+    });
+    show({ hub });
+    await userEvent.type(await screen.findByLabelText("Email address"), "ada@example.com");
+    expect(screen.queryByRole("textbox", { name: "Address" })).toBeNull();
+    expect(screen.getByText("connect.octant.example mails you an eight-digit code.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Use a passkey" })).toBeEnabled();
+    expect(screen.queryByText(/A service you run yourself/)).toBeNull();
+    expect(operations.filter((operation) => operation !== "connect-status")).toEqual([]);
+
+    await userEvent.click(screen.getByRole("button", { name: "Use another server" }));
+    expect(
+      screen.getByText(/Phone notifications still go through connect.octant.example/),
+    ).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Use connect.octant.example" }));
+    await userEvent.click(screen.getByRole("button", { name: "Send code" }));
+    expect(await screen.findByText(/If ada@example.com may sign in/)).toBeVisible();
+    expect(commands).toEqual([
+      { kind: "ask-email-code", address: octant.address, email: "ada@example.com" },
+    ]);
+  });
+
+  it("starts a sign-in that ended at another server from that server", async () => {
+    octant.address = "https://connect.octant.example";
+    const { hub } = connectHub({
+      status: connectStatus({ signedIn: signedInAs({ contact: "ended" }) }),
+    });
+    show({ hub });
+    expect(await screen.findByRole("textbox", { name: "Address" })).toHaveValue(
+      "octant.example.com",
+    );
+    expect(screen.queryByLabelText("Email address")).toBeNull();
   });
 
   it("says why an address is not usable, and asks for a name alone", async () => {
@@ -1149,6 +1205,56 @@ describe("Octant Connect on Settings › Computers & devices", () => {
     await waitFor(() =>
       expect(commands.at(-1)).toEqual({ kind: "sign-out-entry", entryId: PHONE }),
     );
+  });
+
+  it("asks once more where it cannot tell what a computer sent last", async () => {
+    const { commands, hub } = connectHub({
+      status: connectStatus({ signedIn: signedInAs() }),
+      account: () => ({
+        ...account,
+        leftBehind: [{ member: "cd".repeat(32), computer: true, acceptedAt: minutesAgo(5) }],
+      }),
+      answer: (command, status) =>
+        "anyway" in command
+          ? { status: "ok", connect: status }
+          : {
+              status: "refused",
+              kind: command.kind === "take-off" ? "library-last" : "library-no-end",
+              connect: status,
+            },
+    });
+    show({ hub });
+    await userEvent.click(await screen.findByRole("button", { name: "Sign out Anything it says" }));
+    await userEvent.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Sign out" }),
+    );
+    const anyway = await screen.findByRole("dialog", { name: "Sign out Anything it says anyway?" });
+    expect(anyway).toHaveTextContent(
+      "This computer cannot check what that one sent last. Another of your computers that syncs artifacts can. If you go on here, the last artifacts Anything it says sent may be left out on your other computers.",
+    );
+    await userEvent.click(within(anyway).getByRole("button", { name: "Sign out anyway" }));
+    await waitFor(() =>
+      expect(commands).toEqual([
+        { kind: "sign-out-entry", entryId: STUDIO },
+        { kind: "sign-out-entry", entryId: STUDIO, anyway: true },
+      ]),
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Take off Earlier computer" }));
+    await userEvent.click(
+      within(await screen.findByRole("dialog", { name: "Take Earlier computer off?" })).getByRole(
+        "button",
+        { name: "Take off" },
+      ),
+    );
+    const last = await screen.findByRole("dialog", { name: "Take Earlier computer off anyway?" });
+    expect(last).toHaveTextContent(
+      "Only that one can open the artifacts on Octant Connect. After this, nobody can without a recovery code.",
+    );
+    expect(last).not.toHaveTextContent("may be left out");
+    await userEvent.click(within(last).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(commands.slice(2)).toEqual([{ kind: "take-off", member: "cd".repeat(32) }]);
   });
 
   it("says when a device it signed out may still be accepted by the others", async () => {

@@ -6,6 +6,8 @@ import type { MobileRemoteTransport } from "@octant/client-runtime";
 import type { MobileThreadViews } from "@octant/contracts";
 import { defaultShellSettings } from "@octant/domain/shell-policy";
 import { ThemeProvider } from "../../design-system/theme";
+import { joinThreadFolders } from "@octant/domain/thread-folder-catalog";
+import { ThreadFoldersContext } from "../inbox/useThreadFolders";
 import { ThreadSettings } from "./ThreadSettings";
 
 type FetchInput = Parameters<MobileRemoteTransport["authenticatedFetch"]>[0];
@@ -23,6 +25,7 @@ const state = vi.hoisted(() => {
 const turn = vi.hoisted(() =>
   vi.fn(async (_hostId: string, _on: boolean): Promise<string | undefined> => undefined),
 );
+const turnOn = vi.hoisted(() => vi.fn(async (): Promise<string | undefined> => undefined));
 const save = vi.hoisted(() => vi.fn(async (..._saved: ReadonlyArray<unknown>) => undefined));
 vi.mock("react-native", async () => ({
   ...(await vi.importActual<object>("react-native-web")),
@@ -43,7 +46,9 @@ vi.mock("../appearance/AppearanceContext", () => ({
     setGeneral: (choice: { readonly whileTurnRuns?: string }) => {
       state.whileTurnRuns = choice.whileTurnRuns;
     },
-    setThreadArrangement: () => undefined,
+    setThreadArrangement: (arrangement: string) => {
+      state.arrangement = arrangement;
+    },
     setThreadDensity: () => undefined,
     setHiddenActivity: () => undefined,
   }),
@@ -51,13 +56,9 @@ vi.mock("../appearance/AppearanceContext", () => ({
 vi.mock("../inbox/useThreadViews", () => ({
   useThreadViews: () => ({ demo: false, save, sources: state.sources }),
 }));
-vi.mock("../inbox/useThreadFolders", () => ({
-  useThreadFolders: () => ({
-    computers: state.computers,
-    on: state.computers.some(({ on }) => on),
-    turn,
-  }),
-}));
+vi.mock("../runtime/usePolledResource", () => ({ usePolledResource: () => ({}) }));
+vi.mock("../session/MobileSessionContext", () => ({ useMobileSession: () => ({ hosts: [] }) }));
+vi.mock("../inbox/useOwnComputers", () => ({ useOwnComputers: () => [] }));
 // The real row opens a sheet; its choices stand open here.
 vi.mock("../ui/ChoiceRow", () => ({
   ChoiceRow: (props: {
@@ -120,6 +121,7 @@ afterEach(() => {
   act(() => root.unmount());
   save.mockClear();
   turn.mockReset();
+  turnOn.mockReset();
 });
 const seen = (testId: string) => {
   const found = host.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
@@ -128,7 +130,26 @@ const seen = (testId: string) => {
 };
 const press = (testId: string) => act(async () => seen(testId).click());
 const open = () =>
-  act(async () => root.render(createElement(ThemeProvider, null, createElement(ThreadSettings))));
+  act(async () =>
+    root.render(
+      createElement(
+        ThreadFoldersContext,
+        {
+          value: {
+            computers: state.computers,
+            on: state.computers.some(({ on }) => on),
+            current: joinThreadFolders([]),
+            canFile: () => false,
+            file: async () => undefined,
+            change: async () => undefined,
+            turn,
+            turnOn,
+          },
+        },
+        createElement(ThemeProvider, null, createElement(ThreadSettings)),
+      ),
+    ),
+  );
 
 it("sets where replies start on the computer chosen and on no other", async () => {
   const [studio, laptop] = [computer("a"), computer("b")];
@@ -185,14 +206,32 @@ it("steers while a turn runs until the person chooses to queue, whatever compute
   expect(seen("mobile-settings-while-turn-runs").dataset.selected).toBe("queue");
 });
 
-it("turns thread folders on for one computer, and offers the arrangement once one has them", async () => {
+it("offers Groups once a computer can keep them, and choosing it turns them on", async () => {
+  state.sources = [];
+  await open();
+  expect(host.querySelector('[data-testid="mobile-settings-arrangement-folders"]')).toBeNull();
+
+  state.computers = [{ hostId: "a", label: "Studio", on: false }];
+  await open();
+  turnOn.mockResolvedValue("The computer didn’t save the change. Try again.");
+  await press("mobile-settings-arrangement-folders");
+  expect(state.arrangement).toBe("folders");
+  expect(turnOn).toHaveBeenCalledTimes(1);
+  expect(state.alerts).toEqual(["Couldn’t save the change"]);
+
+  state.computers = [{ hostId: "a", label: "Studio", on: true }];
+  await open();
+  await press("mobile-settings-arrangement-folders");
+  expect(turnOn).toHaveBeenCalledTimes(1);
+});
+
+it("turns thread groups on and off for one computer", async () => {
   state.sources = [];
   state.computers = [
     { hostId: "a", label: "Studio", on: false },
     { hostId: "b", label: "Laptop", on: false },
   ];
   await open();
-  expect(host.querySelector('[data-testid="mobile-settings-arrangement-folders"]')).toBeNull();
   const flip = (testId: string) =>
     act(async () => seen(testId).querySelector<HTMLElement>("input")?.click());
   await flip("mobile-settings-folders-b");
@@ -202,8 +241,4 @@ it("turns thread folders on for one computer, and offers the arrangement once on
   turn.mockResolvedValue("The computer didn’t save the change. Try again.");
   await flip("mobile-settings-folders-a");
   expect(state.alerts).toEqual(["Couldn’t save the change"]);
-
-  state.computers = [{ hostId: "b", label: "Laptop", on: true }];
-  await open();
-  expect(seen("mobile-settings-arrangement-folders")).toBeDefined();
 });

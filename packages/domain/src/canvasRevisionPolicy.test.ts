@@ -60,7 +60,7 @@ const definition = {
       schemaVersion: CANVAS_SCHEMA_VERSION,
       kind: "heading",
       level: 1,
-      text: "A bounded Canvas",
+      text: "A bounded artifact",
     },
   ],
 } as const;

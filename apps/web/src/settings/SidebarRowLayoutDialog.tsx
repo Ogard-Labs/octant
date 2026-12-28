@@ -308,7 +308,7 @@ export function SidebarRowPreviewList(props: {
                   ...(sample.projectId === undefined ? {} : { projectId: sample.projectId }),
                 }
               : {})}
-            {...(sidebarRowShowsComputer(sample.environment)
+            {...(sidebarRowShowsComputer(sample.environment, props.layout)
               ? { environment: sample.environment }
               : {})}
             {...(sample.checkout === undefined ? {} : { checkout: sample.checkout })}
@@ -912,10 +912,10 @@ export function SidebarRowLayoutEditor(props: SidebarRowLayoutEditorProps) {
       {/* The sidebar's own names for its two arrangements. The values are
           the stored layout keys, which keep the words they were saved under. */}
       <OctantToggleGroupItem data-setting-id="sidebar-activity-rows" value="activity">
-        List
+        Activity
       </OctantToggleGroupItem>
       <OctantToggleGroupItem data-setting-id="sidebar-projects-rows" value="projects">
-        Project tree
+        Projects
       </OctantToggleGroupItem>
     </OctantToggleGroup>
   );
@@ -1157,7 +1157,7 @@ export function SidebarRowLayoutEditor(props: SidebarRowLayoutEditorProps) {
       type="button"
       variant="secondary"
     >
-      {otherView === "activity" ? "Copy from List" : "Copy from Project tree"}
+      {otherView === "activity" ? "Copy from Activity" : "Copy from Projects"}
     </OctantButton>
   );
   const reset = (

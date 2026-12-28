@@ -103,7 +103,7 @@ function fixture(authorize: () => boolean = () => true) {
             schemaVersion: CANVAS_SCHEMA_VERSION,
             kind: "heading",
             level: 1,
-            text: "A bounded Canvas",
+            text: "A bounded artifact",
           },
           {
             blockId: "block-2",

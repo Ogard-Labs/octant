@@ -469,90 +469,104 @@ describe("SidebarThreadRowContent default layout", () => {
       />,
     );
 
-  it("gives the title its own line, over how the thread stands, where it is, what it carries and the time", () => {
+  it("reads the Project and how the thread stands, then the title, then where it runs and what it carries", () => {
     const { container } = defaultRow({
       age: { label: "14m" },
       checkout: { checkoutKind: "managed-worktree", label: "feature/rows" },
       environment: { label: "Build box", kind: "remote" },
+      issueKey: { reference: "ABC-12", name: "Tidy rows", state: "open" },
       pullRequest,
       runningSubagentCount: 2,
       state: working,
     });
     const line = (key: string) => container.querySelector(`[data-line="${key}"]`);
-    expect(line("top")).toHaveTextContent(/^Tighten the sidebar$/);
-    const carries = line("middle");
-    expect(
-      carries?.querySelector(".sidebar-navigation__thread-context")?.firstElementChild,
-    ).toHaveTextContent(/^Working$/);
-    expect(carries).toHaveTextContent("Harbor");
-    expect(carries).toHaveTextContent("Build box");
+    expect(line("top")).toHaveTextContent(/^Harbor ?Working 14m$/);
+    const state = line("top")?.querySelector(".sidebar-navigation__thread-state");
+    expect(state?.parentElement).toHaveClass("sidebar-navigation__thread-end");
+    expect(state).toHaveTextContent(/^Working 14m$/);
+    expect(line("middle")).toHaveTextContent(/^Tighten the sidebar$/);
+    const carries = line("bottom");
+    expect(carries).toHaveTextContent(/^Build box/);
     expect(carries?.querySelector('[data-count="subagents"]')).toHaveTextContent("2");
     expect(carries?.querySelector(".sidebar-navigation__thread-pr")).toHaveTextContent("#1205");
-    expect(carries).not.toHaveTextContent("feature/rows");
-    const end = carries?.querySelector(".sidebar-navigation__thread-end");
-    expect(end?.firstElementChild).toHaveAttribute("title", "Claude");
-    expect(end?.lastElementChild).toHaveTextContent(/^14m$/);
-    expect(line("bottom")).toBeNull();
+    expect(carries?.querySelector('[data-count="issue-key"]')).toHaveTextContent("ABC-12");
+    expect(carries?.lastElementChild).toHaveAttribute("title", "Claude");
+    expect(container).not.toHaveTextContent("feature/rows");
   });
 
   it.each([
-    ["a Project alone", {}],
-    ["another computer", { environment: { kind: "remote", label: "Studio" } }],
-    ["working agents", { runningSubagentCount: 2 }],
-    ["linked issues", { issueCount: 1 }],
-  ] as const)(
-    "draws two lines for %s, the second ending in the provider's mark and the time",
-    (_, facts) => {
-      const { container } = defaultRow(facts);
-      const lines = [...container.querySelectorAll("[data-line]")];
-      expect(lines.map((line) => line.getAttribute("data-line"))).toEqual(["top", "middle"]);
-      expect(lines[0]).toHaveTextContent(/^Tighten the sidebar$/);
-      expect(lines[1]).toHaveTextContent(/^Harbor.*3h$/);
-      expect(
-        lines[1]?.querySelector(
-          ".sidebar-navigation__thread-end > .sidebar-navigation__thread-provider",
-        ),
-      ).toHaveAttribute("title", "Claude");
-    },
-  );
-
-  it("draws one line when there is nothing for the second but the time, and keeps it one in any state", () => {
-    const quiet = {
-      age: { label: "5h" },
-      layout: DEFAULT_SIDEBAR_ROW_LAYOUTS.activity,
-      provider: { displayName: "Claude", driverKind: "claude" },
-      title: "Keep the sidebar steady while switching modes",
-    };
-    const { container, rerender } = render(<SidebarThreadRowContent {...quiet} />);
-    const line = (key: string) => container.querySelector(`[data-line="${key}"]`);
-    expect(line("top")).toHaveTextContent("Keep the sidebar steady while switching modes");
-    expect(line("top")?.querySelector(".sidebar-navigation__thread-age")).toHaveTextContent("5h");
-    expect(line("top")?.querySelector(".sidebar-navigation__thread-provider")).toHaveAttribute(
+    ["this computer", { environment: { kind: "local", label: "Studio" } }, /^Studio$/],
+    ["another computer", { environment: { kind: "remote", label: "Build box" } }, /^Build box$/],
+    ["working agents", { runningSubagentCount: 2 }, /^2$/],
+    ["linked issues", { issueCount: 1 }, /^1$/],
+  ] as const)("draws three lines for a row that carries %s", (_, facts, carried) => {
+    const { container } = defaultRow(facts);
+    const lines = [...container.querySelectorAll("[data-line]")];
+    expect(lines.map((line) => line.getAttribute("data-line"))).toEqual([
+      "top",
+      "middle",
+      "bottom",
+    ]);
+    expect(lines[0]).toHaveTextContent(/^Harbor ?3h$/);
+    expect(lines[1]).toHaveTextContent(/^Tighten the sidebar$/);
+    expect(lines[2]).toHaveTextContent(carried);
+    expect(lines[2]?.querySelector(".sidebar-navigation__thread-provider")).toHaveAttribute(
       "title",
       "Claude",
     );
-    // The second line is not opened for the time and the provider's mark.
-    expect(line("middle")).toBeNull();
-    expect(line("bottom")).toBeNull();
+  });
 
-    for (const state of [working, permission, ready]) {
-      rerender(<SidebarThreadRowContent {...quiet} state={state} />);
-      expect(container.querySelectorAll("[data-line]")).toHaveLength(1);
-      // The mark and the time; the word would take the title's width.
-      const end = line("top")?.querySelector(".sidebar-navigation__thread-end");
-      expect(end?.firstElementChild).toHaveAttribute("title", state.text);
-      expect(end?.querySelector(".status-mark")).not.toBeNull();
-      expect(end).toHaveTextContent(/^5h$/);
+  it("ends the title's line in the provider's mark when a row carries nothing else", () => {
+    const { container } = defaultRow({});
+    const lines = [...container.querySelectorAll("[data-line]")];
+    expect(lines.map((line) => line.getAttribute("data-line"))).toEqual(["top", "middle"]);
+    expect(lines[1]?.querySelector(".sidebar-navigation__thread-provider")).toHaveAttribute(
+      "title",
+      "Claude",
+    );
+  });
+
+  it("keeps one height for a row whatever its state", () => {
+    const { container, rerender } = defaultRow({});
+    for (const state of [working, permission, ready, undefined]) {
+      rerender(
+        <SidebarThreadRowContent
+          age={{ label: "5h" }}
+          environment={{ kind: "local", label: "Studio" }}
+          layout={DEFAULT_SIDEBAR_ROW_LAYOUTS.activity}
+          projectName="Harbor"
+          provider={{ displayName: "Claude", driverKind: "claude" }}
+          title="Keep the sidebar steady while switching modes"
+          {...(state === undefined ? {} : { state })}
+        />,
+      );
+      expect(container.querySelectorAll("[data-line]")).toHaveLength(3);
     }
+  });
+
+  it("counts the pull requests beyond the newest beside its mark, with its number in the tooltip", () => {
+    const { container } = render(
+      <SidebarThreadRowContent
+        layout={{ ...DEFAULT_SIDEBAR_ROW_LAYOUTS.activity, activityFeed: true }}
+        morePullRequests={15}
+        projectName="Harbor"
+        pullRequest={pullRequest}
+        title="Tighten the sidebar"
+      />,
+    );
+    const mark = container.querySelector(".sidebar-navigation__thread-pr");
+    expect(mark).toHaveTextContent(/^\+15$/);
+    expect(mark).toHaveAttribute("title", expect.stringContaining("#1205"));
+    expect(mark).toHaveAccessibleName(expect.stringContaining("#1205"));
   });
 
   it("keeps the distinguishing end of similar one-line titles", () => {
     for (const ending of ["desktop", "mobile"]) {
       const title = `Tidy the release notes for ${ending}`;
       const { container, unmount } = defaultRow({ similarTitle: true, title });
-      const top = container.querySelector('[data-line="top"]');
-      expect(top?.querySelector(".sidebar-navigation__thread-title")?.textContent).toBe(title);
-      expect(top?.querySelector(".middle-truncated-text__tail")).toHaveTextContent(ending);
+      const line = container.querySelector('[data-line="middle"]');
+      expect(line?.querySelector(".sidebar-navigation__thread-title")?.textContent).toBe(title);
+      expect(line?.querySelector(".middle-truncated-text__tail")).toHaveTextContent(ending);
       unmount();
     }
   });
@@ -702,7 +716,7 @@ describe("SidebarThreadRowContent default layout", () => {
     expect(container.querySelector(".sidebar-navigation__thread-word")).toBeNull();
   });
 
-  it("says a row's state once, as one mark and one word, whatever the state", () => {
+  it("says a row's state once, as one mark, one word and one time, whatever the state", () => {
     for (const [state, word] of [
       [working, "Working"],
       [permission, "Needs you"],
@@ -715,9 +729,9 @@ describe("SidebarThreadRowContent default layout", () => {
       expect(container.querySelectorAll(".sidebar-navigation__thread-word")).toHaveLength(0);
       expect(marks[0]?.querySelectorAll(".status-mark")).toHaveLength(1);
       expect(marks[0]?.querySelector(".status-mark")).toHaveAttribute("data-tone", state.tone);
-      expect(marks[0]).toHaveTextContent(new RegExp(`^${word}$`));
-      // The time closes the line, outside the state.
-      expect(container.querySelectorAll(".sidebar-navigation__thread-age")).toHaveLength(1);
+      // The word and its time close the line together: "Working 3h".
+      expect(marks[0]).toHaveTextContent(new RegExp(`^${word} 3h$`));
+      expect(container.querySelector(".sidebar-navigation__thread-age")).toBeNull();
       unmount();
     }
   });

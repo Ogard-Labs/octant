@@ -7,6 +7,6 @@
 
 .settings-skeleton__row {
   display: block;
-  height: 52px;
+  height: var(--oct-settings-section-row-h, 52px);
   border-radius: var(--oct-radius-sm);
 }

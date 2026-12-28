@@ -1,6 +1,7 @@
 import type { WhatsNewController } from "../settings/useWhatsNewAfterUpdate";
 import { couldNot, LazyPartBoundary } from "../shell/windowNotice";
 import { computerGroupId } from "../shell/sidebarFolds";
+import type { ArchivedThreadEntry, ArchiveReaders } from "../shell/archivedThreads";
 import type { ContextHealth } from "@octant/contracts/context";
 import type { OctantMode } from "@octant/contracts/modes";
 import { decodeProjectId, type ProjectId } from "@octant/contracts/projects";
@@ -52,7 +53,7 @@ import {
 } from "../shell/sidebarRowProperties";
 import {
   ProjectSidebarSection,
-  type ThreadFoldersSidebarBinding,
+  type ThreadGroupsSidebarBinding,
 } from "../projects/ProjectSidebarSection";
 import { ProjectThreadStatus, type ProjectThreadSource } from "../projects/ProjectThreadList";
 import { isScratchProject } from "../projects/scratchProject";
@@ -142,7 +143,6 @@ export interface SidebarContainerProps {
     | "editCodeThreadCoordinatorBounds"
     | "enterZen"
     | "setCoordinatorFilter"
-    | "startNewCoordinator"
     | "markChatThreadRead"
     | "markCodeFollowUp"
     | "restoreCodeThreadDoneMark"
@@ -171,7 +171,9 @@ export interface SidebarContainerProps {
     | "openPullRequests"
     | "openSelectedProject"
     | "openSearchResult"
+    | "openArchivedThread"
     | "openSettings"
+    | "restoreArchivedThread"
     | "openThreadBoard"
     | "openTodos"
     | "pinChatThreadInPane"
@@ -283,7 +285,9 @@ export interface SidebarContainerProps {
   readonly threadHandOffClient: ReturnType<typeof resolveThreadHandOffClient>;
   /** Absent where this window cannot change memory, which hides Leave no trace. */
   readonly personMemoryClient?: PersonMemoryClient;
-  readonly threadFolders?: ThreadFoldersSidebarBinding;
+  readonly ownGroups?: ThreadGroupsSidebarBinding;
+  /** The host's archive, for the archived threads the person can show in the list. */
+  readonly archiveReaders?: ArchiveReaders;
   readonly workStatus: ReturnType<typeof useWorkThreadNavigation>["status"];
   readonly workspace: ShellSidebarProps["workspace"];
 }
@@ -445,6 +449,20 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
   // reads where thread notices already appear.
   const allProjectsRef = useRef(allProjects);
   allProjectsRef.current = allProjects;
+
+  const { archiveReaders } = props;
+  const archivedThreads = useMemo(
+    () =>
+      archiveReaders === undefined
+        ? undefined
+        : {
+            ...archiveReaders,
+            onOpenThread: actions.openArchivedThread,
+            onRestoreThread: (entry: ArchivedThreadEntry) =>
+              void actions.restoreArchivedThread(entry),
+          },
+    [actions, archiveReaders],
+  );
 
   const rowActions = useMemo(() => {
     const exportThreadFromRow = (
@@ -699,11 +717,6 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
       onRetry: actions.retryWork,
     });
   }
-  // Only expose a folder list for the pane that owns its commands.
-  const threadFolders =
-    props.threadFolders?.controller.state.mode === (activeMode === "code" ? "code" : "work")
-      ? props.threadFolders
-      : undefined;
   const server = useServerCodeProjects();
   const rows = useMemo(
     () =>
@@ -860,7 +873,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     setSharing(undefined);
     actions.setWindowNotice({
       title: "Making a private copy",
-      detail: "It opens as a Canvas when it is ready.",
+      detail: "It opens as an artifact when it is ready.",
     });
     void prepareThreadSnapshot(prepare, mode, threadId, (card) => {
       void actions.openCanvas({
@@ -959,7 +972,6 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
       <ShellSidebar
         accountCurrent={accountPageOpen}
         drafts={props.drafts}
-        onNewCoordinator={actions.startNewCoordinator}
         {...(activeSidebarDestination === undefined
           ? {}
           : {
@@ -1113,7 +1125,8 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                         </>
                       ),
                     }}
-                    {...(threadFolders === undefined ? {} : { threadFolders })}
+                    {...(props.ownGroups === undefined ? {} : { ownGroups: props.ownGroups })}
+                    archivedThreads={archivedThreads}
                     projectViewsMode="all"
                     projectViewSwitcherPresentation={settings.projectViewSwitcherPresentation}
                     onProjectViewSwitcherPresentationChange={(presentation) =>

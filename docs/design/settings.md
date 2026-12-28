@@ -8,8 +8,10 @@ Settings is a page in the window's stage, like the Inbox: the rail and the
 sidebar stay beside it and keep working (maintainer decision, 2026-12-23). It
 is two columns on the page's own ground with one hairline between them: the
 list of its pages, and the open page. The list does not take the sidebar's
-ground, or it would read as a second sidebar beside the first. Both columns
-stay opaque under Glass. Settings is a region named **Settings**, not a dialog:
+ground, or it would read as a second sidebar beside the first. Under Glass and
+over a [background](application-ground.md) both columns are as see-through as every
+other page: opaque, Settings was the one place where neither showed, on the page
+where a person chooses them (maintainer request, 2026-12-27). Settings is a region named **Settings**, not a dialog:
 no scrim, no frame, no focus trap, and no close button of its own.
 
 **Opening.** Settings opens from the account menu, the command palette, a link
@@ -445,9 +447,21 @@ Sound, Banner and sound, or Off for every banner; Banner by default in the
 desktop app and Off in a browser; kept on this device only) and its **Show
 notices in the app** switch, off by default, a row of its own
 ([Workspace: Desktop notifications](workspace.md#desktop-notifications)), then
-what Octant sends while a person is away: **Phone notifications**, whose
-Apple push key and Google service account are rows in the same group as its
-switches, each saying whether it is stored, with **Add key…** or **Add
+what Octant sends while a person is away: **Phone notifications**, whose second
+row, **Send through**, chooses between a [phone notification
+service](octant-connect.md#phone-notifications) and **Your own keys** and says
+under the choice who can read what. It offers **Octant's service** once there is
+one, and **Octant Connect server…**, which opens the address in a Settings
+form dialog, filled in with the Connect this computer is signed in to. The
+address is kept only when a service answers there. With **Your own keys** the
+Apple push key and Google service account are rows in the same group, with
+**Development build**, and they are hidden while a service sends, since nothing
+uses them then. Where [Octant comes with a
+service](octant-connect.md#the-address-octant-comes-with), the switch says that
+notifications go through it and that it cannot read their text, and **Send
+through** and its rows are in a closed **Advanced** fold, since another server or
+your own keys reach only an app the person built and signed themselves. The fold
+names the way in use when it is another one. Each key row says whether it is stored, with **Add key…** or **Add
 account…** opening the fields in a Settings form dialog (a key is set once,
 so its four fields no longer fill the page every visit). The group's last row,
 in the shared notice as Automation notifications ends its group (a grey box
@@ -768,8 +782,14 @@ a "…" menu that puts it in another place, and a move is announced with where
 the row landed ("Board moved to Hidden, position 1 of 2"); Inbox cannot be
 hidden, so its row says "Always shown" in the menu's place, and only the
 workspace destinations (Agents, Automations, Artifacts) can wait under More;
-Headings in the thread list, on by default, sidebar background, and Thread rows: the slot-based row editor on the page itself, one
-list at a time (List, Project tree, the sidebar's own names for its two arrangements), drawn as the sidebar's dialog
+Headings in the thread list, on by default, sidebar background, **Thread groups**
+([Thread groups](workspace.md#thread-groups), off until the person turns it on or chooses
+Groups in the sidebar; on, it shows **Let agents suggest groups**, on by default, and
+**Sort new threads into groups**, off by default; off, it keeps the groups and rules; the
+person's paired phone has the same switch for each computer under Settings › Threads, and
+the two under it stay on the computer; it stood under Experimental until 2026-12-27, whose
+links and search words still lead here), and Thread rows: the slot-based row editor on the page itself, one
+list at a time (Activity, Projects, the sidebar's own names for the two views whose rows differ), drawn as the sidebar's dialog
 draws it, with the live preview above the layout at a sidebar's width and
 Copy from the other list and Reset at its foot). A page says once what its settings apply to, and only where that differs from
 row to row: one line at the page's foot names what most of them apply to and then
@@ -918,8 +938,9 @@ Below the list, still on Devices, come the set-up guide, **Pair a device**,
 Connections holds **Remote listener**, **Octant Connect**, **Public entrance**,
 **Public links**, the map of **Connections** and the hub. Sync & activity holds
 **Sync**, where new work runs, **Access activity**, **Phones receiving
-notifications** and **Agent access**. A device that paired unseen stands first
-in the list.
+notifications** and **Agent access**. When Sync goes [through Octant
+Connect](connect-artifact-library.md#where-it-appears), that has a part of its
+own under it. A device that paired unseen stands first in the list.
 
 The guide, **What do you want to do remotely?**, is there until a device or a
 computer is paired or listed, and whenever a link names it. **Public entrance**
@@ -1199,7 +1220,10 @@ shows one line saying so.
 
 - **Signed out,** the section is one group: **Address** with **Continue**, then the
   ways that service offers: **Email address** with its send button, **Passkey**
-  when one can work there, and the provider's button. After a mail, a row asks
+  when one can work there, and the provider's button. Where [Octant comes with an
+  address](octant-connect.md#the-address-octant-comes-with), the group starts with
+  **Email address** and **Passkey** for it, and **Address** is the last row, with
+  **Use another server**. After a mail, a row asks
   for its eight-digit code. After a passkey or a provider it says **Finish in your browser**,
   with **Open it again** and **Cancel**, and goes on by itself. A refusal is
   said in red under its field. **Set up your own Octant Connect** is a fold with
@@ -1289,16 +1313,11 @@ over. Older settings decode both `browserPageToolsEnabled` and
 `cloudMachineProvisioningEnabled` as false. The store version advances so
 older hosts cannot replay settings they do not understand.
 
-- **Workspace** holds [Bots](bots.md#experimental-host-switch), [Workflows](workflows.md#settings)
-  and [Thread folders](workspace.md#sidebar-thread-folders), all off by default.
+- **Workspace** holds [Bots](bots.md#experimental-host-switch) and
+  [Workflows](workflows.md#settings), both off by default.
   Only a local window can change Bots. Paired replacements preserve the host's
   choice and Navigator cannot change it.
-  Turning on Thread folders reveals **Let agents propose folders** (on by
-  default) and **Auto-file new threads** (off by default). Turning it off
-  keeps saved folders and rules. The person's paired phone has the same
-  Thread folders switch for each computer under Settings › Threads, and the
-  two choices under it stay on the computer. Links from This computer and Sidebar follow
-  the controls here. A hidden folder option leads to the Thread folders switch.
+  Links from This computer follow the controls here.
 - **Browser and cloud** holds two host switches, both off by default.
   With [Browser page tools](browser-agent-tool.md#page-declared-tools) on,
   agents can list and call forms a website declares as tools (WebMCP).

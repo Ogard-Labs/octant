@@ -11,6 +11,7 @@ import { ScreenHeader } from "../navigation/ScreenHeader";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { useMobileSession } from "../session/MobileSessionContext";
 import { ChipStrip } from "../ui/ChipStrip";
+import { filterLine } from "../ui/filterLine";
 import { ChoicePill } from "../ui/ChoicePill";
 import { EmptyPlace } from "../ui/EmptyPlace";
 import { GroupHeading } from "../ui/GroupHeading";
@@ -111,7 +112,6 @@ export function AutomationsScreen(props: {
         content: { flexGrow: 1, paddingBottom: NEW_BUTTON_CLEARANCE + space.lg },
         column: { width: "100%", maxWidth: 720, alignSelf: "center" },
         filterStrip: { marginBottom: space.xs },
-        filters: { gap: space.sm, paddingHorizontal: space.md, paddingVertical: space.xs },
         notice: {
           ...typography.meta,
           color: colors.textSecondary,
@@ -170,8 +170,9 @@ export function AutomationsScreen(props: {
     >
       <View style={styles.column}>
         {automations.length === 0 ? null : (
-          <ChipStrip contentContainerStyle={styles.filters} style={styles.filterStrip}>
+          <ChipStrip contentContainerStyle={filterLine(false)} style={styles.filterStrip}>
             <ChoicePill
+              look="filter"
               neutral="any"
               onSelect={(group) => setFilter((current) => ({ ...current, group }))}
               options={STATUS_OPTIONS}
@@ -181,6 +182,7 @@ export function AutomationsScreen(props: {
             />
             {severalComputers ? (
               <ChoicePill
+                look="filter"
                 neutral="all"
                 onSelect={(hostId) => setFilter((current) => ({ ...current, hostId }))}
                 options={[

@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../ui/Text";
 import { MOBILE_COPY } from "../copy";
-import { radii, space, typography, useTheme } from "../../design-system";
+import { LARGE_TEXT, radii, space, typography, useTheme } from "../../design-system";
 import { ThreadRowSwipe, type SwipeAction } from "../inbox/ThreadRowSwipe";
 import { compactAge } from "../inbox/threadRowState";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
@@ -14,6 +14,7 @@ import {
   statusChipInk,
   statusInk,
 } from "../ui/statusPresentation";
+import { useTextScale } from "../ui/textSizes";
 import {
   pullRequestBadges,
   pullRequestChecks,
@@ -28,10 +29,12 @@ import {
 import { t } from "../language/translate";
 
 /**
- * One pull request in the list using the desktop's row anatomy at phone scale:
- * a 16px state glyph, a two-line title with one quiet trailing attention chip
- * (or a passing check), a single meta line with author, age, host and tabular
- * number at the trailing edge, plus native swipe actions when live.
+ * One pull request in the list: a 16px state glyph, a title with the row's
+ * whole width, a meta line with author, age, host and tabular number at the
+ * trailing edge, and one line that says how it stands, plus native swipe
+ * actions when live. Chips beside the title took up to half of it in the
+ * 300-point sidebar ("Fix the dark theme's c…") and said again what the line
+ * under it says, so the standing is words in that line, each said once.
  */
 export function PullRequestRow(props: {
   readonly pullRequest: MobilePullRequest;
@@ -64,12 +67,16 @@ export function PullRequestRow(props: {
   const checksIcon = STATUS_GLYPH_ICONS[checks.glyph];
   const mark = pullRequestStateMark(row);
   const markIcon = STATUS_GLYPH_ICONS[mark.glyph];
-  const readyCheck =
+  // Grouped by status, the heading over the row says this already.
+  const ready =
+    props.hideRepository === true &&
     row.state === "open" &&
     !row.draft &&
     attention === undefined &&
     row.checks === "passing" &&
     row.mergeability === "mergeable";
+  const fontScale = useTextScale();
+  const large = fontScale >= LARGE_TEXT;
   const styles = useMemo(
     () =>
       StyleSheet.create({
@@ -88,27 +95,14 @@ export function PullRequestRow(props: {
         pressed: { backgroundColor: colors.controlHover },
         glyph: { width: 20, marginTop: 10, marginRight: 10, alignItems: "center" },
         body: { flex: 1, paddingVertical: 8, paddingRight: inset ? 10 : space.md, gap: 3 },
-        line: { flexDirection: "row", alignItems: "flex-start", gap: space.sm },
         title: {
-          flex: 1,
           color: colors.textPrimary,
           fontSize: typography.body.fontSize,
           fontWeight: "500",
         },
-        trailing: { flexDirection: "row", alignItems: "center", gap: 6, paddingTop: 1 },
-        chip: {
-          paddingHorizontal: 7,
-          paddingVertical: 1,
-          borderRadius: radii.pill,
-          overflow: "hidden",
-          fontSize: typography.meta.fontSize,
-          fontWeight: "600",
-          // A chip is the neutral fill; only its word takes a positive or
-          // negative ink, and never amber (DESIGN.md, OctantStatusChip).
-          backgroundColor: colors.control,
-        },
         metaRow: { flexDirection: "row", alignItems: "center", gap: space.sm },
         place: { flex: 1, color: colors.textTertiary, fontSize: typography.meta.fontSize },
+        stale: { color: colors.textSecondary, fontWeight: "500" },
         number: {
           color: colors.textTertiary,
           fontSize: typography.meta.fontSize,
@@ -117,7 +111,7 @@ export function PullRequestRow(props: {
         facts: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", columnGap: 10 },
         fact: { flexDirection: "row", alignItems: "center", gap: 3 },
         factText: { fontSize: typography.detail.fontSize, fontVariant: ["tabular-nums"] },
-        // Queued, auto-merge and babysat are states, so not the accent.
+        // How it stands, queued, auto-merge and babysat are states, so not the accent.
         badge: {
           color: colors.textSecondary,
           fontSize: typography.detail.fontSize,
@@ -206,6 +200,28 @@ export function PullRequestRow(props: {
     props.hostLabel,
   ].filter((part): part is string => part !== undefined && part.length > 0);
 
+  // Its checks say themselves how many failed or still run.
+  const counted = open && row.checkCounts !== undefined;
+  const standing =
+    attention === undefined
+      ? ready
+        ? { label: MOBILE_COPY.pullRequestsReady, ink: colors.success }
+        : undefined
+      : counted && "tone" in attention && attention.ofChecks === true
+        ? undefined
+        : {
+            label: attention.label,
+            ink:
+              "state" in attention
+                ? pullRequestStateInk(attention.state, colors)
+                : statusChipInk(attention.tone, colors),
+          };
+  // What stops it comes first; what it only waits on follows its checks.
+  const stops = attention !== undefined && "tone" in attention && attention.tone === "negative";
+  const standingWords =
+    standing === undefined ? null : (
+      <Text style={[styles.badge, { color: standing.ink }]}>{standing.label}</Text>
+    );
   const rowContent = (
     <Pressable
       accessibilityLabel={[
@@ -235,73 +251,60 @@ export function PullRequestRow(props: {
         <Icon color={pullRequestStateInk(mark.state, colors)} name={markIcon} size={16} />
       </View>
       <View style={styles.body}>
-        <View style={styles.line}>
-          <Text numberOfLines={2} style={styles.title}>
-            {title}
-          </Text>
-          <View style={styles.trailing}>
-            {stale === true ? (
-              <Text
-                style={[styles.chip, { color: colors.textSecondary }]}
-                testID={`mobile-pr-stale-${row.number}`}
-              >
-                {MOBILE_COPY.pullRequestStaleBadge}
-              </Text>
-            ) : null}
-            {attention !== undefined ? (
-              <Text
-                style={[
-                  styles.chip,
-                  {
-                    color:
-                      "state" in attention
-                        ? pullRequestStateInk(attention.state, colors)
-                        : statusChipInk(attention.tone, colors),
-                  },
-                ]}
-              >
-                {attention.label}
-              </Text>
-            ) : readyCheck ? (
-              <Icon color={colors.success} name="checkmark-circle-outline" size={16} />
-            ) : null}
-          </View>
-        </View>
+        <Text numberOfLines={large ? 4 : 2} style={styles.title}>
+          {title}
+        </Text>
         <View style={styles.metaRow}>
           <Text numberOfLines={1} style={styles.place}>
+            {stale === true ? (
+              <Text style={styles.stale} testID={`mobile-pr-stale-${row.number}`}>
+                {MOBILE_COPY.pullRequestStaleBadge}
+                {" · "}
+              </Text>
+            ) : null}
             {metaParts.join(" · ")}
           </Text>
           <Text style={styles.number}>{pullRequestNumber(row)}</Text>
         </View>
-        {open &&
-        (row.checkCounts !== undefined || badges.length > 0 || stackLabel !== undefined) ? (
+        {standing !== undefined ||
+        (open && (counted || badges.length > 0 || stackLabel !== undefined)) ? (
           <View style={styles.facts}>
-            {row.checkCounts !== undefined ? (
+            {stops ? standingWords : null}
+            {counted && row.checkCounts !== undefined ? (
               <View style={styles.fact}>
-                <PullRequestChecksDonut
-                  failed={
-                    row.checks === "failing" ? Math.max(1, row.failingChecks?.length ?? 1) : 0
-                  }
-                  passed={row.checkCounts.passed}
-                  pending={
-                    row.checks === "pending"
-                      ? Math.max(1, row.checkCounts.total - row.checkCounts.passed)
-                      : 0
-                  }
-                  total={row.checkCounts.total}
-                />
+                {/* The mark and the words say what the meter draws, and in the
+                    sidebar its room is what breaks this line in two. */}
+                {inset ? null : (
+                  <PullRequestChecksDonut
+                    failed={
+                      row.checks === "failing" ? Math.max(1, row.failingChecks?.length ?? 1) : 0
+                    }
+                    passed={row.checkCounts.passed}
+                    pending={
+                      row.checks === "pending"
+                        ? Math.max(1, row.checkCounts.total - row.checkCounts.passed)
+                        : 0
+                    }
+                    total={row.checkCounts.total}
+                  />
+                )}
                 <Icon color={statusInk(checks.tone, colors)} name={checksIcon} size={13} />
                 <Text style={[styles.factText, { color: statusInk(checks.tone, colors) }]}>
                   {checks.label}
                 </Text>
               </View>
             ) : null}
-            {stackLabel !== undefined ? <Text style={styles.stackText}>{stackLabel}</Text> : null}
-            {badges.map((badge) => (
-              <Text key={badge} style={styles.badge}>
-                {badge}
-              </Text>
-            ))}
+            {stops ? null : standingWords}
+            {!open || stackLabel === undefined ? null : (
+              <Text style={styles.stackText}>{stackLabel}</Text>
+            )}
+            {!open
+              ? null
+              : badges.map((badge) => (
+                  <Text key={badge} style={styles.badge}>
+                    {badge}
+                  </Text>
+                ))}
           </View>
         ) : null}
       </View>

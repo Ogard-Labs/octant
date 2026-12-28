@@ -172,10 +172,11 @@ export function placeFor(id: string): MobilePlaceId {
 }
 
 /**
- * New drawn over the list's corner would cover a thread's composer, and on
- * the New thread page it would cover Send and open the page it stands on.
+ * A page that ends in a reply field has the screen to itself: the tabs, and
+ * New drawn over their end, stood under the field and took a line of the
+ * conversation. Back leads to them.
  */
-export function screenHidesNew(screen: string): boolean {
+export function screenHidesTabs(screen: string): boolean {
   return screen === "thread" || screen === "newThread";
 }
 

@@ -358,7 +358,7 @@ describe("runWebCommand", () => {
       }),
     );
     expect(result.kind).toBe("dev");
-    expect(stderr.write).toHaveBeenCalledWith(expect.stringContaining("Canvas preview page"));
+    expect(stderr.write).toHaveBeenCalledWith(expect.stringContaining("artifact preview page"));
   });
 
   it("builds no preview page when the renderer is not in development mode", async () => {

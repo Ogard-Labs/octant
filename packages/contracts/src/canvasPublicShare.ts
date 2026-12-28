@@ -131,9 +131,9 @@ export const CanvasPublicShareServiceUrl = Schema.String.check(
 export type CanvasPublicShareServiceUrl = typeof CanvasPublicShareServiceUrl.Type;
 
 /**
- * A configured service address, or the empty string when none is set. Octant
- * operates no share service of its own, so a host starts with no address and
- * publishing is refused until the person sets one they run or trust. Link
+ * A configured service address, or the empty string when none is set. A host
+ * starts with no address, and publishing is refused until the person sets one
+ * they run or trust, or takes the one beside their Octant Connect. Link
  * records keep the strict URL, because a link only exists after a publish.
  */
 export const CanvasPublicLinkServiceAddress = Schema.Union([
@@ -183,13 +183,13 @@ export const CanvasPublicShareDocument = Schema.Struct({
     (document) =>
       document.shareSchemaVersion >= CANVAS_SHARE_IMAGES_SCHEMA_VERSION ||
       document.images === undefined,
-    { message: "Shared images require Canvas share version 18." },
+    { message: "Shared images require artifact share version 18." },
   ),
   Schema.makeFilter(
     (document) => canvasShareLookIsAdmitted(document, document.shareSchemaVersion),
     {
       message:
-        "A share's look must name its scheme, and a look or a brand that names its scheme or a bundled face requires Canvas share version 22.",
+        "A share's look must name its scheme, and a look or a brand that names its scheme or a bundled face requires artifact share version 22.",
     },
   ),
   Schema.makeFilter(
@@ -204,7 +204,7 @@ export const CanvasPublicShareDocument = Schema.Struct({
     (document) =>
       document.shareSchemaVersion >= CANVAS_SHARE_FINISHED_DOCUMENT_SCHEMA_VERSION ||
       document.document === undefined,
-    { message: "A shared document header, figures, or notes require Canvas share version 25." },
+    { message: "A shared document header, figures, or notes require artifact share version 25." },
   ),
   Schema.makeFilter(
     (document) =>

@@ -65,11 +65,11 @@ if (desktopBundleStale) {
 // report no renderer, the way they did before, until the build succeeds.
 const previewPage = await ensureCanvasPreviewPage({ webRoot });
 if (previewPage.status === "built") {
-  console.log("[dev] built the Canvas preview page (apps/web was newer than the page)");
+  console.log("[dev] built the artifact preview page (apps/web was newer than the page)");
 }
 if (previewPage.status === "failed") {
   console.error(
-    `[dev] the Canvas preview page did not build (exit code ${String(previewPage.exitCode)}); previews report no renderer until \`bun run --cwd apps/web build:canvas-preview\` succeeds`,
+    `[dev] the artifact preview page did not build (exit code ${String(previewPage.exitCode)}); previews report no renderer until \`bun run --cwd apps/web build:canvas-preview\` succeeds`,
   );
 }
 

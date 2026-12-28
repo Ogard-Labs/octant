@@ -414,6 +414,7 @@ export type HubAdministrationOperation =
   | "relay"
   | "relay-device"
   | "push-sender-status"
+  | "push-sender-route"
   | "push-sender-deliveries"
   | "push-sender-device-stop"
   | "push-sender-test"
@@ -434,7 +435,9 @@ export type HubAdministrationOperation =
   | "connect-status"
   | "connect-look"
   | "connect-command"
-  | "connect-account";
+  | "connect-account"
+  | "connect-library"
+  | "connect-library-command";
 
 /**
  * The loopback hub administration, which only a local window reaches. Absent

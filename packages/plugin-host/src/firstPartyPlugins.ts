@@ -395,18 +395,6 @@ function appearancePlugin(): ExtensionPackageManifest {
         presetId: "onyx",
         label: "Onyx",
       },
-      {
-        point: "appearance.preset",
-        componentId: "appearance-pack",
-        presetId: "pride",
-        label: "Pride",
-      },
-      {
-        point: "appearance.preset",
-        componentId: "appearance-pack",
-        presetId: "norway",
-        label: "Norway",
-      },
     ],
   });
 }

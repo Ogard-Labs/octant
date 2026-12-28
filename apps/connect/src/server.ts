@@ -1,9 +1,15 @@
 import { mkdirSync } from "node:fs";
 import { answer, PRIVATE_HEADERS, refusal } from "./answers.ts";
+import {
+  CONNECT_LIBRARY_MAX_SENT_BYTES,
+  CONNECT_LIBRARY_ROUTES,
+} from "@octant/contracts/connect-library-store";
 import { handleApi, type ApiContext } from "./api.ts";
 import { Circles } from "./circles.ts";
 import type { ConnectConfig } from "./config.ts";
 import { carrierLimits, type CarrierLimits } from "./carrier.ts";
+import { Library } from "./library.ts";
+import { LibraryApi, readBody } from "./libraryApi.ts";
 import { clientAddress, networkKey, NetworkLimits, type Clock } from "./limits.ts";
 import { sendSmtpMail, type SendMail } from "./mail.ts";
 import { handlePages } from "./pages.ts";
@@ -17,11 +23,16 @@ import { SignIn } from "./signIn.ts";
 import { ConnectStore } from "./store.ts";
 import { Tally } from "./tally.ts";
 
-/** An avatar is at most 96 KiB of text. Nothing else sent here comes near. */
+/** An avatar is at most 96 KiB of text. Nothing else comes near, but for the files of a library. */
 const MAX_BODY_BYTES = 256 * 1024;
+const BODY_MS = 30_000;
 /** How soon a command run on the server is felt by what is open. */
 const NOTICE_MS = 500;
 const SWEEP_MS = 60_000;
+/** How often the disk is looked over, which reads the names of all that is there. */
+const LOOK_OVER_MS = 24 * 60 * 60 * 1000;
+/** How long a connection with files on it may stand still, where an account waits for its turn. */
+const LIBRARY_IDLE_SECONDS = 120;
 
 export interface ConnectServiceDependencies {
   readonly clock?: Clock;
@@ -100,6 +111,8 @@ export function startConnectService(
     tally,
   });
   const network = new NetworkLimits(clock, () => tally.count("network-waits"));
+  const library = new Library({ store, changed: (accountId) => relay.libraryChanged(accountId) });
+  const libraryApi = new LibraryApi({ library, store, proofs, signIn, relay, network, clock });
   const context = (): ApiContext => ({
     address: theAddress(),
     mails: sendMail !== undefined,
@@ -116,9 +129,10 @@ export function startConnectService(
   const server = Bun.serve<SocketState>({
     hostname: config.host,
     port: config.port,
-    maxRequestBodySize: MAX_BODY_BYTES,
+    maxRequestBodySize: CONNECT_LIBRARY_MAX_SENT_BYTES,
     websocket: relay.handler(),
-    fetch: async (request, listener) => {
+    fetch: async (asked, listener) => {
+      let request = asked;
       if (address === undefined) return new Response("Starting", { status: 503 });
       const url = new URL(request.url);
       const client = clientAddress(
@@ -144,6 +158,14 @@ export function startConnectService(
           };
           return listener.upgrade(request, { data }) ? undefined : refusal("invalid");
         }
+        if (url.pathname.startsWith(CONNECT_LIBRARY_ROUTES.library)) {
+          listener.timeout(request, LIBRARY_IDLE_SECONDS);
+          const kept = await libraryApi.handle(request, url, client, address);
+          if (kept !== undefined) return kept;
+        }
+        const bounded = await withBoundedBody(request);
+        if (bounded === undefined) return refusal("invalid");
+        request = bounded;
         const api = await handleApi(request, url, context(), client);
         if (api !== undefined) return api;
         const wait = network.take(PASSKEY_BUCKETS[url.pathname] ?? "read", client);
@@ -190,6 +212,10 @@ export function startConnectService(
           error: () => new Response(null, { status: 503, headers: PRIVATE_HEADERS }),
         });
 
+  /** What it could not do now is done the next time, and says nothing about whose it was. */
+  const quietly = (work: Promise<void>) => {
+    work.catch(() => tally.problem("The disk with the artifact libraries could not be written."));
+  };
   signIn.tellLetIn();
   let outside = store.outsideVersion();
   const notice = setInterval(() => {
@@ -209,7 +235,10 @@ export function startConnectService(
     relay.touch();
     relay.sweep();
     pulse.beat(relay.use());
+    quietly(library.sweep());
   }, SWEEP_MS);
+  const lookOver = setInterval(() => quietly(library.lookOver()), LOOK_OVER_MS);
+  quietly(library.lookOver());
 
   return {
     address,
@@ -217,6 +246,7 @@ export function startConnectService(
     stop: () => {
       clearInterval(notice);
       clearInterval(sweep);
+      clearInterval(lookOver);
       signIn.stop();
       relay.stop();
       void server.stop(true);
@@ -224,4 +254,15 @@ export function startConnectService(
       store.close();
     },
   };
+}
+
+/** The request with no more of a body than anything but a library file has. */
+async function withBoundedBody(request: Request): Promise<Request | undefined> {
+  if (request.body === null) return request;
+  const said = request.headers.get("content-length");
+  if (said !== null) return Number(said) <= MAX_BODY_BYTES ? request : undefined;
+  // Nobody said how long it is, so it is read no further than it may be.
+  const body = await readBody(request, MAX_BODY_BYTES, BODY_MS, false);
+  const { headers, method, url } = request;
+  return body === undefined ? undefined : new Request(url, { method, headers, body });
 }

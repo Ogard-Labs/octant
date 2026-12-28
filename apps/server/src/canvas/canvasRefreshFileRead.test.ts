@@ -19,7 +19,7 @@ import { resolveConfinedPath } from "../preview/previewTargetRegistry";
 import { readCanvasRefreshFile, resolveCanvasRefreshFile } from "./canvasRefreshFileRead";
 
 const INSIDE_TEXT = "inside the checkout\n";
-const OUTSIDE_TEXT = "a file the Canvas was never authorized to read\n";
+const OUTSIDE_TEXT = "a file the artifact was never authorized to read\n";
 const MAX_BYTES = 4096;
 
 const digestOf = (text: string): string => createHash("sha256").update(text).digest("hex");

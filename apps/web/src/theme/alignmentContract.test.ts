@@ -600,9 +600,11 @@ describe("the shell's edges and gaps", () => {
   it("stands New thread's question and composer at one height from the stage's top, so nothing under them moves them", () => {
     // The question keeps its own height rather than taking the free height,
     // and the column starts at a fixed distance from the top: what comes or
-    // goes under the composer (a notice, a Project setup, the foot's counts)
-    // never moves the question or the box.
+    // goes under the composer (a notice, the way to the tour) never moves the
+    // question or the box. The line under the question lifts the question
+    // instead, so turning the coordinator option on moves no box either.
     expect(rule(surface, ".welcome__heading")).toMatch(/flex:\s*0 0 auto/);
+    expect(rule(surface, ".welcome__heading")).toMatch(/align-content:\s*end/);
     expect(rule(surface, ".welcome")).toMatch(/padding-block:\s*var\(--oct-welcome-top\) 12px/);
     expect(surface).not.toContain(".home-start");
   });
@@ -617,29 +619,13 @@ describe("the shell's edges and gaps", () => {
     );
   });
 
-  it("holds New thread's foot line at one height whatever it says, at the column's foot", () => {
+  it("stands the way to the tour at the column's foot, centred, with its focus edge unclipped", () => {
     const foot = rule(surface, ".new-thread-foot");
-    expect(foot).toMatch(/height:\s*var\(--oct-composer-cell\)/);
+    expect(foot).toMatch(/min-height:\s*var\(--oct-composer-cell\)/);
     expect(foot).toMatch(/margin:\s*auto 0 0/);
-    expect(foot).toMatch(/white-space:\s*nowrap/);
-  });
-
-  it("centres New thread's foot line as one run, shortens counts on narrow widths, and keeps Home's focus edge unclipped", () => {
-    const foot = rule(surface, ".new-thread-foot");
     expect(foot).toMatch(/display:\s*flex/);
     expect(foot).toMatch(/justify-content:\s*center/);
     expect(foot).not.toMatch(/overflow:/);
-    const counts = rule(surface, ".new-thread-foot__counts");
-    expect(counts).toMatch(/min-width:\s*0/);
-    expect(counts).toMatch(/overflow:\s*hidden/);
-    expect(counts).toMatch(/text-overflow:\s*ellipsis/);
-    expect(rule(surface, ".new-thread-foot__count")).toContain("color: var(--oct-fg-strong);");
-    // The link fits the line's 28px: at its own height, with the recipe's 1px
-    // border, it stood 30px tall, and the line, which clipped, cut the bottom
-    // off its focus edge.
-    const home = rule(surface, ".new-thread-foot__home");
-    expect(home).toMatch(/height:\s*var\(--oct-composer-cell\)/);
-    expect(home).toMatch(/flex:\s*none/);
   });
   it("stands the Inbox's rows, group heads and filters on the page's left edge, under the title and the tabs", () => {
     // The list reaches 12px past the column and each row is inset as far, so a

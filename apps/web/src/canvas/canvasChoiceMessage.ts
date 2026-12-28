@@ -25,7 +25,7 @@ export function canvasChoiceMessage(input: {
     return `- ${question.prompt}: ${labels.length === 0 ? "nothing chosen" : labels.join(", ")}`;
   });
   return [
-    `My answer to "${input.block.prompt}" in the Canvas "${input.canvasTitle}" (canvasId ${input.canvasId}, choice block "${String(input.block.blockId)}"):`,
+    `My answer to "${input.block.prompt}" in the artifact "${input.canvasTitle}" (canvasId ${input.canvasId}, choice block "${String(input.block.blockId)}"):`,
     ...lines,
   ].join("\n");
 }
@@ -81,9 +81,9 @@ export function canvasDecisionFormMessage(input: {
       return entry === undefined ? [] : [line(entry)];
     }),
   ]);
-  const header = `My answers to "${input.block.prompt}" in the Canvas "${input.canvasTitle}" (canvasId ${input.canvasId}, choice block "${String(input.block.blockId)}"): ${String(form.answered)} of ${String(form.total)} answered.`;
+  const header = `My answers to "${input.block.prompt}" in the artifact "${input.canvasTitle}" (canvasId ${input.canvasId}, choice block "${String(input.block.blockId)}"): ${String(form.answered)} of ${String(form.total)} answered.`;
   const list = lines.join("\n");
   return list.length > CANVAS_DECISION_FORM_MESSAGE_LIST_LIMIT
-    ? `${header}\nThe list is too long to send here. Read the answers from the Canvas with the Canvas tool's read operation.`
+    ? `${header}\nThe list is too long to send here. Read the answers from the artifact with the octant_canvas tool's read operation.`
     : `${header}\n${list}`;
 }

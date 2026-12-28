@@ -46,8 +46,8 @@ const PROMPT_HTML = `<!doctype html>
       --bg: #212228;
       --surface: #2f3038;
       --border: #44464f;
-      --text: #f3f4f6;
-      --muted: #b9bcc5;
+      --text: #eceef1;
+      --muted: #a8abb4;
       --accent: #5666ee;
       --accent-text: #ffffff;
       --danger: #ff7a7a;

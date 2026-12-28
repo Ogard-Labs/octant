@@ -3942,7 +3942,7 @@ describe("CodeThreadWorkspace", () => {
       />,
     );
 
-    expect(screen.queryByRole("button", { name: "Canvas" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Artifact" })).not.toBeInTheDocument();
   });
 
   it("leaves Agents and Export to the dock and the thread's own row menu", () => {

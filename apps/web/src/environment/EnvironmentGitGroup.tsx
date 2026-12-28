@@ -75,7 +75,7 @@ export function EnvironmentGitGroup(props: EnvironmentGitGroupProps) {
     );
   }
   const reading = changesReading(props.observation);
-  const opens = props.onOpenChanges !== undefined && props.observation.changes !== "clean";
+  const opens = props.onOpenChanges !== undefined && reading.any;
   return (
     <>
       <EnvironmentRow
@@ -84,6 +84,7 @@ export function EnvironmentGitGroup(props: EnvironmentGitGroupProps) {
         detail={reading.value}
         icon={ReviewDiff}
         label="Changes"
+        {...(reading.base === undefined ? {} : { aside: `vs ${reading.base}` })}
         tool="review"
       />
       {props.observation.changes !== "clean" && props.observation.newFilesUncounted === true ? (
@@ -127,42 +128,99 @@ function UnavailableRow(props: { readonly reason: string; readonly menu: ReactNo
 const counted = (count: number, one: string, many: string) =>
   `${count.toLocaleString("en")} ${count === 1 ? one : many}`;
 
+interface ChangesReading {
+  readonly value: ReactNode;
+  readonly spoken: string;
+  /** What the lines are counted against, when that is the branch's base. */
+  readonly base?: string;
+  /** Whether Review has anything to show. */
+  readonly any: boolean;
+}
+
 /**
- * What the working tree has changed, in the units a reader acts on: the files,
- * then the lines. The lines stand only where the host measured some: a binary
- * file has none, and "+0 −0" beside "3 files" read as nothing changed.
+ * The whole branch against its base where the host measured it, committed and
+ * uncommitted together: a thread that commits as it goes read "None" while its
+ * work was all there. An older host, a branch with no known base and a tree
+ * whose edits undo its commits say what is not committed yet.
  */
 function changesReading(
   observation: Extract<CodeEnvironmentObservation, { readonly status: "ready" }>,
-): { readonly value: ReactNode; readonly spoken: string } {
-  if (observation.changes === "clean") return { value: "None", spoken: "none" };
-  const { changedFileCount, insertions, deletions } = observation;
-  const files =
-    changedFileCount === undefined || changedFileCount === 0
-      ? undefined
-      : counted(changedFileCount, "file", "files");
-  const lines =
-    insertions === undefined || deletions === undefined || (insertions === 0 && deletions === 0)
-      ? undefined
-      : { insertions, deletions };
-  if (lines === undefined) {
-    return files === undefined
-      ? { value: "Uncommitted", spoken: "uncommitted" }
-      : { value: files, spoken: files };
+): ChangesReading {
+  const clean = observation.changes === "clean";
+  const branch = observation.branchChanges;
+  if (branch !== undefined && (clean || branch.changedFileCount > 0)) {
+    const against = ` against ${branch.baseRef}`;
+    if (branch.changedFileCount === 0) {
+      return { value: "None", spoken: `none${against}`, base: branch.baseRef, any: false };
+    }
+    const counts = countsReading(branch);
+    const uncommitted = clean ? undefined : observation.changedFileCount;
+    return {
+      value: counts.lines ?? counts.files,
+      spoken: `${counts.spoken}${against}${
+        uncommitted === undefined || uncommitted === 0
+          ? ""
+          : `, ${counted(uncommitted, "file", "files")} not committed`
+      }`,
+      base: branch.baseRef,
+      any: true,
+    };
+  }
+  if (clean) return { value: "None", spoken: "none", any: false };
+  const counts = countsReading(observation);
+  if (counts.lines === undefined && counts.files === undefined) {
+    return { value: "Uncommitted", spoken: "uncommitted", any: true };
   }
   return {
     value: (
       <>
-        {files === undefined ? null : `${files} `}
-        <span className="environment-diffstat">
-          <DiffStat additions={lines.insertions} deletions={lines.deletions} />
-        </span>
+        {counts.files === undefined ? null : `${counts.files} `}
+        {counts.lines}
       </>
     ),
+    spoken: counts.spoken,
+    any: true,
+  };
+}
+
+/**
+ * Changes in the units a reader acts on: the files, then the lines. The lines
+ * stand only where the host measured some: a binary file has none, and
+ * "+0 −0" beside "3 files" read as nothing changed.
+ */
+function countsReading(counts: {
+  readonly changedFileCount?: number | undefined;
+  readonly insertions?: number | undefined;
+  readonly deletions?: number | undefined;
+}): { readonly files?: string; readonly lines?: ReactNode; readonly spoken: string } {
+  const { changedFileCount, insertions, deletions } = counts;
+  const files =
+    changedFileCount === undefined || changedFileCount === 0
+      ? undefined
+      : counted(changedFileCount, "file", "files");
+  const measured =
+    insertions === undefined || deletions === undefined || (insertions === 0 && deletions === 0)
+      ? undefined
+      : { insertions, deletions };
+  return {
+    ...(files === undefined ? {} : { files }),
+    ...(measured === undefined
+      ? {}
+      : {
+          lines: (
+            <span className="environment-diffstat">
+              <DiffStat additions={measured.insertions} deletions={measured.deletions} />
+            </span>
+          ),
+        }),
     spoken: [
       ...(files === undefined ? [] : [files]),
-      `${counted(lines.insertions, "line", "lines")} added`,
-      `${counted(lines.deletions, "line", "lines")} removed`,
+      ...(measured === undefined
+        ? []
+        : [
+            `${counted(measured.insertions, "line", "lines")} added`,
+            `${counted(measured.deletions, "line", "lines")} removed`,
+          ]),
     ].join(", "),
   };
 }

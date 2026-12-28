@@ -135,13 +135,15 @@ describe("appToolHostLines", () => {
     // A visual review's screenshots lead the same summary on every surface.
     expect(canvas?.text).toContain("screenshots");
     expect(CANVAS_DELIVERY_INSTRUCTIONS).toContain("screenshots from a visual review");
-    expect(CANVAS_DELIVERY_INSTRUCTIONS).toContain("inline Canvas summary drawn above your reply");
+    expect(CANVAS_DELIVERY_INSTRUCTIONS).toContain(
+      "inline artifact summary drawn above your reply",
+    );
     expect(CANVAS_DELIVERY_INSTRUCTIONS).toContain("reply with only what it does not already say");
   });
 
   it("sends an assessment to the scorecard and not to a Canvas, wherever either is described", () => {
     const [html] = appToolHostLines(offered("octant_html"));
-    expect(html?.text).toMatch(/assessment, audit or review.+scorecard, not a Canvas/);
+    expect(html?.text).toMatch(/assessment, audit or review.+scorecard, not an artifact/);
     expect(CANVAS_DELIVERY_INSTRUCTIONS).toMatch(
       /assessment, audit or review is an octant_html scorecard instead, when offered/,
     );
@@ -153,7 +155,7 @@ describe("appToolHostLines", () => {
       offered("octant_html", "octant_canvas", "octant_report_finished"),
     );
     expect(lines.find((line) => line.tool === "octant_html")?.text).toMatch(
-      /interactive.+preview then render it inline/,
+      /interactive.+preview then render inline/,
     );
     expect(lines.find((line) => line.tool === "octant_html")?.text).toMatch(/^For an assessment/);
     expect(lines.find((line) => line.tool === "octant_canvas")?.text).toContain("artifact");

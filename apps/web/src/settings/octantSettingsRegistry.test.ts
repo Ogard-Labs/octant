@@ -1262,6 +1262,7 @@ const UNLISTED_SETTING_ROWS = new Set([
   // also offers by name.
   "prepare-shutdown",
   // Sub-controls inside Phone notifications (indexed under host-phone-notifications).
+  "host-push-route",
   "host-push-development",
   "host-push-apple",
   "host-push-google",
@@ -1367,6 +1368,7 @@ const COMPUTED_SETTING_ROWS: Readonly<Record<string, string>> = {
   "agent-grant-*": "agent-access",
   "hub-auto-apply-*": "hub-auto-apply",
   "sync-approver-*": "sync-members",
+  "sync-connect-computer-*": "sync-connect",
   "sync-join-request-*": "sync-members",
   "sync-member-*": "sync-members",
   "linear-account-*": "linear-connection",

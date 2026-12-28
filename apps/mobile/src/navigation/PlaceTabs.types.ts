@@ -5,8 +5,12 @@ export interface PlaceTabsProps {
   readonly phone?: ReadonlyArray<Destination> | undefined;
   readonly onMore?: () => void;
   readonly active: MobilePlaceId;
-  /** True while a thread's composer has the corner a drawn New would cover. */
+  /** True on a page that ends in a reply field, which takes the bar's room. */
+  readonly tabsHidden: boolean;
+  /** True while a list's action bar has the corner a drawn New would cover. */
   readonly newHidden: boolean;
+  /** How many threads wait for the person, worn by Inbox. */
+  readonly inboxCount: number;
   readonly onSelect: (place: MobilePlaceId) => void;
   readonly onNew: () => void;
   /** Off while the computer new threads go to takes none from this phone. */

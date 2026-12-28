@@ -1,5 +1,5 @@
 import type { ForgeAccount } from "@octant/contracts";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, RefreshControl, StyleSheet, View } from "react-native";
 import { Text, TextInput } from "../ui/Text";
 import { useFocusEffect } from "@react-navigation/native";
@@ -9,12 +9,14 @@ import {
   type MobileInboxRow,
 } from "@octant/client-runtime";
 import { MOBILE_COPY, MOBILE_SCREEN_TITLES } from "../copy";
-import { radii, space, typography, useTheme, withAlpha } from "../../design-system";
+import { radii, space, typography, useTheme } from "../../design-system";
 import { useMobileThreads } from "../inbox/MobileThreadsContext";
-import { SIDEBAR_SEARCH_CLEARANCE } from "../navigation/columns";
+import { runsOnSeveralComputers } from "../inbox/threadRowPresentation";
+import { SIDEBAR_FOOT_CLEARANCE } from "../navigation/columns";
 import { NEW_BUTTON_CLEARANCE } from "../navigation/places";
 import type { MobilePullRequestRouteParams, PullRequestDetailTab } from "../navigation/routes";
-import { ScreenHeader } from "../navigation/ScreenHeader";
+import { ScreenHeader, type PlaceTitleMenu } from "../navigation/ScreenHeader";
+import { SidebarHeader } from "../navigation/SidebarHeader";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { useMobileSession } from "../session/MobileSessionContext";
 import { BottomSheet } from "../ui/BottomSheet";
@@ -22,9 +24,9 @@ import { ChipStrip } from "../ui/ChipStrip";
 import { ChoicePill } from "../ui/ChoicePill";
 import { EmptyPlace } from "../ui/EmptyPlace";
 import { Icon } from "../ui/Icon";
-import { LiquidGlassSurface } from "../ui/LiquidGlassSurface";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
-import { PILL_CHEVRON, PILL_HEIGHT, PILL_TEXT } from "../ui/pillText";
+import { FilterWord } from "../ui/FilterWord";
+import { FILTER_WORD, filterLine } from "../ui/filterLine";
 import { PullRequestGroup } from "./PullRequestGroup";
 import {
   filterAndSortMobilePullRequests,
@@ -98,8 +100,8 @@ export function PullRequestsScreen(props: {
   /** Search query owned by the workbench sidebar inline field. */
   readonly externalQuery?: string | undefined;
   readonly onExternalQueryChange?: ((query: string) => void) | undefined;
-  /** Drawn above the filters, where this place also lists issues. */
-  readonly switcher?: ReactNode;
+  /** What the list's name opens, where this place also lists issues. */
+  readonly titleMenu?: PlaceTitleMenu | undefined;
 }) {
   const embedded = props.embeddedInSidebar === true;
   const { colors } = useTheme();
@@ -321,14 +323,16 @@ export function PullRequestsScreen(props: {
     () => filterAndSortMobilePullRequests({ snapshots, filter, viewerLogins }),
     [filter, snapshots, viewerLogins],
   );
+  // A computer's name says something only where the list covers more than one.
+  const namesComputer = useMemo(() => runsOnSeveralComputers(pullRequests), [pullRequests]);
   const groups = useMemo(
     () => groupMobilePullRequests(pullRequests, filter.groupBy),
     [filter.groupBy, pullRequests],
   );
 
-  // Each computer out of reach once took a paragraph of its own, and at the
-  // largest text sizes two of them filled the first screen; they fold into
-  // one line that opens to each computer's notice.
+  // Each computer out of reach once took a paragraph of its own, then all of
+  // them a card, over a list they rarely change. They are a sign at the end of
+  // the filters, which opens to each computer's notice.
   const { notices, outOfReach } = useMemo(() => {
     const items: Array<{
       readonly key: string;
@@ -433,52 +437,22 @@ export function PullRequestsScreen(props: {
         // A card stands on the page's margin, which is narrower than the sidebar's.
         notices: { marginHorizontal: embedded ? SIDEBAR_ROW.edge - space.md : 0 },
         content: {
-          paddingBottom: embedded ? SIDEBAR_SEARCH_CLEARANCE : NEW_BUTTON_CLEARANCE,
+          paddingBottom: embedded ? SIDEBAR_FOOT_CLEARANCE : NEW_BUTTON_CLEARANCE,
           flexGrow: 1,
         },
-        pills: {
-          gap: space.sm,
-          paddingHorizontal: embedded ? SIDEBAR_ROW.edge : space.md,
-          paddingTop: space.xs,
-          paddingBottom: space.sm,
-        },
-        pillRow: { flexGrow: 0, overflow: "visible" },
-        disclosure: {
-          minHeight: 44,
+        filterRow: { flexGrow: 0 },
+        // A computer out of reach is a failure, not a wait on the person: it
+        // takes the negative ink, as its row does on Home, never amber.
+        warning: {
+          minHeight: FILTER_WORD.height,
           flexDirection: "row",
           alignItems: "center",
-          gap: space.sm,
-          marginLeft: space.md,
-          paddingRight: space.md,
-          paddingVertical: 10,
+          gap: 4,
+          paddingLeft: space.sm,
+          paddingRight: embedded ? SIDEBAR_ROW.edge : space.md,
         },
-        disclosureRule: {
-          borderBottomWidth: StyleSheet.hairlineWidth,
-          borderBottomColor: colors.hairline,
-        },
-        disclosurePressed: { opacity: 0.6 },
-        // A computer out of reach is a failure, not a wait on the person: its
-        // glyph takes the negative ink, as its row does on Home, never amber.
-        disclosureLabel: {
-          flex: 1,
-          color: colors.textPrimary,
-          fontSize: typography.detail.fontSize,
-          lineHeight: 20,
-        },
-        pillButton: {
-          height: PILL_HEIGHT,
-          flexDirection: "row",
-          alignItems: "center",
-          gap: 5,
-          paddingHorizontal: 13,
-        },
-        pillButtonActive: {},
-        pillLabel: {
-          maxWidth: 160,
-          color: colors.textSecondary,
-          ...PILL_TEXT,
-        },
-        pillLabelActive: { color: colors.textPrimary },
+        warningPressed: { opacity: 0.6 },
+        warningCount: { ...FILTER_WORD.text, color: colors.danger },
         sheetContent: { paddingBottom: space.lg, gap: space.sm },
         saveBox: {
           flexDirection: "row",
@@ -516,11 +490,21 @@ export function PullRequestsScreen(props: {
 
   const firstRead = loading && snapshots.size === 0;
   const filtered = !isDefaultPullRequestViewFilter(filter);
+  // With nothing listed the notices are the answer, so they stand open.
+  const nothingListed = !firstRead && groups.length === 0;
+  const unreached = outOfReachOpen || nothingListed ? outOfReach : [];
   const viewsButtonLabel = activeView?.name ?? MOBILE_COPY.pullRequestsViews;
 
   return (
     <ScreenBody style={{ flex: 1 }} testID="mobile-pull-requests">
-      {embedded ? null : (
+      {embedded ? (
+        <SidebarHeader
+          spoken={MOBILE_SCREEN_TITLES.pullRequests}
+          testID="mobile-sidebar-title"
+          title={MOBILE_SCREEN_TITLES.pullRequests}
+          {...props.titleMenu}
+        />
+      ) : (
         <ScreenHeader
           place
           search={{
@@ -528,6 +512,7 @@ export function PullRequestsScreen(props: {
             onChangeText: (query) => updateFilter({ query }),
           }}
           title={MOBILE_SCREEN_TITLES.pullRequests}
+          titleMenu={props.titleMenu}
         />
       )}
       <PageScroll
@@ -542,35 +527,37 @@ export function PullRequestsScreen(props: {
           />
         }
       >
-        {props.switcher}
-        <ChipStrip contentContainerStyle={styles.pills} style={styles.pillRow}>
-          <Pressable
-            accessibilityLabel={`${MOBILE_COPY.pullRequestsViews}, ${viewsButtonLabel}`}
-            accessibilityRole="button"
-            onPress={() => setViewsOpen(true)}
-            testID="mobile-prs-views"
-          >
-            <LiquidGlassSurface
-              contentStyle={styles.pillButton}
-              interactive
-              radius={17}
-              tintColor={activeView !== undefined ? withAlpha(colors.accent, 0.14) : undefined}
-            >
-              <Icon
-                color={activeView !== undefined ? colors.accent : colors.textTertiary}
-                name="bookmark-outline"
-                size={14}
-              />
-              <Text
-                numberOfLines={1}
-                style={[styles.pillLabel, activeView !== undefined ? styles.pillLabelActive : null]}
+        <ChipStrip
+          contentContainerStyle={filterLine(embedded)}
+          embedded={embedded}
+          end={
+            outOfReach.length === 0 || nothingListed ? undefined : (
+              <Pressable
+                accessibilityLabel={MOBILE_COPY.pullRequestsOutOfReach(outOfReach.length)}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: outOfReachOpen }}
+                onPress={() => setOutOfReachOpen((open) => !open)}
+                style={({ pressed }) => [styles.warning, pressed ? styles.warningPressed : null]}
+                testID="mobile-pr-out-of-reach"
               >
-                {viewsButtonLabel}
-              </Text>
-              <Icon color={colors.textSecondary} name="chevron-down" size={PILL_CHEVRON} />
-            </LiquidGlassSurface>
-          </Pressable>
+                <Icon color={colors.danger} name="warning-outline" size={16} />
+                <Text style={styles.warningCount}>{outOfReach.length}</Text>
+              </Pressable>
+            )
+          }
+          style={styles.filterRow}
+        >
+          <FilterWord
+            chevron
+            icon="bookmark-outline"
+            label={viewsButtonLabel}
+            on={activeView !== undefined}
+            onPress={() => setViewsOpen(true)}
+            spoken={`${MOBILE_COPY.pullRequestsViews}, ${viewsButtonLabel}`}
+            testID="mobile-prs-views"
+          />
           <ChoicePill
+            look="filter"
             onSelect={(groupBy) => updateFilter({ groupBy })}
             options={GROUP_OPTIONS}
             selected={filter.groupBy}
@@ -578,6 +565,7 @@ export function PullRequestsScreen(props: {
             title={MOBILE_COPY.pullRequestsGroupBy}
           />
           <ChoicePill
+            look="filter"
             neutral="any"
             onSelect={(stateFilter) => updateFilter({ stateFilter })}
             options={STATE_OPTIONS}
@@ -586,6 +574,7 @@ export function PullRequestsScreen(props: {
             title={MOBILE_COPY.pullRequestsStateFilter}
           />
           <ChoicePill
+            look="filter"
             neutral="any"
             onSelect={(reviewFilter) => updateFilter({ reviewFilter })}
             options={reviewOptions}
@@ -594,6 +583,7 @@ export function PullRequestsScreen(props: {
             title={MOBILE_COPY.pullRequestsReviewFilter}
           />
           <ChoicePill
+            look="filter"
             neutral="updated"
             onSelect={(sort) => updateFilter({ sort })}
             options={SORT_OPTIONS}
@@ -603,6 +593,7 @@ export function PullRequestsScreen(props: {
           />
           {severalHosts ? (
             <ChoicePill
+              look="filter"
               neutral="all"
               onSelect={(hostId) => updateFilter({ hostId })}
               options={[
@@ -616,6 +607,7 @@ export function PullRequestsScreen(props: {
           ) : null}
           {projectOptions.length > 0 ? (
             <ChoicePill
+              look="filter"
               neutral="all"
               onSelect={(id) => {
                 const chosen = projectOptions.find(
@@ -642,62 +634,27 @@ export function PullRequestsScreen(props: {
           ) : null}
           {/* The sidebar's own search field already shows its words. */}
           {!embedded && filter.query.trim().length > 0 ? (
-            <Pressable
-              accessibilityLabel={t`Clear search ${filter.query.trim()}`}
-              accessibilityRole="button"
+            <FilterWord
+              label={`“${filter.query.trim()}” ×`}
+              on
               onPress={() => updateFilter({ query: "" })}
+              spoken={t`Clear search ${filter.query.trim()}`}
               testID="mobile-prs-active-query"
-            >
-              <LiquidGlassSurface
-                contentStyle={styles.pillButton}
-                interactive
-                radius={17}
-                tintColor={withAlpha(colors.accent, 0.14)}
-              >
-                <Text numberOfLines={1} style={[styles.pillLabel, styles.pillLabelActive]}>
-                  {`“${filter.query.trim()}” ×`}
-                </Text>
-              </LiquidGlassSurface>
-            </Pressable>
+            />
           ) : null}
         </ChipStrip>
 
-        {notices.length === 0 && outOfReach.length === 0 ? null : (
+        {notices.length === 0 && unreached.length === 0 ? null : (
           <View style={styles.notices}>
             <ListSection testID="mobile-pr-notices">
-              {outOfReach.length === 0 ? null : (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityState={{ expanded: outOfReachOpen }}
-                  onPress={() => setOutOfReachOpen((open) => !open)}
-                  style={({ pressed }) => [
-                    styles.disclosure,
-                    outOfReachOpen || notices.length > 0 ? styles.disclosureRule : null,
-                    pressed ? styles.disclosurePressed : null,
-                  ]}
-                  testID="mobile-pr-out-of-reach"
-                >
-                  <Icon color={colors.danger} name="warning-outline" size={17} />
-                  <Text style={styles.disclosureLabel}>
-                    {MOBILE_COPY.pullRequestsOutOfReach(outOfReach.length)}
-                  </Text>
-                  <Icon
-                    color={colors.textTertiary}
-                    name={outOfReachOpen ? "chevron-up" : "chevron-down"}
-                    size={15}
-                  />
-                </Pressable>
-              )}
-              {outOfReachOpen
-                ? outOfReach.map((notice, index) => (
-                    <ListNote
-                      key={notice.key}
-                      last={notices.length === 0 && index === outOfReach.length - 1}
-                      text={notice.text}
-                      tone={colors.textSecondary}
-                    />
-                  ))
-                : null}
+              {unreached.map((notice, index) => (
+                <ListNote
+                  key={notice.key}
+                  last={notices.length === 0 && index === unreached.length - 1}
+                  text={notice.text}
+                  tone={colors.textSecondary}
+                />
+              ))}
               {notices.map((notice, index) => (
                 <ListNote
                   key={notice.key}
@@ -725,7 +682,7 @@ export function PullRequestsScreen(props: {
                 : (pullRequest) => linkedThreadFor(pullRequest) !== undefined
             }
             hideRepository={filter.groupBy === "repository"}
-            hostLabel={severalHosts ? label : undefined}
+            hostLabel={namesComputer ? label : undefined}
             inset={embedded}
             key={group.id}
             label={group.label}

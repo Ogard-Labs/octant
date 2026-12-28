@@ -118,7 +118,7 @@ export function UnderBarFade(props: { readonly top: 0 | "100%" }) {
  * The page's actions go to the workbench's More menu while the page is on top.
  * A floating bar lies over the page, which scrolls under it and fades out
  * beneath the title. The page leaves room for the expanded bar, including
- * Next and Since last visit, at the start of its content.
+ * Since last visit, at the start of its content.
  */
 export function StageHeaderBar(props: {
   readonly controls: StageBarControls;
@@ -127,10 +127,10 @@ export function StageHeaderBar(props: {
   readonly actions?: ReadonlyArray<ScreenHeaderAction> | undefined;
   readonly floating?: boolean | undefined;
   /**
-   * While reading earlier turns the bar folds to one row: Next beside the
-   * toggle, or the title when no other thread waits.
+   * While reading earlier turns the bar folds to its title's one line.
    */
   readonly reading?: boolean;
+  /** The next thread that waits, at the end of the title's row. */
   readonly next?: ReactNode;
   /** Since last visit, at the bar's foot whether or not the bar is folded. */
   readonly catchUp?: ReactNode;
@@ -184,31 +184,27 @@ export function StageHeaderBar(props: {
       {floating ? <UnderBarFade top="100%" /> : null}
       <View pointerEvents="box-none" style={barStyles.bar}>
         <StageSidebarToggle controls={props.controls} />
-        {reading && props.next ? (
-          props.next
-        ) : (
-          <View style={barStyles.titles}>
+        <View style={barStyles.titles}>
+          <Text
+            accessibilityRole="header"
+            maxFontSizeMultiplier={BAR_TEXT_SCALE}
+            numberOfLines={1}
+            style={barStyles.title}
+          >
+            {props.title}
+          </Text>
+          {!reading && props.subtitle !== undefined && props.subtitle.length > 0 ? (
             <Text
-              accessibilityRole="header"
               maxFontSizeMultiplier={BAR_TEXT_SCALE}
               numberOfLines={1}
-              style={barStyles.title}
+              style={barStyles.subtitle}
             >
-              {props.title}
+              {props.subtitle}
             </Text>
-            {!reading && props.subtitle !== undefined && props.subtitle.length > 0 ? (
-              <Text
-                maxFontSizeMultiplier={BAR_TEXT_SCALE}
-                numberOfLines={1}
-                style={barStyles.subtitle}
-              >
-                {props.subtitle}
-              </Text>
-            ) : null}
-          </View>
-        )}
+          ) : null}
+        </View>
+        {props.next}
       </View>
-      {reading ? null : props.next}
       {props.catchUp}
     </View>
   );

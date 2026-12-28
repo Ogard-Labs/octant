@@ -62,20 +62,21 @@ export type ConnectConfigResult =
   | { readonly status: "ok"; readonly config: ConnectConfig }
   | { readonly status: "refused"; readonly reason: string };
 
-type Environment = Readonly<Record<string, string | undefined>>;
+export type Environment = Readonly<Record<string, string | undefined>>;
 
 const MIN_PASS_KEY_LENGTH = 32;
 const LOOPBACK = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
 
-class Refused extends Error {}
+/** A setting that cannot be used, with the reason to print. */
+export class Refused extends Error {}
 
-function value(env: Environment, name: string): string | undefined {
+export function value(env: Environment, name: string): string | undefined {
   const raw = env[name]?.trim();
   return raw === undefined || raw === "" ? undefined : raw;
 }
 
 /** A secret from the environment, or from the file `<name>_FILE` names. Never both, and never quoted back. */
-function secret(
+export function secret(
   env: Environment,
   name: string,
   readFile: (path: string) => string,
@@ -96,7 +97,7 @@ function secret(
   return read;
 }
 
-function port(env: Environment, name: string, fallback: number, minimum: number): number {
+export function port(env: Environment, name: string, fallback: number, minimum: number): number {
   const raw = value(env, name);
   if (raw === undefined) return fallback;
   const parsed = /^\d{1,5}$/.test(raw) ? Number(raw) : Number.NaN;

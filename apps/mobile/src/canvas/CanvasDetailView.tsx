@@ -200,7 +200,7 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
       return outcome.version;
     }
     setLoadError(
-      outcome.kind === "unavailable" ? outcome.reason : t("This Canvas is not available here."),
+      outcome.kind === "unavailable" ? outcome.reason : t("This artifact is not available here."),
     );
     return undefined;
   }, [canvasId, transport]);
@@ -280,7 +280,7 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
           setNetworkAllowed(undefined);
         }
       } catch {
-        if (active) setLoadError(t("Could not load this Canvas from the host."));
+        if (active) setLoadError(t("Could not load this artifact from the host."));
       } finally {
         if (active) setLoading(false);
       }
@@ -512,14 +512,14 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
         setNetworkMessage(result.message);
       }
     } catch {
-      setNetworkMessage(t("Could not update Canvas network access."));
+      setNetworkMessage(t("Could not update the artifact's network access."));
     } finally {
       setNetworkBusy(false);
     }
   };
 
   const title = formatScreenshotSafeLabel(
-    version?.definition.title ?? props.initialTitle ?? t("Canvas"),
+    version?.definition.title ?? props.initialTitle ?? t("Artifact"),
   );
   const hasRunningDesign = version !== undefined && canvasHasRunningDesign(version);
   const hasActiveShare = publicShares?.shares.some((share) => share.status === "active") === true;
@@ -553,7 +553,7 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
         <ListSection>
           <ListNote
             last
-            text={tShared(loadError) ?? t("This Canvas is unavailable.")}
+            text={tShared(loadError) ?? t("This artifact is unavailable.")}
             tone={colors.danger}
           />
         </ListSection>
@@ -1451,7 +1451,7 @@ function CanvasBlockBody(props: CanvasBlockSummaryProps) {
     <ListSection title={block.kind.replace(/-/g, " ")}>
       <ListNote
         last
-        text={t("Open this Canvas on desktop to inspect this block in full.")}
+        text={t("Open this artifact on desktop to inspect this block in full.")}
         tone={colors.textSecondary}
       />
     </ListSection>

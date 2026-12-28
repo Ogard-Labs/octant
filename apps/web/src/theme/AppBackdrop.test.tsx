@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, waitFor } from "@testing-library/react";
+import { DEFAULT_THEME_SETTINGS } from "@octant/contracts/theme";
 import { AppBackdrop } from "./AppBackdrop";
 import { acceptsRipple } from "./appBackdropCharacters";
+import { ThemeSettingsProvider } from "./ThemeSettingsProvider";
 
 afterEach(cleanup);
 
@@ -233,6 +235,84 @@ describe("AppBackdrop", () => {
       "data-dithered",
       "false",
     );
+  });
+});
+
+describe("the veil a ground is read under", () => {
+  const published = () =>
+    document.documentElement.style.getPropertyValue("--octant-ground-veil") || undefined;
+  const night = {
+    ...dials,
+    kind: "builtin",
+    backgroundId: "spruce-wall-dusk",
+    backgroundUrl: "zen-backgrounds/spruce-wall-dusk.jpg",
+    backgroundStillUrl: "zen-backgrounds/spruce-wall-dusk.jpg",
+    effect: { kind: "none", cell: 3, levels: 8 },
+  } as const;
+  const wood = {
+    ...night,
+    backgroundId: "weathered-ash-planks",
+    backgroundUrl: "zen-backgrounds/weathered-ash-planks.jpg",
+    backgroundStillUrl: "zen-backgrounds/weathered-ash-planks.jpg",
+  } as const;
+
+  beforeEach(() => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("is said to the whole window while the ground is behind everything, and is gone with it", () => {
+    const show = (resolved: typeof night | typeof wood) => (
+      <AppBackdrop fetcher={vi.fn()} placement="shell" resolved={resolved} />
+    );
+    const { rerender, unmount } = render(show(night));
+    const thin = Number.parseInt(published() ?? "", 10);
+    rerender(show(wood));
+    expect(published()).toBe("82%");
+    expect(thin).toBeLessThan(82);
+    unmount();
+    expect(published()).toBeUndefined();
+  });
+
+  it("answers to the theme painted here, through an inner provider that paints none", () => {
+    const show = (mode: "light" | "dark") => (
+      <ThemeSettingsProvider
+        rememberMode={false}
+        settings={{ ...DEFAULT_THEME_SETTINGS, mode, reducedTransparency: true }}
+      >
+        <ThemeSettingsProvider>
+          <AppBackdrop fetcher={vi.fn()} placement="shell" resolved={night} />
+        </ThemeSettingsProvider>
+      </ThemeSettingsProvider>
+    );
+    const { rerender } = render(show("dark"));
+    const underDark = Number.parseInt(published() ?? "", 10);
+    // A dusk picture stays close to a dark page and far from a light one.
+    rerender(show("light"));
+    expect(published()).toBe("82%");
+    expect(underDark).toBeLessThan(82);
+  });
+
+  it.each(["welcome", "sample", "zen"] as const)(
+    "is not said by a ground in a place no page is read over: %s",
+    (placement) => {
+      render(<AppBackdrop fetcher={vi.fn()} placement={placement} resolved={night} />);
+      expect(published()).toBeUndefined();
+    },
+  );
+
+  it("is not said while the ground is off", () => {
+    render(
+      <AppBackdrop
+        fetcher={vi.fn()}
+        placement="shell"
+        resolved={{ ...dials, kind: "none", backgroundId: null }}
+      />,
+    );
+    expect(published()).toBeUndefined();
   });
 });
 

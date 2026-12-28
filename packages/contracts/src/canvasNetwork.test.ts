@@ -33,7 +33,7 @@ describe("canvas network contracts", () => {
       decodeCanvasNetworkAccessResult({
         kind: "canvas-network-access-refused",
         reason: "local-window-required",
-        message: "Only a person at this machine can change a Canvas's network.",
+        message: "Only a person at this machine can change an artifact's network.",
       }),
     ).toMatchObject({ reason: "local-window-required" });
     expect(() =>

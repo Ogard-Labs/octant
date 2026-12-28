@@ -1,9 +1,9 @@
 # Start screen
 
 This is the detailed specification for the two screens a person starts from
-in Chat, Work and Code: **New thread**, which holds only what starts a thread,
-and **Home**, the same composer over what waits, works and has finished. The rule set a
-contributor needs first is in
+in Chat, Work and Code: **New thread**, a blank page that holds only what starts
+a thread, and **Home**, one page over every Project for what waits, works and has
+finished. The rule set a contributor needs first is in
 [Workspace: New thread and Home](workspace.md#new-thread-and-home); the
 question and the composer are in [DESIGN.md](../../DESIGN.md#composer-row).
 First run, which opens over New thread, is specified here too.
@@ -247,29 +247,29 @@ a host whose setting is off has memory on.
 
 ## New thread
 
-On desktop, **New thread**, Cmd+N and the palette open [Home](#home) with the
-draft in its composer: Home and New thread are one page (maintainer decision,
-2026-12-26; they were two pages with one composer between them). Pressed on
-Home, New thread puts the keyboard in the composer. The draft keeps a start
-screen of its own in its pane where Home would hide something or has nothing to
-list: with another pane beside it, for a draft on a paired computer or a
-coordinator's, for work a row or an issue hands over, and while the host has no
-thread at all. The two are one draft, and the window's Back leads from Home to
-the pane under it.
+On desktop, **New thread**, Cmd+N and the palette open a page of its own in the
+window's pane: a question, the composer, one quiet line under it, and nothing
+else (maintainer decision, 2026-12-27; from the day before New thread opened
+Home, so a new thread began among the lists of other work). The page is the
+draft. Sending its first message turns the pane into the thread, with nothing
+opened in between. It is the same page in every mode, in every Project and from
+every way in, and Home or any other page over the workspace closes as it opens.
 Windows without a saved layout open directly on the general-purpose Code
 composer with no Project selected. Restored windows keep their saved layout
 and permissions. Built-in welcome pane titles read **New thread**, including
 for assistive technology. A custom pane title stays as written.
 If there is an unfinished draft, the action returns to it with its original
-kind. Otherwise a searchable list offers the current Project first when
+kind and puts the keyboard in its prompt. Otherwise a searchable list offers the current Project first when
 present, then **No Project**, then the other enabled local and server
 folders. Server folders come from the same catalog as the composer's. A server
 Work Project needs a binding revision to start a thread. The last row adds a
 Project. Each folder shows its computer and directory name, with
 the full path on hover. Cmd+1 to Cmd+9 select the first nine folders.
 Option+Cmd+N selects **No Project** when offered. Scratch folders never
-appear as suggestions. Escape opens the draft directly. **New coordinator**
-requires a Code Project and Escape cancels its picker.
+appear as suggestions. Escape opens the draft directly. **New coordinator** (the
+palette, its key and a Code Project's own menu) opens this same page with its
+[Coordinator option](#the-coordinator-option) on. It requires a Code Project, and
+Escape cancels its picker.
 
 Without a Project, a local draft can start a private thread when the host
 supports scratch folders and Git is optional. Creating the folder waits
@@ -278,55 +278,55 @@ without a folder. Plan can inspect authorized files and cannot edit them.
 
 **The draft.** Picking opens a ready draft: one column holds, top to bottom:
 
-1. **The question**, on one line ([Welcome screen](#welcome-screen)). It stays
-   the same when the Project changes. The composer's strip has the only
-   Project picker. Cmd+1 to Cmd+9 choose a listed Project there too, and
-   Option+Cmd+N clears the selection where allowed. Changing Projects keeps
+1. **The question**, on one line ([Welcome screen](#welcome-screen)): "What are
+   we building today?", and with a Project chosen "What should we build in
+   **Octant**?". The name is the Project's picker, so the page says where the
+   thread starts once, in the place a person reads first. Until a Project is
+   chosen the picker leads the line under the box. It keeps the place it was
+   opened from until its menu closes. Cmd+1 to Cmd+9 choose a listed Project
+   there too, and Option+Cmd+N clears the selection where allowed. Changing Projects keeps
    the draft in place with its words and files, Create from, named threads, the
    model and the models added beside it, and an open Environment card. Code's
    branch and Where choices start over, since they belong to the Project they
    were made in. The window moves to the Project picked, as it does for a
    thread opened there, and its panes are drawn again, so the draft keeps all
    of this with the window rather than the pane.
-2. **The composer** gives the prompt initial focus in the active pane.
-   Under the prompt one strip leads with where the thread will run (the
-   Project, where it works, the computer once there are several) and ends with
-   how (the model, its reasoning level, the access level), as a thread's own
-   composer does (maintainer decision, 2026-12-23; it replaces the row of
-   Project and branch that stood above the prompt). Choosing a Project puts the
+2. **The composer** gives the prompt initial focus in the active pane. The box
+   holds what the message needs and no more: two lines to write on, then the
+   plus, the model with its reasoning level, the microphone and Send. **Create
+   from…**, **Turn tools off**, **Save draft** and **Saved drafts** are in the
+   plus menu, and what one of them has set stands beside the plus. Choosing a Project puts the
    keyboard back in the prompt, except after a finger's press, which would bring
    up the screen keyboard; leaving the list without a choice leaves it on the
-   Project control. **Create from…** and
-   **Turn tools off** are in the plus menu, and what one of them has set stands
-   in the strip. **Create from…** also stands there with nothing set, after the
-   place, where the composer is wider than 600px. Tab goes through the message first and then the strip
-   ([DESIGN.md: Composer row](../../DESIGN.md#composer-row)).
-   What the composer has to say (a file that couldn't be attached, why Send is
-   held) is one pill 8px under the strip, so the box stays where it is
+   Project's picker.
+3. **The line under the box** says where the thread will run and how, on the
+   page itself with no fill: from the left the Project's picker while none is
+   chosen, the computer once there are several, and where the thread works; at
+   the right the [Coordinator option](#the-coordinator-option) and the access
+   level. Each fact stands behind its own 16px mark ("New worktree", "From
+   main"). Tab goes through the message first and then this line. At 600px of
+   the composer's own width and below it is two lines, where and then how
+   ([DESIGN.md: Composer row](../../DESIGN.md#composer-row)). What the composer
+   has to say (a file that couldn't be attached, why Send is held) is one pill
+   4px under the line, so neither the box nor the line moves
    ([DESIGN.md: The composer's pill](../../DESIGN.md#the-composers-pill)).
-3. **The mode's suggestions**, one row of chips centred under the box, each
-   led by its 16px mark in Code as in Chat:
-   Code's four prompts appear once a Project is selected and a usable model is
-   available. Until then a short line explains what Send needs. Chat shows
-   starter ideas and Work has none. A chip fills
-   the composer with its prompt and does nothing more. Each uses reading ink
-   over a quiet wash of the page colour so the artwork stays out of the label.
-   Once the person types,
-   Code's chips go out of sight and out of reach and keep their room, and
-   Chat's ideas keep their row whether or not Chat has threads, so the row
-   never comes or goes. Cards with a glyph and a line each stood here before:
-   four more boxes under the box (maintainer request, 2026-12-03).
-4. **The foot line**, at the column's foot (below).
 
-No list, card, tile or activity panel stands on a pane's own start screen. What
-waits on the person and what is working are on [Home](#home), one press away on
-the foot line.
+After Skip setup, **Take the tour** stands alone at the page's foot until the
+[guided tour](workspace-presentation.md#guided-tour) has been seen.
 
-**Choosing a computer in Code.** In a new desktop Code draft, the strip names
-the computer after where the thread works once there are several, and it opens
+Nothing else stands on the page: no list, card, tile, suggestion, picture mark,
+count or plan usage. What waits on the person and what is working are the
+sidebar's and [Home's](#home) to say (maintainer decision, 2026-12-27; Code's
+four prompts, Chat's starter ideas, an aperture mark over the question, the
+plan's limits and a line of counts stood around the box, and the page read as
+busy before a word was written). Until Send can work, one short line under the
+box explains what it needs.
+
+**Choosing a computer in Code.** In a new desktop Code draft, the line under the
+box names the computer first once there are several, and it opens
 **Run _Project_ on**. A check marks the current computer. **Pair another
 computer…** opens pairing here and returns to the list. With one computer there
-is none to choose: the strip does not name it, and **Pair another computer…** is
+is none to choose: the line does not name it, and **Pair another computer…** is
 in the plus menu (maintainer decision, 2026-12-23). **Reconnect** retries an offline
 computer. Neither action switches the draft. Before choosing a Project the
 person can still open a computer's own list of Projects.
@@ -383,11 +383,11 @@ A plain message saved on Chat welcome can open here.
 A welcome draft with files or selected context stays in **Saved drafts** for
 a compatible composer.
 
-- One drafts button stands before the microphone. While the box is empty it is
-  **Saved drafts** and opens [Saved drafts](thread-view.md#saved-drafts); once
-  there is content it is **Save draft**. Both are in the plus menu at all times.
-  Save draft and Cmd+S in the draft keep it and leave the composer ready
-  for the next message in the same Project.
+- **Save draft** and **Saved drafts**, which opens
+  [Saved drafts](thread-view.md#saved-drafts), are in the plus menu (maintainer
+  decision, 2026-12-27; a button for them stood before the microphone). Save
+  draft and Cmd+S in the draft keep it and leave the composer ready for the next
+  message in the same Project.
 - **New draft** (+ on the Drafts heading) starts another draft in the same
   Project. An open draft is saved first. If the original composer must
   verify attachments or linked selections, return to it before clearing
@@ -405,8 +405,10 @@ a compatible composer.
   open draft in the window instead.
 
 **Placement.** The column starts a fixed distance below the stage's top
-(`max(min(8vh, 64px), 30vh - 48px)`), so the composer sits a little above the
-middle of a tall window and nothing under it can move it. The question once
+(`max(min(8vh, 64px), 34vh - 50px)`, in whole pixels), so the composer sits a
+little above the middle of a tall window and nothing under it can move it. The
+question keeps the room of a second line over the box, so a note under it lifts
+the question and leaves the composer where it was. The question once
 took the free height and rode up about 200px when a list under it arrived
 (measured: 446px, 314px, 217px over 1.7s). The question and the composer stand
 at one height and one width in every mode, so pressing New thread, choosing a
@@ -423,31 +425,49 @@ Switching to a mode opens no draft of its own, and a draft left with no text or
 images counts as nothing chosen: switching back gives the pane to New thread
 with no Project, while a draft with text stays as it is.
 
-**The foot line.** One line of meta ink with strong-ink count figures: "2
-threads need you · 3 working · Home". The Inbox, Home and New thread share one
-count of what waits, paired computers included. It reads “in Inbox” when it includes workflow questions or unseen assigned
-work. Working includes pinned threads and coordinators still in the active
-list. Neither count starts another read. A
-count of none is left out, and the line keeps its one height whatever it says.
-Before **Home** stands the newest thread that finished and has not been opened
-since, as **Continue** and its title, which opens that thread: going on with it is
-often what the person came for. It is the same
-list the sidebar calls Finished, it is one thread and never a list, its title gives
-way first in a narrow column, and with none finished the part is not there.
-**Home** opens [Home](#home) as the rail's Home does. The whole run centres
-symmetrically beneath the composer (maintainer decision, 2026-12-06); on narrow
-columns the counts shorten with an ellipsis while **Home** stays whole at the
-end. After Skip setup, a line with no counts offers **Take the tour** beside
-Home until the [guided tour](workspace-presentation.md#guided-tour) has been seen;
-otherwise a line with no counts reads "Nothing needs you · Home".
-
 **While the composer loads.** New thread draws its own outline from start-up
-styles: a bar where the question stands, the box's outline at its size with
-its strip in two parts, the suggestions' row where the mode has
-one, and the foot line itself. The bars hold still. A page's loading outline (a
+styles: a bar where the question stands, the box's outline at its size, and a
+bar at each end of the line under it. The bars hold still. A page's loading outline (a
 title bar and rows) stood here before, and the column jumped when the composer
 replaced it. The words stay for assistive technology, which cannot see the
 shape.
+
+### The Coordinator option
+
+A coordinator is a choice about the thread that starts, so it is one option on
+this page and not a page or a button of its own (maintainer decision,
+2026-12-27; **New coordinator** stood beside New thread in the sidebar and
+opened a page with a heading, a way back, a line of settings and a line on
+models before a word was written). **Coordinator** stands before the access level
+wherever the window can start one: in a Code Project of this computer.
+
+- **On**, it stands in the accent, the page says under the question "One thread
+  plans the work and hands it to workers.", the prompt asks "What should the
+  workers get done?", and **Limits** stands before it. Turning it on or off
+  keeps the words, the files, the model and the place, and moves nothing.
+- **Limits** opens **New coordinator**: what level the workers start at, the
+  three bounds with their defaults filled in, and which models the workers run
+  on with the two places that is changed
+  ([Coordinator threads: Bounds](coordinator-threads.md#bounds)). Its tooltip
+  says what is set.
+- It follows the draft into another Project of this computer, and goes with the
+  Project: with none chosen, or a server's, the thread is an ordinary one.
+
+### Access
+
+The line shows the level a thread in the Project the draft names would start
+at: that Project's own, else the default from Settings for Work or Code, and
+never that of the Project the window has open. A level the person picks stays
+with the draft when they choose another Project; an untouched one follows the
+Project. Where the pick is above the Project's
+[highest level](approvals.md#a-projects-highest-level) the line shows Ask first,
+and the pick is back in a Project that allows it. The pick goes where its draft
+goes: to Saved drafts and back, with a thread that starts in the background, and
+back to the page with a message that never started. The next draft starts without
+it. The thread starts at the level the line shows. Until the settings and the
+Project have been read the line names no level (a Work Project's own needs only
+the Project), and Send starts nothing and says that threads are still loading. A
+Work draft for a paired computer names no level: that computer's own applies.
 
 ### The agents' model
 
@@ -495,26 +515,31 @@ never sends a message automatically.
 
 ## Home
 
-Home is where a thread starts and where the person sees what waits (maintainer
-decisions, 2026-12-03, 2026-12-04 and 2026-12-26):
-the New thread composer, then what needs the person, then what is working,
-then what finished since the person looked, with the plan's limits, the open
-pull requests and the week's numbers beside them. Nothing on
-it is shown at zero or as a dash. Chat, Work and Code open the same page.
+Home is where the person sees what waits, from every Project and every kind of
+thread (maintainer decisions, 2026-12-03, 2026-12-04 and 2026-12-27): what needs
+the person, then what is working, then what finished since the person looked,
+with the plan's limits, the open pull requests and the week's numbers beside
+them. Nothing on it is shown at zero or as a dash.
+
+There is one Home. Chat, Work and Code open the same page in the same
+arrangement, and the Project the window has open changes nothing on it. It is
+read and not written in: **New thread** at its title opens the
+[page to write on](#new-thread) (maintainer decision, 2026-12-27; the New thread
+composer stood on Home from the day before, which made two pages do half of each
+other's work).
 
 ### Opening Home
 
-- **Ways in.** The rail's Home, New thread, the sidebar's head, Mod+Shift+H, the
-  palette and a start screen's foot line open Home. It is a reader page over the workspace,
+- **Ways in.** The rail's Home, the sidebar's head, Mod+Shift+H and the palette
+  open Home. It is a reader page over the workspace,
   like the Inbox. The window's **Back** returns to the workspace it covers,
   from the first page a window opens too. Home draws no arrow of its own, as no
   page the rail opens does (maintainer decision, 2026-12-23): it stood a few
   centimetres from the window's Back and led somewhere else
   ([Page shell](../../DESIGN.md#page-shell)). **Done** leaves Customize Home,
   and its title stands where Home's does.
-- **Focus.** The composer takes focus as it does on New thread. Until it has
-  loaded, and where Home has none, the title holds focus if the page it covers
-  took it away. The window's Back returns focus to what held it in the
+- **Focus.** The title holds focus if the page it covers took it away. The
+  window's Back returns focus to what held it in the
   workspace, else to the active pane. A person who pressed Back from the
   keyboard keeps their place on it.
 - **Leaving for a row.** A row that opens a thread, and a server's Open that
@@ -529,8 +554,7 @@ it is shown at zero or as a dash. Chat, Work and Code open the same page.
 
 **What opens at launch** (maintainer decision, 2026-12-04). A window that puts
 back no thread opens Home when the host has threads, and New thread when it
-has none: both open on the same composer, and with no thread Home would have
-nothing under it. A window that puts back a thread or a page, and first-run
+has none, since Home would then have nothing to show. A window that puts back a thread or a page, and first-run
 setup, stay as they are. The choice is made once, before paint as soon as the
 Chat, Work and Code thread lists are read. While a list that could hold the
 first thread still loads, the window stays on New thread, and a person who
@@ -546,10 +570,11 @@ From the top, in one order at every width:
    12, evening from 18; without a name, the greeting alone), in
    the page title role every page has, over one sentence
    of what the window counts ("Two threads need you, one is working and three
-   finished since you looked."). The question, "What are we building today?",
-   is the composer's own line (maintainer decision, 2026-12-26). What waits is the Inbox count and what works is
-   counted as the foot line on New thread counts it, and what finished as the
-   sidebar does ([Finished since you looked](#finished-since-you-looked)). Once
+   finished since you looked."). What waits is the Inbox count, paired computers
+   included; what works is what the sidebar marks as working, with pinned threads
+   and coordinators still in the active list; and what finished is counted as the
+   sidebar does ([Finished since you looked](#finished-since-you-looked)). No
+   count starts a read of its own. Once
    the Inbox count holds more than threads (a workflow's question, unseen
    assigned work) the sentence says where they are: "Three items are in Inbox
    and one thread is working." A count of none is left out, and to ten they are
@@ -557,14 +582,14 @@ From the top, in one order at every width:
    requests. It says
    "Nothing needs you right now." only once the window's request list and every
    connected computer have answered; until then, and when one could not be read,
-   the line is the day. At the title's end stand **Refresh Home**, then
-   **Customize Home**, both quiet icon buttons; how old the reads are is said
+   the line is the day. At the title's end stand **Refresh Home** and
+   **Customize Home**, both quiet icon buttons, then **New thread** in the quiet
+   fill, the page's one worded button; how old the reads are is said
    only once they could not be made again
    ([Page shell](../../DESIGN.md#page-shell)).
-2. **The composer**, which is New thread's own ([below](#the-composer-on-home)).
-3. **Needs you**, **Working**, **Finished since you looked**, each only while it
+2. **Needs you**, **Working**, **Finished since you looked**, each only while it
    has rows.
-4. **Recent work**, only when none of those has rows and the sidebar lists no
+3. **Recent work**, only when none of those has rows and the sidebar lists no
    threads (it is hidden, or empty). Elsewhere the sidebar says it.
    **Beside them**, in the side column: **Plan limits**, the tightest first, only
    when the provider reports one, **Pull requests**, while the person has any, and
@@ -611,14 +636,16 @@ wears a chip. Home has no frosted or glass surface
 - _Settled or refused rows._ A refusal, or how a request left, is said in its
   own row.
 
-**A quiet Home.** When nothing waits, works or has finished, Home is the title,
-the composer, and whichever of pull requests, limits and numbers have data. The
-drawn ground then stands behind the page as it does behind New thread. Steps
-that only set a source up are left out of a quiet Home; a read that failed is
-still said.
+**A quiet Home.** When nothing waits, works or has finished, Home is the title
+and whichever of pull requests, limits and numbers have data. With none of those
+either, and once every read has answered, the page's middle says once what it is
+for: "Nothing here yet" over "Threads that need you, work or finish are listed
+here, from every Project." The drawn ground then stands behind the page as it
+does behind New thread. Steps that only set a source up are left out of a quiet
+Home; a read that failed is still said.
 
-**Loading.** The opening outline draws the page's own head, the composer's box
-and only what the window already knows is coming: Needs you, Working and Finished
+**Loading.** The opening outline draws the page's own head and only what the
+window already knows is coming: Needs you, Working and Finished
 since you looked, at as many rows as there are, to three. What waits comes from
 the window's list of requests once that has answered, since the count of
 threads can say nobody needs an answer while a decision waits. No other section
@@ -630,43 +657,6 @@ its rows stay where they are: a row that left the read (answered, or settled
 elsewhere) stays drawn as settled, and a row that arrived goes under them or
 waits. When the pointer and focus leave, the read's own order comes back. So
 the next Approve never slides under the pointer that pressed the last one.
-
-### The composer on Home
-
-Home draws the workspace's own New thread composer in its place under the
-title. It is one component with one draft and one send: words typed on either
-screen are there on the other, with their files, model, Project and workspace,
-and the pane under the page draws no second one while Home is open. The
-question is its placeholder and Home's sections list the work, so the composer
-brings neither a heading nor the foot line, and the plan's limits
-stand in the side column instead of under the box. On a quiet Home the mode's
-suggestions stand under it, from its left edge.
-
-- **Sending** starts the thread as New thread does, closes Home and opens the
-  thread. A refused start leaves Home open and says why at the composer.
-- **Choosing a Project** opens the draft in that Project under the page, as it
-  does on New thread, and Back finds it there.
-- **Access** is the level a thread in the Project the draft names would start
-  at: that Project's own, else the default from Settings for Work or Code, and
-  never that of the Project the window has open. A level the person picks stays
-  with the draft when they choose another Project; an untouched one follows the
-  Project. Where the pick is above the Project's
-  [highest level](approvals.md#a-projects-highest-level) the composer shows Ask
-  first, and the pick is back in a Project that allows it. The pick goes where its draft goes: to Saved drafts and back, with a
-  thread that starts in the background, and back to the composer with a message
-  that never started. The next draft starts without it. The thread starts at the
-  level the composer shows. Until the settings
-  and the Project have been read the composer names no level (a Work Project's
-  own needs only the Project), and Send starts
-  nothing and says that threads are still loading. New thread keeps the same rules in
-  every place it opens from. A Work draft for a paired computer names no level:
-  that computer's own applies.
-- **Discard** empties the draft. Neither it nor Escape closes a pane under the
-  page, which is not Home's.
-- **A paired computer.** While new Code threads start on another computer, that
-  computer's start is a screen of its own. Home names it in one line ("New Code
-  threads start on Studio.") with **New thread**, rather than showing a composer
-  that would start here.
 
 ### Reads
 
@@ -1213,9 +1203,8 @@ remote window, or a host that lacks the read, is left to Customize to say.
 **Automations** and **CI failures** (zero new requests or timers). It lists
 enabled automations whose `nextDueAt` falls on today's local calendar day,
 ordered ascending by next run time, showing the local clock time and last run
-outcome. When a Project is active in the window, the list narrows to that
-Project; with no active Project, it lists what is due today across all
-Projects and names each Project alongside the time. A row opens that automation;
+outcome. It lists what is due across all Projects, whichever the window has
+open, and names each Project alongside the time. A row opens that automation;
 the heading opens Automations.
 
 #### Pinned threads
@@ -1241,8 +1230,7 @@ way in and back to Customize Home on the way out.
 
 Every section stands in its column while the page is arranged, as wide and with
 the rows it has on Home; one with nothing in it says why in its one empty
-sentence. The composer keeps its place under the title and cannot be used until
-Done. What a section holds stays in view but out of reach, so a drag or a press
+sentence. What a section holds stays in view but out of reach, so a drag or a press
 never opens a row. Each heading adds two controls and moves nothing:
 
 - a **grip** in the margin before the name ("Arrange {name}"). A section is
@@ -1301,8 +1289,7 @@ ships and never from the person's own data. **Delete** in Yours removes a
 personal widget from both Yours and Home.
 Search matches a widget's name, read label or source. With no match the
 gallery says "No widgets match." **Clear search** empties the field and
-keeps focus in it. Yours with none is one line: "No personal widgets yet. Make
-one or pin a Canvas block." **Add** places the widget at the end of the column it
+keeps focus in it. Yours with none is one line: "No personal widgets yet. Make one or pin an artifact block." **Add** places the widget at the end of the column it
 belongs in. Home holds each widget once and at most 32; when full, the gallery
 says "Home holds 32 widgets. Hide one to add another." and Add is off.
 
@@ -1403,30 +1390,34 @@ composer `/` list never carries it.
 ## Welcome screen
 
 Chat, Work, and Code start a thread on the same screen, [New thread](#new-thread):
-a centered 36px Octant aperture mark above one editorial 28px semibold question
-(`--oct-text-title`, strong weight, tight tracking `--oct-tracking-tight`, never
-the accent in any style; maintainer redesign, 2026-12-11) directly above one
-two-zone composer; once a thread starts, its composer is docked at the pane's
-foot. A draft asks "What are we building today?" in plain text. The Project
-appears once in the composer's picker. A welcome without a picker can still
-name its Project in the question, keeping the full name available to assistive
-technology when it truncates. Fresh installs open welcome screens on the
+one question (`--oct-text-title`, 30px at the default interface size, tight
+tracking `--oct-tracking-tight`, never the accent in any style) directly above one
+composer, with nothing over it (maintainer decision, 2026-12-27; an aperture
+mark stood there from 2026-12-11). Once a thread starts, its composer is docked
+at the pane's foot. The question's words are the regular weight. With no Project
+it asks "What are we building today?"; with one chosen it asks "What should we
+build in **Octant**?", where the name is in the strong weight and is the
+Project's picker, with a fill under the pointer and while its menu is open. A
+surface that has fixed its Project names it the same way without a picker. A
+long name gives way to an ellipsis and stays whole for assistive technology, so
+the question is always one line. Fresh installs open welcome screens on the
 Ridges pixel backdrop (silver
 crests and subtle accent horizon glow with a quiet sky behind the heading,
 respecting Reduced Motion and Increased Contrast). **None** as the background's
 Source on Settings › Appearance gives the plain page, and picking a source again
 brings back what it last drew
 ([Application ground](application-ground.md)). On start screens the
-composer is the one a thread has: a line to write in over a strip with where the
-thread will run and how
+composer keeps in its box what the message needs and says where and how the
+thread will run on a line under it
 ([DESIGN.md: Composer row](../../DESIGN.md#composer-row)). An empty Code Project
-conversation renders the same centered hero emblem and headline, and outside
+conversation renders the same centered headline, and outside
 sessions discovered in the folder appear in a quiet, dismissible single-line
 strip above the composer rather than a solid primary button row.
-No quiet line stands under it in any mode: "Pick a project, or just start
-typing" stood under it on Code and Work before (maintainer request,
+One line may stand under the question, and only when the thread will not be an
+ordinary one ([a coordinator's](#the-coordinator-option)): "Pick a project, or
+just start typing" stood under it on Code and Work before (maintainer request,
 2026-12-03), and the composer's placeholder carries the sentence. The start
-screen names no time of day; its only counts are the foot line's, and what is
+screen names no time of day and counts nothing; what is
 running and what waits for review are listed on Home and in the sidebar. A start screen, with a Project chosen or not, has no tools of its own but
 Environment, which a draft shows as its one tool (see [New thread](#new-thread);
 maintainer decision, 2026-12-05): no right dock, no bottom panel, no controls
@@ -1438,11 +1429,10 @@ Project's Terminal and Browser in the dock, and the top of the window showed the
 checkout's change count, and a press on that count opened the dock on the home
 screen). Choosing the Project keeps the draft (see [New thread](#new-thread)). Send
 on a Code start screen with no Project chosen stays live and answers in the
-pill 8px under the box, "Choose a Project first. A Code task works in a
+pill under the box, "Choose a Project first. A Code task works in a
 folder.", rather than greying out with no reason. Every
-start screen's composer asks "Ask anything…" under its question, on Home it asks
-the question itself, and the message field keeps its
-accessible name.
+start screen's composer asks "Ask anything…" under its question, and the message
+field keeps its accessible name.
 
 The question belongs to a new task only. When the same composer serves a
 decision, such as reviewing a planner's proposal, the caller replaces the
@@ -1452,23 +1442,21 @@ the fixed proposal text directly under them in the composer. Rendered review
 showed the question above a fixed proposal read as an invitation to write a
 different task.
 
-A mode with nothing chosen shows New thread with no Project. A chosen Project
-appears in the same composer's strip. The mode's suggestions or setup
-guidance and the foot line follow it.
+A mode with nothing chosen shows New thread with no Project, and the Project's
+picker leads the line under the box. A chosen Project stands in the question.
 **Home** is a page of its own ([Home](#home)). No start screen has tabs or
-action tiles: adding a folder lives in the composer's Project picker. Their
+action tiles: adding a folder lives in the Project's picker. Their
 anatomy is in [New thread](#new-thread); the rules are in
 [Workspace](workspace.md#new-thread-and-home).
 
-Chat, Work, and Code welcome composers share the composer's box (`--oct-radius-md`,
-`--octant-shadow-md`) and one first-read hierarchy: one question, then the
+Chat, Work, and Code welcome composers share the composer's box and one
+first-read hierarchy: one question, then the
 composer. In light the card is workspace white on the
 `--octant-app-background` well, not the grey floating fill — that fill reads
-as a sunken field. Code welcome keeps one stable question while the Project
-leads the composer's strip. The **Where** control joins it
-once a Project is chosen, beside the Project and drawn the same way: a
-quiet control of the strip, its icon and its words. It names the branch, such
-as `main`, or `New worktree · from main`. It opens a plain menu of the shared
+as a sunken field. In Code the **Where** control joins the line under the box
+once a Project is chosen: one quiet control in which each fact stands behind its
+own icon, such as `main`, or `New worktree` and `From main`, then the subfolder
+when one is set. It opens a plain menu of the shared
 menu rows, "Where this thread works" (maintainer decision, 2026-11-17, after
 comparing a clickable prototype of two directions): a radio pair (arrow keys
 move, Escape closes and returns focus to the control) drawn as two described
@@ -1501,56 +1489,45 @@ away or the Project changes); a model that cannot answer leaves the name alone
 ("The model could not suggest a name."). Each composer's field has its own ids,
 and the reason a name was refused is tied to the field. The menu keeps one size in both states: the branch row
 swaps its words, never its place. It opens below the control, aligned to its
-start. Every popup of the strip (base-branch list, Project, Create from…) keeps a
+start. Every popup of the line (base-branch list, Project, Create from…) keeps a
 fixed frame: the list scrolls inside, skeleton rows while loading, lists read
 before it opens ([DESIGN.md](../../DESIGN.md) principle 7). A control's native
 tooltip is not shown while its popup is open, so it never covers the popup's
 first rows. Choosing only sets the draft's workspace; the worktree is
 created with the thread. The control's width may follow the choice; nothing else
-in the strip moves when the panel opens. Existing worktrees are not offered: the
+in the line moves when the panel opens. Existing worktrees are not offered: the
 host cannot start a new thread in one. Work keeps its working-folder control. The
 computer is the
 create-facing presentation of Octant's authoritative host federation: its
 menu selects This computer, devbox, or another healthy capable host without
-creating a second environment model. The strip names it only
+creating a second environment model. The line names it only
 when more than one host is known, with a label for a Project's fixed host
 ([New thread](#new-thread)); nothing about delivery is asked up front (see [Principles](../../DESIGN.md#principles)). The Project
 control is one menu: saved Projects to search, then Add Project from folder
 and Add Project from GitHub repository. Choosing GitHub swaps the menu's body
 for the managed-clone flow in place, so there is no second repository control
 beside the Project. Access is
-a titled menu at the strip's end, and carries the
+a titled menu at the line's end, and carries the
 "Remember for this Project" switch.
 
 The start screen has no image-generation control: a job needs a thread to
 land in, and the Image generator surface serves everything else. Attaching an
 image is a composer affordance and is available here.
 
-## Plan usage line
-
-**Plan usage pills.** On a start screen the chosen account's plan usage sits
-centered beneath the composer (and beneath suggestion chips when shown) as
-quiet hairline pills with a micro progress bar and tabular figures: every
-observed window, led by its short name, with the share left and the time to its
-reset ("5h · 100% left · resets in 4h 59m", "Week · 66% left · resets in 2d
-10h"). On Home the side column holds them, and the composer keeps no empty line
-for them. The short name is the window's length as the usage data names it ("5h",
-"Week", "Month"); two windows that share one (a weekly window per model) each
-take their full name ("7-day window, opus"). Healthy windows stay neutral
-monochrome even when a provider emits an early soft warning flag; a window takes
-the strong ink on a neutral fill only once utilization reaches 80% (`<= 20%` left), and one that
-is spent takes the warning ink on its 10% wash and reads "5h · limit reached · resets in 2h
-26m", so the standing is never colour alone; each pill's tooltip and accessible
-name give the window and its standing in words ("5-hour window, codex: 8% left,
-close to its limit, resets in 3h 17m"). No telemetry floats on the composer's
-top edge; the centered strip reserves its vertical room so switching between
-providers with and without reported windows never shifts the layout. The strip
-offers no other account and never blocks sending: the provider's own limit
-decides whether a turn runs. The model menu's rail lists accounts with room
-first and the ones at their limit last, in the person's own order within each,
-rings each account's logo with what it has left, and names a limited account
-"Usage limit reached" and a near one "Near usage limit" in words, never by a dot
-([Thread view: model picker](thread-view.md#model-picker)).
+No start screen shows how much of the plan is left (maintainer decision,
+2026-12-27; pills with every window's share and reset stood under the box). It
+says nothing a person needs to write a first message. Only once the account the
+thread will send to is at its limit does the page say so, in the
+[composer's pill](../../DESIGN.md#the-composers-pill): **Usage limit reached**,
+"Claude Max resets in 2h 26m." It holds nothing back, and picking an account with
+room takes it away. An account close to its limit says so
+where it is chosen: the model menu's rail lists accounts with room first and the
+ones at their limit last, in the person's own order within each, rings each
+account's logo with what it has left, and names a limited account "Usage limit
+reached" and a near one "Near usage limit" in words, never by a dot
+([Thread view: model picker](thread-view.md#model-picker)). The provider's own
+limit decides whether a turn runs. [Plan limits](#plan-limits) on Home and
+Settings › Usage hold every window.
 
 ## First run
 
@@ -1657,12 +1634,13 @@ draft with the selected text, if any. Only sending the draft starts a run.
 the computer itself; a paired browser and the managed Nightly do not show it. It
 is one row, **Octant Connect**, that says what it is for and ends in **Set up**.
 Opened, the group comes into view and asks for the address of the service the
-person runs, then for a sign-in, then shows the code this computer is accepted
+person runs, unless [Octant comes with
+one](octant-connect.md#the-address-octant-comes-with), then for a sign-in, then shows the code this computer is accepted
 by, unless it is the first. Once it is in, the same switches as in Settings
 follow: reach it through Connect, which is on, and sync the profile. They wait
 for that because the service shows nothing of the account to a computer that
-nobody has accepted. Nothing is contacted before the person continues from the
-address, and until it is opened it says nothing about signing in. The rules are
+nobody has accepted. Nothing is contacted before the person presses a button
+there, and until it is opened it says nothing about signing in. The rules are
 in [Octant Connect](octant-connect.md#where-it-appears).
 
 **Optional setup** groups the remaining choices in a flat list, last. Each
@@ -1802,8 +1780,11 @@ Models.
 ## Verification
 
 - New thread: `apps/web/src/shell/DraftThreadWorkspace.test.tsx` (what it
-  draws, its loading outline, the suggestions' row and the foot line) and
-  `apps/web/src/chat/ChatWelcome.test.tsx`.
+  draws, its loading outline and the Coordinator option),
+  `apps/web/src/composer/WelcomeHeading.test.tsx`,
+  `apps/web/src/shell/NewThreadFoot.test.tsx` and
+  `apps/web/src/chat/ChatWelcome.test.tsx`; how it opens and what becomes of a
+  draft: `apps/web/src/App.newThreadDrafts.test.tsx`.
 - What opens at launch: `apps/web/src/home/homeAtLaunch.test.ts` and the launch
   cases in `apps/web/src/App.test.tsx`.
 - Home's page, arranging and the gallery: `apps/web/src/home/HomePage.test.tsx`;
@@ -1814,11 +1795,9 @@ Models.
   `apps/web/src/home/sections/reads/`; local unpushed-branch observation and
   routes: `apps/server/src/code/codeBranchesToPushService.test.ts` and
   `apps/server/src/codeRoutes.test.ts`.
-- The composer on Home and its one draft: the "composer on Home" cases in
-  `apps/web/src/shell/WorkspaceView.test.tsx`.
 - The sections' order, columns and what a board from before becomes:
   `packages/domain/src/homeSectionsPolicy.test.ts`.
-- Visual scenes of the real components: `new-thread`, `home-page`,
+- Visual scenes of the real components: `new-thread`, `new-thread-no-project`, `home-page`,
   `home-board-outline`, `home-empty`, `home-customize`, `home-widget-gallery`,
   `home-cards`, `home-more-widgets` and `ground-characters-quiet-home`, in light
   and dark at 1280px and, where narrow, 760px.

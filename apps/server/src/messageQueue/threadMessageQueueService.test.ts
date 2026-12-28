@@ -489,8 +489,8 @@ describe("durable ordinary thread queue", () => {
     const bareBefore = enqueue(1, randomUUID(), "/deck");
     expect((await f.service.execute(windowId, bareBefore)).status).toBe("applied");
     expect(await prompts()).toEqual([
-      "Make a slide deck in a new Canvas: launch review",
-      "Make a slide deck in a new Canvas.",
+      "Make a slide deck in a new artifact: launch review",
+      "Make a slide deck in a new artifact.",
     ]);
     expect(admitPrompt).toHaveBeenCalledWith(
       expect.objectContaining({ mode: "chat", threadId: String(scope.threadId) }),
@@ -520,13 +520,13 @@ describe("durable ordinary thread queue", () => {
       ).status,
     ).toBe("applied");
     expect(await prompts()).toEqual([
-      "Make a document in a new Canvas: notes from the call",
-      "Make a slide deck in a new Canvas.",
+      "Make a document in a new artifact: notes from the call",
+      "Make a slide deck in a new artifact.",
     ]);
     // What the thread's mode is handed to send is the request, never the command.
     await f.service.tick(scope);
     expect(f.p.admit.mock.calls.map(([input]) => input.payload.prompt)).toEqual([
-      "Make a document in a new Canvas: notes from the call",
+      "Make a document in a new artifact: notes from the call",
     ]);
   });
   it("keeps a queued message's typed claim through a save that changes nothing, and gives it only to an edit the person's own route claims", async () => {

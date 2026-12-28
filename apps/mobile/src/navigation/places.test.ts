@@ -3,7 +3,7 @@ import {
   MOBILE_PLACES,
   phoneTabs,
   placeFor,
-  screenHidesNew,
+  screenHidesTabs,
   shippedMobilePlaces,
   workbenchPlaces,
 } from "./places";
@@ -32,9 +32,9 @@ describe("the phone's places", () => {
     for (const place of MOBILE_PLACES) expect(place.label.length).toBeGreaterThan(0);
   });
 
-  it("puts New away over a thread's composer and on the New thread page, and keeps it on a place and its lists", () => {
-    expect(screenHidesNew("thread")).toBe(true);
-    expect(screenHidesNew("newThread")).toBe(true);
+  it("puts the tabs away on a thread and on the New thread page, which end in a reply field, and keeps them on a place and its lists", () => {
+    expect(screenHidesTabs("thread")).toBe(true);
+    expect(screenHidesTabs("newThread")).toBe(true);
     for (const screen of [
       "home",
       "threads",
@@ -45,7 +45,7 @@ describe("the phone's places", () => {
       "todos",
       "automations",
     ])
-      expect(screenHidesNew(screen)).toBe(false);
+      expect(screenHidesTabs(screen)).toBe(false);
   });
 
   it("falls back to Threads for a place that has not shipped or is not in the bar", () => {

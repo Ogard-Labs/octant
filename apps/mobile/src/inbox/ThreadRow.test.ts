@@ -149,7 +149,10 @@ const press = async (host: HTMLElement, id: string) => {
   await act(async () => button?.click());
 };
 
-it("expands compact rows without opening the thread or exposing hidden fields", async () => {
+/** What the row's menu offers for its details. */
+const details = () => session.menu.mock.lastCall?.[0].details;
+
+it("expands compact rows from their menu without opening the thread or exposing hidden fields", async () => {
   session.density = "compact";
   const host = await draw(
     row({
@@ -160,13 +163,12 @@ it("expands compact rows without opening the thread or exposing hidden fields", 
     true,
     ["computer", "age", "pullRequest"],
   );
-  const toggle = "mobile-thread-row-details-code-t";
-  expect(byId(host, toggle)?.getAttribute("aria-expanded")).toBe("false");
+  expect(details()?.shown).toBe(false);
   expect(host.textContent).toContain("Working");
   expect(host.textContent).not.toContain("feature/sync");
-  await press(host, toggle);
+  await act(async () => details()?.toggle());
   expect(session.open).not.toHaveBeenCalled();
-  expect(byId(host, toggle)?.getAttribute("aria-expanded")).toBe("true");
+  expect(details()?.shown).toBe(true);
   expect(host.textContent).toContain("Octant");
   expect(host.textContent).toContain("feature/sync");
   expect(host.textContent).not.toContain("Code");
@@ -174,14 +176,14 @@ it("expands compact rows without opening the thread or exposing hidden fields", 
   expect(byId(host, "mobile-home-thread-row-code-t")?.getAttribute("aria-label")).not.toMatch(
     /Studio Mac|11m|42/,
   );
-  await press(host, toggle);
+  await act(async () => details()?.toggle());
   expect(host.textContent).not.toContain("feature/sync");
   await press(host, "mobile-home-thread-row-code-t");
   expect(session.open).toHaveBeenCalledOnce();
 });
 
-it("offers no disclosure when all extra details are hidden", async () => {
-  const host = await draw(row({ branch: "feature/private" }), false, [
+it("offers no details in the menu when all of them are hidden", async () => {
+  await draw(row({ branch: "feature/private" }), false, [
     "computer",
     "mode",
     "branch",
@@ -189,7 +191,36 @@ it("offers no disclosure when all extra details are hidden", async () => {
     "project",
     "provider",
   ]);
-  expect(byId(host, "mobile-thread-row-details-code-t")).toBeNull();
+  expect(details()).toBeUndefined();
+});
+
+it("names the menu's details entry for what it does next", async () => {
+  const toggle = vi.fn();
+  await draw(row({ version: 2 }));
+  for (const [shown, label] of [
+    [false, "Show details"],
+    [true, "Hide details"],
+  ] as const) {
+    await act(async () =>
+      mounted?.root.render(
+        createElement(
+          ThemeProvider,
+          null,
+          createElement(ThreadRowActionsSheet, {
+            row: row({ version: 2 }),
+            transport: undefined,
+            details: { shown, toggle },
+            onChanged: () => undefined,
+            onClose: () => undefined,
+          }),
+        ),
+      ),
+    );
+    const entry = byId(mounted?.host as HTMLElement, "mobile-thread-action-details");
+    expect(entry?.textContent).toContain(label);
+    if (shown) await act(async () => (entry as HTMLElement).click());
+  }
+  expect(toggle).toHaveBeenCalledOnce();
 });
 
 const tray = () => session.tray.mock.lastCall?.[0];
@@ -206,7 +237,6 @@ it("turns off swipes, details and the long-press menu while selecting", async ()
   await renderRow(shown, false, [], false);
   expect(session.menu).not.toHaveBeenCalled();
   expect(swipes()).toEqual({ leading: [], trailing: [] });
-  expect(byId(host, "mobile-thread-row-details-code-t")).toBeNull();
   const label = () => byId(host, "mobile-home-thread-row-code-t")?.getAttribute("aria-label");
   expect(label()).toContain("not selected");
   await press(host, "mobile-home-thread-row-code-t");
@@ -451,6 +481,41 @@ it("shows a quiet thread's age in the same column, with no state beside its plac
   expect(byId(host, "mobile-thread-row-state-code-t")).toBeNull();
   expect(host.textContent).toContain("Studio Mac");
   expect(host.textContent).toContain("11m");
+});
+
+it("leaves the computer out where a list runs on one, and says it to a screen reader still", async () => {
+  const oneComputer = async (fields: Partial<MobileInboxRow>) => {
+    await act(async () =>
+      mounted?.root.render(
+        createElement(
+          ThemeProvider,
+          null,
+          createElement(ThreadRow, {
+            row: row(fields),
+            namesComputer: false,
+            last: true,
+            onOpen: session.open,
+          }),
+        ),
+      ),
+    );
+    return mounted?.host as HTMLElement;
+  };
+  await draw(row({}));
+  // A quiet thread is then its title and its age, on one line.
+  const quiet = await oneComputer({});
+  expect(quiet.textContent).not.toContain("Studio Mac");
+  expect(byId(quiet, "mobile-home-thread-row-code-t")?.getAttribute("aria-label")).toContain(
+    "Studio Mac",
+  );
+  // The branch takes the room beside the state.
+  const working = await oneComputer({ live: "working", branch: "feature/sync-worker" });
+  const branch = byId(working, "mobile-thread-row-branch-code-t");
+  expect(branch?.textContent).toBe("feature/sync-worker");
+  expect(
+    branch?.parentElement?.contains(byId(working, "mobile-thread-row-state-code-t") ?? null),
+  ).toBe(true);
+  expect(working.textContent).not.toContain("Studio Mac");
 });
 
 it("keeps the Project visible in the sidebar while the thread is working", async () => {

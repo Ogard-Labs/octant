@@ -116,23 +116,6 @@ export const KNOWN_ISLANDS: ReadonlyMap<string, string> = new Map([
     "packages/client-runtime/src/remoteProductMutations.ts",
     "Remote product mutation exercisers whose only consumer is remoteExitEvidenceADriver.ts. Remove once a product caller serves that evidence or the smoke is retired.",
   ],
-  // ── The artifact library on Octant Connect, whose locking came before its store ──
-  [
-    "apps/server/src/connect/library/connectLibraryFiles.ts",
-    "Writes and reads the locked files of the artifact library, proven by its tests and fixed examples before a service stores any. Remove once the host's artifact sync keeps a library on Octant Connect.",
-  ],
-  [
-    "apps/server/src/connect/library/connectLibraryKeys.ts",
-    "Seals and works out the keys of the artifact library, and its only consumer is connectLibraryFiles.ts. Remove once the host's artifact sync keeps a library on Octant Connect.",
-  ],
-  [
-    "packages/domain/src/connectLibraryWriting.ts",
-    "Decides what a key file of the artifact library says and when one is due, proven by its tests before a service stores any library. Remove once the host's artifact sync keeps a library on Octant Connect.",
-  ],
-  [
-    "packages/domain/src/connectLibraryRecovery.ts",
-    "Decides what a recovery code opens, proven by its tests before a service stores any library. Remove once the host's artifact sync takes a recovery code.",
-  ],
   // ── Rule D: re-exported by a package barrel, used by nobody ──
   [
     "packages/provider-sdk/src/conformance.ts",
@@ -788,7 +771,7 @@ export const KNOWN_UNCALLED_ENDPOINTS: ReadonlyMap<string, string> = new Map([
   ],
   [
     "/api/v1/shares",
-    "Served by the public Canvas share service (apps/share in this repository, self-hosted by each user) and called by the host's share-service port in apps/server, which builds the address from the configured service URL; no window or device calls it. Remove when the checker counts apps/server as a caller of an external service's routes.",
+    "Served by the public artifact share service (apps/share in this repository, self-hosted by each user) and called by the host's share-service port in apps/server, which builds the address from the configured service URL; no window or device calls it. Remove when the checker counts apps/server as a caller of an external service's routes.",
   ],
   ...["/api/v4", "/api/graphql"].map((endpoint): [string, string] => [
     endpoint,

@@ -5091,15 +5091,17 @@ describe("CodeOperationRuntime", () => {
     };
     const canvasRule = (context: ReadonlyArray<{ readonly text?: string }>) =>
       context.filter((block) =>
-        block.text?.includes("as a Canvas with the octant_canvas tool, not as a file"),
+        block.text?.includes("as an Octant artifact with the octant_canvas tool, not as a file"),
       );
     const withCanvas = (await turn(true)).context;
     expect(withCanvas).toContainEqual({
       kind: "instructions",
-      text: expect.stringContaining("as a Canvas with the octant_canvas"),
+      text: expect.stringContaining("as an Octant artifact with the octant_canvas"),
       tool: "octant_canvas",
     });
-    expect(withCanvas.filter((block) => block.text.includes("as a Canvas"))).toHaveLength(1);
+    expect(withCanvas.filter((block) => block.text.includes("as an Octant artifact"))).toHaveLength(
+      1,
+    );
     const withoutCanvas = (await turn(false)).context;
     expect(JSON.stringify(withoutCanvas)).not.toContain("octant_canvas");
 

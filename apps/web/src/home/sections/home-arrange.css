@@ -65,11 +65,6 @@
   text-align: center;
 }
 
-/* The composer is not a section: it stands in its place, out of reach. */
-.home-composer[inert] {
-  opacity: 0.55;
-}
-
 /* ── The widget sheet ──────────────────────────────────────────────── */
 
 .home-gallery {

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { mergeThreadRowActions, selectThreadFromRow } from "./mergeThreadRowActions";
+import { openThreadGroups } from "./threadGroups.test-fixture";
 
 describe("commands in a mixed thread list", () => {
   const thread = { title: "Brief", threadId: "same-id" };
@@ -20,26 +21,24 @@ describe("commands in a mixed thread list", () => {
     expect(mergeThreadRowActions(thread, { byMode })).toEqual({});
   });
 
-  it("scopes folder choices, keeps rename on Code and offers no mutations with Tools off", () => {
-    const folderMove = {
-      folders: [],
-      folderIdForThread: vi.fn(),
-      onAssignFolder: vi.fn(),
-      onRemoveFromFolder: vi.fn(),
-    };
-    const list = { byMode, onStartRenameThread: vi.fn(), folderMove, folderMode: "work" } as const;
+  it("offers groups to a row of every kind, keeps rename on Code and nothing with Tools off", async () => {
+    const groups = (await openThreadGroups()).groups();
+    const list = { byMode, onStartRenameThread: vi.fn(), groups };
+    const grouping = (mode: "chat" | "work" | "code") => ({
+      thread: { mode, threadId: thread.threadId },
+      groups,
+    });
     expect(mergeThreadRowActions({ ...thread, mode: "code" }, list)).toEqual({
       ...byMode.code,
+      grouping: grouping("code"),
       onStartRenameThread: list.onStartRenameThread,
     });
-    expect(mergeThreadRowActions({ ...thread, mode: "work" }, list)).toEqual({
-      ...byMode.work,
-      folderMove,
-    });
-    expect(mergeThreadRowActions({ ...thread, mode: "chat" }, list).folderMove).toBe(folderMove);
-    expect(
-      mergeThreadRowActions({ ...thread, mode: "chat" }, { ...list, folderMode: "code" }),
-    ).toBe(byMode.chat);
+    for (const mode of ["chat", "work"] as const) {
+      expect(mergeThreadRowActions({ ...thread, mode }, list)).toEqual({
+        ...byMode[mode],
+        grouping: grouping(mode),
+      });
+    }
     expect(mergeThreadRowActions({ ...thread, mode: "chat", toolsOff: true }, list)).toEqual({});
   });
 });

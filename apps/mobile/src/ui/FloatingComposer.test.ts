@@ -80,6 +80,13 @@ it("keeps the message and its controls on one line while the message fits one", 
   expect(all("mobile-composer-send")).toHaveLength(1);
 });
 
+it("moves the controls under an empty field whose hint would not fit beside them", async () => {
+  await draw({ placeholder: "Reply…" });
+  expect(all("mobile-composer-tall")).toHaveLength(0);
+  await draw({ placeholder: "Plan, ask, build something new today…" });
+  expect(all("mobile-composer-tall")).toHaveLength(1);
+});
+
 it("moves the controls under a message of more than one line, each of them once, and back for an empty draft", async () => {
   await draw({ value: "Fix search\nand keep the tests" });
   expect(all("mobile-composer-tall")).toHaveLength(1);

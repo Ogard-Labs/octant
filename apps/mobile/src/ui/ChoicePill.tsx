@@ -5,6 +5,7 @@ import { Icon } from "./Icon";
 import type { MobileIconName } from "./symbols";
 import { radii, space, typography, useTheme } from "../../design-system";
 import { BottomSheet } from "./BottomSheet";
+import { FILTER_WORD } from "./filterLine";
 import { ListRow, ListSection } from "./NativeChrome";
 
 export interface ChoicePillAction {
@@ -17,17 +18,20 @@ export interface ChoicePillProps<Id extends string> {
   readonly title: string;
   readonly options: ReadonlyArray<{ readonly id: Id; readonly label: string }>;
   readonly selected: Id;
-  /** The choice that narrows nothing; any other marks the pill as on. */
+  /** The choice that narrows nothing; any other puts the words in the accent. */
   readonly neutral?: Id | undefined;
   readonly onSelect: (id: Id) => void;
   /** Something else to do from the same menu, after the choices. */
   readonly action?: ChoicePillAction | undefined;
-  /** A filter's pill; or a choice inside a sentence, or under one. */
-  readonly look?: "pill" | "title" | "quiet" | "setting";
+  /**
+   * A form's own button; a word in a list's filter line; or a choice inside a
+   * sentence, or under one.
+   */
+  readonly look?: "pill" | "filter" | "title" | "quiet" | "setting";
   readonly testID: string;
 }
 
-/** A filter as a pill that names its choice; pressing it offers the others. */
+/** A control that names its choice; pressing it offers the others. */
 export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
   const { colors } = useTheme();
   const look = props.look ?? "pill";
@@ -76,6 +80,9 @@ export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
           textDecorationColor: colors.textTertiary,
         },
         quiet: { fontSize: typography.detail.fontSize },
+        filter: { minHeight: FILTER_WORD.height },
+        filterLabel: { ...FILTER_WORD.text, maxWidth: FILTER_WORD.maxWidth },
+        filterOn: { color: colors.accent },
         labelOn: { color: colors.textPrimary },
         sheet: { paddingBottom: space.lg },
       }),
@@ -94,8 +101,9 @@ export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
           styles.pill,
           look === "pill" ? null : styles.bare,
           look === "setting" ? styles.setting : null,
+          look === "filter" ? styles.filter : null,
           on ? styles.on : null,
-          pressed ? styles.pressed : null,
+          pressed ? (look === "filter" ? { opacity: 0.6 } : styles.pressed) : null,
         ]}
         testID={props.testID}
       >
@@ -106,16 +114,22 @@ export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
             styles.label,
             look === "title"
               ? styles.title
-              : look === "quiet" || look === "setting"
-                ? styles.quiet
-                : null,
+              : look === "filter"
+                ? styles.filterLabel
+                : look === "quiet" || look === "setting"
+                  ? styles.quiet
+                  : null,
             look === "setting" ? { flexShrink: 1 } : null,
-            on ? styles.labelOn : null,
+            on ? (look === "filter" ? styles.filterOn : styles.labelOn) : null,
           ]}
         >
           {chosen?.label ?? props.title}
         </Text>
-        <Icon color={colors.textTertiary} name="chevron-down" size={14} />
+        <Icon
+          color={look === "filter" && on ? colors.accent : colors.textTertiary}
+          name="chevron-down"
+          size={look === "filter" ? FILTER_WORD.chevron : 14}
+        />
       </Pressable>
       <BottomSheet
         contentStyle={styles.sheet}

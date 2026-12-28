@@ -67,10 +67,11 @@ private func usageLines(from snapshot: UsageWidgetSnapshotV1, now: Date) -> [Usa
 private func updatedText(_ snapshot: UsageWidgetSnapshotV1) -> String {
   guard let updated = WidgetSnapshotStore.parseISO(snapshot.updatedAt) else { return "" }
   let formatter = DateFormatter()
+  formatter.locale = OutsideWords.locale
   formatter.doesRelativeDateFormatting = true
   formatter.dateStyle = .short
   formatter.timeStyle = .short
-  return "Updated \(formatter.string(from: updated))"
+  return OutsideWords.text("Updated {0}", formatter.string(from: updated))
 }
 
 private extension View {
@@ -99,7 +100,7 @@ private struct UsageWidgetView: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
       HStack {
-        Text("Usage")
+        Text(OutsideWords.text("Usage"))
           .font(.caption.weight(.semibold))
         Spacer()
         if let snapshot = entry.snapshot, family != .systemSmall {
@@ -114,7 +115,7 @@ private struct UsageWidgetView: View {
         let manyComputers = Set(lines.map { $0.computer }).count > 1
         if lines.isEmpty {
           Spacer()
-          Text("No plan usage to show right now.")
+          Text(OutsideWords.text("No plan usage to show right now."))
             .font(.caption)
             .foregroundStyle(.secondary)
           Spacer()
@@ -132,7 +133,9 @@ private struct UsageWidgetView: View {
         }
       } else {
         Spacer()
-        Text("Turn on “Show usage in the Home Screen widget” in Octant’s Usage page.")
+        Text(
+          OutsideWords.text(
+            "Turn on “Show usage in the Home Screen widget” in Octant’s Usage page."))
           .font(.caption)
           .foregroundStyle(.secondary)
         Spacer()
@@ -181,8 +184,9 @@ struct UsageWidget: Widget {
     ) { entry in
       UsageWidgetView(entry: entry)
     }
-    .configurationDisplayName("Usage")
-    .description("See how much of each plan's limits your provider accounts have used.")
+    .configurationDisplayName(OutsideWords.text("Usage"))
+    .description(
+      OutsideWords.text("See how much of each plan's limits your provider accounts have used."))
     .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
   }
 }

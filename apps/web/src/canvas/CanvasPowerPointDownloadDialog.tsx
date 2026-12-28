@@ -105,7 +105,7 @@ export function CanvasPowerPointDownloadDialog(props: {
                 more={[
                   "Detected paths and secrets appear as [redacted].",
                   "Speaker notes, animations, discarded directions and other blocks stay in Octant.",
-                  `Layout and fonts may differ in PowerPoint. To keep the layout, open version ${String(sequence)} and choose Print / Save PDF from More Canvas actions.`,
+                  `Layout and fonts may differ in PowerPoint. To keep the layout, open version ${String(sequence)} and choose Print / Save PDF from More artifact actions.`,
                 ]}
               >
                 Text and tables stay editable.

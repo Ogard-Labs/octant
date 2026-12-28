@@ -307,6 +307,8 @@ const SERVER_NOT_OCTANT_COMPUTER: ReadonlyArray<{ readonly where: RegExp; readon
       where: /^connect\/(ConnectProveDialog|ConnectStandingRows)\.tsx:/,
       text: /\b[Cc]ode from the server\b|\bwhoever runs your Octant Connect to look at that server\b/,
     },
+    { where: /^connect\/ConnectSignIn\.tsx:/, text: /^Use another server$/ },
+    { where: /^host\/PhoneNotificationSettings\.tsx:/, text: /\bserver\b/i },
     // The commands that set up and remove a background service.
     {
       where: /^settings\/DataFolderSettings\.tsx:/,

@@ -1,7 +1,8 @@
 import type { DeviceOwnership } from "../deviceOwnership";
 import { DeviceInputFeedback } from "../deviceScreen";
 import { execFileSync } from "node:child_process";
-import { homedir } from "node:os";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import type {
   AndroidDiscoveryRequest,
@@ -43,6 +44,7 @@ let AndroidToolchainService: ServiceConstructor;
 let isReplayedAndroidEvidence: (value: unknown) => boolean;
 let androidToolchainStorePaths: (
   environment: Readonly<Record<string, string | undefined>>,
+  home?: string,
 ) => ReadonlyArray<string>;
 
 beforeAll(async () => {
@@ -256,16 +258,44 @@ describe("AndroidToolchainService", () => {
   });
 
   it("names the AVD store, and a configured ANDROID_AVD_HOME, as state confined commands may write", () => {
-    expect(androidToolchainStorePaths({})).toEqual([join(homedir(), ".android")]);
-    expect(androidToolchainStorePaths({ ANDROID_AVD_HOME: "/store/avds" })).toEqual([
-      join(homedir(), ".android"),
+    const home = "/home/without-a-store";
+    const store = join(home, ".android");
+    expect(androidToolchainStorePaths({}, home)).toEqual([store]);
+    expect(androidToolchainStorePaths({ ANDROID_AVD_HOME: "/store/avds" }, home)).toEqual([
+      store,
       "/store/avds",
     ]);
     // An explicitly empty override is unset: forwarding "" would make the
     // confinement builder refuse every Android command, not just this one.
-    expect(androidToolchainStorePaths({ ANDROID_AVD_HOME: "" })).toEqual([
-      join(homedir(), ".android"),
-    ]);
+    expect(androidToolchainStorePaths({ ANDROID_AVD_HOME: "" }, home)).toEqual([store]);
+  });
+
+  it("follows an AVD store linked to another disk, but never to a folder holding the home", () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "octant-avd-store-")));
+    try {
+      const home = join(root, "home");
+      const store = join(home, ".android");
+      const disk = join(root, "disk", "avds");
+      mkdirSync(store, { recursive: true });
+      mkdirSync(disk, { recursive: true });
+      const link = join(store, "avd");
+
+      mkdirSync(link);
+      expect(androidToolchainStorePaths({}, home)).toEqual([store]);
+      rmSync(link, { recursive: true });
+
+      symlinkSync(disk, link);
+      expect(androidToolchainStorePaths({}, home)).toEqual([store, disk]);
+      expect(androidToolchainStorePaths({ ANDROID_AVD_HOME: disk }, home)).toEqual([store, disk]);
+
+      for (const wide of [home, root, "/"]) {
+        rmSync(link);
+        symlinkSync(wide, link);
+        expect(androidToolchainStorePaths({}, home)).toEqual([store]);
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("drops an empty ANDROID_AVD_HOME instead of forwarding it to toolchain commands", async () => {

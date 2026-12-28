@@ -23,7 +23,6 @@ export interface WindowControlsProps {
   readonly newThreadLabel: string;
   /** Starts a thread; drawn here only while the list that offers it is hidden. */
   readonly onNewThread: () => void;
-  readonly onNewCoordinator?: (() => void) | undefined;
   /** Present only while Zen needs recovery. */
   readonly onRecoverZen?: () => void;
 }
@@ -42,7 +41,6 @@ export function WindowControls(props: WindowControlsProps) {
     <div
       aria-label="Window controls"
       className="window-controls"
-      data-coordinator={props.onNewCoordinator === undefined ? undefined : "true"}
       data-history-gives-way={
         props.sidebarHidden && props.sidePanelOpen === true ? "true" : undefined
       }
@@ -75,7 +73,6 @@ export function WindowControls(props: WindowControlsProps) {
             className="window-chrome__button"
             label={props.newThreadLabel}
             onNewThread={props.onNewThread}
-            onNewCoordinator={props.onNewCoordinator}
           />
         </>
       ) : null}

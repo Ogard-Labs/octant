@@ -8,7 +8,7 @@ import { resetWhatsNewAcknowledgement } from "./whatsNewAcknowledgement";
 import { useWhatsNewAfterUpdate, whatsNewCardContent } from "./useWhatsNewAfterUpdate";
 
 const NOTES =
-  "Canvas comments\n\nPoint at any block and say what is wrong\nwith it, right on the page.\n\nMore below.";
+  "Artifact comments\n\nPoint at any block and say what is wrong\nwith it, right on the page.\n\nMore below.";
 
 function dueNotes(
   extra: Partial<Extract<BundledWhatsNew, { kind: "notes" }>> = {},
@@ -91,17 +91,15 @@ function settingsBridge(document: BundledWhatsNew) {
 describe("What's new after an update", () => {
   beforeEach(resetWhatsNewAcknowledgement);
 
-  it("shows a card with the version, a headline and a two-line summary when notes are due", async () => {
+  it("shows a card with the notes' headline and nothing cut off when notes are due", async () => {
     const { hostBridge, checkForAppUpdate } = bridge(dueNotes());
     render(<Harness hostBridge={hostBridge} />);
 
-    expect(await screen.findByText("New · v0.2.0")).toBeTruthy();
-    expect(screen.getByText("Canvas comments")).toBeTruthy();
-    expect(
-      screen.getByText("Point at any block and say what is wrong with it, right on the page."),
-    ).toBeTruthy();
+    expect(await screen.findByText("New in Octant")).toBeTruthy();
+    expect(screen.getByText("Artifact comments")).toBeTruthy();
+    expect(screen.queryByText(/Point at any block/)).toBeNull();
     expect(screen.getByRole("button", { name: "Dismiss" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Find out what's new" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "See what's new" })).toBeTruthy();
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(checkForAppUpdate).not.toHaveBeenCalled();
   });
@@ -113,7 +111,7 @@ describe("What's new after an update", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Dismiss" }));
 
     await waitFor(() => expect(acknowledgeWhatsNew).toHaveBeenCalledOnce());
-    expect(screen.queryByText("New · v0.2.0")).toBeNull();
+    expect(screen.queryByText("New in Octant")).toBeNull();
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
@@ -121,19 +119,19 @@ describe("What's new after an update", () => {
     const { hostBridge, acknowledgeWhatsNew } = bridge(dueNotes());
     render(<Harness hostBridge={hostBridge} />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Find out what's new" }));
+    fireEvent.click(await screen.findByRole("button", { name: "See what's new" }));
 
     expect(await screen.findByRole("dialog", { name: "What's new" })).toBeTruthy();
     expect(screen.getByText("Octant 0.2.0")).toBeTruthy();
     await waitFor(() => expect(acknowledgeWhatsNew).toHaveBeenCalledOnce());
-    expect(screen.queryByText("New · v0.2.0")).toBeNull();
+    expect(screen.queryByText("New in Octant")).toBeNull();
   });
 
   it("shows nothing when the notes are not due or the build has none", async () => {
     const notDue = bridge(dueNotes({ showAfterApply: false }));
     const { unmount } = render(<Harness hostBridge={notDue.hostBridge} />);
     await waitFor(() => expect(notDue.readBundledWhatsNew).toHaveBeenCalledOnce());
-    expect(screen.queryByText("New · v0.2.0")).toBeNull();
+    expect(screen.queryByText("New in Octant")).toBeNull();
     expect(screen.queryByRole("dialog")).toBeNull();
     unmount();
 
@@ -160,20 +158,20 @@ describe("What's new after an update", () => {
 
   it("shows the announcement instead of the card and acknowledges it on Not now", async () => {
     const { hostBridge, acknowledgeWhatsNew } = bridge(
-      dueNotes({ announcements: [{ title: "Comment on a Canvas", body: "Point at a block." }] }),
+      dueNotes({ announcements: [{ title: "Comment on an artifact", body: "Point at a block." }] }),
     );
     render(<Harness hostBridge={hostBridge} />);
 
-    expect(await screen.findByRole("dialog", { name: "Comment on a Canvas" })).toBeTruthy();
+    expect(await screen.findByRole("dialog", { name: "Comment on an artifact" })).toBeTruthy();
     expect(screen.getByText("Point at a block.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "See what's new" })).toBeTruthy();
-    expect(screen.queryByText("New · v0.2.0")).toBeNull();
+    expect(screen.queryByText("New in Octant")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Not now" }));
 
     await waitFor(() => expect(acknowledgeWhatsNew).toHaveBeenCalledOnce());
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(screen.queryByText("New · v0.2.0")).toBeNull();
+    expect(screen.queryByText("New in Octant")).toBeNull();
     expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Next" })).toBeNull();
     expect(screen.queryByText(/ of /)).toBeNull();
@@ -184,7 +182,7 @@ describe("What's new after an update", () => {
       dueNotes({
         announcements: [
           {
-            title: "Comment on a Canvas",
+            title: "Comment on an artifact",
             body: "Point at a block.",
             actionLabel: "Show me",
             picture: { dataUrl: "data:image/png;base64,AAAA", alt: "A mark on a block" },
@@ -207,45 +205,39 @@ describe("What's new after an update", () => {
   it("shows the version and the release's name under the title, then what changed as a list", async () => {
     const { hostBridge } = bridge(
       dueNotes({
-        text: "Canvas comments\n\n- Point at a block\n  and say what is wrong.\n- Reply in place.",
+        text: "Artifact comments\n\n- Point at a block\n  and say what is wrong.\n- Reply in place.",
       }),
     );
     render(<Harness hostBridge={hostBridge} />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Find out what's new" }));
+    fireEvent.click(await screen.findByRole("button", { name: "2 changes. See what's new" }));
 
     const dialog = await screen.findByRole("dialog", { name: "What's new" });
-    expect(dialog).toHaveAccessibleDescription("Octant 0.2.0 · Canvas comments");
+    expect(dialog).toHaveAccessibleDescription("Octant 0.2.0 · Artifact comments");
     expect(screen.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
       "Point at a block and say what is wrong.",
       "Reply in place.",
     ]);
-    expect(screen.queryByRole("heading", { name: "Canvas comments" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Artifact comments" })).toBeNull();
     expect(
       screen.getByText("These notes come with Octant, so reading them contacts no network."),
     ).toBeTruthy();
   });
 
-  it("reads a list on the card as its items, one after another", () => {
-    expect(whatsNewCardContent("1.0.0", "Headline\n\n- First change\n- Second")).toEqual({
-      version: "1.0.0",
+  it("counts the notes' list for the card's button, and names the button for notes without one", async () => {
+    expect(whatsNewCardContent("\n  Headline \n\n- First\n  goes on\n- Second")).toEqual({
       headline: "Headline",
-      summary: "First change · Second",
+      changes: 2,
     });
-  });
-
-  it("splits the notes into a headline and the next paragraph for the card", () => {
-    expect(
-      whatsNewCardContent("1.0.0", "\n\n  Headline  \nstill the first paragraph\n\n\nSecond"),
-    ).toEqual({
-      version: "1.0.0",
-      headline: "Headline",
-      summary: "still the first paragraph",
-    });
-    expect(whatsNewCardContent("1.0.0", "Only a headline")).toEqual({
-      version: "1.0.0",
+    expect(whatsNewCardContent("Only a headline")).toEqual({
       headline: "Only a headline",
+      changes: 0,
     });
+    const { hostBridge } = bridge(dueNotes({ text: "Artifact comments\n\n- One thing" }));
+    render(<Harness hostBridge={hostBridge} />);
+    expect(
+      await screen.findByRole("button", { name: "1 change. See what's new" }),
+    ).toHaveTextContent("1 change");
   });
 
   it("moves focus to the profile row when the card is dismissed", async () => {
@@ -261,7 +253,7 @@ describe("What's new after an update", () => {
     const { hostBridge } = bridge(dueNotes());
     render(<Harness hostBridge={hostBridge} />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Find out what's new" }));
+    fireEvent.click(await screen.findByRole("button", { name: "See what's new" }));
     fireEvent.click(await screen.findByRole("button", { name: "Close" }));
 
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -272,7 +264,7 @@ describe("What's new after an update", () => {
 
   it("returns focus to the profile row when the announcement is answered", async () => {
     const { hostBridge } = bridge(
-      dueNotes({ announcements: [{ title: "Comment on a Canvas", body: "Point at a block." }] }),
+      dueNotes({ announcements: [{ title: "Comment on an artifact", body: "Point at a block." }] }),
     );
     render(<Harness hostBridge={hostBridge} />);
 
@@ -287,11 +279,11 @@ describe("What's new after an update", () => {
   it("hides the card after the notes are opened from Settings, with one acknowledgement", async () => {
     const { hostBridge, acknowledgeWhatsNew } = settingsBridge(dueNotes());
     render(<WithSettings hostBridge={hostBridge} />);
-    expect(await screen.findByText("New · v0.2.0")).toBeTruthy();
+    expect(await screen.findByText("New in Octant")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "What's new" }));
 
-    await waitFor(() => expect(screen.queryByText("New · v0.2.0")).toBeNull());
+    await waitFor(() => expect(screen.queryByText("New in Octant")).toBeNull());
     await waitFor(() => expect(acknowledgeWhatsNew).toHaveBeenCalledOnce());
   });
 
@@ -309,7 +301,7 @@ describe("What's new after an update", () => {
 
   it("does not show the announcement after Settings acknowledged the update", async () => {
     const { hostBridge, acknowledgeWhatsNew, readBundledWhatsNew } = settingsBridge(
-      dueNotes({ announcements: [{ title: "Comment on a Canvas", body: "Point at a block." }] }),
+      dueNotes({ announcements: [{ title: "Comment on an artifact", body: "Point at a block." }] }),
     );
     render(
       <AppUpdateSettings
@@ -326,7 +318,7 @@ describe("What's new after an update", () => {
     render(<Harness hostBridge={hostBridge} />);
 
     await waitFor(() => expect(readBundledWhatsNew).toHaveBeenCalledTimes(2));
-    expect(screen.queryByRole("dialog", { name: "Comment on a Canvas" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Comment on an artifact" })).toBeNull();
     expect(acknowledgeWhatsNew).toHaveBeenCalledOnce();
   });
 

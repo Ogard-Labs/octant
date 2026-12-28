@@ -47,7 +47,7 @@ import type { RepositoryIssueRow } from "@octant/client-runtime/github-issues-ac
 import type { AgentResultReviewRequest } from "../gitHistory/SavedAgentReview";
 import type { ChildPendingRequest } from "../pendingRequests/pendingRequests";
 import type { useProjectController } from "../projects/useProjectController";
-import type { ArchivedThreadEntry } from "../shell/ArchiveView";
+import type { ArchivedThreadEntry } from "../shell/archivedThreads";
 import type { LocalDocument } from "../shell/writtenDocuments";
 import type { RightUtilityDockSurfaceId } from "../shell/rightUtilityDockModel";
 import type { ThreadPanel } from "../shell/PaneDockTools";
@@ -174,7 +174,6 @@ export type ShellActions = {
   readonly handleDraftCreateThread: NonNullable<WorkspaceViewProps["onDraftCreateThread"]>;
   readonly handleSelectCreateHost: NonNullable<WorkspaceViewProps["onSelectCreateHost"]>;
   readonly setCoordinatorFilter: (active: boolean) => void;
-  readonly startNewCoordinator: () => void;
   readonly loadCodeBoard: (query: CodeBoardQuery) => Promise<CodeBoardView>;
   readonly markChatThreadRead: ChatController["markThreadRead"];
   readonly markCodeFollowUp: CodeController["markFollowUp"];
@@ -231,11 +230,13 @@ export type ShellActions = {
   ) => Promise<void>;
   /** New coordinator in a Code Project's sidebar menu. */
   readonly openCoordinatorDraftInProject: (projectId: ProjectId) => Promise<void>;
-  /** Turns a New coordinator draft back into an ordinary one. */
+  /** Makes the open Code draft's thread a coordinator, in this Project of this computer. */
+  readonly coordinateDraft: (projectId: ProjectId) => void;
+  /** Turns a coordinator's draft back into an ordinary one. */
   readonly cancelCoordinatorDraft: () => void;
-  /** The workers' level and bounds a New coordinator draft sets on its thread. */
+  /** The workers' level and bounds a coordinator's draft sets on its thread. */
   readonly setCoordinatorDraftChoices: (
-    choices: import("../shell/DraftThreadWorkspace").CoordinatorDraftChoices,
+    choices: import("../shell/CoordinatorOption").CoordinatorDraftChoices,
   ) => void;
   readonly openDraftThread: ShellController["openDraftThread"];
   readonly openGithubIssues: () => void;

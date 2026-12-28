@@ -8,9 +8,15 @@ import Foundation
 struct OctantDestination: AppEntity {
   static let typeDisplayRepresentation: TypeDisplayRepresentation = "Destination"
   static let defaultQuery = OctantDestinations()
-  static let decisions = Self(id: "octant://activity", title: "Review Decisions", symbol: "checklist")
-  static let projects = Self(id: "octant://projects", title: "Open Project", symbol: "folder")
-  static let draft = Self(id: "octant://new-chat", title: "Start Draft", symbol: "square.and.pencil")
+  static var decisions: Self {
+    Self(id: "octant://activity", title: OutsideWords.text("Review Decisions"), symbol: "checklist")
+  }
+  static var projects: Self {
+    Self(id: "octant://projects", title: OutsideWords.text("Open Project"), symbol: "folder")
+  }
+  static var draft: Self {
+    Self(id: "octant://new-chat", title: OutsideWords.text("Start Draft"), symbol: "square.and.pencil")
+  }
   let id: String
   let title: String
   let symbol: String
@@ -37,7 +43,7 @@ struct OctantDestinations: EntityQuery {
       // Preserve a removed selection, including when the widget cache was
       // evicted. Activity checks the exact ID again after unlock.
       guard id.hasPrefix("octant://threads/view/") else { return nil }
-      return OctantDestination(id: id, title: "View unavailable", symbol: "questionmark.folder")
+      return OctantDestination(id: id, title: OutsideWords.text("View unavailable"), symbol: "questionmark.folder")
     }
   }
 }

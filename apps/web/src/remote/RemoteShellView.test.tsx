@@ -1105,12 +1105,12 @@ describe("RemoteShellView", () => {
       await user.click(await within(threads).findByRole("button", { name: chatThread.title }));
       await user.click(await screen.findByRole("button", { name: "Thread actions" }));
       // The thread has a Canvas, so the menu shows it rather than a create form.
-      await user.click(await screen.findByRole("menuitem", { name: "Show canvas" }));
+      await user.click(await screen.findByRole("menuitem", { name: "Show artifact" }));
       const canvas = await screen.findByRole("dialog", { name: canvasFixture.title });
       await within(canvas).findByText("Q3 Overview");
       // Share stands in the toolbar; the menu, when there is one, holds no
       // owner tools.
-      const more = within(canvas).queryByRole("button", { name: "More Canvas actions" });
+      const more = within(canvas).queryByRole("button", { name: "More artifact actions" });
       if (more !== null) {
         await user.click(more);
         expect(screen.queryByRole("menuitem", { name: "Refine…" })).not.toBeInTheDocument();

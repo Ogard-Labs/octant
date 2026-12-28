@@ -5,47 +5,28 @@ import {
   useTheme as useNavigationTheme,
 } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
-import { LinearGradient } from "expo-linear-gradient";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
-import { Text, TextInput, type TextInputRef } from "../ui/Text";
+import { Platform, StyleSheet, useWindowDimensions, View } from "react-native";
+import type { TextInputRef } from "../ui/Text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import {
-  hasActiveGroundPicture,
-  ScreenCanvas,
-  typography,
-  useTheme,
-  withAlpha,
-} from "../../design-system";
-import { MOBILE_COPY, MOBILE_PRODUCT_NAME } from "../copy";
+import { hasActiveGroundPicture, ScreenCanvas, useTheme } from "../../design-system";
+import { MOBILE_COPY } from "../copy";
 import { useAppearance } from "../appearance/AppearanceContext";
-import { IconButton } from "../ui/IconButton";
 import { InboxScreen } from "../inbox/InboxScreen";
-import { inboxStatusCounts } from "../inbox/inboxWorkPresentation";
-import { useMinute } from "../inbox/useMinute";
+import { useInboxCount } from "../inbox/useInboxCount";
 import { SidebarChecks, useThreadChecks } from "../inbox/useThreadSelection";
 import { ThreadChangeResult } from "../inbox/ThreadUndo";
-import { ActionMenu } from "../ui/ActionMenu";
-import { useThreadViews } from "../inbox/useThreadViews";
-import {
-  shownArrangement,
-  threadArrangementChoices,
-  type MobileThreadArrangement,
-} from "../inbox/threadArrangement";
-import { useThreadFolders } from "../inbox/useThreadFolders";
+import type { MobileThreadArrangement } from "../inbox/threadArrangement";
 import type { ThreadRoleFilter } from "../inbox/threadFilters";
-import { THREAD_ROLE_OPTIONS, ThreadsScreen } from "../inbox/ThreadsScreen";
+import { ThreadsScreen } from "../inbox/ThreadsScreen";
 import { PullsAndIssuesScreen } from "../issues/PullsAndIssuesScreen";
 import { useIssueStage } from "../issues/issueStage";
 import { useIssuesPlace } from "../issues/issuesPlace";
 import { ISSUES_COPY } from "../issues/issuesCopy";
 import { useMobileSession } from "../session/MobileSessionContext";
-import { Icon } from "../ui/Icon";
-import { KeyboardRoom } from "../ui/KeyboardRoom";
-import { LiquidGlassSurface } from "../ui/LiquidGlassSurface";
 import type { MoreMenuSection } from "../ui/MoreMenu";
-import { SIDEBAR_ROW } from "../ui/sidebarRow";
-import { SidebarGrip, type SidebarWidth } from "./SidebarWidth";
+import type { SidebarWidth } from "./SidebarWidth";
+import { SidebarBar, type SidebarBarState } from "./SidebarHeader";
 import { workbenchTopInset } from "./columns";
 import { PadControls } from "./PadControls";
 import { livePlaceListState, usePlaceList } from "./placeListState";
@@ -57,10 +38,6 @@ import type { StagePageActions } from "./StageHeaderBar";
 import { t } from "../language/translate";
 
 const SidebarStack = createNativeStackNavigator<{ readonly list: undefined }>();
-
-/** The controls beside the wordmark share one glyph size in one touch size. */
-const HEADER_CONTROL = Platform.OS === "android" ? 48 : 44;
-const HEADER_GLYPH = 20;
 
 export interface PadWorkbenchProps {
   readonly width: number;
@@ -100,38 +77,46 @@ export interface PadWorkbenchProps {
 /**
  * Full-height collapsible workbench layout for iPad, Android tablets, and
  * unfolded screens (`width >= COLUMNS_MIN_WIDTH`): a tonal sidebar holding
- * only the wordmark, the list with its filter pills, and a search field
- * floating at its foot; the reading stage; an optional inspector column; and
+ * the list under its one line (`SidebarHeader`: Octant's mark, the list's name
+ * and its search); the reading stage; an optional inspector column; and
  * the trailing controls column (`PadControls`) with New, More, the places
  * and Settings.
  */
 export function PadWorkbench(props: PadWorkbenchProps) {
-  const { colors, increasedContrast, reduceTransparency } = useTheme();
+  const { colors, increasedContrast } = useTheme();
   const appearance = useAppearance();
   const rail = appearance.preferences.navigation?.rail;
   const baseNavigationTheme = useNavigationTheme();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const { environment, hosts, hostsLoaded, health } = useMobileSession();
-  const { rows } = useThreadViews().focus;
   const [threadsState, keepThreads] = usePlaceList(livePlaceListState.threads);
   const [inboxState, keepInbox] = usePlaceList(livePlaceListState.inbox);
   const [prQuery, setPrQuery] = useState("");
   const issueStage = useIssueStage();
   const issuesListed = useIssuesPlace().list === "issues";
-  const [searchFocused, setSearchFocused] = useState(false);
+  // The field takes focus each time it is asked for, open already or not.
+  const [search, setSearch] = useState({ open: false, asked: 0 });
   const searchInputRef = useRef<TextInputRef>(null);
-
+  const closeSearch = useCallback(() => setSearch((now) => ({ ...now, open: false })), []);
+  const openSearch = useCallback(
+    () => setSearch((now) => ({ open: true, asked: now.asked + 1 })),
+    [],
+  );
+  // Another list starts with its search closed, unless it kept words. First,
+  // so the shortcut that changes the list still opens its search.
+  useEffect(closeSearch, [closeSearch, props.activePlace]);
   useEffect(() => {
-    if (props.searchFocusNonce === 0) return;
-    const timer = setTimeout(() => {
-      searchInputRef.current?.focus();
-    }, 60);
+    if (props.searchFocusNonce !== 0) openSearch();
+  }, [openSearch, props.searchFocusNonce]);
+  useEffect(() => {
+    if (search.asked === 0) return;
+    // The sidebar can be sliding in, and the field is drawn with this change.
+    const timer = setTimeout(() => searchInputRef.current?.focus(), 60);
     return () => clearTimeout(timer);
-  }, [props.searchFocusNonce]);
+  }, [search.asked]);
 
-  const now = useMinute();
-  const counts = useMemo(() => inboxStatusCounts(rows, now), [now, rows]);
+  const inboxCount = useInboxCount();
   const sidebarListKind: "threads" | "inbox" | "prs" =
     props.activePlace === "inbox" ? "inbox" : props.activePlace === "prs" ? "prs" : "threads";
 
@@ -222,11 +207,10 @@ export function PadWorkbench(props: PadWorkbenchProps) {
     hostsLoaded,
   ]);
 
-  // The page's actions first, then how the sidebar's threads are narrowed
-  // and arranged, then the destinations kept off the rail.
-  const foldersOn = useThreadFolders().on;
-  const { pageActions, role, arrangement, onSelectRole, onSelectArrangement, onQuickOpen } = props;
-  // What the list opens takes the stage, which the search field's keyboard would cover.
+  // The page's actions first, then the destinations kept off the rail. What
+  // narrows and arranges the sidebar's list opens from the list's own name.
+  const { pageActions, onQuickOpen } = props;
+  // What the list opens takes the stage, which the search's keyboard would cover.
   const leaveSearch = useCallback(() => searchInputRef.current?.blur(), []);
   const { onOpenThread } = props;
   const openThread = useCallback(
@@ -277,34 +261,6 @@ export function PadWorkbench(props: PadWorkbenchProps) {
           onPress: pressLatest(action),
         })),
       },
-      ...(sidebarListKind === "threads"
-        ? [
-            {
-              id: "roles",
-              title: t("Role"),
-              icon: "options-outline" as const,
-              folded: true,
-              items: THREAD_ROLE_OPTIONS.map((option) => ({
-                id: option.id,
-                label: option.label,
-                checked: role === option.id,
-                onPress: () => onSelectRole(option.id),
-              })),
-            },
-            {
-              id: "arrangement",
-              title: MOBILE_COPY.arrangement,
-              icon: "layers-outline" as const,
-              folded: true,
-              items: threadArrangementChoices(foldersOn).map((option) => ({
-                id: option.id,
-                label: option.label,
-                checked: shownArrangement(arrangement, foldersOn) === option.id,
-                onPress: () => onSelectArrangement(option.id),
-              })),
-            },
-          ]
-        : []),
       {
         id: "app",
         items: [
@@ -382,54 +338,31 @@ export function PadWorkbench(props: PadWorkbenchProps) {
           paddingTop: topInset + 4,
           paddingLeft: insets.left,
         },
-        brandRow: {
-          flexDirection: "row",
-          alignItems: "center",
-          minHeight: 56,
-          paddingLeft: SIDEBAR_ROW.edge,
-          paddingRight: 6,
-        },
-        brandText: {
-          color: colors.textStrong,
-          fontSize: typography.large.fontSize,
-          fontWeight: "700",
-          letterSpacing: -0.6,
-        },
-        searchDock: {
-          position: "absolute",
-          // On the list's own edges, and level with the reply field beside it.
-          left: insets.left + SIDEBAR_ROW.edge,
-          right: SIDEBAR_ROW.edge,
-          bottom: Math.max(insets.bottom, 12) + 6,
-        },
-        searchRow: {
-          height: 48,
-          paddingHorizontal: 14,
-          flexDirection: "row",
-          alignItems: "center",
-          gap: 10,
-        },
-        searchInput: {
-          flex: 1,
-          color: colors.textPrimary,
-          fontSize: typography.pageTitle.fontSize,
-          padding: 0,
-        },
-        // The list fades out behind the search field rather than ending at its edge.
-        searchFade: {
-          position: "absolute",
-          left: 0,
-          right: 0,
-          bottom: 0,
-          height: Math.max(insets.bottom, 12) + 96,
-        },
         listWrap: {
           flex: 1,
           backgroundColor: "transparent",
         },
       }),
-    [colors, hasPicture, insets.bottom, insets.left, topInset, translucentSidebar],
+    [colors, hasPicture, insets.left, topInset, translucentSidebar],
   );
+
+  const sidebarBar: SidebarBarState = {
+    onHome: () => props.onSelectPlace("home"),
+    sidebar: props.sidebar,
+    hidden: selecting,
+    search: {
+      open: search.open || activeQuery !== "",
+      text: activeQuery,
+      placeholder: searchPlaceholder,
+      field: searchInputRef,
+      onOpen: openSearch,
+      onClose: () => {
+        closeSearch();
+        setActiveQuery("");
+      },
+      onChange: setActiveQuery,
+    },
+  };
 
   const sidebarList = (
     <NavigationIndependentTree>
@@ -490,115 +423,11 @@ export function PadWorkbench(props: PadWorkbenchProps) {
 
   const sidebar = (
     <View style={styles.sidebar} testID="mobile-pad-sidebar">
-      <View style={[styles.brandRow, selecting && { display: "none" }]}>
-        <Pressable
-          accessibilityLabel={MOBILE_PRODUCT_NAME}
-          accessibilityRole="button"
-          hitSlop={6}
-          style={({ pressed }) => ({ flex: 1, opacity: pressed ? 0.7 : 1 })}
-          onPress={() => props.onSelectPlace("home")}
-          testID="mobile-sidebar-brand"
-        >
-          <Text style={styles.brandText}>{MOBILE_PRODUCT_NAME}</Text>
-        </Pressable>
-        <IconButton
-          name="pulse-outline"
-          variant="ghost"
-          size={HEADER_CONTROL}
-          iconSize={HEADER_GLYPH}
-          accessibilityLabel={t("Activity across computers")}
-          testID="mobile-sidebar-activity"
-          onPress={() => props.onOpenActivity()}
-        />
-        {sidebarListKind === "prs" ? null : (
-          <ActionMenu
-            label={MOBILE_COPY.screenMoreActions}
-            icon={Platform.OS === "android" ? "ellipsis-vertical" : "ellipsis-horizontal"}
-            iconSize={HEADER_GLYPH}
-            color={colors.textSecondary}
-            items={[
-              {
-                id: "select",
-                label: MOBILE_COPY.selectThreads,
-                icon: "checkmark-circle-outline",
-                onPress: () => setChecked(new Set<string>()),
-              },
-            ]}
-            testID="mobile-sidebar-list-menu"
-          />
-        )}
-        <SidebarGrip sidebar={props.sidebar} />
-      </View>
-
       <View style={styles.listWrap}>
-        <SidebarChecks.Provider value={checks}>{sidebarList}</SidebarChecks.Provider>
+        <SidebarBar.Provider value={sidebarBar}>
+          <SidebarChecks.Provider value={checks}>{sidebarList}</SidebarChecks.Provider>
+        </SidebarBar.Provider>
       </View>
-
-      <LinearGradient
-        colors={
-          translucentSidebar
-            ? [
-                withAlpha(colors.sidebar, 0),
-                withAlpha(colors.sidebar, reduceTransparency ? 0.65 : 0.45),
-                withAlpha(colors.sidebar, reduceTransparency ? 0.88 : 0.68),
-              ]
-            : [withAlpha(colors.sidebar, 0), withAlpha(colors.sidebar, 0.94), colors.sidebar]
-        }
-        locations={[0, 0.55, 1]}
-        pointerEvents="none"
-        style={[styles.searchFade, selecting && { display: "none" }]}
-      />
-      <KeyboardRoom
-        enabled={searchFocused}
-        leaves={Math.max(insets.bottom, 12)}
-        style={[styles.searchDock, selecting && { display: "none" }]}
-      >
-        <LiquidGlassSurface contentStyle={styles.searchRow} interactive radius={24}>
-          {/* Part of the field, as its words are; a screen reader has the field. */}
-          <Pressable
-            accessible={false}
-            focusable={false}
-            testID="mobile-sidebar-search-glyph"
-            onPress={() => searchInputRef.current?.focus()}
-            style={{
-              minWidth: 44,
-              minHeight: 48,
-              marginLeft: -12,
-              justifyContent: "center",
-              alignItems: "center",
-            }}
-          >
-            <Icon color={colors.textSecondary} name="search" size={19} />
-          </Pressable>
-          <TextInput
-            accessibilityLabel={searchPlaceholder}
-            autoCapitalize="none"
-            autoCorrect={false}
-            clearButtonMode="never"
-            onBlur={() => setSearchFocused(false)}
-            onChangeText={setActiveQuery}
-            onFocus={() => setSearchFocused(true)}
-            placeholder={searchPlaceholder}
-            placeholderTextColor={colors.textTertiary}
-            ref={searchInputRef}
-            returnKeyType="search"
-            style={styles.searchInput}
-            testID="mobile-sidebar-search"
-            value={activeQuery}
-          />
-          {activeQuery.length > 0 ? (
-            <Pressable
-              accessibilityLabel={MOBILE_COPY.clearSearch}
-              accessibilityRole="button"
-              hitSlop={10}
-              onPress={() => setActiveQuery("")}
-              testID="mobile-sidebar-search-clear"
-            >
-              <Icon color={colors.textTertiary} name="close-circle" size={17} />
-            </Pressable>
-          ) : null}
-        </LiquidGlassSurface>
-      </KeyboardRoom>
     </View>
   );
 
@@ -636,7 +465,7 @@ export function PadWorkbench(props: PadWorkbenchProps) {
           <PadControls
             activePlace={selected}
             backgroundVisible={hasPicture}
-            inboxCount={counts.needsAttention}
+            inboxCount={inboxCount}
             insets={insets}
             moreSections={moreSections()}
             newDisabled={props.newDisabled}

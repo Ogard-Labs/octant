@@ -1,13 +1,15 @@
 // @vitest-environment jsdom
-import { act, createElement, type ReactElement } from "react";
+import { act, createElement, type ComponentProps, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { StyleSheet, type ViewStyle } from "react-native";
 import type {
   NativeStackHeaderItem,
   NativeStackNavigationOptions,
 } from "@react-navigation/native-stack";
+import { SafeAreaInsetsContext, type EdgeInsets } from "react-native-safe-area-context";
 import { afterEach, expect, it, vi } from "vitest";
 import { ThemeProvider } from "../../design-system/theme";
+import { TitleMenu } from "../ui/TitleMenu";
 import type { ScreenHeader as ScreenHeaderComponent, ScreenHeaderAction } from "./ScreenHeader";
 
 const native = vi.hoisted(() => {
@@ -92,6 +94,7 @@ afterEach(() => {
 
 async function render(
   props: Parameters<typeof ScreenHeaderComponent>[0],
+  insets: EdgeInsets | null = null,
 ): Promise<NativeStackNavigationOptions> {
   const { ScreenHeader } = await import("./ScreenHeader");
   root = createRoot(document.createElement("div"));
@@ -99,7 +102,11 @@ async function render(
     root?.render(
       createElement(ThemeProvider, {
         preference: "light",
-        children: createElement(ScreenHeader, props),
+        children: createElement(
+          SafeAreaInsetsContext.Provider,
+          { value: insets },
+          createElement(ScreenHeader, props),
+        ),
       }),
     ),
   );
@@ -118,6 +125,74 @@ function titleWidth(options: NativeStackNavigationOptions): ViewStyle["maxWidth"
   const element = item.element as ReactElement<{ readonly style: ViewStyle }>;
   return StyleSheet.flatten(element.props.style)?.maxWidth;
 }
+
+function titleOutset(options: NativeStackNavigationOptions): ViewStyle["marginLeft"] {
+  const [item] = options.unstable_headerLeftItems?.(BAR) ?? [];
+  if (item?.type !== "custom") return undefined;
+  const element = item.element as ReactElement<{ readonly style: ViewStyle }>;
+  return StyleSheet.flatten(element.props.style)?.marginLeft;
+}
+
+it("starts a title that leads the bar on the list's own edge, whatever the phone's width", async () => {
+  const place = { title: "Threads", place: true };
+  const page = { title: "Speed up the sync worker", subtitle: "Octant" };
+  const phone = { top: 59, right: 0, bottom: 34, left: 0 };
+  // iPhone Duo folded: the clock, and Back under it, stand down the right edge.
+  const duo = { top: 0, right: 84, bottom: 21, left: 0 };
+  expect(titleOutset(await render(place, phone))).toBe(0);
+  act(() => root?.unmount());
+  native.frameWidth = 440;
+  expect(titleOutset(await render(place, phone))).toBe(-4);
+  act(() => root?.unmount());
+  // Beside Back a title keeps the system's place.
+  expect(titleOutset(await render(page, phone))).toBe(0);
+  act(() => root?.unmount());
+  native.frameWidth = 466;
+  expect(titleOutset(await render(place, duo))).toBe(-4);
+  act(() => root?.unmount());
+  expect(titleOutset(await render(page, duo))).toBe(-4);
+});
+
+it("opens a place's other list from its name, and redraws the name as the choice moves", async () => {
+  const chosen = vi.fn();
+  const menu = (list: string) => ({
+    spoken: "Pull requests or issues",
+    testID: "place-list",
+    sections: [
+      {
+        id: "show",
+        items: ["Pull requests", "Issues"].map((label) => ({
+          id: label,
+          label,
+          checked: label === list,
+          onPress: () => chosen(label),
+        })),
+      },
+    ],
+  });
+  const name = (options: NativeStackNavigationOptions) => {
+    const [item] = options.unstable_headerLeftItems?.(BAR) ?? [];
+    if (item?.type !== "custom") throw new Error("The name is not in the bar.");
+    return item.element as ReactElement<ComponentProps<typeof TitleMenu>>;
+  };
+  const pulls = name(
+    await render({ title: "Pull requests", place: true, titleMenu: menu("Pull requests") }),
+  );
+  expect(pulls.type).toBe(TitleMenu);
+  expect(pulls.props.title).toBe("Pull requests");
+  pulls.props.sections[0]?.items[1]?.onPress();
+  expect(chosen).toHaveBeenCalledExactlyOnceWith("Issues");
+  act(() => root?.unmount());
+  const issues = name(await render({ title: "Issues", place: true, titleMenu: menu("Issues") }));
+  expect(issues.props.sections[0]?.items.map((item) => item.checked)).toEqual([false, true]);
+  act(() => root?.unmount());
+  // The old large title is text of the system's own, so there the bar holds the name.
+  native.platform.Version = "18.5";
+  const older = await render({ title: "Issues", place: true, titleMenu: menu("Issues") });
+  native.platform.Version = "26.1";
+  expect(older.headerLargeTitleEnabled).toBe(false);
+  expect(typeof older.headerTitle).toBe("function");
+});
 
 it("offers Select even on a list with no other actions, then puts the count between Select All and Done", async () => {
   const selection = { active: false, count: 0, start: vi.fn(), all: vi.fn(), end: vi.fn() };
@@ -226,16 +301,15 @@ it("keeps a place's actions and a pair of actions as buttons, since a menu would
 });
 
 it("keeps the actions a thread marks for the bar as buttons beside More, in the order it names them", async () => {
-  const options = await render({
-    title: "Polish the mobile review loop",
-    subtitle: "Octant",
-    actions: [
-      { ...action("Changes"), bar: true },
-      { ...action("Files"), bar: true },
-      action("Terminal"),
-      action("Thread details"),
-    ],
-  });
+  native.frameWidth = 844;
+  const actions = [
+    { ...action("Changes"), bar: true },
+    { ...action("Files"), bar: true },
+    action("Terminal"),
+    action("Thread details"),
+  ];
+  const thread = { title: "Polish the mobile review loop", subtitle: "Octant", actions };
+  const options = await render(thread);
   const items = barItems(options);
 
   expect(items.map((item) => (item.type === "button" ? item.label : item.type))).toEqual([
@@ -247,7 +321,43 @@ it("keeps the actions a thread marks for the bar as buttons beside More, in the 
   if (menu?.type !== "menu") throw new Error("The bar has no menu.");
   expect(menu.menu.items.map((entry) => entry.label)).toEqual(["Terminal", "Thread details"]);
   // The title gives up one more item's room, and no more.
-  expect(titleWidth(options)).toBe(402 - 112 - 3 * 50);
+  expect(titleWidth(options)).toBe(844 - 112 - 3 * 50);
+  act(() => root?.unmount());
+
+  // An upright phone has room for one of them and a title that can be read.
+  native.frameWidth = 402;
+  const upright = await render(thread);
+  const [first, more] = barItems(upright);
+  expect(first?.type === "button" ? first.label : undefined).toBe("Changes");
+  if (more?.type !== "menu") throw new Error("The bar has no menu.");
+  expect(more.menu.items.map((entry) => entry.label)).toEqual([
+    "Files",
+    "Terminal",
+    "Thread details",
+  ]);
+  expect(titleWidth(upright)).toBe(402 - 112 - 2 * 50);
+});
+
+it("keeps a place's everyday actions in its bar and the ones it marks in the menu, after Select", async () => {
+  const selection = { active: false, count: 0, start: vi.fn(), all: vi.fn(), end: vi.fn() };
+  const items = barItems(
+    await render({
+      title: "Threads",
+      place: true,
+      selection,
+      actions: [action("Refresh"), { ...action("Activity"), folds: true }],
+    }),
+  );
+  expect(items.map((item) => (item.type === "button" ? item.label : item.type))).toEqual([
+    "Refresh",
+    "menu",
+  ]);
+  const menu = items[1];
+  if (menu?.type !== "menu") throw new Error("The bar has no menu.");
+  expect(menu.menu.items.map((entry) => entry.label)).toEqual(["Select", "Activity"]);
+  const [, activity] = menu.menu.items;
+  if (activity?.type === "action") activity.onPress();
+  expect(pressed).toEqual(["Activity"]);
 });
 
 it("sizes a title to the bar of the column it heads, not the window", async () => {

@@ -4,9 +4,11 @@ A small service you run on your own server. Each of your computers and phones
 signs in to it once and is accepted once, on a computer you already use. Then it
 has all your computers, at home and away. Computers can share a profile and
 [thread settings](../../docs/design/octant-connect.md#thread-settings) independently.
-It runs beside the [Canvas share service](../share/README.md), so one
-setup gives you both. Ogard Labs runs no such service and Octant works without
-one. The rules are in [Octant Connect](../../docs/design/octant-connect.md).
+It runs beside the [artifact share service](../share/README.md), so one
+setup gives you both, and it can send [phone
+notifications](#phone-notifications) if you publish your own build of the phone
+app. Octant works without one. The rules are in [Octant
+Connect](../../docs/design/octant-connect.md).
 
 Signing in alone never opens a computer, and the service can let nobody in: your
 computers decide that between them. Until one of them has accepted a sign-in,
@@ -42,6 +44,19 @@ chmod 600 apps/connect/.env
 docker compose -f apps/connect/compose.yaml up -d --build
 curl --fail https://octant.example.com/healthz
 ```
+
+Shared pages can have names of their own instead of `share.` and `content.`
+under the domain. Point both at the server, and add them to `.env`:
+
+```sh
+SHARE_DOMAIN=share.example.com
+CONTENT_DOMAIN=content.example.com
+```
+
+Choose them before you publish a link. A link keeps the name it was made under
+and stops opening when that name changes. Computers that are signed in learn the
+new name the next time Octant starts there, and each one's public links go to it
+once you choose **Use this address** under **Settings › Computers & devices**.
 
 Then enter `octant.example.com` under **Settings › Computers & devices** in Octant,
 or run `octant connect sign-in octant.example.com` on a computer without a
@@ -175,6 +190,26 @@ stop, are in
 You answer for the data of everyone you let in. Tell them what you keep before
 you open it.
 
+## Artifact libraries
+
+People's computers can keep their artifacts in step through your service. What they
+send is locked on the computers, so you cannot read it, and you answer for
+storing it. It is off until you turn it on:
+
+```sh
+connect library on        # take new versions
+connect library           # whether it is on, and how much there is
+connect library-each 1    # gigabytes for each account
+connect library-all 10    # gigabytes for all of them together
+connect library off       # take no new versions; what is there can be read and deleted
+```
+
+The files are in the `library` folder of Connect's data. Give them a disk with at least
+2 GB more than `library-all`, since key files still fit when the storage is full, and
+new versions stop when less than 1 GB is free. The panel shows how much each account
+has. [How it works, and what somebody with your server could
+do](../../docs/design/connect-artifact-library.md).
+
 ## The panel
 
 A page for you alone: who may sign in, who waits, how much is used, which limits
@@ -283,6 +318,90 @@ development build stored all settings in one signed copy. Sync pauses if it
 finds that format. Check your local choices before deleting the old copy
 and starting sync again from the computer whose choices you want to share.
 
+## Phone notifications
+
+Apple and Google take notifications for a phone app only from whoever holds that
+app's push keys. This part holds them and sends for computers that have none. It
+is off until you turn it on.
+
+**You need this only for a phone app you built and signed under your own app
+ID.** Nobody but Ogard Labs can send to the app from the App Store or
+TestFlight, so for that one there is nothing to set up here. A computer chooses
+its notification service apart from its Connect, so you can run your own Connect
+and still use another service for notifications.
+
+It is a program of its own beside Connect. It asks nobody to sign in, has no page,
+and shares no data with Connect.
+
+1. **Get the keys.** For iPhones, make an Apple Push Notifications key (a `.p8`
+   file) in your Apple developer account, and note its key ID and your team ID.
+   Turn on **Broadcast** under **Push Notifications** for the app's ID, or lock
+   screen cards cannot be started. For Android, make a service account key (a
+   JSON file) in the app's Firebase project, with the role **Firebase Cloud
+   Messaging API Admin** and no other.
+2. **Put them in a folder of their own on the server.** Only `root` needs to read
+   it:
+
+   ```sh
+   sudo install -d -m 700 /etc/octant-push-keys
+   sudo install -m 600 AuthKey_ABCDE12345.p8 firebase.json /etc/octant-push-keys/
+   ```
+
+3. **Name them in `apps/connect/.env`.** Leave out the lines of a platform you do
+   not use:
+
+   ```sh
+   PUSH_KEYS_DIR=/etc/octant-push-keys
+   APPLE_PUSH_KEY=AuthKey_ABCDE12345.p8     # the file's name in that folder
+   APPLE_KEY_ID=ABCDE12345
+   APPLE_TEAM_ID=FGHIJ67890
+   APPLE_APP_ID=com.example.octant
+   GOOGLE_PUSH_ACCOUNT=firebase.json        # the file's name in that folder
+   ```
+
+4. **Start it** with its own Compose file, and use both files from then on:
+
+   ```sh
+   alias compose='docker compose -f apps/connect/compose.yaml -f apps/connect/compose.notifications.yaml'
+   compose up -d --build
+   compose up -d --force-recreate proxy     # a proxy that ran before does not know the new address yet
+   curl --fail https://octant.example.com/notifications/v1/about
+   ```
+
+   The answer names the platforms it sends to. It says nothing of whether Apple or
+   Google take the keys. A test notification does.
+
+5. **Point a computer at it.** In Octant on that computer, open **Settings ›
+   Notifications**, choose **Octant Connect server…** under **Send through**, and
+   enter the address. Then turn notifications on in the phone app and send a test.
+
+With the panel as well, name all three files each time. If something only you can
+mend goes wrong, such as a key Apple refuses, it is in the log, with nothing about
+who was being sent to:
+
+```sh
+docker compose -f apps/connect/compose.yaml -f apps/connect/compose.notifications.yaml logs notifications
+```
+
+**What you can see.** An alert's words are encrypted for the phone. You, Apple and
+Google see that a phone gets one, and when. A lock screen card cannot be encrypted:
+it says how many threads work or wait, and names them only if the phone's owner
+turned on **Show thread names**. It writes no log of who sends or receives. The
+rules, and what somebody could do who got into the server, are in [Phone
+notifications](../../docs/design/octant-connect.md#phone-notifications).
+
+**Limits.** Each phone, card and network has one, far above what Octant sends. Apple
+allows an app 10,000 cards at a time, so this takes 9,500. `NOTIFICATIONS_MEMORY`
+in `.env` is the most it may use, `256m` unless you change it.
+
+**Nothing to back up** but the key files, which you keep where you keep passwords.
+Its own file holds only which cards Apple still has to delete. Without it those
+cards stop following their work, and Apple keeps their channels, which count
+towards the 10,000.
+
+An Xcode-installed build gets its notifications from Apple's development service.
+Set `APPLE_ENVIRONMENT=development` for one. One service sends to one of the two.
+
 ## Backups
 
 ```sh
@@ -291,8 +410,9 @@ docker compose -f apps/connect/compose.yaml cp connect:/data/backup.sqlite .
 ```
 
 To take one every night, install the timer in [`backup/`](backup) on a server
-with systemd. It copies Connect's data and the published pages while both run,
-reads the copy back, and deletes those older than 14 days:
+with systemd. It copies Connect's data, the artifact libraries and the published pages
+while both services run, and deletes backups older than 14 days. A file of an artifact
+library never changes, so each backup takes room only for the new ones:
 
 ```sh
 cd apps/connect/backup
@@ -307,22 +427,26 @@ For another place, run `sudo systemctl edit octant-connect-backup.service` and
 add `Environment=COMPOSE_FILE=<path>` under `[Service]`. `KEEP_DAYS` and
 `BACKUP_DIR` are set the same way, and a `BACKUP_DIR` outside `/var/backups`
 needs `ReadWritePaths=<path>` beside it. The backups are on the same server, so
-copy them to another place too. They leave out `.env`, which holds your mail
+copy them to another place too, with something that keeps hard links, such as
+`rsync -aH`. They leave out `.env`, which holds your mail
 password, so keep that where you keep passwords.
 
-To put one back, hand its `connect.sqlite` to the `connect` service and restore
-it. Published pages are put back only on an empty share service, because one that
+To put one back, hand its `library` folder and then its `connect.sqlite` to the
+`connect` service, and restore it. Published pages are put back only on an empty share service, because one that
 was withdrawn since the backup would be public again:
 
 ```sh
+tar -C library -cf - . | docker compose -f apps/connect/compose.yaml exec -T connect sh -c 'mkdir -p /data/library && tar -C /data/library --skip-old-files -xf -'
 docker compose -f apps/connect/compose.yaml exec -T connect sh -c 'cat > /data/restore.sqlite' < connect.sqlite
 connect restore /data/restore.sqlite
 docker compose -f apps/connect/compose.yaml exec connect rm /data/restore.sqlite
 docker compose -f apps/connect/compose.yaml exec -T share tar -C /data -xzf - < share.tar.gz
 ```
 
-A backup holds email addresses, computer names, profiles and shared thread
-settings. `connect restore <file>` puts it back without any app's key or
+A backup holds email addresses, computer names, profiles, shared thread settings
+and locked artifacts. What the libraries got since the backup stays, and so does what
+was deleted since. An account that is newer than the backup stays when it has a library,
+and has to be added with `connect add <address>` again. Computers send again what is missing. `connect restore <file>` puts it back without any app's key or
 anyone's passkey, so everyone signs in again and a device you signed out since
 stays out. Sign in on one of your own computers first: until one is signed in,
 someone who reads your mail could start your list over. Then add your passkeys
@@ -372,6 +496,23 @@ work.
 | `OCTANT_CONNECT_PANEL_ADDRESS`          | unset                        | Turns the panel on. The private address you open it at, which its passkeys belong to.       |
 | `OCTANT_CONNECT_PANEL_EMAIL`            | `OCTANT_CONNECT_FIRST_EMAIL` | The one address the panel's codes are mailed to.                                            |
 | `OCTANT_CONNECT_PANEL_PORT`             | `4120`                       | Where the panel listens, on the same host as the service.                                   |
+
+Phone notifications are started apart, with `bun
+apps/connect/src/notifications/main.ts`, and your proxy sends
+`/notifications/v1/*` there:
+
+| Variable                                                   | Default                    | Meaning                                                       |
+| ---------------------------------------------------------- | -------------------------- | ------------------------------------------------------------- |
+| `OCTANT_CONNECT_NOTIFICATIONS_DATA_DIR`                    | required                   | Where it keeps which cards Apple still has to delete.         |
+| `OCTANT_CONNECT_HOST`, `OCTANT_CONNECT_NOTIFICATIONS_PORT` | `127.0.0.1`, `4130`        | Where it listens.                                             |
+| `OCTANT_CONNECT_APPLE_PUSH_KEY_FILE`                       | unset                      | The `.p8` file. Needed for iPhones, with the next three.      |
+| `OCTANT_CONNECT_APPLE_KEY_ID`, `_TEAM_ID`                  | required with an Apple key | Ten capital letters and digits each.                          |
+| `OCTANT_CONNECT_APPLE_APP_ID`                              | required with an Apple key | The app's bundle ID, never an extension's.                    |
+| `OCTANT_CONNECT_APPLE_ENVIRONMENT`                         | `production`               | `development` for a build installed from Xcode.               |
+| `OCTANT_CONNECT_GOOGLE_PUSH_ACCOUNT_FILE`                  | unset                      | The Firebase service account's JSON file. Needed for Android. |
+| `OCTANT_CONNECT_TRUST_PROXY`                               | unset                      | As above.                                                     |
+
+It starts only with at least one of the two keys.
 
 It writes no access log, network address or user agent. A code for the panel is
 written to its output only when it was not mailed.

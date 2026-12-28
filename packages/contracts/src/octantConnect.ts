@@ -602,6 +602,8 @@ export const ConnectReach = Schema.Struct({
   reachable: Schema.Boolean,
   /** This computer reads the messages of "Accept once"; an older one is sent none. */
   circle: Schema.optional(Schema.Literal(true)),
+  /** It keeps an artifact library here. Only a service that answered about one may be told this. */
+  library: Schema.optional(Schema.Literal(true)),
 });
 export type ConnectReach = typeof ConnectReach.Type;
 
@@ -821,6 +823,12 @@ export const ConnectHostRefusalKind = Schema.Union([
     "still-accepted",
     /** The service does not know this yet. */
     "service-older",
+    /** The artifact library cannot be told where that computer's part of it ends. */
+    "library-no-end",
+    /** It can, but without what this computer was not given the keys to yet. */
+    "library-short-end",
+    /** No other computer on the list has the library, so nobody could open it after that. */
+    "library-last",
   ]),
 ]);
 export type ConnectHostRefusalKind = typeof ConnectHostRefusalKind.Type;
@@ -1013,10 +1021,19 @@ export const ConnectHostCommand = Schema.Union([
     keep: Schema.Literals(["this-computer", "connect"]),
   }),
   Schema.Struct({ kind: Schema.Literal("delete-profile-copy") }),
-  Schema.Struct({ kind: Schema.Literal("sign-out-entry"), entryId: ConnectEntryId }),
+  Schema.Struct({
+    kind: Schema.Literal("sign-out-entry"),
+    entryId: ConnectEntryId,
+    /** Also where the artifact library is not told exactly where its part ends. */
+    anyway: Schema.optional(Schema.Literal(true)),
+  }),
   Schema.Struct({ kind: Schema.Literal("sign-out-everywhere") }),
   /** Takes out one that is in the circle and signed in no more, by its key's fingerprint. */
-  Schema.Struct({ kind: Schema.Literal("take-off"), member: ConnectMemberKey }),
+  Schema.Struct({
+    kind: Schema.Literal("take-off"),
+    member: ConnectMemberKey,
+    anyway: Schema.optional(Schema.Literal(true)),
+  }),
   Schema.Struct({ kind: Schema.Literal("unlink-provider"), linkId: GuidString }),
 ]);
 export type ConnectHostCommand = typeof ConnectHostCommand.Type;

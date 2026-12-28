@@ -16,6 +16,8 @@ export function ThreadGroup(props: {
   readonly onToggle?: (() => void) | undefined;
   readonly selectedKey?: string | undefined;
   readonly inset?: boolean | undefined;
+  /** False where the whole page's threads run on one computer. */
+  readonly namesComputer?: boolean | undefined;
   readonly testID?: string;
   /** A row's action took, for a list that holds rows of its own. */
   readonly onChanged?: (() => void) | undefined;
@@ -51,6 +53,7 @@ export function ThreadGroup(props: {
                 inset={props.inset}
                 key={key}
                 last={index === rows.length - 1 || nextSelected}
+                namesComputer={props.namesComputer}
                 onChanged={props.onChanged}
                 onOpen={props.onOpen}
                 row={row}

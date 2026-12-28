@@ -397,7 +397,7 @@ it.each([
   "checkpoint with an edited excluded file",
   "checkpoint with a concurrent edit",
   "checkpoint with a changed origin",
-  "checkpoint with a new Canvas",
+  "checkpoint with a new artifact",
   "handover",
   "clean",
   "edited",
@@ -772,7 +772,7 @@ it.each([
                   "https://example.invalid/owner/other.git",
                 );
               });
-            } else if (state === "checkpoint with a new Canvas") {
+            } else if (state === "checkpoint with a new artifact") {
               const version = decodeCanvasVersion({
                 schemaVersion: CANVAS_SCHEMA_VERSION,
                 canvasId: randomUUID(),
@@ -821,13 +821,13 @@ it.each([
             if (state === "checkpoint with a concurrent edit")
               expect(await readFile(notes, "utf8")).toBe("An edit during wake reconciliation.");
             expect(threadMoveHeld(sourceDb.journal, threadId)).toBe(!diverged);
-            if (state === "checkpoint with a new Canvas") {
+            if (state === "checkpoint with a new artifact") {
               const entry = sourceDb.canvasProjection.byThread({
                 mode: "code",
                 projectId: source.projectId,
                 threadId,
               })[0];
-              if (!entry) throw Error("Missing Canvas created during reconciliation.");
+              if (!entry) throw Error("Missing artifact created during reconciliation.");
               const before = await origin.checkpointFingerprint(threadId);
               sourceDb.canvasProjection.applyVersion(
                 entry.canvasId,

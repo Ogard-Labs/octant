@@ -19,6 +19,11 @@ class OctantShareModule : Module() {
 
     Function("isSupported") { shareRoot() != null }
 
+    AsyncFunction("setOutsideWords") { json: String ->
+      val context = appContext.reactContext ?: return@AsyncFunction false
+      OctantShareWords.save(context, json)
+    }
+
     AsyncFunction("listShareFolders") {
       val root = shareRoot() ?: return@AsyncFunction emptyList<Map<String, Any>>()
       val entries = root.listFiles() ?: return@AsyncFunction emptyList<Map<String, Any>>()

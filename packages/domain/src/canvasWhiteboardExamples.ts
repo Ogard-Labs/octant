@@ -54,7 +54,13 @@ export function onboardingWorkshopWhiteboardExample(): CanvasWhiteboardBlock {
         x: 30,
         y: 228,
       },
-      { itemId: "empty-canvas", type: "note", text: "An empty Canvas looks broken", x: 30, y: 408 },
+      {
+        itemId: "empty-canvas",
+        type: "note",
+        text: "An empty artifact looks broken",
+        x: 30,
+        y: 408,
+      },
       {
         itemId: "sample",
         type: "note",
@@ -74,7 +80,7 @@ export function onboardingWorkshopWhiteboardExample(): CanvasWhiteboardBlock {
       {
         itemId: "finished",
         type: "note",
-        text: "Show a finished Canvas while the first one is written",
+        text: "Show a finished artifact while the first one is written",
         x: 330,
         y: 408,
         tone: "accent",

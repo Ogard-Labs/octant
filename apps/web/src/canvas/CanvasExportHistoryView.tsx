@@ -15,7 +15,7 @@ export const FOLDER_TARGET = CANVAS_EXPORT_FOLDER_TARGET_ID;
 export const FORMAT_LABEL: Record<CanvasExportFormat, string> = {
   markdown: "Markdown",
   html: "HTML",
-  "share-document": "Canvas page",
+  "share-document": "Artifact page",
   png: "PNG images",
   pdf: "PDF",
   // The existing journal records the file format, without a rendering choice.

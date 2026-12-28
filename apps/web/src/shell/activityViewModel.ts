@@ -90,14 +90,14 @@ export interface SidebarActivityView {
 }
 
 /** A running thread the list moves by its state: a pin and a coordinator keep their place. */
-function isListedWorking(thread: SidebarActivityThread): boolean {
+export function isListedWorking(thread: SidebarActivityThread): boolean {
   return thread.activity === "working" && thread.pinned !== true && thread.coordinator !== true;
 }
 
 /**
- * How a mode's sidebar arranges its threads: by Project, as one list
- * (`"status"`, the word it is stored under), or in opt-in
- * user/agent-organized Folders.
+ * How the sidebar arranges its threads. The stored words are older than the
+ * names the person sees: Activity is `"status"`, Projects is `"projects"` and
+ * Groups, the person's own, is `"folders"`.
  */
 export type SidebarThreadArrangement = "projects" | "status" | "folders";
 
@@ -118,15 +118,14 @@ const ARRANGEMENT_WORD: Readonly<Record<SidebarThreadArrangement, string>> = {
 };
 
 /**
- * Resolves the active sidebar arrangement against the opt-in Thread folders
- * setting: when Thread folders is off, a previously saved `"folders"` choice
- * falls back to `"status"` so the default sidebar remains unchanged.
+ * The arrangement drawn now: Activity stands in for Groups while groups are
+ * off or have not been read yet.
  */
 export function resolveThreadArrangement(
   arrangement: SidebarThreadArrangement,
-  threadFoldersEnabled: boolean,
+  hasGroups: boolean,
 ): SidebarThreadArrangement {
-  return arrangement === "folders" && !threadFoldersEnabled ? "status" : arrangement;
+  return arrangement === "folders" && !hasGroups ? "status" : arrangement;
 }
 
 /**
@@ -167,6 +166,31 @@ export function writeThreadArrangement(
     if (resolved === undefined) return;
     migrateLegacyActivityView(resolved);
     resolved.setItem(activityViewStorageKey(mode), ARRANGEMENT_WORD[arrangement]);
+  } catch {
+    // Presentation persistence is best-effort; the current session still toggles.
+  }
+}
+
+const ARCHIVED_THREADS_STORAGE_KEY = "octant.sidebar.archived-threads.v1";
+
+/** Whether the sidebar shows archived threads after the settled ones, on this device. */
+export function readShowsArchivedThreads(
+  storageHolder: { readonly localStorage?: Storage } = globalThis,
+): boolean {
+  try {
+    return storageHolder.localStorage?.getItem(ARCHIVED_THREADS_STORAGE_KEY) === "on";
+  } catch {
+    return false;
+  }
+}
+
+export function writeShowsArchivedThreads(
+  shown: boolean,
+  storageHolder: { readonly localStorage?: Storage } = globalThis,
+): void {
+  try {
+    if (shown) storageHolder.localStorage?.setItem(ARCHIVED_THREADS_STORAGE_KEY, "on");
+    else storageHolder.localStorage?.removeItem(ARCHIVED_THREADS_STORAGE_KEY);
   } catch {
     // Presentation persistence is best-effort; the current session still toggles.
   }

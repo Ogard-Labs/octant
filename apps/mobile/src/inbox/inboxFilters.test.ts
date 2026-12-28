@@ -4,6 +4,7 @@ import {
   inboxFilterCounts,
   MOBILE_INBOX_FILTERS,
   nextThreadNeedingYou,
+  offeredInboxFilters,
   rowsForInboxFilter,
 } from "./inboxFilters";
 
@@ -65,6 +66,27 @@ describe("Inbox", () => {
   it("counts each filter from the rows that filter lists", () => {
     const counts = inboxFilterCounts(rows);
     for (const { id } of MOBILE_INBOX_FILTERS) expect(counts[id]).toBe(ids(id).length);
+  });
+
+  it("offers only the filters that hold something, and none that would only show the same again", () => {
+    const offered = (
+      held: ReadonlyArray<MobileInboxRow>,
+      chosen: Parameters<typeof offeredInboxFilters>[1] = "all",
+    ) => offeredInboxFilters(inboxFilterCounts(held), chosen);
+    const [approval, decision, urgent] = rows as [MobileInboxRow, MobileInboxRow, MobileInboxRow];
+    expect(offered([])).toEqual([]);
+    expect(offered([approval])).toEqual([]);
+    expect(offered([approval, decision])).toEqual(["all", "decide", "stuck"]);
+    expect(offered([decision, urgent])).toEqual(["all", "urgent", "decide"]);
+    // All leaves these out, so their word is the only way to them.
+    expect(offered([row("finished", { unread: true })])).toEqual(["all", "finished"]);
+    expect(offered([approval, row("failed", { latestTurnFailed: true })])).toEqual([
+      "all",
+      "stuck",
+      "failed",
+    ]);
+    // The chosen one stays once it has emptied, or nothing would lead back.
+    expect(offered([approval], "decide")).toEqual(["all", "decide", "stuck"]);
   });
 
   it("leaves out a thread the person settled or snoozed", () => {

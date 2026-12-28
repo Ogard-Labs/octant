@@ -287,8 +287,8 @@ export function CanvasGeneratorDialog(props: CanvasGeneratorDialogProps) {
         <OctantDialogHeader
           description={
             inProject && placeName !== undefined
-              ? `It opens as a new thread in ${placeName}, ready for you to send. The agent makes it in a Canvas you can watch, and you save it from that Canvas when it is right.`
-              : "An agent makes it in a new Chat thread, in a Canvas you can watch, and checks its work. You save it from that Canvas when it is right."
+              ? `It opens as a new thread in ${placeName}, ready for you to send. The agent makes it in an artifact you can watch, and you save it from that artifact when it is right.`
+              : "An agent makes it in a new Chat thread, in an artifact you can watch, and checks its work. You save it from that artifact when it is right."
           }
           descriptionId={`${fieldId}-about`}
           title={kind === "look" ? "New look" : "New template"}
@@ -484,7 +484,7 @@ export function CanvasGeneratorDialog(props: CanvasGeneratorDialogProps) {
           </p>
           {groups.length === 0 ? (
             <p className="canvas-start-from__note" role="note">
-              No model here can use the Canvas tool. Turn on one that can in Settings.
+              No model here can make artifacts. Turn on one that can in Settings.
             </p>
           ) : (
             <ModelPicker

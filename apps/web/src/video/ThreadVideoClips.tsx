@@ -42,7 +42,6 @@ function revokeClipUrl(url: string | undefined): void {
 export function ThreadVideoClips(props: {
   readonly threadKind: VideoJobThreadKind;
   readonly scopeId: ImageGenerationScopeId | undefined;
-  readonly className?: string;
 }) {
   const client = useContext(VideoClientContext);
   const { threadKind, scopeId } = props;
@@ -69,7 +68,7 @@ export function ThreadVideoClips(props: {
 
   if (client === undefined || jobs.length === 0) return null;
   return (
-    <section aria-label="Video clips" className={`thread-video-clips ${props.className ?? ""}`}>
+    <section aria-label="Video clips" className="thread-video-clips">
       {jobs.map((job) => (
         <VideoClipCard key={String(job.id)} job={job} client={client} />
       ))}

@@ -38,7 +38,7 @@ describe("saving a Canvas as a template", () => {
     const title = screen.getByRole("heading", { level: 2, name: "Save as template" });
     expect(title).toHaveClass("octant-dialog__title");
     expect(title.closest(".octant-dialog__header")).toHaveTextContent(
-      "A template keeps this Canvas's blocks, slide designs, and look",
+      "A template keeps this artifact's blocks, slide designs, and look",
     );
   });
 

@@ -12,10 +12,10 @@ locked file. [Artifact replica sync](artifact-replica-sync.md) owns how an entry
 once it is open, and sync through a folder or a bucket, which this changes nothing
 about.
 
-**Not offered yet.** Which files count, the locking and the recovery code are built, and
-nothing in Octant uses them. Octant offers no such choice, and a Connect service has no
-route for it. Until both do, this page says how it has to work and nothing about what a
-person can do today.
+**Whoever runs the service turns it on there**, and it starts off. Until they do, Octant
+says that this Octant Connect does not keep artifacts. **Not offered yet:** [deleting one
+artifact for good](#deleting) from the library. Every computer goes by the note about it,
+and no action writes one.
 
 ## What it gives
 
@@ -34,7 +34,11 @@ person can do today.
 - **A phone has no part in it.** It reads artifacts through a computer, as today.
 - **Each computer decides for itself.** The switch starts off on every one. Turning it
   off stops sending and reading artifacts there and removes nothing. A computer that has
-  a row still writes key files, so that it can accept others and take them off.
+  a row still looks at the others and writes key files, so that it can accept them and
+  take them off.
+- **What was made before it was turned on** is sent only when the person says so, and
+  then every version. Comments and answers to decision forms from before stay on that
+  computer.
 
 _Rationale (maintainer decision, 2026-12-27):_ artifacts may be kept on a Connect server
 the person chooses, Ogard Labs' included, because the server cannot read them. A service
@@ -73,9 +77,10 @@ computers a person has.
 | File key      | Worked out from a lock key for one file     | With each file                                                     | Nobody keeps it                      |
 | Recovery code | 130 random bits, shown once                 | When the person asks for one                                       | The person, and nobody else          |
 
-- A computer keeps its own keys and every lock key it was given in the host credential
-  store, in a namespace no other route reaches. One without a credential store cannot
-  turn the library on.
+- A computer keeps its own keys and every lock key it was given beside the files, each
+  locked with one key that is in the host credential store. That key lies where its
+  Connect sign-in does, which no other route reaches. One without a credential store
+  cannot turn the library on. When that key is gone, the computer begins a new row.
 - A computer **states** its writing key and receiving key in a text signed with its host
   identity key. The statement names the list entry that let the computer in, so one made
   for an earlier acceptance is worth nothing later. It has a number, and of two for one
@@ -85,7 +90,7 @@ computers a person has.
   acceptance, after the library was deleted, and when its own data was put back from a
   backup. In the last case it no longer knows how far its row had come, and a second
   file with a used number would look like a copied key. It keeps the number of its last
-  file beside its keys, and knows that it was put back when its data ends before that,
+  file with the key in the credential store, and knows that it was put back when its data ends before that,
   or when the service has a file of its own that it does not know.
 - **Signing out keeps the keys** on that computer, so it can bring the library along
   when it signs in again. The others lock with new keys, so what it kept opens nothing
@@ -134,9 +139,9 @@ Two things follow, and everything below rests on them:
 So a computer that came in with six digits is on the list, and is neither given anything
 nor believed, whatever it says about itself. It has to match eight digits first with one
 that has the library. The same goes for one that was accepted on a computer that never
-had the library, since nothing says then that the digits matched. It uses the exchange
-that [accepting](octant-connect.md#accept-once) does, with names of its own, over the
-list and the entries of both. Settings says which computer waits for it.
+had the library, since nothing says then that the digits matched. The person signs one of
+the two out and [accepts](octant-connect.md#accept-once) it again on the other. Settings
+says which two, and that this is what helps.
 
 _Rationale:_ a false service has a small chance of getting a computer of its own onto
 the list. That computer must not be able to read, and just as little to write, or to put
@@ -376,20 +381,20 @@ HKDF-SHA256, whose salt is empty where none is named. Digests are SHA-256 in low
 hex. The text of a file is canonical, as [Artifact
 format](artifact-format.md#canonical-text) defines it.
 
-| What                     | Made with                                                                              | Name and parts                                                                                                                              |
-| ------------------------ | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Statement                | Host identity key, ECDSA P-256 with SHA-256                                            | `octant/library-keys/v1`, the digest of the list entry that let the computer in, the statement's number, the writing key, the receiving key |
-| A file's digest          | SHA-256                                                                                | `octant/library-place/v1`, row, number, the digest of the file before it, the digest of its text                                            |
-| File of either kind      | Writing key, Ed25519                                                                   | `octant/library-file/v1`, the digest of the file                                                                                            |
-| Code at hand             | The recovery code's signing key, Ed25519, beside a key file's signature                | `octant/library-code-here/v1`, the digest of the key file                                                                                   |
-| Library deleted          | Host identity key                                                                      | `octant/library-over/v1`, the digest of a canonical list of the rows and the number of the last file of each                                |
-| Eight digits once more   | As [accepting](octant-connect.md#accept-once): a hidden half, a signed half, then both | `octant/library-match/v1`, `-answer/v1` and `-code/v1`, with the list and the list entries of both computers in each                        |
-| Which lock key it is     | 32 bytes from the lock key                                                             | `octant/library-key-id/v1`                                                                                                                  |
-| The ring key, sealed     | ECDH with a key made for this seal, then AES-256-GCM with a random nonce               | `octant/library-seal/v1`, row, number, the public key it is sealed by, the one it is sealed to                                              |
-| The ring                 | AES-256-GCM under a key from the ring key, nonce zero                                  | `octant/library-ring/v1`, row, number                                                                                                       |
-| A locked file            | AES-256-GCM under a key from the lock key with the 32 random bytes as salt, nonce zero | `octant/library-lock/v1`, row, number, which lock key                                                                                       |
-| The code's receiving key | 48 bytes from the code, modulo the order of P-256 less one, plus one                   | `octant/library-code-receive/v1`                                                                                                            |
-| The code's signing key   | 32 bytes from the code, an Ed25519 seed                                                | `octant/library-code-sign/v1`                                                                                                               |
+| What                     | Made with                                                                              | Name and parts                                                                                                                                                             |
+| ------------------------ | -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Statement                | Host identity key, ECDSA P-256 with SHA-256                                            | `octant/library-keys/v1`, the digest of the list entry that let the computer in, the statement's number, the writing key, the receiving key                                |
+| A file's digest          | SHA-256                                                                                | `octant/library-place/v1`, row, number, the digest of the file before it, the digest of its text                                                                           |
+| File of either kind      | Writing key, Ed25519                                                                   | `octant/library-file/v1`, the digest of the file                                                                                                                           |
+| Code at hand             | The recovery code's signing key, Ed25519, beside a key file's signature                | `octant/library-code-here/v1`, the digest of the key file                                                                                                                  |
+| Library deleted          | Host identity key                                                                      | `octant/library-over/v1`, the digest of a canonical text: the signed list, the entry that let the computer in, the rows with the number of the last file of each, and when |
+| Eight digits once more   | As [accepting](octant-connect.md#accept-once): a hidden half, a signed half, then both | `octant/library-match/v1`, `-answer/v1` and `-code/v1`, with the list and the list entries of both computers in each                                                       |
+| Which lock key it is     | 32 bytes from the lock key                                                             | `octant/library-key-id/v1`                                                                                                                                                 |
+| The ring key, sealed     | ECDH with a key made for this seal, then AES-256-GCM with a random nonce               | `octant/library-seal/v1`, row, number, the public key it is sealed by, the one it is sealed to                                                                             |
+| The ring                 | AES-256-GCM under a key from the ring key, nonce zero                                  | `octant/library-ring/v1`, row, number                                                                                                                                      |
+| A locked file            | AES-256-GCM under a key from the lock key with the 32 random bytes as salt, nonce zero | `octant/library-lock/v1`, row, number, which lock key                                                                                                                      |
+| The code's receiving key | 48 bytes from the code, modulo the order of P-256 less one, plus one                   | `octant/library-code-receive/v1`                                                                                                                                           |
+| The code's signing key   | 32 bytes from the code, an Ed25519 seed                                                | `octant/library-code-sign/v1`                                                                                                                                              |
 
 A zero nonce stands only where a key is used for one text ever.
 
@@ -430,20 +435,20 @@ cannot use would keep them from giving their keys to anybody.
   by the [furthest reading](#which-files-count). The person is told before it happens
   that this is less certain, and that another computer can do it better when there is
   one.
+- **When no other computer has the library**, the person is told before it happens that
+  nobody can open it after that without a recovery code.
 - **A recovery code goes too** when a computer that [had it at hand](#the-recovery-code)
-  goes off the list, whether another took it off or it signed out itself. The person is
-  told so before, and asked to make a new one on a computer that stays.
+  goes off the list, whether another took it off or it signed out itself. Settings on
+  each computer that stays says that it went, and asks for a new one.
 - **An end lasts as long as the file that says so.** When the one that set it is taken off
   in turn, and its own row ends before that file, the end goes with it. The other row then
   goes to the furthest reading.
 - **Files past an end that another computer had already applied stay there**, as with a
   folder or a bucket. A person who wants one in the library sends it from there, as a
   version by that computer.
-- **Taking off the last computer that has the library**, and signing everyone out, ask
-  first. They say what is left to bring it back: this computer, the recovery code, or
-  nothing.
-- **It cannot take back what was read.** A computer that is off keeps what it had, and
-  the question before taking it off says so.
+- **Signing everyone out** asks nothing about it. The computer where the person does it
+  keeps its keys, and brings the library along when it signs in again.
+- **It cannot take back what was read.** A computer that is off keeps what it had.
 
 ## The recovery code
 
@@ -475,8 +480,8 @@ The code opens the library when no computer that can is left.
   made earlier in the same row. Each computer that knows the maker then locks with a new
   key, so the old code opens what was written before and nothing after. A code that was
   replaced never comes back. Two that were made at the same moment both stand until
-  another is made. Every other computer says that a new code was made, or that a code is
-  gone, on which computer and when.
+  another is made. Every other computer says of a new code on which computer it was made
+  and when, and of one that is gone why it is.
 - **It brings back what the computer it was made on knew**, or came to know of since,
   and nothing else. That one may have left before it knew of a computer that came later.
   Each computer works out whether the code would bring back its own row, and when it
@@ -605,43 +610,85 @@ A computer that is in has a **right**:
 - to every row that gave it keys, and to every row that a computer which gave it keys
   has a right to;
 - to every row that a recovery code opens, when that code has signed this computer's
-  first key file. A code gives none, to any row, when a computer with a right to one of
-  them had said before that file came that the code was replaced, or was at hand on a
-  computer that is off. That it was used takes no right away, so a computer that was
-  still there does not lock out the one that was recovered.
+  first key file. A code gives none, to any row, when a computer with a right to the row
+  that it was made in had said before that file came that the code was replaced, or was
+  at hand on a computer that is off. That it was used takes no right away, so a computer
+  that was still there does not lock out the one that was recovered.
 
 A computer that another one took off a list has none from before that, and a code gives
-it none either.
+it none either. A list that [an earlier one was put back](octant-connect.md#starting-the-list-over)
+in the place of says nothing about that: somebody in the person's mail could have let their
+computers in there and taken them off again. The service goes by what key files say in the
+open, in the order they came. It keeps at most 2,000 such things of one computer and
+50,000 for an account. When one has said more, or more than 20 rows began with a code, no
+code gives a right there.
 
-| Request                                   | Who may                                                                                                                        | What it checks                                                                                                                                                         |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Read rows, and the lists they name        | A computer that is in                                                                                                          |                                                                                                                                                                        |
-| Begin a row                               | A computer that is in                                                                                                          | The statement, that it names the entry that let this computer in, and that its number is higher than any it has for that entry                                         |
-| Add to a row                              | The computer whose row it is                                                                                                   | That it is the next number, its size, the space left, and for a key file the signature and what the file names of the list. A place is filled once                     |
-| Hand back what is missing after a restore | A computer with a right to it, counting the key files it hands in                                                              | The key files' signatures, their statements against the list, and that the place is empty. What the row's own computer sends takes the place of what another handed in |
-| Drop files                                | A computer with a right to all                                                                                                 | That it names a file this computer itself sent after all of those it drops. The other computers check that this file is the note                                       |
-| Delete rows                               | [As above](#deleting), and those begun on a [later list](#when-the-list-is-started-over) by a computer whose list was put back | The right, or which list came first                                                                                                                                    |
+| Request                                   | Who may                                                                                                                                                                                                 | What it checks                                                                                                                                                         |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Read rows, and the lists they name        | A computer that is in                                                                                                                                                                                   |                                                                                                                                                                        |
+| Begin a row                               | A computer that is in                                                                                                                                                                                   | The statement, that it names the entry that let this computer in, and that its number is higher than any it has for that entry                                         |
+| Add to a row                              | The computer whose row it is                                                                                                                                                                            | That it is the next number, its size, the space left, and for a key file the signature and what the file names of the list. A place is filled once                     |
+| Hand back what is missing after a restore | A computer with a right to it, counting the key files it hands in                                                                                                                                       | The key files' signatures, their statements against the list, and that the place is empty. What the row's own computer sends takes the place of what another handed in |
+| Drop files                                | A computer with a right to all                                                                                                                                                                          | That it names a file this computer itself sent after all of those it drops. The other computers check that this file is the note                                       |
+| Delete rows                               | [As above](#deleting), those begun on a [later list](#when-the-list-is-started-over) by a computer whose list was put back, and those of a computer that is off the list that stands, by one that is in | The right, which list came first, or who is off                                                                                                                        |
 
 - **It says that something is new.** A computer that is online hears it over its open
-  contact, with nothing about what. Each looks every five minutes as well.
-- **Off until the operator turns it on**, with a limit for all accounts together.
-  Turning it off again stops new versions. It still takes key files and notes, and lets
-  people read and delete.
-- **1 GB for each account** to begin with, which the operator can change. That is about
-  25,000 versions of a 40 KB page. An account has at most 200,000 files.
+  contact, with nothing about what. Each looks every five minutes as well. Only one that
+  has said that it keeps a library is told, and it says so only to a service that has
+  answered it about one.
+- **Off until the operator turns it on.** Turning it off again stops new versions, and
+  an account that never had a library begins none. Whoever has one can still read and
+  delete it, and send key files and notes.
+- **1 GB for each account and 10 GB for all of them together** to begin with, which the
+  operator can change. 1 GB is about 25,000 versions of a 40 KB page. An account has at
+  most 200,000 files at once, a million places that ever had one, and 20,000 rows. A
+  computer begins at most 50 rows for each time that it was let in. Rows that are over
+  leave their names. Of rows that the service does not have, an account may say 1 MB and
+  10,000 names, so that a restore is told of them and nobody fills the service with them.
+- **A computer counts what it is given, and not how far a row is said to go.** It stops
+  for that time when more came than an account can have, so a false service cannot keep it
+  reading for ever. How far a row goes is not held against the service: somebody at a
+  stolen computer can hand back files far ahead in another's row.
 - **When it is full**, new versions wait on the computer, and Settings says so. Nothing
-  old is dropped to make room. Key files and notes always fit.
+  old is dropped to make room. Key files and notes still fit, up to 8 MB that each
+  computer sent, in whichever row, and 256 MB for the account. What a computer has not
+  used of its part is kept for it from all that were let in later. The service keeps 1 GB
+  of its disk free for them and for everything else it does.
 - **[The panel](octant-connect.md#the-panel)** shows how much each account and the whole
   service uses. It cannot open, change or list files.
-- **Its other limits hold here too:** what an account sends and reads counts toward [its
-  share](octant-connect.md#reaching-a-computer-when-away).
+- **What an account sends and reads counts toward [its
+  share](octant-connect.md#reaching-a-computer-when-away)**, and so does the work of
+  finding out who has a right to what, which grows with what its own computers put
+  there. A request that comes too soon is told how long to wait.
+- **Who sends is known before anything is read.** The request is signed over the digest
+  of what follows, and the service reads no more than was announced. Nothing is spent of
+  an account's share for a sign-in that is not in.
+- **A row's name is its account's own.** Nothing that one account says of a name has a
+  bearing on another's.
+
+_Rationale, an end to what key files may take:_ a stolen computer that is still in could
+otherwise fill the disk for everybody. Each computer has a part of its own, so a stolen
+one cannot use up what the others need to take it off, not even with the help of those
+that it lets in itself. Once they are off, any computer that is in may delete what they
+left there, though they gave their keys to nobody. A stolen computer gains nothing by
+that: it has a right to the rows of all that gave it their keys as it is.
 
 ### Backup and restore
 
-- A file never changes, so a backup copies it once. What the service knows of each is
-  copied every time.
-- What was deleted leaves the backups within 30 days, and the operator's privacy text
-  says so.
+- A file never changes, and one that takes its place has another name, so a backup copies
+  it once and names it again in each later one.
+  What the service knows of each is copied every time.
+- What was deleted leaves the backups on the server after 14 days, unless the operator
+  sets another time. Copies kept elsewhere last as long as the operator keeps them, and
+  the operator's privacy text says how long that is.
+- **A restore adds and never takes away.** What came since the backup stays, and so does
+  what was deleted since: a file that was dropped is not put back, and a row that is
+  over stays over. An account that is newer than the backup stays when it has rows, with
+  its lists, and lets nobody in before the operator adds its address again.
+- The service looks its disk over once a day. A place whose file is lost there counts as
+  empty from then on, so that a computer hands it back. A disk that does not answer has
+  lost nothing. What the service does not know of goes, unless it came within the hour,
+  since it may be a backup that is being put back.
 - **After a restore** the service has less than the computers. Each sends what is
   missing from its own row before anything new, and what is missing from a row whose
   computer has not come within a day. A locked file is locked anew, and the digests
@@ -731,25 +778,63 @@ device, and two more cost a second.
 
 ## Where it appears
 
-- **Settings › Computers & devices › Sync** offers Off, **Octant Connect**, a folder and
-  a bucket. A computer has one at a time.
+- **Settings › Computers & devices › Sync** offers None, **Octant Connect**, a folder and
+  a bucket. A computer has one at a time. Choosing Octant Connect opens a part of its own
+  and sends nothing. Leaving it for another place asks first, and turns it off. Before
+  the computer is signed in, that part has one line and a way to Octant Connect.
 - **Turning it on** says what is sent, that whoever runs the service cannot read it, and
   that nobody can help without a computer or the code. It asks whether to send **New
-  versions only** or **Everything already here too**, with the number and size, and
-  nothing is chosen beforehand. Then it offers a recovery code.
-- **Coming from a folder or a bucket**, the computer leaves that first. With
-  **Everything already here too** it sends every version it holds that the library
-  lacks, those another computer wrote included, under its own name. A version that is
-  there already is not sent twice.
-- **The status** is one of: up to date, sending, waiting for eight digits, waiting for
-  another computer to give its keys, waiting for the list to be settled, storage full,
-  something is held back, or no recovery code.
-- **Two actions stand last:** **Make a new recovery code…** and **Delete everything on
-  Octant Connect…**.
+  versions only** or **Everything already here too**, with the number and size of what is
+  not there yet, and nothing is chosen beforehand. It says so when there is not room for all of it. The
+  first computer is then offered a recovery code.
+- **Turning it off** takes hold at once and deletes nothing. No version, comment or answer
+  goes out any more, one that waits for its turn or that did not get through included. One
+  that was on its way is asked about, since the service may have it without having said
+  so, and is taken back if it does not. One that the service told to wait is not tried
+  again, and one that the service lost is not handed back before it is on again. Key files
+  still go. What was not sent stays on the computer. The page goes on showing Octant Connect
+  until the person leaves it.
+- **Coming from a folder or a bucket**, a computer that is in a replica there leaves that
+  first. One that only chose the place stops using it. With **Everything already here
+  too** it sends every version it holds that the library lacks, those another computer
+  wrote included, under its own name. A version that is there already is not sent twice.
+  While the library is on, sync through a folder or a bucket cannot be turned on. While
+  one of those is on, turning on the library and using a code both say that it stops.
+- **The status** is one of: up to date, sending or reading with how much is left, signed
+  out, waiting for eight digits, waiting for another computer to give its keys, waiting
+  for the list to be settled, no room left, paused by whoever runs the service, something
+  is missing, or not syncing and why. Each says what the person can do. **Go on without
+  it…** stands beside a list that is waited for. It waits for keys only to a file under a
+  key that a computer which is in says it locks with. No key will come to any other.
+- **The recovery code** says whether there is one, where and when it was made, whether it
+  would bring back what this computer has, and what became of the last one. It says
+  nothing before the service has answered, since what is kept here does not tell that. A
+  new one is made there, and is ready only when the service has it. Until then it says
+  that the code is not in use yet, and sends it by itself. **Use a code…** takes its place
+  where this computer cannot open what is there.
+- **Your computers** lists each that is in, and whether it is in step, off, waits, or
+  sent something that is missing. It names one whose key seems to be copied.
+- **Older artifacts** shows when rows from an earlier list take up room and this computer
+  cannot open them. It offers the code, and on a computer with no part in the library,
+  deleting all of it in seven days. While that is ordered, every computer says when, with
+  **Stop it**, one that had the library on and syncs through a folder or a bucket by now
+  included.
+- **Delete everything on Octant Connect** stands under the space that is used, and asks
+  once. Afterwards every other computer says which one did it, and that its own artifacts
+  are still there.
 - All of it is done in a window on that computer, or with `octant connect library`
-  there. A paired browser or phone sees the status and changes nothing.
+  there, which says the same and asks the same. A script that chose what to send with
+  `--send` is asked nothing, and is told what stops and what does not fit. A recovery code
+  is typed at its question and never given as an argument, where a shell would keep it,
+  and it is shown on a terminal only, never written to a file or another command. A paired
+  browser sees how it goes, with how much waits whatever the reason, and none of the rest.
+  It changes nothing. A phone shows none of it.
 - An app that does not know this store leaves it alone, and one that meets a newer
   format says to update and settles nothing.
+
+_Rationale, a window or a terminal on the computer itself:_ a paired browser or an agent
+could otherwise send a person's artifacts to a service, read a recovery code, or delete
+the library.
 
 ## What this leaves out
 

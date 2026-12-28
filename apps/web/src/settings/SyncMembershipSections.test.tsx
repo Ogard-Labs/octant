@@ -715,6 +715,29 @@ describe("restoring the library", () => {
 });
 
 describe("Settings › Computers & devices › Sync off the host", () => {
+  it("says how it goes through Octant Connect, and leaves out the rest", async () => {
+    const statusClient: ReplicaSyncStatusClient = {
+      read: async () => ({
+        status: "ready" as const,
+        view: decodeReplicaSyncStatusView({
+          kind: "replica-sync-status",
+          thisComputer: "none",
+          members: [],
+          status,
+          connect: { standing: "sending", waiting: 3 },
+        }),
+      }),
+    };
+    render(
+      <SyncSettingsSection client={undefined} folderBrowse={undefined} status={statusClient} />,
+    );
+    expect(await screen.findByText("Octant Connect")).toBeVisible();
+    expect(screen.getByText("Sending")).toBeVisible();
+    expect(screen.getByText(/^Sending 3 changes\. Change this in the Octant app/)).toBeVisible();
+    expect(screen.queryByText("Last publish")).toBeNull();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
   it("shows status and the computers read-only, with nothing to set up, approve, or revoke", async () => {
     const statusClient: ReplicaSyncStatusClient = {
       read: vi.fn(async () => ({

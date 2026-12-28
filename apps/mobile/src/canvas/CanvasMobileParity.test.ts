@@ -258,7 +258,7 @@ describe("Canvas board edit helpers and snapshot formatting", () => {
     );
     const text = document.body.textContent ?? "";
     expect(text).toContain("Where people stall");
-    expect(text).toContain("Show a finished Canvas while the first one is written");
+    expect(text).toContain("Show a finished artifact while the first one is written");
     expect(text).toContain("Start from a sample Project → Test with five people");
   });
 

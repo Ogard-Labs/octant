@@ -2114,7 +2114,7 @@ describe("Codex thread and turn lifecycle", () => {
     const canvasRule = {
       kind: "instructions",
       tool: "octant_canvas",
-      text: "Deliver kept work as a Canvas.",
+      text: "Deliver kept work as an artifact.",
     } as const;
     const browserNote = {
       kind: "instructions",
@@ -4748,7 +4748,7 @@ describe("Codex execution authority and approvals", () => {
     const tool = { name: "octant_canvas", description: "Draw a chart", inputSchema: {} };
     const acquired = await startOutsideStrict(f, [tool]);
     const [line] = appToolHostLines([tool]);
-    if (line === undefined) throw new Error("Missing Canvas guide");
+    if (line === undefined) throw new Error("Missing artifact guide");
     await Effect.runPromise(
       acquired.connection.send({
         sessionId,

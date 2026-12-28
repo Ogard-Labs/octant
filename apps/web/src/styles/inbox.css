@@ -40,11 +40,13 @@
 .inbox-page__toolbar [role="tablist"] > [role="tab"]:only-child {
   flex: 1 1 auto;
   justify-content: space-between;
+  /* No edge of its own either: its words start where the title's do. */
   padding-inline: 0;
+  border-inline-width: 0;
   background: transparent;
   color: var(--oct-fg-strong);
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-strong);
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-medium);
   pointer-events: none;
 }
 

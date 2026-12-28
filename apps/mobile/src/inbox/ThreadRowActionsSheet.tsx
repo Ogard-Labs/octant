@@ -9,6 +9,7 @@ import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { BottomSheet } from "../ui/BottomSheet";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
 import { CustomSnoozeTime } from "./CustomSnoozeTime";
+import { rowDetailsLabel } from "./rowDetailsLabel";
 import { SNOOZE_COPY } from "./snoozeCopy";
 import { threadRowActions } from "./threadRowActions";
 import { useRowWatchOnly, useThreadRowAction } from "./useThreadRowAction";
@@ -24,6 +25,8 @@ export function ThreadRowActionsSheet(props: {
   readonly onClose: () => void;
   readonly onChanged: () => void;
   readonly onSelect?: (() => void) | undefined;
+  /** Opens or closes the row's details in the list; absent where it has none to add. */
+  readonly details?: { readonly shown: boolean; readonly toggle: () => void } | undefined;
   readonly onMoveToFolder?: (() => void) | undefined;
   /** Turns a scratch-folder Work thread into a named Work Project (host-person only). */
   readonly onPromoteScratch?: (() => void) | undefined;
@@ -156,18 +159,34 @@ export function ThreadRowActionsSheet(props: {
     >
       <View style={styles.body}>
         {message === undefined ? null : <Text style={styles.message}>{tShared(message)}</Text>}
-        {renaming || props.snoozeOnly || props.onSelect === undefined ? null : (
+        {renaming ||
+        props.snoozeOnly ||
+        (props.onSelect === undefined && props.details === undefined) ? null : (
           <ListSection>
-            <ListRow
-              icon="checkmark-circle-outline"
-              label={MOBILE_COPY.selectThreads}
-              last
-              onPress={() => {
-                setVisible(false);
-                props.onSelect?.();
-              }}
-              testID="mobile-thread-action-select"
-            />
+            {props.onSelect === undefined ? null : (
+              <ListRow
+                icon="checkmark-circle-outline"
+                label={MOBILE_COPY.selectThreads}
+                last={props.details === undefined}
+                onPress={() => {
+                  setVisible(false);
+                  props.onSelect?.();
+                }}
+                testID="mobile-thread-action-select"
+              />
+            )}
+            {props.details === undefined ? null : (
+              <ListRow
+                icon="information-circle-outline"
+                label={rowDetailsLabel(props.details.shown)}
+                last
+                onPress={() => {
+                  setVisible(false);
+                  props.details?.toggle();
+                }}
+                testID="mobile-thread-action-details"
+              />
+            )}
           </ListSection>
         )}
         {renaming ? (

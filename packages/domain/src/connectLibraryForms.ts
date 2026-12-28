@@ -35,6 +35,9 @@ export const libraryPlaceText = (
 /** The text a row's writing key signs for a file of either kind, by its digest. */
 export const libraryFileText = (digest: string): string => `octant/library-file/v1|${digest}`;
 
+/** The text a host identity key signs to say that rows are over, by the digest of which they are. */
+export const libraryOverText = (digest: string): string => `octant/library-over/v1|${digest}`;
+
 /** The text a recovery code signs beside it, where it was at hand. */
 export const libraryCodeHereText = (digest: string): string =>
   `octant/library-code-here/v1|${digest}`;
@@ -99,6 +102,13 @@ export function writeLibraryCode(
   return whole.replace(/(.{4})(?=.)/g, "$1-");
 }
 
+const codeLetters = (typed: string): string =>
+  typed.replace(/[\s-]/g, "").toUpperCase().replace(/[IL]/g, "1").replace(/O/g, "0");
+
+/** Whether these are the last two groups of a code, which show that the person has it. */
+export const isLibraryCodeEnd = (code: string, typed: string): boolean =>
+  codeLetters(typed) === codeLetters(code).slice(-8);
+
 /**
  * The letters its keys are worked out from, or nothing when what was typed
  * cannot be a code. Small letters, I and L for 1 and O for 0 are the same code.
@@ -107,7 +117,7 @@ export function readLibraryCode(
   typed: string,
   digestOf: (text: string) => string,
 ): string | undefined {
-  const whole = typed.replace(/[\s-]/g, "").toUpperCase().replace(/[IL]/g, "1").replace(/O/g, "0");
+  const whole = codeLetters(typed);
   if (whole.length !== CODE_RANDOM + CODE_CHECK) return undefined;
   if ([...whole].some((letter) => !CODE_LETTERS.includes(letter))) return undefined;
   const letters = whole.slice(0, CODE_RANDOM);

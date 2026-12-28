@@ -75,16 +75,16 @@ const DENIAL_COPY: Record<CanvasShareDenialCode, string> = {
   "malformed-request": "This share request was not valid.",
   "sharing-disabled": "Sharing is turned off on this computer.",
   "consent-required": "Sharing needs every acknowledgement from you.",
-  "scope-mismatch": "This canvas belongs to a different workspace.",
-  "stale-version": "This canvas changed. Reopen it and share again.",
-  "unsafe-payload": "This canvas cannot be shared safely.",
+  "scope-mismatch": "This artifact belongs to a different workspace.",
+  "stale-version": "This artifact changed. Reopen it and share again.",
+  "unsafe-payload": "This artifact cannot be shared safely.",
   "unsupported-channel": "This kind of share is not available here.",
   expired: "That share has expired.",
   revoked: "That share was already revoked.",
   "audience-required": "A share needs someone who can open it.",
-  unauthorized: "Sharing this canvas is not authorized here.",
+  unauthorized: "Sharing this artifact is not authorized here.",
   "public-audience-forbidden": "Public shares are not available.",
-  unavailable: "Sharing is unavailable for this canvas right now.",
+  unavailable: "Sharing is unavailable for this artifact right now.",
 };
 
 const ACCESS_COPY: Record<CanvasShareAccessOutcome, string> = {
@@ -92,7 +92,7 @@ const ACCESS_COPY: Record<CanvasShareAccessOutcome, string> = {
   "denied-expired": "That share has expired.",
   "denied-revoked": "That share was revoked.",
   "denied-audience": "This share is not addressed to you.",
-  "denied-deleted-source": "The canvas behind this share is gone.",
+  "denied-deleted-source": "The artifact behind this share is gone.",
   "denied-scope-mismatch": "That request did not match this share.",
   "denied-sharing-disabled": "Sharing is turned off on this computer.",
 };
@@ -337,10 +337,10 @@ export function CanvasSharePanel(props: CanvasSharePanelProps) {
   }
 
   return (
-    <section className="canvas-share" aria-label="Canvas sharing">
+    <section className="canvas-share" aria-label="Artifact sharing">
       <OctantDialogHeader title="Share" titleId="canvas-share-title" />
       <p className="canvas-share__description" id="canvas-share-description">
-        A share is a read-only snapshot of this canvas version with credentials, file paths, and
+        A share is a read-only snapshot of this artifact version with credentials, file paths, and
         live sources stripped out. It stays on {computer}: nothing is uploaded, and there is no
         link. Only someone {computer} can sign in may open it, until it expires or you revoke it.
       </p>
@@ -380,7 +380,9 @@ export function CanvasSharePanel(props: CanvasSharePanelProps) {
               data-testid="canvas-share-consent-snapshot"
               onChange={(event) => setAcknowledgedSnapshot(event.target.checked)}
             />
-            <span>This copies this canvas version into a snapshot that outlives the canvas.</span>
+            <span>
+              This copies this artifact version into a snapshot that outlives the artifact.
+            </span>
           </label>
           <label className="canvas-share__consent">
             <OctantCheckbox
@@ -398,8 +400,8 @@ export function CanvasSharePanel(props: CanvasSharePanelProps) {
                 onChange={(event) => setAcknowledgedMarkup(event.target.checked)}
               />
               <span>
-                This canvas holds a design. Its markup is shared exactly as written, and Octant does
-                not check markup for secrets.
+                This artifact holds a design. Its markup is shared exactly as written, and Octant
+                does not check markup for secrets.
               </span>
             </label>
           ) : null}
@@ -441,7 +443,7 @@ export function CanvasSharePanel(props: CanvasSharePanelProps) {
         </div>
       ) : (
         <p className="canvas-share__note" data-testid="canvas-share-disabled">
-          Sharing is turned off on this computer. This canvas still works normally here.
+          Sharing is turned off on this computer. This artifact still works normally here.
         </p>
       )}
       <ShareStatus run={run} />
@@ -577,7 +579,7 @@ export function SharedSnapshotView(props: {
         </OctantButton>
       </div>
       <p className="canvas-share__note">
-        This is the read-only snapshot the audience sees, not the live canvas.
+        This is the read-only snapshot the audience sees, not the live artifact.
       </p>
       <CanvasLookContext.Provider value={look}>
         <article
@@ -643,7 +645,7 @@ function shareImageSize(byteLength: number): string {
 // A shared copy has no thread, so a choice in it is shown and never sent.
 const SHARED_CHOICE: CanvasChoiceRuntime = {
   kind: "read-only",
-  reason: "This is a shared copy. Answers are sent from the Canvas itself, not from a share.",
+  reason: "This is a shared copy. Answers are sent from the artifact itself, not from a share.",
 };
 
 /**
@@ -766,7 +768,7 @@ function ShareList(props: {
   if (props.snapshots.length === 0) {
     return (
       <p className="canvas-share__note" data-testid="canvas-share-empty">
-        Nothing is shared from this canvas.
+        Nothing is shared from this artifact.
       </p>
     );
   }

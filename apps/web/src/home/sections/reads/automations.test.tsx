@@ -145,33 +145,6 @@ describe("Automations due today on Home", () => {
     expect(onOpenAll).toHaveBeenCalledTimes(1);
   });
 
-  it("filters to the active Project when one is open", async () => {
-    const activeProjectRoutine = routine(1, {
-      displayName: "Octant lint check",
-      projectId: PROJECT_ID,
-      nextDueAt: "2026-12-04T11:30:00.000Z",
-    });
-    const otherProjectRoutine = routine(2, {
-      displayName: "Docs link check",
-      projectId: OTHER_PROJECT_ID,
-      nextDueAt: "2026-12-04T12:00:00.000Z",
-    });
-    const { client } = makeClient([activeProjectRoutine, otherProjectRoutine]);
-
-    renderSection(
-      "routines-due-today",
-      withAutomations(client, {}, { activeProjectId: PROJECT_ID }),
-    );
-
-    const section = await findSection("Automations due today");
-    await waitFor(() => expect(section.dataset.state).toBe("ready"));
-
-    expect(within(section).getByText("Octant lint check")).toBeVisible();
-    expect(within(section).queryByText("Docs link check")).toBeNull();
-    // Active Project is already the section's scope, so meta does not repeat its name.
-    expect(within(section).getByText("11:30")).toBeVisible();
-  });
-
   it("shares one automations fetch when placed beside Automations", async () => {
     const due = routine(1, { displayName: "Daily check", nextDueAt: "2026-12-04T14:00:00.000Z" });
     const { client, list } = makeClient([due]);

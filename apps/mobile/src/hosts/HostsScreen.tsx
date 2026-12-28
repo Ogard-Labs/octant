@@ -23,8 +23,10 @@ import { forgetPhoneNotificationsForHost } from "../notifications/enablePhoneNot
 import { mobileLiveStatusPreferences } from "../notifications/liveStatusPreferences";
 import { mobileNotificationPort } from "../notifications/mobileNotificationPort";
 import { mobilePushRegistrationBook } from "../notifications/mobilePushRegistrationBook";
-import { NotificationsOffer } from "../notifications/NotificationsOffer";
-import { PushNotificationsPanel } from "../notifications/PushNotificationsPanel";
+import {
+  NotificationsQuestion,
+  type NotificationsQuestionProps,
+} from "../notifications/NotificationsQuestion";
 import { useNotifiedHosts } from "../notifications/useNotifiedHosts";
 import { createUnavailableDeviceIntegrityPort } from "../security/deviceIntegrityPort";
 import { mobileKeyStorageProtection, mobileScreenshotPrivacy } from "../security/deviceProtection";
@@ -274,6 +276,25 @@ export function HostsScreen(props: {
             ];
       }),
     [deviceIdOf, hosts, transports],
+  );
+  // A phone paired by code goes on to the question about notifications for that computer.
+  const [justPaired, setJustPaired] = useState<PairedHost>();
+  const pairedComputers = useMemo(
+    () => reachableComputers.filter(({ hostId }) => hostId === justPaired?.hostId),
+    [justPaired, reachableComputers],
+  );
+  const asksNotifications = environment.kind === "live" && notificationPermission.available;
+  const notificationsQuestion = (
+    asked: Pick<NotificationsQuestionProps, "computers" | "note" | "onDone">,
+  ) => (
+    <NotificationsQuestion
+      {...asked}
+      book={pushRegistrations}
+      decisionsOnly={focus.decisionsOnly}
+      onRegistrationChange={focus.notifications?.retry}
+      permission={notificationPermission}
+      preferences={mobileLiveStatusPreferences()}
+    />
   );
   const voiceComputers = useMemo(
     () =>
@@ -581,6 +602,12 @@ export function HostsScreen(props: {
                 />
               )}
             </ListSection>
+          ) : justPaired !== undefined ? (
+            notificationsQuestion({
+              computers: pairedComputers,
+              note: t`Paired with ${justPaired.label}.`,
+              onDone: props.onPaired,
+            })
           ) : (
             <>
               {props.entryMode === "scan" ? null : connectBeside}
@@ -590,27 +617,10 @@ export function HostsScreen(props: {
                   deviceKeyStore={deviceKeyStore}
                   bridge={bridge}
                   openScanner={props.entryMode === "scan"}
-                  {...(environment.kind === "live" && notificationPermission.available
-                    ? {
-                        notificationStep: (paired: PairedHost) => (
-                          <PushNotificationsPanel
-                            hostLabel={paired.label}
-                            decisionsOnly={focus.decisionsOnly}
-                            onRegistrationChange={focus.notifications?.retry}
-                            permission={notificationPermission}
-                            transport={transportForHost(paired.hostId)}
-                            book={pushRegistrations}
-                            resolveDeviceId={() => deviceIdOf(paired)}
-                          />
-                        ),
-                      }
-                    : {})}
-                  onApproved={() => {
+                  onPaired={(paired) => {
                     void refreshHosts();
-                  }}
-                  onPaired={() => {
-                    void refreshHosts();
-                    props.onPaired();
+                    if (asksNotifications) setJustPaired(paired);
+                    else props.onPaired();
                   }}
                 />
               </View>
@@ -646,16 +656,10 @@ export function HostsScreen(props: {
               computers={computers}
               connect={connect}
               hosts={hosts}
-              notifications={
-                environment.kind === "live" ? (
-                  <NotificationsOffer
-                    book={pushRegistrations}
-                    computers={reachableComputers}
-                    decisionsOnly={focus.decisionsOnly}
-                    onRegistrationChange={focus.notifications?.retry}
-                    permission={notificationPermission}
-                  />
-                ) : undefined
+              notificationStep={
+                asksNotifications
+                  ? (onDone) => notificationsQuestion({ computers: reachableComputers, onDone })
+                  : undefined
               }
               offersProvider={PHONE_OFFERS_PROVIDER}
               onDone={props.onConnected}

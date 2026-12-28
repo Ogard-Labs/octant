@@ -11,19 +11,27 @@ import type { ChatThreadNavigationItem } from "../shell/navigationModel";
 export function threadRowRestState(
   thread: Pick<
     ChatThreadNavigationItem,
-    "pinned" | "completedAt" | "markedDone" | "workDone" | "shelf"
+    "pinned" | "completedAt" | "markedDone" | "workDone" | "shelf" | "archived"
   >,
 ): {
   readonly pinned: boolean;
   readonly closed: boolean;
-  readonly reopenLabel: "Reopen" | "Un-settle";
+  readonly reopenLabel: "Reopen" | "Restore" | "Un-settle";
   readonly snoozed: boolean;
 } {
   return {
     pinned: thread.pinned === true,
     closed:
-      thread.completedAt !== undefined || thread.markedDone === true || thread.workDone === true,
-    reopenLabel: thread.completedAt === undefined ? "Reopen" : "Un-settle",
+      thread.completedAt !== undefined ||
+      thread.markedDone === true ||
+      thread.workDone === true ||
+      thread.archived === true,
+    reopenLabel:
+      thread.archived === true
+        ? "Restore"
+        : thread.completedAt === undefined
+          ? "Reopen"
+          : "Un-settle",
     // The host keeps an ended snooze until the person opens the returned row.
     snoozed: thread.shelf === "snoozed",
   };

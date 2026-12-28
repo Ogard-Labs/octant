@@ -1,5 +1,6 @@
 import {
   PULL_REQUEST_PRESENTATION,
+  type PullRequestPresentationState,
   type StatusGlyph,
   type StatusTone,
 } from "@octant/theme/status-presentation";
@@ -9,17 +10,21 @@ import type { IconComponent } from "../ui/icons";
 export type PullRequestStateKind = "open" | "draft" | "merged" | "closed" | "unknown";
 
 /** One state's glyph, words and colour role, shared by every surface that names a pull request. */
-export interface PullRequestStateMark {
+export interface PullRequestStateMark<
+  Kind extends PullRequestPresentationState = PullRequestStateKind,
+> {
   readonly label: string;
   /** Names the `--oct-pr-*` token the `data-pr-state` rule paints with. */
-  readonly tone: PullRequestStateKind;
+  readonly tone: Kind;
   /** The state's tone and glyph name in the shared presentation table. */
   readonly statusTone: StatusTone;
   readonly glyph: StatusGlyph;
   readonly Icon: IconComponent;
 }
 
-function markOf(state: PullRequestStateKind): PullRequestStateMark {
+function markOf<Kind extends PullRequestPresentationState>(
+  state: Kind,
+): PullRequestStateMark<Kind> {
   const presentation = PULL_REQUEST_PRESENTATION[state];
   return {
     label: presentation.label,
@@ -30,15 +35,18 @@ function markOf(state: PullRequestStateKind): PullRequestStateMark {
   };
 }
 
-const MARKS: Readonly<Record<PullRequestStateKind, PullRequestStateMark>> = {
+const MARKS: { readonly [Kind in PullRequestPresentationState]: PullRequestStateMark<Kind> } = {
   open: markOf("open"),
   draft: markOf("draft"),
+  queued: markOf("queued"),
   merged: markOf("merged"),
   closed: markOf("closed"),
   unknown: markOf("unknown"),
 };
 
-export function pullRequestStateMark(state: PullRequestStateKind): PullRequestStateMark {
+export function pullRequestStateMark<Kind extends PullRequestPresentationState>(
+  state: Kind,
+): PullRequestStateMark<Kind> {
   return MARKS[state];
 }
 

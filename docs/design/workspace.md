@@ -211,7 +211,7 @@ when the rail is hidden. Home and Mod+Shift+H open the same
 front. The window's Back returns to the workspace with an unsent draft intact.
 
 **A new thread takes the whole window.** Started while the window shows a split,
-New thread (the sidebar header's or the window controls' button, the key, the palette, a Project's own
+New thread (the sidebar header's or the window controls' button, Home's, the key, the palette, a Project's own
 New thread) leaves its draft as the mode's only pane: the other panes close in
 the same server step, so nothing is drawn in between, and their threads stay
 in the list. A zoom on one pane ends with the split. Opened into one half, the
@@ -567,26 +567,28 @@ covers reading the response body. A browse that fails returns an explicit
 failure the picker shows with Retry, and Retry re-issues the same folder and
 search rather than restarting at the root.
 
-The Project tree places each active thread under its listed Project or under
+The Projects view places each active thread under its listed Project or under
 **No Project**, never both. No Project is a collapsible folder row following
 the Projects with no horizontal divider or separate section heading. It is
 absent when empty and does not create a Project or filesystem authority.
 Sidebar search draws its results in the list's place and leaves every
 group's collapse as it was. The preview of a row closes with the list it stood
 beside. The sidebar arranges threads from all enabled
-kinds in one **List** or **Project tree**. Both show the same conversations.
-**Folders** stands beside them behind its own setting
-([Sidebar thread folders](#sidebar-thread-folders)). There is no third
-arrangement that groups the same rows by day (maintainer decision,
-2026-12-20). The Activity feed was one: it drew the list's rows over the
+kinds in one of three views, **Activity**, **Projects** or **Groups**
+([Thread groups](#thread-groups)), and each shows the same conversations. The
+first two were named List and Project tree until 2026-12-27 (maintainer
+decision: a name says what the threads are arranged by). This specification
+still says "the list" for Activity's rows and "the Project tree" for the way
+Projects draws them. No view groups the same rows by day (maintainer decision,
+2026-12-20). An earlier Activity feed did: it drew the list's rows over the
 list's foot and differed only in its headings (Pinned, Priority, Today,
 Yesterday, a weekday, Earlier, with Earlier folded). The day headings are
 what its removal gives up, and every row already shows its age. The sidebar
 keeps one arrangement across conversations. Until the person chooses one,
 read the first saved arrangement from Work, Code and Chat in that order.
-Leave those older choices intact. Use **List** if there is no saved choice.
-The stored values are `status` for List, `off` for Project tree and `folders`
-for Folders. Treat an older `on` as List.
+Leave those older choices intact. Use **Activity** if there is no saved choice.
+The stored values are `status` for Activity, `off` for Projects and `folders`
+for Groups. Treat an older `on` as Activity.
 
 By default the list stands under its state headings (maintainer decision,
 2026-12-23): **Pinned**, which also holds the coordinators, **Needs you** (an
@@ -612,7 +614,8 @@ look and fold is in
 
 An archived thread of any mode leaves the sidebar, the shelves and the
 boards and is listed on the Archive page and in the thread search, where it
-opens to be read. The Archive opens from the account menu and, under the same
+opens to be read; the sidebar can
+[show the newest ones](#archived-threads-in-the-sidebar) too. The Archive opens from the account menu and, under the same
 name, from the command palette's Go to group, so while it is open
 the rail's account face takes the current look; archiving keeps the thread and everything in it. A Chat,
 Work or Code row offers **Archive** in the same places (see
@@ -918,27 +921,25 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   host), and the **Coordinator** choice asks the host for one coordinator's
   workers. A person's pick of a coordinator that stops being offered stops
   filtering.
-- **New coordinator.** In Code, **New thread** always starts or resumes an
-  ordinary draft. **New coordinator** has its own button beside it, in the
-  sidebar's head and, with the sidebar hidden, among the window's controls.
-  The palette and `Mod+Alt+C` also open the picker. Choose or add a Code Project. Escape
-  cancels the coordinator picker. A Project’s own **New coordinator** menu
-  item skips the picker. Each route opens the Code draft under a "New coordinator" heading and makes the
+- **New coordinator.** There is one way to start a thread, **New thread**, and
+  **Coordinator** is an option on the page it opens
+  ([Start screen: The Coordinator option](start-screen.md#the-coordinator-option);
+  maintainer decision, 2026-12-27). The palette's **New coordinator**, `Mod+Alt+C`
+  and a Code Project’s own **New coordinator** menu item open that page with the
+  option on. The first two ask for the Project, where one can be added, and
+  Escape cancels; the third has it. The host makes the
   thread a coordinator once its creation is confirmed, before the first
-  message is sent. The heading says in one line what a coordinator does, with
-  **Start an ordinary thread instead** on its own line, and the composer comes
-  next. Directly under the composer, before the start screen's suggestions
-  and cards, one line states the coordinator's settings with
-  their defaults filled in (the workers' level, check-ins an hour,
-  back-and-forths, new workers an hour) and **Change…** opens **Coordinator
-  settings**: **Workers start at** (this thread's level or lower, or always at
-  one named level, Full access included) and a stepper per bound, each named
+  message is sent. **Limits** beside the option opens the settings with
+  their defaults filled in: **Workers start at** (this thread's level or lower, or always at
+  one named level, Full access included) and a stepper per bound (check-ins an
+  hour, back-and-forths, new workers an hour), each named
   with what it limits and its default
-  ([Coordinator threads: Bounds](coordinator-threads.md#bounds)). The draft
-  also shows the default worker model choice. Without a configured Builder,
-  workers default to the coordinator’s model. With roles, the draft names the
+  ([Coordinator threads: Bounds](coordinator-threads.md#bounds)). The dialog
+  also says which models the workers run on. Without a configured Builder,
+  workers default to the coordinator’s model. With roles, it names the
   preferred Builder and any Project overrides. **Edit model routing** opens
-  Settings and **Project overview → Models** reaches overrides. Unavailable
+  Settings and **Project overview → Models** reaches overrides; both keep what
+  was set in the dialog. Unavailable
   routing is shown as unavailable. This is a preference. The host selects an
   available candidate for each task when the worker starts.
 - **Thread menus.** A thread's row menu keeps its everyday actions on top (Open beside, Pin to sidebar or Unpin from sidebar, Rename; Mark as read or unread, Settle (Un-settle once settled, or Reopen for a historical mark), Snooze; the pull-request destinations) and files the rest under **More**, with Archive last and alone (maintainer request, 2026-11-16). Pin to sidebar (Unpin from sidebar once pinned) and Archive are on a Chat, a Work and a Code row alike (maintainer request, 2026-12-19). Open beside (a split pane beside the current one, with the side-panel glyph) and Pin to sidebar (the pin) say where each places the thread, because two items both called Pin with one glyph read as the same action. Settle files a thread under Settled. More splits its items into groups with separators: opening and moving (Attach as context, Move to Project…), organising (follow-up), sharing (Copy, Share as link…, Export…, Hand off…), the coordinator items, and **Leave no trace in memory** last. More also carries the check item **Never settle automatically** beside **Continue after restart**. A Code thread's row menu has **Make coordinator**, a submenu
@@ -1052,8 +1053,10 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   dock's Workers section reads, so a worker this window cannot see is never
   listed, and it is offered only for a thread on this window's host.
 - **Worker cards.** In the coordinator's transcript, each worker it started
-  has a small card (title, model with that note, live state in the panel's words) at the end of the turn that was running when the host created the
-  worker, from host facts, never agent text. Clicking a card opens the worker.
+  has a small card (title, model with that note, live state in the panel's
+  words) at the end of the turn that was running when the host created the
+  worker, from host facts, never agent text. A card is as wide as its words and
+  never as wide as the composer. Clicking a card opens the worker.
   A worker the transcript cannot place (created before the first turn, or turns
   not loaded yet) is listed at the end of the transcript. A worker started from
   an approved proposal is placed by when the host created it, which is the
@@ -1264,48 +1267,74 @@ status filtering and ordering. Until the person saves a view in the
 unified list, the sidebar reads the older Work and Code views together
 without rewriting either set.
 
-### Sidebar thread folders
+### Archived threads in the sidebar
 
-**Settings › Experimental › Thread folders** lets the person group open threads
-across Projects on this host. It starts off (`threadFoldersEnabled: false`).
-Turning it on reveals **Let agents propose folders** (on by default) and
-**Auto-file new threads** (off by default). While off the host runs no folder
-rules, registers no folder agent tools and serves no sidebar folder fetches.
-Saved folders, memberships, rules and the two choices stay on disk.
+**Show archived threads** in the sidebar's menu, off until the person ticks it and
+kept on this device, adds an **Archived** group after Settled in every view
+(maintainer decision, 2026-12-27). The thread lists carry no archived threads, so
+the group reads the newest of each kind from the host's archive pages, as the
+Archive page does, and only while it is shown. It reads again when a thread joins
+or leaves the sidebar, so one just archived appears and one just restored goes. A
+row opens its thread or offers **Restore**, with Undo, and nothing else: it is not
+dragged and takes no part in a selection. Eight rows, then **Show more (n)**, and
+**Open Archive** for the rest. The heading counts them once every page is read; while
+the host says older ones remain it shows no number, since it does not say how
+many. The menu's own count is for filters, and showing more threads is not one.
 
-- **Scope and cardinality.** Folders span Projects. Storage remains scoped
-  to the original kind. A move uses the dragged thread's identity and
-  waits for its matching folder list, even if the active pane changes.
-  Each thread belongs to at most one folder at a time.
-- **Persistence:** Folders, thread memberships, and folder rules live locally in
-  the host event journal and its rebuildable SQLite projection beside shell
-  settings, with zero cloud sync or telemetry.
-- **Manual, rule, and proposal provenance:** Every membership records whether it
-  was filed manually (`manual`), by a folder rule (`rule`), or by an approved
-  agent proposal (`proposal`). Folder rules reuse the Project View filter
-  criteria (Projects, environments, sidebar statuses, and activity window) plus
-  optional branch prefix and title substring filters, preview matching threads
-  before saving, never move pinned threads out of Pinned, and never overwrite
-  manual filing. Auto-filing newly created threads runs only when both **Thread
-  folders** and **Auto-file new threads** are enabled.
-- **Non-destructive management:** Moving a thread into or out of a folder never
-  changes its status, Project, branch, or worktree. Deleting a folder returns
-  its threads to unfiled (_Not in a folder_) and never deletes threads.
-- **On the phone:** The person's own paired phone reads the folders, files
-  threads and changes folders on the computers that keep them. The host
-  journals each change as that device's and answers no other paired device:
-  folder names and what is in them are the person's own. A folder rule is set at
-  the computer, which refuses one from any device. Agent proposals and their
-  undo stay there too. A computer keeps one
-  list of folders for Chat and Work and one for Code, and the phone lists every
-  thread from every computer, so it shows folders of one name as one. Filing a
-  thread where its computer's list has no such folder makes one with the same
-  name, icon and colour ([Mobile maturity](mobile-maturity.md)).
-- **Approval-gated agent organization:** When both **Thread folders** and **Let
-  agents propose folders** are enabled, agents gain read-only `organize_threads`
-  and proposal-only `file_threads`. Proposals never mutate folders until the
-  person explicitly approves them (with optional group edits) and always capture
-  an undo snapshot so approval can be reverted in one step.
+### Thread groups
+
+A **thread group** is the person's own set of open threads, of any kind and from
+any Project. **Groups** is the sidebar's third view, beside Activity and Projects
+(maintainer decision, 2026-12-27: it had been a Folders view behind an
+experimental switch, where nobody met it, and a "folder" of threads was too
+easily read as a folder on disk). Choosing Groups turns
+**Settings › Sidebar › Thread groups** on (`threadFoldersEnabled`, stored off), so
+the choice needs no visit to Settings. While it is off the host runs no group
+rules, registers no group agent tools and serves no sidebar group reads. Groups,
+what is in them, rules and the two choices under the switch stay on disk. A host
+too old to keep groups is offered no Groups view.
+
+- **Dragging makes a group.** Dropping a thread on another in Ungrouped puts both
+  in a new group and asks for its name in place. Dropping one on a group files it
+  there, and on Ungrouped takes it out. Either also unpins, wakes or un-settles a
+  thread that was pinned or put away, so it lands where it was dropped. The row's menu does the same with
+  **Move to group…**, and with several rows selected files them all. **New group**
+  in the head makes an empty one. Every drop has that menu as its keyboard path.
+- **One group for every kind.** The host keeps one list for Chat and Work and one
+  for Code, and a thread is in at most one group. The sidebar shows two groups of
+  one name as one and changes both lists together, in one order; a group that
+  only one list has gets its counterpart when a thread of the other kind is filed
+  there, with the same name, icon and colour. A new or renamed group whose name is
+  in use takes the next number, so two groups never become one by accident.
+- **Persistence.** Groups, memberships and rules live locally in the host's event
+  journal and its rebuildable SQLite projection beside shell settings, with no
+  cloud sync or telemetry. Stored and wire names keep the word they were made
+  with (`threadFolders`, `/api/thread-folders`).
+- **Who filed it.** Every membership records whether it was filed by hand
+  (`manual`), by a group's rule (`rule`) or by an approved agent proposal
+  (`proposal`). Rules reuse the Project View criteria (Projects, environments,
+  sidebar statuses and activity window) with an optional branch prefix and title
+  text, show what they match before they are saved, never move a pinned thread out
+  of Pinned and never overwrite what was filed by hand. New threads are sorted by
+  rule only while **Sort new threads into groups** is on (off by default).
+- **Nothing is lost.** Moving a thread into or out of a group never changes its
+  status, Project, branch or worktree. Deleting a group returns its threads to
+  Ungrouped and deletes none.
+- **On the phone.** The person's own paired phone offers the same Groups view and
+  turns the setting on for the computers it is chosen for. It reads the groups,
+  files threads and changes groups on the computers that keep them. The host
+  journals each change as that device's and answers no other paired device: group
+  names and what is in them are the person's own. A group's rule is set at the
+  computer, which refuses one from any device. Agent proposals and their undo stay
+  there too. The phone lists every thread from every computer, so it shows groups
+  of one name on several computers as one. Filing a thread where its computer's
+  list has no such group makes one with the same name, icon and colour
+  ([Mobile maturity](mobile-maturity.md)).
+- **An agent may only suggest.** While **Let agents suggest groups** is on (the
+  default once groups are) agents have read-only `organize_threads` and
+  proposal-only `file_threads`. A proposal changes no group until the person
+  approves it, with or without edits, and approval keeps a snapshot so one Undo
+  takes it back.
 
 ## Thread visibility and completion
 
@@ -1341,7 +1370,7 @@ Project's archived threads from the host's Chat archive read, a page at a time
 the Chat lists it would otherwise filter hold active threads only. Every settle
 drops the pin, whoever settles: a person's Settle, Mark
 done when it settles, and each of the host's own rules. The inactivity rule
-never settles a pinned thread, and a thread folder's rule leaves a pinned
+never settles a pinned thread, and a thread group's rule leaves a pinned
 thread where it is. Snoozing and archiving leave the pin on the
 record, so a thread that wakes or is restored from the Archive is pinned as it
 was. The host admits a pin as it admits that mode's Archive (the
@@ -1798,7 +1827,7 @@ assistive technology and takes the picked-tab wash
 not change. A right click on a selected row opens the menu for the selection,
 which offers only what every selected thread allows: Settle or Un-settle (Reopen
 for Done threads), Snooze or Wake, Pin or Unpin, Mark as read or unread,
-Archive, and Move to folder only while sidebar thread folders are on. Each
+Archive, and Move to group… while thread groups are on. Each
 thread is sent its own row's ordinary command with its own version, one after
 another, so the host decides per thread and a refusal stays per thread. One
 notice reports the outcome ("Settled 14 · 2 refused", the refused threads listed
@@ -3084,18 +3113,15 @@ a cited file outside it.
 
 ## New thread and Home
 
-The desktop has one starting point: Home, with the composer at its top (maintainer
-decision, 2026-12-26; New thread and Home were two pages with one composer between
-them). [Start screen](start-screen.md)
+The desktop has two pages to begin from, and each does one thing: **New thread** is
+blank and written on, **Home** is read (maintainer decision, 2026-12-27).
+[Start screen](start-screen.md)
 specifies each widget's rows, wording and reads.
 
-- **New thread** opens Home with the draft in its composer, or puts the keyboard
-  there when Home is showing. A draft keeps a start screen of its own in its pane
-  beside another pane, on a paired computer, for a coordinator, for work a row or an
-  issue hands over and while the host has no thread. That screen holds the question,
-  composer, a row of suggestions
-  and a foot line ("2 threads need you · 3 working · Home"). No list, card,
-  tile or activity panel stands on it. The column starts a fixed distance below
+- **New thread** opens a page with the question, the composer and one line under
+  it that says where and how the thread runs. No list, card, suggestion or count
+  stands on it, in any mode, Project or pane. The page is the draft and becomes the
+  thread when its first message is sent. The column starts a fixed distance below
   the stage's top, so nothing under it can move it, and while the composer loads
   New thread draws its own outline. See
   [Start screen: New thread](start-screen.md#new-thread).
@@ -3104,13 +3130,14 @@ specifies each widget's rows, wording and reads.
   An active folder opens its existing adapter. **No Project** opens an
   unbound Code draft. **New coordinator** asks for a Code Project.
   Draft selection and saved views are independent. Changing a folder resets
-  its branch and worktree choices, preserving the prompt and explicit access
-  choice. A coordinator designation stays with the open draft only.
+  its branch and worktree choices, preserving the prompt, the explicit access
+  choice and, between Code Projects of this computer, that the thread will be a
+  coordinator. That choice stays with the open draft only.
 - **Drafts.** An unsent [Tools off](thread-lifecycle.md#tools-off-for-a-folderless-conversation)
   draft stays in the window and cannot be saved as an ordinary draft.
   An ordinary draft with words is kept on this client until it is sent
   or discarded, survives a restart, and is listed in the sidebar's **Saved drafts**.
-  **Save draft** beside Send, Mod+S in the draft or **New draft** in the
+  **Save draft** in the plus menu, Mod+S in the draft or **New draft** in the
   collapsible heading keeps the current draft before starting another.
   **Discard draft** is in a row's menu and the draft's own menu. Nothing
   reaches the host before Send. See
@@ -3144,10 +3171,11 @@ specifies each widget's rows, wording and reads.
   prompt link and Copy prompt link with Project and model sit in every
   composer's + menu, and Copy prompt link beside Copy message on a sent message.
 - **Home** is a page of its own over the workspace, like the Inbox: the rail's
-  Home, New thread, the sidebar's head, Mod+Shift+H, the palette and a start screen's
-  foot line open it,
-  and the window's Back returns to the workspace. Chat, Work and Code open the
-  same page. Its composer holds the same draft as the start screen in the pane. Needs you, Working, Finished since you looked and Recent work use the enabled
+  Home, the sidebar's head, Mod+Shift+H and the palette open it,
+  and the window's Back returns to the workspace. There is one Home: Chat, Work
+  and Code open the same page in the same arrangement, and the open Project
+  changes nothing on it. It has no composer; **New thread** at its title opens the
+  page above. Needs you, Working, Finished since you looked and Recent work use the enabled
   conversations this window may read, independent of the open pane and saved
   view. Match a thread by its kind and id on its own computer. A request on
   another computer opens there. See [Home](start-screen.md#home).
@@ -3155,12 +3183,13 @@ specifies each widget's rows, wording and reads.
   the host has threads and New thread when it has none; a restored thread or
   page, and first-run setup, stay as they are. A person who presses or types
   while the thread lists still load keeps what they are using.
-- **The page's order.** The composer, then Needs you, Working and Finished since
+- **The page's order.** Needs you, Working and Finished since
   you looked ([what Finished means](#what-finished-means)), each only while it
   has rows, with the plan's limits, the person's pull requests
   and the week's numbers in the side column. Nothing is shown at zero or as a
   dash (maintainer decision, 2026-12-23). A window with nothing waiting, working
-  or finished shows the title, the composer and the drawn ground.
+  or finished shows the title and the drawn ground, and says once what the page is
+  for when nothing else has data either.
 - **States.** A section with nothing in it is not drawn. A read that failed is
   one line that says why with one button, where its section would stand, and is
   never drawn as empty. The opening outline holds places only for the work the
@@ -4250,7 +4279,7 @@ At the top of the Thread info panel of every thread, in Chat, Work, and Code and
 provider, a compact block of figures states what the thread used: its turns, input and output
 tokens, thinking tokens when reported, the cache hit, output speed, time to first token, and
 cost. They are not in the composer, and neither are the provider's account limit windows:
-Environment's Usage and a start screen's pills show those
+Environment's Usage and Home's Plan limits show those
 ([Thread view](thread-view.md#turn-figures-and-plan-usage)). A provider that reported no
 usage shows no figures. In a split workspace the block shows in the active pane only: the
 figures and limits come from one shell-wide scope, so an inactive pane shows no figures rather
@@ -6097,7 +6126,11 @@ only, with no telemetry and no copy kept by the shell.
   `~/.aws`, and `~/.config/gh` are never listed. Homebrew and other prefixes
   outside the home are already readable. A path a rc sources that is not
   listed fails at the prompt as a permission error rather than widening the
-  grant; adding one is a change to the list under this rule. On Linux the
+  grant; adding one is a change to the list under this rule. An app opened from the
+  Dock or at login inherits no locale on macOS, and a shell without one reads
+  each byte of a letter such as "ø" as a character of its own, so a terminal
+  whose environment names none (`LC_ALL`, `LC_CTYPE`, `LANG`) starts with
+  `LANG=en_US.UTF-8`; what the person's shell files set wins. On Linux the
   shell's HOME is its state directory with a minimal rc, so none of this
   applies there.
 - **Keys and glyphs.** A terminal answers the first level of the progressive

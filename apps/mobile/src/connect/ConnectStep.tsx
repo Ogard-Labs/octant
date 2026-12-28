@@ -1,11 +1,29 @@
 import { useMemo, type ComponentProps, type ReactNode } from "react";
 import { ActivityIndicator, Platform, Pressable, StyleSheet, View } from "react-native";
+import { PUBLIC_OCTANT_CONNECT } from "@octant/domain/public-octant-connect";
 import { radii, space, typography, useTheme } from "../../design-system";
 import { Text, TextInput } from "../ui/Text";
 import { t, tShared } from "../language/translate";
 
 /** Where the service is, who the person is, the code, and being accepted. */
-export const CONNECT_STEPS = 4;
+const STEPS = ["address", "person", "code", "accepted"] as const;
+
+export interface ConnectProgress {
+  readonly step: number;
+  readonly of: number;
+}
+
+/**
+ * How far along the way in a page is, for a person who signs in at `address`.
+ * The service Octant comes with is not asked for, so its way is one shorter.
+ */
+export function connectProgress(
+  at: (typeof STEPS)[number],
+  address: string | undefined,
+): ConnectProgress {
+  const known = PUBLIC_OCTANT_CONNECT !== undefined && address === PUBLIC_OCTANT_CONNECT ? 1 : 0;
+  return { step: STEPS.indexOf(at) + 1 - known, of: STEPS.length - known };
+}
 
 /**
  * One question of the way in: how far along it is, what is asked, and under it
@@ -13,7 +31,8 @@ export const CONNECT_STEPS = 4;
  * page, so what it asks and its button stay above the keyboard.
  */
 export function ConnectStep(props: {
-  readonly step: number;
+  /** Absent for a question that stands after the steps, or beside them. */
+  readonly progress?: ConnectProgress | undefined;
   readonly title: string;
   readonly body: string;
   /** Something the person should know before they answer, such as why they are here again. */
@@ -22,6 +41,7 @@ export function ConnectStep(props: {
   readonly testID?: string;
 }) {
   const { colors } = useTheme();
+  const { progress } = props;
   const styles = useMemo(
     () =>
       StyleSheet.create({
@@ -54,21 +74,23 @@ export function ConnectStep(props: {
   );
   return (
     <View style={styles.page} testID={props.testID}>
-      <View
-        accessibilityLabel={t`Step ${String(props.step)} of ${String(CONNECT_STEPS)}`}
-        accessible
-        style={styles.bar}
-      >
-        {Array.from({ length: CONNECT_STEPS }, (_, index) => (
-          <View
-            key={index}
-            style={[
-              styles.part,
-              { backgroundColor: index < props.step ? colors.accent : colors.controlPressed },
-            ]}
-          />
-        ))}
-      </View>
+      {progress === undefined ? null : (
+        <View
+          accessibilityLabel={t`Step ${String(progress.step)} of ${String(progress.of)}`}
+          accessible
+          style={styles.bar}
+        >
+          {Array.from({ length: progress.of }, (_, index) => (
+            <View
+              key={index}
+              style={[
+                styles.part,
+                { backgroundColor: index < progress.step ? colors.accent : colors.controlPressed },
+              ]}
+            />
+          ))}
+        </View>
+      )}
       {props.note === undefined ? null : <Text style={styles.note}>{tShared(props.note)}</Text>}
       <View style={styles.words}>
         <Text accessibilityRole="header" style={styles.title}>
@@ -212,6 +234,19 @@ export function StepButton(props: {
     >
       {busy ? <ActivityIndicator color={ink} /> : <Text style={styles.label}>{props.label}</Text>}
     </Pressable>
+  );
+}
+
+/** What is said beside a step's answer, below what the person came for. */
+export function StepNote(props: { readonly words: string; readonly testID?: string }) {
+  const { colors } = useTheme();
+  return (
+    <Text
+      style={{ color: colors.textTertiary, fontSize: typography.detail.fontSize, lineHeight: 19 }}
+      testID={props.testID}
+    >
+      {tShared(props.words)}
+    </Text>
   );
 }
 

@@ -69,8 +69,23 @@ const CHOICES: ReadonlyArray<{
   { id: "managed-worktree", label: "New worktree", icon: Worktree },
 ];
 
+/** One fact on the control: its glyph and its words. A name a person gave is cut at its end; `whole` words are not. */
+function WherePart(props: {
+  readonly icon: IconComponent;
+  readonly children: string;
+  readonly whole?: boolean;
+}) {
+  const { icon: Icon } = props;
+  return (
+    <span className="code-where__part" data-whole={props.whole === true ? "true" : undefined}>
+      <Icon aria-hidden="true" size={16} />
+      <span className="code-where__label">{props.children}</span>
+    </span>
+  );
+}
+
 /**
- * Where a new Code thread works, as one quiet chip and a plain menu: the
+ * Where a new Code thread works, as one quiet control and a plain menu: the
  * choice between this checkout and a new worktree, the branch it starts from,
  * the subfolder, and whether the Project remembers the choice. A tall form of
  * switches, fields and notes made the most common question (which branch?)
@@ -95,7 +110,6 @@ export function CodeWhereControl(props: CodeWhereControlProps) {
     ...(subfolder === "" ? [] : [subfolder]),
     ...(subfolderUsable ? [] : ["subfolder not usable"]),
   ].join(" · ");
-  const TriggerIcon = worktree ? Worktree : GitBranch;
   const remembered = props.remembered;
   const chip = useRef<HTMLSpanElement>(null);
   // The dialog opens from a row in this menu, and the menu closes as it
@@ -137,9 +151,23 @@ export function CodeWhereControl(props: CodeWhereControlProps) {
         side="bottom"
         titledBy={headingId}
         trigger={
+          // Each fact stands behind its own mark, as the line's other controls
+          // do, and all of them open the one menu.
           <span className="code-where__chip" ref={chip}>
-            <TriggerIcon aria-hidden="true" size={16} />
-            <span className="code-where__label">{label}</span>
+            {worktree ? (
+              <WherePart icon={Worktree} whole>
+                New worktree
+              </WherePart>
+            ) : null}
+            <WherePart icon={GitBranch}>
+              {worktree ? `From ${props.branch}` : props.branch}
+            </WherePart>
+            {subfolder === "" ? null : <WherePart icon={FolderInput}>{subfolder}</WherePart>}
+            {subfolderUsable ? null : (
+              <WherePart icon={FolderInput} whole>
+                Subfolder not usable
+              </WherePart>
+            )}
           </span>
         }
         triggerClassName="code-where__trigger"

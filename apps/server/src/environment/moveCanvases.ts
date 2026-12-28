@@ -91,7 +91,7 @@ export function reviewCanvases(
 
 export function bindMoveCanvases(histories: Histories, move: PersonalMove, threadId: string) {
   const mode = move.code ? "code" : move.work ? "work" : "chat";
-  if (!reviewCanvases(histories, move.threadId, mode)) throw Error("Unsupported Canvas history.");
+  if (!reviewCanvases(histories, move.threadId, mode)) throw Error("Unsupported artifact history.");
   const provenance = {
     hostId: LOCAL_HOST_ID,
     projectId: move.code?.project.projectId ?? move.work?.project.projectId ?? null,
