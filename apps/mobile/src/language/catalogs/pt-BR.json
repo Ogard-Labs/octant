@@ -5038,7 +5038,7 @@
   "Too many pairing requests. Try again later.": "Solicitações de emparelhamento demais. Tente mais tarde.",
   "Too many pairing status requests. Try again later.": "Pedidos demais de status do emparelhamento. Tente mais tarde.",
   "Too many tries. Wait a while and try again.": "Tentativas demais. Espere um pouco e tente de novo.",
-  "Too short to hide if a command prints it. A longer value is hidden.": "Curto demais para ser ocultado se um comando o imprimir. Um valor mais longo é ocultado.",
+  "Too short to hide.": "Curto demais para ser ocultado.",
   "Tool approval": "Aprovação de ferramenta",
   "Tool calling has not been verified for this model. Run a capability check before using it for tool work.": "A chamada de ferramentas não foi verificada neste modelo. Faça uma verificação de capacidade antes de usá-lo com ferramentas.",
   "Tool calling is not verified for this provider instance. It can chat and analyze only.": "A chamada de ferramentas não está verificada nesta instância do provedor. Ela só pode conversar e analisar.",

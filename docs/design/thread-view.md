@@ -3052,12 +3052,15 @@ which a paired phone says of “the computer”;
 for `webhook-signing-secret`, the webhook endpoint). The foot holds, at its
 start, a quiet line with a shield that says what can read the secret and for how
 long (for `environment` delivery, that Octant passes it only as a variable to
-commands with no file on disk), and the **Keep for** picker. The line names only
-what is kept out of chat, the hidden fields, since a command can print a value its
-field showed (2026-12-28): a **Token**, **Password**, **Key**, **Code** or **Secret** as
-the label says, or **Secrets** for several beside a shown one. Several that are all
-hidden are a **Sign-in** with a password among them, else **What you enter**. With
-nothing hidden it promises nothing. At its end the foot holds
+commands with no file on disk), and the **Keep for** picker. The line says first
+what is kept out of chat, and only of an answer the host will hide if a command
+prints it (2026-12-28): a **Token**, **Password**, **Key** or **Secret** as the hidden
+field's label says, or **Secrets** for several beside a shown one. Several that are
+all hidden are a **Sign-in** with a password among them, else **What you enter**. It
+promises nothing for a field that shows what is typed, for a one-time code or a PIN,
+or for an answer from 1Password or a remembered one, which the card cannot see.
+While a typed value is too short to hide, **Token too short to hide** takes the
+promise's place, about as long, so that typing does not move the card. At its end the foot holds
 **Decline**, then **Save securely** in the ink, never inside a field's row. An
 account password adds a warning that it unlocks
 the whole computer and that Octant cannot fill in a system dialog. The source
@@ -3076,8 +3079,7 @@ exactly as typed, stays in the card alone, and leaves the input as it is sent; i
 comes back only when the host says it took nothing. A pasted value of several lines
 is kept exactly and shown as their number, with a control to clear it; one longer
 than 4,096 characters is not pasted, and the card says so. An outcome that is not known
-says so, and nothing is sent twice. A value too short to hide, if a command prints
-it, says so before it is sent. A refusal stays on the open card with what to do.
+says so, and nothing is sent twice. A refusal stays on the open card with what to do.
 An answered or closed card leaves the stack, and one quiet line with its title
 and **Saved securely**, **Declined** or **Closed** stays at the end of the
 conversation until its turn ends. A message sent now on the thread closes a
@@ -3085,8 +3087,9 @@ waiting card, and what was typed into it is not kept. A narrow card gives the an
 and only a very narrow one drops Keep for under it too. A card never times out. The phone's card has the same parts in the phone's own
 controls, asks for the phone's confirmation before Save, takes a value of one line,
 and offers no 1Password. Its line names no kind: **Kept out of chat** when every field
-is hidden, **Hidden fields are kept out of chat** beside a shown one, and no such
-promise when none is (2026-12-28). A paired browser, and the desktop app viewing another
+is hidden, **Hidden fields are kept out of chat** beside a shown one, neither when
+none is hidden or one of the hidden is promised nothing, and **Too short to hide**
+while a typed one is (2026-12-28). A paired browser, and the desktop app viewing another
 computer, show this card in that computer's Code and Work threads to a session
 that acts as its person, with no 1Password source and no item picker: a
 1Password value is copied in the device's own 1Password and pasted into the card.

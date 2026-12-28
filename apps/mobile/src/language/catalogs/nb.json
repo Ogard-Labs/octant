@@ -5038,7 +5038,7 @@
   "Too many pairing requests. Try again later.": "For mange koblingsforespørsler. Prøv igjen senere.",
   "Too many pairing status requests. Try again later.": "For mange forespørsler om status for sammenkoblingen. Prøv igjen senere.",
   "Too many tries. Wait a while and try again.": "For mange forsøk. Vent litt og prøv igjen.",
-  "Too short to hide if a command prints it. A longer value is hidden.": "For kort til å skjules hvis en kommando skriver det ut. En lengre verdi skjules.",
+  "Too short to hide.": "For kort til å skjules.",
   "Tool approval": "Godkjenning av verktøy",
   "Tool calling has not been verified for this model. Run a capability check before using it for tool work.": "Verktøykall er ikke testet for denne modellen. Kjør en test før du bruker den til arbeid med verktøy.",
   "Tool calling is not verified for this provider instance. It can chat and analyze only.": "Verktøykall er ikke testet for dette leverandøroppsettet. Det kan bare chatte og analysere.",

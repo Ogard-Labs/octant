@@ -688,6 +688,29 @@ export function isHoldableSecretValue(value: string): boolean {
   return value.length >= MINIMUM_MIXED_LENGTH && !/^(?:\p{L}+|\p{N}+)$/u.test(value);
 }
 
+/** What a label calls a one-time code or a PIN, even one it also calls a password or a token. */
+const ONE_TIME_CODE =
+  /\b(?:one[- ]?time|(?:two|2)[- ]?factor|[ht]?otp|2fa|mfa|passcodes?|pins?)\b/iu;
+/** "Code" alone says so too, but not in "Code signing key". */
+const CODE = /\bcodes?\b/iu;
+const LONGER_SECRET = /\b(?:tokens?|password|passphrase|keys?)\b/iu;
+
+/** What a card knows of a secret answer: the host will hide it, it is too short for that, or neither. */
+export type SecretAnswerCover = "hidden" | "too-short" | "unknown";
+
+/**
+ * What a card can say of a secret answer before it is sent, by what is typed so
+ * far. An empty field is told what a value that is long enough gets. Nothing is
+ * known of an answer from a store, given here as `undefined`, and nothing is
+ * promised for a one-time code or a PIN, which are seldom long enough.
+ */
+export function secretAnswerCover(label: string, typed: string | undefined): SecretAnswerCover {
+  if (typed === undefined) return "unknown";
+  if (typed.trim() !== "" && !isHoldableSecretValue(typed)) return "too-short";
+  const code = ONE_TIME_CODE.test(label) || (CODE.test(label) && !LONGER_SECRET.test(label));
+  return code ? "unknown" : "hidden";
+}
+
 /** Shorter values are too likely to occur in ordinary text to be replaced. */
 const MINIMUM_ISSUED_VALUE_LENGTH = 8;
 

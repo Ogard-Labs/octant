@@ -247,12 +247,44 @@ describe("a secret's card on the phone", () => {
     },
   );
 
-  it("warns for an account password, and for a value too short to hide", async () => {
+  it("promises nothing for a value too short to hide, one it cannot see, or a one-time code", async () => {
+    const reads = "Commands in this thread can read it while it lasts.";
+    const tooShort = "Too short to hide.";
+    const line = ({ container }: { readonly container: HTMLElement }) =>
+      [...container.querySelectorAll("*")]
+        .filter((node) => node.childElementCount === 0)
+        .map((node) => node.textContent)
+        .find((text) => text?.endsWith(reads));
+    const view = await show({
+      sources: ["pasted", "remembered"],
+      remembered: [{ id: REMEMBERED, name: "DEPLOY_TOKEN", source: "pasted" }],
+    });
+    await view.type("hunter");
+    expect(line(view)).toBe(`${tooShort} ${reads}`);
+    await view.type("hunter-2");
+    expect(line(view)).toBe(`Kept out of chat. ${reads}`);
+    await view.press("Remembered DEPLOY_TOKEN");
+    expect(line(view)).toBe(reads);
+    await view.press("Enter it");
+    await view.type("hunter");
+    // Sent, and its field empty again: nothing new is known of it.
+    await view.press("Save securely");
+    expect(view.input()?.value).toBe("");
+    expect(line(view)).toBe(`${tooShort} ${reads}`);
+
+    const code = await show({
+      fields: [{ name: "DEPLOY_TOKEN", label: "One-time code", secret: true }],
+    });
+    expect(line(code)).toBe(reads);
+    for (const { code: language } of APP_LANGUAGES.filter(({ code }) => code !== "en")) {
+      expect(catalogueFor(language) ?? {}, language).toHaveProperty([tooShort]);
+    }
+  });
+
+  it("warns for an account password", async () => {
     const view = await show({ kind: "account-password", lifetimes: ["this-turn", "24-hours"] });
     expect(view.container.textContent).toContain("unlocks that whole computer");
     expect(view.container.textContent).not.toContain("Remember");
-    await view.type("abc");
-    expect(view.container.textContent).toContain("Too short to hide");
   });
 
   it("keeps a refused value to try again, and clears one whose outcome is not known", async () => {

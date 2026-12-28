@@ -5041,7 +5041,7 @@
   "Too many pairing requests. Try again later.": "Zu viele Kopplungsanfragen. Versuch es später erneut.",
   "Too many pairing status requests. Try again later.": "Zu viele Statusabfragen zur Kopplung. Versuch es später.",
   "Too many tries. Wait a while and try again.": "Zu viele Versuche. Warte etwas und versuch es erneut.",
-  "Too short to hide if a command prints it. A longer value is hidden.": "Zu kurz zum Verbergen, falls ein Befehl es ausgibt. Ein längerer Wert wird verborgen.",
+  "Too short to hide.": "Zu kurz zum Verbergen.",
   "Tool approval": "Werkzeug-Genehmigung",
   "Tool calling has not been verified for this model. Run a capability check before using it for tool work.": "Werkzeugaufrufe sind für dieses Modell ungeprüft. Führe vor Werkzeugarbeit eine Fähigkeitsprüfung aus.",
   "Tool calling is not verified for this provider instance. It can chat and analyze only.": "Werkzeugaufrufe sind für diese Anbieterinstanz ungeprüft. Nur Chat und Analyse.",

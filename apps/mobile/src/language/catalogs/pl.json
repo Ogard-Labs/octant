@@ -5188,7 +5188,7 @@
   "Too many pairing requests. Try again later.": "Za dużo żądań parowania. Spróbuj później.",
   "Too many pairing status requests. Try again later.": "Zbyt wiele zapytań o stan parowania. Spróbuj później.",
   "Too many tries. Wait a while and try again.": "Za dużo prób. Poczekaj chwilę i spróbuj ponownie.",
-  "Too short to hide if a command prints it. A longer value is hidden.": "Za krótkie, by je ukryć, jeśli polecenie je wypisze. Dłuższa wartość jest ukrywana.",
+  "Too short to hide.": "Za krótkie, by je ukryć.",
   "Tool approval": "Zatwierdzenie narzędzia",
   "Tool calling has not been verified for this model. Run a capability check before using it for tool work.": "Nie zweryfikowano wywołań narzędzi tego modelu. Sprawdź jego możliwości przed pracą z narzędziami.",
   "Tool calling is not verified for this provider instance. It can chat and analyze only.": "Wywołania narzędzi nie są zweryfikowane dla tej instancji dostawcy. Może tylko czatować i analizować.",
