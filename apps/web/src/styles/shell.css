@@ -656,7 +656,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   min-width: 16px;
   height: 16px;
   place-items: center;
-  padding-inline: 3px;
+  padding-inline: 4px;
   border-radius: var(--oct-radius-pill);
   background: var(--primary);
   box-shadow: 0 0 0 2px var(--sidebar-rail-ground);
