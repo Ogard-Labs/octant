@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { Fragment, useId } from "react";
 import {
   AUTOMATION_WEBHOOK_CONDITION_FILTER_PREFIX,
   AUTOMATION_WEBHOOK_INTEGRATION_ID,
@@ -15,9 +15,9 @@ import {
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 
-/** How a condition is written, once, under the first: the others are written alike. */
+/** How a condition is written, once, above the first: it stands for them all. */
 const CONDITION_NOTE =
-  "The automation runs when every condition holds. Write each like “body.action is opened, reopened”: a part of the body, headers or query, then is, is-not, starts-with or exists, then the value.";
+  "The automation runs when every condition holds. Write each like “body.action is opened, reopened”: a part of the body, headers or query, then is, is-not or starts-with and a value, or exists with nothing after it.";
 
 export function RoutineEventFields(props: {
   readonly trigger: RoutineScheduleFormState;
@@ -78,37 +78,44 @@ export function RoutineEventFields(props: {
                 ? `${id}-condition-note`
                 : undefined;
           return (
-            <div className="automation-editor__field" key={field.id}>
-              <label htmlFor={`${id}-${field.id}`}>{field.label}</label>
-              <OctantInput
-                id={`${id}-${field.id}`}
-                {...(listId === undefined ? {} : { list: listId })}
-                {...(noteId === undefined ? {} : { "aria-describedby": noteId })}
-                value={current}
-                required={field.required}
-                maxLength={256}
-                placeholder={field.placeholder}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  props.onChange((previous) => ({
-                    ...previous,
-                    eventFilters: { ...previous.eventFilters, [field.id]: value },
-                  }));
-                }}
-              />
-              {listId === undefined || field.options === undefined ? null : (
-                <datalist id={listId}>
-                  {field.options.map((option) => (
-                    <option key={option.value} label={option.label} value={option.value} />
-                  ))}
-                </datalist>
-              )}
-              {note === undefined && !firstCondition ? null : (
-                <p id={noteId} className="automation-editor__note">
-                  {note ?? CONDITION_NOTE}
+            <Fragment key={field.id}>
+              {firstCondition ? (
+                <p id={`${id}-condition-note`} className="automation-editor__note">
+                  {CONDITION_NOTE}
                 </p>
-              )}
-            </div>
+              ) : null}
+              <div className="automation-editor__field">
+                <label htmlFor={`${id}-${field.id}`}>{field.label}</label>
+                <OctantInput
+                  id={`${id}-${field.id}`}
+                  {...(listId === undefined ? {} : { list: listId })}
+                  {...(noteId === undefined ? {} : { "aria-describedby": noteId })}
+                  value={current}
+                  required={field.required}
+                  maxLength={256}
+                  placeholder={field.placeholder}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    props.onChange((previous) => ({
+                      ...previous,
+                      eventFilters: { ...previous.eventFilters, [field.id]: value },
+                    }));
+                  }}
+                />
+                {listId === undefined || field.options === undefined ? null : (
+                  <datalist id={listId}>
+                    {field.options.map((option) => (
+                      <option key={option.value} label={option.label} value={option.value} />
+                    ))}
+                  </datalist>
+                )}
+                {note === undefined ? null : (
+                  <p id={noteId} className="automation-editor__note">
+                    {note}
+                  </p>
+                )}
+              </div>
+            </Fragment>
           );
         })}
       <div className="automation-editor__field">

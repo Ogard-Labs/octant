@@ -44,6 +44,20 @@ function show(
   );
 }
 
+const CONDITIONS = [1, 2].map((index) => ({
+  id: `when-${index}`,
+  label: `Condition ${index}`,
+  required: false,
+}));
+
+/** The fields of a source with conditions, and the line that says how one is written. */
+function showConditions(): HTMLElement {
+  show({ "when-1": "body.action is opened" }, [
+    { ...source, fields: [...source.fields, ...CONDITIONS] },
+  ]);
+  return screen.getByText(/Write each like/);
+}
+
 describe("a routine's event fields", () => {
   it("shows an option's note while it is chosen, until the field the note names is filled", () => {
     const { unmount } = show({ endpoint: "BBBBBBBBBBBBBBBBBBBBBB" });
@@ -57,16 +71,8 @@ describe("a routine's event fields", () => {
   });
 
   it("says once how a condition is written, with one example, and ties it to every condition", () => {
-    const conditions = [1, 2].map((index) => ({
-      id: `when-${index}`,
-      label: `Condition ${index}`,
-      required: false,
-    }));
-    show({ "when-1": "body.action is opened" }, [
-      { ...source, fields: [...source.fields, ...conditions] },
-    ]);
-    const note = screen.getByText(/Write each like/);
-    for (const { label } of conditions) {
+    const note = showConditions();
+    for (const { label } of CONDITIONS) {
       expect(screen.getByLabelText(label)).toHaveAccessibleDescription(note.textContent ?? "");
     }
     const example = /“([^”]+)”/.exec(note.textContent ?? "")?.[1] ?? "";
@@ -77,6 +83,22 @@ describe("a routine's event fields", () => {
       const value = test === "exists" ? "" : " opened";
       expect(readWebhookCondition(`body.action ${test}${value}`)).toBeDefined();
     }
+  });
+
+  it("says that exists stands alone, since the host refuses it with a value", () => {
+    const note = showConditions();
+    expect(note).toHaveTextContent("is, is-not or starts-with and a value, or exists with nothing");
+    for (const test of ["is", "is-not", "starts-with"]) {
+      expect(readWebhookCondition(`body.action ${test}`)).toBeUndefined();
+    }
+    expect(readWebhookCondition("body.action exists opened")).toBeUndefined();
+  });
+
+  it("puts that line above the first condition, so it stands for them all", () => {
+    const note = showConditions();
+    const after = Node.DOCUMENT_POSITION_FOLLOWING;
+    expect(screen.getByLabelText("Replay key").compareDocumentPosition(note)).toBe(after);
+    expect(note.compareDocumentPosition(screen.getByText("Condition 1"))).toBe(after);
   });
 
   it("shows the waiting bound of the chosen source, and none while the sources load", () => {
