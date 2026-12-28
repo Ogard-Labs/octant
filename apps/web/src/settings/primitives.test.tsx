@@ -653,7 +653,9 @@ describe("SettingsFold", () => {
           <div className="setgroup">
             <SettingsFold open title="Remembered tool approvals">
               <SettingGroup label="Atlas">
-                <SettingRow label="A setting" scope="app" settingId="example" />
+                <SettingRow label="A setting" scope="app" settingId="example">
+                  <input aria-label="A setting" />
+                </SettingRow>
                 <SettingsCompactRow detail="Octant runs it without asking." label="read_file" />
                 <OctantAlert layout="row">Two approvals are out of date.</OctantAlert>
               </SettingGroup>
