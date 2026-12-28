@@ -6,7 +6,7 @@ import type { CodeFileWatchPort } from "./codeFileWatchPort";
 import { liveCodeFileWatchPort } from "./codeFileWatchPort";
 import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 const threadId = "11111111-1111-4111-8111-111111111111" as ThreadId;
 const checkoutId = "22222222-2222-4222-8222-222222222222" as CodeCheckoutId;
@@ -119,7 +119,6 @@ describe("CodeFileWatchService", () => {
   it("shares discovery at the root without narrowing a recursive file explorer", async () => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), "octant-watch-depth-")));
     mkdirSync(join(root, "src"));
-    writeFileSync(join(root, "src", "file.ts"), "original");
     const abort = new AbortController();
     const deadline = setTimeout(() => abort.abort(), 10_000);
     const watch = vi.fn(liveCodeFileWatchPort.watch);
@@ -128,15 +127,25 @@ describe("CodeFileWatchService", () => {
     const first = shared.watch({ ...target, rootOnly: true });
     const second = shared.watch({ ...target, rootOnly: true });
     const explorer = shared.watch(target);
+    // macOS can deliver creation of the test directories after registration.
+    // Neither file below exists yet. Require each watcher to see its own change.
+    const setup = new Set([basename(root), "src"]);
+    const firstChange = async (stream: typeof first) => {
+      for await (const notice of stream) {
+        const paths = notice.paths.filter((path) => !setup.has(path));
+        if (paths.length > 0 || notice.truncated) return paths;
+      }
+      return [];
+    };
     try {
-      const added = Promise.all([first.next(), second.next()]);
-      const edited = explorer.next();
+      const added = Promise.all([firstChange(first), firstChange(second)]);
+      const nested = firstChange(explorer);
       await vi.waitFor(() => expect(watch).toHaveBeenCalledTimes(2));
       expect(watch.mock.calls.map((call) => call[3]).sort()).toEqual(["root", "tree"]);
-      writeFileSync(join(root, "src", "file.ts"), "edit");
-      expect((await edited).value?.paths).toContain("src/file.ts");
+      writeFileSync(join(root, "src", "file.ts"), "created");
+      expect(await nested).toEqual(["src/file.ts"]);
       mkdirSync(join(root, "New.xcodeproj"));
-      for (const notice of await added) expect(notice.value?.paths).toEqual(["New.xcodeproj"]);
+      for (const paths of await added) expect(paths).toEqual(["New.xcodeproj"]);
     } finally {
       clearTimeout(deadline);
       abort.abort();
