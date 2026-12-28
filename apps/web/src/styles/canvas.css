@@ -3631,8 +3631,8 @@
   justify-content: flex-start;
 }
 
-/* The picked item's name, and what can be done with it, in one row. The name
-   is cut before the buttons take a second row. */
+/* The picked item's name, and what can be done with it right after it, in one
+   row. The name is cut before the buttons take a second row. */
 .canvas-whiteboard__picked {
   display: flex;
   flex-wrap: wrap;
@@ -3643,6 +3643,7 @@
 
 .canvas-whiteboard__picked > .canvas-whiteboard__panel-label {
   min-width: 0;
+  max-width: max-content;
   flex: 1 1 10ch;
   overflow: hidden;
   text-overflow: ellipsis;
