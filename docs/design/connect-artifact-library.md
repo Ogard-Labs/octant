@@ -341,10 +341,12 @@ such.
   service had before and [lost](#backup-and-restore) may still go back to it for as long as it is
   here, since nobody could check the files around it otherwise.
 - **What the disk did not let go of then** goes before anything else is read or sent, and what was
-  left when Octant stopped in the middle goes when it starts the next time, since its own database
-  has word of it at once. So nothing that was said of the artifact goes out after that either. For
-  as long as the disk takes nothing, or does not say which libraries there are, sync stands still
-  and [says so](#where-it-appears).
+  left when Octant stopped in the middle goes when it starts the next time. So nothing that was said
+  of the artifact goes out after that either. After such a stop one change can still come, as a
+  later one would: one that another computer made and that was read here and not taken in yet, in
+  the library of an account that was not signed in at the deletion, or where one more of that
+  artifact came at the same moment. For as long as the disk takes nothing, or does not say which
+  libraries there are, sync stands still and [says so](#where-it-appears).
 - **An older backup of Octant's own database** knows nothing of what came later, and that was not
   deleted. Once such a backup is put back, all that this computer has sent or read since comes
   again, from the library here or from the service. So does what was deleted for good after the
