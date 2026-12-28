@@ -328,9 +328,7 @@ describe("AutomationCenter detail disclosure", () => {
       within(detail).getByText("A confirmed weekly summary document exists in the Project."),
     ).toBeVisible();
 
-    const authoritySummary = within(detail).getByText(
-      "Ask first · filesystem, shell, git, tools · approvals up to the whole session",
-    );
+    const authoritySummary = within(detail).getByText("Ask first · filesystem, shell, git, tools");
     expect(authoritySummary).not.toBeVisible();
     await userEvent.click(within(detail).getByText("Advanced"));
     expect(authoritySummary).toBeVisible();

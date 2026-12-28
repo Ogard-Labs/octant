@@ -57,13 +57,14 @@ describe("agentsCenterModel", () => {
     ).toMatch(/^Ask first · /);
   });
 
-  it("says how long an approval may last in the words of Settings", () => {
-    expect(agentRunAuthoritySummary(summary.authority)).toBe(
-      "Plan · read-only · network, tools · approvals up to the whole session",
-    );
-    expect(
-      agentRunAuthoritySummary({ ...summary.authority, permissionPersistence: "project-default" }),
-    ).toMatch(/ · approvals one action at a time$/);
+  // The record always names one value, while the computer's setting, Strict and
+  // the provider decide it, and nothing asks at Plan or Full access.
+  it("does not say how long an approval lasts, which the record cannot know", () => {
+    for (const permissionPersistence of ["current-session", "project-default"] as const) {
+      expect(agentRunAuthoritySummary({ ...summary.authority, permissionPersistence })).toBe(
+        "Plan · read-only · network, tools",
+      );
+    }
   });
 
   it("names the mode in plain text", () => {

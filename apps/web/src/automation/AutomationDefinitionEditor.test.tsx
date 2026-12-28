@@ -212,11 +212,7 @@ describe("AutomationDefinitionEditor creation", () => {
     await chooseLabeledOption("Execution profile", "Work default");
     await chooseLabeledOption("Authority profile", "Ask first Work");
     // The effective authority is summarized as named text, never a token dump.
-    expect(
-      screen.getByText(
-        "Ask first · filesystem, shell, git, tools · approvals up to the whole session",
-      ),
-    ).toBeVisible();
+    expect(screen.getByText("Ask first · filesystem, shell, git, tools")).toBeVisible();
 
     await chooseLabeledOption("Schedule", "Run once");
     fireEvent.change(screen.getByLabelText("Run at"), { target: { value: "2026-09-01T09:00" } });

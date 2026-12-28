@@ -15488,6 +15488,8 @@ describe("managed Code creation approval", () => {
     });
     expect(challenge?.detail).toContain(preparation.branchIntent);
     expect(challenge?.detail).not.toContain(preparation.resolvedHead);
+    // A provider asks nothing at Full access, so the question names no lasting answer.
+    expect(challenge?.detail).not.toContain("approvals");
     expect(managedThreadCreation.prepare).toHaveBeenCalledOnce();
     expect(managedThreadCreation.commit).not.toHaveBeenCalled();
     fixture.close();

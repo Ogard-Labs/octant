@@ -1,11 +1,6 @@
 import { PermissionMode, ProviderExecutionPolicy, WorkAccess } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
-import {
-  accessLevelName,
-  accessLevelPhrase,
-  accessLevelReceiptName,
-  approvalLifetimeReceiptName,
-} from "./accessLevelNames";
+import { accessLevelName, accessLevelPhrase, accessLevelReceiptName } from "./accessLevelNames";
 import { permissionModeOf, permissionModeOfWorkAccess } from "./guardrailPolicy";
 
 describe("access level names", () => {
@@ -38,13 +33,6 @@ describe("access level names", () => {
     expect(accessLevelReceiptName("approval-gated")).toBe("Ask first");
     expect(accessLevelReceiptName("approval-gated", true)).toBe("Auto");
     expect(accessLevelReceiptName("auto-accept-edits")).toBe("Accept edits");
-  });
-
-  it("says on a receipt how long an approval may last, and claims no Project-wide memory", () => {
-    expect(approvalLifetimeReceiptName("current-session")).toBe(
-      "approvals up to the whole session",
-    );
-    expect(approvalLifetimeReceiptName("project-default")).toBe("approvals one action at a time");
   });
 
   it("puts a run's level into a sentence", () => {
