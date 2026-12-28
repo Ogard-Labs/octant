@@ -231,7 +231,7 @@ import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-
 import { useWorkResearchController } from "../work/useWorkResearchController";
 import type { WorkMutationClient } from "@octant/client-runtime/work-mutation-client";
 import type { WorkRequestClient } from "@octant/client-runtime/work-request-client";
-import { isScratchProject, listedProjectNames } from "../projects/scratchProject";
+import { isScratchProject, projectNamesWithNoProject } from "../projects/scratchProject";
 import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client";
 import type { WorkThread, SideChatSidecar } from "@octant/contracts";
 import type { WorkTurnClient } from "@octant/client-runtime/work-turn-client";
@@ -1150,30 +1150,29 @@ export function WorkspaceView(props: WorkspaceViewProps) {
       />
     );
   const contextProjectId = props.workspace.contextByMode[props.mode].projectId ?? undefined;
-  const contextProject = props.projects.find(
-    (project) => String(project.id) === String(contextProjectId) && !isScratchProject(project),
+  // A thread started without a Project says so in its header as it does in the
+  // sidebar, never the name of the folder Octant made for it.
+  const projectNamesById = useMemo(
+    () => projectNamesWithNoProject(props.projects),
+    [props.projects],
   );
-  const projectNamesById = useMemo(() => listedProjectNames(props.projects), [props.projects]);
+  const contextProjectName = projectNamesById.get(String(contextProjectId));
   // Test doubles hand the view a controller with no navigation at all; the
   // header then simply shows no facts rather than refusing to render.
   const codeNavigation = props.codeController.navigation ?? [];
   const paneFactsByThreadId = useMemo(() => {
     const facts = new Map<string, PaneFacts>();
     for (const item of codeNavigation) {
-      const project = props.projects.find(
-        (candidate) => String(candidate.id) === String(item.projectId),
-      );
       const summary = item.pullRequestSummaries?.items[0];
-      const projectName = project?.name;
+      const projectName = projectNamesById.get(String(item.projectId));
       if (summary === undefined && projectName === undefined) continue;
       facts.set(String(item.threadId), {
         ...(summary === undefined ? {} : { pullRequest: summary }),
-        ...(projectName === undefined ? {} : { projectName }),
-        ...(project === undefined ? {} : { projectId: String(project.id) }),
+        ...(projectName === undefined ? {} : { projectName, projectId: String(item.projectId) }),
       });
     }
     return facts;
-  }, [codeNavigation, props.projects]);
+  }, [codeNavigation, projectNamesById]);
 
   const keptViews = useWorkspaceViewStore(
     workspaceContentStorageKey(
@@ -1234,11 +1233,11 @@ export function WorkspaceView(props: WorkspaceViewProps) {
                       onCloseContentTab: (paneId: PaneId, tabId: WorkspaceTab["id"]) =>
                         void closeContentTab(paneId, tabId),
                     })}
-                {...(contextProject === undefined
+                {...(contextProjectName === undefined
                   ? {}
                   : {
-                      contextLabel: contextProject.name,
-                      contextProjectId: String(contextProject.id),
+                      contextLabel: contextProjectName,
+                      contextProjectId: String(contextProjectId),
                     })}
                 projectNamesById={projectNamesById}
                 {...(props.environmentNames === undefined

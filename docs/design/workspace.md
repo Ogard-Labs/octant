@@ -2320,8 +2320,10 @@ it runs on another host) and the pull-request chip. With content tabs open the
 mark leads the tabs as before. The Project keeps its width (capped at a fixed character count,
 not a share of the header) and the title truncates first (it shrinks much
 faster, down to a floor of about 24 characters; a mark or chip the handle would
-then cut is not drawn); without a
-Project the breadcrumb is the title alone. A pane that shows a Project's own
+then cut is not drawn); a
+Work or Code thread started with no Project has the folder and **No Project** in
+that place, as in the sidebar, never the name of the folder made for it
+(2026-12-28), and any other thread without a Project has its title alone. A pane that shows a Project's own
 page, or a Code Project's conversation, is named by the Project alone: the
 mark and the name in the same place, then on a Code Project the Conversation
 and Overview switch where the title would be. In a narrow header the Project's name
@@ -3771,7 +3773,10 @@ Project is refreshed alone, one at a time; GitHub Projects with a cached check
 and GitLab Projects already checked (fresh, or stale such as refused) are left
 to Refresh, and GitLab has no background cadence. The folder Octant makes for a
 thread started with no Project is not a Project the person chose, so without a
-remote it is left out of the page and of every count on it. Where no listed Project has a
+GitHub or GitLab remote, or while its remotes cannot be read, it is left out of
+the page and of every count on it; with one it stands there as **No Project**
+(2026-12-28). With no Code Project at all the page's one button is **Add
+Project**, which opens the same dialog as on Projects. Where no listed Project has a
 remote Octant can read, the page is one empty state that names them: "Storefront
 has no GitHub or GitLab remote", "Storefront and Atlas have no …", or "None of
 your 6 Projects has a …" over the first four names and "2 more". Its one button

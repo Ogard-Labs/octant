@@ -273,8 +273,45 @@ describe("CodeProjectPullRequestService", () => {
     const url = "https://github.com/octant/octant.git";
     remotes = [{ name: "origin", fetchUrl: url, pushUrl: url }];
     expect((await service.query(windowId, { version: 1 })).projects).toMatchObject([
-      { kind: "connected", projectName: "hei", repositoryName: "octant" },
+      { kind: "connected", projectName: "No Project", repositoryName: "octant" },
     ]);
+  });
+
+  it.each([
+    { folder: "whose remotes could not be read", remotes: undefined },
+    {
+      folder: "on neither GitHub nor GitLab",
+      remotes: [
+        {
+          name: "origin",
+          fetchUrl: "https://code.example.test/notes.git",
+          pushUrl: "https://code.example.test/notes.git",
+        },
+      ],
+    },
+  ])("never names the folder of a thread without a Project $folder", async ({ remotes }) => {
+    const { service } = serviceFixture({
+      projects: [
+        {
+          id: projectB,
+          name: "hei",
+          type: "code",
+          lifecycle: "active",
+          origin: "scratch",
+          binding: { canonicalRoot: "/scratch/hei" },
+        },
+      ],
+      remoteLookup: async () => remotes,
+    });
+
+    const signal = new AbortController().signal;
+    for (const view of [
+      await service.query(windowId, { version: 1 }),
+      await service.refresh(windowId, { kind: "refresh-all" }, signal),
+    ]) {
+      expect(view.projects).toEqual([]);
+      expect(view.projectFreshness).toEqual([]);
+    }
   });
 
   it("asks a Project's folder for its remotes once per minute, not on every board and list read", async () => {

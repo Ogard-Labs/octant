@@ -439,6 +439,8 @@ export class CodeProjectPullRequestService {
     string,
     { readonly atMs: number; readonly host: ProjectRepositoryHost }
   >();
+  /** Projects whose folder Octant made for a thread that was started without one. */
+  readonly #scratchProjects = new Set<string>();
   // The server reads a Project's host for itself, not for any renderer window;
   // `bootstrap` does not branch on the window, so no window's authority is borrowed.
   readonly #hostReadWindowId = decodeWindowId(randomUUID());
@@ -796,17 +798,49 @@ export class CodeProjectPullRequestService {
       freshness: board?.freshness ?? this.#queryFreshness(),
     });
     const gitlab = this.#gitlabFor(query.forges);
-    if (gitlab === undefined) return view;
+    if (gitlab === undefined) return this.#withoutUnconnectedScratch(view);
     const overlay = await gitlab.overlay(
       await this.#gitlabCandidates(windowId, projects),
       AbortSignal.timeout(GITLAB_RESOLVE_DEADLINE_MS),
     );
-    return this.#withGitlab(
-      view,
-      query.threadId === undefined
-        ? overlay
-        : { ...overlay, rows: openRowsForThread(overlay.rows, query.threadId) },
+    return this.#withoutUnconnectedScratch(
+      this.#withGitlab(
+        view,
+        query.threadId === undefined
+          ? overlay
+          : { ...overlay, rows: openRowsForThread(overlay.rows, query.threadId) },
+      ),
     );
+  }
+
+  /**
+   * A folder Octant made for a thread without a Project is not one a person
+   * chose, so a list never names it as missing a remote: not when its remotes
+   * could not be read, nor when they name neither GitHub nor GitLab.
+   */
+  #withoutUnconnectedScratch(view: CodeProjectPullRequestView): CodeProjectPullRequestView {
+    const unlisted = new Set(
+      view.projects
+        .filter(
+          (project) =>
+            project.kind === "unconnected" &&
+            project.signedOut === undefined &&
+            this.#scratchProjects.has(String(project.projectId)),
+        )
+        .map((project) => String(project.projectId)),
+    );
+    if (unlisted.size === 0) return view;
+    return {
+      ...view,
+      projects: view.projects.filter((project) => !unlisted.has(String(project.projectId))),
+      ...(view.projectFreshness === undefined
+        ? {}
+        : {
+            projectFreshness: view.projectFreshness.filter(
+              (entry) => !unlisted.has(String(entry.projectId)),
+            ),
+          }),
+    };
   }
 
   /**
@@ -1382,7 +1416,7 @@ export class CodeProjectPullRequestService {
     const remotes = await this.#remotes.remotes(root, signal).catch(() => undefined);
     if (signal.aborted || !remotes) return "unavailable";
     if (parseConnectedGitHubRemotes(remotes, this.#admittedHosts())?.length) return undefined;
-    return { projectId: project.id, projectName: project.name, remotes };
+    return { projectId: project.id, projectName: listedName(project), remotes };
   }
 
   async merge(
@@ -1607,6 +1641,14 @@ export class CodeProjectPullRequestService {
     command: CodeProjectPullRequestRefreshCommand,
     signal: AbortSignal,
   ): Promise<CodeProjectPullRequestView> {
+    return this.#withoutUnconnectedScratch(await this.#refreshAll(windowId, command, signal));
+  }
+
+  async #refreshAll(
+    windowId: WindowId,
+    command: CodeProjectPullRequestRefreshCommand,
+    signal: AbortSignal,
+  ): Promise<CodeProjectPullRequestView> {
     const gitlab = this.#gitlabFor(command.forges);
     const githubCommand: CodeProjectPullRequestRefreshCommand =
       command.kind === "refresh-all"
@@ -1685,7 +1727,7 @@ export class CodeProjectPullRequestService {
       resolveForTool &&
       gitlab.effective &&
       (await gitlab.repository(
-        { projectId, projectName: project.name, remotes },
+        { projectId, projectName: listedName(project), remotes },
         "fresh",
         AbortSignal.timeout(GITLAB_RESOLVE_DEADLINE_MS),
       ))
@@ -1757,7 +1799,7 @@ export class CodeProjectPullRequestService {
         );
         return remotes === undefined
           ? undefined
-          : { projectId: project.id, projectName: project.name, remotes };
+          : { projectId: project.id, projectName: listedName(project), remotes };
       }),
     );
     return candidates.filter(
@@ -2485,6 +2527,7 @@ export class CodeProjectPullRequestService {
       GITHUB_READ_CONCURRENCY,
       async (project): Promise<CodeProjectPullRequestConnection | undefined> => {
         if (project.type !== "code" || project.lifecycle !== "active") return undefined;
+        if (project.origin === "scratch") this.#scratchProjects.add(String(project.id));
         // The bootstrap memo can outlive a binding or remote change. A check
         // snooze needs the same live root before each observation and delivery.
         if (options?.freshRemotes && options.signal) {
@@ -2527,9 +2570,8 @@ export class CodeProjectPullRequestService {
           remotes = read ?? [];
           identity = await this.#resolveRepositoryFromRemotes(project.id, remotes, options);
         }
-        // The folder Octant made for a thread without a Project is not one a
-        // person chose, so a list of every Project never names it as missing a
-        // remote. One the thread's work gave a remote is a repository like any.
+        // The folder Octant made for a thread without a Project is no
+        // repository until the thread's work gives it a remote.
         if (
           options?.projectId === undefined &&
           project.origin === "scratch" &&
@@ -2576,11 +2618,11 @@ export class CodeProjectPullRequestService {
           });
         }
         return identity === undefined
-          ? { kind: "unconnected", projectId: project.id, projectName: project.name }
+          ? { kind: "unconnected", projectId: project.id, projectName: listedName(project) }
           : {
               kind: "connected",
               projectId: project.id,
-              projectName: project.name,
+              projectName: listedName(project),
               repositoryOwner: decodeRepositoryOwner(identity.owner),
               repositoryName: decodeRepositoryName(identity.name),
               ...(identity.host === "github.com" ? {} : { host: identity.host }),
@@ -4002,6 +4044,13 @@ export class CodeProjectPullRequestService {
 }
 
 /** The query GitHub's view echoes: a client's request for other forges is answered apart. */
+const SCRATCH_PROJECT_LABEL = "No Project";
+
+/** A thread started without a Project keeps none in the lists, whatever its folder is called. */
+function listedName(project: CodeProjectPullRequestAuthorizedProject): string {
+  return project.origin === "scratch" ? SCRATCH_PROJECT_LABEL : project.name;
+}
+
 function githubQuery(query: CodeProjectPullRequestQuery): CodeProjectPullRequestQuery {
   return query.forges === undefined
     ? query
