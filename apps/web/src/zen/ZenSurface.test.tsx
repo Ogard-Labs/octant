@@ -2066,6 +2066,47 @@ describe("ZenSurface", () => {
     );
   });
 
+  it.each([600, 840])(
+    "opens a card folded at y %d as high as it was, after the arrow keys make it wider",
+    (y) => {
+      const restore = withSurfaceSize(1440, 900);
+      try {
+        const onUpdateElement = vi.fn();
+        const surface = (card: ZenElementPayload) => (
+          <ZenSurface
+            barCollapsed={false}
+            onExit={() => undefined}
+            onHideBar={() => undefined}
+            onUpdateElement={onUpdateElement}
+            onUpdateViewport={() => undefined}
+            onExpandBar={() => undefined}
+            space={makeSpace([card])}
+          />
+        );
+        const place = { x: 100, y, width: 500, height: 480 };
+        const folded = { ...deskNote("1", "Folded"), minimized: true, geometry: place };
+        const { rerender } = render(surface(folded));
+        const press = (key: string) =>
+          fireEvent.keyDown(screen.getByRole("group", { name: "Folded" }), { key, altKey: true });
+        press("ArrowRight");
+        const wider = { ...folded, geometry: { ...place, width: 516 } };
+        expect(onUpdateElement.mock.calls).toEqual([[wider]]);
+
+        rerender(surface(wider));
+        // Its height is not in view, so the keys that change it do nothing.
+        press("ArrowUp");
+        press("ArrowDown");
+        expect(onUpdateElement).toHaveBeenCalledOnce();
+        fireEvent.click(screen.getByRole("button", { name: "Restore Folded" }));
+        expect(onUpdateElement.mock.lastCall).toEqual([
+          { ...wider, minimized: false, geometry: { ...wider.geometry, y: 420 } },
+        ]);
+      } finally {
+        restore();
+      }
+    },
+  );
+
   it("keeps minimized elements recoverable in the spatial surface", () => {
     const space = makeSpace([
       {

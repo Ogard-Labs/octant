@@ -2575,8 +2575,9 @@ glyph to decode. Its calm ground, pictures and timer are how the
 desk looks, not what it is for (maintainer decision, 2026-11-30). Every card is a window: its title bar moves it, every edge and
 corner resizes it, the arrow keys nudge it and Alt with the arrows resizes it,
 and it stays exactly where it was left. There is no pan or zoom; everything is
-on the one screen, and a drag or a resize stops at its edge. A press that slips
-by less than 4px is still a press.
+on the one screen, and a drag or a resize stops at its edge. A folded window is
+resized in width alone and opens as high as it was (2026-12-28). A press that
+slips by less than 4px is still a press.
 
 A window smaller than the one the desk was arranged in squeezes it: the cards
 come closer together by one share until all of them stand inside. Where that

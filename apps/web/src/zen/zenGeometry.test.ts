@@ -383,6 +383,20 @@ describe("fitDesk", () => {
     }
   });
 
+  it("sizes a folded card in width alone, inside the desk, and keeps the height it opens at", () => {
+    const folded = {
+      ...threadElement("folded", 1, { x: 100, y: 840, width: 500, height: 480 }),
+      minimized: true,
+    };
+    const view = fitDesk([folded], { width: 1440, height: 900 }, insets);
+    expect(sizeCard(view, folded, "e", 16, 0)).toEqual({ ...folded.geometry, width: 516 });
+    expect(sizeCard(view, folded, "e", 4000, 0)).toEqual({ ...folded.geometry, width: 1340 });
+    expect(sizeCard(view, folded, "s", 0, -40)).toEqual(folded.geometry);
+    // Open, it ends at the desk's edge.
+    const open = { ...folded, minimized: false, geometry: { ...folded.geometry, y: 400 } };
+    expect(sizeCard(view, open, "se", 4000, 4000)).toMatchObject({ width: 1340, height: 500 });
+  });
+
   it("draws and stores no card over one it does not cover in both, wherever it is moved or sized to", () => {
     const steps = [-900, -137, -40, 5, 61, 333, 900];
     for (const window of [SMALLER, { width: 1390, height: 1000 }, { width: 1600, height: 760 }]) {

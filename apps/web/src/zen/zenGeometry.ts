@@ -452,7 +452,10 @@ export function sizeCard(
     Math.round(dy / view.shareY),
     { width: least("width", view.shareX), height: least("height", view.shareY) },
   );
-  return clampGeometryToBounds(resizeWithinDesk(sized, view.room));
+  const within = resizeWithinDesk(sized, view.room);
+  // Of a folded card only the title bar stands here. Its height waits for it to open.
+  const { y, height } = card.minimized ? card.geometry : within;
+  return clampGeometryToBounds({ ...within, y, height });
 }
 
 /** What the window holds once a card on its desk has been given a new place. */
