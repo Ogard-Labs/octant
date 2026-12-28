@@ -1,14 +1,14 @@
+import {
+  ThreadFields,
+  ThreadWorkspaceFields,
+  ThreadLifecycleWithoutCheckout,
+} from "./threadFields";
+import { ThreadId, decodeThreadId } from "./threadId";
 import { Effect, Schema } from "effect";
 import { NonEmptyTrimmedString, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { AggregateVersion, GlobalSequence, UtcTimestamp } from "./events";
 import { ThreadReadStateFields } from "./threadReadPositions";
-import {
-  ThreadActivityFields,
-  ThreadReopenFields,
-  ThreadRestFields,
-  ThreadLimitedFields,
-  ThreadTurnFailedFields,
-} from "./threadRest";
+import { ThreadReopenFields, ThreadLimitedFields, ThreadTurnFailedFields } from "./threadRest";
 import { ThreadLiveTurnFields } from "./threadLiveTurn";
 import { GithubIssueContextRequest } from "./githubIssueContext";
 import { TerminalSessionImportRequest } from "./terminalSessions";
@@ -24,16 +24,11 @@ import {
   ProviderModelOptionValues,
   ProviderResumeCursor,
   ProviderSessionId,
-  ThreadProviderHandoff,
 } from "./providers";
 import { ProviderNativeSessionId } from "./providerNativeSession";
-import { UsageResumeThreadState } from "./usageResume";
-import { ThreadUsageLimitHandoff } from "./usageLimitHandoff";
 import { ThreadHelperModel } from "./threadHelperModel";
 import { BrowserProfileChoice } from "./projectBrowser";
-import { OfferedExtensionIds } from "./extensionIdentity";
 import { ThreadDocumentDelivery } from "./threadToolSteps";
-import { FinishedReceiptId } from "./finishedReceipt";
 import { AutoReviewer } from "./shield";
 import {
   CoordinatorOpenWorkerLimit,
@@ -44,8 +39,8 @@ import {
 const brandedUuid = <B extends string>(brand: Parameters<typeof Schema.brand<B>>[0]) =>
   Schema.String.pipe(Schema.check(Schema.isGUID()), Schema.brand<B>(brand));
 
-export const WorkThreadId = brandedUuid("WorkThreadId");
-export type WorkThreadId = typeof WorkThreadId.Type;
+export const WorkThreadId = ThreadId;
+export type WorkThreadId = ThreadId;
 
 /**
  * Where a forked Work thread came from: the source thread and the turn it was
@@ -138,29 +133,9 @@ export const WorkThreadAdoptedSession = Schema.Struct({
 });
 export type WorkThreadAdoptedSession = typeof WorkThreadAdoptedSession.Type;
 
-export const WorkThread = Schema.Struct({
-  id: WorkThreadId,
-  projectId: ProjectId,
-  title: NonEmptyTrimmedString,
-  lifecycle: Schema.Literals(["active", "archived", "deleting", "deleted"]),
+export const ThreadDocumentFields = {
   completionConfirmed: Schema.optional(Schema.Boolean),
   completionEvidence: Schema.optional(WorkThreadCompletionEvidence),
-  /** Fresh finished receipt recorded as completion evidence when a person marked the thread Done. */
-  completionReceiptId: Schema.optional(FinishedReceiptId),
-  /**
-   * When a person marked the thread Done, dropped with the mark. A mark that
-   * does not put the thread away leaves `completedAt` unset, and a finish wait
-   * still needs the time it was made. Absent on a mark journaled before this
-   * field existed.
-   */
-  markedDoneAt: Schema.optional(UtcTimestamp),
-  providerInstanceId: ProviderInstanceId,
-  modelId: ProviderModelId,
-  modelOptionValues: Schema.optional(ProviderModelOptionValues),
-  providerHandoff: Schema.optional(ThreadProviderHandoff),
-  bindingRevisionId: Schema.optional(BindingRevisionId),
-  workingDirectory: Schema.optional(ThreadWorkingDirectory),
-  workingFolderId: Schema.optional(ProjectWorkingFolderId),
   /**
    * The level this thread runs at: taken from Work settings when it was
    * created, and changed from its composer since. A thread journaled before
@@ -174,95 +149,23 @@ export const WorkThread = Schema.Struct({
    */
   planReturnAccess: Schema.optional(WorkPlanReturnAccess),
   /**
-   * Opt-in sandbox at Full access, same meaning as `CodeThread.fullAccessSandbox`:
-   * confinement and proxied egress stay on, prompts stay off. Optional so an
-   * older journal replays as off.
-   */
-  fullAccessSandbox: Schema.optional(Schema.Boolean),
-  /** Strict, the thread's own choice; same meaning as `CodeThread.strict`. */
-  strict: Schema.optional(Schema.Boolean),
-  /**
-   * This thread runs at Full access because the person passed the per-run
-   * Full access flag to `octant agent` on this host; same meaning as
-   * `CodeThread.fullAccessRunFlag`. Dropped once the thread leaves Full access.
-   */
-  fullAccessRunFlag: Schema.optional(Schema.Literal(true)),
-  /**
-   * The thread's pending usage-resume opt-in, when a person asked the host to
-   * resume a usage-limited turn at the provider's declared reset. Journaled on
-   * this thread's own stream; absent means no recovery is pending.
-   */
-  usageResume: Schema.optional(UsageResumeThreadState),
-  /**
-   * The person's opt-in to hand this thread to one named account when its
-   * account hits its usage limit; see {@link ThreadUsageLimitHandoff}.
-   */
-  usageLimitHandoff: Schema.optional(ThreadUsageLimitHandoff),
-  /**
-   * The person's choice of which model this thread's helpers run on; see
-   * {@link ThreadHelperModel}. Absent, the thread follows Settings. Never set
-   * on a coordinator or a worker.
-   */
-  helperModel: Schema.optional(ThreadHelperModel),
-  /**
-   * How this thread delivers documents: absent until the person chooses (it
-   * delivers Canvases meanwhile). `native-artifacts` is the person's choice to
-   * publish with the provider's own artifact tool instead; see
-   * {@link ThreadDocumentDelivery}.
-   */
-  documentDelivery: Schema.optional(ThreadDocumentDelivery),
-  /** A person's default for this task's new Browser pages; a profile choice grants no access. */
-  browserTaskProfile: Schema.optional(BrowserProfileChoice),
-  /**
-   * The connectors the person had marked to be offered in every new thread
-   * when this thread was created. Each turn offers them, beside the turn's own
-   * selections, while they stay effective and Agent access is not Off; a later
-   * change to the marks leaves this thread alone. Absent means none.
-   */
-  offeredExtensionIds: Schema.optional(OfferedExtensionIds),
-  /** Present on a fork: the thread and turn its carried conversation came from. */
-  forkedFrom: Schema.optional(WorkThreadForkOrigin),
-  /**
-   * Set when a person turned off **Continue after restart** for this thread:
-   * a turn a host restart cuts off waits for them instead of continuing by
-   * itself. Absent, the Work setting decides.
-   */
-  restartContinuationOff: Schema.optional(Schema.Literal(true)),
-  /**
-   * Set when a person turned on **Wake when a message arrives** for this
-   * thread: a message from a sibling Work thread starts a turn on it while it
-   * is idle, under the wake bounds. Absent, the message waits for its next turn.
-   */
-  messageWake: Schema.optional(Schema.Literal(true)),
-  /**
-   * The Work coordinator thread that started this worker thread, recorded by
-   * the host at creation and never changed. No wire command can set it.
-   */
-  coordinatorThreadId: Schema.optional(WorkThreadId),
-  /**
-   * Set when a person turned off **Wake for coordinator** on a Work worker;
-   * absent, a worker wakes for its own coordinator's messages.
-   */
-  coordinatorWakeOff: Schema.optional(Schema.Literal(true)),
-  /**
    * Set when the person started this thread from a provider session begun
    * outside Octant: its first turn resumes that session. Journaled only on a
    * thread with no turn yet; absent on every other thread.
    */
   adoptedSession: Schema.optional(WorkThreadAdoptedSession),
-  /**
-   * Whether the user has pinned this thread to the top of the sidebar, as
-   * `CodeThread.pinned`. Optional so a journal written before Work threads
-   * could be pinned replays as "not pinned"; absent and `false` mean the same.
-   */
-  pinned: Schema.optional(Schema.Boolean),
-  /** Completed and snoozed rest, shared with Chat and Code; see {@link ThreadRestFields}. */
-  ...ThreadRestFields,
-  /** A pin, a rename or a snooze is not activity; see {@link ThreadActivityFields}. */
-  ...ThreadActivityFields,
-  version: AggregateVersion,
-  createdAt: UtcTimestamp,
-  updatedAt: UtcTimestamp,
+} as const;
+
+/** Compatibility codec for the existing Work API and journal. */
+export const WorkThread = Schema.Struct({
+  ...ThreadFields,
+  ...ThreadWorkspaceFields,
+  projectId: ProjectId,
+  lifecycle: ThreadLifecycleWithoutCheckout,
+  bindingRevisionId: Schema.optional(BindingRevisionId),
+  /** Present on a fork: the thread and turn its carried conversation came from. */
+  forkedFrom: Schema.optional(WorkThreadForkOrigin),
+  ...ThreadDocumentFields,
 });
 export type WorkThread = typeof WorkThread.Type;
 
@@ -941,7 +844,7 @@ export const decodeWorkArchivedThreads = Schema.decodeUnknownSync(
   WorkArchivedThreads,
   STRICT_DECODE_OPTIONS,
 );
-export const decodeWorkThreadId = Schema.decodeUnknownSync(WorkThreadId, STRICT_DECODE_OPTIONS);
+export const decodeWorkThreadId = decodeThreadId;
 export const decodeWorkThread = Schema.decodeUnknownSync(WorkThread, STRICT_DECODE_OPTIONS);
 export const decodeWorkThreadCommand = Schema.decodeUnknownSync(
   WorkThreadCommand,

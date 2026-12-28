@@ -1,3 +1,5 @@
+import { ThreadFields, ThreadWorkspaceFields } from "./threadFields";
+import { ThreadId, decodeThreadId } from "./threadId";
 import { CodeToolchainSettings } from "./codeToolchain";
 import { ConversationInputPolicy } from "./conversationInputs";
 import {
@@ -10,15 +12,8 @@ import { AnyAttachmentMediaType, NATIVE_IMAGE_ATTACHMENT_MEDIA_TYPES } from "./a
 import { Effect, Schema, SchemaGetter } from "effect";
 import { AgentProfileId } from "./agentProfile";
 import { AggregateVersion, GlobalSequence, UtcTimestamp } from "./events";
-import { FinishedReceiptId } from "./finishedReceipt";
 import { ThreadReadStateFields } from "./threadReadPositions";
-import {
-  ThreadActivityFields,
-  ThreadReopenFields,
-  ThreadRestFields,
-  ThreadLimitedFields,
-  ThreadTurnFailedFields,
-} from "./threadRest";
+import { ThreadReopenFields, ThreadLimitedFields, ThreadTurnFailedFields } from "./threadRest";
 import { ThreadLiveTurnFields } from "./threadLiveTurn";
 import { GithubRepositoryName, GithubRepositoryOwner } from "./githubCatalogue";
 import { ForgeRepositoryPath, ChangeRequestForgeId } from "./forgeIdentity";
@@ -49,13 +44,9 @@ import {
   ProviderModelId,
   ProviderModelOptionValues,
   ProviderUsageLimit,
-  ThreadProviderHandoff,
 } from "./providers";
-import { UsageResumeThreadState } from "./usageResume";
-import { ThreadUsageLimitHandoff } from "./usageLimitHandoff";
 import { ThreadHelperModel } from "./threadHelperModel";
 import { BrowserProfileChoice } from "./projectBrowser";
-import { OfferedExtensionIds } from "./extensionIdentity";
 import { ThreadDocumentDelivery } from "./threadToolSteps";
 import {
   ThreadBoardPullRequestSummaries,
@@ -80,8 +71,8 @@ const brandedString = <B extends string>(brand: Parameters<typeof Schema.brand<B
   Schema.Trimmed.pipe(Schema.check(Schema.isNonEmpty()), Schema.brand<B>(brand));
 const PositiveInt = Schema.Int.check(Schema.isGreaterThan(0));
 
-export const CodeThreadId = brandedUuid("CodeThreadId");
-export type CodeThreadId = typeof CodeThreadId.Type;
+export const CodeThreadId = ThreadId;
+export type CodeThreadId = ThreadId;
 /** A person's check snooze names the exact head shown when they chose it. */
 export const CodeCheckTarget = Schema.Struct({
   projectId: ProjectId,
@@ -438,10 +429,7 @@ export const CodeLinkedCheckout = Schema.Struct({
 });
 export type CodeLinkedCheckout = typeof CodeLinkedCheckout.Type;
 
-export const CodeThread = Schema.Struct({
-  id: CodeThreadId,
-  projectId: ProjectId,
-  bindingRevisionId: BindingRevisionId,
+export const ThreadCheckoutFields = {
   repositoryId: CodeRepositoryId,
   checkoutId: CodeCheckoutId,
   /**
@@ -456,52 +444,6 @@ export const CodeThread = Schema.Struct({
       Schema.isMaxLength(MAX_CODE_THREAD_LINKED_CHECKOUTS),
     ),
   ),
-  title: NonEmptyTrimmedString,
-  /**
-   * Whether the user has pinned this thread to the top of the sidebar. Optional
-   * so a journal written before pinning existed replays as "not pinned" rather
-   * than being rejected; absent and `false` mean the same thing.
-   */
-  pinned: Schema.optional(Schema.Boolean),
-  /**
-   * Set only on a thread that was forked from another one. Optional so a
-   * journal written before forking existed replays unchanged; absent means this
-   * thread started on its own.
-   */
-  forkedFrom: Schema.optional(CodeThreadForkOrigin),
-  /**
-   * The thread's pending usage-resume opt-in, when a person asked the host to
-   * resume a usage-limited provider turn at the declared reset. Journaled on
-   * this thread's own stream; absent means no recovery is pending.
-   */
-  usageResume: Schema.optional(UsageResumeThreadState),
-  /**
-   * The person's opt-in to hand this thread to one named account when its
-   * account hits its usage limit; see {@link ThreadUsageLimitHandoff}.
-   */
-  usageLimitHandoff: Schema.optional(ThreadUsageLimitHandoff),
-  /**
-   * The person's choice of which model this thread's helpers run on; see
-   * {@link ThreadHelperModel}. Absent, the thread follows Settings. Never set
-   * on a coordinator or a worker, and not read while a thread is one.
-   */
-  helperModel: Schema.optional(ThreadHelperModel),
-  /**
-   * How this thread delivers documents: absent until the person chooses (it
-   * delivers Canvases meanwhile). `native-artifacts` is the person's choice to
-   * publish with the provider's own artifact tool instead; see
-   * {@link ThreadDocumentDelivery}.
-   */
-  documentDelivery: Schema.optional(ThreadDocumentDelivery),
-  /** A person's default for this task's new Browser pages; a profile choice grants no access. */
-  browserTaskProfile: Schema.optional(BrowserProfileChoice),
-  /**
-   * The connectors the person had marked to be offered in every new thread
-   * when this thread was created. Each turn offers them, beside the turn's own
-   * selections, while they stay effective and Agent access is not Off; a later
-   * change to the marks leaves this thread alone. Absent means none.
-   */
-  offeredExtensionIds: Schema.optional(OfferedExtensionIds),
   /**
    * Present on a coordinator thread (docs/design/coordinator-threads.md): only
    * a person sets or clears it, and while it is present its agent may start
@@ -535,11 +477,6 @@ export const CodeThread = Schema.Struct({
    */
   coordinatorChoices: Schema.optional(CoordinatorChoices),
   /**
-   * The coordinator that started this worker thread, recorded by the host at
-   * creation and never changed. No wire command can set it.
-   */
-  coordinatorThreadId: Schema.optional(CodeThreadId),
-  /**
    * How the host chose this worker's model from the model roles, recorded at
    * creation (and again only when its first request failed before any work
    * and the host started it on the next model). No wire command can set it.
@@ -553,32 +490,6 @@ export const CodeThread = Schema.Struct({
    * can set it.
    */
   coordinatorFlow: Schema.optional(ReviewFlowName),
-  /**
-   * The person's **Wake when a message arrives** switch: an idle thread with
-   * it on starts one host turn to carry an admitted agent message. Absent is
-   * off.
-   */
-  messageWake: Schema.optional(Schema.Literal(true)),
-  /**
-   * Set when a person turned off **Wake for coordinator** on a worker; absent,
-   * a worker wakes for its own coordinator's messages.
-   */
-  coordinatorWakeOff: Schema.optional(Schema.Literal(true)),
-  /**
-   * Set when a person turned off **Continue after restart** for this thread:
-   * a turn a host restart cuts off waits for them instead of continuing by
-   * itself. Absent, the Code setting decides.
-   */
-  restartContinuationOff: Schema.optional(Schema.Literal(true)),
-  /** Completed and snoozed rest, shared with Chat and Work; see {@link ThreadRestFields}. */
-  ...ThreadRestFields,
-  /** A pin, a rename or a snooze is not activity; see {@link ThreadActivityFields}. */
-  ...ThreadActivityFields,
-  /**
-   * Legacy explicit mark kept until a person reopens the thread. New
-   * clients use Settle and never infer a mark from Git or a finished turn.
-   */
-  markedDoneAt: Schema.optional(UtcTimestamp),
   /**
    * Every merged (or, under the closed rule, closed) pull request the host has
    * already accounted for when it put this thread away, those still visible first, at most 32. A thread a person takes back
@@ -596,8 +507,6 @@ export const CodeThread = Schema.Struct({
       }),
     ).check(Schema.isMaxLength(32)),
   ),
-  /** Fresh finished receipt recorded as completion evidence when a person marked the thread Done. */
-  completionReceiptId: Schema.optional(FinishedReceiptId),
   /**
    * Pull requests a person unlinked from this thread, each with when. An
    * unlink wins over every kind of linking evidence (the delivery branch,
@@ -610,11 +519,6 @@ export const CodeThread = Schema.Struct({
       Schema.isMaxLength(MAX_CODE_THREAD_UNLINKED_PULL_REQUESTS),
     ),
   ),
-  lifecycle: CodeThreadLifecycle,
-  providerInstanceId: ProviderInstanceId,
-  modelId: ProviderModelId,
-  modelOptionValues: Schema.optional(ProviderModelOptionValues),
-  providerHandoff: Schema.optional(ThreadProviderHandoff),
   executionPolicy: ProviderExecutionPolicy,
   permissionPersistence: PermissionPersistence,
   /**
@@ -670,8 +574,6 @@ export const CodeThread = Schema.Struct({
       ),
     }),
   ),
-  workingDirectory: Schema.optional(ThreadWorkingDirectory),
-  workingFolderId: Schema.optional(ProjectWorkingFolderId),
   deliveryTarget: CodeDeliveryTarget,
   /**
    * Whether the harness may answer approval prompts on the user's behalf using
@@ -683,31 +585,22 @@ export const CodeThread = Schema.Struct({
    */
   autoApprove: Schema.optional(Schema.Boolean),
   sandboxOff: RetiredSandboxOffSwitch,
+} as const;
+
+/** Compatibility codec for the existing Code API and journal. */
+export const CodeThread = Schema.Struct({
+  ...ThreadFields,
+  ...ThreadWorkspaceFields,
+  projectId: ProjectId,
+  lifecycle: CodeThreadLifecycle,
+  bindingRevisionId: BindingRevisionId,
   /**
-   * Opt-in sandbox at Full access: when the posture is `full-access` and this
-   * is true, the launch stays inside Octant's OS confinement (bound-root
-   * writes, protected-file denies) and network stays proxied to the provider
-   * endpoints, while approval prompts stay off. Optional so a journal written
-   * before the flag existed replays as off (Full access stays fully open).
+   * Set only on a thread that was forked from another one. Optional so a
+   * journal written before forking existed replays unchanged; absent means this
+   * thread started on its own.
    */
-  fullAccessSandbox: Schema.optional(Schema.Boolean),
-  /**
-   * This thread started at Full access because the person passed the per-run
-   * Full access flag to `octant agent` on this host. It is the thread's alone:
-   * the Project's remembered level is untouched. Optional so an older journal
-   * replays without it; the host drops it once the thread leaves Full access.
-   */
-  fullAccessRunFlag: Schema.optional(Schema.Literal(true)),
-  /**
-   * Strict, the thread's own choice. Absent follows its Project, else
-   * Settings, else off (`resolveStrict`); the host reads it at each launch
-   * and call, so a thread that never chose follows those as they are now.
-   * Strict restores the protections Octant adds beside the provider's own.
-   */
-  strict: Schema.optional(Schema.Boolean),
-  version: AggregateVersion,
-  createdAt: UtcTimestamp,
-  updatedAt: UtcTimestamp,
+  forkedFrom: Schema.optional(CodeThreadForkOrigin),
+  ...ThreadCheckoutFields,
 });
 export type CodeThread = typeof CodeThread.Type;
 
@@ -2792,7 +2685,7 @@ export const decodeCodeRepositoryId = Schema.decodeUnknownSync(
   CodeRepositoryId,
   STRICT_DECODE_OPTIONS,
 );
-export const decodeCodeThreadId = Schema.decodeUnknownSync(CodeThreadId, STRICT_DECODE_OPTIONS);
+export const decodeCodeThreadId = decodeThreadId;
 export const decodeCodeCheckoutId = Schema.decodeUnknownSync(CodeCheckoutId, STRICT_DECODE_OPTIONS);
 export const decodeWorktreeReceiptId = Schema.decodeUnknownSync(
   WorktreeReceiptId,

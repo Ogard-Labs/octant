@@ -16,7 +16,7 @@ import { AnyAttachmentMediaType } from "./attachmentMediaType";
 const bounded = (maxLength: number) =>
   Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(maxLength));
 
-/** A thread named by its mode and its id; each mode brands its own id. */
+/** The legacy route travels with an ID so older computers can address the same thread. */
 export const MovedThreadReference = Schema.Struct({
   mode: OctantMode,
   threadId: GuidString,

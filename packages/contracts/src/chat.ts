@@ -1,3 +1,5 @@
+import { ThreadFields, ThreadLifecycleWithoutCheckout } from "./threadFields";
+import { ThreadId, decodeThreadId } from "./threadId";
 import {
   ConversationInputReceipt,
   ConversationInputPolicy,
@@ -55,7 +57,6 @@ import {
 } from "./threadRest";
 import { ThreadLiveTurnFields } from "./threadLiveTurn";
 import { ExtensionSelection } from "./extensions";
-import { OfferedExtensionIds } from "./extensionIdentity";
 import { HostId } from "./host";
 import { MultiModelPool, MultiModelRouteDecisionReceipt } from "./multiModelPool";
 import { ProjectId } from "./projects";
@@ -68,8 +69,6 @@ import {
   ProviderSessionId,
   ProviderUsageLimit,
 } from "./providers";
-import { UsageResumeThreadState } from "./usageResume";
-import { ThreadUsageLimitHandoff } from "./usageLimitHandoff";
 import { ThreadHelperModel } from "./threadHelperModel";
 import { DiagnosticFailureCode } from "./diagnostics";
 import { PreviewContextSelection } from "./previews";
@@ -96,8 +95,8 @@ const NonNegativeInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 const PositiveInt = Schema.Int.check(Schema.isGreaterThan(0));
 const ContentDigest = Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/));
 
-export const ChatThreadId = brandedUuid("ChatThreadId");
-export type ChatThreadId = typeof ChatThreadId.Type;
+export const ChatThreadId = ThreadId;
+export type ChatThreadId = ThreadId;
 export const ChatTurnId = brandedUuid("ChatTurnId");
 export type ChatTurnId = typeof ChatTurnId.Type;
 export const ChatRewindId = brandedUuid("ChatRewindId");
@@ -596,24 +595,11 @@ export const ChatThreadBranchOrigin = Schema.Struct({
 });
 export type ChatThreadBranchOrigin = typeof ChatThreadBranchOrigin.Type;
 
-export const ChatThread = Schema.Struct({
-  id: ChatThreadId,
+export const ThreadConversationFields = {
   /** Creation-only. A missing field preserves ordinary Chat authority. */
   toolsOff: Schema.optional(Schema.Literal(true)),
   /** Host fingerprint of a direct text endpoint. Older restricted rows stay on local Ollama. */
   toolsOffEndpointDigest: Schema.optional(ContentDigest),
-  projectId: Schema.optional(ProjectId),
-  title: NonEmptyTrimmedString,
-  lifecycle: Schema.Literals(["active", "archived", "deleting", "deleted"]),
-  providerInstanceId: ProviderInstanceId,
-  modelId: ProviderModelId,
-  /**
-   * Chosen values for options the selected model declares (effort, reasoning,
-   * speed tier). Absent or empty means provider defaults. The server keeps only
-   * values valid for the current model and hands them to the provider harness
-   * on session start.
-   */
-  modelOptionValues: Schema.optional(ProviderModelOptionValues),
   researchEnabled: Schema.Boolean,
   researchRouting: ChatResearchRouting,
   personalityInstructions: NonEmptyTrimmedString,
@@ -627,22 +613,6 @@ export const ChatThread = Schema.Struct({
   /** Present only on threads created by branching another Chat thread. */
   branchedFrom: Schema.optional(ChatThreadBranchOrigin),
   /**
-   * The thread's pending usage-resume opt-in, when a person asked the host to
-   * resume a usage-limited attempt at the provider's declared reset. Journaled
-   * on this thread's own stream; absent means no recovery is pending.
-   */
-  usageResume: Schema.optional(UsageResumeThreadState),
-  /**
-   * The person's opt-in to hand this thread to one named account when its
-   * account hits its usage limit; see {@link ThreadUsageLimitHandoff}.
-   */
-  usageLimitHandoff: Schema.optional(ThreadUsageLimitHandoff),
-  /**
-   * The person's choice of which model this thread's helpers run on; see
-   * {@link ThreadHelperModel}. Absent, the thread follows Settings.
-   */
-  helperModel: Schema.optional(ThreadHelperModel),
-  /**
    * The attempt the latest provider change released: it had stopped on the
    * old account's usage limit, and moving off that account means it no longer
    * holds the thread. It keeps its limit in history; the queue and the
@@ -651,32 +621,14 @@ export const ChatThread = Schema.Struct({
   releasedStopId: Schema.optional(
     Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(128)),
   ),
-  /**
-   * Set when a person turned off **Continue after restart** for this thread:
-   * an answer a host restart cuts off waits for them instead of continuing by
-   * itself. Absent, the Chat setting decides.
-   */
-  restartContinuationOff: Schema.optional(Schema.Literal(true)),
-  /**
-   * The connectors the person had marked to be offered in every new thread
-   * when this thread was created. Each turn offers them, beside the turn's own
-   * selections, while they stay effective and Agent access is not Off; a later
-   * change to the marks leaves this thread alone. Absent means none.
-   */
-  offeredExtensionIds: Schema.optional(OfferedExtensionIds),
-  /**
-   * Whether the user has pinned this thread to the top of the sidebar, as
-   * `CodeThread.pinned`. Optional so a journal written before Chat threads
-   * could be pinned replays as "not pinned"; absent and `false` mean the same.
-   */
-  pinned: Schema.optional(Schema.Boolean),
-  /** Completed and snoozed rest, shared with Work and Code; see {@link ThreadRestFields}. */
-  ...ThreadRestFields,
-  /** A pin, a rename or a snooze is not activity; see {@link ThreadActivityFields}. */
-  ...ThreadActivityFields,
-  version: AggregateVersion,
-  createdAt: UtcTimestamp,
-  updatedAt: UtcTimestamp,
+} as const;
+
+/** Compatibility codec for the existing Chat API and journal. */
+export const ChatThread = Schema.Struct({
+  ...ThreadFields,
+  projectId: Schema.optional(ProjectId),
+  lifecycle: ThreadLifecycleWithoutCheckout,
+  ...ThreadConversationFields,
 })
 
   .check(
@@ -1883,7 +1835,7 @@ export const CHAT_EVENT_NAMES = [
   "chat.deleted@1",
 ] as const;
 
-export const decodeChatThreadId = Schema.decodeUnknownSync(ChatThreadId, STRICT_DECODE_OPTIONS);
+export const decodeChatThreadId = decodeThreadId;
 export const decodeChatSubmissionId = Schema.decodeUnknownSync(
   ChatSubmissionId,
   STRICT_DECODE_OPTIONS,
