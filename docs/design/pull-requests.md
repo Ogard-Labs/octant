@@ -31,7 +31,9 @@ session, credentials, local paths or raw forge response crosses the link.
 Review and merge confirmation name possible new test skips in the available
 diff for the reviewed revision, as one warning
 [notice row](../../DESIGN.md#octantalert) in the panel or the confirmation it
-stands in. Show the file and line alongside each name.
+stands in. Its title counts them ("3 possible new test skips"). Show the file
+and line alongside each name. A list too long for the row scrolls, ends on a
+whole line and fades there while more lies below (2026-12-28).
 Look for added, literal JavaScript and TypeScript test or suite declarations
 with `.skip` or an `x` prefix. Discount matching removals in the same file,
 including moves across hunks. Ignore stale evidence. Apply the review's

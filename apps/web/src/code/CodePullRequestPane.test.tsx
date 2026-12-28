@@ -59,11 +59,11 @@ describe("CodePullRequestPane", () => {
       </DiffDisplayMaskContext>
     );
     const view = render(pane(false));
-    const notice = (await screen.findByText("Possible new test skips")).closest('[role="note"]');
+    const notice = (await screen.findByText("1 possible new test skip")).closest('[role="note"]');
     expect(notice).toHaveTextContent("loads");
     expect(notice).not.toHaveTextContent("user@example.com");
     view.rerender(pane(true));
-    expect(screen.queryByText("Possible new test skips")).toBeNull();
+    expect(screen.queryByText("1 possible new test skip")).toBeNull();
   });
 
   it.each(["added", "removed"])(

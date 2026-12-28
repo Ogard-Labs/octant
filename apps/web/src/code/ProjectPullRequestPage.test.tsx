@@ -856,7 +856,7 @@ describe("the pull-request reading pane", () => {
         mergedAt: decodeUtcTimestamp("2026-08-22T08:00:00.000Z"),
       }));
       renderPage({ layout, load: async () => view, refresh: async () => view, onMerge });
-      expect(await screen.findByText("Possible new test skips in the partial diff")).toBeVisible();
+      expect(await screen.findByText("1 possible new test skip in the partial diff")).toBeVisible();
       expect(screen.getByText("saves changes")).toBeVisible();
       await user.click(
         screen.getByRole("button", { name: layout === "dock" ? "Merge" : "Squash and merge" }),
