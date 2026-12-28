@@ -350,6 +350,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   ...WORKFLOW_PAGE_SCENES,
   { id: "routine-webhook-conditions" },
   { id: "routine-webhook-detail" },
+  { id: "routine-file-detail" },
   {
     id: "routine-webhook-delivery",
     open: 'button[aria-label^="Open delivery"]',

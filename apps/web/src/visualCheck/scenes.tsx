@@ -111,6 +111,7 @@ import {
   ARTIFACT_LISTING,
   automationCatalog,
   automationClient,
+  heldFileRoutine,
   loadWebhookRoutineDeliveries,
   webhookRoutine,
   WEBHOOK_ROUTINE_SOURCE,
@@ -1607,6 +1608,27 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
       if (document.querySelector(".automation-detail") === null)
         document.querySelector<HTMLElement>(".automation-row__open")?.click();
       await drawn(".automation-detail .page-list .page-row")();
+    },
+  },
+  {
+    // A file automation opened the same way while it holds files for review.
+    id: "routine-file-detail",
+    render: () => (
+      <Pane>
+        <AutomationCenter
+          catalog={automationCatalog()}
+          client={automationClient(heldFileRoutine())}
+          displayTimeZone="UTC"
+          localHostId="local"
+          now={() => VISUAL_NOW}
+        />
+      </Pane>
+    ),
+    settled: async () => {
+      await drawn(".automation-row__open")();
+      if (document.querySelector(".automation-detail") === null)
+        document.querySelector<HTMLElement>(".automation-row__open")?.click();
+      await drawn(".automation-detail .automation-file-source")();
     },
   },
   {

@@ -21,6 +21,7 @@ import {
   decodeWorkspaceTab,
   decodeWorkspaceTabId,
   type AgentRunCenterSummary,
+  type AutomationDetailResponse,
   type ClaudeAccountAccent,
   type CodeAttachmentReference,
   type CodeEnvironmentObservation,
@@ -202,7 +203,15 @@ function weeklyRuns(
   }));
 }
 
-export function automationClient(): AutomationClient {
+/** Answers the Automations page; it opens the webhook automation unless a scene names another. */
+export function automationClient(
+  detail: Omit<AutomationDetailResponse, "kind"> = {
+    automation: webhookRoutine(),
+    eventSource: WEBHOOK_ROUTINE_SOURCE,
+    eventSourceNotRun: 3,
+    runs: [automationRunFixture(webhookRoutine(), { lifecycle: "completed" })],
+  },
+): AutomationClient {
   const items = [
     automationSummaryFixture({
       id: AUTOMATION_IDS[0],
@@ -256,13 +265,7 @@ export function automationClient(): AutomationClient {
   ];
   return {
     list: async () => ({ kind: "automation-list" as const, items }),
-    get: async () => ({
-      kind: "automation-detail" as const,
-      automation: webhookRoutine(),
-      eventSource: WEBHOOK_ROUTINE_SOURCE,
-      eventSourceNotRun: 3,
-      runs: [automationRunFixture(webhookRoutine(), { lifecycle: "completed" })],
-    }),
+    get: async () => ({ kind: "automation-detail" as const, ...detail }),
     webhookDeliveries: loadWebhookRoutineDeliveries,
     history: never,
     execute: never,
@@ -290,6 +293,39 @@ export function webhookRoutine(): AutomationThreadDefinition {
       automaticStartLimit: 8,
     },
   } as AutomationThreadDefinition;
+}
+
+/** A file automation that holds two files until the person has looked at them. */
+export function heldFileRoutine(): Omit<AutomationDetailResponse, "kind"> {
+  const automation = automationDefinitionFixture({
+    displayName: "Read new invoices",
+    nextDueAt: null,
+    trigger: {
+      kind: "file-arrival",
+      directory: "Inbox",
+      includeExtensions: ["pdf"],
+      excludeDirectories: [],
+      settleSeconds: 5,
+      automaticStartLimit: 8,
+    },
+  });
+  return {
+    automation,
+    fileSource: {
+      phase: "held",
+      reason: "input-changed-while-running",
+      observationRevision: 4,
+      remainingStarts: 7,
+      coverageGap: false,
+      heldFiles: ["invoice-0817.pdf", "invoice-0818.pdf"],
+      heldDigest: "b".repeat(64),
+      sourceIdentity: "a".repeat(64),
+      reviewDigest: "b".repeat(64),
+      activityWindowRuns: 0,
+      activityWindowLimit: 64,
+    },
+    runs: [automationRunFixture(automation, { lifecycle: "completed" })],
+  };
 }
 
 /** The spoke's log for {@link webhookRoutine}, and the one delivery a person opens. */
