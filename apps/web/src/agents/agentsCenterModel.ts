@@ -8,6 +8,7 @@ import type { AgentRunCenterQueryInput } from "@octant/client-runtime/agent-run-
 import {
   accessLevelReceiptName,
   AGENT_RUN_DEPENDENCY_WAITING_REASON,
+  approvalLifetimeReceiptName,
   isAgentRunActiveStatus,
 } from "@octant/domain";
 
@@ -43,14 +44,13 @@ export function agentRunAuthoritySummary(authority: AgentRunCenterSummary["autho
     ["filesystem", "shell", "git", "network", "tools", "subagents"] as const
   ).filter((key) => authority[key]);
   const capabilityText = capabilities.length === 0 ? "no capabilities" : capabilities.join(", ");
-  const persistence =
-    authority.permissionPersistence === "current-session" ? "this session only" : "Project default";
+  const approvals = approvalLifetimeReceiptName(authority.permissionPersistence);
   // Only a helper started at Auto records a reviewer: Octant Shield answers
   // its prompts first. No other level records one.
   const reviewed =
     authority.reviewer !== undefined && authority.executionPolicy === "approval-gated";
   const level = accessLevelReceiptName(authority.executionPolicy, reviewed);
-  return `${level}${reviewed ? " · Octant Shield reviews" : ""} · ${capabilityText} · ${persistence}`;
+  return `${level}${reviewed ? " · Octant Shield reviews" : ""} · ${capabilityText} · ${approvals}`;
 }
 
 export function agentRunWorkspaceLabel(kind: AgentRunCenterSummary["workspaceKind"]): string {

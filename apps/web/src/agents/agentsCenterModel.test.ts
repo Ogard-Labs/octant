@@ -57,6 +57,15 @@ describe("agentsCenterModel", () => {
     ).toMatch(/^Ask first · /);
   });
 
+  it("says how long an approval may last in the words of Settings", () => {
+    expect(agentRunAuthoritySummary(summary.authority)).toBe(
+      "Plan · read-only · network, tools · approvals up to the whole session",
+    );
+    expect(
+      agentRunAuthoritySummary({ ...summary.authority, permissionPersistence: "project-default" }),
+    ).toMatch(/ · approvals one action at a time$/);
+  });
+
   it("names the mode in plain text", () => {
     expect(agentRunModeLabel("work")).toBe("Work");
   });

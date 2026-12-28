@@ -5400,8 +5400,8 @@ export const OPENCODE_REMEMBERED_APPROVAL_NOTE =
  * Whether an approval is answered `always`, which OpenCode remembers itself.
  * The grant is saved in OpenCode's data directory, shared with the person's
  * own OpenCode use and outside Octant's revocation, so it is answered
- * `always` only where the person remembers approvals for the Project and let
- * OpenCode run as itself, and the approval says where the grant goes.
+ * `always` only where the host's default is `project-default` and the person
+ * let OpenCode run as itself, and the approval says where the grant goes.
  */
 function opencodeRemembersApproval(
   state: Pick<SessionState, "nativeSetup">,

@@ -2266,8 +2266,8 @@ function ProviderRow(props: ProviderRowProps) {
               isPi ||
               isOhMyPi ? (
                 <p className="provider-card__authority-note">
-                  Provider approvals stay one-shot. Use “Current session only”; “Remember for this
-                  Project” does not extend provider authority.
+                  An approval covers only what its card asks about, unless you choose something
+                  longer there, such as Allow for this session.
                 </p>
               ) : null}
               {props.observed === undefined && windowsChatNotice !== undefined ? (

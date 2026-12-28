@@ -2627,7 +2627,7 @@ describe("App", () => {
       "true",
     );
     expect(screen.getByLabelText("How long approvals last")).toHaveTextContent(
-      "Current session only",
+      "Up to the whole session",
     );
 
     // Keyword search still routes to the Providers section.

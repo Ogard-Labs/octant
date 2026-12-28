@@ -27,7 +27,11 @@ import {
 } from "@octant/contracts";
 import { NEEDS_YOU_PRESENTATION, type StatusPresentation } from "@octant/theme/status-presentation";
 import { RUN_STATUS_PRESENTATION, WORK_GROUP_PRESENTATION } from "@octant/theme/work-presentation";
-import { accessLevelName, accessLevelReceiptName } from "./accessLevelNames";
+import {
+  accessLevelName,
+  accessLevelReceiptName,
+  approvalLifetimeReceiptName,
+} from "./accessLevelNames";
 import {
   intervalCadence,
   routineScheduleLabel,
@@ -273,9 +277,8 @@ export function automationAuthoritySummary(profile: AutomationAuthorityProfileRe
   const effective = profile.effective;
   const capabilities = authorityCapabilityKeys.filter((key) => effective[key]);
   const capabilityText = capabilities.length === 0 ? "no capabilities" : capabilities.join(", ");
-  const persistence =
-    effective.permissionPersistence === "current-session" ? "this session only" : "Project default";
-  return `${accessLevelReceiptName(effective.executionPolicy)} · ${capabilityText} · ${persistence}`;
+  const approvals = approvalLifetimeReceiptName(effective.permissionPersistence);
+  return `${accessLevelReceiptName(effective.executionPolicy)} · ${capabilityText} · ${approvals}`;
 }
 
 // ── Ordinary-thread navigation targets ──────────────────────────────────────

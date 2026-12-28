@@ -42,6 +42,27 @@ describe("ProviderAdvancedSettings", () => {
     expect(screen.getByRole("combobox", { name: "How long approvals last" })).toBeVisible();
   });
 
+  // Neither value keeps an answer for the Project, so neither choice says so.
+  it.each([
+    ["current-session", "Up to the whole session"],
+    ["project-default", "One action at a time"],
+  ] as const)("names what the %s value does with an approval", (value, choice) => {
+    const props = base();
+    render(
+      <ProviderAdvancedSettings
+        {...props}
+        defaults={{ ...props.defaults, permissionPersistence: value }}
+      />,
+    );
+    const select = screen.getByRole("combobox", { name: "How long approvals last", hidden: true });
+    expect(select).toHaveTextContent(choice);
+    const row = select.closest<HTMLElement>("[data-setting-id]");
+    expect(row).toHaveTextContent(
+      "Whether you can approve something for the rest of a session, or one action at a time.",
+    );
+    expect(row?.textContent).not.toMatch(/remember/i);
+  });
+
   it("offers the first model endpoint only while there is none", async () => {
     const onAddEndpoint = vi.fn();
     const { rerender } = render(

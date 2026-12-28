@@ -1,4 +1,9 @@
-import type { PermissionMode, ProviderExecutionPolicy, WorkAccess } from "@octant/contracts";
+import type {
+  PermissionMode,
+  PermissionPersistence,
+  ProviderExecutionPolicy,
+  WorkAccess,
+} from "@octant/contracts";
 
 /**
  * What each access level is called: the names in the composer's Access menu.
@@ -29,6 +34,17 @@ export function accessLevelName(
 /** The name on a receipt of what a run was granted, where Plan also says what it allows. */
 export function accessLevelReceiptName(policy: ProviderExecutionPolicy, reviewed = false): string {
   return policy === "plan" ? "Plan · read-only" : accessLevelName(policy, reviewed);
+}
+
+/**
+ * How long an approval may last, on a receipt, in the words of Settings' How
+ * long approvals last. `project-default` keeps no answer: each approval covers
+ * one action.
+ */
+export function approvalLifetimeReceiptName(persistence: PermissionPersistence): string {
+  return persistence === "current-session"
+    ? "approvals up to the whole session"
+    : "approvals one action at a time";
 }
 
 /** The level as part of a sentence: "Each run starts a new thread, asking first". */

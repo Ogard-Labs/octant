@@ -579,7 +579,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "How long approvals last",
           scope: "host",
           keywords:
-            "long last permission persistence approvals remember this project current session allow for this session defaults",
+            "long last permission persistence approvals up to the whole session one action at a time current session only remember for this project allow defaults",
         },
         {
           id: settingId("claude-in-chrome"),

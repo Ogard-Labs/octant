@@ -616,8 +616,8 @@ The provider layer is defined by `@octant/provider-sdk` and implemented in
   each launch writes its posture into its connection-private configuration,
   and a launch that names no posture denies all; the tool bridge serves one
   session and refuses a call that names another; an approval is answered
-  `once`, and in Work `always` only when the person remembers approvals for the
-  Project and let OpenCode run as itself, with the approval saying the grant
+  `once`, and in Work `always` only when the host's default is `project-default`
+  and the person let OpenCode run as itself, with the approval saying the grant
   lives in OpenCode's own store; Octant's denies outrank grants saved in
   OpenCode itself, and the person's own deny rules, a catch-all and an
   outside-folder deny included, hold at every level; app-managed tools are

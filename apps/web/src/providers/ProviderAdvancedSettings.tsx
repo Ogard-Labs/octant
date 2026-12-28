@@ -75,8 +75,8 @@ export function ProviderAdvancedSettings(props: ProviderAdvancedSettingsProps) {
             <SettingsSection title="Defaults">
               <div className="setgroup">
                 <SettingRow
-                  description="Whether an approval you give lasts for the session or is remembered for the Project."
-                  more="With Current session only, approval cards can offer Allow for this session."
+                  description="Whether you can approve something for the rest of a session, or one action at a time."
+                  more="With Up to the whole session, an approval card can also offer Allow for this session. This covers folder threads. General threads can offer it with either choice. With One action at a time, OpenCode running as itself still saves what you approve in its own settings, and the card says so."
                   label="How long approvals last"
                   scope="host"
                   settingId="provider-permission-persistence"
@@ -89,8 +89,8 @@ export function ProviderAdvancedSettings(props: ProviderAdvancedSettingsProps) {
                       void props.onPermissionPersistenceChange(value as PermissionPersistence)
                     }
                     options={[
-                      { id: "current-session", label: "Current session only" },
-                      { id: "project-default", label: "Remember for this Project" },
+                      { id: "current-session", label: "Up to the whole session" },
+                      { id: "project-default", label: "One action at a time" },
                     ]}
                     value={props.defaults.permissionPersistence}
                   />

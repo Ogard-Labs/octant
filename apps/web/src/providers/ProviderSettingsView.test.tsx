@@ -28,6 +28,9 @@ import type { OctantHostBridge } from "../shell/hostBridge";
 import { chooseSelectFieldOption } from "../test/chooseSelectFieldOption.test-support";
 
 const id = decodeProviderInstanceId("80000000-0000-4000-8000-000000000092");
+// What the card says of an approval, whatever How long approvals last is set to.
+const APPROVAL_REACH =
+  "An approval covers only what its card asks about, unless you choose something longer there, such as Allow for this session.";
 
 // Settings here run against a macOS host, which keeps keys in its Keychain,
 // unless a test names another host platform.
@@ -1667,7 +1670,7 @@ describe("ProviderSettingsView", () => {
     },
   );
 
-  it("renders Codex identity, provider-native login guidance, and bounded authority copy", () => {
+  it("renders Codex identity, provider-native login guidance, and what an approval covers", () => {
     renderExpanded(
       <ProviderSettingsView
         {...fixture({
@@ -1682,10 +1685,7 @@ describe("ProviderSettingsView", () => {
     expect(within(card).queryByText(/\bCLI$/)).toBeNull();
     expect(within(card).getByText(/Sign in to Codex/)).toBeVisible();
     expect(within(card).getByLabelText("Account directory")).toHaveValue("~/.codex");
-    expect(within(card).getByText(/Remember for this Project/)).toHaveTextContent(/one-shot/i);
-    expect(within(card).getByText(/Remember for this Project/)).toHaveTextContent(
-      /Current session only/i,
-    );
+    expect(within(card).getByText(APPROVAL_REACH)).toBeInTheDocument();
     expect(card.textContent).not.toMatch(/account identity|config\.toml|access token/i);
   });
 
@@ -2093,7 +2093,7 @@ describe("ProviderSettingsView", () => {
     expect(within(details).getByText(fact("Capabilities Not confirmed"))).toBeVisible();
   });
 
-  it("renders Claude provider-native guidance, auth configuration, and one-shot authority copy", () => {
+  it("renders Claude provider-native guidance, auth configuration, and what an approval covers", () => {
     renderExpanded(
       <ProviderSettingsView
         {...fixture({
@@ -2106,7 +2106,7 @@ describe("ProviderSettingsView", () => {
     const card = screen.getByRole("article", { name: "Claude local" });
     expect(within(card).getByText("Claude Code")).toBeVisible();
     expect(within(card).getAllByText(/official Claude Code/i)).toHaveLength(2);
-    expect(within(card).getByText(/Remember for this Project/)).toHaveTextContent(/one-shot/i);
+    expect(within(card).getByText(APPROVAL_REACH)).toBeInTheDocument();
     expect(within(card).getByLabelText("Claude authentication for Claude local")).toHaveTextContent(
       "Claude subscription",
     );

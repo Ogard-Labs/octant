@@ -53,6 +53,8 @@ describe("octantSettingsRegistry", () => {
   // A setting renamed to plain words is still found by the name people learnt.
   it.each([
     ["Permission persistence", "How long approvals last"],
+    ["Current session only", "How long approvals last"],
+    ["Remember for this Project", "How long approvals last"],
     ["Octant Shield's Judge", "Octant Shield's reviewer"],
     ["Memory distilling", "Writing memories"],
     ["Default research backend", "Search used for research"],

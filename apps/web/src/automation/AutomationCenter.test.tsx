@@ -329,7 +329,7 @@ describe("AutomationCenter detail disclosure", () => {
     ).toBeVisible();
 
     const authoritySummary = within(detail).getByText(
-      "Ask first · filesystem, shell, git, tools · this session only",
+      "Ask first · filesystem, shell, git, tools · approvals up to the whole session",
     );
     expect(authoritySummary).not.toBeVisible();
     await userEvent.click(within(detail).getByText("Advanced"));

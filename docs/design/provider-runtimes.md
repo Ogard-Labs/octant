@@ -707,8 +707,8 @@ the turn keeps running while OpenCode retries. Queueing, lifecycle, part start a
 usage totals report nothing (each step reports its own usage); any other
 event is ignored ([Reading what a runtime sends](#reading-what-a-runtime-sends)). Approvals map
 through 2.0.22's `permission.asked` event and its reply route, whose body
-is `{decision}`. An approval is answered `once` unless approvals are
-remembered for the Project and the person let OpenCode run as itself
+is `{decision}`. An approval is answered `once` unless the host's default is
+`project-default` and the person let OpenCode run as itself
 ([Key providers](#key-providers)): `always` saves a grant in OpenCode's data
 directory, which it shares with the person's own use, outside Octant's
 revocation. A Code thread's approval is answered `once` on either of the
@@ -717,7 +717,9 @@ thread's settings, whatever the host's default
 say a grant is saved. In Work it is answered `always` (built): the answer is journaled
 like any other, and the approval's description says the grant lives in
 OpenCode's own settings for the repository, where clearing it is the way to
-revoke it. OpenCode then makes later matching edits without asking and
+revoke it. It is the one case where **One action at a time** keeps an answer, so
+the info mark of How long approvals last says it too (2026-12-28).
+OpenCode then makes later matching edits without asking and
 settles other pending requests the grant covers, so the files an `always`
 answer names, and those of a request OpenCode settled by itself, stay
 admitted by the file-change check while the native process that earned them

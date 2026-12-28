@@ -230,6 +230,7 @@ import {
   APPROVAL_SESSION_GONE_MESSAGE,
   QUESTION_NOT_WAITING_MESSAGE,
   approvalAnswerUnderPosture,
+  approvalLifetimeReceiptName,
   approvalPostureOf,
   clampTurnAccessPosture,
   decidesCodeEffectsByApproval,
@@ -3078,7 +3079,7 @@ export function createCodeOperationRuntime(
         };
         directPrompt = {
           message: "Allow full access for this new Code thread?",
-          detail: `Create managed worktree from ${source.checkoutHead.kind === "branch" ? source.checkoutHead.name : "detached source"} · ${persistenceLabel(command.permissionPersistence)}`,
+          detail: `Create managed worktree from ${source.checkoutHead.kind === "branch" ? source.checkoutHead.name : "detached source"} · ${approvalLifetimeReceiptName(command.permissionPersistence)}`,
         };
       } else {
         thread = options.persistence.readCodeThread(request.effect.threadId);
@@ -4158,17 +4159,17 @@ function approvalWording(
   let effectDetail: string;
   if (effect.kind === "create-thread-full-access") {
     message = "Allow full access for this Code thread?";
-    effectDetail = `Full repository and shell access · ${persistenceLabel(effect.thread.permissionPersistence)}`;
+    effectDetail = `Full repository and shell access · ${approvalLifetimeReceiptName(effect.thread.permissionPersistence)}`;
   } else if (effect.kind === "create-managed-code-thread-full-access") {
     message = "Allow full access for this new Code thread?";
     const source = effect.source;
     effectDetail =
       source === undefined
-        ? `Create managed worktree · ${persistenceLabel(effect.command.permissionPersistence)}`
-        : `Create managed worktree from ${source.checkoutHead.kind === "branch" ? source.checkoutHead.name : "detached source"} · ${persistenceLabel(effect.command.permissionPersistence)}`;
+        ? `Create managed worktree · ${approvalLifetimeReceiptName(effect.command.permissionPersistence)}`
+        : `Create managed worktree from ${source.checkoutHead.kind === "branch" ? source.checkoutHead.name : "detached source"} · ${approvalLifetimeReceiptName(effect.command.permissionPersistence)}`;
   } else if (effect.kind === "change-thread-full-access") {
     message = "Elevate this Code thread to full access?";
-    effectDetail = `Full repository and shell access · ${persistenceLabel(effect.permissionPersistence)}`;
+    effectDetail = `Full repository and shell access · ${approvalLifetimeReceiptName(effect.permissionPersistence)}`;
   } else if (effect.kind === "apple-action") {
     // Allow input is approved once per Simulator, not once per tap, and the
     // dialog says what that approval covers. Clicks never raise it.
@@ -4452,10 +4453,6 @@ function boundApprovalDetail(detail: string): string {
   const suffixBytes = new TextEncoder().encode(APPROVAL_DETAIL_SUFFIX).byteLength;
   const prefixBytes = Math.max(0, maximumBytes - suffixBytes);
   return `${new TextDecoder().decode(bytes.slice(0, prefixBytes))}${APPROVAL_DETAIL_SUFFIX}`;
-}
-
-function persistenceLabel(value: "current-session" | "project-default"): string {
-  return value === "current-session" ? "current session only" : "remember for this Project";
 }
 
 type HandoffAttached = Extract<CodeOperationEvent, { readonly kind: "context-handoff-attached" }>;

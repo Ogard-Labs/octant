@@ -1951,7 +1951,7 @@ is granted in place of what was taken away.
   Allow once never remembers or keeps an answer for the session, and neither
   is ever the default. The host marks an ask its runtime can keep
   (`answers.session`, `offered` or `only`) only where answers are kept for the
-  session where the ask stands: a Code thread set to Current session only, or
+  session where the ask stands: a Code thread set to Up to the whole session, or
   Work under that host default. A Simulator or emulator action outside Strict
   is the exception: Octant keeps that answer itself, whatever the thread's
   provider keeps, and the card says what it covers
