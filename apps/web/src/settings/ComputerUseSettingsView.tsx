@@ -5,6 +5,7 @@ import {
   type ComputerUseSettings,
   type ComputerUseStatus,
 } from "@octant/contracts/computer-use-plugin";
+import type { HostPlatform } from "@octant/contracts/host";
 import type {
   RememberedComputerUseApp,
   RememberedDesktopFileTransfer,
@@ -42,15 +43,18 @@ interface Standing {
 
 /**
  * How Computer use is doing on this computer, in one word: what is left of its
- * three steps (two permissions and a working test) once it is on.
+ * three steps (two permissions and a working test) once it is on. A window
+ * that cannot ask has no word for it.
  */
 function computerUseStanding(input: {
-  readonly available: boolean;
+  readonly unable: boolean;
+  readonly canAsk: boolean;
   readonly enabled: boolean;
   readonly status: ComputerUseStatus | undefined;
   readonly unreadable: boolean;
-}): Standing {
-  if (!input.available) return { tone: "off", word: "Not on this computer" };
+}): Standing | undefined {
+  if (input.unable) return { tone: "off", word: "Not on this computer" };
+  if (!input.canAsk) return undefined;
   if (input.unreadable || input.status?.permissionsUnavailable === true) {
     return { tone: "failed", word: "Couldn’t check" };
   }
@@ -68,12 +72,43 @@ function computerUseStanding(input: {
   return { tone: "attention", word: steps === 1 ? "Needs 1 step" : `Needs ${String(steps)} steps` };
 }
 
+const RUNS_ONLY_ON = "Runs only in the Octant desktop app on an Apple Silicon Mac.";
+const ASKS_UNDER_STRICT = "Under Strict, each app asks you first.";
+
+/**
+ * What the row says: where Computer use runs, on a computer that cannot run it,
+ * and otherwise what the switch does when it is on. A window that cannot ask
+ * the computer has no set-up rows, so its one sentence says where to set it up,
+ * and it calls the computer a Mac only when the computer has said it is one.
+ */
+function computerUseWords(input: {
+  readonly unable: boolean;
+  readonly canAsk: boolean;
+  readonly hostPlatform: HostPlatform | undefined;
+}): { readonly description: string; readonly more?: string } {
+  if (input.unable) return { description: RUNS_ONLY_ON };
+  if (input.canAsk) {
+    const computer = thisComputerName(input.hostPlatform);
+    return {
+      description: `Lets agents on a supported provider use apps on ${computer}. ${ASKS_UNDER_STRICT}`,
+    };
+  }
+  return {
+    description:
+      input.hostPlatform === "darwin"
+        ? "Lets agents use apps on this Mac once you set it up in the Octant desktop app."
+        : "Lets agents use apps on a Mac once you set it up in the Octant desktop app there.",
+    more: `${ASKS_UNDER_STRICT} Works for agents on a supported provider. ${RUNS_ONLY_ON}`,
+  };
+}
+
 /**
  * Settings › Computer use. It opens with one row that says how Computer use is
- * doing here. Where it cannot run, this computer's own set-up and driver rows
- * stop there; the rest of the page (what was remembered, disposable desktops,
- * devices) holds on every computer. While it needs set-up the steps stand open
- * under the row, and once it works they fold away.
+ * doing here. Where it cannot run, and in a window that cannot ask the
+ * computer, its own set-up and driver rows stop there; the rest of the page
+ * (what was remembered, disposable desktops, devices) holds on every computer.
+ * While it needs set-up the steps stand open under the row, and once it works
+ * they fold away.
  */
 export function ComputerUseSettingsView(props: {
   readonly settings: ComputerUseSettings;
@@ -89,14 +124,20 @@ export function ComputerUseSettingsView(props: {
   readonly deviceTools?: ReactNode;
 }) {
   const bridge = props.bridge ?? getInjectedHostBridge();
-  const computer = thisComputerName(useHostPlatform());
+  const hostPlatform = useHostPlatform();
+  const computer = thisComputerName(hostPlatform);
   const setup = useComputerUseSetup(bridge, props.settings.enabled);
   const { status, error, busy, run } = setup;
   const supported = status?.supported === true;
-  // Only a desktop app that can answer for this computer has anything to set up.
-  const available = bridge?.getComputerUseStatus !== undefined && status?.supported !== false;
+  // Known to be unable: it is no Mac, or its own app answers that it cannot.
+  const unable =
+    (hostPlatform !== undefined && hostPlatform !== "darwin") || status?.supported === false;
+  // Only a desktop app that answers for this computer has anything to set up. A
+  // browser or a paired device cannot ask, which says nothing about the computer.
+  const canAsk = !unable && bridge?.getComputerUseStatus !== undefined;
   const standing = computerUseStanding({
-    available,
+    unable,
+    canAsk,
     enabled: props.settings.enabled,
     status,
     unreadable: error !== undefined && status === undefined,
@@ -146,29 +187,27 @@ export function ComputerUseSettingsView(props: {
             focused={props.focusedSetting === "computer-use-enabled"}
             settingId="computer-use-enabled"
             label="Computer use"
-            description={
-              available
-                ? `Agents on a supported provider can use apps on ${computer}. Under Strict, each app asks you first.`
-                : "Runs only in the Octant desktop app on an Apple Silicon Mac."
-            }
+            {...computerUseWords({ unable, canAsk, hostPlatform })}
             scope="host"
           >
-            <span role="status">
-              <SettingsStateWord tone={standing.tone}>{standing.word}</SettingsStateWord>
-            </span>
+            {standing === undefined ? null : (
+              <span role="status">
+                <SettingsStateWord tone={standing.tone}>{standing.word}</SettingsStateWord>
+              </span>
+            )}
             <OctantSwitch
               label="Enable Computer use"
               describedBy="computer-use-enabled-description"
               // Where it cannot run it is off, whatever was chosen; the choice
               // itself is kept for a computer that can.
-              checked={available && props.settings.enabled}
-              disabled={busy || !available}
+              checked={!unable && props.settings.enabled}
+              disabled={busy || unable}
               onCheckedChange={(enabled) =>
                 props.onSettingsChange({ computerUse: { ...props.settings, enabled } })
               }
             />
           </SettingRow>
-          {available && works ? (
+          {canAsk && works ? (
             <SettingsFold state="All set" title="Permissions and test">
               <ComputerUseSetup
                 settings={props.settings}
@@ -180,7 +219,7 @@ export function ComputerUseSettingsView(props: {
           ) : null}
         </div>
       </SettingsSection>
-      {available && !works ? (
+      {canAsk && !works ? (
         <SettingsSection title="Set up">
           <div className="setgroup">
             <ComputerUseSetup
@@ -323,10 +362,10 @@ export function ComputerUseSettingsView(props: {
           computer that can run it, then the device tools. */}
       <div className="setgroup">
         <SettingsFold
-          {...(status === undefined || !available ? {} : { state: UPDATE_LABELS[status.update] })}
+          {...(status === undefined || !canAsk ? {} : { state: UPDATE_LABELS[status.update] })}
           title="Tool updates"
         >
-          {!available ? null : (
+          {!canAsk ? null : (
             <>
               <SettingRow
                 focused={props.focusedSetting === "computer-use-version"}
