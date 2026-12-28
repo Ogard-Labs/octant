@@ -486,11 +486,13 @@ describe("HubSettingsSection owner devices", () => {
     });
 
     const owners = await screen.findByRole("list", { name: "Owner devices" });
+    // The page ticks the grant's boxes one render after it draws them.
     expect(
-      screen.getByRole("checkbox", {
+      await screen.findByRole("checkbox", {
         name: "Owners · Let the owner devices you confirm act here as you, with no unlock unless you require one. Changing the owners or the hub always needs one.",
+        checked: true,
       }),
-    ).toBeChecked();
+    ).toBeVisible();
     expect(owners).toHaveTextContent(
       "Henrik's iPhone acts as you on this computer, with no unlock.",
     );
