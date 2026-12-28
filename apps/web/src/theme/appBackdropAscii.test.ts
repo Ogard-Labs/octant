@@ -36,6 +36,7 @@ function recordingCanvases() {
   const writes = {
     frames: 0,
     glyphPaints: 0,
+    glyphs: [] as string[],
     surfaces: 0,
     masks: [] as MaskWrite[],
     ringMasks: [] as MaskWrite[],
@@ -67,13 +68,17 @@ function recordingCanvases() {
       },
       drawImage: () => undefined,
       clearRect: () => undefined,
-      fillText: () => {
+      fillText: (glyph: string) => {
         writes.glyphPaints += 1;
+        writes.glyphs.push(glyph);
       },
     } as unknown as CanvasRenderingContext2D;
   });
   return writes;
 }
+
+/** How many characters fill the field of `sizedCanvas`, in cells of 7 by 13. */
+const FIELD_CELLS = 100 * 31;
 
 function sizedCanvas() {
   const canvas = document.createElement("canvas");
@@ -292,12 +297,15 @@ describe("character ground", () => {
         return x >= left && x < right ? sum + alpha : sum;
       }, 0);
     const [start, end] = [inkOf(0, 200), inkOf(500, 700)];
+    const drawn = writes.glyphs.slice(-FIELD_CELLS);
     expect(watched.has(document.querySelector(".workspace-layer")!)).toBe(true);
     words.getBoundingClientRect = () => new DOMRect(0, 0, 200, 400);
     resized();
     vi.advanceTimersByTime(300);
     expect(inkOf(0, 200)).toBeLessThan(start / 3);
     expect(inkOf(500, 700)).toBeGreaterThan(end * 3);
+    // The characters stand still: drawn anew, the whole field flickered.
+    expect(writes.glyphs.slice(-FIELD_CELLS)).toEqual(drawn);
     stop();
     expect(watched.size).toBe(0);
   });
