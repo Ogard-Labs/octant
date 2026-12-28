@@ -557,7 +557,7 @@ it("offers to copy the change, and no Save, when it can't tell where the change 
 
   expect(
     await screen.findByText(
-      "The file changed around this place, so Octant can't tell where your change belongs now. Copy it, then choose the place again in the file.",
+      "The file changed, so Octant can't tell where your change belongs now. Copy it, then choose the place again in the file.",
     ),
   ).toBeVisible();
   expect(screen.getByRole("dialog", { name: "Edit paragraph 1" })).toBeVisible();
@@ -695,7 +695,7 @@ it("asks for the place again when nothing was typed and another row has its numb
   await user.click(await screen.findByRole("button", { name: "Reload file" }));
 
   expect(
-    await screen.findByText("The file changed around this place. Choose it again in the file."),
+    await screen.findByText("The file changed. Choose the place again in the file."),
   ).toBeVisible();
   expect(screen.queryByRole("button", { name: "Copy change" })).toBeNull();
   await user.type(await edit(), "ed");
@@ -766,7 +766,7 @@ it("can't tell where a change belongs once its cell is empty or a formula", asyn
   expect(await edit()).toHaveValue("40");
   expect(saveButton()).toBeNull();
   await user.type(await edit(), "{Backspace}");
-  expect(screen.getByText(/changed around this place\. Choose it again/)).toBeVisible();
+  expect(screen.getByText(/The file changed\. Choose the place again/)).toBeVisible();
   expect(screen.queryByRole("button", { name: "Copy change" })).toBeNull();
 });
 

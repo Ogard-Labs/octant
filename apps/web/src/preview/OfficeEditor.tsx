@@ -481,8 +481,8 @@ function ReviewOfficeEdit({
           ? "The file no longer has this place. Copy your change, then choose where it belongs."
           : "The file no longer has this place. Choose another in the file."
         : dirty
-          ? "The file changed around this place, so Octant can't tell where your change belongs now. Copy it, then choose the place again in the file."
-          : "The file changed around this place. Choose it again in the file.",
+          ? "The file changed, so Octant can't tell where your change belongs now. Copy it, then choose the place again in the file."
+          : "The file changed. Choose the place again in the file.",
     );
   const standing: Notice | undefined =
     notice ??
