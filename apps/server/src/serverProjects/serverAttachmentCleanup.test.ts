@@ -153,7 +153,7 @@ function controllableConnection() {
   };
 }
 
-function appendServerCodeThread(
+function appendServerCheckoutThread(
   journal: Journal,
   project: ServerProject,
   threadId: string,
@@ -233,13 +233,13 @@ function makeRetention(input: {
   readonly journal: Journal;
   readonly dataDirectory: string;
   readonly cleanup: ServerAttachmentCleanup;
-  readonly workThreads?: ReadonlyArray<{
+  readonly folderThreads?: ReadonlyArray<{
     readonly id: string;
     readonly projectId: ServerProject["id"];
     readonly updatedAt: string;
   }>;
 }) {
-  for (const thread of input.workThreads ?? [])
+  for (const thread of input.folderThreads ?? [])
     input.connection
       .prepare(`
       INSERT INTO thread_projection (
@@ -359,17 +359,17 @@ describe("server attachment cleanup", () => {
     }
     const codeProject = codeBind.project;
     const workProject = workBind.project;
-    const codeThreadId = "5e7e3333-0000-4000-8000-000000000001";
-    const workThreadId = "5e7e3333-0000-4000-8000-000000000002";
-    appendServerCodeThread(journal, codeProject, codeThreadId);
+    const checkoutThreadId = "5e7e3333-0000-4000-8000-000000000001";
+    const folderThreadId = "5e7e3333-0000-4000-8000-000000000002";
+    appendServerCheckoutThread(journal, codeProject, checkoutThreadId);
 
     const cleanup = makeCleanup({
       journal,
       store,
       connection: fake.connection,
       serverProjectForThread: (mode, id) => {
-        if (mode === "code" && id === codeThreadId) return codeProject;
-        if (mode === "work" && id === workThreadId) return workProject;
+        if (mode === "code" && id === checkoutThreadId) return codeProject;
+        if (mode === "work" && id === folderThreadId) return workProject;
         return undefined;
       },
     });
@@ -378,7 +378,7 @@ describe("server attachment cleanup", () => {
       journal,
       dataDirectory: directory,
       cleanup,
-      workThreads: [{ id: workThreadId, projectId: workProject.id, updatedAt: NOW }],
+      folderThreads: [{ id: folderThreadId, projectId: workProject.id, updatedAt: NOW }],
     });
 
     fake.calls.length = 0;
@@ -387,7 +387,7 @@ describe("server attachment cleanup", () => {
         scope: {
           kind: "thread",
           mode: "code",
-          threadId: decodeThreadRetentionThreadId(codeThreadId),
+          threadId: decodeThreadRetentionThreadId(checkoutThreadId),
         },
         confirm: true,
       },
@@ -400,7 +400,7 @@ describe("server attachment cleanup", () => {
         scope: {
           kind: "thread",
           mode: "work",
-          threadId: decodeThreadRetentionThreadId(workThreadId),
+          threadId: decodeThreadRetentionThreadId(folderThreadId),
         },
         confirm: true,
       },
@@ -409,8 +409,8 @@ describe("server attachment cleanup", () => {
     expect("purged" in workPurge && workPurge.purged).toHaveLength(1);
 
     expect(fake.calls.map((call) => ({ alias: call.server.alias, args: call.args }))).toEqual([
-      { alias: WEB.alias, args: [codeThreadId] },
-      { alias: WEB.alias, args: [workThreadId] },
+      { alias: WEB.alias, args: [checkoutThreadId] },
+      { alias: WEB.alias, args: [folderThreadId] },
     ]);
     expect(cleanup.pending()).toEqual([]);
     cleanup.close();
@@ -502,8 +502,8 @@ describe("server attachment cleanup", () => {
     const project = bound.project;
     const purgedThreadId = "5e7e4444-0000-4000-8000-000000000001";
     const untracedThreadId = "5e7e4444-0000-4000-8000-000000000002";
-    appendServerCodeThread(journal, project, purgedThreadId);
-    appendServerCodeThread(journal, project, untracedThreadId);
+    appendServerCheckoutThread(journal, project, purgedThreadId);
+    appendServerCheckoutThread(journal, project, untracedThreadId);
 
     const personMemory = new PersonMemoryStore({
       connection,
@@ -1467,7 +1467,7 @@ describe.skipIf(!canRunThrowawaySshd)(
         throw new Error("Expected throwaway SSH Project to bind.");
       }
       const project = bound.project;
-      appendServerCodeThread(journal, project, threadId);
+      appendServerCheckoutThread(journal, project, threadId);
 
       // Wrap `sshConnection` so we can simulate the server being unreachable during purge
       // and then reconnect over the real throwaway sshd.

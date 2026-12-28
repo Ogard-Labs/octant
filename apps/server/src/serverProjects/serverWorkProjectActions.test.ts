@@ -3,10 +3,10 @@ import { Schema } from "effect";
 import { expect, it } from "vitest";
 import { decodeWindowId, decodeBindingRevisionId } from "@octant/contracts";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
-import { decodeThreadWithFolderGrant } from "@octant/contracts/work-threads";
+import { decodeThreadWithFolderGrant } from "@octant/contracts/folder-threads";
 import { ServerProject } from "@octant/contracts/server-projects";
 import { contextKeyForProject, defaultWindowWorkspace } from "@octant/domain";
-import { serverWorkBindingRevisionId } from "./serverWorkThreads";
+import { serverWorkBindingRevisionId } from "./serverFolderThreads";
 import { createServerWorkActionTask } from "./serverWorkProjectActions";
 
 it("binds Work action authority to the live window's exact server task and invalidates changed access, model, binding and completion", async () => {

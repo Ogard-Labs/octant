@@ -10,7 +10,7 @@ import {
   type WorkAccess,
 } from "@octant/contracts";
 import { CodeSessionAuthorityStore } from "../code/codeSessionAuthorityStore";
-import { WorkThreadProjection } from "../work/workThreadProjection";
+import { FolderThreadProjection } from "../work/folderThreadProjection";
 import { createTaskAccessSubjectReader } from "./taskAccessSubject";
 
 const windowId = decodeWindowId("82000000-0000-4000-8000-000000000001");
@@ -58,7 +58,7 @@ const subjectOf = (mode: "work" | "code") =>
   });
 
 function fixture() {
-  const projection = new WorkThreadProjection();
+  const projection = new FolderThreadProjection();
   projection.apply({ kind: "thread-created", thread: work });
   const session = new CodeSessionAuthorityStore();
   let codeRecord = code;

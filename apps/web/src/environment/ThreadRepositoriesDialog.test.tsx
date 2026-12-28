@@ -1,5 +1,5 @@
 import { decodeThreadId } from "@octant/contracts/thread-id";
-import { decodeCodeCheckoutId, decodeCodeThreadRepositoryResult } from "@octant/contracts/code";
+import { decodeCodeCheckoutId, decodeThreadRepositoryResult } from "@octant/contracts/code";
 import { decodeAggregateVersion } from "@octant/contracts/events";
 import { decodeBindingRevisionId } from "@octant/contracts/projects";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
@@ -68,7 +68,7 @@ function sectionFor(repo: { readonly canonicalRoot: string }) {
 async function setup(initial: object = selection, plan = false) {
   const execute = vi
     .fn<RepositoryControls["client"]["execute"]>()
-    .mockResolvedValueOnce(decodeCodeThreadRepositoryResult(initial));
+    .mockResolvedValueOnce(decodeThreadRepositoryResult(initial));
   const selectProjectRoot = vi.fn<RepositoryControls["bridge"]["selectProjectRoot"]>();
   const onClose = vi.fn();
   const user = userEvent.setup();
@@ -96,14 +96,14 @@ async function setup(initial: object = selection, plan = false) {
   function updated(selectionVersion: number, repositories: ReadonlyArray<object>) {
     execute
       .mockResolvedValueOnce(
-        decodeCodeThreadRepositoryResult({
+        decodeThreadRepositoryResult({
           kind: "thread-repositories-updated",
           threadId,
           selectionVersion,
         }),
       )
       .mockResolvedValueOnce(
-        decodeCodeThreadRepositoryResult({ ...selection, selectionVersion, repositories }),
+        decodeThreadRepositoryResult({ ...selection, selectionVersion, repositories }),
       );
   }
   return { execute, user, selectProjectRoot, onClose, unmount, setVersion, updated };
@@ -127,14 +127,14 @@ describe("thread folder and repository controls", () => {
 
   it("can dismiss a stalled repository read and ignore its late result", async () => {
     const { user, execute, onClose } = await setup();
-    const pending = Promise.withResolvers<ReturnType<typeof decodeCodeThreadRepositoryResult>>();
+    const pending = Promise.withResolvers<ReturnType<typeof decodeThreadRepositoryResult>>();
     execute.mockReturnValueOnce(pending.promise);
     await user.click(screen.getByRole("button", { name: "Refresh" }));
     const signal = execute.mock.lastCall?.[1];
     await user.keyboard("{Escape}");
     expect(onClose).toHaveBeenCalledOnce();
     expect(signal?.aborted).toBe(true);
-    await act(async () => pending.resolve(decodeCodeThreadRepositoryResult(selection)));
+    await act(async () => pending.resolve(decodeThreadRepositoryResult(selection)));
     expect(screen.queryByText(first.canonicalRoot)).toBeNull();
   });
 
@@ -319,7 +319,7 @@ describe("thread folder and repository controls", () => {
       expect.any(AbortSignal),
     );
     execute.mockResolvedValueOnce(
-      decodeCodeThreadRepositoryResult({
+      decodeThreadRepositoryResult({
         ...file,
         checkoutId: folder.checkoutId,
         selectionVersion: 3,
@@ -363,7 +363,7 @@ describe("thread folder and repository controls", () => {
         paths: ["notes.md"],
         diff: { text: "changes in " + repo.canonicalRoot, truncated: false, byteLength: 45 },
       };
-      execute.mockResolvedValueOnce(decodeCodeThreadRepositoryResult(diff));
+      execute.mockResolvedValueOnce(decodeThreadRepositoryResult(diff));
       const section = within(screen.getByRole("region", { name: repo.canonicalRoot }));
       await user.click(section.getByRole("button", { name: "Unstaged changes" }));
       expect(execute).toHaveBeenLastCalledWith(
@@ -385,7 +385,7 @@ describe("thread folder and repository controls", () => {
     const firstSection = within(screen.getByRole("region", { name: first.canonicalRoot }));
     await user.type(firstSection.getByLabelText("File path"), "notes.md");
     for (const mismatch of [file, { ...file, checkoutId: first.checkoutId, selectionVersion: 1 }]) {
-      execute.mockResolvedValueOnce(decodeCodeThreadRepositoryResult(mismatch));
+      execute.mockResolvedValueOnce(decodeThreadRepositoryResult(mismatch));
       await user.click(firstSection.getByRole("button", { name: "Open file" }));
       expect(screen.queryByDisplayValue(file.text)).toBeNull();
       expect(screen.getByText(/Could not verify/)).toBeVisible();
@@ -399,7 +399,7 @@ describe("thread folder and repository controls", () => {
     "confirms $action for the reviewed checkout, then refreshes",
     async ({ scope, show, action }) => {
       const { user, execute } = await setup();
-      execute.mockResolvedValueOnce(decodeCodeThreadRepositoryResult({ ...reviewed, scope }));
+      execute.mockResolvedValueOnce(decodeThreadRepositoryResult({ ...reviewed, scope }));
       const section = sectionFor(second);
       await user.click(section.getByRole("button", { name: show }));
       const ask = async () => {
@@ -416,14 +416,14 @@ describe("thread folder and repository controls", () => {
       expect(execute).toHaveBeenCalledTimes(2);
       execute
         .mockResolvedValueOnce(
-          decodeCodeThreadRepositoryResult({
+          decodeThreadRepositoryResult({
             ...envelope,
             kind: "thread-repository-index-updated",
             checkoutId: second.checkoutId,
             scope,
           }),
         )
-        .mockResolvedValueOnce(decodeCodeThreadRepositoryResult(selection));
+        .mockResolvedValueOnce(decodeThreadRepositoryResult(selection));
       await user.click(within(await ask()).getByRole("button", { name: action }));
       expect(execute).toHaveBeenNthCalledWith(
         3,
@@ -449,7 +449,7 @@ describe("thread folder and repository controls", () => {
 
   it("drops an open confirmation when the thread version changes", async () => {
     const { user, execute, setVersion } = await setup();
-    execute.mockResolvedValueOnce(decodeCodeThreadRepositoryResult(reviewed));
+    execute.mockResolvedValueOnce(decodeThreadRepositoryResult(reviewed));
     const section = sectionFor(second);
     await user.click(section.getByRole("button", { name: "Unstaged changes" }));
     await user.click(await section.findByRole("button", { name: "Stage changes" }));
@@ -462,8 +462,8 @@ describe("thread folder and repository controls", () => {
 
   it("clears the reviewed diff and rejects an index response for a different checkout", async () => {
     const { user, execute } = await setup();
-    execute.mockResolvedValueOnce(decodeCodeThreadRepositoryResult(reviewed)).mockResolvedValueOnce(
-      decodeCodeThreadRepositoryResult({
+    execute.mockResolvedValueOnce(decodeThreadRepositoryResult(reviewed)).mockResolvedValueOnce(
+      decodeThreadRepositoryResult({
         ...envelope,
         kind: "thread-repository-index-updated",
         checkoutId: first.checkoutId,
@@ -485,7 +485,7 @@ describe("thread folder and repository controls", () => {
     for (const repo of [first, second]) {
       const diff = { ...reviewed.diff, truncated: repo === second };
       execute.mockResolvedValueOnce(
-        decodeCodeThreadRepositoryResult({ ...reviewed, checkoutId: repo.checkoutId, diff }),
+        decodeThreadRepositoryResult({ ...reviewed, checkoutId: repo.checkoutId, diff }),
       );
       const section = sectionFor(repo);
       await user.click(section.getByRole("button", { name: "Unstaged changes" }));
@@ -502,7 +502,7 @@ describe("thread folder and repository controls", () => {
     );
     expect(sectionFor(first).getByRole("button", { name: "Staged changes" })).toBeEnabled();
     execute.mockResolvedValueOnce(
-      decodeCodeThreadRepositoryResult({ ...file, checkoutId: target.checkoutId }),
+      decodeThreadRepositoryResult({ ...file, checkoutId: target.checkoutId }),
     );
     await user.type(section.getByLabelText("File path"), "notes.md");
     await user.click(section.getByRole("button", { name: "Open file" }));
@@ -532,7 +532,7 @@ describe("thread folder and repository controls", () => {
       kind: "thread-repository-file-saved",
     };
     execute.mockResolvedValueOnce(
-      decodeCodeThreadRepositoryResult({
+      decodeThreadRepositoryResult({
         ...save,
         result: { status: "conflict", failure: { category: "conflict", code: "changed" } },
       }),
@@ -561,10 +561,10 @@ describe("thread folder and repository controls", () => {
   it("protects unsaved edits on window close and clears a stale diff after saving CRLF text", async () => {
     const { user, execute } = await setup();
     const section = within(screen.getByRole("region", { name: second.canonicalRoot }));
-    execute.mockResolvedValueOnce(decodeCodeThreadRepositoryResult({ ...file, text: "a\r\nb" }));
+    execute.mockResolvedValueOnce(decodeThreadRepositoryResult({ ...file, text: "a\r\nb" }));
     await user.type(section.getByLabelText("File path"), "notes.md");
     await user.click(section.getByRole("button", { name: "Open file" }));
-    execute.mockResolvedValueOnce(decodeCodeThreadRepositoryResult(reviewed));
+    execute.mockResolvedValueOnce(decodeThreadRepositoryResult(reviewed));
     await user.click(section.getByRole("button", { name: "Unstaged changes" }));
     expect(await section.findByRole("button", { name: "Stage changes" })).toBeEnabled();
     await user.type(section.getByLabelText("notes.md"), "!");
@@ -575,7 +575,7 @@ describe("thread folder and repository controls", () => {
     filesClosePromptSnapshot()?.answer("cancel");
     expect(await closing).toBe(false);
     execute.mockResolvedValueOnce(
-      decodeCodeThreadRepositoryResult({
+      decodeThreadRepositoryResult({
         ...envelope,
         checkoutId: second.checkoutId,
         relativePath: file.relativePath,
@@ -629,11 +629,11 @@ describe("thread folder and repository controls", () => {
       await user.keyboard("{Escape}");
       await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
     }
-    execute.mockResolvedValueOnce(decodeCodeThreadRepositoryResult(reviewed));
+    execute.mockResolvedValueOnce(decodeThreadRepositoryResult(reviewed));
     await user.click(two.getByRole("button", { name: "Unstaged changes" }));
     expect(await two.findByText(reviewed.diff.text)).toBeVisible();
     expect(two.queryByRole("button", { name: "Stage changes" })).toBeNull();
-    execute.mockResolvedValueOnce(decodeCodeThreadRepositoryResult(file));
+    execute.mockResolvedValueOnce(decodeThreadRepositoryResult(file));
     await user.type(two.getByLabelText("File path"), "notes.md");
     await user.click(two.getByRole("button", { name: "Open file" }));
     expect(two.getByLabelText("notes.md")).toHaveAttribute("readonly");

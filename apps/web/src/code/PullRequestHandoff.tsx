@@ -9,7 +9,7 @@ import {
 import type {
   CodeProjectPullRequestMergeMethod,
   CodeProjectPullRequestRow,
-  CodeThreadFollowUp,
+  CheckoutThreadFollowUp,
   ThreadId,
   ProjectId,
 } from "@octant/contracts";
@@ -400,7 +400,7 @@ export function ThreadWatchHandoff({
   client: HandoffClient;
   projectId: ProjectId;
   threadId: ThreadId;
-  followUp: CodeThreadFollowUp | undefined;
+  followUp: CheckoutThreadFollowUp | undefined;
 }) {
   const reason =
     followUp?.origin === "automatic" &&

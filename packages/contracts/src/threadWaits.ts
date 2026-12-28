@@ -3,8 +3,8 @@ import { AgentRunId } from "./agentRun";
 import { ThreadId } from "./threadId";
 import { CodeProjectPullRequestForgeTarget } from "./codeProjectPullRequests";
 import {
-  CodeThreadPullRequestWait,
-  MAX_CODE_THREAD_PULL_REQUEST_WAITS,
+  ThreadPullRequestWait,
+  MAX_CHECKOUT_THREAD_PULL_REQUEST_WAITS,
 } from "./codeProjectPullRequestSwitches";
 import { UtcTimestamp } from "./events";
 import { OctantMode } from "./modes";
@@ -55,8 +55,8 @@ export const ThreadWaits = Schema.Struct({
   /** True while a turn holds the thread; nothing shows in the waiting row then. */
   turnRunning: Schema.Boolean,
   tasks: Schema.Array(ThreadLiveTaskWait).check(Schema.isMaxLength(MAX_THREAD_LIVE_TASK_WAITS)),
-  pullRequests: Schema.Array(CodeThreadPullRequestWait).check(
-    Schema.isMaxLength(MAX_CODE_THREAD_PULL_REQUEST_WAITS),
+  pullRequests: Schema.Array(ThreadPullRequestWait).check(
+    Schema.isMaxLength(MAX_CHECKOUT_THREAD_PULL_REQUEST_WAITS),
   ),
   wakeups: Schema.Array(ThreadWakeup).check(Schema.isMaxLength(MAX_THREAD_WAKEUP_WAITS)),
   subagents: Schema.Array(ThreadWorkingSubagentWait).check(

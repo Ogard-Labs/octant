@@ -26,8 +26,8 @@ import {
   decodeCodeReviewTarget,
   decodeCodeReviewFindingReferences,
   decodeCodeReviewFindingUpdated,
-  decodeCodeThreadOperationalMetadata,
-  decodeCodeThreadOperationalMetadataView,
+  decodeCheckoutThreadOperationalMetadata,
+  decodeCheckoutThreadOperationalMetadataView,
   decodeCodeBoardStatus,
   decodeCodeBoardStatusReason,
   decodeCodeBoardQuery,
@@ -35,10 +35,10 @@ import {
   decodeCodeBoardView,
   decodeCodeFileOpenResultEnvelope,
   decodeCodeFollowUpCommand,
-  decodeCodeThreadFollowUp,
-  decodeCodeThreadFollowUpUpdated,
-  decodePersistedCodeThreadFollowUpUpdated,
-  decodeCodeThreadFollowUpView,
+  decodeCheckoutThreadFollowUp,
+  decodeCheckoutThreadFollowUpUpdated,
+  decodePersistedCheckoutThreadFollowUpUpdated,
+  decodeCheckoutThreadFollowUpView,
   decodeCodeTerminalInspection,
   decodeCodeTerminalInspectionRequest,
   decodeCodeTerminalLiveFrame,
@@ -1585,7 +1585,7 @@ describe("Code operation contracts", () => {
       rebuiltFromJournal: true,
     } as const;
 
-    expect(decodeCodeThreadOperationalMetadata(metadata)).toEqual(metadata);
+    expect(decodeCheckoutThreadOperationalMetadata(metadata)).toEqual(metadata);
 
     const view = {
       version: 1,
@@ -1608,25 +1608,25 @@ describe("Code operation contracts", () => {
         },
       ],
     } as const;
-    expect(decodeCodeThreadOperationalMetadataView(view)).toEqual(view);
+    expect(decodeCheckoutThreadOperationalMetadataView(view)).toEqual(view);
 
     // Duplicate thread ids are rejected.
     expect(() =>
-      decodeCodeThreadOperationalMetadataView({ ...view, threads: [metadata, metadata] }),
+      decodeCheckoutThreadOperationalMetadataView({ ...view, threads: [metadata, metadata] }),
     ).toThrow();
     // Stale must be a known freshness literal.
     expect(() =>
-      decodeCodeThreadOperationalMetadata({ ...metadata, githubFreshness: "unknown" }),
+      decodeCheckoutThreadOperationalMetadata({ ...metadata, githubFreshness: "unknown" }),
     ).toThrow();
     // Recovery reasons must be non-empty and unique.
     expect(() =>
-      decodeCodeThreadOperationalMetadata({
+      decodeCheckoutThreadOperationalMetadata({
         ...metadata,
         recovery: { kind: "recovering", reasons: [] },
       }),
     ).toThrow();
     expect(() =>
-      decodeCodeThreadOperationalMetadata({
+      decodeCheckoutThreadOperationalMetadata({
         ...metadata,
         recovery: {
           kind: "recovering",
@@ -1635,10 +1635,12 @@ describe("Code operation contracts", () => {
       }),
     ).toThrow();
     // Excess properties are rejected.
-    expect(() => decodeCodeThreadOperationalMetadata({ ...metadata, unexpected: true })).toThrow();
+    expect(() =>
+      decodeCheckoutThreadOperationalMetadata({ ...metadata, unexpected: true }),
+    ).toThrow();
     // Observed changed-file state requires insertion and deletion totals.
     expect(() =>
-      decodeCodeThreadOperationalMetadata({
+      decodeCheckoutThreadOperationalMetadata({
         ...metadata,
         changedFiles: {
           kind: "observed",
@@ -1651,14 +1653,14 @@ describe("Code operation contracts", () => {
       }),
     ).toThrow();
     expect(() =>
-      decodeCodeThreadOperationalMetadata({
+      decodeCheckoutThreadOperationalMetadata({
         ...metadata,
         changedFiles: { ...metadata.changedFiles, insertions: -1 },
       }),
     ).toThrow();
     // Unavailable carries no partial numbers.
     expect(() =>
-      decodeCodeThreadOperationalMetadata({
+      decodeCheckoutThreadOperationalMetadata({
         ...metadata,
         changedFiles: { kind: "unavailable", insertions: 1, deletions: 0 },
       }),
@@ -1926,7 +1928,7 @@ describe("Code thread follow-up contracts", () => {
   } as const;
 
   it("strictly decodes an open and a completed follow-up marker", () => {
-    expect(decodeCodeThreadFollowUp(openFollowUp)).toEqual(openFollowUp);
+    expect(decodeCheckoutThreadFollowUp(openFollowUp)).toEqual(openFollowUp);
 
     const completed = {
       ...openFollowUp,
@@ -1934,11 +1936,11 @@ describe("Code thread follow-up contracts", () => {
       acknowledgedThroughSequence: 7,
       completedAt: "2026-07-21T12:10:00.000Z",
     } as const;
-    expect(decodeCodeThreadFollowUp(completed)).toEqual(completed);
+    expect(decodeCheckoutThreadFollowUp(completed)).toEqual(completed);
 
     // Reason cannot be empty; excess properties are rejected.
-    expect(() => decodeCodeThreadFollowUp({ ...openFollowUp, reason: "  " })).toThrow();
-    expect(() => decodeCodeThreadFollowUp({ ...openFollowUp, extra: 1 })).toThrow();
+    expect(() => decodeCheckoutThreadFollowUp({ ...openFollowUp, reason: "  " })).toThrow();
+    expect(() => decodeCheckoutThreadFollowUp({ ...openFollowUp, extra: 1 })).toThrow();
   });
 
   it("decodes manual and automatic open commands and completion commands", () => {
@@ -1965,21 +1967,21 @@ describe("Code thread follow-up contracts", () => {
 
   it("decodes the follow-up updated event and per-thread view", () => {
     expect(
-      decodeCodeThreadFollowUpUpdated({ kind: "follow-up-updated", followUp: openFollowUp }),
+      decodeCheckoutThreadFollowUpUpdated({ kind: "follow-up-updated", followUp: openFollowUp }),
     ).toEqual({ kind: "follow-up-updated", followUp: openFollowUp });
     expect(
-      decodePersistedCodeThreadFollowUpUpdated({
+      decodePersistedCheckoutThreadFollowUpUpdated({
         kind: "code-follow-up-updated",
         followUp: openFollowUp,
       }),
     ).toEqual({ kind: "code-follow-up-updated", followUp: openFollowUp });
 
     const view = { threadId: ids.thread, followUpVersion: 2, followUp: openFollowUp } as const;
-    expect(decodeCodeThreadFollowUpView(view)).toEqual(view);
+    expect(decodeCheckoutThreadFollowUpView(view)).toEqual(view);
 
     // The marker is absent until first opened.
     const empty = { threadId: ids.thread, followUpVersion: 0 } as const;
-    expect(decodeCodeThreadFollowUpView(empty)).toEqual(empty);
+    expect(decodeCheckoutThreadFollowUpView(empty)).toEqual(empty);
   });
 });
 

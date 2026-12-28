@@ -1,8 +1,8 @@
 import {
   decodeCodeProjectPullRequestRow,
-  decodeCodeThreadFollowUpView,
+  decodeCheckoutThreadFollowUpView,
   type CodeProjectPullRequestRow,
-  type CodeThreadFollowUp,
+  type CheckoutThreadFollowUp,
 } from "@octant/contracts";
 import { decodeThreadId } from "@octant/contracts/thread-id";
 import { describe, expect, it } from "vitest";
@@ -41,10 +41,10 @@ function snapshotRow(overrides: Record<string, unknown> = {}): CodeProjectPullRe
  */
 function sinkFixture(options?: { readonly failObservationsBeforeSucceeding?: number }) {
   const observations: Array<CodeFollowUpTriggerObservation> = [];
-  let followUp: CodeThreadFollowUp | undefined;
+  let followUp: CheckoutThreadFollowUp | undefined;
   let remainingFailures = options?.failObservationsBeforeSucceeding ?? 0;
   const view = (readThreadId: unknown) =>
-    decodeCodeThreadFollowUpView({
+    decodeCheckoutThreadFollowUpView({
       threadId: String(readThreadId),
       followUpVersion: observations.length,
       ...(followUp === undefined ? {} : { followUp }),
@@ -57,7 +57,7 @@ function sinkFixture(options?: { readonly failObservationsBeforeSucceeding?: num
         throw new Error("Thread follow-up storage is unavailable.");
       }
       observations.push(input);
-      followUp = decodeCodeThreadFollowUpView({
+      followUp = decodeCheckoutThreadFollowUpView({
         threadId: String(input.threadId),
         followUpVersion: observations.length,
         followUp: {
@@ -76,7 +76,7 @@ function sinkFixture(options?: { readonly failObservationsBeforeSucceeding?: num
   };
   const complete = () => {
     if (followUp === undefined) return;
-    followUp = decodeCodeThreadFollowUpView({
+    followUp = decodeCheckoutThreadFollowUpView({
       threadId: String(followUp.threadId),
       followUpVersion: observations.length,
       followUp: {

@@ -66,7 +66,7 @@ export function createRuntimeForgeChangeObserver(input: {
     /** Whether the thread's Project lets agents merge; absent reads as off. */
     readonly agentsMayMerge?: boolean | undefined;
     /** Whether it is a Code thread, whose Project has the Agents may merge switch. */
-    readonly codeThread?: boolean | undefined;
+    readonly checkoutThread?: boolean | undefined;
   };
   readonly record: (input: {
     readonly threadId: string;
@@ -98,7 +98,7 @@ export function createRuntimeForgeChangeObserver(input: {
           outcome: "seen-after-start",
           fullAccess,
           hardLine,
-          codeThread: branches?.codeThread,
+          checkoutThread: branches?.checkoutThread,
           toolCallId,
         });
         input.record({

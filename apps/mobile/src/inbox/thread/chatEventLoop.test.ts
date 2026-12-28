@@ -1,5 +1,5 @@
 import type { MobileRemoteTransport } from "@octant/client-runtime";
-import type { ChatThreadView } from "@octant/contracts";
+import type { FolderlessThreadView } from "@octant/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /** One stream as the computer sees it: frames that arrive together, until it ends. */
@@ -105,11 +105,11 @@ function follow(view: Partial<FakeView> = {}) {
   const done = runChatEventLoop({
     transport: {} as MobileRemoteTransport,
     threadId: "chat-1",
-    view: () => screen.view as unknown as ChatThreadView,
+    view: () => screen.view as unknown as FolderlessThreadView,
     reread: async () => {
       screen.readsAt.push(Date.now());
       if (screen.window === undefined) throw new Error("offline");
-      return screen.window as unknown as ChatThreadView;
+      return screen.window as unknown as FolderlessThreadView;
     },
     signal: controller.signal,
     onView: (next) => {

@@ -119,7 +119,7 @@ const ThreadSearchHitFields = {
   imported: Schema.optional(Schema.Literal(true)),
 };
 
-export const ChatThreadSearchHit = Schema.Struct({
+export const FolderlessThreadSearchHit = Schema.Struct({
   mode: Schema.Literal("chat"),
   threadId: ThreadId,
   turnId: Schema.optional(ChatTurnId),
@@ -128,14 +128,14 @@ export const ChatThreadSearchHit = Schema.Struct({
   projectId: Schema.optional(ProjectId),
 });
 
-export const WorkThreadSearchHit = Schema.Struct({
+export const FolderThreadSearchHit = Schema.Struct({
   mode: Schema.Literal("work"),
   threadId: ThreadId,
   turnId: Schema.optional(WorkTurnId),
   ...ThreadSearchHitFields,
 });
 
-export const CodeThreadSearchHit = Schema.Struct({
+export const CheckoutThreadSearchHit = Schema.Struct({
   mode: Schema.Literal("code"),
   threadId: ThreadId,
   operationId: Schema.optional(CodeOperationId),
@@ -143,9 +143,9 @@ export const CodeThreadSearchHit = Schema.Struct({
 });
 
 export const ThreadSearchHit = Schema.Union([
-  ChatThreadSearchHit,
-  WorkThreadSearchHit,
-  CodeThreadSearchHit,
+  FolderlessThreadSearchHit,
+  FolderThreadSearchHit,
+  CheckoutThreadSearchHit,
 ]);
 export type ThreadSearchHit = typeof ThreadSearchHit.Type;
 

@@ -5,9 +5,9 @@ import {
   type MergedThreadPutAwayOutcome,
 } from "./codeService";
 import type {
-  CodeThreadOwnPullRequest,
-  CodeThreadMetadataService,
-} from "./codeThreadMetadataService";
+  CheckoutThreadOwnPullRequest,
+  CheckoutThreadMetadataService,
+} from "./checkoutThreadMetadataService";
 import { splitRepositoryName } from "./pullRequestLinkService";
 
 /**
@@ -40,7 +40,7 @@ export interface MergedThreadPutAwayOptions {
   readonly readThread: (threadId: string) => ThreadWithCheckout | undefined;
   readonly projectExists: (projectId: ThreadWithCheckout["projectId"]) => boolean;
   /** The board's cached-only projection: it never calls GitHub or Git. */
-  readonly metadata: Pick<CodeThreadMetadataService, "project">;
+  readonly metadata: Pick<CheckoutThreadMetadataService, "project">;
   /**
    * The merged pull requests the Pull requests refresh cache shows as this
    * thread's own delivery (`threadDeliversPullRequest`). A merge made outside
@@ -82,7 +82,7 @@ export interface MergedThreadPutAwayOptions {
  */
 export function threadDeliversPullRequest(input: {
   readonly thread: Pick<ThreadWithCheckout, "deliveryTarget" | "projectId">;
-  readonly own: ReadonlyArray<CodeThreadOwnPullRequest>;
+  readonly own: ReadonlyArray<CheckoutThreadOwnPullRequest>;
   readonly pullRequest: {
     readonly repositoryOwner: string;
     readonly repositoryName: string;

@@ -16,7 +16,7 @@ import { ServerPreviewTunnels } from "../serverProjects/serverPreviewTunnel";
 import { createServerPreviewTunnelRoutes } from "../serverProjects/serverPreviewTunnelRoutes";
 import { readOwnedProcessReceipts } from "../process/nodeOwnedProcessReceipt";
 import { createCommandCredentialPreparation } from "../secretStores/commandCredentialPreparation";
-import { serverWorkProjectOf } from "../serverProjects/serverWorkThreads";
+import { serverWorkProjectOf } from "../serverProjects/serverFolderThreads";
 import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { realpath, stat as statFromDisk } from "node:fs/promises";
@@ -98,7 +98,7 @@ import {
   resolveCodeCheckoutRoot,
   resolveCodeCheckoutRootPathSync,
 } from "../code/codeCheckoutRootResolver";
-import { managedThreadFolder } from "../code/managedCodeThreadCreation";
+import { managedThreadFolder } from "../code/managedCheckoutThreadCreation";
 import { createScriptedWorkflowCommandPort } from "../scriptedWorkflows/scriptedWorkflowCommandPort";
 import {
   createWindowsFullAccessShellPort,
@@ -150,7 +150,7 @@ import {
   browserToolTransport,
   isNativeHarnessDriverKind,
   providerOwnSearchOrigin,
-  workThreadAccessOf,
+  folderAccessOf,
 } from "@octant/domain";
 import { type AgentRunsWiring, authorizeAgentRunParentThread } from "./agentRuns";
 import { makeConfiguredProviderDriver, type ProvidersWiring } from "./providers";
@@ -273,7 +273,7 @@ export type HarnessDependencies = Pick<ServerStart, "options" | "persistence"> &
     | "codeEvidence"
     | "isProjectPolicyTargetAllowed"
     | "providerRuntimeRegistry"
-    | "workThreadProjection"
+    | "folderThreadProjection"
     | "workTurnProjection"
   > &
   Pick<AgentRunsWiring, "spendCeiling"> &
@@ -336,7 +336,7 @@ export function wireHarness(deps: HarnessDependencies) {
     turnMetrics,
     windowAuthorityStore,
     isPersonPairedDeviceCurrent,
-    workThreadProjection,
+    folderThreadProjection,
     workTurnProjection,
     personMemory,
     turnsAnsweredElsewhere,
@@ -568,7 +568,7 @@ export function wireHarness(deps: HarnessDependencies) {
   const threadProjectId = (threadId: string): string | undefined => {
     const projectId =
       persistence.readThreadWithCheckout(threadId as never)?.projectId ??
-      workThreadProjection.read(threadId as never)?.projectId;
+      folderThreadProjection.read(threadId as never)?.projectId;
     return projectId === undefined ? undefined : String(projectId);
   };
 
@@ -864,7 +864,7 @@ export function wireHarness(deps: HarnessDependencies) {
     });
   const threadIsListed = createThreadIsListed({
     persistence,
-    workThreadProjection,
+    folderThreadProjection,
     projectService: deps.projectService,
   });
   const followUpSuggestionRoutes = createFollowUpSuggestionRouteHandler({
@@ -1154,7 +1154,7 @@ export function wireHarness(deps: HarnessDependencies) {
   };
   const titleFirstTurn = createThreadTitleGenerator({
     persistence,
-    workThreads: workThreadProjection,
+    folderThreads: folderThreadProjection,
     ...(titleDriverOptions.fetch === undefined ? {} : { fetch: titleDriverOptions.fetch }),
     resolveDriver: (id, source, fetch) =>
       resolveConfiguredDriver(id, {
@@ -1372,7 +1372,7 @@ export function wireHarness(deps: HarnessDependencies) {
       if (project?.type === "work") {
         return chosenAutoReviewer({
           project,
-          settings: workThreadProjection.settings(),
+          settings: folderThreadProjection.settings(),
         });
       }
       return chosenAutoReviewer({
@@ -1392,7 +1392,7 @@ export function wireHarness(deps: HarnessDependencies) {
     }),
     // Work threads are reviewed at Auto as Code threads are; a Work turn's
     // level is its running turn's, else the thread's own.
-    readThreadWithFolderGrant: (threadId) => workThreadProjection.read(threadId),
+    readThreadWithFolderGrant: (threadId) => folderThreadProjection.read(threadId),
     readWorkTurnAccess: (threadId) => runningWorkTurnAccess(threadId),
     // What the person wrote: each turn's prompt, leaving out the turns the host
     // itself accepted to deliver a subagent's result.
@@ -1451,9 +1451,9 @@ export function wireHarness(deps: HarnessDependencies) {
   const personMemorySweep = createPersonMemorySweep({
     persistence,
     store: personMemory,
-    workThreads: {
+    folderThreads: {
       list: () =>
-        workThreadProjection.list().map((thread) => ({
+        folderThreadProjection.list().map((thread) => ({
           id: String(thread.id),
           title: thread.title,
           projectId: String(thread.projectId),
@@ -1462,7 +1462,7 @@ export function wireHarness(deps: HarnessDependencies) {
           completedAt: thread.completedAt,
         })),
       get: (threadId) => {
-        const thread = workThreadProjection.read(decodeThreadId(threadId));
+        const thread = folderThreadProjection.read(decodeThreadId(threadId));
         return thread === undefined
           ? undefined
           : {
@@ -1541,7 +1541,7 @@ export function wireHarness(deps: HarnessDependencies) {
     if (code !== undefined) {
       return (codeParentActiveTurn?.(code) ?? code).fullAccessSandbox === true;
     }
-    const stored = workThreadProjection.read(threadId as never)?.fullAccessSandbox === true;
+    const stored = folderThreadProjection.read(threadId as never)?.fullAccessSandbox === true;
     return stored || runningWorkTurnSandbox(threadId) === true;
   };
   // Windows has no Octant sandbox, so every harness command there runs in the
@@ -1564,7 +1564,7 @@ export function wireHarness(deps: HarnessDependencies) {
   };
   const runtimeForgeChanges = createRuntimeForgeChangeObserver({
     projectForge,
-    branches: (threadId) => codeThreadBranches(persistence, threadId),
+    branches: (threadId) => checkoutThreadBranches(persistence, threadId),
     record: (input) => shieldServerStore.recordForgeChange(input),
   });
   const isHarnessProvider = (
@@ -1589,7 +1589,7 @@ export function wireHarness(deps: HarnessDependencies) {
           projectId === undefined ||
           persistence.readThreadWithCheckout(decodeThreadId(threadId)) !== undefined
         )
-          return codeThreadBranches(persistence, threadId);
+          return checkoutThreadBranches(persistence, threadId);
         const project = persistence.readProject(decodeProjectId(projectId));
         return {
           agentsMayMerge: project?.type === "work" || codeProjectAgentsMayMerge(project),
@@ -1646,7 +1646,7 @@ export function wireHarness(deps: HarnessDependencies) {
             settings:
               project.type === "code"
                 ? persistence.readCodeSettings()?.settings
-                : workThreadProjection.settings(),
+                : folderThreadProjection.settings(),
           }),
         };
       }
@@ -1734,13 +1734,14 @@ export function wireHarness(deps: HarnessDependencies) {
     authority: createNativeHarnessAuthority({
       hostId: deriveToolHostId(providerDataDirectory),
       persistence,
-      workThreads: workThreadProjection,
+      folderThreads: folderThreadProjection,
       runningWorkTurnAccess,
       readThreadTaint: (threadId) =>
         readThreadExternalContentTaint(persistence.connection, threadId),
       readStrict: (threadId) => resolveThreadStrict(threadId),
-      holdsServerCodeThread: (thread) => serverProjectOf(serverProjectStore, thread) !== undefined,
-      holdsServerWorkThread: (thread) =>
+      holdsServerCheckoutThread: (thread) =>
+        serverProjectOf(serverProjectStore, thread) !== undefined,
+      holdsServerFolderThread: (thread) =>
         serverWorkProjectOf(serverProjectStore, thread) !== undefined,
     }),
     isHarnessProvider,
@@ -1828,7 +1829,7 @@ export function wireHarness(deps: HarnessDependencies) {
     // a thread widened mid-turn keeps that turn's commands on `proxied`.
     readWorkExecutionPolicy: (threadId) => {
       const access = runningWorkTurnAccess(threadId);
-      return access === undefined ? undefined : workThreadAccessOf(access).executionPolicy;
+      return access === undefined ? undefined : folderAccessOf(access).executionPolicy;
     },
     readCodeExecutionPolicy: codeTurnExecutionPolicyReader({
       readThreadWithCheckout: (threadId) => persistence.readThreadWithCheckout(threadId),
@@ -1962,7 +1963,7 @@ export type HarnessWiring = ReturnType<typeof wireHarness>;
  * read may be a Code thread whose Project turned the switch off, so its merge
  * is refused.
  */
-export function codeThreadBranches(
+export function checkoutThreadBranches(
   persistence: Pick<
     PersistenceService,
     "readThreadWithCheckout" | "readThreadsWithCheckout" | "readProject"
@@ -1976,7 +1977,7 @@ export function codeThreadBranches(
    * Set for a Code thread alone: a Work thread's merge is let through by Full
    * access, not by a switch it does not have.
    */
-  readonly codeThread?: true;
+  readonly checkoutThread?: true;
 } {
   let thread: ThreadWithCheckout | undefined;
   try {
@@ -1987,7 +1988,7 @@ export function codeThreadBranches(
   if (thread === undefined) return { otherThreadBranches: [], agentsMayMerge: true };
   const own = thread;
   return {
-    codeThread: true,
+    checkoutThread: true,
     ownBranch: own.deliveryTarget.branchIntent,
     // A Code thread whose Project cannot be read is refused its merge.
     agentsMayMerge: codeProjectAgentsMayMerge(persistence.readProject(own.projectId)),

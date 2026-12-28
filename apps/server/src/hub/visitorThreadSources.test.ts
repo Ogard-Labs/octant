@@ -83,7 +83,7 @@ describe("a Work thread as a visitor reads it", () => {
     throw new Error("A Work read uses no database.");
   };
 
-  function workThreads(overrides: Partial<WorkVisitorThreads> = {}): WorkVisitorThreads {
+  function folderThreads(overrides: Partial<WorkVisitorThreads> = {}): WorkVisitorThreads {
     const turn = {
       requestId: decodeWorkTurnRequestId("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
       turnId: "turn-1",
@@ -107,7 +107,7 @@ describe("a Work thread as a visitor reads it", () => {
   }
 
   it("shows a Work thread's messages and state, and never its tool output or files", () => {
-    const source = visitorThreadSource(unusedConnection, () => ({}), workThreads());
+    const source = visitorThreadSource(unusedConnection, () => ({}), folderThreads());
     const read = source.read("work", "11111111-1111-4111-8111-111111111111");
     expect(read).toEqual({
       status: "found",
@@ -130,7 +130,7 @@ describe("a Work thread as a visitor reads it", () => {
       visitorThreadSource(
         unusedConnection,
         () => ({}),
-        workThreads({
+        folderThreads({
           turns: () => [
             {
               requestId: decodeWorkTurnRequestId("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
@@ -172,7 +172,7 @@ describe("a Work thread as a visitor reads it", () => {
     const source = visitorThreadSource(
       unusedConnection,
       () => ({}),
-      workThreads({
+      folderThreads({
         turns: () => [
           {
             requestId: decodeWorkTurnRequestId("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
@@ -202,7 +202,7 @@ describe("a Work thread as a visitor reads it", () => {
       visitorThreadSource(
         unusedConnection,
         () => ({}),
-        workThreads({
+        folderThreads({
           turns: () => [
             {
               requestId: decodeWorkTurnRequestId("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
@@ -234,7 +234,7 @@ describe("a Work thread as a visitor reads it", () => {
     const gone = visitorThreadSource(
       unusedConnection,
       () => ({}),
-      workThreads({ thread: () => undefined }),
+      folderThreads({ thread: () => undefined }),
     );
     expect(gone.read("work", "11111111-1111-4111-8111-111111111111")).toEqual({
       status: "missing",
@@ -242,13 +242,13 @@ describe("a Work thread as a visitor reads it", () => {
     const deleting = visitorThreadSource(
       unusedConnection,
       () => ({}),
-      workThreads({ thread: () => ({ title: "Old", lifecycle: "deleting" }) }),
+      folderThreads({ thread: () => ({ title: "Old", lifecycle: "deleting" }) }),
     );
     expect(deleting.read("work", "11111111-1111-4111-8111-111111111111")).toEqual({
       status: "missing",
     });
     expect(
-      visitorThreadSource(unusedConnection, () => ({}), workThreads()).read("work", "not an id"),
+      visitorThreadSource(unusedConnection, () => ({}), folderThreads()).read("work", "not an id"),
     ).toEqual({ status: "missing" });
     expect(
       visitorThreadSource(unusedConnection, () => ({})).read(

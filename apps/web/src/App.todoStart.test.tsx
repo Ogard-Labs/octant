@@ -18,8 +18,8 @@ import {
   openMoreDestination,
   chats,
   client,
-  createdChatThreadId,
-  workThreadId,
+  createdFolderlessThreadId,
+  folderThreadId,
   projectId,
   projectWindowCapability,
   projects,
@@ -27,7 +27,7 @@ import {
   windowId,
 } from "./App.test-fixtures";
 
-useFirstSendDisk(createdChatThreadId, workThreadId);
+useFirstSendDisk(createdFolderlessThreadId, folderThreadId);
 const HOST = "11111111-1111-4111-8111-111111111111";
 const TODO = "00000000-0000-4000-8000-0000000000c1";
 const AT = "2026-11-14T10:00:00.000Z";
@@ -228,7 +228,7 @@ describe("starting a thread from a to-do", () => {
         expect(change).toHaveBeenCalledWith({
           kind: "link-todo-thread",
           todoId: TODO,
-          thread: { hostId: HOST, threadId: createdChatThreadId, mode: "chat" },
+          thread: { hostId: HOST, threadId: createdFolderlessThreadId, mode: "chat" },
         }),
       );
       expect(chatApi.execute).toHaveBeenCalledWith(

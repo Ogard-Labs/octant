@@ -79,7 +79,7 @@ import { useNewThreadAttachments, type HeldAttachment } from "./useNewThreadAtta
 import { t } from "../language/translate";
 
 /** Context passed when starting a Code thread from a pull request. */
-export interface PullRequestCodeThreadSource {
+export interface PullRequestCheckoutThreadSource {
   readonly hostId: string;
   readonly projectId: string;
   readonly repositoryOwner: string;
@@ -94,7 +94,7 @@ export interface PullRequestCodeThreadSource {
 }
 
 /** An issue a new Code thread starts from, by the reference its computer reads it with. */
-export interface IssueCodeThreadSource {
+export interface IssueCheckoutThreadSource {
   readonly hostId: string;
   /** How the prompt and the page name it, such as `acme/octant#41` or `ENG-12`. */
   readonly reference: string;
@@ -109,9 +109,9 @@ export interface IssueCodeThreadSource {
 export interface NewThread {
   readonly openNewThread: () => void;
   /** Opens the New thread page in Code mode pre-scoped to one pull request. */
-  readonly startCodeThreadFromPullRequest: (source: PullRequestCodeThreadSource) => void;
+  readonly startCheckoutThreadFromPullRequest: (source: PullRequestCheckoutThreadSource) => void;
   /** Opens the New thread page in Code mode on one issue; nothing starts until Send. */
-  readonly startCodeThreadFromIssue: (source: IssueCodeThreadSource) => void;
+  readonly startCheckoutThreadFromIssue: (source: IssueCheckoutThreadSource) => void;
   /** Why this computer takes no new thread from the phone; New is off while it stands. */
   readonly accessReason: string | undefined;
   /** What a new thread waits on besides access: a computer gone stale. */
@@ -189,7 +189,7 @@ interface RetainedNewThreadDraft {
   readonly linkedBranch?: string | undefined;
   readonly todoSource?: { readonly todoId: string; readonly projectId?: string } | undefined;
   readonly pullRequestSource?: { readonly number: number; readonly projectId: string } | undefined;
-  readonly issueSource?: IssueCodeThreadSource | undefined;
+  readonly issueSource?: IssueCheckoutThreadSource | undefined;
 }
 
 interface PendingPromptHints {
@@ -425,7 +425,7 @@ export function NewThreadProvider(props: {
   const [pullRequestSource, setPullRequestSource] = useState<
     { readonly number: number; readonly projectId: string } | undefined
   >();
-  const [issueSource, setIssueSource] = useState<IssueCodeThreadSource | undefined>();
+  const [issueSource, setIssueSource] = useState<IssueCheckoutThreadSource | undefined>();
   const [pendingRetry, setCodeRetry] = useState<PendingCodeRetry>();
   // The person's choices for the next Code thread; a Project's own habit
   // stands until they choose where it starts.
@@ -1224,8 +1224,8 @@ export function NewThreadProvider(props: {
     setCodeRetry(undefined);
     openPage();
   }, [codeRetry, firstFiles.held.length, hostId, openPage, pendingRetry]);
-  const startCodeThreadFromPullRequest = useCallback(
-    (source: PullRequestCodeThreadSource) => {
+  const startCheckoutThreadFromPullRequest = useCallback(
+    (source: PullRequestCheckoutThreadSource) => {
       if (creatingRef.current) return;
       retainCurrentDraft();
       setSelectedTerminalSession(undefined);
@@ -1256,8 +1256,8 @@ export function NewThreadProvider(props: {
     },
     [openPage, retainCurrentDraft, setPlacementHostId],
   );
-  const startCodeThreadFromIssue = useCallback(
-    (source: IssueCodeThreadSource) => {
+  const startCheckoutThreadFromIssue = useCallback(
+    (source: IssueCheckoutThreadSource) => {
       if (creatingRef.current) return;
       retainCurrentDraft();
       setSelectedTerminalSession(undefined);
@@ -1583,8 +1583,8 @@ export function NewThreadProvider(props: {
   const value = useMemo<NewThread>(
     () => ({
       openNewThread,
-      startCodeThreadFromPullRequest,
-      startCodeThreadFromIssue,
+      startCheckoutThreadFromPullRequest,
+      startCheckoutThreadFromIssue,
       accessReason: placementAccessReason,
       staleReason:
         placementTransport === undefined || staleGate.allowProductMutations || waits
@@ -1596,8 +1596,8 @@ export function NewThreadProvider(props: {
       placementAccessReason,
       placementTransport,
       staleGate,
-      startCodeThreadFromIssue,
-      startCodeThreadFromPullRequest,
+      startCheckoutThreadFromIssue,
+      startCheckoutThreadFromPullRequest,
       waits,
     ],
   );

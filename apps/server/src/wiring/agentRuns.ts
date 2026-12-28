@@ -12,7 +12,7 @@ import {
   modelRolesRouteHelpers,
   readsAsWorkCoordinator,
   resolveOrchestrationModelOptionValues,
-  workThreadAccessOf,
+  folderAccessOf,
 } from "@octant/domain";
 import { appToolLevelForThread } from "../providers/providerNativeSetup";
 import {
@@ -44,7 +44,7 @@ import {
   type AgentRunId,
   type HelperQuestionRequest,
   type AgentRunParentThreadId,
-  type ChatThreadView,
+  type FolderlessThreadView,
   type ThreadId,
   decodeThreadId,
   decodeMultiModelRoutingVendorId,
@@ -76,15 +76,15 @@ import {
   windowShowsAgentRunThread,
   parentRunsAtFullAccess,
 } from "../agentRun/authorizeAgentRunCreation";
-import { AgentRunChildCodeThreads } from "../agentRun/agentRunChildCodeThreads";
+import { AgentRunChildCheckoutThreads } from "../agentRun/agentRunChildCheckoutThreads";
 import {
   AgentRunChildResources,
   createAgentRunChildToolHosts,
 } from "../agentRun/agentRunChildTools";
 import { isRoutineHostScope } from "../routineHostScope";
 import { stableCodeFileId } from "./code";
-import { readChatThreadView } from "../chat/chatService";
-import { WorkThreadProjection } from "../work/workThreadProjection";
+import { readFolderlessThreadView } from "../chat/chatService";
+import { FolderThreadProjection } from "../work/folderThreadProjection";
 import { awaitsLeadApproval } from "../harness/leadApprovalAttention";
 import { ManagedWorktreeReceiptStore } from "../code/managedWorktreeReceiptStore";
 import { ManagedWorktreeSetReceiptStore } from "../code/managedWorktreeSetReceiptStore";
@@ -176,7 +176,7 @@ import {
   runningManagedRunName,
   type ThreadUnfinishedWorkPorts,
 } from "../sideTasks/threadUnfinishedWork";
-import { runningProviderChild } from "../code/codeThreadMetadataService";
+import { runningProviderChild } from "../code/checkoutThreadMetadataService";
 import {
   recordSideTaskReportIngestion,
   type SideTaskReportAdmission,
@@ -431,7 +431,7 @@ export function createAgentRunRouteAuthority(input: {
 
 function resolveAgentRunCenterContext(input: {
   readonly persistence: PersistenceService;
-  readonly workThreadProjection: WorkThreadProjection;
+  readonly folderThreadProjection: FolderThreadProjection;
   readonly parentThreadId: AgentRunParentThreadId;
   readonly mode: OctantMode;
   readonly requestId: AgentRun["requestId"];
@@ -467,7 +467,7 @@ function resolveAgentRunCenterContext(input: {
  */
 export function resolveHarnessThreadFacts(input: {
   readonly persistence: PersistenceService;
-  readonly workThreadProjection: WorkThreadProjection;
+  readonly folderThreadProjection: FolderThreadProjection;
   readonly threadId: string;
   readonly mode: OctantMode;
 }): { readonly title: string; readonly projectId?: ProjectId } | undefined {
@@ -476,7 +476,7 @@ export function resolveHarnessThreadFacts(input: {
       input.mode === "chat"
         ? readToolEnabledThreadWithoutFolder(input.persistence, decodeThreadId(input.threadId))
         : input.mode === "work"
-          ? input.workThreadProjection.read(decodeThreadId(input.threadId))
+          ? input.folderThreadProjection.read(decodeThreadId(input.threadId))
           : input.persistence.readThreadWithCheckout(decodeThreadId(input.threadId));
     if (thread === undefined) return undefined;
     return {
@@ -491,7 +491,7 @@ export function resolveHarnessThreadFacts(input: {
 
 export function resolveAgentRunParentThreadTitle(input: {
   readonly persistence: PersistenceService;
-  readonly workThreadProjection: WorkThreadProjection;
+  readonly folderThreadProjection: FolderThreadProjection;
   readonly parentThreadId: AgentRunParentThreadId;
   readonly mode: OctantMode;
 }): string | undefined {
@@ -505,7 +505,7 @@ export function resolveAgentRunParentThreadTitle(input: {
   }
   if (input.mode === "work") {
     try {
-      return input.workThreadProjection.read(threadId as never)?.title;
+      return input.folderThreadProjection.read(threadId as never)?.title;
     } catch {
       return undefined;
     }
@@ -530,7 +530,7 @@ export function resolveAgentRunParentThreadTitle(input: {
  * from, not the parent's whole history.
  */
 export function admittedParentChatContext(
-  view: ChatThreadView,
+  view: FolderlessThreadView,
 ): ReadonlyArray<ProviderContextBlock> {
   if (view.thread?.toolsOff === true) return [];
   const bodies = new Map(view.contents.map((content) => [String(content.contentId), content.body]));
@@ -642,8 +642,8 @@ function outsideContentGatesHelpers(
  */
 export function helpersFollowModelRoles(input: {
   readonly persistence: Pick<PersistenceService, "readThreadWithCheckout">;
-  readonly workThreadProjection: Pick<WorkThreadProjection, "read"> & {
-    readonly projectConversationId?: WorkThreadProjection["projectConversationId"];
+  readonly folderThreadProjection: Pick<FolderThreadProjection, "read"> & {
+    readonly projectConversationId?: FolderThreadProjection["projectConversationId"];
   };
   readonly workCoordinatorProjection: Pick<
     AgentRunsDependencies["workCoordinatorProjection"],
@@ -661,12 +661,13 @@ export function helpersFollowModelRoles(input: {
         case "chat":
           return false;
         case "work": {
-          const thread = input.workThreadProjection.read(decodeThreadId(input.threadId));
+          const thread = input.folderThreadProjection.read(decodeThreadId(input.threadId));
           if (thread === undefined) return false;
           return (
             thread.coordinatorThreadId !== undefined ||
             (thread.lifecycle === "active" &&
-              input.workThreadProjection.projectConversationId?.(thread.projectId) === thread.id) ||
+              input.folderThreadProjection.projectConversationId?.(thread.projectId) ===
+                thread.id) ||
             readsAsWorkCoordinator({
               thread,
               designation: input.workCoordinatorProjection.readDesignation(thread.projectId),
@@ -720,7 +721,7 @@ export function unnamedHelperModelOf(
           return input.persistence.readThreadWithoutFolder(decodeThreadId(input.threadId))
             ?.helperModel;
         case "work":
-          return input.workThreadProjection.read(decodeThreadId(input.threadId))?.helperModel;
+          return input.folderThreadProjection.read(decodeThreadId(input.threadId))?.helperModel;
         case "code":
           return input.persistence.readThreadWithCheckout(decodeThreadId(input.threadId))
             ?.helperModel;
@@ -854,7 +855,7 @@ export type AgentRunsDependencies = Pick<ServerStart, "options" | "persistence">
     | "providerRuntimeRegistry"
     | "selectCodeConversation"
     | "workCoordinatorProjection"
-    | "workThreadProjection"
+    | "folderThreadProjection"
     | "workTurnProjection"
     | "resolveThreadStrict"
   > & {
@@ -918,7 +919,7 @@ export function agentsHostAsks(
 }
 
 export function wireAgentRuns(deps: AgentRunsDependencies) {
-  const inputSource = conversationInputSource(deps.persistence, deps.workThreadProjection);
+  const inputSource = conversationInputSource(deps.persistence, deps.folderThreadProjection);
   const {
     readWindowReach,
     hostDrain,
@@ -948,7 +949,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     runningWorkTurnAccess,
     runningWorkTurnSandbox,
     windowAuthorityStore,
-    workThreadProjection,
+    folderThreadProjection,
     workTurnProjection,
   } = deps;
 
@@ -1227,7 +1228,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
             : undefined;
         }
         case "work": {
-          const thread = workThreadProjection.read(decodeThreadId(id));
+          const thread = folderThreadProjection.read(decodeThreadId(id));
           if (thread?.lifecycle !== "active") return undefined;
           const strict = resolveThreadStrict(id);
           // Before a turn starts its live grant has no running level to
@@ -1236,7 +1237,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
             forComposer &&
             strict &&
             ((thread.coordinatorThreadId === undefined &&
-              workThreadProjection.projectConversationId(thread.projectId) === thread.id) ||
+              folderThreadProjection.projectConversationId(thread.projectId) === thread.id) ||
               readsAsWorkCoordinator({
                 thread,
                 designation: deps.workCoordinatorProjection.readDesignation(thread.projectId),
@@ -1332,7 +1333,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     toolAllowed: isToolAllowedByAllowlist,
   });
   const childResources = new AgentRunChildResources();
-  const childCodeThreads = new AgentRunChildCodeThreads({
+  const childCheckoutThreads = new AgentRunChildCheckoutThreads({
     readThread: (id) => persistence.readThreadWithCheckout(id),
     readCheckout: (id) => persistence.readCodeCheckout(id),
     fileId: stableCodeFileId,
@@ -1850,7 +1851,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
                 String(parentThreadId),
               ).externalContentIngested,
               readThread: (id) => readToolEnabledThreadWithoutFolder(persistence, id),
-              readView: (id) => readChatThreadView(persistence, id),
+              readView: (id) => readFolderlessThreadView(persistence, id),
             });
             return selected.status === "available" ? selected : { unavailable: selected.reason };
           }
@@ -1863,7 +1864,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
               ? admittedParentWorkContext({
                   threadId: decodeThreadId(String(parentThreadId)),
                   externalContentIngested,
-                  readThread: (id) => workThreadProjection.read(id),
+                  readThread: (id) => folderThreadProjection.read(id),
                   readTurns: (id) => workTurnProjection.listForThread(id),
                 })
               : selectCodeConversation(decodeThreadId(String(parentThreadId)));
@@ -1895,7 +1896,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     readonly forComposer?: true;
   }) => {
     const executionPolicy =
-      input.ceiling === undefined ? undefined : workThreadAccessOf(input.ceiling).executionPolicy;
+      input.ceiling === undefined ? undefined : folderAccessOf(input.ceiling).executionPolicy;
     const raw = agentRunTargetsFor(input.projectId, executionPolicy);
     if (input.forComposer) {
       return {
@@ -2070,7 +2071,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
       const settings = nativeHarnessRoutingStore.host();
       return unnamedHelperModelOf({
         persistence,
-        workThreadProjection,
+        folderThreadProjection,
         workCoordinatorProjection: deps.workCoordinatorProjection,
         isCodeCoordinator: coordinatorWorkersHolder.isCoordinator,
         helpersOfStartedThreads: settings.helpersOfStartedThreads,
@@ -2400,7 +2401,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     resolveCenterContext: ({ parentThreadId, mode, requestId, workspaceReceipt }) =>
       resolveAgentRunCenterContext({
         persistence,
-        workThreadProjection: workThreadProjection,
+        folderThreadProjection: folderThreadProjection,
         parentThreadId,
         mode,
         requestId,
@@ -2482,7 +2483,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     keepAwakePolicy: () => effectiveKeepAwakePolicy(agentRunSettingsStore.current().resourcePolicy),
     agentsManagedToolsFor,
     capacityScheduler,
-    childCodeThreads,
+    childCheckoutThreads,
     childResources,
     childToolHost,
     contributeChildTools,

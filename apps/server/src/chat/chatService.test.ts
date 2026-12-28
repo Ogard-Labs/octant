@@ -67,8 +67,8 @@ import { SideChatSidecarStore } from "./sideChatSidecarStore";
 import { createHash } from "node:crypto";
 import {
   ThreadMentionService,
-  createChatThreadMentionDirectory,
-  createChatSideChatThreadFactory,
+  createFolderlessThreadMentionDirectory,
+  createFolderlessSideChatFactory,
   sideChatReturnContextResolver,
   threadMentionContextResolver,
 } from "./threadMentionService";
@@ -185,11 +185,11 @@ import {
   readChatAttempt,
   readChatContent,
   readChatSettings,
-  readChatThreadView,
+  readFolderlessThreadView,
   ChatProjection,
-  readChatThreadWindow,
+  readFolderlessThreadWindow,
   readPendingChatPurges,
-  searchChatThreads,
+  searchFolderlessThreads,
   searchChatTranscript,
   readArchivedThreadsWithoutFolder,
   readChatNavigation,
@@ -427,7 +427,7 @@ function openFixture(options?: {
     readonly threadMentionIds: ReadonlyArray<MentionableThreadId>;
     readonly readerThreadId: string;
     readonly windowId?: WindowId;
-  }) => Promise<ReadonlyArray<import("./chatService").ChatThreadMentionContext>>;
+  }) => Promise<ReadonlyArray<import("./chatService").FolderlessThreadMentionContext>>;
   readonly turnOutcome?:
     | "completed"
     | "waiting"
@@ -648,7 +648,7 @@ function openFixture(options?: {
     }),
     readChatSettings: () => readChatSettings(connection),
     readThreadWithoutFolder: (threadId: ThreadId) =>
-      readChatThreadView(connection, threadId)?.thread,
+      readFolderlessThreadView(connection, threadId)?.thread,
     readThreadsWithoutFolder: () => {
       const rows = connection
         .prepare(
@@ -662,14 +662,15 @@ function openFixture(options?: {
     readArchivedThreadsWithoutFolder: (
       options: Parameters<typeof readArchivedThreadsWithoutFolder>[1],
     ) => readArchivedThreadsWithoutFolder(connection, options),
-    readChatThreadView: (threadId: ThreadId) => readChatThreadView(connection, threadId),
-    readChatThreadWindow: (
+    readFolderlessThreadView: (threadId: ThreadId) =>
+      readFolderlessThreadView(connection, threadId),
+    readFolderlessThreadWindow: (
       threadId: ThreadId,
-      request: Parameters<PersistenceService["readChatThreadWindow"]>[1],
-    ) => readChatThreadWindow(connection, threadId, request),
+      request: Parameters<PersistenceService["readFolderlessThreadWindow"]>[1],
+    ) => readFolderlessThreadWindow(connection, threadId, request),
     readChatContent: (contentId: string) => readChatContent(connection, contentId),
     readChatAttempt: (attemptId: string) => readChatAttempt(connection, attemptId),
-    searchChatThreads: (query: string) => searchChatThreads(connection, query),
+    searchFolderlessThreads: (query: string) => searchFolderlessThreads(connection, query),
     searchChatTranscript: (query: string, excludeThreadIds?: ReadonlySet<string>) =>
       searchChatTranscript(connection, query, excludeThreadIds ?? new Set()),
     readPendingChatPurges: () => readPendingChatPurges(connection),
@@ -4914,7 +4915,7 @@ describe("ChatService", () => {
     expect(
       attachmentStore.claimQueued(created.thread.id, "queued-message", [
         {
-          chatThreadId: upload.threadId,
+          folderlessThreadId: upload.threadId,
           chatAttachmentId: upload.id,
           displayName: upload.displayName,
           size: upload.byteLength,
@@ -4936,7 +4937,7 @@ describe("ChatService", () => {
         bytes: new Uint8Array([9]),
       }),
     ).rejects.toMatchObject({ failure: { category: "invalid" } });
-    const readView = vi.spyOn(persistence, "readChatThreadView");
+    const readView = vi.spyOn(persistence, "readFolderlessThreadView");
     await service.recoverManagedAttachments();
     expect(readView).not.toHaveBeenCalled();
     expect(service.read(created.thread.id)).toEqual(before);
@@ -4984,7 +4985,7 @@ describe("ChatService", () => {
       attachmentIds: [retained.id],
     });
 
-    const readView = vi.spyOn(persistence, "readChatThreadView");
+    const readView = vi.spyOn(persistence, "readFolderlessThreadView");
     await service.recoverManagedAttachments();
     expect(readView).not.toHaveBeenCalled();
 
@@ -8681,7 +8682,7 @@ describe("ChatService", () => {
     expect(
       attachmentStore.claimQueued(created.thread.id, "queued-message", [
         {
-          chatThreadId: upload.threadId,
+          folderlessThreadId: upload.threadId,
           chatAttachmentId: upload.id,
           displayName: upload.displayName,
           size: upload.byteLength,
@@ -8748,7 +8749,9 @@ describe("ChatService", () => {
       }),
     ).rejects.toMatchObject({ failure: { category: "unavailable" } });
     expect(persistence.readThreadWithoutFolder(created.thread.id)?.lifecycle).toBe("deleting");
-    expect(persistence.readChatThreadView(created.thread.id)?.attachments).toContainEqual(upload);
+    expect(persistence.readFolderlessThreadView(created.thread.id)?.attachments).toContainEqual(
+      upload,
+    );
     expect(
       readFileSync(
         join(
@@ -13080,7 +13083,7 @@ describe("ChatService provider session recovery", () => {
         },
       ],
     });
-    expect(persistence.readChatThreadView(thread.id)?.turns).toHaveLength(1);
+    expect(persistence.readFolderlessThreadView(thread.id)?.turns).toHaveLength(1);
 
     await expect(service.reapStaleProviderSessions({ staleAfterMs: 0 })).resolves.toMatchObject({
       reaped: 1,
@@ -13307,7 +13310,7 @@ describe("ChatService provider session recovery", () => {
       title: "Cut off",
     });
     const readThreads = vi.spyOn(persistence, "readThreadsWithoutFolder");
-    const readView = vi.spyOn(persistence, "readChatThreadView");
+    const readView = vi.spyOn(persistence, "readFolderlessThreadView");
 
     const { cutOff } = await service.reapStaleProviderSessions({ staleAfterMs: 0 });
 
@@ -15420,7 +15423,7 @@ describe("a Chat thread made from a thread marked with outside content", () => {
     markThread(fixture, source.sourceId);
     const restore = createCheckpointChatPort({
       readThreadWithoutFolder: (id) => fixture.service.read(id).thread,
-      readChatThreadView: (id) => fixture.service.read(id),
+      readFolderlessThreadView: (id) => fixture.service.read(id),
       readProject: () => undefined,
       execute: (command) => fixture.service.execute(command),
     });
@@ -15827,7 +15830,7 @@ describe("handing a Chat conversation to a new provider session", () => {
             supports: () => supports,
             read: (reference) =>
               store.read({
-                chatThreadId: decodeThreadId(reference.source.threadId),
+                folderlessThreadId: decodeThreadId(reference.source.threadId),
                 chatAttachmentId: decodeChatAttachmentId(reference.source.attachmentId),
                 displayName: reference.displayName,
                 size: reference.byteLength,
@@ -15869,7 +15872,7 @@ describe("handing a Chat conversation to a new provider session", () => {
           supports: () => true,
           read: (reference) =>
             store.read({
-              chatThreadId: decodeThreadId(reference.source.threadId),
+              folderlessThreadId: decodeThreadId(reference.source.threadId),
               chatAttachmentId: decodeChatAttachmentId(reference.source.attachmentId),
               displayName: reference.displayName,
               size: reference.byteLength,
@@ -16144,12 +16147,12 @@ describe("handing a Chat conversation to a new provider session", () => {
     mentions = new ThreadMentionService({
       sidecars,
       captureConnectorHistory: policy.capture,
-      sideChatThreads: createChatSideChatThreadFactory({
+      sideChatThreads: createFolderlessSideChatFactory({
         execute: (command) => service.execute(command),
-        read: (id) => fixture.persistence.readChatThreadView(id),
+        read: (id) => fixture.persistence.readFolderlessThreadView(id),
       }),
       directories: [
-        createChatThreadMentionDirectory({
+        createFolderlessThreadMentionDirectory({
           bootstrap: () => service.bootstrap(),
           read: (id) => service.read(id),
         }),
@@ -16888,12 +16891,12 @@ describe("handing a Chat conversation to a new provider session", () => {
     const { service, fakeDriver } = fixture;
     mentions = new ThreadMentionService({
       sidecars,
-      sideChatThreads: createChatSideChatThreadFactory({
+      sideChatThreads: createFolderlessSideChatFactory({
         execute: (command) => service.execute(command),
-        read: (id) => fixture.persistence.readChatThreadView(id),
+        read: (id) => fixture.persistence.readFolderlessThreadView(id),
       }),
       directories: [
-        createChatThreadMentionDirectory({
+        createFolderlessThreadMentionDirectory({
           bootstrap: () => service.bootstrap(),
           read: (id) => service.read(id),
         }),
@@ -17301,7 +17304,7 @@ describe("person-returned Side Chat admission", () => {
     const { service, fakeDriver } = fixture;
     mentions = new ThreadMentionService({
       sidecars: registry,
-      sideChatThreads: createChatSideChatThreadFactory({
+      sideChatThreads: createFolderlessSideChatFactory({
         execute: (command) => service.execute(command),
         read: (id) => {
           try {
@@ -17319,7 +17322,7 @@ describe("person-returned Side Chat admission", () => {
         }
       },
       directories: [
-        createChatThreadMentionDirectory({
+        createFolderlessThreadMentionDirectory({
           bootstrap: () => service.bootstrap(),
           read: (id) => service.read(id),
         }),

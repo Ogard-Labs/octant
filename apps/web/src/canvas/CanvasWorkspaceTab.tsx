@@ -2700,7 +2700,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       ...(onStartCodeTask === undefined || studioProjectId === null || props.tab.mode === "chat"
         ? {}
         : {
-            startCodeThread: (prompt: string) =>
+            startCheckoutThread: (prompt: string) =>
               onStartCodeTask({ mode: "code", projectId: studioProjectId, prompt }),
           }),
     });

@@ -5,14 +5,14 @@ import {
   decodeCodeBootstrap,
   decodeCodeBoardView,
   decodeThreadWithFolderGrant,
-  decodeWorkThreadBootstrap,
+  decodeFolderThreadBootstrap,
 } from "@octant/contracts";
 import { listMobileInbox, type MobileRemoteTransport } from "./mobileInboxClient";
 
 const hostId = "11111111-1111-4111-8111-111111111111";
 const now = "2026-08-05T10:00:00.000Z";
 
-const chatThread = decodeThreadWithoutFolder({
+const folderlessThread = decodeThreadWithoutFolder({
   id: "00000000-0000-4000-8000-000000000001",
   title: "Shared chat",
   lifecycle: "active",
@@ -26,7 +26,7 @@ const chatThread = decodeThreadWithoutFolder({
   updatedAt: now,
 });
 
-const workThread = decodeThreadWithFolderGrant({
+const folderThread = decodeThreadWithFolderGrant({
   id: "00000000-0000-4000-8000-000000000101",
   projectId: "20000000-0000-4000-8000-000000000001",
   title: "Shared work",
@@ -48,10 +48,10 @@ const chatBootstrap = decodeChatBootstrap({
     version: 1,
     updatedAt: now,
   },
-  threads: [chatThread],
+  threads: [folderlessThread],
 });
 
-const workBootstrap = decodeWorkThreadBootstrap({ threads: [workThread] });
+const workBootstrap = decodeFolderThreadBootstrap({ threads: [folderThread] });
 
 const codeBootstrap = decodeCodeBootstrap({
   settings: {

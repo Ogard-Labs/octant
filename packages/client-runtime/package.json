@@ -44,7 +44,7 @@
     "./active-work-client": "./src/activeWorkClient.ts",
     "./thread-move-request-client": "./src/threadMoveRequestClient.ts",
     "./thread-visitor-links-client": "./src/threadVisitorLinksClient.ts",
-    "./work-thread-client": "./src/workThreadClient.ts",
+    "./folder-thread-client": "./src/folderThreadClient.ts",
     "./work-turn-client": "./src/workTurnClient.ts",
     "./work-turn-stream-frames": "./src/workTurnStreamFrames.ts",
     "./typed-claim": "./src/typedClaim.ts",

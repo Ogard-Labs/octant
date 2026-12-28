@@ -2490,14 +2490,14 @@ function surfaceTab(
     };
   }
   if (mode !== "code" || threadId === undefined) return undefined;
-  const codeThreadId = decodeThreadId(String(threadId));
+  const checkoutThreadId = decodeThreadId(String(threadId));
   if (surface === "terminal") {
     return {
       kind: "code-terminal",
       id: newTabId(),
       mode: "code",
       title: "Terminal",
-      threadId: codeThreadId,
+      threadId: checkoutThreadId,
       terminalId: decodeCodeTerminalId(crypto.randomUUID()),
     };
   }
@@ -2507,7 +2507,7 @@ function surfaceTab(
       id: newTabId(),
       mode: "code",
       title: "Git",
-      threadId: codeThreadId,
+      threadId: checkoutThreadId,
     };
   }
   if (surface === "diff") {
@@ -2516,7 +2516,7 @@ function surfaceTab(
       id: newTabId(),
       mode: "code",
       title: "Review",
-      threadId: codeThreadId,
+      threadId: checkoutThreadId,
     };
   }
   return undefined;

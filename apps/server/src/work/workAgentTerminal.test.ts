@@ -16,7 +16,7 @@ const start = (folder: string, overrides: Partial<WorkTerminalStart> = {}): Work
   ...overrides,
 });
 
-const WORK_THREAD = "33333333-3333-4333-8333-333333333333";
+const FOLDER_THREAD = "33333333-3333-4333-8333-333333333333";
 const call = (body: unknown) => ({ name: "octant_terminal", inputJson: JSON.stringify(body) });
 
 function terminals() {
@@ -93,7 +93,7 @@ function tools(
   const service = overrides.service ?? terminals();
   let posture = overrides.posture ?? "approval-gated";
   const set = createWorkTerminalTools({
-    threadId: WORK_THREAD,
+    threadId: FOLDER_THREAD,
     projectId: "77777777-7777-4777-8777-777777777777",
     terminals: service as never,
     posture: () => posture,
@@ -206,7 +206,7 @@ describe("a Work thread's terminal", () => {
     const service = terminals();
     let active = true;
     const set = createWorkTerminalTools({
-      threadId: WORK_THREAD,
+      threadId: FOLDER_THREAD,
       projectId: "77777777-7777-4777-8777-777777777777",
       terminals: service as never,
       folder: async () => "/work/folder",
@@ -309,7 +309,7 @@ describe("a Work thread's terminal", () => {
     const launched = async (posture: "approval-gated" | "auto-accept-edits" | "full-access") => {
       const service = terminals();
       const set = createWorkTerminalTools({
-        threadId: WORK_THREAD,
+        threadId: FOLDER_THREAD,
         projectId: "77777777-7777-4777-8777-777777777777",
         terminals: service as never,
         folder: async () => "/work/folder",
@@ -405,7 +405,7 @@ describe("a Work thread's terminal", () => {
     const service = terminals();
     const ask = vi.fn(async (_summary: string, _command: string) => "approved" as const);
     const set = createWorkTerminalTools({
-      threadId: WORK_THREAD,
+      threadId: FOLDER_THREAD,
       projectId: "77777777-7777-4777-8777-777777777777",
       terminals: service as never,
       folder: async () => "C:\\work",

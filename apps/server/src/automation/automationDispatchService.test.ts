@@ -71,7 +71,7 @@ import {
 } from "../work/workTurnProjection";
 import { createAutomationWorkDispatchPort } from "./automationWorkDispatchPort";
 import {
-  decodeStartWorkThreadTurnCommand,
+  decodeStartFolderThreadTurnCommand,
   decodeWorkTurnRequestId,
   decodeWorkTurnAccepted,
   decodeWorkTurnUpdated,
@@ -381,7 +381,7 @@ async function persistedWorkRoutine(
       turns: {
         startFirstTurn: async (_scope, raw) => {
           ++starts;
-          const command = decodeStartWorkThreadTurnCommand(raw);
+          const command = decodeStartFolderThreadTurnCommand(raw);
           const accepted = decodeWorkTurnAccepted({
             kind: "turn-accepted",
             requestId: command.requestId,

@@ -4,9 +4,9 @@ import { Schema } from "effect";
 import { ThreadId } from "./threadId";
 import {
   CodeCommandResult,
-  CreateCodeThreadCommand,
-  CreateManagedCodeThreadCommand,
-  MAX_CODE_THREAD_TITLE_LENGTH,
+  CreateCheckoutThreadCommand,
+  CreateManagedCheckoutThreadCommand,
+  MAX_CHECKOUT_THREAD_TITLE_LENGTH,
 } from "./code";
 import { CoordinatorWorkerChoice, MAX_COORDINATOR_START_AFTER } from "./coordinator";
 import { AggregateVersion, UtcTimestamp } from "./events";
@@ -69,7 +69,7 @@ const CodePlannerProposalFields = {
   plannerThreadId: ThreadId,
   title: Schema.Trimmed.check(
     Schema.isNonEmpty(),
-    Schema.isMaxLength(MAX_CODE_THREAD_TITLE_LENGTH),
+    Schema.isMaxLength(MAX_CHECKOUT_THREAD_TITLE_LENGTH),
   ),
   intent: Schema.Trimmed.check(
     Schema.isNonEmpty(),
@@ -239,8 +239,8 @@ export type CodePlannerCommandOutcome = typeof CodePlannerCommandOutcome.Type;
  * proposal takes no shortcut the user could not take by hand.
  */
 export const CodePlannerThreadCreation = Schema.Union([
-  CreateManagedCodeThreadCommand,
-  CreateCodeThreadCommand,
+  CreateManagedCheckoutThreadCommand,
+  CreateCheckoutThreadCommand,
 ]);
 export type CodePlannerThreadCreation = typeof CodePlannerThreadCreation.Type;
 

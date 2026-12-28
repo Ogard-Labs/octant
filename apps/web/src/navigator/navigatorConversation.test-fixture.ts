@@ -1,7 +1,7 @@
 import type { ChatClient } from "@octant/client-runtime/chat-client";
 import type { NavigatorAssistantSnapshot } from "@octant/contracts";
 import { decodeThreadId } from "@octant/contracts/thread-id";
-import { decodeChatBootstrap, decodeChatThreadView } from "@octant/contracts/chat";
+import { decodeChatBootstrap, decodeFolderlessThreadView } from "@octant/contracts/chat";
 import type { ProviderRegistrySnapshot } from "@octant/contracts/providers";
 import { buildModelPickerGroups } from "@octant/domain";
 import { vi } from "vitest";
@@ -125,7 +125,7 @@ export function navigatorConversation(requested: string[] = []): NavigatorConver
     ),
     thread: vi.fn(async (id: unknown) => {
       requested.push(String(id));
-      return decodeChatThreadView({
+      return decodeFolderlessThreadView({
         thread: thread(),
         turns: [],
         lastSequence: 1,

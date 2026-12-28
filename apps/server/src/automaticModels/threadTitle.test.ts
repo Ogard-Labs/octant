@@ -29,7 +29,7 @@ import { makeOpenAiCompatibleDriver } from "../providers/openAiCompatibleDriver"
 import type { CompatibleFetch } from "../providers/openAiCompatibleEndpoint";
 import { ProviderRuntimeRegistry } from "../providers/providerRuntimeRegistry";
 import { SpendCeilingService } from "../spendCeilingService";
-import { WorkThreadProjection } from "../work/workThreadProjection";
+import { FolderThreadProjection } from "../work/folderThreadProjection";
 import { createThreadTitleGenerator, threadTitleSubscriptionCredentials } from "./threadTitle";
 
 const now = decodeUtcTimestamp("2026-11-23T12:00:00.000Z");
@@ -202,8 +202,8 @@ function fixture(
     });
   }
   writeTitle(prompt);
-  const workThreads = new WorkThreadProjection(connection);
-  const workThread =
+  const folderThreads = new FolderThreadProjection(connection);
+  const folderThread =
     workProject === undefined
       ? undefined
       : decodeThreadWithFolderGrant({
@@ -217,9 +217,9 @@ function fixture(
           createdAt: now,
           updatedAt: now,
         });
-  if (workThread !== undefined) {
+  if (folderThread !== undefined) {
     journal.append({
-      aggregate: { aggregateType: "work-thread", aggregateId: workThread.id },
+      aggregate: { aggregateType: "work-thread", aggregateId: folderThread.id },
       expectedVersion: 0,
       events: [
         {
@@ -229,7 +229,7 @@ function fixture(
           correlationId: randomUUID(),
           actor: { kind: "local-user", actorId: randomUUID() },
           occurredAt: now,
-          payload: { kind: "thread-created", thread: workThread },
+          payload: { kind: "thread-created", thread: folderThread },
         },
       ],
     });
@@ -307,7 +307,7 @@ function fixture(
       }),
       readProject: (id) => (workProject?.id === id ? workProject : undefined),
     },
-    workThreads,
+    folderThreads,
     fetch,
     resolveDriver: (id, _source, requestFetch) =>
       id === provider.id ? makeDriver(requestFetch) : undefined,
@@ -320,17 +320,17 @@ function fixture(
   return {
     fetch,
     generate: (message = prompt) =>
-      workThread === undefined
+      folderThread === undefined
         ? generate("chat", thread.id, message)
-        : generate("work", workThread.id, message),
+        : generate("work", folderThread.id, message),
     regenerate: (message = prompt) =>
-      workThread === undefined
+      folderThread === undefined
         ? generate.regenerate("chat", thread.id, message)
-        : generate.regenerate("work", workThread.id, message),
+        : generate.regenerate("work", folderThread.id, message),
     readTitle: () =>
-      workThread === undefined
+      folderThread === undefined
         ? readThreadWithoutFolder(connection, thread.id)?.title
-        : workThreads.read(workThread.id)?.title,
+        : folderThreads.read(folderThread.id)?.title,
     writeTitle,
     readUsage: () => readAllUsageRecords(connection),
     resolveCredentials: broker.resolve,

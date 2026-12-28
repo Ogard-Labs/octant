@@ -11,14 +11,14 @@ import {
   mobileThreadLevelChoices,
 } from "./mobileThreadLevel";
 
-const codeThread = {
+const checkoutThread = {
   id: "50000000-0000-4000-8000-000000000001",
   version: 6,
   executionPolicy: "approval-gated",
   permissionPersistence: "current-session",
   autoApprove: true,
 } as const;
-const workThread = {
+const folderThread = {
   id: "20000000-0000-4000-8000-000000000001",
   version: 3,
   access: "auto-accept-edits",
@@ -40,10 +40,10 @@ function host(status: number, answer: unknown) {
 
 describe("a thread's level on the phone", () => {
   it("reads a Code and a Work thread's level in the product's own five modes", () => {
-    expect(mobileThreadLevel({ mode: "code", thread: codeThread as never })).toBe("auto");
-    expect(mobileThreadLevel({ mode: "work", thread: workThread as never })).toBe("accept-edits");
+    expect(mobileThreadLevel({ mode: "code", thread: checkoutThread as never })).toBe("auto");
+    expect(mobileThreadLevel({ mode: "work", thread: folderThread as never })).toBe("accept-edits");
     expect(
-      mobileThreadLevel({ mode: "work", thread: { ...workThread, access: "plan" } as never }),
+      mobileThreadLevel({ mode: "work", thread: { ...folderThread, access: "plan" } as never }),
     ).toBe("plan");
   });
 
@@ -72,7 +72,7 @@ describe("a thread's level on the phone", () => {
     const { transport, sent } = host(200, { kind: "thread-updated" });
     const result = await changeMobileThreadLevel({
       transport,
-      subject: { mode: "code", thread: codeThread as never },
+      subject: { mode: "code", thread: checkoutThread as never },
       level: "full-access",
     });
 
@@ -82,7 +82,7 @@ describe("a thread's level on the phone", () => {
         path: "/api/code/commands",
         body: {
           kind: "change-code-thread-access",
-          threadId: codeThread.id,
+          threadId: checkoutThread.id,
           expectedVersion: 6,
           executionPolicy: "full-access",
           permissionPersistence: "current-session",
@@ -96,7 +96,7 @@ describe("a thread's level on the phone", () => {
     const { transport, sent } = host(200, { kind: "thread-updated" });
     await changeMobileThreadLevel({
       transport,
-      subject: { mode: "work", thread: workThread as never },
+      subject: { mode: "work", thread: folderThread as never },
       level: "full-access",
     });
 
@@ -105,7 +105,7 @@ describe("a thread's level on the phone", () => {
         path: "/api/work/threads/commands",
         body: {
           kind: "change-work-thread-access",
-          threadId: workThread.id,
+          threadId: folderThread.id,
           expectedVersion: 3,
           access: "full-access",
         },
@@ -118,7 +118,7 @@ describe("a thread's level on the phone", () => {
     expect(
       await changeMobileThreadLevel({
         transport: refusing.transport,
-        subject: { mode: "code", thread: codeThread as never },
+        subject: { mode: "code", thread: checkoutThread as never },
         level: "full-access",
       }),
     ).toEqual({ status: "refused", message: "The host did not change this thread's access." });
@@ -127,7 +127,7 @@ describe("a thread's level on the phone", () => {
     expect(
       await changeMobileThreadLevel({
         transport: host(403, { category: "unauthorized", message }).transport,
-        subject: { mode: "code", thread: codeThread as never },
+        subject: { mode: "code", thread: checkoutThread as never },
         level: "full-access",
       }),
     ).toEqual({ status: "refused", message });
@@ -138,7 +138,7 @@ describe("a thread's level on the phone", () => {
     expect(
       await changeMobileThreadLevel({
         transport: work.transport,
-        subject: { mode: "work", thread: workThread as never },
+        subject: { mode: "work", thread: folderThread as never },
         level: "plan",
       }),
     ).toEqual({ status: "changed" });
@@ -147,7 +147,7 @@ describe("a thread's level on the phone", () => {
         path: "/api/work/threads/commands",
         body: {
           kind: "change-work-thread-access",
-          threadId: workThread.id,
+          threadId: folderThread.id,
           expectedVersion: 3,
           access: "plan",
         },

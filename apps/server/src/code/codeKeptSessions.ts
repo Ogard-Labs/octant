@@ -41,7 +41,7 @@ export interface CodeKeptSessionReads {
  * since the next turn would replace a session acquired for other folders
  * anyway.
  */
-export async function stopKeptSessionsOfChangedCodeThreads(
+export async function stopKeptSessionsOfChangedCheckoutThreads(
   append: { readonly events: ReadonlyArray<CommittedEvent> },
   reads: CodeKeptSessionReads,
 ): Promise<void> {

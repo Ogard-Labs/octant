@@ -30,7 +30,7 @@ import { firstSelectableProviderSelection } from "../providers/firstSelectablePr
 import { useProjectController } from "../projects/useProjectController";
 import { GuardrailDefaultsContext } from "../code/GuardrailLevelIndicator";
 import { useCodeController } from "../code/useCodeController";
-import { planCodeThreadCreate } from "../code/codeThreadCreate";
+import { planCheckoutThreadCreate } from "../code/checkoutThreadCreate";
 import type { CodeComposerSubmitInput } from "../code/composer/CodeComposerAdapter";
 import type { ComposerStashTodo } from "../composer/composerStashDraft";
 import { ComposerStashScopeContext } from "../composer/ComposerStashControls";
@@ -183,7 +183,7 @@ export function RemoteTodoDraft(props: {
         return refuseCreate(
           code.lastExecuteError.current?.message ?? "The Project's checkout could not be prepared.",
         );
-      const plan = planCodeThreadCreate({
+      const plan = planCheckoutThreadCreate({
         composer: input,
         prepared,
         projectId: project.id,
@@ -341,7 +341,7 @@ export function RemoteTodoDraft(props: {
           keepUnsentPrompt(prompt);
         }
       } else if (selectedProject?.type === "work") {
-        const created = await clients.workThread.execute({
+        const created = await clients.folderThread.execute({
           kind: "create-work-thread",
           threadId: decodeThreadId(crypto.randomUUID()),
           projectId: selectedProject.id,
@@ -464,7 +464,7 @@ export function RemoteTodoDraft(props: {
                   })}
               onSelectProvider={select}
               onCreateThread={create}
-              onCreateCodeThread={createCode}
+              onCreateCheckoutThread={createCode}
               codeExecute={code.execute}
               codeSettings={code.bootstrap?.settings ?? null}
               onCancel={props.onClose}

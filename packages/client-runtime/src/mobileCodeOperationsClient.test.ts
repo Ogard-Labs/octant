@@ -8,8 +8,8 @@ import {
 import {
   MOBILE_CODE_CONVERSATION_TURNS,
   loadMobileCodeConversation,
-  loadMobileCodeThread,
-  loadMobileCodeThreadView,
+  loadMobileCheckoutThread,
+  loadMobileCheckoutThreadView,
   followMobileCodeOperation,
   loadMobileCoordinatorProposals,
   loadMobilePullRequestMergeState,
@@ -1440,7 +1440,7 @@ describe("mobile Code follow-through", () => {
   it("opens a Code thread through its own thread route and never through the host's Code bootstrap", async () => {
     const requests: Array<{ method: string; path: string }> = [];
 
-    const opened = await loadMobileCodeThread(transport(requests), threadId);
+    const opened = await loadMobileCheckoutThread(transport(requests), threadId);
 
     expect(opened).toMatchObject({ id: threadId, checkoutId, title: "Fix the flaky test" });
     expect(requests.map((request) => `${request.method} ${request.path}`)).toEqual([
@@ -1450,11 +1450,11 @@ describe("mobile Code follow-through", () => {
 
   it("reads the checkout with the thread and refuses unrelated checkout metadata", async () => {
     const requests: Array<{ method: string; path: string }> = [];
-    const view = await loadMobileCodeThreadView(transport(requests), threadId);
+    const view = await loadMobileCheckoutThreadView(transport(requests), threadId);
     expect(view.checkout).toMatchObject({ id: checkoutId, kind: "existing-worktree" });
     expect(requests).toHaveLength(1);
     await expect(
-      loadMobileCodeThreadView(
+      loadMobileCheckoutThreadView(
         transport([], {}, { checkoutId: "85000000-0000-4000-8000-000000000002" }),
         threadId,
       ),
@@ -1473,7 +1473,7 @@ describe("mobile Code follow-through", () => {
   });
 
   it("shows the execution policy the thread read reports for the person's window", async () => {
-    const opened = await loadMobileCodeThread(
+    const opened = await loadMobileCheckoutThread(
       transport([], {}, { executionPolicy: "full-access" }),
       threadId,
     );
@@ -1483,7 +1483,7 @@ describe("mobile Code follow-through", () => {
 
   it("refuses a thread read that names a different thread", async () => {
     await expect(
-      loadMobileCodeThread(
+      loadMobileCheckoutThread(
         transport([], {}, { id: "84000000-0000-4000-8000-000000000099" }),
         threadId,
       ),

@@ -108,9 +108,9 @@ import {
   type WorkRequestClient,
 } from "@octant/client-runtime/work-request-client";
 import {
-  createWorkThreadClient,
-  type WorkThreadClient,
-} from "@octant/client-runtime/work-thread-client";
+  createFolderThreadClient,
+  type FolderThreadClient,
+} from "@octant/client-runtime/folder-thread-client";
 import {
   createServerProjectsClient,
   type ServerProjectsClient,
@@ -338,7 +338,7 @@ export interface RemoteProductClients {
   readonly github?: GithubClient;
   readonly githubClone?: GithubCloneClient;
   readonly provider: ProviderClient;
-  readonly workThread: WorkThreadClient;
+  readonly folderThread: FolderThreadClient;
   readonly workTurn: WorkTurnClient;
   readonly workMutation: WorkMutationClient;
   readonly workRequest: WorkRequestClient;
@@ -676,7 +676,7 @@ export function createRemoteProductClients(
     github: createGithubClient(port),
     githubClone: createGithubCloneClient(port),
     provider: createProviderClient({ ...port, probeViaCommand: true }),
-    workThread: createWorkThreadClient(port),
+    folderThread: createFolderThreadClient(port),
     workTurn: createWorkTurnClient(port),
     workMutation: createWorkMutationClient(port),
     workRequest: createWorkRequestClient(port),

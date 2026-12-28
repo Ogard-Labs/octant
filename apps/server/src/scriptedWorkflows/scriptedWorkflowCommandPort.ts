@@ -10,7 +10,7 @@ import {
 } from "@octant/contracts";
 import { scriptedWorkflowJsonBytes } from "@octant/contracts/scripted-workflows";
 import { forgeShellChanges } from "@octant/domain/forge-shell-change-policy";
-import { workThreadAccessOf } from "@octant/domain/guardrail-policy";
+import { folderAccessOf } from "@octant/domain/guardrail-policy";
 import { remoteHostsNamedBy, registeredServerFor } from "@octant/domain/shield-server-policy";
 import { toolEgressRuleLive } from "@octant/domain/tool-egress-policy";
 import { Schema } from "effect";
@@ -136,7 +136,7 @@ function policy(
   const network = materializeHarnessToolNetwork(
     resolveDefaultThreadEgressPolicy({
       mode: location.mode,
-      executionPolicy: workThreadAccessOf(input.level).executionPolicy,
+      executionPolicy: folderAccessOf(input.level).executionPolicy,
       fullAccessSandbox:
         location.strict || location.keepSandbox || turn.strict === true || selection !== undefined,
     }),
@@ -261,7 +261,7 @@ function admit(host: CommandHost, input: ScriptedWorkflowCommandInput) {
     return;
   const admission = beginSandboxTurn({
     executionRoute: "workflow-command",
-    workflowExecutionPolicy: workThreadAccessOf(input.level).executionPolicy,
+    workflowExecutionPolicy: folderAccessOf(input.level).executionPolicy,
     threadId: input.operationId,
     projectId: input.projectId,
     mode: location.mode,

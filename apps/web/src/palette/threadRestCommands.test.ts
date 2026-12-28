@@ -18,23 +18,23 @@ type Mode = keyof typeof IDS;
 
 function shellActions() {
   return {
-    archiveChatThread: vi.fn(async () => ({ status: "ok" as const })),
-    restoreChatThread: vi.fn(async () => ({ status: "ok" as const })),
-    archiveCodeThread: vi.fn(async () => ({ status: "ok" as const })),
-    restoreCodeThread: vi.fn(async () => ({ status: "ok" as const })),
-    completeChatThread: vi.fn(async () => ({ status: "ok" as const })),
-    reopenChatThread: vi.fn(async () => ({ status: "ok" as const })),
-    snoozeChatThread: vi.fn(async () => ({ status: "ok" as const })),
-    wakeChatThread: vi.fn(async () => ({ status: "ok" as const })),
-    completeCodeThread: vi.fn(async () => ({ status: "ok" as const })),
-    reopenCodeThread: vi.fn(async () => ({ status: "ok" as const })),
-    snoozeCodeThread: vi.fn(async () => ({ status: "ok" as const })),
-    wakeCodeThread: vi.fn(async () => ({ status: "ok" as const })),
-    setCodeThreadPin: vi.fn(async () => ({ status: "ok" as const })),
-    setChatThreadPin: vi.fn(async () => ({ status: "ok" as const })),
-    setCodeThreadAutoSettle: vi.fn(async () => ({ status: "ok" as const })),
-    setChatThreadAutoSettle: vi.fn(async () => ({ status: "ok" as const })),
-    restoreCodeThreadDoneMark: vi.fn(async () => ({ status: "ok" as const })),
+    archiveFolderlessThread: vi.fn(async () => ({ status: "ok" as const })),
+    restoreFolderlessThread: vi.fn(async () => ({ status: "ok" as const })),
+    archiveCheckoutThread: vi.fn(async () => ({ status: "ok" as const })),
+    restoreCheckoutThread: vi.fn(async () => ({ status: "ok" as const })),
+    completeFolderlessThread: vi.fn(async () => ({ status: "ok" as const })),
+    reopenFolderlessThread: vi.fn(async () => ({ status: "ok" as const })),
+    snoozeFolderlessThread: vi.fn(async () => ({ status: "ok" as const })),
+    wakeFolderlessThread: vi.fn(async () => ({ status: "ok" as const })),
+    completeCheckoutThread: vi.fn(async () => ({ status: "ok" as const })),
+    reopenCheckoutThread: vi.fn(async () => ({ status: "ok" as const })),
+    snoozeCheckoutThread: vi.fn(async () => ({ status: "ok" as const })),
+    wakeCheckoutThread: vi.fn(async () => ({ status: "ok" as const })),
+    setCheckoutThreadPin: vi.fn(async () => ({ status: "ok" as const })),
+    setFolderlessThreadPin: vi.fn(async () => ({ status: "ok" as const })),
+    setCheckoutThreadAutoSettle: vi.fn(async () => ({ status: "ok" as const })),
+    setFolderlessThreadAutoSettle: vi.fn(async () => ({ status: "ok" as const })),
+    restoreCheckoutThreadDoneMark: vi.fn(async () => ({ status: "ok" as const })),
     tryWorkRestCommand: vi.fn(async () => ({ status: "ok" as const })),
     setWindowNotice: vi.fn(),
     offerThreadRestUndo: vi.fn(),
@@ -194,9 +194,9 @@ describe("the commands for the thread in front", () => {
     const never = frontCommands("code", { autoSettle: "never" }, shell);
     expect(titles(never)).toContain("Settle automatically by default");
     run(never, "Settle automatically by default");
-    expect(shell.setCodeThreadAutoSettle).toHaveBeenCalledWith(CODE_ID, "default");
+    expect(shell.setCheckoutThreadAutoSettle).toHaveBeenCalledWith(CODE_ID, "default");
     run(frontCommands("code", {}, shell), "Never settle automatically");
-    expect(shell.setCodeThreadAutoSettle).toHaveBeenLastCalledWith(CODE_ID, "never");
+    expect(shell.setCheckoutThreadAutoSettle).toHaveBeenLastCalledWith(CODE_ID, "never");
   });
 
   it("opens the captured thread’s chooser without reading checks while building commands", () => {
@@ -257,17 +257,17 @@ describe("the commands for the thread in front", () => {
     // Sending loads with the first change.
     await vi.dynamicImportSettled();
 
-    expect(shell.completeCodeThread).toHaveBeenCalledWith(CODE_ID);
-    expect(shell.setCodeThreadPin.mock.calls).toEqual([
+    expect(shell.completeCheckoutThread).toHaveBeenCalledWith(CODE_ID);
+    expect(shell.setCheckoutThreadPin.mock.calls).toEqual([
       [CODE_ID, true],
       [CODE_ID, false],
     ]);
-    expect(shell.snoozeCodeThread).toHaveBeenCalledWith(
+    expect(shell.snoozeCheckoutThread).toHaveBeenCalledWith(
       CODE_ID,
       new Date(Date.now() + 3_600_000).toISOString(),
     );
-    expect(shell.wakeCodeThread).toHaveBeenCalledWith(CODE_ID);
-    expect(shell.reopenCodeThread).toHaveBeenCalledWith(CODE_ID);
+    expect(shell.wakeCheckoutThread).toHaveBeenCalledWith(CODE_ID);
+    expect(shell.reopenCheckoutThread).toHaveBeenCalledWith(CODE_ID);
   });
 
   it("counts a snooze time from when it is run, not from when the list was built", async () => {
@@ -276,7 +276,7 @@ describe("the commands for the thread in front", () => {
     vi.setSystemTime(new Date("2026-11-25T10:40:00"));
     run(commands, "Snooze · In 1 hour");
     await vi.dynamicImportSettled();
-    expect(shell.snoozeChatThread).toHaveBeenCalledWith(
+    expect(shell.snoozeFolderlessThread).toHaveBeenCalledWith(
       CHAT_ID,
       new Date(Date.now() + 3_600_000).toISOString(),
     );
@@ -284,7 +284,7 @@ describe("the commands for the thread in front", () => {
 
   it("reports a refused rest command the way a sidebar row does", async () => {
     const shell = shellActions();
-    shell.completeChatThread.mockResolvedValue({
+    shell.completeFolderlessThread.mockResolvedValue({
       status: "refused",
       message: "This thread is waiting on you.",
     } as never);
@@ -319,7 +319,7 @@ describe("the commands for the thread in front", () => {
     run(frontCommands("work", { pinned: true }, shell), "Unpin");
     await vi.dynamicImportSettled();
 
-    expect(shell.setChatThreadPin.mock.calls).toEqual([
+    expect(shell.setFolderlessThreadPin.mock.calls).toEqual([
       [CHAT_ID, true],
       [CHAT_ID, false],
     ]);
@@ -341,8 +341,8 @@ describe("the commands for the thread in front", () => {
     run(frontCommands("work", {}, shell), "Archive this thread");
     await vi.dynamicImportSettled();
 
-    expect(shell.archiveCodeThread).toHaveBeenCalledWith(CODE_ID);
-    expect(shell.archiveChatThread).toHaveBeenCalledWith(CHAT_ID);
+    expect(shell.archiveCheckoutThread).toHaveBeenCalledWith(CODE_ID);
+    expect(shell.archiveFolderlessThread).toHaveBeenCalledWith(CHAT_ID);
     const built = (shell.tryWorkRestCommand.mock.calls as unknown[][]).map((call) => {
       const [threadId, command] = call as [string, (version: number) => unknown];
       return [threadId, command(4)];

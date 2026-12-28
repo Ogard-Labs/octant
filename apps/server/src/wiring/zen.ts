@@ -77,7 +77,7 @@ export type ZenDependencies = Pick<ServerStart, "persistence"> &
   Pick<WorkWiring, "workTurnService" | "sendThreadTurn" | "startProjectThread"> &
   Pick<
     FoundationsWiring,
-    "providerRuntimeRegistry" | "workThreadProjection" | "resolveThreadStrict" | "zenDeskSlot"
+    "providerRuntimeRegistry" | "folderThreadProjection" | "resolveThreadStrict" | "zenDeskSlot"
   > & {
     /** The host's view of open Work and Code threads, bound once those runtimes exist. */
     readonly hostSiblingThreadsSlot: HostSiblingThreadsSlot;
@@ -119,7 +119,7 @@ export function wireZen(deps: ZenDependencies) {
     shellService,
     windowAuthorityStore,
     windowHoldsProject,
-    workThreadProjection,
+    folderThreadProjection,
     workTurnService,
     zenDeskSlot,
     zenEventStore,
@@ -546,7 +546,7 @@ export function wireZen(deps: ZenDependencies) {
     maxJsonBodySize: MAX_JSON_REQUEST_BODY_SIZE,
     hubActScope: hubActScopeSlot.current,
     threadProjectId: (threadId) => {
-      const projectId = workThreadProjection.read(threadId)?.projectId;
+      const projectId = folderThreadProjection.read(threadId)?.projectId;
       return projectId === undefined ? undefined : String(projectId);
     },
   });

@@ -47,12 +47,12 @@ function grant(overrides: Partial<AgentGrantScope> = {}): AgentGrant {
 }
 
 const autoThread = "30000000-0000-4000-8000-000000000004";
-const chatThread = "30000000-0000-4000-8000-000000000005";
+const folderlessThread = "30000000-0000-4000-8000-000000000005";
 const turnKey = "60000000-0000-4000-8000-000000000001";
 const otherModelThread = "30000000-0000-4000-8000-000000000006";
-const workThread = "30000000-0000-4000-8000-000000000007";
+const folderThread = "30000000-0000-4000-8000-000000000007";
 const antigravityThread = "30000000-0000-4000-8000-000000000008";
-const ownChatThread = "30000000-0000-4000-8000-000000000009";
+const ownFolderlessThread = "30000000-0000-4000-8000-000000000009";
 const ANTIGRAVITY_OUTSIDE_AGENT_REFUSAL =
   "Google doesn't support another agent driving Google Antigravity on a personal Google sign-in. Continue this thread yourself in Octant, or switch this provider to a Gemini API key or Agent Platform in Settings.";
 
@@ -65,7 +65,7 @@ function deps() {
     threadOwner: (threadId: string) =>
       threadId === ownThread || threadId === autoThread
         ? { threadId, grantId, mode: "code" as const, startedAt: "2026-11-11T10:00:00.000Z" }
-        : threadId === ownChatThread
+        : threadId === ownFolderlessThread
           ? { threadId, grantId, mode: "chat" as const, startedAt: "2026-11-11T10:00:00.000Z" }
           : undefined,
     recordThreadStarted: (input) => {
@@ -90,9 +90,9 @@ function deps() {
     threadId === projectThread ||
     threadId === ownThread ||
     threadId === autoThread ||
-    threadId === chatThread ||
-    threadId === ownChatThread ||
-    threadId === workThread ||
+    threadId === folderlessThread ||
+    threadId === ownFolderlessThread ||
+    threadId === folderThread ||
     threadId === otherModelThread ||
     threadId === antigravityThread
       ? { projectId: granted }
@@ -113,11 +113,11 @@ function deps() {
       ? askFirst
       : threadId === autoThread
         ? { ...askFirst, autoApprove: true }
-        : threadId === chatThread || threadId === ownChatThread
+        : threadId === folderlessThread || threadId === ownFolderlessThread
           ? { kind: "chat", modelId: "fake-model" }
           : threadId === otherModelThread
             ? { ...askFirst, modelId: "other-model" }
-            : threadId === workThread
+            : threadId === folderThread
               ? {
                   kind: "work",
                   modelId: "fake-model",
@@ -277,7 +277,7 @@ describe("the agent grant guard", () => {
     // One Work thread by id, so an archived one can be restored; the archive
     // list itself stays out of reach.
     const workRead = (path: string) => guard({ path, method: "GET" }, { threads: "project" });
-    expect(workRead(`/api/work/threads/${workThread}`)).toBe("allowed");
+    expect(workRead(`/api/work/threads/${folderThread}`)).toBe("allowed");
     expect(workRead(`/api/work/threads/${strangerThread}`)).toBe("refused");
     expect(workRead("/api/work/threads/archived")).toBe("refused");
     expect(
@@ -352,8 +352,8 @@ describe("the agent grant guard", () => {
       });
     }
     for (const [path, kind, threadId] of [
-      ["/api/chat/commands", "set-chat-thread-helper-model", ownChatThread],
-      ["/api/work/threads/commands", "set-work-thread-helper-model", workThread],
+      ["/api/chat/commands", "set-chat-thread-helper-model", ownFolderlessThread],
+      ["/api/work/threads/commands", "set-work-thread-helper-model", folderThread],
       ["/api/code/commands", "set-code-thread-helper-model", ownThread],
     ] as const) {
       for (const helperModel of [{ kind: "thread-model" }, undefined])
@@ -419,8 +419,8 @@ describe("managing a thread's lifecycle and model", () => {
 
   it("keeps direct pins outside an agent grant, even with permission to archive", () => {
     for (const [path, kind, threadId] of [
-      ["/api/chat/commands", "pin-chat-thread", chatThread],
-      ["/api/work/threads/commands", "pin-work-thread", workThread],
+      ["/api/chat/commands", "pin-chat-thread", folderlessThread],
+      ["/api/work/threads/commands", "pin-work-thread", folderThread],
       ["/api/code/commands", "pin-code-thread", ownThread],
     ] as const) {
       expect(
@@ -458,7 +458,7 @@ describe("managing a thread's lifecycle and model", () => {
           method: "POST",
           body: {
             kind: "change-chat-thread-lifecycle",
-            threadId: chatThread,
+            threadId: folderlessThread,
             expectedVersion: 1,
             lifecycle: "archived",
           },
@@ -473,7 +473,7 @@ describe("managing a thread's lifecycle and model", () => {
           method: "POST",
           body: {
             kind: "change-work-thread-lifecycle",
-            threadId: workThread,
+            threadId: folderThread,
             expectedVersion: 1,
             lifecycle: "archived",
           },
@@ -511,8 +511,8 @@ describe("managing a thread's lifecycle and model", () => {
     expect(setModel("fake-model", {}, strangerThread)).toBe("refused");
     expect(setModel("fake-model", { tools: ["start_work"] })).toBe("refused");
     for (const [path, kind, threadId] of [
-      ["/api/chat/commands", "change-chat-provider", chatThread],
-      ["/api/work/threads/commands", "change-work-thread-provider", workThread],
+      ["/api/chat/commands", "change-chat-provider", folderlessThread],
+      ["/api/work/threads/commands", "change-work-thread-provider", folderThread],
     ] as const) {
       const request = {
         path,
@@ -553,17 +553,19 @@ describe("managing a thread's lifecycle and model", () => {
     );
 
   it("start_work in Chat with a model works for a grant without set_thread_model", () => {
-    expect(chooseChatModel(ownChatThread, 1)).toBe("allowed");
-    expect(chooseChatModel(ownChatThread, 1, { models: ["fake-model"] })).toBe("allowed");
-    expect(chooseChatModel(ownChatThread, 1, { models: ["other-model"] })).toBe("refused");
+    expect(chooseChatModel(ownFolderlessThread, 1)).toBe("allowed");
+    expect(chooseChatModel(ownFolderlessThread, 1, { models: ["fake-model"] })).toBe("allowed");
+    expect(chooseChatModel(ownFolderlessThread, 1, { models: ["other-model"] })).toBe("refused");
   });
 
   it("changing an existing thread's model still needs set_thread_model", () => {
     // Anything after creation, a turn included, moves the thread past its first version.
-    expect(chooseChatModel(ownChatThread, 2)).toBe("refused");
-    expect(chooseChatModel(chatThread, 1, { threads: "project" })).toBe("refused");
+    expect(chooseChatModel(ownFolderlessThread, 2)).toBe("refused");
+    expect(chooseChatModel(folderlessThread, 1, { threads: "project" })).toBe("refused");
     expect(setModel("fake-model", { tools: ["start_work"] })).toBe("refused");
-    expect(chooseChatModel(ownChatThread, 2, { tools: ["set_thread_model"] })).toBe("allowed");
+    expect(chooseChatModel(ownFolderlessThread, 2, { tools: ["set_thread_model"] })).toBe(
+      "allowed",
+    );
   });
 });
 
@@ -765,7 +767,7 @@ describe("naming Full access in a tool call", () => {
 
 describe("threads the person made in a granted Project", () => {
   it("are out of reach in a mode the grant does not name", () => {
-    const read = { path: `/api/chat/threads/${chatThread}`, method: "GET" as const };
+    const read = { path: `/api/chat/threads/${folderlessThread}`, method: "GET" as const };
     expect(guard(read, { threads: "project" })).toBe("refused");
     expect(guard(read, { threads: "project", modes: ["code", "work", "chat"] })).toBe("allowed");
   });
@@ -895,11 +897,11 @@ describe("the sender of each turn", () => {
     await agent.send({
       path: "/api/chat/commands",
       method: "POST",
-      body: { kind: "send-chat-turn", submissionId: turnKey, threadId: chatThread },
+      body: { kind: "send-chat-turn", submissionId: turnKey, threadId: folderlessThread },
     });
     expect(sentTurns).toEqual([
       { threadId: projectThread, turnKey },
-      { threadId: chatThread, turnKey },
+      { threadId: folderlessThread, turnKey },
     ]);
   });
 
@@ -907,15 +909,15 @@ describe("the sender of each turn", () => {
     const send = {
       path: "/api/work/turns",
       method: "POST" as const,
-      body: { kind: "start-work-thread-turn", turnId: turnKey, threadId: workThread },
+      body: { kind: "start-work-thread-turn", turnId: turnKey, threadId: folderThread },
     };
     const accepted = session(() =>
-      Response.json({ kind: "accepted", turn: { turnId: turnKey, threadId: workThread } }),
+      Response.json({ kind: "accepted", turn: { turnId: turnKey, threadId: folderThread } }),
     );
     await accepted.session.send(send);
-    expect(accepted.sentTurns).toEqual([{ threadId: workThread, turnKey }]);
+    expect(accepted.sentTurns).toEqual([{ threadId: folderThread, turnKey }]);
     const ambiguous = session(() =>
-      Response.json({ kind: "ambiguous", turnId: turnKey, threadId: workThread }),
+      Response.json({ kind: "ambiguous", turnId: turnKey, threadId: folderThread }),
     );
     await ambiguous.session.send(send);
     expect(ambiguous.sentTurns).toEqual([]);
@@ -961,7 +963,7 @@ describe("the sender of each turn", () => {
     await agent.send({
       path: "/api/chat/commands",
       method: "POST",
-      body: { kind: "answer-chat-turn-question", threadId: chatThread },
+      body: { kind: "answer-chat-turn-question", threadId: folderlessThread },
     });
     expect(sentTurns).toEqual([]);
   });

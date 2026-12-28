@@ -49,7 +49,7 @@ import { ThreadToolStep, ThreadToolStepList } from "./threadToolStepList";
 import { ThreadWindowBoundsFields } from "./threadWindow";
 import { DescribedTurnImages } from "./imageDescription";
 import { ThreadId } from "./threadId";
-import { WorkAccess } from "./workThreads";
+import { WorkAccess } from "./folderThreads";
 import { StrictKeptProtections } from "./strictNotice";
 import {
   TurnLoopNotice,
@@ -397,7 +397,7 @@ export const WorkTurnState = Schema.Struct({
 });
 export type WorkTurnState = typeof WorkTurnState.Type;
 
-export const StartWorkThreadTurnCommand = Schema.Struct({
+export const StartFolderThreadTurnCommand = Schema.Struct({
   kind: Schema.Literal("start-work-thread-turn"),
   /** Send only as the first turn on the reviewed thread, Project and provider. */
   expectedFirstTurn: Schema.optional(
@@ -473,7 +473,7 @@ export const StartWorkThreadTurnCommand = Schema.Struct({
    */
   delivery: Schema.optional(ThreadDeliveryMark),
 });
-export type StartWorkThreadTurnCommand = typeof StartWorkThreadTurnCommand.Type;
+export type StartFolderThreadTurnCommand = typeof StartFolderThreadTurnCommand.Type;
 
 export const CancelWorkTurnCommand = Schema.Struct({
   kind: Schema.Literals(["cancel-work-turn", "force-stop-work-turn"]),
@@ -528,7 +528,7 @@ export const MAX_WORK_TRANSCRIPT_TURNS = 64;
  * `MAX_WORK_TRANSCRIPT_TURNS` turns, oldest first, of the exact Work thread
  * the window is authorized to read.
  */
-export const WorkThreadTranscript = Schema.Struct({
+export const FolderThreadTranscript = Schema.Struct({
   threadId: ThreadId,
   turns: Schema.Array(WorkTurnState).check(Schema.isMaxLength(MAX_WORK_TRANSCRIPT_TURNS)),
   liveCursor: Schema.Int.pipe(
@@ -536,7 +536,7 @@ export const WorkThreadTranscript = Schema.Struct({
     Schema.withDecodingDefaultType(Effect.succeed(0)),
   ),
 });
-export type WorkThreadTranscript = typeof WorkThreadTranscript.Type;
+export type FolderThreadTranscript = typeof FolderThreadTranscript.Type;
 
 /**
  * One page of a Work thread: a contiguous run of at most
@@ -546,7 +546,7 @@ export type WorkThreadTranscript = typeof WorkThreadTranscript.Type;
  * walks back by naming its oldest loaded turn. `liveCursor` is the stream
  * position this page was read at.
  */
-export const WorkThreadTranscriptWindow = Schema.Struct({
+export const FolderThreadTranscriptWindow = Schema.Struct({
   version: Schema.Literal(1),
   threadId: ThreadId,
   turns: Schema.Array(WorkTurnState).check(Schema.isMaxLength(MAX_WORK_TRANSCRIPT_TURNS)),
@@ -560,14 +560,14 @@ export const WorkThreadTranscriptWindow = Schema.Struct({
    */
   rewoundSinceLatestTurn: Schema.optional(Schema.Literal(true)),
 });
-export type WorkThreadTranscriptWindow = typeof WorkThreadTranscriptWindow.Type;
+export type FolderThreadTranscriptWindow = typeof FolderThreadTranscriptWindow.Type;
 
 /** What a window read asks for: a page size and at most one anchor turn. */
-export const WorkThreadTranscriptWindowRequest = Schema.Struct({
+export const FolderThreadTranscriptWindowRequest = Schema.Struct({
   limit: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: MAX_WORK_TRANSCRIPT_TURNS })),
   before: Schema.optional(WorkTurnRequestId),
 });
-export type WorkThreadTranscriptWindowRequest = typeof WorkThreadTranscriptWindowRequest.Type;
+export type FolderThreadTranscriptWindowRequest = typeof FolderThreadTranscriptWindowRequest.Type;
 
 /** Process-local Work response updates after a durable transcript snapshot. */
 export const WorkTurnStreamFrame = Schema.Union([
@@ -741,14 +741,14 @@ export type WorkTurnUpdated = typeof WorkTurnUpdated.Type;
  * file checkpoints, so only the conversation is taken back; the files stay as
  * they are. `rewindId` names the journaled removal, so a retry answers from it.
  */
-export const RewindWorkThreadCommand = Schema.Struct({
+export const RewindFolderThreadCommand = Schema.Struct({
   kind: Schema.Literal("rewind-work-thread"),
   rewindId: WorkTurnRequestId,
   threadId: ThreadId,
   /** The first turn the rewind removes; every later turn goes with it. */
   fromRequestId: WorkTurnRequestId,
 });
-export type RewindWorkThreadCommand = typeof RewindWorkThreadCommand.Type;
+export type RewindFolderThreadCommand = typeof RewindFolderThreadCommand.Type;
 
 /** The most turns one rewind names; a longer tail is refused rather than half removed. */
 export const MAX_WORK_REWOUND_TURNS = 10_000;
@@ -758,7 +758,7 @@ export const MAX_WORK_REWOUND_TURNS = 10_000;
  * order. The removed turns stay in the journal under their own requests; this
  * record is what keeps them out of the thread and away from the model.
  */
-export const WorkThreadRewound = Schema.Struct({
+export const FolderThreadRewound = Schema.Struct({
   kind: Schema.Literal("thread-rewound"),
   rewindId: WorkTurnRequestId,
   threadId: ThreadId,
@@ -768,17 +768,17 @@ export const WorkThreadRewound = Schema.Struct({
   ),
   rewoundAt: UtcTimestamp,
 });
-export type WorkThreadRewound = typeof WorkThreadRewound.Type;
+export type FolderThreadRewound = typeof FolderThreadRewound.Type;
 
 /** What a rewind did; the first removed turn's prompt goes back to the composer. */
-export const WorkThreadRewindResult = Schema.Struct({
+export const FolderThreadRewindResult = Schema.Struct({
   kind: Schema.Literal("thread-rewound"),
   threadId: ThreadId,
   fromRequestId: WorkTurnRequestId,
   removedTurns: PositiveInt,
   prompt: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(200_000)),
 });
-export type WorkThreadRewindResult = typeof WorkThreadRewindResult.Type;
+export type FolderThreadRewindResult = typeof FolderThreadRewindResult.Type;
 
 export const WorkTurnLoopNoticed = Schema.Struct({
   kind: Schema.Literal("turn-loop-noticed"),
@@ -870,8 +870,8 @@ export const decodeWorkTranscriptEntry = Schema.decodeUnknownSync(
   STRICT_DECODE_OPTIONS,
 );
 export const decodeWorkTurnState = Schema.decodeUnknownSync(WorkTurnState, STRICT_DECODE_OPTIONS);
-export const decodeStartWorkThreadTurnCommand = Schema.decodeUnknownSync(
-  StartWorkThreadTurnCommand,
+export const decodeStartFolderThreadTurnCommand = Schema.decodeUnknownSync(
+  StartFolderThreadTurnCommand,
   STRICT_DECODE_OPTIONS,
 );
 export const decodeCancelWorkTurnCommand = Schema.decodeUnknownSync(
@@ -886,16 +886,16 @@ export const decodeWorkTurnCancelResult = Schema.decodeUnknownSync(
   WorkTurnCancelResult,
   STRICT_DECODE_OPTIONS,
 );
-export const decodeWorkThreadTranscript = Schema.decodeUnknownSync(
-  WorkThreadTranscript,
+export const decodeFolderThreadTranscript = Schema.decodeUnknownSync(
+  FolderThreadTranscript,
   STRICT_DECODE_OPTIONS,
 );
-export const decodeWorkThreadTranscriptWindow = Schema.decodeUnknownSync(
-  WorkThreadTranscriptWindow,
+export const decodeFolderThreadTranscriptWindow = Schema.decodeUnknownSync(
+  FolderThreadTranscriptWindow,
   STRICT_DECODE_OPTIONS,
 );
-export const decodeWorkThreadTranscriptWindowRequest = Schema.decodeUnknownSync(
-  WorkThreadTranscriptWindowRequest,
+export const decodeFolderThreadTranscriptWindowRequest = Schema.decodeUnknownSync(
+  FolderThreadTranscriptWindowRequest,
   STRICT_DECODE_OPTIONS,
 );
 export const decodeWorkTurnStreamFrame = Schema.decodeUnknownSync(
@@ -922,16 +922,16 @@ export const decodeWorkTurnStallNoticed = Schema.decodeUnknownSync(
   WorkTurnStallNoticed,
   STRICT_DECODE_OPTIONS,
 );
-export const decodeRewindWorkThreadCommand = Schema.decodeUnknownSync(
-  RewindWorkThreadCommand,
+export const decodeRewindFolderThreadCommand = Schema.decodeUnknownSync(
+  RewindFolderThreadCommand,
   STRICT_DECODE_OPTIONS,
 );
-export const decodeWorkThreadRewound = Schema.decodeUnknownSync(
-  WorkThreadRewound,
+export const decodeFolderThreadRewound = Schema.decodeUnknownSync(
+  FolderThreadRewound,
   STRICT_DECODE_OPTIONS,
 );
-export const decodeWorkThreadRewindResult = Schema.decodeUnknownSync(
-  WorkThreadRewindResult,
+export const decodeFolderThreadRewindResult = Schema.decodeUnknownSync(
+  FolderThreadRewindResult,
   STRICT_DECODE_OPTIONS,
 );
 export const decodeWorkTurnWrittenFiles = Schema.decodeUnknownSync(

@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import {
   client,
-  codeThreadId,
+  checkoutThreadId,
   codeShellBootstrap,
   codes,
   projectWindowCapability,
@@ -169,7 +169,7 @@ describe("cycling terminals from the keyboard in the shell", () => {
     await waitFor(() => expect(shownTerminal()).toBeVisible(), { timeout: 15_000 });
     // The first is the thread's own Terminal, the thread's shell.
     await waitFor(() =>
-      expect(reached("attach-terminal")).toEqual(new Set([String(codeThreadId)])),
+      expect(reached("attach-terminal")).toEqual(new Set([String(checkoutThreadId)])),
     );
 
     await user.click(screen.getByRole("button", { name: "Add tool" }));
@@ -177,7 +177,7 @@ describe("cycling terminals from the keyboard in the shell", () => {
     await waitFor(() => expect(sessionTabs()).toHaveLength(2));
     // The next is a new shell, not a second view of the first.
     await waitFor(() => expect(reached("attach-terminal").size).toBe(2));
-    const [added] = [...reached("attach-terminal")].filter((id) => id !== String(codeThreadId));
+    const [added] = [...reached("attach-terminal")].filter((id) => id !== String(checkoutThreadId));
     expect(added).toBeDefined();
 
     // Closing the added tab ends its shell; closing the thread's own leaves the

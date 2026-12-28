@@ -215,9 +215,9 @@ function harness(
     readonly suggestRepository?: ConstructorParameters<
       typeof ProjectTerminalService
     >[0]["suggestRepository"];
-    readonly resolveActionWorkThread?: ConstructorParameters<
+    readonly resolveActionFolderThread?: ConstructorParameters<
       typeof ProjectTerminalService
-    >[0]["resolveActionWorkThread"];
+    >[0]["resolveActionFolderThread"];
     readonly resolveActionCheckout?: ConstructorParameters<
       typeof ProjectTerminalService
     >[0]["resolveActionCheckout"];
@@ -271,9 +271,9 @@ function harness(
     ...(options.resolveActionCheckout === undefined
       ? {}
       : { resolveActionCheckout: options.resolveActionCheckout }),
-    ...(options.resolveActionWorkThread === undefined
+    ...(options.resolveActionFolderThread === undefined
       ? {}
-      : { resolveActionWorkThread: options.resolveActionWorkThread }),
+      : { resolveActionFolderThread: options.resolveActionFolderThread }),
     suggestActions: async () => [
       { name: "Dev", command: "bun run dev", directory: ".", source: "package.json" as const },
     ],
@@ -1435,7 +1435,7 @@ describe("Project terminals", () => {
         personPairedDevice: (scope) => deviceLive && scope === deviceId,
         isPersonPairedDeviceCurrent: () => deviceLive,
         strict: false,
-        resolveActionWorkThread: async (scope) =>
+        resolveActionFolderThread: async (scope) =>
           scope === deviceScope
             ? {
                 root,
@@ -2726,7 +2726,7 @@ it("starts a Work terminal in its task folder and refuses a withdrawn task witho
   let current = true;
   const f = harness({
     projects: new Map([[ids.project, project({ type: "work" })]]),
-    resolveActionWorkThread: async () =>
+    resolveActionFolderThread: async () =>
       current
         ? {
             root: "/approved/notes/subfolder",
@@ -2802,7 +2802,7 @@ describe("Work task provider terminal", () => {
       shell: "/bin/zsh",
       ...(options.strict === undefined ? {} : { strict: options.strict }),
       providerTerminal,
-      resolveActionWorkThread: async () => ({
+      resolveActionFolderThread: async () => ({
         root: "/approved/notes",
         executionPolicy: options.executionPolicy ?? "approval-gated",
         ...(options.fullAccessSandbox === undefined

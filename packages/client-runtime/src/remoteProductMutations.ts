@@ -4,7 +4,7 @@ import { canExecuteRemoteProductMutation } from "./remoteShellHealth";
 import {
   ChatBootstrap,
   CodeBootstrap,
-  WorkThreadBootstrap,
+  FolderThreadBootstrap,
   decodeHostAnswer,
 } from "@octant/contracts";
 
@@ -155,7 +155,7 @@ export async function exerciseRemoteWorkMutation(input: {
       path: "/api/work/threads/bootstrap",
     }),
     failureMessage: "Could not load threads from the remote computer.",
-    decode: decodeHostAnswer(WorkThreadBootstrap),
+    decode: decodeHostAnswer(FolderThreadBootstrap),
   });
   const thread = bootstrap.threads.find((candidate) => candidate.lifecycle === "active");
   if (thread === undefined) {

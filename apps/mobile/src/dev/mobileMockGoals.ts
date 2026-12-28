@@ -19,12 +19,12 @@ import type { SampleClock } from "./sampleClock";
 const NO_GOAL: GoalAggregate = { goal: null, history: [] };
 
 function sampleGoals(
-  threads: { readonly workThreadId: string; readonly codeThreadId: string },
+  threads: { readonly folderThreadId: string; readonly checkoutThreadId: string },
   clock: SampleClock,
 ): Map<string, GoalAggregate> {
   const work = decodeThreadGoal({
     id: "9a000000-0000-4000-8000-000000000001",
-    threadId: threads.workThreadId,
+    threadId: threads.folderThreadId,
     revisionId: "9a000000-0000-4000-8000-000000000002",
     objective: "Finish the travel launch checklist so the page can go out on Friday.",
     status: "active",
@@ -52,7 +52,7 @@ function sampleGoals(
   });
   const code = decodeThreadGoal({
     id: "9b000000-0000-4000-8000-000000000001",
-    threadId: threads.codeThreadId,
+    threadId: threads.checkoutThreadId,
     revisionId: "9b000000-0000-4000-8000-000000000002",
     objective: "Make the review screen readable in dark mode.",
     status: "active",
@@ -90,8 +90,8 @@ function sampleGoals(
     ],
   });
   return new Map([
-    [threads.workThreadId, begun(work)],
-    [threads.codeThreadId, begun(code)],
+    [threads.folderThreadId, begun(work)],
+    [threads.checkoutThreadId, begun(code)],
   ]);
 }
 
@@ -103,7 +103,7 @@ function json(value: unknown, status = 200): Response {
 }
 
 export function createMockGoals(
-  threads: { readonly workThreadId: string; readonly codeThreadId: string },
+  threads: { readonly folderThreadId: string; readonly checkoutThreadId: string },
   clock: SampleClock,
 ) {
   const goals = sampleGoals(threads, clock);
@@ -118,7 +118,7 @@ export function createMockGoals(
         goals.get(threadId) ?? NO_GOAL,
         asked,
         clock.stamp() as Parameters<typeof applyThreadGoalCommand>[2],
-        threadId === threads.codeThreadId ? "code" : "work",
+        threadId === threads.checkoutThreadId ? "code" : "work",
       );
       goals.set(threadId, next);
       return json(next);

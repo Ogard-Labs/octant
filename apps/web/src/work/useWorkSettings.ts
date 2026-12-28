@@ -5,7 +5,7 @@ import type {
   WorkDefaultAccess,
   WorkSettings,
 } from "@octant/contracts";
-import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client";
+import type { FolderThreadClient } from "@octant/client-runtime/folder-thread-client";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 export interface WorkSettingsChange {
@@ -43,7 +43,7 @@ export interface WorkSettingsController {
  * copy is refused by the host and the page reloads instead of overwriting.
  */
 export function useWorkSettings(
-  client: Pick<WorkThreadClient, "bootstrap" | "settings" | "execute"> | undefined,
+  client: Pick<FolderThreadClient, "bootstrap" | "settings" | "execute"> | undefined,
   /**
    * Changes on a settings save, including from another window, or when
    * recovering a snapshot. Older hosts also bump it for thread activity.

@@ -49,7 +49,7 @@ import type { CodePlannerToolPort } from "../code/codePlannerTools";
 import type { WorktreeMoveAnswer } from "../code/agentWorktreeMove";
 import { navigatorThreadSource } from "./navigatorThreadSource";
 import type { CoordinatorToolPort } from "./siblingThreadTools";
-import { createWorkThreadReadPort } from "./workThreadReadPort";
+import { createFolderThreadReadPort } from "./folderThreadReadPort";
 import {
   SiblingThreadsService,
   createThreadsTools,
@@ -349,7 +349,7 @@ function workReadsOver(
   said: ReadonlyMap<string, string>,
 ) {
   const turnReads: string[] = [];
-  const workThread = (entry: SiblingThreadSnapshot) =>
+  const folderThread = (entry: SiblingThreadSnapshot) =>
     ({
       id: String(entry.threadId),
       projectId: entry.projectId,
@@ -359,11 +359,11 @@ function workReadsOver(
       lifecycle: "active",
       updatedAt: entry.stateChangedAt,
     }) as never;
-  const port = createWorkThreadReadPort({
-    listThreads: () => [...threads.values()].map(workThread),
+  const port = createFolderThreadReadPort({
+    listThreads: () => [...threads.values()].map(folderThread),
     readThread: (threadId) => {
       const entry = threads.get(String(threadId));
-      return entry === undefined ? undefined : workThread(entry);
+      return entry === undefined ? undefined : folderThread(entry);
     },
     turns: async (_windowId, threadId) => {
       turnReads.push(String(threadId));

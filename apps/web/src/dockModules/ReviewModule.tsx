@@ -12,7 +12,7 @@ type Props = Pick<
   | "codeClient"
   | "codeController"
   | "codeDiffLayout"
-  | "codeThreadView"
+  | "checkoutThreadView"
   | "hostBridge"
   | "onOpenFile"
   | "onOpenGit"
@@ -109,7 +109,7 @@ export default function ReviewModule(props: Props) {
           : { onAgentReviewBack: props.onAgentReviewBack })}
         {...(props.codeClient === undefined ? {} : { client: props.codeClient })}
         {...(props.codeDiffLayout === undefined ? {} : { defaultDiffLayout: props.codeDiffLayout })}
-        {...(props.codeThreadView === undefined ? {} : { view: props.codeThreadView })}
+        {...(props.checkoutThreadView === undefined ? {} : { view: props.checkoutThreadView })}
         threadId={threadId}
         {...(controller === undefined || !sendsForThread
           ? {}

@@ -40,7 +40,7 @@ function seededDigest() {
         const threads = persistence.connection
           .prepare("SELECT count(*) AS count FROM code_thread_projection")
           .get() as { readonly count: number };
-        return { summary, digest, codeThreads: threads.count };
+        return { summary, digest, checkoutThreads: threads.count };
       }),
     ).pipe(Effect.provide(makePersistenceLive({ dataDirectory: directory }))),
   );
@@ -53,6 +53,6 @@ it("seeds the same journal head and the same rows on every run", async () => {
   expect(first.summary.journalHead).toBeGreaterThan(small.threadsPerMode * 3);
   expect(second.summary).toEqual(first.summary);
   expect(second.digest).toBe(first.digest);
-  expect(first.codeThreads).toBe(small.threadsPerMode);
+  expect(first.checkoutThreads).toBe(small.threadsPerMode);
   expect(first.summary.liveRuns).toBe(small.liveRunsPerMode * 2);
 });

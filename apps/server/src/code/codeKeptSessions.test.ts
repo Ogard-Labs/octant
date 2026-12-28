@@ -9,7 +9,7 @@ import {
 } from "@octant/contracts";
 import type { ProviderConnection } from "@octant/provider-sdk/driver";
 import { OutlivingSessions } from "../providers/outlivingSessions";
-import { stopKeptSessionsOfChangedCodeThreads } from "./codeKeptSessions";
+import { stopKeptSessionsOfChangedCheckoutThreads } from "./codeKeptSessions";
 import { codeSessionKey, codeSessionTerms } from "./codeOperationRuntime";
 
 const sessionId = decodeProviderSessionId("98000000-0000-4000-8000-000000000001");
@@ -157,21 +157,24 @@ describe("a kept Code session when its Project's folders change", () => {
     ],
   ] as const)("stops on an idle thread when %s", async (_name, eventName, committed) => {
     const { keeper, stopped } = await keptSession();
-    await stopKeptSessionsOfChangedCodeThreads(projectChanged(eventName), reads(keeper, committed));
+    await stopKeptSessionsOfChangedCheckoutThreads(
+      projectChanged(eventName),
+      reads(keeper, committed),
+    );
     expect(stopped).toEqual([String(sessionId)]);
     expect(keeper.liveTasks(key)).toBeUndefined();
   });
 
   it("keeps the session through a Project change that leaves its folders as they were, and one to another Project", async () => {
     const renamed = await keptSession();
-    await stopKeptSessionsOfChangedCodeThreads(
+    await stopKeptSessionsOfChangedCheckoutThreads(
       projectChanged("project.renamed@1"),
       reads(renamed.keeper, codeProject({ name: "App, renamed", version: 2 })),
     );
     expect(renamed.stopped).toEqual([]);
 
     const elsewhere = await keptSession();
-    await stopKeptSessionsOfChangedCodeThreads(
+    await stopKeptSessionsOfChangedCheckoutThreads(
       projectChanged("project.lifecycle-changed@1", "98000000-0000-4000-8000-000000000099"),
       reads(elsewhere.keeper, codeProject({ lifecycle: "archived" })),
     );
@@ -180,7 +183,7 @@ describe("a kept Code session when its Project's folders change", () => {
 
   it("still stops on an idle thread whose own level the person lowered", async () => {
     const { keeper, stopped } = await keptSession();
-    await stopKeptSessionsOfChangedCodeThreads(
+    await stopKeptSessionsOfChangedCheckoutThreads(
       {
         events: [
           {
@@ -273,7 +276,7 @@ describe("a kept Code session when its Project's folders change", () => {
       extraFolders: [{ canonicalRoot: "/private/tmp/lib", addedBy: actor, addedAt: now }],
       version: 2,
     });
-    await stopKeptSessionsOfChangedCodeThreads(projectChanged("project.renamed@1"), {
+    await stopKeptSessionsOfChangedCheckoutThreads(projectChanged("project.renamed@1"), {
       ...reads(keeper, currentProject),
       resolveExtraFolders,
     });
@@ -281,10 +284,13 @@ describe("a kept Code session when its Project's folders change", () => {
 
     // Removing the extra folder drops the linked worktree from resolved roots -> session stops.
     currentProject = codeProject({ extraFolders: [], version: 3 });
-    await stopKeptSessionsOfChangedCodeThreads(projectChanged("project.extra-folder-removed@1"), {
-      ...reads(keeper, currentProject),
-      resolveExtraFolders,
-    });
+    await stopKeptSessionsOfChangedCheckoutThreads(
+      projectChanged("project.extra-folder-removed@1"),
+      {
+        ...reads(keeper, currentProject),
+        resolveExtraFolders,
+      },
+    );
     expect(stopped).toEqual([String(sessionId)]);
     expect(keeper.liveTasks(key)).toBeUndefined();
   });

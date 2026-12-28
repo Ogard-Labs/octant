@@ -9,7 +9,7 @@ import {
   type ServerProjectsView,
 } from "@octant/contracts/server-projects";
 import { serverCodeCheckout } from "./serverProjectThreads";
-import { serverWorkBindingRevisionId } from "./serverWorkThreads";
+import { serverWorkBindingRevisionId } from "./serverFolderThreads";
 import { principalActsAsHostPerson } from "../clientPrincipal";
 import { eventActorForPrincipal } from "../principalEventActor";
 import { authenticateRoutePrincipal, boundPrincipalIsRestricted } from "../principalRouteContext";

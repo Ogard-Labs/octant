@@ -29,14 +29,14 @@ import {
 import { Fragment, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { threadRowShortAge } from "../projects/threadRowShortAge";
-import type { CodeController, CodeThreadNavigationItem } from "./useCodeController";
+import type { CodeController, CheckoutThreadNavigationItem } from "./useCodeController";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { ProjectSettingRowSlotContext } from "../projects/ProjectOverviewInspector";
 import { threadBoardCardGroup } from "../threadBoard/threadBoardGrouping";
 import { threadRowState, threadStatusCount } from "../projects/threadRowState";
-import { codeThreadActivity, threadRest } from "../shell/shellModeRouting";
+import { checkoutThreadActivity, threadRest } from "../shell/shellModeRouting";
 import { ThreadRenameField } from "../projects/ThreadRenameField";
 import { CodeComposerAdapter, type CodeComposerSubmitInput } from "./composer/CodeComposerAdapter";
 import { useWorktreeRemoteFacts } from "./composer/useWorktreeRemoteFacts";
@@ -497,7 +497,7 @@ type ProjectBoardState =
 interface ThreadRowModel {
   readonly threadId: string;
   readonly title: string;
-  readonly thread?: CodeThreadNavigationItem | undefined;
+  readonly thread?: CheckoutThreadNavigationItem | undefined;
   readonly card?: CodeBoardCard | undefined;
 }
 
@@ -763,8 +763,8 @@ function threadState({ card, thread }: ThreadRowModel): ThreadStateReading | und
 }
 
 /** The state the sidebar's row for this thread shows, from the same facts. */
-function sidebarRowState(thread: CodeThreadNavigationItem) {
-  const activity = codeThreadActivity(thread);
+function sidebarRowState(thread: CheckoutThreadNavigationItem) {
+  const activity = checkoutThreadActivity(thread);
   const rest = threadRest(
     {
       activity,
@@ -802,7 +802,7 @@ interface ThreadFact {
  */
 function threadMovedAt(
   card: CodeBoardCard | undefined,
-  thread: CodeThreadNavigationItem | undefined,
+  thread: CheckoutThreadNavigationItem | undefined,
 ): string | undefined {
   if (thread?.updatedAt !== undefined) return thread.updatedAt;
   if (card === undefined || card.lastMeaningfulActivityAt === null) return undefined;
@@ -818,7 +818,7 @@ function threadMovedAt(
  */
 function threadAge(
   card: CodeBoardCard | undefined,
-  thread: CodeThreadNavigationItem | undefined,
+  thread: CheckoutThreadNavigationItem | undefined,
 ): string | undefined {
   return threadRowShortAge(threadMovedAt(card, thread));
 }
@@ -831,7 +831,7 @@ function threadAge(
  */
 function detailThreadFacts(
   card: CodeBoardCard | undefined,
-  thread: CodeThreadNavigationItem | undefined,
+  thread: CheckoutThreadNavigationItem | undefined,
 ): ReadonlyArray<ThreadFact> {
   const facts: ThreadFact[] = [];
   if (thread !== undefined) {

@@ -1,6 +1,6 @@
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
-import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client";
+import type { FolderThreadClient } from "@octant/client-runtime/folder-thread-client";
 import { decodeProjectSummary } from "@octant/contracts/projects";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -50,10 +50,10 @@ function clients() {
     execute,
     executeProject,
     executeWork,
-    workThreadClient: {
+    folderThreadClient: {
       bootstrap: async () => ({ threads: [], runtime: [], settings: workSettings }),
       execute: executeWork,
-    } as unknown as Pick<WorkThreadClient, "bootstrap" | "execute">,
+    } as unknown as Pick<FolderThreadClient, "bootstrap" | "execute">,
     codeClient: {
       bootstrap: async () => ({ settings }),
       execute,
@@ -80,7 +80,7 @@ afterEach(() => {
 
 describe("default modes on a browser the host's own person paired", () => {
   it("sets the default for new threads to Full access after the one-time warning, with no unlock step", async () => {
-    const { codeClient, projectClient, workThreadClient, execute } = clients();
+    const { codeClient, projectClient, folderThreadClient, execute } = clients();
     const user = userEvent.setup();
     render(
       <RemoteAccessDefaults
@@ -88,7 +88,7 @@ describe("default modes on a browser the host's own person paired", () => {
         connected
         mode="code"
         projectClient={projectClient}
-        workThreadClient={workThreadClient}
+        folderThreadClient={folderThreadClient}
       />,
     );
 
@@ -117,7 +117,7 @@ describe("default modes on a browser the host's own person paired", () => {
   });
 
   it("sets a Project's default to Full access after that Project's one-time warning", async () => {
-    const { codeClient, projectClient, workThreadClient, executeProject } = clients();
+    const { codeClient, projectClient, folderThreadClient, executeProject } = clients();
     const user = userEvent.setup();
     render(
       <RemoteAccessDefaults
@@ -125,7 +125,7 @@ describe("default modes on a browser the host's own person paired", () => {
         connected
         mode="code"
         projectClient={projectClient}
-        workThreadClient={workThreadClient}
+        folderThreadClient={folderThreadClient}
       />,
     );
 
@@ -149,7 +149,7 @@ describe("default modes on a browser the host's own person paired", () => {
   });
 
   it("sets Work's own default to Full access and offers Plan", async () => {
-    const { codeClient, projectClient, workThreadClient, executeWork, execute } = clients();
+    const { codeClient, projectClient, folderThreadClient, executeWork, execute } = clients();
     const user = userEvent.setup();
     render(
       <RemoteAccessDefaults
@@ -157,7 +157,7 @@ describe("default modes on a browser the host's own person paired", () => {
         connected
         mode="work"
         projectClient={projectClient}
-        workThreadClient={workThreadClient}
+        folderThreadClient={folderThreadClient}
       />,
     );
 
@@ -179,14 +179,14 @@ describe("default modes on a browser the host's own person paired", () => {
   });
 
   it("holds its controls while the session is stale, when the host would not hear a change", async () => {
-    const { codeClient, projectClient, workThreadClient } = clients();
+    const { codeClient, projectClient, folderThreadClient } = clients();
     render(
       <RemoteAccessDefaults
         codeClient={codeClient}
         connected={false}
         mode="code"
         projectClient={projectClient}
-        workThreadClient={workThreadClient}
+        folderThreadClient={folderThreadClient}
       />,
     );
 
@@ -196,7 +196,7 @@ describe("default modes on a browser the host's own person paired", () => {
   });
 
   it("offers a Code Project the standing-permission switches a window offers, and sends each as a Project command", async () => {
-    const { codeClient, projectClient, workThreadClient, executeProject } = clients();
+    const { codeClient, projectClient, folderThreadClient, executeProject } = clients();
     const user = userEvent.setup();
     render(
       <RemoteAccessDefaults
@@ -204,7 +204,7 @@ describe("default modes on a browser the host's own person paired", () => {
         connected
         mode="code"
         projectClient={projectClient}
-        workThreadClient={workThreadClient}
+        folderThreadClient={folderThreadClient}
       />,
     );
 
@@ -234,7 +234,7 @@ describe("default modes on a browser the host's own person paired", () => {
   });
 
   it("holds a Project's other switches until the first change comes back", async () => {
-    const { codeClient, projectClient, workThreadClient, executeProject } = clients();
+    const { codeClient, projectClient, folderThreadClient, executeProject } = clients();
     executeProject.mockImplementation(() => new Promise(() => undefined));
     const user = userEvent.setup();
     render(
@@ -243,7 +243,7 @@ describe("default modes on a browser the host's own person paired", () => {
         connected
         mode="code"
         projectClient={projectClient}
-        workThreadClient={workThreadClient}
+        folderThreadClient={folderThreadClient}
       />,
     );
 
@@ -257,14 +257,14 @@ describe("default modes on a browser the host's own person paired", () => {
   });
 
   it("holds the standing-permission switches while the session is stale", async () => {
-    const { codeClient, projectClient, workThreadClient } = clients();
+    const { codeClient, projectClient, folderThreadClient } = clients();
     render(
       <RemoteAccessDefaults
         codeClient={codeClient}
         connected={false}
         mode="code"
         projectClient={projectClient}
-        workThreadClient={workThreadClient}
+        folderThreadClient={folderThreadClient}
       />,
     );
 
@@ -275,7 +275,7 @@ describe("default modes on a browser the host's own person paired", () => {
   });
 
   it("preserves the host's configured external editor when changing the default Code mode", async () => {
-    const { projectClient, workThreadClient, execute } = clients();
+    const { projectClient, folderThreadClient, execute } = clients();
     const codeClient = {
       bootstrap: async () => ({
         settings: { ...settings, externalEditor: { kind: "cursor" as const } },
@@ -289,7 +289,7 @@ describe("default modes on a browser the host's own person paired", () => {
         connected
         mode="code"
         projectClient={projectClient}
-        workThreadClient={workThreadClient}
+        folderThreadClient={folderThreadClient}
       />,
     );
 
@@ -346,7 +346,7 @@ describe("default modes on a browser the host's own person paired", () => {
         connected
         mode="code"
         projectClient={projectClient}
-        workThreadClient={base.workThreadClient}
+        folderThreadClient={base.folderThreadClient}
       />,
     );
 
@@ -404,7 +404,7 @@ describe("default modes on a browser the host's own person paired", () => {
         connected={false}
         mode="code"
         projectClient={projectClient}
-        workThreadClient={base.workThreadClient}
+        folderThreadClient={base.folderThreadClient}
       />,
     );
 

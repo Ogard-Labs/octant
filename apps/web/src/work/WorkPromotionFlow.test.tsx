@@ -44,7 +44,7 @@ describe("WorkPromotionFlow", () => {
       }),
     );
     const dismiss = vi.fn(async () => true);
-    const onOpenLinkedCodeThread = vi.fn();
+    const onOpenLinkedCheckoutThread = vi.fn();
     const deliveryTarget = {
       branchIntent: "feature/authoritative",
       remoteName: "origin",
@@ -76,14 +76,14 @@ describe("WorkPromotionFlow", () => {
             label: "Provider A",
           },
         ]}
-        onOpenLinkedCodeThread={onOpenLinkedCodeThread}
+        onOpenLinkedCheckoutThread={onOpenLinkedCheckoutThread}
       />,
     );
 
     expect(screen.getByText(/You can approve or dismiss the proposed thread/i)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Propose a linked thread" }));
     expect(propose).toHaveBeenCalled();
-    expect(onOpenLinkedCodeThread).not.toHaveBeenCalled();
+    expect(onOpenLinkedCheckoutThread).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole("button", { name: "Approve" }));
     expect(approve).toHaveBeenCalledWith(
@@ -92,7 +92,7 @@ describe("WorkPromotionFlow", () => {
       }),
     );
     await user.click(screen.getByRole("button", { name: "Open linked thread" }));
-    expect(onOpenLinkedCodeThread).toHaveBeenCalledWith(
+    expect(onOpenLinkedCheckoutThread).toHaveBeenCalledWith(
       pendingProposal.linkedCodeThreadId ?? "00000000-0000-4000-8000-000000000910",
       pendingProposal.selectedContext.summary,
       targetProjectId,

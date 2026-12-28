@@ -143,7 +143,7 @@ describe("DraftThreadWorkspace", () => {
     const drafts = createNewTaskDrafts();
     const scope = newThreadDraftScope("code");
     const onCreate = vi.fn(async () => false);
-    const onCreateCodeThread = vi.fn();
+    const onCreateCheckoutThread = vi.fn();
     const groups = modelPickerGroups();
     const plain = groups.map((group) => ({
       ...group,
@@ -164,7 +164,7 @@ describe("DraftThreadWorkspace", () => {
               projects={[]}
               providerGroups={[]}
               codeScratchFolders
-              onCreateCodeThread={onCreateCodeThread}
+              onCreateCheckoutThread={onCreateCheckoutThread}
             />
           </ToolsOffStartContext.Provider>
         </NewTaskDraftScopeContext.Provider>
@@ -182,7 +182,7 @@ describe("DraftThreadWorkspace", () => {
     expect(screen.queryByRole("button", { name: /Project:/ })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Create thread" }));
     expect(onCreate).toHaveBeenCalledWith("Plan a ski trip", drafts.readToolsOff(scope)?.selection);
-    expect(onCreateCodeThread).not.toHaveBeenCalled();
+    expect(onCreateCheckoutThread).not.toHaveBeenCalled();
     expect(drafts.read(scope)).toBe("Plan a ski trip");
     view.unmount();
     const restored = render(draft(false));
@@ -272,7 +272,7 @@ describe("DraftThreadWorkspace", () => {
         {...baseProps}
         mode="code"
         onCoordinate={onCoordinate}
-        onCreateCodeThread={vi.fn()}
+        onCreateCheckoutThread={vi.fn()}
         projectId={codeProjectId}
         projects={projects}
         {...(coordinator === undefined ? {} : { coordinator })}
@@ -305,7 +305,12 @@ describe("DraftThreadWorkspace", () => {
 
   it("offers no coordinator until a Code Project on this computer is chosen", () => {
     const serverId = "77777777-7777-4777-8777-777777777777" as ProjectId;
-    const props = { ...baseProps, onCoordinate: vi.fn(), onCreateCodeThread: vi.fn(), projects };
+    const props = {
+      ...baseProps,
+      onCoordinate: vi.fn(),
+      onCreateCheckoutThread: vi.fn(),
+      projects,
+    };
     const offered = () => screen.queryByRole("button", { name: "Coordinator" });
     const { rerender } = render(<DraftThreadWorkspace {...props} mode="code" />);
     expect(offered()).toBeNull();
@@ -334,7 +339,7 @@ describe("DraftThreadWorkspace", () => {
       <DraftThreadWorkspace
         {...baseProps}
         mode="code"
-        onCreateCodeThread={vi.fn()}
+        onCreateCheckoutThread={vi.fn()}
         projects={projects}
         projectId={codeProjectId}
         coordinator={{ projectId: codeProjectId, onCancel: () => {}, onChoicesChange }}
@@ -408,7 +413,7 @@ describe("DraftThreadWorkspace", () => {
       const props = {
         ...baseProps,
         mode: "code" as const,
-        onCreateCodeThread: vi.fn(),
+        onCreateCheckoutThread: vi.fn(),
         projects,
         projectId: codeProjectId,
       };
@@ -1387,7 +1392,7 @@ describe("DraftThreadWorkspace", () => {
         codeSettings={settings}
         projects={listed}
         {...(projectId === undefined ? {} : { projectId: projectId as ProjectId })}
-        onCreateCodeThread={vi.fn()}
+        onCreateCheckoutThread={vi.fn()}
         onSelectProject={vi.fn()}
       />
     );
@@ -1411,7 +1416,7 @@ describe("DraftThreadWorkspace", () => {
 
   it("keeps the draft and creates a private folder only on Send after clearing a Code Project", async () => {
     const user = userEvent.setup();
-    const onCreateCodeThread = vi.fn();
+    const onCreateCheckoutThread = vi.fn();
     const onCreateThread = vi.fn();
     const onEnsureDefaultProject = vi.fn();
     const provider = decodeProviderInstanceId("30000000-0000-4000-8000-000000000001");
@@ -1429,7 +1434,7 @@ describe("DraftThreadWorkspace", () => {
         defaultFolder="/Users/ada/Octant"
         codeDefaultFolderThreads
         codeScratchFolders
-        onCreateCodeThread={onCreateCodeThread}
+        onCreateCheckoutThread={onCreateCheckoutThread}
         onCreateThread={onCreateThread}
         onEnsureDefaultProject={onEnsureDefaultProject}
       />,
@@ -1456,11 +1461,11 @@ describe("DraftThreadWorkspace", () => {
     expect(screen.getByRole("button", { name: "Provider and model" })).toHaveTextContent(
       "Claude Sonnet 4",
     );
-    expect(onCreateCodeThread).not.toHaveBeenCalled();
+    expect(onCreateCheckoutThread).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole("button", { name: "Create thread" }));
-    await waitFor(() => expect(onCreateCodeThread).toHaveBeenCalledOnce());
-    expect(onCreateCodeThread).toHaveBeenCalledWith(
+    await waitFor(() => expect(onCreateCheckoutThread).toHaveBeenCalledOnce());
+    expect(onCreateCheckoutThread).toHaveBeenCalledWith(
       expect.objectContaining({
         prompt: "Plan a search tool",
         scratch: true,
@@ -1484,7 +1489,7 @@ describe("DraftThreadWorkspace", () => {
       projects,
       defaultFolder: "/Users/ada/Octant",
       codeScratchFolders: true,
-      onCreateCodeThread: vi.fn(),
+      onCreateCheckoutThread: vi.fn(),
       onEnsureDefaultProject: vi.fn(),
     };
     const { rerender } = render(
@@ -1513,7 +1518,7 @@ describe("DraftThreadWorkspace", () => {
     );
     await user.keyboard("{Escape}");
     await user.type(screen.getByRole("textbox", { name: "First message" }), "Start here{Enter}");
-    expect(props.onCreateCodeThread).not.toHaveBeenCalled();
+    expect(props.onCreateCheckoutThread).not.toHaveBeenCalled();
     expect(props.onEnsureDefaultProject).not.toHaveBeenCalled();
   });
 
@@ -1598,19 +1603,19 @@ describe("DraftThreadWorkspace", () => {
 
   it("starts a new Code thread in the Project's stored managed-worktree habit", async () => {
     const user = userEvent.setup();
-    const onCreateCodeThread = vi.fn();
+    const onCreateCheckoutThread = vi.fn();
     render(
       <DraftThreadWorkspace
         {...baseProps}
         mode="code"
-        onCreateCodeThread={onCreateCodeThread}
+        onCreateCheckoutThread={onCreateCheckoutThread}
         projects={habitProjects("managed-worktree")}
       />,
     );
 
     await submitCodeDraft(user);
 
-    expect(onCreateCodeThread).toHaveBeenCalledWith(
+    expect(onCreateCheckoutThread).toHaveBeenCalledWith(
       expect.objectContaining({ workspace: "managed-worktree", worktreeFromDefault: true }),
       codeProjectId,
     );
@@ -1618,7 +1623,7 @@ describe("DraftThreadWorkspace", () => {
 
   it("keeps a confirmed plain Project in its folder despite a remembered worktree", async () => {
     const user = userEvent.setup();
-    const onCreateCodeThread = vi.fn();
+    const onCreateCheckoutThread = vi.fn();
     const id = decodeProjectWorkingFolderId(`folder_${"a".repeat(64)}`);
     render(
       <DraftThreadWorkspace
@@ -1640,7 +1645,7 @@ describe("DraftThreadWorkspace", () => {
               }
             : undefined
         }
-        onCreateCodeThread={onCreateCodeThread}
+        onCreateCheckoutThread={onCreateCheckoutThread}
       />,
     );
 
@@ -1653,7 +1658,7 @@ describe("DraftThreadWorkspace", () => {
     await user.click(screen.getByRole("button", { name: "Environment" }));
     await user.type(screen.getByRole("textbox", { name: "First message" }), "Edit notes");
     await user.click(screen.getByRole("button", { name: "Create thread" }));
-    expect(onCreateCodeThread).toHaveBeenCalledWith(
+    expect(onCreateCheckoutThread).toHaveBeenCalledWith(
       expect.objectContaining({
         workspace: "current-checkout",
         workingFolder: { workingFolderId: id, workingDirectory: "." },
@@ -1665,19 +1670,19 @@ describe("DraftThreadWorkspace", () => {
 
   it("binds the current checkout for a Project with no stored habit", async () => {
     const user = userEvent.setup();
-    const onCreateCodeThread = vi.fn();
+    const onCreateCheckoutThread = vi.fn();
     render(
       <DraftThreadWorkspace
         {...baseProps}
         mode="code"
-        onCreateCodeThread={onCreateCodeThread}
+        onCreateCheckoutThread={onCreateCheckoutThread}
         projects={habitProjects()}
       />,
     );
 
     await submitCodeDraft(user);
 
-    expect(onCreateCodeThread).toHaveBeenCalledWith(
+    expect(onCreateCheckoutThread).toHaveBeenCalledWith(
       expect.objectContaining({ workspace: "current-checkout" }),
       codeProjectId,
     );
@@ -1685,7 +1690,7 @@ describe("DraftThreadWorkspace", () => {
 
   it("uses a connected GitHub Project identity for the first Code thread", async () => {
     const user = userEvent.setup();
-    const onCreateCodeThread = vi.fn();
+    const onCreateCheckoutThread = vi.fn();
     const connectedProjects = projects.map((candidate) =>
       candidate.type === "code"
         ? ({
@@ -1698,14 +1703,14 @@ describe("DraftThreadWorkspace", () => {
       <DraftThreadWorkspace
         {...baseProps}
         mode="code"
-        onCreateCodeThread={onCreateCodeThread}
+        onCreateCheckoutThread={onCreateCheckoutThread}
         projects={connectedProjects}
       />,
     );
 
     await submitCodeDraft(user);
 
-    expect(onCreateCodeThread).toHaveBeenCalledWith(
+    expect(onCreateCheckoutThread).toHaveBeenCalledWith(
       expect.objectContaining({
         deliveryTarget: expect.objectContaining({ proposedBaseRepository: "acme/octant" }),
       }),
@@ -1715,13 +1720,13 @@ describe("DraftThreadWorkspace", () => {
 
   it("lets one thread override the habit without asking to rewrite the Project", async () => {
     const user = userEvent.setup();
-    const onCreateCodeThread = vi.fn();
+    const onCreateCheckoutThread = vi.fn();
     render(
       <DraftThreadWorkspace
         {...baseProps}
         mode="code"
         codeScratchFolders
-        onCreateCodeThread={onCreateCodeThread}
+        onCreateCheckoutThread={onCreateCheckoutThread}
         projects={habitProjects("managed-worktree")}
       />,
     );
@@ -1736,16 +1741,16 @@ describe("DraftThreadWorkspace", () => {
     await user.type(screen.getByRole("textbox", { name: "First message" }), "Fix search");
     await user.click(screen.getByRole("button", { name: "Create thread" }));
 
-    expect(onCreateCodeThread).toHaveBeenCalledWith(
+    expect(onCreateCheckoutThread).toHaveBeenCalledWith(
       expect.objectContaining({ workspace: "current-checkout" }),
       codeProjectId,
     );
-    expect(onCreateCodeThread.mock.calls[0]?.[0]).not.toHaveProperty("scratch");
+    expect(onCreateCheckoutThread.mock.calls[0]?.[0]).not.toHaveProperty("scratch");
   });
 
   it("keeps the Code draft without creating a task while its visible working subfolder is invalid", async () => {
     const user = userEvent.setup();
-    const onCreateCodeThread = vi.fn();
+    const onCreateCheckoutThread = vi.fn();
     const onCreateThread = vi.fn();
     const main = decodeProjectWorkingFolderId(`folder_${"a".repeat(64)}`);
     const withFolders = projects.map((project) =>
@@ -1763,7 +1768,7 @@ describe("DraftThreadWorkspace", () => {
         projectId={codeProjectId}
         projects={withFolders}
         onCreateThread={onCreateThread}
-        onCreateCodeThread={onCreateCodeThread}
+        onCreateCheckoutThread={onCreateCheckoutThread}
       />,
     );
     const draft = screen.getByRole("textbox", { name: "First message" });
@@ -1781,7 +1786,7 @@ describe("DraftThreadWorkspace", () => {
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Create thread" })).toBeEnabled(),
     );
-    expect(onCreateCodeThread).not.toHaveBeenCalled();
+    expect(onCreateCheckoutThread).not.toHaveBeenCalled();
     expect(onCreateThread).not.toHaveBeenCalled();
     expect(draft).toHaveValue("Fix search without losing this draft");
     // The chip says in words that the subfolder is refused, and the field
@@ -1799,8 +1804,8 @@ describe("DraftThreadWorkspace", () => {
     await user.clear(reopened);
     await user.type(reopened, "docs");
     await user.click(screen.getByRole("button", { name: "Create thread" }));
-    await waitFor(() => expect(onCreateCodeThread).toHaveBeenCalledOnce());
-    expect(onCreateCodeThread).toHaveBeenCalledWith(
+    await waitFor(() => expect(onCreateCheckoutThread).toHaveBeenCalledOnce());
+    expect(onCreateCheckoutThread).toHaveBeenCalledWith(
       expect.objectContaining({
         prompt: "Fix search without losing this draft",
         workingFolder: { workingFolderId: main, workingDirectory: "docs" },
@@ -1811,7 +1816,7 @@ describe("DraftThreadWorkspace", () => {
 
   it("keeps the approved folder editable and rejected paths blocked when developer controls are hidden", async () => {
     const user = userEvent.setup();
-    const onCreateCodeThread = vi.fn();
+    const onCreateCheckoutThread = vi.fn();
     const main = decodeProjectWorkingFolderId(`folder_${"a".repeat(64)}`);
     const extra = decodeProjectWorkingFolderId(`folder_${"b".repeat(64)}`);
     const withFolders = projects.map((project) =>
@@ -1831,7 +1836,7 @@ describe("DraftThreadWorkspace", () => {
         mode="code"
         projectId={codeProjectId}
         projects={withFolders}
-        onCreateCodeThread={onCreateCodeThread}
+        onCreateCheckoutThread={onCreateCheckoutThread}
       />,
     );
     try {
@@ -1851,7 +1856,7 @@ describe("DraftThreadWorkspace", () => {
       await waitFor(() =>
         expect(screen.getByRole("button", { name: "Create thread" })).toBeEnabled(),
       );
-      expect(onCreateCodeThread).not.toHaveBeenCalled();
+      expect(onCreateCheckoutThread).not.toHaveBeenCalled();
       await user.click(chip);
       const field = await screen.findByLabelText("Subfolder within working folder");
       expect(field).toHaveValue("../outside");
@@ -1863,7 +1868,7 @@ describe("DraftThreadWorkspace", () => {
       expect(chip).toHaveTextContent("Shared notes / drafts");
       await user.click(screen.getByRole("button", { name: "Create thread" }));
       await waitFor(() =>
-        expect(onCreateCodeThread).toHaveBeenCalledWith(
+        expect(onCreateCheckoutThread).toHaveBeenCalledWith(
           expect.objectContaining({
             prompt: "Revise the brief",
             workspace: "current-checkout",

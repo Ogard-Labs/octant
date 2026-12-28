@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   decodeThreadWithoutFolder,
-  decodeChatThreadView,
+  decodeFolderlessThreadView,
   decodeCodeEvidenceBatchResponse,
   decodeCodeEvidenceContentId,
   decodeCodeEvidenceReference,
@@ -66,7 +66,7 @@ function openConnection(): SqliteConnection {
 
 const onTarget = { providerInstanceId: ids.target };
 
-function chatThread(overrides: Record<string, unknown> = {}) {
+function folderlessThread(overrides: Record<string, unknown> = {}) {
   return decodeThreadWithoutFolder({
     id: ids.thread,
     title: "Provider-neutral Chat",
@@ -84,8 +84,8 @@ function chatThread(overrides: Record<string, unknown> = {}) {
 }
 
 function chatView(attemptId: string) {
-  return decodeChatThreadView({
-    thread: chatThread(),
+  return decodeFolderlessThreadView({
+    thread: folderlessThread(),
     turns: [
       {
         id: ids.turn,
@@ -123,7 +123,7 @@ function chatView(attemptId: string) {
   });
 }
 
-function workThread(overrides: Record<string, unknown> = {}) {
+function folderThread(overrides: Record<string, unknown> = {}) {
   return decodeThreadWithFolderGrant({
     id: ids.thread,
     projectId: ids.project,
@@ -180,7 +180,7 @@ function stoppedWorkTurn(turnId = ids.turn) {
   });
 }
 
-function codeThread(overrides: Record<string, unknown> = {}) {
+function checkoutThread(overrides: Record<string, unknown> = {}) {
   return decodeThreadWithCheckout({
     id: ids.thread,
     projectId: ids.project,
@@ -295,19 +295,19 @@ function setup(
     clock: () => new Date(NOW),
     uuid: () => crypto.randomUUID(),
     chat: ports.chat ?? {
-      readThread: () => chatThread(),
+      readThread: () => folderlessThread(),
       readThreadView: () => chatView(ids.attempt),
       execute: async () => ({}),
     },
     work: {
       isEnabled: () => ports.workEnabled ?? true,
-      readThread: () => workThread(),
+      readThread: () => folderThread(),
       listTurns: () => [stoppedWorkTurn()],
       startFirstTurn: async () => ({ kind: "accepted", turn: stoppedWorkTurn() }),
       ...ports.work,
     },
     code: {
-      readThread: () => codeThread(),
+      readThread: () => checkoutThread(),
       readRuntimeWorks: () => [codeWork(ids.turn)],
       readOperationContents: async () =>
         decodeCodeEvidenceBatchResponse({
@@ -408,7 +408,7 @@ describe("continuing a thread on the account it was handed to", () => {
     });
     const { run } = setup({
       chat: {
-        readThread: () => chatThread(),
+        readThread: () => folderlessThread(),
         readThreadView: () => chatView(ids.attempt),
         execute,
       },
@@ -451,7 +451,7 @@ describe("continuing a thread on the account it was handed to", () => {
 
     expect(
       await detail(codeStop, {
-        code: { readThread: () => codeThread({ providerInstanceId: ids.limited }) },
+        code: { readThread: () => checkoutThread({ providerInstanceId: ids.limited }) },
       }),
     ).toBe("The thread moved to another account before it could continue.");
     expect(
@@ -469,11 +469,13 @@ describe("continuing a thread on the account it was handed to", () => {
     );
     expect(
       await detail(workStop, {
-        work: { readThread: () => workThread({ completionConfirmed: true }) },
+        work: { readThread: () => folderThread({ completionConfirmed: true }) },
       }),
     ).toBe("The thread was marked Done.");
     expect(
-      await detail(codeStop, { code: { readThread: () => codeThread({ lifecycle: "archived" }) } }),
+      await detail(codeStop, {
+        code: { readThread: () => checkoutThread({ lifecycle: "archived" }) },
+      }),
     ).toBe("The thread is no longer active.");
     expect(
       await detail(
@@ -486,7 +488,7 @@ describe("continuing a thread on the account it was handed to", () => {
     expect(
       await detail(chatStop, {
         chat: {
-          readThread: () => chatThread(),
+          readThread: () => folderlessThread(),
           readThreadView: () => chatView(ids.session),
           execute,
         },
@@ -495,7 +497,7 @@ describe("continuing a thread on the account it was handed to", () => {
     expect(
       await detail(chatStop, {
         chat: {
-          readThread: () => chatThread({ lifecycle: "archived" }),
+          readThread: () => folderlessThread({ lifecycle: "archived" }),
           readThreadView: () => chatView(ids.attempt),
           execute,
         },
@@ -531,7 +533,7 @@ describe("continuing a thread on the account it was handed to", () => {
     let provider = ids.target;
     const movedDuringStaging = setup({
       code: {
-        readThread: () => codeThread({ providerInstanceId: provider }),
+        readThread: () => checkoutThread({ providerInstanceId: provider }),
         stageEvidence: async () => {
           provider = ids.limited;
           return decodeCodeEvidenceReference({

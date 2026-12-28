@@ -733,7 +733,7 @@ describe("named restart cases through the real Work runtime", () => {
 
 const CODE_OPERATION_EVENT = "code.operation-event-recorded@1";
 const CODE_CHECKOUT_OBSERVED = "code.checkout-observed@1";
-const CODE_THREAD_CREATED = "code.thread-created@1";
+const CHECKOUT_THREAD_CREATED = "code.thread-created@1";
 const codeEvent = (kind: string) => `"event":{"kind":"${kind}"`;
 const CODE_STARTED = codeEvent("conversation-turn-started");
 const CODE_RESULT = codeEvent("operation-result");
@@ -794,7 +794,7 @@ const CODE_CUT_MATRIX: ReadonlyArray<CutRow> = [
   {
     title:
       "a crash after the checkout was journaled and before the thread exists is recovered before the next creation",
-    cut: { when: "before", event: CODE_THREAD_CREATED },
+    cut: { when: "before", event: CHECKOUT_THREAD_CREATED },
     next: "launch-unsent",
     requestsAtCut: 0,
     reads: "done",
@@ -803,7 +803,7 @@ const CODE_CUT_MATRIX: ReadonlyArray<CutRow> = [
   },
   {
     title: "a restart just after Code created the thread claims again and adopts it",
-    cut: { when: "after", event: CODE_THREAD_CREATED },
+    cut: { when: "after", event: CHECKOUT_THREAD_CREATED },
     next: "launch-unsent",
     requestsAtCut: 0,
     reads: "done",

@@ -8,9 +8,9 @@ import {
 } from "@octant/client-runtime/pending-request-client";
 import { createProjectClient, type ProjectClient } from "@octant/client-runtime/project-client";
 import {
-  createWorkThreadClient,
-  type WorkThreadClient,
-} from "@octant/client-runtime/work-thread-client";
+  createFolderThreadClient,
+  type FolderThreadClient,
+} from "@octant/client-runtime/folder-thread-client";
 import type { PendingRequestList } from "@octant/contracts/pending-requests";
 import type { CodeNavigation } from "@octant/contracts/code";
 
@@ -43,7 +43,7 @@ interface PairedNavigation {
   readonly isCurrent: (slot: FederatedHostTransportSlot | undefined) => boolean;
   readonly code: CodeClient;
   readonly chat: Pick<ChatClient, "navigation">;
-  readonly workThread: Pick<WorkThreadClient, "navigation">;
+  readonly folderThread: Pick<FolderThreadClient, "navigation">;
   readonly project: ProjectClient;
   readonly listProjects: ProjectClient["bootstrap"];
   readonly forTodos: () => Promise<CodeNavigation>;
@@ -67,7 +67,7 @@ export function pairedComputerNavigation(bridge: RemoteSessionBridge): PairedNav
   if (existing) return existing;
   let code: CodeClient | undefined;
   let chat: ChatClient | undefined;
-  let work: WorkThreadClient | undefined;
+  let work: FolderThreadClient | undefined;
   let project: ProjectClient | undefined;
   let projectRead: ReturnType<ProjectClient["bootstrap"]> | undefined;
   // A read-only computer can list threads without sharing requests. A
@@ -130,8 +130,8 @@ export function pairedComputerNavigation(bridge: RemoteSessionBridge): PairedNav
     get chat() {
       return (chat ??= createChatClient(port));
     },
-    get workThread() {
-      return (work ??= createWorkThreadClient(port));
+    get folderThread() {
+      return (work ??= createFolderThreadClient(port));
     },
     get project() {
       return (project ??= createProjectClient(port));

@@ -12,7 +12,7 @@ import {
 } from "./messageSender";
 import { decodeThreadMessageQueueCommand } from "./threadMessageQueue";
 import { ThreadMessageSteeredIntoTurn } from "./threadMessageSteering";
-import { decodeStartWorkThreadTurnCommand } from "./workTurns";
+import { decodeStartFolderThreadTurnCommand } from "./workTurns";
 
 const threadId = "81000000-0000-4000-8000-000000000001";
 const steered = {
@@ -58,7 +58,7 @@ describe("who sent a message", () => {
     ],
     [
       "a Work turn",
-      decodeStartWorkThreadTurnCommand,
+      decodeStartFolderThreadTurnCommand,
       {
         kind: "start-work-thread-turn",
         requestId: threadId,

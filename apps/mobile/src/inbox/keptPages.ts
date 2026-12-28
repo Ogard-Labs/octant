@@ -1,6 +1,6 @@
 import type { MobileCodeConversation, MobilePullRequestSwitchTarget } from "@octant/client-runtime";
 import {
-  ChatThreadView,
+  FolderlessThreadView,
   CodeProjectPullRequestDetailView,
   CodeProjectPullRequestRow,
   decodeHostAnswer,
@@ -20,7 +20,7 @@ export type KeptPageKind = "thread" | "pull-request";
 
 /** The transcript page last loaded for a thread, as its mode draws it. */
 export type KeptThreadPage =
-  | { readonly mode: "chat"; readonly view: ChatThreadView }
+  | { readonly mode: "chat"; readonly view: FolderlessThreadView }
   | { readonly mode: "work"; readonly turns: ReadonlyArray<WorkTurnState> }
   | { readonly mode: "code"; readonly conversation: MobileCodeConversation };
 
@@ -233,7 +233,7 @@ export function readKeptPage(
     return view === undefined ? undefined : { view, ...(row === undefined ? {} : { row }) };
   }
   if (body.mode === "chat") {
-    const view = decoded(ChatThreadView, body.view);
+    const view = decoded(FolderlessThreadView, body.view);
     return view === undefined ? undefined : { mode: "chat", view };
   }
   if (body.mode === "work") {

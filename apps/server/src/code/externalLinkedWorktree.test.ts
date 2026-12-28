@@ -25,7 +25,7 @@ import { resolveAgentRunCodeWorkspaceContext } from "../agentRun/agentRunChildWo
 import { makePersistenceLive, Persistence } from "../persistence/persistenceService";
 import { readThreadProviderMentions } from "../providers/threadProviderMentions";
 import { eligibleTerminalSessionFolders } from "../terminalSessions/terminalSessionScopes";
-import { resolveCodeThreadCheckoutRoot } from "../wiring/canvas";
+import { resolveThreadCheckoutRoot } from "../wiring/canvas";
 import { createExistingWorktreeCodeFileRootAuthority } from "../wiring/code";
 import { resolveRuntimeProject } from "../wiring/runtimeNetwork";
 import { createArchivedWorktrees } from "./archivedWorktrees";
@@ -368,7 +368,7 @@ describe("shared fail-closed checkout-root resolution across all host surfaces",
         checkout,
         decodeCodeRelativePath("README.md"),
       );
-      const canvasRoot = await resolveCodeThreadCheckoutRoot({
+      const canvasRoot = await resolveThreadCheckoutRoot({
         threadId: String(thread.id),
         projectId: String(projectId),
         readThreadWithCheckout: () => thread,
@@ -616,13 +616,13 @@ describe("imported linked-worktree thread lifecycle and never-managed isolation"
                 enabled: true,
               }) as never,
             readCodeSettings: () => undefined,
-            readCodeThreadView: (id: ThreadId) => persistence.readCodeThreadView(id),
+            readCheckoutThreadView: (id: ThreadId) => persistence.readCheckoutThreadView(id),
             readCodeReviews: () => [],
             readCodeReviewFindings: () => [],
             readCodeEvidence: () => undefined,
             readCodeRuntimeWorks: () => [],
-            readCodeThreadActivity: () => undefined,
-            readCodeThreadFollowUp: () => undefined,
+            readCheckoutThreadActivity: () => undefined,
+            readCheckoutThreadFollowUp: () => undefined,
           };
 
           const discover = (

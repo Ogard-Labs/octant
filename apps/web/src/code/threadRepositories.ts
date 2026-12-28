@@ -1,4 +1,4 @@
-import type { CodeCheckoutId, CodeThreadView } from "@octant/contracts/code";
+import type { CodeCheckoutId, CheckoutThreadView } from "@octant/contracts/code";
 
 export interface CodeRepositoryOption {
   readonly checkoutId: CodeCheckoutId;
@@ -14,7 +14,7 @@ export interface CodeRepositoryOption {
  * most one entry and show no repository picker.
  */
 export function reachableGitRepositoriesForThread(
-  view: CodeThreadView,
+  view: CheckoutThreadView,
   primaryLabel = "Main repository",
 ): ReadonlyArray<CodeRepositoryOption> {
   const options: CodeRepositoryOption[] = [];
@@ -34,7 +34,7 @@ export function reachableGitRepositoriesForThread(
  * a Git repository, or the first linked repository when the primary is a plain
  * folder holding repositories.
  */
-export function defaultGitCheckoutId(view: CodeThreadView): CodeCheckoutId {
+export function defaultGitCheckoutId(view: CheckoutThreadView): CodeCheckoutId {
   if (view.checkout.kind === "plain-folder") {
     const firstLinked = view.thread.linkedCheckouts?.[0];
     if (firstLinked !== undefined) return firstLinked.checkoutId;

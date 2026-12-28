@@ -33,7 +33,7 @@ const ids = {
   provider: "85000000-0000-4000-8000-000000000008",
   session: "85000000-0000-4000-8000-000000000009",
   terminal: "85000000-0000-4000-8000-00000000000a",
-  workThread: "85000000-0000-4000-8000-00000000000b",
+  folderThread: "85000000-0000-4000-8000-00000000000b",
   workRequest: "85000000-0000-4000-8000-00000000000c",
   workTurn: "85000000-0000-4000-8000-00000000000d",
   canvas: "85000000-0000-4000-8000-00000000000e",
@@ -202,14 +202,14 @@ describe("search across modes", () => {
     try {
       store.thread(ids.thread, "Code side", now);
       store.turn(ids.thread, operation(1), "Ship the quarterly report", []);
-      store.workThread(ids.workThread, "Work side", later);
-      store.workTurn(ids.workThread, ids.workRequest, ids.workTurn, "Draft it", {
+      store.folderThread(ids.folderThread, "Work side", later);
+      store.workTurn(ids.folderThread, ids.workRequest, ids.workTurn, "Draft it", {
         response: "The quarterly report is attached",
         wroteFiles: ["reports/q3.md"],
       });
       const visible: ReadonlyArray<ThreadSearchVisibleThread> = [
         code(ids.thread, now),
-        { mode: "work", threadId: ids.workThread, updatedAt: later },
+        { mode: "work", threadId: ids.folderThread, updatedAt: later },
       ];
 
       expect(
@@ -431,12 +431,12 @@ describe("search across modes", () => {
   it("finds a Chat thread by words the person steered into its running turn", () => {
     const store = openStore();
     try {
-      const chatThread = "85000000-0000-4000-8000-0000000003b0";
+      const folderlessThread = "85000000-0000-4000-8000-0000000003b0";
       const chatTurn = "85000000-0000-4000-8000-0000000003c0";
-      store.chatTurn(chatThread, chatTurn, "Plan the index");
-      store.steered("chat", chatThread, chatTurn, 5, "Prefer a partial index");
+      store.chatTurn(folderlessThread, chatTurn, "Plan the index");
+      store.steered("chat", folderlessThread, chatTurn, 5, "Prefer a partial index");
       const visible: ReadonlyArray<ThreadSearchVisibleThread> = [
-        { mode: "chat", threadId: chatThread, updatedAt: now },
+        { mode: "chat", threadId: folderlessThread, updatedAt: now },
       ];
       const found = (query: string) =>
         searchThreads(store.connection, query, visible, 50).matches.map((match) => [
@@ -459,17 +459,17 @@ describe("search across modes", () => {
       store.steered("code", ids.thread, operation(1), 1, "Skip the backfill please");
       // Two identical corrections are two messages, not one read again.
       store.steered("code", ids.thread, operation(1), 2, "Skip the backfill please");
-      store.workThread(ids.workThread, "Report", later);
-      store.workTurn(ids.workThread, ids.workRequest, ids.workTurn, "Draft it", {
+      store.folderThread(ids.folderThread, "Report", later);
+      store.workTurn(ids.folderThread, ids.workRequest, ids.workTurn, "Draft it", {
         response: "Drafted.",
         wroteFiles: [],
       });
-      store.steered("work", ids.workThread, ids.workRequest, 3, "Leave out the appendix");
+      store.steered("work", ids.folderThread, ids.workRequest, 3, "Leave out the appendix");
       // A record naming a turn the index never saw is filed nowhere.
       store.steered("code", ids.thread, operation(9), 4, "Orphaned appendix note");
       const visible: ReadonlyArray<ThreadSearchVisibleThread> = [
         code(ids.thread),
-        { mode: "work", threadId: ids.workThread, updatedAt: later },
+        { mode: "work", threadId: ids.folderThread, updatedAt: later },
       ];
       const found = (query: string) =>
         searchThreads(store.connection, query, visible, 50).matches.map((match) => [
@@ -986,7 +986,7 @@ function openStore() {
         },
       );
     },
-    workThread(threadId: string, title: string, updatedAt: string) {
+    folderThread(threadId: string, title: string, updatedAt: string) {
       append({ aggregateType: "work-thread", aggregateId: threadId }, 0, "work.thread-created@1", {
         kind: "thread-created",
         thread: {

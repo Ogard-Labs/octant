@@ -25,7 +25,7 @@ it("jumps to a local Browser approval while Code still reports a running turn", 
     askId: pendingIds.approval,
     mode: "code",
     projectId: pendingIds.project,
-    threadId: pendingIds.codeThread,
+    threadId: pendingIds.checkoutThread,
     threadTitle: "Fix the parser",
     requestedAt: "2026-10-06T08:01:00.000Z",
     text: "Open https://example.com?",
@@ -35,9 +35,9 @@ it("jumps to a local Browser approval while Code still reports a running turn", 
   if (pending?.status !== "ready") throw new Error("Expected pending requests");
   const input: Parameters<typeof useWindowThreadAttention>[0] = {
     hostBridge: undefined,
-    chatThreads: [],
-    workThreads: [],
-    codeThreads: [
+    folderlessThreads: [],
+    folderThreads: [],
+    checkoutThreads: [
       {
         threadId: decodeThreadId(ask.threadId),
         title: ask.threadTitle,
@@ -116,9 +116,9 @@ it("restores a deferred local question to the jump when due without a navigation
   if (pending?.status !== "ready") throw new Error("Expected pending requests");
   const input: Parameters<typeof useWindowThreadAttention>[0] = {
     hostBridge: undefined,
-    chatThreads: [],
-    workThreads: [],
-    codeThreads: [],
+    folderlessThreads: [],
+    folderThreads: [],
+    checkoutThreads: [],
     pending,
     loadedSources: ["chat"],
     paired: [],
@@ -153,9 +153,9 @@ it("keeps a live paired wait reachable while the request read fails and drops it
   };
   const input: Parameters<typeof useWindowThreadAttention>[0] = {
     hostBridge: undefined,
-    chatThreads: [],
-    workThreads: [],
-    codeThreads: [],
+    folderlessThreads: [],
+    folderThreads: [],
+    checkoutThreads: [],
     pending: { status: "loading" },
     loadedSources: [],
     paired: [{ hostId: row.hostId, computer: row.computer, request, readOnly: true }],
@@ -208,9 +208,9 @@ it("does not wake a deferred question when only the paired thread list answers",
   };
   const input: Parameters<typeof useWindowThreadAttention>[0] = {
     hostBridge: undefined,
-    chatThreads: [],
-    workThreads: [],
-    codeThreads: [],
+    folderlessThreads: [],
+    folderThreads: [],
+    checkoutThreads: [],
     pending: { status: "loading" },
     loadedSources: [],
     paired: [{ hostId: row.hostId, computer: row.computer, request, readOnly: true }],

@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { decodeAggregateVersion } from "@octant/contracts";
 import { decodeProjectId } from "@octant/contracts/projects";
 import type { ThreadRestRow } from "../app/threadRestRowActions";
-import { ChatThreadActionsMenu } from "../chat/ChatThreadActionsMenu";
+import { FolderlessThreadActionsMenu } from "../chat/FolderlessThreadActionsMenu";
 import { ThreadSnoozeHost, ThreadSnoozeProvider } from "../projects/ThreadSnooze";
 import { ThreadRestMenuContext } from "../shell/draftHeaderTools";
 import { ThreadHeaderActionsMenu } from "./ThreadHeaderActionsMenu";
@@ -27,7 +27,7 @@ function handlers() {
 }
 
 const exportClient = { exportThread: vi.fn(), readToolCallRecords: vi.fn() };
-const chatMenu = <ChatThreadActionsMenu exportClient={exportClient} view={chatView} />;
+const chatMenu = <FolderlessThreadActionsMenu exportClient={exportClient} view={chatView} />;
 const codeMenu = <ThreadHeaderActionsMenu mode="code" threadId={threadId} title="Launch plan" />;
 
 function headerMenu(

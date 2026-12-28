@@ -19,7 +19,7 @@ import type { OctantHostBridge } from "../shell/hostBridge";
 const noop = (): void => undefined;
 const never = async () => await new Promise<never>(() => {});
 const REVISION = "30000000-0000-4000-8000-000000000003";
-const WORK_THREAD = {
+const FOLDER_THREAD = {
   mode: "work",
   projectId: decodeProjectId("10000000-0000-4000-8000-000000000001"),
   threadId: "cloud-documents",
@@ -261,7 +261,7 @@ function Panel(props: {
         <DocumentModule
           cloudDocuments={props.documents ?? DOCUMENTS}
           onOpenFile={noop}
-          subject={WORK_THREAD}
+          subject={FOLDER_THREAD}
         />
       </div>
     </section>

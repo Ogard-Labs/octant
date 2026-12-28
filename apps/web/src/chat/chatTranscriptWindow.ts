@@ -1,4 +1,4 @@
-import type { ChatThreadView } from "@octant/contracts/chat";
+import type { FolderlessThreadView } from "@octant/contracts/chat";
 import { activeChatTurns } from "@octant/domain/chat-policy";
 import {
   appendChatPage,
@@ -19,7 +19,7 @@ export type ChatWindowPageState = "idle" | "loading" | "failed";
  * the newest turns keep receiving live updates meanwhile.
  */
 export interface ChatDetachedRange {
-  readonly view: ChatThreadView;
+  readonly view: FolderlessThreadView;
   readonly hasEarlier: boolean;
   readonly hasLater: boolean;
   readonly earlier: ChatWindowPageState;
@@ -63,7 +63,7 @@ export interface ChatTranscriptWindowState {
 export { appendChatPage, chatTurnKey, joinChatViews, prependChatPage, refreshChatTail };
 
 /** The window state for a whole-thread read from a host without the window route. */
-export function wholeThreadWindowState(view: ChatThreadView): ChatTranscriptWindowState {
+export function wholeThreadWindowState(view: FolderlessThreadView): ChatTranscriptWindowState {
   return {
     threadKey: String(view.thread.id),
     windowed: false,
@@ -81,10 +81,10 @@ export function wholeThreadWindowState(view: ChatThreadView): ChatTranscriptWind
  * Answers undefined while they do not touch.
  */
 export function joinDetachedRange(
-  tail: ChatThreadView,
+  tail: FolderlessThreadView,
   tailHasEarlier: boolean,
   detached: ChatDetachedRange,
-): { readonly view: ChatThreadView; readonly hasEarlier: boolean } | undefined {
+): { readonly view: FolderlessThreadView; readonly hasEarlier: boolean } | undefined {
   const held = new Set(tail.turns.map(chatTurnKey));
   if (!detached.view.turns.some((turn) => held.has(chatTurnKey(turn)))) return undefined;
   const opening = detached.view.turns[0];
@@ -96,7 +96,7 @@ export function joinDetachedRange(
 }
 
 /** Whether a turn is part of a run the client holds. */
-export function holdsTurn(view: ChatThreadView | undefined, turnId: string): boolean {
+export function holdsTurn(view: FolderlessThreadView | undefined, turnId: string): boolean {
   return view?.turns.some((turn) => String(turn.id) === turnId) === true;
 }
 
@@ -110,7 +110,7 @@ export function holdsTurn(view: ChatThreadView | undefined, turnId: string): boo
 export function madeInShownRun<T>(
   items: ReadonlyArray<T>,
   createdAt: (item: T) => string | undefined,
-  run: ChatThreadView,
+  run: FolderlessThreadView,
   runEndsBeforeNewest: boolean,
   origin?: (item: T) => string | null | undefined,
 ): ReadonlyArray<T> {
@@ -135,7 +135,11 @@ export function canvasCardsForShownRun<
     readonly canvasCreatedAt?: string | undefined;
     readonly visualTurnId?: string | null | undefined;
   },
->(cards: ReadonlyArray<T>, run: ChatThreadView, runEndsBeforeNewest: boolean): ReadonlyArray<T> {
+>(
+  cards: ReadonlyArray<T>,
+  run: FolderlessThreadView,
+  runEndsBeforeNewest: boolean,
+): ReadonlyArray<T> {
   return madeInShownRun(
     cards,
     (card) => (card.canvasCreatedAt === undefined ? undefined : String(card.canvasCreatedAt)),

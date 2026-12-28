@@ -14,7 +14,7 @@ import {
   decodeCodeProjectPullRequestDetailRefreshCommand,
   decodeCodeProjectPullRequestSwitchTarget,
   decodeThreadWithCheckout,
-  decodeCodeThreadFollowUp,
+  decodeCheckoutThreadFollowUp,
   decodeProjectId,
   decodeWindowId,
 } from "@octant/contracts";
@@ -37,7 +37,7 @@ import {
   type PullRequestAutoFixThreads,
 } from "./codeProjectPullRequestSwitchService";
 import { threadDeliversPullRequest } from "./mergedThreadPutAway";
-import { CodeThreadMetadataService } from "./codeThreadMetadataService";
+import { CheckoutThreadMetadataService } from "./checkoutThreadMetadataService";
 import { FailingChecksFollowUps } from "./failingChecksFollowUps";
 import { GhPullRequestPort, type GhCommandPort, type GhCommandResult } from "./ghPullRequestPort";
 import { GhPullRequestSwitchPort } from "./ghPullRequestSwitchPort";
@@ -48,7 +48,7 @@ import {
   type PullRequestLinkSwitchReconciler,
 } from "./pullRequestLinkService";
 import { createProjectPullRequestPorts } from "../wiring/code";
-import { joinCodeThreadBoardPullRequests } from "./threadBoardPullRequestJoin";
+import { joinCheckoutBoardPullRequests } from "./threadBoardPullRequestJoin";
 
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000901");
 const projectId = decodeProjectId("10000000-0000-4000-8000-000000000001");
@@ -615,7 +615,7 @@ describe("pull request readers use the single forge identity owner", () => {
         read: () => ({ threadId, followUpVersion: decodeAggregateVersion(0) }),
         observeTrigger: async (input) => {
           followUpTriggers.push(input.reason);
-          return decodeCodeThreadFollowUp({
+          return decodeCheckoutThreadFollowUp({
             threadId: input.threadId,
             state: "open",
             origin: input.origin,
@@ -661,7 +661,7 @@ describe("pull request readers use the single forge identity owner", () => {
     expect(afterRefresh.rows[0]?.linkedThreads.map((t) => t.threadId)).toEqual([threadId]);
 
     // Thread board metadata preserves matchesDeliveryBranch and updates display repo.
-    const metadataService = new CodeThreadMetadataService({
+    const metadataService = new CheckoutThreadMetadataService({
       git: { observe: () => ({ status: "unavailable" }) },
       history: { read: () => ({ status: "ok", frames: [] }) },
       github: {
@@ -682,7 +682,7 @@ describe("pull request readers use the single forge identity owner", () => {
       },
       pullRequestLinks: links,
     });
-    const codeThread = decodeThreadWithCheckout({
+    const checkoutThread = decodeThreadWithCheckout({
       id: threadId,
       projectId,
       bindingRevisionId: "50000000-0000-4000-8000-000000000001",
@@ -707,7 +707,7 @@ describe("pull request readers use the single forge identity owner", () => {
       updatedAt: clock(),
     });
     const projected = await metadataService.project([
-      { thread: codeThread, projectProjectionPresent: true },
+      { thread: checkoutThread, projectProjectionPresent: true },
     ]);
     expect(projected.threads[0]?.linkedPullRequest).toMatchObject({
       kind: "linked",
@@ -717,7 +717,7 @@ describe("pull request readers use the single forge identity owner", () => {
 
     // Thread board join shows ONE summary with updated display name and fresh checks.
     const boardSnap = await pullRequestService.boardSnapshot(windowId);
-    const boardSummary = joinCodeThreadBoardPullRequests({ threadId, snapshot: boardSnap });
+    const boardSummary = joinCheckoutBoardPullRequests({ threadId, snapshot: boardSnap });
     expect(boardSummary.items).toHaveLength(1);
     expect(boardSummary.items[0]).toMatchObject({
       identity: { projectId, repositoryOwner: "acme", repositoryName: "new-repo", number: 42 },
@@ -1084,9 +1084,7 @@ describe("pull request readers use the single forge identity owner", () => {
 
     // Read-only board snapshot after stale remote stays connected with ONE row.
     const boardSnap = await pullRequestService.boardSnapshot(windowId);
-    expect(joinCodeThreadBoardPullRequests({ threadId, snapshot: boardSnap }).items).toHaveLength(
-      1,
-    );
+    expect(joinCheckoutBoardPullRequests({ threadId, snapshot: boardSnap }).items).toHaveLength(1);
 
     // Replacing `upstream` with a genuinely different repository fails closed.
     git("remote", "set-url", "upstream", "https://github.com/other-org/different-repo.git");
@@ -1195,7 +1193,7 @@ describe("pull request readers use the single forge identity owner", () => {
     if (pr !== undefined) pr.state = "CLOSED";
     await pullRequestService.refresh(windowId, { kind: "refresh-all" }, signal);
     const closedBoard = await pullRequestService.boardSnapshot(windowId);
-    expect(joinCodeThreadBoardPullRequests({ threadId, snapshot: closedBoard }).items).toEqual([
+    expect(joinCheckoutBoardPullRequests({ threadId, snapshot: closedBoard }).items).toEqual([
       expect.objectContaining({ state: "closed" }),
     ]);
     expect(links.listActive()).toHaveLength(1);

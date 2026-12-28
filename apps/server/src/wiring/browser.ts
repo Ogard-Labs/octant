@@ -90,7 +90,7 @@ import {
   enabledModes,
   browserProfileSiteListed,
   isBrowserProfileSiteRemembered,
-  workThreadAccessOf,
+  folderAccessOf,
   type AppToolThreadLevel,
 } from "@octant/domain";
 import {
@@ -147,7 +147,7 @@ export type BrowserDependencies = Pick<ServerStart, "options" | "persistence"> &
     | "providerRuntimeRegistry"
     | "resolveProjectStrict"
     | "resolveThreadStrict"
-    | "workThreadProjection"
+    | "folderThreadProjection"
   > & {
     /**
      * True when the thread currently runs a host-scope turn that is NOT an
@@ -182,7 +182,7 @@ export function wireBrowser(deps: BrowserDependencies) {
     providerDataDirectory,
     shellService,
     windowAuthorityStore,
-    workThreadProjection,
+    folderThreadProjection,
   } = deps;
   return Effect.gen(function* () {
     // Approvals and session, upload, and download permissions are reviewed by
@@ -536,7 +536,7 @@ export function wireBrowser(deps: BrowserDependencies) {
         if (
           threadId !== undefined &&
           (persistence.readThreadWithCheckout(threadId as ThreadId) !== undefined ||
-            workThreadProjection.read(threadId as ThreadId) !== undefined)
+            folderThreadProjection.read(threadId as ThreadId) !== undefined)
         ) {
           return resolveThreadStrict(threadId);
         }
@@ -805,7 +805,7 @@ export function wireBrowser(deps: BrowserDependencies) {
     const offeredPageIds = pageSessions.settleAtStart((page) => {
       const thread =
         page.mode === "work"
-          ? workThreadProjection.read(decodeThreadId(page.threadId))
+          ? folderThreadProjection.read(decodeThreadId(page.threadId))
           : persistence.readThreadWithCheckout(decodeThreadId(page.threadId));
       return thread === undefined || thread.lifecycle !== "active";
     });
@@ -829,9 +829,9 @@ export function wireBrowser(deps: BrowserDependencies) {
         if (mode === "work") {
           // Below Full access the tool asks the one-use permission before it
           // dispatches; the service admits that only with its live answer.
-          const work = workThreadProjection.read(decodeThreadId(String(threadId)));
+          const work = folderThreadProjection.read(decodeThreadId(String(threadId)));
           return work?.lifecycle === "active"
-            ? workThreadAccessOf(work.access).executionPolicy
+            ? folderAccessOf(work.access).executionPolicy
             : undefined;
         }
         const thread = persistence.readThreadWithCheckout(decodeThreadId(String(threadId)));
@@ -1048,7 +1048,7 @@ export function wireBrowser(deps: BrowserDependencies) {
     // the journal keeps only the reference.
     const resolveFeedbackThread = createProductFeedbackThreadScope({
       readThreadWithCheckout: persistence.readThreadWithCheckout,
-      readThreadWithFolderGrant: (threadId) => workThreadProjection.read(threadId),
+      readThreadWithFolderGrant: (threadId) => folderThreadProjection.read(threadId),
       readProject: persistence.readProject,
       canUseWindow: (windowId) =>
         windowAuthorityStore.listWindowIds().includes(windowId) &&

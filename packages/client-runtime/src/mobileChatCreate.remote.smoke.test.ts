@@ -7,7 +7,7 @@ import { decodeStableHostId } from "@octant/contracts/remote-access";
 import {
   createMobileChatWithFirstTurn,
   listMobileInbox,
-  loadMobileChatThread,
+  loadMobileFolderlessThread,
   type MobileRemoteTransport,
 } from "./mobileInboxClient";
 import { createInMemoryDeviceKeyStore } from "./remotePairingClient";
@@ -188,7 +188,7 @@ describe("mobile chat create over remote session", () => {
     const inbox = await listMobileInbox(transport);
     expect(inbox.some((entry) => entry.threadId === threadId)).toBe(true);
 
-    const view = await loadMobileChatThread(transport, threadId);
+    const view = await loadMobileFolderlessThread(transport, threadId);
     expect(view.thread.id).toBe(threadId);
     expect(view.thread.title).toBe("Create a shared host chat from mobile");
     expect(firstPrompt).toBe("Create a shared host chat from mobile");

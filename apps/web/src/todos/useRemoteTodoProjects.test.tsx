@@ -26,7 +26,7 @@ vi.mock("../host/pairedComputerNavigation", () => {
     listProjects: remoteReads.projectBootstrap,
     chat: { navigation: remoteReads.chatNavigation },
     forTodos: remoteReads.codeNavigation,
-    workThread: { navigation: remoteReads.workNavigation },
+    folderThread: { navigation: remoteReads.workNavigation },
   };
   return {
     pairedComputerNavigation: (target: RemoteSessionBridge) =>

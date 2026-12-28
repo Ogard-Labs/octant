@@ -34,7 +34,7 @@ function time(connection: Reader, sql: string, threadId: string): UtcTimestamp |
  * thread's latest operation event, which also moves when a window only reads
  * the thread's checkout; a thread that never ran a turn is absent.
  */
-export function readCodeThreadActivityTimes(connection: Reader): ReadonlyMap<string, string> {
+export function readCheckoutThreadActivityTimes(connection: Reader): ReadonlyMap<string, string> {
   return times(
     connection,
     `SELECT thread_id, last_turn_at AS occurred_at
@@ -44,7 +44,7 @@ export function readCodeThreadActivityTimes(connection: Reader): ReadonlyMap<str
 }
 
 /** When one Code thread's last turn moved, if it ever ran one. */
-export function readCodeThreadActivityTime(
+export function readCheckoutThreadActivityTime(
   connection: Reader,
   threadId: string,
 ): UtcTimestamp | undefined {
@@ -62,7 +62,7 @@ export function readCodeThreadActivityTime(
  * statement for the whole host (the attempt table's thread index serves it).
  * ISO times sort as text, so MAX picks the latest.
  */
-export function readChatThreadActivityTimes(connection: Reader): ReadonlyMap<string, string> {
+export function readFolderlessThreadActivityTimes(connection: Reader): ReadonlyMap<string, string> {
   return times(
     connection,
     `SELECT attempt.thread_id AS thread_id, MAX(journal.occurred_at) AS occurred_at
@@ -73,7 +73,7 @@ export function readChatThreadActivityTimes(connection: Reader): ReadonlyMap<str
 }
 
 /** When one Chat thread last journaled an attempt event, if it ever did. */
-export function readChatThreadActivityTime(
+export function readFolderlessThreadActivityTime(
   connection: Reader,
   threadId: string,
 ): UtcTimestamp | undefined {

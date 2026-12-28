@@ -90,7 +90,7 @@ import {
   readSeenPlacementNotices,
   rememberPlacementNotice,
   serverCodeSelectionRefusal,
-  serverCodeThreadProviderGroups,
+  serverCheckoutThreadProviderGroups,
   serverPlacementNotice,
   serverPlacementNoticeKey,
 } from "./serverCodeComposer";
@@ -397,7 +397,8 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
     !isServer && props.projectId !== undefined && props.worktreeRemoteFacts?.plainFolder === true;
   const withoutGit = isScratch || plainFolder;
   const providerGroups = useMemo(
-    () => (isServer ? serverCodeThreadProviderGroups(props.providerGroups) : props.providerGroups),
+    () =>
+      isServer ? serverCheckoutThreadProviderGroups(props.providerGroups) : props.providerGroups,
     [props.providerGroups, isServer],
   );
   const [draftPrompt, setPrompt] = useNewTaskPrompt();

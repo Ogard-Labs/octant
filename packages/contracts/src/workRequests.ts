@@ -10,7 +10,7 @@ import { ProjectId } from "./projects";
 import { AggregateVersion, UtcTimestamp } from "./events";
 import { MAX_PROVIDER_PLAN_CHARACTERS, ProviderInstanceId, ProviderSessionId } from "./providers";
 import { ThreadId } from "./threadId";
-import { WorkAccess } from "./workThreads";
+import { WorkAccess } from "./folderThreads";
 import { MAX_QUESTION_OPTIONS, Questionnaire, QuestionnaireResponse } from "./questionnaire";
 
 const brandedUuid = <B extends string>(brand: Parameters<typeof Schema.brand<B>>[0]) =>

@@ -86,9 +86,9 @@ import {
   ChatDeleted,
   ChatDeletionRequested,
   ChatSettingsUpdated,
-  ChatThreadCreated,
-  ChatThreadRewound,
-  ChatThreadUpdated,
+  FolderlessThreadCreated,
+  FolderlessThreadRewound,
+  FolderlessThreadUpdated,
   ChatTurnCreated,
   ChatTurnLoopNoticed,
   ChatTurnLoopStopped,
@@ -173,7 +173,7 @@ import {
   WorkProjectDesktopRecipeChanged,
   CodeCheckoutObserved,
   CodeCheckoutRemoved,
-  CODE_THREAD_MOVED_TO_WORKTREE,
+  CHECKOUT_THREAD_MOVED_TO_WORKTREE,
   THREAD_LINKED_ISSUE_EVENT_NAMES,
   ThreadIssueLinked,
   ThreadIssueUnlinked,
@@ -182,26 +182,26 @@ import {
   ISSUE_ACTION_EVENT_NAMES,
   IssueActionSettled,
   IssueActionStarted,
-  CodeThreadMovedToWorktree,
+  ThreadMovedToWorktree,
   CodeFileReferenceUpdated,
   CodeRuntimeWorkUpdated,
   CodeReviewFindingUpdated,
   CodePlannerDesignationUpdated,
   CodePlannerProposalUpdated,
-  CodeThreadFollowUpUpdated,
-  PersistedCodeThreadFollowUpUpdated,
+  CheckoutThreadFollowUpUpdated,
+  PersistedCheckoutThreadFollowUpUpdated,
   CodeSettingsUpdated,
-  CodeThreadCreated,
+  CheckoutThreadCreated,
   CodeCheckWaitRecorded,
   CodeProjectConversationBound,
-  CodeThreadRepositoriesSelected,
-  CodeThreadUpdated,
-  PersistedCodeThreadCreated,
-  PersistedCodeThreadUpdated,
+  ThreadRepositoriesSelected,
+  CheckoutThreadUpdated,
+  PersistedCheckoutThreadCreated,
+  PersistedCheckoutThreadUpdated,
   WorkArtifactMutationFrame,
-  WorkThreadCreated,
-  WorkThreadUpdated,
-  WorkThreadCompletionConfirmed,
+  FolderThreadCreated,
+  FolderThreadUpdated,
+  FolderThreadCompletionConfirmed,
   WorkSettingsUpdated,
   WORK_COORDINATOR_EVENT_NAMES,
   WorkCoordinatorDesignationUpdated,
@@ -211,7 +211,7 @@ import {
   WorkTurnLoopStopped,
   WorkTurnStallNoticed,
   WorkTurnUpdated,
-  WorkThreadRewound,
+  FolderThreadRewound,
   WorkPromotionFrame,
   WorkResearchFrame,
   WorkRequestFrame,
@@ -914,9 +914,9 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register("thread.git-handover@1", 1, GitHandoverRecord)
     .register("thread.personal-history@1", 1, PersonalMoveHistory)
     .register("chat.settings-updated@1", 1, ChatSettingsUpdated)
-    .register("chat.thread-created@1", 1, ChatThreadCreated)
-    .register("chat.thread-updated@1", 1, ChatThreadUpdated)
-    .register("chat.thread-rewound@1", 1, ChatThreadRewound)
+    .register("chat.thread-created@1", 1, FolderlessThreadCreated)
+    .register("chat.thread-updated@1", 1, FolderlessThreadUpdated)
+    .register("chat.thread-rewound@1", 1, FolderlessThreadRewound)
     .register("chat.turn-created@1", 1, ChatTurnCreated)
     .register("chat.attempt-updated@1", 1, ChatAttemptUpdated)
     .register("chat.attempt-response-appended@1", 1, ChatAttemptResponseAppended)
@@ -944,17 +944,17 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register("code.settings-updated@1", 1, CodeSettingsUpdated)
     .register("code.project-conversation-bound@1", 1, CodeProjectConversationBound)
     .register(WORK_PROJECT_CONVERSATION_BOUND_EVENT, 1, WorkProjectConversationBound)
-    .register("code.thread-repositories-selected@1", 1, CodeThreadRepositoriesSelected)
+    .register("code.thread-repositories-selected@1", 1, ThreadRepositoriesSelected)
     .register("code.check-wait-recorded@1", 1, CodeCheckWaitRecorded)
-    .register("code.thread-created@1", 1, CodeThreadCreated, {
-      persistedSchema: PersistedCodeThreadCreated,
+    .register("code.thread-created@1", 1, CheckoutThreadCreated, {
+      persistedSchema: PersistedCheckoutThreadCreated,
     })
-    .register("code.thread-updated@1", 1, CodeThreadUpdated, {
-      persistedSchema: PersistedCodeThreadUpdated,
+    .register("code.thread-updated@1", 1, CheckoutThreadUpdated, {
+      persistedSchema: PersistedCheckoutThreadUpdated,
     })
     .register("code.checkout-observed@1", 1, CodeCheckoutObserved)
     .register("code.checkout-removed@1", 1, CodeCheckoutRemoved)
-    .register(CODE_THREAD_MOVED_TO_WORKTREE, 1, CodeThreadMovedToWorktree)
+    .register(CHECKOUT_THREAD_MOVED_TO_WORKTREE, 1, ThreadMovedToWorktree)
     .register(THREAD_LINKED_ISSUE_EVENT_NAMES.linked, 1, ThreadIssueLinked)
     .register(THREAD_LINKED_ISSUE_EVENT_NAMES.unlinked, 1, ThreadIssueUnlinked)
     .register(TRACKER_ISSUE_WRITE_RECORDED, 1, TrackerIssueWriteRecorded)
@@ -963,8 +963,8 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register("code.file-reference-updated@1", 1, CodeFileReferenceUpdated)
     .register("code.runtime-work-updated@1", 1, CodeRuntimeWorkUpdated)
     .register("code.review-finding-updated@1", 1, CodeReviewFindingUpdated)
-    .register("code.follow-up-updated@1", 1, CodeThreadFollowUpUpdated, {
-      persistedSchema: PersistedCodeThreadFollowUpUpdated,
+    .register("code.follow-up-updated@1", 1, CheckoutThreadFollowUpUpdated, {
+      persistedSchema: PersistedCheckoutThreadFollowUpUpdated,
     })
     .register("code.operation-event-recorded@1", 1, CodeOperationEventFrame)
     .register(CODE_HOME_DELIVERY_OBSERVED, 1, ActivityDeliveryObserved)
@@ -1132,9 +1132,9 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register(DIAGNOSTICS_FAILURE_INCIDENT_RECORDED, 1, DiagnosticsFailureIncidentRecorded)
     .register(DIAGNOSTICS_EXPORT_RECEIPT_RECORDED, 1, DiagnosticsExportReceiptRecorded)
     .register(SUPPORT_BUNDLE_EXPORTED_EVENT, 1, SupportBundleExported)
-    .register("work.thread-created@1", 1, WorkThreadCreated)
-    .register("work.thread-updated@1", 1, WorkThreadUpdated)
-    .register("work.thread-completion-confirmed@1", 1, WorkThreadCompletionConfirmed)
+    .register("work.thread-created@1", 1, FolderThreadCreated)
+    .register("work.thread-updated@1", 1, FolderThreadUpdated)
+    .register("work.thread-completion-confirmed@1", 1, FolderThreadCompletionConfirmed)
     .register("work.settings-updated@1", 1, WorkSettingsUpdated)
     .register(WORK_COORDINATOR_EVENT_NAMES.designationUpdated, 1, WorkCoordinatorDesignationUpdated)
     .register(WORK_COORDINATOR_EVENT_NAMES.proposalUpdated, 1, WorkCoordinatorProposalUpdated)
@@ -1143,7 +1143,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register("work.turn-loop-noticed@1", 1, WorkTurnLoopNoticed)
     .register("work.turn-loop-stopped@1", 1, WorkTurnLoopStopped)
     .register("work.turn-stall-noticed@1", 1, WorkTurnStallNoticed)
-    .register("work.thread-rewound@1", 1, WorkThreadRewound)
+    .register("work.thread-rewound@1", 1, FolderThreadRewound)
     .register("work.artifact-mutation-recorded@1", 1, WorkArtifactMutationFrame)
     .register("work.promotion-recorded@1", 1, WorkPromotionFrame)
     .register("work.research-recorded@1", 1, WorkResearchFrame)

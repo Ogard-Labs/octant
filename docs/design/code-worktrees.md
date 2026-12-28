@@ -881,7 +881,7 @@ after that finds it not `ready` and is refused. The checkout root resolves only 
 reader of a managed receipt's folder (turns, tools, terminals, child runs,
 mentions, Files) checks that state, so a thread takes no turn while its cleanup
 is under way, once it is cleaned up, and while a restore is under way. The
-thread says so: `CodeThreadView.worktreeCleanup` (sent only to a client that
+thread says so: `CheckoutThreadView.worktreeCleanup` (sent only to a client that
 reads the thread with `?reads=worktree-cleanup`, because an earlier client's
 strict view decoder refuses a key it does not know; it sees the unavailable
 checkout it always saw; an earlier host answers 400 to any query, so a client

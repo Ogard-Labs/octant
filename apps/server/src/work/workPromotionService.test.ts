@@ -17,7 +17,7 @@ import { WorkPromotionEventStoreError } from "./workPromotionEventStore";
 import { WorkPromotionProjection } from "./workPromotionProjection";
 import {
   WorkPromotionService,
-  type WorkPromotionCodeThreadPort,
+  type WorkPromotionCheckoutThreadPort,
   type WorkPromotionProjectPort,
 } from "./workPromotionService";
 
@@ -25,7 +25,7 @@ const ids = {
   proposal: decodeWorkPromotionProposalId("11111111-1111-4111-8111-111111111111"),
   origin: decodeProjectId("22222222-2222-4222-8222-222222222222"),
   target: decodeProjectId("33333333-3333-4333-8333-333333333333"),
-  codeThread: "44444444-4444-4444-8444-444444444444" as ThreadId,
+  checkoutThread: "44444444-4444-4444-8444-444444444444" as ThreadId,
   provider: decodeProviderInstanceId("55555555-5555-4555-8555-555555555555"),
   actor: "66666666-6666-4666-8666-666666666666",
   window: decodeWindowId("77777777-7777-4777-8777-777777777777"),
@@ -52,13 +52,13 @@ const deliveryTarget = decodeCodeDeliveryTarget({
 interface TestHarness {
   service: WorkPromotionService;
   projection: WorkPromotionProjection;
-  codeThreadPort: WorkPromotionCodeThreadPort & {
+  checkoutThreadPort: WorkPromotionCheckoutThreadPort & {
     creations: Array<{
       proposalId: typeof ids.proposal;
       originArtifactRefs: ReadonlyArray<string>;
       permissionPersistence: string;
     }>;
-    cancellations: Array<{ proposalId: typeof ids.proposal; codeThreadId: ThreadId }>;
+    cancellations: Array<{ proposalId: typeof ids.proposal; checkoutThreadId: ThreadId }>;
     fail: boolean;
   };
   eventStore: {
@@ -84,24 +84,24 @@ function createService(
 ): TestHarness {
   const projection = new WorkPromotionProjection();
   const clock = { ticks: 0, now: () => (clock.ticks++ === 0 ? clockNow : clockLater) };
-  const codeThreadPort: TestHarness["codeThreadPort"] = {
+  const checkoutThreadPort: TestHarness["checkoutThreadPort"] = {
     creations: [],
     cancellations: [],
     fail: false,
     async createApprovalGatedThread(input) {
-      if (codeThreadPort.fail) throw new Error("code thread unavailable");
-      codeThreadPort.creations.push({
+      if (checkoutThreadPort.fail) throw new Error("code thread unavailable");
+      checkoutThreadPort.creations.push({
         proposalId: input.proposalId,
         originArtifactRefs: input.originArtifactRefs,
         permissionPersistence: input.permissionPersistence,
       });
       expect(input.authenticatedWindowId).toBe(ids.window);
-      return { codeThreadId: ids.codeThread };
+      return { checkoutThreadId: ids.checkoutThread };
     },
-    async cancelCodeThread(input) {
-      codeThreadPort.cancellations.push({
+    async cancelCheckoutThread(input) {
+      checkoutThreadPort.cancellations.push({
         proposalId: input.proposalId,
-        codeThreadId: input.codeThreadId,
+        checkoutThreadId: input.checkoutThreadId,
       });
     },
   };
@@ -123,14 +123,14 @@ function createService(
   };
   const service = new WorkPromotionService({
     projects,
-    codeThreads: codeThreadPort,
+    checkoutThreads: checkoutThreadPort,
     projection,
     eventStore,
     actor,
     clock: clock.now,
     authenticatedWindowId: () => ids.window,
   });
-  return { service, projection, codeThreadPort, eventStore, clock };
+  return { service, projection, checkoutThreadPort, eventStore, clock };
 }
 
 type ProposeCommand = Extract<WorkPromotionCommand, { kind: "propose-work-promotion" }>;
@@ -195,21 +195,23 @@ describe("WorkPromotionService", () => {
   });
 
   it("approves a proposed promotion and creates a linked approval-gated Code thread", async () => {
-    const { service, projection, codeThreadPort } = createService();
+    const { service, projection, checkoutThreadPort } = createService();
     await service.execute(proposeCommand());
     const result = await service.execute(approveCommand(1));
     expect(result.status).toBe("ok");
     if (result.status !== "ok") return;
     expect(result.result.kind).toBe("work-promotion-approved");
     if (result.result.kind !== "work-promotion-approved") return;
-    expect(result.result.linkedCodeThreadId).toBe(ids.codeThread);
+    expect(result.result.linkedCodeThreadId).toBe(ids.checkoutThread);
     expect(result.result.proposal.status).toBe("approved");
-    expect(result.result.proposal.linkedCodeThreadId).toBe(ids.codeThread);
+    expect(result.result.proposal.linkedCodeThreadId).toBe(ids.checkoutThread);
     expect(result.result.proposal.decidedAt).toBe(clockLater);
-    expect(codeThreadPort.creations).toHaveLength(1);
-    expect(codeThreadPort.creations[0]?.proposalId).toBe(ids.proposal);
-    expect(codeThreadPort.creations[0]?.permissionPersistence).toBe("current-session");
-    expect(codeThreadPort.creations[0]?.originArtifactRefs).toEqual(["opaque-artifact-token-1"]);
+    expect(checkoutThreadPort.creations).toHaveLength(1);
+    expect(checkoutThreadPort.creations[0]?.proposalId).toBe(ids.proposal);
+    expect(checkoutThreadPort.creations[0]?.permissionPersistence).toBe("current-session");
+    expect(checkoutThreadPort.creations[0]?.originArtifactRefs).toEqual([
+      "opaque-artifact-token-1",
+    ]);
     expect(projection.lookup(ids.proposal)?.proposal.status).toBe("approved");
   });
 
@@ -236,11 +238,11 @@ describe("WorkPromotionService", () => {
         message: "The Git branch or remote changed. Reload the project details.",
       },
     });
-    expect(harness.codeThreadPort.creations).toHaveLength(0);
+    expect(harness.checkoutThreadPort.creations).toHaveLength(0);
   });
 
   it("dismisses a proposed promotion without creating a Code thread", async () => {
-    const { service, projection, codeThreadPort } = createService();
+    const { service, projection, checkoutThreadPort } = createService();
     await service.execute(proposeCommand());
     const result = await service.execute(transitionCommand("dismiss-work-promotion", 1));
     expect(result.status).toBe("ok");
@@ -248,7 +250,7 @@ describe("WorkPromotionService", () => {
     expect(result.result.kind).toBe("work-promotion-dismissed");
     if (result.result.kind !== "work-promotion-dismissed") return;
     expect(result.result.proposal.decidedAt).toBe(clockLater);
-    expect(codeThreadPort.creations).toHaveLength(0);
+    expect(checkoutThreadPort.creations).toHaveLength(0);
     expect(projection.lookup(ids.proposal)?.proposal.status).toBe("dismissed");
   });
 
@@ -263,21 +265,21 @@ describe("WorkPromotionService", () => {
   });
 
   it("denies approval of an already-approved promotion (no second Code thread)", async () => {
-    const { service, codeThreadPort } = createService();
+    const { service, checkoutThreadPort } = createService();
     await service.execute(proposeCommand());
     await service.execute(approveCommand(1));
     const result = await service.execute(approveCommand(2));
     expect(result.status).toBe("failure");
-    expect(codeThreadPort.creations).toHaveLength(1);
+    expect(checkoutThreadPort.creations).toHaveLength(1);
   });
 
   it("denies approval of a dismissed promotion", async () => {
-    const { service, codeThreadPort } = createService();
+    const { service, checkoutThreadPort } = createService();
     await service.execute(proposeCommand());
     await service.execute(transitionCommand("dismiss-work-promotion", 1));
     const result = await service.execute(approveCommand(2));
     expect(result.status).toBe("failure");
-    expect(codeThreadPort.creations).toHaveLength(0);
+    expect(checkoutThreadPort.creations).toHaveLength(0);
   });
 
   it("rejects a stale approval whose expected version does not match", async () => {
@@ -348,7 +350,7 @@ describe("WorkPromotionService", () => {
   it("rejects approval when the linked Code thread cannot be created", async () => {
     const harness = createService();
     await harness.service.execute(proposeCommand());
-    harness.codeThreadPort.fail = true;
+    harness.checkoutThreadPort.fail = true;
     const result = await harness.service.execute(approveCommand(1));
     expect(result.status).toBe("failure");
     if (result.status !== "failure") return;
@@ -387,11 +389,11 @@ describe("WorkPromotionService", () => {
         listArtifactRefs: () => [],
         resolveDeliveryTarget: async () => deliveryTarget,
       },
-      codeThreads: {
+      checkoutThreads: {
         async createApprovalGatedThread() {
-          return { codeThreadId: ids.codeThread };
+          return { checkoutThreadId: ids.checkoutThread };
         },
-        async cancelCodeThread() {},
+        async cancelCheckoutThread() {},
       },
       projection,
       eventStore: {
@@ -428,11 +430,11 @@ describe("WorkPromotionService", () => {
         listArtifactRefs: () => [],
         resolveDeliveryTarget: async () => deliveryTarget,
       },
-      codeThreads: {
+      checkoutThreads: {
         async createApprovalGatedThread() {
-          return { codeThreadId: ids.codeThread };
+          return { checkoutThreadId: ids.checkoutThread };
         },
-        async cancelCodeThread() {},
+        async cancelCheckoutThread() {},
       },
       projection,
       eventStore,
@@ -529,9 +531,9 @@ describe("WorkPromotionService", () => {
     expect(result.status).toBe("failure");
     if (result.status !== "failure") return;
     expect(result.failure.code).toBe("conflict");
-    expect(harness.codeThreadPort.creations).toHaveLength(1);
-    expect(harness.codeThreadPort.cancellations).toHaveLength(1);
-    expect(harness.codeThreadPort.cancellations[0]?.codeThreadId).toBe(ids.codeThread);
+    expect(harness.checkoutThreadPort.creations).toHaveLength(1);
+    expect(harness.checkoutThreadPort.cancellations).toHaveLength(1);
+    expect(harness.checkoutThreadPort.cancellations[0]?.checkoutThreadId).toBe(ids.checkoutThread);
   });
 
   it("does not cancel the Code thread when a transient journal outage fails the append", async () => {
@@ -546,16 +548,16 @@ describe("WorkPromotionService", () => {
     expect(result.status).toBe("failure");
     if (result.status !== "failure") return;
     expect(result.failure.code).toBe("unavailable");
-    expect(harness.codeThreadPort.creations).toHaveLength(1);
+    expect(harness.checkoutThreadPort.creations).toHaveLength(1);
     // A retry must bind to the same idempotent thread, so no cancel.
-    expect(harness.codeThreadPort.cancellations).toHaveLength(0);
+    expect(harness.checkoutThreadPort.cancellations).toHaveLength(0);
   });
 
   it("does not cancel the Code thread when a concurrent approve wins the race", async () => {
     const harness = createService();
     await harness.service.execute(proposeCommand());
     // Simulate a concurrent approve winning: the projection is updated to
-    // approved with the same codeThreadId before the losing append fails.
+    // approved with the same checkoutThreadId before the losing append fails.
     harness.eventStore.append = (input) => {
       harness.projection.apply(input.frame);
       throw new WorkPromotionEventStoreError("invalid", "concurrency conflict");
@@ -564,8 +566,8 @@ describe("WorkPromotionService", () => {
     expect(result.status).toBe("failure");
     if (result.status !== "failure") return;
     expect(result.failure.code).toBe("conflict");
-    expect(harness.codeThreadPort.creations).toHaveLength(1);
-    expect(harness.codeThreadPort.cancellations).toHaveLength(0);
+    expect(harness.checkoutThreadPort.creations).toHaveLength(1);
+    expect(harness.checkoutThreadPort.cancellations).toHaveLength(0);
   });
 
   it("hydrates the projection from the journal after a restart", async () => {

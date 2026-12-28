@@ -173,7 +173,7 @@ vi.mock("../navigation/ScreenHeader", () => ({
 const stableFixtures = vi.hoisted(() => ({
   transport: { hostId: "h1", authenticatedFetch: vi.fn() },
   standing: { accessLevel: "full" as const, actsAsHostPerson: true },
-  codeThread: {
+  checkoutThread: {
     id: "t-code",
     projectId: "proj-1",
     checkoutId: "chk-1",
@@ -303,8 +303,8 @@ vi.mock("./thread/useThreadTurnActions", () => ({
   }),
 }));
 
-vi.mock("./thread/useChatThread", () => ({
-  useChatThread: () => ({
+vi.mock("./thread/useFolderlessThread", () => ({
+  useFolderlessThread: () => ({
     view: {
       thread: { id: "t-chat", version: 1, providerInstanceId: "p", modelId: "m" },
       turns: [
@@ -353,8 +353,8 @@ vi.mock("./thread/useChatThread", () => ({
   }),
 }));
 
-vi.mock("./thread/useWorkThread", () => ({
-  useWorkThread: (input: {
+vi.mock("./thread/useFolderThread", () => ({
+  useFolderThread: (input: {
     readonly fileMentionPaths?: ReadonlyArray<string>;
     readonly setPrompt: (next: string) => void;
     readonly ui: { readonly setUploading?: (uploading: boolean) => void };
@@ -399,11 +399,11 @@ vi.mock("./thread/useWorkThread", () => ({
   }),
 }));
 
-vi.mock("./thread/useCodeThread", () => ({
-  useCodeThread: (input: { readonly fileMentionPaths?: ReadonlyArray<string> }) => ({
+vi.mock("./thread/useCheckoutThread", () => ({
+  useCheckoutThread: (input: { readonly fileMentionPaths?: ReadonlyArray<string> }) => ({
     fromMemory: harness.fromMemory,
     policy: "full-access",
-    thread: stableFixtures.codeThread,
+    thread: stableFixtures.checkoutThread,
     checkoutKind: harness.checkoutKind,
     earlier: harness.loadEarlier.mock.calls.length > 0 && harness.hideOldest ? "loading" : "idle",
     loadEarlier: harness.loadEarlier,
@@ -687,7 +687,7 @@ beforeEach(() => {
   harness.listRead = true;
   harness.setUploading = undefined;
   harness.reduceMotion = true;
-  stableFixtures.codeThread.executionPolicy = "approval-gated";
+  stableFixtures.checkoutThread.executionPolicy = "approval-gated";
   harness.scrollAnimated = undefined;
   harness.fromMemory = false;
   harness.codeHasLater = false;
@@ -1417,7 +1417,7 @@ describe("an open thread's outside-content read", () => {
           })
         : new Response("{}", { status: 404 }),
     );
-    stableFixtures.codeThread.executionPolicy = policy;
+    stableFixtures.checkoutThread.executionPolicy = policy;
     try {
       await renderThread({ mode: "code" });
       expect(externalReads()).toBeGreaterThan(0);

@@ -2,9 +2,9 @@ import { keptRowsOf } from "./keptRows";
 import { immutableProjection } from "./immutableProjection";
 import {
   decodePersistedThreadWithCheckout,
-  WorkThreadCreated,
-  WorkThreadUpdated,
-  WorkThreadCompletionConfirmed,
+  FolderThreadCreated,
+  FolderThreadUpdated,
+  FolderThreadCompletionConfirmed,
   type AggregateVersion,
   type UsageResumeThreadState,
   type EventEnvelope,
@@ -77,9 +77,9 @@ export function projectThread(
 }
 
 const STRICT_DECODE_OPTIONS = { onExcessProperty: "error" } as const;
-const created = Schema.decodeUnknownSync(WorkThreadCreated, STRICT_DECODE_OPTIONS);
-const updated = Schema.decodeUnknownSync(WorkThreadUpdated, STRICT_DECODE_OPTIONS);
-const completed = Schema.decodeUnknownSync(WorkThreadCompletionConfirmed, STRICT_DECODE_OPTIONS);
+const created = Schema.decodeUnknownSync(FolderThreadCreated, STRICT_DECODE_OPTIONS);
+const updated = Schema.decodeUnknownSync(FolderThreadUpdated, STRICT_DECODE_OPTIONS);
+const completed = Schema.decodeUnknownSync(FolderThreadCompletionConfirmed, STRICT_DECODE_OPTIONS);
 
 /** Folder events used to have only a process-local listener. Give their
  * journal stream a checkpoint so existing stores catch up on first open. */

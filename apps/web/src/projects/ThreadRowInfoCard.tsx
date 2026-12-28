@@ -243,13 +243,13 @@ function ThreadRowPullRequests(props: {
   const pullRequestActions = usePullRequestActions();
   const openInReview = props.actions.onOpenPullRequest;
   const openOnGithub = props.actions.onOpenPullRequestOnGithub;
-  let codeThreadId: ThreadId | undefined;
+  let checkoutThreadId: ThreadId | undefined;
   try {
-    codeThreadId = decodeThreadId(props.thread.threadId);
+    checkoutThreadId = decodeThreadId(props.thread.threadId);
   } catch {
-    codeThreadId = undefined;
+    checkoutThreadId = undefined;
   }
-  const threadInView = props.threadInView === true && codeThreadId !== undefined;
+  const threadInView = props.threadInView === true && checkoutThreadId !== undefined;
   const repositories = new Set(
     props.summaries.items.map(
       (summary) => `${summary.identity.repositoryOwner}/${summary.identity.repositoryName}`,
@@ -359,7 +359,7 @@ function ThreadRowPullRequests(props: {
                 <PullRequestMoreMenu
                   linkedToThread={threadInView}
                   pullRequest={summary.identity}
-                  {...(codeThreadId === undefined ? {} : { threadId: codeThreadId })}
+                  {...(checkoutThreadId === undefined ? {} : { threadId: checkoutThreadId })}
                   title={summary.title}
                   triggerClassName="thread-row-info-card__pr-github"
                   triggerLabel={`More for pull request #${number}`}
@@ -396,7 +396,7 @@ function ThreadRowPullRequests(props: {
               pullRequest={summary.identity}
               render={<span {...spanProps} />}
               stopPropagation
-              {...(codeThreadId === undefined ? {} : { threadId: codeThreadId })}
+              {...(checkoutThreadId === undefined ? {} : { threadId: checkoutThreadId })}
               title={summary.title}
             >
               {rowInner}

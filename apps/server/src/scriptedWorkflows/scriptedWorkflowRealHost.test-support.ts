@@ -1212,7 +1212,7 @@ export class RealWorkflowHost {
    * A Work thread the person creates in a window on the fixture provider, at
    * the access and Strict setting given; returns its id.
    */
-  async createWorkThread(
+  async createFolderThread(
     options: { readonly access?: "ask-first" | "auto-accept-edits" | "plan" | "full-access" } = {},
   ): Promise<string> {
     const bindingRevisionId = this.engine.host.work.bindingRevisionOf(this.projectId);

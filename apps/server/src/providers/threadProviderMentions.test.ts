@@ -27,8 +27,8 @@ import {
 
 const windowId = decodeWindowId("80000000-0000-4000-8000-000000000001");
 const projectId = decodeProjectId("80000000-0000-4000-8000-000000000002");
-const codeThreadId = decodeThreadId("80000000-0000-4000-8000-000000000003");
-const workThreadId = decodeThreadId("80000000-0000-4000-8000-000000000004");
+const checkoutThreadId = decodeThreadId("80000000-0000-4000-8000-000000000003");
+const folderThreadId = decodeThreadId("80000000-0000-4000-8000-000000000004");
 const checkoutId = decodeCodeCheckoutId("80000000-0000-4000-8000-000000000005");
 const instanceId = decodeProviderInstanceId("80000000-0000-4000-8000-000000000006");
 const revisionId = decodeBindingRevisionId("80000000-0000-4000-8000-000000000007");
@@ -84,7 +84,7 @@ function fixture(
     canAccessProject: async () => overrides.canAccessProject ?? true,
     readThreadWithCheckout: () =>
       ({
-        id: codeThreadId,
+        id: checkoutThreadId,
         projectId,
         checkoutId,
         providerInstanceId: instanceId,
@@ -98,7 +98,7 @@ function fixture(
         : { id: checkoutId, kind: checkoutKind }) as never,
     readThreadWithFolderGrant: () =>
       ({
-        id: workThreadId,
+        id: folderThreadId,
         projectId,
         providerInstanceId: instanceId,
         bindingRevisionId: revisionId,
@@ -193,7 +193,7 @@ describe("reading a thread's provider mentions for the composer @ menu", () => {
     await readThreadProviderMentions(sources, windowId, {
       kind: "mentions",
       mode: "code",
-      threadId: String(codeThreadId),
+      threadId: String(checkoutThreadId),
       modelsFor: destination,
     });
     expect(listProjectModels).toHaveBeenCalledWith(
@@ -214,7 +214,7 @@ describe("reading a thread's provider mentions for the composer @ menu", () => {
     const request = {
       kind: "mentions",
       mode: "code",
-      threadId: String(codeThreadId),
+      threadId: String(checkoutThreadId),
       modelsFor: instanceId,
     } as const;
     const read = async (extra: Parameters<typeof fixture>[0]) => {
@@ -265,7 +265,7 @@ describe("reading a thread's provider mentions for the composer @ menu", () => {
     const result = await readThreadProviderMentions(f.sources, windowId, {
       kind: "mentions",
       mode: "code",
-      threadId: String(codeThreadId),
+      threadId: String(checkoutThreadId),
     });
     expect(result).toEqual({ status: "ok", mentions: projectAndAccountMentions });
     expect(f.listMentions).toHaveBeenCalledExactlyOnceWith({
@@ -281,7 +281,7 @@ describe("reading a thread's provider mentions for the composer @ menu", () => {
       await readThreadProviderMentions(threadOff.sources, windowId, {
         kind: "mentions",
         mode: "code",
-        threadId: String(codeThreadId),
+        threadId: String(checkoutThreadId),
       }),
     ).toEqual({ status: "ok", mentions: accountMentions });
     expect(threadOff.listMentions).not.toHaveBeenCalled();
@@ -291,7 +291,7 @@ describe("reading a thread's provider mentions for the composer @ menu", () => {
       await readThreadProviderMentions(accountOff.sources, windowId, {
         kind: "mentions",
         mode: "code",
-        threadId: String(codeThreadId),
+        threadId: String(checkoutThreadId),
       }),
     ).toEqual({ status: "ok", mentions: accountMentions });
     expect(accountOff.listMentions).not.toHaveBeenCalled();
@@ -302,7 +302,7 @@ describe("reading a thread's provider mentions for the composer @ menu", () => {
     const result = await readThreadProviderMentions(f.sources, windowId, {
       kind: "mentions",
       mode: "work",
-      threadId: String(workThreadId),
+      threadId: String(folderThreadId),
     });
     expect(result).toEqual({ status: "ok", mentions: projectAndAccountMentions });
     expect(f.listMentions).toHaveBeenCalledExactlyOnceWith({
@@ -321,7 +321,7 @@ describe("reading a thread's provider mentions for the composer @ menu", () => {
     const result = await readThreadProviderMentions(f.sources, windowId, {
       kind: "mentions",
       mode: "work",
-      threadId: String(workThreadId),
+      threadId: String(folderThreadId),
     });
     expect(result).toEqual({ status: "ok", mentions: accountMentions });
     expect(f.listMentions).not.toHaveBeenCalled();
@@ -333,7 +333,7 @@ describe("reading a thread's provider mentions for the composer @ menu", () => {
       await readThreadProviderMentions(serverCode.sources, windowId, {
         kind: "mentions",
         mode: "code",
-        threadId: String(codeThreadId),
+        threadId: String(checkoutThreadId),
       }),
     ).toEqual({ status: "ok", mentions: accountMentions });
     expect(serverCode.listMentions).not.toHaveBeenCalled();
@@ -343,7 +343,7 @@ describe("reading a thread's provider mentions for the composer @ menu", () => {
       await readThreadProviderMentions(serverWork.sources, windowId, {
         kind: "mentions",
         mode: "work",
-        threadId: String(workThreadId),
+        threadId: String(folderThreadId),
       }),
     ).toEqual({ status: "ok", mentions: accountMentions });
     expect(serverWork.listMentions).not.toHaveBeenCalled();
@@ -355,7 +355,7 @@ describe("reading a thread's provider mentions for the composer @ menu", () => {
       await readThreadProviderMentions(f.sources, windowId, {
         kind: "mentions",
         mode: "code",
-        threadId: String(codeThreadId),
+        threadId: String(checkoutThreadId),
       }),
     ).toEqual({ status: "unauthorized" });
     expect(
@@ -406,7 +406,7 @@ describe("reading a thread's provider mentions for the composer @ menu", () => {
         await readThreadProviderMentions(openable.sources, windowId, {
           kind: "mentions",
           mode: "code",
-          threadId: String(codeThreadId),
+          threadId: String(checkoutThreadId),
         }),
       ).toEqual({ status: "ok", mentions: projectAndAccountMentions });
       expect(openable.listMentions).toHaveBeenCalledTimes(1);
@@ -416,7 +416,7 @@ describe("reading a thread's provider mentions for the composer @ menu", () => {
         await readThreadProviderMentions(archived.sources, windowId, {
           kind: "mentions",
           mode: "code",
-          threadId: String(codeThreadId),
+          threadId: String(checkoutThreadId),
         }),
       ).toEqual({ status: "ok", mentions: [] });
       expect(archived.listMentions).not.toHaveBeenCalled();

@@ -47,7 +47,7 @@ import {
   type AutomationThreadRun,
 } from "@octant/contracts";
 import {
-  decodeStartWorkThreadTurnCommand,
+  decodeStartFolderThreadTurnCommand,
   decodeWorkTurnAccepted,
   decodeWorkTurnUpdated,
   WORK_TURN_CAPABILITIES,
@@ -436,7 +436,7 @@ describe("file input reconciliation on the host routine owner", () => {
       },
       turns: {
         startFirstTurn: async (_scope, raw, options) => {
-          const command = decodeStartWorkThreadTurnCommand(raw);
+          const command = decodeStartFolderThreadTurnCommand(raw);
           expect(options?.admissionCurrent?.()).toBe(true);
           expect(command.prompt).toBe(definition.taskPrompt);
           expect(options?.accessCeiling).toBe("ask-first");

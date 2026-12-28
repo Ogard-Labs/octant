@@ -41,7 +41,7 @@ const ids = {
   otherProposal: decodeWorkPromotionProposalId("99999999-9999-4999-8999-999999999999"),
   origin: "22222222-2222-4222-8222-222222222222",
   target: "33333333-3333-4333-8333-333333333333",
-  codeThread: "44444444-4444-4444-8444-444444444444",
+  checkoutThread: "44444444-4444-4444-8444-444444444444",
   actor: "55555555-5555-4555-8555-555555555555",
 } as const;
 
@@ -89,10 +89,10 @@ function approvedFrame(version = 2): WorkPromotionFrame {
       proposedBy: { kind: "local-user", actorId: ids.actor },
       proposedAt,
       decidedAt,
-      linkedCodeThreadId: ids.codeThread,
+      linkedCodeThreadId: ids.checkoutThread,
       version,
     },
-    linkedCodeThreadId: ids.codeThread,
+    linkedCodeThreadId: ids.checkoutThread,
   });
 }
 
@@ -144,7 +144,7 @@ describe("WorkPromotionEventStore", () => {
     });
     expect(frame.kind).toBe("approved");
     if (frame.kind !== "approved") return;
-    expect(frame.linkedCodeThreadId).toBe(ids.codeThread);
+    expect(frame.linkedCodeThreadId).toBe(ids.checkoutThread);
   });
 
   it("rejects an append whose frame version is not one greater than the expected head", () => {

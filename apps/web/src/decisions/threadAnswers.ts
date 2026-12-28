@@ -1,4 +1,8 @@
-import type { ChatThreadView, NativeHarnessSessionView, Questionnaire } from "@octant/contracts";
+import type {
+  FolderlessThreadView,
+  NativeHarnessSessionView,
+  Questionnaire,
+} from "@octant/contracts";
 import { validateQuestionnaireAnswer } from "@octant/domain";
 
 /** Something the thread asked and what the person answered, as the host keeps it. */
@@ -80,7 +84,7 @@ export function sessionAnswers(view: NativeHarnessSessionView): ReadonlyArray<Th
 }
 
 /** The questions a Chat thread's replies asked while they were being written. */
-export function chatAnswers(view: ChatThreadView): ReadonlyArray<ThreadAnswer> {
+export function chatAnswers(view: FolderlessThreadView): ReadonlyArray<ThreadAnswer> {
   return newestFirst(
     view.turns
       .flatMap((turn) => turn.attempts)

@@ -7,7 +7,7 @@ import {
   LOCAL_HOST_ID,
   ZenError,
   type ThreadWithoutFolder,
-  type ChatThreadView,
+  type FolderlessThreadView,
   type WindowId,
   type ZenElementId,
   type ZenFocusZone,
@@ -131,7 +131,7 @@ async function boundAssistantFixture() {
       create: async () => conversation,
       read: (id) =>
         String(id) === String(conversation.id)
-          ? ({ thread: conversation, turns: [], contents: [] } as unknown as ChatThreadView)
+          ? ({ thread: conversation, turns: [], contents: [] } as unknown as FolderlessThreadView)
           : undefined,
     },
     assistantProviderState: (candidate) => ({

@@ -5,7 +5,7 @@ import {
   decodeCodeRelativePath,
   type CodeDiffLayout,
   type ThreadId,
-  type CodeThreadView,
+  type CheckoutThreadView,
   type CodeRelativePath,
   type CodeTurnReviewCapture,
   type CodeTurnReviewPreview,
@@ -27,7 +27,7 @@ import { scheduleVisibleInterval } from "../polling/documentVisibility";
 
 interface Props {
   readonly client: CodeClient;
-  readonly view: CodeThreadView;
+  readonly view: CheckoutThreadView;
   readonly threadId: ThreadId;
   readonly request: CodeReceiptFileRequest;
   readonly capture: CodeTurnReviewCapture;

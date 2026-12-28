@@ -6248,7 +6248,7 @@ describe("Code project pull-request detail routes", () => {
 
   it("enforces host-person standing on /api/code/project-pull-requests/work-thread and records the paired device actor", async () => {
     const createdThreadId = "60000000-0000-4000-8000-000000000042";
-    const startProjectPullRequestWorkThread = vi.fn(async () => ({
+    const startProjectPullRequestImplementationThread = vi.fn(async () => ({
       status: "created" as const,
       threadId: createdThreadId as never,
       projectId: detailQuery.projectId as never,
@@ -6256,7 +6256,7 @@ describe("Code project pull-request detail routes", () => {
       branch: "pr/12/feature",
       crossRepository: false,
     }));
-    const route = routeFixture({ startProjectPullRequestWorkThread });
+    const route = routeFixture({ startProjectPullRequestImplementationThread });
     const remoteDeviceId = "00000000-0000-4000-8000-000000000917";
 
     const okResponse = await route(
@@ -6270,7 +6270,7 @@ describe("Code project pull-request detail routes", () => {
       threadId: createdThreadId,
       branch: "pr/12/feature",
     });
-    expect(startProjectPullRequestWorkThread).toHaveBeenCalledWith(
+    expect(startProjectPullRequestImplementationThread).toHaveBeenCalledWith(
       remoteDeviceId,
       detailQuery,
       expect.any(AbortSignal),
@@ -6298,7 +6298,7 @@ describe("Code project pull-request detail routes", () => {
       );
       expect(refused?.status).toBe(403);
     }
-    expect(startProjectPullRequestWorkThread).toHaveBeenCalledTimes(1);
+    expect(startProjectPullRequestImplementationThread).toHaveBeenCalledTimes(1);
   });
 
   it("rejects an invalid pull-request action before the service", async () => {

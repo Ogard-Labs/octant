@@ -16,7 +16,7 @@ import { Schema } from "effect";
 import { ServerProject } from "@octant/contracts/server-projects";
 import { decodeWindowId, decodeThreadId } from "@octant/contracts";
 import { createServerWorkFileListing } from "./serverWorkFiles";
-import { serverWorkBindingRevisionId } from "./serverWorkThreads";
+import { serverWorkBindingRevisionId } from "./serverFolderThreads";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { decodeCodeCheckoutId, decodeCodeRelativePath } from "@octant/contracts/code";
@@ -151,7 +151,7 @@ describe.skipIf(!canRunThrowawaySshd)("a server Project's file browser", () => {
       mode: "work",
       boundAt: "2026-11-08T12:00:00.000Z",
     });
-    const workThreadId = decodeThreadId("22222222-2222-4222-8222-222222222223");
+    const folderThreadId = decodeThreadId("22222222-2222-4222-8222-222222222223");
     let alias = sshd.alias;
     const reader = createServerWorkFileListing({
       store: {
@@ -161,7 +161,7 @@ describe.skipIf(!canRunThrowawaySshd)("a server Project's file browser", () => {
       },
       connection,
       thread: () => ({
-        id: workThreadId,
+        id: folderThreadId,
         projectId: project.id,
         lifecycle: "active",
         bindingRevisionId: serverWorkBindingRevisionId(project),
@@ -171,7 +171,7 @@ describe.skipIf(!canRunThrowawaySshd)("a server Project's file browser", () => {
     });
     const input = {
       windowId: decodeWindowId("33333333-3333-4333-8333-333333333333"),
-      threadId: workThreadId,
+      threadId: folderThreadId,
       projectId: project.id,
       signal: new AbortController().signal,
       current: () => true,

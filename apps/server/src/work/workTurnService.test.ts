@@ -5,7 +5,7 @@ import { toSummary } from "../projectService";
 import { admitComposerArtifactPrompt } from "@octant/domain/composer-artifact-command";
 import {
   decodeSideTaskReportOwed,
-  decodeStartWorkThreadTurnCommand,
+  decodeStartFolderThreadTurnCommand,
   decodeUtcTimestamp,
   PLAN_APPROVED_TURN_PROMPT,
 } from "@octant/contracts";
@@ -98,7 +98,7 @@ import {
   decodeAgentRun,
   decodeMentionableThreadId,
   decodeWorkAttachmentId,
-  decodeWorkThreadTranscript,
+  decodeFolderThreadTranscript,
   decodeWorkTurnAccepted,
   decodeThreadWithFolderGrant,
   decodeThreadId,
@@ -111,7 +111,7 @@ import {
   decodeWindowId,
   type AgentRun,
   type Project,
-  type WorkThreadAdoptedSession,
+  type FolderThreadAdoptedSession,
   type ImportedSessionHistory,
   type WorkTurnStreamFrame,
   type ThreadMessageSteered,
@@ -120,7 +120,7 @@ import { Effect, Queue, Schema, Stream } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ProviderDriver, ProviderConnection } from "@octant/provider-sdk/driver";
 import { BROWSER_TOOL_HOST_LINE, browserUseSelection } from "@octant/plugin-host/browser-use";
-import { createWorkThreadMentionDirectory } from "../chat/threadMentionService";
+import { createFolderThreadMentionDirectory } from "../chat/threadMentionService";
 import { createWorkTurnRouteHandler } from "../workTurnRoutes";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
 import { WorkAttachmentStore } from "./workAttachmentStore";
@@ -131,7 +131,7 @@ import {
   journalWorkTurnRestartSettlements,
 } from "./workTurnProjection";
 import {
-  WORK_THREAD_MARKED_DONE_TURN_REFUSAL,
+  FOLDER_THREAD_MARKED_DONE_TURN_REFUSAL,
   type RunningWorkTurnAccess,
   WorkTurnService,
   WorkTurnServiceError,
@@ -3213,7 +3213,7 @@ describe("WorkTurnService", () => {
     });
 
     it("adopts the session under the thread's own folder and resumes it on the first turn", async () => {
-      let adopted: WorkThreadAdoptedSession | undefined;
+      let adopted: FolderThreadAdoptedSession | undefined;
       const adopt = vi.fn(() => Effect.succeed(cursor));
       const seen: Array<{ readonly sessionId: string; readonly cursor?: string }> = [];
       const fixture = serviceFixture({
@@ -3262,7 +3262,7 @@ describe("WorkTurnService", () => {
     });
 
     it("records the adopted session's earlier conversation with the adoption, shows it back, and never sends it to the provider", async () => {
-      let adopted: WorkThreadAdoptedSession | undefined;
+      let adopted: FolderThreadAdoptedSession | undefined;
       let imported: ImportedSessionHistory | undefined;
       let recordedFor: typeof EventActor.Type | undefined;
       const prompts: string[] = [];
@@ -5866,7 +5866,7 @@ describe("WorkTurnService", () => {
       );
 
       expect(response?.status).toBe(200);
-      const body = decodeWorkThreadTranscript(await response!.json());
+      const body = decodeFolderThreadTranscript(await response!.json());
       expect(body.turns).toHaveLength(64);
       expect(body.turns.at(-1)?.prompt).toBe("Prompt 65");
     });
@@ -5885,7 +5885,7 @@ describe("WorkTurnService", () => {
     it("resolves a #thread mention of the thread from the host-wide read", async () => {
       const fixture = serviceFixture();
       await settleTurns(fixture, 65);
-      const directory = createWorkThreadMentionDirectory({
+      const directory = createFolderThreadMentionDirectory({
         bootstrap: async () => ({ threads: [] }),
         transcript: async (windowId, threadId) => ({
           turns: await fixture.service.turns(windowId, threadId),
@@ -6839,7 +6839,7 @@ describe("WorkTurnService", () => {
         .map((event: { readonly payload: unknown }) => event.payload);
 
     it("never resumes a session adopted from outside Octant once a rewind removed every turn it ran", async () => {
-      const adopted: WorkThreadAdoptedSession = {
+      const adopted: FolderThreadAdoptedSession = {
         nativeSessionId: "outside-1",
         providerSessionId: "12121212-1212-4121-8121-121212121212" as never,
         resumeCursor: decodeProviderResumeCursor({ driverKind: "pi", value: "outside-cursor" }),
@@ -8055,7 +8055,7 @@ describe("WorkTurnService", () => {
       agentRuns: { getById: (runId) => (String(runId) === String(run.id) ? run : undefined) },
     });
     const refusal = {
-      failure: { category: "invalid", message: WORK_THREAD_MARKED_DONE_TURN_REFUSAL },
+      failure: { category: "invalid", message: FOLDER_THREAD_MARKED_DONE_TURN_REFUSAL },
     };
 
     // A window's turn (also how the queue dispatches), the host's
@@ -8089,7 +8089,7 @@ describe("WorkTurnService", () => {
     const fixture = serviceFixture({ completionConfirmed: () => reads++ > 0 });
 
     await expect(fixture.service.startFirstTurn(ids.window, startCommand())).rejects.toMatchObject({
-      failure: { category: "invalid", message: WORK_THREAD_MARKED_DONE_TURN_REFUSAL },
+      failure: { category: "invalid", message: FOLDER_THREAD_MARKED_DONE_TURN_REFUSAL },
     });
     expect(reads).toBeGreaterThan(1);
     expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
@@ -8393,7 +8393,7 @@ describe("WorkTurnService", () => {
           externalContentIngested: true,
           ingestedSources: ["browser-page"],
         });
-        let command = decodeStartWorkThreadTurnCommand(startCommand());
+        let command = decodeStartFolderThreadTurnCommand(startCommand());
         const upload = decodeWorkAttachmentId("30000000-0000-4000-8000-000000000001");
         if (scenario === "image") {
           await fixture.service.stageAttachment(ids.window, {
@@ -8926,7 +8926,7 @@ function serviceFixture(
     readonly restartCutOffNotes?: WorkTurnServiceDependencies["restartCutOffNotes"];
     readonly admitPrompt?: WorkTurnServiceDependencies["admitPrompt"];
     /** Read on every thread read, so a test can adopt a session between reads. */
-    readonly adoptedSession?: () => WorkThreadAdoptedSession | undefined;
+    readonly adoptedSession?: () => FolderThreadAdoptedSession | undefined;
   } = {},
 ) {
   const projection = new WorkTurnProjection();

@@ -3,18 +3,18 @@ import { decodeThreadId } from "@octant/contracts/thread-id";
 import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 import {
-  joinCodeThreadBoardPullRequests,
-  joinWorkThreadBoardPullRequests,
+  joinCheckoutBoardPullRequests,
+  joinFolderBoardPullRequests,
 } from "./threadBoardPullRequestJoin";
 
 const projectId = decodeProjectId("10000000-0000-4000-8000-000000000001");
-const codeThreadId = decodeThreadId("20000000-0000-4000-8000-000000000001");
+const checkoutThreadId = decodeThreadId("20000000-0000-4000-8000-000000000001");
 const decodeTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
 
 describe("thread board pull-request join", () => {
   it("joins cached project pull requests onto Code board cards without GitHub calls", () => {
-    const summaries = joinCodeThreadBoardPullRequests({
-      threadId: codeThreadId,
+    const summaries = joinCheckoutBoardPullRequests({
+      threadId: checkoutThreadId,
       snapshot: {
         rows: [
           {
@@ -33,7 +33,7 @@ describe("thread board pull-request join", () => {
             updatedAt: "2026-08-22T08:00:00Z",
             checks: "passing",
             review: "approved",
-            linkedThreads: [{ threadId: codeThreadId, title: "Linked thread" }],
+            linkedThreads: [{ threadId: checkoutThreadId, title: "Linked thread" }],
           },
         ],
         freshness: {
@@ -50,9 +50,9 @@ describe("thread board pull-request join", () => {
   });
 
   it("suppresses Work board pull requests until an exact Work-thread relationship exists", () => {
-    const joinLegacyProjectEvidence = joinWorkThreadBoardPullRequests as (
+    const joinLegacyProjectEvidence = joinFolderBoardPullRequests as (
       input: unknown,
-    ) => ReturnType<typeof joinWorkThreadBoardPullRequests>;
+    ) => ReturnType<typeof joinFolderBoardPullRequests>;
     const summaries = joinLegacyProjectEvidence({
       workProjectId: projectId,
       promotions: new Map([
@@ -64,11 +64,11 @@ describe("thread board pull-request join", () => {
               originProjectId: projectId,
               targetCodeProjectId: projectId,
             },
-            linkedCodeThreadId: codeThreadId,
+            linkedCodeThreadId: checkoutThreadId,
           },
         ],
       ]),
-      codeThreads: [{ id: codeThreadId, projectId }],
+      checkoutThreads: [{ id: checkoutThreadId, projectId }],
       snapshot: {
         rows: [
           {
@@ -87,7 +87,7 @@ describe("thread board pull-request join", () => {
             updatedAt: "2026-08-22T08:00:00Z",
             checks: "passing",
             review: "approved",
-            linkedThreads: [{ threadId: codeThreadId, title: "Promoted Code thread" }],
+            linkedThreads: [{ threadId: checkoutThreadId, title: "Promoted Code thread" }],
           },
         ],
         freshness: { status: "fresh" },

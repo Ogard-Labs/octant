@@ -6,7 +6,7 @@ import {
   decodeThreadPendingRequest,
   type ThreadPendingRequest,
 } from "@octant/contracts/pending-requests";
-import { decodeThreadWithFolderGrant } from "@octant/contracts/work-threads";
+import { decodeThreadWithFolderGrant } from "@octant/contracts/folder-threads";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -14,7 +14,7 @@ import { App } from "./App";
 import {
   client,
   codeShellBootstrap,
-  codeThreadId,
+  checkoutThreadId,
   codes,
   projectId,
   projectWindowCapability,
@@ -22,7 +22,7 @@ import {
   windowId,
   workProjectId,
   workProjects,
-  workThreadId,
+  folderThreadId,
 } from "./App.test-fixtures";
 
 /**
@@ -35,7 +35,7 @@ import {
  * state the next one in the same file trips over.
  */
 const runId = decodeAgentRunId("30000000-0000-4000-8000-000000000003");
-const lateCodeThreadId = decodeThreadId("00000000-0000-4000-8000-0000000008f1");
+const lateCheckoutThreadId = decodeThreadId("00000000-0000-4000-8000-0000000008f1");
 const requestedAt = "2026-10-12T09:00:00.000Z";
 const dockWait = { timeout: 5_000 };
 
@@ -114,7 +114,7 @@ function codesWithLateThread(lateListed: () => boolean): CodeClient {
   const late = async () => {
     const first = (await base.bootstrap()).threads[0];
     if (first === undefined) throw new Error("The Code fixture listed no thread.");
-    return { ...first, id: lateCodeThreadId, title: "Late parent" };
+    return { ...first, id: lateCheckoutThreadId, title: "Late parent" };
   };
   return {
     ...base,
@@ -143,7 +143,7 @@ function shell(input: {
   readonly codeClient: CodeClient;
   readonly agentRunClient: AgentRunClient;
   readonly shellClient?: ReturnType<typeof client>;
-  readonly workThreadClient?: unknown;
+  readonly folderThreadClient?: unknown;
 }) {
   return (
     <App
@@ -151,12 +151,12 @@ function shell(input: {
       codeClient={input.codeClient}
       isNarrow={false}
       launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
-      projectClient={input.workThreadClient === undefined ? projects() : workProjects()}
+      projectClient={input.folderThreadClient === undefined ? projects() : workProjects()}
       projectWindowCapability={projectWindowCapability}
       shellClient={input.shellClient ?? client(codeShellBootstrap())}
-      {...(input.workThreadClient === undefined
+      {...(input.folderThreadClient === undefined
         ? {}
-        : { workThreadClient: input.workThreadClient as never })}
+        : { folderThreadClient: input.folderThreadClient as never })}
     />
   );
 }
@@ -184,7 +184,7 @@ describe("Review request on a waiting subagent", () => {
     hostListsPendingRequests(
       childRequest({
         mode: "code",
-        threadId: String(codeThreadId),
+        threadId: String(checkoutThreadId),
         threadTitle: "Controller foundation",
         projectId: String(projectId),
       }),
@@ -215,7 +215,7 @@ describe("Review request on a waiting subagent", () => {
     hostListsPendingRequests(
       childRequest({
         mode: "code",
-        threadId: String(lateCodeThreadId),
+        threadId: String(lateCheckoutThreadId),
         threadTitle: "Late parent",
         projectId: String(projectId),
       }),
@@ -239,7 +239,10 @@ describe("Review request on a waiting subagent", () => {
         expect.objectContaining({
           operation: expect.objectContaining({
             kind: "open-surface",
-            surface: expect.objectContaining({ kind: "code-overview", threadId: lateCodeThreadId }),
+            surface: expect.objectContaining({
+              kind: "code-overview",
+              threadId: lateCheckoutThreadId,
+            }),
           }),
         }),
       ),
@@ -254,7 +257,7 @@ describe("Review request on a waiting subagent", () => {
     hostListsPendingRequests(
       childRequest({
         mode: "code",
-        threadId: String(lateCodeThreadId),
+        threadId: String(lateCheckoutThreadId),
         threadTitle: "Late parent",
         projectId: String(projectId),
       }),
@@ -283,7 +286,7 @@ describe("Review request on a waiting subagent", () => {
     const user = userEvent.setup();
     const shellClient = client(codeShellBootstrap());
     const thread = decodeThreadWithFolderGrant({
-      id: workThreadId,
+      id: folderThreadId,
       projectId: workProjectId,
       title: "Quarterly brief",
       lifecycle: "active",
@@ -299,7 +302,7 @@ describe("Review request on a waiting subagent", () => {
     hostListsPendingRequests(
       childRequest({
         mode: "work",
-        threadId: String(workThreadId),
+        threadId: String(folderThreadId),
         threadTitle: "Quarterly brief",
         projectId: String(workProjectId),
       }),
@@ -309,7 +312,7 @@ describe("Review request on a waiting subagent", () => {
         agentRunClient: agentRuns(),
         codeClient: codes(),
         shellClient,
-        workThreadClient: { bootstrap: vi.fn(workNavigation), navigation: vi.fn(workNavigation) },
+        folderThreadClient: { bootstrap: vi.fn(workNavigation), navigation: vi.fn(workNavigation) },
       }),
     );
 
@@ -327,7 +330,7 @@ describe("Review request on a waiting subagent", () => {
         expect.objectContaining({
           operation: expect.objectContaining({
             kind: "open-surface",
-            surface: expect.objectContaining({ kind: "work-thread", threadId: workThreadId }),
+            surface: expect.objectContaining({ kind: "work-thread", threadId: folderThreadId }),
           }),
         }),
       ),

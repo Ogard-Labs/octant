@@ -14,7 +14,7 @@ import {
   defaultPermissionModeFor,
   levelWithinProjectLimit,
   defaultWorkPermissionModeFor,
-  workThreadAccessOf,
+  folderAccessOf,
 } from "@octant/domain/guardrail-policy";
 import type { CodeSessionAuthorityStore } from "../code/codeSessionAuthorityStore";
 import type { TaskAccessSubjectFacts } from "./taskAccessFacts";
@@ -32,7 +32,7 @@ export interface TaskAccessSubjectDependencies {
   readonly activeCode: (thread: ThreadWithCheckout) => ThreadWithCheckout;
   readonly runningWork: (id: string) => WorkAccess | undefined;
   /** The existing server Work catalog's exact binding predicate, not a local Project grant. */
-  readonly holdsServerWorkThread?: (thread: ThreadWithFolderGrant) => boolean;
+  readonly holdsServerFolderThread?: (thread: ThreadWithFolderGrant) => boolean;
   readonly workStanding?: (
     thread: ThreadWithFolderGrant,
   ) => "project-unavailable" | "binding-changed" | undefined;
@@ -87,7 +87,7 @@ export function createTaskAccessSubjectReader(deps: TaskAccessSubjectDependencie
     if (subject.aggregateType !== "work-thread") return undefined;
     const thread = deps.work(decodeThreadId(id));
     if (thread === undefined) return undefined;
-    const onServer = deps.holdsServerWorkThread?.(thread) === true;
+    const onServer = deps.holdsServerFolderThread?.(thread) === true;
     const local = onServer ? undefined : deps.project(thread.projectId);
     const project = local?.type === "work" ? local : undefined;
     if (!onServer && project?.lifecycle !== "active") return undefined;
@@ -96,7 +96,7 @@ export function createTaskAccessSubjectReader(deps: TaskAccessSubjectDependencie
     const turnRefusal = deps.workStanding?.(thread);
     return {
       selected: {
-        ...workThreadAccessOf(thread.access),
+        ...folderAccessOf(thread.access),
         fullAccessSandbox: thread.fullAccessSandbox,
       },
       ...(turnRefusal === undefined ? {} : { turnRefusal }),
@@ -105,7 +105,7 @@ export function createTaskAccessSubjectReader(deps: TaskAccessSubjectDependencie
         : thread.lifecycle === "active"
           ? "active"
           : "inactive",
-      effective: workThreadAccessOf(access),
+      effective: folderAccessOf(access),
       providerInstanceId: thread.providerInstanceId,
       modelId: thread.modelId,
       outsideContent: deps.tainted(id),

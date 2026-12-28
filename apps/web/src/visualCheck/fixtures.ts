@@ -461,13 +461,13 @@ export const ARTIFACT_LISTING = {
 
 // --- Code side panel -------------------------------------------------------
 
-const CODE_THREAD_ID = decodeThreadId("00000000-0000-4000-8000-000000000701");
+const CHECKOUT_THREAD_ID = decodeThreadId("00000000-0000-4000-8000-000000000701");
 
 export const CODE_TAB: Extract<WorkspaceTab, { readonly kind: "code-overview" }> =
   decodeWorkspaceTab({
     kind: "code-overview",
     id: decodeWorkspaceTabId("30000000-0000-4000-8000-00000000000a"),
-    threadId: CODE_THREAD_ID,
+    threadId: CHECKOUT_THREAD_ID,
     mode: "code",
     title: "Issue 204",
   }) as Extract<WorkspaceTab, { readonly kind: "code-overview" }>;
@@ -587,7 +587,7 @@ function threadPullRequest(
 }
 
 /** One pull request in each state a thread's list tells apart, for Environment. */
-export const CODE_THREAD_PULL_REQUESTS: ThreadBoardPullRequestSummaries =
+export const CHECKOUT_THREAD_PULL_REQUESTS: ThreadBoardPullRequestSummaries =
   decodeThreadNavigationPullRequestSummaries({
     items: [
       threadPullRequest(42, "Group Environment in work order and open pull requests beside it", {

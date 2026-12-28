@@ -2,9 +2,9 @@ import {
   decodeCodeProjectPullRequestView,
   decodeThreadWithCheckout,
   decodeThreadWithFolderGrant,
-  decodeWorkThreadBootstrap,
-  decodeWorkThreadCommandResult,
-  decodeWorkThreadNavigation,
+  decodeFolderThreadBootstrap,
+  decodeFolderThreadCommandResult,
+  decodeFolderThreadNavigation,
 } from "@octant/contracts";
 import { decodeWorkBoardView } from "@octant/contracts/work-board";
 import {
@@ -15,7 +15,7 @@ import {
 import { ChatClientFailure, type ChatClient } from "@octant/client-runtime/chat-client";
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import * as machineChanges from "@octant/client-runtime/machine-change-client";
-import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client";
+import type { FolderThreadClient } from "@octant/client-runtime/folder-thread-client";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -26,9 +26,9 @@ import {
   chats,
   client,
   codeShellBootstrap,
-  codeThreadId,
+  checkoutThreadId,
   codes,
-  oldChatThreadId,
+  oldFolderlessThreadId,
   openMoreDestination,
   openSidebarProject,
   projectConversationCodes,
@@ -41,7 +41,7 @@ import {
   workProjectId,
   workProjects,
   workShellBootstrap,
-  workThreadId,
+  folderThreadId,
 } from "./App.test-fixtures";
 import { workBoardCard } from "./threadBoard/boardCards.test-fixtures";
 
@@ -136,7 +136,7 @@ describe("thread rest from the sidebar", () => {
       expect(api.execute).toHaveBeenCalledWith(
         expect.objectContaining({
           kind: "snooze-code-thread",
-          threadId: codeThreadId,
+          threadId: checkoutThreadId,
           until: new Date(2099, 1, 16, 13, 45).toISOString(),
         }),
       ),
@@ -145,7 +145,7 @@ describe("thread rest from the sidebar", () => {
     // An older host has no check-wait capability. It must not receive the
     // scoped read just because the row's timed choices were opened.
     expect(api.queryProjectPullRequests).not.toHaveBeenCalledWith(
-      expect.objectContaining({ threadId: codeThreadId }),
+      expect.objectContaining({ threadId: checkoutThreadId }),
     );
   });
 
@@ -435,7 +435,11 @@ describe("thread rest from the sidebar", () => {
     await user.click(pin);
     await waitFor(() =>
       expect(codeApi.execute).toHaveBeenCalledWith(
-        expect.objectContaining({ kind: "pin-code-thread", threadId: codeThreadId, pinned: true }),
+        expect.objectContaining({
+          kind: "pin-code-thread",
+          threadId: checkoutThreadId,
+          pinned: true,
+        }),
       ),
     );
   });
@@ -658,7 +662,7 @@ describe("thread rest from the sidebar", () => {
 
     await pinsUnpinsAndArchivesFromRow({
       title: /Older chat/,
-      threadId: oldChatThreadId,
+      threadId: oldFolderlessThreadId,
       pinCommand: "pin-chat-thread",
       archiveCommand: "change-chat-thread-lifecycle",
       execute,
@@ -667,7 +671,7 @@ describe("thread rest from the sidebar", () => {
 
   it("pins, unpins and archives a Work thread from its sidebar row", async () => {
     let held = decodeThreadWithFolderGrant({
-      id: workThreadId,
+      id: folderThreadId,
       projectId: workProjectId,
       title: "Draft brief",
       lifecycle: "active",
@@ -680,7 +684,7 @@ describe("thread rest from the sidebar", () => {
       updatedAt: "2026-07-26T09:30:00.000Z",
     });
     const listed = () => (held.lifecycle === "active" ? [held] : []);
-    const execute = vi.fn<WorkThreadClient["execute"]>(async (command) => {
+    const execute = vi.fn<FolderThreadClient["execute"]>(async (command) => {
       if (command.kind === "pin-work-thread") {
         const { pinned: _pinned, ...unpinned } = held;
         held = decodeThreadWithFolderGrant({
@@ -697,14 +701,16 @@ describe("thread rest from the sidebar", () => {
       } else {
         throw new Error("This fixture serves no such command.");
       }
-      return decodeWorkThreadCommandResult({ kind: "thread-updated", thread: held });
+      return decodeFolderThreadCommandResult({ kind: "thread-updated", thread: held });
     });
     const notServed = async (): Promise<never> => {
       throw new Error("This fixture serves no such read.");
     };
-    const workApi: WorkThreadClient = {
-      bootstrap: vi.fn(async () => decodeWorkThreadBootstrap({ threads: listed() })),
-      navigation: vi.fn(async () => decodeWorkThreadNavigation({ threads: listed(), runtime: [] })),
+    const workApi: FolderThreadClient = {
+      bootstrap: vi.fn(async () => decodeFolderThreadBootstrap({ threads: listed() })),
+      navigation: vi.fn(async () =>
+        decodeFolderThreadNavigation({ threads: listed(), runtime: [] }),
+      ),
       execute,
       queryBoard: vi.fn(notServed),
       searchTranscript: vi.fn(notServed),
@@ -716,14 +722,14 @@ describe("thread rest from the sidebar", () => {
         projectWindowCapability={projectWindowCapability}
         providerClient={providersWithToolModel()}
         shellClient={client(workShellBootstrap())}
-        workThreadClient={workApi}
+        folderThreadClient={workApi}
       />,
     );
     await act(() => vi.dynamicImportSettled());
 
     await pinsUnpinsAndArchivesFromRow({
       title: /Draft brief/,
-      threadId: workThreadId,
+      threadId: folderThreadId,
       pinCommand: "pin-work-thread",
       archiveCommand: "change-work-thread-lifecycle",
       execute,
@@ -735,7 +741,7 @@ describe("thread rest from the sidebar", () => {
     async (place) => {
       const onBoard = place === "Board card";
       let held = decodeThreadWithFolderGrant({
-        id: workThreadId,
+        id: folderThreadId,
         projectId: workProjectId,
         title: "Draft brief",
         lifecycle: "active",
@@ -749,11 +755,11 @@ describe("thread rest from the sidebar", () => {
         updatedAt: "2026-07-26T09:30:00.000Z",
       });
       const finishedCard = workBoardCard("01", "Draft brief", {
-        threadId: workThreadId,
+        threadId: folderThreadId,
         projectId: workProjectId,
       });
       // The host's own check: a command that names an older version is refused.
-      const execute = vi.fn<WorkThreadClient["execute"]>(async (command) => {
+      const execute = vi.fn<FolderThreadClient["execute"]>(async (command) => {
         if (!("expectedVersion" in command) || command.expectedVersion !== held.version) {
           throw new Error("Work thread changed; reload and retry.");
         }
@@ -777,14 +783,16 @@ describe("thread rest from the sidebar", () => {
         } else {
           throw new Error("This fixture serves no such command.");
         }
-        return decodeWorkThreadCommandResult({ kind: "thread-updated", thread: held });
+        return decodeFolderThreadCommandResult({ kind: "thread-updated", thread: held });
       });
       const notServed = async (): Promise<never> => {
         throw new Error("This fixture serves no such read.");
       };
-      const workApi: WorkThreadClient = {
-        bootstrap: vi.fn(async () => decodeWorkThreadBootstrap({ threads: [held] })),
-        navigation: vi.fn(async () => decodeWorkThreadNavigation({ threads: [held], runtime: [] })),
+      const workApi: FolderThreadClient = {
+        bootstrap: vi.fn(async () => decodeFolderThreadBootstrap({ threads: [held] })),
+        navigation: vi.fn(async () =>
+          decodeFolderThreadNavigation({ threads: [held], runtime: [] }),
+        ),
         execute,
         // The host's Board leaves out a settled thread.
         queryBoard: vi.fn(async (query) =>
@@ -805,7 +813,7 @@ describe("thread rest from the sidebar", () => {
           projectWindowCapability={projectWindowCapability}
           providerClient={providersWithToolModel()}
           shellClient={client(workShellBootstrap())}
-          workThreadClient={workApi}
+          folderThreadClient={workApi}
         />,
       );
       await act(() => vi.dynamicImportSettled());

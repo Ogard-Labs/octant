@@ -15,7 +15,7 @@ import type { DecisionAccess } from "./decisionAccess";
 export const suggestion: DecisionSuggestion = {
   mode: "code",
   projectId: decodeProjectId(pendingIds.project),
-  threadId: pendingIds.codeThread,
+  threadId: pendingIds.checkoutThread,
   threadTitle: "Fix the parser",
   sourceTurnId: pendingIds.turn,
   sourceOffset: 42,

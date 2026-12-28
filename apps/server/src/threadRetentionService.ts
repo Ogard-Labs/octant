@@ -99,7 +99,7 @@ export interface ThreadRetentionServiceOptions {
   readonly uuid: () => string;
   /** Navigator can bind its private conversation after the host starts. */
   readonly navigatorThreadId?: () => string | undefined;
-  readonly forgetWorkThread?: (threadId: string) => void;
+  readonly forgetFolderThread?: (threadId: string) => void;
   /** Drops erased Canvases from the live projection so reads stop serving them at once. */
   readonly forgetCanvases?: (canvasIds: ReadonlyArray<string>) => void;
   /**
@@ -149,7 +149,7 @@ export class ThreadRetentionService {
   readonly #clock: () => string;
   readonly #uuid: () => string;
   readonly #navigatorThreadId: ThreadRetentionServiceOptions["navigatorThreadId"];
-  readonly #forgetWorkThread: ((threadId: string) => void) | undefined;
+  readonly #forgetFolderThread: ((threadId: string) => void) | undefined;
   readonly #forgetCanvases: ThreadRetentionServiceOptions["forgetCanvases"];
   readonly #purgeCanvasFiles: ThreadRetentionServiceOptions["purgeCanvasFiles"];
   readonly #purgeThreadArtifacts: ThreadRetentionServiceOptions["purgeThreadArtifacts"];
@@ -164,7 +164,7 @@ export class ThreadRetentionService {
     this.#clock = options.clock;
     this.#uuid = options.uuid;
     this.#navigatorThreadId = options.navigatorThreadId;
-    this.#forgetWorkThread = options.forgetWorkThread;
+    this.#forgetFolderThread = options.forgetFolderThread;
     this.#forgetCanvases = options.forgetCanvases;
     this.#purgeCanvasFiles = options.purgeCanvasFiles;
     this.#purgeThreadArtifacts = options.purgeThreadArtifacts;
@@ -383,7 +383,7 @@ export class ThreadRetentionService {
       });
       this.#forgetErasedAggregates?.(aggregates);
       if (canvasIds.length > 0) this.#forgetCanvases?.(canvasIds);
-      if (subject.mode === "work") this.#forgetWorkThread?.(String(subject.threadId));
+      if (subject.mode === "work") this.#forgetFolderThread?.(String(subject.threadId));
     } finally {
       quiet?.end();
     }

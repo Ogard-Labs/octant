@@ -94,7 +94,7 @@ export interface ThreadPanesContentProps {
   /** The Project id for Work threads, used to list the bound folder in Files. */
   readonly workProjectId?: string | undefined;
   /** The Code thread once loaded; Environment, Review, and Files need its Project and checkout. */
-  readonly codeThread: ThreadWithCheckout | undefined;
+  readonly checkoutThread: ThreadWithCheckout | undefined;
   readonly hasGitCheckout: boolean;
   /** Full-screen views besides the conversation the host would fill (Browser today). */
   readonly views: ReadonlyArray<MobileThreadSurfaceOption>;
@@ -183,12 +183,12 @@ export function ThreadPanesContent(props: ThreadPanesContentProps) {
   }, [initialPane, visible]);
   const active = panes.some((entry) => entry.id === pane) ? pane : (panes[0]?.id ?? "context");
   const scope =
-    props.codeThread === undefined
+    props.checkoutThread === undefined
       ? undefined
       : {
           threadId: props.threadId,
-          projectId: String(props.codeThread.projectId),
-          checkoutId: String(props.codeThread.checkoutId),
+          projectId: String(props.checkoutThread.projectId),
+          checkoutId: String(props.checkoutThread.checkoutId),
         };
   const git: CodeGitStanding = {
     watchingOnly: props.watchingOnly === true,
@@ -290,7 +290,7 @@ export function ThreadPanesContent(props: ThreadPanesContentProps) {
           hostLabel={props.hostLabel}
           focus={props.focusDiff?.checkoutId === scope.checkoutId ? props.focusDiff : undefined}
           scope={scope}
-          codeThread={props.codeThread}
+          checkoutThread={props.checkoutThread}
           git={git}
           transport={props.transport}
           onContinueOnDesktop={props.onContinueOnDesktop}
@@ -302,7 +302,7 @@ export function ThreadPanesContent(props: ThreadPanesContentProps) {
               <Loading />
             ) : (
               <EnvironmentPane
-                codeThread={props.codeThread}
+                checkoutThread={props.checkoutThread}
                 confirmCodeOperation={props.confirmCodeOperation}
                 git={git}
                 onOpenAgents={() => setPane("agents")}
@@ -454,7 +454,7 @@ function EnvironmentPane(props: {
   readonly transport: MobileRemoteTransport;
   readonly scope: PaneScope;
   readonly sites: ThreadSites;
-  readonly codeThread: ThreadWithCheckout | undefined;
+  readonly checkoutThread: ThreadWithCheckout | undefined;
   readonly onServer: boolean;
   readonly watchingOnly: boolean;
   readonly git: CodeGitStanding;
@@ -547,8 +547,8 @@ function EnvironmentPane(props: {
             props.git.actsAsHostPerson &&
             !props.onServer &&
             !props.watchingOnly &&
-            props.codeThread !== undefined &&
-            props.codeThread.executionPolicy !== "plan" ? (
+            props.checkoutThread !== undefined &&
+            props.checkoutThread.executionPolicy !== "plan" ? (
               <ListRow
                 accessory="none"
                 icon="arrow-down"
@@ -558,7 +558,7 @@ function EnvironmentPane(props: {
                   pullBusy
                     ? undefined
                     : () => {
-                        const targetThread = props.codeThread;
+                        const targetThread = props.checkoutThread;
                         if (targetThread === undefined) return;
                         Alert.alert(
                           t("Fast-forward branch?"),
@@ -639,7 +639,7 @@ function EnvironmentPane(props: {
           </>
         )}
       </ListSection>
-      {observation?.status === "ready" && props.codeThread !== undefined ? (
+      {observation?.status === "ready" && props.checkoutThread !== undefined ? (
         <CodeGitActions
           commitsAhead={observation.commitsAhead}
           onDone={(outcome) => {
@@ -648,7 +648,7 @@ function EnvironmentPane(props: {
           }}
           place="environment"
           standing={props.git}
-          thread={props.codeThread}
+          thread={props.checkoutThread}
           transport={props.transport}
         />
       ) : null}
@@ -777,8 +777,8 @@ function EnvironmentPane(props: {
                 !(
                   linked?.kind === "none" &&
                   !props.watchingOnly &&
-                  props.codeThread !== undefined &&
-                  props.codeThread.executionPolicy !== "plan"
+                  props.checkoutThread !== undefined &&
+                  props.checkoutThread.executionPolicy !== "plan"
                 )
               }
               onPress={openLinked}
@@ -796,8 +796,8 @@ function EnvironmentPane(props: {
         })()}
         {linked?.kind === "none" &&
         !props.watchingOnly &&
-        props.codeThread !== undefined &&
-        props.codeThread.executionPolicy !== "plan" ? (
+        props.checkoutThread !== undefined &&
+        props.checkoutThread.executionPolicy !== "plan" ? (
           <>
             <ListRow
               accessory="none"
@@ -812,7 +812,7 @@ function EnvironmentPane(props: {
               confirmOperation={props.confirmCodeOperation}
               onClose={() => setCreatePrOpen(false)}
               onCreated={() => setRefreshEpoch((n) => n + 1)}
-              thread={props.codeThread}
+              thread={props.checkoutThread}
               transport={props.transport}
               visible={createPrOpen}
             />
@@ -860,7 +860,7 @@ function ReviewPane(props: {
   readonly onContinueOnDesktop?: ThreadPanesContentProps["onContinueOnDesktop"];
   readonly transport: MobileRemoteTransport;
   readonly scope: PaneScope;
-  readonly codeThread: ThreadWithCheckout | undefined;
+  readonly checkoutThread: ThreadWithCheckout | undefined;
   readonly git: CodeGitStanding;
 }) {
   const { colors } = useTheme();
@@ -1039,12 +1039,12 @@ function ReviewPane(props: {
             tone={colors.textSecondary}
           />
         ) : null}
-        {files.length > 0 && props.codeThread !== undefined ? (
+        {files.length > 0 && props.checkoutThread !== undefined ? (
           <CodeGitActions
             onDone={() => setRefreshEpoch((n) => n + 1)}
             place="review"
             standing={props.git}
-            thread={props.codeThread}
+            thread={props.checkoutThread}
             transport={props.transport}
           />
         ) : null}

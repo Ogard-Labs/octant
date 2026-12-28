@@ -26,17 +26,17 @@ import {
 } from "react";
 import type {
   ChatController,
-  ChatThreadRestOutcome,
+  FolderlessThreadRestOutcome,
   createChatReadCursorStore,
 } from "../chat/useChatController";
 import { deliverComposerThreadDrop } from "../chat/composerThreadDrop";
 import { projectViewEnvironmentOptionsFromHosts } from "../code/codeProjectViewModel";
 import type { CodeControllerStatus, CodeReadCursorStore } from "../code/useCodeController";
 import {
-  codeThreadCoordinatorActions,
+  checkoutThreadCoordinatorActions,
   RESTART_ACT,
   WAKE_ACT,
-} from "./codeThreadCoordinatorActions";
+} from "./checkoutThreadCoordinatorActions";
 import { AUTO_SETTLE_ACT, threadRestRowActions } from "./threadRestRowActions";
 import { sidebarThreadKey } from "../projects/projectThreadGrouping";
 import { sidebarProjects, sidebarSearchRows, sidebarThreads } from "./sidebarThreads";
@@ -90,7 +90,7 @@ import { SHARE_AS_LINK_LEAD } from "../chat/shareAsLink";
 import type { ThreadVideoArchiveDownload } from "@octant/contracts/thread-export";
 import { threadHandOffMessage, type resolveThreadHandOffClient } from "../thread/threadHandOff";
 import { OctantAlert } from "../ui/base/OctantAlert";
-import type { useWorkThreadNavigation } from "../work/useWorkThreadNavigation";
+import type { useFolderThreadNavigation } from "../work/useFolderThreadNavigation";
 import type { ShellActions, ThreadMoveRequest } from "./shellActions";
 import type { ShellNavigationModel } from "./shellNavigationModel";
 import type { RailPins } from "./useRailPins";
@@ -130,23 +130,23 @@ export interface SidebarContainerProps {
   readonly zenEnabled: boolean;
   readonly actions: Pick<
     ShellActions,
-    | "archiveChatThread"
-    | "archiveCodeThread"
-    | "restoreChatThread"
-    | "restoreCodeThread"
+    | "archiveFolderlessThread"
+    | "archiveCheckoutThread"
+    | "restoreFolderlessThread"
+    | "restoreCheckoutThread"
     | "closeWorkspaceReaders"
-    | "completeChatThread"
+    | "completeFolderlessThread"
     | "completeCodeFollowUp"
-    | "completeCodeThread"
-    | "editCodeThreadCoordinatorBounds"
+    | "completeCheckoutThread"
+    | "editCheckoutThreadCoordinatorBounds"
     | "enterZen"
     | "setCoordinatorFilter"
-    | "markChatThreadRead"
+    | "markFolderlessThreadRead"
     | "markCodeFollowUp"
-    | "restoreCodeThreadDoneMark"
-    | "markCodeThreadRead"
-    | "markWorkThreadRead"
-    | "markWorkThreadUnread"
+    | "restoreCheckoutThreadDoneMark"
+    | "markCheckoutThreadRead"
+    | "markFolderThreadRead"
+    | "markFolderThreadUnread"
     | "moveProject"
     | "openCanvas"
     | "noteHandedOffDocument"
@@ -175,9 +175,9 @@ export interface SidebarContainerProps {
     | "openThreadBoard"
     | "openTodos"
     | "pinThreadInPane"
-    | "renameCodeThread"
-    | "reopenChatThread"
-    | "reopenCodeThread"
+    | "renameCheckoutThread"
+    | "reopenFolderlessThread"
+    | "reopenCheckoutThread"
     | "requestMoveToProject"
     | "requestPromoteScratchProject"
     | "retryChat"
@@ -189,30 +189,30 @@ export interface SidebarContainerProps {
     | "searchThreads"
     | "selectThread"
     | "selectProjectPullRequestIdentity"
-    | "setChatThreadAutoSettle"
-    | "setCodeThreadAutoSettle"
-    | "setChatThreadRestartContinuation"
-    | "setCodeThreadCoordinator"
-    | "setCodeThreadCoordinatorWake"
-    | "setCodeThreadMessageWake"
-    | "setCodeThreadRestartContinuation"
+    | "setFolderlessThreadAutoSettle"
+    | "setCheckoutThreadAutoSettle"
+    | "setFolderlessThreadRestartContinuation"
+    | "setCheckoutThreadCoordinator"
+    | "setCheckoutThreadCoordinatorWake"
+    | "setCheckoutThreadMessageWake"
+    | "setCheckoutThreadRestartContinuation"
     | "setProjectArchived"
     | "setProjectColor"
-    | "setCodeThreadPin"
-    | "setChatThreadPin"
+    | "setCheckoutThreadPin"
+    | "setFolderlessThreadPin"
     | "setWindowNotice"
-    | "snoozeChatThread"
+    | "snoozeFolderlessThread"
     | "loadPendingChecks"
-    | "snoozeCodeThread"
+    | "snoozeCheckoutThread"
     | "threadRestRow"
     | "threadInFront"
     | "tryWorkRestCommand"
     | "updateSettings"
-    | "wakeChatThread"
-    | "wakeCodeThread"
+    | "wakeFolderlessThread"
+    | "wakeCheckoutThread"
   >;
-  readonly activeChatThreadId?: ThreadId;
-  readonly activeCodeThreadId?: ThreadId;
+  readonly activeFolderlessThreadId?: ThreadId;
+  readonly activeCheckoutThreadId?: ThreadId;
   readonly activeMode: OctantMode;
   readonly coordinatorFilter: boolean;
   readonly activeProjectId?: ProjectId;
@@ -223,7 +223,7 @@ export interface SidebarContainerProps {
   readonly pageOpen: boolean;
   /** Whether a page of the account menu (the Archive or Settings) is open. */
   readonly accountPageOpen?: boolean;
-  readonly activeWorkThreadId?: string;
+  readonly activeFolderThreadId?: string;
   readonly allProjects: ProjectController["allProjects"];
   readonly availabilityByProject: ProjectController["availabilityByProject"];
   readonly chatErrorMessage?: string;
@@ -282,7 +282,7 @@ export interface SidebarContainerProps {
   readonly ownGroups?: ThreadGroupsSidebarBinding;
   /** The host's archive, for the archived threads the person can show in the list. */
   readonly archiveReaders?: ArchiveReaders;
-  readonly workStatus: ReturnType<typeof useWorkThreadNavigation>["status"];
+  readonly workStatus: ReturnType<typeof useFolderThreadNavigation>["status"];
   readonly workspace: ShellSidebarProps["workspace"];
 }
 
@@ -310,12 +310,12 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
   const firstPartyPluginsEffective = useFirstPartyPluginsEffective();
   const {
     actions,
-    activeChatThreadId,
-    activeCodeThreadId,
+    activeFolderlessThreadId,
+    activeCheckoutThreadId,
     activeMode,
     activeProjectId,
     activeSidebarDestination,
-    activeWorkThreadId,
+    activeFolderThreadId,
     allProjects,
     availabilityByProject,
     chatErrorMessage,
@@ -379,7 +379,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     openProjects,
     openSelectedProject,
     openSettings,
-    renameCodeThread,
+    renameCheckoutThread,
     retryChat,
     retryProjects,
     searchEveryThread,
@@ -501,9 +501,9 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     // Settle, reopen, snooze, wake, pin and Archive are shared with the
     // command palette and with rows dragged within the sidebar.
     const rest = threadRestRowActions(actions);
-    const noteChatThreadRest =
+    const noteFolderlessThreadRest =
       (act: string) =>
-      (outcome: ChatThreadRestOutcome): void => {
+      (outcome: FolderlessThreadRestOutcome): void => {
         if (outcome.status === "refused") actions.setWindowNotice(couldNot(act, outcome.message));
       };
     const leaveNoTraceFromRow = (mode: OctantMode): Pick<ThreadRowActions, "onLeaveNoTrace"> => {
@@ -546,12 +546,12 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
         },
       };
     };
-    const exportCodeThread = exportThreadFromRow("code");
-    const exportChatThread = exportThreadFromRow("chat");
-    const exportWorkThread = exportThreadFromRow("work");
-    const handOffCodeThread = handOffThreadFromRow("code");
-    const handOffChatThread = handOffThreadFromRow("chat");
-    const handOffWorkThread = handOffThreadFromRow("work");
+    const exportCheckoutThread = exportThreadFromRow("code");
+    const exportFolderlessThread = exportThreadFromRow("chat");
+    const exportFolderThread = exportThreadFromRow("work");
+    const handOffCheckoutThread = handOffThreadFromRow("code");
+    const handOffFolderlessThread = handOffThreadFromRow("chat");
+    const handOffFolderThread = handOffThreadFromRow("work");
     const promotion: ThreadRowActions = {
       onTurnIntoProject: (_threadId, title, projectId) => {
         if (projectId === undefined) return;
@@ -575,19 +575,19 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
       ...promotion,
       ...shareThreadFromRow("code"),
       ...leaveNoTraceFromRow("code"),
-      ...(exportCodeThread === undefined ? {} : { onExportThread: exportCodeThread }),
-      ...(handOffCodeThread === undefined ? {} : { onHandOffThread: handOffCodeThread }),
+      ...(exportCheckoutThread === undefined ? {} : { onExportThread: exportCheckoutThread }),
+      ...(handOffCheckoutThread === undefined ? {} : { onHandOffThread: handOffCheckoutThread }),
       // Archive is a row change with Undo, as are pin, settle and snooze.
       ...rest.code,
       onCompleteFollowUp: (threadId) => void actions.completeCodeFollowUp(decodeThreadId(threadId)),
       onMarkFollowUp: (threadId) => void actions.markCodeFollowUp(decodeThreadId(threadId)),
-      onMarkThreadRead: (threadId) => actions.markCodeThreadRead(decodeThreadId(threadId)),
+      onMarkThreadRead: (threadId) => actions.markCheckoutThreadRead(decodeThreadId(threadId)),
       onMarkThreadUnread: (threadId) => codeReadCursorStore.unmark(decodeThreadId(threadId)),
       onPinInPane: (id) => actions.pinThreadInPane("code", id),
       onAttachAsContext: (threadId) => {
         void deliverComposerThreadDrop({ threadId });
       },
-      ...codeThreadCoordinatorActions(actions),
+      ...checkoutThreadCoordinatorActions(actions),
       onOpenPullRequest: actions.selectProjectPullRequestIdentity,
       onOpenPullRequestOnGithub: (identity) => {
         const url = githubPullRequestUrl(
@@ -606,18 +606,20 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     const chat: ThreadRowActions = {
       ...shareThreadFromRow("chat"),
       ...leaveNoTraceFromRow("chat"),
-      ...(exportChatThread === undefined ? {} : { onExportThread: exportChatThread }),
-      ...(handOffChatThread === undefined ? {} : { onHandOffThread: handOffChatThread }),
+      ...(exportFolderlessThread === undefined ? {} : { onExportThread: exportFolderlessThread }),
+      ...(handOffFolderlessThread === undefined
+        ? {}
+        : { onHandOffThread: handOffFolderlessThread }),
       ...rest.chat,
       onSetAutoSettle: (threadId, autoSettle) =>
         void actions
-          .setChatThreadAutoSettle(decodeThreadId(threadId), autoSettle)
-          .then(noteChatThreadRest(AUTO_SETTLE_ACT)),
+          .setFolderlessThreadAutoSettle(decodeThreadId(threadId), autoSettle)
+          .then(noteFolderlessThreadRest(AUTO_SETTLE_ACT)),
       onSetRestartContinuation: (threadId, continueAfterRestart) =>
         void actions
-          .setChatThreadRestartContinuation(decodeThreadId(threadId), continueAfterRestart)
-          .then(noteChatThreadRest(RESTART_ACT)),
-      onMarkThreadRead: (threadId) => actions.markChatThreadRead(decodeThreadId(threadId)),
+          .setFolderlessThreadRestartContinuation(decodeThreadId(threadId), continueAfterRestart)
+          .then(noteFolderlessThreadRest(RESTART_ACT)),
+      onMarkThreadRead: (threadId) => actions.markFolderlessThreadRead(decodeThreadId(threadId)),
       onMarkThreadUnread: (threadId) => chatReadCursorStore.unmark(decodeThreadId(threadId)),
       onPinInPane: (id) => actions.pinThreadInPane("chat", id),
       onAttachAsContext: (threadId) => {
@@ -630,8 +632,8 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
       ...promotion,
       ...shareThreadFromRow("work"),
       ...leaveNoTraceFromRow("work"),
-      ...(exportWorkThread === undefined ? {} : { onExportThread: exportWorkThread }),
-      ...(handOffWorkThread === undefined ? {} : { onHandOffThread: handOffWorkThread }),
+      ...(exportFolderThread === undefined ? {} : { onExportThread: exportFolderThread }),
+      ...(handOffFolderThread === undefined ? {} : { onHandOffThread: handOffFolderThread }),
       ...rest.work,
       onSetAutoSettle: (threadId, autoSettle) =>
         void actions.runWorkRestCommand(threadId, AUTO_SETTLE_ACT, (expectedVersion) => ({
@@ -661,8 +663,8 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
           expectedVersion,
           wake,
         })),
-      onMarkThreadRead: (threadId) => actions.markWorkThreadRead(threadId),
-      onMarkThreadUnread: (threadId) => actions.markWorkThreadUnread(threadId),
+      onMarkThreadRead: (threadId) => actions.markFolderThreadRead(threadId),
+      onMarkThreadUnread: (threadId) => actions.markFolderThreadUnread(threadId),
       onPinInPane: (id) => actions.pinThreadInPane("work", id),
       onAttachAsContext: (threadId) => {
         void deliverComposerThreadDrop({ threadId });
@@ -736,9 +738,11 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
   const activeThreadId =
     activeSidebarDestination !== undefined || threadsCovered || !readyModes.includes(activeMode)
       ? undefined
-      : { chat: activeChatThreadId, code: activeCodeThreadId, work: activeWorkThreadId }[
-          activeMode
-        ];
+      : {
+          chat: activeFolderlessThreadId,
+          code: activeCheckoutThreadId,
+          work: activeFolderThreadId,
+        }[activeMode];
 
   // The host and the immediate title matches share the same authorized modes
   // and Project scope. Changing the focused pane never changes a search.
@@ -1105,7 +1109,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                                     : { openThreadIds: openThreadKeys })}
                                   onOpenProject={(projectId) => void openDraftInProject(projectId)}
                                   onSelectThread={selectThread}
-                                  onRenameThread={renameCodeThread}
+                                  onRenameThread={renameCheckoutThread}
                                   projects={serverProjects}
                                   threads={rows.remote}
                                 />
@@ -1181,7 +1185,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                     onProjectOpen={openSelectedProject}
                     onSelectThread={selectThread}
                     threadActions={rowActions}
-                    onRenameThread={renameCodeThread}
+                    onRenameThread={renameCheckoutThread}
                     threads={rows.local}
                     projects={projects.active}
                     threadsPending={readyModes.length !== modes.length}

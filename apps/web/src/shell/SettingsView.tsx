@@ -433,7 +433,7 @@ export interface SettingsViewProps {
   readonly replicaSyncStatusClient?: ReplicaSyncStatusClient;
   /** The host's folder browser, for choosing a synced folder. */
   readonly folderBrowseClient?: Pick<FolderBrowseClient, "browse">;
-  readonly workThreads?: ReadonlyArray<{
+  readonly folderThreads?: ReadonlyArray<{
     readonly id: string;
     readonly title: string;
     readonly projectConversation?: true;
@@ -4036,7 +4036,7 @@ function privacyThreadsFromSettings(
       title: thread.title,
       mode: "chat" as const,
     })),
-    ...(props.workThreads ?? [])
+    ...(props.folderThreads ?? [])
       .filter((thread) => options.conversations || thread.projectConversation !== true)
       .map((thread) => ({
         id: String(thread.id),

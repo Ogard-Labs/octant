@@ -14,7 +14,7 @@ const MAX_FORK_PAGES = 64;
  * Every turn of a Code thread, oldest first, or undefined when the history is
  * longer than a fork reads — a fork point past that would be placed wrongly.
  */
-export function codeThreadTurns(
+export function checkoutThreadTurns(
   conversation: (input: ReadCodeConversationInput) => CodeConversationPage,
   threadId: ThreadId,
   options: { readonly includeRewound?: boolean } = {},

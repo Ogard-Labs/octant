@@ -50,7 +50,7 @@ export function workspaceSurfaceTitle(
   return surface.title;
 }
 
-export function activeChatThreadTabId(
+export function activeFolderlessThreadTabId(
   layout: WorkspaceLayoutNode,
   activePaneId: PaneId,
 ): ThreadId | undefined {
@@ -87,12 +87,12 @@ export function activeDraftTabKey(
  * thread visible in a sibling pane stays active so its transcript is not
  * unloaded just because the user clicked into the other pane.
  */
-export function activeCodeThreadTabId(
+export function activeCheckoutThreadTabId(
   layout: WorkspaceLayoutNode,
   activePaneId: PaneId,
 ): ThreadId | undefined {
   const surface = findWorkspacePane(layout, activePaneId)?.surface;
-  const focused = localCodeThreadTabId(surface);
+  const focused = localCheckoutThreadTabId(surface);
   if (focused !== undefined) return focused;
   if (surface?.kind === "agent-run" && surface.mode === "code") {
     // The subagent's own parent, not whichever Code thread is first in view.
@@ -103,7 +103,7 @@ export function activeCodeThreadTabId(
     case "files":
     case "side-chat":
     case "preview":
-      return visibleLocalCodeThreadTabId(layout);
+      return visibleLocalCheckoutThreadTabId(layout);
     default:
       return undefined;
   }
@@ -116,7 +116,7 @@ export function activeCodeThreadTabId(
  * and workbench are several views of one conversation, and giving each its own
  * controller would open the same thread's stream several times over.
  */
-export function openLocalCodeThreadIds(layout: WorkspaceLayoutNode): ReadonlyArray<ThreadId> {
+export function openLocalCheckoutThreadIds(layout: WorkspaceLayoutNode): ReadonlyArray<ThreadId> {
   const open: ThreadId[] = [];
   collect(layout);
   return open;
@@ -135,7 +135,7 @@ export function openLocalCodeThreadIds(layout: WorkspaceLayoutNode): ReadonlyArr
 }
 
 function openCodeTabThreadId(surface: WorkspaceTab): ThreadId | undefined {
-  const local = localCodeThreadTabId(surface);
+  const local = localCheckoutThreadTabId(surface);
   if (local !== undefined) return local;
   // An Apple workbench surface is bound to a Code thread like the others. The
   // active-thread lookup leaves it out because focus resting there does not
@@ -145,7 +145,7 @@ function openCodeTabThreadId(surface: WorkspaceTab): ThreadId | undefined {
   return surface.threadId;
 }
 
-function localCodeThreadTabId(surface: WorkspaceTab | undefined): ThreadId | undefined {
+function localCheckoutThreadTabId(surface: WorkspaceTab | undefined): ThreadId | undefined {
   if (surface !== undefined && "hostId" in surface && surface.hostId !== undefined)
     return undefined;
   switch (surface?.kind) {
@@ -162,14 +162,16 @@ function localCodeThreadTabId(surface: WorkspaceTab | undefined): ThreadId | und
   }
 }
 
-function visibleLocalCodeThreadTabId(layout: WorkspaceLayoutNode): ThreadId | undefined {
+function visibleLocalCheckoutThreadTabId(layout: WorkspaceLayoutNode): ThreadId | undefined {
   if (layout.kind === "pane") {
-    return localCodeThreadTabId(layout.surface);
+    return localCheckoutThreadTabId(layout.surface);
   }
-  return visibleLocalCodeThreadTabId(layout.first) ?? visibleLocalCodeThreadTabId(layout.second);
+  return (
+    visibleLocalCheckoutThreadTabId(layout.first) ?? visibleLocalCheckoutThreadTabId(layout.second)
+  );
 }
 
-export function activeWorkThreadTabId(
+export function activeFolderThreadTabId(
   layout: WorkspaceLayoutNode,
   activePaneId: PaneId,
 ): string | undefined {

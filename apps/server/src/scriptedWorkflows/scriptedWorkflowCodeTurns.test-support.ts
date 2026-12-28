@@ -115,7 +115,7 @@ export async function createCodeProject(host: RealWorkflowHost): Promise<CodeFix
 }
 
 /** A Code thread on the fixture provider at the posture given; returns its id. */
-export async function createCodeThread(
+export async function createCheckoutThread(
   host: RealWorkflowHost,
   project: CodeFixtureProject,
   executionPolicy: ProviderExecutionPolicy = "approval-gated",

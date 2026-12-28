@@ -9,7 +9,7 @@ import {
   loadMobileWorkCitedFilePreview,
 } from "./mobileFilePreviewClient";
 
-const CODE_THREAD_ID = "11111111-1111-4111-8111-111111111111";
+const CHECKOUT_THREAD_ID = "11111111-1111-4111-8111-111111111111";
 const CHECKOUT_ID = "22222222-2222-4222-8222-222222222222";
 const FILE_ID = "33333333-3333-4333-8333-333333333333";
 const CONTENT_ID = "44444444-4444-4444-8444-444444444444";
@@ -50,7 +50,7 @@ describe("mobile file preview client", () => {
 
     const result = await loadMobileCodeFilePreview({
       transport: { hostId: "h1", authenticatedFetch },
-      threadId: CODE_THREAD_ID,
+      threadId: CHECKOUT_THREAD_ID,
       checkoutId: CHECKOUT_ID,
       path: "src/ok.ts",
     });
@@ -84,7 +84,7 @@ describe("mobile file preview client", () => {
             { status: 200 },
           ),
       },
-      threadId: CODE_THREAD_ID,
+      threadId: CHECKOUT_THREAD_ID,
       checkoutId: CHECKOUT_ID,
       path: "assets/logo.png",
     });
@@ -152,7 +152,7 @@ describe("opening a file a Code reply cites", () => {
 
     const result = await loadMobileCitedFilePreview({
       transport: { hostId: "h1", authenticatedFetch },
-      threadId: CODE_THREAD_ID,
+      threadId: CHECKOUT_THREAD_ID,
       checkoutId: CHECKOUT_ID,
       path: "/Users/me/project/src/app.ts",
     });
@@ -196,7 +196,7 @@ describe("opening a file a Code reply cites", () => {
 
     const result = await loadMobileCitedFilePreview({
       transport: { hostId: "h1", authenticatedFetch },
-      threadId: CODE_THREAD_ID,
+      threadId: CHECKOUT_THREAD_ID,
       checkoutId: CHECKOUT_ID,
       path: "/private/tmp/report.html",
     });
@@ -212,7 +212,7 @@ describe("opening a file a Code reply cites", () => {
     const answer = (result: unknown) =>
       loadMobileCitedFilePreview({
         transport: { hostId: "h1", authenticatedFetch: async () => cited(result) },
-        threadId: CODE_THREAD_ID,
+        threadId: CHECKOUT_THREAD_ID,
         checkoutId: CHECKOUT_ID,
         path: "~/.ssh/id_ed25519",
       });
@@ -268,7 +268,7 @@ describe("opening a file a Code reply cites", () => {
 
     const result = await loadMobileCitedFilePreview({
       transport: { hostId: "h1", authenticatedFetch },
-      threadId: CODE_THREAD_ID,
+      threadId: CHECKOUT_THREAD_ID,
       checkoutId: CHECKOUT_ID,
       path: "/private/tmp/diagram.png",
     });
@@ -329,14 +329,14 @@ describe("opening a file a Code reply cites", () => {
     const workResult = await loadMobileWorkCitedFilePreview({
       transport: { hostId: "h1", authenticatedFetch },
       projectId: CHECKOUT_ID,
-      threadId: CODE_THREAD_ID,
+      threadId: CHECKOUT_THREAD_ID,
       path: "/Users/me/notes.md",
     });
     expect(workResult).toMatchObject({ status: "ready-bytes", fileName: "notes.md" });
 
     const chatResult = await loadMobileChatCitedFilePreview({
       transport: { hostId: "h1", authenticatedFetch },
-      threadId: CODE_THREAD_ID,
+      threadId: CHECKOUT_THREAD_ID,
       path: "/Users/me/summary.txt",
     });
     expect(chatResult).toMatchObject({ status: "ready-bytes", fileName: "summary.txt" });
@@ -359,7 +359,7 @@ describe("opening a file a Code reply cites", () => {
     const chatPdf = await loadMobileSentAttachmentPreview({
       transport,
       mode: "chat",
-      threadId: CODE_THREAD_ID,
+      threadId: CHECKOUT_THREAD_ID,
       attachmentId: FILE_ID,
       displayName: "spec.pdf",
       mediaType: "application/pdf",
@@ -376,7 +376,7 @@ describe("opening a file a Code reply cites", () => {
     const workPdf = await loadMobileSentAttachmentPreview({
       transport,
       mode: "work",
-      threadId: CODE_THREAD_ID,
+      threadId: CHECKOUT_THREAD_ID,
       attachmentId: FILE_ID,
       displayName: "brief.pdf",
       mediaType: "application/pdf",
@@ -389,7 +389,7 @@ describe("opening a file a Code reply cites", () => {
     const codePdf = await loadMobileSentAttachmentPreview({
       transport,
       mode: "code",
-      threadId: CODE_THREAD_ID,
+      threadId: CHECKOUT_THREAD_ID,
       attachmentId: FILE_ID,
       displayName: "trace.pdf",
       mediaType: "application/pdf",

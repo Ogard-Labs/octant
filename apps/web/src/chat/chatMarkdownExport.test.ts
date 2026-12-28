@@ -1,4 +1,4 @@
-import { decodeChatThreadView } from "@octant/contracts/chat";
+import { decodeFolderlessThreadView } from "@octant/contracts/chat";
 import { MESSAGE_SENDER_KIND_LABELS } from "@octant/domain/message-sender-policy";
 import { describe, expect, it } from "vitest";
 import { buildChatMarkdownExport as buildExport } from "./chatMarkdownExport";
@@ -43,7 +43,7 @@ function attempt(overrides: Record<string, unknown> = {}) {
 }
 
 function viewFixture(overrides: Record<string, unknown> = {}) {
-  return decodeChatThreadView({
+  return decodeFolderlessThreadView({
     thread: {
       id: ids.thread,
       title: "Launch plan",

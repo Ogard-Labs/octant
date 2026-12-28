@@ -65,20 +65,20 @@ import type { WorkWiring } from "./work";
 export type ChildToolsDependencies = Pick<ServerStart, "persistence"> &
   Pick<
     AgentRunsWiring,
-    | "childCodeThreads"
+    | "childCheckoutThreads"
     | "childResources"
     | "childToolHost"
     | "contributeChildTools"
     | "externalContentIngestionStore"
   > &
   Pick<AuthorityWiring, "browserCaptures" | "imageGenerationOffers" | "windowAuthorityStore"> &
-  Pick<CodeRuntimeWiring, "codeOperationRuntime" | "codeThreadsToolsFor"> &
-  Pick<WorkWiring, "workThreadsToolsFor"> &
+  Pick<CodeRuntimeWiring, "codeOperationRuntime" | "checkoutThreadsToolsFor"> &
+  Pick<WorkWiring, "folderThreadsToolsFor"> &
   Pick<CodeToolingWiring, "debugService" | "languageService"> &
   Pick<DevicesWiring, "androidToolchainService" | "appleToolchainService" | "recordAppleEvidence"> &
   Pick<
     FoundationsWiring,
-    "providerRuntimeRegistry" | "resolveThreadStrict" | "workThreadProjection"
+    "providerRuntimeRegistry" | "resolveThreadStrict" | "folderThreadProjection"
   > &
   Pick<HarnessWiring, "imageDescriber"> &
   Pick<
@@ -106,7 +106,7 @@ export function wireChildTools(deps: ChildToolsDependencies): {
   readonly settleChildDevices: () => Promise<void>;
 } {
   const {
-    childCodeThreads,
+    childCheckoutThreads,
     childResources,
     contributeChildTools,
     externalContentIngestionStore,
@@ -124,7 +124,7 @@ export function wireChildTools(deps: ChildToolsDependencies): {
   };
   const codeInput = (host: AgentRunChildToolHost): ChildCodeToolInput => ({
     host,
-    threads: childCodeThreads,
+    threads: childCheckoutThreads,
     resources: childResources,
     hostId,
     // A child's own marks count beside its parent's.
@@ -182,7 +182,7 @@ export function wireChildTools(deps: ChildToolsDependencies): {
   };
   const readWorkParent = (threadId: string): ThreadWithFolderGrant | undefined => {
     try {
-      return deps.workThreadProjection.read(decodeThreadId(threadId));
+      return deps.folderThreadProjection.read(decodeThreadId(threadId));
     } catch {
       return undefined;
     }
@@ -190,8 +190,8 @@ export function wireChildTools(deps: ChildToolsDependencies): {
   contribute("octant_threads", (host) =>
     childThreadsTools({
       host,
-      work: { build: deps.workThreadsToolsFor, readThread: readWorkParent },
-      code: { build: deps.codeThreadsToolsFor, readThread: readCodeParent },
+      work: { build: deps.folderThreadsToolsFor, readThread: readWorkParent },
+      code: { build: deps.checkoutThreadsToolsFor, readThread: readCodeParent },
     }),
   );
   contribute("octant_code", (host) =>
@@ -316,12 +316,12 @@ export function wireChildTools(deps: ChildToolsDependencies): {
     ...codeInput(host),
     ledger,
     describe: (effect, thread) => {
-      const checkout = childCodeThreads.read(host)?.checkout;
+      const checkout = childCheckoutThreads.read(host)?.checkout;
       if (checkout === undefined) return "Allow a device action for a helper?";
       const { message, detail } = approvalPrompt(effect, thread, checkout, undefined);
       return `${message}\n${detail}`;
     },
-    head: (threadId) => childCodeThreads.head(threadId),
+    head: (threadId) => childCheckoutThreads.head(threadId),
     // A helper acts for its parent thread, so that thread's Strict decides.
     strict: () => deps.resolveThreadStrict(host.parentThreadId),
     settledForParent: (windowId, kind) =>

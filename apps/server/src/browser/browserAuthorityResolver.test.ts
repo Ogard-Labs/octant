@@ -74,7 +74,7 @@ describe("ServerBrowserAuthorityResolver", () => {
           }) as any,
         readProviderInstance: () => provider as any,
       },
-      workThreads: { read: () => undefined },
+      folderThreads: { read: () => undefined },
     });
     expect(resolver.resolve(threadId as any, "chat")).toEqual({
       hostId,
@@ -94,7 +94,7 @@ describe("ServerBrowserAuthorityResolver", () => {
         readThreadWithoutFolder: () => undefined,
         readProviderInstance: () => provider as any,
       },
-      workThreads: {
+      folderThreads: {
         read: () =>
           ({
             id: threadId,
@@ -143,7 +143,7 @@ describe("ServerBrowserAuthorityResolver", () => {
         readThreadWithoutFolder: () => undefined,
         readProviderInstance: () => provider as any,
       },
-      workThreads: { read: () => undefined },
+      folderThreads: { read: () => undefined },
     });
     expect(resolver.resolve(threadId as any, "code")).toMatchObject({
       hostId,
@@ -221,7 +221,7 @@ describe("ServerBrowserAuthorityResolver", () => {
                 },
               } as any)
             : undefined,
-      workThreads: {
+      folderThreads: {
         read: () =>
           ({
             id: threadId,
@@ -315,7 +315,7 @@ describe("ServerBrowserAuthorityResolver", () => {
         readProviderInstance: () => provider as any,
       } as any,
       readWindowReach: (candidate) => (candidate === windowId ? (workspace as any) : undefined),
-      workThreads: {
+      folderThreads: {
         read: (id: string) =>
           ({
             id,
@@ -352,7 +352,7 @@ describe("ServerBrowserAuthorityResolver", () => {
         readThreadWithoutFolder: () => undefined,
         readProviderInstance: () => provider as any,
       },
-      workThreads: {
+      folderThreads: {
         read: () =>
           ({
             id: threadId,
@@ -378,7 +378,7 @@ describe("ServerBrowserAuthorityResolver", () => {
         readThreadWithoutFolder: () => undefined,
         readProviderInstance: () => provider as any,
       },
-      workThreads: {
+      folderThreads: {
         read: () =>
           ({
             id: threadId,
@@ -407,7 +407,7 @@ describe("ServerBrowserAuthorityResolver", () => {
         readThreadWithoutFolder: () => undefined,
         readProviderInstance: () => ({ ...provider, enabled: false }) as any,
       },
-      workThreads: {
+      folderThreads: {
         read: () => ({ projectId, providerInstanceId: providerId, lifecycle: "active" }) as any,
       },
     });
@@ -453,7 +453,7 @@ describe("ServerBrowserAuthorityResolver", () => {
       },
       // Remote devices never have a stored desktop shell workspace.
       readWindowReach: () => undefined,
-      workThreads: {
+      folderThreads: {
         read: () => undefined,
       },
       isPersonPairedDevice: (scopeId) => hostPersonScopes.deviceActor(scopeId) !== undefined,

@@ -314,7 +314,7 @@ describe("the live authority facts", () => {
       )?.workflowLinkedThreadId;
       if (threadId === undefined) throw new Error("the step has no thread");
       const claim = { runId, seq: 1, attempt: 1, slot: "first", claim: 1 };
-      const codeThreadAt = (access: string) =>
+      const checkoutThreadAt = (access: string) =>
         createScriptedWorkflowLiveFacts({
           ...host.factSources,
           store: host.engine.store,
@@ -325,8 +325,8 @@ describe("the live authority facts", () => {
               : undefined,
         })(runOf(host, runId), claim, "admission");
 
-      expect(codeThreadAt("auto")).toBe("hold");
-      expect(codeThreadAt("full-access")).toBe("thread-changed");
+      expect(checkoutThreadAt("auto")).toBe("hold");
+      expect(checkoutThreadAt("full-access")).toBe("thread-changed");
     });
   });
 

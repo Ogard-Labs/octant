@@ -51,7 +51,7 @@ afterEach(() => {
 function openHarness(
   options: {
     readonly clock?: () => string;
-    readonly workThreads?: ReadonlyArray<{
+    readonly folderThreads?: ReadonlyArray<{
       readonly id: string;
       readonly projectId: string;
       readonly updatedAt: string;
@@ -90,7 +90,7 @@ function openHarness(
   const navigator = new JournalNavigatorAssistantBindingStore({ journal });
   const forgottenProjects: string[] = [];
   const forgottenPresentation: Array<string> = [];
-  for (const thread of options.workThreads ?? [])
+  for (const thread of options.folderThreads ?? [])
     connection
       .prepare(`
       INSERT INTO thread_projection (
@@ -156,7 +156,7 @@ function pending(eventName: string, payload: unknown) {
   };
 }
 
-function chatThread(threadId: string, title: string) {
+function folderlessThread(threadId: string, title: string) {
   return decodeThreadWithoutFolder({
     id: threadId,
     title,
@@ -172,7 +172,7 @@ function chatThread(threadId: string, title: string) {
   });
 }
 
-function seedChatThread(
+function seedFolderlessThread(
   journal: Journal,
   connection: SqliteConnection,
   threadId: string,
@@ -185,7 +185,7 @@ function seedChatThread(
     events: [
       pending("chat.thread-created@1", {
         kind: "thread-created",
-        thread: chatThread(threadId, title),
+        thread: folderlessThread(threadId, title),
       }),
     ],
   });
@@ -202,7 +202,7 @@ function seedChatThread(
 describe("ThreadRetentionService", () => {
   it("refuses a rule or purge for a deleted folder snapshot even when its history remains", async () => {
     const { service, connection, journal } = openHarness({
-      workThreads: [
+      folderThreads: [
         { id: ids.thread, projectId: "c1000000-0000-4000-8000-0000000000c1", updatedAt: now },
       ],
     });
@@ -224,8 +224,8 @@ describe("ThreadRetentionService", () => {
     const { connection, journal, navigator, service, forgottenPresentation } = openHarness({
       clock: () => time,
     });
-    seedChatThread(journal, connection, ids.thread, "Navigator", "private");
-    seedChatThread(journal, connection, ids.other, "Ordinary", "old");
+    seedFolderlessThread(journal, connection, ids.thread, "Navigator", "private");
+    seedFolderlessThread(journal, connection, ids.other, "Ordinary", "old");
     const scope = { kind: "thread", mode: "chat", threadId: ids.thread } as const;
     const window = { kind: "duration-days", days: 7 } as const;
     // An earlier host could already have saved a window for the private conversation.
@@ -285,8 +285,8 @@ describe("ThreadRetentionService", () => {
 
   it("purges a named thread from ordinary reads and from the journal so a rebuild cannot resurrect it", async () => {
     const { connection, journal, service, runtime } = openHarness();
-    seedChatThread(journal, connection, ids.thread, "Secret title", "user said a secret");
-    seedChatThread(journal, connection, ids.other, "Keep this one", "other body");
+    seedFolderlessThread(journal, connection, ids.thread, "Secret title", "user said a secret");
+    seedFolderlessThread(journal, connection, ids.other, "Keep this one", "other body");
     const report = await service.purge(
       { scope: { kind: "thread", mode: "chat", threadId: ids.thread }, confirm: true },
       "local-window",
@@ -425,7 +425,7 @@ describe("ThreadRetentionService", () => {
     const { connection, journal, runtime, service } = openHarness();
     const projectId = "c1000000-0000-4000-8000-0000000000a1";
     const canvasId = "c1000000-0000-4000-8000-0000000000a3";
-    seedChatThread(journal, connection, ids.thread, "Has an artifact", "body");
+    seedFolderlessThread(journal, connection, ids.thread, "Has an artifact", "body");
     appendCanvas(journal, canvasId, projectId, ids.thread);
     expect(runtime.canvasProjection.getById(decodeCanvasId(canvasId))).toBeDefined();
     await service.purge(
@@ -439,7 +439,7 @@ describe("ThreadRetentionService", () => {
     const { connection, journal, canvasNetwork, service } = openHarness();
     const canvasId = decodeCanvasId("c1000000-0000-4000-8000-0000000000a3");
     const keptCanvasId = decodeCanvasId("c1000000-0000-4000-8000-0000000000a4");
-    seedChatThread(journal, connection, ids.thread, "Has an artifact", "body");
+    seedFolderlessThread(journal, connection, ids.thread, "Has an artifact", "body");
     appendCanvas(journal, String(canvasId), "c1000000-0000-4000-8000-0000000000a1", ids.thread);
     canvasNetwork.set(canvasId, true);
     canvasNetwork.set(keptCanvasId, true);
@@ -484,7 +484,7 @@ describe("ThreadRetentionService", () => {
   it("erases the Canvas a purged Chat thread outside every Project owned, from the journal and the live projection", async () => {
     const { connection, journal, runtime, service } = openHarness();
     const canvasId = "c1000000-0000-4000-8000-0000000000a5";
-    seedChatThread(journal, connection, ids.thread, "Has its own artifact", "body");
+    seedFolderlessThread(journal, connection, ids.thread, "Has its own artifact", "body");
     appendCanvas(journal, canvasId, null, ids.thread);
     expect(
       runtime.canvasProjection.byThread({ mode: "chat", projectId: null, threadId: ids.thread }),
@@ -629,8 +629,8 @@ describe("a purged thread's presentation choices", () => {
 
   it("leave with a purged Chat thread", async () => {
     const { connection, journal, service, forgottenPresentation } = openHarness();
-    seedChatThread(journal, connection, ids.thread, "Gone", "body");
-    seedChatThread(journal, connection, ids.other, "Kept", "body");
+    seedFolderlessThread(journal, connection, ids.thread, "Gone", "body");
+    seedFolderlessThread(journal, connection, ids.other, "Kept", "body");
     await purge(service, "chat");
     expect(forgottenPresentation).toEqual([`chat:${ids.thread}`]);
   });
@@ -638,7 +638,7 @@ describe("a purged thread's presentation choices", () => {
   it("leave with a purged Work thread", async () => {
     const projectId = "c1000000-0000-4000-8000-0000000000c1";
     const { service, forgottenPresentation } = openHarness({
-      workThreads: [{ id: ids.thread, projectId, updatedAt: now }],
+      folderThreads: [{ id: ids.thread, projectId, updatedAt: now }],
     });
     await purge(service, "work");
     expect(forgottenPresentation).toEqual([`work:${ids.thread}`]);
@@ -666,7 +666,7 @@ describe("a purged thread's presentation choices", () => {
     const stopped = "Octant cannot read its delegation state at /tmp/delegations.json.";
     const reached: Array<string> = [];
     const { service, forgottenPresentation } = openHarness({
-      workThreads: [
+      folderThreads: [
         { id: ids.thread, projectId, updatedAt: earlier },
         { id: ids.other, projectId, updatedAt: earlier },
       ],
@@ -803,7 +803,7 @@ describe("workflow records in a purge", () => {
     const { quiesceWorkflows } = quiesceLog();
     const { connection, service } = openHarness({
       quiesceWorkflows,
-      workThreads: [
+      folderThreads: [
         { id: String(ids.thread), projectId, updatedAt: earlier },
         { id: keptThread, projectId, updatedAt: now },
       ],
@@ -849,7 +849,7 @@ describe("workflow records in a purge", () => {
     const steps: string[] = [];
     const { log, quiesceWorkflows } = quiesceLog();
     const { connection, service } = openHarness({
-      workThreads: [{ id: String(ids.thread), projectId, updatedAt: now }],
+      folderThreads: [{ id: String(ids.thread), projectId, updatedAt: now }],
       quiesceWorkflows: async (scope) => {
         const held = await quiesceWorkflows(scope);
         steps.push("quiet");
@@ -884,7 +884,7 @@ describe("workflow records in a purge", () => {
     const { log, quiesceWorkflows } = quiesceLog(() => refuse);
     const removed: string[] = [];
     const { connection, service } = openHarness({
-      workThreads: [{ id: String(ids.thread), projectId, updatedAt: now }],
+      folderThreads: [{ id: String(ids.thread), projectId, updatedAt: now }],
       quiesceWorkflows,
       purgeThreadArtifacts: async ({ beforeRemoval, threadId }) => {
         await beforeRemoval();
@@ -918,7 +918,7 @@ describe("workflow records in a purge", () => {
     );
     const { connection, service } = openHarness({
       quiesceWorkflows,
-      workThreads: [
+      folderThreads: [
         { id: String(ids.thread), projectId, updatedAt: earlier },
         { id: ids.other, projectId, updatedAt: earlier },
       ],
@@ -969,7 +969,7 @@ describe("workflow records in a purge", () => {
     const { quiesceWorkflows } = quiesceLog();
     const { connection, journal, service } = openHarness({
       quiesceWorkflows,
-      workThreads: [{ id: String(ids.thread), projectId, updatedAt: earlier }],
+      folderThreads: [{ id: String(ids.thread), projectId, updatedAt: earlier }],
       purgeCanvasFiles: () => {
         if (failFiles) throw new Error("The artifact folder could not be removed.");
       },
@@ -1018,7 +1018,7 @@ describe("workflow records in a purge", () => {
     );
     const { connection, service } = openHarness({
       quiesceWorkflows,
-      workThreads: [
+      folderThreads: [
         { id: String(ids.thread), projectId, updatedAt: earlier },
         { id: ids.other, projectId, updatedAt: earlier },
       ],

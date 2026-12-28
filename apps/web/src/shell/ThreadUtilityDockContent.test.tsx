@@ -31,11 +31,11 @@ vi.mock("../browser/BrowserWorkspace", () => ({
 }));
 
 const threadId = "10000000-0000-4000-8000-000000000001";
-const codeThreadView = {
+const checkoutThreadView = {
   thread: { id: threadId },
   checkout: { id: "20000000-0000-4000-8000-000000000002" },
 } as never;
-const codeController = { activeView: codeThreadView, client: {} } as never;
+const codeController = { activeView: checkoutThreadView, client: {} } as never;
 
 function props() {
   return {
@@ -45,7 +45,7 @@ function props() {
     chatReadCursorStore: { read: vi.fn(), write: vi.fn() } as never,
     codeClient: {} as never,
     codeController,
-    codeThreadView,
+    checkoutThreadView,
     onOpenFile: vi.fn(),
     onSidecarOpened: vi.fn(),
     subject: { mode: "code" as const, threadId },

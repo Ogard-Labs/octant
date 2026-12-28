@@ -121,9 +121,9 @@ import {
   type ThreadWithoutFolder,
   type ThreadHelperModel,
   type ChatTurnId,
-  type ChatThreadView,
-  type ChatThreadWindow,
-  type ChatThreadWindowRequest,
+  type FolderlessThreadView,
+  type FolderlessThreadWindow,
+  type FolderlessThreadWindowRequest,
   type ChatTranscriptSearch,
   type ChatTurn,
   type HelperQuestionRequest,
@@ -206,15 +206,15 @@ import {
   ChatPolicyRejected,
   activeChatTurns,
   answerChatTurnQuestion,
-  archiveChatThread,
+  archiveFolderlessThread,
   beginChatTurn,
   chatTurnAnsweredAttempt,
   chatTurnsRemovedByRewind,
   chatTurnsThrough,
   changeChatProvider,
   changeChatResearch,
-  createChatThread,
-  requestChatThreadDeletion,
+  createFolderlessThread,
+  requestFolderlessThreadDeletion,
   retryChatTurn,
   resumeChatTurn,
   transitionChatAttempt,
@@ -242,7 +242,7 @@ import {
   type ThreadUnfinishedWork,
   decideSnoozeThread,
 } from "@octant/domain/thread-completion-policy";
-import { readChatThreadActivityTime, snoozeActivity } from "../inactiveThreadActivity";
+import { readFolderlessThreadActivityTime, snoozeActivity } from "../inactiveThreadActivity";
 import { editThread, withoutThreadRest } from "@octant/domain/thread-lifecycle";
 import type { InactiveSettleInput, InactiveSettleOutcome } from "../inactiveThreadSettleSweep";
 import type {
@@ -335,7 +335,7 @@ import {
   readAggregateVersion,
   readChatAttempt,
   readChatBootstrapThreads,
-  readChatThreadIdsWithRunningAttempts,
+  readFolderlessThreadIdsWithRunningAttempts,
   readChatTurnAttachmentIds,
   readThreadWorkState,
   purgeThreadContent,
@@ -1169,7 +1169,7 @@ export interface ChatServiceOptions {
     readonly windowId?: WindowId;
     readonly dialogueEnabled?: boolean;
     readonly observeConnectorSource?: (source: ConnectorHistoryHandoffSource) => void;
-  }) => Promise<ReadonlyArray<ChatThreadMentionContext>>;
+  }) => Promise<ReadonlyArray<FolderlessThreadMentionContext>>;
   /**
    * Gathers per-candidate runtime facts for multi-model pool routing.
    * Injectable so tests can supply synthetic facts directly; the production
@@ -1251,7 +1251,7 @@ export type SideChatSourceContext =
  * shown. It carries no title, mode, or placement, so a refused Open leaks
  * nothing beyond the opaque id the sender already had.
  */
-export type ChatThreadMentionContext =
+export type FolderlessThreadMentionContext =
   | {
       readonly kind: "resolved";
       readonly threadId: MentionableThreadId;
@@ -1310,7 +1310,7 @@ export interface MovedChatAttachment {
 }
 
 /** A Chat conversation carried by a move, as the destination opens it. */
-export interface MovedChatThreadImport {
+export interface MovedFolderlessThreadImport {
   readonly moveId: string;
   /** The id the move planned for the thread before it existed. */
   readonly threadId: ThreadId;
@@ -1361,7 +1361,7 @@ function withReadableSender(turn: ChatTurn, prompt: string | undefined): ChatTur
     : { ...turn, sender: readableMessageSender(turn.sender, prompt) };
 }
 
-function withReadableSenders<View extends Pick<ChatThreadView, "turns" | "contents">>(
+function withReadableSenders<View extends Pick<FolderlessThreadView, "turns" | "contents">>(
   view: View,
   olderFollowUp: OlderFollowUpSender | undefined,
 ): View {
@@ -1383,15 +1383,15 @@ function withReadableSenders<View extends Pick<ChatThreadView, "turns" | "conten
  * version. It reads only persistence, so an area built before the service
  * (an agent run reading its Chat parent) reads a thread the same way.
  */
-export function readChatThreadView(
+export function readFolderlessThreadView(
   persistence: Pick<
     PersistenceService,
-    "connection" | "readThreadWithoutFolder" | "readChatThreadView"
+    "connection" | "readThreadWithoutFolder" | "readFolderlessThreadView"
   >,
   threadId: ThreadId,
-): ChatThreadView {
+): FolderlessThreadView {
   assertReadableThreadWithoutFolder(persistence, threadId);
-  const view = persistence.readChatThreadView(threadId);
+  const view = persistence.readFolderlessThreadView(threadId);
   if (view === undefined) {
     throw new ChatServiceError({
       category: "invalid",
@@ -1400,7 +1400,7 @@ export function readChatThreadView(
   }
   return {
     ...view,
-    thread: withChatThreadHeadVersion(persistence, view.thread),
+    thread: withFolderlessThreadHeadVersion(persistence, view.thread),
   };
 }
 
@@ -1429,7 +1429,7 @@ export function assertReadableThreadWithoutFolder(
   return thread;
 }
 
-function withChatThreadHeadVersion(
+function withFolderlessThreadHeadVersion(
   persistence: Pick<PersistenceService, "connection">,
   thread: ThreadWithoutFolder,
 ): ThreadWithoutFolder {
@@ -1460,7 +1460,7 @@ const CHAT_SNOOZE_REFUSALS = {
   "wake-time-not-in-future": "Pick a wake time that is still ahead.",
 } as const;
 
-function hasAttemptInFlight(view: ChatThreadView | undefined): boolean {
+function hasAttemptInFlight(view: FolderlessThreadView | undefined): boolean {
   return (
     view?.turns
       .flatMap((turn) => turn.attempts)
@@ -2162,7 +2162,7 @@ export class ChatService {
     this.#assertReady();
     const hidden = this.#hiddenThreadIds();
     return this.#persistence
-      .searchChatThreads(query)
+      .searchFolderlessThreads(query)
       .filter((thread) => !hidden.has(String(thread.id)))
       .map((thread) => this.#withAggregateHeadVersion(thread));
   }
@@ -2225,7 +2225,7 @@ export class ChatService {
     return { ...attempt, pendingQuestion };
   }
 
-  #liveQuestionView(view: ChatThreadView): ChatThreadView {
+  #liveQuestionView(view: FolderlessThreadView): FolderlessThreadView {
     return {
       ...view,
       turns: view.turns.map((turn) =>
@@ -2236,9 +2236,9 @@ export class ChatService {
     };
   }
 
-  read(threadId: ThreadId): ChatThreadView {
+  read(threadId: ThreadId): FolderlessThreadView {
     return withReadableSenders(
-      this.#liveQuestionView(readChatThreadView(this.#persistence, threadId)),
+      this.#liveQuestionView(readFolderlessThreadView(this.#persistence, threadId)),
       this.#olderFollowUpSenders?.(String(threadId)),
     );
   }
@@ -2248,7 +2248,7 @@ export class ChatService {
     return assertReadableThreadWithoutFolder(this.#persistence, threadId);
   }
 
-  readForTools(threadId: ThreadId): ChatThreadView {
+  readForTools(threadId: ThreadId): FolderlessThreadView {
     assertOrdinaryChat(this.readThread(threadId));
     return this.read(threadId);
   }
@@ -2260,7 +2260,7 @@ export class ChatService {
    * thread, because it never was or an edit has since superseded it, is
    * `stale`: the client drops its earlier pages and reads the newest again.
    */
-  readWindow(threadId: ThreadId, request: ChatThreadWindowRequest): ChatThreadWindow {
+  readWindow(threadId: ThreadId, request: FolderlessThreadWindowRequest): FolderlessThreadWindow {
     this.#assertReadableThread(threadId);
     const anchor =
       request.before !== undefined
@@ -2270,7 +2270,7 @@ export class ChatService {
           : request.through !== undefined
             ? ({ kind: "through", turnId: request.through } as const)
             : ({ kind: "newest" } as const);
-    const read = this.#persistence.readChatThreadWindow(threadId, {
+    const read = this.#persistence.readFolderlessThreadWindow(threadId, {
       limit: request.limit,
       anchor,
     });
@@ -2396,7 +2396,7 @@ export class ChatService {
       const thread = this.#persistence.readThreadWithoutFolder(threadId);
       if (thread === undefined || thread.lifecycle !== "active" || thread.toolsOff) continue;
       if (thread.projectId !== undefined && !this.#isActiveChatProject(thread.projectId)) continue;
-      const view = this.#persistence.readChatThreadView(thread.id);
+      const view = this.#persistence.readFolderlessThreadView(thread.id);
       if (view === undefined || hasAttemptInFlight(view)) continue;
       const tail = activeChatTurns(view.turns).at(-1);
       const attempt = tail?.attempts.at(-1);
@@ -2503,7 +2503,7 @@ export class ChatService {
       const thread = this.#persistence.readThreadWithoutFolder(decodeThreadId(threadId));
       if (thread === undefined || thread.lifecycle !== "active" || thread.toolsOff) continue;
       if (thread.projectId !== undefined && !this.#isActiveChatProject(thread.projectId)) continue;
-      const view = this.#persistence.readChatThreadView(thread.id);
+      const view = this.#persistence.readFolderlessThreadView(thread.id);
       if (view === undefined) continue;
       for (const turn of view.turns) {
         for (const attempt of turn.attempts) {
@@ -2682,7 +2682,7 @@ export class ChatService {
         held.status === "finalized" &&
         held.mediaType === input.mediaType &&
         (await this.#attachmentStore.holdsSame({
-          chatThreadId: threadId,
+          folderlessThreadId: threadId,
           chatAttachmentId: input.attachmentId,
           displayName: input.displayName,
           bytes: input.bytes,
@@ -2691,7 +2691,7 @@ export class ChatService {
         return held;
     }
     const staged = await this.#attachmentStore.stage({
-      chatThreadId: threadId,
+      folderlessThreadId: threadId,
       chatAttachmentId: input.attachmentId,
       displayName: input.displayName,
       bytes: input.bytes,
@@ -2755,7 +2755,7 @@ export class ChatService {
       });
     }
     const bytes = await this.#attachmentStore.read({
-      chatThreadId: threadId,
+      folderlessThreadId: threadId,
       chatAttachmentId: attachmentId,
       displayName: metadata.displayName,
       size: metadata.byteLength,
@@ -2800,7 +2800,7 @@ export class ChatService {
       if (attachment.status === "purged") return attachment;
       const referenced =
         this.#persistence
-          .readChatThreadView(threadId)
+          .readFolderlessThreadView(threadId)
           ?.turns.some((turn) =>
             turn.attachmentIds.some((id) => String(id) === String(attachmentId)),
           ) ?? false;
@@ -2973,7 +2973,7 @@ export class ChatService {
     const thread = this.#persistence.readThreadWithoutFolder(cut.threadId);
     if (thread === undefined || thread.lifecycle !== "active" || thread.toolsOff === true)
       return { kind: "settled" };
-    const view = this.#persistence.readChatThreadView(cut.threadId);
+    const view = this.#persistence.readFolderlessThreadView(cut.threadId);
     const tail = activeChatTurns(view?.turns ?? []).at(-1);
     const attempt = tail?.attempts.at(-1);
     if (
@@ -3020,7 +3020,7 @@ export class ChatService {
   /** A restored question or approval has no runtime to receive it after recovery. */
   settleCutOffTurns(threadId: ThreadId): void {
     if (this.#persistence.readThreadWithoutFolder(threadId)?.toolsOff) return;
-    const view = this.#persistence.readChatThreadView(threadId);
+    const view = this.#persistence.readFolderlessThreadView(threadId);
     if (view === undefined || this.isTurnActive(threadId)) return;
     for (const turn of view.turns) {
       for (const attempt of turn.attempts) {
@@ -3066,11 +3066,13 @@ export class ChatService {
     let reaped = 0;
     let resumable = 0;
     const cutOff: ChatAttemptCutOffByRestart[] = [];
-    for (const threadId of readChatThreadIdsWithRunningAttempts(this.#persistence.connection)) {
+    for (const threadId of readFolderlessThreadIdsWithRunningAttempts(
+      this.#persistence.connection,
+    )) {
       const thread = { id: threadId };
-      let view: ChatThreadView | undefined;
+      let view: FolderlessThreadView | undefined;
       try {
-        view = this.#persistence.readChatThreadView(thread.id);
+        view = this.#persistence.readFolderlessThreadView(thread.id);
       } catch {
         // One unreadable thread must not stop recovery of the others.
         continue;
@@ -3133,7 +3135,7 @@ export class ChatService {
                 thread.id,
               );
               const latest = this.#persistence
-                .readChatThreadView(thread.id)
+                .readFolderlessThreadView(thread.id)
                 ?.turns.flatMap((candidateTurn) => candidateTurn.attempts)
                 .find((candidate) => String(candidate.id) === String(attempt.id));
               if (latest === undefined) continue;
@@ -3255,7 +3257,7 @@ export class ChatService {
     }
     const settings = this.#requireChatSettings();
     const timestamp = decodeTimestamp(this.#clock());
-    const thread = createChatThread({
+    const thread = createFolderlessThread({
       id: command.threadId ?? decodeThreadId(this.#uuid()),
       title: command.title,
       ...(command.projectId === undefined ? {} : { projectId: command.projectId }),
@@ -3648,7 +3650,7 @@ export class ChatService {
       }
       next =
         command.lifecycle === "archived"
-          ? archiveChatThread(current, {
+          ? archiveFolderlessThread(current, {
               expectedVersion: command.expectedVersion,
               updatedAt: timestamp,
             })
@@ -3711,7 +3713,7 @@ export class ChatService {
             snooze: {
               until: command.until,
               ...snoozeActivity(
-                readChatThreadActivityTime(this.#persistence.connection, current.id),
+                readFolderlessThreadActivityTime(this.#persistence.connection, current.id),
               ),
               ...(executing ? { duringTurn: true } : {}),
             },
@@ -3770,7 +3772,9 @@ export class ChatService {
       } = changed;
       // A change while the latest attempt is parked on its account's usage
       // limit releases that attempt; see `parkedStopReleased`.
-      const parked = activeChatTurns(this.#persistence.readChatThreadView(threadId)?.turns ?? [])
+      const parked = activeChatTurns(
+        this.#persistence.readFolderlessThreadView(threadId)?.turns ?? [],
+      )
         .at(-1)
         ?.attempts.at(-1);
       const releasedStopId =
@@ -3972,7 +3976,7 @@ export class ChatService {
     if (
       admitted?.kind === "refused" &&
       (sent.submissionId === undefined ||
-        !(this.#persistence.readChatThreadView(sent.threadId)?.turns ?? []).some(
+        !(this.#persistence.readFolderlessThreadView(sent.threadId)?.turns ?? []).some(
           (turn) => String(turn.submissionId) === String(sent.submissionId),
         ))
     ) {
@@ -4015,7 +4019,7 @@ export class ChatService {
         // retried send with the same submissionId fall through to turn
         // creation and mint a second turn under the same submission
         // identity.
-        const existing = [...(this.#persistence.readChatThreadView(thread.id)?.turns ?? [])]
+        const existing = [...(this.#persistence.readFolderlessThreadView(thread.id)?.turns ?? [])]
           .reverse()
           .find((candidate) => String(candidate.submissionId) === String(command.submissionId));
         if (existing !== undefined) {
@@ -4048,7 +4052,7 @@ export class ChatService {
       const timestamp = decodeTimestamp(this.#clock());
       const userMessage = this.#prepareContent(thread.id, "user", command.prompt);
       const userMessageRef = userMessage.reference;
-      const view = this.#persistence.readChatThreadView(thread.id);
+      const view = this.#persistence.readFolderlessThreadView(thread.id);
       this.#assertNoActiveTurn(view, thread.id);
       this.#assertNotCompacting(thread.id);
       const sequence = (view?.turns.length ?? 0) + 1;
@@ -4290,7 +4294,7 @@ export class ChatService {
         throw new ChatServiceError(
           decodeChatFailure({ category: "invalid", message: validation.detail }),
         );
-      const view = this.#persistence.readChatThreadView(thread.id);
+      const view = this.#persistence.readFolderlessThreadView(thread.id);
       const existing = view?.turns.find(
         (turn) =>
           turn.delivery?.kind === "agent-result" &&
@@ -4603,7 +4607,7 @@ export class ChatService {
     }
     const accepted = await this.#withTurnAdmission(command.threadId, async () => {
       const thread = this.#requireActiveThread(command.threadId);
-      const view = this.#persistence.readChatThreadView(thread.id);
+      const view = this.#persistence.readFolderlessThreadView(thread.id);
       const existing = view?.turns.find((turn) => delivery.carries(turn.delivery));
       if (existing !== undefined) return { kind: "existing" as const, turn: existing };
       this.#admitHarnessTurn(thread);
@@ -5022,7 +5026,7 @@ export class ChatService {
       );
     }
 
-    const branch = createChatThread({
+    const branch = createFolderlessThread({
       id: branchThreadId,
       title: command.title,
       ...(source.projectId === undefined ? {} : { projectId: source.projectId }),
@@ -5125,7 +5129,7 @@ export class ChatService {
    * the thread and receipt in the same transaction after source release.
    */
   async importMovedThread(
-    input: MovedChatThreadImport,
+    input: MovedFolderlessThreadImport,
     commit: (write: () => void) => void = (write) => write(),
   ): Promise<ThreadWithoutFolder> {
     // Activation can be retried while files are staging. A losing import
@@ -5134,7 +5138,7 @@ export class ChatService {
   }
 
   async #importMovedThread(
-    input: MovedChatThreadImport,
+    input: MovedFolderlessThreadImport,
     commit: (write: () => void) => void,
   ): Promise<ThreadWithoutFolder> {
     this.#assertReady();
@@ -5219,7 +5223,7 @@ export class ChatService {
       for (const [moved, turnId] of carried) {
         const finalized = await this.#attachmentStore.finalize(
           await this.#attachmentStore.stage({
-            chatThreadId: threadId,
+            folderlessThreadId: threadId,
             chatAttachmentId: moved.attachmentId,
             displayName: moved.displayName,
             bytes: moved.bytes,
@@ -5243,7 +5247,7 @@ export class ChatService {
       await this.#attachmentStore.purgeThread(threadId).catch(() => undefined);
       throw error;
     }
-    const created = createChatThread({
+    const created = createFolderlessThread({
       id: threadId,
       title: input.title,
       ...(input.projectId === undefined ? {} : { projectId: input.projectId }),
@@ -5344,7 +5348,7 @@ export class ChatService {
    */
   #selectConversationHandoff(
     thread: ThreadWithoutFolder,
-    view: ChatThreadView | undefined,
+    view: FolderlessThreadView | undefined,
     reason: "provider-switch" | "branch" | "rewind",
     source: {
       /** The provider the conversation came from; absent for a branch whose tail kept no attempt. */
@@ -5863,7 +5867,9 @@ export class ChatService {
           kind: "snooze",
           snooze: {
             until: resetsAt,
-            ...snoozeActivity(readChatThreadActivityTime(this.#persistence.connection, thread.id)),
+            ...snoozeActivity(
+              readFolderlessThreadActivityTime(this.#persistence.connection, thread.id),
+            ),
             origin: "usage-limit",
           },
         },
@@ -6106,7 +6112,7 @@ export class ChatService {
     const timer = setTimeout(() => {
       try {
         const current = this.#persistence
-          .readChatThreadView(threadId)
+          .readFolderlessThreadView(threadId)
           ?.turns.flatMap((turn) => turn.attempts)
           .find((candidate) => String(candidate.id) === String(attemptId));
         if (
@@ -6397,7 +6403,7 @@ export class ChatService {
           message:
             "The waiting question could not accept those files. Check them or send only the text.",
         });
-      const view = this.#persistence.readChatThreadView(thread.id);
+      const view = this.#persistence.readFolderlessThreadView(thread.id);
       const tail = activeChatTurns(view?.turns ?? []).at(-1);
       const tailAttempt = tail?.attempts.at(-1);
       const recoverable =
@@ -6601,14 +6607,14 @@ export class ChatService {
         message: "Chat thread was not found.",
       });
     }
-    this.#assertNoActiveTurn(this.#persistence.readChatThreadView(thread.id), thread.id);
+    this.#assertNoActiveTurn(this.#persistence.readFolderlessThreadView(thread.id), thread.id);
     const aggregateVersion = readAggregateVersion(
       this.#persistence.connection,
       "chat-thread",
       thread.id,
     );
     const timestamp = decodeTimestamp(this.#clock());
-    const deleting = requestChatThreadDeletion(
+    const deleting = requestFolderlessThreadDeletion(
       { ...thread, version: aggregateVersion },
       {
         expectedVersion: command.expectedVersion,
@@ -6684,7 +6690,7 @@ export class ChatService {
     // resume is planned on the host as before.
     const resumableHost =
       driver.conversationOwnership === "host-resumable" && extensionPhase === "send";
-    const threadView = this.#persistence.readChatThreadView(thread.id);
+    const threadView = this.#persistence.readFolderlessThreadView(thread.id);
     const tailTurn = threadView?.turns.at(-1);
     // A rewound tail ran in a session that still holds the turns the person
     // removed, so that session is never taken up again. With nothing kept the
@@ -7631,7 +7637,7 @@ export class ChatService {
         text: THREAD_MENTION_UNREADABLE_CONTEXT,
       }));
     }
-    let resolved: ReadonlyArray<ChatThreadMentionContext>;
+    let resolved: ReadonlyArray<FolderlessThreadMentionContext>;
     try {
       resolved = await this.#resolveThreadMentionContext({
         threadMentionIds,
@@ -8161,7 +8167,7 @@ export class ChatService {
         });
       }
       const bytes = await this.#attachmentStore.read({
-        chatThreadId: threadId,
+        folderlessThreadId: threadId,
         chatAttachmentId: attachmentId,
         displayName: metadata.displayName,
         size: metadata.byteLength,
@@ -8193,7 +8199,7 @@ export class ChatService {
    */
   async #priorTurnAttachedTexts(
     thread: ThreadWithoutFolder,
-    view: ChatThreadView | undefined,
+    view: FolderlessThreadView | undefined,
     options: {
       readonly currentContentId?: ChatContentReference["contentId"];
       readonly maxCharacters: number;
@@ -8284,7 +8290,7 @@ export class ChatService {
             mediaType: metadata.mediaType,
             readBytes: () =>
               this.#attachmentStore.read({
-                chatThreadId: thread.id,
+                folderlessThreadId: thread.id,
                 chatAttachmentId: metadata.id,
                 displayName: metadata.displayName,
                 size: metadata.byteLength,
@@ -8514,7 +8520,7 @@ export class ChatService {
       aggregateId: String(thread.id),
     });
     const work = readThreadWorkState(this.#persistence.connection, thread.id);
-    const view = this.#persistence.readChatThreadView(thread.id);
+    const view = this.#persistence.readFolderlessThreadView(thread.id);
     const contentById = new Map(
       (view?.contents ?? []).map((content) => [content.contentId, content]),
     );
@@ -8793,7 +8799,7 @@ export class ChatService {
         block,
       ),
     );
-    const priorTurns = this.#persistence.readChatThreadView(thread.id)?.turns ?? [];
+    const priorTurns = this.#persistence.readFolderlessThreadView(thread.id)?.turns ?? [];
     const stillFirstTurn = priorTurns.every((turn) => turn.sequence === 1);
     if (!stillFirstTurn) {
       this.#issueContext?.consumeFramedForFirstTurn(String(thread.id));
@@ -9548,7 +9554,7 @@ export class ChatService {
       // transcript can state; only an unexpected defect collapses to the
       // generic interrupted/incomplete outcome.
       const refusal = error instanceof ChatServiceError ? error.failure : undefined;
-      const currentView = this.#persistence.readChatThreadView(input.thread.id);
+      const currentView = this.#persistence.readFolderlessThreadView(input.thread.id);
       const currentAttempt = currentView?.turns
         .flatMap((turn) => turn.attempts)
         .find((candidate) => String(candidate.id) === String(input.attempt.id));
@@ -9624,12 +9630,12 @@ export class ChatService {
     // The thread row's version lags its stream, which turns also append to.
     const stored = this.#persistence.readThreadWithoutFolder(threadId);
     const current =
-      stored === undefined ? undefined : withChatThreadHeadVersion(this.#persistence, stored);
+      stored === undefined ? undefined : withFolderlessThreadHeadVersion(this.#persistence, stored);
     const handoff = current?.usageLimitHandoff;
     if (current === undefined || handoff === undefined || current.lifecycle !== "active")
       return undefined;
     const attempt = this.#persistence
-      .readChatThreadView(threadId)
+      .readFolderlessThreadView(threadId)
       ?.turns.flatMap((turn) => turn.attempts)
       .find((candidate) => String(candidate.id) === String(attemptId));
     const limitStopId =
@@ -9670,7 +9676,7 @@ export class ChatService {
     }
     const latestStored = this.#persistence.readThreadWithoutFolder(threadId);
     if (latestStored === undefined) return undefined;
-    const latest = withChatThreadHeadVersion(this.#persistence, latestStored);
+    const latest = withFolderlessThreadHeadVersion(this.#persistence, latestStored);
     const timestamp = decodeTimestamp(this.#clock());
     const next = decodeThreadWithoutFolder({
       ...withUsageLimitHandoffOutcome(latest, {
@@ -9716,7 +9722,7 @@ export class ChatService {
   ): void {
     const stored = this.#persistence.readThreadWithoutFolder(threadId);
     if (stored === undefined) return;
-    const current = withChatThreadHeadVersion(this.#persistence, stored);
+    const current = withFolderlessThreadHeadVersion(this.#persistence, stored);
     const recorded = withUsageLimitContinuation(current, stopId, continuation);
     if (recorded === current) return;
     const timestamp = decodeTimestamp(this.#clock());
@@ -9831,11 +9837,11 @@ export class ChatService {
   ): ReadonlyArray<ChatHandoffWarning["omittedAttachments"][number]> {
     const model = targetProbe.models.find((candidate) => candidate.id === targetModelId);
     const priorAttachmentIds = new Set(
-      (this.#persistence.readChatThreadView(thread.id)?.turns ?? []).flatMap((turn) =>
+      (this.#persistence.readFolderlessThreadView(thread.id)?.turns ?? []).flatMap((turn) =>
         turn.attachmentIds.map(String),
       ),
     );
-    return (this.#persistence.readChatThreadView(thread.id)?.attachments ?? []).flatMap(
+    return (this.#persistence.readFolderlessThreadView(thread.id)?.attachments ?? []).flatMap(
       (attachment) => {
         if (!priorAttachmentIds.has(String(attachment.id)) || attachment.status !== "finalized") {
           return [];
@@ -10169,7 +10175,7 @@ export class ChatService {
    */
   sessionCompactionConversation(threadId: ThreadId): ReadonlyArray<SessionConversationMessage> {
     assertOrdinaryChat(this.#persistence.readThreadWithoutFolder(threadId));
-    const view = this.#persistence.readChatThreadView(threadId);
+    const view = this.#persistence.readFolderlessThreadView(threadId);
     if (view === undefined) return [];
     return this.#buildCompactionConversation(view);
   }
@@ -10185,7 +10191,7 @@ export class ChatService {
   ): Promise<ReadonlyArray<SessionConversationMessage>> {
     const thread = this.#persistence.readThreadWithoutFolder(threadId);
     assertOrdinaryChat(thread);
-    const view = this.#persistence.readChatThreadView(threadId);
+    const view = this.#persistence.readFolderlessThreadView(threadId);
     if (thread === undefined || view === undefined) return [];
     const attachedTextsByTurnId = await this.#priorTurnAttachedTexts(thread, view, {
       maxCharacters: MAX_CHAT_ATTACHED_TEXT_CHARACTERS,
@@ -10194,7 +10200,7 @@ export class ChatService {
   }
 
   #buildCompactionConversation(
-    view: ChatThreadView,
+    view: FolderlessThreadView,
     attachedTextsByTurnId?: ReadonlyMap<string, ReadonlyArray<string>>,
   ): ReadonlyArray<SessionConversationMessage> {
     const contentById = new Map(view.contents.map((content) => [content.contentId, content]));
@@ -10251,7 +10257,7 @@ export class ChatService {
 
   /** A queued or streaming attempt, or an execution this process still owns. */
   isTurnActive(threadId: ThreadId): boolean {
-    const view = this.#persistence.readChatThreadView(threadId);
+    const view = this.#persistence.readFolderlessThreadView(threadId);
     return hasAttemptInFlight(view) || this.#turns.active.has(String(threadId));
   }
 
@@ -10281,7 +10287,7 @@ export class ChatService {
       return { status: "skipped", reason: "not-due" };
     }
     const current = this.#withAggregateHeadVersion(thread);
-    const next = archiveChatThread(current, {
+    const next = archiveFolderlessThread(current, {
       expectedVersion: current.version,
       updatedAt: decodeTimestamp(this.#clock()),
     });
@@ -10387,7 +10393,7 @@ export class ChatService {
     });
   }
 
-  #assertNoActiveTurn(view: ChatThreadView | undefined, threadId: ThreadId): void {
+  #assertNoActiveTurn(view: FolderlessThreadView | undefined, threadId: ThreadId): void {
     if (hasAttemptInFlight(view) || this.#turns.active.has(String(threadId))) {
       throw new ChatServiceError({
         category: "waiting",
@@ -10414,7 +10420,7 @@ export class ChatService {
   }
 
   #withAggregateHeadVersion(thread: ThreadWithoutFolder): ThreadWithoutFolder {
-    return withChatThreadHeadVersion(this.#persistence, thread);
+    return withFolderlessThreadHeadVersion(this.#persistence, thread);
   }
 
   /**
@@ -10524,8 +10530,8 @@ export class ChatService {
     }
   }
 
-  #requireThreadView(threadId: ThreadId): ChatThreadView {
-    const view = this.#persistence.readChatThreadView(threadId);
+  #requireThreadView(threadId: ThreadId): FolderlessThreadView {
+    const view = this.#persistence.readFolderlessThreadView(threadId);
     if (view === undefined) {
       throw new ChatServiceError({
         category: "invalid",

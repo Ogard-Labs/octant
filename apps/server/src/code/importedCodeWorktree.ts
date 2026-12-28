@@ -1,6 +1,6 @@
 import {
-  CODE_THREAD_MOVED_TO_WORKTREE,
-  decodeCodeThreadMovedToWorktree,
+  CHECKOUT_THREAD_MOVED_TO_WORKTREE,
+  decodeThreadMovedToWorktree,
   decodeOctantImportRecorded,
   OCTANT_IMPORT_AGGREGATE_ID,
   OCTANT_IMPORT_AGGREGATE_TYPE,
@@ -44,7 +44,7 @@ export type ImportedCodeWorktreeReading =
  * of this host's own. A thread on a checkout both apps reach (the Project's
  * own folder) has no receipt to say so, so the import's own record does.
  */
-export interface ImportedCodeThreadProvenance {
+export interface ImportedCheckoutThreadProvenance {
   awaitsOwnWorktree(threadId: string): boolean;
 }
 
@@ -260,9 +260,9 @@ export function importedThreadContinuationMessage(
  * record says `fromOctant`). Read on each turn start, so the answer follows
  * the journal without a cache to keep current.
  */
-export function createImportedCodeThreadProvenance(
+export function createImportedCheckoutThreadProvenance(
   journal: Pick<Journal, "replayAggregate" | "replayAggregateType">,
-): ImportedCodeThreadProvenance {
+): ImportedCheckoutThreadProvenance {
   let importedAfterVersion = 0;
   const importedThreadIds = new Set<string>();
   const movedThreadIds = new Set<string>();
@@ -299,14 +299,14 @@ export function createImportedCodeThreadProvenance(
       }
       const moves = journal.replayAggregateType({
         aggregateType: "code-thread",
-        eventName: CODE_THREAD_MOVED_TO_WORKTREE,
+        eventName: CHECKOUT_THREAD_MOVED_TO_WORKTREE,
         payloadPrefix: { path: "threadId", prefix: threadId },
         afterSequence: 0,
         limit: 8,
       });
       const moved = moves.some((envelope) => {
         try {
-          const record = decodeCodeThreadMovedToWorktree(envelope.payload);
+          const record = decodeThreadMovedToWorktree(envelope.payload);
           return String(record.threadId) === threadId && record.fromOctant !== undefined;
         } catch {
           return false;

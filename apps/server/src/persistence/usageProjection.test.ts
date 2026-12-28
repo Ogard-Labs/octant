@@ -1130,7 +1130,7 @@ describe("usage project scope", () => {
   const scopeIds = {
     project: "63000000-0000-4000-8000-000000000010",
     otherProject: "63000000-0000-4000-8000-000000000011",
-    workThread: "63000000-0000-4000-8000-000000000012",
+    folderThread: "63000000-0000-4000-8000-000000000012",
     workUsage: "63000000-0000-4000-8000-000000000014",
   } as const;
 
@@ -1164,7 +1164,7 @@ describe("usage project scope", () => {
   }
 
   /** Appends the authoritative `work.thread-created@1` the host records. */
-  function seedWorkThread(journal: Journal, threadId: string, projectId: string): void {
+  function seedFolderThread(journal: Journal, threadId: string, projectId: string): void {
     journal.append({
       aggregate: { aggregateType: "work-thread", aggregateId: threadId },
       expectedVersion: 0,
@@ -1195,11 +1195,11 @@ describe("usage project scope", () => {
 
   it("keeps a Project's Work usage out of an unfiled window", () => {
     const { connection, journal } = openDatabase();
-    seedWorkThread(journal, scopeIds.workThread, scopeIds.project);
+    seedFolderThread(journal, scopeIds.folderThread, scopeIds.project);
     seedUsageRow(connection, {
       reconciliationId: scopeIds.workUsage,
       subjectType: "work-thread",
-      subjectId: scopeIds.workThread,
+      subjectId: scopeIds.folderThread,
       sequence: 10,
     });
 
@@ -1208,16 +1208,16 @@ describe("usage project scope", () => {
 
   it("reads a Project's own Work usage in that Project's window", () => {
     const { connection, journal } = openDatabase();
-    seedWorkThread(journal, scopeIds.workThread, scopeIds.project);
+    seedFolderThread(journal, scopeIds.folderThread, scopeIds.project);
     seedUsageRow(connection, {
       reconciliationId: scopeIds.workUsage,
       subjectType: "work-thread",
-      subjectId: scopeIds.workThread,
+      subjectId: scopeIds.folderThread,
       sequence: 10,
     });
 
     expect(subjectIds(connection, { kind: "projects", projectIds: [scopeIds.project] })).toEqual([
-      scopeIds.workThread,
+      scopeIds.folderThread,
     ]);
     expect(
       subjectIds(connection, { kind: "projects", projectIds: [scopeIds.otherProject] }),
@@ -1226,11 +1226,11 @@ describe("usage project scope", () => {
 
   it("partitions the ledger so no row is visible to both scopes or to neither", () => {
     const { connection, journal } = openDatabase();
-    seedWorkThread(journal, scopeIds.workThread, scopeIds.project);
+    seedFolderThread(journal, scopeIds.folderThread, scopeIds.project);
     seedUsageRow(connection, {
       reconciliationId: scopeIds.workUsage,
       subjectType: "work-thread",
-      subjectId: scopeIds.workThread,
+      subjectId: scopeIds.folderThread,
       sequence: 10,
     });
     seedUsageRow(connection, {
@@ -1244,15 +1244,15 @@ describe("usage project scope", () => {
     const filed = subjectIds(connection, { kind: "projects", projectIds: [scopeIds.project] });
 
     expect(unfiled.filter((subject) => filed.includes(subject))).toEqual([]);
-    expect([...unfiled, ...filed].sort()).toEqual([scopeIds.workThread, ids.aggregate].sort());
+    expect([...unfiled, ...filed].sort()).toEqual([scopeIds.folderThread, ids.aggregate].sort());
   });
 
   it("places a child run's usage in its parent thread's Project and nowhere else", () => {
     const { connection, journal } = openDatabase();
     const childRun = "63000000-0000-4000-8000-000000000031";
     const unfiledChild = "63000000-0000-4000-8000-000000000032";
-    seedWorkThread(journal, scopeIds.workThread, scopeIds.project);
-    seedChildRunRequest(connection, childRun, scopeIds.workThread, "work");
+    seedFolderThread(journal, scopeIds.folderThread, scopeIds.project);
+    seedChildRunRequest(connection, childRun, scopeIds.folderThread, "work");
     // A child of a thread the host cannot place in any Project.
     seedChildRunRequest(connection, unfiledChild, ids.aggregate, "chat");
     seedUsageRow(connection, {
@@ -1279,11 +1279,11 @@ describe("usage project scope", () => {
 
   it("places a de-linked row with the unfiled usage and in no Project's usage", () => {
     const { connection, journal } = openDatabase();
-    seedWorkThread(journal, scopeIds.workThread, scopeIds.project);
+    seedFolderThread(journal, scopeIds.folderThread, scopeIds.project);
     seedUsageRow(connection, {
       reconciliationId: scopeIds.workUsage,
       subjectType: "work-thread",
-      subjectId: scopeIds.workThread,
+      subjectId: scopeIds.folderThread,
       sequence: 10,
     });
     for (const [index, subjectType] of ["chat-thread", "code-thread", "work-thread"].entries()) {
@@ -1300,7 +1300,7 @@ describe("usage project scope", () => {
     const unfiled = subjectIds(connection, unfiledScope);
     const filed = subjectIds(connection, { kind: "projects", projectIds: [scopeIds.project] });
     expect(unfiled).toEqual(["de-linked", "de-linked", "de-linked"]);
-    expect(filed).toEqual([scopeIds.workThread]);
+    expect(filed).toEqual([scopeIds.folderThread]);
     expect(readAllUsageRecords(connection)).toHaveLength(4);
   });
 });

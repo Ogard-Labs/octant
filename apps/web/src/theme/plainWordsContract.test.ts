@@ -139,7 +139,7 @@ const TASK_NOT_A_THREAD: ReadonlyArray<{ readonly where: RegExp; readonly text: 
   { where: /^plan\/ThreadTaskViewer\.tsx:/, text: /^Task progress$/ },
   { where: /^providers\/providerSettingsPresentation\.ts:/, text: /^Task progress$/ },
   { where: /^harness\/NativeHarnessSessionCard\.tsx:/, text: /^(Tasks|Lead tasks)$/ },
-  { where: /^code\/CodeThreadBoard\.tsx:/, text: /^… of … tasks$/ },
+  { where: /^code\/CheckoutBoard\.tsx:/, text: /^… of … tasks$/ },
   { where: /^canvas\/(blocks\/PlanBlock|CanvasWorkspaceTab)\.tsx:/, text: /\btasks?\b/i },
   // Background processes / live tasks inside a thread and internal background jobs.
   { where: /^code\/ThreadBackgroundWork(Details)?\.tsx:/, text: /\btasks?\b/i },
@@ -235,7 +235,7 @@ const SERVER_NOT_OCTANT_COMPUTER: ReadonlyArray<{ readonly where: RegExp; readon
     // Remote servers and Server Projects (SSH targets and headless fleet upgrades).
     {
       where:
-        /^(projects\/(ComposerProjectSelector|ServerProjectsSidebarGroup|ProjectActionRunDialog)|code\/(CodeCheckoutBar|CodeThreadWorkspace|CodeWorkspace|composer\/CodeComposerAdapter)|automation\/AutomationDefinitionEditor|dockModules\/VitalsModule|remote\/(RemoteProjectTools|RemoteThreadTools)|zen\/ZenProjectTerminalCard)\.tsx:/,
+        /^(projects\/(ComposerProjectSelector|ServerProjectsSidebarGroup|ProjectActionRunDialog)|code\/(CodeCheckoutBar|CheckoutWorkspace|CodeWorkspace|composer\/CodeComposerAdapter)|automation\/AutomationDefinitionEditor|dockModules\/VitalsModule|remote\/(RemoteProjectTools|RemoteThreadTools)|zen\/ZenProjectTerminalCard)\.tsx:/,
       text: /\bservers?\b/i,
     },
     { where: /^code\/composer\/serverCodeComposer\.ts:/, text: /\bservers?\b/i },
@@ -263,7 +263,7 @@ const SERVER_NOT_OCTANT_COMPUTER: ReadonlyArray<{ readonly where: RegExp; readon
     { where: /^desktop\/DesktopPreview\.tsx:/, text: /\bdev[- ]server\b/i },
     {
       where:
-        /^(environment\/(CodeThreadEnvironment|LocalServersGroup|ThreadEnvironmentPanel)\.tsx|environment\/useLocalServersController\.ts|home\/(runningServices\.ts|sections\/reading\.ts|sections\/reads\/services\.tsx)|host\/PairedComputerThreadServers\.tsx):/,
+        /^(environment\/(CheckoutEnvironment|LocalServersGroup|ThreadEnvironmentPanel)\.tsx|environment\/useLocalServersController\.ts|home\/(runningServices\.ts|sections\/reading\.ts|sections\/reads\/services\.tsx)|host\/PairedComputerThreadServers\.tsx):/,
       text: /\bservers?\b/i,
     },
     { where: /^settings\/StalledTurnSettings\.tsx:/, text: /\bdev server\b/i },

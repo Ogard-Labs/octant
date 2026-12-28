@@ -61,7 +61,7 @@ import {
   readChatSettings,
   readThreadWithoutFolder,
   readThreadsWithoutFolder,
-  readChatThreadView,
+  readFolderlessThreadView,
   writeChatContent,
 } from "./chatProjection";
 import { removeMirrorFiles } from "./threadArtifactPurge";
@@ -363,7 +363,7 @@ function mirrorFallbackIn(folder: string): unknown {
   return settings?.fallback;
 }
 
-function codeThreadPayload(id: string) {
+function checkoutThreadPayload(id: string) {
   return {
     kind: "thread-created",
     thread: {
@@ -1358,7 +1358,7 @@ describe("importing Octant's data into Nightly", () => {
     // The same selections Nightly's start makes before continuing anything.
     const merged = openStore(paths.nightly);
     const reapable = readThreadsWithoutFolder(merged.connection).flatMap((thread) =>
-      (readChatThreadView(merged.connection, thread.id)?.turns ?? []).flatMap((turn) =>
+      (readFolderlessThreadView(merged.connection, thread.id)?.turns ?? []).flatMap((turn) =>
         turn.attempts.filter(
           (attempt) =>
             reapsStaleProviderSession({
@@ -1387,7 +1387,7 @@ describe("importing Octant's data into Nightly", () => {
 
   it("records in each import the Code threads that import brought, and no Chat thread", () => {
     const paths = folders();
-    const codeThread = (id: string) => ({
+    const checkoutThread = (id: string) => ({
       kind: "thread-created",
       thread: {
         id,
@@ -1417,12 +1417,12 @@ describe("importing Octant's data into Nightly", () => {
     const firstCode = "0c7a0000-0000-4000-8000-000000000d11";
     const laterCode = "0c7a0000-0000-4000-8000-000000000d12";
     let octant = openStore(paths.octant);
-    append(octant, "code-thread", firstCode, "code.thread-created@1", codeThread(firstCode));
+    append(octant, "code-thread", firstCode, "code.thread-created@1", checkoutThread(firstCode));
     createThread(octant, ids.shared, "A Chat thread");
     octant.close();
     imported(runImport(paths));
     octant = openStore(paths.octant);
-    append(octant, "code-thread", laterCode, "code.thread-created@1", codeThread(laterCode));
+    append(octant, "code-thread", laterCode, "code.thread-created@1", checkoutThread(laterCode));
     octant.close();
     imported(runImport(paths));
 
@@ -1596,10 +1596,10 @@ describe("importing Octant's data into Nightly", () => {
 
   it("brings Work and Code threads waiting on a usage limit with their resumes settled, and takes Octant's next update for each later", () => {
     const paths = folders();
-    const workThread = "0c7a0000-0000-4000-8000-000000000f01";
-    const codeThread = "0c7a0000-0000-4000-8000-000000000f02";
+    const folderThread = "0c7a0000-0000-4000-8000-000000000f01";
+    const checkoutThread = "0c7a0000-0000-4000-8000-000000000f02";
     const workRow = (title: string, version: number) => ({
-      id: workThread,
+      id: folderThread,
       projectId: ids.project,
       title,
       lifecycle: "active",
@@ -1610,7 +1610,7 @@ describe("importing Octant's data into Nightly", () => {
       updatedAt: now,
     });
     const codeRow = (title: string, version: number) => ({
-      ...(codeThreadPayload(codeThread).thread as Record<string, unknown>),
+      ...(checkoutThreadPayload(checkoutThread).thread as Record<string, unknown>),
       title,
       version,
     });
@@ -1633,7 +1633,7 @@ describe("importing Octant's data into Nightly", () => {
       payload,
     });
     const rename = (store: Store, mode: "work" | "code", title: string) => {
-      const aggregateId = mode === "work" ? workThread : codeThread;
+      const aggregateId = mode === "work" ? folderThread : checkoutThread;
       const head = store.connection
         .prepare(
           "SELECT max(aggregate_version) AS head FROM event_journal WHERE aggregate_type = ? AND aggregate_id = ?",
@@ -1647,19 +1647,19 @@ describe("importing Octant's data into Nightly", () => {
       });
     };
     let octant = openStore(paths.octant);
-    append(octant, "work-thread", workThread, "work.thread-created@1", {
+    append(octant, "work-thread", folderThread, "work.thread-created@1", {
       kind: "thread-created",
       thread: workRow("Work waiting", 1),
     });
     append(
       octant,
       "code-thread",
-      codeThread,
+      checkoutThread,
       "code.thread-created@1",
-      codeThreadPayload(codeThread),
+      checkoutThreadPayload(checkoutThread),
     );
     for (const mode of ["work", "code"] as const) {
-      const aggregateId = mode === "work" ? workThread : codeThread;
+      const aggregateId = mode === "work" ? folderThread : checkoutThread;
       const row = mode === "work" ? workRow("Work waiting", 3) : codeRow("Code thread", 3);
       octant.journal.append({
         aggregate: { aggregateType: `${mode}-thread`, aggregateId },
@@ -1680,10 +1680,10 @@ describe("importing Octant's data into Nightly", () => {
 
     let merged = openStore(paths.nightly);
     expect(listPendingUsageResumes(merged.connection)).toEqual([]);
-    expect(readUsageResumeState(merged.connection, "work-thread", workThread)?.status).toBe(
+    expect(readUsageResumeState(merged.connection, "work-thread", folderThread)?.status).toBe(
       "invalidated",
     );
-    expect(readUsageResumeState(merged.connection, "code-thread", codeThread)?.status).toBe(
+    expect(readUsageResumeState(merged.connection, "code-thread", checkoutThread)?.status).toBe(
       "invalidated",
     );
     merged.close();
@@ -1698,8 +1698,8 @@ describe("importing Octant's data into Nightly", () => {
         )
         .filter((status) => status !== undefined)
         .at(-1);
-    expect(threadResume("work-thread", workThread)).toBe("invalidated");
-    expect(threadResume("code-thread", codeThread)).toBe("invalidated");
+    expect(threadResume("work-thread", folderThread)).toBe("invalidated");
+    expect(threadResume("code-thread", checkoutThread)).toBe("invalidated");
     // Commands compare the thread's own version with the stream's head, so the
     // settled row must carry the head's version or they refuse it as stale.
     const versionAtHead = (aggregateType: string, aggregateId: string) => {
@@ -1711,8 +1711,8 @@ describe("importing Octant's data into Nightly", () => {
       return { latest, head: rows.length };
     };
     for (const [type, id] of [
-      ["work-thread", workThread],
-      ["code-thread", codeThread],
+      ["work-thread", folderThread],
+      ["code-thread", checkoutThread],
     ] as const) {
       const { latest, head } = versionAtHead(type, id);
       expect(latest).toBe(head);
@@ -1730,11 +1730,11 @@ describe("importing Octant's data into Nightly", () => {
       eventsIn(paths.nightly, aggregateType, aggregateId)
         .map((entry) => (entry.payload.thread as { readonly title?: string } | undefined)?.title)
         .filter((title) => title !== undefined);
-    expect(titles("work-thread", workThread)).toContain("Work renamed in Octant");
-    expect(titles("code-thread", codeThread)).toContain("Code renamed in Octant");
+    expect(titles("work-thread", folderThread)).toContain("Work renamed in Octant");
+    expect(titles("code-thread", checkoutThread)).toContain("Code renamed in Octant");
     for (const [type, id] of [
-      ["work-thread", workThread],
-      ["code-thread", codeThread],
+      ["work-thread", folderThread],
+      ["code-thread", checkoutThread],
     ] as const) {
       const { latest, head } = versionAtHead(type, id);
       expect(latest).toBe(head);

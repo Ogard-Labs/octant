@@ -74,7 +74,7 @@ afterEach(async () => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
-function codeThread(overrides: Record<string, unknown> = {}): ThreadWithCheckout {
+function checkoutThread(overrides: Record<string, unknown> = {}): ThreadWithCheckout {
   return decodeThreadWithCheckout({
     id: "20000000-0000-4000-8000-000000000001",
     projectId: "40000000-0000-4000-8000-000000000001",
@@ -197,7 +197,7 @@ function harness(input: {
   readonly usesProjectToolchain?: CodeLanguageServiceOptions["usesProjectToolchain"];
 }): Harness {
   const state = {
-    thread: codeThread(),
+    thread: checkoutThread(),
     threads: [] as ThreadWithCheckout[],
     checkout: plainCheckout(),
     folders: new Map<string, string>(),
@@ -595,14 +595,14 @@ describe("Code language service authority", () => {
 
   it("refuses an archived or completed thread, a checkout mismatch, and an unavailable checkout without starting a server", async () => {
     const { test } = fake();
-    test.state.thread = codeThread({ lifecycle: "archived" });
+    test.state.thread = checkoutThread({ lifecycle: "archived" });
     test.state.threads = [test.state.thread];
     expect(await test.open("b.ts")).toEqual({ status: "refused", reason: "thread-inactive" });
-    test.state.thread = codeThread({ completedAt: now });
+    test.state.thread = checkoutThread({ completedAt: now });
     test.state.threads = [test.state.thread];
     expect(await test.open("b.ts")).toEqual({ status: "refused", reason: "thread-inactive" });
 
-    test.state.thread = codeThread({ checkoutId: "30000000-0000-4000-8000-000000000009" });
+    test.state.thread = checkoutThread({ checkoutId: "30000000-0000-4000-8000-000000000009" });
     test.state.threads = [test.state.thread];
     expect(
       await test.service.syncDocument(
@@ -617,7 +617,7 @@ describe("Code language service authority", () => {
       ),
     ).toEqual({ status: "refused", reason: "checkout-mismatch" });
 
-    test.state.thread = codeThread();
+    test.state.thread = checkoutThread();
     test.state.threads = [test.state.thread];
     test.state.checkout = plainCheckout("unavailable");
     expect(await test.open("b.ts")).toEqual({ status: "refused", reason: "checkout-unavailable" });
@@ -775,7 +775,7 @@ describe("Code language service authority", () => {
       });
       expect(await test.open(file)).toMatchObject({ status: "refused", reason: "plan-read-only" });
       expect(environments).toEqual([]);
-      test.state.thread = codeThread({ executionPolicy: "approval-gated" });
+      test.state.thread = checkoutThread({ executionPolicy: "approval-gated" });
       test.state.threads = [test.state.thread];
       expect((await test.open(file)).status).toBe("synced");
       expect(environments).toHaveLength(1);
@@ -843,15 +843,15 @@ describe("Code language service authority", () => {
         },
       },
     });
-    test.state.thread = codeThread({ executionPolicy: "full-access" });
+    test.state.thread = checkoutThread({ executionPolicy: "full-access" });
     // Two other Projects: one bound to the same folder, which gives its
     // thread a checkout id of its own, and one bound to a folder beside it.
-    const sameFolder = codeThread({
+    const sameFolder = checkoutThread({
       id: "20000000-0000-4000-8000-000000000003",
       projectId: "40000000-0000-4000-8000-000000000003",
       checkoutId: "30000000-0000-4000-8000-000000000003",
     });
-    const beside = codeThread({
+    const beside = checkoutThread({
       id: "20000000-0000-4000-8000-000000000004",
       projectId: "40000000-0000-4000-8000-000000000004",
       checkoutId: "30000000-0000-4000-8000-000000000004",
@@ -948,7 +948,7 @@ describe("Code language service authority", () => {
       setting.on = true;
       expect(await test.open("b.ts")).toEqual({ status: "refused", reason: "plan-read-only" });
 
-      test.state.thread = codeThread({ executionPolicy: "approval-gated" });
+      test.state.thread = checkoutThread({ executionPolicy: "approval-gated" });
       test.state.threads = [test.state.thread];
       expect(await test.open("b.ts")).toEqual({ status: "refused", reason: "approval-required" });
       approved = true;
@@ -984,7 +984,7 @@ describe("Code language service authority", () => {
         approved: () => false,
       });
       setting.on = true;
-      test.state.thread = codeThread({ executionPolicy: "full-access" });
+      test.state.thread = checkoutThread({ executionPolicy: "full-access" });
       test.state.threads = [test.state.thread];
       expect(await test.open("b.ts", { principal: "remote-device" })).toEqual({
         status: "refused",
@@ -1000,7 +1000,7 @@ describe("Code language service authority", () => {
 
     it("stops the bundled copy's server when the setting turns on, and the Project's when it turns off", async () => {
       const { test, setting, prepared } = toolchain();
-      test.state.thread = codeThread({ executionPolicy: "full-access" });
+      test.state.thread = checkoutThread({ executionPolicy: "full-access" });
       test.state.threads = [test.state.thread];
       const bundled = syncedFileId(await test.open("b.ts"));
       setting.on = true;
@@ -1038,7 +1038,7 @@ describe("Code language service authority", () => {
         approvals: { holds: () => true, record: () => "recorded" },
         usesProjectToolchain: () => true,
       });
-      test.state.thread = codeThread({ executionPolicy: "full-access" });
+      test.state.thread = checkoutThread({ executionPolicy: "full-access" });
       test.state.threads = [test.state.thread];
       expect(await test.open("b.ts")).toEqual({ status: "unavailable", reason: "crashed" });
       expect(test.launches()).toBe(0);
@@ -1057,7 +1057,7 @@ describe("Code language service authority", () => {
       reason: "file-outside-thread",
     });
     const fileId = syncedFileId(await test.open("b.ts"));
-    const sibling = codeThread({ id: "20000000-0000-4000-8000-000000000002" });
+    const sibling = checkoutThread({ id: "20000000-0000-4000-8000-000000000002" });
     test.state.threads = [test.state.thread, sibling];
     expect(await test.diagnostics(fileId, sibling.id)).toEqual({
       status: "refused",
@@ -1096,10 +1096,10 @@ describe("Code language service reads for an agent", () => {
     test.state.reach = false;
     expect(await test.agent("b.ts")).toEqual({ status: "refused", reason: "no-reach" });
     test.state.reach = true;
-    test.state.thread = codeThread({ lifecycle: "archived" });
+    test.state.thread = checkoutThread({ lifecycle: "archived" });
     test.state.threads = [test.state.thread];
     expect(await test.agent("b.ts")).toEqual({ status: "refused", reason: "thread-inactive" });
-    test.state.thread = codeThread();
+    test.state.thread = checkoutThread();
     test.state.threads = [test.state.thread];
     expect(await test.agent("escape.ts")).toEqual({
       status: "refused",
@@ -1282,7 +1282,7 @@ describe("Code language service reads for an agent", () => {
         },
       },
     );
-    test.state.thread = codeThread({ executionPolicy: "approval-gated" });
+    test.state.thread = checkoutThread({ executionPolicy: "approval-gated" });
     test.state.threads = [test.state.thread];
     const refused = { status: "refused", reason: "local-host-required" };
     expect(await test.agent("b.ts")).toEqual(refused);
@@ -1318,14 +1318,14 @@ describe("Code language service reads for an agent", () => {
     expect(offered("plan")).toBe(false);
 
     // Plan refuses the class even while the server runs for another thread.
-    test.state.thread = codeThread({ executionPolicy: "plan" });
+    test.state.thread = checkoutThread({ executionPolicy: "plan" });
     test.state.threads = [test.state.thread];
     expect(await test.agent("b.ts")).toEqual({ status: "refused", reason: "plan-read-only" });
 
     // An approval that no longer covers the server ends the agent's reads
     // before the server itself is stopped, and once it stops the agent does
     // not bring it back.
-    test.state.thread = codeThread({ executionPolicy: "approval-gated" });
+    test.state.thread = checkoutThread({ executionPolicy: "approval-gated" });
     test.state.threads = [test.state.thread];
     approved = false;
     expect(await test.agent("b.ts")).toEqual({ status: "refused", reason: "approval-required" });
@@ -1357,7 +1357,7 @@ describe("Code language service reads for an agent", () => {
       },
     });
     // Stored below Full access, effective posture is Full access (e.g. a window session grant).
-    test.state.thread = codeThread({ executionPolicy: "approval-gated" });
+    test.state.thread = checkoutThread({ executionPolicy: "approval-gated" });
     test.state.threads = [test.state.thread];
 
     expect(
@@ -1390,7 +1390,7 @@ describe("Code language service reads for an agent", () => {
 
     // A thread stored at Full access whose active turn is narrowed below Full
     // access cannot use or keep alive an unapproved server.
-    test.state.thread = codeThread({ executionPolicy: "full-access" });
+    test.state.thread = checkoutThread({ executionPolicy: "full-access" });
     test.state.threads = [test.state.thread];
     effectivePosture = "approval-gated";
     expect(await test.agent("b.ts")).toEqual({ status: "refused", reason: "approval-required" });
@@ -1406,7 +1406,7 @@ describe("Code language service reads for an agent", () => {
     const windowB = decodeWindowId("10000000-0000-4000-8000-000000000002");
     const paths = workspace();
     const log = join(paths.root, "server.log");
-    const thread = codeThread({ executionPolicy: "full-access" });
+    const thread = checkoutThread({ executionPolicy: "full-access" });
     const liveWindows = new Set<string>([String(windowA), String(windowB)]);
     const workspaceFor = (id: WindowId) => ({
       ...defaultWindowWorkspace(id),
@@ -1499,7 +1499,7 @@ describe("Code language service reads for an agent", () => {
         },
       },
     );
-    test.state.thread = codeThread({ executionPolicy: "approval-gated" });
+    test.state.thread = checkoutThread({ executionPolicy: "approval-gated" });
     test.state.threads = [test.state.thread];
     const fileId = syncedFileId(await test.open("a.ts"));
     for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -1511,7 +1511,7 @@ describe("Code language service reads for an agent", () => {
       status: "refused",
       reason: "local-host-required",
     });
-    test.state.thread = codeThread({ executionPolicy: "full-access" });
+    test.state.thread = checkoutThread({ executionPolicy: "full-access" });
     test.state.threads = [test.state.thread];
     expect(await test.agent("b.ts")).toEqual({ status: "unavailable", reason: "crashed" });
     expect(test.launches()).toBe(3);
@@ -1740,7 +1740,7 @@ describe("Code language service against a hostile server", () => {
 
     syncedFileId(await test.open("b.ts"));
     expect(test.launches()).toBe(2);
-    test.state.thread = codeThread({ lifecycle: "archived" });
+    test.state.thread = checkoutThread({ lifecycle: "archived" });
     test.state.threads = [test.state.thread];
     await test.service.sweep();
     await eventually(() => logged(log).filter((entry) => entry.method === "exit").length === 2);
@@ -1824,9 +1824,9 @@ describe("Code language service against a hostile server", () => {
       context: {
         root: paths.checkout,
         hostId: "host",
-        projectId: codeThread().projectId,
-        threadId: codeThread().id,
-        checkoutId: codeThread().checkoutId,
+        projectId: checkoutThread().projectId,
+        threadId: checkoutThread().id,
+        checkoutId: checkoutThread().checkoutId,
         sessionId: "language-close-cleanup",
         provider: "codex",
       },
@@ -1907,8 +1907,8 @@ describe("Code language service against a hostile server", () => {
       cacheDirectory: join(paths.cacheRoot, "egress-once"),
       cacheRoot: paths.cacheRoot,
       egress: {
-        projectId: codeThread().projectId,
-        threadId: codeThread().id,
+        projectId: checkoutThread().projectId,
+        threadId: checkoutThread().id,
         checkoutTainted: () => false,
       },
     });

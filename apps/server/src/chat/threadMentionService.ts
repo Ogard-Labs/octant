@@ -35,7 +35,7 @@ import {
   type WindowWorkspace,
   type AggregateVersion,
   type SideChatSourceVersionFact,
-  type ChatThreadView,
+  type FolderlessThreadView,
   type SideChatDraftReturnReference,
 } from "@octant/contracts";
 import {
@@ -157,7 +157,7 @@ export interface SideChatThreadFactory {
 
 export interface ThreadMentionServiceOptions {
   /** Host-owned Chat read, used only after revalidating the linked source's Open authority. */
-  readonly readSidecar?: (threadId: ThreadId) => ChatThreadView | undefined;
+  readonly readSidecar?: (threadId: ThreadId) => FolderlessThreadView | undefined;
   readonly directories: ReadonlyArray<ThreadMentionDirectory>;
   readonly sidecars: SideChatSidecarStore;
   readonly sideChatThreads: SideChatThreadFactory;
@@ -275,7 +275,7 @@ export class ThreadMentionService {
       this.#readSidecar === undefined
     )
       return undefined;
-    let view: ChatThreadView | undefined;
+    let view: FolderlessThreadView | undefined;
     try {
       view = this.#readSidecar(sidecar.sidecarThreadId);
     } catch {
@@ -895,7 +895,7 @@ export function sideChatReturnContextResolver(
  * what Chat's own bootstrap and thread read allow: a thread the read refuses
  * is simply absent, so the mention surface adds no authority of its own.
  */
-export function createChatThreadMentionDirectory(input: {
+export function createFolderlessThreadMentionDirectory(input: {
   readonly bootstrap: () => Promise<{
     readonly threads: ReadonlyArray<{
       readonly id: ThreadId;
@@ -1021,25 +1021,25 @@ export function createChatThreadMentionDirectory(input: {
  * selection only while the claim is unfinished, so this never overwrites a
  * choice the user made on a sidecar that already opened.
  */
-export function createChatSideChatThreadFactory(input: {
+export function createFolderlessSideChatFactory(input: {
   readonly execute: (command: unknown) => Promise<unknown>;
   /** The thread as Chat would open it, or `undefined` when it does not exist. */
   readonly read: (threadId: ThreadId) => unknown;
 }): SideChatThreadFactory {
   return {
     async ensure({ threadId, title, providerInstanceId, modelId }) {
-      let thread = chatThreadFacts(input.read(threadId));
+      let thread = folderlessThreadFacts(input.read(threadId));
       let created = false;
       if (thread === undefined) {
         try {
-          thread = chatThreadFacts(
+          thread = folderlessThreadFacts(
             await input.execute({ kind: "create-chat-thread", threadId, title }),
           );
           created = true;
         } catch (error) {
           // A create that lost to another writer of the same claim is not a
           // second sidecar: the claim names one thread, so adopt it.
-          thread = chatThreadFacts(input.read(threadId));
+          thread = folderlessThreadFacts(input.read(threadId));
           if (thread === undefined) throw error;
         }
       }
@@ -1066,7 +1066,7 @@ export function createChatSideChatThreadFactory(input: {
  * The thread facts both a Chat read and a Chat create result carry, or
  * `undefined` when neither holds a thread.
  */
-function chatThreadFacts(value: unknown):
+function folderlessThreadFacts(value: unknown):
   | {
       readonly version?: unknown;
       readonly providerInstanceId?: unknown;
@@ -1093,7 +1093,7 @@ function chatThreadFacts(value: unknown):
  * Projects it may already open. Reading the raw thread projection here would
  * skip that Project check and leak another Project's thread titles.
  */
-export function createWorkThreadMentionDirectory(input: {
+export function createFolderThreadMentionDirectory(input: {
   readonly bootstrap: (windowId: WindowId) => Promise<{
     readonly threads: ReadonlyArray<{
       readonly id: ThreadId;
@@ -1207,7 +1207,7 @@ export function createWorkThreadMentionDirectory(input: {
  * operation-scoped evidence read the Code workspace itself uses, which
  * re-authorizes the thread on every call.
  */
-export function createCodeThreadMentionDirectory(input: {
+export function createCheckoutThreadMentionDirectory(input: {
   readonly bootstrap: (windowId: WindowId) => Promise<{
     readonly threads: ReadonlyArray<{
       readonly id: ThreadId;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ChatThreadView } from "@octant/contracts";
+import type { FolderlessThreadView } from "@octant/contracts";
 import { turnReplyText } from "./chatReply";
 
 function content(id: string, body: string) {
@@ -20,7 +20,7 @@ function view(attempts: ReadonlyArray<{ outcome: string; refs: ReadonlyArray<str
       },
     ],
     contents: ids.map((id) => content(id, `text of ${id}`)),
-  } as unknown as ChatThreadView;
+  } as unknown as FolderlessThreadView;
 }
 
 describe("the reply text of a turn", () => {
@@ -44,7 +44,7 @@ describe("the reply text of a turn", () => {
         },
       ],
       contents: [content("a", "Claim.citeturn"), content("b", "9view0 Next sentence.")],
-    } as unknown as ChatThreadView;
+    } as unknown as FolderlessThreadView;
     expect(turnReplyText(split, "turn-1")).toBe("Claim. Next sentence.");
   });
 

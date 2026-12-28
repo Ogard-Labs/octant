@@ -2,7 +2,7 @@ import type {
   CodeCommand,
   CodeCommandResult,
   ThreadWithCheckout,
-  CodeThreadWorktreeMoveRefusal,
+  ThreadWorktreeMoveRefusal,
   ProviderExecutionPolicy,
   WindowId,
   ThreadId,
@@ -191,7 +191,7 @@ export async function runAllowedWorktreeMove(
 
 /** Why a move into a worktree was refused, in the person's words. */
 export function worktreeMoveRefusalText(
-  reason: CodeThreadWorktreeMoveRefusal,
+  reason: ThreadWorktreeMoveRefusal,
   paths?: ReadonlyArray<string>,
   nested?: {
     readonly submodulePaths?: ReadonlyArray<string>;

@@ -95,8 +95,8 @@ import {
   type CodePlannerProposalCommand,
   CodePlannerProposalOutcome,
   CodePlannerView,
-  CodeThreadFollowUpUpdated,
-  CodeThreadFollowUpView,
+  CheckoutThreadFollowUpUpdated,
+  CheckoutThreadFollowUpView,
   type ProjectId,
   type CodeOperationCommand,
   CodeConversationPage,
@@ -116,8 +116,8 @@ import {
   type CodeRelativePath,
   CodeRepositoryTestListing,
   CodeRepositoryTestStatus,
-  type CodeThreadView,
-  CodeThreadViewCleanup,
+  type CheckoutThreadView,
+  CheckoutThreadViewCleanup,
   MAX_CODE_OPERATION_EVIDENCE_BYTES,
   MAX_CODE_ATTACHMENT_BYTES,
   MAX_CODE_OPERATION_TEXT_BYTES,
@@ -280,7 +280,7 @@ export interface CodeClient extends Partial<ProjectHookClient> {
   }): Promise<CodeArchivedThreads>;
   /** Message search over the Code threads the host lists for this window. */
   searchTranscript(query: string): Promise<CodeTranscriptSearch>;
-  thread(threadId: ThreadId, signal?: AbortSignal): Promise<CodeThreadView>;
+  thread(threadId: ThreadId, signal?: AbortSignal): Promise<CheckoutThreadView>;
   execute(
     command: CodeCommand,
     signal?: AbortSignal,
@@ -391,8 +391,8 @@ export interface CodeClient extends Partial<ProjectHookClient> {
    * non-local client composites can report unavailability honestly.
    */
   readBranchesToPush?(signal?: AbortSignal): Promise<CodeBranchesToPushView>;
-  readFollowUp(threadId: ThreadId): Promise<CodeThreadFollowUpView>;
-  executeFollowUp(command: CodeFollowUpCommand): Promise<CodeThreadFollowUpUpdated>;
+  readFollowUp(threadId: ThreadId): Promise<CheckoutThreadFollowUpView>;
+  executeFollowUp(command: CodeFollowUpCommand): Promise<CheckoutThreadFollowUpUpdated>;
   /**
    * A Code Project's planner designation and its pending work proposals.
    *
@@ -1151,7 +1151,7 @@ export function createCodeClient(options: CodeClientOptions): CodeClient {
           options.baseUrl,
         ).toString(),
         { method: "GET", headers },
-        decodeHostAnswer(CodeThreadFollowUpView),
+        decodeHostAnswer(CheckoutThreadFollowUpView),
       );
     },
     async executeFollowUp(command) {
@@ -1172,7 +1172,7 @@ export function createCodeClient(options: CodeClientOptions): CodeClient {
           headers: { ...headers, "content-type": "application/json" },
           body: JSON.stringify(validated),
         },
-        decodeHostAnswer(CodeThreadFollowUpUpdated),
+        decodeHostAnswer(CheckoutThreadFollowUpUpdated),
       );
     },
     readPlanner(projectId) {
@@ -2116,7 +2116,7 @@ function decodeBootstrap(value: unknown): CodeBootstrap {
   return decodeHostAnswer(CodeBootstrap)(value);
 }
 
-function decodeThreadView(value: unknown): CodeThreadView {
+function decodeThreadView(value: unknown): CheckoutThreadView {
   if (
     !isRecord(value) ||
     !(
@@ -2136,19 +2136,19 @@ function decodeThreadView(value: unknown): CodeThreadView {
   return {
     thread: decodeHostAnswer(ThreadWithCheckout)(value.thread),
     checkout: decodeHostAnswer(CodeCheckoutIdentity)(value.checkout),
-    lastSequence: value.lastSequence as CodeThreadView["lastSequence"],
+    lastSequence: value.lastSequence as CheckoutThreadView["lastSequence"],
     ...cleanupOf(value.worktreeCleanup),
   };
 }
 
 /** A standing this build does not know is left out: the thread still reads, as it did before. */
 function cleanupOf(value: unknown): {
-  readonly worktreeCleanup?: CodeThreadView["worktreeCleanup"];
+  readonly worktreeCleanup?: CheckoutThreadView["worktreeCleanup"];
 } {
   try {
     return value === undefined
       ? {}
-      : { worktreeCleanup: decodeHostAnswer(CodeThreadViewCleanup)(value) };
+      : { worktreeCleanup: decodeHostAnswer(CheckoutThreadViewCleanup)(value) };
   } catch {
     return {};
   }

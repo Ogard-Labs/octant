@@ -2070,7 +2070,7 @@ const ProjectWorkspaceTab = Schema.Struct({
   title: NonEmptyTrimmedString,
 });
 
-const ChatThreadWorkspaceTab = Schema.Struct({
+const FolderlessWorkspaceTab = Schema.Struct({
   kind: Schema.Literal("chat-thread"),
   id: WorkspaceTabId,
   threadId: ThreadId,
@@ -2078,7 +2078,7 @@ const ChatThreadWorkspaceTab = Schema.Struct({
   title: NonEmptyTrimmedString,
 });
 
-const WorkThreadWorkspaceTab = Schema.Struct({
+const FolderWorkspaceTab = Schema.Struct({
   kind: Schema.Literal("work-thread"),
   id: WorkspaceTabId,
   threadId: ThreadId,
@@ -2106,7 +2106,7 @@ const CodeFileWorkspaceTab = Schema.Struct({
   relativePath: CodeProjectFilePath,
 });
 
-const codeThreadSurface = <K extends string>(kind: K) =>
+const checkoutThreadSurface = <K extends string>(kind: K) =>
   Schema.Struct({ kind: Schema.Literal(kind), ...CodeWorkspaceTabFields });
 
 const CodeTerminalWorkspaceTab = Schema.Struct({
@@ -2127,7 +2127,7 @@ const CodeTestWorkspaceTab = Schema.Struct({
   ...CodeWorkspaceTabFields,
   testRunId: Schema.optional(CodeTestRunId),
 });
-const CodeGitWorkspaceTab = codeThreadSurface("code-git");
+const CodeGitWorkspaceTab = checkoutThreadSurface("code-git");
 /**
  * A pull request tab in Code. Without `pullRequest` it is the thread's own
  * delivery pull request, observed from its checkout. With `pullRequest` it is
@@ -2146,7 +2146,7 @@ const CodePrWorkspaceTab = Schema.Struct({
   hostId: Schema.optional(HostId),
   pullRequest: Schema.optional(ThreadBoardPullRequestIdentity),
 }).check(Schema.makeFilter((tab) => tab.threadId !== undefined || tab.pullRequest !== undefined));
-const CodeLocalReviewWorkspaceTab = codeThreadSurface("code-local-review");
+const CodeLocalReviewWorkspaceTab = checkoutThreadSurface("code-local-review");
 const AppleWorkbenchWorkspaceTab = Schema.Struct({
   kind: Schema.Literal("apple-workbench"),
   ...CodeWorkspaceTabFields,
@@ -2280,8 +2280,8 @@ export const WorkspaceTab = Schema.Union([
   DraftThreadWorkspaceTab,
   SettingsWorkspaceTab,
   ProjectWorkspaceTab,
-  ChatThreadWorkspaceTab,
-  WorkThreadWorkspaceTab,
+  FolderlessWorkspaceTab,
+  FolderWorkspaceTab,
   CodeOverviewWorkspaceTab,
   CodeFileWorkspaceTab,
   CodeTerminalWorkspaceTab,

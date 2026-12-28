@@ -19,8 +19,8 @@ import {
   decodeChatFailure,
   decodeThreadId,
   type ThreadId,
-  decodeChatThreadWindow,
-  decodeChatThreadWindowRequest,
+  decodeFolderlessThreadWindow,
+  decodeFolderlessThreadWindowRequest,
   decodeCodeEvidenceContentId,
   decodeProjectId,
   MAX_CHAT_NDJSON_LINE_BYTES,
@@ -33,8 +33,8 @@ import {
   type ChatEventFrame,
   type ChatFailure,
   type ThreadWithoutFolder,
-  type ChatThreadView,
-  type ChatThreadWindowRequest,
+  type FolderlessThreadView,
+  type FolderlessThreadWindowRequest,
   type ProjectId,
 } from "@octant/contracts";
 import { Schema } from "effect";
@@ -148,7 +148,7 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
       origin,
     );
 
-  const readChatThreadProjectId = (threadId: ThreadId): string | undefined => {
+  const readFolderlessThreadProjectId = (threadId: ThreadId): string | undefined => {
     try {
       const projectId = dependencies.service.readThread(threadId).projectId;
       return projectId === undefined ? undefined : String(projectId);
@@ -175,7 +175,11 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
     if (command.kind === "update-chat-settings") {
       return hubActRefusal(scope, undefined, action);
     }
-    const currentRefusal = hubActRefusal(scope, readChatThreadProjectId(command.threadId), action);
+    const currentRefusal = hubActRefusal(
+      scope,
+      readFolderlessThreadProjectId(command.threadId),
+      action,
+    );
     if (currentRefusal !== undefined) return currentRefusal;
     if (command.kind === "move-chat-thread") {
       const targetProjectId =
@@ -489,7 +493,7 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
           );
         }
         checkReader(threadId);
-        const page = decodeChatThreadWindow(
+        const page = decodeFolderlessThreadWindow(
           dependencies.service.readWindow(threadId, windowRequest),
         );
         return jsonResponse(
@@ -975,7 +979,7 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
             dependencies.hubActScope?.(),
             attachmentThreadId === undefined
               ? undefined
-              : readChatThreadProjectId(attachmentThreadId),
+              : readFolderlessThreadProjectId(attachmentThreadId),
             "turn",
           );
           if (refusal !== undefined) {
@@ -1031,7 +1035,7 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
           if (boundPrincipalIsHubIntroduced(request)) {
             const refusal = hubActRefusal(
               dependencies.hubActScope?.(),
-              readChatThreadProjectId(threadId),
+              readFolderlessThreadProjectId(threadId),
               "turn",
             );
             if (refusal !== undefined) {
@@ -1268,7 +1272,7 @@ function decodeStrictThreadHeader(value: string | null): ThreadId {
 }
 
 function findAttachmentMetadata(
-  view: ChatThreadView,
+  view: FolderlessThreadView,
   attachmentId: ChatAttachment["id"],
 ): ChatAttachment | undefined {
   return view.attachments.find((attachment) => String(attachment.id) === String(attachmentId));
@@ -1314,7 +1318,7 @@ function jsonResponse(
  * page, because a client that asked for an earlier page must never be handed
  * the newest one in its place.
  */
-function readThreadWindowRequest(url: URL): ChatThreadWindowRequest | undefined {
+function readThreadWindowRequest(url: URL): FolderlessThreadWindowRequest | undefined {
   const anchors = ["before", "after", "through"] as const;
   const keys = [...url.searchParams.keys()];
   const limit = url.searchParams.getAll("limit");
@@ -1332,7 +1336,7 @@ function readThreadWindowRequest(url: URL): ChatThreadWindowRequest | undefined 
     if (value !== null) named[anchor] = value;
   }
   try {
-    return decodeChatThreadWindowRequest({ limit: Number(limit[0]), ...named });
+    return decodeFolderlessThreadWindowRequest({ limit: Number(limit[0]), ...named });
   } catch {
     return undefined;
   }
@@ -1514,7 +1518,7 @@ function legacyAttempt(attempt: ChatAttempt): ChatAttempt {
 function legacyTurn(turn: ChatTurn): ChatTurn {
   return { ...turn, attempts: turn.attempts.map(legacyAttempt) };
 }
-function legacyThread(view: ChatThreadView): ChatThreadView {
+function legacyThread(view: FolderlessThreadView): FolderlessThreadView {
   return { ...view, turns: view.turns.map(legacyTurn) };
 }
 function legacyEvent(event: ChatEventFrame["event"]): ChatEventFrame["event"] {

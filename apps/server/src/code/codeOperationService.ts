@@ -1581,7 +1581,7 @@ type CodeOperationTurnResult = {
  * shown. It carries no title, mode, or placement, so a refused Open leaks
  * nothing beyond the opaque id the sender already had.
  */
-export type CodeThreadMentionContext =
+export type CheckoutThreadMentionContext =
   | {
       readonly kind: "resolved";
       readonly threadId: MentionableThreadId;
@@ -2047,7 +2047,7 @@ export interface CodeOperationServiceOptions {
     readonly readerThreadId: string;
     readonly windowId: WindowId;
     readonly observeConnectorSource?: (source: ConnectorHistoryHandoffSource) => void;
-  }) => Promise<ReadonlyArray<CodeThreadMentionContext>>;
+  }) => Promise<ReadonlyArray<CheckoutThreadMentionContext>>;
   /**
    * Resolves the `@file` mentions a Code turn names.
    *
@@ -9762,7 +9762,7 @@ export class CodeOperationService {
       );
     const resolve = this.#options.resolveThreadMentionContext;
     if (resolve === undefined) return unreadable();
-    let resolved: ReadonlyArray<CodeThreadMentionContext>;
+    let resolved: ReadonlyArray<CheckoutThreadMentionContext>;
     try {
       resolved = await resolve({
         threadMentionIds,

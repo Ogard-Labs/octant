@@ -13,14 +13,14 @@ import type { ProjectId } from "@octant/contracts/projects";
 import type { CanvasThreadReferenceCard } from "@octant/contracts/canvas-cards";
 import { decodeWorkspaceTabId } from "@octant/contracts/shell";
 import type { ProviderRegistrySnapshot } from "@octant/contracts/providers";
-import type { ThreadWithFolderGrant } from "@octant/contracts/work-threads";
+import type { ThreadWithFolderGrant } from "@octant/contracts/folder-threads";
 import { buildModelPickerGroups, type PickerGroup } from "@octant/domain";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { HomePinningContext } from "../home/homePinningContext";
 import { CanvasWorkspaceTab } from "../canvas/CanvasWorkspaceTab";
 import { createChatReadCursorStore, useChatController } from "../chat/useChatController";
 import { ThreadAsksContext } from "../transcript/threadAsks";
-import { CodeThreadWorkspace } from "../code/CodeThreadWorkspace";
+import { CheckoutWorkspace } from "../code/CheckoutWorkspace";
 import { createCodeReadCursorStore } from "../code/codeControllerState";
 import { useCodeController } from "../code/useCodeController";
 import type { MachineChangeRevisions } from "../polling/useMachineChangeFeed";
@@ -54,8 +54,8 @@ import { useDeviceApprovals } from "./deviceApprovals";
 import type { CitedFile } from "../markdown/citedFile";
 import type { CodeReviewFileRequest } from "../code/codeReviewNavigation";
 import {
-  RemoteCodeThreadStart,
-  type RemoteCodeThreadStartProps,
+  RemoteCheckoutThreadStart,
+  type RemoteCheckoutThreadStartProps,
   type createPairedThreadDraft,
 } from "./RemoteThreadStart";
 import { HostProviderAccountsContext } from "../providers/hostProviderAccounts";
@@ -67,7 +67,7 @@ import "../styles/machine-connections-map.css";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { createWorkReadCursorStore } from "../work/workReadCursors";
-import { useWorkThreadNavigation } from "../work/useWorkThreadNavigation";
+import { useFolderThreadNavigation } from "../work/useFolderThreadNavigation";
 import {
   canvasClientFor,
   externalContentClientFor,
@@ -263,9 +263,9 @@ const QUIET_READING: ReplyDetailReading = { defaultLevel: "low", threads: [] };
 const ChatWorkspace = lazy(() =>
   import("../chat/ChatWorkspace").then((module) => ({ default: module.ChatWorkspace })),
 );
-const WorkThreadWorkspace = lazy(() =>
-  import("../work/WorkThreadWorkspace").then((module) => ({
-    default: module.WorkThreadWorkspace,
+const FolderWorkspace = lazy(() =>
+  import("../work/FolderWorkspace").then((module) => ({
+    default: module.FolderWorkspace,
   })),
 );
 
@@ -433,7 +433,7 @@ function RemoteModeSurface(
     () => createWorkReadCursorStore(undefined, readSync),
     [readSync],
   );
-  const work = useWorkThreadNavigation(props.clients.workThread, {
+  const work = useFolderThreadNavigation(props.clients.folderThread, {
     watchedThreadId: props.selected?.mode === "work" ? props.selected.threadId : undefined,
     navigationRefreshMs: props.machineChanges ? REMOTE_RECOVERY_READ_MS : 5_000,
     ...(props.machineChanges ? { changeRevision: props.machineChanges.workNavigation } : {}),
@@ -502,7 +502,7 @@ function RemoteModeSurface(
         ...(common.actsAsHostPerson
           ? {
               work: {
-                threadClient: props.clients.workThread,
+                threadClient: props.clients.folderThread,
                 turnClient: props.clients.workTurn,
                 providerGroups: groups.work,
                 onCreated: (thread: ThreadWithFolderGrant) => {
@@ -589,7 +589,7 @@ function RemoteModeSurface(
           key={accessDestination}
           mode={accessDestination}
           projectClient={props.clients.project}
-          workThreadClient={props.clients.workThread}
+          folderThreadClient={props.clients.folderThread}
         />
       ) : null}
       {props.actsAsHostPerson === true && props.readOnly !== true && props.mode !== "chat" ? (
@@ -753,7 +753,7 @@ function pairedQuestions(
 
 function RemoteWorkSurface(
   props: RemoteSurfaceProps & {
-    readonly workNavigation: ReturnType<typeof useWorkThreadNavigation>;
+    readonly workNavigation: ReturnType<typeof useFolderThreadNavigation>;
     readonly activeThread: ThreadWithFolderGrant;
   },
 ) {
@@ -794,7 +794,7 @@ function RemoteWorkSurface(
         })}
       >
         <OutsideContentRow />
-        <RemoteWorkThreadWithTools
+        <RemoteFolderThreadWithTools
           browserClient={props.actsAsHostPerson ? props.clients.browserAutomation : undefined}
           desktopClient={props.connected && !props.readOnly ? props.clients.desktop : undefined}
           onDesktopOpen={() => setDesktopOpenedThreadId(String(activeThread.id))}
@@ -806,7 +806,7 @@ function RemoteWorkSurface(
           threadId={String(activeThread.id)}
         >
           <Suspense fallback={<OctantEmpty state="loading" title="Loading conversation" />}>
-            <WorkThreadWorkspace
+            <FolderWorkspace
               actsAsHostPerson={props.actsAsHostPerson}
               pairedDevice
               readOnly={props.readOnly === true}
@@ -828,7 +828,7 @@ function RemoteWorkSurface(
               onOpenCanvas={props.onOpenCanvas}
               onOpenCanvasInSidebar={props.onOpenCanvas}
               canvasOpenLabel="Open artifact"
-              threadClient={props.clients.workThread}
+              threadClient={props.clients.folderThread}
               turnClient={props.clients.workTurn}
               mutationClient={props.clients.workMutation}
               requestClient={props.clients.workRequest}
@@ -844,7 +844,7 @@ function RemoteWorkSurface(
               onThreadUpdated={workNavigation.applyThread}
             />
           </Suspense>
-        </RemoteWorkThreadWithTools>
+        </RemoteFolderThreadWithTools>
       </OutsideContentProvider>
     </ThreadAsksContext>
   );
@@ -855,7 +855,7 @@ function RemoteWorkSurface(
  * Vitals beside it, for the host's own person: the same tool row and panel as
  * a Code thread's.
  */
-function RemoteWorkThreadWithTools(props: {
+function RemoteFolderThreadWithTools(props: {
   readonly browserClient: RemoteProductClients["browserAutomation"];
   readonly desktopClient?: RemoteProductClients["desktop"];
   readonly onDesktopOpen?: () => void;
@@ -1093,13 +1093,13 @@ function useRemoteCodeController(
 
 function RemoteCodeStart(
   props: RemoteCodeSurfaceProps &
-    Pick<RemoteCodeThreadStartProps, "controller" | "onCreated" | "workspace">,
+    Pick<RemoteCheckoutThreadStartProps, "controller" | "onCreated" | "workspace">,
 ) {
   const { controller } = props;
   const terminalSessionClient =
     props.actsAsHostPerson && !props.readOnly ? props.clients.terminalSessions : undefined;
   return (
-    <RemoteCodeThreadStart
+    <RemoteCheckoutThreadStart
       actsAsHostPerson={props.actsAsHostPerson}
       codeClient={props.clients.code}
       connected={props.connected}
@@ -1466,7 +1466,7 @@ function RemoteCodeConversation(
           className="remote-code-thread"
           data-tool={activeTool === undefined ? "closed" : "open"}
         >
-          <CodeThreadWorkspace
+          <CheckoutWorkspace
             {...(attributionTurn !== undefined &&
             String(attributionTurn.threadId) === String(activeThreadId)
               ? {

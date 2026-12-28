@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { scriptedWorkflowThreadLinkId } from "./scriptedWorkflowEventStore";
 import {
   createCodeProject,
-  createCodeThread,
+  createCheckoutThread,
   startCodeTurnAs,
   type CodeFixtureProject,
 } from "./scriptedWorkflowCodeTurns.test-support";
@@ -110,9 +110,9 @@ function markerOf(request: FixtureRequest): string | undefined {
 
 /** A thread for `env` at the access given; returns its id. */
 async function threadFor(fixture: Fixture, env: Env, access: Access): Promise<string> {
-  if (env.mode === "work") return fixture.host.createWorkThread({ access });
+  if (env.mode === "work") return fixture.host.createFolderThread({ access });
   const policy = access === "ask-first" ? "approval-gated" : access;
-  return createCodeThread(fixture.host, fixture.project, policy);
+  return createCheckoutThread(fixture.host, fixture.project, policy);
 }
 
 interface TurnResult {
@@ -215,7 +215,7 @@ describe("octant_workflows through assembled Work and Code turns", () => {
   it("a Work turn the host runs as itself never lists it, and a forced direct call there starts no run and journals no workflow event", async () => {
     const fixture = await booted();
     await enable(fixture, "starter", "ask-first");
-    const threadId = await fixture.host.createWorkThread();
+    const threadId = await fixture.host.createFolderThread();
     const runs = runCount(fixture.host);
     const events = eventCount(fixture.host);
     const forced = await turn(fixture, "host", threadId, [
@@ -277,7 +277,7 @@ describe("octant_workflows through assembled Work and Code turns", () => {
   it("a device paired below Full is not offered the tool", async () => {
     const fixture = await booted();
     setDeviceLevel(fixture.host, DEVICE, "approve-and-steer");
-    const threadId = await fixture.host.createWorkThread();
+    const threadId = await fixture.host.createFolderThread();
     const restricted = await turn(fixture, ENVS[1] as Env, threadId, []);
     expect(restricted.offered.length).toBeGreaterThan(0);
     expect(restricted.offered.some((tools) => tools.includes(TOOL))).toBe(false);

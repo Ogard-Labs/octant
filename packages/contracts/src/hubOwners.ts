@@ -5,7 +5,7 @@ import { UtcTimestamp } from "./events";
 import { HubMemberId, HubMemberRole } from "./hubAndSpokes";
 import { ProjectId } from "./projects";
 import { PermissionPersistence, ProviderExecutionPolicy } from "./providers";
-import { WorkAccess } from "./workThreads";
+import { WorkAccess } from "./folderThreads";
 
 const digest = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/));
 const base64Url = (maxLength: number) =>

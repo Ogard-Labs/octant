@@ -55,7 +55,7 @@ export interface ScaleFixtureSummary {
     readonly operationId: CodeOperationId;
     readonly cursor: number;
   }>;
-  readonly liveWorkThreadIds: ReadonlyArray<ThreadId>;
+  readonly liveFolderThreadIds: ReadonlyArray<ThreadId>;
   /** A Code thread with a full transcript. */
   readonly sampledCode: { readonly threadId: string; readonly turns: number };
 }
@@ -245,7 +245,7 @@ export function seedScaleStore(
     `${kind} ${index + 1}, step ${turn + 1}. ${"Compare the recorded result with the expected state and list the outstanding questions. ".repeat(3 + (turn % 5)).trim()}`;
 
   let archived = 0;
-  const liveWorkThreadIds: ThreadId[] = [];
+  const liveFolderThreadIds: ThreadId[] = [];
   const liveCodeTurns: Array<ScaleFixtureSummary["liveCodeTurns"][number]> = [];
   let sampledCode: ScaleFixtureSummary["sampledCode"] | undefined;
   const firstThreadIds: { work?: string; code?: string; chat?: string } = {};
@@ -344,7 +344,7 @@ export function seedScaleStore(
       at(index),
     );
     const live = isLive(index);
-    if (live) liveWorkThreadIds.push(id);
+    if (live) liveFolderThreadIds.push(id);
     for (let turn = 0; turn < turnsFor(index); turn += 1) {
       const requestId = uuid();
       const turnId = uuid();
@@ -492,9 +492,9 @@ export function seedScaleStore(
       code: options.threadsPerMode,
     },
     archived,
-    liveRuns: liveCodeTurns.length + liveWorkThreadIds.length,
+    liveRuns: liveCodeTurns.length + liveFolderThreadIds.length,
     liveCodeTurns,
-    liveWorkThreadIds,
+    liveFolderThreadIds,
     firstThreadIds: {
       chat: firstThreadIds.chat,
       work: firstThreadIds.work,

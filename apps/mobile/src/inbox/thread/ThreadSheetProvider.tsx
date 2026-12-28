@@ -9,7 +9,7 @@ import {
 import type { MobileRemoteTransport } from "@octant/client-runtime";
 import type { ModelSearch } from "../../ui/ModelPickerSheet";
 import type { ModelDraft } from "./useThreadModelPicker";
-import type { ChatModelChoice } from "./useChatThread";
+import type { ChatModelChoice } from "./useFolderlessThread";
 
 type OpenSheet =
   | {

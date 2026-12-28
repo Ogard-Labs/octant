@@ -1,4 +1,4 @@
-import type { CodeThreadView } from "@octant/contracts/code";
+import type { CheckoutThreadView } from "@octant/contracts/code";
 import type { CodeOperationApprovalAnchor, OctantHostBridge } from "../shell/hostBridge";
 import type { CodeWorkspaceApprovals } from "./CodeWorkspace";
 
@@ -14,7 +14,7 @@ export function observeComposerPlacement(composer: HTMLElement, observer: Resize
 
 export function nativeCodeWorkspaceApprovals(
   hostBridge: OctantHostBridge | undefined,
-  view: CodeThreadView | undefined,
+  view: CheckoutThreadView | undefined,
 ): CodeWorkspaceApprovals | undefined {
   const request = hostBridge?.requestCodeOperationApproval;
   if (hostBridge === undefined || request === undefined || view === undefined) return undefined;

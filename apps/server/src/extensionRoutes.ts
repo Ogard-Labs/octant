@@ -202,7 +202,7 @@ export function createExtensionRouteHandler(options: {
   /** The member's Act item for its hub, which bounds where a device only the hub introduced may answer. */
   readonly hubActScope?: () => HubActScopePort | undefined;
   /** The Project of a Code or Work thread; undefined for any other thread, such as a Chat thread. */
-  readonly codeOrWorkThreadProjectId?: (threadId: string) => string | undefined;
+  readonly workspaceThreadProjectId?: (threadId: string) => string | undefined;
   /**
    * Records that someone other than a local window answered a prompt in this
    * thread's running turn, so the turn's finish-wait keeps its card.
@@ -483,7 +483,7 @@ export function createExtensionRouteHandler(options: {
           const projectId =
             prompt === undefined
               ? undefined
-              : options.codeOrWorkThreadProjectId?.(String(prompt.threadId));
+              : options.workspaceThreadProjectId?.(String(prompt.threadId));
           const refusal =
             projectId === undefined
               ? undefined

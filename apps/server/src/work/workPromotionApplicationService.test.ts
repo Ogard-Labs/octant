@@ -65,11 +65,11 @@ describe("WorkPromotionApplicationService", () => {
           listArtifactRefs: () => [],
           resolveDeliveryTarget: async () => deliveryTarget,
         },
-        codeThreads: {
+        checkoutThreads: {
           async createApprovalGatedThread() {
-            return { codeThreadId: proposalId as never };
+            return { checkoutThreadId: proposalId as never };
           },
-          async cancelCodeThread() {},
+          async cancelCheckoutThread() {},
         },
         projection,
         eventStore: {
@@ -160,11 +160,11 @@ describe("WorkPromotionApplicationService", () => {
         listArtifactRefs: () => [],
         resolveDeliveryTarget: async () => undefined,
       },
-      codeThreads: {
+      checkoutThreads: {
         async createApprovalGatedThread() {
-          return { codeThreadId: proposalId as never };
+          return { checkoutThreadId: proposalId as never };
         },
-        async cancelCodeThread() {},
+        async cancelCheckoutThread() {},
       },
       projection,
       eventStore: {

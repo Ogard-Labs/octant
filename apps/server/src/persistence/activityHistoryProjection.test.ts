@@ -24,8 +24,8 @@ const ids = {
   provider: "83000000-0000-4000-8000-000000000010",
   session: "83000000-0000-4000-8000-000000000011",
   manifest: "83000000-0000-4000-8000-000000000012",
-  codeThread: "83000000-0000-4000-8000-000000000020",
-  chatThread: "83000000-0000-4000-8000-000000000021",
+  checkoutThread: "83000000-0000-4000-8000-000000000020",
+  folderlessThread: "83000000-0000-4000-8000-000000000021",
   otherThread: "83000000-0000-4000-8000-000000000022",
   turn: "83000000-0000-4000-8000-000000000030",
   attempt: "83000000-0000-4000-8000-000000000031",
@@ -105,7 +105,7 @@ function prMerged(overrides: Record<string, unknown> = {}) {
   return {
     kind: "prs-merged",
     projectId: ids.project,
-    threadId: ids.codeThread,
+    threadId: ids.checkoutThread,
     repositoryOwner: "octant-dev",
     repositoryName: "octant",
     number: 42,
@@ -116,11 +116,11 @@ function prMerged(overrides: Record<string, unknown> = {}) {
   };
 }
 
-function codeThreadPayload() {
+function checkoutThreadPayload() {
   return {
     kind: "thread-created",
     thread: {
-      id: ids.codeThread,
+      id: ids.checkoutThread,
       projectId: ids.project,
       bindingRevisionId: ids.binding,
       repositoryId,
@@ -166,11 +166,11 @@ function opFrame(threadId: string, operationId: string, cursor: number, event: u
   return { threadId, operationId, cursor, occurredAt: now, event };
 }
 
-function chatThreadPayload() {
+function folderlessThreadPayload() {
   return {
     kind: "thread-created",
     thread: {
-      id: ids.chatThread,
+      id: ids.folderlessThread,
       projectId: ids.project,
       title: "Chat thread",
       lifecycle: "active",
@@ -192,7 +192,7 @@ function chatAttempt(overrides: Record<string, unknown>) {
     attempt: {
       id: ids.attempt,
       turnId: ids.turn,
-      threadId: ids.chatThread,
+      threadId: ids.folderlessThread,
       providerInstanceId: ids.provider,
       providerSessionId: ids.session,
       modelId: "gpt-4o",
@@ -212,7 +212,7 @@ function agentRunPayload(runId: string, requestId: string) {
     run: {
       id: runId,
       requestId,
-      parentThreadId: ids.chatThread,
+      parentThreadId: ids.folderlessThread,
       depth: 0,
       role: "research",
       task: "Summarize the design.",
@@ -287,7 +287,7 @@ describe("ActivityHistoryProjection", () => {
       expect(facts[0]).toMatchObject({
         identity: "octant-dev/octant#42",
         occurredAt: now,
-        threadId: ids.codeThread,
+        threadId: ids.checkoutThread,
         projectId: ids.project,
       });
       expect(JSON.parse(facts[0]!.metadataJson)).toMatchObject({
@@ -337,7 +337,7 @@ describe("ActivityHistoryProjection", () => {
       };
       append(journal, ...deliveryAggregate(), CODE_HOME_DELIVERY_OBSERVED, {
         ...issue,
-        threadId: ids.codeThread,
+        threadId: ids.checkoutThread,
       });
       append(journal, ...deliveryAggregate(), CODE_HOME_DELIVERY_OBSERVED, {
         ...issue,
@@ -349,7 +349,7 @@ describe("ActivityHistoryProjection", () => {
         until: farFuture,
       });
       expect(facts.map((fact) => fact.threadId).sort()).toEqual(
-        [ids.codeThread, ids.otherThread].sort(),
+        [ids.checkoutThread, ids.otherThread].sort(),
       );
     } finally {
       connection.close();
@@ -359,34 +359,43 @@ describe("ActivityHistoryProjection", () => {
   it("records a successful and a failed terminal code turn and ignores a non-turn operation", () => {
     const { connection, journal } = openStore();
     try {
-      append(journal, "code-thread", ids.codeThread, "code.thread-created@1", codeThreadPayload());
       append(
         journal,
-        "code-operation",
-        ids.operation,
-        "code.operation-event-recorded@1",
-        turnStarted(ids.codeThread, ids.operation, 1),
+        "code-thread",
+        ids.checkoutThread,
+        "code.thread-created@1",
+        checkoutThreadPayload(),
       );
       append(
         journal,
         "code-operation",
         ids.operation,
         "code.operation-event-recorded@1",
-        opFrame(ids.codeThread, ids.operation, 2, { kind: "operation-state", state: "completed" }),
+        turnStarted(ids.checkoutThread, ids.operation, 1),
+      );
+      append(
+        journal,
+        "code-operation",
+        ids.operation,
+        "code.operation-event-recorded@1",
+        opFrame(ids.checkoutThread, ids.operation, 2, {
+          kind: "operation-state",
+          state: "completed",
+        }),
       );
       append(
         journal,
         "code-operation",
         ids.operationTwo,
         "code.operation-event-recorded@1",
-        turnStarted(ids.codeThread, ids.operationTwo, 3),
+        turnStarted(ids.checkoutThread, ids.operationTwo, 3),
       );
       append(
         journal,
         "code-operation",
         ids.operationTwo,
         "code.operation-event-recorded@1",
-        opFrame(ids.codeThread, ids.operationTwo, 4, {
+        opFrame(ids.checkoutThread, ids.operationTwo, 4, {
           kind: "operation-result",
           result: { kind: "provider-turn-state", operationId: ids.operationTwo, state: "failed" },
         }),
@@ -396,7 +405,7 @@ describe("ActivityHistoryProjection", () => {
         "code-operation",
         ids.operationThree,
         "code.operation-event-recorded@1",
-        opFrame(ids.codeThread, ids.operationThree, 5, {
+        opFrame(ids.checkoutThread, ids.operationThree, 5, {
           kind: "operation-state",
           state: "completed",
         }),
@@ -407,7 +416,7 @@ describe("ActivityHistoryProjection", () => {
       );
       const finishes = facts.map((fact) => JSON.parse(fact.metadataJson).finish).sort();
       expect(finishes).toEqual(["failed", "successful"]);
-      expect(facts[0]).toMatchObject({ threadId: ids.codeThread, projectId: ids.project });
+      expect(facts[0]).toMatchObject({ threadId: ids.checkoutThread, projectId: ids.project });
     } finally {
       connection.close();
     }
@@ -416,12 +425,18 @@ describe("ActivityHistoryProjection", () => {
   it("records a chat turn under the turn id once its attempt settles", () => {
     const { connection, journal } = openStore();
     try {
-      append(journal, "chat-thread", ids.chatThread, "chat.thread-created@1", chatThreadPayload());
-      append(journal, "chat-thread", ids.chatThread, "chat.turn-created@1", {
+      append(
+        journal,
+        "chat-thread",
+        ids.folderlessThread,
+        "chat.thread-created@1",
+        folderlessThreadPayload(),
+      );
+      append(journal, "chat-thread", ids.folderlessThread, "chat.turn-created@1", {
         kind: "turn-created",
         turn: {
           id: ids.turn,
-          threadId: ids.chatThread,
+          threadId: ids.folderlessThread,
           sequence: 1,
           userMessageRef: { contentId: ids.evidence, digest, byteLength: 5 },
           attachmentIds: [],
@@ -432,7 +447,7 @@ describe("ActivityHistoryProjection", () => {
       append(
         journal,
         "chat-thread",
-        ids.chatThread,
+        ids.folderlessThread,
         "chat.attempt-updated@1",
         chatAttempt({ outcome: "streaming" }),
       );
@@ -440,7 +455,7 @@ describe("ActivityHistoryProjection", () => {
       append(
         journal,
         "chat-thread",
-        ids.chatThread,
+        ids.folderlessThread,
         "chat.attempt-updated@1",
         chatAttempt({ outcome: "completed", updatedAt: later }),
       );
@@ -449,7 +464,7 @@ describe("ActivityHistoryProjection", () => {
       expect(facts[0]).toMatchObject({
         identity: `chat:${ids.turn}`,
         occurredAt: later,
-        threadId: ids.chatThread,
+        threadId: ids.folderlessThread,
         projectId: ids.project,
       });
     } finally {
@@ -460,11 +475,17 @@ describe("ActivityHistoryProjection", () => {
   it("skips carried Work turns and records cancelled and interrupted AgentRuns", () => {
     const { connection, journal } = openStore();
     try {
-      append(journal, "chat-thread", ids.chatThread, "chat.thread-created@1", chatThreadPayload());
+      append(
+        journal,
+        "chat-thread",
+        ids.folderlessThread,
+        "chat.thread-created@1",
+        folderlessThreadPayload(),
+      );
       append(journal, "work-turn", ids.request, "work.turn-updated@1", {
         kind: "turn-updated",
         requestId: ids.request,
-        threadId: ids.codeThread,
+        threadId: ids.checkoutThread,
         turnId: ids.turn,
         status: "completed",
         carried: true,
@@ -519,7 +540,7 @@ describe("ActivityHistoryProjection", () => {
       );
       const finishes = facts.map((fact) => JSON.parse(fact.metadataJson).finish).sort();
       expect(finishes).toEqual(["canceled", "failed"]);
-      expect(facts[0]).toMatchObject({ threadId: ids.chatThread, projectId: ids.project });
+      expect(facts[0]).toMatchObject({ threadId: ids.folderlessThread, projectId: ids.project });
     } finally {
       connection.close();
     }
@@ -527,14 +548,14 @@ describe("ActivityHistoryProjection", () => {
 
   it("records settled Work turns journaled on aggregateType work-turn during live dispatch and rebuild", () => {
     const { connection, journal, projection } = openStore();
-    const workThreadId = "83000000-0000-4000-8000-000000000051";
+    const folderThreadId = "83000000-0000-4000-8000-000000000051";
     const workRequestId = "83000000-0000-4000-8000-000000000052";
     const workTurnId = "83000000-0000-4000-8000-000000000053";
     try {
-      append(journal, "work-thread", workThreadId, "work.thread-created@1", {
+      append(journal, "work-thread", folderThreadId, "work.thread-created@1", {
         kind: "thread-created",
         thread: {
-          id: workThreadId,
+          id: folderThreadId,
           projectId: ids.project,
           title: "Work activity thread",
           lifecycle: "active",
@@ -548,7 +569,7 @@ describe("ActivityHistoryProjection", () => {
       append(journal, "work-turn", workRequestId, "work.turn-updated@1", {
         kind: "turn-updated",
         requestId: workRequestId,
-        threadId: workThreadId,
+        threadId: folderThreadId,
         turnId: workTurnId,
         status: "completed",
         updatedAt: later,
@@ -559,7 +580,7 @@ describe("ActivityHistoryProjection", () => {
       expect(liveFacts[0]).toMatchObject({
         identity: `work:${workTurnId}`,
         occurredAt: later,
-        threadId: workThreadId,
+        threadId: folderThreadId,
         projectId: ids.project,
       });
       expect(JSON.parse(liveFacts[0]?.metadataJson ?? "{}")).toMatchObject({
@@ -598,20 +619,26 @@ describe("ActivityHistoryProjection", () => {
   it("records a person-requested Stop then an interrupted turn as canceled", () => {
     const { connection, journal } = openStore();
     try {
-      append(journal, "code-thread", ids.codeThread, "code.thread-created@1", codeThreadPayload());
       append(
         journal,
-        "code-operation",
-        ids.operation,
-        "code.operation-event-recorded@1",
-        turnStarted(ids.codeThread, ids.operation, 1),
+        "code-thread",
+        ids.checkoutThread,
+        "code.thread-created@1",
+        checkoutThreadPayload(),
       );
       append(
         journal,
         "code-operation",
         ids.operation,
         "code.operation-event-recorded@1",
-        opFrame(ids.codeThread, ids.operation, 2, {
+        turnStarted(ids.checkoutThread, ids.operation, 1),
+      );
+      append(
+        journal,
+        "code-operation",
+        ids.operation,
+        "code.operation-event-recorded@1",
+        opFrame(ids.checkoutThread, ids.operation, 2, {
           kind: "conversation-turn-stop-requested",
         }),
       );
@@ -620,7 +647,7 @@ describe("ActivityHistoryProjection", () => {
         "code-operation",
         ids.operation,
         "code.operation-event-recorded@1",
-        opFrame(ids.codeThread, ids.operation, 3, {
+        opFrame(ids.checkoutThread, ids.operation, 3, {
           kind: "operation-state",
           state: "interrupted",
         }),
@@ -640,20 +667,26 @@ describe("ActivityHistoryProjection", () => {
   it("keeps an unsolicited interruption as failed and a stopped-but-completed turn as successful", () => {
     const { connection, journal } = openStore();
     try {
-      append(journal, "code-thread", ids.codeThread, "code.thread-created@1", codeThreadPayload());
       append(
         journal,
-        "code-operation",
-        ids.operation,
-        "code.operation-event-recorded@1",
-        turnStarted(ids.codeThread, ids.operation, 1),
+        "code-thread",
+        ids.checkoutThread,
+        "code.thread-created@1",
+        checkoutThreadPayload(),
       );
       append(
         journal,
         "code-operation",
         ids.operation,
         "code.operation-event-recorded@1",
-        opFrame(ids.codeThread, ids.operation, 2, {
+        turnStarted(ids.checkoutThread, ids.operation, 1),
+      );
+      append(
+        journal,
+        "code-operation",
+        ids.operation,
+        "code.operation-event-recorded@1",
+        opFrame(ids.checkoutThread, ids.operation, 2, {
           kind: "operation-state",
           state: "interrupted",
         }),
@@ -663,14 +696,14 @@ describe("ActivityHistoryProjection", () => {
         "code-operation",
         ids.operationTwo,
         "code.operation-event-recorded@1",
-        turnStarted(ids.codeThread, ids.operationTwo, 3),
+        turnStarted(ids.checkoutThread, ids.operationTwo, 3),
       );
       append(
         journal,
         "code-operation",
         ids.operationTwo,
         "code.operation-event-recorded@1",
-        opFrame(ids.codeThread, ids.operationTwo, 4, {
+        opFrame(ids.checkoutThread, ids.operationTwo, 4, {
           kind: "conversation-turn-stop-requested",
         }),
       );
@@ -679,7 +712,7 @@ describe("ActivityHistoryProjection", () => {
         "code-operation",
         ids.operationTwo,
         "code.operation-event-recorded@1",
-        opFrame(ids.codeThread, ids.operationTwo, 5, {
+        opFrame(ids.checkoutThread, ids.operationTwo, 5, {
           kind: "operation-state",
           state: "completed",
         }),
@@ -699,20 +732,26 @@ describe("ActivityHistoryProjection", () => {
   it("records an interrupted result as canceled only when the person's marker precedes it", () => {
     const { connection, journal } = openStore();
     try {
-      append(journal, "code-thread", ids.codeThread, "code.thread-created@1", codeThreadPayload());
       append(
         journal,
-        "code-operation",
-        ids.operation,
-        "code.operation-event-recorded@1",
-        turnStarted(ids.codeThread, ids.operation, 1),
+        "code-thread",
+        ids.checkoutThread,
+        "code.thread-created@1",
+        checkoutThreadPayload(),
       );
       append(
         journal,
         "code-operation",
         ids.operation,
         "code.operation-event-recorded@1",
-        opFrame(ids.codeThread, ids.operation, 2, {
+        turnStarted(ids.checkoutThread, ids.operation, 1),
+      );
+      append(
+        journal,
+        "code-operation",
+        ids.operation,
+        "code.operation-event-recorded@1",
+        opFrame(ids.checkoutThread, ids.operation, 2, {
           kind: "conversation-turn-stop-requested",
         }),
       );
@@ -721,7 +760,7 @@ describe("ActivityHistoryProjection", () => {
         "code-operation",
         ids.operation,
         "code.operation-event-recorded@1",
-        opFrame(ids.codeThread, ids.operation, 3, {
+        opFrame(ids.checkoutThread, ids.operation, 3, {
           kind: "operation-result",
           result: {
             kind: "provider-turn-state",
@@ -735,14 +774,14 @@ describe("ActivityHistoryProjection", () => {
         "code-operation",
         ids.operationTwo,
         "code.operation-event-recorded@1",
-        turnStarted(ids.codeThread, ids.operationTwo, 4),
+        turnStarted(ids.checkoutThread, ids.operationTwo, 4),
       );
       append(
         journal,
         "code-operation",
         ids.operationTwo,
         "code.operation-event-recorded@1",
-        opFrame(ids.codeThread, ids.operationTwo, 5, {
+        opFrame(ids.checkoutThread, ids.operationTwo, 5, {
           kind: "operation-result",
           result: {
             kind: "provider-turn-state",

@@ -102,7 +102,7 @@ describe("pushes and pull-request changes a provider runtime starts", () => {
   it("a shell merge is journaled with who allowed it", () => {
     const record = vi.fn();
     const observer = createRuntimeForgeChangeObserver({
-      branches: () => ({ ...branches(), agentsMayMerge: true, codeThread: true }),
+      branches: () => ({ ...branches(), agentsMayMerge: true, checkoutThread: true }),
       record,
     });
     observer.observe({
@@ -136,7 +136,7 @@ describe("pushes and pull-request changes a provider runtime starts", () => {
     const record = vi.fn();
     createRuntimeForgeChangeObserver({
       // A Work thread has no Agents may merge switch, so its merge is not refused.
-      branches: () => ({ otherThreadBranches: [], agentsMayMerge: true, codeThread: false }),
+      branches: () => ({ otherThreadBranches: [], agentsMayMerge: true, checkoutThread: false }),
       record,
     }).observe({ threadId: "t", command: "gh pr merge 3", toolCallId: "call-1", fullAccess: true });
     expect(record).toHaveBeenCalledWith(

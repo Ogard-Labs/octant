@@ -15,7 +15,7 @@ import {
   type ProjectId,
   type ThreadFollowUpSuggestions,
   type WindowId,
-  type WorkThreadCommandResult,
+  type FolderThreadCommandResult,
 } from "@octant/contracts";
 import { defaultDeliveryBranchIntent } from "@octant/domain/code-worktree-source-policy";
 import type { ChatService } from "../chat/chatService";
@@ -47,7 +47,7 @@ export interface FollowUpCreationDependencies {
       windowId: WindowId,
       input: unknown,
       executionContext?: { readonly inheritedMark?: InheritedExternalContentMark },
-    ) => Promise<WorkThreadCommandResult> | WorkThreadCommandResult;
+    ) => Promise<FolderThreadCommandResult> | FolderThreadCommandResult;
   };
   readonly code:
     | {
@@ -99,7 +99,7 @@ export async function createFollowUp(
       return { kind: "created", created: creation, onSuggestingModel: true };
     const windowId = decodeWindowId(input.windowId);
     if (creation.kind === "new-worktree") {
-      return await createCodeThread(dependencies, {
+      return await createCheckoutThread(dependencies, {
         windowId,
         view,
         creation,
@@ -107,7 +107,7 @@ export async function createFollowUp(
       });
     }
     if (creation.mode === "code") {
-      return await createCodeThread(dependencies, {
+      return await createCheckoutThread(dependencies, {
         windowId,
         view,
         creation,
@@ -185,7 +185,7 @@ export async function createFollowUp(
   }
 }
 
-async function createCodeThread(
+async function createCheckoutThread(
   dependencies: FollowUpCreationDependencies,
   input: {
     readonly windowId: ReturnType<typeof decodeWindowId>;

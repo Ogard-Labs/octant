@@ -26,7 +26,7 @@ import type { useBackgroundImageLibrary } from "../shell/useShellPresentation";
 import type { useThemeController } from "../theme/useThemeController";
 import { UsageNamesProvider } from "../usage/UsageName";
 import type { useWorkSettings } from "../work/useWorkSettings";
-import type { useWorkThreadNavigation } from "../work/useWorkThreadNavigation";
+import type { useFolderThreadNavigation } from "../work/useFolderThreadNavigation";
 import type { createLaunchedShellClients } from "./createLaunchedShellClients";
 import type { ShellNavigationModel } from "./shellNavigationModel";
 import type { ShellActions } from "./shellActions";
@@ -94,7 +94,7 @@ export interface SettingsContainerProps {
   readonly glassOffNote: string;
   readonly glassUnavailable: boolean;
   readonly themeController: ReturnType<typeof useThemeController>;
-  readonly workNavigation: ReturnType<typeof useWorkThreadNavigation>;
+  readonly workNavigation: ReturnType<typeof useFolderThreadNavigation>;
   readonly workSettings: ReturnType<typeof useWorkSettings>;
   /** The sidebar's rows, so Settings › Sidebar › Thread rows can preview them. */
   readonly navigation?: ShellNavigationModel;
@@ -215,9 +215,9 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
           },
     [selectWorktreeFolder, extensionClient],
   );
-  const chatThreads = chatController.bootstrap?.threads;
-  const workThreads = workNavigation.bootstrap?.threads;
-  const codeThreads = codeController.bootstrap?.threads;
+  const folderlessThreads = chatController.bootstrap?.threads;
+  const folderThreads = workNavigation.bootstrap?.threads;
+  const checkoutThreads = codeController.bootstrap?.threads;
   // A Project's own conversation is the Project's, not one of its threads, so
   // no list of threads offers it. Its own restrictions stay reachable, by name.
   const isProjectConversation = (threadId: string) =>
@@ -244,11 +244,18 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
         isScratchProject(project) ? SCRATCH_PROJECT_GROUP_LABEL : project.name,
       );
     }
-    for (const thread of chatThreads ?? []) names.set(`chat-thread/${thread.id}`, thread.title);
-    for (const thread of workThreads ?? []) names.set(`work-thread/${thread.id}`, thread.title);
-    for (const thread of codeThreads ?? []) names.set(`code-thread/${thread.id}`, thread.title);
+    for (const thread of folderlessThreads ?? [])
+      names.set(`chat-thread/${thread.id}`, thread.title);
+    for (const thread of folderThreads ?? []) names.set(`work-thread/${thread.id}`, thread.title);
+    for (const thread of checkoutThreads ?? []) names.set(`code-thread/${thread.id}`, thread.title);
     return names;
-  }, [allProjects, chatThreads, codeThreads, providerController.instances, workThreads]);
+  }, [
+    allProjects,
+    folderlessThreads,
+    checkoutThreads,
+    providerController.instances,
+    folderThreads,
+  ]);
 
   // Only threads can be opened from Usage; any other subject stays put.
   const openUsageSubject = (subjectType: string, subjectId: string) => {
@@ -265,9 +272,11 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
         leaveUsage();
         return actions.openThread("chat", thread);
       },
-      listedChatThreadIds: new Set(chatController.navigation.map((row) => String(row.threadId))),
-      chatThreadRow: (id) => {
-        const thread = chatThreads?.find((candidate) => String(candidate.id) === id);
+      listedFolderlessThreadIds: new Set(
+        chatController.navigation.map((row) => String(row.threadId)),
+      ),
+      folderlessThreadRow: (id) => {
+        const thread = folderlessThreads?.find((candidate) => String(candidate.id) === id);
         return thread === undefined
           ? undefined
           : { title: thread.title, projectId: thread.projectId };
@@ -373,12 +382,12 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
       blockedToolsClient={blockedToolsClient}
       sandboxRestrictionsClient={sandboxRestrictionsClient}
       sandboxScopes={[
-        ...(codeThreads ?? []).map((thread) => ({
+        ...(checkoutThreads ?? []).map((thread) => ({
           id: String(thread.id),
           label: sandboxScopeLabelOf(thread),
           scope: { kind: "session" as const, threadId: String(thread.id) },
         })),
-        ...(workThreads ?? []).map((thread) => ({
+        ...(folderThreads ?? []).map((thread) => ({
           id: String(thread.id),
           label: sandboxScopeLabelOf(thread),
           scope: { kind: "session" as const, threadId: String(thread.id) },
@@ -422,7 +431,7 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
       {...(replicaMembershipClient === undefined ? {} : { replicaMembershipClient })}
       replicaSyncStatusClient={replicaSyncStatusClient}
       folderBrowseClient={folderBrowseClient}
-      workThreads={(workThreads ?? []).map((thread) => ({
+      folderThreads={(folderThreads ?? []).map((thread) => ({
         id: String(thread.id),
         title: thread.title,
         ...(isProjectConversation(String(thread.id)) ? { projectConversation: true as const } : {}),

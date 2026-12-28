@@ -2,7 +2,7 @@ import {
   CodeBootstrap,
   CodeSettings,
   WorkSettings,
-  WorkThreadBootstrap,
+  FolderThreadBootstrap,
   decodeHostAnswer,
 } from "@octant/contracts";
 import type { LocalControlResponse, OpenedLocalControlSession } from "./localControl";
@@ -37,7 +37,7 @@ export async function readHostWorkSettings(
   const bootstrap = await session.send({ path: "/api/work/threads/bootstrap", method: "GET" });
   const settings =
     bootstrap.status === 200
-      ? decodeHostAnswer(WorkThreadBootstrap)(bootstrap.body).settings
+      ? decodeHostAnswer(FolderThreadBootstrap)(bootstrap.body).settings
       : undefined;
   return settings === undefined ? { response: bootstrap } : { response: bootstrap, settings };
 }

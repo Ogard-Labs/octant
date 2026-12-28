@@ -20,7 +20,7 @@ import {
   ComposerContextMeterProvider,
 } from "../context/composerContextMeterScope";
 import EnvironmentModule from "../dockModules/EnvironmentModule";
-import { CodeThreadEnvironment } from "../environment/CodeThreadEnvironment";
+import { CheckoutEnvironment } from "../environment/CheckoutEnvironment";
 import { InboxView } from "../inbox/InboxView";
 import { ActiveWorkDigest } from "../activeWork/ActiveWorkDigest";
 import { NavigatorSidePanel } from "../navigator/NavigatorSidePanel";
@@ -1046,7 +1046,7 @@ function ShellWindowScene(props: {
   const focusedDockTool = useMemo(() => createFocusedDockTool(), []);
   const drag = useWorkspaceSurfaceDrag({ onDrop: noop });
   const environment = (
-    <CodeThreadEnvironment
+    <CheckoutEnvironment
       {...bridge}
       active
       automationClient={CLIENTS.automations}
@@ -1065,7 +1065,7 @@ function ShellWindowScene(props: {
       {...(PLAN_ACCOUNT === undefined ? {} : { workerProviderInstanceId: PLAN_ACCOUNT })}
     >
       {props.thread}
-    </CodeThreadEnvironment>
+    </CheckoutEnvironment>
   );
 
   // Review draws its own changes, so a split shows two different tools side

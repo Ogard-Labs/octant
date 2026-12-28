@@ -25,8 +25,8 @@ import { createServerProjectActions } from "./serverProjectActions";
 import { serverCodeCheckout } from "./serverProjectThreads";
 import { serverTerminalLogin } from "./serverTerminal";
 import { createServerWorkActionTask } from "./serverWorkProjectActions";
-import { serverWorkBindingRevisionId } from "./serverWorkThreads";
-import { decodeThreadWithFolderGrant } from "@octant/contracts/work-threads";
+import { serverWorkBindingRevisionId } from "./serverFolderThreads";
+import { decodeThreadWithFolderGrant } from "@octant/contracts/folder-threads";
 import { contextKeyForProject, defaultWindowWorkspace } from "@octant/domain";
 import { windowCanAccessWorkProject } from "../windowCodeProjectAccess";
 import * as terminalProcess from "../code/terminalProcessPort";
@@ -143,7 +143,7 @@ describe.skipIf(!canRunThrowawaySshd)("saved actions on a throwaway server", () 
       },
     };
     let windowLive = true;
-    let workThread = decodeThreadWithFolderGrant({
+    let folderThread = decodeThreadWithFolderGrant({
       id: randomUUID(),
       projectId: project.id,
       title: "Synthetic Work task",
@@ -167,7 +167,7 @@ describe.skipIf(!canRunThrowawaySshd)("saved actions on a throwaway server", () 
       connection,
       workTask: createServerWorkActionTask({
         store,
-        readThread: (id) => (id === workThread.id ? workThread : undefined),
+        readThread: (id) => (id === folderThread.id ? folderThread : undefined),
         workspace: () => workspace,
         isWindowLive: () => windowLive,
         workEnabled: () => true,
@@ -243,7 +243,7 @@ describe.skipIf(!canRunThrowawaySshd)("saved actions on a throwaway server", () 
     const target = {
       projectId: project.id,
       actionId: action.id,
-      ...(work ? { workThreadId: workThread.id } : { thread }),
+      ...(work ? { workThreadId: folderThread.id } : { thread }),
     };
     const preview = () =>
       service.execute(windowId, "local-window", { kind: "preview-action", ...target });
@@ -285,10 +285,10 @@ describe.skipIf(!canRunThrowawaySshd)("saved actions on a throwaway server", () 
           )
           .all(),
       changeWorkAccess: () => {
-        workThread = { ...workThread, access: "full-access" };
+        folderThread = { ...folderThread, access: "full-access" };
       },
       changeWorkModel: () => {
-        workThread = decodeThreadWithFolderGrant({ ...workThread, modelId: "changed-model" });
+        folderThread = decodeThreadWithFolderGrant({ ...folderThread, modelId: "changed-model" });
       },
       loseWorkProject: () => {
         workspace = emptyWorkspace;

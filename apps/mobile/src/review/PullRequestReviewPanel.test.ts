@@ -56,7 +56,7 @@ const SAMPLE_DIFF = [
   " }",
 ].join("\n");
 
-const codeThread = decodeThreadWithCheckout({
+const checkoutThread = decodeThreadWithCheckout({
   id: THREAD_ID,
   projectId: PROJECT_ID,
   bindingRevisionId: "70000000-0000-4000-8000-000000000001",
@@ -105,10 +105,10 @@ function createTransport(input: {
       // bootstrap that lists every Code thread.
       if (request.method === "GET" && request.path === `/api/code/threads/${THREAD_ID}`) {
         return Response.json({
-          thread: codeThread,
+          thread: checkoutThread,
           checkout: {
             id: CHECKOUT_ID,
-            repositoryId: codeThread.repositoryId,
+            repositoryId: checkoutThread.repositoryId,
             kind: "existing-worktree",
             availability: "available",
             head: { kind: "branch", name: "fix/auth-gate", oid: "a".repeat(40) },

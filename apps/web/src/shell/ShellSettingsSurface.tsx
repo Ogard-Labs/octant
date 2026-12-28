@@ -135,7 +135,7 @@ export interface ShellSettingsSurfaceProps {
   readonly replicaMembershipClient?: ReplicaMembershipClient;
   readonly replicaSyncStatusClient?: ReplicaSyncStatusClient;
   readonly folderBrowseClient?: Pick<FolderBrowseClient, "browse">;
-  readonly workThreads?: ReadonlyArray<{
+  readonly folderThreads?: ReadonlyArray<{
     readonly id: string;
     readonly title: string;
     readonly projectConversation?: true;
@@ -304,7 +304,7 @@ export function ShellSettingsSurface(props: ShellSettingsSurfaceProps) {
           {...(props.folderBrowseClient === undefined
             ? {}
             : { folderBrowseClient: props.folderBrowseClient })}
-          {...(props.workThreads === undefined ? {} : { workThreads: props.workThreads })}
+          {...(props.folderThreads === undefined ? {} : { folderThreads: props.folderThreads })}
           {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
           {...(props.hostFederationLifecycle === undefined
             ? {}

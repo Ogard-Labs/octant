@@ -39,7 +39,7 @@ vi.mock("../persistence/chatProjection", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../persistence/chatProjection")>()),
   readThreadWithoutFolder: () =>
     (projections.chat as { readonly thread: unknown } | undefined)?.thread,
-  readChatThreadView: () => projections.chat,
+  readFolderlessThreadView: () => projections.chat,
 }));
 vi.mock("../persistence/codeProjection", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../persistence/codeProjection")>()),

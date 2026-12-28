@@ -6,7 +6,7 @@ import {
   CodeProjectPullRequestSwitchesView,
   CodeProjectPullRequestSwitchOutcome,
   CodeProjectPullRequestView,
-  CodeProjectPullRequestWorkThreadOutcome,
+  CodeProjectPullRequestImplementationThreadOutcome,
   ForgeAccounts,
   type ForgeAccount,
   GithubAuthenticationSnapshot,
@@ -538,8 +538,8 @@ export async function actOnMobilePullRequest(
   }
 }
 
-export type MobilePullRequestWorkThreadResult =
-  | CodeProjectPullRequestWorkThreadOutcome
+export type MobilePullRequestImplementationThreadResult =
+  | CodeProjectPullRequestImplementationThreadOutcome
   | { readonly status: "refused"; readonly reason: "not-authorized"; readonly hostMessage?: string }
   | {
       readonly status: "unavailable";
@@ -551,7 +551,7 @@ export type MobilePullRequestWorkThreadResult =
  * Prepares a dedicated PR-branch worktree on the computer, creates a new Code
  * thread bound to that worktree, and links the pull request to the thread.
  */
-export async function startMobilePullRequestWorkThread(
+export async function startMobilePullRequestImplementationThread(
   transport: MobileRemoteTransport,
   target: MobilePullRequestSwitchTarget,
   options: {
@@ -559,7 +559,7 @@ export async function startMobilePullRequestWorkThread(
     readonly modelId?: string;
     readonly signal?: AbortSignal;
   } = {},
-): Promise<MobilePullRequestWorkThreadResult> {
+): Promise<MobilePullRequestImplementationThreadResult> {
   if (target.forge === "gitlab") return { status: "unavailable", reason: "unavailable" };
   let response: Response;
   try {
@@ -598,7 +598,9 @@ export async function startMobilePullRequestWorkThread(
     };
   }
   try {
-    return decodeHostAnswer(CodeProjectPullRequestWorkThreadOutcome)(await response.json());
+    return decodeHostAnswer(CodeProjectPullRequestImplementationThreadOutcome)(
+      await response.json(),
+    );
   } catch {
     return { status: "unavailable", reason: "unavailable" };
   }

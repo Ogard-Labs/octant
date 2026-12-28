@@ -429,7 +429,7 @@ describe("the Project report", () => {
       <CodeProjectWork
         {...props}
         client={client}
-        codeThreads={threads}
+        checkoutThreads={threads}
         threads={[{ ...worker, coordinatorThreadId: props.conversationId }]}
       />,
     );
@@ -591,7 +591,7 @@ describe("the Project report", () => {
       "10000000-0000-4000-8000-000000000089" as typeof props.conversationId;
     const formerWorkerId = "10000000-0000-4000-8000-000000000090" as typeof worker.threadId;
     const baseThread = threads[0]!;
-    const codeThreads = [
+    const checkoutThreads = [
       ...threads,
       {
         ...baseThread,
@@ -650,7 +650,7 @@ describe("the Project report", () => {
       <CodeProjectWork
         {...props}
         client={client}
-        codeThreads={codeThreads}
+        checkoutThreads={checkoutThreads}
         threads={[
           {
             ...worker,

@@ -18,7 +18,7 @@ import {
   resolveOrchestrationModelOptionValues,
   workAccessOfPosture,
   workProjectNewThreadAccess,
-  workThreadAccessOfMode,
+  folderAccessOfMode,
   type OfferedProviderModels,
 } from "@octant/domain";
 import type {
@@ -71,7 +71,7 @@ export type ThreadActionsForCaller = (input: {
  * Work's thread actions and launch host, handed to the Code runtime once Work
  * has wired, as the Work read port is.
  */
-export interface WorkThreadActionsSlot {
+export interface FolderThreadActionsSlot {
   current?: {
     readonly actions: ThreadActionsForOutsideCaller;
     readonly launchHost: CrossProjectLaunchHost;
@@ -456,7 +456,7 @@ export function createCrossProjectLaunchHost(
         const settings = deps.codeSettings() ?? {
           defaultExecutionPolicy: "approval-gated" as const,
         };
-        return workThreadAccessOfMode(defaultPermissionModeFor({ project, settings }));
+        return folderAccessOfMode(defaultPermissionModeFor({ project, settings }));
       }
       if (project.type !== "work") return undefined;
       return workProjectNewThreadAccess(project, deps.workDefaultAccess());

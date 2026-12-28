@@ -10,7 +10,7 @@ import { GuidString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { UtcTimestamp } from "./events";
 import { HubMemberId } from "./hubAndSpokes";
 import { OctantMode } from "./modes";
-import { WorkAccess } from "./workThreads";
+import { WorkAccess } from "./folderThreads";
 import { AnyAttachmentMediaType } from "./attachmentMediaType";
 
 const bounded = (maxLength: number) =>

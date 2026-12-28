@@ -1,11 +1,11 @@
 import type { MessageSender } from "@octant/contracts";
-import type { ChatThreadView } from "@octant/contracts/chat";
+import type { FolderlessThreadView } from "@octant/contracts/chat";
 import { useCallback } from "react";
 import { useTurnSenders } from "../agentAccess/agentThreadAttribution";
 
 export type ChatTurnSender = (
-  thread: ChatThreadView["thread"],
-  turn: ChatThreadView["turns"][number],
+  thread: FolderlessThreadView["thread"],
+  turn: FolderlessThreadView["turns"][number],
   /** The text the turn stored, which names the sender of a turn that kept none. */
   prompt: string | undefined,
 ) => MessageSender | undefined;

@@ -1,8 +1,8 @@
 import type {
   ThreadWithCheckout,
   ThreadId,
-  CodeThreadLinkedPullRequest,
-  CodeThreadOperationalMetadataView,
+  ThreadLinkedPullRequest,
+  CheckoutThreadOperationalMetadataView,
 } from "@octant/contracts";
 import { decodeCodeDeliveryTarget } from "@octant/contracts/code";
 import { describe, expect, it, vi } from "vitest";
@@ -13,12 +13,12 @@ import {
   type MergedPullRequest,
 } from "./mergedThreadPutAway";
 
-const merged: CodeThreadLinkedPullRequest = {
+const merged: ThreadLinkedPullRequest = {
   kind: "linked",
   freshness: "fresh",
   number: 42,
   url: "https://github.com/acme/app/pull/42" as Extract<
-    CodeThreadLinkedPullRequest,
+    ThreadLinkedPullRequest,
     { kind: "linked" }
   >["url"],
   baseRepository: "acme/app",
@@ -28,7 +28,7 @@ const merged: CodeThreadLinkedPullRequest = {
   matchesDeliveryBranch: true,
 };
 
-function codeThread(id: string, extra: Partial<ThreadWithCheckout> = {}): ThreadWithCheckout {
+function checkoutThread(id: string, extra: Partial<ThreadWithCheckout> = {}): ThreadWithCheckout {
   return {
     id: id as ThreadId,
     projectId: "project-1",
@@ -43,7 +43,7 @@ function fixture(options: {
     Record<
       string,
       {
-        readonly linkedPullRequest: CodeThreadLinkedPullRequest;
+        readonly linkedPullRequest: ThreadLinkedPullRequest;
         readonly childAgentsActive?: number;
       }
     >
@@ -78,7 +78,7 @@ function fixture(options: {
                 childAgents: { active: evidence.childAgentsActive ?? 0, unacknowledgedResults: 0 },
               },
             ],
-    } as unknown as CodeThreadOperationalMetadataView;
+    } as unknown as CheckoutThreadOperationalMetadataView;
   });
   const pass = new MergedThreadPutAway({
     threads: () => options.threads,
@@ -103,7 +103,7 @@ function fixture(options: {
 
 describe("merged thread put-away", () => {
   it("counts a merge as the thread's delivery only in its own repository, on its branch or recorded by Octant", () => {
-    const thread = codeThread("delivering", {
+    const thread = checkoutThread("delivering", {
       deliveryTarget: decodeCodeDeliveryTarget({
         outcomeKind: "opened-pr",
         branchIntent: "feature/thing",
@@ -144,7 +144,7 @@ describe("merged thread put-away", () => {
 
   it("finds a server thread's delivery repository in the pull request Octant opened for it", () => {
     // A composer reads no remote of a server, so the target is a placeholder.
-    const thread = codeThread("on-a-server", {
+    const thread = checkoutThread("on-a-server", {
       deliveryTarget: decodeCodeDeliveryTarget({
         outcomeKind: "opened-pr",
         branchIntent: "feature/thing",
@@ -177,11 +177,11 @@ describe("merged thread put-away", () => {
   it("puts away a thread whose pull request merged, and leaves an open one, an unmerged one and a coordinator", async () => {
     const { pass, putAway } = fixture({
       threads: [
-        codeThread("merged"),
-        codeThread("open"),
-        codeThread("investigated"),
-        codeThread("coordinator", { coordinator: true }),
-        codeThread("archived", { lifecycle: "archived" }),
+        checkoutThread("merged"),
+        checkoutThread("open"),
+        checkoutThread("investigated"),
+        checkoutThread("coordinator", { coordinator: true }),
+        checkoutThread("archived", { lifecycle: "archived" }),
       ],
       evidence: {
         merged: { linkedPullRequest: merged },
@@ -207,7 +207,7 @@ describe("merged thread put-away", () => {
 
   it("puts a thread away for a merge only the Pull requests refresh saw, with the thread's history still open", async () => {
     const { pass, putAway } = fixture({
-      threads: [codeThread("refreshed")],
+      threads: [checkoutThread("refreshed")],
       evidence: { refreshed: { linkedPullRequest: { ...merged, state: "open" } } },
       cachedMerges: { refreshed: [{ baseRepository: "acme/app", number: 42 }] },
     });
@@ -222,7 +222,7 @@ describe("merged thread put-away", () => {
 
   it("keeps a merged thread in view while a decision waits on the person or its child work is unfinished", async () => {
     const { pass, putAway } = fixture({
-      threads: [codeThread("deciding"), codeThread("delegating")],
+      threads: [checkoutThread("deciding"), checkoutThread("delegating")],
       evidence: {
         deciding: { linkedPullRequest: merged },
         delegating: { linkedPullRequest: merged, childAgentsActive: 1 },
@@ -237,7 +237,7 @@ describe("merged thread put-away", () => {
   it("does not put a thread away again for the pull request it was already put away for", async () => {
     const { pass, putAway } = fixture({
       threads: [
-        codeThread("taken-back", {
+        checkoutThread("taken-back", {
           putAwayForPullRequests: [{ baseRepository: "acme/app", number: 42 }],
         }),
       ],
@@ -251,7 +251,7 @@ describe("merged thread put-away", () => {
   it("puts a taken-back thread away when a lower-numbered pull request merges later", async () => {
     const { pass, putAway } = fixture({
       threads: [
-        codeThread("taken-back", {
+        checkoutThread("taken-back", {
           putAwayForPullRequests: [{ baseRepository: "acme/app", number: 42 }],
         }),
       ],
@@ -273,7 +273,7 @@ describe("merged thread put-away", () => {
   it("does not put a taken-back thread away again when a sign-out empties the refresh cache and an older merge remains", async () => {
     const { pass, putAway } = fixture({
       threads: [
-        codeThread("taken-back", {
+        checkoutThread("taken-back", {
           putAwayForPullRequests: [
             { baseRepository: "acme/app", number: 41 },
             { baseRepository: "acme/app", number: 42 },
@@ -293,7 +293,7 @@ describe("merged thread put-away", () => {
       number: 100 + index,
     }));
     const { pass, putAway } = fixture({
-      threads: [codeThread("busy-repo")],
+      threads: [checkoutThread("busy-repo")],
       evidence: { "busy-repo": { linkedPullRequest: { ...merged, number: 100 } } },
       cachedMerges: { "busy-repo": many },
     });
@@ -311,7 +311,7 @@ describe("merged thread put-away", () => {
       number: 100 + index,
     }));
     const { pass, putAway } = fixture({
-      threads: [codeThread("busy-repo", { putAwayForPullRequests: many.slice(0, 32) })],
+      threads: [checkoutThread("busy-repo", { putAwayForPullRequests: many.slice(0, 32) })],
       evidence: { "busy-repo": { linkedPullRequest: { ...merged, number: 100 } } },
       cachedMerges: { "busy-repo": many },
     });
@@ -322,7 +322,7 @@ describe("merged thread put-away", () => {
 
   it("leaves a merged thread in the list while the merge rule is off, though Mark done settles it elsewhere", async () => {
     const { pass, putAway } = fixture({
-      threads: [codeThread("merged")],
+      threads: [checkoutThread("merged")],
       evidence: { merged: { linkedPullRequest: merged } },
       merge: false,
     });
@@ -338,7 +338,7 @@ describe("merged thread put-away", () => {
       outcome: "closed" as const,
     };
     const on = fixture({
-      threads: [codeThread("abandoned")],
+      threads: [checkoutThread("abandoned")],
       evidence: { abandoned: { linkedPullRequest: { ...merged, number: 43, state: "closed" } } },
       cachedClosed: { abandoned: [closedPullRequest] },
       merge: false,
@@ -348,7 +348,7 @@ describe("merged thread put-away", () => {
     expect(on.putAway).toHaveBeenCalledWith("abandoned", [closedPullRequest], expect.any(Function));
 
     const off = fixture({
-      threads: [codeThread("abandoned")],
+      threads: [checkoutThread("abandoned")],
       evidence: { abandoned: { linkedPullRequest: { ...merged, number: 43, state: "closed" } } },
       cachedClosed: { abandoned: [closedPullRequest] },
     });
@@ -364,8 +364,8 @@ describe("merged thread put-away", () => {
     };
     const { pass, putAway } = fixture({
       threads: [
-        codeThread("taken-back", { putAwayForPullRequests: [closedPullRequest] }),
-        codeThread("replaced"),
+        checkoutThread("taken-back", { putAwayForPullRequests: [closedPullRequest] }),
+        checkoutThread("replaced"),
       ],
       evidence: {
         "taken-back": { linkedPullRequest: { ...merged, number: 43, state: "closed" } },
@@ -387,7 +387,7 @@ describe("merged thread put-away", () => {
       outcome: "closed" as const,
     };
     const { pass, putAway } = fixture({
-      threads: [codeThread("reopened", { putAwayForPullRequests: [closedPullRequest] })],
+      threads: [checkoutThread("reopened", { putAwayForPullRequests: [closedPullRequest] })],
       evidence: { reopened: { linkedPullRequest: { ...merged, number: 43 } } },
       closed: true,
     });
@@ -398,7 +398,7 @@ describe("merged thread put-away", () => {
 
   it("reads nothing while both pull request rules are off", async () => {
     const { pass, putAway, project } = fixture({
-      threads: [codeThread("merged")],
+      threads: [checkoutThread("merged")],
       evidence: { merged: { linkedPullRequest: merged } },
       merge: false,
       closed: false,
@@ -411,7 +411,7 @@ describe("merged thread put-away", () => {
 
   it("reads and writes nothing while the person has the setting off", async () => {
     const { pass, putAway, project } = fixture({
-      threads: [codeThread("merged")],
+      threads: [checkoutThread("merged")],
       evidence: { merged: { linkedPullRequest: merged } },
       enabled: false,
     });
@@ -423,7 +423,7 @@ describe("merged thread put-away", () => {
 
   it("looks at one thread again at once, under the same rules as a pass", async () => {
     const { pass, putAway } = fixture({
-      threads: [codeThread("released"), codeThread("other")],
+      threads: [checkoutThread("released"), checkoutThread("other")],
       evidence: {
         released: { linkedPullRequest: merged },
         other: { linkedPullRequest: merged },
@@ -437,12 +437,12 @@ describe("merged thread put-away", () => {
     );
 
     for (const held of [
-      { threads: [codeThread("released")], enabled: false },
-      { threads: [codeThread("released", { coordinator: true })] },
-      { threads: [codeThread("released")], decisionPending: ["released"] },
+      { threads: [checkoutThread("released")], enabled: false },
+      { threads: [checkoutThread("released", { coordinator: true })] },
+      { threads: [checkoutThread("released")], decisionPending: ["released"] },
       {
         threads: [
-          codeThread("released", {
+          checkoutThread("released", {
             putAwayForPullRequests: [{ baseRepository: "acme/app", number: 42 }],
           }),
         ],

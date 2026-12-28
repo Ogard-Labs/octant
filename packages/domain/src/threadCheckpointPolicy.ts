@@ -20,7 +20,7 @@ import type {
   ThreadCheckpointRefusalReason,
 } from "@octant/contracts/thread-checkpoints";
 
-export interface CheckpointChatThreadFacts {
+export interface CheckpointFolderlessThreadFacts {
   readonly mode: "chat";
   readonly threadId: string;
   readonly lifecycle: "active" | "archived" | "deleting" | "deleted";
@@ -30,7 +30,7 @@ export interface CheckpointChatThreadFacts {
   readonly projectAvailable?: boolean;
 }
 
-export interface CheckpointCodeThreadFacts {
+export interface CheckpointCheckoutThreadFacts {
   readonly mode: "code";
   readonly threadId: string;
   readonly lifecycle: "active" | "archived" | "waiting" | "interrupted";
@@ -41,7 +41,7 @@ export interface CheckpointCodeThreadFacts {
   readonly projectAvailable: boolean;
 }
 
-export type CheckpointThreadFacts = CheckpointChatThreadFacts | CheckpointCodeThreadFacts;
+export type CheckpointThreadFacts = CheckpointFolderlessThreadFacts | CheckpointCheckoutThreadFacts;
 
 export type ThreadCheckpointMarkPlan =
   | Readonly<{

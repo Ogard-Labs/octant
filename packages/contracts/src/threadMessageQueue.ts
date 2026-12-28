@@ -15,7 +15,7 @@ import { MessageSender } from "./messageSender";
 import { OctantMode } from "./modes";
 import { ProviderExecutionPolicy } from "./providers";
 import { MentionableThreadId, MAX_THREAD_MENTIONS_PER_TURN } from "./threadMentionIdentity";
-import { StartWorkThreadTurnCommand } from "./workTurns";
+import { StartFolderThreadTurnCommand } from "./workTurns";
 
 export const MAX_THREAD_MESSAGE_QUEUE_ITEMS = 32;
 export const MAX_THREAD_MESSAGE_QUEUE_PROMPT_CHARACTERS = 200_000;
@@ -40,7 +40,7 @@ export const ThreadMessageQueuePrompt = Schema.String.check(
   Schema.isMaxLength(MAX_THREAD_MESSAGE_QUEUE_PROMPT_CHARACTERS),
 );
 const chat = SendChatTurnCommand.fields;
-const work = StartWorkThreadTurnCommand.fields;
+const work = StartFolderThreadTurnCommand.fields;
 export const ThreadMessageQueuePayload = Schema.Union([
   Schema.Struct({
     mode: Schema.Literal("chat"),

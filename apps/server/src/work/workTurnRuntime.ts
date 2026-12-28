@@ -31,7 +31,7 @@ import {
   recordThreadToolStep,
   createTurnActivityTiming,
   startTurnMetrics,
-  workThreadAccessOf,
+  folderAccessOf,
   type ThreadToolSteps,
   turnRuntimeEventBudget,
 } from "@octant/domain";
@@ -48,7 +48,7 @@ import {
   type ProviderRuntimeEvent,
   type ProviderSessionId,
   type ProviderResumeCursor,
-  type StartWorkThreadTurnCommand,
+  type StartFolderThreadTurnCommand,
   DEFAULT_WORK_ACCESS,
   type WorkAccess,
   type WorkTurnFailure,
@@ -123,7 +123,7 @@ export interface WorkTurnRuntimePort {
   canForceStop?(requestId: string): boolean;
   forceStop?(requestId: string): Promise<boolean>;
   run(input: {
-    readonly command: StartWorkThreadTurnCommand;
+    readonly command: StartFolderThreadTurnCommand;
     readonly providerSessionId: ProviderSessionId;
     readonly resumeCursor?: ProviderResumeCursor;
     readonly onSessionReady?: (handle: ProviderSessionHandle) => void;
@@ -545,7 +545,7 @@ export class WorkTurnRuntime implements WorkTurnRuntimePort {
       const announcesNoCall = isNativeHarnessDriverKind(input.driver.kind);
       const recordedOnly = outsideContentRecordedOnly({
         mode: "work",
-        executionPolicy: workThreadAccessOf(input.access ?? DEFAULT_WORK_ACCESS).executionPolicy,
+        executionPolicy: folderAccessOf(input.access ?? DEFAULT_WORK_ACCESS).executionPolicy,
       });
       // Octant Shield's answer to an approval shows on the transcript beside
       // the turn's tool rows, whether the runtime asked through its session
@@ -568,7 +568,7 @@ export class WorkTurnRuntime implements WorkTurnRuntimePort {
       if (
         refusesFullAccessSandbox({
           access: {
-            ...workThreadAccessOf(input.access ?? DEFAULT_WORK_ACCESS),
+            ...folderAccessOf(input.access ?? DEFAULT_WORK_ACCESS),
             fullAccessSandbox: input.fullAccessSandbox,
           },
           driverKind: input.driver.kind,
@@ -653,8 +653,7 @@ export class WorkTurnRuntime implements WorkTurnRuntimePort {
             input.sessionTerms,
             {
               strict: startStrict !== false,
-              executionPolicy: workThreadAccessOf(input.access ?? DEFAULT_WORK_ACCESS)
-                .executionPolicy,
+              executionPolicy: folderAccessOf(input.access ?? DEFAULT_WORK_ACCESS).executionPolicy,
               fullAccessSandbox: startFullAccessSandbox,
               sandboxPolicy: sandboxPolicy !== undefined,
             },
@@ -692,7 +691,7 @@ export class WorkTurnRuntime implements WorkTurnRuntimePort {
         // at that level does: shell, Git and edits follow it. The provider's
         // own reviewer is enabled only when the host resolved it for this turn
         // (respecting Auto reviewer choice, capability, and Strict taint).
-        executionPolicy: workThreadAccessOf(input.access ?? DEFAULT_WORK_ACCESS).executionPolicy,
+        executionPolicy: folderAccessOf(input.access ?? DEFAULT_WORK_ACCESS).executionPolicy,
         ...(input.harnessAutoReviewEnabled === true ? { autoApprove: true } : {}),
         ...(startFullAccessSandbox ? { fullAccessSandbox: true } : {}),
         tools: input.appManagedTools?.definitions ?? [],
@@ -865,7 +864,7 @@ export class WorkTurnRuntime implements WorkTurnRuntimePort {
                     ...(event.kind === "tool-start" ? { toolName: event.toolName } : {}),
                     toolCallId: event.toolCallId,
                     fullAccess:
-                      workThreadAccessOf(input.access ?? DEFAULT_WORK_ACCESS).executionPolicy ===
+                      folderAccessOf(input.access ?? DEFAULT_WORK_ACCESS).executionPolicy ===
                       "full-access",
                   });
                   if (observation instanceof Promise) yield* Effect.promise(() => observation);

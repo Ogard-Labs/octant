@@ -1,9 +1,9 @@
 import { decodeWorkspaceLayoutNode } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import {
-  activeCodeThreadTabId,
+  activeCheckoutThreadTabId,
   openConversationIds,
-  openLocalCodeThreadIds,
+  openLocalCheckoutThreadIds,
   openThreadIds,
   workspaceSurfaceTitle,
 } from "./workspaceTabLifecycle";
@@ -71,7 +71,7 @@ describe("workspace tab lifecycle", () => {
       });
 
     expect(
-      activeCodeThreadTabId(
+      activeCheckoutThreadTabId(
         layout({
           kind: "browser",
           id: "00000000-0000-4000-8000-000000000623",
@@ -82,7 +82,7 @@ describe("workspace tab lifecycle", () => {
       ),
     ).toBe(threadId);
     expect(
-      activeCodeThreadTabId(
+      activeCheckoutThreadTabId(
         layout({
           kind: "welcome",
           id: "00000000-0000-4000-8000-000000000624",
@@ -151,7 +151,7 @@ describe("workspace tab lifecycle", () => {
       },
     } as never;
 
-    expect(openLocalCodeThreadIds(layout).map(String)).toEqual([threadA, threadB]);
+    expect(openLocalCheckoutThreadIds(layout).map(String)).toEqual([threadA, threadB]);
   });
 
   it("follows a renamed local thread but not a thread on another host or a utility surface", () => {

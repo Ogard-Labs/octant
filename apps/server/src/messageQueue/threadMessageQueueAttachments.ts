@@ -30,7 +30,7 @@ import {
 } from "./threadMessageQueuePort";
 
 const chatReference = Schema.Struct({
-  chatThreadId: ThreadId,
+  folderlessThreadId: ThreadId,
   chatAttachmentId: ChatAttachmentId,
   displayName: Schema.String.pipe(
     Schema.check(Schema.isMinLength(1)),
@@ -119,7 +119,9 @@ function matches(input: ThreadMessageQueueResource, context: PrivateContext): bo
     ids.length === expected.length &&
     ids.every((id, index) => id === expected[index]) &&
     (context.mode !== "chat" ||
-      context.attachments.every((ref) => String(ref.chatThreadId) === String(context.threadId)))
+      context.attachments.every(
+        (ref) => String(ref.folderlessThreadId) === String(context.threadId),
+      ))
   );
 }
 
@@ -158,7 +160,7 @@ export function createThreadMessageQueueAttachments(
           )
             return undefined;
           attachments.push({
-            chatThreadId: threadId,
+            folderlessThreadId: threadId,
             chatAttachmentId: id,
             displayName: ref.displayName,
             size: ref.byteLength,

@@ -39,7 +39,7 @@ describe("Claude pages read from each thread's journal", () => {
 
   it("reads a Work turn's published step and a Code thread's published frame, each call once", () => {
     const publishes = makeClaudeLibraryPublishes({
-      workThreads: () => [{ id: "work-thread", projectId: project, title: "Landing page" }],
+      folderThreads: () => [{ id: "work-thread", projectId: project, title: "Landing page" }],
       workTurns: () =>
         [
           {
@@ -50,7 +50,7 @@ describe("Claude pages read from each thread's journal", () => {
             ],
           },
         ] as unknown as ReadonlyArray<WorkTurnState>,
-      codeThreads: () => [{ id: "code-thread", projectId: project, title: "Fix header" }],
+      checkoutThreads: () => [{ id: "code-thread", projectId: project, title: "Fix header" }],
       codeSummary: () => [
         toolFrame(2, { toolCallId: "code-call", published: page }),
         toolFrame(3, { toolCallId: "code-call", published: page }),
@@ -72,7 +72,7 @@ describe("Claude pages read from each thread's journal", () => {
 
   it("places a publish and its update in one Work turn by step order, so the update is the newest version", () => {
     const records = makeClaudeLibraryPublishes({
-      workThreads: () => [{ id: "work-thread", projectId: project, title: "Landing page" }],
+      folderThreads: () => [{ id: "work-thread", projectId: project, title: "Landing page" }],
       workTurns: () =>
         [
           {
@@ -89,7 +89,7 @@ describe("Claude pages read from each thread's journal", () => {
             ],
           },
         ] as unknown as ReadonlyArray<WorkTurnState>,
-      codeThreads: () => [],
+      checkoutThreads: () => [],
       codeSummary: () => undefined,
     })();
     expect(records.map((record) => [record.toolCallId, record.sequence])).toEqual([
@@ -107,9 +107,9 @@ describe("Claude pages read from each thread's journal", () => {
 
   it("lists nothing for a Code thread whose summary must be rebuilt first", () => {
     const publishes = makeClaudeLibraryPublishes({
-      workThreads: () => [],
+      folderThreads: () => [],
       workTurns: () => [],
-      codeThreads: () => [{ id: "code-thread", projectId: project, title: "Fix header" }],
+      checkoutThreads: () => [{ id: "code-thread", projectId: project, title: "Fix header" }],
       codeSummary: () => undefined,
     })();
     expect(publishes).toEqual([]);

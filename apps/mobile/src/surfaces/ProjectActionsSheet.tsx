@@ -35,8 +35,8 @@ export interface ProjectActionsSheetProps {
   readonly projectName?: string | undefined;
   /** Optional initial saved actions; refreshed from the host when the sheet opens. */
   readonly initialActions?: ReadonlyArray<ProjectAction> | undefined;
-  readonly codeThread?: { readonly threadId: string; readonly checkoutId: string } | undefined;
-  readonly workThreadId?: string | undefined;
+  readonly checkoutThread?: { readonly threadId: string; readonly checkoutId: string } | undefined;
+  readonly folderThreadId?: string | undefined;
   readonly actsAsHostPerson: boolean;
   readonly watchingOnly: boolean;
   readonly stale: boolean;
@@ -59,8 +59,8 @@ export function ProjectActionsSheet(props: ProjectActionsSheetProps) {
     transport,
     projectId,
     projectName,
-    codeThread,
-    workThreadId,
+    checkoutThread,
+    folderThreadId,
     actsAsHostPerson,
     watchingOnly,
     stale,
@@ -118,15 +118,15 @@ export function ProjectActionsSheet(props: ProjectActionsSheetProps) {
   }, [canRun, projectId, props.initialActions, resetRun, transport, visible]);
 
   const resolveThreadScope = () =>
-    codeThread !== undefined
+    checkoutThread !== undefined
       ? {
           thread: {
-            threadId: decodeThreadId(codeThread.threadId),
-            checkoutId: decodeCodeCheckoutId(codeThread.checkoutId),
+            threadId: decodeThreadId(checkoutThread.threadId),
+            checkoutId: decodeCodeCheckoutId(checkoutThread.checkoutId),
           },
         }
-      : workThreadId !== undefined
-        ? { workThreadId: decodeThreadId(workThreadId) }
+      : folderThreadId !== undefined
+        ? { workThreadId: decodeThreadId(folderThreadId) }
         : {};
 
   const handleSelectAction = async (action: ProjectAction) => {
@@ -176,7 +176,7 @@ export function ProjectActionsSheet(props: ProjectActionsSheetProps) {
         columns: PHONE_COLUMNS,
         rows: PHONE_ROWS,
         ...(preview.action.thread === undefined ? {} : { thread: preview.action.thread }),
-        ...(workThreadId === undefined ? {} : { workThreadId: decodeThreadId(workThreadId) }),
+        ...(folderThreadId === undefined ? {} : { workThreadId: decodeThreadId(folderThreadId) }),
         projectVersion: preview.projectVersion,
         ...(preview.action.server === undefined
           ? {}

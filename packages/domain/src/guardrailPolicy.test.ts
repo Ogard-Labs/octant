@@ -40,10 +40,10 @@ import {
   shieldRoutesApprovals,
   threadAccessOf,
   workAccessOfPermissionMode,
-  workThreadAccessOf,
+  folderAccessOf,
   workTurnCapabilityFacts,
   workLevelChangeTarget,
-  workThreadAccessOfMode,
+  folderAccessOfMode,
   workProjectNewThreadAccess,
 } from "./guardrailPolicy";
 
@@ -512,20 +512,20 @@ describe("levels on a Windows host (Windows Strict, phase 1)", () => {
 
 describe("Work levels", () => {
   it("stores each Work level as the Code mode of the same name", () => {
-    expect(workThreadAccessOf("ask-first")).toEqual(threadAccessOf("ask-first"));
-    expect(workThreadAccessOf("auto")).toEqual(threadAccessOf("auto"));
-    expect(workThreadAccessOf("auto-accept-edits")).toEqual(threadAccessOf("accept-edits"));
-    expect(workThreadAccessOf("full-access")).toEqual(threadAccessOf("full-access"));
-    expect(workThreadAccessOf("plan")).toEqual(threadAccessOf("plan"));
+    expect(folderAccessOf("ask-first")).toEqual(threadAccessOf("ask-first"));
+    expect(folderAccessOf("auto")).toEqual(threadAccessOf("auto"));
+    expect(folderAccessOf("auto-accept-edits")).toEqual(threadAccessOf("accept-edits"));
+    expect(folderAccessOf("full-access")).toEqual(threadAccessOf("full-access"));
+    expect(folderAccessOf("plan")).toEqual(threadAccessOf("plan"));
     // Plan is a Work default as any other level is (maintainer decision, 2026-11-21).
     expect(workAccessOfPermissionMode("plan")).toBe("plan");
-    expect(workThreadAccessOfMode("plan")).toBe("plan");
+    expect(folderAccessOfMode("plan")).toBe("plan");
     expect(workAccessOfPermissionMode("accept-edits")).toBe("auto-accept-edits");
   });
 
   it("maps each Work level back to the Code mode that stands for it", () => {
     for (const mode of ["auto", "ask-first", "accept-edits", "plan", "full-access"] as const) {
-      expect(permissionModeOfWorkAccess(workThreadAccessOfMode(mode))).toBe(mode);
+      expect(permissionModeOfWorkAccess(folderAccessOfMode(mode))).toBe(mode);
     }
   });
 

@@ -1,6 +1,6 @@
 import { decodeThreadId } from "@octant/contracts";
 import type { PersistenceService } from "../persistence/persistenceService";
-import type { WorkThreadProjection } from "../work/workThreadProjection";
+import type { FolderThreadProjection } from "../work/folderThreadProjection";
 import type { WorkspaceWiring } from "./workspace";
 
 /**
@@ -12,10 +12,10 @@ import type { WorkspaceWiring } from "./workspace";
  */
 export function createThreadIsListed(deps: {
   readonly persistence: PersistenceService;
-  readonly workThreadProjection: WorkThreadProjection;
+  readonly folderThreadProjection: FolderThreadProjection;
   readonly projectService: WorkspaceWiring["projectService"];
 }) {
-  const { persistence, workThreadProjection, projectService } = deps;
+  const { persistence, folderThreadProjection, projectService } = deps;
   const purged = (threadId: string) =>
     persistence.connection
       .prepare("SELECT 1 FROM thread_purge_tombstone WHERE thread_id = ?")
@@ -35,7 +35,7 @@ export function createThreadIsListed(deps: {
     if (code !== undefined) {
       return code.lifecycle === "active" && projectService.hasActiveProject(code.projectId, "code");
     }
-    const work = read(() => workThreadProjection.read(decodeThreadId(threadId)));
+    const work = read(() => folderThreadProjection.read(decodeThreadId(threadId)));
     if (work !== undefined) {
       return work.lifecycle === "active" && projectService.hasActiveProject(work.projectId, "work");
     }

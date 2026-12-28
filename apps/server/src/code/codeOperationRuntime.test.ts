@@ -166,8 +166,8 @@ import {
   CodeProjection,
   readCodeRuntimeWorks,
   readCodeRuntimeWorkAggregateVersion,
-  readCodeThreadActivity,
-  readCodeThreadsWithUnconfirmedRemoteSteps,
+  readCheckoutThreadActivity,
+  readCheckoutThreadsWithUnconfirmedRemoteSteps,
   readCodeReviewFinding,
   readCodeReviewFindings,
   reconcileCodeRestart,
@@ -245,7 +245,7 @@ import {
 import { CodeTurnRunner } from "./codeTurnRunner";
 import { CODE_RUNTIME_WORK_UPDATED, pullRequestCommentDigest } from "./codeRuntimeWorkRecorder";
 import { heldTurnContext } from "../providers/heldTurnContext";
-import { boardRuntimeActivityFromWorks } from "./codeThreadBoardService";
+import { boardRuntimeActivityFromWorks } from "./checkoutBoardService";
 import { CodeEvidenceCapacityExceeded } from "./codeEvidenceStore";
 import { CodeTurnDecisions } from "../turnDecisions/codeTurnDecisions";
 import {
@@ -19181,7 +19181,7 @@ function runtimeFixture(options: {
           }),
       readThread,
       readActivity: (id) =>
-        readCodeThreadActivity(connection).find(
+        readCheckoutThreadActivity(connection).find(
           (activity) => String(activity.threadId) === String(id),
         ),
       conversation: (page) => conversationReader.conversation(page),
@@ -19202,7 +19202,7 @@ function runtimeFixture(options: {
       externalContentIngested: options.externalContentIngested ?? false,
       readThread,
       readActivity: (id) =>
-        readCodeThreadActivity(connection).find(
+        readCheckoutThreadActivity(connection).find(
           (activity) => String(activity.threadId) === String(id),
         ),
       conversation: (page) => conversationReader.conversation(page),
@@ -19221,7 +19221,7 @@ function runtimeFixture(options: {
       externalContentIngested: options.externalContentIngested ?? false,
       readThread,
       readActivity: (id) =>
-        readCodeThreadActivity(connection).find(
+        readCheckoutThreadActivity(connection).find(
           (activity) => String(activity.threadId) === String(id),
         ),
       conversation: (page) => conversationReader.conversation(page),
@@ -19272,8 +19272,8 @@ function runtimeFixture(options: {
       readCodeRuntimeWorkAggregateVersion: (id) =>
         readCodeRuntimeWorkAggregateVersion(connection, id),
       readCodeRuntimeWorks: (id) => readCodeRuntimeWorks(connection, id),
-      readCodeThreadsWithUnconfirmedRemoteSteps: () =>
-        readCodeThreadsWithUnconfirmedRemoteSteps(connection),
+      readCheckoutThreadsWithUnconfirmedRemoteSteps: () =>
+        readCheckoutThreadsWithUnconfirmedRemoteSteps(connection),
       readThreadWithCheckout: readThread,
       readCodeCheckout: (id) =>
         id === checkoutId

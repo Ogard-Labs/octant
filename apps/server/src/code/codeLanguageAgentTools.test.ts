@@ -18,7 +18,7 @@ import type { CodeLanguageAgentRead, CodeLanguageAgentReadResult } from "./codeL
 const windowId = "10000000-0000-4000-8000-000000000001" as WindowId;
 const now = "2026-10-27T12:00:00.000Z";
 
-function codeThread(overrides: Record<string, unknown> = {}): ThreadWithCheckout {
+function checkoutThread(overrides: Record<string, unknown> = {}): ThreadWithCheckout {
   return decodeThreadWithCheckout({
     id: "20000000-0000-4000-8000-000000000001",
     projectId: "40000000-0000-4000-8000-000000000001",
@@ -66,7 +66,7 @@ function tools(
     readonly marked?: "recorded" | "refused";
   } = {},
 ) {
-  const thread = input.thread ?? codeThread();
+  const thread = input.thread ?? checkoutThread();
   let uuid = 0;
   const readForAgent = vi.fn(
     async (
@@ -155,14 +155,14 @@ describe("Code language agent tools", () => {
       CODE_LANGUAGE_TOOL_NAME,
     ]);
     expect(covered.servesAgentsIn).toHaveBeenCalledWith(["/checkout"], {
-      projectId: codeThread().projectId,
+      projectId: checkoutThread().projectId,
       posture: "plan",
-      threadId: codeThread().id,
+      threadId: checkoutThread().id,
     });
   });
 
   it("offers octant_code at Full access with that turn posture so repository tooling can start without approval", async () => {
-    const thread = codeThread({ executionPolicy: "full-access" });
+    const thread = checkoutThread({ executionPolicy: "full-access" });
     const answer: CodeLanguageAgentReadResult = {
       status: "diagnostics",
       threadId: thread.id,
@@ -189,7 +189,7 @@ describe("Code language agent tools", () => {
   });
 
   it("marks an answer a repository-tooling server computed as outside content, and withholds one it cannot mark", async () => {
-    const thread = codeThread({ executionPolicy: "approval-gated" });
+    const thread = checkoutThread({ executionPolicy: "approval-gated" });
     const answer: CodeLanguageAgentReadResult = {
       status: "diagnostics",
       threadId: thread.id,
@@ -229,7 +229,7 @@ describe("Code language agent tools", () => {
   it("offers nothing where no server an agent may start covers the checkout, or a profile leaves the tool out", () => {
     expect(tools({ served: false }).offered).toBeUndefined();
     expect(
-      tools({ thread: codeThread({ toolConstraints: ["octant_terminal"] }) }).offered,
+      tools({ thread: checkoutThread({ toolConstraints: ["octant_terminal"] }) }).offered,
     ).toBeUndefined();
   });
 
@@ -255,8 +255,8 @@ describe("Code language agent tools", () => {
     });
     expect(readForAgent).toHaveBeenCalledWith(windowId, {
       kind: "diagnostics",
-      threadId: codeThread().id,
-      checkoutId: codeThread().checkoutId,
+      threadId: checkoutThread().id,
+      checkoutId: checkoutThread().checkoutId,
       path: "src/b.ts",
     });
 
@@ -276,8 +276,8 @@ describe("Code language agent tools", () => {
     });
     expect(readForAgent).toHaveBeenLastCalledWith(windowId, {
       kind: "definition",
-      threadId: codeThread().id,
-      checkoutId: codeThread().checkoutId,
+      threadId: checkoutThread().id,
+      checkoutId: checkoutThread().checkoutId,
       path: "src/b.ts",
       position: { line: 1, character: 30 },
     });
@@ -309,7 +309,7 @@ describe("Code language agent tools", () => {
     });
     // A profile narrowed after the turn began is honoured on the next call.
     const narrowed = tools({
-      current: () => codeThread({ toolConstraints: ["octant_terminal"] }),
+      current: () => checkoutThread({ toolConstraints: ["octant_terminal"] }),
     });
     await expect(narrowed.call({ operation: "diagnostics", path: "a.ts" })).resolves.toMatchObject({
       result: { error: "tool-refused" },
@@ -372,8 +372,8 @@ describe("Code language agent tools", () => {
     expect(result.truncated).toBe(true);
     expect(readForAgent).toHaveBeenLastCalledWith(windowId, {
       kind: "references",
-      threadId: codeThread().id,
-      checkoutId: codeThread().checkoutId,
+      threadId: checkoutThread().id,
+      checkoutId: checkoutThread().checkoutId,
       path: "src/b.ts",
       position: { line: 1, character: 30 },
       includeDeclaration: true,
@@ -381,7 +381,7 @@ describe("Code language agent tools", () => {
   });
 
   it("stops listing places before the result outgrows the provider's tool result budget, and says so", async () => {
-    const thread = codeThread();
+    const thread = checkoutThread();
     const deepPath = `${"deep/".repeat(60)}name.ts`;
     const { call } = tools({
       thread,
@@ -413,7 +413,7 @@ describe("Code language agent tools", () => {
   });
 
   it("returns every place when there are exactly as many as the bound, without calling the list truncated", async () => {
-    const thread = codeThread();
+    const thread = checkoutThread();
     const { call } = tools({
       thread,
       answer: {
@@ -439,7 +439,7 @@ describe("Code language agent tools", () => {
   });
 
   it("stops listing diagnostics before the result outgrows the provider's tool result budget, and says so", async () => {
-    const thread = codeThread();
+    const thread = checkoutThread();
     const { call } = tools({
       thread,
       answer: {

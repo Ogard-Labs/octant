@@ -3,7 +3,7 @@ import type {
   CodeProjectPullRequestForgeTarget,
   ThreadWakeup,
 } from "@octant/contracts";
-import type { CodeThreadPullRequestWait } from "@octant/contracts/code-project-pull-request-switches";
+import type { ThreadPullRequestWait } from "@octant/contracts/code-project-pull-request-switches";
 import type { ThreadLiveTaskWait, ThreadWorkingSubagentWait } from "@octant/contracts/thread-waits";
 import { useId, useRef, useState, type RefObject } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -26,7 +26,7 @@ import "./thread-background-work.css";
 /** Everything an idle thread still has going, each with its state and controls. */
 export function ThreadBackgroundWorkDetails(props: {
   readonly tasks: ReadonlyArray<ThreadLiveTaskWait>;
-  readonly waits: ReadonlyArray<CodeThreadPullRequestWait>;
+  readonly waits: ReadonlyArray<ThreadPullRequestWait>;
   readonly wakeups: ReadonlyArray<ThreadWakeup>;
   readonly subagents: ReadonlyArray<ThreadWorkingSubagentWait>;
   readonly stopping: string | undefined;
@@ -34,7 +34,7 @@ export function ThreadBackgroundWorkDetails(props: {
   readonly restoreFocus: RefObject<HTMLElement | null>;
   readonly onStopTasks: () => void;
   readonly onStopTask: (taskId: string) => void;
-  readonly onStopWait: (wait: CodeThreadPullRequestWait) => void;
+  readonly onStopWait: (wait: ThreadPullRequestWait) => void;
   readonly onCancelWakeup: (wakeup: ThreadWakeup) => void;
   readonly onRunMissedWakeup: (wakeup: ThreadWakeup) => void;
   readonly onStopSubagent: (subagent: ThreadWorkingSubagentWait) => void;

@@ -28,7 +28,7 @@ import {
   type AgentRunCommandResult,
   type AgentRunId,
   type ThreadWithoutFolder,
-  type ChatThreadView,
+  type FolderlessThreadView,
   type CodeEvidenceBatchResponse,
   type CodeEvidenceContentId,
   type CodeEvidenceReference,
@@ -96,7 +96,7 @@ export interface UsageResumePortDependencies {
   readonly uuid: () => string;
   readonly chat: {
     readonly readThread: (threadId: ThreadId) => ThreadWithoutFolder | undefined;
-    readonly readThreadView: (threadId: ThreadId) => ChatThreadView | undefined;
+    readonly readThreadView: (threadId: ThreadId) => FolderlessThreadView | undefined;
     readonly execute: (
       input: unknown,
       executionContext?: ChatServiceExecutionContext,

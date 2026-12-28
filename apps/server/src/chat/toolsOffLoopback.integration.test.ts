@@ -4,7 +4,7 @@ import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { decodeChatCommandResult, decodeChatThreadView } from "@octant/contracts";
+import { decodeChatCommandResult, decodeFolderlessThreadView } from "@octant/contracts";
 import { DEFAULT_FOLDER_ENVIRONMENT } from "@octant/host-runtime";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { withLocalWindow } from "../localWindow.test-support";
@@ -127,7 +127,8 @@ it(
 
     await withLocalWindow(directory, async ({ json }) => {
       const { threadId } = first.send;
-      const read = async () => decodeChatThreadView(await json(`/api/chat/threads/${threadId}`));
+      const read = async () =>
+        decodeFolderlessThreadView(await json(`/api/chat/threads/${threadId}`));
       const { thread } = await read();
       expect(thread).toMatchObject({ toolsOff: true, modelId, providerInstanceId: instanceId });
       expect(await json(commands, "POST", first.send)).toEqual(first.reply);

@@ -154,7 +154,7 @@ withWorker("the workflow skill's examples", () => {
             arguments: { operation: "validate", file: name },
           }
         : { kind: "text", text: "Checked." };
-    const thread = await host.createWorkThread();
+    const thread = await host.createFolderThread();
     const turn = await host.startWorkTurnAs(
       "window",
       thread,

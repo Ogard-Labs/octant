@@ -27,7 +27,7 @@ import {
   chatAttemptAnswered,
   chatTurnAnsweredAttempt,
   answerChatTurnQuestion,
-  archiveChatThread,
+  archiveFolderlessThread,
   beginChatTurn,
   beginToolsOffChatTurn,
   changeChatProvider,
@@ -36,8 +36,8 @@ import {
   chatTurnMessageWithSteered,
   chatTurnRunning,
   chatTurnsThrough,
-  createChatThread,
-  requestChatThreadDeletion,
+  createFolderlessThread,
+  requestFolderlessThreadDeletion,
   resumeChatTurn,
   retryChatTurn,
   transitionChatAttempt,
@@ -166,7 +166,7 @@ describe("chat thread lifecycle", () => {
   });
 
   it("creates an immutable active thread with version 1", () => {
-    const thread = createChatThread({
+    const thread = createFolderlessThread({
       id: ids.thread,
       title: "  New Chat  ",
       providerInstanceId: ids.provider,
@@ -194,7 +194,7 @@ describe("chat thread lifecycle", () => {
 
   it("rejects empty titles and instructions when creating a thread", () => {
     expect(() =>
-      createChatThread({
+      createFolderlessThread({
         id: ids.thread,
         title: "   ",
         providerInstanceId: ids.provider,
@@ -220,8 +220,8 @@ describe("chat thread lifecycle", () => {
     expect(() =>
       changeChatResearch(thread, { ...stale, researchEnabled: true, researchRouting: "searxng" }),
     ).toThrow(ChatPolicyRejected);
-    expect(() => archiveChatThread(thread, stale)).toThrow(ChatPolicyRejected);
-    expect(() => requestChatThreadDeletion(thread, stale)).toThrow(ChatPolicyRejected);
+    expect(() => archiveFolderlessThread(thread, stale)).toThrow(ChatPolicyRejected);
+    expect(() => requestFolderlessThreadDeletion(thread, stale)).toThrow(ChatPolicyRejected);
   });
 
   it("changes provider and model with a fresh version", () => {
@@ -326,7 +326,7 @@ describe("chat thread lifecycle", () => {
 
   it("archives an active thread and rejects re-archiving", () => {
     const active = makeThread();
-    const archived = archiveChatThread(active, {
+    const archived = archiveFolderlessThread(active, {
       expectedVersion: 1 as AggregateVersion,
       updatedAt: later,
     });
@@ -334,7 +334,7 @@ describe("chat thread lifecycle", () => {
     expect(archived.version).toBe(2);
 
     expect(() =>
-      archiveChatThread(archived, {
+      archiveFolderlessThread(archived, {
         expectedVersion: 2 as AggregateVersion,
         updatedAt: later,
       }),
@@ -343,7 +343,7 @@ describe("chat thread lifecycle", () => {
 
   it("requests explicit deletion and rejects repeated deletion requests", () => {
     const active = makeThread();
-    const deleting = requestChatThreadDeletion(active, {
+    const deleting = requestFolderlessThreadDeletion(active, {
       expectedVersion: 1 as AggregateVersion,
       updatedAt: later,
     });
@@ -351,7 +351,7 @@ describe("chat thread lifecycle", () => {
     expect(deleting.version).toBe(2);
 
     expect(() =>
-      requestChatThreadDeletion(deleting, {
+      requestFolderlessThreadDeletion(deleting, {
         expectedVersion: 2 as AggregateVersion,
         updatedAt: later,
       }),

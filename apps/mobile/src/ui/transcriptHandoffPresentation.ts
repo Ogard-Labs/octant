@@ -2,7 +2,7 @@ import type { MobileModelOption, MobileProviderDirectoryEntry } from "@octant/cl
 import type {
   AccountMoveTextHandoffCause,
   ChatAttemptHandoff,
-  ChatThreadView,
+  FolderlessThreadView,
   CodeConversationTurnHandoff,
   ThreadMessageSteeredIntoTurn,
   WorkTurnHandoff,
@@ -449,7 +449,7 @@ function appendAnnotation(
  * same turn so earlier image attributions never cross a later retry's handoff.
  */
 export function mobileChatTranscriptAnnotations(
-  view: ChatThreadView,
+  view: FolderlessThreadView,
   modelOptions: ReadonlyArray<MobileModelOption>,
   providerDirectory: ReadonlyArray<MobileProviderDirectoryEntry> = [],
   shownContentIds?: ReadonlySet<string>,
@@ -473,7 +473,7 @@ export function mobileChatTranscriptAnnotations(
     }
   };
   const turns = activeChatTurns(view.turns);
-  let previousTurnAttempt: ChatThreadView["turns"][number]["attempts"][number] | undefined;
+  let previousTurnAttempt: FolderlessThreadView["turns"][number]["attempts"][number] | undefined;
 
   for (const turn of turns) {
     const userContentId = String(turn.userMessageRef.contentId);

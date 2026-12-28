@@ -7,10 +7,10 @@ import { pairedComputerNavigation } from "../host/pairedComputerNavigation";
 import type { Todo, TodoThreadLink } from "@octant/contracts/todos";
 import { newestTodoThread } from "./todoThreadModel";
 import type { ThreadNavigationItem } from "../shell/navigationModel";
-import { buildChatThreadNavigation } from "../shell/navigationModel";
+import { buildFolderlessThreadNavigation } from "../shell/navigationModel";
 import { documentIsVisible, scheduleVisibleInterval } from "../polling/documentVisibility";
 import { samePollingData } from "../polling/samePollingData";
-import { buildWorkThreadNavigation } from "../work/useWorkThreadNavigation";
+import { buildFolderThreadNavigation } from "../work/useFolderThreadNavigation";
 
 export interface RemoteTodoProject {
   readonly hostId: string;
@@ -75,7 +75,7 @@ async function linkedRows(
   switch (mode) {
     case "chat": {
       const { threads } = await clients.chat.navigation(signal);
-      return buildChatThreadNavigation(
+      return buildFolderlessThreadNavigation(
         threads
           .filter((thread) => ids.has(thread.id))
           .map((thread) => ({
@@ -91,8 +91,8 @@ async function linkedRows(
     case "code":
       return codeTodoThreadRows(await clients.forTodos(), ids);
     case "work": {
-      const { threads, runtime } = await clients.workThread.navigation();
-      return buildWorkThreadNavigation(
+      const { threads, runtime } = await clients.folderThread.navigation();
+      return buildFolderThreadNavigation(
         threads.filter((thread) => ids.has(thread.id)),
         runtime,
       );

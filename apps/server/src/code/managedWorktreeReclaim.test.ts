@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { runBoundedGit } from "./boundedGit";
-import { deriveManagedWorktreeCheckoutId } from "./managedCodeThreadCreation";
+import { deriveManagedWorktreeCheckoutId } from "./managedCheckoutThreadCreation";
 import {
   ManagedWorktreeReceiptStore,
   type ManagedWorktreeReceipt,

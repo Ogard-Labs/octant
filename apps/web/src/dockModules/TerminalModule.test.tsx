@@ -7,9 +7,13 @@ import { knownWorkDockShell, rememberWorkDockShell } from "./workDockShells";
 import { dockTabIds } from "./workspaceDockTab";
 
 const WORK_PROJECT = "a0000000-0000-4000-8000-000000000001";
-const WORK_THREAD = "b0000000-0000-4000-8000-000000000001";
+const FOLDER_THREAD = "b0000000-0000-4000-8000-000000000001";
 const KNOWN_SHELL = "c0000000-0000-4000-8000-000000000001";
-const place = { projectId: WORK_PROJECT as never, workThreadId: WORK_THREAD, tabId: "terminal" };
+const place = {
+  projectId: WORK_PROJECT as never,
+  folderThreadId: FOLDER_THREAD,
+  tabId: "terminal",
+};
 
 /** The person opened the Terminal tool in this sitting. */
 function opened(children: ReactNode) {
@@ -23,7 +27,7 @@ function workTerminal(execute: ReturnType<typeof vi.fn>) {
     <TerminalModule
       projectTerminalClient={{ execute } as never}
       projects={[{ id: WORK_PROJECT, name: "Launch", type: "work", lifecycle: "active" } as never]}
-      subject={{ mode: "work", threadId: WORK_THREAD, projectId: WORK_PROJECT as never }}
+      subject={{ mode: "work", threadId: FOLDER_THREAD, projectId: WORK_PROJECT as never }}
     />
   );
 }
@@ -45,7 +49,7 @@ describe("the dock's Terminal in a Work window", () => {
             // No `developerTools` at all: the switch was never turned on.
             { id: WORK_PROJECT, name: "Launch", type: "work", lifecycle: "active" } as never,
           ]}
-          subject={{ mode: "work", threadId: WORK_THREAD, projectId: WORK_PROJECT as never }}
+          subject={{ mode: "work", threadId: FOLDER_THREAD, projectId: WORK_PROJECT as never }}
         />,
       ),
     );
@@ -55,7 +59,7 @@ describe("the dock's Terminal in a Work window", () => {
         expect.objectContaining({
           kind: "start",
           projectId: WORK_PROJECT,
-          workThreadId: WORK_THREAD,
+          workThreadId: FOLDER_THREAD,
         }),
       ),
     );
@@ -68,7 +72,7 @@ describe("the dock's Terminal in a Work window", () => {
       <TerminalModule
         projectTerminalClient={{ execute } as never}
         projects={[]}
-        subject={{ mode: "work", threadId: WORK_THREAD }}
+        subject={{ mode: "work", threadId: FOLDER_THREAD }}
       />,
     );
 

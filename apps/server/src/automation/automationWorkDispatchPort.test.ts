@@ -13,7 +13,7 @@ import {
   AUTOMATION_FOLLOW_UP_TURN_HEADING,
   decodeAutomationThreadId,
   decodeWorkTurnAccepted,
-  decodeStartWorkThreadTurnCommand,
+  decodeStartFolderThreadTurnCommand,
   WORK_TURN_CAPABILITIES,
 } from "@octant/contracts";
 import { WorkTurnServiceError } from "../work/workTurnService";
@@ -152,7 +152,7 @@ function retainingPort(run: AutomationThreadRun) {
   const accepted = new WorkTurnProjection();
   const turns = createTurns();
   vi.mocked(turns.startFirstTurn).mockImplementation(async (_scope, raw, options) => {
-    const command = decodeStartWorkThreadTurnCommand(raw);
+    const command = decodeStartFolderThreadTurnCommand(raw);
     accepted.apply(
       decodeWorkTurnAccepted({
         ...command,
@@ -354,7 +354,7 @@ describe("createAutomationWorkDispatchPort", () => {
     if (context === undefined) throw new Error("Expected file context");
     const accepted = new WorkTurnProjection();
     vi.mocked(turns.startFirstTurn).mockImplementation(async (_scope, raw) => {
-      const command = decodeStartWorkThreadTurnCommand(raw);
+      const command = decodeStartFolderThreadTurnCommand(raw);
       accepted.apply(
         decodeWorkTurnAccepted({
           ...command,
@@ -995,7 +995,7 @@ describe("a recurring routine's run in its own Work thread", () => {
     const accepted = new WorkTurnProjection();
     if (context !== undefined)
       vi.mocked(turns.startFirstTurn).mockImplementation(async (_scope, raw, sent) => {
-        const command = decodeStartWorkThreadTurnCommand(raw);
+        const command = decodeStartFolderThreadTurnCommand(raw);
         accepted.apply(
           decodeWorkTurnAccepted({
             ...command,
@@ -1039,7 +1039,7 @@ describe("a recurring routine's run in its own Work thread", () => {
     expect(result).toMatchObject({ kind: "accepted" });
     const [, command, options] = vi.mocked(turns.startFirstTurn).mock.calls[0] ?? [];
     return {
-      command: decodeStartWorkThreadTurnCommand(command),
+      command: decodeStartFolderThreadTurnCommand(command),
       options: options as {
         readonly accessCeiling?: string;
         readonly runLevel?: string;

@@ -14,7 +14,7 @@ import type {
   ChatAttempt,
   ChatAttemptAnsweredQuestion,
   ChatContentBody,
-  ChatThreadView,
+  FolderlessThreadView,
   ChatTurnId,
   ChatTurnRouteDecision,
   ChatAttemptId,
@@ -111,17 +111,17 @@ export interface ChatTranscriptProps {
   readonly serverUrl?: string | undefined;
   readonly windowCapability?: string | undefined;
   /** The decoded, authoritative transcript projection. */
-  readonly view: ChatThreadView;
+  readonly view: FolderlessThreadView;
   readonly onReturnSideChatReply?: (turnId: ChatTurnId, attemptId: ChatAttemptId) => void;
   readonly sideChatReturnPending?: boolean;
   /** What the thread places after a turn, such as a Canvas that turn wrote. */
-  readonly afterTurn?: (turn: ChatThreadView["turns"][number]) => ReactNode;
+  readonly afterTurn?: (turn: FolderlessThreadView["turns"][number]) => ReactNode;
   /**
    * What the thread places inside a turn's last reply, above its text, such as
    * the Canvas that turn wrote. Undefined when the turn has nothing to place,
    * so a reply with nothing above it keeps its memoized render.
    */
-  readonly beforeReply?: (turn: ChatThreadView["turns"][number]) => ReactNode;
+  readonly beforeReply?: (turn: FolderlessThreadView["turns"][number]) => ReactNode;
   /**
    * Draws the Canvas version a preview call drew, inside its opened tool row.
    * Keep it stable across renders: every attempt row receives it.
@@ -373,15 +373,15 @@ export function ChatTranscript(props: ChatTranscriptProps) {
     [shown.contents],
   );
   const chatTurnSender = useChatTurnSender();
-  const chatThread = props.view.thread;
+  const folderlessThread = props.view.thread;
   const turnSender = useCallback(
-    (turn: ChatThreadView["turns"][number]) =>
+    (turn: FolderlessThreadView["turns"][number]) =>
       chatTurnSender(
-        chatThread,
+        folderlessThread,
         turn,
         resolvedContent(contentById, turn.userMessageRef, "user")?.body,
       ),
-    [chatThread, chatTurnSender, contentById],
+    [folderlessThread, chatTurnSender, contentById],
   );
   const attachmentById = useMemo(
     () => new Map(shown.attachments.map((attachment) => [String(attachment.id), attachment])),
@@ -391,7 +391,7 @@ export function ChatTranscript(props: ChatTranscriptProps) {
   const outlinePreview = useMemo(
     () =>
       (
-        rows: ReadonlyArray<ChatThreadView["turns"][number]>,
+        rows: ReadonlyArray<FolderlessThreadView["turns"][number]>,
         index: number,
       ): TranscriptOutlinePreview => {
         const turn = rows[index];
@@ -1070,7 +1070,9 @@ function chatTurnReferenceText(input: {
   ].join("\n");
 }
 
-function branchOriginText(origin: NonNullable<ChatThreadView["thread"]["branchedFrom"]>): string {
+function branchOriginText(
+  origin: NonNullable<FolderlessThreadView["thread"]["branchedFrom"]>,
+): string {
   const carried = `${origin.carriedTurnCount} ${origin.carriedTurnCount === 1 ? "message" : "messages"}`;
   const attachments =
     origin.omittedAttachmentCount === 0
@@ -1103,7 +1105,7 @@ function RouteReceipt(props: { readonly decision: ChatTurnRouteDecision }) {
 }
 
 export interface ChatPendingQuestionsProps {
-  readonly view: ChatThreadView;
+  readonly view: FolderlessThreadView;
   /**
    * Answers a question a running attempt asked and is blocked on. Absent when
    * the surface cannot answer, which keeps the question read-only instead of
@@ -1195,7 +1197,7 @@ function chatQuestionDraftRequestId(attempt: ChatAttempt): string {
 
 // One shared empty list, so a reply without citations does not hand the
 // memoized block a fresh array on every render of the transcript.
-const NO_CITATIONS: ChatThreadView["citations"] = [];
+const NO_CITATIONS: FolderlessThreadView["citations"] = [];
 
 /** The next attempt's start, as an optional prop: the latest attempt owns everything after it. */
 function subagentsUntil(at: string | undefined): { readonly subagentsUntil?: string } {
@@ -1206,7 +1208,7 @@ function everyTurn(): boolean {
   return true;
 }
 
-function chatTurnKey(turn: ChatThreadView["turns"][number]): string {
+function chatTurnKey(turn: FolderlessThreadView["turns"][number]): string {
   return String(turn.id);
 }
 
@@ -1231,7 +1233,7 @@ const AttemptBlock = memo(function AttemptBlock(props: {
   readonly attempt: ChatAttempt;
   readonly serverUrl?: string | undefined;
   readonly windowCapability?: string | undefined;
-  readonly citations: ChatThreadView["citations"];
+  readonly citations: FolderlessThreadView["citations"];
   readonly responseBody: string | undefined;
   readonly onQuoteSelection: ChatTranscriptProps["onQuoteSelection"];
   readonly onRetryAttempt: ChatTranscriptProps["onRetryAttempt"];
@@ -1248,7 +1250,7 @@ const AttemptBlock = memo(function AttemptBlock(props: {
   readonly providerGroups: ChatTranscriptProps["providerGroups"];
   /** This attempt is the conversation's tail — the only stop a resume can continue. */
   readonly tailAttempt: boolean;
-  readonly threadUsageResume: ChatThreadView["thread"]["usageResume"];
+  readonly threadUsageResume: FolderlessThreadView["thread"]["usageResume"];
   /** Drawn between the attempt's steps and its reply text: the turn's Canvases. */
   readonly beforeReply?: ReactNode;
   readonly canvasPreview: ChatTranscriptProps["canvasPreview"];
@@ -1669,7 +1671,7 @@ function MessageBody(props: {
   readonly content: ChatContentBody | undefined;
   readonly missing: string;
   readonly threadMentionIds?: ReadonlyArray<string> | undefined;
-  readonly trackerMentions?: ChatThreadView["turns"][number]["trackerMentions"];
+  readonly trackerMentions?: FolderlessThreadView["turns"][number]["trackerMentions"];
 }) {
   if (props.content === undefined) {
     return <OctantAlert tone="warning">{props.missing}</OctantAlert>;
@@ -1683,7 +1685,7 @@ function MessageBody(props: {
   );
 }
 
-function CitationList(props: { readonly citations: ChatThreadView["citations"] }) {
+function CitationList(props: { readonly citations: FolderlessThreadView["citations"] }) {
   return (
     <ul aria-label="Sources" className="chat-transcript__citations">
       {props.citations.map((citation) => {
@@ -1708,7 +1710,7 @@ function CitationList(props: { readonly citations: ChatThreadView["citations"] }
 }
 
 function handoffWarningText(
-  warning: NonNullable<ChatThreadView["thread"]["handoffWarning"]>,
+  warning: NonNullable<FolderlessThreadView["thread"]["handoffWarning"]>,
 ): string {
   const names = warning.omittedAttachments.map((attachment) => attachment.displayName).join(", ");
   return `${names} ${warning.omittedAttachments.length === 1 ? "remains" : "remain"} available locally and ${warning.omittedAttachments.length === 1 ? "was" : "were"} not sent to ${warning.targetModelId}.`;
@@ -1723,8 +1725,8 @@ function safeCitationUrl(value: string): string | undefined {
   }
 }
 
-function groupCitationsByAttempt(citations: ChatThreadView["citations"]) {
-  const grouped = new Map<string, Array<ChatThreadView["citations"][number]>>();
+function groupCitationsByAttempt(citations: FolderlessThreadView["citations"]) {
+  const grouped = new Map<string, Array<FolderlessThreadView["citations"][number]>>();
   for (const citation of citations) {
     const key = String(citation.attemptId);
     grouped.set(key, [...(grouped.get(key) ?? []), citation]);
@@ -1732,7 +1734,7 @@ function groupCitationsByAttempt(citations: ChatThreadView["citations"]) {
   return grouped;
 }
 
-function turnEndedAt(turn: ChatThreadView["turns"][number]): string {
+function turnEndedAt(turn: FolderlessThreadView["turns"][number]): string {
   return turn.attempts.reduce((latest, attempt) => {
     // Active attempts advance `updatedAt` on every streaming delta and tool
     // step; hold at `createdAt` until the attempt settles so compaction checks

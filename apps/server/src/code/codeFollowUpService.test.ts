@@ -56,7 +56,7 @@ function fixture(options?: { readonly lifecycle?: ThreadWithCheckout["lifecycle"
     projections: runtime.projections,
     clock: () => now,
   });
-  const codeThread = {
+  const checkoutThread = {
     id: decodeThreadId(ids.thread),
     lifecycle: options?.lifecycle ?? "active",
     title: "Follow-up thread",
@@ -66,7 +66,7 @@ function fixture(options?: { readonly lifecycle?: ThreadWithCheckout["lifecycle"
     journal,
     projections: runtime.projections,
     readThreadWithCheckout: (threadId: ThreadId) =>
-      String(threadId) === ids.thread ? codeThread : undefined,
+      String(threadId) === ids.thread ? checkoutThread : undefined,
     status: () => ({ state: "current", integrity: "ok" }),
   } as unknown as PersistenceService;
   return {

@@ -1,6 +1,6 @@
 import {
-  CodeThreadUpdated,
-  WorkThreadUpdated,
+  CheckoutThreadUpdated,
+  FolderThreadUpdated,
   decodeHostAnswer,
   type ProviderModelOptionValues,
 } from "@octant/contracts";
@@ -61,8 +61,8 @@ export async function changeMobileThreadModel(input: {
     if (!response.ok) return UNCONFIRMED;
     const updated =
       mode === "work"
-        ? decodeHostAnswer(WorkThreadUpdated)(body).thread
-        : decodeHostAnswer(CodeThreadUpdated)(body).thread;
+        ? decodeHostAnswer(FolderThreadUpdated)(body).thread
+        : decodeHostAnswer(CheckoutThreadUpdated)(body).thread;
     const confirmed = updated.modelOptionValues ?? {};
     return String(updated.id) === thread.id &&
       updated.version > thread.version &&

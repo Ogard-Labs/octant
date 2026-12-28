@@ -22,7 +22,7 @@ import {
   workProjectId,
   workProjects,
   workShellBootstrap,
-  workThreadId,
+  folderThreadId,
 } from "../App.test-fixtures";
 import { decodeCodeProjectPullRequestView, decodeThreadWithFolderGrant } from "@octant/contracts";
 import {
@@ -33,7 +33,7 @@ import {
 } from "@octant/domain/automation-fixtures";
 import { decodeThreadId } from "@octant/contracts/thread-id";
 
-const codeThreadId = decodeThreadId("00000000-0000-4000-8000-000000000805");
+const checkoutThreadId = decodeThreadId("00000000-0000-4000-8000-000000000805");
 
 function jsonResponse(body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -324,7 +324,7 @@ describe("WorkspaceRailLayers", () => {
     const definition = automationDefinitionFixture(automationCodeDraftFixture());
     const run = automationRunFixture(definition, {
       lifecycle: "completed",
-      threadId: String(codeThreadId),
+      threadId: String(checkoutThreadId),
     });
     const summary = automationSummaryFixture({
       id: definition.id,
@@ -424,7 +424,7 @@ describe("WorkspaceRailLayers", () => {
       query: { version: 1 as const },
       cards: [
         {
-          threadId: workThreadId,
+          threadId: folderThreadId,
           projectId: workProjectId,
           title: "Draft brief",
           status: "ready" as const,
@@ -449,11 +449,11 @@ describe("WorkspaceRailLayers", () => {
       ],
       generatedAt: "2026-07-26T09:30:00.000Z",
     }));
-    const workThreadClient = {
+    const folderThreadClient = {
       bootstrap: vi.fn(async () => ({
         threads: [
           decodeThreadWithFolderGrant({
-            id: workThreadId,
+            id: folderThreadId,
             projectId: workProjectId,
             title: "Draft brief",
             lifecycle: "active",
@@ -480,13 +480,13 @@ describe("WorkspaceRailLayers", () => {
         projectWindowCapability={projectWindowCapability}
         providerClient={providersWithToolModel()}
         shellClient={client(workShellBootstrap())}
-        workThreadClient={workThreadClient as never}
+        folderThreadClient={folderThreadClient as never}
       />,
     );
 
     await openMoreDestination(user, "Board");
     await act(async () => {
-      await import("../code/CodeThreadBoard");
+      await import("../code/CheckoutBoard");
     });
     expect(await screen.findByRole("region", { name: "Thread board" })).toBeVisible();
     await waitFor(() => expect(queryBoard).toHaveBeenCalledWith({ version: 1 }));
@@ -512,7 +512,7 @@ describe("WorkspaceRailLayers", () => {
       cards: [],
       generatedAt: "2026-07-26T09:30:00.000Z",
     }));
-    const workThreadClient = {
+    const folderThreadClient = {
       bootstrap: vi.fn(async () => ({ threads: [] })),
       execute: vi.fn(),
       queryBoard,
@@ -526,7 +526,7 @@ describe("WorkspaceRailLayers", () => {
         projectWindowCapability={projectWindowCapability}
         providerClient={providersWithToolModel()}
         shellClient={client(workShellBootstrap())}
-        workThreadClient={workThreadClient as never}
+        folderThreadClient={folderThreadClient as never}
       />
     );
     const { rerender } = render(app);

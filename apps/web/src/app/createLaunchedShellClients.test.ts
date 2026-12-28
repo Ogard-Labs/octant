@@ -29,7 +29,7 @@ function launched(fetch: typeof globalThis.fetch) {
     navigatorAssistantClient: undefined,
     planClient: undefined,
     shipClient: undefined,
-    workThreadClient: undefined,
+    folderThreadClient: undefined,
     workTurnClient: undefined,
   };
   return createLaunchedShellClients(options);

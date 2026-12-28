@@ -655,7 +655,7 @@ describe("octant agent mcp", () => {
   );
 
   it("lists a Code approval that the host shows only to a window with its Project open", async () => {
-    const codeThread = "60000000-0000-4000-8000-000000000009";
+    const checkoutThread = "60000000-0000-4000-8000-000000000009";
     const fake = host({
       projects: [codeProject()],
       projectScoped: [
@@ -665,12 +665,12 @@ describe("octant agent mcp", () => {
             mode: "code",
             kind: "approval",
             projectId,
-            threadId: codeThread,
+            threadId: checkoutThread,
             threadTitle: "Fix the flaky test",
             requestedAt: now,
             text: "Run bun test",
             answer: {
-              threadId: codeThread,
+              threadId: checkoutThread,
               checkoutId: "40000000-0000-4000-8000-000000000001",
               approvalId: "90000000-0000-4000-8000-000000000001",
             },
@@ -685,7 +685,7 @@ describe("octant agent mcp", () => {
     expect(waiting.value).toEqual({
       waiting: [
         {
-          threadId: codeThread,
+          threadId: checkoutThread,
           threadTitle: "Fix the flaky test",
           mode: "code",
           kind: "approval",
@@ -765,7 +765,7 @@ describe("octant agent mcp managing a thread", () => {
     ]);
   });
 
-  const codeThreadView = (lifecycle: "active" | "archived") => ({
+  const checkoutThreadView = (lifecycle: "active" | "archived") => ({
     thread: {
       id: threadId,
       projectId,
@@ -802,7 +802,9 @@ describe("octant agent mcp managing a thread", () => {
   });
 
   it("restore_thread puts back an archived thread the archive tick reaches, and nothing else", async () => {
-    const fake = host({ reads: { [`/api/code/threads/${threadId}`]: codeThreadView("archived") } });
+    const fake = host({
+      reads: { [`/api/code/threads/${threadId}`]: checkoutThreadView("archived") },
+    });
     const policy = managing((id) => id === threadId);
 
     const stranger = await call(fake, "restore_thread", { threadId: "someone-elses" }, policy);
@@ -825,7 +827,9 @@ describe("octant agent mcp managing a thread", () => {
       { kind: "change-code-thread-lifecycle", threadId, expectedVersion: 3, lifecycle: "active" },
     ]);
 
-    const active = host({ reads: { [`/api/code/threads/${threadId}`]: codeThreadView("active") } });
+    const active = host({
+      reads: { [`/api/code/threads/${threadId}`]: checkoutThreadView("active") },
+    });
     const notArchived = await call(active, "restore_thread", { threadId }, policy);
     expect(notArchived.isError).toBe(true);
     expect(notArchived.value).toContain("not archived");

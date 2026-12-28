@@ -1,5 +1,5 @@
 import {
-  decodeChatThreadView,
+  decodeFolderlessThreadView,
   decodeChatTurn,
   type ChatCommandResult,
 } from "@octant/contracts/chat";
@@ -135,7 +135,7 @@ it("projects a masked, text-only answer while a reply is streaming", async () =>
     digest: "b".repeat(64),
   };
   vi.mocked(conversation.chatClient.thread).mockResolvedValue(
-    decodeChatThreadView({
+    decodeFolderlessThreadView({
       ...base,
       turns: [
         {

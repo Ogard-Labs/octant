@@ -13,7 +13,7 @@ import type { ThreadSearchListingStatus } from "./ThreadSearchOverlay";
  * claim the board reasons from. An open follow-up or waiting/interrupted
  * lifecycle outranks unread when the turn has settled. Idle is the rest.
  */
-export function codeThreadActivity(thread: {
+export function checkoutThreadActivity(thread: {
   readonly awaitingInput?: boolean;
   readonly executing?: boolean;
   readonly followUp?: boolean;
@@ -184,8 +184,8 @@ export function projectThreadsAccessForMode(input: {
 
 export function sidebarThreadGroupsForMode(input: {
   readonly activeMode: OctantMode;
-  readonly codeThreads: ReadonlyArray<ThreadNavigationItem>;
-  readonly workThreads: ReadonlyArray<ThreadNavigationItem>;
+  readonly checkoutThreads: ReadonlyArray<ThreadNavigationItem>;
+  readonly folderThreads: ReadonlyArray<ThreadNavigationItem>;
 }):
   | {
       readonly recents: ReadonlyArray<ThreadNavigationItem>;
@@ -194,10 +194,10 @@ export function sidebarThreadGroupsForMode(input: {
     }
   | undefined {
   if (input.activeMode === "code") {
-    return { recents: input.codeThreads, all: input.codeThreads, unfiled: [] };
+    return { recents: input.checkoutThreads, all: input.checkoutThreads, unfiled: [] };
   }
   if (input.activeMode === "work") {
-    return { recents: input.workThreads, all: input.workThreads, unfiled: [] };
+    return { recents: input.folderThreads, all: input.folderThreads, unfiled: [] };
   }
   return undefined;
 }

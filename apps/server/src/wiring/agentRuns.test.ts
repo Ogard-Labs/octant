@@ -274,7 +274,7 @@ describe("whether model roles route a thread's helper that names no model", () =
             ? { id, projectId: ids.project, coordinatorThreadId: codeLineage.get(String(id)) }
             : undefined,
       } as never,
-      workThreadProjection: {
+      folderThreadProjection: {
         read: (id: unknown) =>
           Object.values(work).some((known) => String(known) === String(id))
             ? {

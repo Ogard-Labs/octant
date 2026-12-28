@@ -7,7 +7,7 @@ import type {
   ProjectId,
   WindowId,
 } from "@octant/contracts";
-import { createCodeThreadLocalServerScopeResolver } from "./localServerScopeResolver";
+import { createCheckoutLocalServerScopeResolver } from "./localServerScopeResolver";
 
 const windowId = "44444444-4444-4444-8444-444444444444" as WindowId;
 const threadId = "11111111-1111-4111-8111-111111111111" as ThreadId;
@@ -32,7 +32,7 @@ function resolver(
     readonly checkout?: CodeCheckoutIdentity;
   } = {},
 ) {
-  return createCodeThreadLocalServerScopeResolver({
+  return createCheckoutLocalServerScopeResolver({
     projects: {
       bootstrap: vi.fn().mockResolvedValue({
         active: [

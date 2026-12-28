@@ -99,7 +99,7 @@ const codeProject = {
   binding: { canonicalRoot: checkoutRoot },
   bindingHistory: [{ revisionId: bindingRevisionId }],
 } as const;
-const codeThread = {
+const checkoutThread = {
   lifecycle: "active",
   projectId,
   repositoryId,
@@ -121,7 +121,7 @@ function codeHost(overrides: Partial<ChildCanvasWorkspaceHost> = {}): ChildCanva
   return {
     readRun: () => codeRun(),
     readProject: () => codeProject,
-    readThreadWithCheckout: () => codeThread,
+    readThreadWithCheckout: () => checkoutThread,
     findManagedWorktreeReceipt: async () => readyReceipt(),
     ...overrides,
   };
@@ -246,7 +246,7 @@ describe("loadChildCanvasWorkspace", () => {
       await loadChildCanvasWorkspace(
         codeHost({
           readThreadWithCheckout: () => ({
-            ...codeThread,
+            ...checkoutThread,
             projectId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
           }),
         }),

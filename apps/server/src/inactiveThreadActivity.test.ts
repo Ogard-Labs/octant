@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { openNodeSqlite } from "./persistence/sqlitePort.node";
 import {
-  readChatThreadActivityTime,
-  readChatThreadActivityTimes,
-  readCodeThreadActivityTime,
-  readCodeThreadActivityTimes,
+  readFolderlessThreadActivityTime,
+  readFolderlessThreadActivityTimes,
+  readCheckoutThreadActivityTime,
+  readCheckoutThreadActivityTimes,
 } from "./inactiveThreadActivity";
 
 function database() {
@@ -31,7 +31,7 @@ describe("quiet-thread activity reads", () => {
         return connection.prepare(sql);
       },
     };
-    expect(readCodeThreadActivityTimes(counting)).toEqual(
+    expect(readCheckoutThreadActivityTimes(counting)).toEqual(
       new Map([
         ["code-a", "2026-09-05T10:00:00.000Z"],
         ["code-b", "2026-09-09T10:00:00.000Z"],
@@ -49,7 +49,7 @@ describe("quiet-thread activity reads", () => {
         return connection.prepare(sql);
       },
     };
-    expect(readChatThreadActivityTimes(counting)).toEqual(
+    expect(readFolderlessThreadActivityTimes(counting)).toEqual(
       new Map([
         ["chat-a", "2026-09-09T10:00:00.000Z"],
         ["chat-b", "2026-09-05T10:00:00.000Z"],
@@ -62,17 +62,17 @@ describe("quiet-thread activity reads", () => {
     const connection = database();
     // code-a's newest operation event (sequence 3, 9 September) is a read a
     // window made; its last turn moved on 5 September.
-    expect(readCodeThreadActivityTime(connection, "code-a")).toBe("2026-09-05T10:00:00.000Z");
+    expect(readCheckoutThreadActivityTime(connection, "code-a")).toBe("2026-09-05T10:00:00.000Z");
     // A thread a window only ever read has no activity at all.
-    expect(readCodeThreadActivityTimes(connection).has("code-looked-at")).toBe(false);
-    expect(readCodeThreadActivityTime(connection, "code-looked-at")).toBeUndefined();
+    expect(readCheckoutThreadActivityTimes(connection).has("code-looked-at")).toBe(false);
+    expect(readCheckoutThreadActivityTime(connection, "code-looked-at")).toBeUndefined();
   });
 
   it("reads one thread's latest activity, and none for a thread that never ran", () => {
     const connection = database();
-    expect(readCodeThreadActivityTime(connection, "code-b")).toBe("2026-09-09T10:00:00.000Z");
-    expect(readCodeThreadActivityTime(connection, "code-none")).toBeUndefined();
-    expect(readChatThreadActivityTime(connection, "chat-a")).toBe("2026-09-09T10:00:00.000Z");
-    expect(readChatThreadActivityTime(connection, "chat-none")).toBeUndefined();
+    expect(readCheckoutThreadActivityTime(connection, "code-b")).toBe("2026-09-09T10:00:00.000Z");
+    expect(readCheckoutThreadActivityTime(connection, "code-none")).toBeUndefined();
+    expect(readFolderlessThreadActivityTime(connection, "chat-a")).toBe("2026-09-09T10:00:00.000Z");
+    expect(readFolderlessThreadActivityTime(connection, "chat-none")).toBeUndefined();
   });
 });

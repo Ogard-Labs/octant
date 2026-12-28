@@ -455,7 +455,7 @@ describe("CommandPalette", () => {
           thread("t-front", "On screen", 1),
           thread("t-done", "Put away", 1, { shelf: "completed" }),
           thread("t-server", "On a server", 100, { projectId: "server-project" }),
-          thread(pendingIds.codeThread, "Fix the parser", 1),
+          thread(pendingIds.checkoutThread, "Fix the parser", 1),
         ],
         frontThreadId: "t-front",
         projectNames,
@@ -617,7 +617,7 @@ describe("CommandPalette", () => {
     await user.keyboard("{Enter}");
 
     expect(onOpenThread).toHaveBeenCalledWith({
-      threadId: pendingIds.codeThread,
+      threadId: pendingIds.checkoutThread,
       title: "Fix the parser",
       mode: "code",
       projectId: pendingIds.project,

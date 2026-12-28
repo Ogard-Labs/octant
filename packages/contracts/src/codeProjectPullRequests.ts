@@ -1046,15 +1046,15 @@ export type CodeProjectPullRequestActionRecordedV2 =
  * pull request's head revision (including fork pull requests safely without
  * mutating the primary checkout) and links the pull request to that thread.
  */
-export const CodeProjectPullRequestWorkThreadCommand = Schema.Struct({
+export const CodeProjectPullRequestImplementationThreadCommand = Schema.Struct({
   ...GithubPullRequestTarget,
   providerInstanceId: Schema.optional(ProviderInstanceId),
   modelId: Schema.optional(ProviderModelId),
 });
-export type CodeProjectPullRequestWorkThreadCommand =
-  typeof CodeProjectPullRequestWorkThreadCommand.Type;
+export type CodeProjectPullRequestImplementationThreadCommand =
+  typeof CodeProjectPullRequestImplementationThreadCommand.Type;
 
-export const CodeProjectPullRequestWorkThreadOutcome = Schema.Union([
+export const CodeProjectPullRequestImplementationThreadOutcome = Schema.Union([
   Schema.Struct({
     status: Schema.Literal("created"),
     threadId: ThreadId,
@@ -1083,8 +1083,8 @@ export const CodeProjectPullRequestWorkThreadOutcome = Schema.Union([
     message: Schema.optional(boundedText(512)),
   }),
 ]);
-export type CodeProjectPullRequestWorkThreadOutcome =
-  typeof CodeProjectPullRequestWorkThreadOutcome.Type;
+export type CodeProjectPullRequestImplementationThreadOutcome =
+  typeof CodeProjectPullRequestImplementationThreadOutcome.Type;
 
 export const CodeProjectPullRequestLinkedThread = Schema.Struct({
   threadId: ThreadId,
@@ -1484,11 +1484,11 @@ export const decodeCodeProjectPullRequestActionOutcome = Schema.decodeUnknownSyn
   CodeProjectPullRequestActionOutcome,
   STRICT_DECODE_OPTIONS,
 );
-export const decodeCodeProjectPullRequestWorkThreadCommand = Schema.decodeUnknownSync(
-  CodeProjectPullRequestWorkThreadCommand,
+export const decodeCodeProjectPullRequestImplementationThreadCommand = Schema.decodeUnknownSync(
+  CodeProjectPullRequestImplementationThreadCommand,
   STRICT_DECODE_OPTIONS,
 );
-export const decodeCodeProjectPullRequestWorkThreadOutcome = Schema.decodeUnknownSync(
-  CodeProjectPullRequestWorkThreadOutcome,
+export const decodeCodeProjectPullRequestImplementationThreadOutcome = Schema.decodeUnknownSync(
+  CodeProjectPullRequestImplementationThreadOutcome,
   STRICT_DECODE_OPTIONS,
 );

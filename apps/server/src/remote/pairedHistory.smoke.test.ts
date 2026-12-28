@@ -8,7 +8,7 @@ import {
   createRemoteProductFetch,
   listMobileExtensionToolApprovals,
   listMobileRoutineProposals,
-  loadMobileChatThread,
+  loadMobileFolderlessThread,
   loadMobileCodeConversation,
   loadMobileNativeHarnessSession,
   loadMobileWorkTranscript,
@@ -576,7 +576,7 @@ it.each([
                 const fullChat =
                   transport === "browser session"
                     ? await chat.thread(threadId)
-                    : await loadMobileChatThread(mobile, threadId);
+                    : await loadMobileFolderlessThread(mobile, threadId);
                 expect(fullChat.turns).toHaveLength(total);
                 expect(() =>
                   record("oversized Chat response", fullChat.turns.length, chatWindowBytes),
@@ -763,7 +763,7 @@ it.each([
                   record(`Chat reconnect, gap ${gap}`, frames.length, gap === 0 ? 0 : 1_800);
                   if (transport === "pinned TLS") {
                     if (gap > 0) {
-                      const refreshed = await loadMobileChatThread(mobile, threadId);
+                      const refreshed = await loadMobileFolderlessThread(mobile, threadId);
                       expect(refreshed.turns.slice(-gap).map((turn) => turn.sequence)).toEqual(
                         sequences(total + 1, gap),
                       );

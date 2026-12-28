@@ -9,7 +9,7 @@ import {
   reopenTool,
   openAddToolMenu,
   openFromPanelAdd,
-  emptyWorkThreads,
+  emptyFolderThreads,
   codeHomeShellBootstrap,
   composeButton,
   findComposeButton,
@@ -19,7 +19,7 @@ import { noNavigatorProposals } from "./navigator/navigatorConversation.test-fix
 import {
   decodeThreadWithFolderGrant,
   decodeThreadId,
-  decodeCodeThreadFollowUpView,
+  decodeCheckoutThreadFollowUpView,
   decodeCodeCheckoutIdentity,
   decodeCodeConversationTurn,
   decodeWorkspaceOperation,
@@ -69,7 +69,7 @@ import {
 } from "./shell/rightUtilityDockSelection";
 import { writeBottomPanelPresentation } from "./shell/useShellPresentation";
 import {
-  archivedChatThread,
+  archivedFolderlessThread,
   bindingReceipt,
   bootstrap,
   chatShellBootstrap,
@@ -79,14 +79,14 @@ import {
   codeShellBootstrap,
   codes,
   codesRecordingCreates,
-  codeThreadId,
+  checkoutThreadId,
   contextClient,
-  createdChatThreadId,
+  createdFolderlessThreadId,
   credentialHostOperations,
   deferred,
   hostClient,
   observedProvider,
-  oldChatThreadId,
+  oldFolderlessThreadId,
   openAiProvider,
   leaveSettings,
   openSettingsFromSidebar,
@@ -107,7 +107,7 @@ import {
   workProjectId,
   workProjects,
   workShellBootstrap,
-  workThreadId,
+  folderThreadId,
   backFromLaunchHome,
 } from "./App.test-fixtures";
 import { resetBrowserCardActivityForTests } from "./threadActivity/browserCardActivity";
@@ -124,7 +124,7 @@ function seedBottomPanelTerminal(): void {
     String(windowId),
     new Map([
       [
-        threadUtilityDockKey("code", String(codeThreadId)),
+        threadUtilityDockKey("code", String(checkoutThreadId)),
         { tabs: [{ id: "terminal", surface: "terminal" }], active: "terminal" },
       ],
     ]),
@@ -146,10 +146,10 @@ async function openQuickDockTool(
 function liveBrowserSnapshot(contextId: string) {
   return {
     status: "running",
-    threadId: codeThreadId,
+    threadId: checkoutThreadId,
     context: {
       contextId,
-      threadId: codeThreadId,
+      threadId: checkoutThreadId,
       actionId: "40000000-0000-4000-8000-000000000001",
       correlationId: "50000000-0000-4000-8000-000000000001",
       authority: {
@@ -1089,7 +1089,7 @@ describe("App", () => {
       const worker = await projectConversationCodes();
       const runtime = [
         {
-          threadId: codeThreadId,
+          threadId: checkoutThreadId,
           executing: false,
           ...(awaitingInput
             ? { awaitingInput: true as const, awaitingKind: "user-input" as const }
@@ -1107,8 +1107,8 @@ describe("App", () => {
           runtime,
         }),
         readFollowUp: async (threadId) =>
-          threadId === codeThreadId
-            ? decodeCodeThreadFollowUpView({
+          threadId === checkoutThreadId
+            ? decodeCheckoutThreadFollowUpView({
                 threadId,
                 followUpVersion: 1,
                 followUp: {
@@ -1184,7 +1184,7 @@ describe("App", () => {
     const bootstrap = await codeApi.bootstrap();
     const busyRuntime = [
       {
-        threadId: codeThreadId,
+        threadId: checkoutThreadId,
         executing: true,
         turnStartedAt: "2026-07-21T11:00:00.000Z",
       },
@@ -1231,7 +1231,7 @@ describe("App", () => {
     ) => {
       async function* frames() {
         yield {
-          threadId: codeThreadId,
+          threadId: checkoutThreadId,
           operationId,
           cursor: 1,
           occurredAt: now,
@@ -1898,7 +1898,7 @@ describe("App", () => {
         kind: "project-thread",
         projectId: String(projectId),
         mode: "code",
-        threadId: String(codeThreadId),
+        threadId: String(checkoutThreadId),
       },
       maximizeOrRestore: vi.fn(),
       minimize: vi.fn(),
@@ -1927,7 +1927,7 @@ describe("App", () => {
             command.kind === "apply-workspace-operation" &&
             command.operation.kind === "open-surface" &&
             command.operation.surface.kind === "code-overview" &&
-            String(command.operation.surface.threadId) === String(codeThreadId),
+            String(command.operation.surface.threadId) === String(checkoutThreadId),
         ),
       ).toBe(true),
     );
@@ -1950,7 +1950,7 @@ describe("App", () => {
         kind: "project-thread",
         projectId: String(otherProjectId),
         mode: "code",
-        threadId: String(codeThreadId),
+        threadId: String(checkoutThreadId),
       },
       maximizeOrRestore: vi.fn(),
       minimize: vi.fn(),
@@ -1980,7 +1980,7 @@ describe("App", () => {
           command.kind === "apply-workspace-operation" &&
           command.operation.kind === "open-surface" &&
           command.operation.surface.kind === "code-overview" &&
-          String(command.operation.surface.threadId) === String(codeThreadId),
+          String(command.operation.surface.threadId) === String(checkoutThreadId),
       ),
     ).toBe(false);
   });
@@ -2037,11 +2037,11 @@ describe("App", () => {
     const user = userEvent.setup();
     const codeApi = codes();
     const readyCodeBootstrap = await codeApi.bootstrap();
-    const readyCodeThread = await codeApi.thread(codeThreadId);
+    const readyCheckoutThread = await codeApi.thread(checkoutThreadId);
     const codeBootstrap = deferred<Awaited<ReturnType<CodeClient["bootstrap"]>>>();
-    const codeThread = deferred<Awaited<ReturnType<CodeClient["thread"]>>>();
+    const checkoutThread = deferred<Awaited<ReturnType<CodeClient["thread"]>>>();
     codeApi.bootstrap = vi.fn(() => codeBootstrap.promise);
-    codeApi.thread = vi.fn(() => codeThread.promise);
+    codeApi.thread = vi.fn(() => checkoutThread.promise);
     const projectApi = projects();
     const hostBridge: OctantHostBridge = {
       ...credentialHostOperations(),
@@ -2163,7 +2163,7 @@ describe("App", () => {
     expect(document.querySelector(".projects-page-layer")).toBeNull();
     await act(async () => {
       codeBootstrap.resolve(readyCodeBootstrap);
-      codeThread.resolve(readyCodeThread);
+      checkoutThread.resolve(readyCheckoutThread);
     });
     expect(
       within(screen.getByRole("complementary", { name: "Octant sidebar" })).getByRole("button", {
@@ -2210,7 +2210,7 @@ describe("App", () => {
   it("lists an archived Chat thread the host search reports in the Archived group", async () => {
     const user = userEvent.setup();
     const chatApi = chats();
-    vi.mocked(chatApi.search).mockResolvedValue([archivedChatThread()]);
+    vi.mocked(chatApi.search).mockResolvedValue([archivedFolderlessThread()]);
     render(
       <App
         chatClient={chatApi}
@@ -2245,7 +2245,7 @@ describe("App", () => {
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
-        workThreadClient={emptyWorkThreads()}
+        folderThreadClient={emptyFolderThreads()}
         providerClient={providers()}
         shellClient={client(chatShellBootstrap())}
       />,
@@ -2313,7 +2313,7 @@ describe("App", () => {
           operation: expect.objectContaining({
             kind: "switch-project-surface",
             mode: "code",
-            surface: expect.objectContaining({ threadId: codeThreadId }),
+            surface: expect.objectContaining({ threadId: checkoutThreadId }),
           }),
         }),
       ),
@@ -2335,7 +2335,7 @@ describe("App", () => {
           hits: [
             {
               mode: "code" as const,
-              threadId: codeThreadId,
+              threadId: checkoutThreadId,
               field: "canvas" as const,
               canvasId: canvasId as never,
               canvasTitle: "Launch plan",
@@ -2387,7 +2387,7 @@ describe("App", () => {
           hits: [
             {
               mode: "code" as const,
-              threadId: codeThreadId,
+              threadId: checkoutThreadId,
               field: "title" as const,
               title: "Controller foundation",
               lifecycle: "active" as const,
@@ -2464,7 +2464,7 @@ describe("App", () => {
           operation: expect.objectContaining({
             kind: "switch-project-surface",
             mode: "code",
-            surface: expect.objectContaining({ threadId: codeThreadId }),
+            surface: expect.objectContaining({ threadId: checkoutThreadId }),
           }),
         }),
       ),
@@ -2954,7 +2954,7 @@ describe("App", () => {
       templateId: "quick-start-document",
       title: "Untitled document",
       mode: "chat",
-      originThreadId: createdChatThreadId,
+      originThreadId: createdFolderlessThreadId,
     });
   });
 
@@ -3084,7 +3084,7 @@ describe("App", () => {
     const user = userEvent.setup();
     const codeApi = codes();
     const runtime = {
-      threadId: codeThreadId,
+      threadId: checkoutThreadId,
       executing: false,
       pullRequestSummaries: {
         items: [
@@ -3176,7 +3176,7 @@ describe("App", () => {
       readyToMerge: false,
     });
     const runtime = {
-      threadId: codeThreadId,
+      threadId: checkoutThreadId,
       executing: false,
       pullRequestSummaries: {
         items: [pr12, pr13],
@@ -3333,7 +3333,7 @@ describe("App", () => {
       open: true,
       threads: new Map([
         [
-          threadUtilityDockKey("code", String(codeThreadId)),
+          threadUtilityDockKey("code", String(checkoutThreadId)),
           {
             tabs: [{ id: "terminal", surface: "terminal" }],
             active: "terminal",
@@ -3378,7 +3378,7 @@ describe("App", () => {
     const layout = initial.workspace.layouts.code;
     if (layout.kind !== "pane") throw new Error("Expected Code pane");
     const otherId = decodeThreadId("00000000-0000-4000-8000-000000000817");
-    const original = await codeApi.thread(codeThreadId);
+    const original = await codeApi.thread(checkoutThreadId);
     const other = { ...original.thread, id: otherId, title: "Another Code thread" };
     vi.mocked(codeApi.thread).mockImplementation(async (id) => ({
       ...original,
@@ -3409,7 +3409,7 @@ describe("App", () => {
     writeUtilityDockPresentation(globalThis, String(windowId), {
       open: true,
       threads: new Map(
-        [codeThreadId, otherId].map((id) => [
+        [checkoutThreadId, otherId].map((id) => [
           threadUtilityDockKey("code", String(id)),
           { tabs: [{ id: "environment", surface: "environment" }], active: "environment" },
         ]),
@@ -3460,7 +3460,7 @@ describe("App", () => {
     const layout = initial.workspace.layouts.code;
     if (layout.kind !== "pane") throw new Error("Expected Code pane");
     const otherId = decodeThreadId("00000000-0000-4000-8000-000000000807");
-    const original = await codeApi.thread(codeThreadId);
+    const original = await codeApi.thread(checkoutThreadId);
     const other = { ...original.thread, id: otherId, title: "Another Code thread" };
     vi.mocked(codeApi.thread).mockImplementation(async (id) => ({
       ...original,
@@ -3490,7 +3490,7 @@ describe("App", () => {
     writeUtilityDockPresentation(globalThis, String(windowId), {
       open: true,
       threads: new Map(
-        [codeThreadId, otherId].map((id) => [
+        [checkoutThreadId, otherId].map((id) => [
           threadUtilityDockKey("code", String(id)),
           { tabs: [{ id: "terminal", surface: "terminal" }], active: "terminal" },
         ]),
@@ -3501,7 +3501,7 @@ describe("App", () => {
     vi.mocked(codeApi.executeOperation).mockImplementation(async (command) => {
       if (
         command.kind === "attach-terminal" &&
-        String(command.threadId) === String(codeThreadId) &&
+        String(command.threadId) === String(checkoutThreadId) &&
         holdAttach
       ) {
         await pendingAttach.promise;
@@ -3544,7 +3544,7 @@ describe("App", () => {
     await act(async () => pendingAttach.resolve());
     await user.click(first);
     await waitFor(() => expect(starts()).toHaveLength(1));
-    expect(starts()[0]?.[0].threadId).toBe(codeThreadId);
+    expect(starts()[0]?.[0].threadId).toBe(checkoutThreadId);
   });
 
   it("does not close another thread's dock tab when its Files prompt outlives a thread switch", async () => {
@@ -3555,7 +3555,7 @@ describe("App", () => {
     const layout = initial.workspace.layouts.code;
     if (layout.kind !== "pane") throw new Error("Expected Code pane");
     const otherId = decodeThreadId("00000000-0000-4000-8000-000000000807");
-    const original = await codeApi.thread(codeThreadId);
+    const original = await codeApi.thread(checkoutThreadId);
     const other = { ...original.thread, id: otherId, title: "Another Code thread" };
     vi.mocked(codeApi.thread).mockImplementation(async (id) => ({
       ...original,
@@ -3585,7 +3585,7 @@ describe("App", () => {
     writeUtilityDockPresentation(globalThis, String(windowId), {
       open: true,
       threads: new Map(
-        [codeThreadId, otherId].map((id) => [
+        [checkoutThreadId, otherId].map((id) => [
           threadUtilityDockKey("code", String(id)),
           { tabs: [{ id: "files", surface: "files" }], active: "files" },
         ]),
@@ -3613,7 +3613,7 @@ describe("App", () => {
     let dirty = true;
     let settleSave!: () => void;
     const release = registerFilesCloseEntry({
-      scope: filesCloseScope(undefined, String(codeThreadId)),
+      scope: filesCloseScope(undefined, String(checkoutThreadId)),
       key: "own-doc",
       name: "draft.ts",
       isDirty: () => dirty,
@@ -3656,7 +3656,7 @@ describe("App", () => {
       open: true,
       threads: new Map([
         [
-          threadUtilityDockKey("code", String(codeThreadId)),
+          threadUtilityDockKey("code", String(checkoutThreadId)),
           {
             tabs: [
               { id: "terminal", surface: "terminal" },
@@ -4299,7 +4299,7 @@ describe("App", () => {
       const user = userEvent.setup();
       const api = codes();
       if (context === "a plain folder") {
-        const view = await api.thread(codeThreadId);
+        const view = await api.thread(checkoutThreadId);
         const bootstrap = await api.bootstrap();
         const checkout = decodeCodeCheckoutIdentity({
           ...view.checkout,
@@ -4391,7 +4391,7 @@ describe("App", () => {
     seedBottomPanelTerminal();
     const user = userEvent.setup();
     const api = codes();
-    const { thread } = await api.thread(codeThreadId);
+    const { thread } = await api.thread(checkoutThreadId);
     const prompt = "Update the parser";
     const turn = decodeCodeConversationTurn({
       operationId: "70000000-0000-4000-8000-000000000001",
@@ -4411,7 +4411,7 @@ describe("App", () => {
     });
     vi.mocked(api.conversation).mockResolvedValue({
       version: 3,
-      threadId: codeThreadId,
+      threadId: checkoutThreadId,
       turns: [turn],
       nextCursor: 1,
       hasMore: false,
@@ -4733,7 +4733,7 @@ describe("App", () => {
         throw new Error(`Unexpected ${command.kind}`);
       }),
       thread: vi.fn(async (threadId) => {
-        const view = await base.thread(codeThreadId);
+        const view = await base.thread(checkoutThreadId);
         if (createdThread !== undefined && String(threadId) === String(createdThread.id)) {
           return { ...view, thread: createdThread };
         }
@@ -4962,7 +4962,7 @@ describe("App", () => {
       cursor: number,
     ) => {
       const frame = (index: number, event: unknown, displayText?: string) => ({
-        threadId: codeThreadId,
+        threadId: checkoutThreadId,
         operationId,
         cursor: index,
         occurredAt: now,
@@ -5029,7 +5029,7 @@ describe("App", () => {
     expect(await within(dock).findByRole("heading", { name: "Handoff" })).toBeVisible();
     expect(composer).toHaveFocus();
     expect(codeApi.openFile).toHaveBeenCalledWith(
-      codeThreadId,
+      checkoutThreadId,
       "40000000-0000-4000-8000-000000000001",
       "docs/handoff.md",
     );
@@ -5080,7 +5080,7 @@ describe("App", () => {
       cursor: number,
     ) => {
       const frame = (index: number, event: unknown, displayText?: string) => ({
-        threadId: codeThreadId,
+        threadId: checkoutThreadId,
         operationId,
         cursor: index,
         occurredAt: now,
@@ -5551,13 +5551,13 @@ describe("prompt links", () => {
     return codeApi;
   }
 
-  const codeThreadReady = () =>
+  const checkoutThreadReady = () =>
     screen.findByRole("region", { name: "Thread conversation" }, { timeout: 5000 });
 
   it("opens Work and Chat drafts from their links and sends nothing", async () => {
     const { hostBridge, send } = linkBridge();
     const codeApi = renderWith(hostBridge);
-    await codeThreadReady();
+    await checkoutThreadReady();
 
     await send({ kind: "new-thread", mode: "chat", prompt: "Plan the offsite" });
     await waitFor(async () => expect(await firstMessage()).toHaveValue("Plan the offsite"));
@@ -5572,7 +5572,7 @@ describe("prompt links", () => {
   it("opens the draft in the Project whose repository the link names", async () => {
     const { hostBridge, send } = linkBridge();
     renderWith(hostBridge, { projectClient: repositoryProjects() });
-    await codeThreadReady();
+    await checkoutThreadReady();
 
     await send({
       kind: "new-thread",
@@ -5590,12 +5590,12 @@ describe("prompt links", () => {
     const { hostBridge, send } = linkBridge();
     const codeApi = codesRecordingCreates();
     const codeBootstrap = await codeApi.bootstrap();
-    const activity = [{ threadId: codeThreadId, lastSequence: 40 }];
+    const activity = [{ threadId: checkoutThreadId, lastSequence: 40 }];
     vi.mocked(codeApi.bootstrap).mockResolvedValue({ ...codeBootstrap, activity } as never);
     const navigation = await codeApi.navigation();
     vi.mocked(codeApi.navigation).mockResolvedValue({ ...navigation, activity } as never);
     renderWith(hostBridge, { projectClient: repositoryProjects({ second: true }), codeApi });
-    await codeThreadReady();
+    await checkoutThreadReady();
 
     await send({
       kind: "new-thread",
@@ -5622,7 +5622,7 @@ describe("prompt links", () => {
     const user = userEvent.setup();
     const { hostBridge, send } = linkBridge();
     renderWith(hostBridge, { projectClient: repositoryProjects({ second: true }) });
-    await codeThreadReady();
+    await checkoutThreadReady();
 
     await send({
       kind: "new-thread",
@@ -5648,7 +5648,7 @@ describe("prompt links", () => {
     const user = userEvent.setup();
     const { hostBridge, send } = linkBridge();
     renderWith(hostBridge);
-    await codeThreadReady();
+    await checkoutThreadReady();
 
     await send({
       kind: "new-thread",
@@ -5670,7 +5670,7 @@ describe("prompt links", () => {
   it("tells the person to read a prompt that came from a link before sending", async () => {
     const { hostBridge, send } = linkBridge();
     renderWith(hostBridge);
-    await codeThreadReady();
+    await checkoutThreadReady();
 
     await send({ kind: "new-thread", mode: "chat", prompt: "Summarise this" });
 
@@ -5681,7 +5681,7 @@ describe("prompt links", () => {
   it("warns how many hidden characters a linked prompt held", async () => {
     const { hostBridge, send } = linkBridge();
     renderWith(hostBridge);
-    await codeThreadReady();
+    await checkoutThreadReady();
 
     await send({ kind: "new-thread", mode: "chat", prompt: "Fix\u200B it\u{E0041}\u202E" });
 
@@ -5696,7 +5696,7 @@ describe("prompt links", () => {
   it("opens nothing for a prompt made only of hidden characters", async () => {
     const { hostBridge, send } = linkBridge();
     renderWith(hostBridge);
-    await codeThreadReady();
+    await checkoutThreadReady();
 
     await send({ kind: "new-thread", mode: "chat", prompt: "\u200B\u{E0041}" });
 
@@ -5712,7 +5712,7 @@ describe("prompt links", () => {
   it("opens nothing for a link to an archived Project", async () => {
     const { hostBridge, send } = linkBridge();
     renderWith(hostBridge);
-    await codeThreadReady();
+    await checkoutThreadReady();
 
     await send({
       kind: "new-thread",
@@ -5729,7 +5729,7 @@ describe("prompt links", () => {
   it("starts the draft as a new worktree from the link's branch", async () => {
     const { hostBridge, send } = linkBridge();
     renderWith(hostBridge);
-    await codeThreadReady();
+    await checkoutThreadReady();
     paneBoundary.observing = true;
     try {
       await send({
@@ -5749,7 +5749,7 @@ describe("prompt links", () => {
   it("says so when the link's branch name can't be used", async () => {
     const { hostBridge, send } = linkBridge();
     renderWith(hostBridge);
-    await codeThreadReady();
+    await checkoutThreadReady();
 
     await send({
       kind: "new-thread",
@@ -5771,7 +5771,7 @@ describe("prompt links", () => {
     const user = userEvent.setup();
     const { hostBridge, send } = linkBridge();
     renderWith(hostBridge);
-    await codeThreadReady();
+    await checkoutThreadReady();
     await send({ kind: "new-thread", mode: "chat", prompt: "Linked words" });
     const composer = await firstMessage();
     await waitFor(() => expect(composer).toHaveValue("Linked words"));
@@ -5802,7 +5802,7 @@ describe("prompt links", () => {
     const user = userEvent.setup();
     const { hostBridge, send } = linkBridge();
     const codeApi = renderWith(hostBridge, { providerClient: twoModelProvider() });
-    await codeThreadReady();
+    await checkoutThreadReady();
 
     await send({
       kind: "new-thread",
@@ -5901,7 +5901,7 @@ describe("prompt links", () => {
   it("says so when the link's provider or model can't be used here, and keeps a usable model", async () => {
     const { hostBridge, send } = linkBridge();
     renderWith(hostBridge, { providerClient: twoModelProvider() });
-    await codeThreadReady();
+    await checkoutThreadReady();
 
     await send({
       kind: "new-thread",
@@ -5934,7 +5934,7 @@ describe("prompt links", () => {
   it("does not save a link's provider or model as the last model choice or as Code's default model", async () => {
     const { hostBridge, send } = linkBridge();
     const codeApi = renderWith(hostBridge, { providerClient: twoModelProvider() });
-    await codeThreadReady();
+    await checkoutThreadReady();
     const savedBefore = readLastModelChoice();
 
     await send({
@@ -5963,7 +5963,7 @@ describe("prompt links", () => {
     const user = userEvent.setup();
     const { hostBridge, send } = linkBridge();
     renderWith(hostBridge);
-    await codeThreadReady();
+    await checkoutThreadReady();
     await act(async () => vi.dynamicImportSettled());
     const openMenu = async () => {
       const add = await screen.findByRole("button", {
@@ -6012,7 +6012,7 @@ describe("prompt links", () => {
     const user = userEvent.setup();
     const { hostBridge, send } = linkBridge();
     renderWith(hostBridge, { providerClient: twoModelProvider() });
-    await codeThreadReady();
+    await checkoutThreadReady();
     await act(async () => vi.dynamicImportSettled());
     // "octant://chat/new?prompt=" and these words make exactly the longest link.
     const words = "a".repeat(16_384 - "octant://chat/new?prompt=".length);
@@ -6040,8 +6040,8 @@ describe("prompt links", () => {
     const user = userEvent.setup();
     const { hostBridge, send } = linkBridge();
     const codeApi = renderWith(hostBridge);
-    await codeThreadReady();
-    composerThreadDrafts.write("code", String(codeThreadId), {
+    await checkoutThreadReady();
+    composerThreadDrafts.write("code", String(checkoutThreadId), {
       text: "My own words",
       caretIndex: 12,
       stagedDropped: false,
@@ -6050,27 +6050,29 @@ describe("prompt links", () => {
     await send({
       kind: "thread",
       mode: "code",
-      threadId: String(codeThreadId),
+      threadId: String(checkoutThreadId),
       prompt: "Linked follow-up",
     });
 
     const question = await screen.findByText(
       "This thread's composer already holds words. Replace them with the linked prompt?",
     );
-    expect(composerThreadDrafts.read("code", String(codeThreadId))?.text).toBe("My own words");
+    expect(composerThreadDrafts.read("code", String(checkoutThreadId))?.text).toBe("My own words");
     const card = question.closest(".toast");
     if (!(card instanceof HTMLElement)) throw new Error("Missing question");
     await user.click(within(card).getByRole("button", { name: "Replace" }));
-    expect(composerThreadDrafts.read("code", String(codeThreadId))?.text).toBe("Linked follow-up");
+    expect(composerThreadDrafts.read("code", String(checkoutThreadId))?.text).toBe(
+      "Linked follow-up",
+    );
 
     await send({
       kind: "thread",
       mode: "chat",
-      threadId: String(oldChatThreadId),
+      threadId: String(oldFolderlessThreadId),
       prompt: "Chat follow-up",
     });
     await waitFor(() =>
-      expect(composerThreadDrafts.read("chat", String(oldChatThreadId))?.text).toBe(
+      expect(composerThreadDrafts.read("chat", String(oldFolderlessThreadId))?.text).toBe(
         "Chat follow-up",
       ),
     );
@@ -6083,12 +6085,12 @@ describe("prompt links", () => {
     const user = userEvent.setup();
     const { hostBridge, send } = linkBridge();
     renderWith(hostBridge);
-    await codeThreadReady();
+    await checkoutThreadReady();
     // A staged review finding always arrives with its words, so the stored
     // draft is never findings alone.
     const references = [
       {
-        threadId: String(codeThreadId),
+        threadId: String(checkoutThreadId),
         checkoutId: "00000000-0000-4000-8000-000000000998",
         findingId: "00000000-0000-4000-8000-000000000999",
         version: 1,
@@ -6097,7 +6099,7 @@ describe("prompt links", () => {
     ] as unknown as NonNullable<
       Parameters<typeof composerThreadDrafts.write>[2]["reviewFindingReferences"]
     >;
-    composerThreadDrafts.write("code", String(codeThreadId), {
+    composerThreadDrafts.write("code", String(checkoutThreadId), {
       text: "Selected review finding",
       caretIndex: 0,
       stagedDropped: false,
@@ -6107,7 +6109,7 @@ describe("prompt links", () => {
     await send({
       kind: "thread",
       mode: "code",
-      threadId: String(codeThreadId),
+      threadId: String(checkoutThreadId),
       prompt: "Fix these",
     });
     const question = await screen.findByText(
@@ -6117,7 +6119,7 @@ describe("prompt links", () => {
     if (!(card instanceof HTMLElement)) throw new Error("Missing question");
     await user.click(within(card).getByRole("button", { name: "Replace" }));
 
-    expect(composerThreadDrafts.read("code", String(codeThreadId))).toMatchObject({
+    expect(composerThreadDrafts.read("code", String(checkoutThreadId))).toMatchObject({
       text: "Fix these",
       reviewFindingReferences: references,
     });
@@ -6126,7 +6128,7 @@ describe("prompt links", () => {
   it("keeps a Work Project's conversation out of the sidebar and the palette", async () => {
     const user = userEvent.setup();
     const thread = {
-      id: workThreadId,
+      id: folderThreadId,
       projectId: workProjectId,
       title: "Draft brief",
       lifecycle: "active",
@@ -6146,7 +6148,7 @@ describe("prompt links", () => {
     render(
       <App
         contextClient={contextClient()}
-        workThreadClient={
+        folderThreadClient={
           {
             bootstrap: vi.fn(async () => ({
               threads: [decodeThreadWithFolderGrant(thread), conversation],
@@ -6181,8 +6183,8 @@ describe("prompt links", () => {
 
   it("puts a linked prompt into a Work thread's composer and sends nothing", async () => {
     const { hostBridge, send } = linkBridge();
-    const workThread = decodeThreadWithFolderGrant({
-      id: workThreadId,
+    const folderThread = decodeThreadWithFolderGrant({
+      id: folderThreadId,
       projectId: workProjectId,
       title: "Draft brief",
       lifecycle: "active",
@@ -6194,20 +6196,20 @@ describe("prompt links", () => {
       createdAt: "2026-07-26T09:30:00.000Z" as never,
       updatedAt: "2026-07-26T09:30:00.000Z" as never,
     });
-    const workThreadClient = {
-      bootstrap: vi.fn(async () => ({ threads: [workThread] })),
+    const folderThreadClient = {
+      bootstrap: vi.fn(async () => ({ threads: [folderThread] })),
       execute: vi.fn(),
     };
     const workTurnClient = {
       startFirstTurn: vi.fn(),
       lookupFirstTurn: vi.fn(),
       cancelFirstTurn: vi.fn(),
-      transcript: vi.fn(async () => ({ threadId: workThreadId, turns: [] })),
+      transcript: vi.fn(async () => ({ threadId: folderThreadId, turns: [] })),
     };
     render(
       <App
         contextClient={contextClient()}
-        workThreadClient={workThreadClient as never}
+        folderThreadClient={folderThreadClient as never}
         workTurnClient={workTurnClient as never}
         hostBridge={hostBridge}
         hostClient={hostClient() as never}
@@ -6219,20 +6221,22 @@ describe("prompt links", () => {
         shellClient={client(workShellBootstrap())}
       />,
     );
-    await waitFor(() => expect(workThreadClient.bootstrap).toHaveBeenCalled());
+    await waitFor(() => expect(folderThreadClient.bootstrap).toHaveBeenCalled());
 
     await send({
       kind: "thread",
       mode: "work",
-      threadId: String(workThreadId),
+      threadId: String(folderThreadId),
       prompt: "Work follow-up",
     });
 
     await waitFor(() =>
-      expect(composerThreadDrafts.read("work", String(workThreadId))?.text).toBe("Work follow-up"),
+      expect(composerThreadDrafts.read("work", String(folderThreadId))?.text).toBe(
+        "Work follow-up",
+      ),
     );
     expect(await screen.findByText("Read it before you send.")).toBeInTheDocument();
-    expect(workThreadClient.execute).not.toHaveBeenCalled();
+    expect(folderThreadClient.execute).not.toHaveBeenCalled();
     expect(workTurnClient.startFirstTurn).not.toHaveBeenCalled();
   });
 
@@ -6242,7 +6246,7 @@ describe("prompt links", () => {
     const codeBootstrap = await codeApi.bootstrap();
     const runtime = [
       {
-        threadId: codeThreadId,
+        threadId: checkoutThreadId,
         executing: false,
         pullRequestSummaries: {
           items: [
@@ -6270,7 +6274,7 @@ describe("prompt links", () => {
     const navigation = await codeApi.navigation();
     vi.mocked(codeApi.navigation).mockResolvedValue({ ...navigation, runtime } as never);
     renderWith(hostBridge, { codeApi });
-    await codeThreadReady();
+    await checkoutThreadReady();
 
     await send({
       kind: "pull-request",
@@ -6280,7 +6284,7 @@ describe("prompt links", () => {
     });
 
     await waitFor(() =>
-      expect(composerThreadDrafts.read("code", String(codeThreadId))?.text).toBe(
+      expect(composerThreadDrafts.read("code", String(checkoutThreadId))?.text).toBe(
         "Address the review",
       ),
     );
@@ -6289,7 +6293,7 @@ describe("prompt links", () => {
   it("opens a Code draft holding the prompt and the pull request's URL when no thread links it", async () => {
     const { hostBridge, send } = linkBridge();
     renderWith(hostBridge, { projectClient: repositoryProjects() });
-    await codeThreadReady();
+    await checkoutThreadReady();
 
     await send({
       kind: "pull-request",
@@ -6309,7 +6313,7 @@ describe("prompt links", () => {
     const user = userEvent.setup();
     const { hostBridge, send } = linkBridge();
     renderWith(hostBridge);
-    await codeThreadReady();
+    await checkoutThreadReady();
 
     await send({
       kind: "pull-request",
@@ -6329,7 +6333,7 @@ describe("prompt links", () => {
   it("opens a linked pull request without a prompt in the side panel beside the open thread", async () => {
     const { hostBridge, send } = linkBridge();
     renderWith(hostBridge, { projectClient: repositoryProjects() });
-    await codeThreadReady();
+    await checkoutThreadReady();
 
     await send({
       kind: "pull-request",

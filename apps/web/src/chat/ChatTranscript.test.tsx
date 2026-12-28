@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { decodeProviderInstance, decodeUtcTimestamp } from "@octant/contracts";
-import { decodeChatThreadView } from "@octant/contracts/chat";
+import { decodeFolderlessThreadView } from "@octant/contracts/chat";
 import { decodeThreadCheckpoint } from "@octant/contracts/thread-checkpoints";
 import type { PickerGroup } from "@octant/domain";
 import { describe, expect, it, vi } from "vitest";
@@ -41,7 +41,7 @@ function viewFixture(
   const { attemptOutcome, attemptUpdatedAt, ...rest } = overrides;
   const completedAttemptOutcome = attemptOutcome ?? "completed";
   const completedAttemptUpdatedAt = attemptUpdatedAt ?? now;
-  return decodeChatThreadView({
+  return decodeFolderlessThreadView({
     thread: {
       id: ids.thread,
       title: "Transcript",
@@ -189,7 +189,7 @@ function longView(count: number) {
       "b",
     ),
   ]);
-  return decodeChatThreadView({
+  return decodeFolderlessThreadView({
     ...viewFixture(),
     lastSequence: count,
     turns,
@@ -760,7 +760,7 @@ describe("ChatTranscript", () => {
     vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
     const base = viewFixture();
     const textId = "00000000-0000-4000-8000-000000000808";
-    const view = decodeChatThreadView({
+    const view = decodeFolderlessThreadView({
       ...base,
       turns: base.turns.map((turn, index) =>
         index === 0 ? { ...turn, attachmentIds: [...turn.attachmentIds, textId] } : turn,
@@ -798,7 +798,7 @@ describe("ChatTranscript", () => {
       <ChatTranscript
         readAttachment={readAttachment}
         readAttachmentThumbnail={readAttachmentThumbnail}
-        view={decodeChatThreadView(JSON.parse(JSON.stringify(view)))}
+        view={decodeFolderlessThreadView(JSON.parse(JSON.stringify(view)))}
       />,
     );
     expect(picture.querySelector("img")).toHaveAttribute("src", "blob:diagram");
@@ -885,7 +885,7 @@ describe("ChatTranscript", () => {
       "MATRIX-A3",
     ].join("\n");
     const base = viewFixture();
-    const view = decodeChatThreadView({
+    const view = decodeFolderlessThreadView({
       ...base,
       turns: base.turns.map((turn) => ({
         ...turn,
@@ -2418,13 +2418,13 @@ describe("ChatTranscript", () => {
     /** Turns `from` up to, not including, `to` of a 20-turn thread. */
     const run = (from: number, to: number) => {
       const whole = longView(20);
-      return decodeChatThreadView({ ...whole, turns: whole.turns.slice(from, to) });
+      return decodeFolderlessThreadView({ ...whole, turns: whole.turns.slice(from, to) });
     };
 
     describe("a search hit", () => {
       const whole = longView(300);
       const slice = (from: number, to: number) =>
-        decodeChatThreadView({ ...whole, turns: whole.turns.slice(from, to) });
+        decodeFolderlessThreadView({ ...whole, turns: whole.turns.slice(from, to) });
       const hit = whole.turns[250]!.id;
       const jumpedTo = controls({
         shownRun: 1,
@@ -2528,7 +2528,7 @@ describe("ChatTranscript", () => {
     it("does not show a route receipt as orphaned while its turn is on an unloaded page", () => {
       // The window carries a receipt only with its turn's page, so the newest
       // page holds none for turn 2; a receipt it holds names a loaded turn.
-      const view = decodeChatThreadView({
+      const view = decodeFolderlessThreadView({
         ...run(17, 20),
         routeDecisions: [
           {

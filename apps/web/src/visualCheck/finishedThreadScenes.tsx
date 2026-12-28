@@ -13,7 +13,7 @@ import {
 import type { ReactNode } from "react";
 import type { ActiveWorkHost } from "../activeWork/useActiveWork";
 import { AgentsCenter } from "../agents/AgentsCenter";
-import { CodeThreadBoard } from "../code/CodeThreadBoard";
+import { CheckoutBoard } from "../code/CheckoutBoard";
 import { InboxView, type InboxDecisionSource } from "../inbox/InboxView";
 import type { PendingRequestAnswerClients } from "../pendingRequests/pendingRequests";
 import { useNarrowViewport } from "../shell/useShellPresentation";
@@ -150,7 +150,7 @@ const settleListed: SettleListed = () => async () => false;
 function FinishedBoardScene() {
   return (
     <div className="visual-check__pane">
-      <CodeThreadBoard
+      <CheckoutBoard
         isNarrow={useNarrowViewport()}
         loadBoard={loadCode}
         onOpenThread={noop}

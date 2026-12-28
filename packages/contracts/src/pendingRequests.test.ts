@@ -11,13 +11,13 @@ import {
 
 const ids = {
   project: "22222222-2222-4222-8222-222222222222",
-  workThread: "33333333-3333-4333-8333-333333333333",
+  folderThread: "33333333-3333-4333-8333-333333333333",
   workRequest: "11111111-1111-4111-8111-111111111111",
-  codeThread: "44444444-4444-4444-8444-444444444444",
-  otherCodeThread: "44444444-4444-4444-8444-444444444445",
+  checkoutThread: "44444444-4444-4444-8444-444444444444",
+  otherCheckoutThread: "44444444-4444-4444-8444-444444444445",
   checkout: "55555555-5555-4555-8555-555555555555",
   approval: "66666666-6666-4666-8666-666666666666",
-  chatThread: "77777777-7777-4777-8777-777777777777",
+  folderlessThread: "77777777-7777-4777-8777-777777777777",
   turn: "88888888-8888-4888-8888-888888888888",
   attempt: "99999999-9999-4999-8999-999999999999",
   operation: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
@@ -32,7 +32,7 @@ const toolAsk = {
   askId: ids.approval,
   mode: "work",
   projectId: ids.project,
-  threadId: ids.workThread,
+  threadId: ids.folderThread,
   threadTitle: "Quarterly report",
   requestedAt,
   text: "Run search_issues from the Linear server?",
@@ -54,7 +54,7 @@ describe("waiting asks", () => {
             kind: "browser-sign-in",
             askId: ids.approval,
             mode: "chat",
-            threadId: ids.chatThread,
+            threadId: ids.folderlessThread,
             threadTitle: "Trip",
             requestedAt,
             text: "Sign in at https://example.com",
@@ -100,7 +100,7 @@ const workApproval = {
   mode: "work",
   kind: "approval",
   projectId: ids.project,
-  threadId: ids.workThread,
+  threadId: ids.folderThread,
   threadTitle: "Quarterly report",
   text: "Run `bun install`.",
   requestedAt,
@@ -111,24 +111,24 @@ const codeQuestion = {
   mode: "code",
   kind: "question",
   projectId: ids.project,
-  threadId: ids.codeThread,
+  threadId: ids.checkoutThread,
   threadTitle: "Fix the parser",
   text: "Which branch should I base this on?",
   options: [{ label: "main" }, { label: "release" }],
   requestedAt,
-  answer: { threadId: ids.codeThread, checkoutId: ids.checkout, requestId: "question-1" },
+  answer: { threadId: ids.checkoutThread, checkoutId: ids.checkout, requestId: "question-1" },
 } as const;
 
 const chatQuestion = {
   mode: "chat",
   kind: "question",
-  threadId: ids.chatThread,
+  threadId: ids.folderlessThread,
   threadTitle: "Trip plan",
   text: "How should I proceed?",
   options: [{ label: "Yes", description: "Book it now." }, { label: "No" }],
   requestedAt,
   answer: {
-    threadId: ids.chatThread,
+    threadId: ids.folderlessThread,
     expectedVersion: 4,
     turnId: ids.turn,
     attemptId: ids.attempt,
@@ -140,7 +140,7 @@ const codeDecision = {
   mode: "code",
   kind: "decision",
   projectId: ids.project,
-  threadId: ids.codeThread,
+  threadId: ids.checkoutThread,
   threadTitle: "Fix the parser",
   text: "The fix is ready. Should I open the pull request now?",
   options: [
@@ -148,14 +148,14 @@ const codeDecision = {
     { label: "Wait for review", recommended: false },
   ],
   requestedAt,
-  answer: { threadId: ids.codeThread, checkoutId: ids.checkout, operationId: ids.operation },
+  answer: { threadId: ids.checkoutThread, checkoutId: ids.checkout, operationId: ids.operation },
 } as const;
 
 const childApproval = {
   mode: "code",
   kind: "child-approval",
   projectId: ids.project,
-  threadId: ids.codeThread,
+  threadId: ids.checkoutThread,
   threadTitle: "Fix the parser",
   child: {
     runId: ids.childRun,
@@ -172,7 +172,7 @@ const childQuestion = {
   ...childApproval,
   mode: "work",
   kind: "child-question",
-  threadId: ids.workThread,
+  threadId: ids.folderThread,
   text: "Which fixture should I use?",
 } as const;
 
@@ -180,13 +180,13 @@ const workDecision = {
   mode: "work",
   kind: "decision",
   projectId: ids.project,
-  threadId: ids.workThread,
+  threadId: ids.folderThread,
   threadTitle: "Quarterly report",
   text: "Which chart should lead the summary?",
   options: [{ label: "Revenue", recommended: true }],
   requestedAt,
   answer: {
-    threadId: ids.workThread,
+    threadId: ids.folderThread,
     turnId: ids.workTurn,
     authority: {
       hostId: "local",
@@ -322,7 +322,7 @@ describe("pending request contract", () => {
     expect(() =>
       decodePendingRequest({
         ...codeDecision,
-        answer: { ...codeDecision.answer, threadId: ids.otherCodeThread },
+        answer: { ...codeDecision.answer, threadId: ids.otherCheckoutThread },
       }),
     ).toThrow();
     expect(() => decodePendingRequest({ ...codeDecision, mode: "chat" })).toThrow();
@@ -338,11 +338,15 @@ describe("pending request contract", () => {
           mode: "code",
           kind: "approval",
           projectId: ids.project,
-          threadId: ids.codeThread,
+          threadId: ids.checkoutThread,
           threadTitle: "Fix the parser",
           text: "Allow `bun test`?",
           requestedAt,
-          answer: { threadId: ids.codeThread, checkoutId: ids.checkout, approvalId: ids.approval },
+          answer: {
+            threadId: ids.checkoutThread,
+            checkoutId: ids.checkout,
+            approvalId: ids.approval,
+          },
         },
       ],
       truncated: false,
@@ -360,12 +364,12 @@ describe("pending request contract", () => {
       mode: "code",
       kind: "approval",
       projectId: ids.project,
-      threadId: ids.codeThread,
+      threadId: ids.checkoutThread,
       threadTitle: "Fix the docs site",
       text: "Allow this thread to use an isolated browser session at https://example.com?",
       browserOrigin: "https://example.com",
       requestedAt,
-      answer: { threadId: ids.codeThread, checkoutId: ids.checkout, approvalId: ids.approval },
+      answer: { threadId: ids.checkoutThread, checkoutId: ids.checkout, approvalId: ids.approval },
     } as const;
     expect(decodePendingRequest(browserAsk)).toMatchObject({
       browserOrigin: "https://example.com",
@@ -384,11 +388,11 @@ describe("pending request contract", () => {
       mode: "code",
       kind: "approval",
       projectId: ids.project,
-      threadId: ids.codeThread,
+      threadId: ids.checkoutThread,
       threadTitle: "Fix the parser",
       text: "Claude asks to plan first.",
       requestedAt,
-      answer: { threadId: ids.codeThread, checkoutId: ids.checkout, approvalId: ids.approval },
+      answer: { threadId: ids.checkoutThread, checkoutId: ids.checkout, approvalId: ids.approval },
     } as const;
     for (const approves of ["tool-call", "level-change"] as const) {
       expect(decodePendingRequest({ ...workApproval, approves })).toMatchObject({ approves });
@@ -419,7 +423,7 @@ describe("pending request contract", () => {
     expect(() =>
       decodePendingRequest({
         ...codeQuestion,
-        answer: { ...codeQuestion.answer, threadId: ids.otherCodeThread },
+        answer: { ...codeQuestion.answer, threadId: ids.otherCheckoutThread },
       }),
     ).toThrow();
   });
@@ -447,7 +451,11 @@ describe("pending request contract", () => {
     expect(() =>
       decodePendingRequest({
         ...childApproval,
-        answer: { threadId: ids.codeThread, checkoutId: ids.checkout, approvalId: ids.approval },
+        answer: {
+          threadId: ids.checkoutThread,
+          checkoutId: ids.checkout,
+          approvalId: ids.approval,
+        },
       }),
     ).toThrow();
     expect(() => decodePendingRequest({ ...childQuestion, options: [{ label: "Yes" }] })).toThrow();
@@ -521,7 +529,7 @@ describe("pending request contract", () => {
     const leadApproval = {
       mode: "chat",
       kind: "lead-approval",
-      threadId: ids.workThread,
+      threadId: ids.folderThread,
       threadTitle: "Plan the trip",
       text: "web-fetch: the travel guide",
       requestedAt,
@@ -549,7 +557,7 @@ describe("pending request contract", () => {
       mode: "work",
       kind: "lead-approval",
       projectId: ids.project,
-      threadId: ids.workThread,
+      threadId: ids.folderThread,
       threadTitle: "Quarterly report",
       text: "edit: summary.md",
       requestedAt,
@@ -571,7 +579,7 @@ describe("pending request contract", () => {
       mode: "work",
       kind: "lead-question",
       projectId: ids.project,
-      threadId: ids.workThread,
+      threadId: ids.folderThread,
       threadTitle: "Quarterly report",
       text: "Which quarter should the summary cover?",
       requestedAt,
@@ -616,7 +624,7 @@ describe("pending request contract", () => {
       requestedAt: "2026-10-06T08:00:00.000Z",
     };
     expect(decodePendingRequest(question)).toMatchObject({ kind: "workflow-question" });
-    expect(() => decodePendingRequest({ ...question, threadId: ids.codeThread })).toThrow();
+    expect(() => decodePendingRequest({ ...question, threadId: ids.checkoutThread })).toThrow();
     expect(() => decodePendingRequest({ ...question, choices: [] })).toThrow();
   });
 });

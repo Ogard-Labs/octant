@@ -1,6 +1,6 @@
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
-import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client";
+import type { FolderThreadClient } from "@octant/client-runtime/folder-thread-client";
 import type { CodeSettings } from "@octant/contracts/code";
 import type { PermissionMode } from "@octant/contracts/providers";
 import type { ProjectId } from "@octant/contracts/projects";
@@ -40,7 +40,7 @@ const CODE_MODE_OPTIONS = PERMISSION_MODE_OPTIONS.map((option) => ({
 
 export interface RemoteAccessDefaultsProps {
   readonly codeClient: Pick<CodeClient, "bootstrap" | "execute">;
-  readonly workThreadClient: Pick<WorkThreadClient, "bootstrap" | "execute">;
+  readonly folderThreadClient: Pick<FolderThreadClient, "bootstrap" | "execute">;
   readonly projectClient: ProjectClient;
   readonly mode: "work" | "code";
   /** False while the session is stale: the host would not hear a change. */
@@ -68,7 +68,7 @@ export function RemoteAccessDefaults(props: RemoteAccessDefaultsProps) {
       {props.mode === "code" ? (
         <CodeDefaultMode client={props.codeClient} connected={props.connected} />
       ) : (
-        <WorkDefaultMode client={props.workThreadClient} connected={props.connected} />
+        <WorkDefaultMode client={props.folderThreadClient} connected={props.connected} />
       )}
       {boundProjects.map((project) => (
         <div className="flex flex-col gap-1" key={String(project.id)}>
@@ -283,7 +283,7 @@ function DefaultModeSelect(props: {
 }
 
 function WorkDefaultMode(props: {
-  readonly client: Pick<WorkThreadClient, "bootstrap" | "execute">;
+  readonly client: Pick<FolderThreadClient, "bootstrap" | "execute">;
   readonly connected: boolean;
 }) {
   const work = useWorkSettings(props.client);

@@ -72,7 +72,7 @@ function parkedAtUsageLimit(
 /**
  * Whether the phone keeps re-reading the thread: its newest turn runs, or a
  * turn waits. A running turn is followed through its operation frames while
- * they arrive (useCodeThread), and this stands for the reads that cover it
+ * they arrive (useCheckoutThread), and this stands for the reads that cover it
  * otherwise: without it a running reply, and a message sent into it, shows only
  * at the next refresh.
  * A turn parked at a usage limit does not count: it waits for a reset that may
@@ -80,7 +80,7 @@ function parkedAtUsageLimit(
  * reads again when the reset comes. It decides reading alone; whether a turn is
  * drawn and stopped as running is `isCodeTurnUnderWay`.
  */
-export function rereadsCodeThread(
+export function rereadsCheckoutThread(
   turns: ReadonlyArray<Pick<MobileCodeConversation["turns"][number], "status" | "usageLimit">>,
 ): boolean {
   return (
@@ -95,7 +95,7 @@ export function rereadsCodeThread(
  * that runs is re-read already, and an anchored search page stays in place.
  */
 export function looksForTurnStartedElsewhere(shown: MobileCodeConversation | undefined): boolean {
-  return shown !== undefined && !shown.hasLater && !rereadsCodeThread(shown.turns);
+  return shown !== undefined && !shown.hasLater && !rereadsCheckoutThread(shown.turns);
 }
 
 /**

@@ -610,8 +610,8 @@ describe("the phone's pull requests", { timeout: 30_000 }, () => {
         method: "GET",
         path: "/api/code/bootstrap",
       });
-      const codeThread = decodeCodeBootstrap(await response.json()).threads[0];
-      if (!codeThread) throw new Error("Missing sample checkout");
+      const checkoutThread = decodeCodeBootstrap(await response.json()).threads[0];
+      if (!checkoutThread) throw new Error("Missing sample checkout");
       await act(async () =>
         root.render(
           createElement(ThemeProvider, {
@@ -621,12 +621,12 @@ describe("the phone's pull requests", { timeout: 30_000 }, () => {
               activePane: "review",
               hasGitCheckout: true,
               mode: "code",
-              codeThread,
-              threadId: codeThread.id,
+              checkoutThread,
+              threadId: checkoutThread.id,
               transport,
               focusDiff: {
                 requestId: "request",
-                checkoutId: matching ? codeThread.checkoutId : "another",
+                checkoutId: matching ? checkoutThread.checkoutId : "another",
                 path: "apps/mobile/src/inbox/ThreadScreen.tsx",
               },
               views: [],
@@ -651,8 +651,8 @@ describe("the phone's pull requests", { timeout: 30_000 }, () => {
       method: "GET",
       path: "/api/code/bootstrap",
     });
-    const codeThread = decodeCodeBootstrap(await response.json()).threads[0];
-    if (!codeThread) throw new Error("Missing sample checkout");
+    const checkoutThread = decodeCodeBootstrap(await response.json()).threads[0];
+    if (!checkoutThread) throw new Error("Missing sample checkout");
     const offer = vi.fn();
     await act(async () =>
       root.render(
@@ -664,8 +664,8 @@ describe("the phone's pull requests", { timeout: 30_000 }, () => {
             activePane: "review",
             hasGitCheckout: true,
             mode: "code",
-            codeThread,
-            threadId: codeThread.id,
+            checkoutThread,
+            threadId: checkoutThread.id,
             transport,
             views: [],
             tools: [],
@@ -679,18 +679,21 @@ describe("the phone's pull requests", { timeout: 30_000 }, () => {
       ),
     );
     await settle();
-    return { codeThread, offer };
+    return { checkoutThread, offer };
   }
 
   it("offers the working-tree file currently on screen to the desktop after moving between diffs", async () => {
     const transport = scenario.transports[0];
     if (!transport) throw new Error("Missing sample computer");
-    const { codeThread, offer } = await showChanges(transport);
+    const { checkoutThread, offer } = await showChanges(transport);
     await press("mobile-pane-review-file-0");
     await press("mobile-pr-file-next");
     await press("mobile-pane-review-continue-on-desktop");
     expect(offer).toHaveBeenCalledWith({
-      diff: { checkoutId: codeThread.checkoutId, path: "apps/mobile/src/inbox/ThreadScreen.tsx" },
+      diff: {
+        checkoutId: checkoutThread.checkoutId,
+        path: "apps/mobile/src/inbox/ThreadScreen.tsx",
+      },
     });
   });
 

@@ -36,7 +36,7 @@ export * from "./pendingRequests";
 export * from "./fleetActivity";
 export * from "./activeWork";
 export * from "./workResearch";
-export * from "./workThreads";
+export * from "./folderThreads";
 export * from "./workCoordinator";
 export * from "./workTurns";
 export * from "./threadTranscriptSearch";

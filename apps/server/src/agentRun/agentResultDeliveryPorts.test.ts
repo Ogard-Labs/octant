@@ -35,7 +35,7 @@ const ids = {
 let counter = 0;
 const uuid = () => `84000000-0000-4000-8000-${String(++counter).padStart(12, "1")}`;
 
-const workThread = decodeThreadWithFolderGrant({
+const folderThread = decodeThreadWithFolderGrant({
   id: ids.thread,
   projectId: ids.project,
   title: "Draft brief",
@@ -49,7 +49,7 @@ const workThread = decodeThreadWithFolderGrant({
   updatedAt: NOW,
 });
 
-const codeThread = decodeThreadWithCheckout({
+const checkoutThread = decodeThreadWithCheckout({
   id: ids.thread,
   projectId: ids.project,
   bindingRevisionId: ids.binding,
@@ -139,7 +139,7 @@ const mark = {
   runGenerations: [{ runId: run.id, generation: 1 }],
 };
 
-function workPort(isEnabled = true, readThread = () => workThread) {
+function workPort(isEnabled = true, readThread = () => folderThread) {
   const startFirstTurn = vi.fn(
     async () => ({ kind: "accepted", turn: { delivery: mark } }) as never,
   );
@@ -163,7 +163,7 @@ function codePort(compacting: () => boolean = () => false) {
   const port = createCodeAgentResultDeliveryPort({
     uuid,
     resultText: () => "Found the regression.",
-    readThread: () => codeThread,
+    readThread: () => checkoutThread,
     compacting,
     stageEvidence,
     executeOperation,
@@ -193,7 +193,7 @@ describe("agent result delivery to a Work or Code parent", () => {
     );
     expect(code.stageEvidence).toHaveBeenCalledWith(
       ROUTINE_HOST_SCOPE_ID,
-      codeThread.id,
+      checkoutThread.id,
       expect.any(String),
     );
     expect(code.executeOperation).toHaveBeenCalledWith(
@@ -213,7 +213,7 @@ describe("agent result delivery to a Work or Code parent", () => {
   });
 
   it("holds a Work parent's result while a person's Done mark stands, then delivers it", async () => {
-    let parent = decodeThreadWithFolderGrant({ ...workThread, completionConfirmed: true });
+    let parent = decodeThreadWithFolderGrant({ ...folderThread, completionConfirmed: true });
     const work = workPort(true, () => parent);
 
     expect(await work.port.dispatch([run])).toEqual({
@@ -222,7 +222,7 @@ describe("agent result delivery to a Work or Code parent", () => {
     });
     expect(work.startFirstTurn).not.toHaveBeenCalled();
 
-    parent = decodeThreadWithFolderGrant({ ...workThread, version: 3 });
+    parent = decodeThreadWithFolderGrant({ ...folderThread, version: 3 });
     expect(await work.port.dispatch([run])).toMatchObject({ kind: "dispatched" });
     expect(work.startFirstTurn).toHaveBeenCalledTimes(1);
   });
@@ -238,8 +238,8 @@ describe("agent result delivery to a Work or Code parent", () => {
       isEnabled: () => true,
       readThread: () =>
         reads++ === 0
-          ? workThread
-          : decodeThreadWithFolderGrant({ ...workThread, completionConfirmed: true }),
+          ? folderThread
+          : decodeThreadWithFolderGrant({ ...folderThread, completionConfirmed: true }),
       startFirstTurn,
     });
 
@@ -456,7 +456,7 @@ describe("wording a result by who started its run", () => {
       resultText: () => "Done.",
       startedFromSideTask: fromSideTask,
       isEnabled: () => true,
-      readThread: () => workThread,
+      readThread: () => folderThread,
       startFirstTurn,
     }).dispatch([sideTaskRun]);
     expect(startFirstTurn).toHaveBeenCalledWith(
@@ -471,7 +471,7 @@ describe("wording a result by who started its run", () => {
       uuid,
       resultText: () => "Done.",
       startedFromSideTask: fromSideTask,
-      readThread: () => codeThread,
+      readThread: () => checkoutThread,
       stageEvidence,
       executeOperation: vi.fn(
         async () => ({ kind: "provider-turn-state", state: "running", delivery: mark }) as never,
@@ -479,7 +479,7 @@ describe("wording a result by who started its run", () => {
     }).dispatch([sideTaskRun]);
     expect(stageEvidence).toHaveBeenCalledWith(
       ROUTINE_HOST_SCOPE_ID,
-      codeThread.id,
+      checkoutThread.id,
       expect.stringMatching(new RegExp(`^${FINISHED}`)),
     );
 

@@ -45,10 +45,10 @@ import {
 import {
   offeredProviderModels,
   codeTranscriptEntries,
-  createCodeThreadLifecyclePort,
-  createCodeThreadReadPort,
+  createCheckoutThreadLifecyclePort,
+  createCheckoutThreadReadPort,
   formatPendingQuestionResponse,
-  type CodeThreadLifecycleDeps,
+  type CheckoutThreadLifecycleDeps,
 } from "./threadLifecycleService";
 import {
   SIBLING_THREAD_UNACTIONABLE,
@@ -56,12 +56,12 @@ import {
   validateQuestionnaireAnswer,
 } from "@octant/domain";
 import { parseAgentThreadMessage } from "@octant/domain/agent-thread-message";
-import { createWorkThreadReadPort, workTranscriptEntries } from "./workThreadReadPort";
+import { createFolderThreadReadPort, workTranscriptEntries } from "./folderThreadReadPort";
 import {
   NOT_AVAILABLE_IN_WORK,
-  createWorkThreadLifecyclePort,
-  type WorkThreadLifecycleDeps,
-} from "./workThreadLifecycleService";
+  createFolderThreadLifecyclePort,
+  type FolderThreadLifecycleDeps,
+} from "./folderThreadLifecycleService";
 import { runAllowedWorktreeMove } from "../code/agentWorktreeMove";
 import {
   createCrossProjectLaunch,
@@ -331,7 +331,7 @@ describe("structured output validation and octant_submit_output", () => {
     const outputs = new StructuredOutputStore();
     const ops: Array<unknown> = [];
     const thread = makeThread({ id: threadId, projectId, title: "Step thread" });
-    const lifecycle = createCodeThreadLifecyclePort({
+    const lifecycle = createCheckoutThreadLifecyclePort({
       uuid: () => randomUUID(),
       clock: () => "2026-12-14T00:00:00.000Z",
       readThread: () => thread,
@@ -417,7 +417,7 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
     const ops: unknown[] = [];
     const queueCmds: unknown[] = [];
     const store = new StructuredOutputStore();
-    const lifecycle = createCodeThreadLifecyclePort({
+    const lifecycle = createCheckoutThreadLifecyclePort({
       uuid: () => "80000000-0000-4000-8000-000000000001",
       clock: () => "2026-11-01T00:00:00.000Z",
       readThread: (id) => (String(id) === String(threadId) ? t : undefined),
@@ -659,7 +659,7 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
     let posture: "approval-gated" | "full-access" = "approval-gated";
     let strict = true;
 
-    const lifecycle = createCodeThreadLifecyclePort({
+    const lifecycle = createCheckoutThreadLifecyclePort({
       uuid: () => "80000000-0000-4000-8000-000000000099",
       clock: () => "2026-11-01T00:00:00.000Z",
       readThread: (id) => allThreads.find((item) => String(item.id) === String(id)),
@@ -984,7 +984,7 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
     const answerQuestion = vi.fn(async () => ({ status: "answered" as const }));
     let failNextTurnStart = false;
 
-    const lifecycle = createCodeThreadLifecyclePort({
+    const lifecycle = createCheckoutThreadLifecyclePort({
       uuid: () => "80000000-0000-4000-8000-000000000088",
       clock: () => "2026-11-01T00:00:00.000Z",
       readThread: (id) => (String(id) === String(worktreeCaller.id) ? worktreeCaller : undefined),
@@ -1254,7 +1254,7 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
     const askApproval = vi.fn(async () => "approved" as const);
     let failTurnStart = false;
 
-    const lifecycle = createCodeThreadLifecyclePort({
+    const lifecycle = createCheckoutThreadLifecyclePort({
       uuid: () => "80000000-0000-4000-8000-000000000099",
       clock: () => "2026-11-01T00:00:00.000Z",
       readThread: (id) =>
@@ -1570,7 +1570,7 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
         writeFileSync(join(attachWorkspace, "ok.txt"), "hello", "utf8");
         writeFileSync(join(outsideDir, "secret.txt"), "top-secret", "utf8");
         symlinkSync(join(outsideDir, "secret.txt"), join(attachWorkspace, "escape.txt"));
-        const attachLifecycle = createCodeThreadLifecyclePort({
+        const attachLifecycle = createCheckoutThreadLifecyclePort({
           uuid: () => "80000000-0000-4000-8000-000000000098",
           clock: () => "2026-11-01T00:00:00.000Z",
           readThread: (id) => (String(id) === String(threadId) ? callerThread : undefined),
@@ -1640,7 +1640,7 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
       message: "Queue is at capacity.",
     };
 
-    const lifecycle = createCodeThreadLifecyclePort({
+    const lifecycle = createCheckoutThreadLifecyclePort({
       uuid: () => String(createdThreadId),
       clock: () => "2026-11-01T00:00:00.000Z",
       readThread: (id) => (String(id) === String(threadId) ? callerThread : undefined),
@@ -1829,7 +1829,7 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
     let rejectProvenance = false;
     let startFailsForAutoFallback = false;
 
-    const lifecycle = createCodeThreadLifecyclePort({
+    const lifecycle = createCheckoutThreadLifecyclePort({
       uuid: () => "80000000-0000-4000-8000-000000000077",
       clock: () => "2026-11-01T12:00:00.000Z",
       readThread: (id) => threadsById.get(String(id)),
@@ -2093,7 +2093,7 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
     const executeCodeCommand = vi.fn();
     const executeCodeOperation = vi.fn();
 
-    const lifecycle = createCodeThreadLifecyclePort({
+    const lifecycle = createCheckoutThreadLifecyclePort({
       uuid: () => "80000000-0000-4000-8000-0000000000aa",
       clock: () => "2026-11-01T00:00:00.000Z",
       readThread: (id) => (String(id) === String(threadId) ? callerThread : undefined),
@@ -2179,7 +2179,7 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
     const ops: Array<Record<string, unknown>> = [];
     const queueCmds: unknown[] = [];
     const approvals: string[] = [];
-    const lifecycle = createCodeThreadLifecyclePort({
+    const lifecycle = createCheckoutThreadLifecyclePort({
       uuid: () => "99000000-0000-4000-8000-000000000099",
       clock: () => "2026-11-01T00:00:00.000Z",
       readThread: (id) => (String(id) === String(caller.id) ? caller : undefined),
@@ -2522,7 +2522,7 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
       text: '"'.repeat(20_000),
     });
 
-    const lifecycle = createCodeThreadLifecyclePort({
+    const lifecycle = createCheckoutThreadLifecyclePort({
       uuid: () => "80000000-0000-4000-8000-000000000055",
       clock: () => "2026-11-01T00:00:00.000Z",
       readThread: (id) =>
@@ -2682,7 +2682,7 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
     };
 
     const renames: string[] = [];
-    const lifecycle = createCodeThreadLifecyclePort({
+    const lifecycle = createCheckoutThreadLifecyclePort({
       uuid: () => "80000000-0000-4000-8000-000000000099",
       clock: () => "2026-11-01T00:00:00.000Z",
       readThread: (id) =>
@@ -2913,7 +2913,7 @@ describe("paged reads of Work threads", () => {
       [String(workElsewhere), [workTurn(0)]],
     ]);
     const records = new Map<string, ReadonlyArray<never>>();
-    const workThread = (entry: SiblingThreadSnapshot) =>
+    const folderThread = (entry: SiblingThreadSnapshot) =>
       ({
         id: String(entry.threadId),
         projectId: entry.projectId,
@@ -2921,11 +2921,11 @@ describe("paged reads of Work threads", () => {
         lifecycle: "active",
         updatedAt: entry.stateChangedAt,
       }) as never;
-    const workReads = createWorkThreadReadPort({
-      listThreads: () => [...snapshots.values()].filter((e) => e.mode === "work").map(workThread),
+    const workReads = createFolderThreadReadPort({
+      listThreads: () => [...snapshots.values()].filter((e) => e.mode === "work").map(folderThread),
       readThread: (id) => {
         const entry = snapshots.get(String(id));
-        return entry?.mode === "work" ? workThread(entry) : undefined;
+        return entry?.mode === "work" ? folderThread(entry) : undefined;
       },
       turns: async (_windowId, id) => turnsByThread.get(String(id)) ?? [],
       toolCallRecords: (id, requestId) => records.get(`${String(id)}:${requestId}`) ?? [],
@@ -2950,7 +2950,7 @@ describe("paged reads of Work threads", () => {
       workReads,
       ...(options.codeReads === true
         ? {
-            codeReads: createCodeThreadReadPort({
+            codeReads: createCheckoutThreadReadPort({
               readThread: (id) =>
                 String(id) === String(foreignThreadId)
                   ? makeThread({
@@ -3180,7 +3180,7 @@ describe("paged reads of Work threads", () => {
 });
 
 describe("paged reads of Code threads", () => {
-  const otherWorkThread = decodeSiblingThreadId("a3000000-0000-4000-8000-000000000001");
+  const otherFolderThread = decodeSiblingThreadId("a3000000-0000-4000-8000-000000000001");
   const otherWorkProject = decodeProjectId("a3000000-0000-4000-8000-000000000002");
 
   /** A Code turn as the conversation reader returns it; evidence parts are their text. */
@@ -3211,7 +3211,7 @@ describe("paged reads of Code threads", () => {
       (_, index) => codeTurn(index),
     );
     const partsRead: string[] = [];
-    const lifecycle = createCodeThreadLifecyclePort({
+    const lifecycle = createCheckoutThreadLifecyclePort({
       uuid: () => "80000000-0000-4000-8000-000000000077",
       clock: () => "2026-11-01T00:00:00.000Z",
       readThread: (id) =>
@@ -3246,10 +3246,10 @@ describe("paged reads of Code threads", () => {
       [String(threadId), makeSnapshot(threadId, projectId, callerThread.title)],
       [String(siblingThreadId), makeSnapshot(siblingThreadId, projectId, siblingThread.title)],
       [
-        String(otherWorkThread),
+        String(otherFolderThread),
         {
           ...makeSnapshot(threadId, otherWorkProject, "A Work thread"),
-          threadId: otherWorkThread,
+          threadId: otherFolderThread,
           mode: "work",
           windowCanReachProject: true,
           providerRuleAdmitsCaller: true,
@@ -3430,7 +3430,7 @@ describe("paged reads of Code threads", () => {
   it("a Code turn's paged read no port can serve gives the turn's read back", async () => {
     const { run, close } = codeFixture({ readsPerTurn: 1 });
     try {
-      const workReference = `${String(otherWorkThread)}@${String(otherWorkProject)}`;
+      const workReference = `${String(otherFolderThread)}@${String(otherWorkProject)}`;
       expect(
         (await run({ operation: "read", reference: workReference, view: "activity" })).result,
       ).toMatchObject({ status: "refused", reason: "policy" });
@@ -3448,7 +3448,7 @@ describe("paged reads of Code threads", () => {
 describe("thread actions for every running turn", () => {
   const workCallerId = "21000000-0000-4000-8000-000000000001";
   const workSiblingId = "21000000-0000-4000-8000-000000000002";
-  const workThread = (id: string, title: string, access = "auto") =>
+  const folderThread = (id: string, title: string, access = "auto") =>
     ({
       id,
       projectId,
@@ -3461,10 +3461,10 @@ describe("thread actions for every running turn", () => {
       bindingRevisionId: "60000000-0000-4000-8000-000000000001",
     }) as never;
 
-  function workPort(overrides: Partial<WorkThreadLifecycleDeps> = {}) {
-    const threads = new Map<string, ReturnType<typeof workThread>>([
-      [workCallerId, workThread(workCallerId, "Caller")],
-      [workSiblingId, workThread(workSiblingId, "Sibling report")],
+  function workPort(overrides: Partial<FolderThreadLifecycleDeps> = {}) {
+    const threads = new Map<string, ReturnType<typeof folderThread>>([
+      [workCallerId, folderThread(workCallerId, "Caller")],
+      [workSiblingId, folderThread(workSiblingId, "Sibling report")],
     ]);
     const events: string[] = [];
     const commands: Array<Record<string, unknown>> = [];
@@ -3479,7 +3479,7 @@ describe("thread actions for every running turn", () => {
       async (_id: unknown, _summary: string): Promise<"approved" | "denied"> => "approved",
     );
     let next = 0;
-    const port = createWorkThreadLifecyclePort({
+    const port = createFolderThreadLifecyclePort({
       uuid: () => `22000000-0000-4000-8000-${String(++next).padStart(12, "0")}`,
       clock: () => "2026-12-08T00:00:00.000Z",
       reads: {
@@ -3496,7 +3496,7 @@ describe("thread actions for every running turn", () => {
         created.push(input as unknown as Record<string, unknown>);
         threads.set(
           String(input.threadId),
-          workThread(String(input.threadId), input.title, input.access),
+          folderThread(String(input.threadId), input.title, input.access),
         );
         return true;
       },
@@ -3593,7 +3593,7 @@ describe("thread actions for every running turn", () => {
     const { port, commands, contexts } = workPort({
       readThread: () =>
         ({
-          ...(workThread(workSiblingId, "Sibling report") as object),
+          ...(folderThread(workSiblingId, "Sibling report") as object),
           autoSettle: "never",
         }) as never,
     });
@@ -3710,7 +3710,7 @@ describe("thread actions for every running turn", () => {
     const { port, commands, askApproval } = workPort({
       readThread: (id) =>
         ({
-          ...(workThread(id, "Report") as object),
+          ...(folderThread(id, "Report") as object),
           lifecycle: String(id) === workSiblingId ? "archived" : "active",
         }) as never,
     });
@@ -4043,13 +4043,13 @@ describe("thread actions for every running turn", () => {
 
   function codePort(
     caller: ThreadWithCheckout,
-    overrides: Partial<CodeThreadLifecycleDeps> = {},
+    overrides: Partial<CheckoutThreadLifecycleDeps> = {},
     others: ReadonlyArray<ThreadWithCheckout> = [],
   ) {
     const sibling = makeThread({ id: siblingThreadId, title: "Sibling" });
     const commands: Array<Record<string, unknown>> = [];
     const askApproval = vi.fn(async (_id: unknown, _summary: string) => "denied" as const);
-    const port = createCodeThreadLifecyclePort({
+    const port = createCheckoutThreadLifecyclePort({
       uuid: randomUUID,
       clock: () => "2026-12-08T00:00:00.000Z",
       readThread: (id) =>
@@ -4571,7 +4571,7 @@ describe("thread actions across Projects", () => {
     const commands: Array<Record<string, unknown>> = [];
     const contexts: Array<unknown> = [];
     const askApproval = vi.fn(async (_id: unknown, _summary: string) => "approved" as const);
-    const port = createCodeThreadLifecyclePort({
+    const port = createCheckoutThreadLifecyclePort({
       uuid: randomUUID,
       clock: () => "2026-12-08T00:00:00.000Z",
       readThread: (id) =>
@@ -5356,7 +5356,7 @@ describe("a launch onto a new worktree from a detached checkout", () => {
       },
     });
     const commands: Array<Record<string, unknown>> = [];
-    const lifecycle = createCodeThreadLifecyclePort({
+    const lifecycle = createCheckoutThreadLifecyclePort({
       uuid: () => "99000000-0000-4000-8000-000000000099",
       clock: () => "2026-12-08T00:00:00.000Z",
       readThread: (id) => (String(id) === String(caller.id) ? caller : undefined),
@@ -5413,7 +5413,7 @@ describe("a launch onto a new worktree from a detached checkout", () => {
       },
     });
     const commands: Array<Record<string, unknown>> = [];
-    const lifecycle = createCodeThreadLifecyclePort({
+    const lifecycle = createCheckoutThreadLifecyclePort({
       uuid: () => "99000000-0000-4000-8000-000000000099",
       clock: () => "2026-12-08T00:00:00.000Z",
       readThread: (id) => (String(id) === String(caller.id) ? caller : undefined),

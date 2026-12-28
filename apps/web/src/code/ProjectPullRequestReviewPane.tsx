@@ -25,7 +25,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { PullRequestStatePill } from "./PullRequestStatePill";
 import { pullRequestReference } from "./pullRequestListView";
-import type { CodeThreadRestOutcome } from "./useCodeController";
+import type { CheckoutThreadRestOutcome } from "./useCodeController";
 import { PullRequestDescriptionRedraft } from "./PullRequestDescriptionRedraft";
 import { PullRequestMarkdown } from "./pullRequestMarkdown";
 import { CodeBlock } from "../transcript/CodeBlock";
@@ -111,7 +111,7 @@ export interface ProjectPullRequestReviewPaneProps {
    * menu then ends with Unlink from thread, which stops the thread listing
    * it until the thread touches it again.
    */
-  readonly onUnlinkFromThread?: () => Promise<CodeThreadRestOutcome>;
+  readonly onUnlinkFromThread?: () => Promise<CheckoutThreadRestOutcome>;
   /**
    * The destination and side panel share the responsive reading pane.
    * The compact dock keeps its own layout and the same actions and refusals.

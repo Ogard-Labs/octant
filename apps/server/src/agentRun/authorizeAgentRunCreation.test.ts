@@ -85,7 +85,7 @@ function withSurface(
   };
 }
 
-function chatThread() {
+function folderlessThread() {
   return decodeThreadWithoutFolder({
     id: ids.chat,
     title: "Planning",
@@ -101,7 +101,7 @@ function chatThread() {
   });
 }
 
-function workThread() {
+function folderThread() {
   return decodeThreadWithFolderGrant({
     id: ids.work,
     projectId: ids.project,
@@ -115,7 +115,7 @@ function workThread() {
   });
 }
 
-function codeThread(executionPolicy: ProviderExecutionPolicy = "approval-gated") {
+function checkoutThread(executionPolicy: ProviderExecutionPolicy = "approval-gated") {
   return decodeThreadWithCheckout({
     id: ids.code,
     projectId: ids.project,
@@ -170,13 +170,15 @@ function authorize(input: {
   readonly workspace?: WindowReach;
   readonly device?: "full" | "restricted";
   readonly purged?: boolean;
-  readonly chat?: ReturnType<typeof chatThread>;
-  readonly work?: ReturnType<typeof workThread>;
-  readonly code?: ReturnType<typeof codeThread>;
+  readonly chat?: ReturnType<typeof folderlessThread>;
+  readonly work?: ReturnType<typeof folderThread>;
+  readonly code?: ReturnType<typeof checkoutThread>;
   readonly project?: Project;
   readonly parentThreadId: string;
   readonly authority?: CodeSessionAuthorityStore;
-  readonly activeTurn?: (thread: ReturnType<typeof codeThread>) => ReturnType<typeof codeThread>;
+  readonly activeTurn?: (
+    thread: ReturnType<typeof checkoutThread>,
+  ) => ReturnType<typeof checkoutThread>;
   /** The driver kind of the parent thread's provider instance. */
   readonly parentDriverKind?: string;
   /** The driver kind by provider instance id, where instances differ. */
@@ -222,14 +224,15 @@ function authorize(input: {
 }
 
 /** What the host's running-turn lookup returns for a turn that holds `posture`. */
-const turnHolding = (posture: ProviderExecutionPolicy) => (thread: ReturnType<typeof codeThread>) =>
-  decodeThreadWithCheckout({
-    ...thread,
-    executionPolicy: clampTurnAccessPosture({
-      requested: posture,
-      thread: thread.executionPolicy,
-    }),
-  });
+const turnHolding =
+  (posture: ProviderExecutionPolicy) => (thread: ReturnType<typeof checkoutThread>) =>
+    decodeThreadWithCheckout({
+      ...thread,
+      executionPolicy: clampTurnAccessPosture({
+        requested: posture,
+        thread: thread.executionPolicy,
+      }),
+    });
 
 describe("live child execution authority", () => {
   it("expires a cached child execution window without waiting for renderer authentication", () => {
@@ -267,7 +270,7 @@ describe("live child execution authority", () => {
       authority.grantFullAccess(otherWindow, ids.code);
       const readWindowWorkspace = vi.fn(() => undefined);
       const persistence = {
-        readThreadWithCheckout: () => codeThread(),
+        readThreadWithCheckout: () => checkoutThread(),
         readThreadWithoutFolder: () => undefined,
         readWindowWorkspace,
       };
@@ -289,7 +292,7 @@ describe("live child execution authority", () => {
       expect(boundAgentRunLiveAuthority(input)?.executionPolicy).toBe("approval-gated");
       expect(revoked).toEqual([String(ids.window)]);
       expect(executionWindows.has(requestId)).toBe(false);
-      expect(authority.effectiveThread(ids.window, codeThread()).executionPolicy).toBe(
+      expect(authority.effectiveThread(ids.window, checkoutThread()).executionPolicy).toBe(
         "approval-gated",
       );
       expect(
@@ -305,7 +308,7 @@ describe("live child execution authority", () => {
 
   it("gives a helper of a sandboxed Full access parent Accept edits, so it stays inside the sandbox", () => {
     const sandboxedParent = {
-      ...codeThread(),
+      ...checkoutThread(),
       executionPolicy: "full-access" as const,
       permissionPersistence: "project-default" as const,
       fullAccessSandbox: true,
@@ -316,7 +319,7 @@ describe("live child execution authority", () => {
     });
     expect(grant?.executionPolicy).toBe("auto-accept-edits");
     const openParent = {
-      ...codeThread(),
+      ...checkoutThread(),
       executionPolicy: "full-access" as const,
       permissionPersistence: "current-session" as const,
     };
@@ -349,7 +352,7 @@ describe("live child execution authority", () => {
       scheduledAgentRunLiveAuthority({
         persistence: {
           readThreadWithCheckout: () => ({
-            ...codeThread(),
+            ...checkoutThread(),
             executionPolicy: "approval-gated" as const,
             permissionPersistence: "current-session" as const,
             ...fields,
@@ -384,7 +387,7 @@ describe("live child execution authority", () => {
     const ceilingUnder = (strict: boolean) =>
       scheduledAgentRunLiveAuthority({
         persistence: {} as never,
-        readThreadWithFolderGrant: () => ({ ...workThread(), access: "auto" as const }),
+        readThreadWithFolderGrant: () => ({ ...folderThread(), access: "auto" as const }),
         strict: () => strict,
         run: {
           parentThreadId: parentId(ids.code),
@@ -409,7 +412,7 @@ describe("live child execution authority", () => {
     const otherWindow = decodeWindowId("00000000-0000-4000-8000-00000000a002");
     const readWindowWorkspace = vi.fn(() => undefined);
     const input = {
-      persistence: { readThreadWithCheckout: () => codeThread(), readWindowWorkspace } as never,
+      persistence: { readThreadWithCheckout: () => checkoutThread(), readWindowWorkspace } as never,
       run: { parentThreadId: parentId(ids.code), routingReceipt: { mode: "code" } } as never,
       executionWindow: { windowId: ids.window, codeSessionAuthority: authority },
     };
@@ -427,14 +430,14 @@ describe("live child execution authority", () => {
       scheduledAgentRunLiveAuthority({
         ...input,
         persistence: {
-          readThreadWithCheckout: () => ({ ...codeThread(), lifecycle: "archived" }),
+          readThreadWithCheckout: () => ({ ...checkoutThread(), lifecycle: "archived" }),
         } as never,
       }),
     ).toBeUndefined();
   });
 });
 
-function workspaceFor(thread: ReturnType<typeof codeThread>) {
+function workspaceFor(thread: ReturnType<typeof checkoutThread>) {
   return withSurface(
     {
       ...defaultWindowWorkspace(ids.window),
@@ -459,22 +462,22 @@ describe("authorizeAgentRunCreation", () => {
     expect(
       authorize({
         parentThreadId: String(ids.chat),
-        chat: chatThread(),
+        chat: folderlessThread(),
       }),
     ).toBeUndefined();
   });
 
   it("never picks one grant when two historical parents share an ID", () => {
-    const chat = chatThread();
-    const code = { ...codeThread("full-access"), id: chat.id };
+    const chat = folderlessThread();
+    const code = { ...checkoutThread("full-access"), id: chat.id };
     const input = { chat, code, parentThreadId: chat.id, workspace: workspaceFor(code) };
     expect(authorize(input)).toBeUndefined();
     expect(authorize({ ...input, device: "full" })).toBeUndefined();
   });
 
   it("checks the running grant only for the resolved parent", () => {
-    const work = workThread();
-    const code = codeThread("full-access");
+    const work = folderThread();
+    const code = checkoutThread("full-access");
     const grants = {
       persistence: {
         readThread: (id: ThreadId) => [work, code].find((thread) => thread.id === id),
@@ -491,14 +494,14 @@ describe("authorizeAgentRunCreation", () => {
     expect(
       authorize({
         parentThreadId: ids.chat,
-        chat: chatThread(),
+        chat: folderlessThread(),
         device: "full",
       })?.liveAuthority.executionPolicy,
     ).toBe("plan");
     expect(
       authorize({
         parentThreadId: ids.work,
-        work: workThread(),
+        work: folderThread(),
         project: workProject(),
         device: "full",
         runningWorkTurnAccess: "plan",
@@ -506,7 +509,7 @@ describe("authorizeAgentRunCreation", () => {
     ).toBe("plan");
     const code = {
       parentThreadId: ids.code,
-      code: codeThread("full-access"),
+      code: checkoutThread("full-access"),
       activeTurn: turnHolding("plan"),
     };
     expect(
@@ -532,7 +535,7 @@ describe("authorizeAgentRunCreation", () => {
       authorize({
         parentThreadId: ids.chat,
         chat: decodeThreadWithoutFolder({
-          ...chatThread(),
+          ...folderlessThread(),
           toolsOff: true,
           restartContinuationOff: true,
         }),
@@ -542,7 +545,7 @@ describe("authorizeAgentRunCreation", () => {
   });
 
   it("authorizes a Chat parent that the window layout currently contains", () => {
-    const thread = chatThread();
+    const thread = folderlessThread();
     const workspace = withSurface(
       defaultWindowWorkspace(ids.window),
       "chat",
@@ -565,7 +568,7 @@ describe("authorizeAgentRunCreation", () => {
   });
 
   it("refuses a Tools off parent before provider selection and rechecks scheduled children after restart", () => {
-    const thread = chatThread();
+    const thread = folderlessThread();
     const restricted = decodeThreadWithoutFolder({
       ...thread,
       toolsOff: true,
@@ -601,7 +604,7 @@ describe("authorizeAgentRunCreation", () => {
   });
 
   it("allows helper runs from a Google Antigravity personal sign-in parent when refusesHelperRuns is unset", () => {
-    const thread = chatThread();
+    const thread = folderlessThread();
     const workspace = withSurface(
       defaultWindowWorkspace(ids.window),
       "chat",
@@ -620,7 +623,7 @@ describe("authorizeAgentRunCreation", () => {
   });
 
   it("allows helper runs when the running turn is on Google Antigravity personal sign-in", () => {
-    const thread = chatThread();
+    const thread = folderlessThread();
     const workspace = withSurface(
       defaultWindowWorkspace(ids.window),
       "chat",
@@ -649,14 +652,14 @@ describe("authorizeAgentRunCreation", () => {
     expect(
       authorize({
         workspace: defaultWindowWorkspace(ids.window),
-        chat: chatThread(),
+        chat: folderlessThread(),
         parentThreadId: String(ids.chat),
       }),
     ).toBeUndefined();
   });
 
   it("authorizes a Work parent bound to the window's Work Project", () => {
-    const thread = workThread();
+    const thread = folderThread();
     const workspace = withSurface(
       {
         ...defaultWindowWorkspace(ids.window),
@@ -689,7 +692,7 @@ describe("authorizeAgentRunCreation", () => {
   });
 
   it("gives the helpers of a Work parent in Plan a read-only grant, at admission and on a scheduled resume", () => {
-    const thread = decodeThreadWithFolderGrant({ ...workThread(), access: "plan" });
+    const thread = decodeThreadWithFolderGrant({ ...folderThread(), access: "plan" });
     const workspace = withSurface(
       {
         ...defaultWindowWorkspace(ids.window),
@@ -735,7 +738,7 @@ describe("authorizeAgentRunCreation", () => {
         readonly runningWorkTurnSandbox?: boolean;
       },
     ) => {
-      const thread = decodeThreadWithFolderGrant({ ...workThread(), ...stored });
+      const thread = decodeThreadWithFolderGrant({ ...folderThread(), ...stored });
       const workspace = withSurface(
         {
           ...defaultWindowWorkspace(ids.window),
@@ -858,7 +861,7 @@ describe("authorizeAgentRunCreation", () => {
   });
 
   it("refuses a Work parent on a different Project than the window", () => {
-    const thread = workThread();
+    const thread = folderThread();
     const workspace = withSurface(
       {
         ...defaultWindowWorkspace(ids.window),
@@ -887,7 +890,7 @@ describe("authorizeAgentRunCreation", () => {
   });
 
   it("checks a Code window and a Full device before allowing new local or linked helpers under the profile", async () => {
-    const thread = codeThread();
+    const thread = checkoutThread();
     const workspace = withSurface(
       {
         ...defaultWindowWorkspace(ids.window),
@@ -972,7 +975,7 @@ describe("authorizeAgentRunCreation", () => {
   });
 
   it("refuses a Code parent for a window bound to a different Code Project", () => {
-    const thread = codeThread();
+    const thread = checkoutThread();
     const workspace = withSurface(
       {
         ...defaultWindowWorkspace(ids.window),
@@ -1000,7 +1003,7 @@ describe("authorizeAgentRunCreation", () => {
   });
 
   it("lets a Code parent on the window's Zen desk start helpers without a pane of its own", () => {
-    const thread = codeThread();
+    const thread = checkoutThread();
     const workspace = {
       ...defaultWindowWorkspace(ids.window),
       contextByMode: {
@@ -1033,7 +1036,7 @@ describe("authorizeAgentRunCreation", () => {
   });
 
   it("uses the window's live Code execution policy for the child grant", () => {
-    const thread = codeThread("plan");
+    const thread = checkoutThread("plan");
     const workspace = withSurface(
       {
         ...defaultWindowWorkspace(ids.window),
@@ -1100,7 +1103,7 @@ describe("layoutContainsAgentRunThread", () => {
 
 describe("a Code parent whose running turn is narrower than its thread", () => {
   const admit = (stored: ProviderExecutionPolicy, activeTurn?: ReturnType<typeof turnHolding>) => {
-    const thread = codeThread(stored);
+    const thread = checkoutThread(stored);
     return authorize({
       workspace: workspaceFor(thread),
       code: thread,
@@ -1145,7 +1148,7 @@ describe("a Code parent whose running turn is narrower than its thread", () => {
       expect(admit(stored, activeTurn)?.liveAuthority).toMatchObject(planOnly);
       expect(
         scheduledAgentRunLiveAuthority({
-          persistence: { readThreadWithCheckout: () => codeThread(stored) } as never,
+          persistence: { readThreadWithCheckout: () => checkoutThread(stored) } as never,
           run: { parentThreadId: parentId(ids.code), routingReceipt: { mode: "code" } } as never,
           activeTurn,
         }),
@@ -1161,7 +1164,7 @@ describe("a Code parent whose running turn is narrower than its thread", () => {
   it("gives a child the turn's narrower posture, not the session grant's Full access", () => {
     const authority = new CodeSessionAuthorityStore();
     authority.grantFullAccess(ids.window, ids.code);
-    const thread = codeThread("approval-gated");
+    const thread = checkoutThread("approval-gated");
     const input = {
       workspace: workspaceFor(thread),
       code: thread,
@@ -1181,7 +1184,7 @@ describe("a Code parent whose running turn is narrower than its thread", () => {
     const authority = new CodeSessionAuthorityStore();
     authority.grantFullAccess(ids.window, ids.code);
     const input = {
-      persistence: { readThreadWithCheckout: () => codeThread("full-access") } as never,
+      persistence: { readThreadWithCheckout: () => checkoutThread("full-access") } as never,
       run: { parentThreadId: parentId(ids.code), routingReceipt: { mode: "code" } } as never,
       executionWindow: { windowId: ids.window, codeSessionAuthority: authority },
     };
@@ -1250,7 +1253,7 @@ describe("a Code parent whose running turn is narrower than its thread", () => {
 
 describe("a parent at Auto", () => {
   it("ranks a Work or Code parent at Auto as reviewed, and one whose turn holds Ask first or that runs under Strict as not", () => {
-    const work = { ...workThread(), access: "auto" as const };
+    const work = { ...folderThread(), access: "auto" as const };
     const workWorkspace = withSurface(
       {
         ...defaultWindowWorkspace(ids.window),
@@ -1285,7 +1288,7 @@ describe("a parent at Auto", () => {
     expect(readWork(undefined, true)?.parentReviewed).toBeUndefined();
     expect(readWork("auto", true)?.parentReviewed).toBeUndefined();
 
-    const code = decodeThreadWithCheckout({ ...codeThread(), autoApprove: true });
+    const code = decodeThreadWithCheckout({ ...checkoutThread(), autoApprove: true });
     const codeWorkspace = withSurface(
       {
         ...defaultWindowWorkspace(ids.window),
@@ -1310,7 +1313,7 @@ describe("a parent at Auto", () => {
     expect(
       authorize({
         workspace: codeWorkspace,
-        code: codeThread(),
+        code: checkoutThread(),
         parentThreadId: String(code.id),
       })?.parentReviewed,
     ).toBeUndefined();

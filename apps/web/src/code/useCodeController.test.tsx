@@ -18,7 +18,7 @@ import type {
   CodeBootstrap,
   CodeCommand,
   CodeCommandResult,
-  CodeThreadView,
+  CheckoutThreadView,
 } from "@octant/contracts/code";
 import type {
   CodeConversationPage,
@@ -44,7 +44,7 @@ import {
 import { createComposerThreadDraftStore } from "../composer/composerThreadDraftStore";
 import { sendLineNotesAsFollowUp } from "../dockModules/ReviewModule";
 import { resumeStoppedPromptNow } from "./resumeStoppedPrompt";
-import { CodeThreadWorkspace } from "./CodeThreadWorkspace";
+import { CheckoutWorkspace } from "./CheckoutWorkspace";
 import DocumentModule from "../dockModules/DocumentModule";
 import { DocumentComposerProvider, DocumentPaneActive } from "../preview/documentComposer";
 import { buildChunk, buildManifest } from "../preview/previewViewTestModel";
@@ -614,7 +614,7 @@ describe("useCodeController", () => {
     async (reason) => {
       const user = userEvent.setup();
       const drop = Promise.withResolvers<void>();
-      const recovered = Promise.withResolvers<CodeThreadView>();
+      const recovered = Promise.withResolvers<CheckoutThreadView>();
       const transcript = Promise.withResolvers<CodeConversationPage>();
       const empty = await fakeClient().conversation(
         ids.thread,
@@ -637,7 +637,7 @@ describe("useCodeController", () => {
           client,
           reconnectDelayMs: 60_000,
         });
-        return <CodeThreadWorkspace controller={controller} threadId={ids.thread} />;
+        return <CheckoutWorkspace controller={controller} threadId={ids.thread} />;
       }
       const base = buildManifest({
         kind: "document",
@@ -877,7 +877,7 @@ describe("useCodeController", () => {
 
   it("clears the previous active view while a different thread is loading", async () => {
     const nextThreadId = "10000000-0000-4000-8000-000000000002" as ThreadId;
-    const nextView = deferred<CodeThreadView>();
+    const nextView = deferred<CheckoutThreadView>();
     const client = fakeClient({
       thread: vi.fn((threadId) =>
         threadId === ids.thread ? Promise.resolve(view(1)) : nextView.promise,
@@ -906,7 +906,7 @@ describe("useCodeController", () => {
 
   it("aborts obsolete snapshot reads when the user switches threads", async () => {
     const nextThreadId = "10000000-0000-4000-8000-000000000002" as ThreadId;
-    const firstView = deferred<CodeThreadView>();
+    const firstView = deferred<CheckoutThreadView>();
     let firstSignal: AbortSignal | undefined;
     const client = fakeClient({
       thread: vi.fn((threadId, signal) => {
@@ -931,7 +931,7 @@ describe("useCodeController", () => {
   });
 
   it("starts the thread view and conversation reads together", async () => {
-    const threadRead = deferred<CodeThreadView>();
+    const threadRead = deferred<CheckoutThreadView>();
     const conversationRead = deferred<CodeConversationPage>();
     const client = fakeClient({
       thread: vi.fn(() => threadRead.promise),
@@ -3031,7 +3031,7 @@ describe("useCodeController", () => {
         });
         look = () => void controller.refreshConversation();
         pillHadIt ||= controller.turnError !== undefined && !controller.turnErrorInTranscript;
-        return <CodeThreadWorkspace controller={controller} threadId={ids.thread} />;
+        return <CheckoutWorkspace controller={controller} threadId={ids.thread} />;
       }
       const user = userEvent.setup();
       render(<Pane />);
@@ -5296,7 +5296,7 @@ describe("useCodeController", () => {
     const readCursorStore = createCodeReadCursorStore(memoryStorage());
     // A host seen for the first time reads as read; these threads moved after.
     readCursorStore.seedBaseline(0);
-    const snapshot = deferred<CodeThreadView>();
+    const snapshot = deferred<CheckoutThreadView>();
     const bootstrapRead = vi.fn(async () => bootstrap(1, 9));
     const client = fakeClient({
       bootstrap: bootstrapRead,
@@ -5422,8 +5422,8 @@ describe("useCodeController", () => {
       ...checkout(),
       kind: "managed-worktree" as const,
       ownershipReceiptId: "81000000-0000-4000-8000-000000000004" as never,
-    } as unknown as CodeThreadView["checkout"];
-    let standing: CodeThreadView["worktreeCleanup"];
+    } as unknown as CheckoutThreadView["checkout"];
+    let standing: CheckoutThreadView["worktreeCleanup"];
     const threadRead = vi.fn(async () => ({
       ...view(1),
       checkout: managed,
@@ -5718,7 +5718,7 @@ describe("useCodeController", () => {
   it("does not let a stale thread read replace the checkout recovered by bootstrap", async () => {
     const waitingCheckout = { ...checkout(), availability: "waiting" as const };
     const recoveredBootstrap = deferred<CodeBootstrap>();
-    const staleThreadView = deferred<CodeThreadView>();
+    const staleThreadView = deferred<CheckoutThreadView>();
     const laterBootstrap = deferred<CodeBootstrap>();
     let bootstrapReads = 0;
     const client = fakeClient({
@@ -6175,12 +6175,12 @@ describe("useCodeController", () => {
 
   it("archives the open thread and restores it right after, as Undo does, each at the version the other answered", async () => {
     let version: number = bootstrap().threads[0]!.version;
-    let lifecycle: CodeThreadView["thread"]["lifecycle"] = "active";
+    let lifecycle: CheckoutThreadView["thread"]["lifecycle"] = "active";
     // The host answers a lifecycle change with the lifecycle alone. Its thread
     // read, which reloads the open thread, reports what it now holds, and its
     // list reads leave an archived thread out, as the real host does.
     const execute = vi.fn(
-      async (command: { kind: string; lifecycle?: CodeThreadView["thread"]["lifecycle"] }) => {
+      async (command: { kind: string; lifecycle?: CheckoutThreadView["thread"]["lifecycle"] }) => {
         version += 1;
         lifecycle = command.lifecycle ?? lifecycle;
         return {
@@ -7107,11 +7107,11 @@ function bootstrap(version = 1, activitySequence = 0): CodeBootstrap {
   };
 }
 
-function view(sequence: number): CodeThreadView {
+function view(sequence: number): CheckoutThreadView {
   return { checkout: checkout(), lastSequence: sequence as never, thread: thread(sequence) };
 }
 
-function checkout(): CodeThreadView["checkout"] {
+function checkout(): CheckoutThreadView["checkout"] {
   return {
     id: ids.checkout as never,
     repositoryId: repositoryId as never,
@@ -7122,7 +7122,7 @@ function checkout(): CodeThreadView["checkout"] {
   };
 }
 
-function thread(version: number): CodeThreadView["thread"] {
+function thread(version: number): CheckoutThreadView["thread"] {
   return {
     id: ids.thread,
     projectId: ids.project as never,

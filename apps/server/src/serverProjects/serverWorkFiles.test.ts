@@ -3,7 +3,7 @@ import { Schema } from "effect";
 import { decodeProjectId, decodeWindowId, decodeThreadId } from "@octant/contracts";
 import { ServerProject } from "@octant/contracts/server-projects";
 import { createServerWorkFileListing } from "./serverWorkFiles";
-import { serverWorkBindingRevisionId } from "./serverWorkThreads";
+import { serverWorkBindingRevisionId } from "./serverFolderThreads";
 import { ServerCodeFiles } from "./serverCodeFiles";
 import { decodeCodeCheckoutId } from "@octant/contracts/code";
 import { listServerDirectory } from "./serverDirectoryListing";

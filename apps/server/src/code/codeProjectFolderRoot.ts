@@ -43,7 +43,7 @@ function projectCoversPath(
  *   not `ready`), or whose primary repository is no longer covered by the
  *   Project, returns `[]` so no extra root is exposed.
  */
-export async function resolveCodeThreadExtraFolders(input: {
+export async function resolveCheckoutThreadExtraFolders(input: {
   readonly thread: ThreadWithCheckout;
   readonly project: Project | undefined;
   readonly setReceipts?: Pick<ManagedWorktreeSetReceiptStore, "loadSetForThread">;
@@ -83,7 +83,7 @@ export async function resolveCodeThreadExtraFolders(input: {
  * `withProjectExtraFolders`, so removing an extra folder revokes both future
  * resolutions and already-resolved file handles immediately.
  */
-export function createCodeThreadExtraFolderResolver(input: {
+export function createCheckoutThreadExtraFolderResolver(input: {
   readonly readProject: (projectId: ThreadWithCheckout["projectId"]) => Project | undefined;
   readonly setReceipts?: Pick<ManagedWorktreeSetReceiptStore, "loadSetForThread">;
 }): {
@@ -93,7 +93,7 @@ export function createCodeThreadExtraFolderResolver(input: {
   const memberOriginalByWorktree = new Map<string, string>();
   return {
     resolve: (thread) =>
-      resolveCodeThreadExtraFolders({
+      resolveCheckoutThreadExtraFolders({
         thread,
         project: input.readProject(thread.projectId),
         ...(input.setReceipts === undefined ? {} : { setReceipts: input.setReceipts }),

@@ -4,9 +4,9 @@ import {
   type CodeWorktreeRef,
 } from "@octant/contracts/code";
 import type {
-  ManagedCodeThreadCreationInput,
-  ManagedCodeThreadCreationPort,
-  ManagedCodeThreadPreparation,
+  ManagedCheckoutThreadCreationInput,
+  ManagedCheckoutThreadCreationPort,
+  ManagedCheckoutThreadPreparation,
 } from "../code/codeService";
 import { parseGithubRemote } from "@octant/domain/github-remote-identity";
 import { repositoryFromRemote } from "../work/workPromotionProjectPort";
@@ -114,15 +114,15 @@ export interface ServerWorktreeOptions {
  */
 export function withServerWorktreeCreation(
   options: ServerWorktreeOptions,
-  local: ManagedCodeThreadCreationPort,
-): ManagedCodeThreadCreationPort {
+  local: ManagedCheckoutThreadCreationPort,
+): ManagedCheckoutThreadCreationPort {
   // What a commit made, so a creation that cannot be bound removes it again.
   // Only this process's own creations are kept; nothing else is ever removed.
   const created = new Map<
     string,
     { readonly projectId: string; readonly folder: string; readonly branch: string }
   >();
-  const placeOf = (input: ManagedCodeThreadCreationInput) => {
+  const placeOf = (input: ManagedCheckoutThreadCreationInput) => {
     const project = options.store.codeProject(String(input.projectId));
     if (project === undefined) return undefined;
     const address = options.store.addressOf(String(project.id));
@@ -167,7 +167,7 @@ export function withServerWorktreeCreation(
       const head = objectIdOf(resolved);
       if (head.kind === "interrupted") return { status: "interrupted" };
       if (head.kind === "refused") return { status: "refused", reason: head.reason };
-      const preparation: ManagedCodeThreadPreparation = {
+      const preparation: ManagedCheckoutThreadPreparation = {
         repositoryId: derived.checkout.repositoryId,
         checkoutId: serverWorktreeCheckout(
           place.project,

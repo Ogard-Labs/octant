@@ -1,4 +1,4 @@
-import type { ChatThreadView, ChatTurnId } from "@octant/contracts/chat";
+import type { FolderlessThreadView, ChatTurnId } from "@octant/contracts/chat";
 import {
   useEffect,
   useId,
@@ -30,7 +30,7 @@ import type { ChatController } from "./useChatController";
 
 interface ToolsOffConversationProps {
   readonly controller: ChatController;
-  readonly view: ChatThreadView;
+  readonly view: FolderlessThreadView;
   readonly readOnly: boolean;
   readonly revealTurnId: ChatTurnId | undefined;
   readonly onTurnRevealed: (() => void) | undefined;
@@ -232,7 +232,7 @@ function ToolsOffComposer(props: {
   readonly controller: ChatController;
   /** The connection and what happened in the thread, for the pill or the quiet line. */
   readonly news: ReadonlyArray<ComposerNoticeItem>;
-  readonly view: ChatThreadView;
+  readonly view: FolderlessThreadView;
   readonly children: ReactNode;
 }) {
   const { controller, view } = props;

@@ -19,7 +19,7 @@ import type { ScriptedWorkflowRunEvent } from "@octant/contracts/scripted-workfl
 import { changeProjectLifecycle } from "@octant/domain/project-policy";
 import { CodeOperationEventStore } from "../code/codeOperationEventStore";
 import { ProviderService } from "../providers/providerService";
-import { WorkThreadProjection } from "../work/workThreadProjection";
+import { FolderThreadProjection } from "../work/folderThreadProjection";
 import { WorkTurnService, WorkTurnServiceError } from "../work/workTurnService";
 import { Gate, type ScriptedTestScript } from "./scriptedTestScript.test-support";
 import { scriptedWorkflowChildRunId } from "./scriptedWorkflowChildRun";
@@ -721,9 +721,9 @@ describe("a claim whose thread may not exist", () => {
     const threadId = linkedThreadId(host, runId);
     expect(threadId).toBeDefined();
     // On the next start the thread is gone, and nothing recorded a purge of it.
-    const read = WorkThreadProjection.prototype.read;
-    vi.spyOn(WorkThreadProjection.prototype, "read").mockImplementation(function (
-      this: WorkThreadProjection,
+    const read = FolderThreadProjection.prototype.read;
+    vi.spyOn(FolderThreadProjection.prototype, "read").mockImplementation(function (
+      this: FolderThreadProjection,
       id,
     ) {
       return String(id) === threadId ? undefined : read.call(this, id);
@@ -1896,7 +1896,10 @@ describe("Code launch evidence through the real Code runtime", () => {
    * The person opens the step's thread in their window: a turn the host ran as
    * itself needed no window, but the person reaches the thread from one.
    */
-  async function openCodeThreadInWindow(host: RealWorkflowHost, threadId: string): Promise<void> {
+  async function openCheckoutThreadInWindow(
+    host: RealWorkflowHost,
+    threadId: string,
+  ): Promise<void> {
     const bootstrap = decodeShellBootstrap(await host.boot.json("/api/shell/bootstrap", "POST"));
     const result = await host.boot.json("/api/shell/commands", "POST", {
       kind: "apply-workspace-operation",
@@ -1920,7 +1923,7 @@ describe("Code launch evidence through the real Code runtime", () => {
   /** The person's Stop of the claim's turn, sent from their window as Code's own cancel command. */
   async function personStop(host: RealWorkflowHost, runId: string): Promise<void> {
     const thread = stepThread(host, runId);
-    await openCodeThreadInWindow(host, String(thread.id));
+    await openCheckoutThreadInWindow(host, String(thread.id));
     await host.boot.json("/api/code/commands", "POST", {
       kind: "cancel-provider-turn",
       operationId: randomUUID(),
@@ -2041,7 +2044,7 @@ describe("Code launch evidence through the real Code runtime", () => {
     await host.settle(runId);
     // The person pauses the thread's harness session from their window.
     const threadId = String(stepThread(host, runId).id);
-    await openCodeThreadInWindow(host, threadId);
+    await openCheckoutThreadInWindow(host, threadId);
     const view = await host.boot.json(`/api/native-harness/sessions/${threadId}`, "GET");
     if (typeof view !== "object" || view === null || !("view" in view)) {
       throw new Error("the harness session is unreadable");

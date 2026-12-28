@@ -7,7 +7,7 @@ import {
   composeThreadNavigationPullRequestSummaries,
   deriveConservativeReadyToMerge,
   deriveThreadBoardPullRequestState,
-  matchPullRequestRowsToCodeThread,
+  matchPullRequestRowsToCheckoutThread,
 } from "./threadBoardPullRequestPolicy";
 
 const projectId = decodeProjectId("10000000-0000-4000-8000-000000000001");
@@ -117,7 +117,7 @@ describe("thread board pull-request policy", () => {
   });
 
   it("matches project pull-request rows to a Code thread by linked-thread evidence", () => {
-    const matches = matchPullRequestRowsToCodeThread({
+    const matches = matchPullRequestRowsToCheckoutThread({
       threadId: String(threadId),
       rows: [
         row({ number: 12, linkedThreadIds: [String(threadId)] }),

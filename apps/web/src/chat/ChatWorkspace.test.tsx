@@ -22,7 +22,7 @@ import {
 } from "@octant/contracts";
 import {
   decodeChatBootstrap,
-  decodeChatThreadView,
+  decodeFolderlessThreadView,
   type ChatCommand,
 } from "@octant/contracts/chat";
 import type { SideChatSidecar } from "@octant/contracts";
@@ -52,7 +52,7 @@ function controllerFixture(
   overrides: Partial<ChatController> = {},
   thread: Record<string, unknown> = {},
 ): ChatController {
-  const view = decodeChatThreadView({
+  const view = decodeFolderlessThreadView({
     thread: {
       id: threadId,
       title: "Calm planning",
@@ -139,7 +139,7 @@ function controllerFixture(
 function viewWithAttempt(
   outcome: "streaming" | "completed" | "failed" | "cancelled" | "interrupted" | "waiting",
 ) {
-  return decodeChatThreadView({
+  return decodeFolderlessThreadView({
     ...controllerFixture().activeView!,
     turns: [
       {
@@ -197,7 +197,7 @@ function viewWithQuotableReplies() {
   const firstAttemptId = "00000000-0000-4000-8000-000000000947";
   const secondAttemptId = "00000000-0000-4000-8000-000000000948";
 
-  return decodeChatThreadView({
+  return decodeFolderlessThreadView({
     ...controllerFixture().activeView!,
     lastSequence: 2,
     turns: [
@@ -561,7 +561,7 @@ describe("Chat Stop", () => {
 describe("Chat usage-limit strip", () => {
   const limited = (resetsAt: string | undefined, thread: Record<string, unknown> = {}) => {
     const waiting = viewWithAttempt("waiting");
-    return decodeChatThreadView({
+    return decodeFolderlessThreadView({
       ...waiting,
       thread: { ...waiting.thread, ...thread },
       turns: waiting.turns.map((turn) => ({
@@ -688,7 +688,7 @@ describe("Chat questions", () => {
       }),
     );
     const waiting = viewWithAttempt("waiting");
-    const view = decodeChatThreadView({
+    const view = decodeFolderlessThreadView({
       ...waiting,
       turns: waiting.turns.map((turn) => ({
         ...turn,
@@ -718,7 +718,7 @@ describe("Chat questions", () => {
 
   it("routes a dropped file to its Chat question and honors the session's image formats", async () => {
     const waiting = viewWithAttempt("waiting");
-    const view = decodeChatThreadView({
+    const view = decodeFolderlessThreadView({
       ...waiting,
       turns: waiting.turns.map((turn) => ({
         ...turn,
@@ -789,7 +789,7 @@ describe("Chat questions", () => {
 
   it("docks a reply's pending question directly above the composer, not inside the reply", async () => {
     const waiting = viewWithAttempt("waiting");
-    const view = decodeChatThreadView({
+    const view = decodeFolderlessThreadView({
       ...waiting,
       turns: waiting.turns.map((turn) => ({
         ...turn,
@@ -873,7 +873,7 @@ describe("Chat host queue", () => {
     const host = queueTestHost();
     const user = userEvent.setup();
     const waiting = viewWithAttempt("waiting");
-    const limited = decodeChatThreadView({
+    const limited = decodeFolderlessThreadView({
       ...waiting,
       turns: waiting.turns.map((turn) => ({
         ...turn,
@@ -1384,7 +1384,7 @@ describe("Tools off conversations", () => {
   it("opens plain text history and the fixed model without mounting ordinary integrations", async () => {
     const base = viewWithQuotableReplies();
     const text = "![image](https://example.org/image) **literal**";
-    const view = decodeChatThreadView({
+    const view = decodeFolderlessThreadView({
       ...base,
       thread: { ...base.thread, ...restricted },
       contents: base.contents.map((content) =>
@@ -1501,7 +1501,7 @@ describe("Tools off conversations", () => {
 
   it("keeps the history and Tools off visible to readers without offering a send", () => {
     const failed = viewWithFailedAttempt();
-    const activeView = decodeChatThreadView({
+    const activeView = decodeFolderlessThreadView({
       ...failed,
       thread: { ...failed.thread, ...restricted },
     });
@@ -1525,7 +1525,7 @@ describe("Tools off conversations", () => {
   it("names who else sent a message and does not offer it back for editing", () => {
     const failed = viewWithFailedAttempt();
     const controller = restrictedController({
-      activeView: decodeChatThreadView({
+      activeView: decodeFolderlessThreadView({
         ...failed,
         thread: { ...failed.thread, ...restricted },
         turns: failed.turns.map((turn) => ({
@@ -1547,7 +1547,7 @@ describe("Tools off conversations", () => {
   it("copies a failed message back for editing without starting another attempt", () => {
     const failed = viewWithFailedAttempt();
     const controller = restrictedController({
-      activeView: decodeChatThreadView({
+      activeView: decodeFolderlessThreadView({
         ...failed,
         thread: { ...failed.thread, ...restricted },
       }),
@@ -1629,7 +1629,7 @@ describe("ChatWorkspace", () => {
 
   it("draws the boundary the next message will cross above the composer when another provider holds the conversation", () => {
     const completed = viewWithAttempt("completed");
-    const view = decodeChatThreadView({
+    const view = decodeFolderlessThreadView({
       ...completed,
       turns: completed.turns.map((turn) => ({
         ...turn,
@@ -1685,7 +1685,7 @@ describe("ChatWorkspace", () => {
   it("takes the boundary away once the message that crosses it is on its way", async () => {
     const user = userEvent.setup();
     const completed = viewWithAttempt("completed");
-    const view = decodeChatThreadView({
+    const view = decodeFolderlessThreadView({
       ...completed,
       turns: completed.turns.map((turn) => ({
         ...turn,
@@ -1741,7 +1741,7 @@ describe("ChatWorkspace", () => {
     // a reply still streaming already carries it.
     const crossing = (outcome: "streaming" | "waiting" | "failed") => {
       const base = viewWithAttempt(outcome);
-      return decodeChatThreadView({
+      return decodeFolderlessThreadView({
         ...base,
         turns: base.turns.map((turn) => ({
           ...turn,
@@ -1839,7 +1839,7 @@ describe("ChatWorkspace", () => {
     const rewound = render(
       <ChatWorkspace
         controller={controllerFixture({
-          activeView: decodeChatThreadView({
+          activeView: decodeFolderlessThreadView({
             ...completed,
             turns: [
               turn,
@@ -1872,7 +1872,7 @@ describe("ChatWorkspace", () => {
     render(
       <ChatWorkspace
         controller={controllerFixture({
-          activeView: decodeChatThreadView({
+          activeView: decodeFolderlessThreadView({
             ...completed,
             turns: completed.turns.map((entry) => ({
               ...entry,
@@ -1896,7 +1896,7 @@ describe("ChatWorkspace", () => {
 
   it("draws no boundary ahead of a pooled thread's next message, whose provider the pool picks on send", () => {
     const completed = viewWithAttempt("completed");
-    const view = decodeChatThreadView({
+    const view = decodeFolderlessThreadView({
       ...completed,
       thread: {
         ...completed.thread,
@@ -1970,7 +1970,7 @@ describe("ChatWorkspace", () => {
       account(providerId, "Claude Personal"),
       account("10000000-0000-4000-8000-000000000002", "Claude Work"),
     ];
-    const branch = decodeChatThreadView({
+    const branch = decodeFolderlessThreadView({
       ...completed,
       thread: {
         ...completed.thread,
@@ -2037,7 +2037,7 @@ describe("ChatWorkspace", () => {
     render(
       <ChatWorkspace
         controller={controllerFixture({
-          activeView: decodeChatThreadView({
+          activeView: decodeFolderlessThreadView({
             ...failed,
             turns: failed.turns.map((turn) => ({
               ...turn,
@@ -2082,7 +2082,7 @@ describe("ChatWorkspace", () => {
     render(
       <ChatWorkspace
         controller={controllerFixture({
-          activeView: decodeChatThreadView({
+          activeView: decodeFolderlessThreadView({
             ...completed,
             turns: completed.turns.map((turn) => ({
               ...turn,
@@ -2712,7 +2712,7 @@ describe("ChatWorkspace", () => {
         byteLength: 16,
       },
     ]);
-    const view = decodeChatThreadView({
+    const view = decodeFolderlessThreadView({
       ...controllerFixture().activeView!,
       lastSequence: count,
       turns,
@@ -3849,7 +3849,7 @@ describe("ChatWorkspace", () => {
         "x".repeat(600),
       ].join("\n");
     let generation = 0;
-    const view = decodeChatThreadView({
+    const view = decodeFolderlessThreadView({
       ...base,
       turns: base.turns.map((turn, index) => ({
         ...turn,
@@ -4162,7 +4162,7 @@ describe("ChatWorkspace", () => {
   it("skips a message the person did not write when ArrowUp recalls their last prompt", async () => {
     const user = userEvent.setup();
     const view = viewWithQuotableReplies();
-    const activeView = decodeChatThreadView({
+    const activeView = decodeFolderlessThreadView({
       ...view,
       turns: view.turns.map((turn) =>
         turn.sequence === 2
@@ -4802,7 +4802,7 @@ describe("ChatWorkspace", () => {
     const user = userEvent.setup();
     const execute = vi.fn(async () => ({ kind: "thread-updated" }) as never);
     const base = controllerFixture({ execute });
-    const pooledView = decodeChatThreadView({
+    const pooledView = decodeFolderlessThreadView({
       ...base.activeView,
       thread: {
         ...base.activeView!.thread,
@@ -4960,7 +4960,7 @@ describe("ChatWorkspace", () => {
     const execute = vi.fn(async () => undefined);
     const view = viewWithQuotableReplies();
     const first = view.turns[0]!;
-    const grown = decodeChatThreadView({
+    const grown = decodeFolderlessThreadView({
       ...view,
       turns: [...view.turns, { ...first, id: "00000000-0000-4000-8000-000000000949", sequence: 3 }],
     });
@@ -5225,7 +5225,10 @@ describe("ChatWorkspace", () => {
     const writeText = vi.fn(async () => undefined);
     vi.stubGlobal("navigator", { ...globalThis.navigator, clipboard: { writeText } });
     const loaded = controllerFixture().activeView!;
-    const whole = decodeChatThreadView({ ...loaded, thread: { ...loaded.thread, title: "Whole" } });
+    const whole = decodeFolderlessThreadView({
+      ...loaded,
+      thread: { ...loaded.thread, title: "Whole" },
+    });
     const readWholeThread = vi.fn(async () => whole);
     render(
       <ChatWorkspace

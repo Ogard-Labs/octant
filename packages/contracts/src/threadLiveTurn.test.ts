@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { decodeChatNavigationThread } from "./chat";
 import { decodeCodeNavigationRuntime } from "./code";
 import { MAX_LIVE_STEP_ARGUMENT_LENGTH, ThreadLiveStep } from "./threadLiveTurn";
-import { decodeWorkThreadNavigationRuntime } from "./workThreads";
+import { decodeFolderThreadNavigationRuntime } from "./folderThreads";
 
 const threadId = "00000000-0000-4000-8000-000000000001";
 const startedAt = "2026-10-06T12:00:00.000Z";
@@ -22,7 +22,7 @@ describe("a navigation row's live turn", () => {
       }),
     ).toMatchObject({ turnStartedAt: startedAt, liveStep: { argument: "bun run test" } });
     expect(
-      decodeWorkThreadNavigationRuntime({
+      decodeFolderThreadNavigationRuntime({
         threadId,
         executing: false,
         liveStep: { kind: "waiting", reason: "approval" },

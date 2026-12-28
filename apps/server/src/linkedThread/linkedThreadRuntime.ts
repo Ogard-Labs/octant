@@ -1,7 +1,7 @@
 import type {
   AgentRunAuthority,
   ThreadWithoutFolder,
-  ChatThreadView,
+  FolderlessThreadView,
   EventActor,
   LinkedThreadLimitSnapshot,
   LinkedThreadPromptPreviewCommand,
@@ -28,7 +28,9 @@ export interface LinkedThreadRuntimeOptions {
    * against the aggregate-head version exposed to the renderer, not the raw
    * projection version.
    */
-  readonly readChatThreadView: (threadId: ThreadId) => Pick<ChatThreadView, "thread"> | undefined;
+  readonly readFolderlessThreadView: (
+    threadId: ThreadId,
+  ) => Pick<FolderlessThreadView, "thread"> | undefined;
   readonly authorityCeiling?: AgentRunAuthority;
 }
 
@@ -45,7 +47,7 @@ function sourceThreadFor(
   ) {
     return undefined;
   }
-  const source = options.readChatThreadView(decodeThreadId(command.sourceThreadId))?.thread;
+  const source = options.readFolderlessThreadView(decodeThreadId(command.sourceThreadId))?.thread;
   if (source === undefined || source.toolsOff === true || source.lifecycle !== "active")
     return undefined;
   if (source.version !== command.sourceVersion) return undefined;

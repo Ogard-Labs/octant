@@ -18,7 +18,7 @@ import {
   ActorId,
   CorrelationId,
   DEFAULT_THREAD_WAKEUPS_WAITING,
-  decodeCodeThreadUpdated,
+  decodeCheckoutThreadUpdated,
   decodeThreadRetentionThreadPurged,
   decodeThreadWakeupChanged,
   decodeThreadWakeupChangedV2,
@@ -32,7 +32,7 @@ import {
   type MessageSender,
   THREAD_WAKEUP_TURN_HEADING,
   UtcTimestamp,
-  WorkThreadUpdated,
+  FolderThreadUpdated,
   type EventActor,
   type EventEnvelope,
   type ThreadWakeup,
@@ -64,7 +64,7 @@ const decodeActorId = Schema.decodeUnknownSync(ActorId);
 const decodeCorrelationId = Schema.decodeUnknownSync(CorrelationId);
 const decodeEventId = Schema.decodeUnknownSync(EventId);
 const decodeTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
-const decodeWorkThreadUpdated = Schema.decodeUnknownSync(WorkThreadUpdated);
+const decodeFolderThreadUpdated = Schema.decodeUnknownSync(FolderThreadUpdated);
 
 /** What the service asks a mode when a wake-up comes due. */
 export interface ThreadWakeupModePort {
@@ -416,10 +416,10 @@ export class ThreadWakeupService {
 
   #watchThread(event: { readonly eventName: string; readonly payload: unknown }): void {
     if (event.eventName === "work.thread-updated@1") {
-      const { thread } = decodeWorkThreadUpdated(event.payload);
+      const { thread } = decodeFolderThreadUpdated(event.payload);
       if (thread.lifecycle !== "active") this.#closeThread("work", String(thread.id));
     } else if (event.eventName === "code.thread-updated@1") {
-      const { thread } = decodeCodeThreadUpdated(event.payload);
+      const { thread } = decodeCheckoutThreadUpdated(event.payload);
       if (thread.lifecycle === "archived") this.#closeThread("code", String(thread.id));
     } else if (event.eventName === THREAD_RETENTION_EVENT_NAMES.threadPurged) {
       const purged = decodeThreadRetentionThreadPurged(event.payload);

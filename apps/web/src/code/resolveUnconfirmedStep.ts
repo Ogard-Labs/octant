@@ -5,7 +5,7 @@ import {
   type CodeUnconfirmedStepOutcome,
 } from "@octant/contracts";
 import type { CodeRuntimeWorkId } from "@octant/contracts/code";
-import type { UnconfirmedStepResolution } from "./CodeThreadBoard";
+import type { UnconfirmedStepResolution } from "./CheckoutBoard";
 
 /**
  * Send the person's word on an unconfirmed pull request update or merge. A

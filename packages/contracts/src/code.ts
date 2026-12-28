@@ -56,15 +56,15 @@ import { ThreadTouchedIssues } from "./threadTouchedIssues";
 import { LinkedIssueRef, ThreadLinkedIssues } from "./threadLinkedIssues";
 
 /** The most pull requests a thread remembers a person unlinked from it. */
-export const MAX_CODE_THREAD_UNLINKED_PULL_REQUESTS = 50;
+export const MAX_CHECKOUT_THREAD_UNLINKED_PULL_REQUESTS = 50;
 
-export const CodeThreadUnlinkedPullRequest = Schema.Struct({
+export const ThreadUnlinkedPullRequest = Schema.Struct({
   owner: GithubRepositoryOwner,
   repository: GithubRepositoryName,
   number: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 999_999_999 })),
   unlinkedAt: UtcTimestamp,
 });
-export type CodeThreadUnlinkedPullRequest = typeof CodeThreadUnlinkedPullRequest.Type;
+export type ThreadUnlinkedPullRequest = typeof ThreadUnlinkedPullRequest.Type;
 const brandedUuid = <B extends string>(brand: Parameters<typeof Schema.brand<B>>[0]) =>
   Schema.String.pipe(Schema.check(Schema.isGUID()), Schema.brand<B>(brand));
 const brandedString = <B extends string>(brand: Parameters<typeof Schema.brand<B>>[0]) =>
@@ -373,7 +373,7 @@ export type PersistedCodeDeliveryTarget = typeof PersistedCodeDeliveryTarget.Typ
  * document; anything longer would be truncated on screen anyway, and bounding
  * it here keeps the journal from carrying a paragraph as an identity.
  */
-export const MAX_CODE_THREAD_TITLE_LENGTH = 200;
+export const MAX_CHECKOUT_THREAD_TITLE_LENGTH = 200;
 
 export const ThreadLifecycleWithCheckout = Schema.Literals([
   "active",
@@ -413,7 +413,7 @@ const RetiredSandboxOffSwitch = Schema.optional(Schema.Boolean).pipe(
   }),
 );
 
-export const MAX_CODE_THREAD_LINKED_CHECKOUTS = 15;
+export const MAX_CHECKOUT_THREAD_LINKED_CHECKOUTS = 15;
 
 /**
  * A secondary Git checkout reachable from a multi-repository Code thread for
@@ -439,7 +439,7 @@ export const ThreadCheckoutFields = {
   linkedCheckouts: Schema.optional(
     Schema.Array(CodeLinkedCheckout).check(
       Schema.isMinLength(1),
-      Schema.isMaxLength(MAX_CODE_THREAD_LINKED_CHECKOUTS),
+      Schema.isMaxLength(MAX_CHECKOUT_THREAD_LINKED_CHECKOUTS),
     ),
   ),
   /**
@@ -513,8 +513,8 @@ export const ThreadCheckoutFields = {
    * unlinked from.
    */
   unlinkedPullRequests: Schema.optional(
-    Schema.Array(CodeThreadUnlinkedPullRequest).check(
-      Schema.isMaxLength(MAX_CODE_THREAD_UNLINKED_PULL_REQUESTS),
+    Schema.Array(ThreadUnlinkedPullRequest).check(
+      Schema.isMaxLength(MAX_CHECKOUT_THREAD_UNLINKED_PULL_REQUESTS),
     ),
   ),
   executionPolicy: ProviderExecutionPolicy,
@@ -1024,7 +1024,7 @@ export const CodeWorktreeSourceProvenance = Schema.Struct({
 });
 export type CodeWorktreeSourceProvenance = typeof CodeWorktreeSourceProvenance.Type;
 
-const CodeThreadCommandFields = {
+const CheckoutThreadCommandFields = {
   threadId: ThreadId,
   expectedVersion: AggregateVersion,
 } as const;
@@ -1059,15 +1059,15 @@ export type CodeWorktreeRef = typeof CodeWorktreeRef.Type;
  * One repository chosen when starting a multi-repository managed worktree set.
  * Single-repository Projects omit `repositories` on the command entirely.
  */
-export const ManagedCodeThreadRepositorySelection = Schema.Struct({
+export const ManagedThreadRepositorySelection = Schema.Struct({
   repositoryId: CodeRepositoryId,
   sourceBranch: Schema.optional(WorktreeSourceBranch),
   remoteName: Schema.optional(WorktreeSourceRemote),
   startFromOrigin: Schema.optional(Schema.Boolean),
 });
-export type ManagedCodeThreadRepositorySelection = typeof ManagedCodeThreadRepositorySelection.Type;
+export type ManagedThreadRepositorySelection = typeof ManagedThreadRepositorySelection.Type;
 
-export const CreateManagedCodeThreadCommand = Schema.Struct({
+export const CreateManagedCheckoutThreadCommand = Schema.Struct({
   kind: Schema.Literal("create-managed-code-thread"),
   threadId: ThreadId,
   projectId: ProjectId,
@@ -1092,7 +1092,7 @@ export const CreateManagedCodeThreadCommand = Schema.Struct({
    * Projects so paths and receipts stay identical.
    */
   repositories: Schema.optional(
-    Schema.Array(ManagedCodeThreadRepositorySelection).check(
+    Schema.Array(ManagedThreadRepositorySelection).check(
       Schema.isMinLength(1),
       Schema.isMaxLength(16),
       Schema.makeFilter(
@@ -1139,13 +1139,13 @@ export const CreateManagedCodeThreadCommand = Schema.Struct({
       (command) => command.sourceRevision === undefined || !command.startFromOrigin,
     ),
   );
-export type CreateManagedCodeThreadCommand = typeof CreateManagedCodeThreadCommand.Type;
+export type CreateManagedCheckoutThreadCommand = typeof CreateManagedCheckoutThreadCommand.Type;
 
 /**
  * The prepared-checkout creation command, exported for the same reason as
- * {@link CreateManagedCodeThreadCommand}.
+ * {@link CreateManagedCheckoutThreadCommand}.
  */
-export const CreateCodeThreadCommand = Schema.Struct({
+export const CreateCheckoutThreadCommand = Schema.Struct({
   kind: Schema.Literal("create-code-thread"),
   thread: ThreadWithCheckout,
   approvalId: Schema.optional(CodeApprovalId),
@@ -1154,7 +1154,7 @@ export const CreateCodeThreadCommand = Schema.Struct({
   /** A terminal session in the Project's folder the thread starts from. */
   terminalSession: Schema.optional(TerminalSessionImportRequest),
 });
-export type CreateCodeThreadCommand = typeof CreateCodeThreadCommand.Type;
+export type CreateCheckoutThreadCommand = typeof CreateCheckoutThreadCommand.Type;
 
 /**
  * Fork a thread at one of its finished turns onto its own managed worktree.
@@ -1165,14 +1165,14 @@ export type CreateCodeThreadCommand = typeof CreateCodeThreadCommand.Type;
  * point a fork at a tree it chose. The fork starts from that state, including
  * work never committed, on a new branch, and the source is never touched.
  */
-export const ForkCodeThreadCommand = Schema.Struct({
+export const ForkCheckoutThreadCommand = Schema.Struct({
   kind: Schema.Literal("fork-code-thread"),
   threadId: ThreadId,
   sourceThreadId: ThreadId,
   throughOperationId: GuidString,
   title: NonEmptyTrimmedString,
 });
-export type ForkCodeThreadCommand = typeof ForkCodeThreadCommand.Type;
+export type ForkCheckoutThreadCommand = typeof ForkCheckoutThreadCommand.Type;
 
 /**
  * Merge a fork's conversation back into the thread it was forked from: the
@@ -1229,19 +1229,19 @@ const CodeSelectedRepository = Schema.Struct({
 export type CodeSelectedRepository = typeof CodeSelectedRepository.Type;
 
 /** Host-only snapshot on the thread's own repository selection stream. */
-export const CodeThreadRepositoriesSelected = Schema.Struct({
+export const ThreadRepositoriesSelected = Schema.Struct({
   threadId: ThreadId,
   threadVersion: AggregateVersion,
   projectId: ProjectId,
   bindingRevisionId: BindingRevisionId,
   primaryCheckoutId: CodeCheckoutId,
   repositories: Schema.Array(CodeSelectedRepository).check(
-    Schema.isMaxLength(MAX_CODE_THREAD_LINKED_CHECKOUTS),
+    Schema.isMaxLength(MAX_CHECKOUT_THREAD_LINKED_CHECKOUTS),
   ),
 });
-export type CodeThreadRepositoriesSelected = typeof CodeThreadRepositoriesSelected.Type;
-export const decodeCodeThreadRepositoriesSelected = Schema.decodeUnknownSync(
-  CodeThreadRepositoriesSelected,
+export type ThreadRepositoriesSelected = typeof ThreadRepositoriesSelected.Type;
+export const decodeThreadRepositoriesSelected = Schema.decodeUnknownSync(
+  ThreadRepositoriesSelected,
   STRICT_DECODE_OPTIONS,
 );
 
@@ -1249,7 +1249,7 @@ export const CodeDigest = Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/)
 export type CodeDigest = typeof CodeDigest.Type;
 
 const RepositoryRequestFields = {
-  ...CodeThreadCommandFields,
+  ...CheckoutThreadCommandFields,
   expectedSelectionVersion: AggregateVersion,
   checkoutId: CodeCheckoutId,
 } as const;
@@ -1265,20 +1265,20 @@ const RepositoryFileText = Schema.String.check(
   ),
 );
 
-export const CodeThreadRepositoryCommand = Schema.Union([
+export const ThreadRepositoryCommand = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("read-code-thread-repositories"),
-    ...CodeThreadCommandFields,
+    ...CheckoutThreadCommandFields,
   }),
   Schema.Struct({
     kind: Schema.Literal("select-code-thread-repository"),
-    ...CodeThreadCommandFields,
+    ...CheckoutThreadCommandFields,
     expectedSelectionVersion: AggregateVersion,
     receiptId: BindingReceiptId,
   }),
   Schema.Struct({
     kind: Schema.Literal("select-code-thread-folder"),
-    ...CodeThreadCommandFields,
+    ...CheckoutThreadCommandFields,
     expectedSelectionVersion: AggregateVersion,
     receiptId: BindingReceiptId,
   }),
@@ -1321,10 +1321,10 @@ export const CodeThreadRepositoryCommand = Schema.Union([
     scope: RepositoryDiffScope,
   }),
 ]);
-export type CodeThreadRepositoryCommand = typeof CodeThreadRepositoryCommand.Type;
+export type ThreadRepositoryCommand = typeof ThreadRepositoryCommand.Type;
 
 export const CodeCommand = Schema.Union([
-  CodeThreadRepositoryCommand,
+  ThreadRepositoryCommand,
   Schema.Struct({
     kind: Schema.Literal("read-code-project-report-page"),
     projectId: ProjectId,
@@ -1384,8 +1384,8 @@ export const CodeCommand = Schema.Union([
     startFromOrigin: Schema.Boolean,
     remoteName: Schema.optional(WorktreeSourceRemote),
   }),
-  CreateManagedCodeThreadCommand,
-  ForkCodeThreadCommand,
+  CreateManagedCheckoutThreadCommand,
+  ForkCheckoutThreadCommand,
   MergeCodeForkContextCommand,
   Schema.Struct({
     kind: Schema.Literal("update-code-settings"),
@@ -1436,28 +1436,28 @@ export const CodeCommand = Schema.Union([
     /** Absent keeps the stored list. A present list replaces it. */
     cloneEnvFilesProjectIds: Schema.optional(CloneEnvFilesProjectIds),
   }),
-  CreateCodeThreadCommand,
+  CreateCheckoutThreadCommand,
   Schema.Struct({
     kind: Schema.Literal("change-code-thread-lifecycle"),
-    ...CodeThreadCommandFields,
+    ...CheckoutThreadCommandFields,
     lifecycle: Schema.Literals(["active", "archived"]),
   }),
   Schema.Struct({
     kind: Schema.Literal("rename-code-thread"),
-    ...CodeThreadCommandFields,
+    ...CheckoutThreadCommandFields,
     title: Schema.Trimmed.check(
       Schema.isNonEmpty(),
-      Schema.isMaxLength(MAX_CODE_THREAD_TITLE_LENGTH),
+      Schema.isMaxLength(MAX_CHECKOUT_THREAD_TITLE_LENGTH),
     ),
   }),
   Schema.Struct({
     kind: Schema.Literal("pin-code-thread"),
-    ...CodeThreadCommandFields,
+    ...CheckoutThreadCommandFields,
     pinned: Schema.Boolean,
   }) /** Make Coordinator and Stop coordinating; only a person at a local window. */,
   Schema.Struct({
     kind: Schema.Literal("set-code-thread-coordinator"),
-    ...CodeThreadCommandFields,
+    ...CheckoutThreadCommandFields,
     coordinator: Schema.Boolean,
     /** Fixes every worker's level; accepted only while making the coordinator. */
     workerLevel: Schema.optional(CoordinatorWorkerLevel),
@@ -1468,7 +1468,7 @@ export const CodeCommand = Schema.Union([
    */,
   Schema.Struct({
     kind: Schema.Literal("set-code-thread-coordinator-bounds"),
-    ...CodeThreadCommandFields,
+    ...CheckoutThreadCommandFields,
     bounds: CoordinatorBounds,
   }) /**
    * A coordinator's own choices: its models for a model role, review flows
@@ -1479,7 +1479,7 @@ export const CodeCommand = Schema.Union([
    */,
   Schema.Struct({
     kind: Schema.Literal("set-code-thread-coordinator-choices"),
-    ...CodeThreadCommandFields,
+    ...CheckoutThreadCommandFields,
     choices: CoordinatorChoices,
   }) /**
    * A coordinator's host-checked "done when" condition; only a person at a
@@ -1488,22 +1488,22 @@ export const CodeCommand = Schema.Union([
    */,
   Schema.Struct({
     kind: Schema.Literal("set-code-thread-coordinator-done-when"),
-    ...CodeThreadCommandFields,
+    ...CheckoutThreadCommandFields,
     doneWhen: Schema.optional(CoordinatorDoneWhen),
   }) /** The Wake when a message arrives switch; only a person at a local window. */,
   Schema.Struct({
     kind: Schema.Literal("set-code-thread-message-wake"),
-    ...CodeThreadCommandFields,
+    ...CheckoutThreadCommandFields,
     wake: Schema.Boolean,
   }) /** A worker's Wake for coordinator switch; only a person at a local window. */,
   Schema.Struct({
     kind: Schema.Literal("set-code-thread-coordinator-wake"),
-    ...CodeThreadCommandFields,
+    ...CheckoutThreadCommandFields,
     wake: Schema.Boolean,
   }) /** The thread's Continue after restart switch; only a person at a local window. */,
   Schema.Struct({
     kind: Schema.Literal("set-code-thread-restart-continuation"),
-    ...CodeThreadCommandFields,
+    ...CheckoutThreadCommandFields,
     continueAfterRestart: Schema.Boolean,
   }) /**
    * The person's choice of which model this thread's helpers run on. Leaving
@@ -1513,7 +1513,7 @@ export const CodeCommand = Schema.Union([
    */,
   Schema.Struct({
     kind: Schema.Literal("set-code-thread-helper-model"),
-    ...CodeThreadCommandFields,
+    ...CheckoutThreadCommandFields,
     helperModel: Schema.optional(ThreadHelperModel),
   }) /**
    * Put a finished thread away without archiving it. The host refuses while a
@@ -1522,16 +1522,16 @@ export const CodeCommand = Schema.Union([
    */,
   Schema.Struct({
     kind: Schema.Literal("complete-code-thread"),
-    ...CodeThreadCommandFields,
+    ...CheckoutThreadCommandFields,
   }) /** Choose whether the host may settle this thread on its own. `default` lifts Never. */,
   Schema.Struct({
     kind: Schema.Literal("set-code-thread-auto-settle"),
-    ...CodeThreadCommandFields,
+    ...CheckoutThreadCommandFields,
     autoSettle: Schema.Literals(["default", "never"]),
   }) /** Brings a put-away thread back, and clears a person's Done mark. */,
   Schema.Struct({
     kind: Schema.Literal("reopen-code-thread"),
-    ...CodeThreadCommandFields,
+    ...CheckoutThreadCommandFields,
     /** An Undo of the Settle just made; see {@link ThreadReopenFields}. */
     ...ThreadReopenFields,
   }) /**
@@ -1541,7 +1541,7 @@ export const CodeCommand = Schema.Union([
    */,
   Schema.Struct({
     kind: Schema.Literal("mark-code-thread-done"),
-    ...CodeThreadCommandFields,
+    ...CheckoutThreadCommandFields,
   }) /**
    * A person unlinks one pull request from the thread: the thread stops
    * listing it and stops being one of its linked threads until the thread
@@ -1549,7 +1549,7 @@ export const CodeCommand = Schema.Union([
    */,
   Schema.Struct({
     kind: Schema.Literal("unlink-code-thread-pull-request"),
-    ...CodeThreadCommandFields,
+    ...CheckoutThreadCommandFields,
     owner: GithubRepositoryOwner,
     repository: GithubRepositoryName,
     number: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 999_999_999 })),
@@ -1559,17 +1559,17 @@ export const CodeCommand = Schema.Union([
    */,
   Schema.Struct({
     kind: Schema.Literal("snooze-code-thread"),
-    ...CodeThreadCommandFields,
+    ...CheckoutThreadCommandFields,
     until: UtcTimestamp,
   }),
   Schema.Struct({
     kind: Schema.Literal("snooze-code-thread-until-checks"),
-    ...CodeThreadCommandFields,
+    ...CheckoutThreadCommandFields,
     target: CodeCheckTarget,
   }),
   Schema.Struct({
     kind: Schema.Literal("wake-code-thread"),
-    ...CodeThreadCommandFields,
+    ...CheckoutThreadCommandFields,
   }) /**
    * Hide the thread until the current usage-limited stop's declared reset.
    * The host derives the wake time from the journaled limit fact rather than
@@ -1579,7 +1579,7 @@ export const CodeCommand = Schema.Union([
    */,
   Schema.Struct({
     kind: Schema.Literal("snooze-code-thread-at-usage-reset"),
-    ...CodeThreadCommandFields,
+    ...CheckoutThreadCommandFields,
   }) /**
    * Move a thread onto the checkout its Project binds now.
    *
@@ -1608,7 +1608,7 @@ export const CodeCommand = Schema.Union([
   }),
   Schema.Struct({
     kind: Schema.Literal("rebind-code-thread-checkout"),
-    ...CodeThreadCommandFields,
+    ...CheckoutThreadCommandFields,
   }) /**
    * Move a thread off a checkout it shares onto a managed worktree of its own,
    * copying its uncommitted changes there. The move writes none of the source
@@ -1618,12 +1618,12 @@ export const CodeCommand = Schema.Union([
    */,
   Schema.Struct({
     kind: Schema.Literal("move-code-thread-to-worktree"),
-    ...CodeThreadCommandFields,
+    ...CheckoutThreadCommandFields,
     branchName: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(255))),
   }),
   Schema.Struct({
     kind: Schema.Literal("change-code-thread-access"),
-    ...CodeThreadCommandFields,
+    ...CheckoutThreadCommandFields,
     executionPolicy: ProviderExecutionPolicy,
     permissionPersistence: PermissionPersistence,
     /**
@@ -1652,7 +1652,7 @@ export const CodeCommand = Schema.Union([
    */,
   Schema.Struct({
     kind: Schema.Literal("move-code-thread-account"),
-    ...CodeThreadCommandFields,
+    ...CheckoutThreadCommandFields,
     providerInstanceId: ProviderInstanceId,
   }) /**
    * The person's "when this account hits its usage limit, hand off to"
@@ -1660,14 +1660,14 @@ export const CodeCommand = Schema.Union([
    */,
   Schema.Struct({
     kind: Schema.Literal("set-code-thread-usage-limit-handoff"),
-    ...CodeThreadCommandFields,
+    ...CheckoutThreadCommandFields,
     providerInstanceId: Schema.optional(ProviderInstanceId),
     /** "And continue there"; `false` clears it, absent keeps it for the same account. */
     continuesTurn: Schema.optional(Schema.Boolean),
   }),
   Schema.Struct({
     kind: Schema.Literal("change-code-thread-provider"),
-    ...CodeThreadCommandFields,
+    ...CheckoutThreadCommandFields,
     providerInstanceId: ProviderInstanceId,
     modelId: ProviderModelId,
     modelOptionValues: Schema.optional(ProviderModelOptionValues),
@@ -1679,12 +1679,12 @@ export const CodeCommand = Schema.Union([
    */,
   Schema.Struct({
     kind: Schema.Literal("change-code-thread-browser-profile"),
-    ...CodeThreadCommandFields,
+    ...CheckoutThreadCommandFields,
     browserTaskProfile: BrowserProfileChoice,
   }),
   Schema.Struct({
     kind: Schema.Literal("change-code-thread-document-delivery"),
-    ...CodeThreadCommandFields,
+    ...CheckoutThreadCommandFields,
     documentDelivery: ThreadDocumentDelivery,
   }) /**
    * Files a Code thread into another Code Project bound to the same folder
@@ -1694,12 +1694,12 @@ export const CodeCommand = Schema.Union([
    */,
   Schema.Struct({
     kind: Schema.Literal("move-code-thread"),
-    ...CodeThreadCommandFields,
+    ...CheckoutThreadCommandFields,
     projectId: ProjectId,
   }),
   Schema.Struct({
     kind: Schema.Literal("change-code-thread-working-directory"),
-    ...CodeThreadCommandFields,
+    ...CheckoutThreadCommandFields,
     workingDirectory: ThreadWorkingDirectory,
     workingFolderId: Schema.optional(ProjectWorkingFolderId),
   }) /**
@@ -1713,14 +1713,14 @@ export const CodeCommand = Schema.Union([
    */,
   Schema.Struct({
     kind: Schema.Literal("schedule-code-usage-resume"),
-    ...CodeThreadCommandFields,
+    ...CheckoutThreadCommandFields,
     operationId: GuidString,
   }) /**
    * Withdraws the thread's pending usage-resume opt-in before it fires.
    */,
   Schema.Struct({
     kind: Schema.Literal("cancel-code-usage-resume"),
-    ...CodeThreadCommandFields,
+    ...CheckoutThreadCommandFields,
   }),
 ]);
 export type CodeCommand = typeof CodeCommand.Type;
@@ -1816,7 +1816,7 @@ const RepositoryResponseFields = {
   selectionVersion: AggregateVersion,
 } as const;
 
-export const CodeThreadRepositoryResult = Schema.Union([
+export const ThreadRepositoryResult = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("thread-repositories-updated"),
     ...RepositoryResponseFields,
@@ -1868,12 +1868,12 @@ export const CodeThreadRepositoryResult = Schema.Union([
         /** Absent when the exact selected checkout can no longer be verified. */
         head: Schema.optional(CodeCheckoutHead),
       }),
-    ).check(Schema.isMaxLength(MAX_CODE_THREAD_LINKED_CHECKOUTS)),
+    ).check(Schema.isMaxLength(MAX_CHECKOUT_THREAD_LINKED_CHECKOUTS)),
   }),
 ]);
-export type CodeThreadRepositoryResult = typeof CodeThreadRepositoryResult.Type;
-export const decodeCodeThreadRepositoryResult = Schema.decodeUnknownSync(
-  CodeThreadRepositoryResult,
+export type ThreadRepositoryResult = typeof ThreadRepositoryResult.Type;
+export const decodeThreadRepositoryResult = Schema.decodeUnknownSync(
+  ThreadRepositoryResult,
   STRICT_DECODE_OPTIONS,
 );
 
@@ -2006,36 +2006,36 @@ export const CodeSettingsUpdated = Schema.Struct({
 });
 export type CodeSettingsUpdated = typeof CodeSettingsUpdated.Type;
 
-export const CodeThreadCreated = Schema.Struct({
+export const CheckoutThreadCreated = Schema.Struct({
   kind: Schema.Literal("thread-created"),
   thread: ThreadWithCheckout,
 });
-export type CodeThreadCreated = typeof CodeThreadCreated.Type;
+export type CheckoutThreadCreated = typeof CheckoutThreadCreated.Type;
 
-export const CodeThreadUpdated = Schema.Struct({
+export const CheckoutThreadUpdated = Schema.Struct({
   kind: Schema.Literal("thread-updated"),
   thread: ThreadWithCheckout,
 });
-export type CodeThreadUpdated = typeof CodeThreadUpdated.Type;
+export type CheckoutThreadUpdated = typeof CheckoutThreadUpdated.Type;
 
 /**
  * Replay-only variants of the `code.thread-*@1` events. They embed a
  * {@link PersistedThreadWithCheckout} so historical journals written before delivery
  * outcomes existed still decode, defaulting the missing `outcomeKind`. New
- * events are always emitted with the strict {@link CodeThreadCreated} /
- * {@link CodeThreadUpdated} shapes carrying a confirmed outcome.
+ * events are always emitted with the strict {@link CheckoutThreadCreated} /
+ * {@link CheckoutThreadUpdated} shapes carrying a confirmed outcome.
  */
-export const PersistedCodeThreadCreated = Schema.Struct({
+export const PersistedCheckoutThreadCreated = Schema.Struct({
   kind: Schema.Literal("thread-created"),
   thread: PersistedThreadWithCheckout,
 });
-export type PersistedCodeThreadCreated = typeof PersistedCodeThreadCreated.Type;
+export type PersistedCheckoutThreadCreated = typeof PersistedCheckoutThreadCreated.Type;
 
-export const PersistedCodeThreadUpdated = Schema.Struct({
+export const PersistedCheckoutThreadUpdated = Schema.Struct({
   kind: Schema.Literal("thread-updated"),
   thread: PersistedThreadWithCheckout,
 });
-export type PersistedCodeThreadUpdated = typeof PersistedCodeThreadUpdated.Type;
+export type PersistedCheckoutThreadUpdated = typeof PersistedCheckoutThreadUpdated.Type;
 
 export const CodeCheckoutObserved = Schema.Struct({
   kind: Schema.Literal("checkout-observed"),
@@ -2063,8 +2063,8 @@ export type CodeRuntimeWorkUpdated = typeof CodeRuntimeWorkUpdated.Type;
 
 export const CODE_EVENT_SCHEMAS = {
   "code.settings-updated@1": CodeSettingsUpdated,
-  "code.thread-created@1": CodeThreadCreated,
-  "code.thread-updated@1": CodeThreadUpdated,
+  "code.thread-created@1": CheckoutThreadCreated,
+  "code.thread-updated@1": CheckoutThreadUpdated,
   "code.checkout-observed@1": CodeCheckoutObserved,
   "code.checkout-removed@1": CodeCheckoutRemoved,
   "code.file-reference-updated@1": CodeFileReferenceUpdated,
@@ -2106,7 +2106,7 @@ export const CodeCheckoutPrepared = Schema.Struct({
   linkedCheckouts: Schema.optional(
     Schema.Array(CodePreparedLinkedCheckout).check(
       Schema.isMinLength(1),
-      Schema.isMaxLength(MAX_CODE_THREAD_LINKED_CHECKOUTS),
+      Schema.isMaxLength(MAX_CHECKOUT_THREAD_LINKED_CHECKOUTS),
     ),
   ),
 });
@@ -2199,14 +2199,14 @@ export type CodeWorktreeRefsListed = typeof CodeWorktreeRefsListed.Type;
  * the Project's own checkout could not be observed, so there is no destination
  * to name.
  */
-export const CodeThreadCheckoutRebindRefusal = Schema.Literals([
+export const ThreadCheckoutRebindRefusal = Schema.Literals([
   "already-bound",
   "managed-worktree",
   "checkout-unavailable",
 ]);
-export type CodeThreadCheckoutRebindRefusal = typeof CodeThreadCheckoutRebindRefusal.Type;
+export type ThreadCheckoutRebindRefusal = typeof ThreadCheckoutRebindRefusal.Type;
 
-export const CodeThreadCheckoutRebindOutcome = Schema.Union([
+export const ThreadCheckoutRebindOutcome = Schema.Union([
   Schema.Struct({
     status: Schema.Literal("rebound"),
     thread: ThreadWithCheckout,
@@ -2214,13 +2214,13 @@ export const CodeThreadCheckoutRebindOutcome = Schema.Union([
   }),
   Schema.Struct({
     status: Schema.Literal("refused"),
-    reason: CodeThreadCheckoutRebindRefusal,
+    reason: ThreadCheckoutRebindRefusal,
   }),
 ]);
-export type CodeThreadCheckoutRebindOutcome = typeof CodeThreadCheckoutRebindOutcome.Type;
+export type ThreadCheckoutRebindOutcome = typeof ThreadCheckoutRebindOutcome.Type;
 
 /** Why a thread was not moved onto a worktree of its own; each is an expected answer. */
-export const CodeThreadWorktreeMoveRefusal = Schema.Literals([
+export const ThreadWorktreeMoveRefusal = Schema.Literals([
   "already-own-worktree",
   "not-a-repository",
   "server-project",
@@ -2233,9 +2233,9 @@ export const CodeThreadWorktreeMoveRefusal = Schema.Literals([
   "working-folder",
   "unavailable",
 ]);
-export type CodeThreadWorktreeMoveRefusal = typeof CodeThreadWorktreeMoveRefusal.Type;
+export type ThreadWorktreeMoveRefusal = typeof ThreadWorktreeMoveRefusal.Type;
 
-export const CodeThreadWorktreeMoveOutcome = Schema.Union([
+export const ThreadWorktreeMoveOutcome = Schema.Union([
   Schema.Struct({
     status: Schema.Literal("moved"),
     thread: ThreadWithCheckout,
@@ -2246,7 +2246,7 @@ export const CodeThreadWorktreeMoveOutcome = Schema.Union([
   }),
   Schema.Struct({
     status: Schema.Literal("refused"),
-    reason: CodeThreadWorktreeMoveRefusal,
+    reason: ThreadWorktreeMoveRefusal,
     /**
      * With `nested-changes`: the submodules and nested repositories whose own
      * changes a copy would leave behind, so nothing is claimed as copied.
@@ -2260,14 +2260,14 @@ export const CodeThreadWorktreeMoveOutcome = Schema.Union([
     ),
   }),
 ]);
-export type CodeThreadWorktreeMoveOutcome = typeof CodeThreadWorktreeMoveOutcome.Type;
+export type ThreadWorktreeMoveOutcome = typeof ThreadWorktreeMoveOutcome.Type;
 
-export const CodeThreadMovedToWorktreeResult = Schema.Struct({
+export const ThreadMovedToWorktreeResult = Schema.Struct({
   kind: Schema.Literal("thread-moved-to-worktree"),
   threadId: ThreadId,
-  outcome: CodeThreadWorktreeMoveOutcome,
+  outcome: ThreadWorktreeMoveOutcome,
 });
-export type CodeThreadMovedToWorktreeResult = typeof CodeThreadMovedToWorktreeResult.Type;
+export type ThreadMovedToWorktreeResult = typeof ThreadMovedToWorktreeResult.Type;
 
 /**
  * The record of one move, appended on the thread's own aggregate just before
@@ -2276,8 +2276,8 @@ export type CodeThreadMovedToWorktreeResult = typeof CodeThreadMovedToWorktreeRe
  * the thread came from and what was copied, for the audit trail, the "moved"
  * notice and the next turn's handoff.
  */
-export const CODE_THREAD_MOVED_TO_WORKTREE = "code.thread-moved-to-worktree@1";
-export const CodeThreadMovedToWorktree = Schema.Struct({
+export const CHECKOUT_THREAD_MOVED_TO_WORKTREE = "code.thread-moved-to-worktree@1";
+export const ThreadMovedToWorktree = Schema.Struct({
   kind: Schema.Literal("thread-moved-to-worktree"),
   threadId: ThreadId,
   fromCheckoutId: CodeCheckoutId,
@@ -2300,14 +2300,14 @@ export const CodeThreadMovedToWorktree = Schema.Struct({
   ),
   movedAt: UtcTimestamp,
 });
-export type CodeThreadMovedToWorktree = typeof CodeThreadMovedToWorktree.Type;
-export const decodeCodeThreadMovedToWorktree = Schema.decodeUnknownSync(
-  CodeThreadMovedToWorktree,
+export type ThreadMovedToWorktree = typeof ThreadMovedToWorktree.Type;
+export const decodeThreadMovedToWorktree = Schema.decodeUnknownSync(
+  ThreadMovedToWorktree,
   STRICT_DECODE_OPTIONS,
 );
 
 /** Why a link or unlink did not change the thread's issues; each is an expected answer. */
-export const CodeThreadIssueLinkRefusal = Schema.Literals([
+export const ThreadIssueLinkRefusal = Schema.Literals([
   "invalid-reference",
   "not-found",
   "too-many",
@@ -2317,9 +2317,9 @@ export const CodeThreadIssueLinkRefusal = Schema.Literals([
   // least of all a same-named github.com issue.
   "github-signed-out",
 ]);
-export type CodeThreadIssueLinkRefusal = typeof CodeThreadIssueLinkRefusal.Type;
+export type ThreadIssueLinkRefusal = typeof ThreadIssueLinkRefusal.Type;
 
-export const CodeThreadIssueLinksResult = Schema.Struct({
+export const ThreadIssueLinksResult = Schema.Struct({
   kind: Schema.Literal("thread-issue-links"),
   threadId: ThreadId,
   outcome: Schema.Union([
@@ -2329,25 +2329,25 @@ export const CodeThreadIssueLinksResult = Schema.Struct({
     }),
     Schema.Struct({
       status: Schema.Literal("refused"),
-      reason: CodeThreadIssueLinkRefusal,
+      reason: ThreadIssueLinkRefusal,
       /** The signed-out GitHub host, for the sign-in line. */
       host: Schema.optional(GithubRepositoryHost),
     }),
   ]),
 });
-export type CodeThreadIssueLinksResult = typeof CodeThreadIssueLinksResult.Type;
+export type ThreadIssueLinksResult = typeof ThreadIssueLinksResult.Type;
 
 /**
  * A refusal here is an expected answer, not a fault: the Project may be
  * unreadable or the thread may already be where it belongs. Carrying it as a
  * value keeps every caller handling it instead of catching it.
  */
-export const CodeThreadCheckoutRebound = Schema.Struct({
+export const ThreadCheckoutRebound = Schema.Struct({
   kind: Schema.Literal("thread-checkout-rebind"),
   threadId: ThreadId,
-  outcome: CodeThreadCheckoutRebindOutcome,
+  outcome: ThreadCheckoutRebindOutcome,
 });
-export type CodeThreadCheckoutRebound = typeof CodeThreadCheckoutRebound.Type;
+export type ThreadCheckoutRebound = typeof ThreadCheckoutRebound.Type;
 
 /**
  * Why a fork's conversation was not merged back. Each is an expected answer
@@ -2421,7 +2421,7 @@ export const CodeProjectReportPage = Schema.Struct({
 export type CodeProjectReportPage = typeof CodeProjectReportPage.Type;
 
 export const CodeCommandResult = Schema.Union([
-  CodeThreadRepositoryResult,
+  ThreadRepositoryResult,
   CodeProjectReportPage,
   Schema.Struct({
     kind: Schema.Literal("project-conversation-opened"),
@@ -2438,17 +2438,21 @@ export const CodeCommandResult = Schema.Union([
   CodeWorktreeBranchSuggestionDeclined,
   CodeWorktreeLocationChecked,
   CodeWorktreeCleanupSweepRan,
-  CodeThreadCheckoutRebound,
-  CodeThreadMovedToWorktreeResult,
-  CodeThreadIssueLinksResult,
+  ThreadCheckoutRebound,
+  ThreadMovedToWorktreeResult,
+  ThreadIssueLinksResult,
   CodeForkContextMerged,
 ]);
 export type CodeCommandResult = typeof CodeCommandResult.Type;
 
-/** Where the cleanup of a thread's managed worktree stands; see `CodeThreadView`. */
-export const CodeThreadViewCleanup = Schema.Literals(["cleaned-up", "cleaning-up", "restoring"]);
+/** Where the cleanup of a thread's managed worktree stands; see `CheckoutThreadView`. */
+export const CheckoutThreadViewCleanup = Schema.Literals([
+  "cleaned-up",
+  "cleaning-up",
+  "restoring",
+]);
 
-export const CodeThreadView = Schema.Struct({
+export const CheckoutThreadView = Schema.Struct({
   thread: ThreadWithCheckout,
   checkout: CodeCheckoutIdentity,
   /**
@@ -2459,7 +2463,7 @@ export const CodeThreadView = Schema.Struct({
   linkedCheckouts: Schema.optional(
     Schema.Array(CodeCheckoutIdentity).check(
       Schema.isMinLength(1),
-      Schema.isMaxLength(MAX_CODE_THREAD_LINKED_CHECKOUTS),
+      Schema.isMaxLength(MAX_CHECKOUT_THREAD_LINKED_CHECKOUTS),
     ),
   ),
   lastSequence: GlobalSequence,
@@ -2472,9 +2476,9 @@ export const CodeThreadView = Schema.Struct({
    * on the thread read); an earlier client sees the unavailable checkout it
    * always saw.
    */
-  worktreeCleanup: Schema.optional(CodeThreadViewCleanup),
+  worktreeCleanup: Schema.optional(CheckoutThreadViewCleanup),
 });
-export type CodeThreadView = typeof CodeThreadView.Type;
+export type CheckoutThreadView = typeof CheckoutThreadView.Type;
 
 /**
  * How far a thread's own activity has advanced, as a journal position.
@@ -2486,7 +2490,7 @@ export type CodeThreadView = typeof CodeThreadView.Type;
  * as untouched. This sequence moves with the operation events themselves, so it
  * is the one a read cursor can be compared against.
  */
-export const CodeThreadActivity = Schema.Struct({
+export const CheckoutThreadActivity = Schema.Struct({
   projectReportCount: Schema.optional(NonNegativeInt),
   projectReportSequence: Schema.optional(GlobalSequence),
   threadId: ThreadId,
@@ -2507,7 +2511,7 @@ export const CodeThreadActivity = Schema.Struct({
    */
   ...ThreadReadStateFields,
 });
-export type CodeThreadActivity = typeof CodeThreadActivity.Type;
+export type CheckoutThreadActivity = typeof CheckoutThreadActivity.Type;
 
 /**
  * Live run state and optional checkout chip for one Code sidebar row.
@@ -2621,7 +2625,7 @@ export const CodeBootstrap = Schema.Struct({
    * whole surface rather than the one thing the field feeds; an empty list
    * degrades to the unread behavior that host already had.
    */
-  activity: Schema.Array(CodeThreadActivity).pipe(
+  activity: Schema.Array(CheckoutThreadActivity).pipe(
     Schema.withDecodingDefaultType(Effect.sync(() => [])),
   ),
   /**
@@ -2646,7 +2650,7 @@ export type CodeBootstrap = typeof CodeBootstrap.Type;
  */
 export const CodeNavigation = Schema.Struct({
   threads: Schema.Array(ThreadWithCheckout),
-  activity: Schema.Array(CodeThreadActivity).pipe(
+  activity: Schema.Array(CheckoutThreadActivity).pipe(
     Schema.withDecodingDefaultType(Effect.sync(() => [])),
   ),
   runtime: Schema.Array(CodeNavigationRuntime).pipe(
@@ -2792,11 +2796,14 @@ export const decodeCodeNavigationRuntime = Schema.decodeUnknownSync(
   CodeNavigationRuntime,
   STRICT_DECODE_OPTIONS,
 );
-export const decodeCodeThreadActivity = Schema.decodeUnknownSync(
-  CodeThreadActivity,
+export const decodeCheckoutThreadActivity = Schema.decodeUnknownSync(
+  CheckoutThreadActivity,
   STRICT_DECODE_OPTIONS,
 );
-export const decodeCodeThreadView = Schema.decodeUnknownSync(CodeThreadView, STRICT_DECODE_OPTIONS);
+export const decodeCheckoutThreadView = Schema.decodeUnknownSync(
+  CheckoutThreadView,
+  STRICT_DECODE_OPTIONS,
+);
 export const decodeCodeFileMetadata = Schema.decodeUnknownSync(
   CodeFileMetadata,
   STRICT_DECODE_OPTIONS,
@@ -2821,12 +2828,12 @@ export const decodeCodeSettingsUpdated = Schema.decodeUnknownSync(
   CodeSettingsUpdated,
   STRICT_DECODE_OPTIONS,
 );
-export const decodeCodeThreadCreated = Schema.decodeUnknownSync(
-  CodeThreadCreated,
+export const decodeCheckoutThreadCreated = Schema.decodeUnknownSync(
+  CheckoutThreadCreated,
   STRICT_DECODE_OPTIONS,
 );
-export const decodeCodeThreadUpdated = Schema.decodeUnknownSync(
-  CodeThreadUpdated,
+export const decodeCheckoutThreadUpdated = Schema.decodeUnknownSync(
+  CheckoutThreadUpdated,
   STRICT_DECODE_OPTIONS,
 );
 export const decodePersistedCodeDeliveryTarget = Schema.decodeUnknownSync(
@@ -2837,12 +2844,12 @@ export const decodePersistedThreadWithCheckout = Schema.decodeUnknownSync(
   PersistedThreadWithCheckout,
   STRICT_DECODE_OPTIONS,
 );
-export const decodePersistedCodeThreadCreated = Schema.decodeUnknownSync(
-  PersistedCodeThreadCreated,
+export const decodePersistedCheckoutThreadCreated = Schema.decodeUnknownSync(
+  PersistedCheckoutThreadCreated,
   STRICT_DECODE_OPTIONS,
 );
-export const decodePersistedCodeThreadUpdated = Schema.decodeUnknownSync(
-  PersistedCodeThreadUpdated,
+export const decodePersistedCheckoutThreadUpdated = Schema.decodeUnknownSync(
+  PersistedCheckoutThreadUpdated,
   STRICT_DECODE_OPTIONS,
 );
 export const decodeCodeCheckoutObserved = Schema.decodeUnknownSync(
@@ -2904,9 +2911,9 @@ export function decodeCodePersistenceEventPayload(
     case "code.thread-created@1":
       // Replay must tolerate pre-outcome journals: decode through the
       // persisted variant, which defaults a missing delivery `outcomeKind`.
-      return decodePersistedCodeThreadCreated(payload);
+      return decodePersistedCheckoutThreadCreated(payload);
     case "code.thread-updated@1":
-      return decodePersistedCodeThreadUpdated(payload);
+      return decodePersistedCheckoutThreadUpdated(payload);
     case "code.checkout-observed@1":
       return decodeCodeCheckoutObserved(payload);
     case "code.checkout-removed@1":

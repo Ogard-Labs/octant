@@ -13,8 +13,8 @@ import type { AggregateVersion } from "@octant/contracts/events";
 import {
   decodeCodeRelativePath,
   type ThreadWithCheckout,
-  type CodeThreadRepositoryCommand,
-  type CodeThreadRepositoryResult,
+  type ThreadRepositoryCommand,
+  type ThreadRepositoryResult,
 } from "@octant/contracts/code";
 import { decodeBindingReceiptId } from "@octant/contracts/projects";
 import { filesCloseScope, registerFilesCloseEntry } from "../code/filesCloseGuard";
@@ -40,10 +40,10 @@ export interface RepositoryControls extends Pick<
   readonly hostId?: string;
 }
 
-type Selection = Extract<CodeThreadRepositoryResult, { kind: "thread-repositories" }>;
+type Selection = Extract<ThreadRepositoryResult, { kind: "thread-repositories" }>;
 type Repository = Selection["repositories"][number];
-type OpenFile = Extract<CodeThreadRepositoryResult, { kind: "thread-repository-file" }>;
-type Changes = Extract<CodeThreadRepositoryResult, { kind: "thread-repository-diff" }> & {
+type OpenFile = Extract<ThreadRepositoryResult, { kind: "thread-repository-file" }>;
+type Changes = Extract<ThreadRepositoryResult, { kind: "thread-repository-diff" }> & {
   readonly expectedVersion: AggregateVersion;
 };
 type Access = NonNullable<Repository["fileAccess"]>;
@@ -162,7 +162,7 @@ export default function ThreadRepositoriesDialog(
     void run(read);
   }
 
-  async function change(command: CodeThreadRepositoryCommand, signal: AbortSignal) {
+  async function change(command: ThreadRepositoryCommand, signal: AbortSignal) {
     // A dispatched index receipt cannot be reused, even if the reply is lost.
     if (command.kind === "update-code-thread-repository-index") {
       setDiffs((all) => withoutDiff(all, command.checkoutId));

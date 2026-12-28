@@ -1,6 +1,6 @@
 import {
   decodeAggregateVersion,
-  decodeWorkThreadRewound,
+  decodeFolderThreadRewound,
   decodeWorkTurnAccepted,
   decodeWorkTurnLoopNoticed,
   decodeWorkTurnLoopStopped,
@@ -9,7 +9,7 @@ import {
   decodeWorkTurnState,
   decodeWorkTurnUpdated,
   type ThreadId,
-  type WorkThreadRewound,
+  type FolderThreadRewound,
   type WorkTurnAccepted,
   type WorkTurnLoopNoticed,
   type WorkTurnLoopStopped,
@@ -67,7 +67,7 @@ type WorkTurnEvent =
   | WorkTurnLoopNoticed
   | WorkTurnLoopStopped
   | WorkTurnStallNoticed
-  | WorkThreadRewound;
+  | FolderThreadRewound;
 
 /**
  * Rebuildable in-memory Work turn projection. Journaled turn-accepted and
@@ -81,7 +81,7 @@ export class WorkTurnProjection {
   // child observations without changing which turns belong to the thread.
   readonly #withoutChildren = new WeakSet<WorkTurnRequestId[]>();
   /** Every journaled rewind, by its id, so a retried rewind answers from it. */
-  readonly #rewinds = new Map<string, WorkThreadRewound>();
+  readonly #rewinds = new Map<string, FolderThreadRewound>();
   /**
    * Threads rewound since their last kept turn was accepted. The next turn
    * must not take up the session that turn ran on, which still holds the
@@ -176,7 +176,7 @@ export class WorkTurnProjection {
         );
       }
       for (const rewind of snapshot.rewinds) {
-        const decoded = decodeWorkThreadRewound(rewind);
+        const decoded = decodeFolderThreadRewound(rewind);
         this.#rewinds.set(String(decoded.rewindId), decoded);
       }
       for (const threadId of snapshot.rewoundSinceLatest) this.#rewoundSinceLatest.add(threadId);
@@ -326,7 +326,7 @@ export class WorkTurnProjection {
       return;
     }
     if (event.kind === "thread-rewound") {
-      const rewound = journaled ? event : decodeWorkThreadRewound(event);
+      const rewound = journaled ? event : decodeFolderThreadRewound(event);
       if (this.#rewinds.has(String(rewound.rewindId))) return;
       this.#rewinds.set(String(rewound.rewindId), rewound);
       const threadKey = String(rewound.threadId);
@@ -520,7 +520,7 @@ export class WorkTurnProjection {
   }
 
   /** A journaled rewind, by its id. */
-  rewind(rewindId: string): WorkThreadRewound | undefined {
+  rewind(rewindId: string): FolderThreadRewound | undefined {
     return this.#rewinds.get(rewindId);
   }
 
@@ -634,7 +634,7 @@ export class WorkTurnProjection {
 export interface WorkTurnProjectionState {
   readonly turns: ReadonlyArray<WorkTurnState>;
   readonly threads: ReadonlyArray<readonly [string, ReadonlyArray<WorkTurnRequestId>]>;
-  readonly rewinds: ReadonlyArray<WorkThreadRewound>;
+  readonly rewinds: ReadonlyArray<FolderThreadRewound>;
   readonly rewoundSinceLatest: ReadonlyArray<string>;
   readonly lastSequences: ReadonlyArray<readonly [string, number]>;
 }
@@ -806,7 +806,7 @@ function applyWorkTurnEnvelope(projection: WorkTurnProjection, event: JournalHyd
   } else if (event.eventName === "work.turn-stall-noticed@1") {
     projection.applyJournaled(event.payload as WorkTurnStallNoticed, aggregateVersion);
   } else if (event.eventName === "work.thread-rewound@1") {
-    projection.applyJournaled(event.payload as WorkThreadRewound, aggregateVersion);
+    projection.applyJournaled(event.payload as FolderThreadRewound, aggregateVersion);
   }
 }
 

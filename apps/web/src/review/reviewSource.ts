@@ -1,7 +1,7 @@
 import type { ChatClient } from "@octant/client-runtime/chat-client";
 import type { FinishedReceiptClient } from "@octant/client-runtime/finished-receipt-client";
 import { CodeClientFailure, type CodeClient } from "@octant/client-runtime/code-client";
-import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client";
+import type { FolderThreadClient } from "@octant/client-runtime/folder-thread-client";
 import type { WorkTurnClient } from "@octant/client-runtime/work-turn-client";
 import {
   MAX_CODE_CONVERSATION_PAGE_SIZE,
@@ -13,7 +13,7 @@ import {
   type WorkBoardCard,
 } from "@octant/contracts";
 import { activeChatTurns } from "@octant/domain/chat-policy";
-import { observeCodeThreadDiff } from "../code/observeCodeThreadDiff";
+import { observeCheckoutThreadDiff } from "../code/observeCheckoutThreadDiff";
 import { readConversationEvidence, readConversationText } from "../code/codeControllerState";
 import { parseUnifiedDiff, type ParsedDiffFile } from "../code/unifiedDiff";
 import type { ReviewCheckKind, ReviewEntry } from "./reviewModel";
@@ -85,7 +85,7 @@ export interface ReviewSource {
 
 export interface ReviewSourceClients {
   readonly code: CodeClient;
-  readonly work: Pick<WorkThreadClient, "queryBoard">;
+  readonly work: Pick<FolderThreadClient, "queryBoard">;
   readonly workTurns?: Pick<WorkTurnClient, "transcript">;
   readonly chat: Pick<ChatClient, "thread">;
   readonly finishedReceipts?: Pick<FinishedReceiptClient, "receipts">;
@@ -364,7 +364,7 @@ export function createReviewSource(clients: ReviewSourceClients): ReviewSource {
     async loadDiff(entry, facts, signal) {
       if (entry.mode !== "code" || facts?.checkoutId === undefined) return undefined;
       const threadId = decodeThreadId(entry.threadId);
-      const projection = await observeCodeThreadDiff(clients.code, nextUuid, {
+      const projection = await observeCheckoutThreadDiff(clients.code, nextUuid, {
         checkoutId: facts.checkoutId,
         threadId,
       });

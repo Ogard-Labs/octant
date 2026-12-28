@@ -12,11 +12,11 @@ import {
 import type { ConversationInputReference } from "@octant/contracts/conversation-inputs";
 import { attachmentMediaTypeToModality } from "@octant/provider-sdk/chat-conformance";
 import { ChatAttachmentStore } from "../chat/chatAttachmentStore";
-import { readChatThreadView } from "../chat/chatService";
+import { readFolderlessThreadView } from "../chat/chatService";
 import { CodeAttachmentStore } from "../code/codeAttachmentStore";
 import type { PersistenceService } from "../persistence/persistenceService";
 import { WorkAttachmentStore } from "../work/workAttachmentStore";
-import type { WorkThreadProjection } from "../work/workThreadProjection";
+import type { FolderThreadProjection } from "../work/folderThreadProjection";
 
 export function supportsConversationInput(
   observed: ProviderObservedState | undefined,
@@ -64,7 +64,7 @@ export function providerTakesFileNatively(
 /** Reads only a reference previously selected by the authorized conversation reader. */
 export function conversationInputSource(
   persistence: PersistenceService,
-  workThreads: WorkThreadProjection,
+  folderThreads: FolderThreadProjection,
 ) {
   const chat = new ChatAttachmentStore(persistence.dataDirectory);
   const work = new WorkAttachmentStore(persistence.dataDirectory);
@@ -78,7 +78,7 @@ export function conversationInputSource(
       source.mode === "chat"
         ? readToolEnabledThreadWithoutFolder(persistence, decodeThreadId(source.threadId))
         : source.mode === "work"
-          ? workThreads.read(decodeThreadId(source.threadId))
+          ? folderThreads.read(decodeThreadId(source.threadId))
           : persistence.readThreadWithCheckout(decodeThreadId(source.threadId));
     return (
       thread !== undefined &&
@@ -93,7 +93,10 @@ export function conversationInputSource(
   const current = (reference: ConversationInputReference) => ownerCurrent(reference.source);
   // A Chat source's attachment must still be the finalized one the reference recorded.
   const chatAttachmentOf = (reference: ConversationInputReference) =>
-    readChatThreadView(persistence, decodeThreadId(reference.source.threadId))?.attachments.find(
+    readFolderlessThreadView(
+      persistence,
+      decodeThreadId(reference.source.threadId),
+    )?.attachments.find(
       (item) =>
         String(item.id) === reference.source.attachmentId &&
         item.status === "finalized" &&
@@ -124,7 +127,7 @@ export function conversationInputSource(
         const attachment = chatAttachmentOf(reference);
         if (attachment === undefined) return undefined;
         return chat.read({
-          chatThreadId: threadId,
+          folderlessThreadId: threadId,
           chatAttachmentId: decodeChatAttachmentId(source.attachmentId),
           displayName: attachment.displayName,
           size: reference.byteLength,
@@ -149,10 +152,10 @@ export function conversationInputSource(
 
 export function createConversationInputTransfer(
   persistence: PersistenceService,
-  workThreads: WorkThreadProjection,
+  folderThreads: FolderThreadProjection,
   providers: ProviderRuntimeRegistry,
 ) {
-  const source = conversationInputSource(persistence, workThreads);
+  const source = conversationInputSource(persistence, folderThreads);
   return new ConversationInputTransfer({
     dataDirectory: persistence.dataDirectory,
     ownerCurrent: source.ownerCurrent,

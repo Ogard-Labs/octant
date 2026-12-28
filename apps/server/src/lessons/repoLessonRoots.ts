@@ -16,7 +16,7 @@ import type { CodeFileRootAuthorityPort } from "../code/codeService";
 import type { CodeSessionAuthorityStore } from "../code/codeSessionAuthorityStore";
 import type { CodeRouteService } from "../codeRoutes";
 import type { PersistenceService } from "../persistence/persistenceService";
-import type { WorkThreadProjection } from "../work/workThreadProjection";
+import type { FolderThreadProjection } from "../work/folderThreadProjection";
 import { liveWorkFilesystem } from "../work/workFilesystemPort";
 import type { RepoLessonAdmission, RepoLessonRoot, RepoLessonScope } from "./repoLessonService";
 
@@ -34,7 +34,7 @@ export function repoLessonRoots(deps: {
   readonly code: Pick<CodeRouteService, "read">;
   readonly codeSessions: Pick<CodeSessionAuthorityStore, "effectiveThread">;
   readonly codeRoots: CodeFileRootAuthorityPort;
-  readonly workThreads: Pick<WorkThreadProjection, "read">;
+  readonly folderThreads: Pick<FolderThreadProjection, "read">;
   readonly canOpen: (
     windowId: WindowId,
     kind: RepoLessonScope["threadKind"],
@@ -145,7 +145,7 @@ export function repoLessonRoots(deps: {
         };
       }
       const id = decodeThreadId(String(scope.scopeId));
-      const thread = deps.workThreads.read(id);
+      const thread = deps.folderThreads.read(id);
       if (thread?.lifecycle !== "active" || thread.completionConfirmed === true) return;
       const project = persistence.readProject(thread.projectId);
       if (project?.type !== "work" || project.lifecycle !== "active") return;
@@ -170,7 +170,7 @@ export function repoLessonRoots(deps: {
         plan,
         reading: (name) => readingMessage(driver, name),
         current: () => {
-          const latest = deps.workThreads.read(id);
+          const latest = deps.folderThreads.read(id);
           const active = persistence.readProject(project.id);
           return (
             latest?.lifecycle === "active" &&

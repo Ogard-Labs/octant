@@ -48,7 +48,7 @@ export interface ThreadMessageQueuePortDependencies {
   readonly persistence: Pick<
     PersistenceService,
     | "readThreadWithoutFolder"
-    | "readChatThreadView"
+    | "readFolderlessThreadView"
     | "readThreadWithCheckout"
     | "readCodeRuntimeWorks"
     | "readCodeCheckout"
@@ -81,7 +81,7 @@ export interface ThreadMessageQueuePortDependencies {
     projectId: ProjectId | undefined,
     intent: ThreadMessageQueueInspectionInput["intent"],
   ) => boolean;
-  readonly effectiveCodeThread?: (
+  readonly effectiveCheckoutThread?: (
     windowId: WindowId,
     thread: ThreadWithCheckout,
   ) => ThreadWithCheckout;
@@ -270,7 +270,7 @@ function readFacts(
     const id = decodeThreadId(scope.threadId);
     const thread = readToolEnabledThreadWithoutFolder(deps.persistence, id);
     if (thread === undefined) return undefined;
-    const turn = activeChatTurns(deps.persistence.readChatThreadView(id)?.turns ?? []).at(-1);
+    const turn = activeChatTurns(deps.persistence.readFolderlessThreadView(id)?.turns ?? []).at(-1);
     const attempt = turn?.attempts.at(-1);
     return {
       thread,
@@ -322,7 +322,7 @@ function readFacts(
   const id = decodeThreadId(scope.threadId);
   const stored = deps.persistence.readThreadWithCheckout(id);
   if (stored === undefined) return undefined;
-  const thread = deps.effectiveCodeThread?.(windowId, stored) ?? stored;
+  const thread = deps.effectiveCheckoutThread?.(windowId, stored) ?? stored;
   const latest = deps.persistence
     .readCodeRuntimeWorks(id)
     .filter(({ work }) => work.kind === "provider-turn")
@@ -443,8 +443,8 @@ export function createThreadMessageQueuePort(
     }
     if (scope.mode === "work") {
       const id = decodeThreadId(scope.threadId);
-      const workThread = deps.work.readThread(id);
-      if (workThread === undefined) return { status: "unknown" };
+      const folderThread = deps.work.readThread(id);
+      if (folderThread === undefined) return { status: "unknown" };
       const turns = deps.work.listTurns(id);
       const turn = turns.find((candidate) => String(candidate.requestId) === String(messageId));
       if (turn === undefined) return { status: "not-admitted" };
@@ -455,14 +455,14 @@ export function createThreadMessageQueuePort(
         turn.status === "waiting" &&
         turn.failure?.usageLimit !== undefined &&
         turn !== turns.at(-1);
-      if (supersededLimit || parkedStopReleased(workThread, String(turn.turnId)))
+      if (supersededLimit || parkedStopReleased(folderThread, String(turn.turnId)))
         return { status: "failed", ordinaryFailure: true };
       return settledAs(workOutcome(turn));
     }
     const id = decodeThreadId(scope.threadId);
     const operationId = codeOperationId ?? messageId;
-    const codeThread = deps.persistence.readThreadWithCheckout(id);
-    if (codeThread === undefined) return { status: "unknown" };
+    const checkoutThread = deps.persistence.readThreadWithCheckout(id);
+    if (checkoutThread === undefined) return { status: "unknown" };
     const frames = codeOperationFrames(deps, String(operationId));
     if (frames.some((frame) => String(frame.threadId) !== String(scope.threadId)))
       return { status: "unknown" };
@@ -485,7 +485,7 @@ export function createThreadMessageQueuePort(
     const work = deps.persistence
       .readCodeRuntimeWorks(id)
       .find(({ work }) => String(work.id) === String(operationId))?.work;
-    if (work !== undefined && parkedStopReleased(codeThread, String(work.id)))
+    if (work !== undefined && parkedStopReleased(checkoutThread, String(work.id)))
       return { status: "failed", ordinaryFailure: true };
     if (work?.state === "waiting" && resumeRefused(frames)) return { status: "failed" };
     if (work !== undefined) return settledAs(work.state);
@@ -635,7 +635,7 @@ export function createThreadMessageQueuePort(
         const ownTail =
           input.scope.mode === "chat"
             ? deps.persistence
-                .readChatThreadView(decodeThreadId(input.scope.threadId))
+                .readFolderlessThreadView(decodeThreadId(input.scope.threadId))
                 ?.turns.find((turn) => String(turn.submissionId) === String(input.messageId))
                 ?.attempts.at(-1)?.id
             : input.scope.mode === "code"

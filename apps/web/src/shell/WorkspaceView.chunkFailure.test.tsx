@@ -9,7 +9,7 @@ vi.mock("../code/CodeWorkspaceTab", () => ({
 }));
 
 import { WorkspaceView, type WorkspaceViewProps } from "./WorkspaceView";
-import { createCodeThreadControllers } from "../code/codeThreadControllers";
+import { createCheckoutThreadControllers } from "../code/checkoutThreadControllers";
 import { stubSurfaceDragHandle } from "../App.test-fixtures";
 
 const ids = {
@@ -36,7 +36,7 @@ describe("WorkspaceView Code chunk failure", () => {
 });
 
 function props(): WorkspaceViewProps {
-  const codeControllers = createCodeThreadControllers();
+  const codeControllers = createCheckoutThreadControllers();
   codeControllers.publish(ids.thread as never, {} as never);
   const tab = {
     id: ids.tab,
@@ -79,7 +79,7 @@ function props(): WorkspaceViewProps {
     onCreateChat: vi.fn(),
     onCommitResize: vi.fn(),
     onFocus: vi.fn(),
-    onOpenCodeThread: vi.fn(),
+    onOpenCheckoutThread: vi.fn(),
     onOpenCodeSurface: vi.fn(),
     onPreviewResize: vi.fn(),
     onRelinkProject: vi.fn(),

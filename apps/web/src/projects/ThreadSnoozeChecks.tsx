@@ -1,6 +1,6 @@
 import type { CodeCheckTarget } from "@octant/contracts/code";
 import { useEffect, useEffectEvent, useState } from "react";
-import type { CodeCheckChoice } from "../code/codeThreadCommands";
+import type { CodeCheckChoice } from "../code/checkoutThreadCommands";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantContextMenuItem, OctantContextMenuSeparator } from "../ui/base/OctantContextMenu";
 import { checkRequestReference } from "./threadRowShortAge";

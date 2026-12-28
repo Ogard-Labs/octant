@@ -758,10 +758,10 @@ describe("live GET /api/host-control/export across multiple and archived Project
       codeProjectArchived: "20000000-0000-4000-8000-000000000103",
       workProjectArchived: "20000000-0000-4000-8000-000000000104",
       unfiledChat: randomUUID(),
-      codeThreadA: "30000000-0000-4000-8000-000000000201",
-      codeThreadB: "30000000-0000-4000-8000-000000000202",
-      codeThreadArchived: "30000000-0000-4000-8000-000000000203",
-      workThreadArchivedProject: "30000000-0000-4000-8000-000000000204",
+      checkoutThreadA: "30000000-0000-4000-8000-000000000201",
+      checkoutThreadB: "30000000-0000-4000-8000-000000000202",
+      checkoutThreadArchived: "30000000-0000-4000-8000-000000000203",
+      folderThreadArchivedProject: "30000000-0000-4000-8000-000000000204",
       windowWithCodeA: "70000000-0000-4000-8000-000000000301",
       windowWithNoCodeProject: "70000000-0000-4000-8000-000000000302",
     } as const;
@@ -883,7 +883,7 @@ describe("live GET /api/host-control/export across multiple and archived Project
         return bindingRevisionId;
       };
 
-      const appendCodeThread = (input: {
+      const appendCheckoutThread = (input: {
         readonly threadId: string;
         readonly projectId: string;
         readonly bindingRevisionId: string;
@@ -1033,8 +1033,8 @@ describe("live GET /api/host-control/export across multiple and archived Project
         "4/1",
       );
 
-      appendCodeThread({
-        threadId: ids.codeThreadA,
+      appendCheckoutThread({
+        threadId: ids.checkoutThreadA,
         projectId: ids.codeProjectA,
         bindingRevisionId: bindingA,
         title: "Alpha thread",
@@ -1042,8 +1042,8 @@ describe("live GET /api/host-control/export across multiple and archived Project
         replyText: "Alpha ready",
         canonicalRoot: roots.codeA,
       });
-      appendCodeThread({
-        threadId: ids.codeThreadB,
+      appendCheckoutThread({
+        threadId: ids.checkoutThreadB,
         projectId: ids.codeProjectB,
         bindingRevisionId: bindingB,
         title: "Beta thread",
@@ -1051,8 +1051,8 @@ describe("live GET /api/host-control/export across multiple and archived Project
         replyText: "Beta ready",
         canonicalRoot: roots.codeB,
       });
-      appendCodeThread({
-        threadId: ids.codeThreadArchived,
+      appendCheckoutThread({
+        threadId: ids.checkoutThreadArchived,
         projectId: ids.codeProjectArchived,
         bindingRevisionId: bindingArchivedCode,
         title: "Archived Code thread",
@@ -1062,7 +1062,7 @@ describe("live GET /api/host-control/export across multiple and archived Project
       });
 
       journal.append({
-        aggregate: { aggregateType: "work-thread", aggregateId: ids.workThreadArchivedProject },
+        aggregate: { aggregateType: "work-thread", aggregateId: ids.folderThreadArchivedProject },
         expectedVersion: 0,
         events: [
           {
@@ -1075,7 +1075,7 @@ describe("live GET /api/host-control/export across multiple and archived Project
             payload: {
               kind: "thread-created",
               thread: {
-                id: ids.workThreadArchivedProject,
+                id: ids.folderThreadArchivedProject,
                 projectId: ids.workProjectArchived,
                 title: "Archived Work thread",
                 lifecycle: "active",
@@ -1105,7 +1105,7 @@ describe("live GET /api/host-control/export across multiple and archived Project
             payload: {
               kind: "turn-accepted",
               requestId: workRequestId,
-              threadId: ids.workThreadArchivedProject,
+              threadId: ids.folderThreadArchivedProject,
               turnId: workTurnId,
               projectId: ids.workProjectArchived,
               authority: {
@@ -1141,7 +1141,7 @@ describe("live GET /api/host-control/export across multiple and archived Project
             payload: {
               kind: "turn-updated",
               requestId: workRequestId,
-              threadId: ids.workThreadArchivedProject,
+              threadId: ids.folderThreadArchivedProject,
               turnId: workTurnId,
               status: "completed",
               response: "Archived memo done",
@@ -1317,10 +1317,10 @@ describe("live GET /api/host-control/export across multiple and archived Project
             expect(exportedIds).toEqual(
               [
                 ids.unfiledChat,
-                ids.codeThreadA,
-                ids.codeThreadB,
-                ids.codeThreadArchived,
-                ids.workThreadArchivedProject,
+                ids.checkoutThreadA,
+                ids.checkoutThreadB,
+                ids.checkoutThreadArchived,
+                ids.folderThreadArchivedProject,
               ].sort(),
             );
             const serialized = JSON.stringify(exportFromWindowA.bundle);
@@ -1344,28 +1344,28 @@ describe("live GET /api/host-control/export across multiple and archived Project
           // Code Project B or archived Code Project C, and windowWithNoCodeProject
           // cannot read Code Project A.
           const readCodeA = yield* Effect.promise(() =>
-            call(`/api/code/threads/${ids.codeThreadA}`, {
+            call(`/api/code/threads/${ids.checkoutThreadA}`, {
               headers: { "x-octant-window-capability": capWithCodeA, origin: listenerOrigin },
             }),
           );
           expect(readCodeA.status).toBe(200);
 
           const readCodeB = yield* Effect.promise(() =>
-            call(`/api/code/threads/${ids.codeThreadB}`, {
+            call(`/api/code/threads/${ids.checkoutThreadB}`, {
               headers: { "x-octant-window-capability": capWithCodeA, origin: listenerOrigin },
             }),
           );
           expect(readCodeB.status).toBe(401);
 
           const readCodeArchived = yield* Effect.promise(() =>
-            call(`/api/code/threads/${ids.codeThreadArchived}`, {
+            call(`/api/code/threads/${ids.checkoutThreadArchived}`, {
               headers: { "x-octant-window-capability": capWithCodeA, origin: listenerOrigin },
             }),
           );
           expect(readCodeArchived.status).toBe(401);
 
           const readCodeAFromEmpty = yield* Effect.promise(() =>
-            call(`/api/code/threads/${ids.codeThreadA}`, {
+            call(`/api/code/threads/${ids.checkoutThreadA}`, {
               headers: { "x-octant-window-capability": capWithNoCode, origin: listenerOrigin },
             }),
           );
@@ -1379,7 +1379,7 @@ describe("live GET /api/host-control/export across multiple and archived Project
                 "x-octant-window-capability": capWithCodeA,
                 origin: listenerOrigin,
               },
-              body: JSON.stringify({ mode: "code", threadId: ids.codeThreadB }),
+              body: JSON.stringify({ mode: "code", threadId: ids.checkoutThreadB }),
             }),
           );
           expect(singleThreadExportCodeB.status).toBe(404);
@@ -1392,7 +1392,7 @@ describe("live GET /api/host-control/export across multiple and archived Project
                 "x-octant-window-capability": capWithCodeA,
                 origin: listenerOrigin,
               },
-              body: JSON.stringify({ mode: "work", threadId: ids.workThreadArchivedProject }),
+              body: JSON.stringify({ mode: "work", threadId: ids.folderThreadArchivedProject }),
             }),
           );
           expect(singleThreadExportWorkArchived.status).toBe(404);
@@ -1416,17 +1416,17 @@ describe("live GET /api/host-control/export across multiple and archived Project
                 await post("/api/threads/share-snapshot", { mode, threadId }),
               ),
             );
-          expect((yield* prepare("code", ids.codeThreadB)).kind).toBe("denied");
-          expect((yield* prepare("work", ids.workThreadArchivedProject)).kind).toBe("denied");
+          expect((yield* prepare("code", ids.checkoutThreadB)).kind).toBe("denied");
+          expect((yield* prepare("work", ids.folderThreadArchivedProject)).kind).toBe("denied");
           // The checkout is waiting after restart. Only the ordinary Code bootstrap can verify it.
-          expect((yield* prepare("code", ids.codeThreadA)).kind).toBe("denied");
+          expect((yield* prepare("code", ids.checkoutThreadA)).kind).toBe("denied");
           const bootstrap = yield* Effect.promise(() =>
             call("/api/code/bootstrap", {
               headers: { "x-octant-window-capability": capWithCodeA, origin: listenerOrigin },
             }),
           );
           expect(bootstrap.status).toBe(200);
-          const preparedCode = yield* prepare("code", ids.codeThreadA);
+          const preparedCode = yield* prepare("code", ids.checkoutThreadA);
           if (preparedCode.kind === "denied") throw new Error(preparedCode.message);
           expect(preparedCode).toMatchObject({
             kind: "accepted",

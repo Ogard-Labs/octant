@@ -102,7 +102,7 @@ export function sameLiveTurn(a: LiveTurnFacts | undefined, b: LiveTurnFacts | un
   );
 }
 
-export interface ChatThreadNavigationSource {
+export interface FolderlessThreadNavigationSource {
   readonly toolsOff?: true;
   readonly executing?: boolean;
   /**
@@ -406,8 +406,8 @@ export function threadRowStatusInput(
   });
 }
 
-export function buildChatThreadNavigation(
-  threads: ReadonlyArray<ChatThreadNavigationSource>,
+export function buildFolderlessThreadNavigation(
+  threads: ReadonlyArray<FolderlessThreadNavigationSource>,
 ): ReadonlyArray<ThreadNavigationItem> {
   return threads.map((thread) => ({
     ...(thread.toolsOff === true ? { toolsOff: true as const } : {}),

@@ -1,17 +1,17 @@
 import type { CodeNewThreadWorkspace, ProviderModelOptionValues } from "@octant/contracts";
-import { fetchMobileCodeProjects, openMobileCodeThread } from "./mobileCodeCreateClient";
-import { CODE_THREAD_ID_HELD } from "./threadFailureWords";
+import { fetchMobileCodeProjects, openMobileCheckoutThread } from "./mobileCodeCreateClient";
+import { CHECKOUT_THREAD_ID_HELD } from "./threadFailureWords";
 import {
   changeMobileChatProvider,
-  createMobileChatThread,
-  loadMobileChatThread,
+  createMobileFolderlessThread,
+  loadMobileFolderlessThread,
   MobileInboxFailure,
   type MobileRemoteTransport,
 } from "./mobileInboxClient";
 import { fetchMobileProviderCatalog, normalizeMobileModelOptions } from "./mobileProviderClient";
 import {
   createMobileScratchProject,
-  createMobileWorkThread,
+  createMobileFolderThread,
   fetchMobileWorkProjects,
 } from "./mobileWorkClient";
 
@@ -95,7 +95,7 @@ async function saysBeingMade(response: Response): Promise<boolean> {
     typeof body === "object" &&
     body !== null &&
     "message" in body &&
-    body.message === CODE_THREAD_ID_HELD
+    body.message === CHECKOUT_THREAD_ID_HELD
   );
 }
 
@@ -122,7 +122,7 @@ async function makeThread(
   prompt: string,
 ): Promise<MobileWaitingThread["mode"]> {
   if (thread.mode === "chat") {
-    await createMobileChatThread({
+    await createMobileFolderlessThread({
       transport,
       threadId: thread.threadId,
       title: threadTitle(prompt),
@@ -155,7 +155,7 @@ async function makeThread(
     else work = made.project;
   }
   if (code !== undefined) {
-    await openMobileCodeThread({
+    await openMobileCheckoutThread({
       transport,
       threadId: thread.threadId,
       prompt,
@@ -168,7 +168,7 @@ async function makeThread(
     return "code";
   }
   if (work === undefined) throw new MobileInboxFailure("rejected", NO_PROJECT);
-  await createMobileWorkThread({
+  await createMobileFolderThread({
     transport,
     threadId: thread.threadId,
     projectId,
@@ -203,7 +203,7 @@ async function chooseChatModel(
 ): Promise<void> {
   const { modelId, providerInstanceId } = wanted;
   if (providerInstanceId === undefined || modelId === undefined) return;
-  const { thread, turns } = await loadMobileChatThread(transport, wanted.threadId);
+  const { thread, turns } = await loadMobileFolderlessThread(transport, wanted.threadId);
   // Once it has a turn the thread is the person's as it stands on the computer.
   if (turns.length > 0) return;
   if (

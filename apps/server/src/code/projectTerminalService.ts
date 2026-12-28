@@ -156,7 +156,7 @@ export interface ProjectTerminalServiceOptions {
   ) => Promise<ReadonlyArray<ProjectActionSuggestion> | undefined>;
   readonly worktreePreparation?: WorktreePreparationService;
   readonly childWorktreeSources?: ChildWorktreeSourceService;
-  readonly resolveActionWorkThread?: (
+  readonly resolveActionFolderThread?: (
     windowId: WindowId,
     projectId: ProjectId,
     threadId: import("@octant/contracts").ThreadId,
@@ -993,7 +993,7 @@ export class ProjectTerminalService {
     const checkout =
       command.workThreadId !== undefined
         ? await this.#options
-            .resolveActionWorkThread?.(windowId, command.projectId, command.workThreadId)
+            .resolveActionFolderThread?.(windowId, command.projectId, command.workThreadId)
             .catch(() => undefined)
         : command.thread === undefined
           ? undefined
@@ -1173,22 +1173,25 @@ export class ProjectTerminalService {
     ) {
       return refused("authority-revoked", "This Project changed while its terminal was starting.");
     }
-    const workThread =
+    const folderThread =
       placed?.checkout ??
       (command.workThreadId === undefined
         ? undefined
         : await this.#options
-            .resolveActionWorkThread?.(windowId, command.projectId, command.workThreadId)
+            .resolveActionFolderThread?.(windowId, command.projectId, command.workThreadId)
             .catch(() => undefined));
-    if (command.workThreadId !== undefined && (workThread === undefined || !workThread.current()))
+    if (
+      command.workThreadId !== undefined &&
+      (folderThread === undefined || !folderThread.current())
+    )
       return refused(
         "unavailable",
         "This thread's working folder is unavailable. Nothing was redirected.",
       );
     const folder =
       placed?.folder ??
-      (command.folder === undefined && workThread !== undefined
-        ? (workThread.workingRoot ?? workThread.root)
+      (command.folder === undefined && folderThread !== undefined
+        ? (folderThread.workingRoot ?? folderThread.root)
         : this.#folderRoot(authority.project, root, command.folder));
     if (folder === undefined) {
       return refused("unavailable", "That folder is not one of this Project's folders.");
@@ -1210,8 +1213,8 @@ export class ProjectTerminalService {
     }
     const posture: ProjectTerminalPosture = !strict
       ? "full-access"
-      : workThread !== undefined
-        ? workThread.executionPolicy === "full-access"
+      : folderThread !== undefined
+        ? folderThread.executionPolicy === "full-access"
           ? "full-access"
           : "approval-gated"
         : authority.project.type === "code" &&
@@ -1221,10 +1224,10 @@ export class ProjectTerminalService {
     // Plan stays read-only whatever Strict says: nothing plans in a terminal,
     // but one opened on a Plan checkout must not write it.
     const launchPolicy =
-      workThread?.executionPolicy === "plan"
+      folderThread?.executionPolicy === "plan"
         ? "plan"
         : strict
-          ? (workThread?.executionPolicy ?? posture)
+          ? (folderThread?.executionPolicy ?? posture)
           : "full-access";
     const shell = this.#options.shell?.() ?? defaultTerminalShell();
     // A provider terminal runs the Work task's provider's own program in the
@@ -1232,8 +1235,8 @@ export class ProjectTerminalService {
     // and its account environment, the command cannot.
     let providerProgram: Extract<ProviderTerminalLaunch, { status: "resolved" }> | undefined;
     const providerTask = command.program === "provider" ? command.workThreadId : undefined;
-    if (providerTask !== undefined && workThread !== undefined) {
-      if (workThread.executionPolicy === "plan")
+    if (providerTask !== undefined && folderThread !== undefined) {
+      if (folderThread.executionPolicy === "plan")
         return refused("unavailable", "Plan access does not open a provider terminal.");
       const launch = this.#options.providerTerminal?.({
         workThreadId: providerTask,
@@ -1247,8 +1250,8 @@ export class ProjectTerminalService {
     // The program holds the task's own level, never the wider one a plain
     // terminal outside Strict takes.
     const terminalPolicy =
-      providerProgram !== undefined && workThread !== undefined
-        ? workThread.executionPolicy
+      providerProgram !== undefined && folderThread !== undefined
+        ? folderThread.executionPolicy
         : launchPolicy;
     // On Windows an action runs in the shell Settings › Editor & terminal names, written in
     // that shell's own words; a shell Octant cannot write it for is refused
@@ -1300,7 +1303,7 @@ export class ProjectTerminalService {
         {
           terminalId: String(command.terminalId),
           projectId: String(command.projectId),
-          root: workThread?.workingRoot ?? workThread?.root ?? root,
+          root: folderThread?.workingRoot ?? folderThread?.root ?? root,
           mode: authority.project.type === "work" ? "work" : "code",
           executionPolicy: terminalPolicy,
           ...(command.workThreadId === undefined ? {} : { workThreadId: command.workThreadId }),
@@ -1349,12 +1352,12 @@ export class ProjectTerminalService {
       // level, even where a plain terminal outside Strict would not be.
       const providerUnconfined =
         providerTask !== undefined &&
-        workThread !== undefined &&
+        folderThread !== undefined &&
         providerHoldsLevelWithoutSandbox({
           mode: "work",
-          executionPolicy: workThread.executionPolicy,
+          executionPolicy: folderThread.executionPolicy,
           strict,
-          fullAccessSandbox: workThread.fullAccessSandbox,
+          fullAccessSandbox: folderThread.fullAccessSandbox,
           sandboxPolicySelected:
             prepared.launch.sandboxPolicy !== undefined ||
             turnHoldsSandboxPolicy(String(providerTask)),
@@ -1368,9 +1371,9 @@ export class ProjectTerminalService {
       await this.#options.terminals.launch({
         terminalId: String(command.terminalId),
         ...(action === undefined
-          ? workThread === undefined && device === undefined
+          ? folderThread === undefined && device === undefined
             ? {}
-            : { admit: () => deviceStillCurrent() && workThread?.current() !== false }
+            : { admit: () => deviceStillCurrent() && folderThread?.current() !== false }
           : {
               command: actionCommand ?? "",
               admit: () => {
@@ -1396,8 +1399,8 @@ export class ProjectTerminalService {
         // One missing on disk is left out, as from a runtime's profile.
         extraFolders: [
           ...(command.workThreadId !== undefined
-            ? [root, ...(workThread === undefined ? [] : [workThread.root])]
-            : [workThread?.root ?? root]),
+            ? [root, ...(folderThread === undefined ? [] : [folderThread.root])]
+            : [folderThread?.root ?? root]),
           ...projectExtraFolderRoots(authority.project).filter(isDirectory),
         ].filter((candidate) => {
           if (candidate === folder) return false;
@@ -1436,7 +1439,7 @@ export class ProjectTerminalService {
               admit: () =>
                 deviceStillCurrent() &&
                 prepared.current() &&
-                workThread?.current() !== false &&
+                folderThread?.current() !== false &&
                 (() => {
                   const current = this.#authority(windowId, command.projectId);
                   return (
@@ -1489,7 +1492,7 @@ export class ProjectTerminalService {
       posture,
       placed?.receipt,
       action !== undefined,
-      workThread?.active,
+      folderThread?.active,
       false,
       device,
       providerProgram === undefined ? undefined : providerProgram.name,

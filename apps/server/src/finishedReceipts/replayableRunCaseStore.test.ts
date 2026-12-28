@@ -235,17 +235,17 @@ describe("replayable run case journal projection", () => {
       });
 
       // Work thread with initial prompt + follow-up turn on a different model.
-      const workThreadId = randomUUID();
+      const folderThreadId = randomUUID();
       const workTurn1 = randomUUID();
       const workTurn2 = randomUUID();
       appendEvent(journal, {
         aggregateType: "work-thread",
-        aggregateId: workThreadId,
+        aggregateId: folderThreadId,
         expectedVersion: 0,
         eventName: "work.thread-created@1",
         payload: {
           thread: {
-            id: workThreadId,
+            id: folderThreadId,
             projectId: String(WORK_PROJECT_ID),
             title: "Quarterly report",
             providerInstanceId: String(PROVIDER_A),
@@ -261,7 +261,7 @@ describe("replayable run case journal projection", () => {
         payload: {
           kind: "turn-accepted",
           requestId: randomUUID(),
-          threadId: workThreadId,
+          threadId: folderThreadId,
           turnId: workTurn1,
           projectId: String(WORK_PROJECT_ID),
           prompt: "Draft the Q4 status summary from the metrics folder.",
@@ -279,7 +279,7 @@ describe("replayable run case journal projection", () => {
         payload: {
           kind: "turn-accepted",
           requestId: randomUUID(),
-          threadId: workThreadId,
+          threadId: folderThreadId,
           turnId: workTurn2,
           projectId: String(WORK_PROJECT_ID),
           prompt: "Tighten the executive summary.",
@@ -290,7 +290,7 @@ describe("replayable run case journal projection", () => {
         },
       });
       const workReceipt = makeReceipt({
-        threadId: workThreadId,
+        threadId: folderThreadId,
         mode: "work",
         projectId: WORK_PROJECT_ID,
         turnId: workTurn2,
@@ -301,17 +301,17 @@ describe("replayable run case journal projection", () => {
       receipts.record(workReceipt);
 
       // Code thread whose initial prompt lives in code_evidence_content_store.
-      const codeThreadId = randomUUID();
+      const checkoutThreadId = randomUUID();
       const codeOp1 = randomUUID();
       const codeOp2 = randomUUID();
       appendEvent(journal, {
         aggregateType: "code-thread",
-        aggregateId: codeThreadId,
+        aggregateId: checkoutThreadId,
         expectedVersion: 0,
         eventName: "code.thread-created@1",
         payload: {
           thread: {
-            id: codeThreadId,
+            id: checkoutThreadId,
             projectId: String(CODE_PROJECT_ID),
             title: "Parser fix",
             providerInstanceId: String(PROVIDER_A),
@@ -332,7 +332,7 @@ describe("replayable run case journal projection", () => {
         eventName: "code.operation-event-recorded@1",
         payload: {
           operationId: codeOp1,
-          threadId: codeThreadId,
+          threadId: checkoutThreadId,
           event: {
             kind: "conversation-turn-started",
             providerInstanceId: String(PROVIDER_A),
@@ -348,7 +348,7 @@ describe("replayable run case journal projection", () => {
         eventName: "code.operation-event-recorded@1",
         payload: {
           operationId: codeOp2,
-          threadId: codeThreadId,
+          threadId: checkoutThreadId,
           event: {
             kind: "conversation-turn-started",
             providerInstanceId: String(PROVIDER_B),
@@ -358,7 +358,7 @@ describe("replayable run case journal projection", () => {
         },
       });
       const codeReceipt = makeReceipt({
-        threadId: codeThreadId,
+        threadId: checkoutThreadId,
         mode: "code",
         projectId: CODE_PROJECT_ID,
         turnId: codeOp2,
@@ -375,7 +375,7 @@ describe("replayable run case journal projection", () => {
       // Newest first: Code case then Work case.
       expect(projected[0]).toEqual({
         receiptId: codeReceipt.receiptId,
-        threadId: codeThreadId,
+        threadId: checkoutThreadId,
         mode: "code",
         request: "Fix the parser crash on empty brackets and add a regression test.",
         project: { id: CODE_PROJECT_ID, name: "Octant Repo" },
@@ -387,7 +387,7 @@ describe("replayable run case journal projection", () => {
 
       expect(projected[1]).toEqual({
         receiptId: workReceipt.receiptId,
-        threadId: workThreadId,
+        threadId: folderThreadId,
         mode: "work",
         request: "Draft the Q4 status summary from the metrics folder.",
         project: { id: WORK_PROJECT_ID, name: "Operations" },
@@ -399,7 +399,7 @@ describe("replayable run case journal projection", () => {
 
       // Read-only database helper produces the exact same projection and receipt lookup.
       expect(readReplayableRunCasesFromDatabase(databasePath)).toEqual(projected);
-      expect(readLatestFinishedReceiptFromDatabase(databasePath, codeThreadId)).toEqual({
+      expect(readLatestFinishedReceiptFromDatabase(databasePath, checkoutThreadId)).toEqual({
         receipt: codeReceipt,
         stale: false,
       });
@@ -620,16 +620,16 @@ describe("replayable run case journal projection", () => {
   it("marks a Work thread's latest receipt stale in read-only database inspection when a file-writing tool effect settles afterwards", () => {
     const { databasePath, journal, receipts, personMemory } = openTestJournal();
     try {
-      const workThreadId = randomUUID();
+      const folderThreadId = randomUUID();
       const turnId = randomUUID();
       appendEvent(journal, {
         aggregateType: "work-thread",
-        aggregateId: workThreadId,
+        aggregateId: folderThreadId,
         expectedVersion: 0,
         eventName: "work.thread-created@1",
         payload: {
           thread: {
-            id: workThreadId,
+            id: folderThreadId,
             projectId: String(WORK_PROJECT_ID),
             title: "Folder edit test",
             providerInstanceId: String(PROVIDER_A),
@@ -645,7 +645,7 @@ describe("replayable run case journal projection", () => {
         payload: {
           kind: "turn-accepted",
           requestId: randomUUID(),
-          threadId: workThreadId,
+          threadId: folderThreadId,
           turnId,
           projectId: String(WORK_PROJECT_ID),
           prompt: "Update the release checklist.",
@@ -656,7 +656,7 @@ describe("replayable run case journal projection", () => {
         },
       });
       const receipt = makeReceipt({
-        threadId: workThreadId,
+        threadId: folderThreadId,
         mode: "work",
         projectId: WORK_PROJECT_ID,
         turnId,
@@ -664,7 +664,7 @@ describe("replayable run case journal projection", () => {
       });
       receipts.record(receipt);
 
-      expect(readLatestFinishedReceiptFromDatabase(databasePath, workThreadId)).toEqual({
+      expect(readLatestFinishedReceiptFromDatabase(databasePath, folderThreadId)).toEqual({
         receipt,
         stale: false,
       });
@@ -677,7 +677,7 @@ describe("replayable run case journal projection", () => {
         expectedVersion: 0,
         eventName: TOOL_EFFECT_EVENT_NAMES.intended,
         payload: {
-          threadId: workThreadId,
+          threadId: folderThreadId,
           toolCallId,
           toolName: "Write",
         },
@@ -688,13 +688,13 @@ describe("replayable run case journal projection", () => {
         expectedVersion: 1,
         eventName: TOOL_EFFECT_EVENT_NAMES.settled,
         payload: {
-          threadId: workThreadId,
+          threadId: folderThreadId,
           toolCallId,
           outcome: "succeeded",
         },
       });
 
-      expect(readLatestFinishedReceiptFromDatabase(databasePath, workThreadId)).toEqual({
+      expect(readLatestFinishedReceiptFromDatabase(databasePath, folderThreadId)).toEqual({
         receipt,
         stale: true,
       });
@@ -707,7 +707,7 @@ describe("replayable run case journal projection", () => {
     const { databasePath, connection, journal, receipts, personMemory } = openTestJournal();
     try {
       // Work: Turn 1 -> Receipt 1 -> Rewind Turn 1 -> Replacement Turn 2 -> Receipt 2.
-      const workThreadId = randomUUID();
+      const folderThreadId = randomUUID();
       const workReq1 = randomUUID();
       const workTurn1 = randomUUID();
       const workTurn2 = randomUUID();
@@ -719,7 +719,7 @@ describe("replayable run case journal projection", () => {
         payload: {
           kind: "turn-accepted",
           requestId: workReq1,
-          threadId: workThreadId,
+          threadId: folderThreadId,
           turnId: workTurn1,
           projectId: String(WORK_PROJECT_ID),
           prompt: "Original Work request before rewind",
@@ -730,7 +730,7 @@ describe("replayable run case journal projection", () => {
         },
       });
       const workReceipt1 = makeReceipt({
-        threadId: workThreadId,
+        threadId: folderThreadId,
         mode: "work",
         projectId: WORK_PROJECT_ID,
         turnId: workTurn1,
@@ -746,7 +746,7 @@ describe("replayable run case journal projection", () => {
         payload: {
           kind: "thread-rewound",
           rewindId: randomUUID(),
-          threadId: workThreadId,
+          threadId: folderThreadId,
           removedRequestIds: [workReq1],
         },
       });
@@ -758,7 +758,7 @@ describe("replayable run case journal projection", () => {
         payload: {
           kind: "turn-accepted",
           requestId: randomUUID(),
-          threadId: workThreadId,
+          threadId: folderThreadId,
           turnId: workTurn2,
           projectId: String(WORK_PROJECT_ID),
           prompt: "Replacement Work request after rewind",
@@ -769,7 +769,7 @@ describe("replayable run case journal projection", () => {
         },
       });
       const workReceipt2 = makeReceipt({
-        threadId: workThreadId,
+        threadId: folderThreadId,
         mode: "work",
         projectId: WORK_PROJECT_ID,
         turnId: workTurn2,
@@ -779,7 +779,7 @@ describe("replayable run case journal projection", () => {
       receipts.record(workReceipt2);
 
       // Code: Turn 1 -> Receipt 1 -> Rewind Turn 1 -> Replacement Turn 2 -> Receipt 2.
-      const codeThreadId = randomUUID();
+      const checkoutThreadId = randomUUID();
       const codeOp1 = randomUUID();
       const codeOpRewind = randomUUID();
       const codeOp2 = randomUUID();
@@ -800,7 +800,7 @@ describe("replayable run case journal projection", () => {
         eventName: "code.operation-event-recorded@1",
         payload: {
           operationId: codeOp1,
-          threadId: codeThreadId,
+          threadId: checkoutThreadId,
           event: {
             kind: "conversation-turn-started",
             providerInstanceId: String(PROVIDER_A),
@@ -810,7 +810,7 @@ describe("replayable run case journal projection", () => {
         },
       });
       const codeReceipt1 = makeReceipt({
-        threadId: codeThreadId,
+        threadId: checkoutThreadId,
         mode: "code",
         projectId: CODE_PROJECT_ID,
         turnId: codeOp1,
@@ -825,7 +825,7 @@ describe("replayable run case journal projection", () => {
         eventName: "code.operation-event-recorded@1",
         payload: {
           operationId: codeOpRewind,
-          threadId: codeThreadId,
+          threadId: checkoutThreadId,
           event: {
             kind: "operation-result",
             result: {
@@ -843,7 +843,7 @@ describe("replayable run case journal projection", () => {
         eventName: "code.operation-event-recorded@1",
         payload: {
           operationId: codeOp2,
-          threadId: codeThreadId,
+          threadId: checkoutThreadId,
           event: {
             kind: "conversation-turn-started",
             providerInstanceId: String(PROVIDER_A),
@@ -853,7 +853,7 @@ describe("replayable run case journal projection", () => {
         },
       });
       const codeReceipt2 = makeReceipt({
-        threadId: codeThreadId,
+        threadId: checkoutThreadId,
         mode: "code",
         projectId: CODE_PROJECT_ID,
         turnId: codeOp2,

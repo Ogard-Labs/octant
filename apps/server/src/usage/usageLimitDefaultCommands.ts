@@ -15,7 +15,7 @@ import {
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import type { ChatServiceExecutionContext } from "../chat/chatService";
 import type { CodeServiceExecutionContext } from "../code/codeService";
-import type { WorkThreadExecutionContext } from "../work/workThreadService";
+import type { FolderThreadExecutionContext } from "../work/folderThreadService";
 import type { UsageLimitStop } from "./usageLimitDefaults";
 
 export interface UsageLimitDefaultCommandPorts {
@@ -33,7 +33,7 @@ export interface UsageLimitDefaultCommandPorts {
     readonly execute: (
       windowId: WindowId,
       input: unknown,
-      context?: WorkThreadExecutionContext,
+      context?: FolderThreadExecutionContext,
     ) => Promise<unknown>;
   };
   readonly code: {

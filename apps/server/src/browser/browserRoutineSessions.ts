@@ -12,7 +12,7 @@ import {
   type ToolHostId,
 } from "@octant/contracts";
 import type { AppToolThreadLevel } from "@octant/domain";
-import { recognizedManagedWorktreeCheckoutId } from "../code/managedCodeThreadCreation";
+import { recognizedManagedWorktreeCheckoutId } from "../code/managedCheckoutThreadCreation";
 import type { CurrentBrowserSessionTarget } from "./browserSessionGrants";
 import { withToolFamilyHelp, type AppManagedToolSet } from "../providers/appManagedToolSet";
 import { BROWSER_TOOL_DEFINITION, browserToolHelp } from "./browserToolDefinition";

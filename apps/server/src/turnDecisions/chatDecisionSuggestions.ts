@@ -1,5 +1,5 @@
 import type { ThreadId } from "@octant/contracts/thread-id";
-import type { ChatNavigationThread, ChatThreadView } from "@octant/contracts/chat";
+import type { ChatNavigationThread, FolderlessThreadView } from "@octant/contracts/chat";
 import type { DecisionSuggestion } from "@octant/contracts/pending-requests";
 import { activeChatTurns, chatTurnAnsweredAttempt, inferDecisionSuggestions } from "@octant/domain";
 import { suggestionKey } from "./decisionHistory";
@@ -8,7 +8,7 @@ interface Sources {
   readonly threads: () => ReadonlyArray<ChatNavigationThread>;
   /** The same active project, visible Chat and mode boundary as a pending question. */
   readonly listed: (id: string) => boolean;
-  readonly read: (id: ThreadId) => ChatThreadView | undefined;
+  readonly read: (id: ThreadId) => FolderlessThreadView | undefined;
 }
 
 interface Cached {
@@ -72,7 +72,7 @@ export class ChatDecisionSuggestions {
   }
 }
 
-function fromConversation(view: ChatThreadView): ReadonlyArray<DecisionSuggestion> {
+function fromConversation(view: FolderlessThreadView): ReadonlyArray<DecisionSuggestion> {
   const { thread } = view;
   const content = new Map(view.contents.map((part) => [part.contentId, part]));
   return activeChatTurns(view.turns).flatMap((turn) => {

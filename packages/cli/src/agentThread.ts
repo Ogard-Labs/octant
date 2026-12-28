@@ -4,7 +4,7 @@ import { resolve, sep } from "node:path";
 import {
   MAX_CODE_CONVERSATION_PAGE_SIZE,
   MAX_CODE_EVIDENCE_BATCH_ITEMS,
-  ChatThreadView,
+  FolderlessThreadView,
   type OctantMode,
   type ThreadWithFolderGrant,
   ChatCommandResult,
@@ -16,14 +16,14 @@ import {
   CodeEvidenceBatchResponse,
   CodeEvidenceReference,
   CodeOperationResult,
-  CodeThreadView,
+  CheckoutThreadView,
   ProjectBootstrap,
   type PermissionMode,
   type Questionnaire,
-  WorkThreadBootstrap,
-  WorkThreadView,
-  WorkThreadCommandResult,
-  WorkThreadTranscript,
+  FolderThreadBootstrap,
+  FolderThreadView,
+  FolderThreadCommandResult,
+  FolderThreadTranscript,
   decodeHostAnswer,
 } from "@octant/contracts";
 import {
@@ -32,7 +32,7 @@ import {
   lastTurnTimes,
   threadActivityTime,
   validateQuestionnaireAnswer,
-  workThreadAccessOfMode,
+  folderAccessOfMode,
 } from "@octant/domain";
 import {
   answerAgentTurnQuestion,
@@ -153,7 +153,7 @@ export function isAgentSnapshotRunning(snapshot: AgentThreadSnapshot | undefined
 }
 
 /** The question the newest turn is parked on, if its attempt is still waiting for the answer. */
-export function pendingQuestionOf(view: ChatThreadView): AgentPendingQuestion | undefined {
+export function pendingQuestionOf(view: FolderlessThreadView): AgentPendingQuestion | undefined {
   const attempt = view.turns.at(-1)?.attempts.at(-1);
   const question = attempt?.outcome === "waiting" ? attempt.pendingQuestion : undefined;
   if (question === undefined) return undefined;
@@ -206,7 +206,7 @@ export function questionnaireAnswerText(
     : { kind: "refused", message: step.note ?? "That answer does not fit the question." };
 }
 
-export function snapshotFromChat(view: ChatThreadView): AgentThreadSnapshot {
+export function snapshotFromChat(view: FolderlessThreadView): AgentThreadSnapshot {
   const bodies = new Map(view.contents.map((content) => [String(content.contentId), content.body]));
   const pendingQuestion = pendingQuestionOf(view);
   return {
@@ -251,9 +251,9 @@ export function agentThreadPort(
   mode: OctantMode,
   threadId: string,
 ): AgentThreadPort {
-  if (mode === "work") return workThreadPort(session, threadId);
-  if (mode === "code") return codeThreadPort(session, threadId);
-  return chatThreadPort(session, threadId);
+  if (mode === "work") return folderThreadPort(session, threadId);
+  if (mode === "code") return checkoutThreadPort(session, threadId);
+  return folderlessThreadPort(session, threadId);
 }
 
 function turnSendFailure(response: LocalControlResponse): HostRefusal {
@@ -265,14 +265,18 @@ function turnSendFailure(response: LocalControlResponse): HostRefusal {
   return { kind: "refused", message: refusalMessage(response, "The host refused the turn.") };
 }
 
-function chatThreadPort(session: OpenedLocalControlSession, threadId: string): AgentThreadPort {
-  let view: ChatThreadView | undefined;
+function folderlessThreadPort(
+  session: OpenedLocalControlSession,
+  threadId: string,
+): AgentThreadPort {
+  let view: FolderlessThreadView | undefined;
   const load = async () => {
     const response = await session.send({
       path: `/api/chat/threads/${encodeURIComponent(threadId)}`,
       method: "GET",
     });
-    view = response.status === 200 ? decodeHostAnswer(ChatThreadView)(response.body) : undefined;
+    view =
+      response.status === 200 ? decodeHostAnswer(FolderlessThreadView)(response.body) : undefined;
     return view;
   };
   return {
@@ -325,7 +329,7 @@ function chatThreadPort(session: OpenedLocalControlSession, threadId: string): A
 
 // ── Work ─────────────────────────────────────────────────────────────────────
 
-function workThreadPort(session: OpenedLocalControlSession, threadId: string): AgentThreadPort {
+function folderThreadPort(session: OpenedLocalControlSession, threadId: string): AgentThreadPort {
   let thread: ThreadWithFolderGrant | undefined;
   const loadThread = async () => {
     // The list read leaves archived threads out; a host that predates the
@@ -335,13 +339,13 @@ function workThreadPort(session: OpenedLocalControlSession, threadId: string): A
       method: "GET",
     });
     if (single.status === 200) {
-      thread = decodeHostAnswer(WorkThreadView)(single.body).thread;
+      thread = decodeHostAnswer(FolderThreadView)(single.body).thread;
       return thread;
     }
     if (single.status !== 404) return undefined;
     const response = await session.send({ path: "/api/work/threads/bootstrap", method: "GET" });
     if (response.status !== 200) return undefined;
-    thread = decodeHostAnswer(WorkThreadBootstrap)(response.body).threads.find(
+    thread = decodeHostAnswer(FolderThreadBootstrap)(response.body).threads.find(
       (entry) => String(entry.id) === threadId,
     );
     return thread;
@@ -352,7 +356,7 @@ function workThreadPort(session: OpenedLocalControlSession, threadId: string): A
       method: "GET",
     });
     return response.status === 200
-      ? decodeHostAnswer(WorkThreadTranscript)(response.body)
+      ? decodeHostAnswer(FolderThreadTranscript)(response.body)
       : undefined;
   };
   return {
@@ -467,7 +471,7 @@ function workThreadPort(session: OpenedLocalControlSession, threadId: string): A
 // ── Code ─────────────────────────────────────────────────────────────────────
 
 /** How many of a Code thread's newest turns the terminal shows. */
-export const CODE_THREAD_TURNS = 50;
+export const CHECKOUT_THREAD_TURNS = 50;
 /** The forward walk's page bound, for a host without the window read. */
 const MAX_CODE_FORWARD_PAGES = 100;
 
@@ -477,13 +481,15 @@ interface CodeTurnsShown {
   readonly hasEarlier: boolean;
 }
 
-function codeThreadPort(session: OpenedLocalControlSession, threadId: string): AgentThreadPort {
+function checkoutThreadPort(session: OpenedLocalControlSession, threadId: string): AgentThreadPort {
   const view = async () => {
     const response = await session.send({
       path: `/api/code/threads/${encodeURIComponent(threadId)}`,
       method: "GET",
     });
-    return response.status === 200 ? decodeHostAnswer(CodeThreadView)(response.body) : undefined;
+    return response.status === 200
+      ? decodeHostAnswer(CheckoutThreadView)(response.body)
+      : undefined;
   };
   const path = `/api/code/threads/${encodeURIComponent(threadId)}/conversation`;
   // A host without the window read answers 404 once and is then read forward.
@@ -513,7 +519,7 @@ function codeThreadPort(session: OpenedLocalControlSession, threadId: string): A
       cursor = page.nextCursor;
     }
     let first = pages.length;
-    for (let counted = 0; first > 0 && counted < CODE_THREAD_TURNS;) {
+    for (let counted = 0; first > 0 && counted < CHECKOUT_THREAD_TURNS;) {
       first -= 1;
       counted += pages[first]?.turns.length ?? 0;
     }
@@ -524,14 +530,14 @@ function codeThreadPort(session: OpenedLocalControlSession, threadId: string): A
     if (!reachedEnd) return undefined;
     const held = pages.slice(first).flatMap((page) => page.turns);
     return {
-      turns: held.slice(-CODE_THREAD_TURNS),
-      hasEarlier: forward.tailFrom > 0 || held.length > CODE_THREAD_TURNS,
+      turns: held.slice(-CHECKOUT_THREAD_TURNS),
+      hasEarlier: forward.tailFrom > 0 || held.length > CHECKOUT_THREAD_TURNS,
     };
   };
   const conversation = async (): Promise<CodeTurnsShown | undefined> => {
     if (!forward.windowMissing) {
       const response = await session.send({
-        path: `${path}/window?limit=${CODE_THREAD_TURNS}`,
+        path: `${path}/window?limit=${CHECKOUT_THREAD_TURNS}`,
         method: "GET",
       });
       if (response.status === 200) {
@@ -889,8 +895,7 @@ export async function createAgentThread(
   if (projectOpened.kind === "refused") return projectOpened;
   if (mode === "work") {
     // A Work thread takes every level a Code thread does, Plan included.
-    const workAccess =
-      input.access === undefined ? undefined : workThreadAccessOfMode(input.access);
+    const workAccess = input.access === undefined ? undefined : folderAccessOfMode(input.access);
     const runFlag = input.fullAccessScope === "run" && workAccess === "full-access";
     const threadId = randomUUID();
     const response = await session.send({
@@ -916,7 +921,7 @@ export async function createAgentThread(
         message: refusalMessage(response, "The host did not create the thread."),
       };
     }
-    const created = decodeHostAnswer(WorkThreadCommandResult)(response.body);
+    const created = decodeHostAnswer(FolderThreadCommandResult)(response.body);
     if (!("kind" in created) || created.kind !== "thread-created") {
       return { kind: "refused", message: "The host did not create the thread." };
     }
@@ -1178,7 +1183,7 @@ export async function openChatAgentThread(
       message: refusalMessage(response, `No thread ${threadId} on this host.`),
     };
   }
-  const { thread } = decodeHostAnswer(ChatThreadView)(response.body);
+  const { thread } = decodeHostAnswer(FolderlessThreadView)(response.body);
   let project: { readonly id: string; readonly name: string } | undefined;
   if (thread.projectId !== undefined) {
     const projects = await session.send({ path: "/api/projects/bootstrap", method: "GET" });
@@ -1236,7 +1241,7 @@ async function projectThreads(
   const view =
     mode === "code"
       ? decodeHostAnswer(CodeNavigation)(response.body)
-      : decodeHostAnswer(WorkThreadBootstrap)(response.body);
+      : decodeHostAnswer(FolderThreadBootstrap)(response.body);
   // A turn is journaled beside its thread, so its last turn is listed apart:
   // in a Code read's activity, and on a Work read's runtime rows.
   const lastTurns = lastTurnTimes<string>(mode === "code" ? (view.activity ?? []) : view.runtime);

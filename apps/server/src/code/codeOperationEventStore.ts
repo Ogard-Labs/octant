@@ -38,7 +38,7 @@ import {
   type CodeProviderLimit,
   type CodeOperationId,
   type CodeTurnReviewCapture,
-  type CodeThreadActivity,
+  type CheckoutThreadActivity,
   type ProviderContextBreakdown,
   type ProviderInstanceId,
   type ProviderResumeCursor,
@@ -68,7 +68,7 @@ import {
 } from "../messageQueue/threadMessageSteeredRecord";
 import { activityOnlyAddedTextSince } from "../persistence/keptRows";
 import { foldCodeTurnUsage } from "@octant/domain";
-import { codeOperationEventIsTurnActivity } from "@octant/domain/code-thread-activity-policy";
+import { codeOperationEventIsTurnActivity } from "@octant/domain/checkout-thread-activity-policy";
 import { Schema } from "effect";
 import type { Journal } from "../persistence/journal";
 import {
@@ -1566,7 +1566,7 @@ export class CodeOperationEventStore {
    */
   withNavigationSummaries<T>(
     read: (withoutChildOrIssueEvents: ReadonlySet<ThreadId>) => T,
-    activity: ReadonlyArray<CodeThreadActivity> = [],
+    activity: ReadonlyArray<CheckoutThreadActivity> = [],
   ): T {
     const withoutChildOrIssueEvents = new Set<ThreadId>();
     for (const row of activity) {
@@ -1594,7 +1594,7 @@ export class CodeOperationEventStore {
    */
   threadListPullRequestHistories(
     threadIds: ReadonlyArray<ThreadId>,
-    activity: ReadonlyArray<CodeThreadActivity>,
+    activity: ReadonlyArray<CheckoutThreadActivity>,
   ): ReadonlyMap<string, ThreadSummaryRead> {
     const histories = new Map<string, ThreadSummaryRead>();
     const empty: ThreadSummaryRead = { status: "ok", frames: [] };

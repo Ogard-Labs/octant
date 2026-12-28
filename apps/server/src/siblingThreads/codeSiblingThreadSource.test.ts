@@ -20,7 +20,7 @@ const projectA = decodeProjectId("a1000000-0000-4000-8000-000000000001");
 const projectB = decodeProjectId("b1000000-0000-4000-8000-000000000001");
 const windowId = "a1000000-0000-4000-8000-0000000000ff" as WindowId;
 
-function codeThread(id: string, overrides: Record<string, unknown> = {}): ThreadWithCheckout {
+function checkoutThread(id: string, overrides: Record<string, unknown> = {}): ThreadWithCheckout {
   return decodeThreadWithCheckout({
     id,
     projectId: projectA,
@@ -93,12 +93,12 @@ function evidenceFor(input: {
 
 describe("Code sibling-thread state", () => {
   it("reports running work as working and work owed by the person as waiting for the person", () => {
-    const running = codeThread("a1000000-0000-4000-8000-000000000011");
-    const parked = codeThread("a1000000-0000-4000-8000-000000000012");
-    const unconfirmed = codeThread("a1000000-0000-4000-8000-000000000013");
-    const interrupted = codeThread("a1000000-0000-4000-8000-000000000014");
-    const asked = codeThread("a1000000-0000-4000-8000-000000000015");
-    const pushWaiting = codeThread("a1000000-0000-4000-8000-000000000016");
+    const running = checkoutThread("a1000000-0000-4000-8000-000000000011");
+    const parked = checkoutThread("a1000000-0000-4000-8000-000000000012");
+    const unconfirmed = checkoutThread("a1000000-0000-4000-8000-000000000013");
+    const interrupted = checkoutThread("a1000000-0000-4000-8000-000000000014");
+    const asked = checkoutThread("a1000000-0000-4000-8000-000000000015");
+    const pushWaiting = checkoutThread("a1000000-0000-4000-8000-000000000016");
     const evidence = evidenceFor({
       threads: [running, parked, unconfirmed, interrupted, asked, pushWaiting],
       works: {
@@ -145,8 +145,8 @@ describe("Code sibling-thread state", () => {
   });
 
   it("reports a thread that never ran as idle since it was created, and lets only the latest turn speak", () => {
-    const fresh = codeThread("a1000000-0000-4000-8000-000000000021");
-    const finished = codeThread("a1000000-0000-4000-8000-000000000022");
+    const fresh = checkoutThread("a1000000-0000-4000-8000-000000000021");
+    const finished = checkoutThread("a1000000-0000-4000-8000-000000000022");
     const evidence = evidenceFor({
       threads: [fresh, finished],
       works: {
@@ -172,17 +172,17 @@ describe("Code sibling-thread state", () => {
 
 describe("Code sibling-thread source", () => {
   it("lists the persisted Code threads of the asked Project and marks completed and archived ones closed", () => {
-    const open = codeThread("a1000000-0000-4000-8000-000000000031");
-    const completed = codeThread("a1000000-0000-4000-8000-000000000032", {
+    const open = checkoutThread("a1000000-0000-4000-8000-000000000031");
+    const completed = checkoutThread("a1000000-0000-4000-8000-000000000032", {
       completedAt: "2026-10-14T07:00:00.000Z",
     });
-    const archived = codeThread("a1000000-0000-4000-8000-000000000033", {
+    const archived = checkoutThread("a1000000-0000-4000-8000-000000000033", {
       lifecycle: "archived",
     });
-    const snoozed = codeThread("a1000000-0000-4000-8000-000000000034", {
+    const snoozed = checkoutThread("a1000000-0000-4000-8000-000000000034", {
       snooze: { until: "2026-10-15T07:00:00.000Z", at: "2026-10-14T07:00:00.000Z" },
     });
-    const elsewhere = codeThread("a1000000-0000-4000-8000-000000000035", {
+    const elsewhere = checkoutThread("a1000000-0000-4000-8000-000000000035", {
       projectId: projectB,
     });
     const source = codeSiblingThreadSource(
@@ -210,7 +210,7 @@ describe("Code sibling-thread source", () => {
 
   it("resolves nothing for an id with no Code thread row, such as a child run or a deleted thread", () => {
     const source = codeSiblingThreadSource(
-      evidenceFor({ threads: [codeThread("a1000000-0000-4000-8000-000000000041")] }),
+      evidenceFor({ threads: [checkoutThread("a1000000-0000-4000-8000-000000000041")] }),
       windowId,
     );
 
@@ -220,7 +220,7 @@ describe("Code sibling-thread source", () => {
   });
 
   it("reads a transcript through the mention read for the turn's window", async () => {
-    const target = codeThread("a1000000-0000-4000-8000-000000000051");
+    const target = checkoutThread("a1000000-0000-4000-8000-000000000051");
     const evidence = evidenceFor({ threads: [target] });
     const source = codeSiblingThreadSource(evidence, windowId);
     const observeAnswerProvider = vi.fn();

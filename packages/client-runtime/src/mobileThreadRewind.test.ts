@@ -11,8 +11,8 @@ import {
   MOBILE_REWIND_FILES_UNAVAILABLE,
   buildMobileCodeRewindCommand,
   composerAfterRewind,
-  forkMobileChatThread,
-  forkMobileCodeThread,
+  forkMobileFolderlessThread,
+  forkMobileCheckoutThread,
   mobileChatMessages,
   mobileCodeRewindFilesOffer,
   mobileCodeTurnTargets,
@@ -20,9 +20,9 @@ import {
   mobileRewindScopes,
   mobileWorkTurnTargets,
   previewMobileCodeRewind,
-  rewindMobileChatThread,
-  rewindMobileCodeThread,
-  rewindMobileWorkThread,
+  rewindMobileFolderlessThread,
+  rewindMobileCheckoutThread,
+  rewindMobileFolderThread,
 } from "./mobileThreadRewind";
 import type { MobileRemoteTransport } from "./mobileInboxClient";
 
@@ -244,7 +244,11 @@ describe("mobile fork and rewind", () => {
       rewoundAt: "2026-11-01T10:00:00.000Z",
     });
     await expect(
-      rewindMobileChatThread({ transport, thread: chatView.thread as never, fromTurnId: uuid(2) }),
+      rewindMobileFolderlessThread({
+        transport,
+        thread: chatView.thread as never,
+        fromTurnId: uuid(2),
+      }),
     ).rejects.toThrow(); // the fixture thread is not a full thread, so the host answer is refused
     const request = authenticatedFetch.mock.calls[0]?.[0];
     expect(request?.path).toBe("/api/chat/commands");
@@ -259,7 +263,11 @@ describe("mobile fork and rewind", () => {
   it("tells the person nothing changed when the host reports a newer version", async () => {
     const { transport } = transportReturning({}, 409);
     await expect(
-      forkMobileChatThread({ transport, thread: chatView.thread as never, throughTurnId: uuid(1) }),
+      forkMobileFolderlessThread({
+        transport,
+        thread: chatView.thread as never,
+        throughTurnId: uuid(1),
+      }),
     ).rejects.toMatchObject({
       category: "stale",
       message: "The thread changed on the host. Nothing changed.",
@@ -274,7 +282,7 @@ describe("mobile fork and rewind", () => {
       removedTurns: 2,
       prompt: "second ask",
     });
-    const result = await rewindMobileWorkThread({
+    const result = await rewindMobileFolderThread({
       transport,
       threadId: uuid(800),
       fromRequestId: uuid(2),
@@ -292,7 +300,7 @@ describe("mobile fork and rewind", () => {
   it("asks the host to fork a Code thread through the turn the person chose", async () => {
     const { transport, authenticatedFetch } = transportReturning({ kind: "nope" });
     await expect(
-      forkMobileCodeThread({
+      forkMobileCheckoutThread({
         transport,
         sourceThreadId: uuid(700),
         sourceTitle: "Fix login",
@@ -487,7 +495,7 @@ describe("mobile fork and rewind", () => {
       );
     });
     await expect(
-      rewindMobileCodeThread(transport, {
+      rewindMobileCheckoutThread(transport, {
         threadId: uuid(700) as never,
         checkoutId: uuid(701) as never,
         fromOperationId: uuid(5),

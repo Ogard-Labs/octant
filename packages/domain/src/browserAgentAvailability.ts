@@ -6,7 +6,7 @@ import type {
   WorkAccess,
 } from "@octant/contracts";
 import { isToolAllowedByAllowlist } from "./agentProfilePolicy";
-import { workThreadAccessOf } from "./guardrailPolicy";
+import { folderAccessOf } from "./guardrailPolicy";
 
 export interface BrowserAgentFacts {
   readonly toolTransport: boolean | undefined;
@@ -58,7 +58,7 @@ export function appToolThreadLevel(
     executionPolicy:
       "executionPolicy" in thread
         ? thread.executionPolicy
-        : workThreadAccessOf(thread.access).executionPolicy,
+        : folderAccessOf(thread.access).executionPolicy,
     fullAccessSandbox: thread.fullAccessSandbox,
     ...(strict === undefined ? {} : { strict }),
     ...(projectCodeTrusted === undefined ? {} : { projectCodeTrusted }),

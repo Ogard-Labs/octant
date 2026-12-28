@@ -22,7 +22,7 @@ vi.mock("../remote/remoteProductClients", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../remote/remoteProductClients")>()),
   createRemoteProductClients: () => ({
     chat: api,
-    workThread: { execute: api.executeWork },
+    folderThread: { execute: api.executeWork },
     workTurn: { startFirstTurn: api.startWork },
   }),
 }));
@@ -78,7 +78,7 @@ vi.mock("../shell/DraftThreadWorkspace", async () => {
             disabled={props.creating}
             onClick={() => {
               if (props.mode === "code")
-                void props.onCreateCodeThread?.(
+                void props.onCreateCheckoutThread?.(
                   {
                     prompt: "Do it",
                     executionPolicy: "approval-gated",

@@ -1,5 +1,5 @@
 import type { ProjectId } from "@octant/contracts/projects";
-import type { CodeThreadProviderChoice } from "../code/codeThreadCreate";
+import type { CheckoutProviderChoice } from "../code/checkoutThreadCreate";
 
 /**
  * What a draft that named a Project resolves to. `unresolved-selection` is its
@@ -87,17 +87,17 @@ export function checkoutNotPreparedMessage(projectName: string): string {
  * no longer offers falls through rather than starting a thread nothing serves.
  */
 export function resolveWorkProviderChoice(
-  choices: ReadonlyArray<CodeThreadProviderChoice>,
-  selectedProviderInstanceId?: CodeThreadProviderChoice["instanceId"],
-  selectedModelId?: CodeThreadProviderChoice["modelId"],
+  choices: ReadonlyArray<CheckoutProviderChoice>,
+  selectedProviderInstanceId?: CheckoutProviderChoice["instanceId"],
+  selectedModelId?: CheckoutProviderChoice["modelId"],
   defaults?: {
-    readonly defaultProviderInstanceId?: CodeThreadProviderChoice["instanceId"] | undefined;
-    readonly defaultModelId?: CodeThreadProviderChoice["modelId"] | undefined;
+    readonly defaultProviderInstanceId?: CheckoutProviderChoice["instanceId"] | undefined;
+    readonly defaultModelId?: CheckoutProviderChoice["modelId"] | undefined;
   },
-): CodeThreadProviderChoice | undefined {
+): CheckoutProviderChoice | undefined {
   const find = (
-    instanceId: CodeThreadProviderChoice["instanceId"] | undefined,
-    modelId: CodeThreadProviderChoice["modelId"] | undefined,
+    instanceId: CheckoutProviderChoice["instanceId"] | undefined,
+    modelId: CheckoutProviderChoice["modelId"] | undefined,
   ) => choices.find((choice) => choice.instanceId === instanceId && choice.modelId === modelId);
   return (
     find(selectedProviderInstanceId, selectedModelId) ??
@@ -114,23 +114,23 @@ export function resolveWorkProviderChoice(
  * fallback: the shared draft choice, which Chat and Code picks also move.
  */
 export function resolveWorkDraftChoice(input: {
-  readonly choices: ReadonlyArray<CodeThreadProviderChoice>;
+  readonly choices: ReadonlyArray<CheckoutProviderChoice>;
   readonly settingsStatus: "loading" | "ready" | "unsupported";
   readonly defaults?:
     | {
-        readonly defaultProviderInstanceId?: CodeThreadProviderChoice["instanceId"] | undefined;
-        readonly defaultModelId?: CodeThreadProviderChoice["modelId"] | undefined;
+        readonly defaultProviderInstanceId?: CheckoutProviderChoice["instanceId"] | undefined;
+        readonly defaultModelId?: CheckoutProviderChoice["modelId"] | undefined;
       }
     | undefined;
   readonly workSelection?: {
-    readonly providerInstanceId: CodeThreadProviderChoice["instanceId"];
-    readonly modelId: CodeThreadProviderChoice["modelId"];
+    readonly providerInstanceId: CheckoutProviderChoice["instanceId"];
+    readonly modelId: CheckoutProviderChoice["modelId"];
   };
   readonly sharedSelection?: {
-    readonly providerInstanceId: CodeThreadProviderChoice["instanceId"];
-    readonly modelId: CodeThreadProviderChoice["modelId"];
+    readonly providerInstanceId: CheckoutProviderChoice["instanceId"];
+    readonly modelId: CheckoutProviderChoice["modelId"];
   };
-}): CodeThreadProviderChoice | undefined {
+}): CheckoutProviderChoice | undefined {
   if (input.settingsStatus === "loading") return undefined;
   const selection =
     input.workSelection ??

@@ -63,8 +63,8 @@ describe("wireThreadNotifications live-status precedence", () => {
       const hostId = decodeStableHostId("11111111-1111-4111-8111-111111111111");
       const deviceId = "22222222-2222-4222-8222-222222222222";
       const privateId = "66666666-6666-4666-8666-666666666666";
-      const workThreadId = "33333333-3333-4333-8333-333333333333";
-      const codeThreadId = "44444444-4444-4444-8444-444444444444";
+      const folderThreadId = "33333333-3333-4333-8333-333333333333";
+      const checkoutThreadId = "44444444-4444-4444-8444-444444444444";
       const projectId = "55555555-5555-4555-8555-555555555555";
       const nowIso = "2026-11-28T12:00:00.000Z" as UtcTimestamp;
 
@@ -109,8 +109,8 @@ describe("wireThreadNotifications live-status precedence", () => {
       };
 
       const activeTurns = new Map<string, LiveTurnFacts>([
-        [workThreadId, { turnStartedAt: nowIso }],
-        [codeThreadId, { turnStartedAt: nowIso, turnProgress: { completed: 1, total: 3 } }],
+        [folderThreadId, { turnStartedAt: nowIso }],
+        [checkoutThreadId, { turnStartedAt: nowIso, turnProgress: { completed: 1, total: 3 } }],
       ]);
 
       let workerRequests: ReturnType<
@@ -129,11 +129,11 @@ describe("wireThreadNotifications live-status precedence", () => {
             ? { id, title: "Private", lifecycle: "active", toolsOff: true }
             : undefined,
         readThreadsWithCheckout: () => [
-          { id: codeThreadId, projectId, title: "Code fix", updatedAt: nowIso },
+          { id: checkoutThreadId, projectId, title: "Code fix", updatedAt: nowIso },
         ],
         readThreadWithCheckout: (id: unknown) =>
-          String(id) === codeThreadId
-            ? { id: codeThreadId, projectId, title: "Code fix", updatedAt: nowIso }
+          String(id) === checkoutThreadId
+            ? { id: checkoutThreadId, projectId, title: "Code fix", updatedAt: nowIso }
             : undefined,
         journal: {
           append: () => ({ globalSequences: [1], aggregateVersion: 1 }),
@@ -147,10 +147,10 @@ describe("wireThreadNotifications live-status precedence", () => {
         },
       };
 
-      const workThreadProjection = {
+      const folderThreadProjection = {
         list: () => [
           {
-            id: workThreadId,
+            id: folderThreadId,
             projectId,
             title: "Work task",
             lifecycle: "active",
@@ -158,9 +158,9 @@ describe("wireThreadNotifications live-status precedence", () => {
           },
         ],
         read: (id: unknown) =>
-          String(id) === workThreadId
+          String(id) === folderThreadId
             ? {
-                id: workThreadId,
+                id: folderThreadId,
                 projectId,
                 title: "Work task",
                 lifecycle: "active",
@@ -187,11 +187,11 @@ describe("wireThreadNotifications live-status precedence", () => {
               chatService: { hasOpenQuestion: () => false },
               codeOperationRuntime: { hasOpenTurnRequest: () => true },
               coordinatorEscalations: {
-                openFor: (threadId) => (threadId === codeThreadId ? workerRequests : []),
+                openFor: (threadId) => (threadId === checkoutThreadId ? workerRequests : []),
               },
               coordinatorService: { answerWaits: () => answerWaits },
               workCoordinatorProjection: new WorkCoordinatorProjection(),
-              workThreadProjection: workThreadProjection as never,
+              folderThreadProjection: folderThreadProjection as never,
               liveTurns: {
                 read: (threadId: string) => activeTurns.get(threadId),
               },
@@ -201,10 +201,10 @@ describe("wireThreadNotifications live-status precedence", () => {
             const codeEvent = (event: unknown) => ({
               eventName: "code.operation-event-recorded@1",
               aggregateId: "turn",
-              payload: { threadId: codeThreadId, operationId: "turn", cursor: ++cursor, event },
+              payload: { threadId: checkoutThreadId, operationId: "turn", cursor: ++cursor, event },
             });
             const approval = workRequestEvents(
-              workThreadId,
+              folderThreadId,
               projectId,
               "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
               { kind: "approval", action: "run-terminal-command", description: "Run tests" },
@@ -229,7 +229,9 @@ describe("wireThreadNotifications live-status precedence", () => {
             };
 
             const whileWaiting = lastLive();
-            expect(whileWaiting.rows.find((row) => row.threadId === codeThreadId)).toMatchObject({
+            expect(
+              whileWaiting.rows.find((row) => row.threadId === checkoutThreadId),
+            ).toMatchObject({
               turnStartedAt: nowIso,
               turnProgress: { completed: 1, total: 3 },
             });
@@ -237,8 +239,8 @@ describe("wireThreadNotifications live-status precedence", () => {
             expect(
               whileWaiting.rows.map((row) => ({ threadId: row.threadId, status: row.status })),
             ).toEqual([
-              { threadId: workThreadId, status: "approval-needed" },
-              { threadId: codeThreadId, status: "needs-input" },
+              { threadId: folderThreadId, status: "approval-needed" },
+              { threadId: checkoutThreadId, status: "needs-input" },
             ]);
 
             // The provider can withdraw just one ask without a turn update.
@@ -271,7 +273,7 @@ describe("wireThreadNotifications live-status precedence", () => {
             expect((yield* redraw()).counts.needsYou).toBe(0);
             committedListener?.({ events: [approval("delivery-released")] });
             expect((yield* redraw()).rows).toContainEqual(
-              expect.objectContaining({ threadId: workThreadId, status: "approval-needed" }),
+              expect.objectContaining({ threadId: folderThreadId, status: "approval-needed" }),
             );
             // 2. Both asks settle while the turns remain registered in LiveTurnRegistry.
             const resolution = { kind: "approval", approved: true } as const;
@@ -304,14 +306,14 @@ describe("wireThreadNotifications live-status precedence", () => {
               Effect.promise(async () => {
                 vi.setSystemTime(Date.now() + LIVE_STATUS_LIMITS.normalMinIntervalMs);
                 answerWaits = !paused && !removed;
-                const scope = { mode: "code", threadId: codeThreadId };
+                const scope = { mode: "code", threadId: checkoutThreadId };
                 committedListener?.({
                   events: [
                     {
                       eventName: THREAD_MESSAGE_QUEUE_CHANGED,
                       aggregateId: "queue",
                       payload: {
-                        threadId: codeThreadId,
+                        threadId: checkoutThreadId,
                         state: { scope, paused, items: removed ? [] : [{ messageId }] },
                       },
                     },
@@ -329,7 +331,7 @@ describe("wireThreadNotifications live-status precedence", () => {
             // 3. In-memory waiting ask on a running Code thread also takes precedence over working.
             let browserPending = true;
             notifications.notifyWaitingAsk(
-              { threadId: codeThreadId, askId: "browser-ask-1" },
+              { threadId: checkoutThreadId, askId: "browser-ask-1" },
               () => browserPending,
             );
             yield* Effect.promise(() => notifications.liveStatusNotifications.flush());
@@ -341,9 +343,9 @@ describe("wireThreadNotifications live-status precedence", () => {
               working: 1,
               done: 0,
             });
-            expect(afterInMemoryAsk.rows.find((row) => row.threadId === codeThreadId)?.status).toBe(
-              "approval-needed",
-            );
+            expect(
+              afterInMemoryAsk.rows.find((row) => row.threadId === checkoutThreadId)?.status,
+            ).toBe("approval-needed");
 
             // The child still needs a reply after the parent completes. The
             // host-held approval also stays current until its owner lets go.
@@ -352,21 +354,21 @@ describe("wireThreadNotifications live-status precedence", () => {
               events: [
                 {
                   eventName: "native-harness-question-asked@1",
-                  aggregateId: workThreadId,
+                  aggregateId: folderThreadId,
                   payload: { id: "child-question", source: { runId: "child" } },
                 },
                 {
                   eventName: "work.turn-updated@1",
                   aggregateId: "work-parent",
-                  payload: { threadId: workThreadId, turnId: "work-parent", status: "completed" },
+                  payload: { threadId: folderThreadId, turnId: "work-parent", status: "completed" },
                 },
                 {
                   eventName: "code.runtime-work-updated@1",
-                  aggregateId: codeThreadId,
+                  aggregateId: checkoutThreadId,
                   payload: {
                     work: {
                       id: "turn",
-                      threadId: codeThreadId,
+                      threadId: checkoutThreadId,
                       kind: "provider-turn",
                       state: "completed",
                     },
@@ -377,8 +379,8 @@ describe("wireThreadNotifications live-status precedence", () => {
             const afterParents = yield* redraw();
             expect(afterParents.rows).toEqual(
               expect.arrayContaining([
-                expect.objectContaining({ threadId: workThreadId, status: "needs-input" }),
-                expect.objectContaining({ threadId: codeThreadId, status: "approval-needed" }),
+                expect.objectContaining({ threadId: folderThreadId, status: "needs-input" }),
+                expect.objectContaining({ threadId: checkoutThreadId, status: "approval-needed" }),
               ]),
             );
             browserPending = false;
@@ -386,7 +388,7 @@ describe("wireThreadNotifications live-status precedence", () => {
               events: [
                 {
                   eventName: "native-harness-question-settled@1",
-                  aggregateId: workThreadId,
+                  aggregateId: folderThreadId,
                   payload: { questionId: "child-question", status: "cancelled" },
                 },
               ],
@@ -476,7 +478,7 @@ function wireRequestPhone(
           replayAggregate: () => [],
         },
       } as never,
-      workThreadProjection: {
+      folderThreadProjection: {
         read: () => (thread.mode === "work" ? task : undefined),
       } as never,
       workCoordinatorProjection: new WorkCoordinatorProjection(),
@@ -829,7 +831,7 @@ it("releases only unanswered requests outside the open native conversation", asy
                   replayAggregate: () => [],
                 },
               } as never,
-              workThreadProjection: {
+              folderThreadProjection: {
                 read: (id: string) => (id === work ? thread(id) : undefined),
               } as never,
               workCoordinatorProjection: new WorkCoordinatorProjection(),

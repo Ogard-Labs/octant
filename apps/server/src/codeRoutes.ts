@@ -99,8 +99,8 @@ import {
   decodeCodeProjectPullRequestActionOutcome,
   decodeCodeProjectPullRequestActionContext,
   decodeCodeProjectPullRequestActionContextQuery,
-  decodeCodeProjectPullRequestWorkThreadCommand,
-  decodeCodeProjectPullRequestWorkThreadOutcome,
+  decodeCodeProjectPullRequestImplementationThreadCommand,
+  decodeCodeProjectPullRequestImplementationThreadOutcome,
   decodeCodeProjectPullRequestMergeCommand,
   decodeCodeProjectPullRequestMergeOutcome,
   decodeCodeProjectPullRequestStackMergeCommand,
@@ -112,7 +112,7 @@ import {
   decodeCodeProjectPullRequestSwitchTarget,
   decodeCodeProjectPullRequestSwitchesView,
   CodeProjectPullRequestForgeTarget,
-  decodeCodeThreadComposerActivity,
+  decodeCheckoutThreadComposerActivity,
   decodeCodeCommand,
   decodeCodeEvidenceReference,
   decodeCodeEvidenceBatchRequest,
@@ -150,8 +150,8 @@ import {
   decodeCodeRepositoryTestListing,
   decodeCodeRepositoryTestStatus,
   decodeCodeProjectFilePath,
-  decodeCodeThreadFollowUpUpdated,
-  decodeCodeThreadFollowUpView,
+  decodeCheckoutThreadFollowUpUpdated,
+  decodeCheckoutThreadFollowUpView,
   decodeThreadId,
   type ThreadId,
   type CodeBoardQuery,
@@ -167,8 +167,8 @@ import {
   type CodeProjectPullRequestActionOutcome,
   type CodeProjectPullRequestActionContext,
   type CodeProjectPullRequestActionContextQuery,
-  type CodeProjectPullRequestWorkThreadCommand,
-  type CodeProjectPullRequestWorkThreadOutcome,
+  type CodeProjectPullRequestImplementationThreadCommand,
+  type CodeProjectPullRequestImplementationThreadOutcome,
   type CodeProjectPullRequestMergeCommand,
   type CodeProjectPullRequestStackMergeCommand,
   type CodeProjectPullRequestStackMergeOutcome,
@@ -179,7 +179,7 @@ import {
   type CodeProjectPullRequestSwitchOutcome,
   type CodeProjectPullRequestSwitchTarget,
   type CodeProjectPullRequestSwitchesView,
-  type CodeThreadComposerActivity,
+  type CheckoutThreadComposerActivity,
   type CodeAttachmentId,
   type CodeAttachmentMediaType,
   type CodeAttachmentReference,
@@ -225,9 +225,9 @@ import {
   type CodeRelativePath,
   type CodeRepositoryTestListing,
   type CodeRepositoryTestStatus,
-  type CodeThreadFollowUpUpdated,
-  type CodeThreadFollowUpView,
-  type CodeThreadView,
+  type CheckoutThreadFollowUpUpdated,
+  type CheckoutThreadFollowUpView,
+  type CheckoutThreadView,
   type WindowId,
   decodeCodeArchivedThreads,
   decodeCodeToolchainInventory,
@@ -273,7 +273,7 @@ import {
 import type { CodeDebugService } from "./code/codeDebugService";
 import type { CodeLanguageService } from "./code/codeLanguageService";
 import type { CodeService, CodeServiceExecutionContext } from "./code/codeService";
-import type { ThreadListBoardCard } from "./code/codeThreadBoardService";
+import type { ThreadListBoardCard } from "./code/checkoutBoardService";
 import type { FileIdentity } from "./code/fileOperationPort";
 import type {
   ProjectTerminalService,
@@ -454,7 +454,7 @@ export interface CodeRouteService {
     authenticatedWindowId: WindowId,
     threadId: ThreadId,
     reads?: Readonly<{ worktreeCleanup?: boolean }>,
-  ) => Promise<CodeThreadView> | CodeThreadView;
+  ) => Promise<CheckoutThreadView> | CheckoutThreadView;
   readonly execute: (
     authenticatedWindowId: WindowId,
     command: CodeCommand,
@@ -582,13 +582,13 @@ export interface CodeRouteService {
     caller: "local-window" | "remote-device",
   ) => Promise<CodeProjectPullRequestActionContext>;
   /** Starts a dedicated PR-branch worktree Code thread and links the PR. */
-  readonly startProjectPullRequestWorkThread?: (
+  readonly startProjectPullRequestImplementationThread?: (
     authenticatedWindowId: WindowId,
-    command: CodeProjectPullRequestWorkThreadCommand,
+    command: CodeProjectPullRequestImplementationThreadCommand,
     signal: AbortSignal,
     caller: "local-window" | "remote-device",
     actor?: EventActor,
-  ) => Promise<CodeProjectPullRequestWorkThreadOutcome>;
+  ) => Promise<CodeProjectPullRequestImplementationThreadOutcome>;
   /** A pull request's Merge when ready and Auto-fix switches. */
   readonly queryProjectPullRequestSwitches?: (
     authenticatedWindowId: WindowId,
@@ -612,7 +612,7 @@ export interface CodeRouteService {
   /** A window's person is composing in a Code thread; Auto-fix holds back. */
   readonly noteComposerActivity?: (
     authenticatedWindowId: WindowId,
-    activity: CodeThreadComposerActivity,
+    activity: CheckoutThreadComposerActivity,
   ) => Promise<void> | void;
   /**
    * The Project's planner designation and proposals. Optional like the board:
@@ -636,11 +636,11 @@ export interface CodeRouteService {
   readonly readFollowUp?: (
     authenticatedWindowId: WindowId,
     threadId: ThreadId,
-  ) => Promise<CodeThreadFollowUpView> | CodeThreadFollowUpView;
+  ) => Promise<CheckoutThreadFollowUpView> | CheckoutThreadFollowUpView;
   readonly executeFollowUp?: (
     authenticatedWindowId: WindowId,
     command: CodeFollowUpCommand,
-  ) => Promise<CodeThreadFollowUpUpdated> | CodeThreadFollowUpUpdated;
+  ) => Promise<CheckoutThreadFollowUpUpdated> | CheckoutThreadFollowUpUpdated;
   readonly readContent: (
     authenticatedWindowId: WindowId,
     contentId: string,
@@ -2347,7 +2347,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
               );
             }
             return jsonResponse(
-              decodeCodeThreadFollowUpView(
+              decodeCheckoutThreadFollowUpView(
                 await dependencies.service.readFollowUp(authenticatedWindowId, threadId),
               ),
               200,
@@ -2378,7 +2378,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
             throw new CodeRouteRejected("Code follow-up thread mismatch.", 400);
           }
           return jsonResponse(
-            decodeCodeThreadFollowUpUpdated(
+            decodeCheckoutThreadFollowUpUpdated(
               await dependencies.service.executeFollowUp(authenticatedWindowId, command),
             ),
             200,
@@ -2962,7 +2962,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
               origin,
             );
           }
-          if (dependencies.service.startProjectPullRequestWorkThread === undefined) {
+          if (dependencies.service.startProjectPullRequestImplementationThread === undefined) {
             return failureResponse(
               { category: "unavailable", message: "Working on a pull request is unavailable." },
               503,
@@ -2971,9 +2971,9 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           }
           const value = parseJson(await readBoundedBytes(request, jsonLimit));
           refuseRendererAuthoredIdentity(value);
-          let command: CodeProjectPullRequestWorkThreadCommand;
+          let command: CodeProjectPullRequestImplementationThreadCommand;
           try {
-            command = decodeCodeProjectPullRequestWorkThreadCommand(value);
+            command = decodeCodeProjectPullRequestImplementationThreadCommand(value);
           } catch {
             throw new CodeRouteRejected(
               "Code project pull-request work thread command is invalid.",
@@ -2981,8 +2981,8 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
             );
           }
           return jsonResponse(
-            decodeCodeProjectPullRequestWorkThreadOutcome(
-              await dependencies.service.startProjectPullRequestWorkThread(
+            decodeCodeProjectPullRequestImplementationThreadOutcome(
+              await dependencies.service.startProjectPullRequestImplementationThread(
                 authenticatedWindowId,
                 command,
                 request.signal,
@@ -3215,9 +3215,9 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           }
           const value = parseJson(await readBoundedBytes(request, jsonLimit));
           refuseRendererAuthoredIdentity(value);
-          let activity: CodeThreadComposerActivity;
+          let activity: CheckoutThreadComposerActivity;
           try {
-            activity = decodeCodeThreadComposerActivity(value);
+            activity = decodeCheckoutThreadComposerActivity(value);
           } catch {
             throw new CodeRouteRejected("Composer activity is invalid.", 400);
           }

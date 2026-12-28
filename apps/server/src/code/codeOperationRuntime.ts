@@ -111,7 +111,7 @@ import {
   type ImportFirstRunSessions,
   type ImportFirstRunSessionsResult,
   type ListFirstRunSessions,
-  MAX_CODE_THREAD_TITLE_LENGTH,
+  MAX_CHECKOUT_THREAD_TITLE_LENGTH,
   type CodeCheckoutId,
   type CodeCheckoutIdentity,
   type AppleActionRequest,
@@ -214,7 +214,7 @@ import {
   type CodeOperationEventAuthor,
   type CodeStopRequester,
 } from "./codeOperationEventStore";
-import { chooseCodeForkPoint, codeThreadTurns } from "./codeForkPoint";
+import { chooseCodeForkPoint, checkoutThreadTurns } from "./codeForkPoint";
 import {
   forkMergeDelivery,
   mergeForkConversation,
@@ -317,7 +317,7 @@ import {
   CodeServiceError,
   type CodeForkPoint,
   type CodeCheckoutCapture,
-  type ManagedCodeThreadCreationPort,
+  type ManagedCheckoutThreadCreationPort,
 } from "./codeService";
 import { RepositoryTestRunner } from "./repositoryTestRunner";
 import type { RepositoryTestPassedListener } from "./repositoryTestRuns";
@@ -453,7 +453,7 @@ interface RuntimePersistence extends ReviewFindingPersistencePort {
     threadId: ThreadId,
   ) => ReadonlyArray<{ readonly work: CodeRuntimeWork }>;
   /** The threads holding a push or pull request step whose outcome is unknown. */
-  readonly readCodeThreadsWithUnconfirmedRemoteSteps?: () => ReadonlyArray<ThreadId>;
+  readonly readCheckoutThreadsWithUnconfirmedRemoteSteps?: () => ReadonlyArray<ThreadId>;
   readonly journal: Journal;
   readonly readCodeCheckout: (
     checkoutId: CodeCheckoutIdentity["id"],
@@ -736,7 +736,7 @@ export interface CodeOperationRuntimeOptions {
   readonly conversationInputTransfer?: Pick<ConversationInputTransfer, "prepare">;
   readonly approvalValidator?: CodeApprovalValidationPort;
   readonly approvalStore?: CodeOperationApprovalStore;
-  readonly managedThreadCreation?: ManagedCodeThreadCreationPort;
+  readonly managedThreadCreation?: ManagedCheckoutThreadCreationPort;
   readonly sessionAuthority?: CodeSessionAuthorityStore;
   readonly actor: EventActor;
   readonly clock: () => string;
@@ -2303,7 +2303,7 @@ export function createCodeOperationRuntime(
       : { takesFileNatively: options.takesFileNatively }),
     ...(options.describeImages === undefined ? {} : { describeImages: options.describeImages }),
     conversationTurns: (threadId, read) =>
-      codeThreadTurns((page) => events.conversation(page), threadId, read),
+      checkoutThreadTurns((page) => events.conversation(page), threadId, read),
     restorePointRecorded: ({ threadId, checkoutId, checkpoint }) => {
       try {
         return events.restorePointRecorded(threadId, checkoutId, checkpoint)
@@ -3472,7 +3472,9 @@ export function createCodeOperationRuntime(
     ) => {
       let waiting: Array<ThreadId>;
       try {
-        waiting = [...(options.persistence.readCodeThreadsWithUnconfirmedRemoteSteps?.() ?? [])];
+        waiting = [
+          ...(options.persistence.readCheckoutThreadsWithUnconfirmedRemoteSteps?.() ?? []),
+        ];
       } catch {
         return;
       }
@@ -3885,7 +3887,7 @@ export function createCodeOperationRuntime(
           read: options.forkMergeBackContext,
           readThread: (id) => options.persistence.readThreadWithCheckout(id),
           canAccessProject: (id, projectId) => options.windowAccess.canAccessProject(id, projectId),
-          forkTurns: (id) => codeThreadTurns((page) => events.conversation(page), id),
+          forkTurns: (id) => checkoutThreadTurns((page) => events.conversation(page), id),
           events,
           putEvidence: (content) => options.evidence.put(content),
           ...(options.recordExternalContentIngestion === undefined
@@ -3910,10 +3912,10 @@ export function createCodeOperationRuntime(
       if (options.persistence.readCodeCheckout(source.checkoutId)?.kind === "remote-root") {
         return { status: "refused", reason: "unavailable" };
       }
-      const turns = codeThreadTurns((page) => events.conversation(page), source.id, {
+      const turns = checkoutThreadTurns((page) => events.conversation(page), source.id, {
         includeRewound: true,
       });
-      const shown = codeThreadTurns((page) => events.conversation(page), source.id);
+      const shown = checkoutThreadTurns((page) => events.conversation(page), source.id);
       if (turns === undefined || shown === undefined)
         return { status: "refused", reason: "not-found" };
       const choice = chooseCodeForkPoint(
@@ -5211,7 +5213,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     const rewind = freshContext ? undefined : recovered.rewoundAfterSession;
     let lastKeptTurn: CodeOperationId | undefined;
     if (rewind !== undefined) {
-      const shown = codeThreadTurns((page) => this.#events.conversation(page), input.thread.id);
+      const shown = checkoutThreadTurns((page) => this.#events.conversation(page), input.thread.id);
       if (shown === undefined)
         return failStart(
           "This thread's conversation could not be read after its rewind. Send the message again.",
@@ -6720,7 +6722,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     if (selected.status === "refused") return selected;
     let selection = selected.selection;
     if (readable.source.checkoutId !== thread.checkoutId) {
-      const point = codeThreadTurns(
+      const point = checkoutThreadTurns(
         (page) => this.#events.conversation(page),
         origin.threadId,
       )?.find(
@@ -12719,7 +12721,7 @@ function forkPointFrom(checkpoint: {
  */
 export function importedThreadTitle(title: string | undefined, nativeSessionId: string): string {
   const own = Array.from(title?.trim() ?? "")
-    .slice(0, MAX_CODE_THREAD_TITLE_LENGTH)
+    .slice(0, MAX_CHECKOUT_THREAD_TITLE_LENGTH)
     .join("")
     .trim();
   return own.length > 0 ? own : `Imported session ${nativeSessionId.slice(0, 8)}`;

@@ -310,7 +310,7 @@ describe("prompt links in NewThreadContext", () => {
     const held = page?.attachments.held;
     expect(held).toHaveLength(1);
     await act(async () =>
-      actions?.startCodeThreadFromPullRequest({
+      actions?.startCheckoutThreadFromPullRequest({
         hostId,
         projectId: projectAId,
         repositoryOwner: "example",
@@ -351,7 +351,7 @@ describe("prompt links in NewThreadContext", () => {
     } as never;
     const start = () =>
       act(async () =>
-        actions?.startCodeThreadFromIssue({
+        actions?.startCheckoutThreadFromIssue({
           hostId,
           reference: "Ogard-Labs/beta#412",
           title: "Sync stops after sleep",

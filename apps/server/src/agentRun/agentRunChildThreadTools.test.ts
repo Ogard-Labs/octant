@@ -32,10 +32,10 @@ import {
 import { createCrossProjectLaunch } from "../siblingThreads/crossProjectLaunch";
 import type { ThreadLifecycleToolPort } from "../siblingThreads/threadLifecyclePort";
 import type {
-  CodeThreadsToolCaller,
-  CodeThreadsToolsFor,
-  WorkThreadsToolCaller,
-  WorkThreadsToolsFor,
+  CheckoutThreadsToolCaller,
+  CheckoutThreadsToolsFor,
+  FolderThreadsToolCaller,
+  FolderThreadsToolsFor,
 } from "../siblingThreads/threadsToolCaller";
 import { childThreadsTools } from "./agentRunChildThreadTools";
 import { CHILD_PARENT, CHILD_WINDOW, childHost } from "./agentRunChildTools.test-support";
@@ -129,7 +129,7 @@ function workParent(): ThreadWithFolderGrant {
 function harness(
   options: {
     readonly strict?: boolean;
-    readonly ruleInQAdmits?: (reader: CodeThreadsToolCaller["reader"]) => boolean;
+    readonly ruleInQAdmits?: (reader: CheckoutThreadsToolCaller["reader"]) => boolean;
   } = {},
 ) {
   const directory = mkdtempSync(join(tmpdir(), "octant-child-threads-"));
@@ -203,11 +203,11 @@ function harness(
     pendingRequests: async () => ({ result: {}, isError: false }),
     attach: async () => ({ result: {}, isError: false }),
   };
-  const callers: Array<CodeThreadsToolCaller | WorkThreadsToolCaller> = [];
+  const callers: Array<CheckoutThreadsToolCaller | FolderThreadsToolCaller> = [];
   const startedAcross: Array<{ readonly level: string }> = [];
   const compose = (
     mode: "work" | "code",
-    caller: CodeThreadsToolCaller | WorkThreadsToolCaller,
+    caller: CheckoutThreadsToolCaller | FolderThreadsToolCaller,
   ) => {
     callers.push(caller);
     const admitsInQ = options.ruleInQAdmits?.(caller.reader) ?? true;
@@ -263,8 +263,8 @@ function harness(
       strict: () => options.strict ?? false,
     });
   };
-  const code: CodeThreadsToolsFor = (caller) => compose("code", caller);
-  const work: WorkThreadsToolsFor = (caller) => compose("work", caller);
+  const code: CheckoutThreadsToolsFor = (caller) => compose("code", caller);
+  const work: FolderThreadsToolsFor = (caller) => compose("work", caller);
   const tools = (host: ReturnType<typeof childHost>) =>
     childThreadsTools({
       host,
@@ -375,7 +375,7 @@ describe("a helper's threads tool", () => {
   });
 
   it("reads another Project's thread only where that Project's provider rule admits the helper's own model", async () => {
-    const parentModelOnly = (reader: CodeThreadsToolCaller["reader"]) =>
+    const parentModelOnly = (reader: CheckoutThreadsToolCaller["reader"]) =>
       String(reader.providerInstanceId) === String(provider) &&
       String(reader.modelId) === "model-a";
     const reference = `${String(ids.otherProject)}@${String(projectQ)}`;

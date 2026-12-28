@@ -825,7 +825,7 @@ describe("compacting a session on request", () => {
 
   describe("a Work thread's Project provider policy", () => {
     const otherProvider = decodeProviderInstanceId("82000000-0000-4000-8000-0000000000ff");
-    const workThread = (providerPolicy?: ProjectProviderPolicy): SessionCompactionThread => ({
+    const folderThread = (providerPolicy?: ProjectProviderPolicy): SessionCompactionThread => ({
       mode: "work",
       projectId: "82000000-0000-4000-8000-0000000000aa",
       providerInstanceId,
@@ -847,7 +847,7 @@ describe("compacting a session on request", () => {
       ({ policy }) => {
         const world = createWorld();
         planSession(world, workSubject);
-        world.state.thread = workThread(policy);
+        world.state.thread = folderThread(policy);
         const head = world.fixture.journal.headSequence();
 
         // The window is never offered a compaction the command would refuse.
@@ -890,7 +890,7 @@ describe("compacting a session on request", () => {
     ])("compacts as before under $name", async ({ policy, dataTags }) => {
       const world = createWorld();
       planSession(world, workSubject);
-      world.state.thread = workThread(policy);
+      world.state.thread = folderThread(policy);
       world.state.provider = providerInstance(dataTags === undefined ? {} : { dataTags });
 
       expect(world.service.inspect(workSubject, undefined, "local-window").compaction).toEqual({

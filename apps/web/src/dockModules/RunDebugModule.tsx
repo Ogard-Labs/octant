@@ -13,7 +13,7 @@ export type RunDebugModuleProps = Pick<
   | "subject"
   | "windowCapability"
   | "codeClient"
-  | "codeThreadView"
+  | "checkoutThreadView"
 >;
 
 export default function RunDebugModule(props: RunDebugModuleProps) {
@@ -40,7 +40,7 @@ export default function RunDebugModule(props: RunDebugModuleProps) {
     }
   }, [props.subject.threadId]);
   const { checkoutId } = props.subject;
-  const view = props.codeThreadView;
+  const view = props.checkoutThreadView;
   const currentProject =
     view !== undefined &&
     String(view.thread.id) === props.subject.threadId &&

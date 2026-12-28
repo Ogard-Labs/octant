@@ -1506,13 +1506,13 @@ describe("the public-block visual language", () => {
     const styles = readFileSync(join(webRoot, "styles.css"), "utf8");
     const transcripts = [
       "chat/ChatTranscript.tsx",
-      "work/WorkThreadWorkspace.tsx",
-      "code/CodeThreadWorkspace.tsx",
+      "work/FolderWorkspace.tsx",
+      "code/CheckoutWorkspace.tsx",
     ].map((path) => readFileSync(join(webRoot, path), "utf8"));
     const composers = [
       "chat/ChatComposer.tsx",
-      "work/WorkThreadWorkspace.tsx",
-      "code/CodeThreadWorkspace.tsx",
+      "work/FolderWorkspace.tsx",
+      "code/CheckoutWorkspace.tsx",
     ].map((path) => readFileSync(join(webRoot, path), "utf8"));
 
     // The bubble, its time, the reply, the composer frame, its controls, and

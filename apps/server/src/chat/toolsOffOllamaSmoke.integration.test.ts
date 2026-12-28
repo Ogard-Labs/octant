@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { decodeChatCommandResult, decodeChatThreadView } from "@octant/contracts";
+import { decodeChatCommandResult, decodeFolderlessThreadView } from "@octant/contracts";
 import { DEFAULT_FOLDER_ENVIRONMENT } from "@octant/host-runtime";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { withLocalWindow } from "../localWindow.test-support";
@@ -87,7 +87,9 @@ it.skipIf(process.env.OCTANT_OLLAMA_TOOLS_OFF_SMOKE !== "1")(
     });
 
     await withLocalWindow(directory, async ({ json }) => {
-      const view = decodeChatThreadView(await json(`/api/chat/threads/${first.turn.threadId}`));
+      const view = decodeFolderlessThreadView(
+        await json(`/api/chat/threads/${first.turn.threadId}`),
+      );
       expect(view.thread).toMatchObject({
         toolsOff: true,
         modelId,

@@ -68,7 +68,7 @@ export function createAutomationChatDispatchPort(
 ): AutomationChatDispatchPort {
   return {
     async createThread(input) {
-      return createChatThread(options, input);
+      return createFolderlessThread(options, input);
     },
     async startOrRecoverFirstTurn(input) {
       return startOrRecover(options, input);
@@ -76,7 +76,7 @@ export function createAutomationChatDispatchPort(
   };
 }
 
-async function createChatThread(
+async function createFolderlessThread(
   options: CreateAutomationChatDispatchPortOptions,
   input: {
     readonly run: AutomationThreadRun;
@@ -223,11 +223,14 @@ async function startOrRecover(
   }
 }
 
-type ChatThreadFacts = ReturnType<AutomationChatService["read"]>["thread"] & {
+type FolderlessThreadFacts = ReturnType<AutomationChatService["read"]>["thread"] & {
   readonly turns: ReadonlyArray<unknown>;
 };
 
-function readThread(chat: AutomationChatService, threadId: ThreadId): ChatThreadFacts | undefined {
+function readThread(
+  chat: AutomationChatService,
+  threadId: ThreadId,
+): FolderlessThreadFacts | undefined {
   try {
     if (chat.toolsOff(threadId)) return undefined;
     const view = chat.read(threadId);

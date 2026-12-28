@@ -9,8 +9,8 @@ import {
   type MachineChangeTopic,
 } from "@octant/contracts/machine-changes";
 import {
-  decodeCodeThreadPullRequestWaits,
-  type CodeThreadPullRequestWait,
+  decodeThreadPullRequestWaits,
+  type ThreadPullRequestWait,
 } from "@octant/contracts/code-project-pull-request-switches";
 import { decodeThreadWaits, type ThreadWaits } from "@octant/contracts/thread-waits";
 import { buildChildRunStatusSummary } from "../agents/buildChildRunStatusSummary";
@@ -37,8 +37,8 @@ const target = {
   number: 372,
 };
 
-function wait(over: Record<string, unknown> = {}): CodeThreadPullRequestWait {
-  const [decoded] = decodeCodeThreadPullRequestWaits({
+function wait(over: Record<string, unknown> = {}): ThreadPullRequestWait {
+  const [decoded] = decodeThreadPullRequestWaits({
     threadId,
     waits: [{ kind: "watch", target, since: "2026-11-25T10:00:00.000Z", paused: false, ...over }],
   }).waits;
@@ -59,7 +59,7 @@ function client(initial: ReadonlyArray<CodeLiveTask>, turnRunning = false) {
   return { value, stopLiveTasks };
 }
 
-function waiting(initial: ReadonlyArray<CodeThreadPullRequestWait>, turnRunning = false) {
+function waiting(initial: ReadonlyArray<ThreadPullRequestWait>, turnRunning = false) {
   let waits = initial;
   const stop = vi.fn<ThreadWaitClient["stop"]>(async (_thread, stopped) => {
     waits = waits.filter((entry) => entry !== stopped);
@@ -205,7 +205,7 @@ describe("a thread's background work", () => {
   });
 
   it("reads waits again for a switch change, not for a running turn's steps elsewhere", async () => {
-    let waits: ReadonlyArray<CodeThreadPullRequestWait> = [];
+    let waits: ReadonlyArray<ThreadPullRequestWait> = [];
     const read = vi.fn(async () => waits);
     const pullRequests = {
       threadId,

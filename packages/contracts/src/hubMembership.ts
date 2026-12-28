@@ -15,7 +15,7 @@ import { HubOfferId, HubOfferKind, HubProvisionMode, HubProvisionReason } from "
 import { HubSignInKind, HubSignInOutcome, HubSignInReason } from "./hubSignIn";
 import { HUB_WAKE_MAX_SPOKES, HubWakeSpokeTimes } from "./hubWake";
 import { ProviderExecutionPolicy } from "./providers";
-import { WorkAccess } from "./workThreads";
+import { WorkAccess } from "./folderThreads";
 
 const digest = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/));
 const base64Url = (maxLength: number) =>

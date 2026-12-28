@@ -53,7 +53,7 @@ import {
   computerUseAppRemembered,
   defaultShellSettings,
   desktopFileTransferRemembered,
-  workThreadAccessOf,
+  folderAccessOf,
   type AppToolThreadLevel,
 } from "@octant/domain";
 import {
@@ -169,7 +169,7 @@ export type ComputerUseDependencies = Pick<ServerStart, "options" | "persistence
     | "codeRepository"
     | "externalLinkedWorktrees"
     | "providerRuntimeRegistry"
-    | "workThreadProjection"
+    | "folderThreadProjection"
     | "resolveThreadStrict"
   > & {
     /** The level a Work thread's running turn holds; wired later, read per call. */
@@ -200,7 +200,7 @@ export function wireComputerUse(deps: ComputerUseDependencies) {
     threadStandingAnswers,
     validationEventStore,
     windowAuthorityStore,
-    workThreadProjection,
+    folderThreadProjection,
   } = deps;
 
   const computerUseProcess = createNodeComputerUseProcessPort({
@@ -316,17 +316,17 @@ export function wireComputerUse(deps: ComputerUseDependencies) {
     recipe: (owner) =>
       readProjectDesktopRecipe({
         owner,
-        codeThreadProject: (threadId) =>
+        checkoutThreadProject: (threadId) =>
           persistence.readThreadWithCheckout(decodeThreadId(threadId))?.projectId,
-        workThreadProject: (threadId) =>
-          workThreadProjection.read(decodeThreadId(threadId))?.projectId,
+        folderThreadProject: (threadId) =>
+          folderThreadProjection.read(decodeThreadId(threadId))?.projectId,
         readProject: (projectId) => persistence.readProject(projectId),
       }),
     thread: (owner) => {
       const current =
         owner.mode === "code"
           ? persistence.readThreadWithCheckout(decodeThreadId(owner.threadId))
-          : workThreadProjection.read(decodeThreadId(owner.threadId));
+          : folderThreadProjection.read(decodeThreadId(owner.threadId));
       if (current === undefined) return undefined;
       return {
         active:
@@ -337,7 +337,7 @@ export function wireComputerUse(deps: ComputerUseDependencies) {
         executionPolicy:
           "executionPolicy" in current
             ? current.executionPolicy
-            : workThreadAccessOf(current.access).executionPolicy,
+            : folderAccessOf(current.access).executionPolicy,
       };
     },
     // The lease service already refuses an agent naming another thread. The
@@ -367,7 +367,7 @@ export function wireComputerUse(deps: ComputerUseDependencies) {
       const current =
         owner.mode === "code"
           ? persistence.readThreadWithCheckout(decodeThreadId(owner.threadId))
-          : workThreadProjection.read(decodeThreadId(owner.threadId));
+          : folderThreadProjection.read(decodeThreadId(owner.threadId));
       return (
         current !== undefined &&
         String(current.providerInstanceId) === String(actor.providerInstanceId)
@@ -381,7 +381,7 @@ export function wireComputerUse(deps: ComputerUseDependencies) {
     // threads also honor their own approved working folder and working directory.
     threadRoot: async (owner) => {
       if (owner.mode === "work") {
-        const thread = workThreadProjection.read(decodeThreadId(owner.threadId));
+        const thread = folderThreadProjection.read(decodeThreadId(owner.threadId));
         const project =
           thread === undefined ? undefined : persistence.readProject(thread.projectId);
         if (thread === undefined || project?.type !== "work" || project.lifecycle !== "active") {
@@ -586,7 +586,7 @@ export function wireComputerUse(deps: ComputerUseDependencies) {
                 ? readToolEnabledThreadWithoutFolder(persistence, decodeThreadId(owner.threadId))
                 : owner.mode === "code"
                   ? persistence.readThreadWithCheckout(decodeThreadId(owner.threadId))
-                  : workThreadProjection.read(decodeThreadId(owner.threadId));
+                  : folderThreadProjection.read(decodeThreadId(owner.threadId));
             return (
               current?.lifecycle === "active" &&
               String(current.providerInstanceId) === String(owner.providerInstanceId) &&
@@ -624,7 +624,7 @@ export function wireComputerUse(deps: ComputerUseDependencies) {
                   persistence.readThreadWithCheckout(decodeThreadId(owner.threadId))
                     ?.executionPolicy === "full-access"
                 : owner.mode === "work" &&
-                  workThreadProjection.read(decodeThreadId(owner.threadId))?.access ===
+                  folderThreadProjection.read(decodeThreadId(owner.threadId))?.access ===
                     "full-access" &&
                   (deps.runningWorkTurnAccess(owner.threadId) ?? "full-access") === "full-access",
           externalContentIngested: (owner) =>
@@ -671,7 +671,7 @@ export function wireComputerUse(deps: ComputerUseDependencies) {
                 ? readToolEnabledThreadWithoutFolder(persistence, decodeThreadId(threadId))?.title
                 : owner.mode === "code"
                   ? persistence.readThreadWithCheckout(decodeThreadId(threadId))?.title
-                  : workThreadProjection.read(decodeThreadId(threadId))?.title;
+                  : folderThreadProjection.read(decodeThreadId(threadId))?.title;
             return childOwner(owner) === undefined
               ? (title ?? "this task")
               : `a helper of ${title ?? "this task"}`;
@@ -839,7 +839,7 @@ export function wireComputerUse(deps: ComputerUseDependencies) {
               .computerUse.enabled;
             if (!enabled) return false;
             if (mode === "work") {
-              const current = workThreadProjection.read(decodeThreadId(threadId));
+              const current = folderThreadProjection.read(decodeThreadId(threadId));
               return (
                 current?.lifecycle === "active" &&
                 current.completedAt === undefined &&

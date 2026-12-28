@@ -1,4 +1,4 @@
-import type { CodeCheckChoice } from "../code/codeThreadCommands";
+import type { CodeCheckChoice } from "../code/checkoutThreadCommands";
 import { DiffStat } from "../ui/DiffStat";
 import { SnoozeChoices } from "../projects/ThreadSnoozeDialog";
 import { useSnoozeDialog, type SnoozeTarget } from "../projects/ThreadSnooze";

@@ -4,7 +4,7 @@ import { applyWorkspaceOperation } from "@octant/domain/shell-policy";
 import { configure, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, vi } from "vitest";
-import { bootstrap, createdChatThreadId, workThreadId } from "./App.test-fixtures";
+import { bootstrap, createdFolderlessThreadId, folderThreadId } from "./App.test-fixtures";
 
 // Observe the real pane boundary without replacing its rendered behavior.
 const paneBoundary = vi.hoisted(() => ({
@@ -163,7 +163,7 @@ beforeAll(async () => {
     import("./onboarding/FirstRunOnboarding"),
     import("./shell/SettingsView"),
     import("./shell/ThreadSearchOverlay"),
-    import("./work/WorkThreadWorkspace"),
+    import("./work/FolderWorkspace"),
   ]);
   // Cold chunks on a busy runner can near the 10 s hook default.
 }, 30_000);
@@ -272,7 +272,7 @@ async function openFromPanelAdd(
 
 /** Work with nothing open: the Work welcome tab, which renders Work's home. */
 // Search and the sidebar wait for every enabled list before declaring it empty.
-function emptyWorkThreads() {
+function emptyFolderThreads() {
   const empty = async () => ({ threads: [] });
   return { bootstrap: empty, archivedThreads: empty } as never;
 }
@@ -311,7 +311,7 @@ async function pickNewThreadProject(
   await user.click(within(list).getByRole("option", { name: project }));
 }
 
-const firstSendDisk = useFirstSendDisk(createdChatThreadId, workThreadId);
+const firstSendDisk = useFirstSendDisk(createdFolderlessThreadId, folderThreadId);
 
 export {
   paneBoundary,
@@ -328,7 +328,7 @@ export {
   reopenTool,
   openAddToolMenu,
   openFromPanelAdd,
-  emptyWorkThreads,
+  emptyFolderThreads,
   codeHomeShellBootstrap,
   composeButton,
   findComposeButton,

@@ -67,7 +67,7 @@
     "./list-changes": "./src/listChanges.ts",
     "./active-work": "./src/activeWork.ts",
     "./work-research": "./src/workResearch.ts",
-    "./work-threads": "./src/workThreads.ts",
+    "./folder-threads": "./src/folderThreads.ts",
     "./work-coordinator": "./src/workCoordinator.ts",
     "./work-turns": "./src/workTurns.ts",
     "./thread-transcript-search": "./src/threadTranscriptSearch.ts",

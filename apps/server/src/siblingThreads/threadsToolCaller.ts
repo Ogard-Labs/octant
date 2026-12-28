@@ -53,11 +53,11 @@ export interface ThreadsToolCaller<Thread extends ThreadWithCheckout | ThreadWit
   readonly helper?: true;
 }
 
-export type WorkThreadsToolCaller = ThreadsToolCaller<ThreadWithFolderGrant> & {
+export type FolderThreadsToolCaller = ThreadsToolCaller<ThreadWithFolderGrant> & {
   readonly operationId?: string;
 };
 
-export interface CodeThreadsToolCaller extends ThreadsToolCaller<ThreadWithCheckout> {
+export interface CheckoutThreadsToolCaller extends ThreadsToolCaller<ThreadWithCheckout> {
   /**
    * What only a thread's own turn has: its operation, the planner and
    * worktree move it was composed with, and the coordinator start. A helper
@@ -70,5 +70,5 @@ export interface CodeThreadsToolCaller extends ThreadsToolCaller<ThreadWithCheck
   };
 }
 
-export type WorkThreadsToolsFor = (caller: WorkThreadsToolCaller) => AppManagedToolSet;
-export type CodeThreadsToolsFor = (caller: CodeThreadsToolCaller) => AppManagedToolSet;
+export type FolderThreadsToolsFor = (caller: FolderThreadsToolCaller) => AppManagedToolSet;
+export type CheckoutThreadsToolsFor = (caller: CheckoutThreadsToolCaller) => AppManagedToolSet;

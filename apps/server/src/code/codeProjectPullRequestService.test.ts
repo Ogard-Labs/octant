@@ -26,7 +26,7 @@ import {
   type CodeProjectPullRequestProjectSource,
   type PullRequestSnapshotListener,
 } from "./codeProjectPullRequestService";
-import { joinCodeThreadBoardPullRequests } from "./threadBoardPullRequestJoin";
+import { joinCheckoutBoardPullRequests } from "./threadBoardPullRequestJoin";
 import type {
   ForgeActivePullRequestListResult,
   ForgeActivePullRequestRow,
@@ -1406,7 +1406,7 @@ describe("CodeProjectPullRequestService", () => {
     });
     await service.refresh(windowId, { kind: "refresh-all" }, new AbortController().signal);
     const snapshot = await service.navigationSnapshot(windowId);
-    const summaries = joinCodeThreadBoardPullRequests({ threadId, snapshot });
+    const summaries = joinCheckoutBoardPullRequests({ threadId, snapshot });
     expect(summaries.items[0]).toMatchObject({
       additions: 2173,
       deletions: 296,

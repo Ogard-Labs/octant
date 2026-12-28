@@ -15,7 +15,7 @@ import {
   REMOTE_SERVER_PROXY_RELAYED_HEADER,
   THREAD_RETENTION_EVENT_NAMES,
   UtcTimestamp,
-  decodeCodeThreadUpdated,
+  decodeCheckoutThreadUpdated,
   decodeThreadRetentionThreadPurged,
   type CommittedAppend,
   decodeRemoteServerGrantClosedPayload,
@@ -965,7 +965,7 @@ export class RemoteServerGrantService {
     for (const event of append.events) {
       try {
         if (event.eventName === "code.thread-updated@1" && event.aggregateType === "code-thread") {
-          const { thread } = decodeCodeThreadUpdated(event.payload);
+          const { thread } = decodeCheckoutThreadUpdated(event.payload);
           if (thread.lifecycle !== "active") this.closeThread(String(thread.id), "thread-archived");
         } else if (event.eventName === THREAD_RETENTION_EVENT_NAMES.threadPurged) {
           const purged = decodeThreadRetentionThreadPurged(event.payload);

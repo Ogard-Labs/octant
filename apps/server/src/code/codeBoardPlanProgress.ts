@@ -1,5 +1,5 @@
 import type { CodeBoardCard, ThreadId, ThreadPlan } from "@octant/contracts";
-import type { CodeBoardPlanProgressSource } from "./codeThreadBoardService";
+import type { CodeBoardPlanProgressSource } from "./checkoutBoardService";
 
 export interface CodeBoardPlanReaderPort {
   read(threadId: string): { readonly plan: ThreadPlan | null };

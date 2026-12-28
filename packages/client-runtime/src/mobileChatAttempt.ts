@@ -1,4 +1,4 @@
-import type { ChatAttempt, ChatThreadView } from "@octant/contracts";
+import type { ChatAttempt, FolderlessThreadView } from "@octant/contracts";
 import { parkedStopReleased } from "@octant/domain";
 import { activeChatTurns } from "@octant/domain/chat-policy";
 
@@ -6,7 +6,7 @@ const ACTIVE_OUTCOMES = new Set(["queued", "streaming", "waiting"]);
 const RETRYABLE_OUTCOMES = new Set(["failed", "interrupted"]);
 
 /** Latest in-flight attempt on the thread (newest turn/attempt wins), ignoring released usage-limit parks. */
-export function latestActiveChatAttempt(view: ChatThreadView): ChatAttempt | undefined {
+export function latestActiveChatAttempt(view: FolderlessThreadView): ChatAttempt | undefined {
   for (let turnIndex = view.turns.length - 1; turnIndex >= 0; turnIndex -= 1) {
     const turn = view.turns[turnIndex];
     if (turn === undefined) continue;
@@ -31,7 +31,7 @@ export function latestActiveChatAttempt(view: ChatThreadView): ChatAttempt | und
  * Latest parked Chat attempt holding the thread on a provider usage limit,
  * absent once a provider change released that stop.
  */
-export function latestUsageLimitedChatAttempt(view: ChatThreadView): ChatAttempt | undefined {
+export function latestUsageLimitedChatAttempt(view: FolderlessThreadView): ChatAttempt | undefined {
   const latestTurn = view.turns.at(-1);
   if (latestTurn === undefined) return undefined;
   const attempt = latestTurn.attempts.at(-1);
@@ -51,7 +51,7 @@ export function latestUsageLimitedChatAttempt(view: ChatThreadView): ChatAttempt
  * it failed or was interrupted. An earlier failure that a later attempt or turn
  * got past is history, and running it again would run an old question.
  */
-export function latestRetryableChatAttempt(view: ChatThreadView): ChatAttempt | undefined {
+export function latestRetryableChatAttempt(view: FolderlessThreadView): ChatAttempt | undefined {
   const attempt = activeChatTurns(view.turns).at(-1)?.attempts.at(-1);
   return attempt !== undefined && RETRYABLE_OUTCOMES.has(attempt.outcome) ? attempt : undefined;
 }

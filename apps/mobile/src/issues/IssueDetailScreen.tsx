@@ -68,7 +68,7 @@ export function IssueDetailScreen(props: {
   const { colors } = useTheme();
   const { transportForHost, health } = useMobileSession();
   const { lastStanding } = useMobileThreads();
-  const { startCodeThreadFromIssue } = useNewThread();
+  const { startCheckoutThreadFromIssue } = useNewThread();
   const transport = transportForHost(hostId);
   const standing = lastStanding(hostId);
   const mayRead = hasFullForgeAccess(standing);
@@ -353,7 +353,7 @@ export function IssueDetailScreen(props: {
                   disabled={offline}
                   label={ISSUES_COPY.startThread}
                   onPress={() =>
-                    startCodeThreadFromIssue({
+                    startCheckoutThreadFromIssue({
                       hostId,
                       reference,
                       title: detail.title,

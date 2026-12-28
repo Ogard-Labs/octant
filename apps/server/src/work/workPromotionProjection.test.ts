@@ -6,7 +6,7 @@ const ids = {
   proposal: decodeWorkPromotionProposalId("11111111-1111-4111-8111-111111111111"),
   origin: "22222222-2222-4222-8222-222222222222",
   target: "33333333-3333-4333-8333-333333333333",
-  codeThread: "44444444-4444-4444-8444-444444444444",
+  checkoutThread: "44444444-4444-4444-8444-444444444444",
   actor: "55555555-5555-4555-8555-555555555555",
 } as const;
 
@@ -50,10 +50,10 @@ function approvedFrame(version = 2) {
       proposedBy: { kind: "local-user", actorId: ids.actor },
       proposedAt,
       decidedAt,
-      linkedCodeThreadId: ids.codeThread,
+      linkedCodeThreadId: ids.checkoutThread,
       version,
     },
-    linkedCodeThreadId: ids.codeThread,
+    linkedCodeThreadId: ids.checkoutThread,
   });
 }
 
@@ -92,8 +92,8 @@ describe("WorkPromotionProjection", () => {
     projection.apply(approvedFrame());
     const entry = projection.lookup(ids.proposal);
     expect(entry?.proposal.status).toBe("approved");
-    expect(entry?.proposal.linkedCodeThreadId).toBe(ids.codeThread);
-    expect(entry?.linkedCodeThreadId).toBe(ids.codeThread);
+    expect(entry?.proposal.linkedCodeThreadId).toBe(ids.checkoutThread);
+    expect(entry?.linkedCodeThreadId).toBe(ids.checkoutThread);
   });
 
   it("applies a dismissed frame and marks the proposal terminal", () => {
@@ -130,7 +130,7 @@ describe("WorkPromotionProjection", () => {
     projection.apply(proposedFrame());
     const entry = projection.lookup(ids.proposal);
     expect(entry?.proposal.status).toBe("approved");
-    expect(entry?.proposal.linkedCodeThreadId).toBe(ids.codeThread);
+    expect(entry?.proposal.linkedCodeThreadId).toBe(ids.checkoutThread);
   });
 
   it("ignores a stale proposed frame applied after a dismissed frame", () => {

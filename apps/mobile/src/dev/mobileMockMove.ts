@@ -24,8 +24,8 @@ export function createMockThreadMoves(input: {
   readonly computers: ReadonlyArray<{ readonly memberId: string; readonly name: string }>;
   /** The computer of the list that takes a thread; the others refuse. */
   readonly reachable: string;
-  readonly codeThreadIds: ReadonlySet<string>;
-  readonly workThreadIds: ReadonlySet<string>;
+  readonly checkoutThreadIds: ReadonlySet<string>;
+  readonly folderThreadIds: ReadonlySet<string>;
   readonly provider: { readonly id: string; readonly name: string; readonly model: string };
   readonly project: { readonly projectId: string; readonly bindingRevisionId: string };
 }): (request: MockRequest) => PersonalMoveResult | undefined {
@@ -43,7 +43,7 @@ export function createMockThreadMoves(input: {
       providerName: input.provider.name,
       model: input.provider.model,
     } as const;
-    if (input.codeThreadIds.has(command.threadId))
+    if (input.checkoutThreadIds.has(command.threadId))
       return {
         ...common,
         canSummarize: true,
@@ -78,7 +78,7 @@ export function createMockThreadMoves(input: {
         sourceProjectTerminal: true,
         estimatedDestinationBytes: 184_000_000,
       };
-    if (input.workThreadIds.has(command.threadId))
+    if (input.folderThreadIds.has(command.threadId))
       return {
         ...common,
         turns: 3,

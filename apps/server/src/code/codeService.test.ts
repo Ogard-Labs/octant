@@ -36,7 +36,7 @@ import {
   decodeProviderInstance,
   decodeUsageResumeRecord,
   decodeThreadWithCheckout,
-  decodeCodeThreadActivity,
+  decodeCheckoutThreadActivity,
   decodeThreadId,
   type ThreadId,
   decodeCoordinatorDoneWhen,
@@ -70,7 +70,7 @@ import { openSqlite } from "../persistence/sqlitePort";
 import {
   readThreadWithCheckout,
   readCodeFileReference,
-  readCodeThreadActivity,
+  readCheckoutThreadActivity,
   readThreadsWithCheckout,
   readListedThreadsWithCheckout,
   readCodePlannerDesignation,
@@ -132,7 +132,7 @@ import {
   type CodeWorktreeBranchSuggestionPort,
   type CodeWorktreeRefsPort,
   type CodeWorktreeSourcePreviewPort,
-  type ManagedCodeThreadCreationPort,
+  type ManagedCheckoutThreadCreationPort,
 } from "./codeService";
 import type { TerminalSessionImportPort } from "../terminalSessions/terminalSessionImports";
 import { CodeSessionAuthorityStore } from "./codeSessionAuthorityStore";
@@ -1263,7 +1263,7 @@ describe("CodeService reads", () => {
     const issuesFor = vi.fn(() => []);
     const fixture = serviceFixture({
       threads: [waiting, other, settled],
-      activity: [decodeCodeThreadActivity({ threadId: waiting.id, lastSequence: 1 })],
+      activity: [decodeCheckoutThreadActivity({ threadId: waiting.id, lastSequence: 1 })],
       withNavigationSummaries: (read, activity) =>
         read(new Set(activity.map((row) => row.threadId))),
       touchedIssues: { issuesFor, linearConnected: () => false },
@@ -3528,7 +3528,7 @@ describe("CodeService commands", () => {
       Object.assign(fixture.persistence, {
         journal,
         readThreadWithCheckout: (id: ThreadId) => readThreadWithCheckout(connection, id),
-        readCodeThreadActivity: () => readCodeThreadActivity(connection),
+        readCheckoutThreadActivity: () => readCheckoutThreadActivity(connection),
         readThreadsWithCheckout: () => readThreadsWithCheckout(connection),
         readListedThreadsWithCheckout: () => readListedThreadsWithCheckout(connection),
         readProject: (id: ProjectId) => ({ ...project, id }),
@@ -7537,7 +7537,7 @@ describe("CodeService managed thread creation", () => {
     const release = Promise.withResolvers<void>();
     const port = {
       prepare: vi
-        .fn<ManagedCodeThreadCreationPort["prepare"]>()
+        .fn<ManagedCheckoutThreadCreationPort["prepare"]>()
         .mockImplementationOnce(async () => {
           preparing.resolve();
           await release.promise;
@@ -7545,9 +7545,9 @@ describe("CodeService managed thread creation", () => {
         })
         .mockResolvedValue({ status: "prepared", preparation: preparation() }),
       commit: vi
-        .fn<ManagedCodeThreadCreationPort["commit"]>()
+        .fn<ManagedCheckoutThreadCreationPort["commit"]>()
         .mockResolvedValue({ status: "created", receiptId, expectedHead: resolvedHead }),
-      cleanup: vi.fn<ManagedCodeThreadCreationPort["cleanup"]>(),
+      cleanup: vi.fn<ManagedCheckoutThreadCreationPort["cleanup"]>(),
     };
     const { service } = serviceFixture({ threads: [], managedThreadCreation: port });
     const create = () => service.execute(ids.window, managedCommand);
@@ -7615,9 +7615,9 @@ describe("CodeService managed thread creation", () => {
 
   it("refuses an unrecognized approved-folder identity before creating a managed worktree", async () => {
     const port = {
-      prepare: vi.fn<ManagedCodeThreadCreationPort["prepare"]>(),
-      commit: vi.fn<ManagedCodeThreadCreationPort["commit"]>(),
-      cleanup: vi.fn<ManagedCodeThreadCreationPort["cleanup"]>(),
+      prepare: vi.fn<ManagedCheckoutThreadCreationPort["prepare"]>(),
+      commit: vi.fn<ManagedCheckoutThreadCreationPort["commit"]>(),
+      cleanup: vi.fn<ManagedCheckoutThreadCreationPort["cleanup"]>(),
     };
     const fixture = serviceFixture({ threads: [], managedThreadCreation: port });
     const command = managedCommand;
@@ -10562,7 +10562,7 @@ function serviceFixture(
     readonly observedCheckout?: typeof checkout;
     readonly clock?: () => string;
     readonly allCheckouts?: ReadonlyArray<CodeCheckoutIdentity>;
-    readonly activity?: ReturnType<CodePersistencePort["readCodeThreadActivity"]>;
+    readonly activity?: ReturnType<CodePersistencePort["readCheckoutThreadActivity"]>;
     readonly approve?: boolean;
     readonly project?: Project;
     readonly reports?: ReturnType<typeof projectReportsReader>;
@@ -10574,7 +10574,7 @@ function serviceFixture(
     readonly worktreeBranchSuggestion?: CodeWorktreeBranchSuggestionPort;
     readonly worktreeBranchNames?: CodeWorktreeBranchNamesPort;
     readonly worktreeCleanup?: CodeServiceOptions["worktreeCleanup"];
-    readonly managedThreadCreation?: ManagedCodeThreadCreationPort;
+    readonly managedThreadCreation?: ManagedCheckoutThreadCreationPort;
     readonly worktreeRemoteFacts?: CodeWorktreeRemoteFacts;
     readonly probeProvider?: CodeServiceOptions["probeProvider"];
     readonly content?: CodeContentStoreOptions;
@@ -10666,10 +10666,11 @@ function serviceFixture(
           page.limit,
         ),
     ),
-    readCodeThreadActivity: vi.fn(
-      () => options.activity ?? ([] as ReturnType<CodePersistencePort["readCodeThreadActivity"]>),
+    readCheckoutThreadActivity: vi.fn(
+      () =>
+        options.activity ?? ([] as ReturnType<CodePersistencePort["readCheckoutThreadActivity"]>),
     ),
-    readCodeThreadActivityTime: vi.fn((_id: ThreadId): UtcTimestamp | undefined => undefined),
+    readCheckoutThreadActivityTime: vi.fn((_id: ThreadId): UtcTimestamp | undefined => undefined),
     readCodeRuntimeWorks: vi.fn(
       (_threadId: ThreadId) => [] as ReturnType<CodePersistencePort["readCodeRuntimeWorks"]>,
     ),
@@ -10687,7 +10688,7 @@ function serviceFixture(
     readCodeFileReferencesByContentId:
       options.readCodeFileReferencesByContentId ??
       vi.fn(() => [] as ReturnType<CodePersistencePort["readCodeFileReferencesByContentId"]>),
-    readCodeThreadView: vi.fn((threadId) => {
+    readCheckoutThreadView: vi.fn((threadId) => {
       const found = threads.find((candidate) => candidate.id === threadId);
       if (found === undefined) return undefined;
       const threadCheckout = checkoutList.find((c) => String(c.id) === String(found.checkoutId));
@@ -11537,7 +11538,7 @@ describe("completing and snoozing a Code thread", () => {
 
     const idle = serviceFixture();
     const lastActivityAt = decodeUtcTimestamp("2026-07-20T22:30:00.000Z");
-    idle.persistence.readCodeThreadActivityTime.mockReturnValue(lastActivityAt);
+    idle.persistence.readCheckoutThreadActivityTime.mockReturnValue(lastActivityAt);
     await expect(
       idle.service.execute(ids.window, {
         kind: "snooze-code-thread",
@@ -11555,7 +11556,7 @@ describe("completing and snoozing a Code thread", () => {
     ).events[0]?.payload.thread.snooze;
     expect(recorded).not.toHaveProperty("duringTurn");
     expect(recorded).toHaveProperty("lastActivityAt", lastActivityAt);
-    expect(idle.persistence.readCodeThreadActivityTime).toHaveBeenCalledWith(ids.thread);
+    expect(idle.persistence.readCheckoutThreadActivityTime).toHaveBeenCalledWith(ids.thread);
   });
 
   it("refuses to snooze a thread that waits on the person or past a wake time already gone", async () => {

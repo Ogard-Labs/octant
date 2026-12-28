@@ -123,7 +123,7 @@ answers a send, a queued message or a wake-up that fires for such a thread with
 the same sentence. A window on this computer or a device the host's own person
 paired gets the button, a paired browser's over its session; a hub-introduced or restricted device reads the sentence
 without it. `cleanedUpWorktreeNotice` in `apps/web/src/composer/` is the one
-recipe, and `CodeThreadView.worktreeCleanup` is what the host reports.
+recipe, and `CheckoutThreadView.worktreeCleanup` is what the host reports.
 
 ## Context handoffs
 

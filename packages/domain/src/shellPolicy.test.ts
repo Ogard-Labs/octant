@@ -68,7 +68,7 @@ const ids = {
   paneC: decodePaneId("00000000-0000-4000-8000-000000000203"),
   project: decodeProjectId("00000000-0000-4000-8000-000000000501"),
   thread: decodeThreadId("00000000-0000-4000-8000-000000000601"),
-  codeThread: decodeThreadId("00000000-0000-4000-8000-000000000602"),
+  checkoutThread: decodeThreadId("00000000-0000-4000-8000-000000000602"),
 };
 
 const welcomeSurface = (id = ids.tabA, mode: "chat" | "work" | "code" = "code") =>
@@ -78,7 +78,13 @@ const settingsSurface = (id = ids.tabA) =>
   decodeWorkspaceTab({ kind: "settings", id, title: "Settings" });
 
 const overviewSurface = (id = ids.tabA, title = "Overview") =>
-  decodeWorkspaceTab({ kind: "code-overview", id, threadId: ids.codeThread, mode: "code", title });
+  decodeWorkspaceTab({
+    kind: "code-overview",
+    id,
+    threadId: ids.checkoutThread,
+    mode: "code",
+    title,
+  });
 
 function onlyPane(layout: WorkspaceLayoutNode) {
   expect(layout.kind).toBe("pane");
@@ -649,7 +655,7 @@ describe("workspace validation", () => {
     const base = defaultWindowWorkspace(ids.window);
     const chat = onlyPane(base.layouts.chat);
     const code = onlyPane(base.layouts.code);
-    const chatThreadSurface = decodeWorkspaceTab({
+    const folderlessThreadSurface = decodeWorkspaceTab({
       kind: "chat-thread",
       id: ids.tabA,
       threadId: ids.thread,
@@ -660,15 +666,15 @@ describe("workspace validation", () => {
     expect(
       validateWorkspace({
         ...base,
-        layouts: { ...base.layouts, chat: { ...chat, surface: chatThreadSurface } },
+        layouts: { ...base.layouts, chat: { ...chat, surface: folderlessThreadSurface } },
       }),
     ).toMatchObject({
-      layouts: { chat: { surface: chatThreadSurface } },
+      layouts: { chat: { surface: folderlessThreadSurface } },
     });
     expect(() =>
       validateWorkspace({
         ...base,
-        layouts: { ...base.layouts, code: { ...code, surface: chatThreadSurface } },
+        layouts: { ...base.layouts, code: { ...code, surface: folderlessThreadSurface } },
       }),
     ).toThrow(ShellPolicyRejected);
   });
@@ -736,7 +742,7 @@ describe("workspace surface identity", () => {
       decodeWorkspaceTab({
         kind: "code-pr",
         id,
-        threadId: ids.codeThread,
+        threadId: ids.checkoutThread,
         mode: "code",
         title: "Pull request",
         ...(number === undefined
@@ -777,7 +783,7 @@ describe("workspace surface identity", () => {
       decodeWorkspaceTab({
         kind: "code-file",
         id,
-        threadId: ids.codeThread,
+        threadId: ids.checkoutThread,
         mode: "code",
         title: relativePath,
         relativePath,
@@ -791,7 +797,7 @@ describe("workspace surface identity", () => {
       decodeWorkspaceTab({
         kind: "code-terminal",
         id,
-        threadId: ids.codeThread,
+        threadId: ids.checkoutThread,
         mode: "code",
         title: "Terminal",
         ...(terminalId === undefined ? {} : { terminalId }),
@@ -1774,7 +1780,7 @@ describe("workspace context resolution", () => {
         id: mode === "work" ? ids.tabB : ids.tabC,
         ...(mode === "work"
           ? { threadId: decodeThreadId("00000000-0000-4000-8000-000000000603") }
-          : { threadId: ids.codeThread }),
+          : { threadId: ids.checkoutThread }),
         mode,
         title: `${mode} thread`,
       });
@@ -1814,14 +1820,14 @@ describe("workspace context resolution", () => {
     const threadSurfaceA1 = decodeWorkspaceTab({
       kind: "code-overview",
       id: ids.tabB,
-      threadId: ids.codeThread,
+      threadId: ids.checkoutThread,
       mode: "code",
       title: "A first",
     });
     const threadSurfaceA2 = decodeWorkspaceTab({
       kind: "code-file",
       id: ids.tabC,
-      threadId: ids.codeThread,
+      threadId: ids.checkoutThread,
       mode: "code",
       title: "src/a.ts",
       relativePath: "src/a.ts",
@@ -2020,7 +2026,7 @@ describe("workspace context resolution", () => {
   it("rejects a cross-host surface with a new-window offer", () => {
     const base = defaultWindowWorkspace(ids.window);
     const remoteHost = "remote-host";
-    const chatThreadSurface = decodeWorkspaceTab({
+    const folderlessThreadSurface = decodeWorkspaceTab({
       kind: "chat-thread",
       id: ids.tabA,
       threadId: ids.thread,
@@ -2034,7 +2040,7 @@ describe("workspace context resolution", () => {
           kind: "open-surface",
           mode: "chat",
           paneId: onlyPane(base.layouts.chat).paneId,
-          surface: chatThreadSurface,
+          surface: folderlessThreadSurface,
         },
         {
           tabContext: () => ({
@@ -2079,7 +2085,7 @@ describe("workspace context resolution", () => {
 
   it("rejects a thread surface whose Project context cannot be resolved", () => {
     const base = defaultWindowWorkspace(ids.window);
-    const chatThreadSurface = decodeWorkspaceTab({
+    const folderlessThreadSurface = decodeWorkspaceTab({
       kind: "chat-thread",
       id: ids.tabA,
       threadId: ids.thread,
@@ -2093,7 +2099,7 @@ describe("workspace context resolution", () => {
           kind: "open-surface",
           mode: "chat",
           paneId: onlyPane(base.layouts.chat).paneId,
-          surface: chatThreadSurface,
+          surface: folderlessThreadSurface,
         },
         { tabContext: () => undefined },
       ),
@@ -2110,7 +2116,7 @@ describe("workspace context resolution", () => {
           ? {
               kind: "code-overview",
               id: ids.tabA,
-              threadId: ids.codeThread,
+              threadId: ids.checkoutThread,
               mode,
               title: "Issue 204",
               hostId: base.contextByMode.code.host,

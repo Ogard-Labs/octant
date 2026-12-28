@@ -15,7 +15,7 @@ import {
   decodeWorkTurnState,
 } from "@octant/contracts";
 import { workTurnCapabilityFacts } from "@octant/domain";
-import { WorkThreadWorkspace } from "../work/WorkThreadWorkspace";
+import { FolderWorkspace } from "../work/FolderWorkspace";
 import {
   DocumentComposerProvider,
   DocumentPaneActive,
@@ -707,7 +707,7 @@ function reportThread(access: "plan" | "ask-first", version = access === "plan" 
 it("withdraws editing when the active Work thread enters Plan but keeps quoting available", async () => {
   const threadClient = { execute: vi.fn() } as never;
   const pane = (thread: ReturnType<typeof reportThread>) => (
-    <WorkThreadWorkspace
+    <FolderWorkspace
       initialThread={thread}
       threadClient={threadClient}
       threadId={thread.id}
@@ -761,7 +761,7 @@ it("waits for a running Plan turn to end after the default changes to Ask first"
     })),
   };
   const pane = (initialThread: typeof thread, client: typeof running | typeof completed) => (
-    <WorkThreadWorkspace
+    <FolderWorkspace
       changeRevision={0}
       initialThread={initialThread}
       threadClient={threadClient}
@@ -809,7 +809,7 @@ it.each(["before", "after"])(
     const { user, grants } = fixture(
       word,
       paragraphs,
-      <WorkThreadWorkspace
+      <FolderWorkspace
         changeRevision={0}
         initialThread={thread}
         threadClient={{ execute: vi.fn() } as never}
@@ -857,7 +857,7 @@ it.each(["ended", "snapshot-required"])(
     const { user, text } = fixture(
       word,
       paragraphs,
-      <WorkThreadWorkspace
+      <FolderWorkspace
         changeRevision={0}
         initialThread={thread}
         threadClient={{ execute: vi.fn() } as never}

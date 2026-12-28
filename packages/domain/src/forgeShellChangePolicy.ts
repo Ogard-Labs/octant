@@ -1477,7 +1477,7 @@ export function forgeShellChangeAllowedBy(input: {
   readonly fullAccess: boolean;
   readonly hardLine?: ForgeShellHardLine | undefined;
   /** Whether the thread is a Code thread, whose Project has the Agents may merge switch. */
-  readonly codeThread?: boolean | undefined;
+  readonly checkoutThread?: boolean | undefined;
   /** The runtime's tool call, below Full access. */
   readonly toolCallId?: string | undefined;
 }): { readonly allowedBy?: ForgeShellChangeAllowedBy; readonly toolCallId?: string } {
@@ -1491,7 +1491,9 @@ export function forgeShellChangeAllowedBy(input: {
       : { allowedBy: "runtime-ask", toolCallId };
   }
   const merges = input.changes.some((change) => change.kind === "merge");
-  return { allowedBy: merges && input.codeThread === true ? "agents-may-merge" : "full-access" };
+  return {
+    allowedBy: merges && input.checkoutThread === true ? "agents-may-merge" : "full-access",
+  };
 }
 
 /** What the agent is told when Octant refuses a connector tool's merge; it names the path that asks the person. */

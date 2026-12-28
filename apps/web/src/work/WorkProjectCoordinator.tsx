@@ -6,7 +6,7 @@ import type {
   ThreadId,
 } from "@octant/contracts";
 import type { HostId } from "@octant/contracts/host";
-import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client";
+import type { FolderThreadClient } from "@octant/client-runtime/folder-thread-client";
 import type { WorkTurnClient } from "@octant/client-runtime/work-turn-client";
 import { accessLevelName, type PickerGroup } from "@octant/domain";
 import { threadActivityTime } from "@octant/domain/thread-completion-policy";
@@ -38,7 +38,7 @@ const COORDINATOR_RULE =
 export interface WorkProjectCoordinatorProps {
   readonly projectId: ProjectId;
   readonly client: Pick<
-    WorkThreadClient,
+    FolderThreadClient,
     "readCoordinator" | "executeCoordinator" | "executeCoordinatorProposal"
   >;
   readonly turnClient?: Pick<WorkTurnClient, "startFirstTurn">;

@@ -15,8 +15,8 @@ export function wireCloudDocuments(
   input: Pick<ServerStart, "options" | "persistence"> &
     Pick<AuthorityWiring, "windowAuthorityStore" | "codeSessionAuthority" | "isPairedDeviceScope"> &
     Pick<CodeWiring, "roots" | "codeWorkingDirectoryProbePath"> &
-    Pick<FoundationsWiring, "workThreadProjection"> &
-    Pick<WorkWiring, "workTurnService" | "canOpenWorkOrCodeThread"> &
+    Pick<FoundationsWiring, "folderThreadProjection"> &
+    Pick<WorkWiring, "workTurnService" | "canOpenWorkspaceThread"> &
     Pick<CodeRuntimeWiring, "codeOperationRuntime">,
 ) {
   const { options, persistence, windowAuthorityStore } = input;
@@ -40,12 +40,12 @@ export function wireCloudDocuments(
         windowAuthorityStore.currentAuthority(id) !== undefined &&
         !isRoutineHostScope(id) &&
         !input.isPairedDeviceScope(id),
-      canOpen: input.canOpenWorkOrCodeThread,
+      canOpen: input.canOpenWorkspaceThread,
       modeEnabled: (mode) =>
         enabledModes(persistence.readShellSettings()?.settings ?? defaultShellSettings()).includes(
           mode,
         ),
-      readWork: (id) => input.workThreadProjection.read(id),
+      readWork: (id) => input.folderThreadProjection.read(id),
       runningWork: (id) => input.workTurnService.runningTurnAccess(id),
       verifyCheckout: async (id, thread, checkout, signal) =>
         input.roots.resolve(id, thread, checkout, input.codeWorkingDirectoryProbePath, signal),

@@ -1,8 +1,8 @@
 import { DEFAULT_WORK_ACCESS, type PermissionMode, type WorkAccess } from "@octant/contracts";
 import {
   permissionModeOf,
-  workThreadAccessOf,
-  workThreadAccessOfMode,
+  folderAccessOf,
+  folderAccessOfMode,
 } from "@octant/domain/guardrail-policy";
 
 /**
@@ -11,10 +11,10 @@ import {
  * it out) is at Ask first, as the contract decodes it.
  */
 export function workModeOf(access: WorkAccess | undefined): PermissionMode {
-  return permissionModeOf(workThreadAccessOf(access ?? DEFAULT_WORK_ACCESS));
+  return permissionModeOf(folderAccessOf(access ?? DEFAULT_WORK_ACCESS));
 }
 
 /** The Work level a thread's picker choice stores. */
 export function workAccessOfMode(mode: PermissionMode): WorkAccess {
-  return workThreadAccessOfMode(mode);
+  return folderAccessOfMode(mode);
 }

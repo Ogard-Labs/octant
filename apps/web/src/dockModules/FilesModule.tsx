@@ -16,7 +16,7 @@ type Props = Pick<
   ThreadUtilityDockContentProps,
   | "chatClient"
   | "codeController"
-  | "codeThreadView"
+  | "checkoutThreadView"
   | "hostBridge"
   | "onOpenFile"
   | "onOpenWorkFile"
@@ -123,7 +123,7 @@ export default function FilesModule(props: Props) {
           {...(props.requestedCitedFile === undefined
             ? {}
             : { requestedFile: props.requestedCitedFile })}
-          view={props.codeThreadView ?? props.codeController.activeView}
+          view={props.checkoutThreadView ?? props.codeController.activeView}
         />
       </Suspense>
     );

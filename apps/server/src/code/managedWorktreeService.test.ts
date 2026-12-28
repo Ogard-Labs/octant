@@ -9,7 +9,10 @@ import {
 } from "@octant/contracts";
 import { Schema } from "effect";
 import { describe, expect, it, vi } from "vitest";
-import { deriveManagedWorktreeCheckoutId, managedThreadFolder } from "./managedCodeThreadCreation";
+import {
+  deriveManagedWorktreeCheckoutId,
+  managedThreadFolder,
+} from "./managedCheckoutThreadCreation";
 import { ManagedRootGrantStore } from "./managedRootGrantStore";
 import type {
   CreateManagedWorktreeReceiptInput,

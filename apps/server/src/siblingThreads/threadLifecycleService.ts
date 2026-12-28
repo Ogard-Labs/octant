@@ -73,7 +73,7 @@ const decodeAggregateVersion = Schema.decodeUnknownSync(AggregateVersion);
 const execFileAsync = promisify(execFile);
 
 const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
-export interface CodeThreadLifecycleDeps {
+export interface CheckoutThreadLifecycleDeps {
   /**
    * The calling turn's thread when it is not a Code thread: a Work turn acting
    * on a Code thread in another Project. Absent, the caller is a Code thread.
@@ -248,8 +248,8 @@ function queueMutationReceipt(outcome: ThreadMessageQueueResult): {
 }
 
 /** The thread a reference names, or the caller's own when it names none. */
-function resolveCodeThread(
-  readThread: CodeThreadLifecycleDeps["readThread"],
+function resolveCheckoutThread(
+  readThread: CheckoutThreadLifecycleDeps["readThread"],
   callerThreadId: string,
   reference: string | undefined,
 ): ThreadWithCheckout | undefined {
@@ -271,11 +271,11 @@ function resolveCodeThread(
  * turn uses: a Work turn that may read a Code thread whole pages it the same
  * way. Admission is the tool's; this only reads.
  */
-export function createCodeThreadReadPort(
-  deps: Pick<CodeThreadLifecycleDeps, "readThread" | "listThreads" | "readTranscript">,
+export function createCheckoutThreadReadPort(
+  deps: Pick<CheckoutThreadLifecycleDeps, "readThread" | "listThreads" | "readTranscript">,
 ): ThreadReadToolPort {
   const resolveThread = (callerThreadId: string, reference: string | undefined) =>
-    resolveCodeThread(deps.readThread, callerThreadId, reference);
+    resolveCheckoutThread(deps.readThread, callerThreadId, reference);
   return {
     search: async (input) => {
       const needle = input.query.toLowerCase();
@@ -381,12 +381,12 @@ export function createCodeThreadReadPort(
  * to Octant's authoritative Code commands, queue service, pending-request
  * reader, worktree metadata, and structured output store.
  */
-export function createCodeThreadLifecyclePort(
-  deps: CodeThreadLifecycleDeps,
+export function createCheckoutThreadLifecyclePort(
+  deps: CheckoutThreadLifecycleDeps,
 ): ThreadLifecycleToolPort {
   const resolveThread = (callerThreadId: string, reference: string | undefined) =>
-    resolveCodeThread(deps.readThread, callerThreadId, reference);
-  const reads = createCodeThreadReadPort(deps);
+    resolveCheckoutThread(deps.readThread, callerThreadId, reference);
+  const reads = createCheckoutThreadReadPort(deps);
 
   const callerOf = (callerThreadId: string): ActingCaller | undefined => {
     const outside = deps.outsideCaller;
@@ -624,7 +624,7 @@ export function createCodeThreadLifecyclePort(
       if (gate !== undefined) return gate;
       const launched: Array<Record<string, unknown>> = [];
       for (const [index, spec] of threads.entries()) {
-        const created = await launchOneCodeThread({
+        const created = await launchOneCheckoutThread({
           deps,
           windowId: input.windowId,
           caller,
@@ -2045,8 +2045,8 @@ export function formatPendingQuestionResponse(
   return JSON.stringify(answers);
 }
 
-async function launchOneCodeThread(input: {
-  readonly deps: CodeThreadLifecycleDeps;
+async function launchOneCheckoutThread(input: {
+  readonly deps: CheckoutThreadLifecycleDeps;
   readonly windowId: WindowId;
   readonly caller: ThreadWithCheckout;
   readonly spec: ThreadLaunchSpec;
@@ -2333,7 +2333,7 @@ function resolveReasoningOptionValues(input: {
   readonly providerInstanceId: ProviderInstanceId;
   readonly modelId: ProviderModelId;
   readonly reasoning: string;
-  readonly readModelOptions: CodeThreadLifecycleDeps["readModelOptions"];
+  readonly readModelOptions: CheckoutThreadLifecycleDeps["readModelOptions"];
 }):
   | {
       readonly ok: true;

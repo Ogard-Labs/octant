@@ -455,7 +455,7 @@ export const DIALOG_HEADER_EXCEPTIONS: Readonly<
     count: 1,
     reason: "the inspector inside draws it",
   },
-  [`${WEB_SOURCE}/environment/CodeThreadEnvironment.tsx`]: {
+  [`${WEB_SOURCE}/environment/CheckoutEnvironment.tsx`]: {
     count: 1,
     reason: "the delivery panel inside draws it",
   },

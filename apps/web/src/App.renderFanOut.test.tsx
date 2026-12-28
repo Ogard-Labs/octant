@@ -9,8 +9,8 @@ import {
   client,
   codeShellBootstrap,
   codes,
-  codeThreadRows,
-  codeThreadId,
+  checkoutThreadRows,
+  checkoutThreadId,
   deferred,
   projectWindowCapability,
   projects,
@@ -93,11 +93,11 @@ vi.mock("./shell/WorkspaceView", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./shell/WorkspaceView")>();
   return { ...actual, WorkspaceView: profiled(actual.WorkspaceView, "threadPane") };
 });
-vi.mock("./code/CodeThreadWorkspace", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("./code/CodeThreadWorkspace")>();
+vi.mock("./code/CheckoutWorkspace", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./code/CheckoutWorkspace")>();
   return {
     ...actual,
-    CodeThreadWorkspace: profiled(actual.CodeThreadWorkspace, "transcript"),
+    CheckoutWorkspace: profiled(actual.CheckoutWorkspace, "transcript"),
   };
 });
 vi.mock("./environment/ThreadEnvironmentPanel", async (importOriginal) => {
@@ -201,7 +201,7 @@ function streamingCodes() {
       if (signal.aborted) return;
       lastSequence = sequence;
       yield {
-        threadId: codeThreadId,
+        threadId: checkoutThreadId,
         sequence,
         event: {
           kind: "thread-updated",
@@ -218,7 +218,7 @@ function streamingCodes() {
       return subscriptions === 1 ? burst(signal) : idle(signal);
     }) as never,
     thread: vi.fn(async () => {
-      const view = (await base.thread(codeThreadId)) as { readonly thread: unknown };
+      const view = (await base.thread(checkoutThreadId)) as { readonly thread: unknown };
       return { ...view, lastSequence } as never;
     }),
   };
@@ -378,7 +378,7 @@ async function renderOverListedThreads() {
   const base = codes();
   const chatClient = chats();
   // The shared list also includes the one thread from chats().
-  const rows = await codeThreadRows(base, LISTED_THREADS - 1);
+  const rows = await checkoutThreadRows(base, LISTED_THREADS - 1);
   const listed = rows();
   let answer = listed.slice(0, 1);
   const api: CodeClient = {

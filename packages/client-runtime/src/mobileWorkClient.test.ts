@@ -10,7 +10,7 @@ import {
   approveMobileWorkCoordinatorProposal,
   createMobileScratchProject,
   createMobileWorkFromPrompt,
-  createMobileWorkThread,
+  createMobileFolderThread,
   declineMobileWorkCoordinatorProposal,
   dismissMobileWorkQuestion,
   fetchMobileProjectSummary,
@@ -19,7 +19,7 @@ import {
   listMobileWorkProjects,
   listMobileWorkRequests,
   loadMobileWorkCoordinatorProposals,
-  loadMobileWorkThread,
+  loadMobileFolderThread,
   loadMobileWorkTranscript,
   loadMobileWorkTurns,
   promoteMobileScratchProject,
@@ -423,7 +423,7 @@ describe("mobile work create", () => {
     ]);
 
     await expect(
-      createMobileWorkThread({
+      createMobileFolderThread({
         transport,
         projectId,
         title: "   ",
@@ -562,14 +562,14 @@ describe("mobile work follow-through", () => {
       [acceptedTurn({ prompt: "Earlier ask", threadId, authority: thread.authority })],
       [],
     );
-    await expect(loadMobileWorkThread(port, threadId)).resolves.toMatchObject({
+    await expect(loadMobileFolderThread(port, threadId)).resolves.toMatchObject({
       id: threadId,
       title: "Ship work",
     });
     const transcript = await loadMobileWorkTranscript(port, threadId);
     expect(transcript.turns.map((turn) => turn.prompt)).toEqual(["Earlier ask"]);
     await expect(
-      loadMobileWorkThread(port, "00000000-0000-4000-8000-000000000999"),
+      loadMobileFolderThread(port, "00000000-0000-4000-8000-000000000999"),
     ).rejects.toMatchObject({ category: "unavailable" });
   });
 
@@ -585,9 +585,9 @@ describe("mobile work follow-through", () => {
       }) as MobileRemoteTransport["authenticatedFetch"],
     };
 
-    await expect(loadMobileWorkThread(port, threadId)).resolves.toMatchObject({ id: threadId });
+    await expect(loadMobileFolderThread(port, threadId)).resolves.toMatchObject({ id: threadId });
     await expect(
-      loadMobileWorkThread(port, "00000000-0000-4000-8000-000000000999"),
+      loadMobileFolderThread(port, "00000000-0000-4000-8000-000000000999"),
     ).rejects.toMatchObject({ category: "unavailable" });
     expect(paths.some((entry) => entry.includes("bootstrap"))).toBe(false);
   });
@@ -804,7 +804,7 @@ describe("mobile work follow-through", () => {
   it("sends a follow-up under the thread's own authority and returns the accepted turn", async () => {
     const started: Array<Record<string, unknown>> = [];
     const port = transport([], started);
-    const loaded = await loadMobileWorkThread(port, threadId);
+    const loaded = await loadMobileFolderThread(port, threadId);
     const turn = await sendMobileWorkTurn({
       transport: port,
       thread: loaded,
@@ -835,7 +835,7 @@ describe("mobile work follow-through", () => {
   it("sends the photos staged for the thread with its follow-up", async () => {
     const started: Array<Record<string, unknown>> = [];
     const port = transport([], started);
-    const loaded = await loadMobileWorkThread(port, threadId);
+    const loaded = await loadMobileFolderThread(port, threadId);
     const photoId = "00000000-0000-4000-8000-000000000401";
     await sendMobileWorkTurn({
       transport: port,
@@ -849,7 +849,7 @@ describe("mobile work follow-through", () => {
   it("sends picked @file mention paths with the Work follow-up and omits empty lists", async () => {
     const started: Array<Record<string, unknown>> = [];
     const port = transport([], started);
-    const loaded = await loadMobileWorkThread(port, threadId);
+    const loaded = await loadMobileFolderThread(port, threadId);
     await sendMobileWorkTurn({
       transport: port,
       thread: loaded,
@@ -869,7 +869,7 @@ describe("mobile work follow-through", () => {
   it("sends where a Side Chat reply in the draft came from", async () => {
     const started: Array<Record<string, unknown>> = [];
     const port = transport([], started);
-    const loaded = await loadMobileWorkThread(port, threadId);
+    const loaded = await loadMobileFolderThread(port, threadId);
     const reference = {
       sidecarThreadId: "00000000-0000-4000-8000-0000000000a1",
       sourceThreadId: "00000000-0000-4000-8000-0000000000a2",

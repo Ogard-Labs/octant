@@ -16,7 +16,7 @@ import {
   CodeOperationResult,
   type CodePullRequestReview,
   ThreadWithCheckout,
-  CodeThreadView,
+  CheckoutThreadView,
   CodeConversationPage,
   CodeConversationWindow,
   CodeCommandResult,
@@ -82,16 +82,16 @@ function newOperationId(): string {
  * it downloaded the whole list on every tick. The thread read shows the
  * thread as its window sees it, so its execution policy is the effective one.
  */
-export async function loadMobileCodeThreadView(
+export async function loadMobileCheckoutThreadView(
   transport: MobileRemoteTransport,
   threadId: string,
-): Promise<CodeThreadView> {
+): Promise<CheckoutThreadView> {
   const view = await decodeJson(
     await transport.authenticatedFetch({
       method: "GET",
       path: `/api/code/threads/${encodeURIComponent(threadId)}`,
     }),
-    decodeHostAnswer(CodeThreadView),
+    decodeHostAnswer(CheckoutThreadView),
     "Could not load the thread from the host.",
   );
   if (
@@ -104,11 +104,11 @@ export async function loadMobileCodeThreadView(
   return view;
 }
 
-export async function loadMobileCodeThread(
+export async function loadMobileCheckoutThread(
   transport: MobileRemoteTransport,
   threadId: string,
 ): Promise<ThreadWithCheckout> {
-  return (await loadMobileCodeThreadView(transport, threadId)).thread;
+  return (await loadMobileCheckoutThreadView(transport, threadId)).thread;
 }
 
 /** One pending worker a coordinator proposed, with the version a decision echoes. */
@@ -992,7 +992,7 @@ export async function sendMobileCodeTurn(input: {
   if (new TextEncoder().encode(prompt).byteLength > MAX_CODE_OPERATION_TEXT_BYTES) {
     throw new MobileInboxFailure("rejected", "Prompts must be at most 64 KiB.");
   }
-  const thread = await loadMobileCodeThread(input.transport, input.threadId);
+  const thread = await loadMobileCheckoutThread(input.transport, input.threadId);
   const evidence = await decodeJson(
     await input.transport.authenticatedFetch({
       method: "PUT",

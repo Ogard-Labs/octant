@@ -4,7 +4,7 @@ import { isLocalDocumentPath } from "../shell/writtenDocuments";
 import { threadDraftScope } from "@octant/client-runtime/typed-composer-text";
 import { appendToResultQuoteDraft } from "../composer/resultQuoteDraft";
 import "../styles/files-viewer.css";
-import type { CodeFileChangeNotice, CodeRelativePath, CodeThreadView } from "@octant/contracts";
+import type { CodeFileChangeNotice, CodeRelativePath, CheckoutThreadView } from "@octant/contracts";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useDockBarControls, useDockBarLead, useDockBarPlacement } from "../shell/dockBarControls";
@@ -62,7 +62,7 @@ export interface CodeFilesViewerProps {
     | "pendingDraft"
     | "setPendingDraft"
   >;
-  readonly view: CodeThreadView | undefined;
+  readonly view: CheckoutThreadView | undefined;
   /**
    * The close-guard scope this thread's editors register under, so a closing
    * file tab asks the shared coordinator about that file alone.
@@ -505,7 +505,7 @@ function ActiveFile(props: {
   readonly readOnly?: boolean;
   readonly refreshRef: { current: (() => void) | undefined };
   readonly revealAt?: CitedPlace;
-  readonly view: CodeThreadView;
+  readonly view: CheckoutThreadView;
 }): ReactNode {
   const { controller, view } = props;
   const editorFile = useCodeEditorFile({
@@ -626,7 +626,7 @@ function ActiveFile(props: {
  */
 function useCheckoutChanges(
   client: CodeFilesViewerProps["controller"]["client"],
-  view: CodeThreadView | undefined,
+  view: CheckoutThreadView | undefined,
 ): readonly [ReadonlyMap<string, CodeFileChange>, () => void] {
   const [changes, setChanges] = useState<ReadonlyMap<string, CodeFileChange>>(new Map());
   const threadId = view?.thread.id;

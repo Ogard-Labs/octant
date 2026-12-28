@@ -1,6 +1,6 @@
 import {
-  createMobileChatThread,
-  loadMobileChatThread,
+  createMobileFolderlessThread,
+  loadMobileFolderlessThread,
   MobileInboxFailure,
   sendMobileChatTurn,
   type MobileInboxRow,
@@ -74,7 +74,7 @@ export async function sendSharedNewChat(input: {
   }
 
   try {
-    const thread = await createMobileChatThread({
+    const thread = await createMobileFolderlessThread({
       transport: input.transport,
       title: titleForSharedChat(trimmedPrompt, input.attachments),
     });
@@ -113,7 +113,7 @@ export async function sendSharedNewChat(input: {
       providerInstanceId: String(thread.providerInstanceId),
     };
     try {
-      const view = await loadMobileChatThread(input.transport, threadId);
+      const view = await loadMobileFolderlessThread(input.transport, threadId);
       const updated = view.thread;
       row = {
         hostId: input.transport.hostId,

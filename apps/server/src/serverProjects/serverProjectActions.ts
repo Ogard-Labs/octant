@@ -28,7 +28,7 @@ import {
   type ServerConnection,
 } from "./serverConnection";
 import { serverCodeCheckout } from "./serverProjectThreads";
-import { serverWorkBindingRevisionId } from "./serverWorkThreads";
+import { serverWorkBindingRevisionId } from "./serverFolderThreads";
 import type { ServerProjectStore } from "./serverProjectStore";
 
 const DIRECTORY_ID = `stat -Lc '%d:%i' . 2>/dev/null || stat -f '%d:%i' . 2>/dev/null`;

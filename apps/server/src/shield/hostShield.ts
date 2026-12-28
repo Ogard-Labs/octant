@@ -20,7 +20,7 @@ import {
   permissionModeOf,
   resolveGuardrail,
   shieldReviewsPrompts,
-  workThreadAccessOf,
+  folderAccessOf,
   type ThreadAccess,
   type GuardrailResolution,
 } from "@octant/domain/guardrail-policy";
@@ -191,7 +191,7 @@ export function createHostShield(deps: HostShieldDependencies): HostShield {
     return {
       kind: "work-thread" as const,
       thread: work,
-      access: workThreadAccessOf(deps.readWorkTurnAccess?.(threadId) ?? work.access),
+      access: folderAccessOf(deps.readWorkTurnAccess?.(threadId) ?? work.access),
     };
   };
   const modelFor = (thread: {

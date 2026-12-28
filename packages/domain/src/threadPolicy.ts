@@ -2,7 +2,7 @@ import type { ThreadWithoutFolder } from "@octant/contracts/chat";
 import type { ThreadWithCheckout } from "@octant/contracts/code";
 import type { OctantMode } from "@octant/contracts/modes";
 import type { Thread } from "@octant/contracts/thread";
-import type { ThreadWithFolderGrant } from "@octant/contracts/work-threads";
+import type { ThreadWithFolderGrant } from "@octant/contracts/folder-threads";
 
 /** Narrow a validated record for a resource-specific adapter. No predicate
  * here grants access. A host must still check the current binding and grants. */

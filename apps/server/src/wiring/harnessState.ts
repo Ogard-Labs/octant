@@ -22,7 +22,7 @@ import { ServerAttachmentCleanup } from "../serverProjects/serverAttachmentClean
 import { ServerConnection, type ServerAddress } from "../serverProjects/serverConnection";
 import { ServerProjectStore } from "../serverProjects/serverProjectStore";
 import { serverProjectOf } from "../serverProjects/serverProjectThreads";
-import { serverWorkProjectOf } from "../serverProjects/serverWorkThreads";
+import { serverWorkProjectOf } from "../serverProjects/serverFolderThreads";
 import { keptKeyServerConnection } from "../shield/keptKeyServerConnection";
 import { resolvePersonSshAgent } from "../shield/sshHostDiscovery";
 import { makeServerSshKeysBrokerClient } from "../shield/sshKeyBrokerClient";
@@ -36,7 +36,7 @@ export type HarnessStateDependencies = Pick<ServerStart, "options" | "persistenc
     AuthorityWiring,
     "agentRunParentAuthority" | "agentRunPersistence" | "agentRunRequestOwner" | "onThreadArchived"
   > &
-  Pick<FoundationsWiring, "workThreadProjection">;
+  Pick<FoundationsWiring, "folderThreadProjection">;
 
 /**
  * The native harness's session, question, and approval stores, and the
@@ -54,7 +54,7 @@ export function wireHarnessState(deps: HarnessStateDependencies) {
     options,
     persistence,
     resolveThreadStrict,
-    workThreadProjection,
+    folderThreadProjection,
   } = deps;
 
   const questionAskedListeners: Array<NonNullable<NativeHarnessQuestionStoreOptions["onAsked"]>> =
@@ -113,7 +113,7 @@ export function wireHarnessState(deps: HarnessStateDependencies) {
           return thread === undefined ? undefined : approvalPostureOf(thread);
         }
         if (mode === "work") {
-          const thread = workThreadProjection.read(decodeThreadId(threadId));
+          const thread = folderThreadProjection.read(decodeThreadId(threadId));
           return thread === undefined ? undefined : workApprovalPostureOf(thread);
         }
         // A Chat thread holds no posture a person can change.
@@ -151,7 +151,7 @@ export function wireHarnessState(deps: HarnessStateDependencies) {
         run.routingReceipt.mode === "chat"
           ? readToolEnabledThreadWithoutFolder(persistence, decodeThreadId(id))
           : run.routingReceipt.mode === "work"
-            ? workThreadProjection.read(decodeThreadId(id))
+            ? folderThreadProjection.read(decodeThreadId(id))
             : persistence.readThreadWithCheckout(decodeThreadId(id));
       const expectedProject =
         run.workspaceReceipt.kind === "chat-virtual"
@@ -239,7 +239,7 @@ export function wireHarnessState(deps: HarnessStateDependencies) {
           return thread === undefined ? undefined : serverProjectOf(serverProjectStore, thread);
         }
         if (mode === "work") {
-          const thread = workThreadProjection.read(decodeThreadId(threadId));
+          const thread = folderThreadProjection.read(decodeThreadId(threadId));
           return thread === undefined ? undefined : serverWorkProjectOf(serverProjectStore, thread);
         }
       } catch {
@@ -252,7 +252,7 @@ export function wireHarnessState(deps: HarnessStateDependencies) {
         .readThreadsWithCheckout()
         .filter((thread) => String(thread.projectId) === projectId)
         .map((thread) => String(thread.id)),
-      ...workThreadProjection
+      ...folderThreadProjection
         .list()
         .filter((thread) => String(thread.projectId) === projectId)
         .map((thread) => String(thread.id)),

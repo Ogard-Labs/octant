@@ -9,11 +9,11 @@ import type {
   ToolActionAuthority,
   ToolHostId,
 } from "@octant/contracts";
-import { workThreadAccessOf } from "@octant/domain";
+import { folderAccessOf } from "@octant/domain";
 import { ServerBrowserAuthorityResolver } from "../browser/browserAuthorityResolver";
 import type { PersistenceService } from "../persistence/persistenceService";
 import { ToolCallAuthorityService } from "../toolCallAuthorityService";
-import type { WorkThreadProjection } from "../work/workThreadProjection";
+import type { FolderThreadProjection } from "../work/folderThreadProjection";
 
 const decodeToolRootId = Schema.decodeUnknownSync(ToolRootId);
 const decodeToolWorktreeId = Schema.decodeUnknownSync(ToolWorktreeId);
@@ -24,7 +24,7 @@ export interface NativeHarnessAuthorityOptions {
     PersistenceService,
     "readProject" | "readThreadWithCheckout" | "readProviderInstance" | "readThreadWithoutFolder"
   >;
-  readonly workThreads: Pick<WorkThreadProjection, "read">;
+  readonly folderThreads: Pick<FolderThreadProjection, "read">;
   /**
    * The access a Work thread's running turn holds. A goal-loop round can run
    * ask-first on an auto-accept thread; edits answer to the round, not the
@@ -39,9 +39,9 @@ export interface NativeHarnessAuthorityOptions {
    * Project derives. Such a Project lives in its own catalog, not in the
    * Project catalog the resolver reads.
    */
-  readonly holdsServerCodeThread?: (thread: ThreadWithCheckout) => boolean;
+  readonly holdsServerCheckoutThread?: (thread: ThreadWithCheckout) => boolean;
   /** Whether a Work thread runs in a server Work Project, on the binding that Project derives. */
-  readonly holdsServerWorkThread?: (thread: ThreadWithFolderGrant) => boolean;
+  readonly holdsServerFolderThread?: (thread: ThreadWithFolderGrant) => boolean;
   readonly clock?: () => string;
 }
 
@@ -66,7 +66,7 @@ export function createNativeHarnessAuthority(
     hostId: options.hostId,
     workspaceHostId: LOCAL_HOST_ID,
     persistence: options.persistence,
-    workThreads: options.workThreads,
+    folderThreads: options.folderThreads,
   });
   // Chat resolves through the same resolver as Work and Code. A Chat thread
   // needs no Project to hold authority: most new Chat threads have none, and
@@ -77,7 +77,7 @@ export function createNativeHarnessAuthority(
   const serverCodeAuthority = (threadId: string): ToolActionAuthority | undefined => {
     const thread = options.persistence.readThreadWithCheckout(threadId as never);
     if (thread === undefined || thread.lifecycle !== "active") return undefined;
-    if (options.holdsServerCodeThread?.(thread) !== true) return undefined;
+    if (options.holdsServerCheckoutThread?.(thread) !== true) return undefined;
     const provider = options.persistence.readProviderInstance(thread.providerInstanceId);
     if (provider?.enabled !== true) return undefined;
     return {
@@ -91,10 +91,10 @@ export function createNativeHarnessAuthority(
     };
   };
   const serverWorkAuthority = (threadId: string): ToolActionAuthority | undefined => {
-    const thread = options.workThreads.read(threadId as never);
+    const thread = options.folderThreads.read(threadId as never);
     if (thread === undefined || thread.lifecycle !== "active") return undefined;
     if (thread.bindingRevisionId === undefined) return undefined;
-    if (options.holdsServerWorkThread?.(thread) !== true) return undefined;
+    if (options.holdsServerFolderThread?.(thread) !== true) return undefined;
     const provider = options.persistence.readProviderInstance(thread.providerInstanceId);
     if (provider?.enabled !== true) return undefined;
     return {
@@ -123,7 +123,7 @@ export function createNativeHarnessAuthority(
       // Code posture means, Full access included; no turn at all asks.
       const workAccess = mode === "work" ? options.runningWorkTurnAccess?.(threadId) : undefined;
       const executionPolicy =
-        code?.executionPolicy ?? workThreadAccessOf(workAccess ?? "ask-first").executionPolicy;
+        code?.executionPolicy ?? folderAccessOf(workAccess ?? "ask-first").executionPolicy;
       return {
         // The harness is only composed for a provider that runs app-managed
         // tools; a provider that cannot never reaches this service.

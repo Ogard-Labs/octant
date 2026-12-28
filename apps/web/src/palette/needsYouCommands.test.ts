@@ -118,7 +118,7 @@ describe("the Needs you commands", () => {
     run(commands.find((command) => command.id.startsWith("needs-you:thread:")));
 
     expect(onOpenThread).toHaveBeenCalledWith({
-      threadId: pendingIds.codeThread,
+      threadId: pendingIds.checkoutThread,
       title: "Fix the parser",
       mode: "code",
       projectId: pendingIds.project,
@@ -132,7 +132,7 @@ describe("the Needs you commands", () => {
     run(commands[0]);
 
     expect(onOpenThread).toHaveBeenCalledWith({
-      threadId: pendingIds.chatThread,
+      threadId: pendingIds.folderlessThread,
       title: "Trip plan",
       mode: "chat",
     });
@@ -236,7 +236,7 @@ describe("the Needs you commands", () => {
     ]);
     run(commands[0]);
     expect(onOpenThread).toHaveBeenCalledExactlyOnceWith({
-      threadId: pendingIds.workThread,
+      threadId: pendingIds.folderThread,
       title: "Quarterly report",
       mode: "work",
       projectId: pendingIds.project,
@@ -270,7 +270,7 @@ describe("the Needs you commands", () => {
     ]);
     run(commands[0]);
     expect(onOpenThread).toHaveBeenCalledExactlyOnceWith({
-      threadId: pendingIds.workThread,
+      threadId: pendingIds.folderThread,
       title: "Quarterly report",
       mode: "work",
       projectId: pendingIds.project,

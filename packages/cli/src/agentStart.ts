@@ -1,14 +1,14 @@
 import {
-  ChatThreadView,
+  FolderlessThreadView,
   CodeNavigation,
-  CodeThreadView,
+  CheckoutThreadView,
   NativeHarnessSessionView,
   ProjectBootstrap,
   type OctantMode,
   type ProjectSummary,
   type Questionnaire,
-  WorkThreadBootstrap,
-  WorkThreadView,
+  FolderThreadBootstrap,
+  FolderThreadView,
   decodeHostAnswer,
 } from "@octant/contracts";
 import { PendingRequest } from "@octant/contracts/pending-requests";
@@ -333,17 +333,17 @@ async function readAnyAgentThread(
   const id = encodeURIComponent(threadId);
   const code = await session.send({ path: `/api/code/threads/${id}`, method: "GET" });
   if (code.status === 200) {
-    const { thread } = decodeHostAnswer(CodeThreadView)(code.body);
+    const { thread } = decodeHostAnswer(CheckoutThreadView)(code.body);
     return { id: threadId, mode: "code", version: thread.version, lifecycle: thread.lifecycle };
   }
   const work = await session.send({ path: `/api/work/threads/${id}`, method: "GET" });
   if (work.status === 200) {
-    const { thread } = decodeHostAnswer(WorkThreadView)(work.body);
+    const { thread } = decodeHostAnswer(FolderThreadView)(work.body);
     return { id: threadId, mode: "work", version: thread.version, lifecycle: thread.lifecycle };
   }
   const chat = await session.send({ path: `/api/chat/threads/${id}`, method: "GET" });
   if (chat.status === 200) {
-    const { thread } = decodeHostAnswer(ChatThreadView)(chat.body);
+    const { thread } = decodeHostAnswer(FolderlessThreadView)(chat.body);
     return { id: threadId, mode: "chat", version: thread.version, lifecycle: thread.lifecycle };
   }
   return undefined;
@@ -503,7 +503,7 @@ export async function listRecentAgentThreads(
   if (input.project === undefined || input.project.type === "work") {
     const response = await session.send({ path: "/api/work/threads/bootstrap", method: "GET" });
     if (response.status === 200) {
-      const bootstrap = decodeHostAnswer(WorkThreadBootstrap)(response.body);
+      const bootstrap = decodeHostAnswer(FolderThreadBootstrap)(response.body);
       const lastTurns = lastTurnTimes<string>(bootstrap.runtime);
       for (const thread of bootstrap.threads) {
         if (thread.lifecycle === "active" && inScope(String(thread.projectId)))

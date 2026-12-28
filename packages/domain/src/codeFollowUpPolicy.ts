@@ -1,11 +1,11 @@
 import type { CodeProjectPullRequestRow } from "@octant/contracts";
 import type { ThreadId } from "@octant/contracts/thread-id";
-import type { CodeThreadFollowUp } from "@octant/contracts/code-operations";
+import type { CheckoutThreadFollowUp } from "@octant/contracts/code-operations";
 import type { AggregateVersion, UtcTimestamp } from "@octant/contracts/events";
 
 /**
  * Pure follow-up policy for Code threads. It mirrors the normalized chat/Work
- * `ThreadFollowUp` behavior for the {@link CodeThreadFollowUp} aggregate: the
+ * `ThreadFollowUp` behavior for the {@link CheckoutThreadFollowUp} aggregate: the
  * marker is a durable user obligation that opens automatically or manually, is
  * evaluated on an edge (not a level), and clears only through an explicit
  * completion. Keeping it isolated from the chat-branded policy avoids widening
@@ -62,9 +62,9 @@ function normalizeReason(reason: string): string {
  */
 export function evaluateCodeFollowUpTrigger(
   threadId: ThreadId,
-  current: CodeThreadFollowUp | undefined,
+  current: CheckoutThreadFollowUp | undefined,
   trigger: CodeFollowUpTrigger,
-): CodeThreadFollowUp {
+): CheckoutThreadFollowUp {
   const reason = normalizeReason(trigger.reason);
 
   if (current === undefined) {
@@ -76,7 +76,7 @@ export function evaluateCodeFollowUpTrigger(
       triggerSequence: trigger.sequence,
       acknowledgedThroughSequence: 0,
       createdAt: trigger.triggeredAt,
-    } as CodeThreadFollowUp;
+    } as CheckoutThreadFollowUp;
   }
 
   if (current.state === "completed" && trigger.sequence > current.acknowledgedThroughSequence) {
@@ -87,7 +87,7 @@ export function evaluateCodeFollowUpTrigger(
       origin: trigger.origin,
       reason,
       triggerSequence: trigger.sequence,
-    } as CodeThreadFollowUp;
+    } as CheckoutThreadFollowUp;
   }
 
   if (current.state === "open" && trigger.sequence > current.triggerSequence) {
@@ -96,7 +96,7 @@ export function evaluateCodeFollowUpTrigger(
       origin: trigger.origin,
       reason,
       triggerSequence: trigger.sequence,
-    } as CodeThreadFollowUp;
+    } as CheckoutThreadFollowUp;
   }
 
   return current;
@@ -115,9 +115,9 @@ export interface CompleteCodeFollowUpInput {
  */
 export function completeCodeFollowUp(
   currentVersion: AggregateVersion,
-  followUp: CodeThreadFollowUp,
+  followUp: CheckoutThreadFollowUp,
   input: CompleteCodeFollowUpInput,
-): CodeThreadFollowUp {
+): CheckoutThreadFollowUp {
   if (currentVersion !== input.expectedVersion) {
     reject("stale-version", `Expected version ${input.expectedVersion}, got ${currentVersion}`);
   }
@@ -141,7 +141,7 @@ export function completeCodeFollowUp(
     state: "completed",
     acknowledgedThroughSequence: input.acknowledgedThroughSequence,
     completedAt: input.completedAt,
-  } as CodeThreadFollowUp;
+  } as CheckoutThreadFollowUp;
 }
 
 /**

@@ -95,7 +95,7 @@ describe("the card above a coordinator's composer listing its workers' requests"
     render(
       <CoordinatorWorkerRequests
         source={source(reader([unrelatedApproval, workerApproval, codeDecision()]), answerClients)}
-        workers={[...workers, { threadId: pendingIds.codeThread, title: "Decide the release" }]}
+        workers={[...workers, { threadId: pendingIds.checkoutThread, title: "Decide the release" }]}
         onOpenWorker={onOpenWorker}
       />,
     );

@@ -20,7 +20,10 @@ import {
   crashAfterLaunchRefused,
   recordCodeStartAnswers,
 } from "./scriptedWorkflowCodeCriteria.test-support";
-import { openCodeThreadInWindow, sendPersonTurn } from "./scriptedWorkflowCodeRestart.test-support";
+import {
+  openCheckoutThreadInWindow,
+  sendPersonTurn,
+} from "./scriptedWorkflowCodeRestart.test-support";
 import { scriptedWorkflowThreadLinkId } from "./scriptedWorkflowEventStore";
 import {
   heldReply,
@@ -168,7 +171,7 @@ async function approve(
   threadId: string,
   approvalId: string,
 ): Promise<void> {
-  await openCodeThreadInWindow(host, threadId);
+  await openCheckoutThreadInWindow(host, threadId);
   const answered = record(
     await host.boot.json(`/api/native-harness/sessions/${threadId}/approvals`, "POST", {
       approvalId,

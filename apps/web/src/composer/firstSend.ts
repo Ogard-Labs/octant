@@ -2,8 +2,8 @@ import type { ChatClient } from "@octant/client-runtime/chat-client";
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import {
   findThreadWithFolderGrant,
-  type WorkThreadClient,
-} from "@octant/client-runtime/work-thread-client";
+  type FolderThreadClient,
+} from "@octant/client-runtime/folder-thread-client";
 import type { WorkTurnClient } from "@octant/client-runtime/work-turn-client";
 import { decodeThreadId } from "@octant/contracts/thread-id";
 import { decodeCodeOperationId } from "@octant/contracts/code-operations";
@@ -35,7 +35,7 @@ export type FirstSendReceipt = FirstSendIdentity & {
 export interface FirstSendClients {
   readonly host: () => Promise<string>;
   readonly chat: Pick<ChatClient, "thread"> | undefined;
-  readonly work: Pick<WorkThreadClient, "thread" | "bootstrap">;
+  readonly work: Pick<FolderThreadClient, "thread" | "bootstrap">;
   readonly turns: Pick<WorkTurnClient, "lookupFirstTurn">;
   readonly code: Pick<CodeClient, "thread" | "conversationWindow">;
 }

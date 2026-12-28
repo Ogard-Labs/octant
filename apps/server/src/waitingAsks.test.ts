@@ -6,19 +6,19 @@ import { describe, expect, it } from "vitest";
 import { waitingAsksFrom, type WaitingAskThread } from "./waitingAsks";
 
 const projectId = "00000000-0000-4000-8000-000000000a01";
-const workThread = "00000000-0000-4000-8000-000000000a02";
-const chatThread = "00000000-0000-4000-8000-000000000a03";
+const folderThread = "00000000-0000-4000-8000-000000000a02";
+const folderlessThread = "00000000-0000-4000-8000-000000000a03";
 const hiddenThread = "00000000-0000-4000-8000-000000000a04";
 const threads: Record<string, WaitingAskThread> = {
-  [workThread]: { mode: "work", title: "Quarterly report", projectId },
-  [chatThread]: { mode: "chat", title: "Trip plan" },
+  [folderThread]: { mode: "work", title: "Quarterly report", projectId },
+  [folderlessThread]: { mode: "chat", title: "Trip plan" },
 };
 const readThread = (threadId: string) => threads[threadId];
 
 const toolApproval = (overrides: Record<string, unknown> = {}) =>
   decodeExtensionToolApproval({
     approvalId: "00000000-0000-4000-8000-000000000b01",
-    threadId: workThread,
+    threadId: folderThread,
     projectId,
     extensionId: "00000000-0000-4000-8000-000000000b10",
     packageId: "00000000-0000-4000-8000-000000000b11",
@@ -47,7 +47,7 @@ describe("waiting asks", () => {
       kind: "generate",
       offerId: "00000000-0000-4000-8000-000000000b01",
       threadKind: "chat-thread",
-      scopeId: chatThread,
+      scopeId: folderlessThread,
       requestedAt: "2026-11-13T08:02:00.000Z",
       prompt: "Private image prompt",
       variantCount: 1,
@@ -59,7 +59,7 @@ describe("waiting asks", () => {
         kind: "service-offer",
         askId: offer.offerId,
         mode: "chat",
-        threadId: chatThread,
+        threadId: folderlessThread,
         threadTitle: "Trip plan",
         requestedAt: offer.requestedAt,
         text: "Generate an image?",
@@ -70,7 +70,7 @@ describe("waiting asks", () => {
   it("names a secret's card by its kind and title, as an ask an older client can read", () => {
     const waiting = {
       askId: "00000000-0000-4000-8000-000000000b02",
-      threadId: workThread,
+      threadId: folderThread,
       kind: "account-password" as const,
       label: "Print service",
       reason: "Restart it with sudo.",
@@ -82,7 +82,7 @@ describe("waiting asks", () => {
         askId: waiting.askId,
         mode: "work",
         projectId,
-        threadId: workThread,
+        threadId: folderThread,
         threadTitle: "Quarterly report",
         requestedAt: waiting.requestedAt,
         text: "Enter an account password: Print service",
@@ -98,7 +98,7 @@ describe("waiting asks", () => {
         askId: "00000000-0000-4000-8000-000000000b01",
         mode: "work",
         projectId,
-        threadId: workThread,
+        threadId: folderThread,
         threadTitle: "Quarterly report",
         requestedAt: "2026-11-13T08:02:00.000Z",
         text: "Run search_issues from Linear?",
@@ -149,7 +149,7 @@ describe("waiting asks", () => {
     const browser = (overrides: Record<string, unknown>) =>
       decodeBrowserToolApproval({
         approvalId: "00000000-0000-4000-8000-000000000c01",
-        threadId: chatThread,
+        threadId: folderlessThread,
         mode: "chat",
         origin: "https://example.com",
         requestedAt: "2026-11-13T08:01:00.000Z",
@@ -198,15 +198,15 @@ describe("waiting asks", () => {
   });
 
   it("names the profile a signed-in page lives in and a terminal as the asker, and answers neither from the list", () => {
-    const codeThread = "00000000-0000-4000-8000-000000000a05";
+    const checkoutThread = "00000000-0000-4000-8000-000000000a05";
     const read = (threadId: string) =>
-      threadId === codeThread
+      threadId === checkoutThread
         ? ({ mode: "code", title: "Fix the parser", projectId } as const)
         : readThread(threadId);
     const browser = (overrides: Record<string, unknown>) =>
       decodeBrowserToolApproval({
         approvalId: "00000000-0000-4000-8000-000000000c11",
-        threadId: workThread,
+        threadId: folderThread,
         mode: "work",
         origin: "https://example.com",
         requestedAt: "2026-11-13T08:01:00.000Z",
@@ -223,7 +223,7 @@ describe("waiting asks", () => {
           }),
           browser({
             approvalId: "00000000-0000-4000-8000-000000000c13",
-            threadId: codeThread,
+            threadId: checkoutThread,
             mode: "code",
           }),
         ],
@@ -255,7 +255,7 @@ describe("waiting asks", () => {
             proposalId: "00000000-0000-4000-8000-000000000d01",
             projectId,
             mode: "work",
-            threadId: workThread,
+            threadId: folderThread,
             change: { kind: "create", memoryKind: "fact", content: "Invoices are due on the 5th." },
             expectedVersion: 3,
             requestedAt: "2026-11-13T08:03:00.000Z",
@@ -265,7 +265,7 @@ describe("waiting asks", () => {
           Schema.decodeUnknownSync(RoutineAgentRequest)({
             kind: "routine-change-request",
             proposalId: "00000000-0000-4000-8000-000000000d02",
-            threadId: workThread,
+            threadId: folderThread,
             mode: "work",
             projectId,
             automationId: "00000000-0000-4000-8000-000000000d03",
@@ -314,7 +314,7 @@ describe("waiting asks", () => {
             kind: "narrate",
             offerId: "00000000-0000-4000-8000-000000000e01",
             threadKind: "work-thread",
-            scopeId: workThread,
+            scopeId: folderThread,
             requestedAt: "2026-11-13T08:05:00.000Z",
             excerpt: "Confidential draft intro",
             characters: 24,

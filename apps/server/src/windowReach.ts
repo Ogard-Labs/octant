@@ -7,7 +7,7 @@ import {
   type WindowReach,
 } from "@octant/domain/shell-policy";
 import type { PersistenceService } from "./persistence/persistenceService";
-import type { WorkThreadProjection } from "./work/workThreadProjection";
+import type { FolderThreadProjection } from "./work/folderThreadProjection";
 
 /** Reads what one window shows now, or undefined for a scope that shows nothing here. */
 export type WindowReachReader = (windowId: WindowId) => WindowReach | undefined;
@@ -30,7 +30,7 @@ export interface WindowReachSources {
     PersistenceService,
     "readWindowWorkspace" | "readThreadWithoutFolder" | "readThreadWithCheckout"
   >;
-  readonly workThreads: Pick<WorkThreadProjection, "read">;
+  readonly folderThreads: Pick<FolderThreadProjection, "read">;
   readonly zenDesk: ZenDeskSlot;
 }
 
@@ -86,7 +86,7 @@ function readThread(sources: WindowReachSources, mode: DeskThread["mode"], threa
     case "chat":
       return sources.persistence.readThreadWithoutFolder(threadId);
     case "work":
-      return sources.workThreads.read(threadId);
+      return sources.folderThreads.read(threadId);
     case "code":
       return sources.persistence.readThreadWithCheckout(threadId);
   }

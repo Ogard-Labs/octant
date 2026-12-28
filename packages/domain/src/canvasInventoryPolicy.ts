@@ -41,7 +41,7 @@ export function classifyCanvasTabRestore(input: {
  * The Canvas routes and the shell share this rule, so a tab is never kept for
  * a Canvas the routes would refuse.
  */
-export function chatThreadHoldsCanvas(
+export function folderlessThreadHoldsCanvas(
   thread: { readonly lifecycle: ThreadWithoutFolder["lifecycle"] } | undefined,
 ): boolean {
   return thread !== undefined && thread.lifecycle !== "deleted" && thread.lifecycle !== "deleting";
@@ -64,7 +64,7 @@ export function classifyThreadOwnedCanvasTab(input: {
   if (input.mode !== "chat" || input.canvas === undefined || input.canvas.projectId !== null) {
     return "unavailable-canvas";
   }
-  return chatThreadHoldsCanvas(input.thread) ? "bound" : "unavailable-thread";
+  return folderlessThreadHoldsCanvas(input.thread) ? "bound" : "unavailable-thread";
 }
 
 export function filterCanvasInventoryEntries(

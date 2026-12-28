@@ -15,7 +15,7 @@ import type {
   ChatAttempt,
   ThreadWithoutFolder,
   ThreadId,
-  ChatThreadView,
+  FolderlessThreadView,
   OctantMode,
   CodeCheckoutId,
   CodeCheckoutIdentity,
@@ -26,8 +26,8 @@ import type {
   CodeRuntimeWork,
   CodeRuntimeWorkId,
   ThreadWithCheckout,
-  CodeThreadActivity,
-  CodeThreadView,
+  CheckoutThreadActivity,
+  CheckoutThreadView,
   MemoryEntry,
   MemoryEntryId,
   ProfileScopeKind,
@@ -48,7 +48,7 @@ import type {
   ZenSpaceId,
 } from "@octant/contracts";
 import { Context, Data, Effect, Layer } from "effect";
-import { readCodeThreadActivityTime } from "../inactiveThreadActivity";
+import { readCheckoutThreadActivityTime } from "../inactiveThreadActivity";
 import { classifySqliteFailure } from "./journalErrors";
 import { Journal } from "./journal";
 import {
@@ -120,12 +120,12 @@ import {
   readThreadsWithoutFolder,
   readArchivedThreadsWithoutFolder,
   readChatNavigation,
-  readChatThreadView,
-  readChatThreadWindow,
+  readFolderlessThreadView,
+  readFolderlessThreadWindow,
   readPendingChatPurges,
-  type ChatThreadWindowAnchor,
-  type ChatThreadWindowRead,
-  searchChatThreads,
+  type FolderlessThreadWindowAnchor,
+  type FolderlessThreadWindowRead,
+  searchFolderlessThreads,
   searchChatTranscript,
   type ChatTranscriptSearchRows,
   type ProjectedChatSettings,
@@ -157,15 +157,15 @@ import {
   readCodeRuntimeWorks,
   readCodeRuntimeWorksForThreads,
   readCodeCoordinatorThreads,
-  readCodeThreadsWithUnconfirmedRemoteSteps,
+  readCheckoutThreadsWithUnconfirmedRemoteSteps,
   readListedThreadsWithCheckout,
   readCodeReviewFinding,
   readCodeReviewFindings,
   readCodeSettings,
   readThreadWithCheckout,
-  readCodeThreadActivity,
+  readCheckoutThreadActivity,
   readThreadsWithCheckout,
-  readCodeThreadView,
+  readCheckoutThreadView,
   reconcileCodeRestart,
   type CodeTurnCutOffByRestart,
   type ProjectedCodeRuntimeWork,
@@ -302,15 +302,15 @@ export interface PersistenceService {
   readonly readChatNavigation: (
     options?: Parameters<typeof readChatNavigation>[1],
   ) => ReturnType<typeof readChatNavigation>;
-  readonly readChatThreadView: (threadId: ThreadId) => ChatThreadView | undefined;
-  /** One page of a thread's active turns; see `readChatThreadWindow`. */
-  readonly readChatThreadWindow: (
+  readonly readFolderlessThreadView: (threadId: ThreadId) => FolderlessThreadView | undefined;
+  /** One page of a thread's active turns; see `readFolderlessThreadWindow`. */
+  readonly readFolderlessThreadWindow: (
     threadId: ThreadId,
-    request: { readonly limit: number; readonly anchor: ChatThreadWindowAnchor },
-  ) => ChatThreadWindowRead;
+    request: { readonly limit: number; readonly anchor: FolderlessThreadWindowAnchor },
+  ) => FolderlessThreadWindowRead;
   readonly readChatContent: (contentId: string) => ProjectedChatContent | undefined;
   readonly readChatAttempt: (attemptId: string) => ChatAttempt | undefined;
-  readonly searchChatThreads: (query: string) => ReadonlyArray<ThreadWithoutFolder>;
+  readonly searchFolderlessThreads: (query: string) => ReadonlyArray<ThreadWithoutFolder>;
   readonly searchChatTranscript: (
     query: string,
     excludeThreadIds?: ReadonlySet<string>,
@@ -356,8 +356,8 @@ export interface PersistenceService {
   ) => ThreadSearchRows;
   /** The thread a Code Project designated as its planner, if any. */
   readonly readCodePlannerThreadId: (projectId: ProjectId) => ThreadId | undefined;
-  readonly readCodeThreadActivity: () => ReadonlyArray<CodeThreadActivity>;
-  readonly readCodeThreadActivityTime: (threadId: ThreadId) => UtcTimestamp | undefined;
+  readonly readCheckoutThreadActivity: () => ReadonlyArray<CheckoutThreadActivity>;
+  readonly readCheckoutThreadActivityTime: (threadId: ThreadId) => UtcTimestamp | undefined;
   readonly readCodeCheckout: (checkoutId: CodeCheckoutId) => CodeCheckoutIdentity | undefined;
   readonly readCodeCheckoutAggregateVersion: (checkoutId: CodeCheckoutId) => number;
   readonly readCodeCheckouts: () => ReadonlyArray<CodeCheckoutIdentity>;
@@ -377,10 +377,10 @@ export interface PersistenceService {
   ) => ReadonlyMap<string, CodeCheckoutIdentity>;
   /** The provider turns this start found the previous host still running. */
   readonly codeTurnsCutOffByRestart: ReadonlyArray<CodeTurnCutOffByRestart>;
-  readonly readCodeThreadsWithUnconfirmedRemoteSteps: () => ReadonlyArray<ThreadId>;
+  readonly readCheckoutThreadsWithUnconfirmedRemoteSteps: () => ReadonlyArray<ThreadId>;
   readonly readCodeReviewFinding: (findingId: CodeReviewFindingId) => CodeReviewFinding | undefined;
   readonly readCodeReviewFindings: (threadId: ThreadId) => ReadonlyArray<CodeReviewFinding>;
-  readonly readCodeThreadView: (threadId: ThreadId) => CodeThreadView | undefined;
+  readonly readCheckoutThreadView: (threadId: ThreadId) => CheckoutThreadView | undefined;
   readonly readZenSpace: (spaceId: ZenSpaceId) => ZenSpace | null;
   readonly readZenSpaceByWindowId: (windowId: WindowId) => ZenSpace | null;
   readonly readZenSpaces: () => ReadonlyArray<ZenSpace>;
@@ -903,7 +903,7 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
     const navigationHead = connection.prepare(
       "SELECT coalesce(max(global_sequence), 0) AS sequence FROM event_journal",
     );
-    const activity = () => readCodeThreadActivity(connection);
+    const activity = () => readCheckoutThreadActivity(connection);
     const navigationPublished = () => {
       // A transaction publishes one append at a time. An earlier listener
       // already sees all its writes, including ones we have yet to invalidate.
@@ -980,12 +980,12 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
       readArchivedThreadsWithoutFolder: (options) =>
         readArchivedThreadsWithoutFolder(connection, options),
       readChatNavigation: (options) => readChatNavigation(connection, options),
-      readChatThreadView: (threadId) => readChatThreadView(connection, threadId),
-      readChatThreadWindow: (threadId, request) =>
-        readChatThreadWindow(connection, threadId, request),
+      readFolderlessThreadView: (threadId) => readFolderlessThreadView(connection, threadId),
+      readFolderlessThreadWindow: (threadId, request) =>
+        readFolderlessThreadWindow(connection, threadId, request),
       readChatContent: (contentId) => readChatContent(connection, contentId),
       readChatAttempt: (attemptId) => readChatAttempt(connection, attemptId),
-      searchChatThreads: (query) => searchChatThreads(connection, query),
+      searchFolderlessThreads: (query) => searchFolderlessThreads(connection, query),
       searchChatTranscript: (query, excludeThreadIds) =>
         searchChatTranscript(connection, query, excludeThreadIds ?? new Set()),
       readPendingChatPurges: () => readPendingChatPurges(connection),
@@ -1018,11 +1018,12 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
         const designation = readCodePlannerDesignation(connection, projectId);
         return designation?.kind === "designated" ? designation.plannerThreadId : undefined;
       },
-      readCodeThreadActivity: () =>
+      readCheckoutThreadActivity: () =>
         navigationPublished()
           ? keptRowsOf(connection).navigationActivity.navigation(connection, activity)
           : activity(),
-      readCodeThreadActivityTime: (threadId) => readCodeThreadActivityTime(connection, threadId),
+      readCheckoutThreadActivityTime: (threadId) =>
+        readCheckoutThreadActivityTime(connection, threadId),
       readCodeCheckout: (checkoutId) => readCodeCheckout(connection, checkoutId),
       readCodeCheckoutAggregateVersion: (checkoutId) =>
         readCodeCheckoutAggregateVersion(connection, checkoutId),
@@ -1039,11 +1040,11 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
         readCodeRuntimeWorksForThreads(connection, threadIds),
       readCodeCheckoutsById: (checkoutIds) => readCodeCheckoutsById(connection, checkoutIds),
       codeTurnsCutOffByRestart,
-      readCodeThreadsWithUnconfirmedRemoteSteps: () =>
-        readCodeThreadsWithUnconfirmedRemoteSteps(connection),
+      readCheckoutThreadsWithUnconfirmedRemoteSteps: () =>
+        readCheckoutThreadsWithUnconfirmedRemoteSteps(connection),
       readCodeReviewFinding: (findingId) => readCodeReviewFinding(connection, findingId),
       readCodeReviewFindings: (threadId) => readCodeReviewFindings(connection, threadId),
-      readCodeThreadView: (threadId) => readCodeThreadView(connection, threadId),
+      readCheckoutThreadView: (threadId) => readCheckoutThreadView(connection, threadId),
       readZenSpace: (spaceId) => loadZenSpace(connection, spaceId),
       readZenSpaceByWindowId: (windowId) => loadZenSpaceByWindowId(connection, windowId),
       readZenSpaces: () => loadZenSpaces(connection),

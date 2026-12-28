@@ -147,7 +147,7 @@ async function purgeThread(): Promise<void> {
     }),
     clock: () => now,
     uuid: randomUUID,
-    forgetWorkThread: () => undefined,
+    forgetFolderThread: () => undefined,
   });
   await retention.purge(
     {

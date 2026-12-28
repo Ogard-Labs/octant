@@ -6,7 +6,7 @@ import type { GithubClient } from "@octant/client-runtime/github-client";
 import type { GithubCloneClient } from "@octant/client-runtime/github-clone-client";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
 import type { TerminalSessionClient } from "@octant/client-runtime/terminal-session-client";
-import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client";
+import type { FolderThreadClient } from "@octant/client-runtime/folder-thread-client";
 import type { WorkTurnClient } from "@octant/client-runtime/work-turn-client";
 import type { PermissionMode } from "@octant/contracts/providers";
 import {
@@ -28,7 +28,7 @@ import {
   type TerminalSessionSummary,
 } from "@octant/contracts";
 import { decodeThreadId } from "@octant/contracts/thread-id";
-import { type ThreadWithFolderGrant } from "@octant/contracts/work-threads";
+import { type ThreadWithFolderGrant } from "@octant/contracts/folder-threads";
 import { resolveWorktreeSettingsForProject } from "@octant/domain/code-worktree-cleanup-policy";
 import { promptForNameSuggestion } from "@octant/domain/code-worktree-naming";
 import {
@@ -50,7 +50,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { planCodeThreadCreate } from "../code/codeThreadCreate";
+import { planCheckoutThreadCreate } from "../code/checkoutThreadCreate";
 import type { useCodeController } from "../code/useCodeController";
 import { ComposerStashControls } from "../composer/ComposerStashControls";
 import type { ComposerStashSubmission } from "../composer/useComposerStash";
@@ -205,7 +205,7 @@ interface PairedWorkspaceStart {
   readonly currentTitle?: string;
   /** Only a writable session the host says acts as its person receives this. */
   readonly work?: {
-    readonly threadClient: Pick<WorkThreadClient, "bootstrap" | "execute">;
+    readonly threadClient: Pick<FolderThreadClient, "bootstrap" | "execute">;
     readonly turnClient: Pick<WorkTurnClient, "startFirstTurn">;
     readonly providerGroups: ReadonlyArray<PickerGroup>;
     readonly onCreated: (thread: ThreadWithFolderGrant) => void;
@@ -213,7 +213,7 @@ interface PairedWorkspaceStart {
 }
 
 /** A private folder belongs to its existing thread, never to a new draft. */
-function useStartableProjects(props: RemoteCodeThreadStartProps, restoredId?: string) {
+function useStartableProjects(props: RemoteCheckoutThreadStartProps, restoredId?: string) {
   const controller = useProjectController({
     activeMode: "code",
     client: props.projectClient,
@@ -359,7 +359,7 @@ async function startInWorkProject(
 
 const FIRST_SEND_FAILED = "The first message could not be sent. Retry from the open thread.";
 
-export interface RemoteCodeThreadStartProps {
+export interface RemoteCheckoutThreadStartProps {
   /** The browser has one draft for all allowed destinations. A desktop Code embed keeps its own draft. */
   readonly workspace?: PairedWorkspaceStart;
   readonly projectClient: ProjectClient;
@@ -414,7 +414,7 @@ export interface RemoteCodeThreadStartProps {
  * included; maintainer decision, 2026-11-12), then send the first message.
  * The repository, remote and base branch are the host's own reading.
  */
-export function RemoteCodeThreadStart(props: RemoteCodeThreadStartProps) {
+export function RemoteCheckoutThreadStart(props: RemoteCheckoutThreadStartProps) {
   const { controller } = props;
   const draft = props.workspace?.draft;
   const [restored] = useState(() => draft?.read());
@@ -962,7 +962,7 @@ export function RemoteCodeThreadStart(props: RemoteCodeThreadStartProps) {
     }
     // The same planner a local start screen uses, so a Project whose default is
     // a dedicated worktree gets one here too instead of the current checkout.
-    const plan = planCodeThreadCreate({
+    const plan = planCheckoutThreadCreate({
       composer: {
         prompt: text,
         executionPolicy: access.executionPolicy,

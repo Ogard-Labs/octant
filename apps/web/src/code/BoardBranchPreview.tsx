@@ -8,7 +8,7 @@ import { lazy, Suspense, useRef, useState, type RefObject } from "react";
 import type { BoardEntry } from "../threadBoard/readThreadBoard";
 import { OctantButton } from "../ui/base/OctantButton";
 import { GitBranch } from "../ui/icons";
-import type { CodeThreadOpenTarget } from "./CodeThreadBoard";
+import type { CheckoutThreadOpenTarget } from "./CheckoutBoard";
 import {
   BoardBranchConflicts,
   boardBranchActivity,
@@ -22,7 +22,7 @@ export type PreviewBranches = (
   signal: AbortSignal,
 ) => Promise<CodeBranchPreview>;
 
-export interface Choice extends CodeThreadOpenTarget {
+export interface Choice extends CheckoutThreadOpenTarget {
   readonly checkoutId: CodeBoardCard["checkoutId"];
   readonly title: string;
   readonly branch: string;
@@ -41,7 +41,7 @@ interface Props {
   readonly ready: boolean;
   readonly projectNames: ReadonlyMap<string, string>;
   readonly preview: PreviewBranches;
-  readonly onOpenThread: ((target: CodeThreadOpenTarget) => void) | undefined;
+  readonly onOpenThread: ((target: CheckoutThreadOpenTarget) => void) | undefined;
 }
 
 function choices(entries: Props["entries"], scope?: ConflictScope) {

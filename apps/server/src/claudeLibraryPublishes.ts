@@ -17,9 +17,9 @@ interface LibraryThread {
 }
 
 export interface ClaudeLibraryPublishSources {
-  readonly workThreads: () => ReadonlyArray<LibraryThread>;
+  readonly folderThreads: () => ReadonlyArray<LibraryThread>;
   readonly workTurns: (threadId: string) => ReadonlyArray<WorkTurnState>;
-  readonly codeThreads: () => ReadonlyArray<LibraryThread>;
+  readonly checkoutThreads: () => ReadonlyArray<LibraryThread>;
   /**
    * A Code thread's summarized history, which keeps every frame carrying a
    * published page; undefined when the summary must be rebuilt first.
@@ -67,7 +67,7 @@ export function makeClaudeLibraryPublishes(
         ...(page.snapshot === undefined ? {} : { snapshot: page.snapshot.format }),
       });
     };
-    for (const thread of sources.workThreads()) {
+    for (const thread of sources.folderThreads()) {
       const seen = new Set<string>();
       // A Work step carries no time of its own, so a publish is placed by its
       // turn's acceptance and its step's place in the turn: a publish and the
@@ -94,7 +94,7 @@ export function makeClaudeLibraryPublishes(
         }
       }
     }
-    for (const thread of sources.codeThreads()) {
+    for (const thread of sources.checkoutThreads()) {
       const seen = new Set<string>();
       for (const frame of sources.codeSummary(thread.id) ?? []) {
         const event = frame.event;

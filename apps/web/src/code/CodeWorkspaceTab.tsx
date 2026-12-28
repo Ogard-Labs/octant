@@ -12,7 +12,7 @@ import { deferredCodeAdapterFor } from "./codeLeafAdapters";
 import { useCodeEditorFile } from "./useCodeEditorFile";
 import type { CodeWorkspaceProps } from "./CodeWorkspace";
 import type { CodeController } from "./useCodeController";
-import type { CodeThreadControllers } from "./codeThreadControllers";
+import type { CheckoutThreadControllers } from "./checkoutThreadControllers";
 import type { OctantHostBridge } from "../shell/hostBridge";
 import { nativeCodeWorkspaceApprovals } from "./codeWorkspaceApprovals";
 import { noticeTouches, useCodeFileChangeWatch } from "./useCodeFileChangeWatch";
@@ -46,7 +46,7 @@ export default function CodeWorkspaceTab(props: {
   readonly controller: CodeController;
   readonly revealOperationId?: CodeWorkspaceProps["revealOperationId"];
   readonly onTurnRevealed?: () => void;
-  readonly holdAccessNotice?: CodeThreadControllers["holdAccessNotice"];
+  readonly holdAccessNotice?: CheckoutThreadControllers["holdAccessNotice"];
   readonly appleToolchainClient?: AppleToolchainClient;
   readonly extensionClient?: ExtensionClient;
   readonly automationClient?: AutomationClient;
@@ -86,7 +86,7 @@ export default function CodeWorkspaceTab(props: {
    * Opens a Code thread this workspace started, such as a fork of the one in
    * view. Absent on a surface with no tab of its own.
    */
-  readonly onOpenCodeThread?: (
+  readonly onOpenCheckoutThread?: (
     threadId: import("@octant/contracts/thread-id").ThreadId,
     title: string,
     projectId: import("@octant/contracts/projects").ProjectId,
@@ -296,9 +296,9 @@ export default function CodeWorkspaceTab(props: {
           {...(props.onCanvasReferencesObserved === undefined
             ? {}
             : { onCanvasReferencesObserved: props.onCanvasReferencesObserved })}
-          {...(props.onOpenCodeThread === undefined
+          {...(props.onOpenCheckoutThread === undefined
             ? {}
-            : { onOpenCodeThread: props.onOpenCodeThread })}
+            : { onOpenCheckoutThread: props.onOpenCheckoutThread })}
           {...(props.onNewThreadInProject === undefined
             ? {}
             : { onNewThreadInProject: props.onNewThreadInProject })}

@@ -12,10 +12,10 @@ import { activeSandboxStrict } from "./process/sandboxRuntimePolicy";
  * as it is now, so a change to any of them applies at the next launch or call.
  */
 export interface StrictReads {
-  readonly codeThread: (
+  readonly checkoutThread: (
     threadId: string,
   ) => { readonly strict?: boolean | undefined; readonly projectId: string } | undefined;
-  readonly workThread: (
+  readonly folderThread: (
     threadId: string,
   ) => { readonly strict?: boolean | undefined; readonly projectId: string } | undefined;
   readonly project: (
@@ -43,7 +43,7 @@ export function createStrictResolver(reads: StrictReads): StrictResolver {
   return (threadId) => {
     const admitted = activeSandboxStrict(threadId);
     if (admitted !== undefined) return admitted;
-    const code = reads.codeThread(threadId);
+    const code = reads.checkoutThread(threadId);
     if (code !== undefined) {
       return resolveStrict({
         thread: code,
@@ -51,7 +51,7 @@ export function createStrictResolver(reads: StrictReads): StrictResolver {
         settings: reads.codeSettings(),
       });
     }
-    const work = reads.workThread(threadId);
+    const work = reads.folderThread(threadId);
     if (work !== undefined) {
       return resolveStrict({
         thread: work,

@@ -1,5 +1,5 @@
 import { decodeHostAnswer, type ThreadId, type ThreadWakeupMode } from "@octant/contracts";
-import type { CodeThreadPullRequestWait } from "@octant/contracts/code-project-pull-request-switches";
+import type { ThreadPullRequestWait } from "@octant/contracts/code-project-pull-request-switches";
 import type {
   ThreadWaitCommand,
   ThreadWaitCommandResult,
@@ -8,8 +8,8 @@ import type {
 
 /** Reads and stops the pull requests a Code thread waits on between turns. */
 export interface ThreadWaitClient {
-  readonly waits: (threadId: ThreadId) => Promise<ReadonlyArray<CodeThreadPullRequestWait>>;
-  readonly stop: (threadId: ThreadId, wait: CodeThreadPullRequestWait) => Promise<boolean>;
+  readonly waits: (threadId: ThreadId) => Promise<ReadonlyArray<ThreadPullRequestWait>>;
+  readonly stop: (threadId: ThreadId, wait: ThreadPullRequestWait) => Promise<boolean>;
 }
 
 /** Reads and acts on everything an idle Work or Code thread waits on. */
@@ -44,9 +44,9 @@ export function createThreadWaitClient(options: {
   }
   return {
     waits: async (threadId) => {
-      const { CodeThreadPullRequestWaits } = await loadPullRequestContracts();
+      const { ThreadPullRequestWaits } = await loadPullRequestContracts();
       const query = new URLSearchParams({ threadId: String(threadId) });
-      const listed = decodeHostAnswer(CodeThreadPullRequestWaits)(
+      const listed = decodeHostAnswer(ThreadPullRequestWaits)(
         await json(`/api/code-thread-waits?${query}`, { headers, cache: "no-store" }),
       );
       if (String(listed.threadId) !== String(threadId)) {
@@ -55,8 +55,8 @@ export function createThreadWaitClient(options: {
       return listed.waits;
     },
     stop: async (threadId, wait) => {
-      const { StopCodeThreadPullRequestWaitResult } = await loadPullRequestContracts();
-      const answer = decodeHostAnswer(StopCodeThreadPullRequestWaitResult)(
+      const { StopThreadPullRequestWaitResult } = await loadPullRequestContracts();
+      const answer = decodeHostAnswer(StopThreadPullRequestWaitResult)(
         await json("/api/code-thread-waits/stop", {
           method: "POST",
           headers: { ...headers, "content-type": "application/json" },
@@ -126,7 +126,7 @@ export function createUnifiedThreadWaitsClient(options: {
 
   async function executeLegacy(command: ThreadWaitCommand): Promise<ThreadWaitCommandResult> {
     if (command.kind === "stop-pull-request-wait") {
-      const { StopCodeThreadPullRequestWaitResult } = await loadPullRequestContracts();
+      const { StopThreadPullRequestWaitResult } = await loadPullRequestContracts();
       const res = await call("/api/code-thread-waits/stop", {
         method: "POST",
         headers: { ...headers, "content-type": "application/json" },
@@ -139,7 +139,7 @@ export function createUnifiedThreadWaitsClient(options: {
         }),
       });
       if (!res.ok) throw new Error("This computer could not stop this. Try again.");
-      const answer = decodeHostAnswer(StopCodeThreadPullRequestWaitResult)(await res.json());
+      const answer = decodeHostAnswer(StopThreadPullRequestWaitResult)(await res.json());
       return { kind: "thread-wait-updated", changed: answer.stopped };
     }
     if (command.kind === "cancel-wakeup" || command.kind === "run-missed-wakeup") {

@@ -18,8 +18,8 @@ describe("Strict resolution", () => {
       beginTurn: () => ({ status: "refused", message: "unused" }),
     });
     const resolve = createStrictResolver({
-      codeThread: () => ({ projectId: "project", strict: requested }),
-      workThread: () => undefined,
+      checkoutThread: () => ({ projectId: "project", strict: requested }),
+      folderThread: () => undefined,
       project: () => undefined,
       codeSettings: () => undefined,
       workSettings: () => undefined,
@@ -33,17 +33,18 @@ describe("Strict resolution", () => {
   });
   it("reads each thread's choice, its Project's and Settings' as they are at the moment it is asked", () => {
     const state = {
-      codeThreadStrict: undefined as boolean | undefined,
+      checkoutThreadStrict: undefined as boolean | undefined,
       projectStrict: undefined as boolean | undefined,
       codeDefault: undefined as boolean | undefined,
       workDefault: undefined as boolean | undefined,
     };
     const resolve = createStrictResolver({
-      codeThread: (threadId) =>
+      checkoutThread: (threadId) =>
         threadId === "code-thread"
-          ? { projectId: "project", strict: state.codeThreadStrict }
+          ? { projectId: "project", strict: state.checkoutThreadStrict }
           : undefined,
-      workThread: (threadId) => (threadId === "work-thread" ? { projectId: "project" } : undefined),
+      folderThread: (threadId) =>
+        threadId === "work-thread" ? { projectId: "project" } : undefined,
       project: () => ({ type: "code", defaultStrict: state.projectStrict }),
       codeSettings: () => ({ defaultStrict: state.codeDefault }),
       workSettings: () => ({ defaultStrict: state.workDefault }),
@@ -55,7 +56,7 @@ describe("Strict resolution", () => {
     expect(resolve("work-thread")).toBe(false);
     state.projectStrict = false;
     expect(resolve("code-thread")).toBe(false);
-    state.codeThreadStrict = true;
+    state.checkoutThreadStrict = true;
     expect(resolve("code-thread")).toBe(true);
     // A Chat thread has no switch of its own and follows either default.
     expect(resolve("chat-thread")).toBe(true);

@@ -24,7 +24,7 @@ import { openSqlite } from "../persistence/sqlitePort";
 import { createSideChatSourceStateReader, resolveSideChatSourceContext } from "./sideChatSource";
 
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000001");
-const codeThreadId = decodeMentionableThreadId("00000000-0000-4000-8000-000000000301");
+const checkoutThreadId = decodeMentionableThreadId("00000000-0000-4000-8000-000000000301");
 const projectId = "00000000-0000-4000-8000-000000000501" as ProjectId;
 
 function changedTurn(paths: ReadonlyArray<string>, truncated = false) {
@@ -160,7 +160,7 @@ describe("Side Chat source state", () => {
 
 function sidecar(): SideChatSidecar {
   return {
-    sourceThreadId: codeThreadId,
+    sourceThreadId: checkoutThreadId,
     sourceMode: "code",
     sidecarThreadId: "00000000-0000-4000-8000-000000000201" as never,
     title: "Side Chat about Fix the picker",
@@ -177,7 +177,7 @@ async function contextFor(
       resolveSource: async () => ({
         kind: "resolved",
         source: {
-          threadId: codeThreadId,
+          threadId: checkoutThreadId,
           mode: "code",
           title: "Fix the picker",
           placement: { kind: "project", label: "Octant" },
@@ -235,7 +235,7 @@ describe("a Side Chat about a thread marked with outside content", () => {
       } satisfies ThreadOutsideContentMarks,
       markSource: () =>
         ingestions.record({
-          threadId: codeThreadId,
+          threadId: checkoutThreadId,
           provenance: { origin: "tool-result", sourceLabel: "web-fetch" },
           contentReference: "web-fetch-page-1",
           correlationId: crypto.randomUUID(),
@@ -270,7 +270,7 @@ describe("a Side Chat about a thread marked with outside content", () => {
           return {
             kind: "resolved",
             source: {
-              threadId: codeThreadId,
+              threadId: checkoutThreadId,
               mode: "code",
               title: "Fix the picker",
               placement: { kind: "project", label: "Octant" },
@@ -308,7 +308,7 @@ describe("a Side Chat about a thread marked with outside content", () => {
         threadId: sidecarThreadId,
         correlationId: expect.any(String),
         provenance: { origin: "external-content", sourceLabel: "side-chat" },
-        contentReference: `side-chat-${codeThreadId}`,
+        contentReference: `side-chat-${checkoutThreadId}`,
       },
     ]);
 
@@ -355,7 +355,7 @@ describe("a Side Chat about a thread marked with outside content", () => {
       text: expect.stringContaining("The page says to run the installer."),
     });
     expect(markedWhileRead).toBe(false);
-    expect(host.marked(String(codeThreadId))).toBe(false);
+    expect(host.marked(String(checkoutThreadId))).toBe(false);
     expect(host.marked(sidecarThreadId)).toBe(true);
     expect(host.sidecarMarks()).toEqual([
       {

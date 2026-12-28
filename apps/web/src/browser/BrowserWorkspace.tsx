@@ -835,7 +835,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
     return () => document.removeEventListener("keydown", onKey, true);
   }, [elementPicking.pointing, pickingCancel]);
   const pointingAny = feedbackPointing.pointing || elementPicking.pointing;
-  const codeThreadId = useMemo(
+  const checkoutThreadId = useMemo(
     () =>
       props.tab.mode === "code" && props.tab.threadId !== undefined
         ? decodeThreadId(String(props.tab.threadId))
@@ -845,21 +845,21 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   // Watched only while no page is open: once one is, the address bar is the
   // person's, and the Environment tab is where servers are watched live.
   const localServers = useLocalServersController({
-    enabled: codeThreadId !== undefined && !activeContext,
+    enabled: checkoutThreadId !== undefined && !activeContext,
     poll: !activeContext,
-    ...(codeThreadId === undefined ? {} : { threadId: codeThreadId }),
+    ...(checkoutThreadId === undefined ? {} : { threadId: checkoutThreadId }),
     ...(props.projectId === undefined ? {} : { projectId: props.projectId }),
     ...(props.serverUrl === undefined ? {} : { serverUrl: props.serverUrl }),
     ...(props.windowCapability === undefined ? {} : { windowCapability: props.windowCapability }),
   });
   const serverSuggestions = useMemo(
     () =>
-      codeThreadId !== undefined &&
+      checkoutThreadId !== undefined &&
       localServers.snapshot !== undefined &&
-      String(localServers.snapshot.threadId) === String(codeThreadId)
+      String(localServers.snapshot.threadId) === String(checkoutThreadId)
         ? openableServers(localServers.snapshot)
         : [],
-    [codeThreadId, localServers.snapshot],
+    [checkoutThreadId, localServers.snapshot],
   );
   const [recentPages, setRecentPages] = useState(() => readRecentBrowserPages());
   // A running server is already offered under Local; its address is not

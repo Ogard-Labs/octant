@@ -9,7 +9,7 @@ import { ArchiveView } from "./ArchiveView";
 
 const projectId = decodeProjectId("10000000-0000-4000-8000-000000000001");
 
-function archivedChatThread() {
+function archivedFolderlessThread() {
   return decodeThreadWithoutFolder({
     id: "20000000-0000-4000-8000-000000000001",
     projectId,
@@ -26,14 +26,14 @@ function archivedChatThread() {
   });
 }
 
-const archivedCodeThread = {
+const archivedCheckoutThread = {
   id: "40000000-0000-4000-8000-000000000001",
   projectId: String(projectId),
   title: "Archived implementation",
   updatedAt: "2026-08-02T10:00:00.000Z",
 } as never;
 
-const archivedWorkThread = {
+const archivedFolderThread = {
   id: "50000000-0000-4000-8000-000000000001",
   title: "Archived brief",
   updatedAt: "2026-08-01T10:00:00.000Z",
@@ -59,9 +59,11 @@ describe("ArchiveView", () => {
     const user = userEvent.setup();
     render(
       <ArchiveView
-        chatClient={{ archivedThreads: vi.fn(async () => ({ threads: [archivedChatThread()] })) }}
-        codeClient={{ archivedThreads: vi.fn(async () => ({ threads: [archivedCodeThread] })) }}
-        workClient={{ archivedThreads: vi.fn(async () => ({ threads: [archivedWorkThread] })) }}
+        chatClient={{
+          archivedThreads: vi.fn(async () => ({ threads: [archivedFolderlessThread()] })),
+        }}
+        codeClient={{ archivedThreads: vi.fn(async () => ({ threads: [archivedCheckoutThread] })) }}
+        workClient={{ archivedThreads: vi.fn(async () => ({ threads: [archivedFolderThread] })) }}
         onOpenThread={vi.fn()}
         projects={[
           { id: String(projectId), name: "Octant" },
@@ -102,8 +104,8 @@ describe("ArchiveView", () => {
     const user = userEvent.setup();
     render(
       <ArchiveView
-        codeClient={{ archivedThreads: vi.fn(async () => ({ threads: [archivedCodeThread] })) }}
-        workClient={{ archivedThreads: vi.fn(async () => ({ threads: [archivedWorkThread] })) }}
+        codeClient={{ archivedThreads: vi.fn(async () => ({ threads: [archivedCheckoutThread] })) }}
+        workClient={{ archivedThreads: vi.fn(async () => ({ threads: [archivedFolderThread] })) }}
         onOpenThread={vi.fn()}
         projects={[{ id: String(projectId), name: "Octant" }]}
       />,
@@ -177,7 +179,7 @@ describe("ArchiveView", () => {
     render(
       <ArchiveView
         chatClient={{ archivedThreads: vi.fn(async () => ({ threads: [] })) }}
-        codeClient={{ archivedThreads: vi.fn(async () => ({ threads: [archivedCodeThread] })) }}
+        codeClient={{ archivedThreads: vi.fn(async () => ({ threads: [archivedCheckoutThread] })) }}
         onOpenThread={onOpenThread}
         projects={[{ id: String(projectId), name: "Octant" }]}
       />,
@@ -201,10 +203,10 @@ describe("ArchiveView", () => {
     render(
       <ArchiveView
         chatClient={{ archivedThreads: vi.fn(async () => ({ threads: [] })) }}
-        codeClient={{ archivedThreads: vi.fn(async () => ({ threads: [archivedCodeThread] })) }}
+        codeClient={{ archivedThreads: vi.fn(async () => ({ threads: [archivedCheckoutThread] })) }}
         workClient={{
           archivedThreads: vi.fn(async () => ({
-            threads: [{ ...(archivedWorkThread as object), completionConfirmed: true } as never],
+            threads: [{ ...(archivedFolderThread as object), completionConfirmed: true } as never],
           })),
         }}
         onOpenThread={onOpenThread}
@@ -245,7 +247,7 @@ describe("ArchiveView", () => {
     const user = userEvent.setup();
     const archivedThreads = vi
       .fn()
-      .mockResolvedValueOnce({ threads: [archivedCodeThread], nextCursor: "cursor-1" })
+      .mockResolvedValueOnce({ threads: [archivedCheckoutThread], nextCursor: "cursor-1" })
       .mockResolvedValueOnce({
         threads: [
           {
@@ -278,11 +280,11 @@ describe("ArchiveView", () => {
     const user = userEvent.setup();
     const archivedThreads = vi
       .fn()
-      .mockResolvedValueOnce({ threads: [archivedChatThread()], nextCursor: "chat-cursor-1" })
+      .mockResolvedValueOnce({ threads: [archivedFolderlessThread()], nextCursor: "chat-cursor-1" })
       .mockResolvedValueOnce({
         threads: [
           {
-            ...archivedChatThread(),
+            ...archivedFolderlessThread(),
             id: "20000000-0000-4000-8000-000000000002",
             title: "Older conversation",
             updatedAt: "2026-07-01T10:00:00.000Z",
@@ -310,7 +312,7 @@ describe("ArchiveView", () => {
     render(
       <ArchiveView
         chatClient={{ archivedThreads: vi.fn(async () => Promise.reject(new Error("no route"))) }}
-        codeClient={{ archivedThreads: vi.fn(async () => ({ threads: [archivedCodeThread] })) }}
+        codeClient={{ archivedThreads: vi.fn(async () => ({ threads: [archivedCheckoutThread] })) }}
         workClient={{ archivedThreads: vi.fn(async () => Promise.reject(new Error("no route"))) }}
         onOpenThread={vi.fn()}
         projects={[{ id: String(projectId), name: "Octant" }]}
@@ -322,13 +324,15 @@ describe("ArchiveView", () => {
   });
 
   it("waits for the first visible Code row through several pages the window cannot browse", async () => {
-    const visible = Promise.withResolvers<{ threads: ReadonlyArray<typeof archivedCodeThread> }>();
+    const visible = Promise.withResolvers<{
+      threads: ReadonlyArray<typeof archivedCheckoutThread>;
+    }>();
     const code = vi
       .fn()
       .mockResolvedValueOnce({ threads: [], nextCursor: "hidden-1" })
       .mockResolvedValueOnce({ threads: [], nextCursor: "hidden-2" })
       .mockReturnValueOnce(visible.promise);
-    const work = vi.fn().mockResolvedValue({ threads: [archivedWorkThread], nextCursor: "work" });
+    const work = vi.fn().mockResolvedValue({ threads: [archivedFolderThread], nextCursor: "work" });
     render(
       <ArchiveView
         codeClient={{ archivedThreads: code }}
@@ -343,7 +347,7 @@ describe("ArchiveView", () => {
     expect(screen.getByRole("status", { name: "Loading archive" })).toBeVisible();
     expect(screen.queryByText("Archived brief")).not.toBeInTheDocument();
     expect(work).toHaveBeenCalledTimes(1);
-    await act(async () => visible.resolve({ threads: [archivedCodeThread] }));
+    await act(async () => visible.resolve({ threads: [archivedCheckoutThread] }));
     expect(
       within(screen.getByRole("list"))
         .getAllByRole("button")
@@ -364,7 +368,7 @@ describe("ArchiveView", () => {
     render(
       <ArchiveView
         codeClient={{ archivedThreads: code }}
-        workClient={{ archivedThreads: async () => ({ threads: [archivedWorkThread] }) }}
+        workClient={{ archivedThreads: async () => ({ threads: [archivedFolderThread] }) }}
         onOpenThread={vi.fn()}
         projects={[]}
       />,
@@ -454,9 +458,11 @@ describe("ArchiveView", () => {
       });
     render(
       <ArchiveView
-        chatClient={{ archivedThreads: vi.fn(async () => ({ threads: [archivedChatThread()] })) }}
+        chatClient={{
+          archivedThreads: vi.fn(async () => ({ threads: [archivedFolderlessThread()] })),
+        }}
         codeClient={{ archivedThreads: codeArchivedThreads }}
-        workClient={{ archivedThreads: vi.fn(async () => ({ threads: [archivedWorkThread] })) }}
+        workClient={{ archivedThreads: vi.fn(async () => ({ threads: [archivedFolderThread] })) }}
         onOpenThread={vi.fn()}
         projects={[{ id: String(projectId), name: "Octant" }]}
       />,

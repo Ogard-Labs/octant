@@ -5,22 +5,16 @@ import type {
   CodeFailure,
   CodeFileSaveResultEnvelope,
   CodeSelectedRepository,
-  CodeThreadRepositoryCommand,
-  CodeThreadRepositoryResult,
+  ThreadRepositoryCommand,
+  ThreadRepositoryResult,
 } from "@octant/contracts";
 import { secretGuardRefusal } from "../process/secretGuard";
 import { CodeContentStore } from "./codeContentStore";
 import { CodeFileService, type CodeFileOperationPort } from "./codeFileService";
 import { hasGitMarker } from "./threadRepositoryIdentity";
 
-type SaveRequest = Extract<
-  CodeThreadRepositoryCommand,
-  { kind: "save-code-thread-repository-file" }
->;
-type OpenRequest = Extract<
-  CodeThreadRepositoryCommand,
-  { kind: "open-code-thread-repository-file" }
->;
+type SaveRequest = Extract<ThreadRepositoryCommand, { kind: "save-code-thread-repository-file" }>;
+type OpenRequest = Extract<ThreadRepositoryCommand, { kind: "open-code-thread-repository-file" }>;
 
 export type SaveSelectedFile = (
   command: SaveRequest,
@@ -53,7 +47,7 @@ export async function executeSelectedFile(input: {
   readonly current: () => boolean;
   readonly save: SaveSelectedFile;
   readonly failure: (category: CodeFailure["category"], message: string) => Error;
-}): Promise<CodeThreadRepositoryResult> {
+}): Promise<ThreadRepositoryResult> {
   const { command, selected, port, failure } = input;
   const {
     threadId,

@@ -4,7 +4,7 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { MonacoDiffRuntime } from "../code/MonacoEditorAdapter";
-import type { CodeThreadView } from "@octant/contracts/code";
+import type { CheckoutThreadView } from "@octant/contracts/code";
 import { PhoneContinuationContext } from "../continuity/PhoneContinuation";
 import { DockReviewTool } from "./DockReviewTool";
 import { chooseReviewView, reviewViewIsOn } from "../code/reviewMenuTestHelpers";
@@ -504,7 +504,7 @@ function bound(
   executionPolicy: "plan" | "approval-gated" | "full-access" = "full-access",
 ): {
   readonly client: CodeClient;
-  readonly view: CodeThreadView;
+  readonly view: CheckoutThreadView;
   readonly threadId: never;
   readonly checkoutId: never;
 } {
@@ -519,7 +519,7 @@ function review(
   threadId: string,
   client: Partial<CodeClient> = {},
   executionPolicy: "plan" | "approval-gated" | "full-access" = "full-access",
-): { readonly client: CodeClient; readonly view: CodeThreadView } {
+): { readonly client: CodeClient; readonly view: CheckoutThreadView } {
   const executeOperation =
     client.executeOperation ??
     vi.fn(async (command) =>

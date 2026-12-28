@@ -9,7 +9,7 @@ import {
   WorkAccess,
   ThreadWithFolderGrant,
   FolderForkOrigin,
-} from "./workThreads";
+} from "./folderThreads";
 
 export { ThreadLifecycle } from "./threadFields";
 export { decodeThreadId, ThreadId } from "./threadId";

@@ -3,7 +3,7 @@ import { autoReviewFor } from "../code/autoReview";
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import type { WorkMutationClient } from "@octant/client-runtime/work-mutation-client";
 import type { WorkRequestClient } from "@octant/client-runtime/work-request-client";
-import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client";
+import type { FolderThreadClient } from "@octant/client-runtime/folder-thread-client";
 import type { WorkTurnClient } from "@octant/client-runtime/work-turn-client";
 import { decodeThreadId, type ThreadId } from "@octant/contracts/thread-id";
 import type { HostId } from "@octant/contracts/host";
@@ -19,17 +19,17 @@ import { useCodeController, type CodeReadCursorStore } from "../code/useCodeCont
 import { useThreadActivityRevision } from "../polling/ThreadActivityRevisions";
 import type { ProviderController } from "../providers/useProviderController";
 import { OctantButton } from "../ui/base/OctantButton";
-const WorkThreadWorkspace = lazy(() =>
-  import("../work/WorkThreadWorkspace").then((module) => ({
-    default: module.WorkThreadWorkspace,
+const FolderWorkspace = lazy(() =>
+  import("../work/FolderWorkspace").then((module) => ({
+    default: module.FolderWorkspace,
   })),
 );
 import type { ZenLiveThreadCard } from "./ZenThreadElement";
 import { OctantAlert } from "../ui/base/OctantAlert";
 
-const ZenCodeThreadWorkspace = lazy(() =>
-  import("../code/CodeThreadWorkspace").then(({ CodeThreadWorkspace }) => ({
-    default: CodeThreadWorkspace,
+const ZenCheckoutWorkspace = lazy(() =>
+  import("../code/CheckoutWorkspace").then(({ CheckoutWorkspace }) => ({
+    default: CheckoutWorkspace,
   })),
 );
 
@@ -58,7 +58,7 @@ export interface ZenLiveThreadClients {
   readonly providerController?: ZenCardProviderView;
   readonly serverUrl?: string;
   readonly windowCapability?: string;
-  readonly workThreadClient?: WorkThreadClient;
+  readonly folderThreadClient?: FolderThreadClient;
   readonly workTurnClient?: WorkTurnClient;
   readonly workRequestClient?: WorkRequestClient;
   readonly workMutationClient?: WorkMutationClient;
@@ -111,15 +111,15 @@ function buildCardSurface(
     );
   }
   if (sourceContext.threadKind === "work") {
-    const { workThreadClient } = clients;
-    if (workThreadClient === undefined) return undefined;
+    const { folderThreadClient } = clients;
+    if (folderThreadClient === undefined) return undefined;
     return (
       <ZenWorkCardSurface
         hostId={sourceContext.hostId}
         {...(clients.providerController === undefined
           ? {}
           : { providerController: clients.providerController })}
-        threadClient={workThreadClient}
+        threadClient={folderThreadClient}
         threadId={decodeThreadId(String(sourceContext.threadId))}
         title={entry.title}
         {...(clients.workTurnClient === undefined ? {} : { turnClient: clients.workTurnClient })}
@@ -229,7 +229,7 @@ function ZenWorkCardSurface(props: {
   readonly providerController?: ZenCardProviderView;
   readonly requestClient?: WorkRequestClient;
   readonly serverUrl?: string;
-  readonly threadClient: WorkThreadClient;
+  readonly threadClient: FolderThreadClient;
   readonly threadId: ThreadId;
   readonly title: string;
   readonly turnClient?: WorkTurnClient;
@@ -257,7 +257,7 @@ function ZenWorkCardSurface(props: {
         </div>
       }
     >
-      <WorkThreadWorkspace
+      <FolderWorkspace
         hostId={props.hostId}
         {...(props.mutationClient === undefined ? {} : { mutationClient: props.mutationClient })}
         providerGroups={providerGroups}
@@ -332,7 +332,7 @@ function ZenCodeCardSurface(props: {
         </div>
       }
     >
-      <ZenCodeThreadWorkspace
+      <ZenCheckoutWorkspace
         attachmentClient={props.codeClient}
         controller={controller}
         nextUuid={nextUuid}

@@ -16,11 +16,11 @@ import { ProjectService } from "../projectService";
 import { BindingReceiptStore } from "../bindingReceiptStore";
 import { CodeService } from "../code/codeService";
 import { CodeContentStore } from "../code/codeContentStore";
-import { WorkThreadService } from "../work/workThreadService";
+import { FolderThreadService } from "../work/folderThreadService";
 import {
-  WorkThreadProjection,
-  hydrateWorkThreadProjectionFromJournal,
-} from "../work/workThreadProjection";
+  FolderThreadProjection,
+  hydrateFolderThreadProjectionFromJournal,
+} from "../work/folderThreadProjection";
 import { createOwnerPostureHost } from "./ownerPostureHost";
 import { createOwnerThreadWakeHost } from "./ownerThreadWakeHost";
 import {
@@ -1074,7 +1074,7 @@ describe("owner posture routes with the production Code and Project services", (
               binding: project.binding,
               bindingHistory: project.bindingHistory,
             });
-            const workThread = decodeThreadWithFolderGrant({
+            const folderThread = decodeThreadWithFolderGrant({
               id: "50000000-0000-4000-8000-000000000005",
               projectId: workProject.id,
               bindingRevisionId: revision,
@@ -1088,12 +1088,12 @@ describe("owner posture routes with the production Code and Project services", (
               updatedAt: timestamp,
             });
             seed("project", String(workProject.id), "project.created@1", { project: workProject });
-            seed("work-thread", String(workThread.id), "work.thread-created@1", {
+            seed("work-thread", String(folderThread.id), "work.thread-created@1", {
               kind: "thread-created",
-              thread: workThread,
+              thread: folderThread,
             });
-            const workProjection = new WorkThreadProjection();
-            workProjection.apply({ kind: "thread-created", thread: workThread });
+            const workProjection = new FolderThreadProjection();
+            workProjection.apply({ kind: "thread-created", thread: folderThread });
             const unavailable = async (): Promise<never> => {
               throw new Error("A posture change must not use a window or a file port.");
             };
@@ -1117,7 +1117,7 @@ describe("owner posture routes with the production Code and Project services", (
               uuid: randomUUID,
               clock: () => new Date().toISOString(),
             });
-            const work = new WorkThreadService({
+            const work = new FolderThreadService({
               persistence,
               projects: { bootstrap: unavailable },
               projection: workProjection,
@@ -1264,7 +1264,7 @@ describe("owner posture routes with the production Code and Project services", (
             ).toEqual({ status: "refused", kind: "posture-stale" });
             const beforeVersion = decodeOwnerPosture(reading.posture).version;
             expect(after.posture.version).not.toBe(beforeVersion);
-            const workReading = await host.read({ kind: "work-thread", threadId: workThread.id });
+            const workReading = await host.read({ kind: "work-thread", threadId: folderThread.id });
             if (workReading.status !== "read") throw new Error("Missing Work reading");
             const workRequest = {
               subject: workReading.posture.subject,
@@ -1278,7 +1278,7 @@ describe("owner posture routes with the production Code and Project services", (
               unlock,
             });
             expect(workChanged.status).toBe(200);
-            expect(workProjection.read(workThread.id)?.access).toBe("full-access");
+            expect(workProjection.read(folderThread.id)?.access).toBe("full-access");
             expect(
               (await asPhone(a, HUB_OWNER_ROUTES.postureChange, workRequest, { unlock })).json,
             ).toEqual({ status: "refused", kind: "posture-stale" });
@@ -1290,21 +1290,21 @@ describe("owner posture routes with the production Code and Project services", (
                 })
               ).status,
             ).not.toBe(200);
-            const restoredWork = new WorkThreadProjection();
-            hydrateWorkThreadProjectionFromJournal({
+            const restoredWork = new FolderThreadProjection();
+            hydrateFolderThreadProjectionFromJournal({
               replay: ({ afterSequence, limit }) =>
                 persistence.journal.replay(
                   Schema.decodeUnknownSync(ReplayCursor)({ afterSequence, limit }),
                 ),
               projection: restoredWork,
             });
-            expect(restoredWork.read(workThread.id)).toMatchObject({
+            expect(restoredWork.read(folderThread.id)).toMatchObject({
               access: "full-access",
               version: 2,
             });
             const beforeWorkProjectChange = await host.read({
               kind: "work-thread",
-              threadId: workThread.id,
+              threadId: folderThread.id,
             });
             if (beforeWorkProjectChange.status !== "read") throw new Error("Missing Work target");
             seed(

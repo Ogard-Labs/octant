@@ -923,7 +923,7 @@ CREATE INDEX code_thread_follow_up_open_idx
   WHERE state = 'open';
 `;
 
-const CODE_THREAD_ACTIVITY_PROJECTION_SQL = `
+const CHECKOUT_THREAD_ACTIVITY_PROJECTION_SQL = `
 CREATE TABLE code_thread_activity_projection (
   thread_id TEXT PRIMARY KEY CHECK(length(trim(thread_id)) > 0),
   schema_version INTEGER NOT NULL CHECK(schema_version > 0),
@@ -1934,7 +1934,7 @@ ALTER TABLE code_runtime_projection
   {
     version: 46,
     name: "create_code_thread_activity_projection",
-    sql: CODE_THREAD_ACTIVITY_PROJECTION_SQL,
+    sql: CHECKOUT_THREAD_ACTIVITY_PROJECTION_SQL,
   },
   {
     version: 47,

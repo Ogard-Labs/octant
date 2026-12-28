@@ -6,24 +6,24 @@ import {
   decodeWorkAttachmentReference,
   decodeThreadId,
   type ThreadId,
-  decodeWorkThreadTranscript,
-  decodeWorkThreadTranscriptWindow,
-  decodeWorkThreadTranscriptWindowRequest,
+  decodeFolderThreadTranscript,
+  decodeFolderThreadTranscriptWindow,
+  decodeFolderThreadTranscriptWindowRequest,
   decodeWorkTurnStreamFrame,
   MAX_WORK_TURN_STREAM_FRAME_BYTES,
   decodeCancelWorkTurnCommand,
   decodeWorkTurnCancelResult,
-  decodeWorkThreadRewindResult,
+  decodeFolderThreadRewindResult,
   decodeWorkTurnLookupResult,
   decodeWorkTurnRequestId,
   type WorkAttachmentId,
   type WorkAttachmentMediaType,
   type WorkAttachmentReference,
-  type WorkThreadTranscript,
-  type WorkThreadTranscriptWindow,
-  type WorkThreadTranscriptWindowRequest,
+  type FolderThreadTranscript,
+  type FolderThreadTranscriptWindow,
+  type FolderThreadTranscriptWindowRequest,
   type WorkTurnCancelResult,
-  type WorkThreadRewindResult,
+  type FolderThreadRewindResult,
   type WorkTurnFailure,
   type WorkTurnLookupResult,
   type WorkTurnStreamFrame,
@@ -73,13 +73,16 @@ export interface WorkTurnRouteService {
     requestId: string,
   ) => Promise<WorkTurnLookupResult>;
   readonly cancelFirstTurn: (windowId: WindowId, command: unknown) => Promise<WorkTurnCancelResult>;
-  readonly rewindThread: (windowId: WindowId, command: unknown) => Promise<WorkThreadRewindResult>;
-  readonly transcript: (windowId: WindowId, threadId: ThreadId) => Promise<WorkThreadTranscript>;
+  readonly rewindThread: (
+    windowId: WindowId,
+    command: unknown,
+  ) => Promise<FolderThreadRewindResult>;
+  readonly transcript: (windowId: WindowId, threadId: ThreadId) => Promise<FolderThreadTranscript>;
   readonly transcriptWindow: (
     windowId: WindowId,
     threadId: ThreadId,
-    request: WorkThreadTranscriptWindowRequest,
-  ) => Promise<WorkThreadTranscriptWindow>;
+    request: FolderThreadTranscriptWindowRequest,
+  ) => Promise<FolderThreadTranscriptWindow>;
   readonly subscribe: (
     windowId: WindowId,
     threadId: ThreadId,
@@ -384,7 +387,7 @@ export function createWorkTurnRouteHandler(dependencies: WorkTurnRouteDependenci
         }
         const threadId = decodeThreadId(decodeURIComponent(transcriptMatch![1]!));
         return jsonResponse(
-          decodeWorkThreadTranscript(
+          decodeFolderThreadTranscript(
             await dependencies.service.transcript(authenticatedWindowId, threadId),
           ),
           200,
@@ -400,7 +403,7 @@ export function createWorkTurnRouteHandler(dependencies: WorkTurnRouteDependenci
         const threadId = decodeThreadId(decodeURIComponent(encodedThreadId));
         const windowRequest = readTranscriptWindowRequest(url);
         return jsonResponse(
-          decodeWorkThreadTranscriptWindow(
+          decodeFolderThreadTranscriptWindow(
             await dependencies.service.transcriptWindow(
               authenticatedWindowId,
               threadId,
@@ -458,7 +461,7 @@ export function createWorkTurnRouteHandler(dependencies: WorkTurnRouteDependenci
           if (refused !== undefined) return refused;
         }
         return jsonResponse(
-          decodeWorkThreadRewindResult(
+          decodeFolderThreadRewindResult(
             await dependencies.service.rewindThread(authenticatedWindowId, value),
           ),
           200,
@@ -691,7 +694,7 @@ function jsonResponse(
  * refused here rather than read as the newest page, because a client that
  * asked for an earlier page must never be handed the newest one in its place.
  */
-function readTranscriptWindowRequest(url: URL): WorkThreadTranscriptWindowRequest {
+function readTranscriptWindowRequest(url: URL): FolderThreadTranscriptWindowRequest {
   const keys = [...url.searchParams.keys()];
   const limit = url.searchParams.getAll("limit");
   const before = url.searchParams.getAll("before");
@@ -704,7 +707,7 @@ function readTranscriptWindowRequest(url: URL): WorkThreadTranscriptWindowReques
     throw new WorkTurnRouteRejected("Work transcript window query is invalid.", 400);
   }
   try {
-    return decodeWorkThreadTranscriptWindowRequest({
+    return decodeFolderThreadTranscriptWindowRequest({
       limit: Number(limit[0]),
       ...(before[0] === undefined ? {} : { before: before[0] }),
     });

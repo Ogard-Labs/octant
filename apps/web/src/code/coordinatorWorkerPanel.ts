@@ -2,8 +2,8 @@ import type { ThreadBoardPullRequestSummary } from "@octant/contracts";
 import { hasTurnStop } from "@octant/domain/sidebar-thread-status-policy";
 import type { WorkerPresentationState } from "@octant/theme/work-presentation";
 import { coordinatorChoiceNote, workerStanding } from "../agents/coordinatorWorkers";
-import { codeThreadActivity } from "../shell/shellModeRouting";
-import type { CodeThreadNavigationItem } from "./useCodeController";
+import { checkoutThreadActivity } from "../shell/shellModeRouting";
+import type { CheckoutThreadNavigationItem } from "./useCodeController";
 
 /**
  * Where a worker stands (docs/design/workspace.md#coordinators). It is read
@@ -14,7 +14,7 @@ export type CoordinatorWorkerState = WorkerPresentationState;
 
 /** The thread facts the panel reads; the window's Code thread list carries them. */
 export type CoordinatorWorkerSource = Pick<
-  CodeThreadNavigationItem,
+  CheckoutThreadNavigationItem,
   | "threadId"
   | "title"
   | "projectId"
@@ -60,7 +60,7 @@ export interface CoordinatorWorkerRow {
  * unread it is.
  */
 export function coordinatorWorkerState(thread: CoordinatorWorkerSource): CoordinatorWorkerState {
-  const activity = codeThreadActivity(thread);
+  const activity = checkoutThreadActivity(thread);
   return workerStanding({
     activity: activity === "unread" && hasTurnStop(thread) ? "idle" : activity,
     settled: thread.completedAt !== undefined || thread.markedDone === true,

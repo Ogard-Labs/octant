@@ -29,7 +29,7 @@ import {
 } from "@octant/contracts";
 import {
   WORK_TURN_CAPABILITIES,
-  decodeStartWorkThreadTurnCommand,
+  decodeStartFolderThreadTurnCommand,
   decodeWorkTurnAccepted,
   decodeWorkTurnUpdated,
 } from "@octant/contracts/work-turns";
@@ -201,7 +201,7 @@ describe("webhook triggers through the hub", () => {
       },
       turns: {
         startFirstTurn: async (_scope, raw, options) => {
-          const command = decodeStartWorkThreadTurnCommand(raw);
+          const command = decodeStartFolderThreadTurnCommand(raw);
           launchedTurns.push({
             threadId: String(command.threadId),
             prompt: command.prompt,

@@ -34,7 +34,7 @@ import {
   decodeEventActor,
   GithubRepositoryName,
   GithubRepositoryOwner,
-  MAX_CODE_THREAD_PULL_REQUEST_WAITS,
+  MAX_CHECKOUT_THREAD_PULL_REQUEST_WAITS,
   type CodeProjectPullRequestAutoFixCommand,
   type CodeProjectPullRequestForgeTarget,
   type CodeProjectPullRequestWatchRecorded,
@@ -52,9 +52,9 @@ import {
   type CodeProjectPullRequestAutoFixPauseReason,
   type ThreadId,
   decodeThreadId,
-  type CodeThreadFollowUp,
-  type CodeThreadPullRequestWait,
-  type StopCodeThreadPullRequestWait,
+  type CheckoutThreadFollowUp,
+  type ThreadPullRequestWait,
+  type StopThreadPullRequestWait,
   type PullRequestSwitchKind,
   type CodeProjectPullRequestView,
   type PullRequestBabysitStatus,
@@ -286,7 +286,7 @@ export interface PullRequestAutoFixThreads {
   startTurn(threadId: ThreadId, text: string, admissionCurrent: () => boolean): Promise<boolean>;
   readFollowUp?(
     threadId: ThreadId,
-  ): Pick<CodeThreadFollowUp, "state" | "origin" | "reason"> | undefined;
+  ): Pick<CheckoutThreadFollowUp, "state" | "origin" | "reason"> | undefined;
   /** Tells the person, on the thread, that Auto-fix or a watch stopped and why. */
   notifyPerson(threadId: ThreadId, reason: string): Promise<void>;
 }
@@ -1161,10 +1161,10 @@ export class CodeProjectPullRequestSwitchService
    * own view it vouches for nothing, so looking at a thread never restarts a
    * watch a restart left quiet.
    */
-  threadWaits(threadId: ThreadId): ReadonlyArray<CodeThreadPullRequestWait> {
+  threadWaits(threadId: ThreadId): ReadonlyArray<ThreadPullRequestWait> {
     this.#canonicalizeFolds(holdsThreadWait);
     const limits = this.#limits();
-    const waits: CodeThreadPullRequestWait[] = [];
+    const waits: ThreadPullRequestWait[] = [];
     for (const [key, fold] of this.#folds) {
       const { autoFix, watch } = fold;
       const revoked =
@@ -1227,7 +1227,7 @@ export class CodeProjectPullRequestSwitchService
         );
       }
     }
-    return waits.slice(0, MAX_CODE_THREAD_PULL_REQUEST_WAITS);
+    return waits.slice(0, MAX_CHECKOUT_THREAD_PULL_REQUEST_WAITS);
   }
 
   /**
@@ -1258,7 +1258,7 @@ export class CodeProjectPullRequestSwitchService
    */
   stopThreadWait(input: {
     readonly threadId: ThreadId;
-    readonly wait: StopCodeThreadPullRequestWait["wait"];
+    readonly wait: StopThreadPullRequestWait["wait"];
     readonly target: CodeProjectPullRequestForgeTarget;
     readonly since: string;
     readonly actor: EventActor;

@@ -19,8 +19,8 @@ import {
   decodeCodeProjectPullRequestQuery,
   decodeCodeProjectPullRequestRefreshCommand,
   decodeCodeProjectPullRequestView,
-  decodeCodeProjectPullRequestWorkThreadCommand,
-  decodeCodeProjectPullRequestWorkThreadOutcome,
+  decodeCodeProjectPullRequestImplementationThreadCommand,
+  decodeCodeProjectPullRequestImplementationThreadOutcome,
 } from "./codeProjectPullRequests";
 
 const projectId = "10000000-0000-4000-8000-000000000001";
@@ -826,7 +826,7 @@ describe("pull-request action contracts", () => {
 
   it("a work-thread command still names only a GitHub repository", () => {
     expect(() =>
-      decodeCodeProjectPullRequestWorkThreadCommand({
+      decodeCodeProjectPullRequestImplementationThreadCommand({
         ...target,
         forge: "gitlab",
         repositoryOwner: "acme/platform",
@@ -980,9 +980,9 @@ describe("pull-request action contracts", () => {
       candidateReviewers: ["reviewer", "teammate"],
     });
 
-    expect(decodeCodeProjectPullRequestWorkThreadCommand(target)).toEqual(target);
+    expect(decodeCodeProjectPullRequestImplementationThreadCommand(target)).toEqual(target);
     expect(
-      decodeCodeProjectPullRequestWorkThreadOutcome({
+      decodeCodeProjectPullRequestImplementationThreadOutcome({
         status: "created",
         threadId: "60000000-0000-4000-8000-000000000001",
         projectId,

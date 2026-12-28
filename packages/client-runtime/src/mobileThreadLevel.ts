@@ -15,7 +15,7 @@ import {
   permissionModeOfWorkAccess,
   threadAccessOf,
   workAccessOfPermissionMode,
-  workThreadAccessOfMode,
+  folderAccessOfMode,
 } from "@octant/domain";
 import { fetchMobileCodeSettings, fetchMobileWorkSettings } from "./mobileHostSettings";
 import type { MobileRemoteTransport } from "./mobileInboxClient";
@@ -98,7 +98,7 @@ export async function changeMobileThreadLevel(input: {
   let path: string;
   let command: Record<string, unknown>;
   if (subject.mode === "work") {
-    const access = workThreadAccessOfMode(input.level);
+    const access = folderAccessOfMode(input.level);
     path = "/api/work/threads/commands";
     command = {
       kind: "change-work-thread-access",

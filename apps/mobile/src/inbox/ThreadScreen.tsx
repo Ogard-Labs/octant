@@ -232,12 +232,12 @@ import { isLiveWorkTurn, turnSubagents } from "./thread/turnActivity";
 import { runMutation } from "./thread/runMutation";
 import { orSilent } from "./thread/silence";
 import { useTurnControl } from "./thread/useTurnControl";
-import { useChatThread } from "./thread/useChatThread";
-import { useCodeThread } from "./thread/useCodeThread";
+import { useFolderlessThread } from "./thread/useFolderlessThread";
+import { useCheckoutThread } from "./thread/useCheckoutThread";
 import { useThreadModelPicker } from "./thread/useThreadModelPicker";
 import { useThreadSheet } from "./thread/ThreadSheetProvider";
 import { useThreadTurnActions } from "./thread/useThreadTurnActions";
-import { useWorkThread } from "./thread/useWorkThread";
+import { useFolderThread } from "./thread/useFolderThread";
 import { composerTextReplaced, typedClaimFor } from "@octant/client-runtime/typed-composer-text";
 import { useMobileShare } from "../share/ShareContext";
 import { mobileNotificationPort } from "../notifications/mobileNotificationPort";
@@ -692,15 +692,15 @@ export function ThreadScreen(props: ThreadScreenProps) {
     (selected.toolsOff === true ||
       currentRow?.toolsOff === true ||
       knownToolsOff?.(selected.hostId, selected.threadId) === true);
-  const chat = useChatThread({
+  const chat = useFolderlessThread({
     ...shared(targetFor("chat")),
     toolsOff: listedToolsOff,
     modelOptions: models.options,
     modelSession: hostGate.allowProductMutations ? sheetSession : undefined,
     ...(props.focusTurnId === undefined ? {} : { focusTurnId: props.focusTurnId }),
   });
-  const work = useWorkThread(shared(targetFor("work")), props.focusTurnId);
-  const code = useCodeThread(shared(targetFor("code")), props.focusTurnId, props.focusNonce);
+  const work = useFolderThread(shared(targetFor("work")), props.focusTurnId);
+  const code = useCheckoutThread(shared(targetFor("code")), props.focusTurnId, props.focusNonce);
   const fromMemory = chat.fromMemory || work.fromMemory || code.fromMemory;
   const awaitingLiveRead = fromMemory || reopenRefused;
   const staleGate = awaitingLiveRead ? { ...hostGate, allowProductMutations: false } : hostGate;
@@ -893,7 +893,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
 
   // A reply grows from the frames its computer sends while it is written: a
   // Chat reply from the thread's events, a Work and a Code turn from their live
-  // frames (useWorkThread, useCodeThread). A Work or Code turn those do not
+  // frames (useFolderThread, useCheckoutThread). A Work or Code turn those do not
   // cover (waiting, or a host without them) is re-read on a short cadence so
   // the reply grows in place; the polling stops the moment the turn settles, and
   // while another screen covers this one.
@@ -977,9 +977,9 @@ export function ThreadScreen(props: ThreadScreenProps) {
     turnLive: chat.activeAttempt !== undefined || workTurnLive || codeTurnLive,
     refresh,
     onOpenThread: props.onOpenThread,
-    chatThread: chat.view?.thread,
-    workThread: work.thread,
-    codeThread: code.thread,
+    folderlessThread: chat.view?.thread,
+    folderThread: work.thread,
+    checkoutThread: code.thread,
     confirmCodeOperation,
   });
 
@@ -1580,21 +1580,21 @@ export function ThreadScreen(props: ThreadScreenProps) {
     if (prompt.trim().length > 0 || !staleGate.allowProductMutations || offlineDemo || heldByMove)
       return undefined;
     if (selected?.mode === "chat") {
-      const chatThread = chat.view?.thread;
-      if (chatThread !== undefined && chatThread.usageResume?.status === "scheduled") {
-        const detail = resetLabel(chatThread.usageResume.record.usageLimit.resetsAt);
+      const folderlessThread = chat.view?.thread;
+      if (folderlessThread !== undefined && folderlessThread.usageResume?.status === "scheduled") {
+        const detail = resetLabel(folderlessThread.usageResume.record.usageLimit.resetsAt);
         return {
           icon: "pause-circle-outline",
           label: t("Resume scheduled"),
           detail,
           action: {
             label: t("Cancel"),
-            onPress: () => void usageResume("chat", chatThread, { kind: "cancel" }),
+            onPress: () => void usageResume("chat", folderlessThread, { kind: "cancel" }),
           },
         };
       }
       const limited = chat.usageLimitedAttempt;
-      if (chatThread !== undefined && limited?.usageLimit !== undefined) {
+      if (folderlessThread !== undefined && limited?.usageLimit !== undefined) {
         const detail = resetLabel(limited.usageLimit.resetsAt);
         const until = futureReset(limited.usageLimit.resetsAt);
         return {
@@ -1604,7 +1604,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
           action: {
             label: t("Resume when it resets"),
             onPress: () =>
-              void usageResume("chat", chatThread, {
+              void usageResume("chat", folderlessThread, {
                 kind: "schedule",
                 turnId: String(limited.turnId),
                 attemptId: String(limited.id),
@@ -1615,7 +1615,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
             : {
                 secondaryAction: {
                   label: t("Snooze until reset"),
-                  onPress: () => void snoozeUntilReset("chat", chatThread, until),
+                  onPress: () => void snoozeUntilReset("chat", folderlessThread, until),
                 },
               }),
         };
@@ -2825,7 +2825,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
           goal={goalPane}
           onContinueOnDesktop={continueOnDesktop}
           activePane={activePane}
-          codeThread={selected.mode === "code" ? code.thread : undefined}
+          checkoutThread={selected.mode === "code" ? code.thread : undefined}
           initialPane={initialPane}
           mode={selected.mode}
           onOpenCanvases={() => setCanvasesOpen(true)}
@@ -4832,7 +4832,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
             goal={goalPane}
             onContinueOnDesktop={continueOnDesktop}
             activePane={activePane}
-            codeThread={selected.mode === "code" ? code.thread : undefined}
+            checkoutThread={selected.mode === "code" ? code.thread : undefined}
             initialPane={initialPane}
             mode={selected.mode}
             onClose={() => setPanesOpen(false)}
@@ -4929,7 +4929,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
           <>
             <ProjectActionsSheet
               actsAsHostPerson={standing.actsAsHostPerson}
-              codeThread={
+              checkoutThread={
                 selected.mode === "code" && code.thread !== undefined
                   ? {
                       threadId: selected.threadId,
@@ -4945,7 +4945,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
               transport={transport}
               visible={openTool === "actions"}
               watchingOnly={watchingOnly}
-              workThreadId={selected.mode === "work" ? selected.threadId : undefined}
+              folderThreadId={selected.mode === "work" ? selected.threadId : undefined}
             />
             <ProjectTerminalSheet
               onClose={() => setOpenTool(undefined)}
@@ -4973,7 +4973,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
               projectId={routinesProjectId}
               transport={transport}
               visible={openTool === "terminal"}
-              workThreadId={selected.mode === "work" ? selected.threadId : undefined}
+              folderThreadId={selected.mode === "work" ? selected.threadId : undefined}
             />
             <ProjectPageSheet
               onClose={() => setOpenTool(undefined)}

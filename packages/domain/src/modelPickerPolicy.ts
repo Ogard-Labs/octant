@@ -793,7 +793,7 @@ export function startedThreadPickerGroups(
  * text handoff of the thread's own conversation, so every other provider
  * stays offered, including when the thread's own provider is gone.
  */
-export function startedCodeThreadPickerGroups(
+export function startedCheckoutThreadPickerGroups(
   groups: ReadonlyArray<PickerGroup>,
   selection: ModelPickerSelection,
 ): ReadonlyArray<PickerGroup> {
@@ -820,7 +820,7 @@ export function startedConversationPickerGroups(
     (candidate) => String(candidate.instance.id) === String(selection.providerInstanceId),
   );
   if (current !== undefined && providerKeepsConversation(current.instance.driverKind)) {
-    return startedCodeThreadPickerGroups(groups, selection);
+    return startedCheckoutThreadPickerGroups(groups, selection);
   }
   return groups;
 }

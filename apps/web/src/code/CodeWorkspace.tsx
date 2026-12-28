@@ -26,7 +26,7 @@ import type {
 } from "@octant/contracts/code-operations";
 import type { CodeRepositoryTestDefinition } from "@octant/contracts/code-test-definitions";
 import type { ProviderExecutionPolicy } from "@octant/contracts/providers";
-import type { CodeThreadCheckoutRebindRefusal } from "@octant/contracts/code";
+import type { ThreadCheckoutRebindRefusal } from "@octant/contracts/code";
 import {
   APPLE_INPUT_GRANT_MS,
   appleInputGrantIsLive,
@@ -70,10 +70,10 @@ import { CodePullRequestPane } from "./CodePullRequestPane";
 import { CodeReviewPane, type CodeReviewTarget } from "./CodeReviewPane";
 import { composerThreadDrafts } from "../composer/composerThreadDraftStore";
 import { CodeTestPane } from "./CodeTestPane";
-import { CodeThreadWorkspace, type CodeThreadWorkspaceProps } from "./CodeThreadWorkspace";
+import { CheckoutWorkspace, type CheckoutWorkspaceProps } from "./CheckoutWorkspace";
 import { composerModeMenu, useHasComposerModeMenu } from "./composerModeMenu";
 import type { CoordinatorWorkersSource } from "./CoordinatorWorkersPanel";
-import type { CodeThreadControllers } from "./codeThreadControllers";
+import type { CheckoutThreadControllers } from "./checkoutThreadControllers";
 import type { CodeController } from "./useCodeController";
 import type { OctantHostBridge } from "../shell/hostBridge";
 import type { AppleToolchainClient } from "@octant/client-runtime/apple-toolchain-client";
@@ -182,9 +182,9 @@ export interface CodeWorkspaceProps {
   >;
   readonly controller: CodeController;
   /** A search hit's provider turn the thread view brings into view once. */
-  readonly revealOperationId?: CodeThreadWorkspaceProps["revealOperationId"];
+  readonly revealOperationId?: CheckoutWorkspaceProps["revealOperationId"];
   readonly onTurnRevealed?: () => void;
-  readonly holdAccessNotice?: CodeThreadControllers["holdAccessNotice"];
+  readonly holdAccessNotice?: CheckoutThreadControllers["holdAccessNotice"];
   readonly extensionClient?: ExtensionClient;
   readonly automationClient?: AutomationClient;
   readonly memoryProposalClient?: ProjectMemoryProposalClient;
@@ -235,7 +235,7 @@ export interface CodeWorkspaceProps {
   readonly hostId?: HostId;
   readonly onOpenCanvas?: (card: CanvasThreadReferenceCard) => void;
   /** Told what a hand-off from the thread's header menu wrote. */
-  readonly onThreadHandedOff?: CodeThreadWorkspaceProps["onThreadHandedOff"];
+  readonly onThreadHandedOff?: CheckoutWorkspaceProps["onThreadHandedOff"];
   /** The Canvas cards the host lists for this thread, each time they are read. */
   readonly onCanvasReferencesObserved?: (
     threadId: string,
@@ -245,7 +245,7 @@ export interface CodeWorkspaceProps {
    * Opens a Code thread this workspace started, such as a fork of the one in
    * view. Absent on a surface with no tab of its own.
    */
-  readonly onOpenCodeThread?: (
+  readonly onOpenCheckoutThread?: (
     threadId: import("@octant/contracts/thread-id").ThreadId,
     title: string,
     projectId: import("@octant/contracts/projects").ProjectId,
@@ -304,7 +304,7 @@ export function CodeWorkspace(props: CodeWorkspaceProps) {
     view?.checkout.kind === "remote-root"
       ? serverCodeProjectFor(serverCodeProjects, view.thread.projectId)
       : undefined;
-  // CodeThreadWorkspace owns wake-on-open for `code-overview`; other server
+  // CheckoutWorkspace owns wake-on-open for `code-overview`; other server
   // thread tabs (Terminal, Git, Files, Tests) wake the machine directly and
   // load automatically once running instead of failing into a suspended error.
   const serverTabWakeStatus = useCloudMachineProjectWakeStatus({
@@ -312,18 +312,18 @@ export function CodeWorkspace(props: CodeWorkspaceProps) {
   });
   const hasComposerModeMenu = useHasComposerModeMenu(String(props.tab.threadId));
   const threadForModeMenu = view?.thread;
-  const onOpenCodeThread = props.onOpenCodeThread;
+  const onOpenCheckoutThread = props.onOpenCheckoutThread;
   const openModeMenu = useCallback(() => {
     if (!composerModeMenu.open(String(props.tab.threadId)) && threadForModeMenu !== undefined) {
-      onOpenCodeThread?.(
+      onOpenCheckoutThread?.(
         threadForModeMenu.id,
         threadForModeMenu.title,
         threadForModeMenu.projectId,
       );
     }
-  }, [onOpenCodeThread, props.tab.threadId, threadForModeMenu]);
+  }, [onOpenCheckoutThread, props.tab.threadId, threadForModeMenu]);
   const onOpenModeMenu =
-    hasComposerModeMenu || (onOpenCodeThread !== undefined && threadForModeMenu !== undefined)
+    hasComposerModeMenu || (onOpenCheckoutThread !== undefined && threadForModeMenu !== undefined)
       ? openModeMenu
       : undefined;
 
@@ -341,7 +341,7 @@ export function CodeWorkspace(props: CodeWorkspaceProps) {
 
   if (props.tab.kind === "code-overview") {
     return (
-      <CodeThreadWorkspace
+      <CheckoutWorkspace
         transfer={props.transfer}
         {...(props.onOpenReview === undefined ? {} : { onOpenReview: props.onOpenReview })}
         {...(props.revealOperationId === undefined
@@ -399,9 +399,9 @@ export function CodeWorkspace(props: CodeWorkspaceProps) {
         {...(props.onCanvasReferencesObserved === undefined
           ? {}
           : { onCanvasReferencesObserved: props.onCanvasReferencesObserved })}
-        {...(props.onOpenCodeThread === undefined
+        {...(props.onOpenCheckoutThread === undefined
           ? {}
-          : { onOpenCodeThread: props.onOpenCodeThread })}
+          : { onOpenCheckoutThread: props.onOpenCheckoutThread })}
         {...(props.onNewThreadInProject === undefined
           ? {}
           : { onNewThreadInProject: props.onNewThreadInProject })}
@@ -1754,7 +1754,7 @@ export function appendTerminalSelection(
 }
 
 /** What to tell the reader when the host declines to move the thread. */
-function checkoutRebindRefusal(reason: CodeThreadCheckoutRebindRefusal): string {
+function checkoutRebindRefusal(reason: ThreadCheckoutRebindRefusal): string {
   switch (reason) {
     case "already-bound":
       return "This thread is already on the checkout its Project binds. Reload the window to pick up the current state.";

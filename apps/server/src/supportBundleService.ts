@@ -60,7 +60,7 @@ export interface SupportBundleSources {
   /** Local crash records the desktop kept, newest first. */
   readonly readCrashRecords?: () => Promise<ReadonlyArray<SupportBundleCrashRecord>>;
   readonly codeSettings: () => CodeSettings | undefined;
-  readonly codeThreadPolicies: () => ReadonlyArray<string>;
+  readonly checkoutThreadPolicies: () => ReadonlyArray<string>;
   readonly platformCapabilities: ReadonlyArray<string>;
   /** A fresh inspection; its integrity check runs off the host thread where it can. */
   readonly hostDiagnostics: () => HostRuntimeDiagnostics | Promise<HostRuntimeDiagnostics>;
@@ -197,7 +197,7 @@ function readConfinement(
   if (diagnostics === undefined) throw new Error("Host diagnostics are unavailable.");
   const settings = sources.codeSettings();
   const threadsByExecutionPolicy: Record<string, number> = {};
-  for (const policy of sources.codeThreadPolicies()) {
+  for (const policy of sources.checkoutThreadPolicies()) {
     threadsByExecutionPolicy[policy] = (threadsByExecutionPolicy[policy] ?? 0) + 1;
   }
   return {

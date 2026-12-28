@@ -1,10 +1,10 @@
 import { posix } from "node:path";
 import type { ProjectId, WindowId, ThreadId } from "@octant/contracts";
 import type { WindowReach } from "@octant/domain/shell-policy";
-import type { ThreadWithFolderGrant } from "@octant/contracts/work-threads";
-import { workThreadAccessOf } from "@octant/domain";
+import type { ThreadWithFolderGrant } from "@octant/contracts/folder-threads";
+import { folderAccessOf } from "@octant/domain";
 import { windowCanAccessWorkProject } from "../windowCodeProjectAccess";
-import { serverWorkProjectOf } from "./serverWorkThreads";
+import { serverWorkProjectOf } from "./serverFolderThreads";
 import type { ServerProjectStore } from "./serverProjectStore";
 import type { ServerWorkActionTask } from "./serverProjectActions";
 
@@ -66,7 +66,7 @@ export function createServerWorkActionTask(options: {
     return {
       workThreadId: thread.id,
       root: posix.resolve(project.folder, thread.workingDirectory ?? "."),
-      executionPolicy: workThreadAccessOf(thread.access).executionPolicy,
+      executionPolicy: folderAccessOf(thread.access).executionPolicy,
       authorityRevision,
       current,
     };

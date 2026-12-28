@@ -4,7 +4,7 @@ import {
   decodeThreadWithoutFolder,
   decodeCodeBootstrap,
   decodeCodeBoardView,
-  decodeWorkThreadBootstrap,
+  decodeFolderThreadBootstrap,
 } from "@octant/contracts";
 import {
   listAllHostsMobileInbox,
@@ -80,7 +80,7 @@ function transportFor(input: {
         return Response.json(decodeChatBootstrap({ settings: chatSettings, threads: [thread] }));
       }
       if (path === "/api/work/threads/bootstrap") {
-        return Response.json(decodeWorkThreadBootstrap({ threads: [] }));
+        return Response.json(decodeFolderThreadBootstrap({ threads: [] }));
       }
       if (path === "/api/code/bootstrap") {
         if (input.parseFail) return Response.json({ threads: "not-an-array" });
@@ -95,7 +95,7 @@ function transportFor(input: {
   };
 }
 
-const archivedCodeThread = {
+const archivedCheckoutThread = {
   id: "10000000-0000-4000-8000-000000000001",
   projectId: "20000000-0000-4000-8000-000000000001",
   bindingRevisionId: "30000000-0000-4000-8000-000000000001",
@@ -120,7 +120,7 @@ const archivedCodeThread = {
   updatedAt: now,
 } as const;
 
-const workThreadFields = {
+const folderThreadFields = {
   projectId: "20000000-0000-4000-8000-000000000001",
   providerInstanceId: "10000000-0000-4000-8000-000000000001",
   modelId: "model-a",
@@ -129,11 +129,11 @@ const workThreadFields = {
   updatedAt: now,
 } as const;
 
-const codeThreadIds = {
+const checkoutThreadIds = {
   active: "10000000-0000-4000-8000-000000000001",
   archived: "10000000-0000-4000-8000-000000000002",
 } as const;
-const workThreadIds = {
+const folderThreadIds = {
   active: "00000000-0000-4000-8000-000000000101",
   archived: "00000000-0000-4000-8000-000000000102",
 } as const;
@@ -145,22 +145,27 @@ function hostWithArchivedThreads(input: {
   readonly chatNavigation?: ReadonlyArray<unknown>;
   readonly pendingRequests?: unknown;
 }): MobileRemoteTransport {
-  const codeThreads = [
-    { ...archivedCodeThread, id: codeThreadIds.active, title: "Code active" },
+  const checkoutThreads = [
+    { ...archivedCheckoutThread, id: checkoutThreadIds.active, title: "Code active" },
     {
-      ...archivedCodeThread,
-      id: codeThreadIds.archived,
+      ...archivedCheckoutThread,
+      id: checkoutThreadIds.archived,
       title: "Code archived",
       lifecycle: "archived",
     },
   ];
-  const workThreads = [
-    { id: workThreadIds.active, title: "Work active", lifecycle: "active", ...workThreadFields },
+  const folderThreads = [
     {
-      id: workThreadIds.archived,
+      id: folderThreadIds.active,
+      title: "Work active",
+      lifecycle: "active",
+      ...folderThreadFields,
+    },
+    {
+      id: folderThreadIds.archived,
       title: "Work archived",
       lifecycle: "archived",
-      ...workThreadFields,
+      ...folderThreadFields,
     },
   ];
   return {
@@ -172,7 +177,7 @@ function hostWithArchivedThreads(input: {
       if (path === "/api/chat/navigation")
         return Response.json({ threads: input.chatNavigation ?? [] });
       if (path === "/api/work/threads/bootstrap") {
-        return Response.json({ threads: workThreads, runtime: input.workRuntime ?? [] });
+        return Response.json({ threads: folderThreads, runtime: input.workRuntime ?? [] });
       }
       if (path === "/api/code/bootstrap") {
         return Response.json({
@@ -182,7 +187,7 @@ function hostWithArchivedThreads(input: {
             version: 1,
             updatedAt: now,
           },
-          threads: codeThreads,
+          threads: checkoutThreads,
           checkouts: [],
           activity: [],
           runtime: input.codeRuntime ?? [],
@@ -221,8 +226,8 @@ describe("listAllHostsMobileInbox", () => {
             {
               mode: "work",
               kind: "lead-question",
-              projectId: workThreadFields.projectId,
-              threadId: workThreadIds.archived,
+              projectId: folderThreadFields.projectId,
+              threadId: folderThreadIds.archived,
               threadTitle: "Work archived",
               requestedAt: now,
               text: "Which layout?",
@@ -250,7 +255,7 @@ describe("listAllHostsMobileInbox", () => {
     const host = hostWithArchivedThreads({
       codeRuntime: [
         {
-          threadId: codeThreadIds.active,
+          threadId: checkoutThreadIds.active,
           executing: false,
           limited: { resetsAt },
           waitingSince: later,
@@ -259,7 +264,7 @@ describe("listAllHostsMobileInbox", () => {
       ],
       workRuntime: [
         {
-          threadId: workThreadIds.active,
+          threadId: folderThreadIds.active,
           executing: false,
           waitingSince: later,
           latestTurnFailed: true,
@@ -312,11 +317,11 @@ describe("listAllHostsMobileInbox", () => {
   });
 
   it("carries the position the computer's person has read on the rows, so a thread opened on the desktop is not unread here", async () => {
-    const chatThreadId = "00000000-0000-4000-8000-000000000001";
-    const codeThreadId = "00000000-0000-4000-8000-000000000003";
+    const folderlessThreadId = "00000000-0000-4000-8000-000000000001";
+    const checkoutThreadId = "00000000-0000-4000-8000-000000000003";
     const host = transportFor({
       hostId: "studio",
-      threadId: chatThreadId,
+      threadId: folderlessThreadId,
       title: "Studio chat",
       updatedAt: now,
     });
@@ -327,7 +332,7 @@ describe("listAllHostsMobileInbox", () => {
           return Response.json({
             threads: [
               {
-                id: chatThreadId,
+                id: folderlessThreadId,
                 title: "Studio chat",
                 providerInstanceId: "10000000-0000-4000-8000-000000000001",
                 updatedAt: now,
@@ -341,27 +346,27 @@ describe("listAllHostsMobileInbox", () => {
         if (request.path === "/api/code/bootstrap") {
           return Response.json({
             ...emptyCode,
-            activity: [{ threadId: codeThreadId, lastSequence: 40, ...readState }],
+            activity: [{ threadId: checkoutThreadId, lastSequence: 40, ...readState }],
           });
         }
         return host.authenticatedFetch(request);
       },
     });
     const shared = await listAllHostsMobileInbox([withReadState({ readThrough: 9 })]);
-    expect(shared.rows.find((row) => row.threadId === chatThreadId)).toMatchObject({
+    expect(shared.rows.find((row) => row.threadId === folderlessThreadId)).toMatchObject({
       lastSequence: 9,
       hostReadThrough: 9,
     });
     const marked = await listAllHostsMobileInbox([
       withReadState({ readThrough: 9, markedUnread: true }),
     ]);
-    expect(marked.rows.find((row) => row.threadId === chatThreadId)).toMatchObject({
+    expect(marked.rows.find((row) => row.threadId === folderlessThreadId)).toMatchObject({
       hostReadThrough: 9,
       hostMarkedUnread: true,
     });
     // A computer that sends no read state leaves the fields off the row.
     const older = await listAllHostsMobileInbox([withReadState({})]);
-    expect(older.rows.find((row) => row.threadId === chatThreadId)).not.toHaveProperty(
+    expect(older.rows.find((row) => row.threadId === folderlessThreadId)).not.toHaveProperty(
       "hostReadThrough",
     );
   });
@@ -415,9 +420,9 @@ describe("listAllHostsMobileInbox", () => {
   });
 
   it("lists every kind of waiting ask the host names, each on the thread it opens", async () => {
-    const chatThreadId = "00000000-0000-4000-8000-000000000001";
-    const workThreadId = "00000000-0000-4000-8000-000000000002";
-    const codeThreadId = "00000000-0000-4000-8000-000000000003";
+    const folderlessThreadId = "00000000-0000-4000-8000-000000000001";
+    const folderThreadId = "00000000-0000-4000-8000-000000000002";
+    const checkoutThreadId = "00000000-0000-4000-8000-000000000003";
     const browserThreadId = "00000000-0000-4000-8000-000000000004";
     const routineThreadId = "00000000-0000-4000-8000-000000000005";
     const leadThreadId = "00000000-0000-4000-8000-000000000006";
@@ -426,7 +431,7 @@ describe("listAllHostsMobileInbox", () => {
     const projectId = "00000000-0000-4000-8000-0000000000aa";
     const host = transportFor({
       hostId: "studio",
-      threadId: chatThreadId,
+      threadId: folderlessThreadId,
       title: "Studio chat",
       updatedAt: now,
     });
@@ -492,9 +497,15 @@ describe("listAllHostsMobileInbox", () => {
                   ],
                   truncated: false,
                   asks: [
-                    ask("memory-proposal", "chat", chatThreadId, "Remember the deploy window", 1),
-                    ask("tool-approval", "work", workThreadId, "Search the tracker", 2),
-                    ask("image-offer", "code", codeThreadId, "Generate a diagram?", 3),
+                    ask(
+                      "memory-proposal",
+                      "chat",
+                      folderlessThreadId,
+                      "Remember the deploy window",
+                      1,
+                    ),
+                    ask("tool-approval", "work", folderThreadId, "Search the tracker", 2),
+                    ask("image-offer", "code", checkoutThreadId, "Generate a diagram?", 3),
                     ask("routine-proposal", "work", routineThreadId, "Run nightly checks", 4),
                     ask("browser-approval", "code", browserThreadId, "Upload a file", 5),
                   ],
@@ -507,7 +518,7 @@ describe("listAllHostsMobileInbox", () => {
     expect(result.failures).toEqual([]);
     const opened = (mode: string, threadId: string) =>
       result.rows.find((row) => row.mode === mode && row.threadId === threadId);
-    expect(opened("chat", chatThreadId)).toMatchObject({
+    expect(opened("chat", folderlessThreadId)).toMatchObject({
       hostId: "studio",
       title: "Studio chat",
       live: "needs-input",
@@ -517,14 +528,14 @@ describe("listAllHostsMobileInbox", () => {
         decision: true,
       },
     });
-    expect(opened("work", workThreadId)).toMatchObject({
+    expect(opened("work", folderThreadId)).toMatchObject({
       hostId: "studio",
       title: "Thread 2",
       projectId,
       live: "needs-input",
       waitingAsk: { label: "Tool approval", text: "Search the tracker" },
     });
-    expect(opened("code", codeThreadId)).toMatchObject({
+    expect(opened("code", checkoutThreadId)).toMatchObject({
       hostId: "studio",
       live: "needs-input",
       waitingAsk: { label: "Image offer", text: "Generate a diagram?" },
@@ -771,8 +782,8 @@ describe("listAllHostsMobileInbox", () => {
           lifecycle: "active",
           updatedAt: later,
           version: 4,
-          projectId: workThreadFields.projectId,
-          providerInstanceId: workThreadFields.providerInstanceId,
+          projectId: folderThreadFields.projectId,
+          providerInstanceId: folderThreadFields.providerInstanceId,
           executing: true,
           turnStartedAt: now,
           turnProgress: { completed: 1, total: 3 },
@@ -803,7 +814,7 @@ describe("listAllHostsMobileInbox", () => {
         {
           mode: "work",
           kind: "lead-question",
-          projectId: workThreadFields.projectId,
+          projectId: folderThreadFields.projectId,
           threadId: archivedWorkId,
           threadTitle: "Archived but asking",
           requestedAt: now,

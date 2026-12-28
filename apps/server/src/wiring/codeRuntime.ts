@@ -1,5 +1,5 @@
 import {
-  readCodeThreadsWithIssueHistory,
+  readCheckoutThreadsWithIssueHistory,
   readPullRequestSettleCandidates,
 } from "../persistence/codeProjection";
 import { threadMoveHeld } from "../persistence/threadMoveOwnership";
@@ -27,7 +27,7 @@ import { isProtectedSecretPath } from "../process/secretGuard";
 import { textNamesProtectedPath } from "../threadToolCallRecorder";
 import { cleanedUpWorktreeOf } from "../code/cleanedUpWorktrees";
 import { decodeBrowserThreadId, decodeProviderInstanceId, type ProjectId } from "@octant/contracts";
-import { ownPullRequestsFromHistory } from "../code/codeThreadMetadataService";
+import { ownPullRequestsFromHistory } from "../code/checkoutThreadMetadataService";
 import { createWorkflowPullRequestObservation } from "../code/workflowPullRequestObservation";
 import { splitRepositoryName } from "../code/pullRequestLinkService";
 import { MergedThreadPutAway, threadDeliversPullRequest } from "../code/mergedThreadPutAway";
@@ -110,9 +110,9 @@ import {
   pullRequestAutoFixRoutes,
 } from "../code/codeProjectPullRequestSwitchService";
 import {
-  CodeProjectPullRequestWorkThreadService,
-  createNodePullRequestWorkThreadGitPort,
-} from "../code/codeProjectPullRequestWorkThreadService";
+  CodeProjectPullRequestImplementationThreadService,
+  createNodePullRequestImplementationThreadGitPort,
+} from "../code/codeProjectPullRequestImplementationThreadService";
 import { PullRequestReviewerRegistry } from "../pullRequestReviewers/pullRequestReviewerRegistry";
 import { createPullRequestReviewHostRuntime } from "../pullRequestReviewers/pullRequestReviewHostRuntime";
 import { createPullRequestReviewRouteHandler } from "../pullRequestReviewers/pullRequestReviewRoutes";
@@ -149,7 +149,7 @@ import {
 } from "../code/pullRequestExtendedService";
 import type { CodePullRequestExtendedPort } from "../code/pullRequestExtendedPort";
 import type { PullRequestCiPort } from "../code/pullRequestCiPort";
-import { CODE_THREAD_MOVED_TO_WORKTREE, decodeCodeThreadMovedToWorktree } from "@octant/contracts";
+import { CHECKOUT_THREAD_MOVED_TO_WORKTREE, decodeThreadMovedToWorktree } from "@octant/contracts";
 import { createThreadPullRequestMergeObserver } from "../wakeups/threadPullRequestMerge";
 import { isRoutineHostScope, ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import { saveGeneratedImageUnder, writeConfinedNewFileUnder } from "../image/generatedImageSave";
@@ -165,19 +165,19 @@ import {
   createStoredCodeProfileSkillTextLoader,
 } from "../code/codeProfileSkillResolver";
 import { MAX_CODE_OPERATION_REPLAY_LIMIT } from "../code/codeOperationEventStore";
-import { CodeThreadMetadataService } from "../code/codeThreadMetadataService";
+import { CheckoutThreadMetadataService } from "../code/checkoutThreadMetadataService";
 import { boardBranchConflicts, type BoardConflictAccess } from "../code/boardBranchConflicts";
 import { previewBoardBranches } from "../code/boardBranchPreview";
 import {
   boardMembers,
   boardRuntimeActivityFromWorks,
   type CodeBoardThread,
-  CodeThreadBoardService,
+  CheckoutBoardService,
   latestCodeTurnEnded,
   readsAsCoordinator,
   threadListBoardCards,
   threadListBoardEntries,
-} from "../code/codeThreadBoardService";
+} from "../code/checkoutBoardService";
 import { CodeFollowUpService } from "../code/codeFollowUpService";
 import { runAllowedWorktreeMove } from "../code/agentWorktreeMove";
 import { FailingChecksFollowUps } from "../code/failingChecksFollowUps";
@@ -186,7 +186,7 @@ import { TerminalProcessPort } from "../code/terminalProcessPort";
 import { terminalShellFor } from "../code/terminalShell";
 import type { CodeRouteService } from "../codeRoutes";
 import { GitMutationPort } from "../code/gitMutationPort";
-import { codeThreadTurns } from "../code/codeForkPoint";
+import { checkoutThreadTurns } from "../code/codeForkPoint";
 import { seedCodeForkHarnessSession } from "../harness/nativeHarnessFork";
 import {
   githubReadToolSetIfEffective,
@@ -195,7 +195,7 @@ import {
 import { TerminalBrowserGrantService } from "../code/terminalBrowserGrantService";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import {
-  createCodeThreadMentionDirectory,
+  createCheckoutThreadMentionDirectory,
   threadMentionContextResolver,
   sideChatReturnContextResolver,
   ThreadMentionService,
@@ -213,14 +213,14 @@ import {
 import {
   offeredProviderModels,
   codeTranscriptEntries,
-  createCodeThreadLifecyclePort,
-  createCodeThreadReadPort,
+  createCheckoutThreadLifecyclePort,
+  createCheckoutThreadReadPort,
   formatPendingQuestionResponse,
 } from "../siblingThreads/threadLifecycleService";
 import {
   createCrossProjectLaunch,
   type ThreadActionsForCaller,
-  type WorkThreadActionsSlot,
+  type FolderThreadActionsSlot,
 } from "../siblingThreads/crossProjectLaunch";
 import type {
   ThreadMessageQueueCommand,
@@ -253,7 +253,7 @@ import { lookToolForThread } from "../image/lookTool";
 import { providerTakesFileNatively, supportsConversationInput } from "./conversationInputs";
 import { modelLabelOf } from "./imageDescriber";
 import { createThreadsTools, type CoordinatorToolPort } from "../siblingThreads/siblingThreadTools";
-import type { CodeThreadsToolsFor } from "../siblingThreads/threadsToolCaller";
+import type { CheckoutThreadsToolsFor } from "../siblingThreads/threadsToolCaller";
 import type { ThreadReadToolPort } from "../siblingThreads/threadLifecyclePort";
 import {
   readShieldWatcherLabels,
@@ -277,7 +277,7 @@ import {
   projectExtraFolderRoots,
   permissionModeOf,
   resolveWorktreeSettingsForProject,
-  workThreadAccessOfMode,
+  folderAccessOfMode,
 } from "@octant/domain";
 import { createActiveWorkProjects } from "../activeWork/activeWorkProjects";
 import { toSummary as projectSummary } from "../projectService";
@@ -331,7 +331,7 @@ import {
   codeSessionTerms,
   type FirstRunSessionSource,
 } from "../code/codeOperationRuntime";
-import { stopKeptSessionsOfChangedCodeThreads } from "../code/codeKeptSessions";
+import { stopKeptSessionsOfChangedCheckoutThreads } from "../code/codeKeptSessions";
 
 /** The providers whose own sessions first run may bring in. */
 const FIRST_RUN_SESSION_DRIVER_KINDS: ReadonlySet<string> = new Set([
@@ -695,7 +695,7 @@ export type CodeRuntimeDependencies = Pick<ServerStart, "options" | "persistence
   > &
   Pick<
     ProvidersWiring,
-    | "codeThreadDrivers"
+    | "checkoutThreadDrivers"
     | "connectorHistory"
     | "connectorAppNoteOff"
     | "configuredDriverOptions"
@@ -734,7 +734,9 @@ export type CodeRuntimeDependencies = Pick<ServerStart, "options" | "persistence
     | "runtimeForgeChanges"
   > & {
     /** Wired by wireChat; read only after startup. */
-    readonly codeThreadMentionDirectory: () => ReturnType<typeof createCodeThreadMentionDirectory>;
+    readonly checkoutThreadMentionDirectory: () => ReturnType<
+      typeof createCheckoutThreadMentionDirectory
+    >;
     /** Wired by wireWork; read only after startup. */
     readonly fileMentionService: () => FileMentionService;
     /** Wired by wireChat; read only after startup. */
@@ -750,7 +752,7 @@ export type CodeRuntimeDependencies = Pick<ServerStart, "options" | "persistence
     | "providerRuntimeRegistry"
     | "selectCodeConversation"
     | "codeSessionConversation"
-    | "workThreadProjection"
+    | "folderThreadProjection"
     | "threadWakeups"
     | "resolveHostStrict"
     | "usageLimitHandoffContinuation"
@@ -761,9 +763,9 @@ export type CodeRuntimeDependencies = Pick<ServerStart, "options" | "persistence
       threadIds?: ReadonlyArray<string>,
     ) => ReadonlyMap<string, string>;
     /** Work thread search and paged reads, bound after Work wiring completes. */
-    readonly workThreadReadsSlot?: { current?: ThreadReadToolPort };
+    readonly folderThreadReadsSlot?: { current?: ThreadReadToolPort };
     /** Work's thread actions and launch host, filled once Work has wired. */
-    readonly workThreadActionsSlot?: WorkThreadActionsSlot;
+    readonly folderThreadActionsSlot?: FolderThreadActionsSlot;
     /** Queue port bound after Work wiring completes; used by thread lifecycle tools. */
     readonly threadQueueSlot?: {
       current?: {
@@ -829,8 +831,8 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     codeSessionAuthority,
     codeTestDiscovery,
     discoverExternalLinkedWorktreesForProject,
-    codeThreadDrivers,
-    codeThreadMentionDirectory,
+    checkoutThreadDrivers,
+    checkoutThreadMentionDirectory,
     computerToolsFor,
     computerUseTools,
     threadDesktopDestination,
@@ -963,7 +965,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       view: "messages" | "activity",
       newestTurns?: number,
     ) => {
-      const turns = codeThreadTurns(
+      const turns = checkoutThreadTurns(
         (page) => codeBoardEventStore.conversation(page),
         targetThreadId,
       );
@@ -987,7 +989,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       });
     };
     // A Work turn pages the Code threads it may read whole through this.
-    const codeThreadReads = createCodeThreadReadPort({
+    const checkoutThreadReads = createCheckoutThreadReadPort({
       readThread: (threadId) => persistence.readThreadWithCheckout(threadId),
       listThreads: () => persistence.readThreadsWithCheckout(),
       readTranscript: readCodeTranscript,
@@ -1041,7 +1043,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     // reads the service lazily, and a switch before it exists observes later.
     let builtCodeService: CodeService | undefined;
     /** Code's thread actions for a turn; set once the Code runtime is built. */
-    let codeThreadActionsFor: ThreadActionsForCaller | undefined;
+    let checkoutThreadActionsFor: ThreadActionsForCaller | undefined;
     // A Code session whose runtime keeps background work (a dev server, a
     // watch) outlives its turn; a turn the runtime starts by itself later is
     // opened through the thread's ordinary admission, below.
@@ -1113,7 +1115,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     // rather than from each command's path. Both projections are applied
     // inside the append, so they already hold the change.
     const unsubscribeKeptSessionTerms = persistence.journal.subscribeCommitted((append) => {
-      void stopKeptSessionsOfChangedCodeThreads(append, {
+      void stopKeptSessionsOfChangedCheckoutThreads(append, {
         keeper: outlivingCodeSessions,
         readThread: (threadId) => persistence.readThreadWithCheckout(threadId),
         readProject: (projectId) => persistence.readProject(projectId),
@@ -1713,11 +1715,11 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
        * turn's acting on a Code thread in another Project (`outsideCaller`),
        * whose cards show on the caller's own thread.
        */
-      codeThreadActionsFor = ({ windowId, askApproval, outsideCaller }) =>
+      checkoutThreadActionsFor = ({ windowId, askApproval, outsideCaller }) =>
         builtCodeService !== undefined &&
         boardRouteCodeService.executeOperation !== undefined &&
         boardRouteCodeService.stageEvidence !== undefined
-          ? createCodeThreadLifecyclePort({
+          ? createCheckoutThreadLifecyclePort({
               uuid: randomUUID,
               clock: () => new Date().toISOString(),
               readThread: (threadId) => persistence.readThreadWithCheckout(threadId),
@@ -1754,7 +1756,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
               },
               readCompletedOperations: (targetThreadId) =>
                 (
-                  codeThreadTurns(
+                  checkoutThreadTurns(
                     (page) => codeBoardEventStore.conversation(page),
                     targetThreadId,
                   ) ?? []
@@ -1913,7 +1915,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
               // A regenerated title is one automatic-model call on the
               // thread's first message, billed as its first title is.
               regenerateTitle: async (_targetWindowId, targetThreadId) => {
-                const first = codeThreadTurns(
+                const first = checkoutThreadTurns(
                   (page) => codeBoardEventStore.conversation(page),
                   targetThreadId,
                 )?.[0];
@@ -2423,8 +2425,8 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
           readCodeCheckout: persistence.readCodeCheckout,
           readCodeRuntimeWorkAggregateVersion: persistence.readCodeRuntimeWorkAggregateVersion,
           readCodeRuntimeWorks: persistence.readCodeRuntimeWorks,
-          readCodeThreadsWithUnconfirmedRemoteSteps:
-            persistence.readCodeThreadsWithUnconfirmedRemoteSteps,
+          readCheckoutThreadsWithUnconfirmedRemoteSteps:
+            persistence.readCheckoutThreadsWithUnconfirmedRemoteSteps,
           readReviewFinding: persistence.readCodeReviewFinding,
           readReviewFindings: persistence.readCodeReviewFindings,
         },
@@ -2499,7 +2501,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
           if (instance === undefined || !instance.enabled) return undefined;
           try {
             const key = String(thread.id);
-            const retained = codeThreadDrivers.get(key);
+            const retained = checkoutThreadDrivers.get(key);
             if (
               retained?.instanceId === String(instance.id) &&
               retained.version === instance.version
@@ -2509,7 +2511,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
               makeConfiguredProviderDriver(instance, configuredDriverOptions),
               () => workRequestRuntime,
             );
-            codeThreadDrivers.set(key, {
+            checkoutThreadDrivers.set(key, {
               instanceId: String(instance.id),
               version: instance.version,
               driver,
@@ -3266,7 +3268,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
               // The copied session holds every turn that ran on it, rewound
               // ones too, so turns are placed in it by the order they ran.
               sourceTurns: (threadId) =>
-                codeThreadTurns((page) => codeBoardEventStore.conversation(page), threadId, {
+                checkoutThreadTurns((page) => codeBoardEventStore.conversation(page), threadId, {
                   includeRewound: true,
                 }),
               sourceConversations: (threadId) =>
@@ -3334,7 +3336,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
           askPerson,
           worktreeMove,
         }) =>
-          codeThreadsToolsFor({
+          checkoutThreadsToolsFor({
             windowId,
             thread,
             readPosture,
@@ -3342,7 +3344,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             // Auto thread runs as Auto, except a routine's turn given Ask
             // first, which keeps it.
             callerAccess: () =>
-              workThreadAccessOfMode(
+              folderAccessOfMode(
                 permissionModeOf({
                   executionPolicy: readPosture(),
                   autoApprove: readAutoApprove(),
@@ -3418,7 +3420,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
           const envelope = persistence.journal
             .replayAggregateType({
               aggregateType: "code-thread",
-              eventName: CODE_THREAD_MOVED_TO_WORKTREE,
+              eventName: CHECKOUT_THREAD_MOVED_TO_WORKTREE,
               payloadPrefix: { path: "threadId", prefix: String(threadId) },
               afterSequence: 0,
               limit: 2,
@@ -3426,7 +3428,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             .at(-1);
           if (envelope === undefined) return undefined;
           try {
-            const moved = decodeCodeThreadMovedToWorktree(envelope.payload);
+            const moved = decodeThreadMovedToWorktree(envelope.payload);
             return String(moved.threadId) === String(threadId)
               ? { fromCheckoutId: moved.fromCheckoutId, toCheckoutId: moved.toCheckoutId }
               : undefined;
@@ -3867,14 +3869,14 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     // Listing threads must not scan worktrees or contact a forge. The runtime
     // supplies activity separately, even when no observations exist.
     const metadataFor = (histories?: ReturnType<typeof codeBoardEventStore.summariesForThreads>) =>
-      new CodeThreadMetadataService({
+      new CheckoutThreadMetadataService({
         history: {
           read: (threadId) =>
             histories?.get(String(threadId)) ?? codeBoardEventStore.summaryForThread(threadId),
         },
         pullRequestLinks: pullRequestLinkService,
       });
-    const codeThreadMetadataService = metadataFor();
+    const checkoutThreadMetadataService = metadataFor();
     // Puts a Code thread away once its pull request merged, read from the same
     // cached projection the board shows. Only the in-process service can act
     // as the host; an injected route service is a test double and gets none.
@@ -3905,7 +3907,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
               ),
             readThread: (threadId) => persistence.readThreadWithCheckout(decodeThreadId(threadId)),
             projectExists: (projectId) => persistence.readProject(projectId) !== undefined,
-            metadata: codeThreadMetadataService,
+            metadata: checkoutThreadMetadataService,
             cachedMerges: (thread) =>
               projectPullRequestService.mergedPullRequestsForThread(
                 String(thread.id),
@@ -3962,14 +3964,14 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         : new LinkedIssueWriteBack({
             writes: linkedIssues.writes,
             linked: (threadId) => linkedIssues.store.list(threadId),
-            threads: () => readCodeThreadsWithIssueHistory(persistence.connection),
+            threads: () => readCheckoutThreadsWithIssueHistory(persistence.connection),
             readThread: (threadId) => persistence.readThreadWithCheckout(decodeThreadId(threadId)),
             keepCurrent: (projectId) => {
               const project = persistence.readProject(projectId);
               return project?.type === "code" && project.keepLinkedIssuesCurrent === true;
             },
             pullRequest: async (thread) => {
-              const view = await codeThreadMetadataService.project([
+              const view = await checkoutThreadMetadataService.project([
                 {
                   thread,
                   projectProjectionPresent: persistence.readProject(thread.projectId) !== undefined,
@@ -4128,7 +4130,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         enabledModes(persistence.readShellSettings()?.settings ?? defaultShellSettings()).includes(
           mode,
         ),
-      readWork: (id) => deps.workThreadProjection.read(id),
+      readWork: (id) => deps.folderThreadProjection.read(id),
       readCode: (id) => persistence.readThreadWithCheckout(id),
       readProject: (id) => persistence.readProject(id),
       folderIdentity: physicalDirectoryIdentity,
@@ -4219,10 +4221,10 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         }
         const facts = new Map<
           string,
-          NonNullable<ReturnType<typeof codeThreadMetadataService.coordinatorEvidence>>
+          NonNullable<ReturnType<typeof checkoutThreadMetadataService.coordinatorEvidence>>
         >();
         for (const thread of threads) {
-          const item = codeThreadMetadataService.coordinatorEvidence(
+          const item = checkoutThreadMetadataService.coordinatorEvidence(
             thread,
             (id) => summaries.get(String(id)) ?? codeBoardEventStore.summaryForThread(id),
           );
@@ -4558,7 +4560,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
      * acts at its own level. Only the thread's own turn carries what belongs to
      * its operation: the planner, the worktree move and the coordinator start.
      */
-    const codeThreadsToolsFor: CodeThreadsToolsFor = ({
+    const checkoutThreadsToolsFor: CheckoutThreadsToolsFor = ({
       windowId,
       thread,
       readPosture,
@@ -4582,7 +4584,11 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         decisionPending: codeAwaitsPersonsAnswer,
         mentions: {
           readTranscript: async (readerWindowId, threadId, options) =>
-            await codeThreadMentionDirectory().readTranscript(readerWindowId, threadId, options),
+            await checkoutThreadMentionDirectory().readTranscript(
+              readerWindowId,
+              threadId,
+              options,
+            ),
         },
       };
       const fallback = codeSiblingThreadSource(codeEvidenceForThreads, windowId);
@@ -4612,7 +4618,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       // routine run, a message wake and a launched thread's turn as well
       // as the person's own. The tool refuses Plan and asks under Strict,
       // and takes none for a restricted paired device (`deviceRestricted`).
-      const lifecycle = codeThreadActionsFor?.({
+      const lifecycle = checkoutThreadActionsFor?.({
         windowId,
         callerProviderInstanceId: reader.providerInstanceId,
         ...(askApproval === undefined ? {} : { askApproval }),
@@ -4625,9 +4631,9 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         ...(lifecycle === undefined ? {} : { lifecycle }),
         // A Code turn that searches and pages Code threads does the same for
         // the Work threads its plain read admits.
-        ...(lifecycle === undefined || deps.workThreadReadsSlot?.current === undefined
+        ...(lifecycle === undefined || deps.folderThreadReadsSlot?.current === undefined
           ? {}
-          : { workReads: deps.workThreadReadsSlot.current }),
+          : { workReads: deps.folderThreadReadsSlot.current }),
         // A Work thread stands in another Project; acting on one, and
         // launching into another Project, go through Work's and the host's
         // own paths as this caller's window, with the card on its thread.
@@ -4637,7 +4643,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
               // A caller nobody can be asked for still acts; an action
               // that would ask is refused as not approved.
               otherModeLifecycle: () =>
-                deps.workThreadActionsSlot?.current?.actions({
+                deps.folderThreadActionsSlot?.current?.actions({
                   windowId,
                   callerProviderInstanceId: reader.providerInstanceId,
                   askApproval: askApproval ?? (async () => "unavailable" as const),
@@ -4647,7 +4653,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
                   },
                 }),
               launchAcross: async (launch, signal) => {
-                const host = deps.workThreadActionsSlot?.current?.launchHost;
+                const host = deps.folderThreadActionsSlot?.current?.launchHost;
                 if (host === undefined) {
                   return {
                     result: {
@@ -4809,7 +4815,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             : "The turn was not admitted.",
       };
     };
-    const codeThreadWakeupPort: ThreadWakeupModePort = {
+    const checkoutThreadWakeupPort: ThreadWakeupModePort = {
       threadOpen: (threadId) => {
         try {
           const thread = persistence.readThreadWithCheckout(decodeThreadId(threadId));
@@ -4855,7 +4861,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         return scope === "phone"
           ? codeBoardEventStore.threadListPullRequestHistories(
               ids,
-              persistence.readCodeThreadActivity(),
+              persistence.readCheckoutThreadActivity(),
             )
           : codeBoardEventStore.summariesForThreads(ids);
       } catch {
@@ -4883,7 +4889,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         // A bad row must only affect its own card. Individual observations
         // below retain the board's per-thread recovery behavior.
       }
-      return new CodeThreadBoardService({
+      return new CheckoutBoardService({
         threads: {
           list: () =>
             listed.map((entry) => ({
@@ -5285,12 +5291,12 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     };
     const boardExecuteOperation =
       boardRouteCodeService.executeOperation?.bind(boardRouteCodeService);
-    const pullRequestWorkThreadService = new CodeProjectPullRequestWorkThreadService({
+    const pullRequestFolderThreadService = new CodeProjectPullRequestImplementationThreadService({
       authority: projectPullRequestService,
       summary: projectPullRequestSummary,
       readProject: (projectId) => persistence.readProject(projectId),
       remotes: { remotes: observeProjectRemotes },
-      git: createNodePullRequestWorkThreadGitPort(),
+      git: createNodePullRequestImplementationThreadGitPort(),
       resolveDefaults: async (windowId, projectId) => {
         const bootstrap = await boardRouteCodeService.bootstrap(windowId);
         const project = persistence.readProject(projectId);
@@ -5437,7 +5443,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
           histories?.get(id) ?? codeBoardEventStore.summaryForThread(id);
         return threadListBoardCards(
           entries,
-          (thread) => codeThreadMetadataService.threadListFields(thread, read),
+          (thread) => checkoutThreadMetadataService.threadListFields(thread, read),
           await projectPullRequestService.boardSnapshot(windowId),
         );
       },
@@ -5493,8 +5499,8 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         projectPullRequestActionService.act(windowId, command, signal, caller, actor),
       readProjectPullRequestActionContext: (windowId, query, signal, caller) =>
         projectPullRequestActionService.readContext(windowId, query, signal, caller),
-      startProjectPullRequestWorkThread: (windowId, command, signal, caller, actor) =>
-        pullRequestWorkThreadService.start(windowId, command, signal, caller, actor),
+      startProjectPullRequestImplementationThread: (windowId, command, signal, caller, actor) =>
+        pullRequestFolderThreadService.start(windowId, command, signal, caller, actor),
       ...pullRequestAutoFixRoutes(pullRequestSwitchService, deps.isPairedDeviceSessionCurrent),
       setProjectPullRequestMergeWhenReady: (windowId, command, signal, caller, actor) =>
         pullRequestSwitchService.setMergeWhenReady(windowId, command, caller, signal, actor),
@@ -5521,7 +5527,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     };
     // A Code thread's live tasks and pull-request waits are read and stopped by
     // a window, or the host person's own paired device, that can open the thread.
-    const canOpenCodeThread = (windowId: WindowId, threadId: ThreadId): boolean => {
+    const canOpenCheckoutThread = (windowId: WindowId, threadId: ThreadId): boolean => {
       const device = deps.isPairedDeviceScope(windowId);
       if (device && deps.isRestrictedDeviceScope(windowId)) return false;
       try {
@@ -5540,7 +5546,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       !isRoutineHostScope(windowId) && !deps.isRestrictedDeviceScope(windowId);
     const codeSessionRoutes = createCodeSessionRouteHandler({
       windowAuthorityStore: deps.windowAuthorityStore,
-      canOpenThread: canOpenCodeThread,
+      canOpenThread: canOpenCheckoutThread,
       liveTasks: (threadId) => outlivingCodeSessions.liveTasks(codeSessionKey(threadId)),
       stopLiveTasks: (threadId) => outlivingCodeSessions.stopThread(codeSessionKey(threadId)),
       isPerson: isCodePerson,
@@ -5562,7 +5568,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     };
     const codePullRequestWaitRoutes = createCodePullRequestWaitRouteHandler({
       windowAuthorityStore: deps.windowAuthorityStore,
-      canOpenThread: canOpenCodeThread,
+      canOpenThread: canOpenCheckoutThread,
       isPerson: isCodePerson,
       waits: codePullRequestWaitPort,
     });
@@ -5828,9 +5834,9 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       appleToolchainRoutes,
       baseRouteCodeService,
       /** Code's thread actions for a Work turn acting on a Code thread in another Project. */
-      codeThreadActionsFor: (input: Parameters<ThreadActionsForCaller>[0]) =>
-        codeThreadActionsFor?.(input),
-      codeThreadsToolsFor,
+      checkoutThreadActionsFor: (input: Parameters<ThreadActionsForCaller>[0]) =>
+        checkoutThreadActionsFor?.(input),
+      checkoutThreadsToolsFor,
       codePullRequestWaitPort,
       codePullRequestWaitRoutes,
       workflowPullRequestObservation,
@@ -5841,7 +5847,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       // The person's Keep threads that have an open pull request choice, for
       // the host's quiet-thread timer: the cache shows an open pull request
       // the thread delivers.
-      codeThreadKeptForOpenPullRequest: (threadId: string): boolean => {
+      checkoutThreadKeptForOpenPullRequest: (threadId: string): boolean => {
         const thread = persistence.readThreadWithCheckout(decodeThreadId(threadId));
         return (
           thread !== undefined &&
@@ -5853,12 +5859,12 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         );
       },
       codeOperationRuntime,
-      isCodeThreadFollowUpOpen: (threadId: ThreadId) =>
+      isCheckoutThreadFollowUpOpen: (threadId: ThreadId) =>
         followUpAwaitsPerson(codeFollowUpService.read(threadId).followUp),
       codeService,
       activeWorkProjects,
       codeActiveWorkForWindow,
-      codeThreadReads,
+      checkoutThreadReads,
       codeSiblingThreadEvidence: {
         threads: () => persistence.readThreadsWithCheckout(),
         thread: (threadId) => persistence.readThreadWithCheckout(threadId),
@@ -5869,7 +5875,11 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         decisionPending: codeAwaitsPersonsAnswer,
         mentions: {
           readTranscript: async (readerWindowId, threadId, options) =>
-            await codeThreadMentionDirectory().readTranscript(readerWindowId, threadId, options),
+            await checkoutThreadMentionDirectory().readTranscript(
+              readerWindowId,
+              threadId,
+              options,
+            ),
         },
       } satisfies CodeSiblingThreadEvidence,
       codeTurnDecisions,
@@ -5882,7 +5892,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       coordinatorService,
       coordinatorEscalations,
       coordinatorWakes,
-      codeThreadWakeupPort,
+      checkoutThreadWakeupPort,
       pullRequestMergeObserver,
       pullRequestReviewers,
       pullRequestReviewRoutes,

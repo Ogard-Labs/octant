@@ -189,7 +189,7 @@ export type RoutesDependencies = {
     | "workRequestRoutes"
     | "threadListRoutes"
     | "threadSearchRoutes"
-    | "workThreadRoutes"
+    | "folderThreadRoutes"
   > &
   Pick<
     ReplicaWiring,
@@ -340,7 +340,7 @@ export function wireRoutes(deps: RoutesDependencies) {
     workspacePresetRoutes,
     threadListRoutes,
     threadSearchRoutes,
-    workThreadRoutes,
+    folderThreadRoutes,
     workTurnRoutes,
     zenBackgroundRoutes,
     zenRoutes,
@@ -464,7 +464,7 @@ export function wireRoutes(deps: RoutesDependencies) {
     { segments: ["workspace-presets"], handle: workspacePresetRoutes },
     { segments: ["feedback"], handle: productFeedbackRoutes },
     { segments: ["search"], handle: threadSearchRoutes },
-    { segments: ["work"], handle: workThreadRoutes },
+    { segments: ["work"], handle: folderThreadRoutes },
     { segments: ["work"], handle: workTurnRoutes },
     { segments: ["work"], handle: workOverviewRoutes },
     { segments: ["design-systems"], handle: designSystemRoutes },

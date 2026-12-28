@@ -16,7 +16,7 @@ import { authenticateRouteWindowId } from "./principalRouteContext";
 import { WindowAuthorityError, type WindowAuthorityStore } from "./windowAuthorityStore";
 import { composeWorkOverviewProjection } from "./work/workOverviewComposer";
 import type { WorkArtifactProjection } from "./work/workArtifactProjection";
-import type { WorkThreadRouteService } from "./workThreadRoutes";
+import type { FolderThreadRouteService } from "./folderThreadRoutes";
 import type { ProjectService } from "./projectService";
 import type { WorkProjectStatusReader } from "./work/workProjectStatusReader";
 
@@ -34,7 +34,7 @@ export interface WorkOverviewRequestsPort {
 
 export interface WorkOverviewRouteDependencies {
   readonly artifacts: WorkArtifactProjection;
-  readonly threads: Pick<WorkThreadRouteService, "bootstrap">;
+  readonly threads: Pick<FolderThreadRouteService, "bootstrap">;
   readonly workflows?: WorkOverviewWorkflowSource;
   readonly projects: Pick<ProjectService, "bootstrap">;
   readonly requests: WorkOverviewRequestsPort;

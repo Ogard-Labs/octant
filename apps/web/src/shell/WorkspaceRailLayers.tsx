@@ -25,7 +25,7 @@ import type {
   AutomationThreadTarget,
 } from "@octant/domain/automation-center-model";
 import type { CodeProjectPullRequestsProps } from "../code/CodeProjectPullRequests";
-import type { CodeThreadOpenTarget, CodeThreadBoardProps } from "../code/CodeThreadBoard";
+import type { CheckoutThreadOpenTarget, CheckoutBoardProps } from "../code/CheckoutBoard";
 import type { LinearIssueThreadStart } from "../linear/LinearIssueBrowser";
 import { resolveUnconfirmedStep } from "../code/resolveUnconfirmedStep";
 import type { CodeBoardCoordinators } from "../code/codeBoardCoordinators";
@@ -37,7 +37,7 @@ import type { InboxDecisionSource } from "../inbox/InboxView";
 import type { ThreadAttentionSignal } from "../notifications/threadAttention";
 import type { ThreadBoardProjectRef } from "../threadBoard/threadBoardGrouping";
 import type { BoardPendingRequestSource } from "../threadBoard/useBoardPendingRequests";
-import type { WorkThreadBoardProps, WorkThreadOpenTarget } from "../work/WorkThreadBoard";
+import type { FolderBoardProps, FolderThreadOpenTarget } from "../work/FolderBoard";
 import type { ReviewPageProps } from "../review/ReviewPage";
 import type { ThreadBoardSource } from "../threadBoard/readThreadBoard";
 import type { SettleListed } from "../threadBoard/SettleThread";
@@ -92,8 +92,8 @@ const LinearIssueBrowser = lazy(() =>
     default: module.LinearIssueBrowser,
   })),
 );
-const CodeThreadBoard = lazy(() =>
-  import("../code/CodeThreadBoard").then((module) => ({ default: module.CodeThreadBoard })),
+const CheckoutBoard = lazy(() =>
+  import("../code/CheckoutBoard").then((module) => ({ default: module.CheckoutBoard })),
 );
 
 export interface WorkspaceRailLayersProps {
@@ -110,11 +110,11 @@ export interface WorkspaceRailLayersProps {
   readonly onStartLinearThread?: (issue: LinearIssueThreadStart) => void;
   readonly codeClient: CodeClient;
   /** Omitted if this host has disabled its existing Work threads. */
-  readonly workBoard?: Pick<WorkThreadBoardProps, "loadBoard" | "unreadThreadIds">;
-  readonly boardConflicts?: CodeThreadBoardProps["conflicts"];
+  readonly workBoard?: Pick<FolderBoardProps, "loadBoard" | "unreadThreadIds">;
+  readonly boardConflicts?: CheckoutBoardProps["conflicts"];
   readonly boardProjects: ReadonlyArray<ThreadBoardProjectRef>;
-  readonly onOpenCodeBoardThread: (target: CodeThreadOpenTarget) => void;
-  readonly onOpenWorkBoardThread: (target: WorkThreadOpenTarget) => void;
+  readonly onOpenCodeBoardThread: (target: CheckoutThreadOpenTarget) => void;
+  readonly onOpenWorkBoardThread: (target: FolderThreadOpenTarget) => void;
   readonly onSelectProjectPullRequest?: (row: CodeProjectPullRequestRow) => void;
   readonly onStartPullRequestThread?: (row: CodeProjectPullRequestRow) => void;
   readonly onOpenProjects?: () => void;
@@ -351,7 +351,7 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
       {props.threadBoardAvailable && props.threadBoardOpen ? (
         <div className="code-board-layer">
           <LazyRailSurface label="Thread board">
-            <CodeThreadBoard
+            <CheckoutBoard
               key={props.workBoard === undefined ? "code" : "combined"}
               isNarrow={props.isNarrow}
               loadBoard={(query) => props.codeClient.queryBoard(query)}

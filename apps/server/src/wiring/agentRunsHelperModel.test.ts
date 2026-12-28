@@ -52,7 +52,7 @@ function unnamed(input: {
             }
           : undefined,
     } as never,
-    workThreadProjection: {
+    folderThreadProjection: {
       read: (id: unknown) =>
         Object.values(work).some((known) => String(known) === String(id))
           ? {

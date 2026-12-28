@@ -5,8 +5,8 @@ import type { ThreadPaneTarget } from "../shell/threadSurface";
 export interface UsageSubjectOpeners {
   readonly selectThread: (mode: OctantMode, threadId: string) => void;
   readonly openArchivedThread: (thread: ThreadPaneTarget) => unknown;
-  readonly listedChatThreadIds: ReadonlySet<string>;
-  readonly chatThreadRow: (
+  readonly listedFolderlessThreadIds: ReadonlySet<string>;
+  readonly folderlessThreadRow: (
     threadId: string,
   ) => { readonly title: string; readonly projectId?: string | undefined } | undefined;
 }
@@ -29,11 +29,11 @@ export function openUsageSubject(
     return true;
   }
   if (subjectType !== "chat-thread") return false;
-  if (openers.listedChatThreadIds.has(subjectId)) {
+  if (openers.listedFolderlessThreadIds.has(subjectId)) {
     openers.selectThread("chat", subjectId);
     return true;
   }
-  const row = openers.chatThreadRow(subjectId);
+  const row = openers.folderlessThreadRow(subjectId);
   const projectId = row?.projectId === undefined ? undefined : decodeProjectId(row.projectId);
   const title = row?.title ?? "Thread";
   void openers.openArchivedThread({ id: decodeThreadId(subjectId), title, projectId });

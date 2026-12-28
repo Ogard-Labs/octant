@@ -1,7 +1,7 @@
 import { decodeHostAnswer, type ThreadWakeupMode } from "@octant/contracts";
 import {
-  CodeThreadPullRequestWaits,
-  StopCodeThreadPullRequestWaitResult,
+  ThreadPullRequestWaits,
+  StopThreadPullRequestWaitResult,
 } from "@octant/contracts/code-project-pull-request-switches";
 import {
   ThreadWaitCommandResult,
@@ -80,7 +80,7 @@ async function readLegacyWaits(input: {
       ? (() => {
           const parsed = prRes.value.json();
           return parsed.then((raw) => {
-            const listed = decodeHostAnswer(CodeThreadPullRequestWaits)(raw);
+            const listed = decodeHostAnswer(ThreadPullRequestWaits)(raw);
             return String(listed.threadId) === input.threadId ? listed.waits : [];
           });
         })()
@@ -155,7 +155,7 @@ async function executeLegacyWaitCommand(
     if (!res.ok) {
       return { kind: "thread-wait-refused", message: "Could not stop this pull request wait." };
     }
-    const answer = decodeHostAnswer(StopCodeThreadPullRequestWaitResult)(await res.json());
+    const answer = decodeHostAnswer(StopThreadPullRequestWaitResult)(await res.json());
     return { kind: "thread-wait-updated", changed: answer.stopped };
   }
   if (command.kind === "cancel-wakeup" || command.kind === "run-missed-wakeup") {

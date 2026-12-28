@@ -32,7 +32,7 @@ import {
   threadMessagesSteeredInto,
   threadMessageSteeredFrom,
 } from "../messageQueue/threadMessageSteeredRecord";
-import { readThreadWithoutFolder, readChatThreadView } from "../persistence/chatProjection";
+import { readThreadWithoutFolder, readFolderlessThreadView } from "../persistence/chatProjection";
 import { readThreadWithCheckout } from "../persistence/codeProjection";
 import { codeTranscriptText } from "../persistence/codeTranscriptSearchProjection";
 import { flushDerivedViews } from "../persistence/journal";
@@ -351,7 +351,7 @@ function readChat(connection: SqliteConnection, threadId: string): VisitorThread
     return MISSING;
   }
   if (readThreadWithoutFolder(connection, id)?.toolsOff === true) return MISSING;
-  const view = readChatThreadView(connection, id);
+  const view = readFolderlessThreadView(connection, id);
   if (
     view === undefined ||
     view.thread.lifecycle === "deleting" ||

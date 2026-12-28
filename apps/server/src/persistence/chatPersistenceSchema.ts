@@ -13,7 +13,7 @@ export interface ChatSettingsProjectionRow {
   readonly aggregate_version: number;
 }
 
-export interface ChatThreadProjectionRow {
+export interface FolderlessThreadProjectionRow {
   readonly thread_id: string;
   readonly project_id: string | null;
   readonly lifecycle: "active" | "archived" | "deleting" | "deleted";

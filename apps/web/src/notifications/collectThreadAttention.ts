@@ -1,6 +1,6 @@
 import { hasTurnStop, threadLimitHolds } from "@octant/domain/sidebar-thread-status-policy";
 import type { ThreadNavigationItem } from "../shell/navigationModel";
-import type { CodeProviderRequest, CodeThreadNavigationItem } from "../code/useCodeController";
+import type { CodeProviderRequest, CheckoutThreadNavigationItem } from "../code/useCodeController";
 import { limitResetsInWords } from "../projects/threadRowState";
 import { threadRest } from "../shell/shellModeRouting";
 import { approvalAsk } from "../transcript/approvalAsk";
@@ -12,9 +12,9 @@ import {
 } from "./threadAttention";
 
 export interface ThreadAttentionSources {
-  readonly chatThreads: ReadonlyArray<ThreadNavigationItem>;
-  readonly workThreads: ReadonlyArray<ThreadNavigationItem>;
-  readonly codeThreads: ReadonlyArray<CodeThreadNavigationItem>;
+  readonly folderlessThreads: ReadonlyArray<ThreadNavigationItem>;
+  readonly folderThreads: ReadonlyArray<ThreadNavigationItem>;
+  readonly checkoutThreads: ReadonlyArray<CheckoutThreadNavigationItem>;
   /** Live provider requests keyed by Code thread id for every open thread. */
   readonly codeProviderRequestsByThreadId?: Readonly<
     Record<string, ReadonlyArray<CodeProviderRequest>>
@@ -63,11 +63,11 @@ export function indexThreadAttention(sources: ThreadAttentionSources) {
   }
 
   for (const source of ["chat", "work"] as const) {
-    for (const thread of source === "chat" ? sources.chatThreads : sources.workThreads) {
+    for (const thread of source === "chat" ? sources.folderlessThreads : sources.folderThreads) {
       collect(thread, source, thread.activity === "attention", thread.activity === "working");
     }
   }
-  for (const thread of sources.codeThreads) {
+  for (const thread of sources.checkoutThreads) {
     collect(thread, "code", thread.awaitingInput === true, thread.executing === true);
   }
   return { rows, requests, wakeTimes, activityTimes };

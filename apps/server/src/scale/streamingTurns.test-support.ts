@@ -76,7 +76,7 @@ export async function startStreamingTurns({
     }));
     // Startup interrupts the fixture's unfinished Work turns. Accept fresh
     // ones for those same threads, journaling before advancing the projection.
-    const work = summary.liveWorkThreadIds.map((threadId) => {
+    const work = summary.liveFolderThreadIds.map((threadId) => {
       const previous = projection.latestForThread(threadId);
       if (!previous) throw new Error("Missing seeded Work turn");
       const turn = decodeWorkTurnAccepted({

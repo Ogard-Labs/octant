@@ -30,7 +30,7 @@ function objectField(value: unknown, key: string): unknown {
 }
 
 /** Opens the Code thread in the test window's Code layout, so its routes admit the window. */
-export async function openCodeThreadInWindow(
+export async function openCheckoutThreadInWindow(
   host: RealWorkflowHost,
   threadId: string,
 ): Promise<void> {
@@ -55,7 +55,7 @@ export async function sendPersonTurn(
   threadId: string,
   text: string,
 ): Promise<string> {
-  await openCodeThreadInWindow(host, threadId);
+  await openCheckoutThreadInWindow(host, threadId);
   // Evidence is stored by its content, so staging it as the host names the same bytes.
   const prompt = await codeReceiver(host).stageEvidence(threadId, text);
   const operationId = randomUUID();
@@ -76,7 +76,7 @@ export async function stopFromWindow(
   threadId: string,
   turnOperationId: string,
 ): Promise<unknown> {
-  await openCodeThreadInWindow(host, threadId);
+  await openCheckoutThreadInWindow(host, threadId);
   return host.boot.json("/api/code/commands", "POST", {
     kind: "cancel-provider-turn",
     operationId: randomUUID(),
@@ -97,7 +97,7 @@ export async function harnessSession(
   host: RealWorkflowHost,
   threadId: string,
 ): Promise<HarnessSessionRead | undefined> {
-  await openCodeThreadInWindow(host, threadId);
+  await openCheckoutThreadInWindow(host, threadId);
   const read = await host.boot.json(`/api/native-harness/sessions/${threadId}`, "GET");
   const session = objectField(objectField(read, "view"), "session");
   const id = objectField(session, "id");

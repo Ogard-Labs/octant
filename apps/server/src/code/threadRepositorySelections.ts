@@ -1,14 +1,14 @@
 import {
-  decodeCodeThreadRepositoriesSelected,
-  decodeCodeThreadRepositoryResult,
-  MAX_CODE_THREAD_LINKED_CHECKOUTS,
+  decodeThreadRepositoriesSelected,
+  decodeThreadRepositoryResult,
+  MAX_CHECKOUT_THREAD_LINKED_CHECKOUTS,
   type CodeCommand,
   type CodeFailure,
   type CodeSelectedRepository,
   type ThreadWithCheckout,
-  type CodeThreadRepositoriesSelected,
-  type CodeThreadRepositoryCommand,
-  type CodeThreadRepositoryResult,
+  type ThreadRepositoriesSelected,
+  type ThreadRepositoryCommand,
+  type ThreadRepositoryResult,
   type Project,
   type WindowId,
 } from "@octant/contracts";
@@ -36,7 +36,7 @@ export const REPOSITORIES_SELECTED = "code.thread-repositories-selected@1";
 
 export function isThreadRepositoryCommand(
   command: CodeCommand,
-): command is CodeThreadRepositoryCommand {
+): command is ThreadRepositoryCommand {
   return (
     command.kind === "read-code-thread-repositories" ||
     command.kind === "select-code-thread-folder" ||
@@ -82,7 +82,7 @@ export function selectedThreadRepositories(
   if (event === undefined) return { version: 0, repositories: [] };
   if (event.eventName !== REPOSITORIES_SELECTED || String(event.aggregateId) !== thread.id)
     throw new Error("Unexpected repository selection event.");
-  const stored = decodeCodeThreadRepositoriesSelected(event.payload);
+  const stored = decodeThreadRepositoriesSelected(event.payload);
   if (stored.threadId !== thread.id || stored.threadVersion > thread.version)
     throw new Error("Repository selection does not match the thread.");
   const ids = new Set(stored.repositories.map((entry) => entry.checkoutId));
@@ -123,7 +123,7 @@ function grantAllowed(
 export async function executeThreadRepositoryCommand(input: {
   readonly thread: ThreadWithCheckout;
   readonly windowId: WindowId;
-  readonly command: CodeThreadRepositoryCommand;
+  readonly command: ThreadRepositoryCommand;
   readonly ports: ThreadRepositoryPorts;
   readonly signal: AbortSignal;
   readonly now: () => number;
@@ -136,9 +136,9 @@ export async function executeThreadRepositoryCommand(input: {
     readonly strict: boolean;
     readonly posture: ThreadWithCheckout["executionPolicy"];
   };
-  readonly commit: (version: number, snapshot: CodeThreadRepositoriesSelected) => void;
+  readonly commit: (version: number, snapshot: ThreadRepositoriesSelected) => void;
   readonly failure: (category: CodeFailure["category"], message: string) => Error;
-}): Promise<CodeThreadRepositoryResult> {
+}): Promise<ThreadRepositoryResult> {
   const { thread, command, ports, failure, signal } = input;
   const { project, strict, posture } = input.current();
   const { activity } = input;
@@ -223,7 +223,7 @@ export async function executeThreadRepositoryCommand(input: {
           : {}),
       });
     }
-    return decodeCodeThreadRepositoryResult({
+    return decodeThreadRepositoryResult({
       kind: "thread-repositories",
       threadId: thread.id,
       selectionVersion: version,
@@ -343,7 +343,7 @@ export async function executeThreadRepositoryCommand(input: {
                 "stale",
                 "The review expired or the changes are unavailable. Review the diff again.",
               );
-            return decodeCodeThreadRepositoryResult({
+            return decodeThreadRepositoryResult({
               kind: "thread-repository-index-updated",
               threadId: thread.id,
               checkoutId: selected.checkoutId,
@@ -356,7 +356,7 @@ export async function executeThreadRepositoryCommand(input: {
           const changes = await ports.diff(selected.canonicalRoot, command.scope, active, current);
           if (!current() || changes.status !== "ready" || changes.paths.length > 4096)
             throw failure("unavailable", "Repository diff is unavailable.");
-          return decodeCodeThreadRepositoryResult({
+          return decodeThreadRepositoryResult({
             kind: "thread-repository-diff",
             threadId: thread.id,
             checkoutId: selected.checkoutId,
@@ -394,7 +394,7 @@ export async function executeThreadRepositoryCommand(input: {
         });
       });
       assertCurrent();
-      if (result !== undefined) return decodeCodeThreadRepositoryResult(result);
+      if (result !== undefined) return decodeThreadRepositoryResult(result);
     }
     if (changeAgent) {
       next = repositories.map((entry) =>
@@ -414,7 +414,7 @@ export async function executeThreadRepositoryCommand(input: {
   } else {
     if (stopping()) throw failure("waiting", "Previous repository access is still stopping.");
     const linked = thread.linkedCheckouts ?? [];
-    if (repositories.length + linked.length >= MAX_CODE_THREAD_LINKED_CHECKOUTS)
+    if (repositories.length + linked.length >= MAX_CHECKOUT_THREAD_LINKED_CHECKOUTS)
       throw failure("invalid", "This thread has reached its folder and repository limit.");
     let canonicalRoot: string;
     try {
@@ -491,7 +491,7 @@ export async function executeThreadRepositoryCommand(input: {
       },
     ];
   }
-  const snapshot = decodeCodeThreadRepositoriesSelected({
+  const snapshot = decodeThreadRepositoriesSelected({
     threadId: thread.id,
     threadVersion: thread.version,
     projectId: thread.projectId,
@@ -501,7 +501,7 @@ export async function executeThreadRepositoryCommand(input: {
   });
   input.commit(version, snapshot);
   await activity.stop(thread.id);
-  return decodeCodeThreadRepositoryResult({
+  return decodeThreadRepositoryResult({
     kind: "thread-repositories-updated",
     threadId: thread.id,
     selectionVersion: version + 1,

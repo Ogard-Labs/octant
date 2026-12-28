@@ -15,9 +15,9 @@ import {
   CONTEXT_COMPACTION_EVENT_NAMES,
   decodeAgentRunStatusChanged,
   decodeChatAttemptUpdated,
-  decodeChatThreadUpdated,
+  decodeFolderlessThreadUpdated,
   decodeChatTurnCreated,
-  decodeCodeThreadUpdated,
+  decodeCheckoutThreadUpdated,
   decodeContextCompactionCompleted,
   decodeContextCompactionFailed,
   decodeUsageResumeScheduled,
@@ -28,7 +28,7 @@ import {
   USAGE_RESUME_SCHEDULED,
   USAGE_RESUME_SETTLED,
   UtcTimestamp,
-  WorkThreadUpdated,
+  FolderThreadUpdated,
   type CommittedAppend,
   type EventEnvelope,
   type UsageResumeRecord,
@@ -48,7 +48,7 @@ const decodeActorId = Schema.decodeUnknownSync(ActorId);
 const decodeCorrelationId = Schema.decodeUnknownSync(CorrelationId);
 const decodeEventId = Schema.decodeUnknownSync(EventId);
 const decodeTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
-const decodeWorkThreadUpdated = Schema.decodeUnknownSync(WorkThreadUpdated);
+const decodeFolderThreadUpdated = Schema.decodeUnknownSync(FolderThreadUpdated);
 
 export type UsageResumeSettledOutcome = "dispatched" | "invalidated" | "failed";
 
@@ -242,7 +242,7 @@ export class UsageResumeService {
         case "chat.thread-updated@1": {
           const pending = this.#pending.get(pendingKey("chat-thread", event.aggregateId));
           if (pending === undefined) break;
-          const { thread } = decodeChatThreadUpdated(event.payload);
+          const { thread } = decodeFolderlessThreadUpdated(event.payload);
           if (thread.lifecycle !== "active") {
             void this.#invalidate(pending, "The thread is no longer active.");
           } else if (
@@ -281,7 +281,7 @@ export class UsageResumeService {
         case "work.thread-updated@1": {
           const pending = this.#pending.get(pendingKey("work-thread", event.aggregateId));
           if (pending === undefined) break;
-          const { thread } = decodeWorkThreadUpdated(event.payload);
+          const { thread } = decodeFolderThreadUpdated(event.payload);
           if (thread.lifecycle !== "active") {
             void this.#invalidate(pending, "The thread is no longer active.");
           } else if (
@@ -315,7 +315,7 @@ export class UsageResumeService {
         case "code.thread-updated@1": {
           const pending = this.#pending.get(pendingKey("code-thread", event.aggregateId));
           if (pending === undefined) break;
-          const { thread } = decodeCodeThreadUpdated(event.payload);
+          const { thread } = decodeCheckoutThreadUpdated(event.payload);
           if (thread.lifecycle !== "active") {
             void this.#invalidate(pending, "The thread is no longer active.");
           } else if (

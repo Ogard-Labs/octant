@@ -651,10 +651,10 @@ describe("Design Studio host", () => {
   });
 
   it("hands the design to a Code thread draft, sending nothing itself", () => {
-    const startCodeThread = vi.fn();
-    const host = buildDesignStudioHost(hostInput(canvas([design("a")]), { startCodeThread }));
+    const startCheckoutThread = vi.fn();
+    const host = buildDesignStudioHost(hostInput(canvas([design("a")]), { startCheckoutThread }));
     host.buildInCode?.({ blockId: "a", frameIds: ["pricing"] });
-    expect(startCodeThread).toHaveBeenCalledWith(
+    expect(startCheckoutThread).toHaveBeenCalledWith(
       expect.stringContaining('Frames to build: frame "Pricing" (frameId pricing).'),
     );
   });

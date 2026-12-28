@@ -8,7 +8,7 @@ import type {
   CodeCommandResult,
   CodeEventFrame,
   CodeFailure,
-  CodeThreadView,
+  CheckoutThreadView,
 } from "@octant/contracts/code";
 import {
   type ApprovalAnswerOffers,
@@ -296,9 +296,9 @@ function observedLater(first: CodeCheckoutIdentity, second: CodeCheckoutIdentity
  * did: the later observation of the checkout stands.
  */
 export function refreshActiveThreadView(
-  current: CodeThreadView | undefined,
+  current: CheckoutThreadView | undefined,
   next: CodeBootstrap,
-): CodeThreadView | undefined {
+): CheckoutThreadView | undefined {
   if (current === undefined) return current;
   const listed = next.checkouts.find(
     (candidate) => String(candidate.id) === String(current.checkout.id),
@@ -614,9 +614,9 @@ export function applyResult(
  * model change, run ahead of the list until its next read.
  */
 export function withNewerListedThread(
-  current: CodeThreadView | undefined,
+  current: CheckoutThreadView | undefined,
   next: CodeBootstrap,
-): CodeThreadView | undefined {
+): CheckoutThreadView | undefined {
   if (current === undefined) return current;
   const thread = next.threads.find(
     (candidate) =>
@@ -642,9 +642,9 @@ export function withNewerListedThread(
  * host returned is laid onto the view in place.
  */
 export function withUpdatedThread(
-  current: CodeThreadView | undefined,
+  current: CheckoutThreadView | undefined,
   result: CodeCommandResult,
-): CodeThreadView | undefined {
+): CheckoutThreadView | undefined {
   if (current === undefined) return current;
   // Archive and Restore answer with the lifecycle alone; the open thread
   // follows it, so its view says it is archived and Restore sends its version.

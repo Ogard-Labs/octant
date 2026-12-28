@@ -1,7 +1,7 @@
 import {
   decodeChatNavigationThread,
-  decodeChatThreadView,
-  type ChatThreadView,
+  decodeFolderlessThreadView,
+  type FolderlessThreadView,
 } from "@octant/contracts/chat";
 import { describe, expect, it, vi } from "vitest";
 import { ChatDecisionSuggestions } from "./chatDecisionSuggestions";
@@ -16,7 +16,7 @@ const other = "Which file should I use?";
 function view(
   sequence: number,
   options: { readonly retry?: boolean; readonly rewind?: boolean } = {},
-): ChatThreadView {
+): FolderlessThreadView {
   const contents = [
     "Should I repeat this prompt?",
     "Draft ready. Should we ",
@@ -50,7 +50,7 @@ function view(
       updatedAt: now,
     };
   }
-  return decodeChatThreadView({
+  return decodeFolderlessThreadView({
     thread: {
       id: threadId,
       title: "Review",
@@ -87,7 +87,7 @@ function view(
   });
 }
 
-function navigation(v: ChatThreadView) {
+function navigation(v: FolderlessThreadView) {
   return decodeChatNavigationThread({
     id: threadId,
     title: v.thread.title,
@@ -174,7 +174,7 @@ describe("Chat decision suggestions", () => {
     const source = new ChatDecisionSuggestions({
       threads: () => [navigation(chat)],
       listed: () => true,
-      read: () => decodeChatThreadView({ ...chat, contents }),
+      read: () => decodeFolderlessThreadView({ ...chat, contents }),
     });
     expect(source.list()).toEqual([]);
   });

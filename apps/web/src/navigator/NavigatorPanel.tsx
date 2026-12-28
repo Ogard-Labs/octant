@@ -16,7 +16,7 @@ import type {
   SettingsDeepLink,
 } from "@octant/contracts";
 import type { ThreadId } from "@octant/contracts/thread-id";
-import type { ChatThreadView } from "@octant/contracts/chat";
+import type { FolderlessThreadView } from "@octant/contracts/chat";
 import type { ProviderRegistrySnapshot } from "@octant/contracts/providers";
 import type { PickerGroup } from "@octant/domain";
 import {
@@ -645,7 +645,7 @@ function ComposerFocus(props: {
 }
 
 /** Whether a reply is queued or arriving on any turn of the conversation. */
-function hasRunningAttempt(view: ChatThreadView): boolean {
+function hasRunningAttempt(view: FolderlessThreadView): boolean {
   return view.turns.some((turn) =>
     turn.attempts.some(
       (attempt) => attempt.outcome === "queued" || attempt.outcome === "streaming",
@@ -654,7 +654,7 @@ function hasRunningAttempt(view: ChatThreadView): boolean {
 }
 
 /** Whether the newest attempt of the newest turn ended in a failure. */
-function newestReplyFailed(view: ChatThreadView): boolean {
+function newestReplyFailed(view: FolderlessThreadView): boolean {
   const attempts = view.turns.at(-1)?.attempts;
   return attempts?.at(-1)?.outcome === "failed";
 }

@@ -29,10 +29,10 @@ export class ChatScratchStore {
     threadId: ThreadId,
     options?: { readonly preserveContents: boolean },
   ): Promise<string> {
-    const chatThreadId = decodeThreadId(threadId);
+    const folderlessThreadId = decodeThreadId(threadId);
     await mkdir(this.root, { recursive: true, mode: 0o700 });
     await assertPlainDirectory(this.root);
-    const threadDir = this.getThreadDir(chatThreadId);
+    const threadDir = this.getThreadDir(folderlessThreadId);
     await ensurePlainDirectory(threadDir);
     await assertDirectoryWithinRoot(this.root, threadDir);
     if (options?.preserveContents !== true) await resetDirectoryEntries(threadDir);
@@ -40,8 +40,8 @@ export class ChatScratchStore {
   }
 
   async purge(threadId: ThreadId): Promise<void> {
-    const chatThreadId = decodeThreadId(threadId);
-    const threadDir = this.getThreadDir(chatThreadId);
+    const folderlessThreadId = decodeThreadId(threadId);
+    const threadDir = this.getThreadDir(folderlessThreadId);
     try {
       await access(threadDir);
     } catch {

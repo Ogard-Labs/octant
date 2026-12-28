@@ -17,7 +17,7 @@ import { useAgentDrivenContexts } from "../browser/useAgentDrivenContexts";
 import {
   type CodeCheckoutId,
   type CodeBootstrap,
-  type CodeThreadView,
+  type CheckoutThreadView,
 } from "@octant/contracts/code";
 import type {
   PreviewTarget,
@@ -44,7 +44,10 @@ import {
 import type { AgentRunViewRequest } from "../agents/AgentRunHierarchy";
 import type { createChatReadCursorStore } from "../chat/useChatController";
 import type { CodeController } from "../code/useCodeController";
-import { useCodeThreadController, type CodeThreadControllers } from "../code/codeThreadControllers";
+import {
+  useCheckoutThreadController,
+  type CheckoutThreadControllers,
+} from "../code/checkoutThreadControllers";
 import { HostPullRequestReviewModule } from "../dockModules/HostPullRequestReviewModule";
 import type { AgentResultReviewRequest } from "../gitHistory/SavedAgentReview";
 import { modelDisplayName } from "../providers/providerModelLabel";
@@ -163,14 +166,14 @@ export interface DockContainerProps {
    * streaming turn; with the launcher or nothing showing, no tool is mounted
    * to read it, and withholding it is what lets the dock sit still.
    */
-  readonly codeThreadController?: CodeController;
+  readonly checkoutThreadController?: CodeController;
   /** Registry + thread id subscribed here only while a Code dock tool needs the live controller. */
-  readonly codeThreadControllers?: CodeThreadControllers;
-  readonly codeThreadId?: ThreadId;
+  readonly checkoutThreadControllers?: CheckoutThreadControllers;
+  readonly checkoutThreadId?: ThreadId;
   /** Settings › Editor & terminal's diff layout, for the Review tool's default. */
   readonly codeDiffLayout?: CodeBootstrap["settings"]["defaultDiffLayout"];
   /** The active Code thread as its controller read it, only while a tool that shows it is open. */
-  readonly codeThreadView?: CodeThreadView;
+  readonly checkoutThreadView?: CheckoutThreadView;
   readonly displayedDockState: ThreadUtilityDockState;
   /** The thread's stored tabs, dock and bottom panel; absent until its state has loaded. */
   readonly storedDockTabs?: ReadonlyArray<{ readonly id: string; readonly surface: string }>;
@@ -215,7 +218,7 @@ export interface DockContainerProps {
   readonly projectClient?: ProjectClient;
   /** A Work window's Terminal tool opens its Work Project's own terminal. */
   readonly projectTerminalClient?: ProjectTerminalClient;
-  /** Like `codeThreadController`: only while a tool is on screen. */
+  /** Like `checkoutThreadController`: only while a tool is on screen. */
   readonly providerController?: ProviderController;
   readonly onFullReview?: () => void;
   readonly requestedCodeReviewFile?: {
@@ -329,11 +332,11 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
     codeNavigationRevision,
     codeProviderGroups,
     workProviderGroups,
-    codeThreadController,
-    codeThreadControllers,
-    codeThreadId,
+    checkoutThreadController,
+    checkoutThreadControllers,
+    checkoutThreadId,
     codeDiffLayout,
-    codeThreadView,
+    checkoutThreadView,
     displayedDockState,
     dockPresentationWidth,
     dockDrawn,
@@ -365,11 +368,12 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
     windowCapability,
     writtenDocumentsByThread,
   } = props;
-  const subscribedCodeThreadController = useCodeThreadController(
-    codeThreadControllers,
-    codeThreadId,
+  const subscribedCheckoutThreadController = useCheckoutThreadController(
+    checkoutThreadControllers,
+    checkoutThreadId,
   );
-  const resolvedCodeThreadController = codeThreadController ?? subscribedCodeThreadController;
+  const resolvedCheckoutThreadController =
+    checkoutThreadController ?? subscribedCheckoutThreadController;
   const {
     agentRunClient,
     agentRunSettingsClient,
@@ -554,11 +558,11 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
               displayName: request.displayName,
             });
           }}
-          {...(dockThread.mode === "code" && resolvedCodeThreadController !== undefined
-            ? { codeController: resolvedCodeThreadController }
+          {...(dockThread.mode === "code" && resolvedCheckoutThreadController !== undefined
+            ? { codeController: resolvedCheckoutThreadController }
             : {})}
-          {...(dockThread.mode === "code" && codeThreadView !== undefined
-            ? { codeThreadView }
+          {...(dockThread.mode === "code" && checkoutThreadView !== undefined
+            ? { checkoutThreadView }
             : {})}
           {...(codeDiffLayout === undefined ? {} : { codeDiffLayout })}
           chatProviderGroups={chatProviderGroups}
@@ -850,7 +854,7 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
           }
           if (utilityTab.surface === "pull-request" && utilityTab.pullRequest !== undefined) {
             const pullRequest = utilityTab.pullRequest;
-            const linkedToActiveCodeThread =
+            const linkedToActiveCheckoutThread =
               dockThread?.mode === "code" &&
               pullRequestLinkedToThread(
                 navigation.codeProjectThreads,
@@ -869,7 +873,7 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
                 onOpenLinkedThread={(thread) =>
                   actions.openLinkedProjectPullRequestThread(thread, pullRequest.projectId)
                 }
-                {...(linkedToActiveCodeThread && dockThread?.mode === "code"
+                {...(linkedToActiveCheckoutThread && dockThread?.mode === "code"
                   ? {
                       onUnlinkFromThread: () =>
                         actions.unlinkThreadPullRequest(

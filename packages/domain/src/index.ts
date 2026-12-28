@@ -54,7 +54,7 @@ export * from "./automationNotificationPolicy";
 export * from "./automationThreadFinishPolicy";
 export * from "./mobileHardeningPolicy";
 export * from "./codeOperationEndPolicy";
-export * from "./codeThreadActivityPolicy";
+export * from "./checkoutThreadActivityPolicy";
 export * from "./codeWorktreeCleanupPolicy";
 export * from "./codeCheckoutFetchPolicy";
 export * from "./codeWorktreeNaming";

@@ -17,7 +17,7 @@ import {
   MAX_THREAD_MENTION_TRANSCRIPT_ENTRIES,
   ThreadMentionTranscriptEntry,
 } from "./threadMention";
-import { WorkAccess } from "./workThreads";
+import { WorkAccess } from "./folderThreads";
 import { PeerCapabilityTarget } from "./peerCapabilityTarget";
 export * from "./peerCapabilityTarget";
 

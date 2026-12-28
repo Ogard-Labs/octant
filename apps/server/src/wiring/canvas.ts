@@ -116,7 +116,7 @@ import {
 import { createSharehtmlPort } from "../canvas/sharehtmlPort";
 import {
   authorizeCanvasInventoryAccess,
-  chatThreadHoldsCanvas as threadLifecycleHoldsCanvas,
+  folderlessThreadHoldsCanvas as threadLifecycleHoldsCanvas,
   classifyThreadOwnedCanvasTab,
   defaultShellSettings,
 } from "@octant/domain";
@@ -216,7 +216,7 @@ export type CanvasDependencies = Pick<ServerStart, "options" | "persistence"> &
     | "externalLinkedWorktrees"
     | "providerRuntimeRegistry"
     | "workArtifactProjection"
-    | "workThreadProjection"
+    | "folderThreadProjection"
   > & {
     /** Late-bound clip ticket issuer from `videoRoutes`. */
     readonly issueVideoClipTicket?: VideoRouteHandler["issueClipTicket"];
@@ -271,7 +271,7 @@ export function wireCanvas(deps: CanvasDependencies) {
     threadOutsideContentMarks,
     windowAuthorityStore,
     workArtifactProjection,
-    workThreadProjection,
+    folderThreadProjection,
   } = deps;
 
   // A version written while its thread, or the child writing it, is marked
@@ -307,7 +307,7 @@ export function wireCanvas(deps: CanvasDependencies) {
   // it, since no Project makes it a neighbour's. Deleting the thread takes
   // the Canvas out of reach; the purge erases it with the thread. The shell
   // restores and opens such a Canvas's tab under the same lifecycle rule.
-  const chatThreadHoldsCanvas = (threadId: string): boolean => {
+  const folderlessThreadHoldsCanvas = (threadId: string): boolean => {
     let thread;
     try {
       thread = readToolEnabledThreadWithoutFolder(persistence, decodeThreadId(threadId));
@@ -323,7 +323,7 @@ export function wireCanvas(deps: CanvasDependencies) {
         context.mode === "chat" &&
         (context.originThreadId === undefined ||
           context.originThreadId === String(provenance.threadId)) &&
-        chatThreadHoldsCanvas(String(provenance.threadId))
+        folderlessThreadHoldsCanvas(String(provenance.threadId))
       );
     }
     if (context.projectId === null || project === undefined || project.lifecycle !== "active") {
@@ -359,7 +359,7 @@ export function wireCanvas(deps: CanvasDependencies) {
       return { kind: "chat-virtual", projectId: null };
     }
     if (provenance.mode === "work") {
-      const thread = workThreadProjection.read(provenance.threadId as never);
+      const thread = folderThreadProjection.read(provenance.threadId as never);
       const project = thread === undefined ? undefined : persistence.readProject(thread.projectId);
       const revision = project?.type === "work" ? project.bindingHistory.at(-1) : undefined;
       if (
@@ -407,11 +407,8 @@ export function wireCanvas(deps: CanvasDependencies) {
    * its ownership receipt still names this thread, checkout, and repository.
    * Undefined refuses.
    */
-  const codeThreadCheckoutRoot = (
-    threadId: string,
-    projectId: string,
-  ): Promise<string | undefined> =>
-    resolveCodeThreadCheckoutRoot({
+  const threadCheckoutRoot = (threadId: string, projectId: string): Promise<string | undefined> =>
+    resolveThreadCheckoutRoot({
       threadId,
       projectId,
       readThreadWithCheckout: (id) => persistence.readThreadWithCheckout(id as never),
@@ -431,7 +428,7 @@ export function wireCanvas(deps: CanvasDependencies) {
     const { mode, projectId, threadId } = input;
     const workspace = resolveCanvasWorkspace({ mode, threadId });
     if (workspace?.kind === "code-worktree" && String(workspace.projectId) === projectId) {
-      return codeThreadCheckoutRoot(threadId, projectId);
+      return threadCheckoutRoot(threadId, projectId);
     }
     if (workspace?.kind === "work-root" && String(workspace.projectId) === projectId) {
       const project = persistence.readProject(workspace.projectId);
@@ -464,7 +461,7 @@ export function wireCanvas(deps: CanvasDependencies) {
         job.threadKind === "chat-thread"
           ? readToolEnabledThreadWithoutFolder(persistence, job.scopeId as never)
           : job.threadKind === "work-thread"
-            ? workThreadProjection.read(job.scopeId as never)
+            ? folderThreadProjection.read(job.scopeId as never)
             : job.threadKind === "code-thread"
               ? persistence.readThreadWithCheckout(job.scopeId as never)
               : undefined;
@@ -637,7 +634,7 @@ export function wireCanvas(deps: CanvasDependencies) {
   const isPlanProvenance = (provenance: Pick<CanvasProvenance, "mode" | "threadId">): boolean =>
     isCanvasProvenanceInPlanMode({
       provenance,
-      readThreadWithFolderGrant: (threadId) => workThreadProjection.read(threadId as never),
+      readThreadWithFolderGrant: (threadId) => folderThreadProjection.read(threadId as never),
       readThreadWithCheckout: (threadId) => persistence.readThreadWithCheckout(threadId as never),
     });
   const isCanvasInPlanMode = (
@@ -793,7 +790,7 @@ export function wireCanvas(deps: CanvasDependencies) {
               lifecycle: thread.lifecycle,
             };
           }
-          const thread = workThreadProjection.read(threadId as never);
+          const thread = folderThreadProjection.read(threadId as never);
           if (thread === undefined || String(thread.projectId) !== projectId) return undefined;
           return {
             title: thread.title,
@@ -820,7 +817,7 @@ export function wireCanvas(deps: CanvasDependencies) {
               ) {
                 return undefined;
               }
-              const view = persistence.readChatThreadView(thread.id);
+              const view = persistence.readFolderlessThreadView(thread.id);
               const source = request.recipe.sourceManifest.find(
                 (entry) => String(entry.opaqueRef) === opaqueRef,
               );
@@ -872,7 +869,7 @@ export function wireCanvas(deps: CanvasDependencies) {
                   reference.state !== "completed")
               )
                 return undefined;
-              const checkoutRoot = await codeThreadCheckoutRoot(thread.id, projectId);
+              const checkoutRoot = await threadCheckoutRoot(thread.id, projectId);
               if (checkoutRoot === undefined) return undefined;
               const resolved = resolveConfinedPath(checkoutRoot, reference.relativePath);
               if (!resolved.ok) return undefined;
@@ -1402,7 +1399,7 @@ export function wireCanvas(deps: CanvasDependencies) {
       };
     }
     if (threadKind === "work-thread") {
-      const thread = workThreadProjection.read(scopeId as never);
+      const thread = folderThreadProjection.read(scopeId as never);
       if (thread === undefined) {
         return { alive: false };
       }
@@ -1607,8 +1604,8 @@ export function wireCanvas(deps: CanvasDependencies) {
       folder: (owner) =>
         canvasProjectFileRoot(owner, {
           readProject: (projectId) => persistence.readProject(projectId),
-          readThreadWithFolderGrant: (threadId) => workThreadProjection.read(threadId as never),
-          codeCheckoutRoot: codeThreadCheckoutRoot,
+          readThreadWithFolderGrant: (threadId) => folderThreadProjection.read(threadId as never),
+          codeCheckoutRoot: threadCheckoutRoot,
         }),
     },
     listDesignSystems: async (projectId) => {
@@ -1815,7 +1812,7 @@ export function appendArtifactMirrorBundleVersion(input: {
  * through the shared fail-closed resolver so a missing or moved linked
  * worktree never falls back to the Project's own folder.
  */
-export async function resolveCodeThreadCheckoutRoot(input: {
+export async function resolveThreadCheckoutRoot(input: {
   readonly threadId: string;
   readonly projectId: string;
   readonly readThreadWithCheckout: (

@@ -10,8 +10,8 @@ import {
   decodeProjectCommandResult,
   decodeProjectHookResults,
   decodeShellBootstrap,
-  decodeWorkThreadCommandResult,
-  decodeWorkThreadTranscript,
+  decodeFolderThreadCommandResult,
+  decodeFolderThreadTranscript,
   decodeWorkTurnLookupResult,
   LOCAL_HOST_ID,
   PROJECT_HOOK_RESULTS_PATH,
@@ -257,7 +257,7 @@ it("starts two host follow-up turns for observed Work file changes and reports t
                 configuration: { kind: "ollama-native-http", baseUrl: fixture.baseUrl },
               }),
             ).toMatchObject({ kind: "provider-created" });
-            const thread = decodeWorkThreadCommandResult(
+            const thread = decodeFolderThreadCommandResult(
               await json("/api/work/threads/commands", "POST", {
                 kind: "create-work-thread",
                 threadId,
@@ -305,7 +305,7 @@ it("starts two host follow-up turns for observed Work file changes and reports t
               },
               { timeout: 10_000 },
             );
-            const { turns } = decodeWorkThreadTranscript(
+            const { turns } = decodeFolderThreadTranscript(
               await json(`/api/work/turns/transcript/${threadId}`, "GET"),
             );
             const runs = await readRuns();

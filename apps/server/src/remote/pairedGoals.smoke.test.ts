@@ -7,8 +7,8 @@ import {
   createMobileWorkFromPrompt,
   executeMobileGoalLoopCommand,
   executeMobileThreadGoalCommand,
-  loadMobileChatThread,
-  loadMobileWorkThread,
+  loadMobileFolderlessThread,
+  loadMobileFolderThread,
   loadMobileWorkTurns,
   mobileChatMessages,
   openMobileSideChat,
@@ -171,7 +171,7 @@ it(
               if (opened.status !== "opened") throw new Error(`Side Chat ${opened.status}`);
               expect(await openMobileSideChat(phone, threadId)).toEqual(opened);
               const sidecarThreadId = String(opened.sidecar.sidecarThreadId);
-              const empty = await loadMobileChatThread(phone, sidecarThreadId);
+              const empty = await loadMobileFolderlessThread(phone, sidecarThreadId);
               await sendMobileChatTurn({
                 transport: phone,
                 threadId: sidecarThreadId,
@@ -180,7 +180,7 @@ it(
               });
               const reply = await vi.waitFor(
                 async () => {
-                  const view = await loadMobileChatThread(phone, sidecarThreadId);
+                  const view = await loadMobileFolderlessThread(phone, sidecarThreadId);
                   const found = mobileChatMessages(view).find(
                     (message) => message.targets?.reply !== undefined,
                   );
@@ -201,7 +201,7 @@ it(
               expect((await loadMobileWorkTurns(phone, threadId)).turns).toHaveLength(1);
               await sendMobileWorkTurn({
                 transport: phone,
-                thread: await loadMobileWorkThread(phone, threadId),
+                thread: await loadMobileFolderThread(phone, threadId),
                 prompt: prepared.prepared.text,
                 sideChatReturns: [prepared.prepared.reference],
               });

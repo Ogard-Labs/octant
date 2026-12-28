@@ -51,8 +51,8 @@ export type WorkBoardFollowUpFilter = typeof WorkBoardFollowUpFilter.Type;
 export const WorkBoardPendingRequestFilter = Schema.Literals(["any", "only", "excluded"]);
 export type WorkBoardPendingRequestFilter = typeof WorkBoardPendingRequestFilter.Type;
 
-export const WorkThreadDeliverySatisfaction = Schema.Literals(["pending", "waiting", "done"]);
-export type WorkThreadDeliverySatisfaction = typeof WorkThreadDeliverySatisfaction.Type;
+export const FolderThreadDeliverySatisfaction = Schema.Literals(["pending", "waiting", "done"]);
+export type FolderThreadDeliverySatisfaction = typeof FolderThreadDeliverySatisfaction.Type;
 
 /**
  * The server-side Work board query. Every filter is optional; an omitted
@@ -153,7 +153,7 @@ export const WorkBoardCard = Schema.Struct({
   status: WorkBoardStatus,
   statusReason: WorkBoardStatusReason,
   deliveryTarget: boundedNonEmptyText(512),
-  deliverySatisfaction: WorkThreadDeliverySatisfaction,
+  deliverySatisfaction: FolderThreadDeliverySatisfaction,
   providerInstanceId: ProviderInstanceId,
   modelId: ProviderModelId,
   executing: Schema.Boolean,

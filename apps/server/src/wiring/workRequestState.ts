@@ -29,7 +29,7 @@ export type DeclineReasonRecorder = (input: {
 }) => void;
 
 export type WorkRequestStateDependencies = Pick<ServerStart, "persistence"> &
-  Pick<FoundationsWiring, "workThreadProjection"> &
+  Pick<FoundationsWiring, "folderThreadProjection"> &
   Pick<AuthorityWiring, "codeActiveTurns"> &
   Pick<WorkspaceWiring, "planService">;
 
@@ -42,7 +42,7 @@ export type WorkRequestStateDependencies = Pick<ServerStart, "persistence"> &
  * is built before Work, so the record lives here and the harness only reads.
  */
 export function wireWorkRequestState(deps: WorkRequestStateDependencies) {
-  const { persistence, workThreadProjection, codeActiveTurns, planService } = deps;
+  const { persistence, folderThreadProjection, codeActiveTurns, planService } = deps;
   const runningWorkTurns: RunningWorkTurnAccess = new Map();
   // A running turn is named by its own id, so a mark lasts only for it.
   const turnsAnsweredElsewhere = createTurnsAnsweredElsewhere((threadId) => {
@@ -77,11 +77,11 @@ export function wireWorkRequestState(deps: WorkRequestStateDependencies) {
         const root = project.binding.canonicalRoot;
         return root.length > 0 ? root : undefined;
       },
-      threadProjectId: (threadId) => workThreadProjection.read(threadId)?.projectId,
+      threadProjectId: (threadId) => folderThreadProjection.read(threadId)?.projectId,
       threadProviderInstanceId: (threadId) =>
-        workThreadProjection.read(threadId)?.providerInstanceId,
+        folderThreadProjection.read(threadId)?.providerInstanceId,
       threadApprovalPosture: (threadId) => {
-        const thread = workThreadProjection.read(threadId);
+        const thread = folderThreadProjection.read(threadId);
         return thread === undefined ? undefined : workApprovalPostureOf(thread);
       },
     },
@@ -127,7 +127,7 @@ export function wireWorkRequestState(deps: WorkRequestStateDependencies) {
     requests: workRequestService,
     uuid: randomUUID,
     shield: () => workShieldHolder.port,
-    readThread: (threadId) => workThreadProjection.read(threadId),
+    readThread: (threadId) => folderThreadProjection.read(threadId),
     readPermissionPersistence: () => persistence.readProviderDefaults().permissionPersistence,
     planService,
   });

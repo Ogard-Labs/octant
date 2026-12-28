@@ -688,7 +688,7 @@ describe("bounded authenticated extension routes", () => {
         hubActScopeFromSpokeLink({
           status: () => ({ membership: "member", grant: grant.current }) as never,
         }),
-      codeOrWorkThreadProjectId: () => namedProject,
+      workspaceThreadProjectId: () => namedProject,
       now: () => now,
     });
     const call = approvals.request({

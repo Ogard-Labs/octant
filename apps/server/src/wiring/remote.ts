@@ -77,7 +77,7 @@ import {
   permissionModeOf,
   permissionModeOfWorkAccess,
   threadAccessOf,
-  workThreadAccessOfMode,
+  folderAccessOfMode,
 } from "@octant/domain/guardrail-policy";
 import {
   makeConnectKeyBrokerClient,
@@ -205,7 +205,7 @@ import { createDirectComputerLinks } from "../hub/directComputerLinks";
 import { createSharedPullRequests } from "../hub/sharedPullRequests";
 import { createPersonMemorySyncTransport } from "../personMemory/personMemorySyncTransport";
 import { createPeerThreadActionsHost } from "../hub/peerThreadActionsHost";
-import type { WorkThreadActionsSlot } from "../siblingThreads/crossProjectLaunch";
+import type { FolderThreadActionsSlot } from "../siblingThreads/crossProjectLaunch";
 import { createPeerThreadActionsJournal } from "../hub/peerThreadActionsJournal";
 import { createHistoricalLimitedArrivalReader } from "../hub/historicalMovedThreads";
 import { createPeerThreadsJournal } from "../hub/peerThreadsJournal";
@@ -438,15 +438,15 @@ export type RemoteDependencies = {
     readonly navigatorStopSlot?: NavigatorStopSlot;
   } & Pick<
     WorkWiring,
-    | "workThreadWakeupPort"
+    | "folderThreadWakeupPort"
     | "threadExportService"
     | "threadHandOffProvider"
     | "threadMessageQueue"
     | "onWorkTurnCancelled"
-    | "workThreadServiceWithWorkflows"
-    | "workThreadService"
+    | "folderThreadServiceWithWorkflows"
+    | "folderThreadService"
     | "workTurnService"
-    | "observeWorkThreadRuntime"
+    | "observeFolderThreadRuntime"
   > &
   Pick<
     CanvasWiring,
@@ -475,7 +475,7 @@ export type RemoteDependencies = {
   Pick<
     FoundationsWiring,
     | "readWindowReach"
-    | "workThreadProjection"
+    | "folderThreadProjection"
     | "workTurnProjection"
     | "resolveThreadStrict"
     | "resolveProjectStrict"
@@ -487,14 +487,14 @@ export type RemoteDependencies = {
     | "codeOperationRuntime"
     | "codeService"
     | "onCodeTurnCancelled"
-    | "codeThreadActionsFor"
-    | "codeThreadWakeupPort"
+    | "checkoutThreadActionsFor"
+    | "checkoutThreadWakeupPort"
   > &
   Pick<WorkRequestStateWiring, "workRequestRuntime" | "workRequestService"> & {
     readonly chatService: ChatService;
     readonly navigatorThreadId: () => string | undefined;
     /** Work's thread actions and launch host, which another member's agent acts through here. */
-    readonly workThreadActionsSlot?: WorkThreadActionsSlot;
+    readonly folderThreadActionsSlot?: FolderThreadActionsSlot;
     /** The Code route service a delegated Code thread is created and started through. */
     readonly routeCodeService: Pick<
       CodeRouteService,
@@ -642,9 +642,9 @@ export function wireRemote(deps: RemoteDependencies) {
     webAssets,
     windowAuthorityStore,
     workAttachments,
-    workThreadProjection,
-    workThreadServiceWithWorkflows,
-    workThreadService,
+    folderThreadProjection,
+    folderThreadServiceWithWorkflows,
+    folderThreadService,
     workTurnService,
   } = deps;
 
@@ -1453,7 +1453,7 @@ export function wireRemote(deps: RemoteDependencies) {
         },
         profiles: () => agentProfileService.list(),
         workModel: () => {
-          const settings = workThreadProjection.settings();
+          const settings = folderThreadProjection.settings();
           return settings?.defaultProviderInstanceId === undefined ||
             settings.defaultModelId === undefined
             ? undefined
@@ -1682,10 +1682,10 @@ export function wireRemote(deps: RemoteDependencies) {
       (threadId) =>
         deps.codeService instanceof CodeService ? deps.codeService.threadActivity(threadId) : {},
       {
-        thread: (threadId) => deps.workThreadProjection.read(threadId),
+        thread: (threadId) => deps.folderThreadProjection.read(threadId),
         turns: (threadId) => deps.workTurnProjection.listForThread(threadId),
         liveReplyText: (requestId) => workTurnService.liveReplyText(requestId),
-        activity: (threadId) => deps.observeWorkThreadRuntime(threadId),
+        activity: (threadId) => deps.observeFolderThreadRuntime(threadId),
       },
     ),
     record: recordHubMembership,
@@ -2127,9 +2127,9 @@ export function wireRemote(deps: RemoteDependencies) {
   // The host turn a Work or Code thread takes for a computer-link card's answer.
   const threadWakeupPortOf = (thread: MovedThreadReference) =>
     thread.mode === "work"
-      ? deps.workThreadWakeupPort
+      ? deps.folderThreadWakeupPort
       : thread.mode === "code"
-        ? deps.codeThreadWakeupPort
+        ? deps.checkoutThreadWakeupPort
         : undefined;
   const computerLinkJournal = createComputerLinkJournal({
     journal: persistence.journal,
@@ -2256,7 +2256,7 @@ export function wireRemote(deps: RemoteDependencies) {
     authenticate: hubMemberSenders.authenticate,
     host: {
       workerProjects: () => {
-        const launch = deps.workThreadActionsSlot?.current?.launchHost;
+        const launch = deps.folderThreadActionsSlot?.current?.launchHost;
         const workEnabled = enabledModes(
           persistence.readShellSettings()?.settings ?? defaultShellSettings(),
         ).includes("work");
@@ -2332,10 +2332,11 @@ export function wireRemote(deps: RemoteDependencies) {
     actions: createPeerThreadActionsHost({
       readThreadWithCheckout: (threadId) =>
         persistence.readThreadWithCheckout(decodeThreadId(threadId)),
-      readThreadWithFolderGrant: (threadId) => workThreadProjection.read(decodeThreadId(threadId)),
+      readThreadWithFolderGrant: (threadId) =>
+        folderThreadProjection.read(decodeThreadId(threadId)),
       journal: peerThreadActionsJournal,
-      code: () => deps.codeThreadActionsFor,
-      work: () => deps.workThreadActionsSlot?.current,
+      code: () => deps.checkoutThreadActionsFor,
+      work: () => deps.folderThreadActionsSlot?.current,
       // A launch reads the target Project's own Strict, as a launch from a
       // turn here does; an action on a thread reads that thread's.
       strict: (target) =>
@@ -2397,8 +2398,8 @@ export function wireRemote(deps: RemoteDependencies) {
     permissionVersion: directLinks.permissionVersion,
     work: personalWorkMoves({
       persistence,
-      service: workThreadService,
-      projection: workThreadProjection,
+      service: folderThreadService,
+      projection: folderThreadProjection,
       turnProjection: deps.workTurnProjection,
       readAttachment: (windowId, threadId, file) =>
         workTurnService.readAttachment(windowId, threadId, file),
@@ -2471,7 +2472,7 @@ export function wireRemote(deps: RemoteDependencies) {
           (turn) => turn.attempts.filter(chatAttemptGoing).map((attempt) => ({ turn, attempt })),
         );
         for (const { turn, attempt } of going) {
-          const version = persistence.readChatThreadView(threadId)?.thread.version;
+          const version = persistence.readFolderlessThreadView(threadId)?.thread.version;
           if (version === undefined) break;
           await deps.chatService.execute({
             kind: "interrupt-chat-turn",
@@ -2533,10 +2534,10 @@ export function wireRemote(deps: RemoteDependencies) {
               threadId,
               mode: "code",
               projectId: code.projectId,
-              level: workThreadAccessOfMode(permissionModeOf(code)),
+              level: folderAccessOfMode(permissionModeOf(code)),
             };
           }
-          const work = workThreadProjection.read(decodeThreadId(threadId));
+          const work = folderThreadProjection.read(decodeThreadId(threadId));
           return work === undefined
             ? undefined
             : { threadId, mode: "work", projectId: work.projectId, level: work.access };
@@ -2560,9 +2561,9 @@ export function wireRemote(deps: RemoteDependencies) {
             );
             return;
           }
-          const work = workThreadProjection.read(decodeThreadId(thread.threadId));
+          const work = folderThreadProjection.read(decodeThreadId(thread.threadId));
           if (work === undefined) return;
-          await workThreadService.execute(
+          await folderThreadService.execute(
             ROUTINE_HOST_SCOPE_ID,
             {
               kind: "change-work-thread-access",
@@ -2771,7 +2772,7 @@ export function wireRemote(deps: RemoteDependencies) {
       const thread =
         request.mode === "code"
           ? persistence.readThreadWithCheckout(decodeThreadId(request.threadId))
-          : workThreadProjection.read(decodeThreadId(request.threadId));
+          : folderThreadProjection.read(decodeThreadId(request.threadId));
       if (thread === undefined || thread.lifecycle !== "active") return undefined;
       const project = persistence.readProject(thread.projectId);
       if (
@@ -2835,9 +2836,9 @@ export function wireRemote(deps: RemoteDependencies) {
       readThreadWithCheckout: (threadId) => persistence.readThreadWithCheckout(threadId),
       readProject: (projectId) => persistence.readProject(projectId),
       work: {
-        readThreads: () => workThreadProjection.list(),
-        readThread: (threadId) => workThreadProjection.read(threadId),
-        changeAccess: (input) => workThreadService.changeOwnerAccess(input),
+        readThreads: () => folderThreadProjection.list(),
+        readThread: (threadId) => folderThreadProjection.read(threadId),
+        changeAccess: (input) => folderThreadService.changeOwnerAccess(input),
       },
     }),
     threadWakes: createOwnerThreadWakeHost({
@@ -3119,7 +3120,7 @@ export function wireRemote(deps: RemoteDependencies) {
     try {
       return surface === "code"
         ? persistence.readThreadWithCheckout(decodeThreadId(threadId))
-        : workThreadProjection.read(decodeThreadId(threadId));
+        : folderThreadProjection.read(decodeThreadId(threadId));
     } catch {
       return undefined;
     }
@@ -3141,7 +3142,7 @@ export function wireRemote(deps: RemoteDependencies) {
           const thread = persistence.readThreadWithCheckout(decodeThreadId(threadId));
           return thread === undefined ? undefined : permissionModeOf(thread);
         }
-        const thread = workThreadProjection.read(decodeThreadId(threadId));
+        const thread = folderThreadProjection.read(decodeThreadId(threadId));
         return thread === undefined ? undefined : permissionModeOfWorkAccess(thread.access);
       } catch {
         return undefined;
@@ -3165,15 +3166,15 @@ export function wireRemote(deps: RemoteDependencies) {
             { actor },
           );
         } else {
-          const thread = workThreadProjection.read(decodeThreadId(threadId));
+          const thread = folderThreadProjection.read(decodeThreadId(threadId));
           if (thread === undefined) return failed(undefined);
-          await workThreadService.execute(
+          await folderThreadService.execute(
             scopeId,
             {
               kind: "change-work-thread-access",
               threadId: thread.id,
               expectedVersion: thread.version,
-              access: workThreadAccessOfMode(level),
+              access: folderAccessOfMode(level),
             },
             { actor },
           );
@@ -3311,8 +3312,8 @@ export function wireRemote(deps: RemoteDependencies) {
     navigatorThreadId: deps.navigatorThreadId,
     clock: () => new Date().toISOString(),
     uuid: randomUUID,
-    forgetWorkThread: (threadId) => {
-      workThreadProjection.forget(threadId as never);
+    forgetFolderThread: (threadId) => {
+      folderThreadProjection.forget(threadId as never);
     },
     ...(deps.scriptedWorkflows?.quiesce === undefined
       ? {}
@@ -3530,7 +3531,7 @@ export function wireRemote(deps: RemoteDependencies) {
         : { readHostLog: options.hostControl.readServiceLog }),
       readCrashRecords: () => readHostCrashRecords(persistence.dataDirectory),
       codeSettings: () => persistence.readCodeSettings()?.settings,
-      codeThreadPolicies: () =>
+      checkoutThreadPolicies: () =>
         persistence.readThreadsWithCheckout().map((thread) => thread.executionPolicy),
       platformCapabilities: options.platformCapabilities ?? [],
       hostDiagnostics: async () =>

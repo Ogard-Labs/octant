@@ -31,14 +31,14 @@ import {
   type ThreadFinishedReceipt,
   type ThreadTouchedIssue,
   type ThreadTouchedIssues,
-  type CodeThreadIssueLinkRefusal,
-  type CodeThreadIssueLinksResult,
+  type ThreadIssueLinkRefusal,
+  type ThreadIssueLinksResult,
   type LinkedIssueRef,
   type LinkedIssueSource,
   type ThreadLinkedIssue,
   type ThreadUsageLimited,
   type ProviderUsageLimit,
-  MAX_CODE_THREAD_UNLINKED_PULL_REQUESTS,
+  MAX_CHECKOUT_THREAD_UNLINKED_PULL_REQUESTS,
 } from "@octant/contracts";
 import { composeThreadTouchedIssues } from "@octant/domain/thread-board-pull-request-policy";
 import { parseLinkedIssueReference } from "@octant/domain/tracker-issue-write-policy";
@@ -126,8 +126,8 @@ import {
   decodeUtcTimestamp,
   decodeCodeCommand,
   decodeEventActor,
-  type CodeThreadRepositoryCommand,
-  decodeCodeThreadActivity,
+  type ThreadRepositoryCommand,
+  decodeCheckoutThreadActivity,
   decodeCodeCheckoutHead,
   decodeCodeCheckoutIdentity,
   decodeCodeWorktreeSourceProvenance,
@@ -143,8 +143,8 @@ import {
   decodeCodeFileSaveResultEnvelope,
   decodeThreadWithCheckout,
   decodeCodeRepositoryTestListing,
-  decodeCodeThreadCreated,
-  decodeCodeThreadUpdated,
+  decodeCheckoutThreadCreated,
+  decodeCheckoutThreadUpdated,
   type AggregateVersion,
   type BindingRevisionId,
   type CodeBootstrap,
@@ -156,19 +156,19 @@ import {
   type CodeCheckoutIdentity,
   type CodeCommand,
   type CodeCheckWaitRecorded,
-  type CodeThreadWorktreeMoveRefusal,
-  CODE_THREAD_MOVED_TO_WORKTREE,
+  type ThreadWorktreeMoveRefusal,
+  CHECKOUT_THREAD_MOVED_TO_WORKTREE,
   type CodeCommandResult,
   type CodePreparedLinkedCheckout,
   type CodeWorktreeCreationProgress,
-  type ForkCodeThreadCommand,
+  type ForkCheckoutThreadCommand,
   type CodeForkMergeBackOutcome,
-  type CodeThreadCheckoutRebindRefusal,
+  type ThreadCheckoutRebindRefusal,
   type CodeRepositoryId,
   type CodeWorktreeSourcePreview,
   type CodeWorktreeRef,
   type CodeWorktreeRemoteFacts,
-  type ManagedCodeThreadRepositorySelection,
+  type ManagedThreadRepositorySelection,
   type CodeEvidenceContentId,
   type CodeEvidenceReference,
   type CodeEventFrame,
@@ -188,12 +188,12 @@ import {
   type CodeSettings,
   type CodeWorktreeSettings,
   type ThreadWithCheckout,
-  type CodeThreadActivity,
+  type CheckoutThreadActivity,
   type CheckoutForkOrigin,
   type ThreadId,
   decodeThreadId,
   type CoordinatorWorkerChoice,
-  type CodeThreadView,
+  type CheckoutThreadView,
   type Project,
   type EventEnvelope,
   type EventActor,
@@ -280,11 +280,11 @@ import {
 import { ProjectionApplicationFailed } from "../persistence/projection";
 import type { ProjectedCodeRuntimeWork } from "../persistence/codeProjection";
 import type { CodeTranscriptSearchRows } from "../persistence/codeTranscriptSearchProjection";
-import { boardMembers, boardRuntimeActivityFromWorks } from "./codeThreadBoardService";
+import { boardMembers, boardRuntimeActivityFromWorks } from "./checkoutBoardService";
 import type { LiveTurnRegistry } from "../liveTurn/liveTurnRegistry";
 import {
-  joinCodeThreadBoardPullRequests,
-  joinCodeThreadNavigationPullRequests,
+  joinCheckoutBoardPullRequests,
+  joinCheckoutThreadNavigationPullRequests,
   type ThreadBoardPullRequestSnapshot,
 } from "./threadBoardPullRequestJoin";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
@@ -354,10 +354,10 @@ import {
   recoverUnboundCreation,
   type CodeUnboundCreationRecovery,
   type CodeUnboundCreationRecoveryDeps,
-} from "./managedCodeThreadCreation";
+} from "./managedCheckoutThreadCreation";
 import {
   continuationBranchName,
-  type ImportedCodeThreadProvenance,
+  type ImportedCheckoutThreadProvenance,
   type ImportedCodeWorktreePort,
   type ImportedThreadContinuation,
   type ImportedThreadContinuationRefusal,
@@ -645,8 +645,8 @@ export interface CodePersistencePort {
   ) => CodeTranscriptSearchRows;
   /** The thread a Code Project designated as its planner; absent where the host keeps none. */
   readonly readCodePlannerThreadId?: (projectId: ProjectId) => ThreadId | undefined;
-  readonly readCodeThreadActivity: () => ReadonlyArray<CodeThreadActivity>;
-  readonly readCodeThreadActivityTime: (threadId: ThreadId) => UtcTimestamp | undefined;
+  readonly readCheckoutThreadActivity: () => ReadonlyArray<CheckoutThreadActivity>;
+  readonly readCheckoutThreadActivityTime: (threadId: ThreadId) => UtcTimestamp | undefined;
   readonly readCodeRuntimeWorks: (threadId: ThreadId) => ReadonlyArray<ProjectedCodeRuntimeWork>;
   readonly readCodeRuntimeWorksForThreads: (
     threadIds: ReadonlyArray<ThreadId>,
@@ -663,7 +663,7 @@ export interface CodePersistencePort {
     readonly projectId: ProjectId;
     readonly reference: CodeFileReference;
   }>;
-  readonly readCodeThreadView: (threadId: ThreadId) => CodeThreadView | undefined;
+  readonly readCheckoutThreadView: (threadId: ThreadId) => CheckoutThreadView | undefined;
   readonly readProject?: (projectId: ProjectId) => Project | undefined;
   /** The account a thread runs on or would move to; absent refuses every account move. */
   readonly readProviderInstance?: (instanceId: ProviderInstanceId) => ProviderInstance | undefined;
@@ -738,7 +738,7 @@ export interface CodeWorktreeBranchSuggestionPort {
   ) => Promise<WorktreeBranchSuggestion>;
 }
 
-export interface ManagedCodeThreadCreationInput {
+export interface ManagedCheckoutThreadCreationInput {
   readonly inspectMovedCheckout?: (root: string) => Promise<"ready" | "clean" | "changed">;
   readonly authenticatedWindowId: WindowId;
   readonly projectId: ProjectId;
@@ -760,7 +760,7 @@ export interface ManagedCodeThreadCreationInput {
    * Selected repositories when starting a multi-repository worktree set.
    * Omitted for single-repository Projects.
    */
-  readonly repositories?: ReadonlyArray<ManagedCodeThreadRepositorySelection>;
+  readonly repositories?: ReadonlyArray<ManagedThreadRepositorySelection>;
   /**
    * The new thread's level, so a creation that would change a server refuses
    * a Plan thread before anything runs there.
@@ -822,7 +822,7 @@ export type CodeCheckoutCapture =
  * checkout head binds the confirmed delivery branch to the exact resolved
  * object ID; the receipt id is only known after commit.
  */
-export interface ManagedCodeThreadPreparation {
+export interface ManagedCheckoutThreadPreparation {
   readonly repositoryId: CodeRepositoryId;
   readonly checkoutId: CodeCheckoutId;
   readonly branchIntent: string;
@@ -858,12 +858,12 @@ export interface ManagedCodeThreadPreparation {
   }>;
 }
 
-export type ManagedCodeThreadPrepareOutcome =
-  | Readonly<{ status: "prepared"; preparation: ManagedCodeThreadPreparation }>
+export type ManagedCheckoutThreadPrepareOutcome =
+  | Readonly<{ status: "prepared"; preparation: ManagedCheckoutThreadPreparation }>
   | Readonly<{ status: "refused"; reason: string }>
   | Readonly<{ status: "waiting" | "interrupted" }>;
 
-export type ManagedCodeThreadCommitOutcome =
+export type ManagedCheckoutThreadCommitOutcome =
   | Readonly<{
       status: "created";
       receiptId: string;
@@ -882,24 +882,24 @@ export type ManagedCodeThreadCommitOutcome =
   | Readonly<{ status: "refused"; reason: string }>
   | Readonly<{ status: "waiting" | "interrupted" }>;
 
-export type ManagedCodeThreadCleanupOutcome =
+export type ManagedCheckoutThreadCleanupOutcome =
   | Readonly<{ status: "removed" }>
   | Readonly<{ status: "waiting" | "interrupted" | "refused" }>;
 
-export interface ManagedCodeThreadCreationPort {
+export interface ManagedCheckoutThreadCreationPort {
   readonly prepare: (
-    input: ManagedCodeThreadCreationInput,
+    input: ManagedCheckoutThreadCreationInput,
     signal: AbortSignal,
-  ) => Promise<ManagedCodeThreadPrepareOutcome>;
+  ) => Promise<ManagedCheckoutThreadPrepareOutcome>;
   readonly commit: (
-    input: ManagedCodeThreadCreationInput,
-    preparation: ManagedCodeThreadPreparation,
+    input: ManagedCheckoutThreadCreationInput,
+    preparation: ManagedCheckoutThreadPreparation,
     signal: AbortSignal,
-  ) => Promise<ManagedCodeThreadCommitOutcome>;
+  ) => Promise<ManagedCheckoutThreadCommitOutcome>;
   readonly cleanup: (
     input: Readonly<{ receiptId: string; setId?: string }>,
     signal: AbortSignal,
-  ) => Promise<ManagedCodeThreadCleanupOutcome>;
+  ) => Promise<ManagedCheckoutThreadCleanupOutcome>;
 }
 
 export interface CodeFileRootResolution {
@@ -1005,7 +1005,7 @@ export interface CodeServiceExecutionContext {
    * this clone. Host-resolved only, like a fork's files; no command carries it.
    */
   readonly movedFiles?: CodeForkFiles;
-  readonly inspectMovedCheckout?: ManagedCodeThreadCreationInput["inspectMovedCheckout"];
+  readonly inspectMovedCheckout?: ManagedCheckoutThreadCreationInput["inspectMovedCheckout"];
   readonly commitPersonalMove?: (write: () => void) => void;
   /**
    * The coordinator a worker this command creates belongs to, set only by the
@@ -1092,7 +1092,7 @@ export interface CodeServiceOptions {
   readonly threadsWaitingSince?: (threadIds?: ReadonlyArray<string>) => ReadonlyMap<string, string>;
   readonly withNavigationSummaries?: <T>(
     read: (withoutChildOrIssueEvents: ReadonlySet<ThreadId>) => T,
-    activity: ReadonlyArray<CodeThreadActivity>,
+    activity: ReadonlyArray<CheckoutThreadActivity>,
   ) => T;
   /** Where a running turn's start time and latest step are kept for the navigation read. */
   readonly liveTurns?: LiveTurnRegistry;
@@ -1252,7 +1252,7 @@ export interface CodeServiceOptions {
   readonly worktreeCleanup?: (
     checkout: CodeCheckoutIdentity,
   ) => Promise<CleanedUpWorktreeStanding | undefined>;
-  readonly managedThreadCreation?: ManagedCodeThreadCreationPort;
+  readonly managedThreadCreation?: ManagedCheckoutThreadCreationPort;
   /**
    * Read-only host store for user-created linked Git worktrees bound solely by
    * importing an outside CLI session that ran there. Kept completely separate
@@ -1274,7 +1274,7 @@ export interface CodeServiceOptions {
    */
   readonly importedWorktrees?: ImportedCodeWorktreePort;
   /** Which Code threads came from Octant, for those on a checkout with no receipt. */
-  readonly importedThreads?: ImportedCodeThreadProvenance;
+  readonly importedThreads?: ImportedCheckoutThreadProvenance;
   /** Where a fork starts; without it a fork refuses as unavailable. */
   readonly forkPoints?: CodeForkPointPort;
   /**
@@ -1578,7 +1578,7 @@ function withUnlinkedPullRequest(
       number: command.number,
       unlinkedAt,
     },
-  ].slice(-MAX_CODE_THREAD_UNLINKED_PULL_REQUESTS);
+  ].slice(-MAX_CHECKOUT_THREAD_UNLINKED_PULL_REQUESTS);
 }
 
 const CODE_MOVE_REFUSALS = {
@@ -1801,7 +1801,7 @@ export class CodeService {
   /** Windows with a branch-name suggestion in flight: a window has at most one. */
   readonly #suggestingWindows = new Set<string>();
   readonly #worktreeCleanup: CodeServiceOptions["worktreeCleanup"];
-  readonly #managedThreadCreation: ManagedCodeThreadCreationPort | undefined;
+  readonly #managedThreadCreation: ManagedCheckoutThreadCreationPort | undefined;
   /**
    * Checkouts journaled by a creation that has not yet bound its thread.
    * `bootstrap` is not serialised against commands, and without this another
@@ -1818,7 +1818,7 @@ export class CodeService {
   readonly #externalLinkedWorktrees: CodeServiceOptions["externalLinkedWorktrees"];
   readonly #discoverExternalLinkedWorktrees: CodeServiceOptions["discoverExternalLinkedWorktrees"];
   readonly #importedWorktrees: ImportedCodeWorktreePort | undefined;
-  readonly #importedThreads: ImportedCodeThreadProvenance | undefined;
+  readonly #importedThreads: ImportedCheckoutThreadProvenance | undefined;
   readonly #forkPoints: CodeForkPointPort | undefined;
   readonly #forkMergeBack: CodeServiceOptions["forkMergeBack"];
   readonly #forkConversation: CodeForkConversationReader | undefined;
@@ -2521,13 +2521,15 @@ export class CodeService {
     return threads;
   }
 
-  #visibleActivity(threads: ReadonlyArray<ThreadWithCheckout>): ReadonlyArray<CodeThreadActivity> {
+  #visibleActivity(
+    threads: ReadonlyArray<ThreadWithCheckout>,
+  ): ReadonlyArray<CheckoutThreadActivity> {
     // Filtered by the same authorization the thread list went through: a
     // window that cannot see a thread must not learn that it is running from
     // its activity sequence either.
     const threadIds = new Set(threads.map((thread) => String(thread.id)));
     const visible = this.#persistence
-      .readCodeThreadActivity()
+      .readCheckoutThreadActivity()
       .filter((row) => threadIds.has(String(row.threadId)));
     if (this.#projectReportActivity === undefined || !threads.some((thread) => thread.coordinator))
       return visible;
@@ -2544,7 +2546,7 @@ export class CodeService {
         // projection keeps for it, its last turn among it, is still listed.
         activity.set(
           thread.id,
-          decodeCodeThreadActivity({
+          decodeCheckoutThreadActivity({
             lastSequence: 0,
             ...activity.get(thread.id),
             threadId: thread.id,
@@ -2772,7 +2774,7 @@ export class CodeService {
   #visibleRuntime(
     threads: ReadonlyArray<ThreadWithCheckout>,
     pullRequests: ThreadBoardPullRequestSnapshot | undefined,
-    activity: ReadonlyArray<CodeThreadActivity>,
+    activity: ReadonlyArray<CheckoutThreadActivity>,
   ): ReadonlyArray<CodeNavigationRuntime> {
     const { waits, touchedIssueContext, withoutChildOrIssueEvents } = this.#withNavigationSummaries(
       (withoutChildOrIssueEvents) => {
@@ -2810,13 +2812,16 @@ export class CodeService {
       const pullRequestSummaries =
         pullRequests === undefined || pullRequests.rows.length === 0 || pullRequests.githubRevoked
           ? undefined
-          : joinCodeThreadBoardPullRequests({ threadId: thread.id, snapshot: pullRequests });
+          : joinCheckoutBoardPullRequests({ threadId: thread.id, snapshot: pullRequests });
       const hasPullRequests =
         pullRequestSummaries !== undefined &&
         (pullRequestSummaries.items.length > 0 || pullRequestSummaries.hiddenCount > 0);
       const threadPullRequests =
         hasPullRequests && pullRequests !== undefined
-          ? joinCodeThreadNavigationPullRequests({ threadId: thread.id, snapshot: pullRequests })
+          ? joinCheckoutThreadNavigationPullRequests({
+              threadId: thread.id,
+              snapshot: pullRequests,
+            })
           : undefined;
       const parked = awaitingKind !== undefined;
       const live = parked ? undefined : this.#liveTurns?.read(String(thread.id));
@@ -2936,12 +2941,9 @@ export class CodeService {
       { readonly kind: "link-code-thread-issue" | "unlink-code-thread-issue" }
     >,
     actor: EventActor | undefined,
-  ): Promise<CodeThreadIssueLinksResult> {
+  ): Promise<ThreadIssueLinksResult> {
     const links = this.#linkedIssues;
-    const refused = (
-      reason: CodeThreadIssueLinkRefusal,
-      host?: string,
-    ): CodeThreadIssueLinksResult => ({
+    const refused = (reason: ThreadIssueLinkRefusal, host?: string): ThreadIssueLinksResult => ({
       kind: "thread-issue-links",
       threadId: current.id,
       outcome: { status: "refused", reason, ...(host === undefined ? {} : { host }) },
@@ -3119,11 +3121,11 @@ export class CodeService {
     authenticatedWindowId: WindowId,
     threadId: ThreadId,
     reads: Readonly<{ worktreeCleanup?: boolean }> = {},
-  ): Promise<CodeThreadView> {
+  ): Promise<CheckoutThreadView> {
     const thread = this.#persistence.readThreadWithCheckout(threadId);
     if (thread === undefined) throw this.#failure("invalid", "Thread was not found.");
     await this.#authorizeThread(authenticatedWindowId, thread);
-    const view = this.#persistence.readCodeThreadView(threadId);
+    const view = this.#persistence.readCheckoutThreadView(threadId);
     if (view === undefined) throw this.#failure("unavailable", "Thread is unavailable.");
     const worktreeCleanup =
       reads.worktreeCleanup === true
@@ -3699,7 +3701,7 @@ export class CodeService {
   async #repositoryCommand(
     authenticatedWindowId: WindowId,
     current: ThreadWithCheckout,
-    command: CodeThreadRepositoryCommand,
+    command: ThreadRepositoryCommand,
     signal: AbortSignal | undefined,
     actor: EventActor | undefined,
     admitted: () => boolean,
@@ -4381,7 +4383,7 @@ export class CodeService {
             snooze: {
               until: snoozeUntil,
               ...(checkWait && { checkWaitGeneration: checkWait.generation }),
-              ...snoozeActivity(this.#persistence.readCodeThreadActivityTime(current.id)),
+              ...snoozeActivity(this.#persistence.readCheckoutThreadActivityTime(current.id)),
               // A resume service can lift only a limit-owned snooze.
               ...(command.kind === "snooze-code-thread-at-usage-reset"
                 ? { origin: "usage-limit" }
@@ -8180,7 +8182,7 @@ export class CodeService {
     });
   }
 
-  #rebindRefused(threadId: ThreadId, reason: CodeThreadCheckoutRebindRefusal): CodeCommandResult {
+  #rebindRefused(threadId: ThreadId, reason: ThreadCheckoutRebindRefusal): CodeCommandResult {
     return { kind: "thread-checkout-rebind", threadId, outcome: { status: "refused", reason } };
   }
 
@@ -8337,7 +8339,7 @@ export class CodeService {
     actor: EventActor | undefined,
   ): Promise<CodeCommandResult> {
     const refused = (
-      reason: CodeThreadWorktreeMoveRefusal,
+      reason: ThreadWorktreeMoveRefusal,
       nested?: {
         readonly paths?: ReadonlyArray<string>;
         readonly submodulePaths?: ReadonlyArray<string>;
@@ -8436,7 +8438,7 @@ export class CodeService {
           current.projectId,
         ).branchPrefix,
       });
-    const input: ManagedCodeThreadCreationInput = {
+    const input: ManagedCheckoutThreadCreationInput = {
       authenticatedWindowId: windowId,
       projectId: current.projectId,
       bindingRevisionId: current.bindingRevisionId,
@@ -8500,7 +8502,7 @@ export class CodeService {
           command.expectedVersion,
           [
             [
-              CODE_THREAD_MOVED_TO_WORKTREE,
+              CHECKOUT_THREAD_MOVED_TO_WORKTREE,
               {
                 kind: "thread-moved-to-worktree",
                 threadId: current.id,
@@ -8647,14 +8649,14 @@ export class CodeService {
     let made:
       | Readonly<{
           branch: string;
-          preparation: ManagedCodeThreadPreparation;
-          committed: Extract<ManagedCodeThreadCommitOutcome, { status: "created" }>;
+          preparation: ManagedCheckoutThreadPreparation;
+          committed: Extract<ManagedCheckoutThreadCommitOutcome, { status: "created" }>;
         }>
       | undefined;
     for (let attempt = 0; attempt < 5 && made === undefined; attempt += 1) {
       const branch = continuationBranchName(reading.sourceBranch, taken);
       if (branch === undefined) return refused("unavailable");
-      const input: ManagedCodeThreadCreationInput = {
+      const input: ManagedCheckoutThreadCreationInput = {
         authenticatedWindowId: windowId,
         projectId: current.projectId,
         bindingRevisionId: current.bindingRevisionId,
@@ -8724,7 +8726,7 @@ export class CodeService {
         );
         this.#appendBoth("code-thread", current.id, latest.version, [
           [
-            CODE_THREAD_MOVED_TO_WORKTREE,
+            CHECKOUT_THREAD_MOVED_TO_WORKTREE,
             {
               kind: "thread-moved-to-worktree",
               threadId: current.id,
@@ -8998,7 +9000,7 @@ export class CodeService {
     }
     // Session grants live outside the journal; frames must match reads.
     if (event.eventName === "code.thread-created@1") {
-      const created = decodeCodeThreadCreated(event.payload);
+      const created = decodeCheckoutThreadCreated(event.payload);
       return decodeCodeEventFrame({
         threadId,
         sequence: event.aggregateVersion,
@@ -9009,7 +9011,7 @@ export class CodeService {
       });
     }
     if (event.eventName === "code.thread-updated@1") {
-      const updated = decodeCodeThreadUpdated(event.payload);
+      const updated = decodeCheckoutThreadUpdated(event.payload);
       return decodeCodeEventFrame({
         threadId,
         sequence: event.aggregateVersion,
@@ -9556,7 +9558,7 @@ export class CodeService {
    */
   async #forkCreation(
     authenticatedWindowId: WindowId,
-    command: ForkCodeThreadCommand,
+    command: ForkCheckoutThreadCommand,
   ): Promise<{
     readonly command: Extract<CodeCommand, { readonly kind: "create-managed-code-thread" }>;
     readonly files: CodeForkFiles;

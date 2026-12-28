@@ -8,8 +8,8 @@ function openers(overrides: Partial<UsageSubjectOpeners> = {}) {
   return {
     selectThread: vi.fn(),
     openArchivedThread: vi.fn(),
-    listedChatThreadIds: new Set<string>(),
-    chatThreadRow: () => undefined,
+    listedFolderlessThreadIds: new Set<string>(),
+    folderlessThreadRow: () => undefined,
     ...overrides,
   } satisfies UsageSubjectOpeners;
 }
@@ -17,7 +17,7 @@ function openers(overrides: Partial<UsageSubjectOpeners> = {}) {
 describe("opening a thread from a Usage row", () => {
   it("opens an archived Chat thread the sidebar does not list, by id with its Project", () => {
     const deps = openers({
-      chatThreadRow: () => ({ title: "Archived conversation", projectId: PROJECT }),
+      folderlessThreadRow: () => ({ title: "Archived conversation", projectId: PROJECT }),
     });
 
     expect(openUsageSubject("chat-thread", THREAD, deps)).toBe(true);
@@ -41,7 +41,7 @@ describe("opening a thread from a Usage row", () => {
   });
 
   it("selects a Chat thread the sidebar lists, so its snooze is acknowledged", () => {
-    const deps = openers({ listedChatThreadIds: new Set([THREAD]) });
+    const deps = openers({ listedFolderlessThreadIds: new Set([THREAD]) });
     openUsageSubject("chat-thread", THREAD, deps);
     expect(deps.selectThread).toHaveBeenCalledWith("chat", THREAD);
     expect(deps.openArchivedThread).not.toHaveBeenCalled();

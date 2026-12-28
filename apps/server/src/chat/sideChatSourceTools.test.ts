@@ -13,8 +13,8 @@ import {
   type SideChatCodeSourceReads,
 } from "./sideChatSourceTools";
 
-const codeThreadId = decodeThreadId("00000000-0000-4000-8000-000000000301");
-const workThreadId = decodeThreadId("00000000-0000-4000-8000-000000000302");
+const checkoutThreadId = decodeThreadId("00000000-0000-4000-8000-000000000301");
+const folderThreadId = decodeThreadId("00000000-0000-4000-8000-000000000302");
 const checkoutId = "00000000-0000-4000-8000-000000000601" as CodeCheckoutId;
 
 function codeReads(text = "line one\nline two\nline three"): SideChatCodeSourceReads {
@@ -24,7 +24,7 @@ function codeReads(text = "line one\nline two\nline three"): SideChatCodeSourceR
       status: "listed" as const,
       listing: {
         kind: "code-file-listing" as const,
-        threadId: codeThreadId,
+        threadId: checkoutThreadId,
         checkoutId,
         entries: [],
         truncated: false,
@@ -45,7 +45,7 @@ function codeReads(text = "line one\nline two\nline three"): SideChatCodeSourceR
 describe("Side Chat source file tools", () => {
   it("offers only reading tools, and refuses any other name", async () => {
     const tools = createSideChatSourceTools({
-      source: { mode: "code", threadId: codeThreadId, reads: codeReads() },
+      source: { mode: "code", threadId: checkoutThreadId, reads: codeReads() },
       authorize: async () => true,
     });
 
@@ -66,7 +66,7 @@ describe("Side Chat source file tools", () => {
     let allowed = true;
     const authorize = vi.fn(async () => allowed);
     const tools = createSideChatSourceTools({
-      source: { mode: "code", threadId: codeThreadId, reads },
+      source: { mode: "code", threadId: checkoutThreadId, reads },
       authorize,
     });
 
@@ -91,7 +91,7 @@ describe("Side Chat source file tools", () => {
   it("refuses a path outside the source's folder before any host read", async () => {
     const reads = codeReads();
     const tools = createSideChatSourceTools({
-      source: { mode: "code", threadId: codeThreadId, reads },
+      source: { mode: "code", threadId: checkoutThreadId, reads },
       authorize: async () => true,
     });
 
@@ -115,7 +115,7 @@ describe("Side Chat source file tools", () => {
       })),
     };
     const tools = createSideChatSourceTools({
-      source: { mode: "code", threadId: codeThreadId, reads },
+      source: { mode: "code", threadId: checkoutThreadId, reads },
       authorize: async () => true,
       sleep: async () => undefined,
     });
@@ -136,7 +136,7 @@ describe("Side Chat source file tools", () => {
       checkoutOf: vi.fn(async () => ({ checkoutId, availability: "waiting" })),
     };
     const tools = createSideChatSourceTools({
-      source: { mode: "code", threadId: codeThreadId, reads },
+      source: { mode: "code", threadId: checkoutThreadId, reads },
       authorize: async () => true,
       sleep: async () => undefined,
     });
@@ -156,7 +156,7 @@ describe("Side Chat source file tools", () => {
   it("returns a window of lines and says where it stopped", async () => {
     const text = Array.from({ length: 1_000 }, (_, index) => `line ${index + 1}`).join("\n");
     const tools = createSideChatSourceTools({
-      source: { mode: "code", threadId: codeThreadId, reads: codeReads(text) },
+      source: { mode: "code", threadId: checkoutThreadId, reads: codeReads(text) },
       authorize: async () => true,
     });
 
@@ -181,7 +181,7 @@ describe("Side Chat source file tools", () => {
     const tools = createSideChatSourceTools({
       source: {
         mode: "work",
-        threadId: workThreadId,
+        threadId: folderThreadId,
         reads: {
           listFiles: vi.fn(async () => {
             throw new Error("not used");
@@ -200,7 +200,7 @@ describe("Side Chat source file tools", () => {
       name: SIDE_CHAT_READ_FILE_TOOL_NAME,
       inputJson: JSON.stringify({ path: "notes.md" }),
     });
-    const outside = await readFile({ threadId: workThreadId, relativePath: "../etc/passwd" });
+    const outside = await readFile({ threadId: folderThreadId, relativePath: "../etc/passwd" });
 
     expect(inside).toMatchObject({ result: { status: "read", text: "# Notes\nShip Friday." } });
     expect(outside).toMatchObject({ status: "refused" });
@@ -216,7 +216,7 @@ describe("Side Chat source file tools", () => {
       maximumBytes: 1_024,
     });
 
-    expect(await readFile({ threadId: workThreadId, relativePath: "link.txt" })).toMatchObject({
+    expect(await readFile({ threadId: folderThreadId, relativePath: "link.txt" })).toMatchObject({
       status: "refused",
     });
   });

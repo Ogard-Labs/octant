@@ -4450,7 +4450,7 @@ describe("ProjectSidebarSection row property visibility", () => {
     chooseProjectTree();
   });
 
-  const codeThread = {
+  const checkoutThread = {
     checkoutChip: { checkoutKind: "managed-worktree", label: "feature/sidebar" },
     projectId: String(codeProjectA.id),
     pullRequests: {
@@ -4494,7 +4494,7 @@ describe("ProjectSidebarSection row property visibility", () => {
       onSelectThread: vi.fn(),
       projectViewsEnabled: true,
       projects: [codeProjectA],
-      threads: [codeThread],
+      threads: [checkoutThread],
       ...(rowProperties === undefined ? {} : { rowProperties }),
       ...(onRowPropertiesChange === undefined ? {} : { onRowPropertiesChange }),
     };
@@ -4530,12 +4530,12 @@ describe("ProjectSidebarSection row property visibility", () => {
       <ProjectSidebarSection
         {...sidebarProps()}
         threads={[
-          codeThread,
+          checkoutThread,
           {
-            ...codeThread,
+            ...checkoutThread,
             threadId: "branch",
             title: "Alternate plan",
-            lineageParentThreadId: codeThread.threadId,
+            lineageParentThreadId: checkoutThread.threadId,
           },
         ]}
       />,
@@ -4569,7 +4569,7 @@ describe("ProjectSidebarSection row property visibility", () => {
     await user.unhover(row);
     await user.pointer({ target: row, keys: "[MouseRight]" });
     await user.click(await screen.findByRole("menuitem", { name: "Open pull request #12" }));
-    expect(onOpenPullRequest).toHaveBeenCalledWith(codeThread.pullRequests.items[0].identity);
+    expect(onOpenPullRequest).toHaveBeenCalledWith(checkoutThread.pullRequests.items[0].identity);
     expect(props.onSelectThread).not.toHaveBeenCalled();
   });
 
@@ -4583,9 +4583,9 @@ describe("ProjectSidebarSection row property visibility", () => {
           {...props}
           activeThreadId="thread-old-open"
           threads={[
-            codeThread,
-            { ...codeThread, threadId: "thread-old", title: "Old spike", pinned: true },
-            { ...codeThread, threadId: "thread-old-open", title: "Old but open", pinned: true },
+            checkoutThread,
+            { ...checkoutThread, threadId: "thread-old", title: "Old spike", pinned: true },
+            { ...checkoutThread, threadId: "thread-old-open", title: "Old but open", pinned: true },
           ]}
         />,
       );
@@ -4616,12 +4616,12 @@ describe("ProjectSidebarSection row property visibility", () => {
     await chooseArrangement(user, "Activity");
     const pin = screen.getByRole("button", { name: "Pin thread" });
     await user.click(pin);
-    expect(onPinThread).toHaveBeenCalledWith(codeThread.threadId, true);
+    expect(onPinThread).toHaveBeenCalledWith(checkoutThread.threadId, true);
     expect(props.onSelectThread).not.toHaveBeenCalled();
     const overflow = screen.getByRole("button", { name: "Thread actions" });
     await user.click(overflow);
     await user.click(await screen.findByRole("menuitem", { name: "Archive thread" }));
-    expect(onArchiveThread).toHaveBeenCalledWith(codeThread.threadId);
+    expect(onArchiveThread).toHaveBeenCalledWith(checkoutThread.threadId);
   });
 
   it("leads with the Project in the list, over the title, this computer and linked work, while keeping the Project tree compact", async () => {
@@ -4630,7 +4630,7 @@ describe("ProjectSidebarSection row property visibility", () => {
       <HostNetworkNameContext.Provider value="Studio">
         <ProjectSidebarSection
           {...sidebarProps()}
-          threads={[{ ...codeThread, runningSubagentCount: 2 }]}
+          threads={[{ ...checkoutThread, runningSubagentCount: 2 }]}
         />
       </HostNetworkNameContext.Provider>,
     );

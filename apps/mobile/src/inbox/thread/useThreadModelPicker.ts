@@ -14,7 +14,7 @@ import type {
 } from "@octant/contracts";
 import {
   buildModelPickerGroups,
-  startedCodeThreadPickerGroups,
+  startedCheckoutThreadPickerGroups,
   startedConversationPickerGroups,
 } from "@octant/domain";
 import { selectableModelSettings } from "../modelSettings";
@@ -73,7 +73,7 @@ export function useThreadModelPicker(
       ? groups
       : mode === "work"
         ? startedConversationPickerGroups(groups, selection)
-        : startedCodeThreadPickerGroups(groups, selection);
+        : startedCheckoutThreadPickerGroups(groups, selection);
     const byId = new Map(options.map((option) => [option.id, option]));
     return available.flatMap((group) => {
       if (

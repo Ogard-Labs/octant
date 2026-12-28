@@ -22,7 +22,7 @@ export interface WorkPromotionFlowProps {
     readonly modelId: ProviderModelId;
     readonly label: string;
   }>;
-  readonly onOpenLinkedCodeThread?: (
+  readonly onOpenLinkedCheckoutThread?: (
     threadId: ThreadId,
     title: string,
     projectId: ProjectId,
@@ -221,7 +221,7 @@ export function WorkPromotionFlow(props: WorkPromotionFlowProps) {
                           if (
                             approved !== undefined &&
                             linkedCodeThreadId !== undefined &&
-                            props.onOpenLinkedCodeThread !== undefined
+                            props.onOpenLinkedCheckoutThread !== undefined
                           ) {
                             setApprovedLinks((current) => [
                               ...current,
@@ -261,13 +261,17 @@ export function WorkPromotionFlow(props: WorkPromotionFlowProps) {
             {approvedLinks.map((entry) => (
               <li className="surface-row" key={entry.proposalId}>
                 <span className="oct-row-label">{entry.title}</span>
-                {props.onOpenLinkedCodeThread !== undefined ? (
+                {props.onOpenLinkedCheckoutThread !== undefined ? (
                   <OctantButton
                     className="project-button"
                     type="button"
                     variant="secondary"
                     onClick={() =>
-                      props.onOpenLinkedCodeThread?.(entry.threadId, entry.title, entry.projectId)
+                      props.onOpenLinkedCheckoutThread?.(
+                        entry.threadId,
+                        entry.title,
+                        entry.projectId,
+                      )
                     }
                   >
                     Open linked thread

@@ -136,7 +136,7 @@ function sources(
       },
     ],
     codeSettings: () => undefined,
-    codeThreadPolicies: () => ["approval-gated", "approval-gated", "full-access"],
+    checkoutThreadPolicies: () => ["approval-gated", "approval-gated", "full-access"],
     platformCapabilities: ["platform:sandbox-exec"],
     hostDiagnostics: () => ({
       identity: { hostId: "h", instanceId: "i", endpoint: "e", serviceMode: "foreground" },

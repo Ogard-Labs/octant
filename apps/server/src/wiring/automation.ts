@@ -119,7 +119,10 @@ import {
 } from "../quietThreadHold";
 import { InactiveThreadSettleSweep, type InactiveSettleInput } from "../inactiveThreadSettleSweep";
 import { readThreadsWithoutFolder } from "../persistence/chatProjection";
-import { readChatThreadActivityTime, readChatThreadActivityTimes } from "../inactiveThreadActivity";
+import {
+  readFolderlessThreadActivityTime,
+  readFolderlessThreadActivityTimes,
+} from "../inactiveThreadActivity";
 import { AutomationCommandService } from "../automation/automationCommandService";
 import { createAutomationCodeDispatchPort } from "../automation/automationCodeDispatchPort";
 import { latestProviderTurn } from "../turnDecisions/codeTurnDecisions";
@@ -231,7 +234,7 @@ import {
   serverRoutineSourceBranch,
 } from "../serverProjects/serverProjectRoutines";
 import { serverCodeCheckout, serverProjectOf } from "../serverProjects/serverProjectThreads";
-import { serverWorkBindingRevisionId } from "../serverProjects/serverWorkThreads";
+import { serverWorkBindingRevisionId } from "../serverProjects/serverFolderThreads";
 import type { AutomationSourceBranch } from "../automation/automationCodeDispatchPort";
 import { resolveAgentEventTrigger } from "../automation/agentEventTriggers";
 
@@ -249,8 +252,8 @@ export type AutomationDependencies = {
   readonly workRequestService?: Pick<WorkRequestService, "listForThread">;
   readonly decisionResolved: (key: string) => boolean;
   readonly codeTurnDecisions?: Pick<CodeTurnDecisions, "forThread" | "historyForThread">;
-  readonly isCodeThreadFollowUpOpen?: CodeRuntimeWiring["isCodeThreadFollowUpOpen"];
-  readonly observeWorkThreadRuntime?: WorkWiring["observeWorkThreadRuntime"];
+  readonly isCheckoutThreadFollowUpOpen?: CodeRuntimeWiring["isCheckoutThreadFollowUpOpen"];
+  readonly observeFolderThreadRuntime?: WorkWiring["observeFolderThreadRuntime"];
   readonly threadAwaitsHarnessQuestion?: (threadId: string) => boolean;
   readonly threadMessageQueue?: Pick<ThreadMessageQueueService, "hasQueued">;
   readonly codeTurnAwaitsPerson?: (threadId: string) => boolean;
@@ -284,17 +287,17 @@ export type AutomationDependencies = {
     CodeRuntimeWiring,
     | "codeCompletedThreadSource"
     | "codeInactiveThreadSource"
-    | "codeThreadKeptForOpenPullRequest"
+    | "checkoutThreadKeptForOpenPullRequest"
     | "codeService"
     | "contributeCodeTools"
     | "contributeServerCodeTools"
     | "routeCodeService"
   > &
   Pick<ChatWiring, "chatService" | "contributeChatTools"> &
-  Pick<WorkWiring, "workThreadService" | "workThreadServiceWithWorkflows" | "workTurnService"> &
+  Pick<WorkWiring, "folderThreadService" | "folderThreadServiceWithWorkflows" | "workTurnService"> &
   Pick<
     FoundationsWiring,
-    | "workThreadProjection"
+    | "folderThreadProjection"
     | "workTurnProjection"
     | "threadWakeups"
     | "codeEvidence"
@@ -381,7 +384,7 @@ export function wireAutomation(deps: AutomationDependencies) {
     contributeChatTools,
     codeCompletedThreadSource,
     codeInactiveThreadSource,
-    codeThreadKeptForOpenPullRequest,
+    checkoutThreadKeptForOpenPullRequest,
     threadWakeups,
     codeService,
     codeEvidence,
@@ -397,10 +400,10 @@ export function wireAutomation(deps: AutomationDependencies) {
     serverConnection,
     serverProjectStore,
     windowAuthorityStore,
-    workThreadProjection,
+    folderThreadProjection,
     workTurnProjection,
-    workThreadService,
-    workThreadServiceWithWorkflows,
+    folderThreadService,
+    folderThreadServiceWithWorkflows,
     workTurnService,
   } = deps;
 
@@ -666,7 +669,7 @@ export function wireAutomation(deps: AutomationDependencies) {
       };
     }
     if (input.mode === "work") {
-      const thread = workThreadProjection.read(decodeThreadId(input.threadId));
+      const thread = folderThreadProjection.read(decodeThreadId(input.threadId));
       if (thread === undefined) return { kind: "unavailable", reason: "missing" };
       if (thread.lifecycle === "deleting" || thread.lifecycle === "deleted") {
         return { kind: "unavailable", reason: "deleted" };
@@ -804,7 +807,7 @@ export function wireAutomation(deps: AutomationDependencies) {
         hostId: LOCAL_HOST_ID,
       });
     }
-    for (const thread of workThreadProjection.list()) {
+    for (const thread of folderThreadProjection.list()) {
       if (thread.lifecycle !== "active") continue;
       if (input.accessible.get(String(thread.projectId)) !== "work") continue;
       const facts = readFinishWaitTarget({
@@ -1095,12 +1098,12 @@ export function wireAutomation(deps: AutomationDependencies) {
     },
     threads: {
       execute: async (windowId, command) =>
-        workThreadServiceWithWorkflows.execute(windowId, command as never) as Promise<{
+        folderThreadServiceWithWorkflows.execute(windowId, command as never) as Promise<{
           readonly kind: string;
           readonly thread?: { readonly id: ThreadId };
         }>,
       bootstrap: async (windowId) => {
-        const bootstrap = await workThreadServiceWithWorkflows.bootstrap(windowId);
+        const bootstrap = await folderThreadServiceWithWorkflows.bootstrap(windowId);
         return {
           threads: bootstrap.threads.map((thread) => ({
             id: thread.id,
@@ -1359,7 +1362,7 @@ export function wireAutomation(deps: AutomationDependencies) {
   }): WorkAccess | undefined => {
     try {
       if (mode === "work") {
-        const thread = workThreadProjection.read(decodeThreadId(threadId));
+        const thread = folderThreadProjection.read(decodeThreadId(threadId));
         return thread === undefined ||
           thread.lifecycle === "deleting" ||
           thread.lifecycle === "deleted"
@@ -1389,7 +1392,7 @@ export function wireAutomation(deps: AutomationDependencies) {
       if (mode !== "work") return undefined;
       const project = persistence.readProject(decodeProjectId(projectId));
       return project?.type === "work"
-        ? workProjectNewThreadAccess(project, workThreadProjection.settings()?.defaultAccess)
+        ? workProjectNewThreadAccess(project, folderThreadProjection.settings()?.defaultAccess)
         : undefined;
     } catch {
       return undefined;
@@ -1404,10 +1407,10 @@ export function wireAutomation(deps: AutomationDependencies) {
     readonly threadId: AutomationThreadId;
   }): AutomationFollowUpThreadFacts => {
     if (mode === "chat") {
-      const chatThreadId = decodeThreadId(String(threadId));
+      const folderlessThreadId = decodeThreadId(String(threadId));
       let thread;
       try {
-        thread = readToolEnabledThreadWithoutFolder(persistence, chatThreadId);
+        thread = readToolEnabledThreadWithoutFolder(persistence, folderlessThreadId);
       } catch {
         return { kind: "missing" };
       }
@@ -1423,13 +1426,13 @@ export function wireAutomation(deps: AutomationDependencies) {
         projectId: String(thread.projectId),
         archived: thread.lifecycle === "archived",
         done: thread.completedAt !== undefined,
-        busy: chatService.isTurnActive(chatThreadId),
+        busy: chatService.isTurnActive(folderlessThreadId),
         providerInstanceId: String(thread.providerInstanceId),
         modelId: String(thread.modelId),
       };
     }
     if (mode === "work") {
-      const thread = workThreadProjection.read(decodeThreadId(String(threadId)));
+      const thread = folderThreadProjection.read(decodeThreadId(String(threadId)));
       if (thread === undefined || thread.lifecycle === "deleting" || thread.lifecycle === "deleted")
         return { kind: "missing" };
       return {
@@ -1758,9 +1761,9 @@ export function wireAutomation(deps: AutomationDependencies) {
       if (mode === "work") {
         const id = decodeThreadId(threadId);
         if (deps.workRequestService === undefined) return false;
-        const activity = deps.observeWorkThreadRuntime?.(id);
+        const activity = deps.observeFolderThreadRuntime?.(id);
         if (activity === undefined || activity.executing || activity.awaitingInput) return false;
-        return workThreadService.settleQuietRoutineThread(
+        return folderThreadService.settleQuietRoutineThread(
           id,
           String(run.firstTurnRequestId),
           run.claimedAt,
@@ -1774,8 +1777,8 @@ export function wireAutomation(deps: AutomationDependencies) {
         deps.codeTurnAwaitsPerson === undefined ||
         latest?.work.state !== "completed" ||
         String(latest.work.id) !== String(operationId) ||
-        deps.isCodeThreadFollowUpOpen?.(id) !== false ||
-        codeThreadKeptForOpenPullRequest(threadId)
+        deps.isCheckoutThreadFollowUpOpen?.(id) !== false ||
+        checkoutThreadKeptForOpenPullRequest(threadId)
       )
         return false;
       return codeService.settleQuietRoutineThread(id, run.claimedAt);
@@ -1883,14 +1886,14 @@ export function wireAutomation(deps: AutomationDependencies) {
       {
         mode: "work" as const,
         threads: () =>
-          workThreadProjection
+          folderThreadProjection
             .list()
             .filter(
               (thread) =>
-                workThreadProjection.projectConversationId(thread.projectId) !== thread.id,
+                folderThreadProjection.projectConversationId(thread.projectId) !== thread.id,
             ),
         archive: (threadId: string, input: CompletedThreadArchiveInput) =>
-          workThreadService.archiveCompletedThread(decodeThreadId(threadId), input),
+          folderThreadService.archiveCompletedThread(decodeThreadId(threadId), input),
       },
     ].flatMap((source) => (source === undefined ? [] : [source])),
     archiveAfterDays: () =>
@@ -1923,7 +1926,7 @@ export function wireAutomation(deps: AutomationDependencies) {
       }
       if (mode === "work") {
         const id = decodeThreadId(threadId);
-        const thread = workThreadProjection.read(id);
+        const thread = folderThreadProjection.read(id);
         return (
           thread !== undefined &&
           workTurnDecision(thread, workTurnProjection.listForThread(id)) !== undefined
@@ -1931,7 +1934,7 @@ export function wireAutomation(deps: AutomationDependencies) {
       }
       return false;
     },
-    keptForOpenPullRequest: codeThreadKeptForOpenPullRequest,
+    keptForOpenPullRequest: checkoutThreadKeptForOpenPullRequest,
   });
   const inactiveThreadSettleSweep = new InactiveThreadSettleSweep({
     sources: [
@@ -1942,9 +1945,9 @@ export function wireAutomation(deps: AutomationDependencies) {
         mode: "chat" as const,
         threads: () =>
           persistence.readThreadsWithoutFolder().filter((thread) => thread.toolsOff !== true),
-        lastActivity: () => readChatThreadActivityTimes(persistence.connection),
+        lastActivity: () => readFolderlessThreadActivityTimes(persistence.connection),
         lastActivityOf: (threadId: string) =>
-          readChatThreadActivityTime(persistence.connection, threadId),
+          readFolderlessThreadActivityTime(persistence.connection, threadId),
         held: quietThreadHeld("chat"),
         settle: (threadId: string, input: InactiveSettleInput) =>
           chatService.settleInactiveThread(decodeThreadId(threadId), input),
@@ -1952,15 +1955,15 @@ export function wireAutomation(deps: AutomationDependencies) {
       {
         mode: "work" as const,
         threads: () =>
-          workThreadProjection
+          folderThreadProjection
             .list()
             .filter(
               (thread) =>
-                workThreadProjection.projectConversationId(thread.projectId) !== thread.id,
+                folderThreadProjection.projectConversationId(thread.projectId) !== thread.id,
             ),
         lastActivity: () => {
           const latest = new Map<string, string>();
-          for (const thread of workThreadProjection.list()) {
+          for (const thread of folderThreadProjection.list()) {
             const turn = workTurnProjection.latestForThread(thread.id);
             if (turn !== undefined) latest.set(String(thread.id), turn.updatedAt);
           }
@@ -1970,7 +1973,7 @@ export function wireAutomation(deps: AutomationDependencies) {
           workTurnProjection.latestForThread(decodeThreadId(threadId))?.updatedAt,
         held: quietThreadHeld("work"),
         settle: (threadId: string, input: InactiveSettleInput) =>
-          workThreadService.settleInactiveThread(decodeThreadId(threadId), input),
+          folderThreadService.settleInactiveThread(decodeThreadId(threadId), input),
       },
     ].flatMap((source) => (source === undefined ? [] : [source])),
     afterDays: () => effectiveInactiveSettleDays(persistence.readShellSettings()?.settings),
@@ -2388,7 +2391,7 @@ export function wireAutomation(deps: AutomationDependencies) {
                 };
           }
           if (mode === "work") {
-            const thread = workThreadProjection.read(decodeThreadId(threadId));
+            const thread = folderThreadProjection.read(decodeThreadId(threadId));
             return thread === undefined
               ? undefined
               : {

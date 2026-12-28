@@ -1,10 +1,10 @@
-import type { ChatAttempt, ChatContentBody, ChatThreadView } from "@octant/contracts/chat";
+import type { ChatAttempt, ChatContentBody, FolderlessThreadView } from "@octant/contracts/chat";
 import { activeChatTurns } from "@octant/domain/chat-policy";
 import { MESSAGE_SENDER_KIND_LABELS } from "@octant/domain/message-sender-policy";
 import type { ChatTurnSender } from "./chatTurnSender";
 
 export interface ChatMarkdownExportInput {
-  readonly view: ChatThreadView;
+  readonly view: FolderlessThreadView;
   /** Who sent a turn when it was not the person, so no other sender is headed "You". */
   readonly senderOf: ChatTurnSender;
   /**

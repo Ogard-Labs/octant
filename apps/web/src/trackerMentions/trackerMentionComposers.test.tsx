@@ -1,5 +1,5 @@
 import type { ThreadMentionClient } from "@octant/client-runtime";
-import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client";
+import type { FolderThreadClient } from "@octant/client-runtime/folder-thread-client";
 import type { WorkTurnClient } from "@octant/client-runtime/work-turn-client";
 import { decodeThreadId } from "@octant/contracts";
 import type { ProjectId } from "@octant/contracts/projects";
@@ -9,7 +9,7 @@ import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CodeComposerAdapter } from "../code/composer/CodeComposerAdapter";
 import { WorkComposerAdapter } from "../work/composer/WorkComposerAdapter";
-import { WorkThreadWorkspace } from "../work/WorkThreadWorkspace";
+import { FolderWorkspace } from "../work/FolderWorkspace";
 
 const projectId = "00000000-0000-0000-0000-000000000001" as ProjectId;
 const server = { serverUrl: "http://127.0.0.1:9", windowCapability: "cap" };
@@ -54,7 +54,7 @@ const turnClient = {
   subscribe: vi.fn(async function* () {}),
 } as unknown as WorkTurnClient;
 
-const threadClient: WorkThreadClient = {
+const threadClient: FolderThreadClient = {
   searchTranscript: vi.fn(),
   bootstrap: vi.fn(),
   navigation: vi.fn(),
@@ -99,7 +99,7 @@ const composers: ReadonlyArray<readonly [string, string, () => ReactElement]> = 
     "a Work thread",
     "Message",
     () => (
-      <WorkThreadWorkspace
+      <FolderWorkspace
         {...server}
         // A thread that can start a turn, so its prompt takes typing.
         turnClient={turnClient}

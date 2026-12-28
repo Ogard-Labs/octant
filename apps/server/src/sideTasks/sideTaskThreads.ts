@@ -178,12 +178,12 @@ export interface SideTaskChildReaders {
   readonly chatRow: (
     threadId: string,
   ) => Pick<ChatNavigationThread, "executing" | "awaitingInput" | "followUpOpen"> | undefined;
-  readonly workThread: (threadId: string) => Pick<ThreadWithFolderGrant, "lifecycle"> | undefined;
+  readonly folderThread: (threadId: string) => Pick<ThreadWithFolderGrant, "lifecycle"> | undefined;
   readonly workRuntime: (threadId: string) => {
     readonly executing: boolean;
     readonly awaitingInput?: boolean | undefined;
   };
-  readonly codeThread: (threadId: string) => Pick<ThreadWithCheckout, "lifecycle"> | undefined;
+  readonly checkoutThread: (threadId: string) => Pick<ThreadWithCheckout, "lifecycle"> | undefined;
   readonly codeActivity: (threadId: string) => {
     readonly executing?: boolean;
     readonly awaitingInput?: boolean;
@@ -214,11 +214,11 @@ export function createSideTaskChildStanding(
       );
     }
     if (mode === "work") {
-      if (readers.workThread(threadId)?.lifecycle !== "active") return "closed";
+      if (readers.folderThread(threadId)?.lifecycle !== "active") return "closed";
       const { executing, awaitingInput } = readers.workRuntime(threadId);
       return sideTaskChildState({ executing, awaitingInput: awaitingInput === true }) ?? "closed";
     }
-    const thread = readers.codeThread(threadId);
+    const thread = readers.checkoutThread(threadId);
     if (thread === undefined || thread.lifecycle === "archived") return "closed";
     return (
       sideTaskChildState({

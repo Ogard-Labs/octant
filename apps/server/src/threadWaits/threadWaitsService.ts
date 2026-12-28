@@ -15,7 +15,7 @@ import {
   type UtcTimestamp,
   type WindowId,
 } from "@octant/contracts";
-import type { CodeThreadPullRequestWait } from "@octant/contracts/code-project-pull-request-switches";
+import type { ThreadPullRequestWait } from "@octant/contracts/code-project-pull-request-switches";
 import {
   MAX_THREAD_LIVE_TASK_WAITS,
   MAX_THREAD_SUBAGENT_WAITS,
@@ -26,14 +26,14 @@ import {
   type ThreadWaits,
   type ThreadWorkingSubagentWait,
 } from "@octant/contracts/thread-waits";
-import type { CodeThreadPullRequestWaitSource } from "../code/codePullRequestWaitRoutes";
+import type { ThreadPullRequestWaitSource } from "../code/codePullRequestWaitRoutes";
 import type { LiveTasks } from "../providers/outlivingSessions";
 import type { SideTaskChildStanding } from "../sideTasks/threadUnfinishedWork";
 import type { AgentRunParentSummaryEntry } from "../agentRun/agentRunProjection";
 
 const WORKING_SUBAGENT_STATUSES = new Set<string>(["queued", "starting", "running"]);
 
-export interface ThreadWaitsPullRequestPort extends CodeThreadPullRequestWaitSource {
+export interface ThreadWaitsPullRequestPort extends ThreadPullRequestWaitSource {
   readonly threadsWaitingSince: () => ReadonlyMap<string, string>;
 }
 
@@ -157,7 +157,7 @@ export class ThreadWaitsService {
             ...(task.stoppable === true ? { stoppable: true } : {}),
           };
         });
-    const pullRequests: ReadonlyArray<CodeThreadPullRequestWait> =
+    const pullRequests: ReadonlyArray<ThreadPullRequestWait> =
       mode === "code" && this.#deps.pullRequests !== undefined
         ? this.#readCodePullRequestWaits(threadId)
         : [];
@@ -342,7 +342,7 @@ export class ThreadWaitsService {
     }
   }
 
-  #readCodePullRequestWaits(threadId: string): ReadonlyArray<CodeThreadPullRequestWait> {
+  #readCodePullRequestWaits(threadId: string): ReadonlyArray<ThreadPullRequestWait> {
     let decoded: ThreadId;
     try {
       decoded = decodeThreadId(threadId);

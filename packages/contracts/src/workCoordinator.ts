@@ -7,7 +7,7 @@ import { ProjectId } from "./projects";
 import { ProviderInstanceId, ProviderModelId, ProviderModelOptionValues } from "./providers";
 import { ProjectWorkingFolderId, ThreadWorkingDirectory } from "./workingDirectory";
 import { ThreadId } from "./threadId";
-import { CreateWorkThreadCommand, WorkThreadCommandResult } from "./workThreads";
+import { CreateFolderThreadCommand, FolderThreadCommandResult } from "./folderThreads";
 
 export const WorkCoordinatorProposalId = Schema.String.pipe(
   Schema.check(Schema.isGUID()),
@@ -205,7 +205,7 @@ export const WorkCoordinatorProposalCommand = Schema.Union([
     kind: Schema.Literal("confirm-work-coordinator-proposal"),
     proposalId: WorkCoordinatorProposalId,
     expectedVersion: AggregateVersion,
-    creation: CreateWorkThreadCommand,
+    creation: CreateFolderThreadCommand,
   }),
   Schema.Struct({
     kind: Schema.Literal("decline-work-coordinator-proposal"),
@@ -229,7 +229,7 @@ export const WorkCoordinatorProposalOutcome = Schema.Union([
   Schema.Struct({
     status: Schema.Literal("confirmed"),
     proposal: WorkCoordinatorProposal,
-    creation: WorkThreadCommandResult,
+    creation: FolderThreadCommandResult,
   }),
   Schema.Struct({
     status: Schema.Literal("declined"),

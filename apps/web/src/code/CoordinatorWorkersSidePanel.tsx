@@ -10,7 +10,7 @@ import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { StatusMark } from "../ui/StatusMark";
 import { X } from "../ui/icons";
 import type { BranchIntegrationPlan, Choice } from "./BoardBranchPreview";
-import type { CodeThreadOpenTarget } from "./CodeThreadBoard";
+import type { CheckoutThreadOpenTarget } from "./CheckoutBoard";
 import { PullRequestChip } from "./PullRequestChip";
 import {
   COORDINATOR_WORKER_SECTION_ORDER,
@@ -29,7 +29,7 @@ export interface CoordinatorBranchPreviewContext {
   readonly codeClient: CodeClient;
   readonly threads: ReadonlyArray<ThreadWithCheckout>;
   readonly checkouts: ReadonlyArray<CodeCheckoutIdentity>;
-  readonly onOpenThread?: (target: CodeThreadOpenTarget) => void;
+  readonly onOpenThread?: (target: CheckoutThreadOpenTarget) => void;
 }
 
 /** What has a result to combine; a failed worker can be added by hand. */

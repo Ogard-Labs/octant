@@ -125,24 +125,24 @@ export function runAsOneThreadRestBatch(send: () => void): void {
 
 export type ThreadRestShellActions = Pick<
   ShellActions,
-  | "archiveChatThread"
-  | "archiveCodeThread"
-  | "restoreChatThread"
-  | "restoreCodeThread"
-  | "completeChatThread"
-  | "reopenChatThread"
-  | "snoozeChatThread"
-  | "wakeChatThread"
-  | "completeCodeThread"
-  | "reopenCodeThread"
+  | "archiveFolderlessThread"
+  | "archiveCheckoutThread"
+  | "restoreFolderlessThread"
+  | "restoreCheckoutThread"
+  | "completeFolderlessThread"
+  | "reopenFolderlessThread"
+  | "snoozeFolderlessThread"
+  | "wakeFolderlessThread"
+  | "completeCheckoutThread"
+  | "reopenCheckoutThread"
   | "loadPendingChecks"
-  | "snoozeCodeThread"
-  | "wakeCodeThread"
-  | "setCodeThreadPin"
-  | "setChatThreadPin"
-  | "setCodeThreadAutoSettle"
-  | "setChatThreadAutoSettle"
-  | "restoreCodeThreadDoneMark"
+  | "snoozeCheckoutThread"
+  | "wakeCheckoutThread"
+  | "setCheckoutThreadPin"
+  | "setFolderlessThreadPin"
+  | "setCheckoutThreadAutoSettle"
+  | "setFolderlessThreadAutoSettle"
+  | "restoreCheckoutThreadDoneMark"
   | "tryWorkRestCommand"
   | "setWindowNotice"
   | "threadRestRow"
@@ -245,9 +245,9 @@ export function threadRestRowActions(
   const setAutoSettle = (mode: OctantMode, threadId: string, autoSettle: "default" | "never") => {
     const sent =
       mode === "code"
-        ? actions.setCodeThreadAutoSettle(decodeThreadId(threadId), autoSettle)
+        ? actions.setCheckoutThreadAutoSettle(decodeThreadId(threadId), autoSettle)
         : mode === "chat"
-          ? actions.setChatThreadAutoSettle(decodeThreadId(threadId), autoSettle)
+          ? actions.setFolderlessThreadAutoSettle(decodeThreadId(threadId), autoSettle)
           : actions.tryWorkRestCommand(threadId, (expectedVersion) => ({
               kind: "set-work-thread-auto-settle",
               threadId: decodeThreadId(threadId),

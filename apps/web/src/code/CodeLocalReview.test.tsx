@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   decodeCodeBootstrap,
   decodeCodeOperationId,
-  decodeCodeThreadView,
+  decodeCheckoutThreadView,
   decodeCodeOperationResult,
   decodeCodeReviewFinding,
   decodeCodeReviewCorrectionPrepared,
@@ -18,7 +18,7 @@ import {
 } from "@octant/contracts";
 import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 import { codeClient, ids, scope } from "./CodeDeliveryPane.test-fixtures";
-import { CodeThreadWorkspace } from "./CodeThreadWorkspace";
+import { CheckoutWorkspace } from "./CheckoutWorkspace";
 import { useCodeController, createCodeReadCursorStore } from "./useCodeController";
 import { DockReviewTool } from "../shell/DockReviewTool";
 import {
@@ -33,7 +33,7 @@ const now = "2026-11-02T12:00:00.000Z";
 const patch =
   "diff --git a/src/app.ts b/src/app.ts\n--- a/src/app.ts\n+++ b/src/app.ts\n@@ -4 +4 @@\n-old value\n+new value\n";
 const provider = "10000000-0000-4000-8000-000000000101";
-const view = decodeCodeThreadView({
+const view = decodeCheckoutThreadView({
   thread: {
     id: ids.thread,
     checkoutId: ids.checkout,
@@ -338,7 +338,7 @@ function fixture(busy: boolean, captured = false) {
     const [request, setRequest] = useState<CodeReviewFileRequest>();
     return (
       <>
-        <CodeThreadWorkspace
+        <CheckoutWorkspace
           controller={controller}
           threadId={scope.threadId}
           messageQueueClient={queue}

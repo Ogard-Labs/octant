@@ -458,7 +458,7 @@ export function threadAccessOf(mode: PermissionMode): {
  * capability set, so a Work level runs a session exactly as the same Code
  * mode does, Plan included.
  */
-export function workThreadAccessOf(access: WorkAccess): {
+export function folderAccessOf(access: WorkAccess): {
   readonly executionPolicy: ProviderExecutionPolicy;
   readonly autoApprove: boolean;
 } {
@@ -593,7 +593,7 @@ export function workAccessOfPermissionMode(mode: PermissionMode): WorkDefaultAcc
 }
 
 /** The level a Work thread's mode picker choice sets, Plan included. */
-export function workThreadAccessOfMode(mode: PermissionMode): WorkAccess {
+export function folderAccessOfMode(mode: PermissionMode): WorkAccess {
   return workAccessOfPermissionMode(mode);
 }
 
@@ -612,7 +612,7 @@ export function workProjectNewThreadAccess(
   const mode =
     project.defaultPermissionMode ??
     permissionModeOfWorkAccess(workDefaultAccess ?? DEFAULT_WORK_ACCESS);
-  return workThreadAccessOfMode(clampToProjectLimit(mode, project.accessLimit));
+  return folderAccessOfMode(clampToProjectLimit(mode, project.accessLimit));
 }
 
 /** The Code mode picker choice a Work access stands for. */
@@ -661,7 +661,7 @@ export function workTurnCapabilityFacts(
   access: WorkAccess,
   fullAccessSandbox = false,
 ): WorkTurnCapabilityFacts {
-  const level = guardrailLevelOf(workThreadAccessOf(access));
+  const level = guardrailLevelOf(folderAccessOf(access));
   const shell = access === "plan" ? "denied" : level;
   return {
     workspace: "project-backed",
@@ -982,7 +982,7 @@ export function defaultWorkPermissionModeFor(input: {
 }): PermissionMode {
   return clampToProjectLimit(
     input.project?.defaultPermissionMode ??
-      permissionModeOf(workThreadAccessOf(input.settings?.defaultAccess ?? "ask-first")),
+      permissionModeOf(folderAccessOf(input.settings?.defaultAccess ?? "ask-first")),
     input.project?.accessLimit,
   );
 }
@@ -1052,7 +1052,7 @@ export function workApprovalPostureOf(thread: {
   readonly fullAccessSandbox?: boolean | undefined;
 }): string {
   return approvalPostureOf({
-    ...workThreadAccessOf(thread.access),
+    ...folderAccessOf(thread.access),
     fullAccessSandbox: thread.fullAccessSandbox,
   });
 }

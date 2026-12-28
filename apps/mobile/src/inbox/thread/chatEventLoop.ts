@@ -9,7 +9,7 @@ import {
   subscribeMobileChatEvents,
 } from "@octant/client-runtime";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
-import type { ChatEventFrame, ChatThreadView } from "@octant/contracts";
+import type { ChatEventFrame, FolderlessThreadView } from "@octant/contracts";
 import {
   MOBILE_CHAT_IDLE_REFRESH_INITIAL_DELAY_MS,
   RECONNECTING_AFTER_FAILURES,
@@ -20,7 +20,7 @@ import {
  * Whether the thread waits for words now. An attempt parked at a usage limit
  * does not: it waits for a reset that may be hours away.
  */
-function awaitsReply(view: ChatThreadView): boolean {
+function awaitsReply(view: FolderlessThreadView): boolean {
   const attempt = latestActiveChatAttempt(view);
   return attempt !== undefined && attempt.usageLimit === undefined;
 }
@@ -53,14 +53,14 @@ export async function runChatEventLoop(input: {
    * the loop kept, so a page the person loaded earlier or a mutation's result
    * is not overwritten by the next frame.
    */
-  readonly view: () => ChatThreadView;
+  readonly view: () => FolderlessThreadView;
   /**
    * Reads the newest window again; the caller joins it onto the earlier pages
    * it holds when the window arrives, since a page may load while it is read.
    */
-  readonly reread: () => Promise<ChatThreadView>;
+  readonly reread: () => Promise<FolderlessThreadView>;
   readonly signal: AbortSignal;
-  readonly onView: (view: ChatThreadView) => void;
+  readonly onView: (view: FolderlessThreadView) => void;
   readonly onReconnecting: (reconnecting: boolean) => void;
   /**
    * Given a way to end a wait between streams, for when an attempt starts

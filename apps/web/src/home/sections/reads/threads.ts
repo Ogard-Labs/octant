@@ -86,7 +86,7 @@ export function listedThreadTimes(
 }
 
 /** Code's threads to pick back up; the other modes list every thread the window holds. */
-const RECENT_CODE_THREADS = 6;
+const RECENT_CHECKOUT_THREADS = 6;
 
 /**
  * The threads to pick back up, by activity, each with where it stands: Code's
@@ -137,7 +137,7 @@ export function useRecentThreadsReading(sources: HomeReadSources): HomeWidgetRea
       (entry) =>
         !("binding" in entry.card) && !entry.executing && !busy.has(boardEntryRowId(entry)),
     );
-    rows.push(...code.slice(0, RECENT_CODE_THREADS).map(boardRow));
+    rows.push(...code.slice(0, RECENT_CHECKOUT_THREADS).map(boardRow));
     if (rows.length === 0 && board.status !== "ready") {
       return board.status === "loading"
         ? LOADING

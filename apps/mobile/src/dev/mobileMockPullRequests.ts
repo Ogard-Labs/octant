@@ -95,7 +95,7 @@ interface MockPullRequestIds {
   readonly studioHostId: string;
   readonly travelHostId: string;
   readonly codeProjectId: string;
-  readonly codeThreadId: string;
+  readonly checkoutThreadId: string;
   readonly resumeThreadId: string;
   /** The review thread's delivery branch, which its pull request is opened from. */
   readonly reviewBranch: string;
@@ -230,7 +230,7 @@ function seedRows(hostId: string, ids: MockPullRequestIds, clock: SampleClock): 
         review: "approved",
         additions: 336,
         deletions: 14,
-        linkedThreads: [{ threadId: ids.codeThreadId, title: "Polish the mobile review loop" }],
+        linkedThreads: [{ threadId: ids.checkoutThreadId, title: "Polish the mobile review loop" }],
         labels: ["mobile"],
         requestedReviewers: ["reviewer"],
         pullRequestNodeId: "PR_kwDO812",

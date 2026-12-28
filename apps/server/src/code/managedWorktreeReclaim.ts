@@ -1,7 +1,7 @@
 import type { CodeWorktreeIgnoredFilesPolicy } from "@octant/contracts/code";
 import type { WorktreeReclaimTrigger } from "@octant/domain/code-worktree-cleanup-policy";
 import { forReceipt, waitForSurvivingGit } from "./boundedGit";
-import { recognizedManagedWorktreeCheckoutId } from "./managedCodeThreadCreation";
+import { recognizedManagedWorktreeCheckoutId } from "./managedCheckoutThreadCreation";
 import {
   isImportedReceipt,
   type ManagedWorktreeReceipt,

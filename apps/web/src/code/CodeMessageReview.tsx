@@ -1,5 +1,5 @@
 import type { CodeClient } from "@octant/client-runtime/code-client";
-import type { CodeThreadView } from "@octant/contracts/code";
+import type { CheckoutThreadView } from "@octant/contracts/code";
 import type { CodeChangesSinceMessageResult } from "@octant/contracts/code-changes-since-message";
 import { useEffect, useMemo, useState } from "react";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -12,8 +12,8 @@ import { parseUnifiedDiff } from "./unifiedDiff";
 interface Props {
   readonly client: Pick<CodeClient, "readChangesSinceMessage">;
   readonly view: {
-    readonly thread: Pick<CodeThreadView["thread"], "id" | "executionPolicy" | "checkoutId">;
-    readonly checkout: Pick<CodeThreadView["checkout"], "id">;
+    readonly thread: Pick<CheckoutThreadView["thread"], "id" | "executionPolicy" | "checkoutId">;
+    readonly checkout: Pick<CheckoutThreadView["checkout"], "id">;
   };
   readonly request: CodeMessageReviewRequest;
   readonly onFullReview: () => void;

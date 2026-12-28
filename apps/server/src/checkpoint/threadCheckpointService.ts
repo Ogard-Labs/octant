@@ -23,8 +23,8 @@ import type { WindowId } from "@octant/contracts/shell";
 import {
   planThreadCheckpointMark,
   planThreadCheckpointRestore,
-  type CheckpointChatThreadFacts,
-  type CheckpointCodeThreadFacts,
+  type CheckpointFolderlessThreadFacts,
+  type CheckpointCheckoutThreadFacts,
   type CheckpointThreadFacts,
 } from "@octant/domain";
 import { Schema } from "effect";
@@ -57,7 +57,10 @@ export type CheckpointRestoreOutcome<Id> =
   | Readonly<{ status: "refused"; reason: ThreadCheckpointRefusalReason }>;
 
 export interface ThreadCheckpointChatPort {
-  readonly facts: (threadId: ThreadId, turnId: ChatTurnId) => CheckpointChatThreadFacts | undefined;
+  readonly facts: (
+    threadId: ThreadId,
+    turnId: ChatTurnId,
+  ) => CheckpointFolderlessThreadFacts | undefined;
   /** Branch the conversation through the marked turn into a second thread. */
   readonly branch: (input: {
     readonly authenticatedWindowId: WindowId;
@@ -71,7 +74,7 @@ export interface ThreadCheckpointCodePort {
   readonly facts: (
     threadId: ThreadId,
     operationId: CodeOperationId,
-  ) => CheckpointCodeThreadFacts | undefined;
+  ) => CheckpointCheckoutThreadFacts | undefined;
   /** Start a thread on its own managed worktree at the marked revision. */
   readonly restore: (input: {
     readonly authenticatedWindowId: WindowId;

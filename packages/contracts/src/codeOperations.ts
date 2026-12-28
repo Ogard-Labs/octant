@@ -66,7 +66,7 @@ import {
   CodeTestRunId,
   ThreadWithCheckout,
   CheckoutForkOrigin,
-  CreateManagedCodeThreadCommand,
+  CreateManagedCheckoutThreadCommand,
   MAX_CODE_CITED_FILE_PATH_LENGTH,
   MAX_CODE_OPERATION_EVIDENCE_BYTES,
   MAX_CODE_TURN_ATTACHMENTS,
@@ -1116,7 +1116,7 @@ const PreviewCodeRewind = Schema.Struct({
  * The removed turns stay in the journal, and this operation's own result is
  * the record that removes them from the thread.
  */
-const RewindCodeThread = Schema.Struct({
+const RewindCheckoutThread = Schema.Struct({
   kind: Schema.Literal("rewind-code-thread"),
   ...OperationScope,
   fromOperationId: CodeOperationId,
@@ -1586,7 +1586,7 @@ export const CodeOperationCommand = Schema.Union([
   DraftGitText,
   RestoreGitCheckpoint,
   PreviewCodeRewind,
-  RewindCodeThread,
+  RewindCheckoutThread,
   CreatePullRequest,
   UpdatePullRequest,
   CommentPullRequest,
@@ -2798,8 +2798,8 @@ export const CodeEvidenceBatchResponse = Schema.Struct({
 });
 export type CodeEvidenceBatchResponse = typeof CodeEvidenceBatchResponse.Type;
 
-export const MAX_CODE_THREAD_METADATA_VIEW_SIZE = 5_000;
-export const MAX_CODE_THREAD_METADATA_RECOVERY_REASONS = 8;
+export const MAX_CHECKOUT_THREAD_METADATA_VIEW_SIZE = 5_000;
+export const MAX_CHECKOUT_THREAD_METADATA_RECOVERY_REASONS = 8;
 
 /**
  * Whether a piece of derived Code-thread metadata reflects a successful live
@@ -2814,7 +2814,7 @@ export type CodeMetadataFreshness = typeof CodeMetadataFreshness.Type;
  * managed worktree could not be observed this projection; its Git-derived
  * metadata is therefore treated as stale.
  */
-export const CodeThreadWorktreeMetadata = Schema.Union([
+export const ThreadWorktreeMetadata = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("available"),
     checkoutId: CodeCheckoutId,
@@ -2827,7 +2827,7 @@ export const CodeThreadWorktreeMetadata = Schema.Union([
     checkoutId: CodeCheckoutId,
   }),
 ]);
-export type CodeThreadWorktreeMetadata = typeof CodeThreadWorktreeMetadata.Type;
+export type ThreadWorktreeMetadata = typeof ThreadWorktreeMetadata.Type;
 
 /**
  * Changed-file state for the thread's worktree. `observed` carries the path
@@ -2836,7 +2836,7 @@ export type CodeThreadWorktreeMetadata = typeof CodeThreadWorktreeMetadata.Type;
  * `unavailable` means the worktree could not be observed and therefore carries
  * no counts.
  */
-export const CodeThreadChangedFileState = Schema.Union([
+export const ThreadChangedFileState = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("observed"),
     freshness: CodeMetadataFreshness,
@@ -2851,17 +2851,17 @@ export const CodeThreadChangedFileState = Schema.Union([
     kind: Schema.Literal("unavailable"),
   }),
 ]);
-export type CodeThreadChangedFileState = typeof CodeThreadChangedFileState.Type;
+export type ThreadChangedFileState = typeof ThreadChangedFileState.Type;
 
-export const CodeThreadPullRequestState = Schema.Literals(["open", "merged", "closed"]);
-export type CodeThreadPullRequestState = typeof CodeThreadPullRequestState.Type;
+export const ThreadPullRequestState = Schema.Literals(["open", "merged", "closed"]);
+export type ThreadPullRequestState = typeof ThreadPullRequestState.Type;
 
 /**
  * The pull request linked to the thread's delivery branch, or `none` when no
  * matching pull request was observed. `freshness` reflects whether the GitHub
  * observation succeeded or the projection used cached evidence.
  */
-export const CodeThreadLinkedPullRequest = Schema.Union([
+export const ThreadLinkedPullRequest = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("linked"),
     freshness: CodeMetadataFreshness,
@@ -2870,7 +2870,7 @@ export const CodeThreadLinkedPullRequest = Schema.Union([
     baseRepository: boundedNonEmptyText(512),
     baseBranch: boundedNonEmptyText(255),
     headBranch: boundedNonEmptyText(255),
-    state: CodeThreadPullRequestState,
+    state: ThreadPullRequestState,
     matchesDeliveryBranch: Schema.Boolean,
   }),
   Schema.Struct({
@@ -2878,19 +2878,19 @@ export const CodeThreadLinkedPullRequest = Schema.Union([
     freshness: CodeMetadataFreshness,
   }),
 ]);
-export type CodeThreadLinkedPullRequest = typeof CodeThreadLinkedPullRequest.Type;
+export type ThreadLinkedPullRequest = typeof ThreadLinkedPullRequest.Type;
 
-export const CodeThreadCheckState = Schema.Struct({
+export const ThreadCheckState = Schema.Struct({
   freshness: CodeMetadataFreshness,
   state: Schema.Literals(["unknown", "pending", "passing", "failing"]),
 });
-export type CodeThreadCheckState = typeof CodeThreadCheckState.Type;
+export type ThreadCheckState = typeof ThreadCheckState.Type;
 
-export const CodeThreadReviewState = Schema.Struct({
+export const ThreadReviewState = Schema.Struct({
   freshness: CodeMetadataFreshness,
   state: Schema.Literals(["unknown", "none", "pending", "approved", "changes-requested"]),
 });
-export type CodeThreadReviewState = typeof CodeThreadReviewState.Type;
+export type ThreadReviewState = typeof ThreadReviewState.Type;
 
 /**
  * A summary of the thread's child agents derived from operation-journal
@@ -2899,7 +2899,7 @@ export type CodeThreadReviewState = typeof CodeThreadReviewState.Type;
  * acknowledged. Either being non-zero keeps an otherwise-satisfied delivery
  * target in `waiting`.
  */
-export const CodeThreadChildAgentSummary = Schema.Struct({
+export const CheckoutThreadChildAgentSummary = Schema.Struct({
   active: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   completed: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   failed: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
@@ -2907,13 +2907,13 @@ export const CodeThreadChildAgentSummary = Schema.Struct({
   latestSummary: Schema.optional(boundedNonEmptyText(2_048)),
   latestActivityAt: Schema.optional(UtcTimestamp),
 });
-export type CodeThreadChildAgentSummary = typeof CodeThreadChildAgentSummary.Type;
+export type CheckoutThreadChildAgentSummary = typeof CheckoutThreadChildAgentSummary.Type;
 
-export const CodeThreadMetadataRecoveryReason = Schema.Literals([
+export const CheckoutThreadMetadataRecoveryReason = Schema.Literals([
   "project-projection-missing",
   "operation-journal-rebuild-required",
 ]);
-export type CodeThreadMetadataRecoveryReason = typeof CodeThreadMetadataRecoveryReason.Type;
+export type CheckoutThreadMetadataRecoveryReason = typeof CheckoutThreadMetadataRecoveryReason.Type;
 
 /**
  * A board card's plan-completion count: how many of the thread's live
@@ -2938,27 +2938,27 @@ export type CodeBoardPlanProgress = typeof CodeBoardPlanProgress.Type;
  * reasons (e.g. a temporarily missing Project projection) instead of dropping
  * the card.
  */
-export const CodeThreadMetadataRecovery = Schema.Union([
+export const CheckoutThreadMetadataRecovery = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("ok") }),
   Schema.Struct({
     kind: Schema.Literal("recovering"),
-    reasons: Schema.NonEmptyArray(CodeThreadMetadataRecoveryReason).check(
+    reasons: Schema.NonEmptyArray(CheckoutThreadMetadataRecoveryReason).check(
       Schema.makeFilter(
         (reasons) =>
-          reasons.length <= MAX_CODE_THREAD_METADATA_RECOVERY_REASONS &&
+          reasons.length <= MAX_CHECKOUT_THREAD_METADATA_RECOVERY_REASONS &&
           new Set(reasons).size === reasons.length,
       ),
     ),
   }),
 ]);
-export type CodeThreadMetadataRecovery = typeof CodeThreadMetadataRecovery.Type;
+export type CheckoutThreadMetadataRecovery = typeof CheckoutThreadMetadataRecovery.Type;
 
 /**
  * Compatibility field for earlier clients. Only a recorded human mark yields
  * `done`. Older snapshots may still contain `waiting`.
  */
-export const CodeThreadDeliverySatisfaction = Schema.Literals(["pending", "waiting", "done"]);
-export type CodeThreadDeliverySatisfaction = typeof CodeThreadDeliverySatisfaction.Type;
+export const CheckoutThreadDeliverySatisfaction = Schema.Literals(["pending", "waiting", "done"]);
+export type CheckoutThreadDeliverySatisfaction = typeof CheckoutThreadDeliverySatisfaction.Type;
 
 /**
  * The journal-rebuildable operational metadata projection for a single
@@ -2969,35 +2969,36 @@ export type CodeThreadDeliverySatisfaction = typeof CodeThreadDeliverySatisfacti
  * observation, the GitHub observation, and managed-worktree receipts; nothing
  * here is independently mutable.
  */
-export const CodeThreadOperationalMetadata = Schema.Struct({
+export const CheckoutThreadOperationalMetadata = Schema.Struct({
   threadId: ThreadId,
   checkoutId: CodeCheckoutId,
   outcomeKind: CodeDeliveryOutcomeKind,
-  worktree: CodeThreadWorktreeMetadata,
-  changedFiles: CodeThreadChangedFileState,
-  linkedPullRequest: CodeThreadLinkedPullRequest,
-  checks: CodeThreadCheckState,
-  reviewState: CodeThreadReviewState,
-  childAgents: CodeThreadChildAgentSummary,
+  worktree: ThreadWorktreeMetadata,
+  changedFiles: ThreadChangedFileState,
+  linkedPullRequest: ThreadLinkedPullRequest,
+  checks: ThreadCheckState,
+  reviewState: ThreadReviewState,
+  childAgents: CheckoutThreadChildAgentSummary,
   lastMeaningfulActivityAt: Schema.NullOr(UtcTimestamp),
   githubFreshness: CodeMetadataFreshness,
-  deliverySatisfaction: CodeThreadDeliverySatisfaction,
-  recovery: CodeThreadMetadataRecovery,
+  deliverySatisfaction: CheckoutThreadDeliverySatisfaction,
+  recovery: CheckoutThreadMetadataRecovery,
   rebuiltFromJournal: Schema.Boolean,
 });
-export type CodeThreadOperationalMetadata = typeof CodeThreadOperationalMetadata.Type;
+export type CheckoutThreadOperationalMetadata = typeof CheckoutThreadOperationalMetadata.Type;
 
-export const CodeThreadOperationalMetadataView = Schema.Struct({
+export const CheckoutThreadOperationalMetadataView = Schema.Struct({
   version: Schema.Literal(1),
-  threads: Schema.Array(CodeThreadOperationalMetadata).check(
+  threads: Schema.Array(CheckoutThreadOperationalMetadata).check(
     Schema.makeFilter(
       (threads) =>
-        threads.length <= MAX_CODE_THREAD_METADATA_VIEW_SIZE &&
+        threads.length <= MAX_CHECKOUT_THREAD_METADATA_VIEW_SIZE &&
         new Set(threads.map((thread) => thread.threadId)).size === threads.length,
     ),
   ),
 });
-export type CodeThreadOperationalMetadataView = typeof CodeThreadOperationalMetadataView.Type;
+export type CheckoutThreadOperationalMetadataView =
+  typeof CheckoutThreadOperationalMetadataView.Type;
 
 const NonNegativeInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 
@@ -3009,7 +3010,7 @@ const NonNegativeInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
  * acknowledges the current trigger. It shares the normalized `ThreadFollowUp`
  * shape used by Chat/Work so a single durable model spans every mode.
  */
-export const CodeThreadFollowUp = Schema.Struct({
+export const CheckoutThreadFollowUp = Schema.Struct({
   threadId: ThreadId,
   state: Schema.Literals(["open", "completed"]),
   origin: Schema.Literals(["manual", "automatic"]),
@@ -3019,7 +3020,7 @@ export const CodeThreadFollowUp = Schema.Struct({
   createdAt: UtcTimestamp,
   completedAt: Schema.optional(UtcTimestamp),
 });
-export type CodeThreadFollowUp = typeof CodeThreadFollowUp.Type;
+export type CheckoutThreadFollowUp = typeof CheckoutThreadFollowUp.Type;
 
 /**
  * Opens (or re-triggers) follow-up on a Code thread. `manual` origin is a direct
@@ -3058,34 +3059,35 @@ export const CodeFollowUpCommand = Schema.Union([
 ]);
 export type CodeFollowUpCommand = typeof CodeFollowUpCommand.Type;
 
-export const CodeThreadFollowUpUpdated = Schema.Struct({
+export const CheckoutThreadFollowUpUpdated = Schema.Struct({
   kind: Schema.Literal("follow-up-updated"),
-  followUp: CodeThreadFollowUp,
+  followUp: CheckoutThreadFollowUp,
 });
-export type CodeThreadFollowUpUpdated = typeof CodeThreadFollowUpUpdated.Type;
+export type CheckoutThreadFollowUpUpdated = typeof CheckoutThreadFollowUpUpdated.Type;
 
 /** Replay-only compatibility for events emitted before the payload kind was
  * aligned with the other mode-specific follow-up event contracts. */
-export const PersistedCodeThreadFollowUpUpdated = Schema.Union([
-  CodeThreadFollowUpUpdated,
+export const PersistedCheckoutThreadFollowUpUpdated = Schema.Union([
+  CheckoutThreadFollowUpUpdated,
   Schema.Struct({
     kind: Schema.Literal("code-follow-up-updated"),
-    followUp: CodeThreadFollowUp,
+    followUp: CheckoutThreadFollowUp,
   }),
 ]);
-export type PersistedCodeThreadFollowUpUpdated = typeof PersistedCodeThreadFollowUpUpdated.Type;
+export type PersistedCheckoutThreadFollowUpUpdated =
+  typeof PersistedCheckoutThreadFollowUpUpdated.Type;
 
 /**
  * The follow-up projection for one Code thread. `followUpVersion` is the
  * authoritative aggregate version callers echo back as `expectedVersion`;
  * `followUp` is absent until the marker is first opened.
  */
-export const CodeThreadFollowUpView = Schema.Struct({
+export const CheckoutThreadFollowUpView = Schema.Struct({
   threadId: ThreadId,
   followUpVersion: AggregateVersion,
-  followUp: Schema.optional(CodeThreadFollowUp),
+  followUp: Schema.optional(CheckoutThreadFollowUp),
 });
-export type CodeThreadFollowUpView = typeof CodeThreadFollowUpView.Type;
+export type CheckoutThreadFollowUpView = typeof CheckoutThreadFollowUpView.Type;
 
 export const MAX_CODE_BOARD_SEARCH_BYTES = 1_024;
 export const MAX_CODE_BOARD_QUERY_PROJECTS = 1_000;
@@ -3184,19 +3186,19 @@ export const CodeBoardCard = Schema.Struct({
   status: CodeBoardStatus,
   statusReason: CodeBoardStatusReason,
   outcomeKind: CodeDeliveryOutcomeKind,
-  deliverySatisfaction: CodeThreadDeliverySatisfaction,
+  deliverySatisfaction: CheckoutThreadDeliverySatisfaction,
   providerInstanceId: ProviderInstanceId,
   modelId: ProviderModelId,
   executing: Schema.Boolean,
-  worktree: CodeThreadWorktreeMetadata,
-  changedFiles: CodeThreadChangedFileState,
-  linkedPullRequest: CodeThreadLinkedPullRequest,
+  worktree: ThreadWorktreeMetadata,
+  changedFiles: ThreadChangedFileState,
+  linkedPullRequest: ThreadLinkedPullRequest,
   pullRequestSummaries: ThreadBoardPullRequestSummaries,
-  checks: CodeThreadCheckState,
-  reviewState: CodeThreadReviewState,
-  childAgents: CodeThreadChildAgentSummary,
+  checks: ThreadCheckState,
+  reviewState: ThreadReviewState,
+  childAgents: CheckoutThreadChildAgentSummary,
   planProgress: CodeBoardPlanProgress,
-  recovery: CodeThreadMetadataRecovery,
+  recovery: CheckoutThreadMetadataRecovery,
   githubFreshness: CodeMetadataFreshness,
   blockingReason: Schema.optional(boundedNonEmptyText(MAX_CODE_BOARD_CARD_BLOCKING_REASON_BYTES)),
   /**
@@ -3311,7 +3313,7 @@ export const CodeApprovalEffect = Schema.Union([
   }),
   Schema.Struct({
     kind: Schema.Literal("create-managed-code-thread-full-access"),
-    command: CreateManagedCodeThreadCommand.check(
+    command: CreateManagedCheckoutThreadCommand.check(
       Schema.makeFilter((command) => command.executionPolicy === "full-access"),
     ),
     source: Schema.optional(
@@ -3468,12 +3470,12 @@ export const decodeCodeOperationApprovalConfirmation = Schema.decodeUnknownSync(
   CodeOperationApprovalConfirmation,
   STRICT_DECODE_OPTIONS,
 );
-export const decodeCodeThreadOperationalMetadata = Schema.decodeUnknownSync(
-  CodeThreadOperationalMetadata,
+export const decodeCheckoutThreadOperationalMetadata = Schema.decodeUnknownSync(
+  CheckoutThreadOperationalMetadata,
   STRICT_DECODE_OPTIONS,
 );
-export const decodeCodeThreadOperationalMetadataView = Schema.decodeUnknownSync(
-  CodeThreadOperationalMetadataView,
+export const decodeCheckoutThreadOperationalMetadataView = Schema.decodeUnknownSync(
+  CheckoutThreadOperationalMetadataView,
   STRICT_DECODE_OPTIONS,
 );
 export const decodeCodeBoardStatus = Schema.decodeUnknownSync(
@@ -3507,24 +3509,24 @@ export const decodeCodeReviewFindingUpdated = Schema.decodeUnknownSync(
   CodeReviewFindingUpdated,
   STRICT_DECODE_OPTIONS,
 );
-export const decodeCodeThreadFollowUp = Schema.decodeUnknownSync(
-  CodeThreadFollowUp,
+export const decodeCheckoutThreadFollowUp = Schema.decodeUnknownSync(
+  CheckoutThreadFollowUp,
   STRICT_DECODE_OPTIONS,
 );
 export const decodeCodeFollowUpCommand = Schema.decodeUnknownSync(
   CodeFollowUpCommand,
   STRICT_DECODE_OPTIONS,
 );
-export const decodeCodeThreadFollowUpUpdated = Schema.decodeUnknownSync(
-  CodeThreadFollowUpUpdated,
+export const decodeCheckoutThreadFollowUpUpdated = Schema.decodeUnknownSync(
+  CheckoutThreadFollowUpUpdated,
   STRICT_DECODE_OPTIONS,
 );
-export const decodePersistedCodeThreadFollowUpUpdated = Schema.decodeUnknownSync(
-  PersistedCodeThreadFollowUpUpdated,
+export const decodePersistedCheckoutThreadFollowUpUpdated = Schema.decodeUnknownSync(
+  PersistedCheckoutThreadFollowUpUpdated,
   STRICT_DECODE_OPTIONS,
 );
-export const decodeCodeThreadFollowUpView = Schema.decodeUnknownSync(
-  CodeThreadFollowUpView,
+export const decodeCheckoutThreadFollowUpView = Schema.decodeUnknownSync(
+  CheckoutThreadFollowUpView,
   STRICT_DECODE_OPTIONS,
 );
 

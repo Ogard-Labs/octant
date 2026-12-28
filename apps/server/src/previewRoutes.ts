@@ -62,7 +62,7 @@ export interface PreviewRouteDependencies {
     projectId: ProjectId,
     activeThreadId?: ThreadId,
   ) => PreviewPosture | Promise<PreviewPosture>;
-  readonly codeThreadResolver?: (threadId: ThreadId) =>
+  readonly checkoutThreadResolver?: (threadId: ThreadId) =>
     | {
         readonly projectId: ProjectId;
         readonly lifecycle: string;
@@ -104,7 +104,7 @@ export function resolvePreviewActiveContext(
   const active = activePaneContext(workspace, mode);
   const activePaneThreadId =
     mode === "code"
-      ? findActiveCodeThreadId(workspace.layouts.code, workspace.activePaneIds.code)
+      ? findActiveCheckoutThreadId(workspace.layouts.code, workspace.activePaneIds.code)
       : undefined;
   if (target !== undefined && windowAdmitsProject(workspace, mode, target.projectId)) {
     if (mode !== "code") {
@@ -114,11 +114,11 @@ export function resolvePreviewActiveContext(
       active.projectId !== null && String(active.projectId) === String(target.projectId);
     let resolvedThreadId: ThreadId | undefined;
     if (target.boundCodeThreadId !== undefined) {
-      resolvedThreadId = findVisibleCodeThreadInProject(workspace, target.projectId, target);
+      resolvedThreadId = findVisibleCheckoutThreadInProject(workspace, target.projectId, target);
     } else if (activeMatchesTarget && activePaneThreadId !== undefined) {
       resolvedThreadId = activePaneThreadId;
     } else {
-      resolvedThreadId = findVisibleCodeThreadInProject(workspace, target.projectId);
+      resolvedThreadId = findVisibleCheckoutThreadInProject(workspace, target.projectId);
     }
     return {
       mode,
@@ -133,7 +133,7 @@ export function resolvePreviewActiveContext(
   };
 }
 
-function findVisibleCodeThreadInProject(
+function findVisibleCheckoutThreadInProject(
   workspace: ShellBootstrap["workspace"],
   targetProjectId: ProjectId,
   target?: Partial<PreviewTarget>,
@@ -180,14 +180,14 @@ function findVisibleCodeThreadInProject(
   return visit(workspace.layouts.code);
 }
 
-function findActiveCodeThreadId(
+function findActiveCheckoutThreadId(
   layout: WorkspaceLayoutNode,
   activePaneId: ShellBootstrap["workspace"]["activePaneIds"]["code"],
 ): ThreadId | undefined {
   if (layout.kind === "split") {
     return (
-      findActiveCodeThreadId(layout.first, activePaneId) ??
-      findActiveCodeThreadId(layout.second, activePaneId)
+      findActiveCheckoutThreadId(layout.first, activePaneId) ??
+      findActiveCheckoutThreadId(layout.second, activePaneId)
     );
   }
   if (layout.paneId !== activePaneId) return undefined;
@@ -592,10 +592,10 @@ async function resolvePersonPreviewAuthority(
   const project = bootstrap.active.find((candidate) => candidate.id === target.projectId);
   if (project === undefined || project.type === "chat") return { kind: "unavailable" };
   if (target.boundCodeThreadId !== undefined) {
-    if (project.type !== "code" || dependencies.codeThreadResolver === undefined) {
+    if (project.type !== "code" || dependencies.checkoutThreadResolver === undefined) {
       return { kind: "unavailable" };
     }
-    const thread = await dependencies.codeThreadResolver(target.boundCodeThreadId);
+    const thread = await dependencies.checkoutThreadResolver(target.boundCodeThreadId);
     if (thread === undefined || thread.lifecycle !== "active" || thread.projectId !== project.id) {
       return { kind: "unavailable" };
     }

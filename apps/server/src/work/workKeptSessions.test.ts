@@ -9,7 +9,7 @@ import {
 } from "@octant/contracts";
 import type { ProviderConnection } from "@octant/provider-sdk/driver";
 import { OutlivingSessions } from "../providers/outlivingSessions";
-import { stopKeptSessionsOfChangedWorkThreads } from "./workKeptSessions";
+import { stopKeptSessionsOfChangedFolderThreads } from "./workKeptSessions";
 import { workSessionKey, workSessionTerms } from "./workTurnRuntime";
 
 const sessionId = decodeProviderSessionId("97000000-0000-4000-8000-000000000001");
@@ -142,7 +142,7 @@ describe("a kept Work session when its thread changes", () => {
     "stops on an idle thread when %s, read from the committed change",
     async (_name, change) => {
       const { keeper, stopped } = await keptSession();
-      await stopKeptSessionsOfChangedWorkThreads(
+      await stopKeptSessionsOfChangedFolderThreads(
         updated(change as Partial<ThreadWithFolderGrant>),
         reads(keeper),
       );
@@ -153,7 +153,7 @@ describe("a kept Work session when its thread changes", () => {
 
   it("stops on an idle thread the person marks Done", async () => {
     const { keeper, stopped } = await keptSession();
-    await stopKeptSessionsOfChangedWorkThreads(
+    await stopKeptSessionsOfChangedFolderThreads(
       {
         events: [
           {
@@ -174,7 +174,7 @@ describe("a kept Work session when its thread changes", () => {
 
   it("stops when the thread is purged, and keeps the session through a rename", async () => {
     const renamed = await keptSession();
-    await stopKeptSessionsOfChangedWorkThreads(
+    await stopKeptSessionsOfChangedFolderThreads(
       updated({ title: "Renamed" }),
       reads(renamed.keeper),
     );
@@ -182,7 +182,7 @@ describe("a kept Work session when its thread changes", () => {
     expect(renamed.keeper.liveTasks(key)?.tasks).toHaveLength(1);
 
     const purged = await keptSession();
-    await stopKeptSessionsOfChangedWorkThreads(
+    await stopKeptSessionsOfChangedFolderThreads(
       {
         events: [
           {
@@ -231,14 +231,17 @@ describe("a kept Work session when its Project's folders change", () => {
     ],
   ] as const)("stops on an idle thread when %s", async (_name, eventName, committed) => {
     const { keeper, stopped } = await keptSession();
-    await stopKeptSessionsOfChangedWorkThreads(projectChanged(eventName), reads(keeper, committed));
+    await stopKeptSessionsOfChangedFolderThreads(
+      projectChanged(eventName),
+      reads(keeper, committed),
+    );
     expect(stopped).toEqual([String(sessionId)]);
     expect(keeper.liveTasks(key)).toBeUndefined();
   });
 
   it("keeps the session through a Project change that leaves its folders as they were", async () => {
     const { keeper, stopped } = await keptSession();
-    await stopKeptSessionsOfChangedWorkThreads(
+    await stopKeptSessionsOfChangedFolderThreads(
       projectChanged("project.renamed@1"),
       reads(keeper, workProject({ name: "Site, renamed", version: 2 })),
     );
@@ -247,7 +250,7 @@ describe("a kept Work session when its Project's folders change", () => {
 
   it("leaves a session in another Project alone", async () => {
     const { keeper, stopped } = await keptSession();
-    await stopKeptSessionsOfChangedWorkThreads(
+    await stopKeptSessionsOfChangedFolderThreads(
       {
         events: [
           {

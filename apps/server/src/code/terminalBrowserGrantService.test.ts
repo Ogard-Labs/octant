@@ -75,7 +75,10 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-function codeThread(id: string, overrides: Partial<ThreadWithCheckout> = {}): ThreadWithCheckout {
+function checkoutThread(
+  id: string,
+  overrides: Partial<ThreadWithCheckout> = {},
+): ThreadWithCheckout {
   return {
     id,
     checkoutId: ids.checkout,
@@ -131,7 +134,7 @@ function harness(options: HarnessOptions = {}) {
     clock,
   });
   const threads = new Map<string, ThreadWithCheckout>(
-    (options.threads ?? [codeThread(ids.threadA)]).map((thread) => [String(thread.id), thread]),
+    (options.threads ?? [checkoutThread(ids.threadA)]).map((thread) => [String(thread.id), thread]),
   );
   const running = new Set<string>([ids.terminalA, ids.terminalB]);
   const contexts = new Set<string>();
@@ -420,7 +423,7 @@ describe("terminal Browser grant", () => {
     ["archived", { lifecycle: "archived" as const }],
     ["completed", { completedAt: now as never }],
   ])("mints nothing for a thread that is %s", async (_name, overrides) => {
-    const fixture = harness({ threads: [codeThread(ids.threadA, overrides)] });
+    const fixture = harness({ threads: [checkoutThread(ids.threadA, overrides)] });
     expect(await open(fixture)).toEqual({
       kind: "refused",
       outcome: { status: "refused", reason: "thread-not-active" },
@@ -435,7 +438,7 @@ describe("terminal Browser grant", () => {
       outcome: { status: "refused", reason: "browser-unavailable" },
     });
     const constrained = harness({
-      threads: [codeThread(ids.threadA, { toolConstraints: ["octant_terminal"] } as never)],
+      threads: [checkoutThread(ids.threadA, { toolConstraints: ["octant_terminal"] } as never)],
     });
     expect(await open(constrained)).toEqual({
       kind: "refused",
@@ -580,7 +583,9 @@ describe("terminal Browser grant", () => {
   });
 
   it("refuses every effect while the thread is in Plan, without asking", async (context) => {
-    const fixture = harness({ threads: [codeThread(ids.threadA, { executionPolicy: "plan" })] });
+    const fixture = harness({
+      threads: [checkoutThread(ids.threadA, { executionPolicy: "plan" })],
+    });
     const opening = await open(fixture);
     if (opening.kind === "refused")
       return void context.skip("loopback listeners are not permitted");
@@ -606,7 +611,7 @@ describe("terminal Browser grant", () => {
     // A Private page needs no site approval, so a new model changes nothing for a read.
     fixture.threads.set(
       ids.threadA,
-      codeThread(ids.threadA, {
+      checkoutThread(ids.threadA, {
         executionPolicy: "plan",
         modelId: "model-b" as ProviderModelId,
       }),
@@ -624,7 +629,7 @@ describe("terminal Browser grant", () => {
       return void context.skip("loopback listeners are not permitted");
     const { url, token } = environmentOf(fixture, opening);
     const session = await connect(url, token);
-    fixture.threads.set(ids.threadA, codeThread(ids.threadA, { executionPolicy: "plan" }));
+    fixture.threads.set(ids.threadA, checkoutThread(ids.threadA, { executionPolicy: "plan" }));
     expect(
       await session.call({ operation: "navigate", url: "https://example.com/" }),
     ).toMatchObject({ isError: true, data: { error: "plan-mode-read-only" } });
@@ -746,7 +751,9 @@ describe("terminal Browser grant", () => {
     });
 
     it("refuses a call after the terminal closed, whether or not the host was told", async (context) => {
-      const fixture = harness({ threads: [codeThread(ids.threadA), codeThread(ids.threadB)] });
+      const fixture = harness({
+        threads: [checkoutThread(ids.threadA), checkoutThread(ids.threadB)],
+      });
       const quiet = await open(fixture);
       const told = await open(fixture, { threadId: threadB, terminalId: terminalB });
       if (quiet.kind === "refused" || told.kind === "refused") {
@@ -784,7 +791,7 @@ describe("terminal Browser grant", () => {
           return void context.skip("loopback listeners are not permitted");
         const { url, token } = environmentOf(fixture, opening);
         const session = await connect(url, token);
-        fixture.threads.set(ids.threadA, codeThread(ids.threadA, change));
+        fixture.threads.set(ids.threadA, checkoutThread(ids.threadA, change));
         expect(await session.call({ operation: "help" })).toMatchObject({
           isError: true,
           data: { error: "unauthorized" },
@@ -796,7 +803,9 @@ describe("terminal Browser grant", () => {
     );
 
     it("ends every grant of a thread that is archived, completed, or deleted, and of a revoked window or a stopping host", async (context) => {
-      const fixture = harness({ threads: [codeThread(ids.threadA), codeThread(ids.threadB)] });
+      const fixture = harness({
+        threads: [checkoutThread(ids.threadA), checkoutThread(ids.threadB)],
+      });
       const first = await open(fixture);
       const second = await open(fixture, { threadId: threadB, terminalId: terminalB });
       if (first.kind === "refused" || second.kind === "refused") {
@@ -834,7 +843,9 @@ describe("terminal Browser grant", () => {
     });
 
     it("keeps a grant for one thread from driving another thread's Browser", async (context) => {
-      const fixture = harness({ threads: [codeThread(ids.threadA), codeThread(ids.threadB)] });
+      const fixture = harness({
+        threads: [checkoutThread(ids.threadA), checkoutThread(ids.threadB)],
+      });
       const opening = await open(fixture);
       const other = await open(fixture, { threadId: threadB, terminalId: terminalB });
       if (opening.kind === "refused" || other.kind === "refused") {
@@ -1102,7 +1113,7 @@ describe("octant mcp against a terminal Browser grant", () => {
     const cli = typedCli(envOf(fixture, opening));
     await cli.initialize();
     // A lifecycle notice that never arrived: only the call itself finds the thread gone.
-    fixture.threads.set(ids.threadA, codeThread(ids.threadA, { lifecycle: "archived" }));
+    fixture.threads.set(ids.threadA, checkoutThread(ids.threadA, { lifecycle: "archived" }));
 
     const refused = await cli.call({ operation: "help" });
 
@@ -1269,7 +1280,7 @@ it("refuses a stale terminal profile read instead of falling back to the thread'
   ).toMatchObject({ isError: false });
   fixture.threads.set(
     ids.threadA,
-    codeThread(ids.threadA, { modelId: "model-b" as ProviderModelId }),
+    checkoutThread(ids.threadA, { modelId: "model-b" as ProviderModelId }),
   );
   const stale = cli.call({ operation: "snapshot" });
   try {

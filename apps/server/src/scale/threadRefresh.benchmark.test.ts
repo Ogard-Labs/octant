@@ -11,7 +11,7 @@ import {
 import {
   ChatNavigation,
   CodeNavigation,
-  WorkThreadNavigation,
+  FolderThreadNavigation,
   decodeHostAnswer,
 } from "@octant/contracts";
 import { LIST_CHANGES_HEADER, listChangesSchema } from "@octant/contracts/list-changes";
@@ -35,13 +35,13 @@ const modes = ["chat", "work", "code"] as const;
 type Mode = (typeof modes)[number];
 const decodeList = {
   chat: decodeHostAnswer(ChatNavigation),
-  work: decodeHostAnswer(WorkThreadNavigation),
+  work: decodeHostAnswer(FolderThreadNavigation),
   code: decodeHostAnswer(CodeNavigation),
   phone: decodeHostAnswer(ThreadListPage),
 };
 const decodeChanges = {
   chat: decodeHostAnswer(listChangesSchema(ChatNavigation)),
-  work: decodeHostAnswer(listChangesSchema(WorkThreadNavigation)),
+  work: decodeHostAnswer(listChangesSchema(FolderThreadNavigation)),
   code: decodeHostAnswer(listChangesSchema(CodeNavigation)),
   phone: decodeHostAnswer(listChangesSchema(ThreadListPage)),
 };

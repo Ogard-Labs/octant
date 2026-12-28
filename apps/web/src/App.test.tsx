@@ -9,7 +9,7 @@ import {
   reopenTool,
   openAddToolMenu,
   openFromPanelAdd,
-  emptyWorkThreads,
+  emptyFolderThreads,
   codeHomeShellBootstrap,
   composeButton,
   findComposeButton,
@@ -32,7 +32,7 @@ import {
   decodeProviderInstanceId,
   decodeProviderModelId,
   LOCAL_HOST_ID,
-  type CreateManagedCodeThreadCommand,
+  type CreateManagedCheckoutThreadCommand,
   type NavigatorAssistantSnapshot,
   type ShellBootstrap,
   type ShellCommand,
@@ -58,7 +58,7 @@ import {
   decodeChatCommandResult,
   decodeChatEventFrame,
   decodeChatNavigation,
-  decodeChatThreadView,
+  decodeFolderlessThreadView,
 } from "@octant/contracts/chat";
 import { App } from "./App";
 import { troubleshootingAccount } from "./support/troubleshooting.test-fixtures";
@@ -67,7 +67,7 @@ import { composerThreadDrafts } from "./composer/composerThreadDraftStore";
 import { writeThreadArrangement } from "./shell/activityViewModel";
 import { CREATE_HOST_LAST_HEALTHY_STORAGE_KEY } from "./shell/createHostPreference";
 import {
-  archivedChatThread,
+  archivedFolderlessThread,
   bootstrap,
   canvasFetchPassthrough,
   chatShellBootstrap,
@@ -78,14 +78,14 @@ import {
   codeShellBootstrap,
   codes,
   codesRecordingCreates,
-  codeThreadId,
+  checkoutThreadId,
   contextClient,
-  createdChatThreadId,
+  createdFolderlessThreadId,
   credentialHostOperations,
   deferred,
   hostClient,
   observedProvider,
-  oldChatThreadId,
+  oldFolderlessThreadId,
   openAiProvider,
   leaveSettings,
   openSettingsFromSidebar,
@@ -108,7 +108,7 @@ import {
   workProjectId,
   workProjects,
   workShellBootstrap,
-  workThreadId,
+  folderThreadId,
   backFromLaunchHome,
 } from "./App.test-fixtures";
 import { compactionStateFixture, contextFixture } from "./context/contextFixtures";
@@ -273,7 +273,9 @@ describe("App", () => {
         expect(paneBoundary.latest?.codeController.status).toBe("ready");
         // Bootstrap readiness precedes its follow-up batch. Include that real
         // data arrival before measuring an otherwise quiet parent update.
-        expect(paneBoundary.latest?.codeController.followUps.has(String(codeThreadId))).toBe(true);
+        expect(paneBoundary.latest?.codeController.followUps.has(String(checkoutThreadId))).toBe(
+          true,
+        );
         // So is Navigator's first answer, which the pane draws after it.
         expect(navigatorAnswer.rendersBefore).toBeGreaterThanOrEqual(0);
         expect(paneBoundary.renders).toBeGreaterThan(navigatorAnswer.rendersBefore);
@@ -299,7 +301,7 @@ describe("App", () => {
   it("batches streamed Chat reply deltas so the Chat pane commits once per 50 ms beat", async () => {
     // The fake clock measures reply commits, not the nested workspace imports.
     await Promise.all([
-      import("./environment/ChatThreadEnvironment"),
+      import("./environment/FolderlessEnvironment"),
       import("./chat/ChatWorkspace"),
     ]);
     vi.useFakeTimers();
@@ -335,12 +337,12 @@ describe("App", () => {
       const baseBootstrap = await baseChat.bootstrap();
       const threadRecord = baseBootstrap.threads[0];
       if (threadRecord === undefined) throw new Error("Missing chat thread fixture.");
-      const snapshot = decodeChatThreadView({
+      const snapshot = decodeFolderlessThreadView({
         thread: threadRecord,
         turns: [
           {
             id: turnId,
-            threadId: oldChatThreadId,
+            threadId: oldFolderlessThreadId,
             sequence: 1,
             userMessageRef: {
               contentId: prompt.contentId,
@@ -352,7 +354,7 @@ describe("App", () => {
               {
                 id: attemptId,
                 turnId,
-                threadId: oldChatThreadId,
+                threadId: oldFolderlessThreadId,
                 providerInstanceId: threadRecord.providerInstanceId,
                 providerSessionId: "00000000-0000-4000-8000-000000000954",
                 modelId: "model-a",
@@ -396,11 +398,11 @@ describe("App", () => {
           for (let index = 1; index <= 20; index += 1) {
             const delta = chunk(index, `-${index}`);
             yield decodeChatEventFrame({
-              threadId: oldChatThreadId,
+              threadId: oldFolderlessThreadId,
               sequence: index + 1,
               event: {
                 kind: "attempt-response-appended",
-                threadId: oldChatThreadId,
+                threadId: oldFolderlessThreadId,
                 turnId,
                 attemptId,
                 responseRef: reference(delta),
@@ -427,7 +429,7 @@ describe("App", () => {
             surface: {
               kind: "chat-thread",
               id: "00000000-0000-4000-8000-000000000831",
-              threadId: oldChatThreadId,
+              threadId: oldFolderlessThreadId,
               mode: "chat",
               title: "Older chat",
             },
@@ -451,7 +453,9 @@ describe("App", () => {
       await vi.waitFor(() => {
         expect(paneBoundary.latest?.chatController.status).toBe("ready");
         expect(paneBoundary.latest?.codeController.status).toBe("ready");
-        expect(paneBoundary.latest?.codeController.followUps.has(String(codeThreadId))).toBe(true);
+        expect(paneBoundary.latest?.codeController.followUps.has(String(checkoutThreadId))).toBe(
+          true,
+        );
       });
       await act(() => vi.dynamicImportSettled());
       await vi.waitFor(() =>
@@ -519,7 +523,7 @@ describe("App", () => {
       }),
       putEvidence: vi.fn(() => pendingStart.promise),
       thread: vi.fn(async () => {
-        const view = await base.thread(codeThreadId);
+        const view = await base.thread(checkoutThreadId);
         if (createdThread === undefined) throw new Error("Missing thread");
         return { ...view, thread: createdThread };
       }),
@@ -554,7 +558,7 @@ describe("App", () => {
     "moves managed-worktree progress below the first prompt from the %s",
     async (source) => {
       await Promise.all([
-        import("./environment/CodeThreadEnvironment"),
+        import("./environment/CheckoutEnvironment"),
         import("./code/CodeWorkspaceTab"),
         import("./code/CodeWorkspace"),
         import("./code/CodeOverview"),
@@ -562,7 +566,7 @@ describe("App", () => {
       ]);
       const user = userEvent.setup();
       const base = codes();
-      const original = await base.thread(codeThreadId);
+      const original = await base.thread(checkoutThreadId);
       const releaseCheckout = deferred<void>();
       const pendingStart = deferred<Awaited<ReturnType<CodeClient["putEvidence"]>>>();
       let view = original;
@@ -572,7 +576,7 @@ describe("App", () => {
         digest: "a".repeat(64),
         byteLength: promptText.length,
       });
-      const createdWorktree = (command: CreateManagedCodeThreadCommand) => {
+      const createdWorktree = (command: CreateManagedCheckoutThreadCommand) => {
         const checkout = decodeCodeCheckoutIdentity({
           ...original.checkout,
           kind: "managed-worktree",
@@ -606,7 +610,7 @@ describe("App", () => {
             proposal: {
               id: "70000000-0000-4000-8000-000000000003",
               projectId,
-              plannerThreadId: codeThreadId,
+              plannerThreadId: checkoutThreadId,
               title: promptText,
               intent: promptText,
               proposedAt: observedAt,
@@ -834,7 +838,7 @@ describe("App", () => {
         }>,
       }));
       await Promise.all([
-        import("./environment/CodeThreadEnvironment"),
+        import("./environment/CheckoutEnvironment"),
         import("./code/CodeWorkspaceTab"),
         import("./code/CodeWorkspace"),
       ]);
@@ -881,7 +885,7 @@ describe("App", () => {
         }),
         conversationWindow: conversationWindow as never,
         thread: vi.fn(async () => {
-          const view = await base.thread(codeThreadId);
+          const view = await base.thread(checkoutThreadId);
           if (createdThread === undefined) throw new Error("Missing thread");
           return { ...view, thread: createdThread };
         }),
@@ -1622,8 +1626,8 @@ describe("App", () => {
       return element;
     });
     expect(within(directory).getByRole("button", { name: /Octant, Project/ })).toBeVisible();
-    expect(codeApi.thread).toHaveBeenCalledWith(codeThreadId, expect.any(AbortSignal));
-    expect(codeApi.subscribe).toHaveBeenCalledWith(codeThreadId, 0, expect.any(AbortSignal));
+    expect(codeApi.thread).toHaveBeenCalledWith(checkoutThreadId, expect.any(AbortSignal));
+    expect(codeApi.subscribe).toHaveBeenCalledWith(checkoutThreadId, 0, expect.any(AbortSignal));
   });
 
   it("collapses the sidebar to its icon rail and brings it back from the rail", async () => {
@@ -1773,7 +1777,7 @@ describe("App", () => {
     const user = userEvent.setup();
     const api = codes();
     const base = await api.bootstrap();
-    const view = await api.thread(codeThreadId);
+    const view = await api.thread(checkoutThreadId);
     const coordinator = decodeThreadWithCheckout({
       ...view.thread,
       id: "00000000-0000-4000-8000-000000000893",
@@ -1885,7 +1889,7 @@ describe("App", () => {
     const user = userEvent.setup();
     const api = codes();
     const base = await api.bootstrap();
-    const view = await api.thread(codeThreadId);
+    const view = await api.thread(checkoutThreadId);
     const serverProjectId = "00000000-0000-4000-8000-0000000008a1";
     serverProjectsStub.projects = [
       {
@@ -1949,7 +1953,7 @@ describe("App", () => {
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
-        workThreadClient={emptyWorkThreads()}
+        folderThreadClient={emptyFolderThreads()}
         providerClient={providers()}
         shellClient={client(codeShellBootstrap())}
       />,
@@ -2170,7 +2174,7 @@ describe("App", () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = typeof input === "string" ? input : input.toString();
       if (url.includes("/api/chat/archived")) {
-        return new Response(JSON.stringify({ threads: [archivedChatThread()] }), {
+        return new Response(JSON.stringify({ threads: [archivedFolderlessThread()] }), {
           status: 200,
           headers: { "content-type": "application/json" },
         });
@@ -2362,7 +2366,7 @@ describe("App", () => {
     const emptyThread = chatApi.thread;
     chatApi.thread = vi.fn(async (...input: Parameters<typeof emptyThread>) => {
       const view = await emptyThread(...input);
-      return decodeChatThreadView({
+      return decodeFolderlessThreadView({
         ...view,
         turns: [
           {
@@ -2458,12 +2462,12 @@ describe("App", () => {
     const baseChat = chats();
     const threadRecord = (await baseChat.bootstrap()).threads[0];
     if (threadRecord === undefined) throw new Error("Missing chat thread fixture.");
-    const snapshot = decodeChatThreadView({
+    const snapshot = decodeFolderlessThreadView({
       thread: threadRecord,
       turns: [
         {
           id: turnId,
-          threadId: oldChatThreadId,
+          threadId: oldFolderlessThreadId,
           sequence: 1,
           userMessageRef: {
             contentId: prompt.contentId,
@@ -2475,7 +2479,7 @@ describe("App", () => {
             {
               id: "00000000-0000-4000-8000-000000000973",
               turnId,
-              threadId: oldChatThreadId,
+              threadId: oldFolderlessThreadId,
               providerInstanceId: threadRecord.providerInstanceId,
               providerSessionId: "00000000-0000-4000-8000-000000000974",
               modelId: "model-a",
@@ -2524,7 +2528,7 @@ describe("App", () => {
               surface: {
                 kind: "chat-thread",
                 id: "00000000-0000-4000-8000-000000000976",
-                threadId: oldChatThreadId,
+                threadId: oldFolderlessThreadId,
                 mode: "chat",
                 title: "Older chat",
               },
@@ -2562,9 +2566,13 @@ describe("App", () => {
     expect(await screen.findByRole("heading", { name: "Older chat" })).toBeVisible();
     expect(await screen.findByRole("heading", { name: "Exact created chat" })).toBeVisible();
     await waitFor(() => {
-      expect(chatApi.subscribe).toHaveBeenCalledWith(oldChatThreadId, 0, expect.any(AbortSignal));
       expect(chatApi.subscribe).toHaveBeenCalledWith(
-        createdChatThreadId,
+        oldFolderlessThreadId,
+        0,
+        expect.any(AbortSignal),
+      );
+      expect(chatApi.subscribe).toHaveBeenCalledWith(
+        createdFolderlessThreadId,
         0,
         expect.any(AbortSignal),
       );
@@ -2590,7 +2598,7 @@ describe("App", () => {
         ...value,
         threads: [
           ...value.threads,
-          { ...first, id: createdChatThreadId, title: "Exact created chat" },
+          { ...first, id: createdFolderlessThreadId, title: "Exact created chat" },
         ],
       };
     });
@@ -2690,7 +2698,7 @@ describe("App", () => {
         "http://127.0.0.1:13773/api/threads/hand-off",
         expect.objectContaining({
           method: "POST",
-          body: JSON.stringify({ mode: "code", threadId: String(codeThreadId) }),
+          body: JSON.stringify({ mode: "code", threadId: String(checkoutThreadId) }),
         }),
       ),
     );
@@ -2798,7 +2806,7 @@ describe("App", () => {
           decodeChatCommandResult({
             kind: "thread-created",
             thread: {
-              id: createdChatThreadId,
+              id: createdFolderlessThreadId,
               providerInstanceId: instance.id,
               modelId: model.id,
               title: "Troubleshoot Octant",
@@ -2884,7 +2892,7 @@ describe("App", () => {
         expect(JSON.stringify(creation)).not.toContain("Edited but unsent.");
         expect(turn?.[0]).toMatchObject({
           kind: "send-tools-off-chat-turn",
-          threadId: createdChatThreadId,
+          threadId: createdFolderlessThreadId,
           prompt: "Edited but unsent.",
         });
         expect(reads).toEqual(["GET /api/diagnostics/triage"]);
@@ -2900,7 +2908,7 @@ describe("App", () => {
           kind: "create-tools-off-chat-thread",
           reviewedEndpointDigest: digest,
         });
-        expect(composerThreadDrafts.read("chat", String(createdChatThreadId))?.text).not.toBe(
+        expect(composerThreadDrafts.read("chat", String(createdFolderlessThreadId))?.text).not.toBe(
           "Edited but unsent.",
         );
       }
@@ -3071,7 +3079,7 @@ describe("App", () => {
     stubInboxRequests([
       {
         ...otherThreadSuggestion,
-        threadId: String(codeThreadId),
+        threadId: String(checkoutThreadId),
         threadTitle: "Controller foundation",
       },
     ]);
@@ -3264,7 +3272,7 @@ describe("App", () => {
   it("opens Decisions in the active thread's side panel and keeps Inbox independent", async () => {
     const local = {
       ...otherThreadSuggestion,
-      threadId: String(codeThreadId),
+      threadId: String(checkoutThreadId),
       threadTitle: "Controller foundation",
       text: "Should we keep the controller?",
       deferralKey: "d".repeat(64),
@@ -3416,13 +3424,13 @@ describe("App", () => {
 
     expect(chatApi.execute).toHaveBeenCalledWith({
       kind: "create-chat-thread",
-      threadId: createdChatThreadId,
+      threadId: createdFolderlessThreadId,
       title: "New chat",
     });
     expect(chatApi.execute).toHaveBeenCalledWith(
       expect.objectContaining({
         kind: "send-chat-turn",
-        threadId: createdChatThreadId,
+        threadId: createdFolderlessThreadId,
         prompt: "New chat",
       }),
     );
@@ -3435,7 +3443,7 @@ describe("App", () => {
           kind: "open-surface",
           surface: expect.objectContaining({
             kind: "chat-thread",
-            threadId: createdChatThreadId,
+            threadId: createdFolderlessThreadId,
           }),
         }),
       }),
@@ -3601,13 +3609,13 @@ describe("App", () => {
       expect(chatApi.execute).toHaveBeenCalledWith(
         expect.objectContaining({
           kind: "change-chat-provider",
-          threadId: createdChatThreadId,
+          threadId: createdFolderlessThreadId,
           modelOptionValues: { effort: "high" },
         }),
       );
       expect(chatApi.execute).toHaveBeenCalledWith({
         kind: "create-chat-thread",
-        threadId: createdChatThreadId,
+        threadId: createdFolderlessThreadId,
         projectId,
         title: "Prepare launch brief",
       });
@@ -3616,7 +3624,7 @@ describe("App", () => {
           expect.objectContaining({
             kind: "send-chat-turn",
             expectedVersion: 2,
-            threadId: createdChatThreadId,
+            threadId: createdFolderlessThreadId,
             prompt: "Prepare launch brief",
           }),
         );
@@ -3634,7 +3642,7 @@ describe("App", () => {
               mode: "chat",
               surface: expect.objectContaining({
                 kind: "chat-thread",
-                threadId: createdChatThreadId,
+                threadId: createdFolderlessThreadId,
               }),
             }),
           }),
@@ -3807,17 +3815,17 @@ describe("App", () => {
     expect(screen.queryByRole("region", { name: "Workspace pane: Exact created chat" })).toBeNull();
     expect(chatApi.execute).toHaveBeenCalledWith({
       kind: "create-chat-thread",
-      threadId: createdChatThreadId,
+      threadId: createdFolderlessThreadId,
       projectId,
       title: "Prepare launch brief",
     });
     expect(chatApi.execute).not.toHaveBeenCalledWith(
       expect.objectContaining({ kind: "send-chat-turn" }),
     );
-    expect(composerThreadDrafts.read("chat", createdChatThreadId)).toBeUndefined();
+    expect(composerThreadDrafts.read("chat", createdFolderlessThreadId)).toBeUndefined();
     expect([...firstSendDisk.values()]).toMatchObject([
       {
-        firstSend: { threadId: createdChatThreadId, phase: "created" },
+        firstSend: { threadId: createdFolderlessThreadId, phase: "created" },
         draft: { text: "Prepare launch brief" },
       },
     ]);
@@ -3872,7 +3880,7 @@ describe("App", () => {
     expect(chatApi.execute).not.toHaveBeenCalledWith(
       expect.objectContaining({ kind: "send-chat-turn" }),
     );
-    expect(composerThreadDrafts.read("chat", createdChatThreadId)).toBeUndefined();
+    expect(composerThreadDrafts.read("chat", createdFolderlessThreadId)).toBeUndefined();
     expect(await screen.findByRole("button", { name: "Restore draft" })).toBeVisible();
   });
 
@@ -3946,7 +3954,7 @@ describe("App", () => {
         }),
       }),
     );
-    expect(composerThreadDrafts.read("chat", createdChatThreadId)).toBeUndefined();
+    expect(composerThreadDrafts.read("chat", createdFolderlessThreadId)).toBeUndefined();
     expect(await screen.findByRole("button", { name: "Check again" })).toBeVisible();
   });
 
@@ -3960,7 +3968,7 @@ describe("App", () => {
         return decodeChatCommandResult({
           kind: "thread-updated",
           thread: {
-            id: createdChatThreadId,
+            id: createdFolderlessThreadId,
             title: "Exact created chat",
             lifecycle: "active",
             providerInstanceId: command.providerInstanceId,
@@ -3997,7 +4005,7 @@ describe("App", () => {
 
     expect(execute).toHaveBeenCalledWith({
       kind: "change-chat-provider",
-      threadId: createdChatThreadId,
+      threadId: createdFolderlessThreadId,
       expectedVersion: 1,
       providerInstanceId: "90000000-0000-4000-8000-000000000001",
       modelId: "gpt-5",
@@ -4005,7 +4013,7 @@ describe("App", () => {
     expect(execute).toHaveBeenCalledWith({
       kind: "send-chat-turn",
       submissionId: expect.any(String),
-      threadId: createdChatThreadId,
+      threadId: createdFolderlessThreadId,
       expectedVersion: 2,
       prompt: "Use GPT-5",
       // The first message was typed into the welcome composer.
@@ -4382,7 +4390,7 @@ describe("App", () => {
       decodeChatCommandResult({
         kind: "thread-created",
         thread: {
-          id: createdChatThreadId,
+          id: createdFolderlessThreadId,
           title: "Exact created chat",
           lifecycle: "active",
           providerInstanceId: "10000000-0000-4000-8000-000000000001",
@@ -4401,12 +4409,12 @@ describe("App", () => {
   it("enables overview Start task and opens the created Work thread", async () => {
     const user = userEvent.setup();
     const shellApi = client(workShellBootstrap());
-    const workThreadClient = {
+    const folderThreadClient = {
       bootstrap: vi.fn(async () => ({ threads: [] })),
       execute: vi.fn(async () => ({
         kind: "thread-created" as const,
         thread: decodeThreadWithFolderGrant({
-          id: workThreadId,
+          id: folderThreadId,
           projectId: workProjectId,
           title: "Draft brief",
           lifecycle: "active",
@@ -4423,11 +4431,14 @@ describe("App", () => {
     const workTurnClient = {
       putAttachment: vi.fn(),
       startFirstTurn: vi.fn(
-        async ({ requestId, turnId }: import("@octant/contracts").StartWorkThreadTurnCommand) => ({
+        async ({
+          requestId,
+          turnId,
+        }: import("@octant/contracts").StartFolderThreadTurnCommand) => ({
           kind: "accepted",
           turn: {
             requestId,
-            threadId: workThreadId,
+            threadId: folderThreadId,
             turnId,
             projectId: workProjectId,
             authority: {
@@ -4459,7 +4470,7 @@ describe("App", () => {
       ),
       lookupFirstTurn: vi.fn(),
       cancelFirstTurn: vi.fn(),
-      transcript: vi.fn(async () => ({ threadId: workThreadId, turns: [] })),
+      transcript: vi.fn(async () => ({ threadId: folderThreadId, turns: [] })),
     };
     vi.stubGlobal(
       "fetch",
@@ -4490,7 +4501,7 @@ describe("App", () => {
     render(
       <App
         contextClient={contextClient()}
-        workThreadClient={workThreadClient as never}
+        folderThreadClient={folderThreadClient as never}
         workTurnClient={workTurnClient as never}
         hostClient={hostClient() as never}
         isNarrow={false}
@@ -4514,7 +4525,7 @@ describe("App", () => {
     await user.click(start);
 
     await waitFor(() => expect(workTurnClient.startFirstTurn).toHaveBeenCalledOnce());
-    expect(workThreadClient.execute).toHaveBeenCalledWith({
+    expect(folderThreadClient.execute).toHaveBeenCalledWith({
       kind: "create-work-thread",
       threadId: expect.any(String),
       projectId: workProjectId,
@@ -4526,13 +4537,13 @@ describe("App", () => {
       workingDirectory: ".",
     });
     expect(workTurnClient.putAttachment).toHaveBeenCalledWith(
-      expect.objectContaining({ threadId: workThreadId, displayName: "brief.txt" }),
+      expect.objectContaining({ threadId: folderThreadId, displayName: "brief.txt" }),
     );
     expect(workTurnClient.startFirstTurn).toHaveBeenCalledWith({
       attachmentIds: [workTurnClient.putAttachment.mock.calls[0]?.[0].attachmentId],
       kind: "start-work-thread-turn",
       requestId: expect.any(String),
-      threadId: workThreadId,
+      threadId: folderThreadId,
       turnId: expect.any(String),
       prompt: "Draft brief",
       authority: {
@@ -4555,7 +4566,7 @@ describe("App", () => {
           mode: "work",
           surface: expect.objectContaining({
             kind: "work-thread",
-            threadId: workThreadId,
+            threadId: folderThreadId,
           }),
         }),
       }),
@@ -4565,8 +4576,8 @@ describe("App", () => {
   it("keeps an uncertain first Work request private when its response is lost", async () => {
     const user = userEvent.setup();
     const shellApi = client(workShellBootstrap());
-    const createdWorkThread = decodeThreadWithFolderGrant({
-      id: workThreadId,
+    const createdFolderThread = decodeThreadWithFolderGrant({
+      id: folderThreadId,
       projectId: workProjectId,
       title: "Draft brief",
       lifecycle: "active",
@@ -4578,11 +4589,11 @@ describe("App", () => {
       createdAt: "2026-07-26T09:30:00.000Z" as never,
       updatedAt: "2026-07-26T09:30:00.000Z" as never,
     });
-    const workThreadClient = {
-      bootstrap: vi.fn(async () => ({ threads: [createdWorkThread] })),
+    const folderThreadClient = {
+      bootstrap: vi.fn(async () => ({ threads: [createdFolderThread] })),
       execute: vi.fn(async () => ({
         kind: "thread-created" as const,
-        thread: createdWorkThread,
+        thread: createdFolderThread,
       })),
     };
     const workTurnClient = {
@@ -4591,7 +4602,7 @@ describe("App", () => {
       }),
       lookupFirstTurn: vi.fn(),
       cancelFirstTurn: vi.fn(),
-      transcript: vi.fn(async () => ({ threadId: workThreadId, turns: [] })),
+      transcript: vi.fn(async () => ({ threadId: folderThreadId, turns: [] })),
     };
     vi.stubGlobal(
       "fetch",
@@ -4623,7 +4634,7 @@ describe("App", () => {
       render(
         <App
           contextClient={contextClient()}
-          workThreadClient={workThreadClient as never}
+          folderThreadClient={folderThreadClient as never}
           workTurnClient={workTurnClient as never}
           hostClient={hostClient() as never}
           isNarrow={false}
@@ -4660,7 +4671,7 @@ describe("App", () => {
     workTurnClient.lookupFirstTurn.mockResolvedValue({
       kind: "accepted",
       turn: {
-        threadId: workThreadId,
+        threadId: folderThreadId,
         requestId: saved.requestId,
         turnId: saved.turnId,
         projectId: workProjectId,
@@ -4674,7 +4685,7 @@ describe("App", () => {
     await user.click(screen.getByRole("button", { name: "Check again" }));
     expect(await screen.findByRole("button", { name: "Open thread" })).toBeVisible();
     expect(workTurnClient.startFirstTurn).toHaveBeenCalledOnce();
-    expect(workThreadClient.execute).toHaveBeenCalledOnce();
+    expect(folderThreadClient.execute).toHaveBeenCalledOnce();
   });
 
   it("keeps an interrupted Work overview start for checking before another create", async () => {
@@ -4694,7 +4705,7 @@ describe("App", () => {
         })),
       })),
     });
-    const workThreadClient = {
+    const folderThreadClient = {
       bootstrap: vi.fn(async () => ({ threads: [] })),
       execute: vi.fn(async () => {
         throw new Error("Work Project is unavailable for this window.");
@@ -4704,7 +4715,7 @@ describe("App", () => {
       startFirstTurn: vi.fn(),
       lookupFirstTurn: vi.fn(),
       cancelFirstTurn: vi.fn(),
-      transcript: vi.fn(async () => ({ threadId: workThreadId, turns: [] })),
+      transcript: vi.fn(async () => ({ threadId: folderThreadId, turns: [] })),
     };
     vi.stubGlobal(
       "fetch",
@@ -4735,7 +4746,7 @@ describe("App", () => {
     render(
       <App
         contextClient={contextClient()}
-        workThreadClient={workThreadClient as never}
+        folderThreadClient={folderThreadClient as never}
         workTurnClient={workTurnClient as never}
         hostClient={hostClient() as never}
         isNarrow={false}
@@ -4755,7 +4766,7 @@ describe("App", () => {
     await user.type(prompt, "Keep this overview draft");
     await user.click(screen.getByRole("button", { name: "Start thread" }));
 
-    expect(workThreadClient.execute).toHaveBeenCalledWith(
+    expect(folderThreadClient.execute).toHaveBeenCalledWith(
       expect.objectContaining({
         kind: "create-work-thread",
         modelOptionValues: { effort: "high" },
@@ -4774,12 +4785,12 @@ describe("App", () => {
   it("creates a Work thread from a draft tab and opens the authoritative thread tab", async () => {
     const user = userEvent.setup();
     const shellApi = client(workDraftShellBootstrap());
-    const workThreadClient = {
+    const folderThreadClient = {
       bootstrap: vi.fn(async () => ({ threads: [] })),
       execute: vi.fn(async () => ({
         kind: "thread-created" as const,
         thread: decodeThreadWithFolderGrant({
-          id: workThreadId,
+          id: folderThreadId,
           projectId: workProjectId,
           title: "Release checklist",
           lifecycle: "active",
@@ -4798,13 +4809,13 @@ describe("App", () => {
       startFirstTurn: vi.fn(async () => ({ kind: "accepted", turn: { status: "accepted" } })),
       lookupFirstTurn: vi.fn(),
       cancelFirstTurn: vi.fn(),
-      transcript: vi.fn(async () => ({ threadId: workThreadId, turns: [] })),
+      transcript: vi.fn(async () => ({ threadId: folderThreadId, turns: [] })),
     };
 
     render(
       <App
         contextClient={contextClient()}
-        workThreadClient={workThreadClient as never}
+        folderThreadClient={folderThreadClient as never}
         workTurnClient={workTurnClient as never}
         hostClient={hostClient() as never}
         isNarrow={false}
@@ -4822,7 +4833,7 @@ describe("App", () => {
     );
     await user.click(screen.getByRole("button", { name: "Create thread" }));
 
-    expect(workThreadClient.execute).toHaveBeenCalledWith({
+    expect(folderThreadClient.execute).toHaveBeenCalledWith({
       kind: "create-work-thread",
       threadId: expect.any(String),
       projectId: workProjectId,
@@ -4836,7 +4847,7 @@ describe("App", () => {
     expect(workTurnClient.startFirstTurn).toHaveBeenCalledWith(
       expect.objectContaining({
         kind: "start-work-thread-turn",
-        threadId: workThreadId,
+        threadId: folderThreadId,
         prompt: "Release checklist",
         authority: expect.objectContaining({
           hostId: "local",
@@ -4859,7 +4870,7 @@ describe("App", () => {
           mode: "work",
           surface: expect.objectContaining({
             kind: "work-thread",
-            threadId: workThreadId,
+            threadId: folderThreadId,
           }),
         }),
       }),
@@ -4869,19 +4880,19 @@ describe("App", () => {
   it("starts a Work thread with ⌘↩ without opening it, and reports a first-turn refusal to the stayed composer", async () => {
     const user = userEvent.setup();
     const shellApi = client(workDraftShellBootstrap());
-    const secondWorkThreadId = "77777777-7777-4777-8777-777777777772";
+    const secondFolderThreadId = "77777777-7777-4777-8777-777777777772";
     vi.mocked(firstSendStore.newFirstSendThreadId)
-      .mockReturnValueOnce(workThreadId)
-      .mockReturnValueOnce(secondWorkThreadId);
+      .mockReturnValueOnce(folderThreadId)
+      .mockReturnValueOnce(secondFolderThreadId);
     let createCount = 0;
-    const workThreadClient = {
+    const folderThreadClient = {
       bootstrap: vi.fn(async () => ({ threads: [] })),
       execute: vi.fn(async (command: { readonly title?: string }) => {
         createCount += 1;
         return {
           kind: "thread-created" as const,
           thread: decodeThreadWithFolderGrant({
-            id: createCount === 1 ? workThreadId : secondWorkThreadId,
+            id: createCount === 1 ? folderThreadId : secondFolderThreadId,
             projectId: workProjectId,
             title: command.title ?? "Background work",
             lifecycle: "active",
@@ -4910,13 +4921,13 @@ describe("App", () => {
         })),
       lookupFirstTurn: vi.fn(),
       cancelFirstTurn: vi.fn(),
-      transcript: vi.fn(async () => ({ threadId: workThreadId, turns: [] })),
+      transcript: vi.fn(async () => ({ threadId: folderThreadId, turns: [] })),
     };
 
     render(
       <App
         contextClient={contextClient()}
-        workThreadClient={workThreadClient as never}
+        folderThreadClient={folderThreadClient as never}
         workTurnClient={workTurnClient as never}
         hostClient={hostClient() as never}
         isNarrow={false}
@@ -4932,7 +4943,7 @@ describe("App", () => {
     await user.type(prompt, "Stay on work");
     await user.keyboard("{Meta>}{Enter}{/Meta}");
 
-    await waitFor(() => expect(workThreadClient.execute).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(folderThreadClient.execute).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(workTurnClient.startFirstTurn).toHaveBeenCalledTimes(1));
     expect(await screen.findByText("Thread started")).toBeVisible();
     expect(prompt).toHaveValue("");
@@ -4963,10 +4974,10 @@ describe("App", () => {
         }),
       }),
     );
-    expect(composerThreadDrafts.read("work", secondWorkThreadId)).toBeUndefined();
+    expect(composerThreadDrafts.read("work", secondFolderThreadId)).toBeUndefined();
     expect([...firstSendDisk.values()]).toMatchObject([
       {
-        firstSend: { threadId: secondWorkThreadId, phase: "refused" },
+        firstSend: { threadId: secondFolderThreadId, phase: "refused" },
         draft: { text: "Second work fails" },
       },
     ]);
@@ -4975,7 +4986,7 @@ describe("App", () => {
   it("preserves the Work draft tab when create fails before a first turn", async () => {
     const user = userEvent.setup();
     const shellApi = client(workDraftShellBootstrap());
-    const workThreadClient = {
+    const folderThreadClient = {
       bootstrap: vi.fn(async () => ({ threads: [] })),
       execute: vi.fn(async () => {
         throw new Error("Selected provider is unavailable.");
@@ -4985,13 +4996,13 @@ describe("App", () => {
       startFirstTurn: vi.fn(),
       lookupFirstTurn: vi.fn(),
       cancelFirstTurn: vi.fn(),
-      transcript: vi.fn(async () => ({ threadId: workThreadId, turns: [] })),
+      transcript: vi.fn(async () => ({ threadId: folderThreadId, turns: [] })),
     };
 
     render(
       <App
         contextClient={contextClient()}
-        workThreadClient={workThreadClient as never}
+        folderThreadClient={folderThreadClient as never}
         workTurnClient={workTurnClient as never}
         hostClient={hostClient() as never}
         isNarrow={false}
@@ -5007,7 +5018,7 @@ describe("App", () => {
     await user.type(prompt, "Do not lose this Work draft");
     await user.click(screen.getByRole("button", { name: "Create thread" }));
 
-    expect(workThreadClient.execute).toHaveBeenCalled();
+    expect(folderThreadClient.execute).toHaveBeenCalled();
     expect(workTurnClient.startFirstTurn).not.toHaveBeenCalled();
     expect(await screen.findByRole("button", { name: "Check again" })).toBeVisible();
     expect([...firstSendDisk.values()]).toMatchObject([
@@ -5027,7 +5038,7 @@ describe("App", () => {
       const latestSent = snapshot.latestSent;
       const capacity = snapshot.capacity;
       const displayLabel =
-        String(subject.aggregateId) === String(createdChatThreadId)
+        String(subject.aggregateId) === String(createdFolderlessThreadId)
           ? "Exact created chat"
           : "Older chat";
       return {
@@ -5082,7 +5093,7 @@ describe("App", () => {
     await waitFor(() =>
       expect(contextApi.inspect).toHaveBeenCalledWith(
         {
-          subject: { aggregateType: "chat-thread", aggregateId: String(createdChatThreadId) },
+          subject: { aggregateType: "chat-thread", aggregateId: String(createdFolderlessThreadId) },
         },
         expect.any(AbortSignal),
       ),
@@ -5110,7 +5121,7 @@ describe("App", () => {
     expect(inspect.mock.calls.length).toBe(inspectCalls);
     // The focused thread's compaction state is read from the host for its subject.
     expect(readCompaction).toHaveBeenCalledWith(
-      { aggregateType: "chat-thread", aggregateId: String(createdChatThreadId) },
+      { aggregateType: "chat-thread", aggregateId: String(createdFolderlessThreadId) },
       expect.any(AbortSignal),
     );
     expect(within(popover).getByRole("button", { name: "Compact session" })).toBeEnabled();
@@ -5149,7 +5160,10 @@ describe("App", () => {
         shellClient={client(splitChatShellBootstrap())}
       />,
     );
-    const subject = { aggregateType: "chat-thread", aggregateId: String(createdChatThreadId) };
+    const subject = {
+      aggregateType: "chat-thread",
+      aggregateId: String(createdFolderlessThreadId),
+    };
     await waitFor(() =>
       expect(contextApi.inspect).toHaveBeenCalledWith({ subject }, expect.any(AbortSignal)),
     );
@@ -5183,7 +5197,7 @@ describe("App", () => {
         const latestSent = snapshot.latestSent;
         const capacity = snapshot.capacity;
         const displayLabel =
-          String(subject.aggregateId) === String(createdChatThreadId)
+          String(subject.aggregateId) === String(createdFolderlessThreadId)
             ? "Exact created chat"
             : "Older chat";
         return {
@@ -5234,7 +5248,7 @@ describe("App", () => {
     await waitFor(() =>
       expect(contextApi.inspect).toHaveBeenCalledWith(
         {
-          subject: { aggregateType: "chat-thread", aggregateId: String(oldChatThreadId) },
+          subject: { aggregateType: "chat-thread", aggregateId: String(oldFolderlessThreadId) },
         },
         expect.any(AbortSignal),
       ),
@@ -5291,12 +5305,13 @@ describe("App", () => {
     const shellApi = client();
     const codeApi = codes();
     const codeValue = await codeApi.bootstrap();
-    const codeThread = codeValue.threads[0];
-    if (codeThread === undefined) throw new Error("Expected the Code bootstrap to hold a thread.");
+    const checkoutThread = codeValue.threads[0];
+    if (checkoutThread === undefined)
+      throw new Error("Expected the Code bootstrap to hold a thread.");
     const runtime = [
       {
         executing: false,
-        threadId: codeThread.id,
+        threadId: checkoutThread.id,
         checkoutChip: { checkoutKind: "managed-worktree", label: "feature/sidebar" },
       },
     ] as const;
@@ -5857,7 +5872,7 @@ describe("App", () => {
       surface: {
         kind: "chat-thread",
         id: "00000000-0000-4000-8000-000000000894" as never,
-        threadId: oldChatThreadId as never,
+        threadId: oldFolderlessThreadId as never,
         mode: "chat",
         title: "Older chat",
       },
@@ -6158,7 +6173,7 @@ describe("App", () => {
     async (returnThrough) => {
       const user = userEvent.setup();
       const packet = resultPacketFixture({
-        parentThreadId: decodeAgentRunParentThreadId(String(codeThreadId)),
+        parentThreadId: decodeAgentRunParentThreadId(String(checkoutThreadId)),
       });
       const reviewMetadata = {
         capturedAt: packet.occurredAt,
@@ -6234,7 +6249,7 @@ describe("App", () => {
       };
       const codeApi = codes();
       const bootstrap = await codeApi.bootstrap();
-      const original = await codeApi.thread(codeThreadId);
+      const original = await codeApi.thread(checkoutThreadId);
       const otherId = decodeThreadId("00000000-0000-4000-8000-000000000807");
       const otherThread = { ...original.thread, id: otherId, title: "Another Code thread" };
       vi.mocked(codeApi.bootstrap).mockResolvedValue({
@@ -6386,7 +6401,7 @@ describe("App", () => {
       read: vi.fn(async () => ({
         plan: {
           id: "20000000-0000-4000-8000-000000000001",
-          threadId: String(codeThreadId),
+          threadId: String(checkoutThreadId),
           revisionId: "30000000-0000-4000-8000-000000000001",
           title: "Land the replay fix",
           status: "proposed",
@@ -6592,7 +6607,7 @@ describe("App", () => {
     expect(screen.queryByRole("button", { name: /Right sidebar/ })).not.toBeInTheDocument();
   });
 
-  const otherCodeThreadId = decodeThreadId("00000000-0000-4000-8000-0000000006a1");
+  const otherCheckoutThreadId = decodeThreadId("00000000-0000-4000-8000-0000000006a1");
 
   /** The Code host knowing one more thread, which lives in "Other repo". */
   function codesWithOtherProjectThread() {
@@ -6601,7 +6616,7 @@ describe("App", () => {
       ...view,
       thread: {
         ...view.thread,
-        id: otherCodeThreadId,
+        id: otherCheckoutThreadId,
         projectId: otherProjectId,
         title: "Other repo thread",
       },
@@ -6628,7 +6643,7 @@ describe("App", () => {
       }),
       thread: vi.fn(async (threadId: Parameters<typeof base.thread>[0]) => {
         const view = await base.thread(threadId);
-        return String(threadId) === String(otherCodeThreadId)
+        return String(threadId) === String(otherCheckoutThreadId)
           ? ((await otherThread(view)) as never)
           : view;
       }),
@@ -6669,7 +6684,7 @@ describe("App", () => {
           : {
               kind: "code-overview",
               id: "00000000-0000-4000-8000-000000000641" as never,
-              threadId: otherCodeThreadId,
+              threadId: otherCheckoutThreadId,
               mode: "code",
               title: "Other repo thread",
             },
@@ -6825,7 +6840,7 @@ describe("App", () => {
       listToolApprovals: vi.fn(async () => [
         {
           approvalId: "a0000000-0000-4000-8000-0000000006b1",
-          threadId: String(otherCodeThreadId),
+          threadId: String(otherCheckoutThreadId),
           projectId: String(otherProjectId),
           extensionId: "a0000000-0000-4000-8000-0000000006b2",
           packageId: "a0000000-0000-4000-8000-0000000006b3",
@@ -7030,7 +7045,7 @@ describe("App", () => {
     };
     const base = codes();
     const initial = await base.bootstrap();
-    let view = await base.thread(codeThreadId);
+    let view = await base.thread(checkoutThreadId);
     const checkout = decodeCodeCheckoutIdentity({
       ...view.checkout,
       id: "40000000-0000-4000-8000-000000000842",
@@ -7497,7 +7512,7 @@ describe("App", () => {
       ...listed,
       runtime: [
         {
-          threadId: codeThreadId,
+          threadId: checkoutThreadId,
           executing: false,
           awaitingInput: true,
           awaitingKind: "user-input",
@@ -7529,7 +7544,7 @@ describe("App", () => {
     // Its turn ended after this window last read the host, so the sidebar and
     // Home both say Finished.
     createCodeReadCursorStore().seedBaseline(0);
-    const activity = [{ threadId: codeThreadId, lastSequence: 40 }];
+    const activity = [{ threadId: checkoutThreadId, lastSequence: 40 }];
     const codeBootstrap = await codeApi.bootstrap();
     vi.mocked(codeApi.bootstrap).mockResolvedValue({ ...codeBootstrap, activity } as never);
     const listed = await codeApi.navigation();
@@ -7542,7 +7557,7 @@ describe("App", () => {
           generatedAt: "2026-07-21T12:00:00.000Z",
           cards: [
             {
-              threadId: codeThreadId,
+              threadId: checkoutThreadId,
               projectId,
               checkoutKind: "managed-worktree",
               title: "Controller foundation",
@@ -7634,7 +7649,7 @@ describe("App", () => {
                         stop: { status: "available", confirmationRequired: false },
                         projectId,
                         projectName: "Octant",
-                        thread: { threadId: codeThreadId, title: "Controller foundation" },
+                        thread: { threadId: checkoutThreadId, title: "Controller foundation" },
                       },
                     ],
                   },
@@ -7656,7 +7671,7 @@ describe("App", () => {
     };
     const context = {
       contextId: "60000000-0000-4000-8000-000000000001",
-      threadId: codeThreadId,
+      threadId: checkoutThreadId,
       actionId: "70000000-0000-4000-8000-000000000001",
       correlationId: "80000000-0000-4000-8000-000000000001",
       authority,
@@ -7670,13 +7685,21 @@ describe("App", () => {
       state: "active",
       createdAt: "2026-07-21T12:00:00.000Z",
     };
-    const running = { status: "running", threadId: codeThreadId, context, evidence: [] };
+    const running = { status: "running", threadId: checkoutThreadId, context, evidence: [] };
     const browser = {
-      resolve: vi.fn(async () => ({ threadId: codeThreadId, authority })),
+      resolve: vi.fn(async () => ({ threadId: checkoutThreadId, authority })),
       create: vi.fn(async () => running),
       inspect: vi.fn(async () => running),
-      inspectThread: vi.fn(async () => ({ status: "ready", threadId: codeThreadId, evidence: [] })),
-      releaseThread: vi.fn(async () => ({ status: "ready", threadId: codeThreadId, evidence: [] })),
+      inspectThread: vi.fn(async () => ({
+        status: "ready",
+        threadId: checkoutThreadId,
+        evidence: [],
+      })),
+      releaseThread: vi.fn(async () => ({
+        status: "ready",
+        threadId: checkoutThreadId,
+        evidence: [],
+      })),
       act: vi.fn(async () => running),
       cancel: vi.fn(async () => running),
       stop: vi.fn(async () => running),

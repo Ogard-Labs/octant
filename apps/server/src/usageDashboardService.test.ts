@@ -25,11 +25,11 @@ const now = "2026-07-24T12:00:00.000Z";
 const ids = {
   provider: "67000000-0000-4000-8000-000000000001",
   project: "67000000-0000-4000-8000-000000000002",
-  chatThread: "67000000-0000-4000-8000-000000000003",
-  codeThread: "67000000-0000-4000-8000-000000000004",
+  folderlessThread: "67000000-0000-4000-8000-000000000003",
+  checkoutThread: "67000000-0000-4000-8000-000000000004",
   otherProject: "67000000-0000-4000-8000-000000000005",
-  otherChatThread: "67000000-0000-4000-8000-000000000006",
-  workThread: "67000000-0000-4000-8000-000000000007",
+  otherFolderlessThread: "67000000-0000-4000-8000-000000000006",
+  folderThread: "67000000-0000-4000-8000-000000000007",
   childRun: "67000000-0000-4000-8000-000000000008",
 } as const;
 
@@ -73,7 +73,7 @@ function seedUsageRow(connection: SqliteConnection, overrides: SeedOverrides = {
     .run(
       overrides.reconciliationId ?? "67000000-0000-4000-8000-00000000000a",
       overrides.subjectType ?? "chat-thread",
-      overrides.subjectId === undefined ? ids.chatThread : overrides.subjectId,
+      overrides.subjectId === undefined ? ids.folderlessThread : overrides.subjectId,
       ids.provider,
       overrides.modelId ?? "gpt-4o",
       "chat-turn",
@@ -91,10 +91,10 @@ function seedUsageRow(connection: SqliteConnection, overrides: SeedOverrides = {
     );
 }
 
-function seedChatThread(
+function seedFolderlessThread(
   connection: SqliteConnection,
   projectId: string | null,
-  threadId: string = ids.chatThread,
+  threadId: string = ids.folderlessThread,
 ): void {
   connection
     .prepare(`
@@ -106,7 +106,7 @@ function seedChatThread(
     .run(threadId, projectId, now);
 }
 
-function seedCodeThread(connection: SqliteConnection, projectId: string): void {
+function seedCheckoutThread(connection: SqliteConnection, projectId: string): void {
   connection
     .prepare(`
       INSERT INTO thread_projection (
@@ -114,10 +114,10 @@ function seedCodeThread(connection: SqliteConnection, projectId: string): void {
         thread_json, aggregate_version, updated_at, last_sequence
       ) VALUES ('code-thread', ?, ?, 'checkout-1', 'active', 1, '{}', 1, ?, 1)
     `)
-    .run(ids.codeThread, projectId, now);
+    .run(ids.checkoutThread, projectId, now);
 }
 
-function seedWorkThread(connection: SqliteConnection, threadId: string, projectId: string): void {
+function seedFolderThread(connection: SqliteConnection, threadId: string, projectId: string): void {
   connection
     .prepare(`
     INSERT INTO thread_projection (
@@ -134,8 +134,8 @@ function seedWorkThread(connection: SqliteConnection, threadId: string, projectI
  * smaller than the volume of unrelated newer traffic.
  */
 function seedProjectBehindNewerRows(connection: SqliteConnection): void {
-  seedChatThread(connection, ids.project);
-  seedChatThread(connection, ids.otherProject, ids.otherChatThread);
+  seedFolderlessThread(connection, ids.project);
+  seedFolderlessThread(connection, ids.otherProject, ids.otherFolderlessThread);
   const observedAt = [
     "2026-07-20T12:00:00.000Z",
     "2026-07-21T12:00:00.000Z",
@@ -148,7 +148,7 @@ function seedProjectBehindNewerRows(connection: SqliteConnection): void {
       reconciliationId: `67000000-0000-4000-8000-00000000001${index}`,
       sequence: index + 1,
       observedAt: timestamp,
-      ...(index < 2 ? {} : { subjectId: ids.otherChatThread }),
+      ...(index < 2 ? {} : { subjectId: ids.otherFolderlessThread }),
     });
   });
 }
@@ -202,7 +202,7 @@ describe("readUsageDashboard", () => {
 
   it("resolves Project attribution from the durable chat thread projection", () => {
     const connection = connect();
-    seedChatThread(connection, ids.project);
+    seedFolderlessThread(connection, ids.project);
     seedUsageRow(connection);
 
     const dashboard = read(connection, {}, { kind: "projects", projectIds: [ids.project] });
@@ -213,7 +213,7 @@ describe("readUsageDashboard", () => {
 
   it("leaves Project unattributed when the thread has no Project", () => {
     const connection = connect();
-    seedChatThread(connection, null);
+    seedFolderlessThread(connection, null);
     seedUsageRow(connection);
 
     const dashboard = read(connection);
@@ -235,10 +235,10 @@ describe("readUsageDashboard", () => {
 
   it("resolves a folder-bound thread’s Project from its current snapshot", () => {
     const connection = connect();
-    seedWorkThread(connection, ids.workThread, ids.project);
+    seedFolderThread(connection, ids.folderThread, ids.project);
     seedUsageRow(connection, {
       subjectType: "work-thread",
-      subjectId: ids.workThread,
+      subjectId: ids.folderThread,
     });
 
     const dashboard = read(connection, {}, { kind: "projects", projectIds: [ids.project] });
@@ -266,7 +266,7 @@ describe("readUsageDashboard", () => {
 
   it("shows a child run's usage under its parent thread's Project", () => {
     const connection = connect();
-    seedWorkThread(connection, ids.workThread, ids.project);
+    seedFolderThread(connection, ids.folderThread, ids.project);
     connection
       .prepare(`
         INSERT INTO event_journal (
@@ -283,7 +283,7 @@ describe("readUsageDashboard", () => {
         JSON.stringify({
           run: {
             id: ids.childRun,
-            parentThreadId: ids.workThread,
+            parentThreadId: ids.folderThread,
             routingReceipt: { mode: "work" },
           },
         }),
@@ -304,9 +304,9 @@ describe("readUsageDashboard", () => {
     const connection = connect();
     const imageJob = "67000000-0000-4000-8000-0000000000aa";
     const libraryJob = "67000000-0000-4000-8000-0000000000ab";
-    seedWorkThread(connection, ids.workThread, ids.project);
+    seedFolderThread(connection, ids.folderThread, ids.project);
     for (const [jobId, threadKind, scopeId] of [
-      [imageJob, "work-thread", ids.workThread],
+      [imageJob, "work-thread", ids.folderThread],
       [libraryJob, "image-library", "67000000-0000-4000-8000-0000000000ac"],
     ] as const) {
       connection
@@ -350,13 +350,13 @@ describe("readUsageDashboard", () => {
 
   it("filters Chat and Code thread usage by the durable Project", () => {
     const connection = connect();
-    seedChatThread(connection, ids.project);
-    seedCodeThread(connection, ids.project);
+    seedFolderlessThread(connection, ids.project);
+    seedCheckoutThread(connection, ids.project);
     seedUsageRow(connection);
     seedUsageRow(connection, {
       reconciliationId: "67000000-0000-4000-8000-00000000000b",
       subjectType: "code-thread",
-      subjectId: ids.codeThread,
+      subjectId: ids.checkoutThread,
       sequence: 2,
     });
 
@@ -436,7 +436,7 @@ describe("readUsageDashboard", () => {
 
   it("reads nothing for a scope that names no Project", () => {
     const connection = connect();
-    seedChatThread(connection, ids.project);
+    seedFolderlessThread(connection, ids.project);
     seedUsageRow(connection);
 
     const dashboard = decodeUsageDashboardResponse(
@@ -451,7 +451,7 @@ describe("readUsageDashboard", () => {
 
   it("keeps a subject no Project places out of a Project-scoped read", () => {
     const connection = connect();
-    seedChatThread(connection, null);
+    seedFolderlessThread(connection, null);
     seedUsageRow(connection);
     seedUsageRow(connection, {
       reconciliationId: "67000000-0000-4000-8000-00000000000d",
@@ -472,7 +472,7 @@ describe("readUsageDashboard", () => {
 
   it("reports usage from purged threads as erased threads in the unfiled read and in no Project's", () => {
     const connection = connect();
-    seedChatThread(connection, ids.project);
+    seedFolderlessThread(connection, ids.project);
     seedUsageRow(connection);
     seedUsageRow(connection, {
       reconciliationId: "67000000-0000-4000-8000-00000000000e",
@@ -498,7 +498,7 @@ describe("readUsageDashboard", () => {
     // The Project's own read keeps only the thread the host still places in it.
     const project = read(connection, {}, { kind: "projects", projectIds: [ids.project] });
     expect(project.summary.totals.totalRequests).toBe(1);
-    expect(project.detail.map((row) => row.subjectId)).toEqual([ids.chatThread]);
+    expect(project.detail.map((row) => row.subjectId)).toEqual([ids.folderlessThread]);
   });
 
   it("applies host, model, quality, and range filters", () => {

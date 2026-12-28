@@ -41,8 +41,8 @@ import { PlanService } from "../plan/planService";
 import { ProjectService } from "../projectService";
 import type { ThreadHandOffProviderPort } from "../threadHandOffService";
 import { ThreadExportService } from "../threadExportService";
-import { WorkThreadProjection } from "../work/workThreadProjection";
-import { WorkThreadService } from "../work/workThreadService";
+import { FolderThreadProjection } from "../work/folderThreadProjection";
+import { FolderThreadService } from "../work/folderThreadService";
 import { liveWorkFilesystem } from "../work/workFilesystemPort";
 import { MovePhoneApprovals } from "./movePhoneApprovals";
 import { PersonalThreadMoves } from "./personalThreadMoves";
@@ -142,7 +142,7 @@ async function host(db: PersistenceService, root: string, scratch = false) {
     ...db,
     readProviderInstance: (candidate) => (candidate === provider.id ? provider : undefined),
   };
-  const projection = new WorkThreadProjection();
+  const projection = new FolderThreadProjection();
   projection.applySettings(
     decodeWorkSettingsUpdated({
       kind: "settings-updated",
@@ -165,7 +165,7 @@ async function host(db: PersistenceService, root: string, scratch = false) {
     uuid: randomUUID,
   });
   let issuePending = false;
-  const service = new WorkThreadService({
+  const service = new FolderThreadService({
     issueContext: {
       prepare: vi.fn(),
       bindCreatedThread: vi.fn(),

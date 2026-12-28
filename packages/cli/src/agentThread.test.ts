@@ -2,7 +2,7 @@ import { sendSteeringFollowUp } from "./agentSteeringFollowUp";
 import { WORK_TURN_CAPABILITIES, decodeCancelWorkTurnCommand } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import {
-  CODE_THREAD_TURNS,
+  CHECKOUT_THREAD_TURNS,
   agentThreadPort,
   createAgentThread,
   openAgentThreadById,
@@ -697,7 +697,7 @@ describe("starting a Work thread from the terminal with an asked-for access", ()
   });
 });
 
-const chatThread = {
+const folderlessThread = {
   id: "60000000-0000-4000-8000-000000000001",
   title: "Plain question",
   lifecycle: "active",
@@ -774,15 +774,15 @@ function chatHost(
         if ((request.body as { kind: string }).kind === "change-chat-provider") {
           return options.refuseSelection
             ? { status: 409, body: { message: "The selected account is unavailable." } }
-            : { status: 200, body: { kind: "thread-updated", thread: chatThread } };
+            : { status: 200, body: { kind: "thread-updated", thread: folderlessThread } };
         }
-        return { status: 200, body: { kind: "thread-created", thread: chatThread } };
+        return { status: 200, body: { kind: "thread-created", thread: folderlessThread } };
       }
-      if (request.path === `/api/chat/threads/${chatThread.id}`) {
+      if (request.path === `/api/chat/threads/${folderlessThread.id}`) {
         return {
           status: 200,
           body: {
-            thread: chatThread,
+            thread: folderlessThread,
             turns: [],
             lastSequence: 1,
             contents: [],
@@ -857,7 +857,7 @@ describe("a Chat thread in the terminal's window", () => {
       { kind: "create-chat-thread", title: "Account selection" },
       {
         kind: "change-chat-provider",
-        threadId: chatThread.id,
+        threadId: folderlessThread.id,
         expectedVersion: 1,
         providerInstanceId: "50000000-0000-4000-8000-000000000002",
         modelId: "loopback-model",
@@ -893,7 +893,7 @@ describe("a Chat thread in the terminal's window", () => {
           return { status, body: { message: "The host could not confirm the turn." } };
         },
       };
-      const port = agentThreadPort(session, "chat", chatThread.id);
+      const port = agentThreadPort(session, "chat", folderlessThread.id);
       expect(await sendSteeringFollowUp("Use sqlite.", (text) => port.send(text))).toEqual({
         text: "Use sqlite.",
         status: "submission-unknown",
@@ -922,13 +922,13 @@ describe("a Chat thread in the terminal's window", () => {
       mode: "chat",
       title: "Plain question",
     });
-    expect(result).toMatchObject({ kind: "created", mode: "chat", threadId: chatThread.id });
+    expect(result).toMatchObject({ kind: "created", mode: "chat", threadId: folderlessThread.id });
     expect(fake.shell).toEqual([{ mode: "chat", kind: "chat-thread" }]);
   });
 
   it("is opened for a bare thread id that no Work or Code Project holds", async () => {
     const fake = chatHost();
-    expect(await openAgentThreadById(fake.session, chatThread.id)).toEqual({
+    expect(await openAgentThreadById(fake.session, folderlessThread.id)).toEqual({
       kind: "opened",
       mode: "chat",
     });
@@ -945,11 +945,11 @@ function chatViewParkedOnQuestion(version = 7, outcome: "waiting" | "completed" 
   const turnId = "61000000-0000-4000-8000-000000000001";
   const attemptId = "62000000-0000-4000-8000-000000000001";
   return {
-    thread: { ...chatThread, version },
+    thread: { ...folderlessThread, version },
     turns: [
       {
         id: turnId,
-        threadId: chatThread.id,
+        threadId: folderlessThread.id,
         sequence: 1,
         userMessageRef: {
           contentId: "63000000-0000-4000-8000-000000000001",
@@ -961,7 +961,7 @@ function chatViewParkedOnQuestion(version = 7, outcome: "waiting" | "completed" 
           {
             id: attemptId,
             turnId,
-            threadId: chatThread.id,
+            threadId: folderlessThread.id,
             providerInstanceId: ids.provider,
             providerSessionId: "64000000-0000-4000-8000-000000000001",
             modelId: "loopback-model",
@@ -1011,7 +1011,7 @@ describe("a Chat lead's question in the terminal", () => {
       windowId: "11111111-1111-4111-8111-111111111111",
       send: async (request) => {
         sent.push(request);
-        if (request.path === `/api/chat/threads/${chatThread.id}`) {
+        if (request.path === `/api/chat/threads/${folderlessThread.id}`) {
           return { status: 200, body: view() };
         }
         if (request.path === "/api/chat/commands") {
@@ -1026,7 +1026,7 @@ describe("a Chat lead's question in the terminal", () => {
 
   it("is read from the turn's attempt while it waits for the answer", async () => {
     const host = questionHost(() => chatViewParkedOnQuestion());
-    const snapshot = await agentThreadPort(host.session, "chat", chatThread.id).read();
+    const snapshot = await agentThreadPort(host.session, "chat", folderlessThread.id).read();
     expect(snapshot?.pendingQuestion).toEqual({
       id: "call_1",
       prompt: "Which database?",
@@ -1044,7 +1044,7 @@ describe("a Chat lead's question in the terminal", () => {
       { label: "B" },
     ];
     const host = questionHost(() => parked);
-    const snapshot = await agentThreadPort(host.session, "chat", chatThread.id).read();
+    const snapshot = await agentThreadPort(host.session, "chat", folderlessThread.id).read();
     expect(snapshot?.pendingQuestion).toEqual({
       id: "call_1",
       prompt: "Which database?",
@@ -1055,13 +1055,13 @@ describe("a Chat lead's question in the terminal", () => {
 
   it("is not offered once the attempt has moved on", async () => {
     const host = questionHost(() => chatViewParkedOnQuestion(8, "completed"));
-    const snapshot = await agentThreadPort(host.session, "chat", chatThread.id).read();
+    const snapshot = await agentThreadPort(host.session, "chat", folderlessThread.id).read();
     expect(snapshot?.pendingQuestion).toBeUndefined();
   });
 
   it("is answered with the command the app's transcript card sends, against the thread's current version", async () => {
     const host = questionHost(() => chatViewParkedOnQuestion(9));
-    const port = agentThreadPort(host.session, "chat", chatThread.id);
+    const port = agentThreadPort(host.session, "chat", folderlessThread.id);
     const snapshot = await port.read();
     const result = await port.answerQuestion?.(snapshot!.pendingQuestion!, "sqlite");
     expect(result).toEqual({ kind: "answered" });
@@ -1070,7 +1070,7 @@ describe("a Chat lead's question in the terminal", () => {
       method: "POST",
       body: {
         kind: "answer-chat-turn-question",
-        threadId: chatThread.id,
+        threadId: folderlessThread.id,
         expectedVersion: 9,
         turnId: "61000000-0000-4000-8000-000000000001",
         attemptId: "62000000-0000-4000-8000-000000000001",
@@ -1085,7 +1085,7 @@ describe("a Chat lead's question in the terminal", () => {
     const host = questionHost(() =>
       answered ? chatViewParkedOnQuestion(10, "completed") : chatViewParkedOnQuestion(9),
     );
-    const port = agentThreadPort(host.session, "chat", chatThread.id);
+    const port = agentThreadPort(host.session, "chat", folderlessThread.id);
     const question = (await port.read())!.pendingQuestion!;
     answered = true;
     expect(await port.answerQuestion?.(question, "sqlite")).toMatchObject({
@@ -1135,7 +1135,7 @@ describe("a Chat lead's question in the terminal", () => {
 
   it("shows a provider question's choices and answers a typed choice as the one response the host checks", async () => {
     const host = questionHost(() => parkedOnQuestionnaire([layout]));
-    const port = agentThreadPort(host.session, "chat", chatThread.id);
+    const port = agentThreadPort(host.session, "chat", folderlessThread.id);
     const question = (await port.read())!.pendingQuestion!;
     expect(question).toMatchObject({
       options: ["Grid", "List"],
@@ -1150,7 +1150,7 @@ describe("a Chat lead's question in the terminal", () => {
 
   it("sends a written answer to a provider question that takes one", async () => {
     const host = questionHost(() => parkedOnQuestionnaire([layout]));
-    const port = agentThreadPort(host.session, "chat", chatThread.id);
+    const port = agentThreadPort(host.session, "chat", folderlessThread.id);
     const question = (await port.read())!.pendingQuestion!;
     expect(await port.answerQuestion?.(question, "a masonry wall")).toEqual({ kind: "answered" });
     expect(JSON.parse(answerSent(host)!.answer!)).toEqual({
@@ -1161,7 +1161,7 @@ describe("a Chat lead's question in the terminal", () => {
 
   it("refuses one typed line for a set of several questions, sending nothing, and passes a whole response", async () => {
     const host = questionHost(() => parkedOnQuestionnaire([layout, density]));
-    const port = agentThreadPort(host.session, "chat", chatThread.id);
+    const port = agentThreadPort(host.session, "chat", folderlessThread.id);
     const question = (await port.read())!.pendingQuestion!;
     expect(await port.answerQuestion?.(question, "Grid")).toMatchObject({
       kind: "refused",
@@ -1392,8 +1392,8 @@ describe("Code threads in the terminal", () => {
 
   const expectedPrompts = (total: number) =>
     Array.from(
-      { length: CODE_THREAD_TURNS },
-      (_, index) => `prompt-${total - CODE_THREAD_TURNS + index + 1}`,
+      { length: CHECKOUT_THREAD_TURNS },
+      (_, index) => `prompt-${total - CHECKOUT_THREAD_TURNS + index + 1}`,
     );
 
   function interruptHost(
@@ -1510,10 +1510,10 @@ describe("Code threads in the terminal", () => {
     expect(snapshot?.turns.map((entry) => entry.prompt)).toEqual(expectedPrompts(130));
     expect(snapshot?.hasEarlier).toBe(true);
     expect(statusLineFrom(snapshot, undefined)).toBe(
-      `loopback-model · newest ${CODE_THREAD_TURNS} turns`,
+      `loopback-model · newest ${CHECKOUT_THREAD_TURNS} turns`,
     );
     expect(fake.paths).toContain(
-      `/api/code/threads/${threadId}/conversation/window?limit=${CODE_THREAD_TURNS}`,
+      `/api/code/threads/${threadId}/conversation/window?limit=${CHECKOUT_THREAD_TURNS}`,
     );
     expect(fake.paths.some((path) => path.includes("/conversation?"))).toBe(false);
   });
@@ -1553,7 +1553,7 @@ describe("Code threads in the terminal", () => {
 });
 
 describe("stopping a Work turn from the terminal", () => {
-  const workThread = "c0000000-0000-4000-8000-000000000001";
+  const folderThread = "c0000000-0000-4000-8000-000000000001";
   const request = "a0000000-0000-4000-8000-000000000001";
   const turn = "b0000000-0000-4000-8000-000000000001";
 
@@ -1563,15 +1563,15 @@ describe("stopping a Work turn from the terminal", () => {
       kind: "opened",
       windowId: "11111111-1111-4111-8111-111111111111",
       send: async (call) => {
-        if (call.path === `/api/work/turns/transcript/${workThread}`) {
+        if (call.path === `/api/work/turns/transcript/${folderThread}`) {
           return {
             status: 200,
             body: {
-              threadId: workThread,
+              threadId: folderThread,
               turns: [
                 {
                   requestId: request,
-                  threadId: workThread,
+                  threadId: folderThread,
                   turnId: turn,
                   projectId: ids.project,
                   authority: {
@@ -1610,11 +1610,11 @@ describe("stopping a Work turn from the terminal", () => {
       close: async () => undefined,
     };
 
-    const outcome = await agentThreadPort(session, "work", workThread).interrupt();
+    const outcome = await agentThreadPort(session, "work", folderThread).interrupt();
 
     expect(outcome).toEqual({ kind: "interrupted" });
     expect(cancelled).toEqual([
-      { kind: "cancel-work-turn", requestId: request, threadId: workThread, turnId: turn },
+      { kind: "cancel-work-turn", requestId: request, threadId: folderThread, turnId: turn },
     ]);
   });
 });

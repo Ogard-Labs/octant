@@ -19,8 +19,8 @@ import type {
   ChatNavigationThread,
   ChatSubmissionId,
   ThreadWithoutFolder,
-  ChatThreadView,
-  ChatThreadWindow,
+  FolderlessThreadView,
+  FolderlessThreadWindow,
   ChatTurnId,
 } from "@octant/contracts/chat";
 import { decodeChatSubmissionId, MAX_CHAT_NAVIGATION_THREADS } from "@octant/contracts/chat";
@@ -58,7 +58,7 @@ import { failureMessage } from "../lib/failureMessage";
 import { waitForReconnect } from "../lib/waitForReconnect";
 import { replyBeatDelay } from "../transcript/replyBeat";
 import {
-  buildChatThreadNavigation,
+  buildFolderlessThreadNavigation,
   sameLiveTurn,
   type ThreadNavigationItem,
   type LiveTurnFacts,
@@ -85,7 +85,7 @@ export type ChatFailureListener = (
 export type ChatControllerStatus = "loading" | "ready" | "disconnected" | "conflict-reload";
 
 /** What completing, reopening, snoozing, or waking a thread answered. */
-export type ChatThreadRestOutcome = ThreadRestOutcome;
+export type FolderlessThreadRestOutcome = ThreadRestOutcome;
 
 /**
  * The longest a dropped stream waits before trying the host again. Long enough
@@ -99,14 +99,17 @@ const MAX_RECONNECT_DELAY_MS = 10_000;
 const MIN_RECONNECT_BACKOFF_MS = 100;
 const CHAT_UNAVAILABLE = "The thread service is unavailable.";
 const TOOLS_OFF_REFUSAL = "This action is unavailable with Tools off.";
-const MAX_RECENT_CHAT_THREADS = 8;
+const MAX_RECENT_FOLDERLESS_THREADS = 8;
 
-interface CachedChatThread {
-  readonly view: ChatThreadView;
+interface CachedFolderlessThread {
+  readonly view: FolderlessThreadView;
   readonly windowState: ChatTranscriptWindowState | undefined;
 }
 
-const recentChatThreadsByClient = new WeakMap<ChatClient, Map<string, CachedChatThread>>();
+const recentFolderlessThreadsByClient = new WeakMap<
+  ChatClient,
+  Map<string, CachedFolderlessThread>
+>();
 
 // Creation runs in the window controller. The thread tab has its own
 // controller and must recognize the same submission if the answer is lost.
@@ -126,8 +129,8 @@ function pendingTextTurns(client: ChatClient): PendingTextTurns {
 function readRecentThreadWithoutFolder(
   client: ChatClient,
   threadId: string,
-): CachedChatThread | undefined {
-  const bucket = recentChatThreadsByClient.get(client);
+): CachedFolderlessThread | undefined {
+  const bucket = recentFolderlessThreadsByClient.get(client);
   const entry = bucket?.get(threadId);
   if (bucket !== undefined && entry !== undefined) {
     bucket.delete(threadId);
@@ -137,7 +140,7 @@ function readRecentThreadWithoutFolder(
 }
 
 /** Whether `frame` gave its reply the first text `view` now holds for it. */
-function startsReply(view: ChatThreadView, frame: ChatEventFrame): boolean {
+function startsReply(view: FolderlessThreadView, frame: ChatEventFrame): boolean {
   const event = frame.event;
   // The queued-to-streaming transition carries the first reference on the
   // whole attempt. A reply already streaming can start with an append.
@@ -153,28 +156,28 @@ function startsReply(view: ChatThreadView, frame: ChatEventFrame): boolean {
   );
 }
 
-function rememberRecentChatThread(
+function rememberRecentFolderlessThread(
   client: ChatClient,
-  view: ChatThreadView,
+  view: FolderlessThreadView,
   windowState: ChatTranscriptWindowState | undefined,
 ): void {
-  let bucket = recentChatThreadsByClient.get(client);
+  let bucket = recentFolderlessThreadsByClient.get(client);
   if (bucket === undefined) {
     bucket = new Map();
-    recentChatThreadsByClient.set(client, bucket);
+    recentFolderlessThreadsByClient.set(client, bucket);
   }
   const key = String(view.thread.id);
   bucket.delete(key);
   bucket.set(key, { view, windowState });
-  while (bucket.size > MAX_RECENT_CHAT_THREADS) {
+  while (bucket.size > MAX_RECENT_FOLDERLESS_THREADS) {
     const oldest = bucket.keys().next().value;
     if (oldest === undefined) break;
     bucket.delete(oldest);
   }
 }
 
-function forgetRecentChatThread(client: ChatClient, threadId: string): void {
-  recentChatThreadsByClient.get(client)?.delete(threadId);
+function forgetRecentFolderlessThread(client: ChatClient, threadId: string): void {
+  recentFolderlessThreadsByClient.get(client)?.delete(threadId);
 }
 
 /**
@@ -284,14 +287,17 @@ const clientsWithoutChatWindow = new WeakSet<ChatClient>();
 
 /** A read of the newest turns: a window, or the whole thread from a host without one. */
 type ChatTailRead =
-  | { readonly kind: "window"; readonly window: ChatThreadWindow }
-  | { readonly kind: "whole"; readonly view: ChatThreadView };
+  | { readonly kind: "window"; readonly window: FolderlessThreadWindow }
+  | { readonly kind: "whole"; readonly view: FolderlessThreadView };
 
 /**
  * The view on screen with each turn's steered messages taken from an older
  * read: the reply stream carries everything else about a turn but not those.
  */
-function withSteeredMessagesFrom(shown: ChatThreadView, read: ChatThreadView): ChatThreadView {
+function withSteeredMessagesFrom(
+  shown: FolderlessThreadView,
+  read: FolderlessThreadView,
+): FolderlessThreadView {
   const steeredByTurn = new Map(
     read.turns.flatMap((turn) =>
       turn.steeredMessages === undefined ? [] : [[String(turn.id), turn.steeredMessages] as const],
@@ -370,11 +376,11 @@ export function useChatController(options: ChatControllerOptions) {
   // this window's stale research, endpoint, and personality values back over
   // the other window's. Queued writes check this and stand down instead.
   const settingsConflicts = useRef(0);
-  const [activeView, setActiveView] = useState<ChatThreadView | undefined>(undefined);
+  const [activeView, setActiveView] = useState<FolderlessThreadView | undefined>(undefined);
   // The stream loop grows the view from consecutive frames faster than React
   // re-renders, so it reads the latest view here rather than from state: two
   // frames applied to the same rendered view would lose the first one's text.
-  const activeViewRef = useRef<ChatThreadView | undefined>(undefined);
+  const activeViewRef = useRef<FolderlessThreadView | undefined>(undefined);
   // `activeView` holds the newest turns; this says what else is loaded or
   // offered. The ref serves async page reads the way `activeViewRef` does.
   const [transcriptWindow, setTranscriptWindow] = useState<ChatTranscriptWindowState | undefined>(
@@ -774,7 +780,7 @@ export function useChatController(options: ChatControllerOptions) {
   );
 
   const applyAuthoritativeView = useCallback(
-    (view: ChatThreadView, markRead: boolean) => {
+    (view: FolderlessThreadView, markRead: boolean) => {
       cancelReplyBeat();
       recordSequence(view.thread.id, view.lastSequence);
       recordFollowUp(view.thread.id, view.followUp?.state === "open");
@@ -785,7 +791,7 @@ export function useChatController(options: ChatControllerOptions) {
       if (pending && view.turns.some((turn) => turn.submissionId === pending.submissionId)) {
         acceptToolsOffDraft(view.thread.id, pending.submissionId);
       }
-      rememberRecentChatThread(client, view, transcriptWindowRef.current);
+      rememberRecentFolderlessThread(client, view, transcriptWindowRef.current);
       setActiveView(view);
       if (markRead) readCursorStore.markDeferred(view.thread.id, view.lastSequence);
     },
@@ -809,7 +815,7 @@ export function useChatController(options: ChatControllerOptions) {
         currentView !== undefined &&
         (next === undefined || next.threadKey === String(currentView.thread.id))
       ) {
-        rememberRecentChatThread(client, currentView, next);
+        rememberRecentFolderlessThread(client, currentView, next);
       }
       setTranscriptWindow(next);
     },
@@ -821,7 +827,7 @@ export function useChatController(options: ChatControllerOptions) {
    * turn with it joins it, so the client never holds two runs that touch.
    */
   const applyTail = useCallback(
-    (view: ChatThreadView, state: ChatTranscriptWindowState, markRead: boolean) => {
+    (view: FolderlessThreadView, state: ChatTranscriptWindowState, markRead: boolean) => {
       let tail = view;
       let next = state;
       if (next.detached !== undefined) {
@@ -845,7 +851,7 @@ export function useChatController(options: ChatControllerOptions) {
    * keeps the earlier pages the reader loaded while the two runs still touch.
    */
   const applyTailRead = useCallback(
-    (threadId: ThreadId, read: ChatTailRead): ChatThreadView | undefined => {
+    (threadId: ThreadId, read: ChatTailRead): FolderlessThreadView | undefined => {
       const threadKey = String(threadId);
       if (read.kind === "whole") {
         applyAuthoritativeView(read.view, true);
@@ -906,7 +912,10 @@ export function useChatController(options: ChatControllerOptions) {
   );
 
   const refreshTail = useCallback(
-    async (threadId: ThreadId, isCurrent: () => boolean): Promise<ChatThreadView | undefined> => {
+    async (
+      threadId: ThreadId,
+      isCurrent: () => boolean,
+    ): Promise<FolderlessThreadView | undefined> => {
       const read = await readChatTail(client, threadId);
       if (!isCurrent()) return undefined;
       return applyTailRead(threadId, read);
@@ -1335,7 +1344,7 @@ export function useChatController(options: ChatControllerOptions) {
         });
       }
     }
-    const built = buildChatThreadNavigation(items);
+    const built = buildFolderlessThreadNavigation(items);
     // The explicit unread mark wins over the cursor comparison, including for
     // a thread whose latest sequence this window has not heard yet. With a
     // host that shares read state, the host's mark is the one that counts.
@@ -1418,7 +1427,7 @@ export function useChatController(options: ChatControllerOptions) {
           (result.kind === "deleted" || result.kind === "deletion-requested") &&
           "threadId" in command
         ) {
-          forgetRecentChatThread(client, String(command.threadId));
+          forgetRecentFolderlessThread(client, String(command.threadId));
           composerDraftRef.current.purge(String(command.threadId));
           // Only a confirmed local deletion owns the local window's recovery.
           // A paired controller or an incomplete navigation read proves nothing.
@@ -1997,7 +2006,7 @@ export function useChatController(options: ChatControllerOptions) {
     async (
       threadId: ThreadId,
       command: (expectedVersion: AggregateVersion, thread: ThreadWithoutFolder) => ChatCommand,
-    ): Promise<ChatThreadRestOutcome> => {
+    ): Promise<FolderlessThreadRestOutcome> => {
       const listed = bootstrap?.threads.find(
         (candidate) => String(candidate.id) === String(threadId),
       );
@@ -2139,7 +2148,7 @@ export function useChatController(options: ChatControllerOptions) {
    * through this command too.
    */
   const restoreThread = useCallback(
-    async (threadId: ThreadId): Promise<ChatThreadRestOutcome> => {
+    async (threadId: ThreadId): Promise<FolderlessThreadRestOutcome> => {
       const current = await client.thread(threadId).catch(() => undefined);
       if (current === undefined) {
         return { status: "refused", message: "This thread could not be read." };

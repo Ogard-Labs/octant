@@ -23,7 +23,7 @@ import {
   type ThreadWithFolderGrant,
 } from "@octant/contracts";
 import type { ActiveWorkRow } from "@octant/contracts/active-work";
-import { crossProjectThreadsOpen, permissionModeOf, workThreadAccessOfMode } from "@octant/domain";
+import { crossProjectThreadsOpen, permissionModeOf, folderAccessOfMode } from "@octant/domain";
 import { Schema } from "effect";
 import { activeWorkRow, type ActiveWorkFacts } from "../activeWork/activeWorkRow";
 
@@ -247,7 +247,7 @@ export function hostSiblingThreadSource(input: HostSiblingThreadSourceInput): Si
     thread: lookupThread,
     threadLevel: (threadId) => {
       const code = host.code.thread(decodeThreadId(String(threadId)));
-      if (code !== undefined) return workThreadAccessOfMode(permissionModeOf(code));
+      if (code !== undefined) return folderAccessOfMode(permissionModeOf(code));
       return host.work.thread(decodeThreadId(String(threadId)))?.access;
     },
     project: (projectId) => {

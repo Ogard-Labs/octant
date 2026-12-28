@@ -1,5 +1,5 @@
 import type { ChatClient } from "@octant/client-runtime/chat-client";
-import { decodeChatArchivedThreads, decodeChatThreadView } from "@octant/contracts/chat";
+import { decodeChatArchivedThreads, decodeFolderlessThreadView } from "@octant/contracts/chat";
 import type { GithubCatalogueReadResponse, NavigatorAssistantSnapshot } from "@octant/contracts";
 import { decodeProjectActions, type ProjectSummary } from "@octant/contracts/projects";
 import {
@@ -516,7 +516,7 @@ const NAVIGATOR_IDS = {
   reply: "00000000-0000-4000-8000-000000000625",
 };
 
-const NAVIGATOR_VIEW = decodeChatThreadView({
+const NAVIGATOR_VIEW = decodeFolderlessThreadView({
   thread: {
     id: NAVIGATOR_IDS.thread,
     title: "Navigator",

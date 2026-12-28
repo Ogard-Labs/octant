@@ -166,8 +166,8 @@ describe("plan routes", () => {
   it("authorizes paired devices against active threads and projects without requiring a persisted window workspace", async () => {
     const activeProject = "00000000-0000-4000-8000-000000000401";
     const archivedProject = "00000000-0000-4000-8000-000000000402";
-    const activeCodeThread = ids.thread;
-    const archivedCodeThread = "00000000-0000-4000-8000-000000000309";
+    const activeCheckoutThread = ids.thread;
+    const archivedCheckoutThread = "00000000-0000-4000-8000-000000000309";
     const inactiveProjectThread = "00000000-0000-4000-8000-000000000310";
     const unknownThread = "00000000-0000-4000-8000-000000000311";
 
@@ -182,10 +182,10 @@ describe("plan routes", () => {
           {
             readThreadWithFolderGrant: () => undefined,
             readThreadWithCheckout: (threadId) => {
-              if (threadId === activeCodeThread) {
+              if (threadId === activeCheckoutThread) {
                 return { projectId: activeProject, lifecycle: "active" };
               }
-              if (threadId === archivedCodeThread) {
+              if (threadId === archivedCheckoutThread) {
                 return { projectId: activeProject, lifecycle: "archived" };
               }
               if (threadId === inactiveProjectThread) {
@@ -226,18 +226,20 @@ describe("plan routes", () => {
     };
 
     // Full paired device (no window workspace) succeeds on active thread in active project
-    expect((await remoteMutate(activeCodeThread))?.status).toBe(200);
-    expect((await remoteRead(activeCodeThread))?.status).toBe(200);
+    expect((await remoteMutate(activeCheckoutThread))?.status).toBe(200);
+    expect((await remoteRead(activeCheckoutThread))?.status).toBe(200);
 
     // Fails closed for archived thread, inactive project, or unknown thread
-    expect((await remoteRead(archivedCodeThread))?.status).toBe(403);
+    expect((await remoteRead(archivedCheckoutThread))?.status).toBe(403);
     expect((await remoteRead(inactiveProjectThread))?.status).toBe(403);
     expect((await remoteRead(unknownThread))?.status).toBe(403);
-    expect((await remoteMutate(archivedCodeThread))?.status).toBe(403);
+    expect((await remoteMutate(archivedCheckoutThread))?.status).toBe(403);
     expect((await remoteMutate(inactiveProjectThread))?.status).toBe(403);
 
     // Local window still enforces workspace holding
-    const otherWindowReq = new Request(`http://127.0.0.1/api/plans?threadId=${activeCodeThread}`);
+    const otherWindowReq = new Request(
+      `http://127.0.0.1/api/plans?threadId=${activeCheckoutThread}`,
+    );
     bindPrincipalRouteContext(otherWindowReq, {
       principal: { kind: "local-window", windowId: "w-other" } as never,
       scopeId: "w-other" as never,
@@ -247,8 +249,8 @@ describe("plan routes", () => {
 
   it("authorizes Work threads for both paired devices and holding local windows while rejecting archived Work threads and non-holding windows", async () => {
     const activeWorkProject = "00000000-0000-4000-8000-000000000411";
-    const activeWorkThread = "00000000-0000-4000-8000-000000000412";
-    const archivedWorkThread = "00000000-0000-4000-8000-000000000413";
+    const activeFolderThread = "00000000-0000-4000-8000-000000000412";
+    const archivedFolderThread = "00000000-0000-4000-8000-000000000413";
 
     const handle = createPlanRouteHandler({
       service: new PlanService({
@@ -260,10 +262,10 @@ describe("plan routes", () => {
         authorizeThreadPlanAccess(
           {
             readThreadWithFolderGrant: (threadId) => {
-              if (threadId === activeWorkThread) {
+              if (threadId === activeFolderThread) {
                 return { projectId: activeWorkProject, lifecycle: "active" };
               }
-              if (threadId === archivedWorkThread) {
+              if (threadId === archivedFolderThread) {
                 return { projectId: activeWorkProject, lifecycle: "archived" };
               }
               return undefined;
@@ -283,7 +285,7 @@ describe("plan routes", () => {
       deviceId: "00000000-0000-4000-8000-000000000399",
       admittedBy: "host-person",
     };
-    const workReadRemote = new Request(`http://127.0.0.1/api/plans?threadId=${activeWorkThread}`);
+    const workReadRemote = new Request(`http://127.0.0.1/api/plans?threadId=${activeFolderThread}`);
     bindPrincipalRouteContext(workReadRemote, {
       principal: fullPaired as never,
       scopeId: "00000000-0000-4000-8000-000000000399" as never,
@@ -291,7 +293,7 @@ describe("plan routes", () => {
     expect((await handle(workReadRemote))?.status).toBe(200);
 
     const archivedWorkRemote = new Request(
-      `http://127.0.0.1/api/plans?threadId=${archivedWorkThread}`,
+      `http://127.0.0.1/api/plans?threadId=${archivedFolderThread}`,
     );
     bindPrincipalRouteContext(archivedWorkRemote, {
       principal: fullPaired as never,
@@ -299,14 +301,16 @@ describe("plan routes", () => {
     });
     expect((await handle(archivedWorkRemote))?.status).toBe(403);
 
-    const holdingWindowReq = new Request(`http://127.0.0.1/api/plans?threadId=${activeWorkThread}`);
+    const holdingWindowReq = new Request(
+      `http://127.0.0.1/api/plans?threadId=${activeFolderThread}`,
+    );
     bindPrincipalRouteContext(holdingWindowReq, {
       principal: { kind: "local-window", windowId: "w-work" } as never,
       scopeId: "w-work" as never,
     });
     expect((await handle(holdingWindowReq))?.status).toBe(200);
 
-    const otherWindowReq = new Request(`http://127.0.0.1/api/plans?threadId=${activeWorkThread}`);
+    const otherWindowReq = new Request(`http://127.0.0.1/api/plans?threadId=${activeFolderThread}`);
     bindPrincipalRouteContext(otherWindowReq, {
       principal: { kind: "local-window", windowId: "w-other" } as never,
       scopeId: "w-other" as never,

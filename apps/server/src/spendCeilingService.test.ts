@@ -155,7 +155,7 @@ function insertUsage(
     );
 }
 
-function seedChatThread(
+function seedFolderlessThread(
   connection: ReturnType<typeof openSqlite>,
   threadId: string,
   projectId: string | null,
@@ -206,7 +206,7 @@ function seedChildRun(
 describe("SpendCeilingService", () => {
   it("does not count an image job made in a Project thread toward that Project's token ceiling", () => {
     const { connection, service } = openService();
-    seedChatThread(connection, ids.thread, ids.project);
+    seedFolderlessThread(connection, ids.thread, ids.project);
     const jobId = "73000000-0000-4000-8000-0000000000c1";
     connection
       .prepare(
@@ -714,9 +714,9 @@ describe("SpendCeilingService", () => {
     const otherProject = "73000000-0000-4000-8000-000000000012";
     const otherThread = "73000000-0000-4000-8000-000000000013";
     const elsewhereChild = "73000000-0000-4000-8000-000000000014";
-    seedChatThread(connection, ids.thread, ids.project);
-    seedChatThread(connection, sibling, ids.project);
-    seedChatThread(connection, otherThread, otherProject);
+    seedFolderlessThread(connection, ids.thread, ids.project);
+    seedFolderlessThread(connection, sibling, ids.project);
+    seedFolderlessThread(connection, otherThread, otherProject);
     seedChildRun(connection, ids.child, sibling);
     seedChildRun(connection, elsewhereChild, otherThread);
     const ledger = { connection, journal, clock: () => now, uuid: () => crypto.randomUUID() };
@@ -907,7 +907,7 @@ describe("SpendCeilingService", () => {
 
     it("counts another provider's spend in the same Project and refuses on it", () => {
       const { connection, service } = openService({ notMeasuredProvider });
-      seedChatThread(connection, ids.thread, ids.project);
+      seedFolderlessThread(connection, ids.thread, ids.project);
       service.execute("local-window", {
         kind: "set-spend-ceiling",
         scope: { kind: "project", projectId: decodeProjectId(ids.project) },
@@ -1209,7 +1209,7 @@ describe("SpendCeilingService", () => {
     const otherProject = "73000000-0000-4000-8000-000000000021";
     // The child was delegated while its thread was in this Project; the thread
     // has since moved to another one.
-    seedChatThread(connection, ids.thread, otherProject);
+    seedFolderlessThread(connection, ids.thread, otherProject);
     seedChildRun(connection, ids.child, ids.thread, ids.project);
     recordAgentRunTurnUsage(
       { connection, journal, clock: () => now, uuid: () => crypto.randomUUID() },
@@ -1590,7 +1590,7 @@ describe("SpendCeilingService", () => {
 
   it("counts settled image-job cost against thread and Project monetary ceilings even when the image provider reports no tokens", () => {
     const { connection, service } = openService();
-    seedChatThread(connection, ids.thread, ids.project);
+    seedFolderlessThread(connection, ids.thread, ids.project);
     const jobId = "73000000-0000-4000-8000-0000000000d1";
     connection
       .prepare(
@@ -1704,7 +1704,7 @@ describe("SpendCeilingService", () => {
   it("follows a Chat thread's current Project for live monetary reservations when the thread moves Projects", () => {
     const { connection, service } = openService();
     const projectB = "73000000-0000-4000-8000-000000000099";
-    seedChatThread(connection, ids.thread, ids.project);
+    seedFolderlessThread(connection, ids.thread, ids.project);
     service.execute("local-window", {
       kind: "set-spend-ceiling",
       scope: { kind: "project", projectId: decodeProjectId(ids.project) },

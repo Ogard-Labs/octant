@@ -12,7 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { decodeCodeThreadView, decodeProject, decodeWindowId } from "@octant/contracts";
+import { decodeCheckoutThreadView, decodeProject, decodeWindowId } from "@octant/contracts";
 import { createManagedWorktreeNodePorts } from "../code/managedWorktreeNodePorts";
 import {
   createExistingWorktreeCodeFileRootAuthority,
@@ -64,7 +64,7 @@ async function codeCheckout(root: string, kind: "existing-worktree" | "managed-w
           canonicalRoot: projectRoot,
         });
   const head = git("rev-parse", "HEAD");
-  const view = decodeCodeThreadView({
+  const view = decodeCheckoutThreadView({
     thread: {
       id: id(1),
       projectId,

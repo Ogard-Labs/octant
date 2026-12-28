@@ -1,4 +1,4 @@
-import type { ThreadWithoutFolder, ThreadId, ChatThreadView } from "@octant/contracts";
+import type { ThreadWithoutFolder, ThreadId, FolderlessThreadView } from "@octant/contracts";
 import type { ChatService } from "./chatService";
 import type { PersistenceService } from "../persistence/persistenceService";
 
@@ -16,11 +16,13 @@ export function readToolEnabledThreadWithoutFolder(
 }
 
 export function readToolEnabledChatView(
-  persistence: Pick<PersistenceService, "readThreadWithoutFolder" | "readChatThreadView">,
+  persistence: Pick<PersistenceService, "readThreadWithoutFolder" | "readFolderlessThreadView">,
   threadId: ThreadId,
   service?: Pick<ChatService, "read">,
-): ChatThreadView | undefined {
+): FolderlessThreadView | undefined {
   if (readToolEnabledThreadWithoutFolder(persistence, threadId) === undefined) return undefined;
   // Consumers issuing commands need the service's journal-head version.
-  return service === undefined ? persistence.readChatThreadView(threadId) : service.read(threadId);
+  return service === undefined
+    ? persistence.readFolderlessThreadView(threadId)
+    : service.read(threadId);
 }

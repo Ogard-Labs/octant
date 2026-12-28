@@ -1,4 +1,4 @@
-import type { ChatThreadView } from "@octant/contracts/chat";
+import type { FolderlessThreadView } from "@octant/contracts/chat";
 import { decodeThreadId, type ThreadId } from "@octant/contracts/thread-id";
 import {
   MAX_CODE_CONVERSATION_PAGE_SIZE,
@@ -123,7 +123,7 @@ function steeredEntries(
 }
 
 export interface ThreadExportChatPort {
-  readonly read: (threadId: string) => ChatThreadView | undefined;
+  readonly read: (threadId: string) => FolderlessThreadView | undefined;
 }
 
 export interface ThreadExportWorkPort {

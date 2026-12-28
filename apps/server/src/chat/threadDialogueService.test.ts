@@ -3,15 +3,15 @@ import {
   THREAD_DIALOGUE_TOOL_NAME,
   decodeThreadId,
   decodeMentionableThreadId,
-  type ChatThreadView,
+  type FolderlessThreadView,
   type WindowId,
 } from "@octant/contracts";
 import { ThreadDialogueService } from "./threadDialogueService";
 
 const windowId = "10000000-0000-4000-8000-000000000001" as WindowId;
 const sourceThreadId = decodeThreadId("20000000-0000-4000-8000-000000000001");
-const targetChatThreadId = decodeThreadId("30000000-0000-4000-8000-000000000001");
-const targetThreadId = decodeMentionableThreadId(String(targetChatThreadId));
+const targetFolderlessThreadId = decodeThreadId("30000000-0000-4000-8000-000000000001");
+const targetThreadId = decodeMentionableThreadId(String(targetFolderlessThreadId));
 const targetTurnId = "40000000-0000-4000-8000-000000000001";
 
 describe("ThreadDialogueService", () => {
@@ -20,7 +20,7 @@ describe("ThreadDialogueService", () => {
     const service = new ThreadDialogueService({
       resolveChatTargets: async () => [{ threadId: targetThreadId, title: "Target Chat" }],
       readThreadWithoutFolder: () => targetView(),
-      isChatThread: (threadId) => threadId === String(targetChatThreadId),
+      isThreadWithoutFolder: (threadId) => threadId === String(targetFolderlessThreadId),
       executeChat,
     });
     const tools = service.forThread({
@@ -61,7 +61,7 @@ describe("ThreadDialogueService", () => {
     const service = new ThreadDialogueService({
       resolveChatTargets: async () => [{ threadId: targetThreadId, title: "Target Chat" }],
       readThreadWithoutFolder: () => targetView(),
-      isChatThread: (threadId) => threadId === String(targetChatThreadId),
+      isThreadWithoutFolder: (threadId) => threadId === String(targetFolderlessThreadId),
       executeChat,
       isSideChat: (threadId) => threadId === String(sourceThreadId),
     });
@@ -82,7 +82,7 @@ describe("ThreadDialogueService", () => {
     const service = new ThreadDialogueService({
       resolveChatTargets: async () => [{ threadId: targetThreadId, title: "Target Chat" }],
       readThreadWithoutFolder: () => targetView(),
-      isChatThread: (threadId) => threadId === String(targetChatThreadId),
+      isThreadWithoutFolder: (threadId) => threadId === String(targetFolderlessThreadId),
       executeChat,
       isSideChat: (threadId) => threadId === String(targetThreadId),
     });
@@ -107,7 +107,7 @@ describe("ThreadDialogueService", () => {
     const service = new ThreadDialogueService({
       resolveChatTargets: async () => [],
       readThreadWithoutFolder: () => targetView(),
-      isChatThread: (threadId) => threadId === String(targetChatThreadId),
+      isThreadWithoutFolder: (threadId) => threadId === String(targetFolderlessThreadId),
       executeChat,
     });
     const tools = service.forThread({
@@ -128,27 +128,27 @@ describe("ThreadDialogueService", () => {
   });
 
   it("is offered as octant_ask_thread only when the turn mentions a Chat thread", async () => {
-    const workThreadId = decodeMentionableThreadId("80000000-0000-4000-8000-000000000001");
+    const folderThreadId = decodeMentionableThreadId("80000000-0000-4000-8000-000000000001");
     const resolveChatTargets = vi.fn(async () => [
       { threadId: targetThreadId, title: "Target Chat" },
     ]);
     const service = new ThreadDialogueService({
       resolveChatTargets,
       readThreadWithoutFolder: () => targetView(),
-      isChatThread: (threadId) => threadId === String(targetChatThreadId),
+      isThreadWithoutFolder: (threadId) => threadId === String(targetFolderlessThreadId),
       executeChat: vi.fn(),
     });
     const offered = (targetThreadIds: ReadonlyArray<typeof targetThreadId>) =>
       service.forThread({ windowId, sourceThreadId, sourceTitle: "Source Chat", targetThreadIds });
 
     // A Work or Code mention is read-only context: there is nothing to ask.
-    expect(offered([workThreadId])).toBeUndefined();
+    expect(offered([folderThreadId])).toBeUndefined();
     expect(offered([])).toBeUndefined();
-    const mixed = offered([workThreadId, targetThreadId]);
+    const mixed = offered([folderThreadId, targetThreadId]);
     expect(mixed?.definitions.map((definition) => definition.name)).toEqual(["octant_ask_thread"]);
     await mixed?.execute({
       name: THREAD_DIALOGUE_TOOL_NAME,
-      inputJson: JSON.stringify({ targetThreadId: workThreadId, message: "Do this." }),
+      inputJson: JSON.stringify({ targetThreadId: folderThreadId, message: "Do this." }),
     });
     // Only the Chat mentions are ever resolved as targets.
     expect(resolveChatTargets).toHaveBeenCalledWith(windowId, [targetThreadId]);
@@ -158,7 +158,7 @@ describe("ThreadDialogueService", () => {
     const service = new ThreadDialogueService({
       resolveChatTargets: async () => [],
       readThreadWithoutFolder: () => targetView(),
-      isChatThread: (threadId) => threadId === String(targetChatThreadId),
+      isThreadWithoutFolder: (threadId) => threadId === String(targetFolderlessThreadId),
       executeChat: vi.fn(),
     });
 
@@ -183,7 +183,7 @@ describe("ThreadDialogueService", () => {
     const service = new ThreadDialogueService({
       resolveChatTargets: async () => [{ threadId: targetThreadId, title: "Target Chat" }],
       readThreadWithoutFolder: () => targetView(),
-      isChatThread: (threadId) => threadId === String(targetChatThreadId),
+      isThreadWithoutFolder: (threadId) => threadId === String(targetFolderlessThreadId),
       executeChat,
     });
     const tools = service.forThread({
@@ -211,7 +211,7 @@ describe("ThreadDialogueService", () => {
     const service = new ThreadDialogueService({
       resolveChatTargets: async () => [{ threadId: targetThreadId, title: "Target Chat" }],
       readThreadWithoutFolder: () => targetView(),
-      isChatThread: (threadId) => threadId === String(targetChatThreadId),
+      isThreadWithoutFolder: (threadId) => threadId === String(targetFolderlessThreadId),
       executeChat,
       messagesPerTurn: () => 2,
       strict: () => false,
@@ -240,7 +240,7 @@ describe("ThreadDialogueService", () => {
     const service = new ThreadDialogueService({
       resolveChatTargets: async () => [{ threadId: targetThreadId, title: "Target Chat" }],
       readThreadWithoutFolder: () => targetView(),
-      isChatThread: (threadId) => threadId === String(targetChatThreadId),
+      isThreadWithoutFolder: (threadId) => threadId === String(targetFolderlessThreadId),
       executeChat,
       ...(limit === undefined ? {} : { messagesPerTurn: () => limit ?? 3 }),
       strict: () => true,
@@ -273,7 +273,7 @@ describe("ThreadDialogueService", () => {
     const configuredService = new ThreadDialogueService({
       resolveChatTargets: async () => [{ threadId: targetThreadId, title: "Target Chat" }],
       readThreadWithoutFolder: () => targetView(),
-      isChatThread: (threadId) => threadId === String(targetChatThreadId),
+      isThreadWithoutFolder: (threadId) => threadId === String(targetFolderlessThreadId),
       executeChat,
       messagesPerTurn: () => 5,
       strict: () => true,
@@ -305,10 +305,10 @@ describe("ThreadDialogueService", () => {
   });
 });
 
-function targetView(): ChatThreadView {
+function targetView(): FolderlessThreadView {
   return {
     thread: {
-      id: targetChatThreadId,
+      id: targetFolderlessThreadId,
       title: "Target Chat",
       lifecycle: "active",
       providerInstanceId: "50000000-0000-4000-8000-000000000001",
@@ -324,7 +324,7 @@ function targetView(): ChatThreadView {
     turns: [
       {
         id: targetTurnId,
-        threadId: targetChatThreadId,
+        threadId: targetFolderlessThreadId,
         sequence: 1,
         userMessageRef: {
           contentId: "60000000-0000-4000-8000-000000000001",
@@ -336,7 +336,7 @@ function targetView(): ChatThreadView {
           {
             id: "70000000-0000-4000-8000-000000000001",
             turnId: targetTurnId,
-            threadId: targetChatThreadId,
+            threadId: targetFolderlessThreadId,
             providerInstanceId: "50000000-0000-4000-8000-000000000001",
             providerSessionId: "80000000-0000-4000-8000-000000000001",
             modelId: "target-model",
@@ -378,5 +378,5 @@ function targetView(): ChatThreadView {
     workItems: [],
     workListVersion: 0,
     followUpVersion: 0,
-  } as unknown as ChatThreadView;
+  } as unknown as FolderlessThreadView;
 }

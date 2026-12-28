@@ -34,9 +34,9 @@ const hostId = "11111111-1111-4111-8111-111111111111";
 const phone = "22222222-2222-4222-8222-222222222222";
 const tablet = "33333333-3333-4333-8333-333333333333";
 const hostActorId = "00000000-0000-4000-8000-000000000002";
-const chatThread = "c0000000-0000-4000-8000-000000000001";
-const workThread = "d0000000-0000-4000-8000-000000000001";
-const codeThread = "e0000000-0000-4000-8000-000000000001";
+const folderlessThread = "c0000000-0000-4000-8000-000000000001";
+const folderThread = "d0000000-0000-4000-8000-000000000001";
+const checkoutThread = "e0000000-0000-4000-8000-000000000001";
 const now = "2026-10-26T12:00:00.000Z";
 const allKinds: RemotePushPreferencesV1 = {
   approvalNeeded: true,
@@ -46,19 +46,19 @@ const allKinds: RemotePushPreferencesV1 = {
   threadTitles: false,
 };
 const titles: Record<string, string> = {
-  [chatThread]: "Acme renewal draft",
-  [workThread]: "Quarterly plan",
-  [codeThread]: "Fix the release build",
+  [folderlessThread]: "Acme renewal draft",
+  [folderThread]: "Quarterly plan",
+  [checkoutThread]: "Fix the release build",
 };
 const projects: Record<string, string | undefined> = {
-  [chatThread]: undefined,
-  [workThread]: "Finance",
-  [codeThread]: "Octant",
+  [folderlessThread]: undefined,
+  [folderThread]: "Finance",
+  [checkoutThread]: "Octant",
 };
 const modes: Record<string, "chat" | "work" | "code"> = {
-  [chatThread]: "chat",
-  [workThread]: "work",
-  [codeThread]: "code",
+  [folderlessThread]: "chat",
+  [folderThread]: "work",
+  [checkoutThread]: "code",
 };
 
 const directories: string[] = [];
@@ -189,7 +189,7 @@ const facts = {
       kind: "attempt-updated",
       attempt: {
         id: "a0000000-0000-4000-8000-000000000001",
-        threadId: chatThread,
+        threadId: folderlessThread,
         outcome: "waiting",
         pendingQuestion: {
           requestId,
@@ -197,7 +197,10 @@ const facts = {
         },
       },
     } satisfies Shape<ChatAttemptUpdated>),
-  chatCompleted: (attemptId = "a0000000-0000-4000-8000-000000000001", threadId = chatThread) =>
+  chatCompleted: (
+    attemptId = "a0000000-0000-4000-8000-000000000001",
+    threadId = folderlessThread,
+  ) =>
     committed("chat.attempt-updated@1", {
       kind: "attempt-updated",
       attempt: { id: attemptId, threadId, outcome: "completed" },
@@ -209,12 +212,12 @@ const facts = {
         id: "b0000000-0000-4000-8000-000000000001",
         status: "pending",
       } satisfies Shape<NativeHarnessApproval>,
-      chatThread,
+      folderlessThread,
     ),
   workFailed: () =>
     committed("work.turn-updated@1", {
       kind: "turn-updated",
-      threadId: workThread,
+      threadId: folderThread,
       turnId: "f0000000-0000-4000-8000-000000000001",
       status: "failed",
     } satisfies Shape<WorkTurnUpdated>),
@@ -222,7 +225,7 @@ const facts = {
     committed("work.turn-updated@1", {
       kind: "turn-updated",
       carried: true,
-      threadId: workThread,
+      threadId: folderThread,
       turnId: "f0000000-0000-4000-8000-000000000002",
       status: "completed",
     } satisfies Shape<WorkTurnUpdated>),
@@ -231,7 +234,7 @@ const facts = {
       kind: "requested",
       request: {
         requestId: "f1000000-0000-4000-8000-000000000001",
-        threadId: workThread,
+        threadId: folderThread,
         detail: { kind: "approval" },
       },
     } satisfies Shape<WorkRequestFrame>),
@@ -240,14 +243,14 @@ const facts = {
       kind: "runtime-work-updated",
       work: {
         id: "e1000000-0000-4000-8000-000000000001",
-        threadId: codeThread,
+        threadId: checkoutThread,
         kind: "provider-turn",
         state: "waiting",
       },
     } satisfies Shape<CodeRuntimeWorkUpdated>),
   codeApproval: (approvalId = "e2000000-0000-4000-8000-000000000001") =>
     committed("code.operation-event-recorded@1", {
-      threadId: codeThread,
+      threadId: checkoutThread,
       operationId: "e1000000-0000-4000-8000-000000000001",
       cursor: 4,
       event: { kind: "approval-requested", approvalId },
@@ -258,7 +261,7 @@ const facts = {
     cursor = 5,
   ) =>
     committed("code.operation-event-recorded@1", {
-      threadId: codeThread,
+      threadId: checkoutThread,
       operationId,
       cursor,
       event: { kind: "input-requested", requestId },
@@ -396,7 +399,7 @@ describe("ordinary-thread notifications", () => {
         clock: () => new Date(at).toISOString(),
         schedule: (run, delay) => scheduled.push({ run, delay }),
         readThread: (id) => ({
-          mode: id === codeThread ? "code" : "work",
+          mode: id === checkoutThread ? "code" : "work",
           title: "Title",
           filters: [{ id: filterId, name: "View", mode: "code", projectIds: [] }],
         }),
@@ -418,12 +421,12 @@ describe("ordinary-thread notifications", () => {
           },
         ],
       });
-      registrations.setTaskFollow(device, codeThread, { kind: "input" }, now);
+      registrations.setTaskFollow(device, checkoutThread, { kind: "input" }, now);
       service.onCommittedAppend(facts.workFailed());
       await started.promise;
       register(tablet, { ...allKinds, waiting: false });
       service.onCommittedAppend(facts.codeQuestion("suppressed"));
-      service.notifyWaitingAsk({ threadId: workThread, askId: "eligible" }, () => true);
+      service.notifyWaitingAsk({ threadId: folderThread, askId: "eligible" }, () => true);
       at += elapsed;
       register(tablet);
       blocked.resolve();
@@ -448,7 +451,7 @@ describe("ordinary-thread notifications", () => {
     service.onCommittedAppend(facts.chatQuestion("first"));
     await flushRequests(service);
     const restarted = new ThreadNotificationDeliveryService(options);
-    registrations.setTaskFollow(device, chatThread, { kind: "input" }, now);
+    registrations.setTaskFollow(device, folderlessThread, { kind: "input" }, now);
     restarted.onCommittedAppend(facts.chatQuestion("first"));
     await restarted.flush();
     expect(registrations.get(device)?.taskFollows).toHaveLength(1);
@@ -486,7 +489,7 @@ describe("ordinary-thread notifications", () => {
       [first, second],
       [second, third],
     ] as const) {
-      registrations.setTaskFollow(device, codeThread, { kind: "input" }, now);
+      registrations.setTaskFollow(device, checkoutThread, { kind: "input" }, now);
       restarted.onCommittedAppend(previous);
       await flushRequests(restarted);
       expect(registrations.get(device)?.taskFollows).toHaveLength(1);
@@ -515,11 +518,11 @@ describe("ordinary-thread notifications", () => {
     register(tablet);
     const device = { hostId, deviceId: tablet };
     const first = facts.codeQuestion("reused");
-    registrations.setTaskFollow(device, codeThread, { kind: "input" }, now);
+    registrations.setTaskFollow(device, checkoutThread, { kind: "input" }, now);
     service.onCommittedAppend(first);
     await service.flush();
     expect(registrations.get(device)?.taskFollows ?? []).toEqual([]);
-    registrations.setTaskFollow(device, codeThread, { kind: "input" }, now);
+    registrations.setTaskFollow(device, checkoutThread, { kind: "input" }, now);
     service.onCommittedAppend(first);
     await service.flush();
     expect(registrations.get(device)?.taskFollows).toHaveLength(1);
@@ -552,14 +555,14 @@ describe("ordinary-thread notifications", () => {
     });
     register(phone);
     const device = { hostId, deviceId: phone };
-    registrations.setTaskFollow(device, codeThread, { kind: "input" }, now);
+    registrations.setTaskFollow(device, checkoutThread, { kind: "input" }, now);
     service.onCommittedAppend(facts.codeQuestion("question-1"));
     service.onCommittedAppend(facts.chatCompleted());
     await vi.waitFor(() => expect(receipts().at(-1)?.kind).toBe("completion"));
     expect(receipts()).toHaveLength(1);
     expect(registrations.get(device)?.taskFollows ?? []).toEqual([]);
     expect(pending).toHaveLength(1);
-    registrations.setTaskFollow(device, codeThread, { kind: "input" }, now);
+    registrations.setTaskFollow(device, checkoutThread, { kind: "input" }, now);
     pending[0]?.();
     service.onCommittedAppend(facts.workFailed());
     await vi.waitFor(() => expect(receipts().at(-1)?.kind).toBe("failure"));
@@ -710,7 +713,7 @@ describe("ordinary-thread notifications", () => {
         for (let index = 0; index < REMOTE_PUSH_RATE_LIMITS.normal.maximum; index += 1)
           rateWindows.admit(`${hostId}\0${phone}`, "completion", at);
       }
-      registrations.setTaskFollow(device, chatThread, { kind: "elapsed", minutes: 15 }, now);
+      registrations.setTaskFollow(device, folderlessThread, { kind: "elapsed", minutes: 15 }, now);
       service.checkElapsed();
       await vi.waitFor(() => expect(scheduled).toHaveLength(1));
       at += 60_001;
@@ -730,7 +733,7 @@ describe("ordinary-thread notifications", () => {
     register(phone);
     register(tablet);
     const device = { hostId, deviceId: phone };
-    registrations.setTaskFollow(device, workThread, { kind: "elapsed", minutes: 15 }, now);
+    registrations.setTaskFollow(device, folderThread, { kind: "elapsed", minutes: 15 }, now);
     service.checkElapsed();
     started = "2026-10-26T11:45:01.000Z";
     service.checkElapsed();
@@ -754,16 +757,21 @@ describe("ordinary-thread notifications", () => {
     register(tablet);
     registrations.setTaskFollow(
       { hostId, deviceId: phone },
-      codeThread,
+      checkoutThread,
       { kind: "merge-ready" },
       now,
     );
-    registrations.setTaskFollow({ hostId, deviceId: tablet }, codeThread, { kind: "failure" }, now);
+    registrations.setTaskFollow(
+      { hostId, deviceId: tablet },
+      checkoutThread,
+      { kind: "failure" },
+      now,
+    );
     const row = {
       projectId: "project",
       number: 8,
       headSha: "sha",
-      linkedThreads: [{ threadId: codeThread }],
+      linkedThreads: [{ threadId: checkoutThread }],
       state: "open",
       draft: false,
       checks: "passing",
@@ -792,7 +800,7 @@ describe("ordinary-thread notifications", () => {
 
     // A rerun of the same commit can fail again after the user follows it again.
     const device = { hostId, deviceId: tablet };
-    registrations.setTaskFollow(device, codeThread, { kind: "failure" }, now);
+    registrations.setTaskFollow(device, checkoutThread, { kind: "failure" }, now);
     service.observePullRequests([{ ...row, checks: "failing" }]);
     service.observePullRequests([{ ...row, checks: "failing" }]);
     await vi.waitFor(() => expect(receipts()).toHaveLength(3));
@@ -816,7 +824,7 @@ describe("ordinary-thread notifications", () => {
     const turnId = "f0000000-0000-4000-8000-000000000012";
     const { register, service, receipts } = host({
       holdCompletion: (id, turn, deliver) => {
-        if (id !== workThread || turn !== turnId) return false;
+        if (id !== folderThread || turn !== turnId) return false;
         held.push(deliver);
         return true;
       },
@@ -825,7 +833,7 @@ describe("ordinary-thread notifications", () => {
     service.onCommittedAppend(
       committed("work.turn-updated@1", {
         kind: "turn-updated",
-        threadId: workThread,
+        threadId: folderThread,
         turnId,
         status: "completed",
       } satisfies Shape<WorkTurnUpdated>),
@@ -845,11 +853,11 @@ describe("ordinary-thread notifications", () => {
     register(phone);
     register(tablet);
     const device = { hostId, deviceId: phone };
-    registrations.setTaskFollow(device, chatThread, { kind: "input" }, now);
+    registrations.setTaskFollow(device, folderlessThread, { kind: "input" }, now);
     service.onCommittedAppend(facts.chatCompleted());
     service.onCommittedAppend(facts.workFailed());
     await vi.waitFor(() => expect(receipts()).toHaveLength(3));
-    expect(receipts().filter((r) => r.threadId === chatThread)).toMatchObject([
+    expect(receipts().filter((r) => r.threadId === folderlessThread)).toMatchObject([
       { deviceId: tablet },
     ]);
     expect(registrations.get(device)?.taskFollows).toHaveLength(1);
@@ -869,7 +877,7 @@ describe("ordinary-thread notifications", () => {
     const { register, registrations, service, receipts } = host();
     register(phone, { ...allKinds, completion: false });
     const device = { hostId, deviceId: phone };
-    registrations.setTaskFollow(device, chatThread, { kind: "completion" }, now);
+    registrations.setTaskFollow(device, folderlessThread, { kind: "completion" }, now);
     service.onCommittedAppend(facts.chatCompleted());
     service.onCommittedAppend(facts.chatHarnessApproval());
     await vi.waitFor(() => expect(receipts()).toHaveLength(1));
@@ -881,10 +889,15 @@ describe("ordinary-thread notifications", () => {
     const { register, registrations, service, transport, receipts } = host();
     register(phone);
     register(tablet);
-    registrations.setTaskFollow({ hostId, deviceId: phone }, codeThread, { kind: "failure" }, now);
+    registrations.setTaskFollow(
+      { hostId, deviceId: phone },
+      checkoutThread,
+      { kind: "failure" },
+      now,
+    );
     const result = (verdict: string) =>
       committed("code.operation-event-recorded@1", {
-        threadId: codeThread,
+        threadId: checkoutThread,
         event: {
           kind: "operation-result",
           result: {
@@ -905,7 +918,7 @@ describe("ordinary-thread notifications", () => {
       taskUpdate: "tests-failed",
     });
     expect(transport?.sent[0]?.message).toMatchObject({
-      alert: { title: "Tests failed", threadId: codeThread },
+      alert: { title: "Tests failed", threadId: checkoutThread },
     });
   });
 
@@ -929,11 +942,11 @@ describe("ordinary-thread notifications", () => {
       return send.message.alert;
     });
     expect(alerts.map(({ kind, mode, threadId }) => ({ kind, mode, threadId }))).toEqual([
-      { kind: "completion", mode: "chat", threadId: chatThread },
-      { kind: "failure", mode: "work", threadId: workThread },
-      { kind: "waiting", mode: "code", threadId: codeThread },
-      { kind: "approval-needed", mode: "chat", threadId: chatThread },
-      { kind: "approval-needed", mode: "work", threadId: workThread },
+      { kind: "completion", mode: "chat", threadId: folderlessThread },
+      { kind: "failure", mode: "work", threadId: folderThread },
+      { kind: "waiting", mode: "code", threadId: checkoutThread },
+      { kind: "approval-needed", mode: "chat", threadId: folderlessThread },
+      { kind: "approval-needed", mode: "work", threadId: folderThread },
     ]);
     for (const alert of alerts) {
       expect(alert.version).toBe(2);
@@ -956,11 +969,11 @@ describe("ordinary-thread notifications", () => {
   it("drops planted secrets in thread title, project name, active/remembered secrets, and fails closed when keyring is unreadable", async () => {
     const activeThreadSecret = "custom-active-thread-secret-7731";
     const rememberedSecret = "custom-remembered-secret-8842";
-    const prevTitle = titles[codeThread];
-    const prevProject = projects[codeThread];
+    const prevTitle = titles[checkoutThread];
+    const prevProject = projects[checkoutThread];
     try {
-      titles[codeThread] = `Deploy ${activeThreadSecret} to prod`;
-      projects[codeThread] = `Repo ${rememberedSecret}`;
+      titles[checkoutThread] = `Deploy ${activeThreadSecret} to prod`;
+      projects[checkoutThread] = `Repo ${rememberedSecret}`;
       const withSecrets = host({
         readHeldSecrets: async () => ({
           status: "ready",
@@ -981,8 +994,8 @@ describe("ordinary-thread notifications", () => {
       }
 
       // Unreadable keyring fails closed to generic placeholder even for clean titles.
-      titles[codeThread] = "Ship release";
-      projects[codeThread] = "Octant";
+      titles[checkoutThread] = "Ship release";
+      projects[checkoutThread] = "Octant";
       const locked = host({
         readHeldSecrets: async () => ({ status: "unavailable" }),
       });
@@ -999,8 +1012,8 @@ describe("ordinary-thread notifications", () => {
         expect(JSON.stringify(lockedSent)).not.toContain("Studio Mac");
       }
     } finally {
-      titles[codeThread] = prevTitle ?? "Fix the release build";
-      projects[codeThread] = prevProject;
+      titles[checkoutThread] = prevTitle ?? "Fix the release build";
+      projects[checkoutThread] = prevProject;
     }
   });
 
@@ -1040,7 +1053,7 @@ describe("ordinary-thread notifications", () => {
     service.onCommittedAppend(facts.codeQuestion("provider-question-1"));
     service.onCommittedAppend(facts.codeQuestion("provider-question-2"));
     service.onCommittedAppend(facts.codeApproval());
-    const ask = { threadId: workThread, askId: "f1000000-0000-4000-8000-000000000001" };
+    const ask = { threadId: folderThread, askId: "f1000000-0000-4000-8000-000000000001" };
     service.notifyWaitingAsk(ask, () => true);
     service.notifyWaitingAsk(ask, () => true);
     await vi.waitFor(() => expect(receipts()).toHaveLength(5));
@@ -1095,7 +1108,7 @@ describe("ordinary-thread notifications", () => {
       clock: () => new Date(at).toISOString(),
       schedule: (run, delayMs) => (delayMs === 3_000 ? run() : scheduled.push({ run, delayMs })),
       readThread: (id) =>
-        visible && id === chatThread
+        visible && id === folderlessThread
           ? { mode: "chat", title: "Private title", filters }
           : undefined,
     });
@@ -1321,7 +1334,7 @@ describe("ordinary-thread notifications", () => {
       });
       register(phone, { ...allKinds, threadTitles: true });
       register(tablet, { ...allKinds, threadTitles: true });
-      titles[codeThread] = "TITLECANARY customer outage";
+      titles[checkoutThread] = "TITLECANARY customer outage";
       service.onCommittedAppend(facts.codeApproval());
       await vi.waitFor(() => expect(receipts()).toHaveLength(2));
       expect(receipts().map((receipt) => receipt.outcome)).toEqual(["failed", "failed"]);
@@ -1360,7 +1373,7 @@ describe("ordinary-thread notifications", () => {
       }
       expect(leaks).toEqual([]);
     } finally {
-      titles[codeThread] = "Fix the release build";
+      titles[checkoutThread] = "Fix the release build";
       for (const spy of consoleSpies) spy.mockRestore();
     }
   });

@@ -4,9 +4,9 @@ import { searchMobileTranscripts } from "./mobileTranscriptSearchClient";
 
 const hostId = "11111111-1111-4111-8111-111111111111";
 const projectId = "62000000-0000-4000-8000-000000000001";
-const chatThread = "60000000-0000-4000-8000-000000000001";
-const workThread = "60000000-0000-4000-8000-000000000003";
-const codeThread = "60000000-0000-4000-8000-000000000004";
+const folderlessThread = "60000000-0000-4000-8000-000000000001";
+const folderThread = "60000000-0000-4000-8000-000000000003";
+const checkoutThread = "60000000-0000-4000-8000-000000000004";
 const turnId = "61000000-0000-4000-8000-000000000001";
 const operationId = "61000000-0000-4000-8000-000000000002";
 
@@ -39,7 +39,7 @@ describe("searching messages from the phone", () => {
           hits: [
             {
               mode: "chat",
-              threadId: chatThread,
+              threadId: folderlessThread,
               field: "title",
               title: "Fixtures",
               lifecycle: "active",
@@ -48,7 +48,7 @@ describe("searching messages from the phone", () => {
             },
             {
               mode: "code",
-              threadId: codeThread,
+              threadId: checkoutThread,
               operationId,
               field: "tool",
               title: "Fix",
@@ -59,7 +59,7 @@ describe("searching messages from the phone", () => {
             },
             {
               mode: "work",
-              threadId: workThread,
+              threadId: folderThread,
               turnId,
               field: "reply",
               title: "Old",
@@ -82,7 +82,7 @@ describe("searching messages from the phone", () => {
         {
           hostId,
           mode: "chat",
-          threadId: chatThread,
+          threadId: folderlessThread,
           title: "Fixtures",
           field: "title",
           snippet: "Fixtures",
@@ -90,7 +90,7 @@ describe("searching messages from the phone", () => {
         {
           hostId,
           mode: "code",
-          threadId: codeThread,
+          threadId: checkoutThread,
           title: "Fix",
           turnId: operationId,
           field: "tool",
@@ -107,7 +107,13 @@ describe("searching messages from the phone", () => {
           query: "fixtures",
           truncated: false,
           hits: [
-            { threadId: chatThread, title: "Review", lifecycle: "active", turnId, snippet: "a" },
+            {
+              threadId: folderlessThread,
+              title: "Review",
+              lifecycle: "active",
+              turnId,
+              snippet: "a",
+            },
             {
               threadId: "60000000-0000-4000-8000-000000000002",
               title: "Old",
@@ -123,7 +129,7 @@ describe("searching messages from the phone", () => {
           truncated: true,
           hits: [
             {
-              threadId: workThread,
+              threadId: folderThread,
               turnId,
               title: "Brief",
               lifecycle: "active",
@@ -138,7 +144,7 @@ describe("searching messages from the phone", () => {
           truncated: false,
           hits: [
             {
-              threadId: codeThread,
+              threadId: checkoutThread,
               operationId,
               title: "Fix",
               lifecycle: "active",
@@ -161,12 +167,12 @@ describe("searching messages from the phone", () => {
       status: "ready",
       truncated: true,
       hits: [
-        { hostId, mode: "chat", threadId: chatThread, title: "Review", turnId, snippet: "a" },
-        { hostId, mode: "work", threadId: workThread, title: "Brief", turnId, snippet: "b" },
+        { hostId, mode: "chat", threadId: folderlessThread, title: "Review", turnId, snippet: "a" },
+        { hostId, mode: "work", threadId: folderThread, title: "Brief", turnId, snippet: "b" },
         {
           hostId,
           mode: "code",
-          threadId: codeThread,
+          threadId: checkoutThread,
           title: "Fix",
           turnId: operationId,
           snippet: "c",
@@ -182,13 +188,19 @@ describe("searching messages from the phone", () => {
           query: "x",
           truncated: false,
           hits: [
-            { threadId: chatThread, title: "Review", lifecycle: "active", turnId, snippet: "x" },
+            {
+              threadId: folderlessThread,
+              title: "Review",
+              lifecycle: "active",
+              turnId,
+              snippet: "x",
+            },
           ],
         }),
     });
     await expect(searchMobileTranscripts(transport, "x")).resolves.toMatchObject({
       status: "ready",
-      hits: [{ mode: "chat", threadId: chatThread }],
+      hits: [{ mode: "chat", threadId: folderlessThread }],
     });
   });
 

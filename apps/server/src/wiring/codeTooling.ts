@@ -8,7 +8,7 @@ import {
   threadWorkingDirectoryCurrent,
 } from "../threadWorkingDirectoryAuthority";
 import { decodeThreadWorkingDirectory } from "@octant/contracts";
-import { resolveStrict, workThreadAccessOf } from "@octant/domain";
+import { resolveStrict, folderAccessOf } from "@octant/domain";
 import { clampAgentRunSessionAuthority } from "../agentRun/agentRunSessionRuntime";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, realpathSync } from "node:fs";
@@ -92,7 +92,7 @@ import { LanguageServerApprovalStore } from "../code/languageServerApprovals";
 import { createLanguageServerEgress } from "../code/languageServerEgress";
 import { readThreadExternalContentTaint } from "../context/externalContentTaintProjection";
 import { LanguageServerProcessPort } from "../code/languageServerProcess";
-import { managedThreadFolder } from "../code/managedCodeThreadCreation";
+import { managedThreadFolder } from "../code/managedCheckoutThreadCreation";
 import { projectTypeScriptServerBinary } from "../code/projectTypeScriptToolchain";
 import { EXTENSION_AGGREGATE_TYPE } from "../persistence/extensionProjection";
 import { readDeviceRegistration } from "../persistence/remoteAccessProjection";
@@ -111,7 +111,7 @@ import {
 import { suggestProjectActions, suggestRepositoryConfig } from "../code/projectActionSuggestions";
 import { ProjectTerminalService } from "../code/projectTerminalService";
 import { resolvePrintedPathTarget } from "../code/printedPathTarget";
-import { workThreadStillHoldsShell } from "../work/workThreadShellHold";
+import { folderThreadStillHoldsShell } from "../work/folderThreadShellHold";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import { createLocalServerRouteHandler } from "../localServerRoutes";
 import { createRemoteServerGrantLocalRouteHandler } from "../remoteServerGrantLocalRoutes";
@@ -124,7 +124,7 @@ import {
   createLiveLocalServerHealthProbe,
   createLiveLocalServerStopPort,
 } from "../localServers/localServerHostPorts";
-import { createCodeThreadLocalServerScopeResolver } from "../localServers/localServerScopeResolver";
+import { createCheckoutLocalServerScopeResolver } from "../localServers/localServerScopeResolver";
 import { createRunningServiceScopeResolver } from "../localServers/runningServiceScopeResolver";
 import { LocalServerService } from "../localServers/localServerService";
 import { defaultShellSettings, enabledModes, projectExtraFolderRoots } from "@octant/domain";
@@ -136,7 +136,7 @@ import type { AgentRunsWiring } from "./agentRuns";
 import type { WorkspaceWiring } from "./workspace";
 import { stableCodeFileId, type CodeWiring } from "./code";
 import {
-  createCodeThreadExtraFolderResolver,
+  createCheckoutThreadExtraFolderResolver,
   pathInResolvedRoot,
   withProjectExtraFolders,
 } from "../code/codeProjectFolderRoot";
@@ -145,7 +145,7 @@ import type { HarnessStateWiring } from "./harnessState";
 import { serverCodeCheckout, serverThreadOf } from "../serverProjects/serverProjectThreads";
 import { createServerProjectActions } from "../serverProjects/serverProjectActions";
 import { createServerWorkActionTask } from "../serverProjects/serverWorkProjectActions";
-import { serverWorkBindingRevisionId } from "../serverProjects/serverWorkThreads";
+import { serverWorkBindingRevisionId } from "../serverProjects/serverFolderThreads";
 import { serverTerminalLogin } from "../serverProjects/serverTerminal";
 import {
   decodeServerProjectRemovedPayload,
@@ -184,7 +184,7 @@ export type CodeToolingDependencies = Pick<ServerStart, "options" | "persistence
     >;
   } & Pick<
     AgentRunsWiring,
-    | "childCodeThreads"
+    | "childCheckoutThreads"
     | "externalContentIngestionStore"
     | "managedWorktreeReceipts"
     | "managedWorktreeSetReceipts"
@@ -213,7 +213,7 @@ export type CodeToolingDependencies = Pick<ServerStart, "options" | "persistence
     | "readWindowReach"
     | "browserAuthority"
     | "externalLinkedWorktrees"
-    | "workThreadProjection"
+    | "folderThreadProjection"
     | "resolveThreadStrict"
     | "resolveProjectStrict"
   > &
@@ -238,10 +238,10 @@ export type CodeToolingDependencies = Pick<ServerStart, "options" | "persistence
 export function wireCodeTooling(deps: CodeToolingDependencies) {
   const {
     readWindowReach,
-    childCodeThreads,
+    childCheckoutThreads,
     hubActScopeSlot,
     browserAuthority,
-    workThreadProjection,
+    folderThreadProjection,
     agentRunPersistence,
     repositoryActivitySource,
     listActivityRepositories,
@@ -279,7 +279,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
   // A file in a Project's extra folder is named by absolute path and resolves
   // to that folder; language services and debug sessions treat it as a plain
   // folder with no checkout of its own.
-  const toolingExtraFolders = createCodeThreadExtraFolderResolver({
+  const toolingExtraFolders = createCheckoutThreadExtraFolderResolver({
     readProject: (projectId) => persistence.readProject(projectId),
     setReceipts: managedWorktreeSetReceipts,
   });
@@ -301,12 +301,12 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
   // A Code child run is read by its own id, in its own worktree, at its own
   // level; it has no extra folders, and its parent's Strict value holds for it.
   const codeOrChildThread = (id: ThreadId) =>
-    persistence.readThreadWithCheckout(id) ?? childCodeThreads.readThread(id);
+    persistence.readThreadWithCheckout(id) ?? childCheckoutThreads.readThread(id);
   const codeOrChildCheckout = (id: CodeCheckoutId) =>
-    persistence.readCodeCheckout(id) ?? childCodeThreads.readCheckout(id);
+    persistence.readCodeCheckout(id) ?? childCheckoutThreads.readCheckout(id);
   const isChildThread = (thread: ThreadWithCheckout) =>
-    childCodeThreads.parentOf(String(thread.id)) !== undefined;
-  const strictThreadOf = (threadId: string) => childCodeThreads.parentOf(threadId) ?? threadId;
+    childCheckoutThreads.parentOf(String(thread.id)) !== undefined;
+  const strictThreadOf = (threadId: string) => childCheckoutThreads.parentOf(threadId) ?? threadId;
   const resolveCodeOrChildRoot: typeof resolveRootWithExtraFolders = (
     scopeId,
     thread,
@@ -314,7 +314,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
     path,
   ) =>
     isChildThread(thread)
-      ? childCodeThreads.resolveRoot(thread, path)
+      ? childCheckoutThreads.resolveRoot(thread, path)
       : resolveRootWithExtraFolders(scopeId, thread, checkout, path);
   return Effect.gen(function* () {
     // A person's own shell at a Work or Code Project's root, with no thread.
@@ -372,7 +372,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
       connection: serverConnection,
       workTask: createServerWorkActionTask({
         store: serverProjectStore,
-        readThread: (id) => workThreadProjection.read(id),
+        readThread: (id) => folderThreadProjection.read(id),
         workspace: readWindowReach,
         isWindowLive: (id) =>
           windowAuthorityStore.listWindowIds().some((live) => String(live) === String(id)),
@@ -442,8 +442,8 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
                 : deps.resolveThreadStrict(workThreadId),
             terminals: sharedTerminals,
             providerTerminal: ({ workThreadId, shell, strict, sandboxPolicySelected }) => {
-              const thread = workThreadProjection.read(workThreadId);
-              const access = thread === undefined ? undefined : workThreadAccessOf(thread.access);
+              const thread = folderThreadProjection.read(workThreadId);
+              const access = thread === undefined ? undefined : folderAccessOf(thread.access);
               return resolveProviderTerminal({
                 instance:
                   thread === undefined
@@ -521,8 +521,8 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
                 return undefined;
               }
             },
-            resolveActionWorkThread: async (windowId, projectId, threadId) => {
-              const thread = workThreadProjection.read(threadId);
+            resolveActionFolderThread: async (windowId, projectId, threadId) => {
+              const thread = folderThreadProjection.read(threadId);
               const project = persistence.readProject(projectId);
               if (
                 thread === undefined ||
@@ -545,13 +545,13 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
                   physicalCurrent() &&
                   latest?.type === "work" &&
                   approvedWorkingFolderRoot(latest, thread.workingFolderId) === selected &&
-                  workThreadStillHoldsShell(thread, workThreadProjection.read(threadId)) &&
+                  folderThreadStillHoldsShell(thread, folderThreadProjection.read(threadId)) &&
                   canAccessTerminalWorkProject(windowId, projectId)
                 );
               };
               return {
                 root,
-                executionPolicy: workThreadAccessOf(thread.access).executionPolicy,
+                executionPolicy: folderAccessOf(thread.access).executionPolicy,
                 fullAccessSandbox: thread.fullAccessSandbox,
                 current,
                 active: current,
@@ -711,7 +711,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
                       developerTools: project.developerTools?.enabled === true,
                       // A server Project has no Strict choice of its own, so
                       // Work's default in Settings decides it.
-                      strict: resolveStrict({ settings: workThreadProjection.settings() }),
+                      strict: resolveStrict({ settings: folderThreadProjection.settings() }),
                       current: () => {
                         const fresh = serverProjectStore.workProject(String(projectId));
                         const freshServer = serverProjectStore.serverOf(String(projectId));
@@ -867,7 +867,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
         readThread: codeOrChildThread,
         readThreads: () => [
           ...persistence.readThreadsWithCheckout(),
-          ...childCodeThreads.readThreads(),
+          ...childCheckoutThreads.readThreads(),
         ],
         readCheckout: codeOrChildCheckout,
         // Read for every proxy decision, so it cannot wait on a receipt file:
@@ -876,7 +876,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
         // worktree reads its read-only binding, and an unproven non-main
         // checkout fails closed instead of falling back to the Project folder.
         readThreadFolder: (thread) => {
-          const childFolder = childCodeThreads.folderOf(String(thread.id));
+          const childFolder = childCheckoutThreads.folderOf(String(thread.id));
           if (childFolder !== undefined) return childFolder;
           const project = persistence.readProject(thread.projectId);
           const checkout = persistence.readCodeCheckout(thread.checkoutId);
@@ -905,7 +905,8 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
         // Read from the level the turn runs at (window session grant clamped
         // to any active turn posture), never only the thread's stored level.
         effectiveThread: (scopeId, thread) => {
-          if (isChildThread(thread)) return childCodeThreads.effectiveFor(String(scopeId), thread);
+          if (isChildThread(thread))
+            return childCheckoutThreads.effectiveFor(String(scopeId), thread);
           const session = codeSessionAuthority.effectiveThread(scopeId, thread);
           return codeOperationRuntime?.threadWithActiveTurnPosture?.(session) ?? session;
         },
@@ -1011,7 +1012,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
             egress: createDebugSessionEgress({
               journal: persistence.journal,
               rules: toolEgressRules,
-              parentThreadOf: childCodeThreads.parentOf,
+              parentThreadOf: childCheckoutThreads.parentOf,
               endpoint: debugEgressEndpoint,
               hostActor: { kind: "system", actorId: OCTANT_LOCAL_ACTOR_ID },
               uuid: randomUUID,
@@ -1060,7 +1061,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
         canAccessProject: canAccessCodeProject,
         effectiveThread: (scopeId, thread) =>
           isChildThread(thread)
-            ? childCodeThreads.effectiveFor(String(scopeId), thread)
+            ? childCheckoutThreads.effectiveFor(String(scopeId), thread)
             : codeSessionAuthority.effectiveThread(scopeId, thread),
         resolveRoot: resolveCodeOrChildRoot,
       },
@@ -1186,7 +1187,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
           );
         }
         if (mode === "work") {
-          const thread = workThreadProjection.read(decodeThreadId(threadId));
+          const thread = folderThreadProjection.read(decodeThreadId(threadId));
           if (thread === undefined) return false;
           return (
             String(thread.projectId) === projectId &&
@@ -1374,7 +1375,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
       listeners: createLiveLocalListenerPort({ ownedProcessRoots: ownedTerminalProcessRoots }),
       health: createLiveLocalServerHealthProbe(),
       stopPort: createLiveLocalServerStopPort(),
-      scopes: createCodeThreadLocalServerScopeResolver({
+      scopes: createCheckoutLocalServerScopeResolver({
         projects: projectService,
         source: {
           readThread: (threadId) => persistence.readThreadWithCheckout(threadId),
@@ -1658,7 +1659,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
       },
     });
     // A Code thread's checkout root, for a window that may use the thread.
-    const codeThreadCheckoutRoot = async (windowId: WindowId, thread: ThreadWithCheckout) => {
+    const threadCheckoutRoot = async (windowId: WindowId, thread: ThreadWithCheckout) => {
       const checkout = persistence.readCodeCheckout(thread.checkoutId);
       if (checkout === undefined || !isCodeCheckoutOpenTargetCurrent({ thread, checkout })) {
         return undefined;
@@ -1681,7 +1682,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
       resolve: async (input) => {
         const thread = persistence.readThreadWithCheckout(decodeThreadId(input.threadId));
         if (thread === undefined) return undefined;
-        const checkoutRoot = await codeThreadCheckoutRoot(decodeWindowId(input.windowId), thread);
+        const checkoutRoot = await threadCheckoutRoot(decodeWindowId(input.windowId), thread);
         return checkoutRoot === undefined ? undefined : { checkoutRoot };
       },
     });
@@ -1725,7 +1726,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
           serverProjectStore.project(String(thread.projectId)) !== undefined
         )
           return undefined;
-        const checkoutRoot = await codeThreadCheckoutRoot(windowId, thread);
+        const checkoutRoot = await threadCheckoutRoot(windowId, thread);
         if (checkoutRoot === undefined) return undefined;
         // The thread's own extra folders, as its Files tab reads them: a
         // worktree set's thread is bound to its member worktrees, never to

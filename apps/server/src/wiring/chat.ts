@@ -47,7 +47,7 @@ import {
 import { ThreadCheckpointService } from "../checkpoint/threadCheckpointService";
 import { WorkFileListingService } from "../work/workFileListingService";
 import { liveWorkFilesystem } from "../work/workFilesystemPort";
-import { WorkThreadService } from "../work/workThreadService";
+import { FolderThreadService } from "../work/folderThreadService";
 import { WorkTurnService } from "../work/workTurnService";
 import { attachWorkRequestRuntime } from "../work/workRequestRuntime";
 import { JournalNavigatorAssistantBindingStore } from "../navigatorAssistant/navigatorAssistantBindingStore";
@@ -62,12 +62,12 @@ import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import { withheldFromSideChat } from "../chat/sideChatToolScope";
 import { SideChatSidecarStore } from "../chat/sideChatSidecarStore";
 import {
-  createChatSideChatThreadFactory,
-  createChatThreadMentionDirectory,
+  createFolderlessSideChatFactory,
+  createFolderlessThreadMentionDirectory,
   chatMentionWithinReach,
   codeMentionWithinReach,
-  createCodeThreadMentionDirectory,
-  createWorkThreadMentionDirectory,
+  createCheckoutThreadMentionDirectory,
+  createFolderThreadMentionDirectory,
   threadMentionContextResolver,
   sideChatReturnContextResolver,
   ThreadMentionService,
@@ -231,7 +231,7 @@ export type ChatDependencies = Pick<ServerStart, "options" | "persistence"> & {
     /** Wired by wireWorkFiles; read only after startup. */
     readonly workFileListingService: () => WorkFileListingService;
     /** Wired by wireWork; read only after startup. */
-    readonly workThreadService: () => WorkThreadService;
+    readonly folderThreadService: () => FolderThreadService;
     /** Wired by wireWork; read only after startup. */
     readonly workTurnService: () => WorkTurnService;
   } & Pick<
@@ -302,7 +302,7 @@ export function wireChat(deps: ChatDependencies) {
     threadWork,
     windowAuthorityStore,
     workFileListingService,
-    workThreadService,
+    folderThreadService,
     workTurnService,
     workRequestRuntime,
     personMemoryAccess,
@@ -331,7 +331,7 @@ export function wireChat(deps: ChatDependencies) {
     // threads, its Project active, and the thread on the Project's current
     // binding, the same checks an `@file` mention makes before it reads.
     const sideChatWorkFolder = async (windowId: WindowId, threadId: ThreadId) => {
-      const bootstrap = await workThreadService().bootstrap(windowId);
+      const bootstrap = await folderThreadService().bootstrap(windowId);
       const thread = bootstrap.threads.find(
         (candidate) => String(candidate.id) === String(threadId),
       );
@@ -391,8 +391,8 @@ export function wireChat(deps: ChatDependencies) {
           mode: "code",
           threadId: decodeThreadId(String(sidecar.sourceThreadId)),
           reads: {
-            checkoutOf: async (codeThreadId) => {
-              const view = await routeCodeService.read(windowId, codeThreadId);
+            checkoutOf: async (checkoutThreadId) => {
+              const view = await routeCodeService.read(windowId, checkoutThreadId);
               return {
                 checkoutId: view.thread.checkoutId,
                 availability: view.checkout.availability,
@@ -426,10 +426,10 @@ export function wireChat(deps: ChatDependencies) {
           },
         };
       } else {
-        const workThreadId = decodeThreadId(String(sidecar.sourceThreadId));
+        const folderThreadId = decodeThreadId(String(sidecar.sourceThreadId));
         source = {
           mode: "work",
-          threadId: workThreadId,
+          threadId: folderThreadId,
           reads: {
             listFiles: async (input) => {
               const folder = await sideChatWorkFolder(windowId, input.threadId);
@@ -510,7 +510,7 @@ export function wireChat(deps: ChatDependencies) {
           ),
           (attachment) =>
             chatAttachmentStore.read({
-              chatThreadId: thread.id,
+              folderlessThreadId: thread.id,
               chatAttachmentId: attachment.id,
               displayName: attachment.displayName,
               size: attachment.byteLength,
@@ -779,7 +779,7 @@ export function wireChat(deps: ChatDependencies) {
           );
           if (attachment === undefined) return undefined;
           const bytes = await chatAttachmentStore.read({
-            chatThreadId: thread.id,
+            folderlessThreadId: thread.id,
             chatAttachmentId: attachment.id,
             displayName: attachment.displayName,
             size: attachment.byteLength,
@@ -998,7 +998,7 @@ export function wireChat(deps: ChatDependencies) {
       persistence.readProject(projectId as ProjectId)?.name;
     // One Code directory serves both a `#thread` mention and a sibling-threads
     // `read`, so an agent reads exactly what its window could mention.
-    const codeThreadMentionDirectory = createCodeThreadMentionDirectory({
+    const checkoutThreadMentionDirectory = createCheckoutThreadMentionDirectory({
       bootstrap: async (windowId) => await routeCodeService.bootstrap(windowId),
       conversation: async (windowId, threadId, afterCursor, limit) => {
         const read = routeCodeService.conversation;
@@ -1028,16 +1028,16 @@ export function wireChat(deps: ChatDependencies) {
       // Chat alone would make a Work or Code thread unmentionable from any
       // composer, including its own.
       directories: [
-        createChatThreadMentionDirectory({
+        createFolderlessThreadMentionDirectory({
           bootstrap: () => chatService.bootstrap(),
           read: (threadId) => chatService.readForTools(threadId),
           projectLabel: projectMentionLabel,
         }),
-        createWorkThreadMentionDirectory({
-          // `workThreadService` and `workTurnService` are composed further
+        createFolderThreadMentionDirectory({
+          // `folderThreadService` and `workTurnService` are composed further
           // down; the directory only calls them per request, never at
           // construction.
-          bootstrap: (windowId) => workThreadService().bootstrap(windowId),
+          bootstrap: (windowId) => folderThreadService().bootstrap(windowId),
           // Every turn, not the transcript route's newest window: the mention
           // bounds its own entries and reports `truncated` from what it saw.
           transcript: async (windowId, threadId) => ({
@@ -1045,11 +1045,11 @@ export function wireChat(deps: ChatDependencies) {
           }),
           projectLabel: projectMentionLabel,
         }),
-        codeThreadMentionDirectory,
+        checkoutThreadMentionDirectory,
       ],
       sidecars: sideChatSidecars,
       captureConnectorHistory: deps.connectorHistory.capture,
-      sideChatThreads: createChatSideChatThreadFactory({
+      sideChatThreads: createFolderlessSideChatFactory({
         execute: (command) => chatService.execute(command),
         // A thread Chat refuses to open — missing, deleting, or deleted — is
         // absent for this purpose, so the claimed id is (re)created rather
@@ -1138,7 +1138,7 @@ export function wireChat(deps: ChatDependencies) {
       resolveChatTargets: (windowId, threadIds) =>
         threadMentionService.chatDialogueTargets(windowId, threadIds),
       readThreadWithoutFolder: (threadId) => chatService.readForTools(threadId),
-      isChatThread: (threadId) =>
+      isThreadWithoutFolder: (threadId) =>
         readToolEnabledThreadWithoutFolder(persistence, decodeThreadId(threadId)) !== undefined,
       executeChat: (command, context) => chatService.execute(command, context),
       // Unfinished claims count as sidecars too: the thread they name is
@@ -1217,7 +1217,7 @@ export function wireChat(deps: ChatDependencies) {
     const linkedThreadService = createLinkedThreadRuntime({
       actor: { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },
       chat: chatService,
-      readChatThreadView: readOrdinaryChat,
+      readFolderlessThreadView: readOrdinaryChat,
     });
     const linkedThreadRoutes = createLinkedThreadRouteHandler({
       service: linkedThreadService,
@@ -1268,7 +1268,7 @@ export function wireChat(deps: ChatDependencies) {
       chat: createCheckpointChatPort({
         readThreadWithoutFolder: (threadId) =>
           readToolEnabledThreadWithoutFolder(persistence, threadId),
-        readChatThreadView: (threadId) => readToolEnabledChatView(persistence, threadId),
+        readFolderlessThreadView: (threadId) => readToolEnabledChatView(persistence, threadId),
         readProject: (projectId) => persistence.readProject(projectId),
         execute: (command) => chatService.execute(command),
       }),
@@ -1390,7 +1390,7 @@ export function wireChat(deps: ChatDependencies) {
       chatHiddenThreadIds,
       chatRoutes,
       chatService,
-      codeThreadMentionDirectory,
+      checkoutThreadMentionDirectory,
       contributeChatTools,
       guardChatAttachmentPurge,
       linkedThreadRoutes,

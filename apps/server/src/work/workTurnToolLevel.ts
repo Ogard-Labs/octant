@@ -1,5 +1,5 @@
 import type { ProviderExecutionPolicy, WorkAccess } from "@octant/contracts";
-import { workThreadAccessOf } from "@octant/domain/guardrail-policy";
+import { folderAccessOf } from "@octant/domain/guardrail-policy";
 
 export const WORK_PLAN_IMAGE_REFUSAL =
   "Plan access cannot generate images. Change the access level to generate one.";
@@ -35,7 +35,7 @@ export interface WorkTurnToolLevel {
  * no turn running, Ask first, which asks for every effect.
  */
 export function workTurnToolLevel(access: WorkAccess | undefined): WorkTurnToolLevel {
-  const posture = workThreadAccessOf(access ?? "ask-first").executionPolicy;
+  const posture = folderAccessOf(access ?? "ask-first").executionPolicy;
   if (posture === "plan") {
     return {
       posture,

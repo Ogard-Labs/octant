@@ -49,8 +49,8 @@ interface MockAutomationIds {
   readonly projects: ReadonlyArray<ProjectSummary>;
   readonly codeCheckout: PreparedCodeCheckoutFact["checkout"];
   /** Threads the sample computers hold, so opening a run opens one. */
-  readonly workThreadId: string;
-  readonly codeThreadId: string;
+  readonly folderThreadId: string;
+  readonly checkoutThreadId: string;
 }
 
 interface SeededRun {
@@ -256,7 +256,7 @@ export function createMockAutomations(hostId: string, ids: MockAutomationIds, cl
     authoritySnapshot: object,
     at: string,
   ) => {
-    const threadId = mode === "code" ? ids.codeThreadId : ids.workThreadId;
+    const threadId = mode === "code" ? ids.checkoutThreadId : ids.folderThreadId;
     return {
       threadId,
       dispatchIntent: {

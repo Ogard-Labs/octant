@@ -9,7 +9,7 @@ import {
   decodeProviderModelId,
   decodeWindowId,
   type ThreadWithoutFolder,
-  type ChatThreadView,
+  type FolderlessThreadView,
   type NavigatorAssistantSettings,
   type ZenSpace,
   type UtcTimestamp,
@@ -90,7 +90,7 @@ function createHarness(
       }
       throw new Error(`Unexpected chat command: ${String(command["kind"])}`);
     }),
-    read: vi.fn((threadId: ThreadId): ChatThreadView => {
+    read: vi.fn((threadId: ThreadId): FolderlessThreadView => {
       const thread = threads.get(String(threadId));
       if (thread === undefined) throw new Error("Thread not found");
       return {
@@ -103,7 +103,7 @@ function createHarness(
         workItems: [],
         workListVersion: 0,
         followUpVersion: 0,
-      } as unknown as ChatThreadView;
+      } as unknown as FolderlessThreadView;
     }),
   };
 
@@ -210,7 +210,7 @@ function createHarness(
     sendThreadTurn: async () => ({}),
     startProjectThread: async () => ({}),
     providerRuntimeRegistry,
-    workThreadProjection: { list: () => [], read: () => undefined },
+    folderThreadProjection: { list: () => [], read: () => undefined },
     resolveThreadStrict: () => false,
     hostSiblingThreadsSlot: { currentHost: () => undefined },
     navigatorStopSlot: { current: undefined },

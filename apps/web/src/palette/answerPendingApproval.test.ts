@@ -80,7 +80,7 @@ describe("answering a listed approval", () => {
     expect(fake.executeOperation).toHaveBeenCalledWith({
       kind: "answer-provider-approval",
       operationId: expect.any(String),
-      threadId: pendingIds.codeThread,
+      threadId: pendingIds.checkoutThread,
       checkoutId: pendingIds.checkout,
       approvalId: pendingIds.approval,
       decision: "approved",

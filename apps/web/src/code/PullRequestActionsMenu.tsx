@@ -24,7 +24,7 @@ import {
   OctantMenuTrigger,
 } from "../ui/base/OctantMenu";
 import { AppWindow, ExternalLink, Globe, Link, Ellipsis, PanelRight, Unplug } from "../ui/icons";
-import type { CodeThreadRestOutcome } from "./useCodeController";
+import type { CheckoutThreadRestOutcome } from "./useCodeController";
 
 /**
  * A pull request as the window names it. `forge` is set for a GitLab merge
@@ -57,7 +57,7 @@ export interface PullRequestActions {
    */
   readonly addressOf: (identity: PullRequestIdentity) => string | undefined;
   readonly unlinkFromThread?:
-    | ((threadId: ThreadId, identity: PullRequestIdentity) => Promise<CodeThreadRestOutcome>)
+    | ((threadId: ThreadId, identity: PullRequestIdentity) => Promise<CheckoutThreadRestOutcome>)
     | undefined;
 }
 
@@ -85,8 +85,8 @@ export interface PullRequestMenuTarget {
   /** Omits Open as a tab when the menu already sits on a full tab page. */
   readonly omitOpenAsTab?: boolean | undefined;
   /** Explicit unlink handler when the caller already bound the thread (e.g. PR page). */
-  readonly onUnlink?: (() => Promise<CodeThreadRestOutcome>) | undefined;
-  readonly onUnlinked?: ((outcome: CodeThreadRestOutcome) => void) | undefined;
+  readonly onUnlink?: (() => Promise<CheckoutThreadRestOutcome>) | undefined;
+  readonly onUnlinked?: ((outcome: CheckoutThreadRestOutcome) => void) | undefined;
 }
 
 interface PullRequestMenuSections {
@@ -166,8 +166,8 @@ export function buildPullRequestMenuSections(
 }
 
 function unlinkItem(
-  unlink: (() => Promise<CodeThreadRestOutcome>) | undefined,
-  onUnlinked: ((outcome: CodeThreadRestOutcome) => void) | undefined,
+  unlink: (() => Promise<CheckoutThreadRestOutcome>) | undefined,
+  onUnlinked: ((outcome: CheckoutThreadRestOutcome) => void) | undefined,
 ): PullRequestMenuItemSpec | undefined {
   if (unlink === undefined) return undefined;
   return {

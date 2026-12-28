@@ -35,7 +35,7 @@ import type { CompatibleFetch } from "../providers/openAiCompatibleEndpoint";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import { recordOneShotUsage } from "../shield/shieldUsageLedger";
 import type { SpendCeilingService } from "../spendCeilingService";
-import type { WorkThreadProjection } from "../work/workThreadProjection";
+import type { FolderThreadProjection } from "../work/folderThreadProjection";
 
 const decodeCorrelationId = Schema.decodeUnknownSync(CorrelationId);
 const decodeEventId = Schema.decodeUnknownSync(EventId);
@@ -90,7 +90,7 @@ export function createThreadTitleGenerator(input: {
     | "readProviderInstance"
     | "readProviderCatalog"
   >;
-  readonly workThreads: Pick<WorkThreadProjection, "apply">;
+  readonly folderThreads: Pick<FolderThreadProjection, "apply">;
   readonly fetch?: CompatibleFetch;
   readonly resolveDriver: (
     id: ProviderInstanceId,
@@ -102,7 +102,7 @@ export function createThreadTitleGenerator(input: {
   readonly spendCeiling: Pick<SpendCeilingService, "admit" | "settle" | "abandon">;
   readonly scratchRoot: string;
 }): ThreadTitleGenerator {
-  const { persistence, workThreads } = input;
+  const { persistence, folderThreads } = input;
   const providerFetch = input.fetch ?? globalThis.fetch;
   const inFlight = new Set<string>();
   const selectedModel = () => {
@@ -293,7 +293,7 @@ export function createThreadTitleGenerator(input: {
       ],
     });
     if (mode === "work") {
-      workThreads.apply({ ...payload, thread: decodeThreadWithFolderGrant(payload.thread) });
+      folderThreads.apply({ ...payload, thread: decodeThreadWithFolderGrant(payload.thread) });
     }
     return title;
   }

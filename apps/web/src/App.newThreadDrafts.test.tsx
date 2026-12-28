@@ -5,7 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { ChatClientFailure } from "@octant/client-runtime/chat-client";
 import { CodeClientFailure } from "@octant/client-runtime/code-client";
 import { ProjectClientFailure, type ProjectClient } from "@octant/client-runtime/project-client";
-import { WorkThreadClientFailure } from "@octant/client-runtime/work-thread-client";
+import { FolderThreadClientFailure } from "@octant/client-runtime/folder-thread-client";
 import { applyWorkspaceOperation } from "@octant/domain";
 import {
   decodeMentionableThreadId,
@@ -33,12 +33,12 @@ import {
   backFromLaunchHome,
   bootstrap,
   chatShellBootstrap,
-  createdChatThreadId,
+  createdFolderlessThreadId,
   chats,
   client,
   codeDraftShellBootstrap,
   codeShellBootstrap,
-  codeThreadId,
+  checkoutThreadId,
   codes,
   codesRecordingCreates,
   contextClient,
@@ -57,7 +57,7 @@ import {
   workProjectId,
   workProjects,
   workShellBootstrap,
-  workThreadId,
+  folderThreadId,
 } from "./App.test-fixtures";
 import {
   composerStashRecoveryKey,
@@ -91,7 +91,7 @@ const disk = {
 // Parallel lazy imports could bypass a module mock and try to open IndexedDB
 // in jsdom, leaving the sent text in the test store. Spy on the exports
 // shared by the sidebar, composer and all three cleanup calls.
-useFirstSendDisk(createdChatThreadId, workThreadId, disk.recovered, disk.saved);
+useFirstSendDisk(createdFolderlessThreadId, folderThreadId, disk.recovered, disk.saved);
 beforeAll(() => {
   const changed = <Value,>(value: Value): Value => {
     for (const listener of disk.listeners) listener();
@@ -749,7 +749,7 @@ describe("New thread's drafts", () => {
   it("restores a Code draft to Saved drafts after a managed branch collision without retrying", async () => {
     const user = userEvent.setup();
     const codeApi = codes();
-    const { checkout, thread } = await codeApi.thread(codeThreadId);
+    const { checkout, thread } = await codeApi.thread(checkoutThreadId);
     const execute = vi.mocked(codeApi.execute).mockImplementation(async (command) => {
       switch (command.kind) {
         case "get-worktree-remote-facts":
@@ -837,10 +837,10 @@ describe("New thread's drafts", () => {
       "create-chat-thread",
       "change-chat-provider",
     ]);
-    expect(composerThreadDrafts.read("chat", createdChatThreadId)).toBeUndefined();
+    expect(composerThreadDrafts.read("chat", createdFolderlessThreadId)).toBeUndefined();
     expect(
       [...disk.recovered.values()].some(
-        ({ location }) => location.threadId === createdChatThreadId,
+        ({ location }) => location.threadId === createdFolderlessThreadId,
       ),
     ).toBe(false);
   });
@@ -850,7 +850,7 @@ describe("New thread's drafts", () => {
     const base = chats();
     const queuedId = crypto.randomUUID();
     vi.mocked(firstSendStore.newFirstSendThreadId)
-      .mockReturnValueOnce(createdChatThreadId)
+      .mockReturnValueOnce(createdFolderlessThreadId)
       .mockReturnValueOnce(queuedId);
     let finish: (() => void) | undefined;
     const chatApi = {
@@ -910,7 +910,7 @@ describe("New thread's drafts", () => {
     await act(async () => {
       finish?.();
     });
-    expect(disk.recovered.get(`first-send:${createdChatThreadId}`)?.firstSend?.phase).toBe(
+    expect(disk.recovered.get(`first-send:${createdFolderlessThreadId}`)?.firstSend?.phase).toBe(
       "creating",
     );
     mount();
@@ -1406,7 +1406,7 @@ describe("New thread's drafts", () => {
       {
         kind: "thread",
         value: {
-          threadId: decodeMentionableThreadId(codeThreadId),
+          threadId: decodeMentionableThreadId(checkoutThreadId),
           title: "Proposal",
           mode: "code",
           placementLabel: "Retired repo",
@@ -2141,7 +2141,7 @@ describe("Work scratch folders and Turn into Project", () => {
     };
   }
 
-  function makeWorkThread(
+  function makeFolderThread(
     id: ReturnType<typeof decodeThreadId>,
     boundProjectId: ProjectId,
     title: string,
@@ -2163,7 +2163,7 @@ describe("Work scratch folders and Turn into Project", () => {
 
   function makeWorkClients(initialThreads: ReadonlyArray<ThreadWithFolderGrant> = []) {
     const threads = [...initialThreads];
-    const workThreadClient = {
+    const folderThreadClient = {
       bootstrap: vi.fn(async () => ({ threads: [...threads] })),
       navigation: vi.fn(async () => ({
         threads: threads.map((thread) => ({
@@ -2183,8 +2183,8 @@ describe("Work scratch folders and Turn into Project", () => {
           readonly title?: string;
         }) => {
           if (command.kind === "create-work-thread" && command.projectId !== undefined) {
-            const created = makeWorkThread(
-              workThreadId,
+            const created = makeFolderThread(
+              folderThreadId,
               command.projectId,
               command.title ?? "Untitled",
             );
@@ -2199,23 +2199,23 @@ describe("Work scratch folders and Turn into Project", () => {
     };
     const workTurnClient = {
       startFirstTurn: vi.fn(
-        async (command: import("@octant/contracts").StartWorkThreadTurnCommand) => ({
+        async (command: import("@octant/contracts").StartFolderThreadTurnCommand) => ({
           kind: "accepted",
           turn: { ...command, projectId: command.authority.projectId, status: "accepted" },
         }),
       ),
       lookupFirstTurn: vi.fn(),
       cancelFirstTurn: vi.fn(),
-      transcript: vi.fn(async () => ({ threadId: workThreadId, turns: [] })),
+      transcript: vi.fn(async () => ({ threadId: folderThreadId, turns: [] })),
     };
-    return { workThreadClient, workTurnClient };
+    return { folderThreadClient, workTurnClient };
   }
 
   it("restores a Work draft to Saved drafts after a stale binding refusal without retrying", async () => {
     const user = userEvent.setup();
-    const { workThreadClient, workTurnClient } = makeWorkClients();
-    workThreadClient.execute.mockRejectedValueOnce(
-      new WorkThreadClientFailure("Work Project binding changed.", 409),
+    const { folderThreadClient, workTurnClient } = makeWorkClients();
+    folderThreadClient.execute.mockRejectedValueOnce(
+      new FolderThreadClientFailure("Work Project binding changed.", 409),
     );
     render(
       <App
@@ -2226,7 +2226,7 @@ describe("Work scratch folders and Turn into Project", () => {
         projectWindowCapability={projectWindowCapability}
         providerClient={providersWithToolModel()}
         shellClient={client(workDraftShellBootstrap())}
-        workThreadClient={workThreadClient as never}
+        folderThreadClient={folderThreadClient as never}
         workTurnClient={workTurnClient as never}
       />,
     );
@@ -2235,7 +2235,7 @@ describe("Work scratch folders and Turn into Project", () => {
     await user.type(await screen.findByRole("textbox", { name: "First message" }), text);
     await user.click(screen.getByRole("button", { name: "Create thread" }));
     await restoreToSavedDrafts(user, "work", text);
-    expect(workThreadClient.execute).toHaveBeenCalledExactlyOnceWith(
+    expect(folderThreadClient.execute).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ kind: "create-work-thread", projectId: workProjectId }),
     );
     expect(workTurnClient.startFirstTurn).not.toHaveBeenCalled();
@@ -2252,7 +2252,7 @@ describe("Work scratch folders and Turn into Project", () => {
 
   it("starts a Work thread at the level chosen for it, and leaves the next one at its Project's", async () => {
     const user = userEvent.setup();
-    const { workThreadClient, workTurnClient } = makeWorkClients();
+    const { folderThreadClient, workTurnClient } = makeWorkClients();
     render(
       <App
         contextClient={contextClient()}
@@ -2269,7 +2269,7 @@ describe("Work scratch folders and Turn into Project", () => {
         projectWindowCapability={projectWindowCapability}
         providerClient={providersWithToolModel()}
         shellClient={client(workDraftShellBootstrap())}
-        workThreadClient={workThreadClient as never}
+        folderThreadClient={folderThreadClient as never}
         workTurnClient={workTurnClient as never}
       />,
     );
@@ -2280,7 +2280,7 @@ describe("Work scratch folders and Turn into Project", () => {
     await user.type(prompt, "Read the plan");
     await user.click(screen.getByRole("button", { name: "Create thread" }));
     await waitFor(() =>
-      expect(workThreadClient.execute).toHaveBeenCalledWith(
+      expect(folderThreadClient.execute).toHaveBeenCalledWith(
         expect.objectContaining({
           kind: "create-work-thread",
           projectId: workProjectId,
@@ -2302,9 +2302,9 @@ describe("Work scratch folders and Turn into Project", () => {
 
   it("keeps the level picked for a Work draft with it: in Saved drafts, after a refused start and back", async () => {
     const user = userEvent.setup();
-    const { workThreadClient, workTurnClient } = makeWorkClients();
-    workThreadClient.execute.mockRejectedValueOnce(
-      new WorkThreadClientFailure("Work Project binding changed.", 409),
+    const { folderThreadClient, workTurnClient } = makeWorkClients();
+    folderThreadClient.execute.mockRejectedValueOnce(
+      new FolderThreadClientFailure("Work Project binding changed.", 409),
     );
     render(
       <App
@@ -2322,7 +2322,7 @@ describe("Work scratch folders and Turn into Project", () => {
         projectWindowCapability={projectWindowCapability}
         providerClient={providersWithToolModel()}
         shellClient={client(workDraftShellBootstrap())}
-        workThreadClient={workThreadClient as never}
+        folderThreadClient={folderThreadClient as never}
         workTurnClient={workTurnClient as never}
       />,
     );
@@ -2349,14 +2349,14 @@ describe("Work scratch folders and Turn into Project", () => {
     await openSaved();
     await restoreToSavedDrafts(user, "work", text);
     await openSaved();
-    await waitFor(() => expect(workThreadClient.execute).toHaveBeenCalledTimes(2));
-    for (const [command] of workThreadClient.execute.mock.calls)
+    await waitFor(() => expect(folderThreadClient.execute).toHaveBeenCalledTimes(2));
+    for (const [command] of folderThreadClient.execute.mock.calls)
       expect(command).toMatchObject({ kind: "create-work-thread", access: "plan" });
   });
 
   it("sends the default the Work composer shows, and starts nothing before it is known", async () => {
     const user = userEvent.setup();
-    const { workThreadClient, workTurnClient } = makeWorkClients();
+    const { folderThreadClient, workTurnClient } = makeWorkClients();
     const settings = Promise.withResolvers<typeof workSettings>();
     render(
       <App
@@ -2369,7 +2369,7 @@ describe("Work scratch folders and Turn into Project", () => {
         projectWindowCapability={projectWindowCapability}
         providerClient={providersWithToolModel()}
         shellClient={client(workDraftShellBootstrap())}
-        workThreadClient={{ ...workThreadClient, settings: () => settings.promise } as never}
+        folderThreadClient={{ ...folderThreadClient, settings: () => settings.promise } as never}
         workTurnClient={workTurnClient as never}
       />,
     );
@@ -2383,7 +2383,7 @@ describe("Work scratch folders and Turn into Project", () => {
         "Threads are still loading on this computer. Try again in a moment.",
       ),
     );
-    expect(workThreadClient.execute).not.toHaveBeenCalled();
+    expect(folderThreadClient.execute).not.toHaveBeenCalled();
     expect(prompt).toHaveValue("Read the plan");
 
     await act(async () => settings.resolve(workSettings));
@@ -2392,7 +2392,7 @@ describe("Work scratch folders and Turn into Project", () => {
     );
     await user.click(screen.getByRole("button", { name: "Retry creating thread" }));
     await waitFor(() =>
-      expect(workThreadClient.execute).toHaveBeenCalledWith(
+      expect(folderThreadClient.execute).toHaveBeenCalledWith(
         expect.objectContaining({ kind: "create-work-thread", access: "auto-accept-edits" }),
       ),
     );
@@ -2464,7 +2464,7 @@ describe("Work scratch folders and Turn into Project", () => {
       })),
       createScratchProject,
     };
-    const { workThreadClient, workTurnClient } = makeWorkClients();
+    const { folderThreadClient, workTurnClient } = makeWorkClients();
 
     render(
       <App
@@ -2476,7 +2476,7 @@ describe("Work scratch folders and Turn into Project", () => {
         projectWindowCapability={projectWindowCapability}
         providerClient={providersWithToolModel()}
         shellClient={client(workUnboundShellBootstrap())}
-        workThreadClient={workThreadClient as never}
+        folderThreadClient={folderThreadClient as never}
         workTurnClient={workTurnClient as never}
       />,
     );
@@ -2501,7 +2501,7 @@ describe("Work scratch folders and Turn into Project", () => {
       expect.objectContaining({ kind: "ensure-default-project" }),
     );
     await waitFor(() =>
-      expect(workThreadClient.execute).toHaveBeenCalledWith(
+      expect(folderThreadClient.execute).toHaveBeenCalledWith(
         expect.objectContaining({
           kind: "create-work-thread",
           projectId: scratchArg?.projectId,
@@ -2670,9 +2670,9 @@ describe("Work scratch folders and Turn into Project", () => {
       }),
       promoteScratchProject,
     };
-    const { workThreadClient, workTurnClient } = makeWorkClients([
-      makeWorkThread(existingDefaultThreadId, defaultWorkProjectId, "Existing default thread"),
-      makeWorkThread(scratchThreadId, scratchProjectId, "Draft Q3 launch brief"),
+    const { folderThreadClient, workTurnClient } = makeWorkClients([
+      makeFolderThread(existingDefaultThreadId, defaultWorkProjectId, "Existing default thread"),
+      makeFolderThread(scratchThreadId, scratchProjectId, "Draft Q3 launch brief"),
     ]);
 
     render(
@@ -2685,7 +2685,7 @@ describe("Work scratch folders and Turn into Project", () => {
         projectWindowCapability={projectWindowCapability}
         providerClient={providersWithToolModel()}
         shellClient={client(workUnboundShellBootstrap())}
-        workThreadClient={workThreadClient as never}
+        folderThreadClient={folderThreadClient as never}
         workTurnClient={workTurnClient as never}
       />,
     );

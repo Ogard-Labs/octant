@@ -208,9 +208,9 @@ import { createWorkOverviewClient } from "@octant/client-runtime/work-overview-c
 import { createWorkRequestClient } from "@octant/client-runtime/work-request-client";
 import { createWorkResearchClient } from "@octant/client-runtime/work-research-client";
 import {
-  createWorkThreadClient,
-  type WorkThreadClient,
-} from "@octant/client-runtime/work-thread-client";
+  createFolderThreadClient,
+  type FolderThreadClient,
+} from "@octant/client-runtime/folder-thread-client";
 import { createWorkTurnClient, type WorkTurnClient } from "@octant/client-runtime/work-turn-client";
 
 export interface CreateLaunchedShellClientsOptions {
@@ -238,7 +238,7 @@ export interface CreateLaunchedShellClientsOptions {
   readonly shipClient: ShipClient | undefined;
   readonly todoClient?: TodoClient | undefined;
   readonly todoListHostClient?: TodoListHostClient | undefined;
-  readonly workThreadClient: WorkThreadClient | undefined;
+  readonly folderThreadClient: FolderThreadClient | undefined;
   readonly threadSearchClient?: ThreadSearchClient | undefined;
   readonly workTurnClient: WorkTurnClient | undefined;
 }
@@ -345,7 +345,7 @@ export interface LaunchedShellClients {
   readonly workOverviewClient: ReturnType<typeof createWorkOverviewClient>;
   readonly workRequestClient: ReturnType<typeof createWorkRequestClient>;
   readonly workResearchClient: ReturnType<typeof createWorkResearchClient>;
-  readonly workThreadClient: WorkThreadClient;
+  readonly folderThreadClient: FolderThreadClient;
   readonly workTurnClient: WorkTurnClient;
 }
 
@@ -542,7 +542,7 @@ export function createLaunchedShellClients(
     workOverviewClient: createWorkOverviewClient(port),
     workRequestClient: createWorkRequestClient(port),
     workResearchClient: createWorkResearchClient(port),
-    workThreadClient: options.workThreadClient ?? createWorkThreadClient(port),
+    folderThreadClient: options.folderThreadClient ?? createFolderThreadClient(port),
     workTurnClient: options.workTurnClient ?? createWorkTurnClient(port),
   };
 }

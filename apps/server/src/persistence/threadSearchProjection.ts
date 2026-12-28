@@ -7,17 +7,17 @@ import {
   decodeChatAttachmentUpdated,
   decodeChatAttemptUpdated,
   decodeChatDeleted,
-  decodeChatThreadCreated,
-  decodeChatThreadRewound,
-  decodeChatThreadUpdated,
+  decodeFolderlessThreadCreated,
+  decodeFolderlessThreadRewound,
+  decodeFolderlessThreadUpdated,
   decodeChatTurnCreated,
-  decodePersistedCodeThreadCreated,
-  decodePersistedCodeThreadUpdated,
+  decodePersistedCheckoutThreadCreated,
+  decodePersistedCheckoutThreadUpdated,
   decodeNativeSessionHistoryImported,
   decodeThreadMessageSteered,
   NATIVE_SESSION_HISTORY_AGGREGATE_TYPE,
   NATIVE_SESSION_HISTORY_IMPORTED_EVENT,
-  decodeWorkThreadRewound,
+  decodeFolderThreadRewound,
   decodeWorkTurnAccepted,
   decodeWorkTurnUpdated,
   MAX_CODE_CONVERSATION_ASSISTANT_PARTS,
@@ -26,7 +26,7 @@ import {
   type ThreadToolStep,
 } from "@octant/contracts";
 import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
-import { WorkThreadCreated, WorkThreadUpdated } from "@octant/contracts/work-threads";
+import { FolderThreadCreated, FolderThreadUpdated } from "@octant/contracts/folder-threads";
 import { Schema } from "effect";
 import {
   THREAD_MESSAGE_STEERED,
@@ -76,8 +76,8 @@ const WRITES_FOR: ReadonlySet<string> = new Set([
   "tool-activity",
 ]);
 
-const decodeWorkThreadCreated = Schema.decodeUnknownSync(WorkThreadCreated);
-const decodeWorkThreadUpdated = Schema.decodeUnknownSync(WorkThreadUpdated);
+const decodeFolderThreadCreated = Schema.decodeUnknownSync(FolderThreadCreated);
+const decodeFolderThreadUpdated = Schema.decodeUnknownSync(FolderThreadUpdated);
 
 interface DocumentIdentity {
   readonly mode: ThreadSearchMode;
@@ -195,8 +195,8 @@ export class ThreadSearchProjection implements Projection {
       case "chat.thread-updated@1": {
         const thread =
           event.eventName === "chat.thread-created@1"
-            ? decodeChatThreadCreated(event.payload).thread
-            : decodeChatThreadUpdated(event.payload).thread;
+            ? decodeFolderlessThreadCreated(event.payload).thread
+            : decodeFolderlessThreadUpdated(event.payload).thread;
         if (thread.lifecycle === "deleted") {
           index.removeThread("chat", String(thread.id));
           return;
@@ -274,7 +274,7 @@ export class ThreadSearchProjection implements Projection {
         return;
       }
       case "chat.thread-rewound@1": {
-        const rewound = decodeChatThreadRewound(event.payload);
+        const rewound = decodeFolderlessThreadRewound(event.payload);
         index.dropInactiveChatTurns(String(rewound.thread.id));
         return;
       }
@@ -282,8 +282,8 @@ export class ThreadSearchProjection implements Projection {
       case "work.thread-updated@1": {
         const thread =
           event.eventName === "work.thread-created@1"
-            ? decodeWorkThreadCreated(event.payload).thread
-            : decodeWorkThreadUpdated(event.payload).thread;
+            ? decodeFolderThreadCreated(event.payload).thread
+            : decodeFolderThreadUpdated(event.payload).thread;
         if (thread.lifecycle === "deleted") {
           index.removeThread("work", String(thread.id));
           return;
@@ -341,7 +341,7 @@ export class ThreadSearchProjection implements Projection {
         return;
       }
       case "work.thread-rewound@1": {
-        const rewound = decodeWorkThreadRewound(event.payload);
+        const rewound = decodeFolderThreadRewound(event.payload);
         for (const requestId of rewound.removedRequestIds) {
           index.removeTurn("work", String(rewound.threadId), String(requestId));
         }
@@ -351,8 +351,8 @@ export class ThreadSearchProjection implements Projection {
       case "code.thread-updated@1": {
         const thread =
           event.eventName === "code.thread-created@1"
-            ? decodePersistedCodeThreadCreated(event.payload).thread
-            : decodePersistedCodeThreadUpdated(event.payload).thread;
+            ? decodePersistedCheckoutThreadCreated(event.payload).thread
+            : decodePersistedCheckoutThreadUpdated(event.payload).thread;
         index.setTitle("code", String(thread.id), thread.title);
         return;
       }

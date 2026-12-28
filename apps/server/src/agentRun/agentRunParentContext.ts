@@ -10,11 +10,11 @@ import {
   type CodeConversationPage,
   type CodeEvidenceReference,
   type ThreadWithCheckout,
-  type CodeThreadActivity,
+  type CheckoutThreadActivity,
   type ThreadId,
   type Thread,
   type ThreadWithoutFolder,
-  type ChatThreadView,
+  type FolderlessThreadView,
   type ProviderContextBlock,
   type ThreadWithFolderGrant,
   type WorkTurnState,
@@ -610,7 +610,8 @@ export interface AdmittedChatConversationInput {
   readonly readView: (
     threadId: ThreadId,
   ) =>
-    | (Pick<ChatThreadView, "turns" | "contents"> & Partial<Pick<ChatThreadView, "attachments">>)
+    | (Pick<FolderlessThreadView, "turns" | "contents"> &
+        Partial<Pick<FolderlessThreadView, "attachments">>)
     | undefined;
 }
 
@@ -773,7 +774,7 @@ export interface AdmittedParentCodeContextInput {
   readonly readThread: (
     threadId: ThreadId,
   ) => Pick<ThreadWithCheckout, "id" | "projectId" | "version" | "lifecycle"> | undefined;
-  readonly readActivity: (threadId: ThreadId) => CodeThreadActivity | undefined;
+  readonly readActivity: (threadId: ThreadId) => CheckoutThreadActivity | undefined;
   readonly conversation: (input: ReadCodeConversationInput) => CodeConversationPage;
   /** CodeEvidenceStore.read verifies the immutable digest and byte length. */
   readonly readEvidence: (reference: CodeEvidenceReference) => string | undefined;
@@ -831,7 +832,7 @@ type CodeScan =
   | {
       readonly status: "scanned";
       readonly thread: ThreadSource;
-      readonly activity: CodeThreadActivity;
+      readonly activity: CheckoutThreadActivity;
       readonly cursor: number;
       readonly through: boolean;
       readonly unfinishedReplies: number;

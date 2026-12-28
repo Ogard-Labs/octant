@@ -40,7 +40,7 @@ import { fileURLToPath } from "node:url";
  * binding is the evidence that a consumer reached for the export.
  *
  * Rule E closes the blind spot Rule B leaves: a path-based edge is not a runtime
- * edge. `import { type CodeThreadProviderChoice } from "./CodeThreadCreateDialog"`
+ * edge. `import { type CheckoutProviderChoice } from "./CheckoutThreadCreateDialog"`
  * makes a React component look mounted when TypeScript erases that import
  * entirely and production never renders the component. A blanket "type imports
  * do not count" rule would be noise — a module that exports only types is

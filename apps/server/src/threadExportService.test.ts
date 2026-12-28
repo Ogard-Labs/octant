@@ -1,5 +1,5 @@
 import { decodeUtcTimestamp } from "@octant/contracts/events";
-import { decodeChatThreadView, type ChatThreadView } from "@octant/contracts/chat";
+import { decodeFolderlessThreadView, type FolderlessThreadView } from "@octant/contracts/chat";
 import { decodeHostId } from "@octant/contracts/host";
 import { decodeProjectId } from "@octant/contracts/projects";
 import { buildCanvasPublicShareDocument } from "@octant/domain/canvas-share-policy";
@@ -16,7 +16,7 @@ import { ThreadExportService, type ThreadExportCodePort } from "./threadExportSe
 const now = "2026-08-19T12:00:00.000Z";
 const windowId = "70000000-0000-4000-8000-000000000001";
 const threadId = "00000000-0000-4000-8000-000000000901";
-const workThreadId = "00000000-0000-4000-8000-000000000902";
+const folderThreadId = "00000000-0000-4000-8000-000000000902";
 const projectId = "20000000-0000-4000-8000-000000000001";
 const ids = {
   turn: "00000000-0000-4000-8000-000000000911",
@@ -31,7 +31,7 @@ function reference(contentId: string, digest: string) {
 }
 
 function chatView() {
-  return decodeChatThreadView({
+  return decodeFolderlessThreadView({
     thread: {
       id: threadId,
       title: "Launch plan",
@@ -110,7 +110,7 @@ function chatView() {
 
 function service(
   options: {
-    readonly chat?: ChatThreadView | undefined;
+    readonly chat?: FolderlessThreadView | undefined;
     readonly work?: {
       readonly thread: ThreadWithFolderGrant;
       readonly turns: ReadonlyArray<WorkTurnState>;
@@ -161,8 +161,8 @@ function workFixture(): {
   readonly thread: ThreadWithFolderGrant;
   readonly turns: ReadonlyArray<WorkTurnState>;
 } {
-  const workThread = {
-    id: decodeThreadId(workThreadId),
+  const folderThread = {
+    id: decodeThreadId(folderThreadId),
     projectId: decodeProjectId(projectId),
     title: "Brief",
     lifecycle: "active",
@@ -178,7 +178,7 @@ function workFixture(): {
   } as unknown as ThreadWithFolderGrant;
   const turn = {
     requestId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-    threadId: workThreadId,
+    threadId: folderThreadId,
     turnId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
     projectId,
     status: "completed",
@@ -190,7 +190,7 @@ function workFixture(): {
     acceptedAt: now,
     updatedAt: now,
   } as unknown as WorkTurnState;
-  return { thread: workThread, turns: [turn] };
+  return { thread: folderThread, turns: [turn] };
 }
 
 describe("ThreadExportService", () => {
@@ -219,7 +219,7 @@ describe("ThreadExportService", () => {
     for (const mode of ["chat", "work"] as const) {
       const snapshot = await fixture.shareSnapshot(decodeWindowId(windowId), {
         mode,
-        threadId: mode === "chat" ? threadId : workThreadId,
+        threadId: mode === "chat" ? threadId : folderThreadId,
       });
       if (!snapshot) throw new Error("Expected a private snapshot");
       const document = buildCanvasPublicShareDocument({
@@ -415,11 +415,11 @@ describe("ThreadExportService", () => {
     const work = await service({ work: workFixture(), toolCalls }).exportThread(
       windowId as never,
       "local-window",
-      { mode: "work", threadId: workThreadId },
+      { mode: "work", threadId: folderThreadId },
     );
     expect(listed).toEqual([
       ["chat", threadId],
-      ["work", workThreadId],
+      ["work", folderThreadId],
     ]);
     for (const outcome of [chat, work]) {
       expect(outcome.kind).toBe("exported");
@@ -502,12 +502,12 @@ describe("ThreadExportService", () => {
       await service({ work: workFixture(), toolCalls }).readToolCallRecords(
         windowId as never,
         "local-window",
-        { mode: "work", threadId: workThreadId, turnId },
+        { mode: "work", threadId: folderThreadId, turnId },
       ),
     ).toEqual({ kind: "records", records: [record] });
     expect(asked).toEqual([
       ["chat", threadId, turnId],
-      ["work", workThreadId, turnId],
+      ["work", folderThreadId, turnId],
     ]);
   });
 
@@ -536,7 +536,7 @@ describe("ThreadExportService", () => {
     expect(
       await service({ toolCalls }).readToolCallRecords(windowId as never, "local-window", {
         mode: "work",
-        threadId: workThreadId,
+        threadId: folderThreadId,
         turnId,
       }),
     ).toEqual({ kind: "refused", reason: "not-found" });
@@ -572,7 +572,7 @@ describe("ThreadExportService", () => {
         list: () => [
           {
             captureId: "b1000000-0000-4000-8000-000000000001",
-            threadId: workThreadId,
+            threadId: folderThreadId,
             origin: "https://example.com",
             url: "https://example.com/",
             hash: "f".repeat(64),
@@ -582,7 +582,7 @@ describe("ThreadExportService", () => {
           },
         ],
       },
-    }).exportThread(windowId as never, "local-window", { mode: "work", threadId: workThreadId });
+    }).exportThread(windowId as never, "local-window", { mode: "work", threadId: folderThreadId });
     expect(outcome.kind).toBe("exported");
     if (outcome.kind !== "exported") return;
     expect(outcome.bundle.evidence.attachments.map((attachment) => attachment.displayName)).toEqual(
@@ -715,7 +715,7 @@ describe("ThreadExportService", () => {
       },
     })) as unknown as ReadonlyArray<WorkTurnState>;
     const exports = service({ work: { ...fixture, turns } });
-    const request = { mode: "work", threadId: workThreadId };
+    const request = { mode: "work", threadId: folderThreadId };
     const first = async (options?: { readonly storedPrompts: true }) => {
       const outcome = await exports.exportThread(
         windowId as never,
@@ -747,7 +747,7 @@ describe("ThreadExportService", () => {
       transcript: [],
     })) as unknown as ReadonlyArray<WorkTurnState>;
     const exports = service({ work: { ...fixture, turns } });
-    const request = { mode: "work", threadId: workThreadId };
+    const request = { mode: "work", threadId: folderThreadId };
     const snapshot = await exports.shareSnapshot(windowId as never, request);
     expect(JSON.stringify(snapshot)).not.toMatch(/Client account|8f2c/u);
     expect(JSON.stringify(snapshot).match(/Carried this thread on\./gu)).toHaveLength(3);
@@ -767,12 +767,12 @@ describe("ThreadExportService", () => {
   });
 
   it("a Code thread that moves takes another sender's message as the host stored it", async () => {
-    const codeThreadId = "00000000-0000-4000-8000-000000000904";
+    const checkoutThreadId = "00000000-0000-4000-8000-000000000904";
     const prompt = "Message from another thread. Its agent wrote it.\n\nUse the other branch.";
     const words = "Use the other branch.";
     const code = {
       readThread: async () => ({
-        threadId: codeThreadId,
+        threadId: checkoutThreadId,
         title: "Branch",
         projectId: decodeProjectId(projectId),
         version: 1,
@@ -784,7 +784,7 @@ describe("ThreadExportService", () => {
       }),
       conversation: async () => ({
         version: 3,
-        threadId: codeThreadId,
+        threadId: checkoutThreadId,
         turns: [
           {
             operationId: "10000000-0000-4000-8000-000000000001",
@@ -816,9 +816,9 @@ describe("ThreadExportService", () => {
 
     const read = await exports.exportThread(windowId as never, "local-window", {
       mode: "code",
-      threadId: codeThreadId,
+      threadId: checkoutThreadId,
     });
-    const { exported } = await exports.codeForMove(windowId as never, codeThreadId as never);
+    const { exported } = await exports.codeForMove(windowId as never, checkoutThreadId as never);
     if (read.kind !== "exported" || exported.kind !== "exported") throw new Error("Not exported.");
     expect(read.bundle.transcript.entries[0]).toMatchObject({ text: words, sender: "thread" });
     expect(exported.bundle.transcript.entries[0]).toMatchObject({ role: "user", text: prompt });
@@ -829,7 +829,7 @@ describe("ThreadExportService", () => {
     const fixture = workFixture();
     const outcome = await service({
       work: fixture,
-    }).exportThread(windowId as never, "local-window", { mode: "work", threadId: workThreadId });
+    }).exportThread(windowId as never, "local-window", { mode: "work", threadId: folderThreadId });
     expect(outcome.kind).toBe("exported");
     if (outcome.kind !== "exported") return;
     expect(outcome.bundle.transcript.entries.map((entry) => entry.text)).toEqual([
@@ -854,7 +854,7 @@ describe("ThreadExportService", () => {
     })) as unknown as ReadonlyArray<WorkTurnState>;
     const outcome = await service({
       work: { ...fixture, turns },
-    }).exportThread(windowId as never, "local-window", { mode: "work", threadId: workThreadId });
+    }).exportThread(windowId as never, "local-window", { mode: "work", threadId: folderThreadId });
     expect(outcome.kind).toBe("exported");
     if (outcome.kind !== "exported") return;
     expect(
@@ -867,7 +867,7 @@ describe("ThreadExportService", () => {
   });
 
   it("exports every turn of a Code thread longer than one conversation page", async () => {
-    const codeThreadId = "00000000-0000-4000-8000-000000000903";
+    const checkoutThreadId = "00000000-0000-4000-8000-000000000903";
     const uuid = (kind: string, index: number) =>
       `${kind}0000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`;
     const turns = Array.from({ length: 130 }, (_, index) => ({
@@ -895,7 +895,7 @@ describe("ThreadExportService", () => {
     const pages: Array<number> = [];
     const code = {
       readThread: async () => ({
-        threadId: codeThreadId,
+        threadId: checkoutThreadId,
         title: "Long Code thread",
         projectId: decodeProjectId(projectId),
         version: 1,
@@ -916,7 +916,7 @@ describe("ThreadExportService", () => {
         const page = turns.slice(afterCursor, afterCursor + limit);
         return {
           version: 3,
-          threadId: codeThreadId,
+          threadId: checkoutThreadId,
           turns: page,
           nextCursor: afterCursor + page.length,
           hasMore: afterCursor + page.length < turns.length,
@@ -943,7 +943,7 @@ describe("ThreadExportService", () => {
 
     const outcome = await service({ code }).exportThread(windowId as never, "local-window", {
       mode: "code",
-      threadId: codeThreadId,
+      threadId: checkoutThreadId,
     });
 
     expect(outcome.kind).toBe("exported");
@@ -954,7 +954,7 @@ describe("ThreadExportService", () => {
     expect(outcome.bundle.transcript.entries.at(-1)?.text).toBe("Reply 130");
     const snapshot = await service({ code }).shareSnapshot(decodeWindowId(windowId), {
       mode: "code",
-      threadId: codeThreadId,
+      threadId: checkoutThreadId,
     });
     const text = JSON.stringify(snapshot?.blocks);
     expect(text).toContain("60 earlier messages omitted");
@@ -971,7 +971,7 @@ describe("ThreadExportService", () => {
     const { completionEvidence: _note, ...withoutNote } = fixture.thread;
     const outcome = await service({
       work: { ...fixture, thread: { ...withoutNote, completionConfirmed: true } },
-    }).exportThread(windowId as never, "local-window", { mode: "work", threadId: workThreadId });
+    }).exportThread(windowId as never, "local-window", { mode: "work", threadId: folderThreadId });
     expect(outcome.kind).toBe("exported");
     if (outcome.kind !== "exported") return;
     expect(outcome.bundle.evidence).not.toHaveProperty("completion");
@@ -989,7 +989,7 @@ describe("ThreadExportService", () => {
     const outcome = await service({ work: { thread: fixture.thread, turns } }).exportThread(
       windowId as never,
       "local-window",
-      { mode: "work", threadId: workThreadId },
+      { mode: "work", threadId: folderThreadId },
     );
 
     expect(outcome.kind).toBe("exported");

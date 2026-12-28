@@ -62,7 +62,7 @@ function setup(options: { readonly whileGathering?: () => void } = {}) {
           return [];
         },
         codeSettings: () => undefined,
-        codeThreadPolicies: () => [],
+        checkoutThreadPolicies: () => [],
         platformCapabilities: [],
         hostDiagnostics: () => ({
           identity: { hostId: "h", instanceId: "i", endpoint: "e", serviceMode: "foreground" },

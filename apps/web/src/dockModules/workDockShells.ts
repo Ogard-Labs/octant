@@ -7,7 +7,7 @@ import { Schema } from "effect";
 export interface WorkDockShellPlace {
   readonly projectId: ProjectId;
   /** The shell starts in this thread's folder at its level, so it is the thread's own. */
-  readonly workThreadId: string;
+  readonly folderThreadId: string;
   readonly tabId: string;
 }
 
@@ -22,7 +22,7 @@ export interface WorkDockShellPlace {
 const STORAGE_PREFIX = "octant.work-dock-shell.v1:";
 
 function storageKey(place: WorkDockShellPlace): string {
-  return `${STORAGE_PREFIX}${[String(place.projectId), place.workThreadId, place.tabId].join("\u0000")}`;
+  return `${STORAGE_PREFIX}${[String(place.projectId), place.folderThreadId, place.tabId].join("\u0000")}`;
 }
 
 function sessionStore(): Pick<Storage, "getItem" | "setItem" | "removeItem"> | undefined {

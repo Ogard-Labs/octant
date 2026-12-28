@@ -32,16 +32,16 @@ import {
   readChatSettings,
   readThreadWithoutFolder,
   readThreadsWithoutFolder,
-  readChatThreadView,
-  readChatThreadWindow,
-  CHAT_THREAD_WINDOW_BYTES,
+  readFolderlessThreadView,
+  readFolderlessThreadWindow,
+  FOLDERLESS_THREAD_WINDOW_BYTES,
   CHAT_TURN_ORDER_SQL,
   readArchivedThreadsWithoutFolder,
   readChatNavigation,
   readPendingChatPurges,
   readThreadFollowUp,
   readThreadWorkList,
-  searchChatThreads,
+  searchFolderlessThreads,
   searchChatTranscript,
   purgeThreadContent,
   writeChatContent,
@@ -583,13 +583,13 @@ describe("ChatProjection", () => {
         executing: false,
       },
     ]);
-    expect(readChatThreadView(connection, decodeThreadId(ids.thread))?.turns).toHaveLength(1);
+    expect(readFolderlessThreadView(connection, decodeThreadId(ids.thread))?.turns).toHaveLength(1);
     expect(readChatContent(connection, ids.content)).toMatchObject({
       body,
       role: "user",
       digest: contentDigest,
     });
-    expect(searchChatThreads(connection, "provider-neutral")).toHaveLength(1);
+    expect(searchFolderlessThreads(connection, "provider-neutral")).toHaveLength(1);
 
     expect(() =>
       writeChatContent(connection, {
@@ -611,7 +611,7 @@ describe("ChatProjection", () => {
     expect(() => readThreadsWithoutFolder(connection)).toThrow(
       "unsupported thread projection schema version",
     );
-    expect(() => searchChatThreads(connection, "provider-neutral")).toThrow(
+    expect(() => searchFolderlessThreads(connection, "provider-neutral")).toThrow(
       "unsupported Chat projection schema version",
     );
     connection
@@ -622,7 +622,7 @@ describe("ChatProjection", () => {
     connection
       .prepare("UPDATE chat_turn_projection SET schema_version = 2 WHERE turn_id = ?")
       .run(ids.turn);
-    expect(() => readChatThreadView(connection, decodeThreadId(ids.thread))).toThrow(
+    expect(() => readFolderlessThreadView(connection, decodeThreadId(ids.thread))).toThrow(
       "unsupported Chat projection schema version",
     );
     connection.close();
@@ -919,13 +919,13 @@ describe("ChatProjection", () => {
       { delivery: record.delivery, body: record.body, steeredAt: record.steeredAt },
     ];
     expect(
-      readChatThreadView(connection, decodeThreadId(ids.thread))?.turns[0]?.steeredResults,
+      readFolderlessThreadView(connection, decodeThreadId(ids.thread))?.turns[0]?.steeredResults,
     ).toEqual(expected);
 
     rebuildProjection({ connection, journal: store, projection, clock: () => now });
 
     expect(
-      readChatThreadView(connection, decodeThreadId(ids.thread))?.turns[0]?.steeredResults,
+      readFolderlessThreadView(connection, decodeThreadId(ids.thread))?.turns[0]?.steeredResults,
     ).toEqual(expected);
     connection.close();
   });
@@ -1019,13 +1019,13 @@ describe("ChatProjection", () => {
 
     const expected = [{ runId, requestId, steeredAt: now }];
     expect(
-      readChatThreadView(connection, decodeThreadId(ids.thread))?.turns[0]?.steeredQuestions,
+      readFolderlessThreadView(connection, decodeThreadId(ids.thread))?.turns[0]?.steeredQuestions,
     ).toEqual(expected);
 
     rebuildProjection({ connection, journal: store, projection, clock: () => now });
 
     expect(
-      readChatThreadView(connection, decodeThreadId(ids.thread))?.turns[0]?.steeredQuestions,
+      readFolderlessThreadView(connection, decodeThreadId(ids.thread))?.turns[0]?.steeredQuestions,
     ).toEqual(expected);
     connection.close();
   });
@@ -1113,13 +1113,13 @@ describe("ChatProjection", () => {
 
       const expected = [{ messageId, body: "Use staging.", steeredAt: now }];
       expect(
-        readChatThreadView(connection, decodeThreadId(ids.thread))?.turns[0]?.steeredMessages,
+        readFolderlessThreadView(connection, decodeThreadId(ids.thread))?.turns[0]?.steeredMessages,
       ).toEqual(expected);
 
       rebuildProjection({ connection, journal: store, projection, clock: () => now });
 
       expect(
-        readChatThreadView(connection, decodeThreadId(ids.thread))?.turns[0]?.steeredMessages,
+        readFolderlessThreadView(connection, decodeThreadId(ids.thread))?.turns[0]?.steeredMessages,
       ).toEqual(expected);
       connection.close();
     });
@@ -1132,7 +1132,7 @@ describe("ChatProjection", () => {
       steer(store, "code", "83000000-0000-4000-8000-000000000002");
 
       expect(
-        readChatThreadView(connection, decodeThreadId(ids.thread))?.turns[0]?.steeredMessages,
+        readFolderlessThreadView(connection, decodeThreadId(ids.thread))?.turns[0]?.steeredMessages,
       ).toBeUndefined();
       connection.close();
     });
@@ -1223,7 +1223,7 @@ describe("ChatProjection", () => {
     });
 
     expect(
-      readChatThreadView(connection, decodeThreadId(ids.thread))?.turns[0]?.attempts.map(
+      readFolderlessThreadView(connection, decodeThreadId(ids.thread))?.turns[0]?.attempts.map(
         ({ id }) => id,
       ),
     ).toEqual([ids.attempt, ids.retryAttempt]);
@@ -1645,7 +1645,7 @@ describe("ChatProjection", () => {
       );
     });
 
-    const attempt = readChatThreadView(connection, decodeThreadId(ids.thread))?.turns[0]
+    const attempt = readFolderlessThreadView(connection, decodeThreadId(ids.thread))?.turns[0]
       ?.attempts[0];
     expect(attempt?.responseRefs.map((reference) => reference.contentId)).toEqual(
       deltas.map((delta) => delta.contentId),
@@ -1787,7 +1787,7 @@ describe("ChatProjection", () => {
 
     const streamedIds = Array.from({ length: deltaCount + 1 }, (_, index) => contentId(index));
     const readAttempt = () =>
-      readChatThreadView(connection, decodeThreadId(ids.thread))?.turns[0]?.attempts[0];
+      readFolderlessThreadView(connection, decodeThreadId(ids.thread))?.turns[0]?.attempts[0];
     expect(readAttempt()?.responseRefs.map((ref) => ref.contentId)).toEqual(streamedIds);
 
     // The settling attempt carries every reference; folding it in leaves the
@@ -1994,7 +1994,7 @@ describe("ChatProjection", () => {
     for (const envelope of [...envelopes, ...envelopes]) projection.apply(connection, envelope);
     // The incremental reasoning total reaches the projection before the whole
     // attempt does — and the replayed step rows must not drop it.
-    const midAttempt = readChatThreadView(connection, decodeThreadId(ids.thread))?.turns[0]
+    const midAttempt = readFolderlessThreadView(connection, decodeThreadId(ids.thread))?.turns[0]
       ?.attempts[0];
     expect(midAttempt?.reasoningMs).toBe(4_000);
 
@@ -2005,7 +2005,7 @@ describe("ChatProjection", () => {
     if (snapshot === undefined) throw new Error("expected the attempt snapshot event");
     projection.apply(connection, snapshot);
 
-    const attempt = readChatThreadView(connection, decodeThreadId(ids.thread))?.turns[0]
+    const attempt = readFolderlessThreadView(connection, decodeThreadId(ids.thread))?.turns[0]
       ?.attempts[0];
     expect(attempt?.reasoningMs).toBe(4_000);
     expect(attempt?.toolSteps).toEqual([
@@ -2127,7 +2127,7 @@ describe("ChatProjection", () => {
     projection.reset(connection);
     for (const envelope of [...envelopes, ...envelopes]) projection.apply(connection, envelope);
 
-    const replayed = readChatThreadView(connection, decodeThreadId(ids.thread))?.turns[0]
+    const replayed = readFolderlessThreadView(connection, decodeThreadId(ids.thread))?.turns[0]
       ?.attempts[0];
     expect(replayed?.loopNotice).toEqual({
       kind: "turn-loop-stopped",
@@ -2264,7 +2264,7 @@ describe("ChatProjection", () => {
     projection.apply(connection, envelope);
 
     expect(
-      readChatThreadView(
+      readFolderlessThreadView(
         connection,
         decodeThreadId(ids.thread),
       )?.turns[0]?.attempts[0]?.responseRefs.map((reference) => reference.contentId),
@@ -2364,7 +2364,7 @@ describe("ChatProjection", () => {
       state: "completed",
       acknowledgedThroughSequence: 5,
     });
-    expect(readChatThreadView(connection, threadId)).toMatchObject({
+    expect(readFolderlessThreadView(connection, threadId)).toMatchObject({
       workListVersion: 2,
       followUpVersion: 2,
     });
@@ -2376,7 +2376,7 @@ describe("ChatProjection", () => {
       "Beta",
     ]);
     expect(readThreadFollowUp(connection, threadId)?.acknowledgedThroughSequence).toBe(5);
-    expect(readChatThreadView(connection, threadId)).toMatchObject({
+    expect(readFolderlessThreadView(connection, threadId)).toMatchObject({
       workListVersion: 2,
       followUpVersion: 2,
     });
@@ -2420,7 +2420,7 @@ describe("ChatProjection", () => {
       "Beta search",
       "Alpha",
     ]);
-    expect(searchChatThreads(connection, "beta")).toHaveLength(1);
+    expect(searchFolderlessThreads(connection, "beta")).toHaveLength(1);
     expect(readChatContent(connection, ids.content)?.body).toBe(body);
     connection.close();
   });
@@ -2614,7 +2614,7 @@ describe("ChatProjection", () => {
         kind: "newest",
       },
     ) {
-      const read = readChatThreadWindow(connection, threadId, {
+      const read = readFolderlessThreadWindow(connection, threadId, {
         limit,
         anchor:
           anchor.kind === "newest"
@@ -2800,7 +2800,7 @@ describe("ChatProjection", () => {
           .prepare("DELETE FROM chat_content_store WHERE content_id IN (?, ?)")
           .run(contentId(index, "user"), contentId(index, "assistant"));
       }
-      expect(() => readChatThreadView(connection, threadId)).toThrow();
+      expect(() => readFolderlessThreadView(connection, threadId)).toThrow();
 
       const newest = window(connection, 3);
 
@@ -2855,14 +2855,14 @@ describe("ChatProjection", () => {
 
       for (const anchor of [3, 40]) {
         expect(
-          readChatThreadWindow(connection, threadId, {
+          readFolderlessThreadWindow(connection, threadId, {
             limit: 3,
             anchor: { kind: "before", turnId: decodeChatTurnId(turnId(anchor)) },
           }),
         ).toEqual({ kind: "stale" });
       }
       expect(
-        readChatThreadWindow(connection, decodeThreadId(ids.threadB), {
+        readFolderlessThreadWindow(connection, decodeThreadId(ids.threadB), {
           limit: 3,
           anchor: { kind: "newest" },
         }),
@@ -2873,7 +2873,7 @@ describe("ChatProjection", () => {
     it("stops short of its limit once its encoded turns pass the page budget", () => {
       // Each body is encoded twice, as text and as parts, so three of these
       // pass the budget and two do not.
-      const large = "x".repeat(Math.ceil(CHAT_THREAD_WINDOW_BYTES / 5));
+      const large = "x".repeat(Math.ceil(FOLDERLESS_THREAD_WINDOW_BYTES / 5));
       const connection = seedThread(4, {
         bodyOf: (index) => (index >= 1 ? `${large}${String(index)}` : "small"),
       });

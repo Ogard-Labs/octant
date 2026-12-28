@@ -40,7 +40,7 @@ import { CodeAttachmentStore } from "./code/codeAttachmentStore";
 import { BrowserCaptureStore } from "./browser/browserCaptureStore";
 import { GeneratedImageStore } from "./image/generatedImageStore";
 import { recognizedManagedWorktreeRoots } from "./code/managedWorktreeService";
-import { readChatThreadView, writeChatContent } from "./persistence/chatProjection";
+import { readFolderlessThreadView, writeChatContent } from "./persistence/chatProjection";
 import { Journal } from "./persistence/journal";
 import { readProjectMemory } from "./persistence/projectProjection";
 import { applyMigrations, MIGRATIONS } from "./persistence/migrations";
@@ -112,13 +112,13 @@ describe("data-rights smoke: export, purge, re-export on a throwaway host", () =
       clock: () => now,
     });
 
-    seedChatThread(connection, journal);
-    seedCodeThread(connection);
+    seedFolderlessThread(connection, journal);
+    seedCheckoutThread(connection);
     seedAttachments(store.directory);
     seedUsage(connection);
     seedProjectMemory(journal);
 
-    const workThreads: ThreadWithFolderGrant[] = [
+    const folderThreads: ThreadWithFolderGrant[] = [
       {
         id: decodeThreadId(threads.work.id),
         projectId,
@@ -149,7 +149,7 @@ describe("data-rights smoke: export, purge, re-export on a throwaway host", () =
       chat: {
         read: (threadId) => {
           try {
-            return readChatThreadView(connection, decodeThreadId(threadId));
+            return readFolderlessThreadView(connection, decodeThreadId(threadId));
           } catch {
             return undefined;
           }
@@ -157,7 +157,7 @@ describe("data-rights smoke: export, purge, re-export on a throwaway host", () =
       },
       work: {
         read: async (_windowId, threadId) => {
-          const thread = workThreads.find((entry) => String(entry.id) === threadId);
+          const thread = folderThreads.find((entry) => String(entry.id) === threadId);
           if (thread === undefined) return undefined;
           const turn = {
             requestId: randomUUID(),
@@ -265,9 +265,9 @@ describe("data-rights smoke: export, purge, re-export on a throwaway host", () =
       journal,
       clock: () => now,
       uuid: randomUUID,
-      forgetWorkThread: (threadId) => {
-        const index = workThreads.findIndex((thread) => String(thread.id) === threadId);
-        if (index >= 0) workThreads.splice(index, 1);
+      forgetFolderThread: (threadId) => {
+        const index = folderThreads.findIndex((thread) => String(thread.id) === threadId);
+        if (index >= 0) folderThreads.splice(index, 1);
       },
       purgeThreadArtifacts: ({ mode, threadId }) =>
         purgeThreadArtifacts({
@@ -402,7 +402,7 @@ function digest(body: string): string {
   return createHash("sha256").update(body).digest("hex");
 }
 
-function seedChatThread(connection: SqliteConnection, journal: Journal): void {
+function seedFolderlessThread(connection: SqliteConnection, journal: Journal): void {
   journal.append({
     aggregate: { aggregateType: "chat-thread", aggregateId: threads.chat.id },
     expectedVersion: 0,
@@ -443,7 +443,7 @@ function seedChatThread(connection: SqliteConnection, journal: Journal): void {
   });
 }
 
-function seedCodeThread(connection: SqliteConnection): void {
+function seedCheckoutThread(connection: SqliteConnection): void {
   connection
     .prepare(
       `INSERT INTO thread_projection (

@@ -5,7 +5,7 @@ import { CodeNavigationRuntime } from "./code";
 import { describe, expect, it } from "vitest";
 import { decodeChatNavigationThread } from "./chat";
 import { decodeCodeNavigationRuntime, decodeCodeCommand } from "./code";
-import { decodeWorkThreadNavigationRuntime } from "./workThreads";
+import { decodeFolderThreadNavigationRuntime } from "./folderThreads";
 
 const threadId = "00000000-0000-4000-8000-000000000001";
 const at = "2026-12-07T12:00:00.000Z";
@@ -31,7 +31,7 @@ it("keeps the last conversation time when present and still reads older snoozes"
 describe("a navigation row's stopped turn", () => {
   it("decodes a navigation row from a host that reports no failure", () => {
     expect(decodeChatNavigationThread(chatRow)).not.toHaveProperty("latestTurnFailed");
-    expect(decodeWorkThreadNavigationRuntime({ threadId, executing: false })).not.toHaveProperty(
+    expect(decodeFolderThreadNavigationRuntime({ threadId, executing: false })).not.toHaveProperty(
       "latestTurnFailed",
     );
     expect(decodeCodeNavigationRuntime({ threadId, executing: false })).not.toHaveProperty(
@@ -44,7 +44,7 @@ describe("a navigation row's stopped turn", () => {
       decodeChatNavigationThread({ ...chatRow, latestTurnFailed: true, limited: {} }),
     ).toMatchObject({ latestTurnFailed: true, limited: {} });
     expect(
-      decodeWorkThreadNavigationRuntime({
+      decodeFolderThreadNavigationRuntime({
         threadId,
         executing: false,
         latestTurnFailed: true,

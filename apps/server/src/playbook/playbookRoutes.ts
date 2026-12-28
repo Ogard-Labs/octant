@@ -100,7 +100,7 @@ export function createPlaybookRouteHandler(dependencies: PlaybookRouteDependenci
       return json(notThePerson(), 403, origin);
     }
     const projectOf = (threadId: string): string | undefined =>
-      codeThreadProject(dependencies, threadId, windowId, principal);
+      checkoutThreadProject(dependencies, threadId, windowId, principal);
 
     if (request.method === "GET" && url.pathname === PLAYBOOKS_PATH) {
       const threadId = url.searchParams.get("threadId") ?? "";
@@ -157,7 +157,7 @@ export function createPlaybookRouteHandler(dependencies: PlaybookRouteDependenci
  * a thread on the Project its Code workspace holds; a device the host's person
  * paired has no workspace on the host, so it reaches any active Code thread.
  */
-function codeThreadProject(
+function checkoutThreadProject(
   dependencies: PlaybookRouteDependencies,
   threadId: string,
   windowId: WindowId,

@@ -12,7 +12,7 @@ import {
   decodeProviderSessionId,
   decodeProviderRuntimeEvent,
   decodeCodeOperationId,
-  decodeCodeThreadActivity,
+  decodeCheckoutThreadActivity,
   decodeThreadId,
   decodeProviderInstanceId,
   decodeCodeNativeSessionId,
@@ -82,7 +82,7 @@ describe("CodeOperationEventStore", () => {
       const skipped = (lastSequence: number) =>
         store.withNavigationSummaries(
           (ids) => ids,
-          [decodeCodeThreadActivity({ threadId, lastSequence })],
+          [decodeCheckoutThreadActivity({ threadId, lastSequence })],
         );
       store.append({ threadId, operationId, expectedCursor: 0, event: stateEvent("running") });
       expect(skipped(1)).toEqual(new Set());
@@ -126,7 +126,7 @@ describe("CodeOperationEventStore", () => {
         store
           .threadListPullRequestHistories(
             [threadId],
-            [decodeCodeThreadActivity({ threadId, lastSequence })],
+            [decodeCheckoutThreadActivity({ threadId, lastSequence })],
           )
           .get(threadId);
       store.append({ threadId, operationId, expectedCursor: 0, event: stateEvent("running") });
@@ -377,7 +377,7 @@ describe("CodeOperationEventStore", () => {
     expect(
       store.withNavigationSummaries(
         (ids) => ids,
-        [decodeCodeThreadActivity({ threadId, lastSequence: 1 })],
+        [decodeCheckoutThreadActivity({ threadId, lastSequence: 1 })],
       ),
     ).toEqual(new Set());
     fixture.connection.close();

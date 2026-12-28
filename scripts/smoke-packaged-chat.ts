@@ -394,7 +394,7 @@ async function main(): Promise<void> {
       const providerInstanceId = randomUUID();
       await createFixtureProvider(capability, providerInstanceId, setup.fixture.baseUrl);
       await initializeChatSettings(capability, providerInstanceId);
-      const threadId = await createChatThread(capability);
+      const threadId = await createFolderlessThread(capability);
       const attachmentId = await uploadChatAttachment(capability, threadId);
       await smokeChatTurn(capability, threadId, attachmentId);
       setup.fixture.assertReceivedNativeImage();
@@ -435,7 +435,7 @@ async function main(): Promise<void> {
   );
 }
 
-async function createChatThread(capability: string): Promise<string> {
+async function createFolderlessThread(capability: string): Promise<string> {
   const result = await chatRequest("/api/chat/commands", capability, {
     kind: "create-chat-thread",
     title: "Packaged Chat smoke",
@@ -506,7 +506,7 @@ async function smokeChatTurn(
     throw new Error("Packaged Chat turn creation evidence is invalid.");
   }
 
-  const completedView = await waitForCompletedChatThread(capability, threadId, 20_000);
+  const completedView = await waitForCompletedFolderlessThread(capability, threadId, 20_000);
   const assistantText = completedAssistantText(completedView);
   if (assistantText !== "packaged chat smoke") {
     throw new Error(
@@ -541,7 +541,7 @@ async function smokeChatTurn(
   }
 }
 
-async function waitForCompletedChatThread(
+async function waitForCompletedFolderlessThread(
   capability: string,
   threadId: string,
   timeoutMs: number,

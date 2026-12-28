@@ -16,12 +16,12 @@ import { resolveGuardrail } from "@octant/domain/guardrail-policy";
 import { createTaskAccessSubjectReader } from "./taskAccessSubject";
 import { createTaskAccessFacts } from "./taskAccessFacts";
 import { CodeSessionAuthorityStore } from "../code/codeSessionAuthorityStore";
-import { WorkThreadProjection } from "../work/workThreadProjection";
+import { FolderThreadProjection } from "../work/folderThreadProjection";
 import { ServerProjectStore } from "../serverProjects/serverProjectStore";
 import {
   serverWorkBindingRevisionId,
   serverWorkProjectOf,
-} from "../serverProjects/serverWorkThreads";
+} from "../serverProjects/serverFolderThreads";
 import { Journal } from "../persistence/journal";
 import { openSqlite } from "../persistence/sqlitePort";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
@@ -84,7 +84,7 @@ async function fixture() {
   if (bound.kind !== "changed" || bound.project === undefined)
     throw new Error("Server Work Project fixture did not bind");
   const project = bound.project;
-  const projection = new WorkThreadProjection();
+  const projection = new FolderThreadProjection();
   const thread = decodeThreadWithFolderGrant({
     id: "82000000-0000-4000-8000-000000000002",
     projectId: project.id,
@@ -115,7 +115,7 @@ async function fixture() {
     runningWork: () => undefined,
     workStanding: () => standing.value,
     tainted: () => false,
-    holdsServerWorkThread: (candidate: ThreadWithFolderGrant) =>
+    holdsServerFolderThread: (candidate: ThreadWithFolderGrant) =>
       serverWorkProjectOf(store, candidate) !== undefined,
   });
   const instance = vi.fn(() => undefined);

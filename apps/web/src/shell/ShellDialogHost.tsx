@@ -44,7 +44,7 @@ import type {
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { GuidedTour } from "../tour/GuidedTour";
 
-export interface ShellDialogHostCodeThreadView {
+export interface ShellDialogHostCheckoutThreadView {
   readonly checkout: { readonly id: CodeCheckoutId };
   readonly thread: { readonly id: ThreadId; readonly executionPolicy?: string };
 }
@@ -91,7 +91,7 @@ export interface ShellDialogHostProps {
   readonly onOpenSearchSettings?: () => void;
   readonly onOpenSearchHit: (hit: ThreadSearchHit) => void;
   readonly zenActive: boolean;
-  readonly activeCodeThreadView?: ShellDialogHostCodeThreadView;
+  readonly activeCheckoutThreadView?: ShellDialogHostCheckoutThreadView;
   readonly onOpenCodeSearchFile: (relativePath: CodeRelativePath) => void;
   readonly serverUrl?: string;
   readonly windowCapability?: string;
@@ -209,20 +209,20 @@ export function ShellDialogHost(props: ShellDialogHostProps) {
       {/* One quick-open for the window, scoped to the Code thread currently
           in view. Mounting it per tab would make one chord open a dialog for
           every split pane at once. */}
-      {props.zenActive || props.activeCodeThreadView === undefined ? null : (
+      {props.zenActive || props.activeCheckoutThreadView === undefined ? null : (
         <Suspense fallback={null}>
           <CodeSearchDialog
             readOnly={
-              props.activeCodeThreadView.thread.executionPolicy === undefined ||
-              props.activeCodeThreadView.thread.executionPolicy === "plan"
+              props.activeCheckoutThreadView.thread.executionPolicy === undefined ||
+              props.activeCheckoutThreadView.thread.executionPolicy === "plan"
             }
-            checkoutId={props.activeCodeThreadView.checkout.id}
+            checkoutId={props.activeCheckoutThreadView.checkout.id}
             onOpenFile={props.onOpenCodeSearchFile}
             {...(props.serverUrl === undefined ? {} : { serverUrl: props.serverUrl })}
             {...(props.windowCapability === undefined
               ? {}
               : { windowCapability: props.windowCapability })}
-            threadId={props.activeCodeThreadView.thread.id}
+            threadId={props.activeCheckoutThreadView.thread.id}
           />
         </Suspense>
       )}

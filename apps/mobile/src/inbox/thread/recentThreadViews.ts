@@ -4,9 +4,9 @@ import type {
   MobileUntracedThreadsRead,
 } from "@octant/client-runtime";
 import type {
-  ChatThreadView,
+  FolderlessThreadView,
   ThreadWithCheckout,
-  CodeThreadView,
+  CheckoutThreadView,
   ThreadWithFolderGrant,
 } from "@octant/contracts";
 import { redactSecretsInValue } from "@octant/domain/secret-guard-policy";
@@ -16,12 +16,12 @@ import type { KeptPairing } from "../keptThreads";
 import type { WorkTurnRun } from "./workTurnRun";
 
 export type RecentThreadView =
-  | { readonly mode: "chat"; readonly view: ChatThreadView; readonly hasEarlier: boolean }
+  | { readonly mode: "chat"; readonly view: FolderlessThreadView; readonly hasEarlier: boolean }
   | { readonly mode: "work"; readonly thread: ThreadWithFolderGrant; readonly run: WorkTurnRun }
   | {
       readonly mode: "code";
       readonly thread: ThreadWithCheckout;
-      readonly checkoutKind: CodeThreadView["checkout"]["kind"];
+      readonly checkoutKind: CheckoutThreadView["checkout"]["kind"];
       readonly conversation: MobileCodeConversation;
       readonly anchor: string | undefined;
     };

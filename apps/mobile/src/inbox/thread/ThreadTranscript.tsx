@@ -36,7 +36,7 @@ import type {
   ChatContentBody,
   ChatContentId,
   ChatContentReference,
-  ChatThreadView,
+  FolderlessThreadView,
   ReplyDetailLevel,
   ThreadDeliveryMark,
   WorkTurnState,
@@ -87,13 +87,13 @@ import { placeAttachments } from "./attachmentPlacement";
 import { chatTranscriptMessages } from "./chatTranscriptMessages";
 import { SentAttachments, type SentAttachment, type SentAttachmentSource } from "./SentAttachments";
 import { LoadEarlier, type LoadEarlierState } from "./LoadEarlier";
-import type { useChatThread } from "./useChatThread";
+import type { useFolderlessThread } from "./useFolderlessThread";
 import type { MarkedRow, TurnMark } from "./readingPositions";
 import { ThreadCanvasSlot } from "../../canvas/ThreadInlineCanvases";
 import type { ConnectorAppTurn } from "./connectorApp";
 import { t, tShared } from "../../language/translate";
 
-type ConversationState = ReturnType<typeof useChatThread>;
+type ConversationState = ReturnType<typeof useFolderlessThread>;
 
 export interface ThreadTranscriptProps {
   readonly workTurns: ReadonlyArray<WorkTurnState> | undefined;
@@ -974,7 +974,7 @@ function placeAttempts(turns: ReadonlyArray<ChatTurnView>, shown: ReadonlySet<st
   return { starts, ends, unanswered };
 }
 
-type ChatTurnView = ChatThreadView["turns"][number];
+type ChatTurnView = FolderlessThreadView["turns"][number];
 
 /**
  * The view as its annotations are placed. They stand beside messages, so an
@@ -982,9 +982,9 @@ type ChatTurnView = ChatThreadView["turns"][number];
  * image notes and what was sent while it ran then keep to that attempt's row.
  */
 function withAttemptRows(
-  view: ChatThreadView,
+  view: FolderlessThreadView,
   unanswered: ReadonlyMap<string, ReadonlyArray<ChatAttempt>>,
-): ChatThreadView {
+): FolderlessThreadView {
   if (unanswered.size === 0) return view;
   const silent = new Set([...unanswered.values()].flat());
   return {

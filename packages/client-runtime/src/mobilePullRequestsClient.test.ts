@@ -8,7 +8,7 @@ import {
   readMobileForgeAccounts,
   readMobilePullRequestActionContext,
   setMobilePullRequestBabysit,
-  startMobilePullRequestWorkThread,
+  startMobilePullRequestImplementationThread,
 } from "./mobilePullRequestsClient";
 
 const hostId = "11111111-1111-4111-8111-111111111111";
@@ -315,7 +315,7 @@ describe("pull request detail, actions, and login from the phone", () => {
 
   it("starts a PR-branch worktree Code thread and preserves host refusal wording", async () => {
     const threadId = "60000000-0000-4000-8000-000000000099";
-    const created = await startMobilePullRequestWorkThread(
+    const created = await startMobilePullRequestImplementationThread(
       {
         hostId,
         authenticatedFetch: async ({ path }) => {
@@ -334,7 +334,7 @@ describe("pull request detail, actions, and login from the phone", () => {
     );
     expect(created).toMatchObject({ status: "created", threadId, crossRepository: true });
 
-    const refused = await startMobilePullRequestWorkThread(
+    const refused = await startMobilePullRequestImplementationThread(
       {
         hostId,
         authenticatedFetch: async () =>

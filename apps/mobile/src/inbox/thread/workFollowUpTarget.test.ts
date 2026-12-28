@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { WORK_THREAD_NOT_LOADED, workFollowUpTarget } from "./workFollowUpTarget";
+import { FOLDER_THREAD_NOT_LOADED, workFollowUpTarget } from "./workFollowUpTarget";
 
 function thread(id: string) {
   return { id };
@@ -9,7 +9,7 @@ describe("work follow-up target", () => {
   it("explains that the thread is not loaded when nothing has loaded yet", () => {
     expect(workFollowUpTarget(undefined, "w1")).toEqual({
       status: "not-loaded",
-      message: WORK_THREAD_NOT_LOADED,
+      message: FOLDER_THREAD_NOT_LOADED,
     });
   });
 

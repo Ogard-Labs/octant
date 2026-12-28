@@ -138,7 +138,7 @@ describe("Code persistence restart", () => {
               decodeCodeCheckoutId(ids.managedCheckout),
             ),
             unconfirmedRemoteSteps: persistence
-              .readCodeThreadsWithUnconfirmedRemoteSteps()
+              .readCheckoutThreadsWithUnconfirmedRemoteSteps()
               .map(String),
           };
         }).pipe(

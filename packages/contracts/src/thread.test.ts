@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { ThreadWithoutFolder, decodeThreadWithoutFolder } from "./chat";
 import { ThreadWithCheckout, decodeThreadWithCheckout } from "./code";
 import { decodeThread, decodeThreadId, ThreadId, type Thread } from "./thread";
-import { decodeThreadWithFolderGrant, ThreadWithFolderGrant } from "./workThreads";
+import { decodeThreadWithFolderGrant, ThreadWithFolderGrant } from "./folderThreads";
 
 const now = "2026-12-28T09:00:00.000Z";
 const base = {

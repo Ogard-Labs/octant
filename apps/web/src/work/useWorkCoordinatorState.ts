@@ -1,5 +1,5 @@
 import type { ProjectId, WorkCoordinatorView } from "@octant/contracts";
-import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client";
+import type { FolderThreadClient } from "@octant/client-runtime/folder-thread-client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { settleWorkCoordinatorAttempt } from "./workCoordinatorProposalAttempt";
 
@@ -28,7 +28,7 @@ export interface WorkCoordinatorState {
 export function useWorkCoordinatorState(input: {
   readonly client:
     | Pick<
-        WorkThreadClient,
+        FolderThreadClient,
         "readCoordinator" | "executeCoordinator" | "executeCoordinatorProposal"
       >
     | undefined;

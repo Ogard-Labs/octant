@@ -305,7 +305,7 @@ const CODEX_SHELL_OFF_CONFIG = {
  * environment and no approval. No setting switches every configured server
  * off, and `mcp_servers = {}` merges into the user's table rather than
  * replacing it, so each server the effective config names is switched off by
- * name (see `codexChatThreadConfig`).
+ * name (see `codexFolderlessThreadConfig`).
  */
 const CODEX_CHAT_CONFIG = {
   ...CODEX_SHELL_OFF_CONFIG,
@@ -362,7 +362,7 @@ function codexRunsOwnSubagents(input: {
  * table rather than dotted keys, which would split a server named with a dot.
  * A Chat thread whose servers cannot be listed does not start.
  */
-function codexChatThreadConfig(
+function codexFolderlessThreadConfig(
   client: CodexClientPort,
   cwd: string,
 ): Effect.Effect<CodexThreadConfig, ProviderFailure> {
@@ -3013,7 +3013,7 @@ function makeConnection(
           mode === "chat"
             ? nativeSetup?.toolServers === true
               ? CODEX_CHAT_OWN_TOOL_SERVERS_CONFIG
-              : yield* codexChatThreadConfig(client, projectRoot)
+              : yield* codexFolderlessThreadConfig(client, projectRoot)
             : executionPolicy === "plan"
               ? yield* codexPlanThreadConfig(
                   client,

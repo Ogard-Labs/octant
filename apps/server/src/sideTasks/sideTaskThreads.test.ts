@@ -38,9 +38,9 @@ describe("sideTaskChildState", () => {
 describe("what the host reads of a started child before it settles the parent", () => {
   const readers = (overrides: Partial<SideTaskChildReaders> = {}): SideTaskChildReaders => ({
     chatRow: () => ({ executing: false, followUpOpen: false }),
-    workThread: () => ({ lifecycle: "active" }),
+    folderThread: () => ({ lifecycle: "active" }),
     workRuntime: () => ({ executing: false }),
-    codeThread: () => ({ lifecycle: "active" }),
+    checkoutThread: () => ({ lifecycle: "active" }),
     codeActivity: () => ({ executing: false, awaitingInput: false }),
     codeFollowUpOpen: () => false,
     ...overrides,
@@ -74,14 +74,14 @@ describe("what the host reads of a started child before it settles the parent", 
   it("reads a child that is archived, deleted or purged as closed, whatever its last turn did", () => {
     expect(standing("chat", { chatRow: () => undefined })).toBe("closed");
     const working = { workRuntime: () => ({ executing: true }) };
-    expect(standing("work", { ...working, workThread: () => undefined })).toBe("closed");
-    expect(standing("work", { ...working, workThread: () => ({ lifecycle: "archived" }) })).toBe(
+    expect(standing("work", { ...working, folderThread: () => undefined })).toBe("closed");
+    expect(standing("work", { ...working, folderThread: () => ({ lifecycle: "archived" }) })).toBe(
       "closed",
     );
     const running = { codeActivity: () => ({ executing: true }) };
-    expect(standing("code", { ...running, codeThread: () => undefined })).toBe("closed");
-    expect(standing("code", { ...running, codeThread: () => ({ lifecycle: "archived" }) })).toBe(
-      "closed",
-    );
+    expect(standing("code", { ...running, checkoutThread: () => undefined })).toBe("closed");
+    expect(
+      standing("code", { ...running, checkoutThread: () => ({ lifecycle: "archived" }) }),
+    ).toBe("closed");
   });
 });

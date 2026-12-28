@@ -1,10 +1,10 @@
 import { decodeThreadId, type ThreadId, type EventActor, type WindowId } from "@octant/contracts";
 import {
-  decodeStopCodeThreadPullRequestWait,
-  type CodeThreadPullRequestWait,
-  type CodeThreadPullRequestWaits,
-  type StopCodeThreadPullRequestWait,
-  type StopCodeThreadPullRequestWaitResult,
+  decodeStopThreadPullRequestWait,
+  type ThreadPullRequestWait,
+  type ThreadPullRequestWaits,
+  type StopThreadPullRequestWait,
+  type StopThreadPullRequestWaitResult,
 } from "@octant/contracts/code-project-pull-request-switches";
 import { eventActorForPrincipal } from "../principalEventActor";
 import { authenticateRoutePrincipal } from "../principalRouteContext";
@@ -17,10 +17,10 @@ const WAITS_PATH = "/api/code-thread-waits";
 const STOP_WAIT_PATH = "/api/code-thread-waits/stop";
 
 /** What the routes need of a thread's pull-request waits; GitHub stays behind it. */
-export interface CodeThreadPullRequestWaitSource {
-  readonly threadWaits: (threadId: ThreadId) => ReadonlyArray<CodeThreadPullRequestWait>;
+export interface ThreadPullRequestWaitSource {
+  readonly threadWaits: (threadId: ThreadId) => ReadonlyArray<ThreadPullRequestWait>;
   readonly stopThreadWait: (
-    input: Omit<StopCodeThreadPullRequestWait, "kind"> & { readonly actor: EventActor },
+    input: Omit<StopThreadPullRequestWait, "kind"> & { readonly actor: EventActor },
   ) => boolean;
 }
 
@@ -30,7 +30,7 @@ export interface CodePullRequestWaitRouteDependencies {
   readonly canOpenThread: (windowId: WindowId, threadId: ThreadId) => boolean;
   /** A window on this host or the host's own paired device; never an agent or a routine. */
   readonly isPerson: (windowId: WindowId) => boolean;
-  readonly waits: CodeThreadPullRequestWaitSource;
+  readonly waits: ThreadPullRequestWaitSource;
   readonly now?: () => number;
 }
 
@@ -79,7 +79,7 @@ export function createCodePullRequestWaitRouteHandler(deps: CodePullRequestWaitR
       }
       if (!deps.canOpenThread(windowId, threadId))
         return response({ error: "This thread is not open to this window." }, 403, origin);
-      const answer: CodeThreadPullRequestWaits = {
+      const answer: ThreadPullRequestWaits = {
         threadId,
         waits: deps.waits.threadWaits(threadId),
       };
@@ -89,18 +89,18 @@ export function createCodePullRequestWaitRouteHandler(deps: CodePullRequestWaitR
       return response({ error: "Only the person can stop what a thread waits on." }, 403, origin);
     if (url.search !== "")
       return response({ error: "Thread wait command target is invalid." }, 400, origin);
-    let command: StopCodeThreadPullRequestWait;
+    let command: StopThreadPullRequestWait;
     try {
       const text = await request.text();
       if (new TextEncoder().encode(text).byteLength > MAX_BODY_BYTES) throw new Error();
-      command = decodeStopCodeThreadPullRequestWait(JSON.parse(text));
+      command = decodeStopThreadPullRequestWait(JSON.parse(text));
     } catch {
       return response({ error: "Thread wait command is invalid." }, 400, origin);
     }
     if (!deps.canOpenThread(windowId, command.threadId))
       return response({ error: "This thread is not open to this window." }, 403, origin);
     const { kind: _kind, ...named } = command;
-    const answer: StopCodeThreadPullRequestWaitResult = {
+    const answer: StopThreadPullRequestWaitResult = {
       kind: "code-thread-pull-request-wait-stopped",
       stopped: deps.waits.stopThreadWait({ ...named, actor }),
     };

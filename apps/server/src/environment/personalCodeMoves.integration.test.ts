@@ -44,9 +44,9 @@ import { CodeContentStore } from "../code/codeContentStore";
 import { CodeService } from "../code/codeService";
 import { GitMutationPort } from "../code/gitMutationPort";
 import {
-  createManagedCodeThreadCreationPort,
+  createManagedCheckoutThreadCreationPort,
   managedThreadFolder,
-} from "../code/managedCodeThreadCreation";
+} from "../code/managedCheckoutThreadCreation";
 import { ManagedRootGrantStore } from "../code/managedRootGrantStore";
 import { createManagedWorktreeNodePorts } from "../code/managedWorktreeNodePorts";
 import { ManagedWorktreeReceiptStore } from "../code/managedWorktreeReceiptStore";
@@ -275,7 +275,7 @@ async function host(
   );
   const canRestoreFiles = vi.spyOn(writer, "canRestoreWorkingTree");
   let restoredRoot = "";
-  const managedThreadCreation = createManagedCodeThreadCreationPort({
+  const managedThreadCreation = createManagedCheckoutThreadCreationPort({
     readProject: persistence.readProject,
     service: worktrees,
     repository: ports.repository,

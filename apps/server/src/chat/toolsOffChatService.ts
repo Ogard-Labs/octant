@@ -22,7 +22,7 @@ import {
   type ChatContentReference,
   type ChatFailure,
   type ThreadWithoutFolder,
-  type ChatThreadView,
+  type FolderlessThreadView,
   type ChatTurn,
 } from "@octant/contracts";
 import { createThread } from "@octant/domain/thread-lifecycle";
@@ -153,7 +153,7 @@ export class ToolsOffChatService {
     const endpoint = this.#endpoint(stored);
     const version = readAggregateVersion(persistence.connection, "chat-thread", threadId);
     const thread = { ...stored, version };
-    const view = persistence.readChatThreadView(threadId);
+    const view = persistence.readFolderlessThreadView(threadId);
     if (
       view === undefined ||
       view.thread.toolsOff !== true ||
@@ -493,7 +493,7 @@ export class ToolsOffChatService {
 }
 
 function readText(
-  view: ChatThreadView,
+  view: FolderlessThreadView,
   reference: ChatContentReference,
   role: ToolsOffMessage["role"],
 ): string {
@@ -532,7 +532,7 @@ const TEXT_ATTEMPT_FIELDS = new Set([
   "updatedAt",
 ]);
 
-function history(view: ChatThreadView): ReadonlyArray<ToolsOffMessage> {
+function history(view: FolderlessThreadView): ReadonlyArray<ToolsOffMessage> {
   if (
     view.attachments.length > 0 ||
     view.citations.length > 0 ||

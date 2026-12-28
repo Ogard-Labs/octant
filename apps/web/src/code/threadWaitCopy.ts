@@ -1,5 +1,5 @@
 import type { ThreadWakeup } from "@octant/contracts/thread-wakeups";
-import type { CodeThreadPullRequestWait } from "@octant/contracts/code-project-pull-request-switches";
+import type { ThreadPullRequestWait } from "@octant/contracts/code-project-pull-request-switches";
 import { projectPullRequestKey, pullRequestLabel } from "./projectPullRequestKey";
 import { interfaceLocale } from "../theme/interfaceLocale";
 
@@ -7,17 +7,17 @@ const DOING = {
   watch: "Watching",
   babysit: "Babysitting",
   "auto-fix": "Auto-fixing",
-} as const satisfies Record<CodeThreadPullRequestWait["kind"], string>;
+} as const satisfies Record<ThreadPullRequestWait["kind"], string>;
 
-export function waitKey(wait: CodeThreadPullRequestWait): string {
+export function waitKey(wait: ThreadPullRequestWait): string {
   return `${wait.kind}:${projectPullRequestKey(wait.target)}`;
 }
 
-export function waitLabel(wait: CodeThreadPullRequestWait): string {
+export function waitLabel(wait: ThreadPullRequestWait): string {
   return `${DOING[wait.kind]} ${pullRequestLabel(wait.target)}`;
 }
 
-export function waitRepository(wait: CodeThreadPullRequestWait): string {
+export function waitRepository(wait: ThreadPullRequestWait): string {
   return `${wait.target.repositoryOwner}/${wait.target.repositoryName}`;
 }
 
@@ -54,7 +54,7 @@ const endTime = (iso: string) =>
   });
 
 /** Why a paused wait reads nothing, or how the person resumes it. */
-function pausedBecause(wait: CodeThreadPullRequestWait): string {
+function pausedBecause(wait: ThreadPullRequestWait): string {
   if (wait.pausedBy === "github-disconnected") return "GitHub is disconnected";
   if (wait.pausedBy === "gitlab-disconnected") return "GitLab is disconnected";
   const noun = wait.target.forge === "gitlab" ? "merge request" : "pull request";
@@ -65,7 +65,7 @@ function pausedBecause(wait: CodeThreadPullRequestWait): string {
 }
 
 /** The second line of a wait's entry: where it is, and what bounds or holds it. */
-export function waitDetail(wait: CodeThreadPullRequestWait): string {
+export function waitDetail(wait: ThreadPullRequestWait): string {
   const parts = [waitRepository(wait)];
   if (wait.paused) parts.push(pausedBecause(wait));
   if (wait.wakes !== undefined && wait.wakeLimit !== undefined) {

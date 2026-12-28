@@ -43,11 +43,11 @@ import {
   decodeChatNavigation,
   decodeChatCommandResult,
   decodeThreadWithoutFolder,
-  decodeChatThreadView,
+  decodeFolderlessThreadView,
   type ThreadWithoutFolder,
 } from "@octant/contracts/chat";
 import {
-  decodeCodeThreadActivity,
+  decodeCheckoutThreadActivity,
   decodeCodeProjectReport,
   decodeThreadWithCheckout,
 } from "@octant/contracts/code";
@@ -78,12 +78,12 @@ export const projectWindowCapability = "C".repeat(43);
 export const bindingReceipt = `${"R".repeat(42)}A`;
 export const projectId = decodeProjectId("00000000-0000-4000-8000-000000000801");
 export const otherProjectId = decodeProjectId("00000000-0000-4000-8000-000000000802");
-export const oldChatThreadId = decodeThreadId("00000000-0000-4000-8000-000000000803");
-export const createdChatThreadId = decodeThreadId("00000000-0000-4000-8000-000000000804");
-export const archivedChatThreadId = decodeThreadId("00000000-0000-4000-8000-000000000805");
-export const codeThreadId = decodeThreadId("00000000-0000-4000-8000-000000000805");
+export const oldFolderlessThreadId = decodeThreadId("00000000-0000-4000-8000-000000000803");
+export const createdFolderlessThreadId = decodeThreadId("00000000-0000-4000-8000-000000000804");
+export const archivedFolderlessThreadId = decodeThreadId("00000000-0000-4000-8000-000000000805");
+export const checkoutThreadId = decodeThreadId("00000000-0000-4000-8000-000000000805");
 export const workProjectId = decodeProjectId("00000000-0000-4000-8000-000000000806");
-export const workThreadId = decodeThreadId("00000000-0000-4000-8000-000000000807");
+export const folderThreadId = decodeThreadId("00000000-0000-4000-8000-000000000807");
 export const styles = [
   readFileSync(resolve(process.cwd(), "src/styles.css"), "utf8").replace(
     '@import "./styles/shell.css";',
@@ -242,7 +242,7 @@ export function splitChatShellBootstrap(): ShellBootstrap {
       surface: {
         kind: "chat-thread",
         id: "00000000-0000-4000-8000-000000000831",
-        threadId: oldChatThreadId,
+        threadId: oldFolderlessThreadId,
         mode: "chat",
         title: "Older chat",
       },
@@ -259,7 +259,7 @@ export function splitChatShellBootstrap(): ShellBootstrap {
         surface: {
           kind: "chat-thread",
           id: "00000000-0000-4000-8000-000000000832",
-          threadId: createdChatThreadId,
+          threadId: createdFolderlessThreadId,
           mode: "chat",
           title: "Exact created chat",
         },
@@ -293,7 +293,7 @@ export function codeShellBootstrap(): ShellBootstrap {
         surface: {
           kind: "code-overview",
           id: "00000000-0000-4000-8000-000000000806",
-          threadId: codeThreadId,
+          threadId: checkoutThreadId,
           mode: "code",
           title: "Controller foundation",
         },
@@ -306,7 +306,7 @@ export function chats(options: { readonly threadProjectId?: string } = {}): Chat
   const now = "2026-07-20T08:00:00.000Z";
   const providerInstanceId = "10000000-0000-4000-8000-000000000001";
   const oldThread = {
-    id: oldChatThreadId,
+    id: oldFolderlessThreadId,
     title: "Older chat",
     ...(options.threadProjectId === undefined ? {} : { projectId: options.threadProjectId }),
     lifecycle: "active" as const,
@@ -319,7 +319,11 @@ export function chats(options: { readonly threadProjectId?: string } = {}): Chat
     createdAt: now,
     updatedAt: now,
   };
-  const createdThread = { ...oldThread, id: createdChatThreadId, title: "Exact created chat" };
+  const createdThread = {
+    ...oldThread,
+    id: createdFolderlessThreadId,
+    title: "Exact created chat",
+  };
   let created = false;
   return {
     attachment: vi.fn(async () => new Blob()),
@@ -381,8 +385,8 @@ export function chats(options: { readonly threadProjectId?: string } = {}): Chat
     searchTranscript: vi.fn(async () => ({ query: "", hits: [], truncated: false })),
     subscribe: vi.fn(async function* () {}),
     thread: vi.fn(async (threadId) =>
-      decodeChatThreadView({
-        thread: String(threadId) === String(createdChatThreadId) ? createdThread : oldThread,
+      decodeFolderlessThreadView({
+        thread: String(threadId) === String(createdFolderlessThreadId) ? createdThread : oldThread,
         turns: [],
         lastSequence: 0,
         contents: [],
@@ -399,10 +403,10 @@ export function chats(options: { readonly threadProjectId?: string } = {}): Chat
 }
 
 /** One archived Chat thread, as only the host's thread search can report it. */
-export function archivedChatThread(): ThreadWithoutFolder {
+export function archivedFolderlessThread(): ThreadWithoutFolder {
   const now = "2026-07-20T08:00:00.000Z";
   return decodeThreadWithoutFolder({
-    id: archivedChatThreadId,
+    id: archivedFolderlessThreadId,
     title: "Retired chat",
     lifecycle: "archived",
     providerInstanceId: "10000000-0000-4000-8000-000000000001",
@@ -421,7 +425,7 @@ export function archivedChatThread(): ThreadWithoutFolder {
  * a host with that many listed threads answers. Rows are fresh objects on every
  * call, so a list read after a change never shares identity with the one before.
  */
-export async function codeThreadRows(base: CodeClient, count: number) {
+export async function checkoutThreadRows(base: CodeClient, count: number) {
   const first = (await base.navigation()).threads[0];
   if (first === undefined) throw new Error("The Code fixture listed no thread.");
   return (version = 0, changed?: { readonly index: number; readonly title: string }) =>
@@ -449,7 +453,7 @@ export function codes(): CodeClient {
     observedAt: now,
   } as const;
   const thread = {
-    id: codeThreadId,
+    id: checkoutThreadId,
     projectId,
     bindingRevisionId: "30000000-0000-4000-8000-000000000001",
     repositoryId: checkout.repositoryId,
@@ -574,7 +578,7 @@ export function codes(): CodeClient {
 export async function projectConversationCodes(): Promise<CodeClient> {
   const api = codes();
   const bootstrap = await api.bootstrap();
-  const view = await api.thread(codeThreadId);
+  const view = await api.thread(checkoutThreadId);
   const conversation = decodeThreadWithCheckout({
     ...view.thread,
     id: "00000000-0000-4000-8000-000000000891",
@@ -598,7 +602,7 @@ export async function projectConversationCodes(): Promise<CodeClient> {
     updatedAt: worker.updatedAt,
   });
   const activity = [
-    decodeCodeThreadActivity({
+    decodeCheckoutThreadActivity({
       threadId: conversation.id,
       lastSequence: 0,
       projectReportSequence: report.sequence,

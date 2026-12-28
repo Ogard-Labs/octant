@@ -23,9 +23,9 @@ import type { PaneId } from "@octant/contracts/shell";
 import { localHostDisplayName, type createLocalServerClient } from "@octant/client-runtime";
 import { useMemo } from "react";
 import { useRetainedRecord } from "../polling/useRetainedRecord";
-import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client";
+import type { FolderThreadClient } from "@octant/client-runtime/folder-thread-client";
 import type { BoardEntry } from "../threadBoard/readThreadBoard";
-import type { CodeThreadNavigationItem } from "../code/useCodeController";
+import type { CheckoutThreadNavigationItem } from "../code/useCodeController";
 import type {
   HomeReadSources,
   HomeGitlabPullRequests,
@@ -115,14 +115,14 @@ export interface HomeStartInput {
   readonly codeCheckouts: ReadonlyArray<CodeCheckoutIdentity>;
   readonly codeClient: CodeClient;
   /** Active Code threads held in window memory across all modes, for Pinned threads. */
-  readonly codeNavigation?: ReadonlyArray<CodeThreadNavigationItem> | undefined;
+  readonly codeNavigation?: ReadonlyArray<CheckoutThreadNavigationItem> | undefined;
   /** The Chat and Work rows the window lists, whichever mode is in front, for Pinned threads. */
   readonly pinnableThreads?: ReadonlyArray<WorkingNowThread> | undefined;
   /** Active Code Projects on this computer: their repositories, and the GitHub login of each. */
   readonly codeProjects?:
     | ReadonlyArray<Extract<ProjectSummary, { readonly type: "code" }>>
     | undefined;
-  readonly codeThreads: ReadonlyArray<ThreadWithCheckout>;
+  readonly checkoutThreads: ReadonlyArray<ThreadWithCheckout>;
   /** The sum of every mode's navigation revision: when a turn starts or ends. */
   readonly feedRevision: number;
   /** GitHub catalogue client while GitHub is effective, for Your repositories. */
@@ -234,7 +234,7 @@ export type HomeSources = Omit<
   readonly counts: HomeThreadCounts;
   readonly loadCodeBoard: (query: CodeBoardQuery) => Promise<CodeBoardView>;
   /** Absent while Work threads are off. */
-  readonly loadWorkBoard: WorkThreadClient["queryBoard"] | undefined;
+  readonly loadWorkBoard: FolderThreadClient["queryBoard"] | undefined;
 };
 
 /**
@@ -366,7 +366,7 @@ function buildHomeReadSources(
     chatClient,
     codeCheckouts,
     codeClient,
-    codeThreads,
+    checkoutThreads,
     feedRevision,
     githubPullRequestCapability,
     githubPluginEffective,
@@ -502,7 +502,7 @@ function buildHomeReadSources(
     }
   }
   const threadBranchById = new Map<string, string>();
-  for (const thread of codeThreads) {
+  for (const thread of checkoutThreads) {
     if (thread.checkoutId === undefined) continue;
     const branch = checkoutBranchById.get(String(thread.checkoutId));
     if (branch !== undefined) threadBranchById.set(String(thread.id), branch);
@@ -524,7 +524,7 @@ function buildHomeReadSources(
       ...(thread.workDone === true ? { markedDone: true } : {}),
       ...(thread.updatedAt === undefined ? {} : { updatedAt: thread.updatedAt }),
     }));
-  const pinnedCodeThreads: ReadonlyArray<PinnedThreadEntry> = (input.codeNavigation ?? []).map(
+  const pinnedCheckoutThreads: ReadonlyArray<PinnedThreadEntry> = (input.codeNavigation ?? []).map(
     (entry) => {
       const branch = entry.checkoutChip?.label ?? threadBranchById.get(String(entry.threadId));
       return {
@@ -749,14 +749,14 @@ function buildHomeReadSources(
       },
     },
     pinnedThreads: {
-      threads: [...pinnedCodeThreads, ...pinnedModeThreads],
+      threads: [...pinnedCheckoutThreads, ...pinnedModeThreads],
       projectNames: allProjectNames,
       onOpenThread: (threadId, mode) => openThread(mode, threadId),
     },
     failingChecks: {
       availability: pullRequests,
       currentBranches: currentCodeProjectBranches({
-        threads: codeThreads,
+        threads: checkoutThreads,
         checkouts: codeCheckouts,
       }),
       now,

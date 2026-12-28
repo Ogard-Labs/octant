@@ -5,28 +5,28 @@ import {
   decodeCancelWorkTurnCommand,
   decodeWorkTurnFailure,
   type WorkTurnFailure,
-  decodeRewindWorkThreadCommand,
-  type RewindWorkThreadCommand,
-  WorkThreadRewindResult,
+  decodeRewindFolderThreadCommand,
+  type RewindFolderThreadCommand,
+  FolderThreadRewindResult,
   decodeWorkAttachmentId,
   decodeWorkAttachmentMediaType,
   decodeThreadId,
   type ThreadId,
-  decodeWorkThreadTranscriptWindowRequest,
+  decodeFolderThreadTranscriptWindowRequest,
   decodeWorkTurnRequestId,
-  decodeStartWorkThreadTurnCommand,
+  decodeStartFolderThreadTurnCommand,
   type CancelWorkTurnCommand,
   type WorkAttachmentId,
   type WorkAttachmentMediaType,
   WorkAttachmentReference,
-  WorkThreadTranscript,
-  WorkThreadTranscriptWindow,
-  type WorkThreadTranscriptWindowRequest,
+  FolderThreadTranscript,
+  FolderThreadTranscriptWindow,
+  type FolderThreadTranscriptWindowRequest,
   WorkTurnCancelResult,
   WorkTurnLookupResult,
   type WorkTurnRequestId,
   type WorkTurnStreamFrame,
-  type StartWorkThreadTurnCommand,
+  type StartFolderThreadTurnCommand,
   decodeHostAnswer,
 } from "@octant/contracts";
 import { bindFetchPort } from "./bindFetchPort";
@@ -39,24 +39,24 @@ export interface WorkTurnClientOptions {
 }
 
 export interface WorkTurnClient extends Partial<ProjectHookClient> {
-  startFirstTurn(command: StartWorkThreadTurnCommand): Promise<WorkTurnLookupResult>;
+  startFirstTurn(command: StartFolderThreadTurnCommand): Promise<WorkTurnLookupResult>;
   lookupFirstTurn(requestId: WorkTurnRequestId): Promise<WorkTurnLookupResult>;
   cancelFirstTurn(command: CancelWorkTurnCommand): Promise<WorkTurnCancelResult>;
   /**
    * Rewind the thread in place to just before one of its turns. Optional so a
    * client built without it simply offers no rewind.
    */
-  rewindThread?(command: RewindWorkThreadCommand): Promise<WorkThreadRewindResult>;
-  transcript(threadId: ThreadId, signal?: AbortSignal): Promise<WorkThreadTranscript>;
+  rewindThread?(command: RewindFolderThreadCommand): Promise<FolderThreadRewindResult>;
+  transcript(threadId: ThreadId, signal?: AbortSignal): Promise<FolderThreadTranscript>;
   /**
    * One page of the thread: the newest turns, or those just before `before`.
    * A host without the route answers 404; the caller then reads `transcript`.
    */
   transcriptWindow(
     threadId: ThreadId,
-    request: WorkThreadTranscriptWindowRequest,
+    request: FolderThreadTranscriptWindowRequest,
     signal?: AbortSignal,
-  ): Promise<WorkThreadTranscriptWindow>;
+  ): Promise<FolderThreadTranscriptWindow>;
   subscribe(
     threadId: ThreadId,
     afterSequence: number,
@@ -112,9 +112,9 @@ export function createWorkTurnClient(options: WorkTurnClientOptions): WorkTurnCl
   return {
     ...createProjectHookClient(options),
     async startFirstTurn(command) {
-      let validated: StartWorkThreadTurnCommand;
+      let validated: StartFolderThreadTurnCommand;
       try {
-        validated = decodeStartWorkThreadTurnCommand(command);
+        validated = decodeStartFolderThreadTurnCommand(command);
       } catch {
         throw new WorkTurnClientFailure("Work turn command is invalid.", 0);
       }
@@ -164,9 +164,9 @@ export function createWorkTurnClient(options: WorkTurnClientOptions): WorkTurnCl
       );
     },
     async rewindThread(command) {
-      let validated: RewindWorkThreadCommand;
+      let validated: RewindFolderThreadCommand;
       try {
-        validated = decodeRewindWorkThreadCommand(command);
+        validated = decodeRewindFolderThreadCommand(command);
       } catch {
         throw new WorkTurnClientFailure("Work rewind command is invalid.", 0);
       }
@@ -175,7 +175,7 @@ export function createWorkTurnClient(options: WorkTurnClientOptions): WorkTurnCl
         options,
         "/api/work/turns/rewind",
         validated,
-        decodeHostAnswer(WorkThreadRewindResult),
+        decodeHostAnswer(FolderThreadRewindResult),
         "Rewind failed.",
       );
     },
@@ -184,16 +184,16 @@ export function createWorkTurnClient(options: WorkTurnClientOptions): WorkTurnCl
         fetch,
         options,
         `/api/work/turns/transcript/${threadId}`,
-        decodeHostAnswer(WorkThreadTranscript),
+        decodeHostAnswer(FolderThreadTranscript),
         "Transcript lookup failed.",
         signal,
       );
     },
     async transcriptWindow(threadId, request, signal) {
-      let validated: WorkThreadTranscriptWindowRequest;
+      let validated: FolderThreadTranscriptWindowRequest;
       try {
         decodeThreadId(threadId);
-        validated = decodeWorkThreadTranscriptWindowRequest(request);
+        validated = decodeFolderThreadTranscriptWindowRequest(request);
       } catch {
         throw new WorkTurnClientFailure("Work transcript window request is invalid.", 0);
       }
@@ -203,7 +203,7 @@ export function createWorkTurnClient(options: WorkTurnClientOptions): WorkTurnCl
         fetch,
         options,
         `/api/work/turns/window/${encodeURIComponent(threadId)}?${query.toString()}`,
-        decodeHostAnswer(WorkThreadTranscriptWindow),
+        decodeHostAnswer(FolderThreadTranscriptWindow),
         "Transcript lookup failed.",
         signal,
       );

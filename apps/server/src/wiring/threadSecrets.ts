@@ -75,7 +75,7 @@ export type ThreadSecretsDependencies = Pick<ServerStart, "options" | "persisten
     | "processAuthorityTime"
     | "windowAuthorityStore"
   > &
-  Pick<FoundationsWiring, "browserAuthority" | "workThreadProjection"> & {
+  Pick<FoundationsWiring, "browserAuthority" | "folderThreadProjection"> & {
     readonly readReference?:
       | ((
           reference: CredentialRequestReference,
@@ -129,7 +129,7 @@ export function wireThreadSecrets(deps: ThreadSecretsDependencies) {
     ...(deps.browse === undefined ? {} : { browse: deps.browse }),
     threadTitle: (threadId) =>
       persistence.readThreadWithCheckout(decodeThreadId(threadId))?.title ??
-      deps.workThreadProjection.read(decodeThreadId(threadId))?.title,
+      deps.folderThreadProjection.read(decodeThreadId(threadId))?.title,
     mayAnswer: reach.mayAnswer,
     onAsked: deps.onWaitingAsk,
     onChanged: () => deps.machineChangeFeed.publish(["tool-approvals"]),
@@ -288,7 +288,7 @@ function commandsConfined(
  * routine tool applies). Read at each request, so an allowlist changed since
  * the turn started counts.
  */
-export function codeThreadUsesHandle(input: {
+export function checkoutThreadUsesHandle(input: {
   readonly service: { readonly hasConsumer: (purpose?: ThreadSecretPurpose) => boolean };
   readonly toolConstraints: () => ReadonlyArray<string>;
   readonly desktopBound: boolean;
@@ -321,7 +321,7 @@ export function isCoordinatorHostTurn(
   );
 }
 
-export function codeThreadSecrets(
+export function checkoutThreadSecrets(
   facts: ThreadSecretTurnFacts,
   input: {
     readonly windowId: WindowId;
@@ -434,7 +434,7 @@ export function codeThreadSecrets(
 }
 
 /** The operations for one Work turn, on the same terms. */
-export function workThreadSecrets(
+export function folderThreadSecrets(
   facts: ThreadSecretTurnFacts,
   input: {
     readonly windowId: WindowId;

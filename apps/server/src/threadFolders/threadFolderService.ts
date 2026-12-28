@@ -751,13 +751,13 @@ export class ThreadFolderService implements ThreadFolderServiceApi {
       return items;
     }
 
-    const openWorkThreads =
+    const openFolderThreads =
       mode === "work"
         ? this.#readThreadsWithFolderGrant().filter(
             (thread) => thread.lifecycle === "active" && thread.completedAt === undefined,
           )
         : [];
-    const openChatThreads =
+    const openFolderlessThreads =
       mode === "chat" || mode === "work"
         ? this.#persistence
             .readThreadsWithoutFolder()
@@ -771,13 +771,13 @@ export class ThreadFolderService implements ThreadFolderServiceApi {
     const runtimeStatuses = this.#readThreadStatus?.(
       mode,
       [
-        ...openWorkThreads.map((thread) => String(thread.id)),
-        ...openChatThreads.map((thread) => String(thread.id)),
+        ...openFolderThreads.map((thread) => String(thread.id)),
+        ...openFolderlessThreads.map((thread) => String(thread.id)),
       ],
       nowIso,
     );
 
-    for (const thread of openWorkThreads) {
+    for (const thread of openFolderThreads) {
       const threadId = String(thread.id);
       const projectId = String(thread.projectId);
       const projectName = projects.get(projectId);
@@ -811,7 +811,7 @@ export class ThreadFolderService implements ThreadFolderServiceApi {
       });
     }
 
-    for (const thread of openChatThreads) {
+    for (const thread of openFolderlessThreads) {
       const threadId = String(thread.id);
       const projectId = thread.projectId === undefined ? undefined : String(thread.projectId);
       const projectName = projectId === undefined ? undefined : projects.get(projectId);

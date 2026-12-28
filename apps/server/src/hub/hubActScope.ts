@@ -120,7 +120,7 @@ export function hubActRefusal(
  * naming only its thread. Undefined for any other thread, such as a Chat
  * thread, and for an id that names no thread here.
  */
-export function codeOrWorkThreadProjectId(sources: {
+export function workspaceThreadProjectId(sources: {
   readonly readThreadWithCheckout: (
     threadId: ThreadId,
   ) => { readonly projectId: ProjectId } | undefined;

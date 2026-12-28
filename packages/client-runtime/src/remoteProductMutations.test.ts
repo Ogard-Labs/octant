@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decodeChatCommand, decodeCodeCommand, decodeWorkThreadCommand } from "@octant/contracts";
+import { decodeChatCommand, decodeCodeCommand, decodeFolderThreadCommand } from "@octant/contracts";
 import { decodeStableHostId } from "@octant/contracts/remote-access";
 import { createInMemoryDeviceKeyStore } from "./remotePairingClient";
 import { createRemoteSessionBridge } from "./remoteSessionBridge";
@@ -47,7 +47,7 @@ const now = "2026-08-03T00:00:00.000Z";
 const providerInstanceId = "10000000-0000-4000-8000-000000000001";
 const fallbackProviderInstanceId = "10000000-0000-4000-8000-000000000009";
 let lastChatCommand: ReturnType<typeof decodeChatCommand> | undefined;
-const workThread = {
+const folderThread = {
   id: "20000000-0000-4000-8000-000000000001",
   projectId: "30000000-0000-4000-8000-000000000001",
   title: "Remote Work",
@@ -93,16 +93,16 @@ async function readyBridge(): Promise<ReturnType<typeof createRemoteSessionBridg
         });
       }
       if (method === "GET" && path === "/api/work/threads/bootstrap") {
-        return Response.json({ threads: [workThread] });
+        return Response.json({ threads: [folderThread] });
       }
       if (method === "POST" && path === "/api/work/threads/commands") {
-        const command = decodeWorkThreadCommand(body);
+        const command = decodeFolderThreadCommand(body);
         if (command.kind !== "rename-work-thread") {
           return Response.json({ category: "invalid" }, { status: 400 });
         }
         return Response.json({
           kind: "thread-updated",
-          thread: { ...workThread, title: command.title, version: 2 },
+          thread: { ...folderThread, title: command.title, version: 2 },
         });
       }
       if (method === "GET" && path === "/api/code/bootstrap") {

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { decodeProjectId, decodeWindowId } from "@octant/contracts";
 import type { CodeCheckoutIdentity, ThreadWithCheckout } from "@octant/contracts";
 import type { ObservedLocalListener } from "./localServers/localListenerPort";
-import { createCodeThreadLocalServerScopeResolver } from "./localServers/localServerScopeResolver";
+import { createCheckoutLocalServerScopeResolver } from "./localServers/localServerScopeResolver";
 import { LocalServerService } from "./localServers/localServerService";
 import { createRunningServiceScopeResolver } from "./localServers/runningServiceScopeResolver";
 import {
@@ -238,7 +238,7 @@ function createBoundRoute() {
     },
     stopPort: { stop },
     hostScopes: { resolve: async () => undefined },
-    scopes: createCodeThreadLocalServerScopeResolver({
+    scopes: createCheckoutLocalServerScopeResolver({
       projects: { bootstrap } as never,
       source: {
         readThread: () =>

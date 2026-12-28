@@ -128,8 +128,8 @@ interface MinimalEnvelope {
  */
 class ReplayableRunCaseAccumulator {
   readonly #projects = new Map<string, string>();
-  readonly #workThreadModels = new Map<string, ReplayableRunCaseModel>();
-  readonly #codeThreadModels = new Map<string, ReplayableRunCaseModel>();
+  readonly #folderThreadModels = new Map<string, ReplayableRunCaseModel>();
+  readonly #checkoutThreadModels = new Map<string, ReplayableRunCaseModel>();
   readonly #workTurns = new Map<string, WorkTurnFact[]>();
   readonly #codeTurns = new Map<string, CodeTurnFact[]>();
   readonly #untraced = new Map<string, ReplayableRunCaseThreadRef>();
@@ -159,7 +159,7 @@ class ReplayableRunCaseAccumulator {
       const threadId = readStringField(thread, "id") ?? envelope.aggregateId;
       const model = extractModel(thread);
       if (threadId.length > 0 && model !== undefined) {
-        this.#workThreadModels.set(threadId, model);
+        this.#folderThreadModels.set(threadId, model);
       }
       return;
     }
@@ -219,7 +219,7 @@ class ReplayableRunCaseAccumulator {
       const threadId = readStringField(thread, "id") ?? envelope.aggregateId;
       const model = extractModel(thread);
       if (threadId.length > 0 && model !== undefined) {
-        this.#codeThreadModels.set(threadId, model);
+        this.#checkoutThreadModels.set(threadId, model);
       }
       return;
     }
@@ -420,7 +420,7 @@ class ReplayableRunCaseAccumulator {
           return turn.model;
         }
       }
-      return this.#workThreadModels.get(receipt.threadId);
+      return this.#folderThreadModels.get(receipt.threadId);
     }
 
     const turns = this.#codeTurns.get(receipt.threadId) ?? [];
@@ -436,7 +436,7 @@ class ReplayableRunCaseAccumulator {
         return turn.model;
       }
     }
-    return this.#codeThreadModels.get(receipt.threadId);
+    return this.#checkoutThreadModels.get(receipt.threadId);
   }
 }
 

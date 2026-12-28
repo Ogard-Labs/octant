@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import {
   MAX_SIDE_CHAT_RETURN_CHARACTERS,
-  type ChatThreadView,
+  type FolderlessThreadView,
   type SideChatDraftReturnReference,
   type SideChatSourceReceipt,
 } from "@octant/contracts";
@@ -43,7 +43,7 @@ export function sideChatSourceReceiptDigest(receipt: SideChatSourceReceipt): str
 
 /** Only the active, finished answer the person selected, never abandoned/replaced attempts. */
 export function readSideChatReturnAnswer(
-  view: ChatThreadView,
+  view: FolderlessThreadView,
   anchor: { readonly turnId: string; readonly attemptId: string },
 ) {
   if (view.thread.lifecycle !== "active") return undefined;

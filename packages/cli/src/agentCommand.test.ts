@@ -31,7 +31,7 @@ function session(
  * The routes the terminal walks to open an existing Chat thread in its window
  * before it reads the thread's harness session; undefined for any other route.
  */
-function chatThreadOpening(
+function folderlessThreadOpening(
   threadId: string,
   request: LocalControlRequest,
 ): { status: number; body: unknown } | undefined {
@@ -255,7 +255,7 @@ describe("octant agent command line", () => {
             if (request.path.startsWith("/api/native-harness/sessions/")) {
               return { status: 200, body: { view: null } };
             }
-            return chatThreadOpening(threadId, request) ?? { status: 200, body: [] };
+            return folderlessThreadOpening(threadId, request) ?? { status: 200, body: [] };
           }),
           stdin: Readable.from([]),
           stdout,
@@ -365,7 +365,7 @@ describe("octant agent command line", () => {
             last: false,
           },
           session: session((request) => {
-            const opening = chatThreadOpening(threadId, request);
+            const opening = folderlessThreadOpening(threadId, request);
             if (opening !== undefined) return opening;
             if (request.path === `/api/native-harness/sessions/${threadId}`) {
               if (stage === "session") refuse();
@@ -829,7 +829,7 @@ describe("octant agent command line", () => {
       command: { action: "harness-session", threadId, json: false },
       session: session((request) => {
         seen.push(`${request.method} ${request.path}`);
-        return chatThreadOpening(threadId, request) ?? { status: 200, body: { view: null } };
+        return folderlessThreadOpening(threadId, request) ?? { status: 200, body: { view: null } };
       }),
       stdin: process.stdin,
       stdout,
@@ -908,7 +908,7 @@ describe("octant agent command line", () => {
       },
       session: session((request) => {
         seen.push(`${request.method} ${request.path}`);
-        const opening = chatThreadOpening(threadId, request);
+        const opening = folderlessThreadOpening(threadId, request);
         if (opening !== undefined) return opening;
         if (request.path.endsWith("/follow-ups/preview")) {
           return {
@@ -1003,7 +1003,7 @@ describe("octant agent command line", () => {
         mode: "chat",
       },
       session: session((request) => {
-        const opening = chatThreadOpening(threadId, request);
+        const opening = folderlessThreadOpening(threadId, request);
         if (opening !== undefined) return opening;
         if (request.path.startsWith("/api/goals?")) {
           return { status: 200, body: { goal, history: [] } };
@@ -1065,7 +1065,7 @@ describe("octant agent command line", () => {
         mode: "chat",
       },
       session: session((request) => {
-        const opening = chatThreadOpening(threadId, request);
+        const opening = folderlessThreadOpening(threadId, request);
         if (opening !== undefined) return opening;
         if (request.path.startsWith("/api/goals?")) {
           reads += 1;
@@ -1308,7 +1308,7 @@ describe("octant agent helper agents", () => {
 
   function hostSession(posted: LocalControlRequest[] = []) {
     return session((request) => {
-      const opened = chatThreadOpening(threadId, request);
+      const opened = folderlessThreadOpening(threadId, request);
       if (opened !== undefined) return opened;
       if (request.path.startsWith("/api/agent-runs/center")) {
         return { status: 200, body: { items: [row] } };
@@ -1430,7 +1430,9 @@ describe("octant agent Chat lead question", () => {
   /** The Chat thread as the host reads it: parked on a question, then finished. */
   function chatView(state: "parked" | "answered", asked?: Record<string, unknown>) {
     const digest = "a".repeat(64);
-    const base = chatThreadOpening(threadId, { path: `/api/chat/threads/${threadId}` } as never);
+    const base = folderlessThreadOpening(threadId, {
+      path: `/api/chat/threads/${threadId}`,
+    } as never);
     const thread = (base!.body as { thread: Record<string, unknown> }).thread;
     return {
       thread: { ...thread, version: 4 },
@@ -1519,7 +1521,7 @@ describe("octant agent Chat lead question", () => {
         if (request.path === `/api/chat/threads/${threadId}` && sent) {
           return { status: 200, body: chatView(answered ? "answered" : "parked", options.asked) };
         }
-        const opened = chatThreadOpening(threadId, request);
+        const opened = folderlessThreadOpening(threadId, request);
         if (opened !== undefined) return opened;
         if (request.path === "/api/chat/commands") {
           const body = request.body as { kind?: string };

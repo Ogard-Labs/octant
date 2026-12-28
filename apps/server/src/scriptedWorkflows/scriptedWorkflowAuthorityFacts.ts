@@ -11,7 +11,7 @@ import { canonicalizeScriptedWorkflowJson } from "@octant/domain/scripted-workfl
 import {
   permissionModeOfWorkAccess,
   projectLimitRefusal,
-  workThreadAccessOf,
+  folderAccessOf,
 } from "@octant/domain/guardrail-policy";
 import {
   lowerScriptedWorkflowLevel,
@@ -166,7 +166,7 @@ export function readScriptedWorkflowAuthorityFacts(
         // The posture a step's thread runs under: its level's, and the Project's own
         // defaults that shape how that level asks or sandboxes.
         execution: {
-          policy: workThreadAccessOf(input.level).executionPolicy,
+          policy: folderAccessOf(input.level).executionPolicy,
           strict: work?.defaultStrict ?? null,
           fullAccessSandbox: work?.defaultFullAccessSandbox ?? null,
           autoReviewer: work?.autoReviewer ?? null,

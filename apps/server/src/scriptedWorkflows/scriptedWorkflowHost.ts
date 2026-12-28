@@ -34,7 +34,7 @@ import {
 } from "../code/codeRestartContinuation";
 import type { ScriptedWorkflowPullRequestPort } from "../code/workflowPullRequestObservation";
 import type { CodeService, CodeServiceExecutionContext } from "../code/codeService";
-import type { CodeUnboundCreationRecovery } from "../code/managedCodeThreadCreation";
+import type { CodeUnboundCreationRecovery } from "../code/managedCheckoutThreadCreation";
 import { releaseQueueBehindRestartContinuation } from "../harness/restartContinuation";
 import type { ThreadMessageQueueService } from "../messageQueue/threadMessageQueueService";
 import type { ProjectedCodeRuntimeWork } from "../persistence/codeProjection";
@@ -42,7 +42,7 @@ import type { Journal } from "../persistence/journal";
 import { INCOMING_MOVE, moveHead } from "../persistence/threadMoveOwnership";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import type { StructuredOutputStore } from "../structuredOutput/structuredOutputService";
-import type { WorkThreadService } from "../work/workThreadService";
+import type { FolderThreadService } from "../work/folderThreadService";
 import type { WorkTurnService } from "../work/workTurnService";
 import type { ScriptedWorkflowWorkReceiver } from "./scriptedWorkflowAgentLaunchPort";
 import {
@@ -89,7 +89,7 @@ export interface ScriptedWorkflowAttachment {
 export type ScriptedWorkflowAttach = (host: ScriptedWorkflowHost) => ScriptedWorkflowAttachment;
 
 export interface ScriptedWorkflowWorkReceiverDependencies {
-  readonly threads: Pick<WorkThreadService, "execute">;
+  readonly threads: Pick<FolderThreadService, "execute">;
   readonly turns: Pick<
     WorkTurnService,
     | "startHostTurn"
@@ -281,7 +281,7 @@ export function wakeScriptedWorkflowRunsOnThreads(input: {
 }
 
 /** A new Code thread for a step: the run decides its model and level, the host its checkout. */
-export interface ScriptedWorkflowCodeThreadCreation {
+export interface ScriptedWorkflowCheckoutThreadCreation {
   readonly threadId: string;
   readonly projectId: string;
   readonly title: string;
@@ -312,7 +312,7 @@ export interface ScriptedWorkflowCodeReceiver {
    * a throw from it stops the creation. Throws Code's own refusal.
    */
   readonly createThread: (
-    creation: ScriptedWorkflowCodeThreadCreation,
+    creation: ScriptedWorkflowCheckoutThreadCreation,
     options: { readonly signal: AbortSignal; readonly onCreationBoundary: () => void },
   ) => Promise<void>;
   readonly recoverUnboundCreation: (threadId: string) => Promise<CodeUnboundCreationRecovery>;

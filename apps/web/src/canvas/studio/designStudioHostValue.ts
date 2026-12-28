@@ -292,7 +292,7 @@ export interface DesignStudioHostInput {
    */
   readonly heldAsks?: Map<string, HeldStudioAsk>;
   /** Opens a Code thread draft in the Canvas's Project; absent without one. */
-  readonly startCodeThread?: (prompt: string) => void;
+  readonly startCheckoutThread?: (prompt: string) => void;
   readonly phoneLink?: string;
   readonly sendToPhone?: DesignStudioHost["sendToPhone"];
   readonly exportFrames?: DesignStudioHost["exportFrames"];
@@ -551,12 +551,12 @@ export function buildDesignStudioHost(input: DesignStudioHostInput): DesignStudi
       };
     }
   }
-  const startCodeThread = input.startCodeThread;
-  if (startCodeThread !== undefined) {
+  const startCheckoutThread = input.startCheckoutThread;
+  if (startCheckoutThread !== undefined) {
     host.buildInCode = (request) => {
       const block = blockOf(request.blockId);
       if (block === undefined) return;
-      startCodeThread(
+      startCheckoutThread(
         studioBuildInCodePrompt({
           canvas: promptCanvas(input.definition, String(input.canvasId), input.sequence, block),
           frameIds: request.frameIds,

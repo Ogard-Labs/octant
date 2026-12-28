@@ -42,7 +42,7 @@ import type { CanvasWiring } from "./canvas";
 
 export type ReplicaDependencies = Pick<ServerStart, "options" | "persistence"> &
   Pick<AuthorityWiring, "windowAuthorityStore"> &
-  Pick<FoundationsWiring, "workThreadProjection"> &
+  Pick<FoundationsWiring, "folderThreadProjection"> &
   Pick<ProvidersWiring, "providerDataDirectory"> &
   Pick<CodeWiring, "folderBrowseService"> &
   Pick<AgentRunsWiring, "externalContentIngestionStore"> &
@@ -75,7 +75,7 @@ export function wireReplica(deps: ReplicaDependencies) {
     replicaArtifactSync,
     resolveCanvasWorkspace,
     windowAuthorityStore,
-    workThreadProjection,
+    folderThreadProjection,
   } = deps;
 
   // Replica membership reads its facts from the journal and keeps device
@@ -244,7 +244,7 @@ export function wireReplica(deps: ReplicaDependencies) {
     planMode: (version) => {
       const provenance = version.definition.provenance;
       if (provenance.mode === "work")
-        return workThreadProjection.read(provenance.threadId as never)?.access === "plan";
+        return folderThreadProjection.read(provenance.threadId as never)?.access === "plan";
       if (provenance.mode !== "code") return false;
       return persistence.readThreadWithCheckout(provenance.threadId)?.executionPolicy === "plan";
     },
@@ -331,7 +331,7 @@ export function wireReplica(deps: ReplicaDependencies) {
             readOnly: false,
           }),
         ),
-      ...workThreadProjection.list().map((thread) =>
+      ...folderThreadProjection.list().map((thread) =>
         facts("work", {
           id: String(thread.id),
           title: thread.title,

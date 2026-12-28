@@ -28,9 +28,9 @@ import {
   readChatSettings,
   readThreadWithoutFolder,
   readThreadsWithoutFolder,
-  readChatThreadView,
+  readFolderlessThreadView,
   readPendingChatPurges,
-  searchChatThreads,
+  searchFolderlessThreads,
 } from "../persistence/chatProjection";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
@@ -268,9 +268,10 @@ function makePersistence(databasePath: string): PersistenceService {
     readChatNavigation: () => readChatNavigation(connection),
     readThreadWithoutFolder: (threadId: ThreadId) => readThreadWithoutFolder(connection, threadId),
     readThreadsWithoutFolder: () => readThreadsWithoutFolder(connection),
-    readChatThreadView: (threadId: ThreadId) => readChatThreadView(connection, threadId),
+    readFolderlessThreadView: (threadId: ThreadId) =>
+      readFolderlessThreadView(connection, threadId),
     readChatContent: (contentId: string) => readChatContent(connection, contentId),
-    searchChatThreads: (query: string) => searchChatThreads(connection, query),
+    searchFolderlessThreads: (query: string) => searchFolderlessThreads(connection, query),
     readPendingChatPurges: () => readPendingChatPurges(connection),
     status: () => ({ state: "current", integrity: "ok" }),
   } as unknown as PersistenceService;
@@ -378,7 +379,7 @@ function createFixture(behaviors?: {
             target.providerInstanceId === ids.providerA || behaviors?.providerBAttachments === true,
           read: (reference) =>
             new ChatAttachmentStore(dataDirectory).read({
-              chatThreadId: decodeThreadId(reference.source.threadId),
+              folderlessThreadId: decodeThreadId(reference.source.threadId),
               chatAttachmentId: decodeChatAttachmentId(reference.source.attachmentId),
               displayName: reference.displayName,
               size: reference.byteLength,

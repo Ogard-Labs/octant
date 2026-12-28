@@ -10,10 +10,10 @@ import {
   type ProjectId,
 } from "@octant/contracts";
 import { canonicalizeWorkRelativePath } from "@octant/domain";
-import type { ThreadWithFolderGrant } from "@octant/contracts/work-threads";
+import type { ThreadWithFolderGrant } from "@octant/contracts/folder-threads";
 import type { ServerProjectStore } from "./serverProjectStore";
 import type { ServerConnection } from "./serverConnection";
-import { serverWorkProjectOf } from "./serverWorkThreads";
+import { serverWorkProjectOf } from "./serverFolderThreads";
 import { listServerDirectory } from "./serverDirectoryListing";
 
 export interface ServerWorkFileListing {

@@ -24,7 +24,7 @@ import type { RepositoryIdentityObservation } from "../code/repositoryIdentity";
 import {
   deriveManagedWorktreeCheckoutId,
   recognizedManagedWorktreeCheckoutId,
-} from "../code/managedCodeThreadCreation";
+} from "../code/managedCheckoutThreadCreation";
 import {
   readyWorktreePath,
   type ManagedWorktreeReceipt,

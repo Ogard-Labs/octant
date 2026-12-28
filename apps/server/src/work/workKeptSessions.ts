@@ -48,7 +48,7 @@ export interface WorkKeptSessionReads {
  * session acquired before a folder was added would be replaced by the next
  * turn anyway, since the keeper holds one session per folder set.
  */
-export async function stopKeptSessionsOfChangedWorkThreads(
+export async function stopKeptSessionsOfChangedFolderThreads(
   append: { readonly events: ReadonlyArray<CommittedEvent> },
   reads: WorkKeptSessionReads,
 ): Promise<void> {

@@ -22,9 +22,9 @@ import {
   decodeWorkCoordinatorView,
   decodeThreadId,
   type ThreadId,
-  WorkThreadFailure as WorkThreadFailureSchema,
+  FolderThreadFailure as FolderThreadFailureSchema,
   type CoordinatorWorkerState,
-  type CreateWorkThreadCommand,
+  type CreateFolderThreadCommand,
   type EventActor,
   type MessageSender,
   type Project,
@@ -43,8 +43,8 @@ import {
   type WorkCoordinatorWorkerLevel,
   type WorkSettings,
   type ThreadWithFolderGrant,
-  type WorkThreadCommandResult,
-  type WorkThreadFailure,
+  type FolderThreadCommandResult,
+  type FolderThreadFailure,
   type ProviderInstanceId,
   type ProviderModelId,
 } from "@octant/contracts";
@@ -59,7 +59,7 @@ import {
   readsAsWorkCoordinator,
   resolveOrchestrationModelOptionValues,
   resolveProviderInstanceIdentifier,
-  workThreadAccessOf,
+  folderAccessOf,
   type OfferedProviderModels,
   type WorkCoordinatorProjectFacts,
   type WorkCoordinatorThreadFacts,
@@ -84,7 +84,7 @@ import { ConcurrencyConflict } from "../persistence/journalErrors";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import type { CoordinatorToolPort } from "../siblingThreads/siblingThreadTools";
 import type { WorkCoordinatorProjection } from "./workCoordinatorProjection";
-import type { WorkThreadExecutionContext } from "./workThreadService";
+import type { FolderThreadExecutionContext } from "./folderThreadService";
 
 const decodeActorId = Schema.decodeUnknownSync(ActorId);
 const decodeCorrelationId = Schema.decodeUnknownSync(CorrelationId);
@@ -92,7 +92,7 @@ const decodeEventId = Schema.decodeUnknownSync(EventId);
 const decodeTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
 const decodeEventActorProviderInstanceId = Schema.decodeUnknownSync(EventActorProviderInstanceId);
 const decodeEventActorThreadId = Schema.decodeUnknownSync(EventActorThreadId);
-const decodeWorkThreadFailure = Schema.decodeUnknownSync(WorkThreadFailureSchema);
+const decodeFolderThreadFailure = Schema.decodeUnknownSync(FolderThreadFailureSchema);
 
 export const MAX_WORK_COORDINATOR_ROSTER_ROWS = 32;
 const HOUR_MS = 60 * 60_000;
@@ -156,11 +156,11 @@ export interface WorkCoordinatorServiceOptions {
   ) => Promise<string>;
   readonly createThread: (
     authenticatedWindowId: WindowId,
-    creation: CreateWorkThreadCommand,
-    executionContext: WorkThreadExecutionContext,
+    creation: CreateFolderThreadCommand,
+    executionContext: FolderThreadExecutionContext,
   ) => Promise<
-    | WorkThreadCommandResult
-    | { readonly kind: "creation-not-started"; readonly failure: WorkThreadFailure }
+    | FolderThreadCommandResult
+    | { readonly kind: "creation-not-started"; readonly failure: FolderThreadFailure }
   >;
   readonly startHostTurn: (
     threadId: ThreadId,
@@ -188,7 +188,7 @@ export interface WorkCoordinatorServiceOptions {
 export class WorkCoordinatorServiceError extends Error {
   override readonly name = "WorkCoordinatorServiceError";
 
-  constructor(readonly failure: WorkThreadFailure) {
+  constructor(readonly failure: FolderThreadFailure) {
     super(failure.message);
   }
 }
@@ -220,7 +220,7 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
     const project = this.#options.readProject(projectId);
     if (project === undefined || project.type !== "work") {
       throw new WorkCoordinatorServiceError(
-        decodeWorkThreadFailure({ category: "invalid", message: "Project was not found." }),
+        decodeFolderThreadFailure({ category: "invalid", message: "Project was not found." }),
       );
     }
     this.#assertWindowAccess(authenticatedWindowId, projectId);
@@ -246,7 +246,7 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
       command = decodeWorkCoordinatorCommand(input);
     } catch {
       throw new WorkCoordinatorServiceError(
-        decodeWorkThreadFailure({
+        decodeFolderThreadFailure({
           category: "invalid",
           message: "Work coordinator command is invalid.",
         }),
@@ -349,7 +349,7 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
       command = decodeWorkCoordinatorProposalCommand(input);
     } catch {
       throw new WorkCoordinatorServiceError(
-        decodeWorkThreadFailure({
+        decodeFolderThreadFailure({
           category: "invalid",
           message: "Work coordinator proposal command is invalid.",
         }),
@@ -450,7 +450,7 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
         admittedAt: decodeTimestamp(this.#options.clock()),
       },
     };
-    const executionContext: WorkThreadExecutionContext = {
+    const executionContext: FolderThreadExecutionContext = {
       actor: effectiveActor,
       coordinatorThreadId: decision.proposal.coordinatorThreadId,
       ...this.#inheritedMarkFor(decision.proposal.coordinatorThreadId, submittedId),
@@ -469,7 +469,7 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
         proposedWorker.modelId !== undefined &&
         String(command.creation.providerInstanceId) === String(proposedWorker.providerInstanceId) &&
         String(command.creation.modelId) === String(proposedWorker.modelId);
-      const creationCommand: CreateWorkThreadCommand = {
+      const creationCommand: CreateFolderThreadCommand = {
         ...command.creation,
         ...(decision.effectiveAccess === undefined ? {} : { access: decision.effectiveAccess }),
         ...(keepProposedOptions && proposedWorker?.modelOptionValues !== undefined
@@ -554,7 +554,7 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
   levelOf(threadId: string): ProviderExecutionPolicy | undefined {
     const thread = this.#readThreadByString(threadId);
     if (thread === undefined || !this.#readsAsCoordinator(thread)) return undefined;
-    return workThreadAccessOf(thread.access).executionPolicy;
+    return folderAccessOf(thread.access).executionPolicy;
   }
 
   isCoordinator(threadId: string): boolean {
@@ -1052,7 +1052,7 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
     readonly windowId: WindowId;
     readonly caller: ThreadWithFolderGrant;
     readonly project: Project;
-    readonly bindingRevisionId: CreateWorkThreadCommand["bindingRevisionId"];
+    readonly bindingRevisionId: CreateFolderThreadCommand["bindingRevisionId"];
     readonly call: WorkCoordinatorStartInput;
     readonly access: WorkCoordinatorWorkerLevel;
     readonly providerInstanceId: ProviderInstanceId;
@@ -1063,7 +1063,7 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
     readonly assignmentId?: string;
   }): Promise<ToolAnswer> {
     const workerId = decodeThreadId(input.assignmentId ?? this.#options.uuid());
-    const creation: CreateWorkThreadCommand = {
+    const creation: CreateFolderThreadCommand = {
       kind: "create-work-thread",
       threadId: workerId,
       projectId: input.caller.projectId,
@@ -1231,7 +1231,7 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
   #inheritedMarkFor(
     coordinatorThreadId: ThreadId,
     workerThreadId: ThreadId,
-  ): Pick<WorkThreadExecutionContext, "inheritedMark"> {
+  ): Pick<FolderThreadExecutionContext, "inheritedMark"> {
     if (!this.#options.isMarked(String(coordinatorThreadId))) return {};
     const inheritedMark: InheritedExternalContentMark = {
       sourceLabel: "coordinator-start",
@@ -1383,7 +1383,7 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
       return decodeProjectId(input);
     } catch {
       throw new WorkCoordinatorServiceError(
-        decodeWorkThreadFailure({ category: "invalid", message: "Project id is invalid." }),
+        decodeFolderThreadFailure({ category: "invalid", message: "Project id is invalid." }),
       );
     }
   }
@@ -1391,7 +1391,7 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
   #assertWindowAccess(authenticatedWindowId: WindowId, projectId: ProjectId): void {
     if (!this.#options.canAccessProject(authenticatedWindowId, projectId)) {
       throw new WorkCoordinatorServiceError(
-        decodeWorkThreadFailure({
+        decodeFolderThreadFailure({
           category: "unauthorized",
           message: "Window cannot access this Project.",
         }),
@@ -1401,7 +1401,7 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
 
   #unavailable(): WorkCoordinatorServiceError {
     return new WorkCoordinatorServiceError(
-      decodeWorkThreadFailure({
+      decodeFolderThreadFailure({
         category: "unavailable",
         message: "Coordinator storage is unavailable.",
       }),

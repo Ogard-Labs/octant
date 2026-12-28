@@ -1,5 +1,5 @@
 import { mobileChatMessages, type MobileChatMessage } from "@octant/client-runtime";
-import type { ChatAttempt, ChatContentId, ChatThreadView } from "@octant/contracts";
+import type { ChatAttempt, ChatContentId, FolderlessThreadView } from "@octant/contracts";
 import { withoutFollowUpBlocks } from "@octant/domain/chat-message-parts";
 import { isLiveChatAttempt } from "./turnActivity";
 import { t } from "../../language/translate";
@@ -13,7 +13,9 @@ interface TranscriptMessage extends MobileChatMessage {
 
 /** A provider can store each text delta separately. Keep the first row stable as
  * the reply grows, and leave the host's content bodies and digests untouched. */
-export function chatTranscriptMessages(view: ChatThreadView): ReadonlyArray<TranscriptMessage> {
+export function chatTranscriptMessages(
+  view: FolderlessThreadView,
+): ReadonlyArray<TranscriptMessage> {
   const messages = mobileChatMessages(view);
   const byId = new Map(messages.map((message) => [message.content.contentId, message]));
   const rows = new Map<ChatContentId, TranscriptMessage>(byId);

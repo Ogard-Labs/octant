@@ -1259,7 +1259,7 @@ describe("image providers behind the image seam", () => {
 describe("image job spend ceilings", () => {
   const projectId = "a3000000-0000-4000-8000-000000000090";
 
-  function seedChatThreadProject(
+  function seedFolderlessThreadProject(
     connection: ReturnType<typeof openSqlite>,
     threadId: string,
     targetProjectId: string,
@@ -1320,7 +1320,7 @@ describe("image job spend ceilings", () => {
       { generate },
       { withSpendCeiling: true, threadProjectId: projectId },
     );
-    seedChatThreadProject(connection, String(scopeId), projectId);
+    seedFolderlessThreadProject(connection, String(scopeId), projectId);
     spendCeiling?.execute("local-window", {
       kind: "set-spend-ceiling",
       scope: { kind: "project", projectId: decodeProjectId(projectId) },
@@ -1466,7 +1466,7 @@ describe("image job spend ceilings", () => {
       threadProjectId: projectId,
       bflInstance: bflInstance(),
     });
-    seedChatThreadProject(connection, String(scopeId), projectId);
+    seedFolderlessThreadProject(connection, String(scopeId), projectId);
     // flux-pro-1.1 costs 40,000 micros = 4 cents. Budget = 7 cents -> fits 1, refuses 2nd.
     spendCeiling?.execute("local-window", {
       kind: "set-spend-ceiling",
@@ -1897,9 +1897,9 @@ describe("image job spend ceilings", () => {
       projectExists: () => true,
     });
     let currentProjectId = projectId;
-    seedChatThreadProject(connection, String(scopeId), projectId);
+    seedFolderlessThreadProject(connection, String(scopeId), projectId);
     const otherThread = decodeImageGenerationScopeId("a3000000-0000-4000-8000-000000000096");
-    seedChatThreadProject(connection, String(otherThread), projectId);
+    seedFolderlessThreadProject(connection, String(otherThread), projectId);
 
     const service = new ImageJobService({
       journal,
@@ -2002,9 +2002,9 @@ describe("image job spend ceilings", () => {
       projectExists: () => true,
     });
     let currentProjectId = projectId;
-    seedChatThreadProject(connection, String(scopeId), projectId);
+    seedFolderlessThreadProject(connection, String(scopeId), projectId);
     const otherThread = decodeImageGenerationScopeId("a3000000-0000-4000-8000-000000000093");
-    seedChatThreadProject(connection, String(otherThread), projectId);
+    seedFolderlessThreadProject(connection, String(otherThread), projectId);
 
     const service = new ImageJobService({
       journal,
@@ -2136,9 +2136,9 @@ describe("image job spend ceilings", () => {
       projectExists: () => true,
     });
     let currentProjectId = projectId;
-    seedChatThreadProject(connection, String(scopeId), projectId);
+    seedFolderlessThreadProject(connection, String(scopeId), projectId);
     const otherThread = decodeImageGenerationScopeId("a3000000-0000-4000-8000-000000000091");
-    seedChatThreadProject(connection, String(otherThread), projectId);
+    seedFolderlessThreadProject(connection, String(otherThread), projectId);
 
     const service = new ImageJobService({
       journal,
@@ -2254,8 +2254,8 @@ describe("image job spend ceilings", () => {
     });
     const otherProject = "a3000000-0000-4000-8000-000000000089";
     const otherThread = decodeImageGenerationScopeId("a3000000-0000-4000-8000-000000000088");
-    seedChatThreadProject(connection, String(scopeId), projectId);
-    seedChatThreadProject(connection, String(otherThread), otherProject);
+    seedFolderlessThreadProject(connection, String(scopeId), projectId);
+    seedFolderlessThreadProject(connection, String(otherThread), otherProject);
 
     const service = new ImageJobService({
       journal,
@@ -2350,8 +2350,8 @@ describe("image job spend ceilings", () => {
     });
     const otherProject = "a3000000-0000-4000-8000-000000000087";
     const otherThread = decodeImageGenerationScopeId("a3000000-0000-4000-8000-000000000086");
-    seedChatThreadProject(connection, String(scopeId), projectId);
-    seedChatThreadProject(connection, String(otherThread), otherProject);
+    seedFolderlessThreadProject(connection, String(scopeId), projectId);
+    seedFolderlessThreadProject(connection, String(otherThread), otherProject);
 
     // 11-cent ceiling fits two 5.3-cent gpt-image-2 high square images (10.6 cents), not three (15.9 cents).
     spendCeiling.execute("local-window", {

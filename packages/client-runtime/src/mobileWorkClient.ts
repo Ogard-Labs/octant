@@ -7,20 +7,20 @@ import {
   decodeBindingRevisionId,
   decodeProjectCommand,
   decodeProjectId,
-  decodeStartWorkThreadTurnCommand,
+  decodeStartFolderThreadTurnCommand,
   decodeThreadWorkingDirectory,
   decodeWorkCoordinatorCommand,
   decodeWorkCoordinatorProposalCommand,
   decodeThreadId,
   LOCAL_HOST_ID,
   ProjectCommandResult,
-  type CreateWorkThreadCommand,
+  type CreateFolderThreadCommand,
   type Project,
   type ProjectAction,
   type ProjectOrigin,
   type ProviderModelOptionValues,
   type SideChatDraftReturnReference,
-  type StartWorkThreadTurnCommand,
+  type StartFolderThreadTurnCommand,
   type TerminalSessionImportRequest,
   type WorkCoordinatorCommandOutcome,
   type WorkCoordinatorProposalOutcome,
@@ -31,14 +31,14 @@ import {
   WorkCoordinatorCommandOutcome as WorkCoordinatorCommandOutcomeSchema,
   WorkCoordinatorProposalOutcome as WorkCoordinatorProposalOutcomeSchema,
   WorkCoordinatorView as WorkCoordinatorViewSchema,
-  WorkThreadTranscript,
-  WorkThreadTranscriptWindow,
+  FolderThreadTranscript,
+  FolderThreadTranscriptWindow,
   type WorkTurnState,
   type WorkTurnStreamFrame,
   type ProjectSummary,
-  WorkThreadBootstrap,
-  WorkThreadView,
-  WorkThreadCommandResult,
+  FolderThreadBootstrap,
+  FolderThreadView,
+  FolderThreadCommandResult,
   WorkTurnLookupResult,
   ProjectBootstrap,
   decodeHostAnswer,
@@ -509,7 +509,7 @@ async function decodeJson<T>(
  * page needs its own read; a host that predates it answers 404 and still lists
  * every thread in bootstrap.
  */
-export async function loadMobileWorkThread(
+export async function loadMobileFolderThread(
   transport: MobileRemoteTransport,
   threadId: string,
 ): Promise<ThreadWithFolderGrant> {
@@ -524,14 +524,14 @@ export async function loadMobileWorkThread(
     return (
       await decodeJson(
         single,
-        decodeHostAnswer(WorkThreadView),
+        decodeHostAnswer(FolderThreadView),
         "Could not load the thread from the host.",
       )
     ).thread;
   }
   const bootstrap = await decodeJson(
     await transport.authenticatedFetch({ method: "GET", path: "/api/work/threads/bootstrap" }),
-    decodeHostAnswer(WorkThreadBootstrap),
+    decodeHostAnswer(FolderThreadBootstrap),
     "Could not load threads from the host.",
   );
   const thread = bootstrap.threads.find((entry) => String(entry.id) === threadId);
@@ -545,13 +545,13 @@ export async function loadMobileWorkThread(
 export async function loadMobileWorkTranscript(
   transport: MobileRemoteTransport,
   threadId: string,
-): Promise<WorkThreadTranscript> {
+): Promise<FolderThreadTranscript> {
   const transcript = await decodeJson(
     await transport.authenticatedFetch({
       method: "GET",
       path: `/api/work/turns/transcript/${encodeURIComponent(threadId)}`,
     }),
-    decodeHostAnswer(WorkThreadTranscript),
+    decodeHostAnswer(FolderThreadTranscript),
     "Could not load the transcript from the host.",
   );
   if (String(transcript.threadId) !== threadId) {
@@ -609,7 +609,7 @@ export async function loadMobileWorkTurns(
   }
   const window = await decodeJson(
     response,
-    decodeHostAnswer(WorkThreadTranscriptWindow),
+    decodeHostAnswer(FolderThreadTranscriptWindow),
     "Could not load the transcript from the host.",
   );
   if (String(window.threadId) !== threadId) {
@@ -710,9 +710,9 @@ export async function sendMobileWorkTurn(input: {
       "This thread has no linked folder. Continue it on the host.",
     );
   }
-  let command: StartWorkThreadTurnCommand;
+  let command: StartFolderThreadTurnCommand;
   try {
-    command = decodeStartWorkThreadTurnCommand({
+    command = decodeStartFolderThreadTurnCommand({
       kind: "start-work-thread-turn",
       requestId: globalThis.crypto.randomUUID(),
       threadId: input.thread.id,
@@ -781,7 +781,7 @@ export async function sendMobileWorkTurn(input: {
 }
 
 /** Create a Work thread on the host without starting a turn. */
-export async function createMobileWorkThread(input: {
+export async function createMobileFolderThread(input: {
   readonly transport: MobileRemoteTransport;
   readonly projectId: string;
   readonly title: string;
@@ -793,11 +793,11 @@ export async function createMobileWorkThread(input: {
   readonly modelOptionValues?: ProviderModelOptionValues;
   readonly terminalSession?: TerminalSessionImportRequest;
 }): Promise<MobileInboxRow> {
-  const thread = await createWorkThreadOnHost(input);
+  const thread = await createFolderThreadOnHost(input);
   return workRow(input.transport.hostId, thread);
 }
 
-async function createWorkThreadOnHost(input: {
+async function createFolderThreadOnHost(input: {
   readonly transport: MobileRemoteTransport;
   readonly projectId: string;
   readonly title: string;
@@ -840,9 +840,9 @@ async function createWorkThreadOnHost(input: {
       "Could not create a thread on the host.",
     );
   }
-  let result: WorkThreadCommandResult;
+  let result: FolderThreadCommandResult;
   try {
-    result = decodeHostAnswer(WorkThreadCommandResult)(await response.json());
+    result = decodeHostAnswer(FolderThreadCommandResult)(await response.json());
   } catch {
     throw new MobileInboxFailure(
       "unavailable",
@@ -907,7 +907,7 @@ export async function createMobileWorkFromPrompt(input: {
     }
     designationVersion = view.designationVersion;
   }
-  const thread = await createWorkThreadOnHost({
+  const thread = await createFolderThreadOnHost({
     transport: input.transport,
     projectId: input.projectId,
     title: titleFromPrompt(trimmed),
@@ -1212,7 +1212,7 @@ export async function approveMobileWorkCoordinatorProposal(input: {
   const providerInstanceId =
     proposal.workerOptions?.providerInstanceId ?? coordinator.providerInstanceId;
   const modelId = proposal.workerOptions?.modelId ?? coordinator.modelId;
-  const creation: CreateWorkThreadCommand = {
+  const creation: CreateFolderThreadCommand = {
     kind: "create-work-thread",
     threadId,
     hostId: LOCAL_HOST_ID,

@@ -1296,7 +1296,7 @@ describe("shell command contracts", () => {
 
 describe("Chat thread workspace tabs", () => {
   it("decodes a strict Chat thread tab", () => {
-    const chatThreadTab = {
+    const folderlessThreadTab = {
       kind: "chat-thread",
       id: ids.newTab,
       threadId: ids.thread,
@@ -1304,16 +1304,16 @@ describe("Chat thread workspace tabs", () => {
       title: "Hello",
     } as const;
 
-    expect(decodeWorkspaceTab(chatThreadTab).kind).toBe("chat-thread");
+    expect(decodeWorkspaceTab(folderlessThreadTab).kind).toBe("chat-thread");
     expect(() =>
       decodeWorkspaceTab({
-        ...chatThreadTab,
+        ...folderlessThreadTab,
         transcript: "shadow state",
       }),
     ).toThrow();
     expect(() =>
       decodeWorkspaceTab({
-        ...chatThreadTab,
+        ...folderlessThreadTab,
         mode: "code",
       }),
     ).toThrow();

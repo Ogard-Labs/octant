@@ -18,7 +18,7 @@ export function isDeviceRegistrationCurrent(
  * in the same Chat Project, or in none when the prompt recorded none. A thread
  * archived or moved since the call was made no longer carries its authority.
  */
-export function chatThreadStandsInProject(
+export function folderlessThreadStandsInProject(
   thread:
     | {
         readonly lifecycle: string;
@@ -67,14 +67,14 @@ export function windowReachesPromptThread(
 ): boolean {
   const { threadId, projectId } = prompt;
   if (projectId === undefined) {
-    return chatThreadStandsInProject(facts.readThreadWithoutFolder(threadId), undefined);
+    return folderlessThreadStandsInProject(facts.readThreadWithoutFolder(threadId), undefined);
   }
   const project = facts.readProject(projectId);
   if (project === undefined) return false;
   if (project.type === "chat") {
     return (
       project.lifecycle === "active" &&
-      chatThreadStandsInProject(facts.readThreadWithoutFolder(threadId), projectId)
+      folderlessThreadStandsInProject(facts.readThreadWithoutFolder(threadId), projectId)
     );
   }
   if (project.type !== "work" && project.type !== "code") return false;

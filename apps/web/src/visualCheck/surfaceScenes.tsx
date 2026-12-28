@@ -275,7 +275,7 @@ function UserTurn(props: { readonly text: string; readonly at: string }) {
  * in the editor's colours; the files it changed, the finished receipt and its
  * actions) and a second turn still
  * running a command. Built from the same parts and classes
- * `CodeThreadWorkspace` draws a turn with, minus the controller behind them.
+ * `CheckoutWorkspace` draws a turn with, minus the controller behind them.
  */
 function CodeTranscriptScene() {
   const startedAt = beforeNow(14);
@@ -1583,7 +1583,7 @@ const SCENE_PULL_REQUEST_DETAIL_VIEW = decodeCodeProjectPullRequestDetailView({
       "- [x] Update design specifications and visual scenes",
       "- [ ] Complete live packaged-app smoke",
     ].join("\n"),
-    diff: "diff --git a/apps/web/src/environment/CodeThreadEnvironment.tsx b/apps/web/src/environment/CodeThreadEnvironment.tsx\n--- a/apps/web/src/environment/CodeThreadEnvironment.tsx\n+++ b/apps/web/src/environment/CodeThreadEnvironment.tsx\n@@ -1,3 +1,3 @@\n-export const legacy = true;\n+export const workOrder = true;\n",
+    diff: "diff --git a/apps/web/src/environment/CheckoutEnvironment.tsx b/apps/web/src/environment/CheckoutEnvironment.tsx\n--- a/apps/web/src/environment/CheckoutEnvironment.tsx\n+++ b/apps/web/src/environment/CheckoutEnvironment.tsx\n@@ -1,3 +1,3 @@\n-export const legacy = true;\n+export const workOrder = true;\n",
     diffTruncated: false,
     commits: [
       {
@@ -1594,7 +1594,7 @@ const SCENE_PULL_REQUEST_DETAIL_VIEW = decodeCodeProjectPullRequestDetailView({
     ],
     files: [
       {
-        path: "apps/web/src/environment/CodeThreadEnvironment.tsx",
+        path: "apps/web/src/environment/CheckoutEnvironment.tsx",
         additions: 42,
         deletions: 18,
       },
@@ -1773,9 +1773,9 @@ const TEST_SKIPS_DETAIL_VIEW = decodeCodeProjectPullRequestDetailView({
   detail: {
     ...SCENE_PULL_REQUEST_DETAIL_VIEW.detail,
     diff: [
-      ["apps/web/src/environment/CodeThreadEnvironment.test.tsx", 118, "keeps the order"],
+      ["apps/web/src/environment/CheckoutEnvironment.test.tsx", 118, "keeps the order"],
       [
-        "apps/web/src/environment/CodeThreadEnvironment.test.tsx",
+        "apps/web/src/environment/CheckoutEnvironment.test.tsx",
         204,
         "opens a pull request beside the thread when its number is pressed in the overview",
       ],

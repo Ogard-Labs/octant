@@ -22,18 +22,18 @@ import {
   decodeChatBootstrap,
   decodeThreadWithoutFolder,
   decodeThreadWithCheckout,
-  decodeChatThreadView,
+  decodeFolderlessThreadView,
   decodeCodeBootstrap,
   decodeCodeBoardView,
   decodeCodeCheckoutIdentity,
   decodeThreadWithFolderGrant,
-  decodeWorkThreadBootstrap,
+  decodeFolderThreadBootstrap,
   decodeProjectBootstrap,
   decodeProviderInstance,
   decodeProviderModelId,
   decodeProviderRegistrySnapshot,
   type ThreadWithoutFolder,
-  type ChatThreadView,
+  type FolderlessThreadView,
   type ThreadWithCheckout,
   type ThreadWithFolderGrant,
   type Thread,
@@ -89,10 +89,10 @@ const BINDING_ID = "30000000-0000-4000-8000-000000000001";
 const STUDIO_HOST_ID = "11111111-1111-4111-8111-111111111111";
 const MACBOOK_HOST_ID = "22222222-2222-4222-8222-222222222222";
 const DEVBOX_HOST_ID = "33333333-3333-4333-8333-333333333333";
-const CHAT_THREAD_ID = "40000000-0000-4000-8000-000000000001";
+const FOLDERLESS_THREAD_ID = "40000000-0000-4000-8000-000000000001";
 const CHAT_WAITING_ID = "40000000-0000-4000-8000-000000000002";
-const WORK_THREAD_ID = "50000000-0000-4000-8000-000000000001";
-const CODE_THREAD_ID = "60000000-0000-4000-8000-000000000001";
+const FOLDER_THREAD_ID = "50000000-0000-4000-8000-000000000001";
+const CHECKOUT_THREAD_ID = "60000000-0000-4000-8000-000000000001";
 const CODE_RESUME_THREAD_ID = "60000000-0000-4000-8000-000000000002";
 const CHAT_EARLIER_ID = "40000000-0000-4000-8000-000000000003";
 const WORK_WEEK_ID = "50000000-0000-4000-8000-000000000002";
@@ -124,7 +124,12 @@ const SAMPLE_DELIVERIES: Readonly<
     }
   >
 > = {
-  [CODE_THREAD_ID]: { number: 812, branch: REVIEW_BRANCH, checks: "passing", review: "approved" },
+  [CHECKOUT_THREAD_ID]: {
+    number: 812,
+    branch: REVIEW_BRANCH,
+    checks: "passing",
+    review: "approved",
+  },
   [CODE_RESUME_THREAD_ID]: {
     number: 815,
     branch: SYNC_BRANCH,
@@ -277,7 +282,7 @@ function applyMockRest<T extends { readonly id: unknown; readonly version: numbe
   return next;
 }
 
-function createChatThread(input: {
+function createFolderlessThread(input: {
   readonly id: string;
   readonly title: string;
   readonly updatedAt: string;
@@ -302,9 +307,9 @@ function createChatView(
   thread: ThreadWithoutFolder,
   rich: boolean,
   clock: SampleClock,
-): ChatThreadView {
+): FolderlessThreadView {
   if (!rich) {
-    return decodeChatThreadView({
+    return decodeFolderlessThreadView({
       thread,
       turns: [],
       lastSequence: 0,
@@ -343,7 +348,7 @@ function createChatView(
   // message sent here lists after it: the phone orders a turn's messages
   // before any it cannot place in a turn.
   const turnId = "8b000000-0000-4000-8000-000000000001";
-  return decodeChatThreadView({
+  return decodeFolderlessThreadView({
     thread,
     turns: [
       {
@@ -449,7 +454,7 @@ function createChatView(
   });
 }
 
-function createWorkThread(
+function createFolderThread(
   clock: SampleClock,
   input: {
     readonly id?: string | undefined;
@@ -462,7 +467,7 @@ function createWorkThread(
 ): ThreadWithFolderGrant {
   const updatedAt = input.updatedAt ?? clock.now;
   return decodeThreadWithFolderGrant({
-    id: input.id ?? WORK_THREAD_ID,
+    id: input.id ?? FOLDER_THREAD_ID,
     projectId: input.projectId ?? PROJECT_ID,
     title: input.title ?? "Travel launch checklist",
     lifecycle: "active",
@@ -475,7 +480,7 @@ function createWorkThread(
   });
 }
 
-function createCodeThread(
+function createCheckoutThread(
   clock: SampleClock,
   lifecycle: "active" | "waiting" = "active",
   input: {
@@ -486,7 +491,7 @@ function createCodeThread(
   } = {},
 ): ThreadWithCheckout {
   const updatedAt = input.updatedAt ?? clock.now;
-  const id = input.id ?? CODE_THREAD_ID;
+  const id = input.id ?? CHECKOUT_THREAD_ID;
   return {
     id,
     projectId: CODE_PROJECT_ID,
@@ -552,11 +557,11 @@ function mockDigest(sequence: number): string {
 }
 
 function appendMockChatTurn(
-  view: ChatThreadView,
+  view: FolderlessThreadView,
   prompt: string,
   mutationSequence: number,
   at: string,
-): ChatThreadView {
+): FolderlessThreadView {
   const turnSequence = view.lastSequence + 1;
   const turnId = mockUuid(0x86, mutationSequence);
   const userMessage = {
@@ -608,7 +613,7 @@ function appendMockChatTurn(
     ],
     createdAt: at,
   };
-  return decodeChatThreadView({
+  return decodeFolderlessThreadView({
     ...view,
     thread: { ...view.thread, version: view.thread.version + 1, updatedAt: at },
     turns: [...view.turns, turn],
@@ -829,7 +834,7 @@ const MOCK_TODO_HOST_ID = "00000000-0000-4000-8000-0000000007ff";
  * Times are measured from the clock, so a running one's time counts up.
  */
 function subagentSummary(threadId: string) {
-  if (threadId !== CODE_THREAD_ID)
+  if (threadId !== CHECKOUT_THREAD_ID)
     return { parentThreadId: threadId, entries: [], observations: [] };
   const ago = (seconds: number) => new Date(Date.now() - seconds * 1_000).toISOString();
   const run = (
@@ -1026,16 +1031,16 @@ function waitForAbort(signal: AbortSignal | undefined): Promise<Response> {
 
 function createMockTransport(input: {
   readonly hostId: string;
-  readonly chatThreads: ReadonlyArray<ThreadWithoutFolder>;
-  readonly chatViews: ReadonlyArray<ChatThreadView>;
-  readonly workThreads: ReadonlyArray<ThreadWithFolderGrant>;
-  readonly codeThreads: ReadonlyArray<ThreadWithCheckout>;
+  readonly folderlessThreads: ReadonlyArray<ThreadWithoutFolder>;
+  readonly chatViews: ReadonlyArray<FolderlessThreadView>;
+  readonly folderThreads: ReadonlyArray<ThreadWithFolderGrant>;
+  readonly checkoutThreads: ReadonlyArray<ThreadWithCheckout>;
   /** When the usage limit the waiting Code thread stopped at resets. */
   readonly usageResetsAt?: string;
   readonly clock: SampleClock;
 }): MobileRemoteTransport {
   const { clock } = input;
-  const chatThreads = [...input.chatThreads];
+  const folderlessThreads = [...input.folderlessThreads];
   const usageHistory = createMockUsageHistory(clock.stamp);
   const projects = createMockProjects(clock.stamp);
   // A sample to-do list, decided by the list host's own rules, so the phone's
@@ -1077,8 +1082,8 @@ function createMockTransport(input: {
       todos: todosInOrder([...todos.values()].map((record) => record.todo)),
     });
   const chatViews = new Map(input.chatViews.map((view) => [String(view.thread.id), view]));
-  const workThreads = [...input.workThreads];
-  const codeThreads = [...input.codeThreads];
+  const folderThreads = [...input.folderThreads];
+  const checkoutThreads = [...input.checkoutThreads];
   let mockChatMutationSequence = 0;
   // Work turns the phone started in this session, keyed by thread. The mock
   // answers the first read as running and every later read as completed, so a
@@ -1087,12 +1092,12 @@ function createMockTransport(input: {
   const codeTurns = new Map<string, Array<Record<string, unknown>>>();
   // The checklist thread's agent has finished planning and asks to leave
   // Plan, so the thread screen shows the Plan block.
-  const workRequests = workThreads.some((thread) => String(thread.id) === WORK_THREAD_ID)
+  const workRequests = folderThreads.some((thread) => String(thread.id) === FOLDER_THREAD_ID)
     ? [
         {
           requestId: "84000000-0000-4000-8000-000000000101",
           projectId: PROJECT_ID,
-          threadId: WORK_THREAD_ID,
+          threadId: FOLDER_THREAD_ID,
           providerInstanceId: PROVIDER_ID,
           providerSessionId: "84000000-0000-4000-8000-000000000102",
           providerRequestId: "mock-exit-plan",
@@ -1119,7 +1124,7 @@ function createMockTransport(input: {
         {
           requestId: "84000000-0000-4000-8000-000000000103",
           projectId: PROJECT_ID,
-          threadId: WORK_THREAD_ID,
+          threadId: FOLDER_THREAD_ID,
           providerInstanceId: PROVIDER_ID,
           providerSessionId: "84000000-0000-4000-8000-000000000102",
           providerRequestId: "mock-run-command",
@@ -1135,7 +1140,7 @@ function createMockTransport(input: {
         {
           requestId: "84000000-0000-4000-8000-000000000104",
           projectId: PROJECT_ID,
-          threadId: WORK_THREAD_ID,
+          threadId: FOLDER_THREAD_ID,
           providerInstanceId: PROVIDER_ID,
           providerSessionId: "84000000-0000-4000-8000-000000000102",
           providerRequestId: "mock-ask-user",
@@ -1190,7 +1195,7 @@ function createMockTransport(input: {
     repositoryId: REPOSITORY_ID,
     branchOf: (threadId) => SAMPLE_DELIVERIES[threadId]?.branch ?? REVIEW_BRANCH,
     titleOf: (threadId) =>
-      codeThreads.find((thread) => String(thread.id) === threadId)?.title ?? "Thread",
+      checkoutThreads.find((thread) => String(thread.id) === threadId)?.title ?? "Thread",
     changes: [
       ...parseUnifiedDiff(MOCK_WORKING_TREE_DIFF).map(({ path }) => ({
         path,
@@ -1210,7 +1215,7 @@ function createMockTransport(input: {
   } as const;
   // The checklist thread has one finished turn, so message search finds Work
   // text in the preview as it finds Chat and Code text.
-  if (workThreads.some((thread) => String(thread.id) === WORK_THREAD_ID)) {
+  if (folderThreads.some((thread) => String(thread.id) === FOLDER_THREAD_ID)) {
     const prompt = "List what the travel launch still needs.";
     const response = [
       "Visa letters, the venue deposit, and the press kit are still open.",
@@ -1227,10 +1232,10 @@ function createMockTransport(input: {
       "",
       "> The press kit can wait for the venue.",
     ].join("\n");
-    workTurns.set(WORK_THREAD_ID, [
+    workTurns.set(FOLDER_THREAD_ID, [
       {
         requestId: "84000000-0000-4000-8000-000000000001",
-        threadId: WORK_THREAD_ID,
+        threadId: FOLDER_THREAD_ID,
         turnId: "84000000-0000-4000-8000-000000000002",
         projectId: PROJECT_ID,
         authority: {
@@ -1276,7 +1281,7 @@ function createMockTransport(input: {
       // The turn the list says is running: its plan, its calls and its helpers.
       {
         requestId: "84000000-0000-4000-8000-000000000003",
-        threadId: WORK_THREAD_ID,
+        threadId: FOLDER_THREAD_ID,
         turnId: "84000000-0000-4000-8000-000000000004",
         projectId: PROJECT_ID,
         authority: {
@@ -1349,7 +1354,7 @@ function createMockTransport(input: {
   // & usage pane has a figure. Earlier turns come before it, more than the
   // phone's first page, and one of them holds the word the preview's message
   // search finds, so that hit opens an earlier page with Jump to latest.
-  if (codeThreads.some((thread) => String(thread.id) === CODE_THREAD_ID)) {
+  if (checkoutThreads.some((thread) => String(thread.id) === CHECKOUT_THREAD_ID)) {
     const prompt = "Bring the desktop's side panes to the phone, read-only.";
     // A fenced block, so the sample shows a reply's code in its syntax colours.
     const reply = [
@@ -1429,7 +1434,7 @@ function createMockTransport(input: {
         updatedAt: clock.ago(24 * 60 + (CODE_EARLIER_TURNS - step) * 30 - 5),
       };
     });
-    codeTurns.set(CODE_THREAD_ID, [
+    codeTurns.set(CHECKOUT_THREAD_ID, [
       ...earlierTurns,
       {
         operationId: "82000000-0000-4000-8000-000000000001",
@@ -1457,7 +1462,7 @@ function createMockTransport(input: {
   }
   // The sync thread's provider stopped at a usage limit and is waiting, so the
   // thread offers Resume when it resets above its composer.
-  if (codeThreads.some((thread) => String(thread.id) === CODE_RESUME_THREAD_ID)) {
+  if (checkoutThreads.some((thread) => String(thread.id) === CODE_RESUME_THREAD_ID)) {
     const prompt = "Profile the sync worker and cut its cold start in half.";
     const reply = "The first pass found two blocking reads; I stopped at the usage limit.";
     const promptId = "87000000-0000-4000-8000-000000000001";
@@ -1509,7 +1514,7 @@ function createMockTransport(input: {
       studioHostId: STUDIO_HOST_ID,
       travelHostId: MACBOOK_HOST_ID,
       codeProjectId: CODE_PROJECT_ID,
-      codeThreadId: CODE_THREAD_ID,
+      checkoutThreadId: CHECKOUT_THREAD_ID,
       resumeThreadId: CODE_RESUME_THREAD_ID,
       reviewBranch: REVIEW_BRANCH,
     },
@@ -1518,10 +1523,10 @@ function createMockTransport(input: {
 
   const messageQueue = createMockMessageQueue({
     mode: "work",
-    threadId: WORK_THREAD_ID,
+    threadId: FOLDER_THREAD_ID,
     clock,
     onSteered: (message) => {
-      const turns = workTurns.get(WORK_THREAD_ID) ?? [];
+      const turns = workTurns.get(FOLDER_THREAD_ID) ?? [];
       const running = turns.findLast((turn) => turn.status === "running");
       if (running === undefined) return;
       const steered = Array.isArray(running.steeredMessages) ? running.steeredMessages : [];
@@ -1538,8 +1543,8 @@ function createMockTransport(input: {
       modelId: MODEL_ID,
       projects: projectBootstrap(clock).active,
       codeCheckout: decodeCodeCheckoutIdentity(codeCheckout),
-      workThreadId: WORK_THREAD_ID,
-      codeThreadId: CODE_THREAD_ID,
+      folderThreadId: FOLDER_THREAD_ID,
+      checkoutThreadId: CHECKOUT_THREAD_ID,
     },
     clock,
   );
@@ -1549,8 +1554,8 @@ function createMockTransport(input: {
       { memberId: DEVBOX_HOST_ID, name: "Devbox" },
     ],
     reachable: MACBOOK_HOST_ID,
-    codeThreadIds: new Set(input.codeThreads.map((thread) => String(thread.id))),
-    workThreadIds: new Set(input.workThreads.map((thread) => String(thread.id))),
+    checkoutThreadIds: new Set(input.checkoutThreads.map((thread) => String(thread.id))),
+    folderThreadIds: new Set(input.folderThreads.map((thread) => String(thread.id))),
     provider: { id: PROVIDER_ID, name: "Studio provider", model: "Balanced" },
     project: { projectId: CODE_PROJECT_ID, bindingRevisionId: BINDING_ID },
   });
@@ -1559,7 +1564,7 @@ function createMockTransport(input: {
     provider: { id: PROVIDER_ID, model: MODEL_ID },
   });
   const goals = createMockGoals(
-    { workThreadId: WORK_THREAD_ID, codeThreadId: CODE_THREAD_ID },
+    { folderThreadId: FOLDER_THREAD_ID, checkoutThreadId: CHECKOUT_THREAD_ID },
     clock,
   );
   const sideChats = createMockSideChats({
@@ -1570,10 +1575,14 @@ function createMockTransport(input: {
           ? undefined
           : { mode, title: thread.title, version: thread.version };
       };
-      return held("chat", chatThreads) ?? held("work", workThreads) ?? held("code", codeThreads);
+      return (
+        held("chat", folderlessThreads) ??
+        held("work", folderThreads) ??
+        held("code", checkoutThreads)
+      );
     },
     createConversation(id, title) {
-      const thread = createChatThread({
+      const thread = createFolderlessThread({
         id,
         title,
         updatedAt: clock.stamp(),
@@ -1592,7 +1601,7 @@ function createMockTransport(input: {
   const answerFolders = createMockThreadFolders({
     clock,
     on: () => shellSettings.settings.threadFoldersEnabled,
-    filed: { work: WORK_THREAD_ID, code: CODE_THREAD_ID },
+    filed: { work: FOLDER_THREAD_ID, code: CHECKOUT_THREAD_ID },
   });
 
   return {
@@ -1628,7 +1637,7 @@ function createMockTransport(input: {
         const threadId = query.get("threadId");
         const beta =
           mode === "chat" &&
-          threadId === CHAT_THREAD_ID &&
+          threadId === FOLDERLESS_THREAD_ID &&
           chatViews.get(threadId)?.turns.length === 1;
         return mockJsonResponse({
           mode,
@@ -1685,16 +1694,16 @@ function createMockTransport(input: {
       }
       if (request.method === "GET" && request.path === "/api/chat/bootstrap") {
         return mockJsonResponse(
-          decodeChatBootstrap({ settings: chatSettings(clock.now), threads: chatThreads }),
+          decodeChatBootstrap({ settings: chatSettings(clock.now), threads: folderlessThreads }),
         );
       }
       if (request.method === "GET" && request.path === "/api/work/threads/bootstrap") {
         // The seeded Work thread has a turn running, so Status shows a Working row.
         return mockJsonResponse(
-          decodeWorkThreadBootstrap({
-            threads: workThreads,
-            runtime: workThreads
-              .filter((thread) => String(thread.id) === WORK_THREAD_ID)
+          decodeFolderThreadBootstrap({
+            threads: folderThreads,
+            runtime: folderThreads
+              .filter((thread) => String(thread.id) === FOLDER_THREAD_ID)
               .map((thread) => ({ threadId: thread.id, executing: true })),
           }),
         );
@@ -1728,7 +1737,7 @@ function createMockTransport(input: {
         return mockJsonResponse({
           requests: workRequests
             .filter((entry) => only === null || entry.threadId === only)
-            .map((entry) => samplePendingRequest(entry, workThreads)),
+            .map((entry) => samplePendingRequest(entry, folderThreads)),
           asks: [],
           truncated: false,
         });
@@ -2077,20 +2086,21 @@ function createMockTransport(input: {
         return mockJsonResponse(
           decodeCodeBootstrap({
             settings: codeSettings(clock.now),
-            threads: codeThreads,
+            threads: checkoutThreads,
             checkouts: [codeCheckout],
             activity: [],
             // The review thread's agent is at work, so Home still counts one Working.
-            runtime: codeThreads
+            runtime: checkoutThreads
               .filter(
-                (thread) => String(thread.id) === CODE_THREAD_ID && thread.lifecycle === "active",
+                (thread) =>
+                  String(thread.id) === CHECKOUT_THREAD_ID && thread.lifecycle === "active",
               )
               .map((thread) => ({ threadId: thread.id, executing: true })),
           }),
         );
       }
       if (request.method === "POST" && request.path === "/api/code/board") {
-        return mockJsonResponse(createCodeBoardView(codeThreads, clock.stamp()));
+        return mockJsonResponse(createCodeBoardView(checkoutThreads, clock.stamp()));
       }
       if (request.method === "GET" && request.path === "/api/providers/bootstrap") {
         return mockJsonResponse(providerSnapshot(clock));
@@ -2112,7 +2122,7 @@ function createMockTransport(input: {
       }
       if (request.method === "GET" && request.path.startsWith("/api/code/threads/")) {
         const threadId = decodeURIComponent(request.path.slice("/api/code/threads/".length));
-        const thread = codeThreads.find((candidate) => String(candidate.id) === threadId);
+        const thread = checkoutThreads.find((candidate) => String(candidate.id) === threadId);
         return thread === undefined
           ? new Response("missing", { status: 404 })
           : mockJsonResponse({ thread, checkout: codeCheckout, lastSequence: 0 });
@@ -2147,7 +2157,7 @@ function createMockTransport(input: {
           };
         };
         const restedCode = applyMockRest(
-          codeThreads,
+          checkoutThreads,
           command,
           decodeThreadWithCheckout,
           clock.stamp(),
@@ -2160,8 +2170,10 @@ function createMockTransport(input: {
           command.kind === "cancel-code-usage-resume"
         ) {
           // Binds the opt-in to the waiting turn's limit the way the host does.
-          const index = codeThreads.findIndex((thread) => String(thread.id) === command.threadId);
-          const current = codeThreads[index];
+          const index = checkoutThreads.findIndex(
+            (thread) => String(thread.id) === command.threadId,
+          );
+          const current = checkoutThreads[index];
           const stopped = (codeTurns.get(String(command.threadId)) ?? []).at(-1);
           const failure = stopped?.failure as
             | { readonly usageLimit?: { readonly resetsAt?: string } }
@@ -2187,7 +2199,7 @@ function createMockTransport(input: {
                   version: current.version + 1,
                 },
           );
-          codeThreads[index] = next;
+          checkoutThreads[index] = next;
           return mockJsonResponse({ kind: "thread-updated", thread: next });
         }
         if (command.kind === "prepare-code-project-checkout") {
@@ -2233,7 +2245,7 @@ function createMockTransport(input: {
           createdThreadFields.deliveryTarget !== undefined
         ) {
           const thread = {
-            ...createCodeThread(clock, "active"),
+            ...createCheckoutThread(clock, "active"),
             id: createdThreadFields.id,
             title: createdThreadFields.title,
             providerInstanceId: createdThreadFields.providerInstanceId,
@@ -2243,7 +2255,7 @@ function createMockTransport(input: {
             createdAt: clock.stamp(),
             updatedAt: clock.stamp(),
           } as ThreadWithCheckout;
-          codeThreads.unshift(thread);
+          checkoutThreads.unshift(thread);
           return mockJsonResponse(
             command.kind === "create-code-thread"
               ? { kind: "thread-created", thread }
@@ -2311,7 +2323,7 @@ function createMockTransport(input: {
         }
         if (command.kind === "observe-git" && command.operationId !== undefined) {
           const diffId = globalThis.crypto.randomUUID();
-          const git = codeGit.checkout(command.threadId ?? CODE_THREAD_ID).observation();
+          const git = codeGit.checkout(command.threadId ?? CHECKOUT_THREAD_ID).observation();
           const files = parseUnifiedDiff(MOCK_WORKING_TREE_DIFF, { retainSource: true }).filter(
             (file) => git.changedPaths.includes(file.path),
           );
@@ -2363,7 +2375,7 @@ function createMockTransport(input: {
       if (request.method === "GET" && request.path === "/api/chat/transcript-search") {
         // Matches message bodies the way the host does, naming the turn each one is in.
         const needle = new URLSearchParams(request.query ?? "").get("q")?.toLowerCase() ?? "";
-        const hits = chatThreads.flatMap((thread) => {
+        const hits = folderlessThreads.flatMap((thread) => {
           const view = chatViews.get(String(thread.id));
           if (view === undefined || needle.length === 0) return [];
           return view.contents
@@ -2396,7 +2408,7 @@ function createMockTransport(input: {
       if (request.method === "GET" && request.path === "/api/work/transcript-search") {
         // One hit per turn whose prompt or reply holds the text, as the host answers.
         const needle = new URLSearchParams(request.query ?? "").get("q")?.toLowerCase() ?? "";
-        const hits = workThreads.flatMap((thread) =>
+        const hits = folderThreads.flatMap((thread) =>
           (workTurns.get(String(thread.id)) ?? []).flatMap((turn) => {
             const body = [turn.prompt, turn.response]
               .filter((text): text is string => typeof text === "string")
@@ -2424,7 +2436,7 @@ function createMockTransport(input: {
           typeof reference === "object" && reference !== null && "contentId" in reference
             ? codeEvidence.get(String(reference.contentId))?.text
             : undefined;
-        const hits = codeThreads.flatMap((thread) =>
+        const hits = checkoutThreads.flatMap((thread) =>
           (codeTurns.get(String(thread.id)) ?? []).flatMap((turn) => {
             const reply = Array.isArray(turn.assistant) ? turn.assistant.map(textOf).join("") : "";
             const body = [textOf(turn.prompt), reply]
@@ -2457,7 +2469,7 @@ function createMockTransport(input: {
           readonly modelOptionValues?: unknown;
         };
         const restedChat = applyMockRest(
-          chatThreads,
+          folderlessThreads,
           command,
           decodeThreadWithoutFolder,
           clock.stamp(),
@@ -2466,18 +2478,18 @@ function createMockTransport(input: {
           return mockJsonResponse({ kind: "thread-updated", thread: restedChat });
         }
         if (command.kind === "create-chat-thread") {
-          const thread = createChatThread({
+          const thread = createFolderlessThread({
             id: command.threadId ?? mockUuid(0x84, ++mockChatMutationSequence),
             title: command.title ?? "New thread",
             updatedAt: clock.stamp(),
             earlier: clock.earlier,
           });
-          chatThreads.unshift(thread);
+          folderlessThreads.unshift(thread);
           chatViews.set(String(thread.id), createChatView(thread, false, clock));
           return mockJsonResponse({ kind: "thread-created", thread });
         }
         if (command.kind === "change-chat-provider" && command.threadId !== undefined) {
-          const thread = chatThreads.find((entry) => String(entry.id) === command.threadId);
+          const thread = folderlessThreads.find((entry) => String(entry.id) === command.threadId);
           if (thread === undefined) return new Response("missing", { status: 404 });
           // The chosen model stays chosen, as a computer keeps it: the sample
           // offers several, and a change that only bumped the version put the
@@ -2494,8 +2506,10 @@ function createMockTransport(input: {
             version: thread.version + 1,
             updatedAt: clock.stamp(),
           });
-          const index = chatThreads.findIndex((entry) => String(entry.id) === command.threadId);
-          if (index >= 0) chatThreads[index] = updated;
+          const index = folderlessThreads.findIndex(
+            (entry) => String(entry.id) === command.threadId,
+          );
+          if (index >= 0) folderlessThreads[index] = updated;
           const view = chatViews.get(command.threadId);
           if (view !== undefined) {
             chatViews.set(command.threadId, { ...view, thread: updated });
@@ -2516,10 +2530,10 @@ function createMockTransport(input: {
             clock.stamp(),
           );
           chatViews.set(command.threadId, nextView);
-          const threadIndex = chatThreads.findIndex(
+          const threadIndex = folderlessThreads.findIndex(
             (entry) => String(entry.id) === command.threadId,
           );
-          if (threadIndex >= 0) chatThreads[threadIndex] = nextView.thread;
+          if (threadIndex >= 0) folderlessThreads[threadIndex] = nextView.thread;
           return mockJsonResponse({ kind: "turn-created", turn: nextView.turns.at(-1) });
         }
         return mockJsonResponse({ kind: "command-accepted" });
@@ -2534,7 +2548,7 @@ function createMockTransport(input: {
           readonly modelId?: string;
         };
         const restedWork = applyMockRest(
-          workThreads,
+          folderThreads,
           command,
           decodeThreadWithFolderGrant,
           clock.stamp(),
@@ -2545,7 +2559,7 @@ function createMockTransport(input: {
         if (command.kind !== "create-work-thread") {
           return new Response("Mock route not found", { status: 404 });
         }
-        const thread = createWorkThread(clock, {
+        const thread = createFolderThread(clock, {
           updatedAt: clock.stamp(),
           id: command.threadId,
           projectId: command.projectId,
@@ -2553,7 +2567,7 @@ function createMockTransport(input: {
           providerInstanceId: command.providerInstanceId,
           modelId: command.modelId,
         });
-        workThreads.unshift(thread);
+        folderThreads.unshift(thread);
         return mockJsonResponse({ kind: "thread-created", thread });
       }
       if (
@@ -2604,7 +2618,8 @@ function createMockTransport(input: {
         request.method === "GET" &&
         request.path === `/api/projects/${CODE_PROJECT_ID}/environment`
       ) {
-        const threadId = new URLSearchParams(request.query ?? "").get("threadId") ?? CODE_THREAD_ID;
+        const threadId =
+          new URLSearchParams(request.query ?? "").get("threadId") ?? CHECKOUT_THREAD_ID;
         return mockJsonResponse({
           ...mockCodeEnvironment({
             projectId: CODE_PROJECT_ID,
@@ -2623,7 +2638,7 @@ function createMockTransport(input: {
           mockLocalServers({
             requestId: body.requestId ?? "",
             projectId: CODE_PROJECT_ID,
-            threadId: body.threadId ?? CODE_THREAD_ID,
+            threadId: body.threadId ?? CHECKOUT_THREAD_ID,
           }),
         );
       }
@@ -2634,7 +2649,7 @@ function createMockTransport(input: {
         };
         return mockJsonResponse(
           mockGitHistory({
-            threadId: query.threadId ?? CODE_THREAD_ID,
+            threadId: query.threadId ?? CHECKOUT_THREAD_ID,
             checkoutId: query.checkoutId ?? CHECKOUT_ID,
           }),
         );
@@ -2643,9 +2658,9 @@ function createMockTransport(input: {
         const body = JSON.parse(String(request.body ?? "{}")) as {
           readonly filter?: { readonly subjectAggregateId?: string };
         };
-        const threadId = body.filter?.subjectAggregateId ?? CODE_THREAD_ID;
+        const threadId = body.filter?.subjectAggregateId ?? CHECKOUT_THREAD_ID;
         return mockJsonResponse(
-          threadId === CODE_THREAD_ID
+          threadId === CHECKOUT_THREAD_ID
             ? mockUsageQuery({ threadId, providerInstanceId: PROVIDER_ID, modelId: MODEL_ID })
             : {
                 ...mockUsageQuery({ threadId, providerInstanceId: PROVIDER_ID, modelId: MODEL_ID }),
@@ -2710,7 +2725,7 @@ function mockReplyDetail() {
     threadReplyDetail:
       threadLevel === undefined
         ? []
-        : [{ mode: "chat" as const, threadId: CHAT_THREAD_ID, level: threadLevel }],
+        : [{ mode: "chat" as const, threadId: FOLDERLESS_THREAD_ID, level: threadLevel }],
   };
 }
 
@@ -2757,34 +2772,34 @@ export function createMobileMockScenario(
     origin: "https://devbox.octant.invalid",
     label: "Devbox",
   });
-  const mainChat = createChatThread({
-    id: CHAT_THREAD_ID,
+  const mainChat = createFolderlessThread({
+    id: FOLDERLESS_THREAD_ID,
     title: "Plan the beta release",
     updatedAt: hoursAgo(0.25),
     earlier: clock.earlier,
   });
-  const waitingChat = createChatThread({
+  const waitingChat = createFolderlessThread({
     id: CHAT_WAITING_ID,
     title: "Plan the device test pass",
     updatedAt: hoursAgo(26),
     earlier: clock.earlier,
   });
-  const earlierChat = createChatThread({
+  const earlierChat = createFolderlessThread({
     id: CHAT_EARLIER_ID,
     title: "Sketch the onboarding copy",
     updatedAt: hoursAgo(24 * 12),
     earlier: clock.earlier,
   });
-  const work = createWorkThread(clock, { updatedAt: hoursAgo(1) });
-  const weekWork = createWorkThread(clock, {
+  const work = createFolderThread(clock, { updatedAt: hoursAgo(1) });
+  const weekWork = createFolderThread(clock, {
     id: WORK_WEEK_ID,
     title: "Vendor contract review",
     updatedAt: hoursAgo(24 * 3),
   });
-  const code = createCodeThread(clock, id === "stale" ? "waiting" : "active", {
+  const code = createCheckoutThread(clock, id === "stale" ? "waiting" : "active", {
     updatedAt: hoursAgo(0.5),
   });
-  const resumeCode = createCodeThread(clock, "waiting", {
+  const resumeCode = createCheckoutThread(clock, "waiting", {
     id: CODE_RESUME_THREAD_ID,
     title: "Speed up the sync worker",
     updatedAt: hoursAgo(30),
@@ -2793,23 +2808,23 @@ export function createMobileMockScenario(
   });
   const studioTransport = createMockTransport({
     hostId: STUDIO_HOST_ID,
-    chatThreads: [mainChat, waitingChat, earlierChat],
+    folderlessThreads: [mainChat, waitingChat, earlierChat],
     chatViews: [
       createChatView(mainChat, true, clock),
       createChatView(waitingChat, false, clock),
       createChatView(earlierChat, false, clock),
     ],
-    workThreads: [work, weekWork],
-    codeThreads: [code, resumeCode],
+    folderThreads: [work, weekWork],
+    checkoutThreads: [code, resumeCode],
     usageResetsAt: hoursAgo(-2),
     clock,
   });
   const travelTransport = createMockTransport({
     hostId: MACBOOK_HOST_ID,
-    chatThreads: [],
+    folderlessThreads: [],
     chatViews: [],
-    workThreads: [],
-    codeThreads: [],
+    folderThreads: [],
+    checkoutThreads: [],
     clock,
   });
 

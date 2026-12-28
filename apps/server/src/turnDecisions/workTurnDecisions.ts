@@ -29,7 +29,7 @@ export function workTurnDecision(
     !turnDecisionIsOpen({
       latestTurnCompleted: latest.status === "completed",
       archived: thread.lifecycle !== "active",
-      completed: workThreadIsDone(thread),
+      completed: folderThreadIsDone(thread),
       snoozed: thread.snooze !== undefined,
     })
   ) {
@@ -41,7 +41,7 @@ export function workTurnDecision(
 }
 
 // A Done mark can leave the thread on the sidebar without putting it away.
-function workThreadIsDone(thread: ThreadWithFolderGrant): boolean {
+function folderThreadIsDone(thread: ThreadWithFolderGrant): boolean {
   return (
     thread.completedAt !== undefined ||
     thread.markedDoneAt !== undefined ||
@@ -146,7 +146,7 @@ export async function listWorkTurnDecisions(
   for (const thread of threads) {
     if (!workProjects.has(String(thread.projectId))) continue;
     if (history?.threadId !== undefined && history.threadId !== String(thread.id)) continue;
-    if (thread.lifecycle !== "active" || workThreadIsDone(thread) || thread.snooze !== undefined)
+    if (thread.lifecycle !== "active" || folderThreadIsDone(thread) || thread.snooze !== undefined)
       continue;
     const turns = sources.turns(thread.id);
     if (history !== undefined) {

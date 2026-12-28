@@ -1,4 +1,4 @@
-import type { ChatThreadView } from "@octant/contracts/chat";
+import type { FolderlessThreadView } from "@octant/contracts/chat";
 import type { UtcTimestamp } from "@octant/contracts/events";
 import { activeChatTurns, chatTurnAnsweredAttempt } from "@octant/domain";
 
@@ -26,7 +26,7 @@ export interface AssistantTranscriptMessage {
  * a different history of the same thread.
  */
 export function assistantTranscript(
-  view: ChatThreadView,
+  view: FolderlessThreadView,
 ): ReadonlyArray<AssistantTranscriptMessage> {
   const contentById = new Map(view.contents.map((content) => [String(content.contentId), content]));
   return activeChatTurns(view.turns).flatMap((turn) => {

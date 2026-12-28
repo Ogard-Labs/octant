@@ -4,7 +4,7 @@ import {
   HARNESS_QUESTION_FILES_MEDIA_TYPE,
   decodeChatCitedFileRequest,
   decodeChatRouteCommand,
-  decodeChatThreadWindowRequest,
+  decodeFolderlessThreadWindowRequest,
   MAX_CHAT_NDJSON_LINE_BYTES,
   ChatArchivedThreads,
   ChatAttachment,
@@ -16,9 +16,9 @@ import {
   type ChatEventFrame,
   ChatFailure,
   type ThreadId,
-  ChatThreadView,
-  ChatThreadWindow,
-  type ChatThreadWindowRequest,
+  FolderlessThreadView,
+  FolderlessThreadWindow,
+  type FolderlessThreadWindowRequest,
   ChatTranscriptSearch,
   ThreadWithoutFolder,
   decodeHostAnswer,
@@ -68,7 +68,7 @@ export interface ChatClient {
   }): Promise<ChatArchivedThreads>;
   search(query: string): Promise<ReadonlyArray<ChatBootstrap["threads"][number]>>;
   searchTranscript(query: string): Promise<ChatTranscriptSearch>;
-  thread(threadId: ThreadId): Promise<ChatThreadView>;
+  thread(threadId: ThreadId): Promise<FolderlessThreadView>;
   /**
    * One page of the thread's active turns: the newest, or the page before,
    * after, or ending with one turn. A host without the route answers 404,
@@ -77,9 +77,9 @@ export interface ChatClient {
    */
   threadWindow(
     threadId: ThreadId,
-    request: ChatThreadWindowRequest,
+    request: FolderlessThreadWindowRequest,
     signal?: AbortSignal,
-  ): Promise<ChatThreadWindow>;
+  ): Promise<FolderlessThreadWindow>;
   execute(command: ChatRouteCommand): Promise<ChatCommandResult>;
   upload(input: ChatAttachmentUpload): Promise<ChatAttachment>;
   discard(input: ChatAttachmentDiscard): Promise<ChatAttachment>;
@@ -180,13 +180,13 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
         fetch,
         new URL(`/api/chat/threads/${encodeURIComponent(threadId)}`, options.baseUrl).toString(),
         { method: "GET", headers: questionHeaders },
-        decodeHostAnswer(ChatThreadView),
+        decodeHostAnswer(FolderlessThreadView),
       );
     },
     async threadWindow(threadId, windowRequest, signal) {
-      let validated: ChatThreadWindowRequest;
+      let validated: FolderlessThreadWindowRequest;
       try {
-        validated = decodeChatThreadWindowRequest(windowRequest);
+        validated = decodeFolderlessThreadWindowRequest(windowRequest);
       } catch {
         throw new ChatClientFailure({
           category: "invalid",
@@ -217,7 +217,7 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
           404,
         );
       }
-      return readResponse(response, decodeHostAnswer(ChatThreadWindow));
+      return readResponse(response, decodeHostAnswer(FolderlessThreadWindow));
     },
     async execute(command) {
       let validated: ChatRouteCommand;

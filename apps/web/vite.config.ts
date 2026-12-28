@@ -50,7 +50,7 @@ const domTestFilesWithoutJsx = [
   "src/theme/appBackdropPrint.test.ts",
   "src/thread/threadExport.test.ts",
   "src/voice/voiceRecorder.test.ts",
-  "src/work/useWorkThreadNavigation.test.ts",
+  "src/work/useFolderThreadNavigation.test.ts",
 ];
 
 export default defineConfig({

@@ -6,7 +6,7 @@ import {
   decodeWorkTurnId,
   decodeWorkTurnRequestId,
   type ThreadWithoutFolder,
-  type ChatThreadView,
+  type FolderlessThreadView,
   type CodeEvidenceReference,
   type CodeOperationCommand,
   type CodeOperationResult,
@@ -294,7 +294,7 @@ export function createCodeSideTaskReportDeliveryPort(input: {
  */
 export function createChatSideTaskReportDeliveryPort(input: {
   readonly readThread: (threadId: ThreadId) => ThreadWithoutFolder | undefined;
-  readonly readThreadView: (threadId: ThreadId) => ChatThreadView | undefined;
+  readonly readThreadView: (threadId: ThreadId) => FolderlessThreadView | undefined;
   readonly chat: Pick<ChatService, "read" | "execute">;
 }): SideTaskReportDeliveryModePort {
   return {

@@ -116,9 +116,9 @@ function fixture(options?: {
         ? thread({ lifecycle: options?.lifecycle ?? "active" })
         : undefined,
     readThreadsWithoutFolder: () => [thread({ lifecycle: options?.lifecycle ?? "active" })],
-    readChatThreadView: () => undefined,
+    readFolderlessThreadView: () => undefined,
     readChatContent: () => undefined,
-    searchChatThreads: () => [],
+    searchFolderlessThreads: () => [],
     readPendingChatPurges: () => [],
     status: () => ({ state: "current", integrity: "ok" }),
   } as unknown as PersistenceService;

@@ -16,7 +16,10 @@ const forkId = "90000000-0000-4000-8000-000000000002";
 const otherForkId = "90000000-0000-4000-8000-000000000003";
 const through = "90000000-0000-4000-8000-000000000090";
 
-function codeThread(id: string, forkedFrom?: ThreadWithCheckout["forkedFrom"]): ThreadWithCheckout {
+function checkoutThread(
+  id: string,
+  forkedFrom?: ThreadWithCheckout["forkedFrom"],
+): ThreadWithCheckout {
   return decodeThreadWithCheckout({
     id,
     projectId: "90000000-0000-4000-8000-000000000006",
@@ -52,8 +55,8 @@ function merge(n: number, fork = otherForkId) {
 }
 
 function ports(merges: ReturnType<CodeForkMergeBackPorts["events"]["forkContextMerges"]>) {
-  const fork = codeThread(forkId, { threadId: sourceId as never, throughOperationId: through });
-  const source = codeThread(sourceId);
+  const fork = checkoutThread(forkId, { threadId: sourceId as never, throughOperationId: through });
+  const source = checkoutThread(sourceId);
   const append = vi.fn();
   const read = vi.fn();
   const value: CodeForkMergeBackPorts = {
@@ -82,7 +85,7 @@ describe("merging a fork back while the source has merges waiting", () => {
       const fixture = ports({ merges: [], complete: true });
       let granted = true;
       let competing = false;
-      const source = codeThread(sourceId);
+      const source = checkoutThread(sourceId);
       const original = {
         source: { mode: "code" as const, threadId: forkId, attachmentId: through },
         displayName: "Original.png",

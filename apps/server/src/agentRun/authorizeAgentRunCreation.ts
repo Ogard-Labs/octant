@@ -29,7 +29,7 @@ import {
   isToolAllowedByAllowlist,
   resolveAgentRunLiveParentGrant,
   windowAdmitsProject,
-  workThreadAccessOf,
+  folderAccessOf,
   type WindowReach,
 } from "@octant/domain";
 import type { CodeSessionAuthorityStore } from "../code/codeSessionAuthorityStore";
@@ -56,7 +56,7 @@ const chatParentLiveGrant = (): AgentRunAuthority =>
     permissionPersistence: "current-session",
   });
 
-type WorkThreadReader = (
+type FolderThreadReader = (
   threadId: ThreadId,
 ) => Pick<ThreadWithFolderGrant, "access" | "fullAccessSandbox"> | undefined;
 
@@ -121,7 +121,7 @@ const workParentGrantFor = (
   threadId: string,
   thread: Pick<ThreadWithFolderGrant, "access" | "fullAccessSandbox">,
 ): AgentRunAuthority => {
-  const stored = workThreadAccessOf(thread.access).executionPolicy;
+  const stored = folderAccessOf(thread.access).executionPolicy;
   let strict = true;
   let level = stored;
   let keepsSandbox = thread.fullAccessSandbox === true;
@@ -130,7 +130,7 @@ const workParentGrantFor = (
     const running = reads.runningWorkTurnAccess?.(threadId);
     if (running !== undefined) {
       level = clampTurnAccessPosture({
-        requested: workThreadAccessOf(running).executionPolicy,
+        requested: folderAccessOf(running).executionPolicy,
         thread: stored,
       });
     }
@@ -189,7 +189,7 @@ const codeParentLiveGrant = (
  * runs at Accept edits: inside the same wall with its commands asking, never
  * at an open Full access the parent did not choose.
  */
-const codeThreadLiveGrant = (thread: ThreadWithCheckout): AgentRunAuthority =>
+const checkoutThreadLiveGrant = (thread: ThreadWithCheckout): AgentRunAuthority =>
   thread.executionPolicy === "full-access" && thread.fullAccessSandbox === true
     ? codeParentLiveGrant("auto-accept-edits", "current-session")
     : codeParentLiveGrant(thread.executionPolicy, thread.permissionPersistence);
@@ -336,7 +336,7 @@ function authorizeParentThread(
   );
   const effectiveThread = input.activeTurn?.(sessionThread) ?? sessionThread;
   const parentAuthority = defaultAgentRunAuthorityCeilingForMode("code");
-  const liveAuthority = codeThreadLiveGrant(effectiveThread);
+  const liveAuthority = checkoutThreadLiveGrant(effectiveThread);
   return {
     parentMode: "code",
     parentAuthority,
@@ -374,7 +374,7 @@ export function boundAgentRunLiveAuthority(
     readonly codeSessionAuthority: CodeSessionAuthorityStore;
     readonly windowAuthorityStore: Pick<WindowAuthorityStore, "listWindowIds">;
     readonly activeTurn?: CodeParentActiveTurn;
-    readonly readThreadWithFolderGrant?: WorkThreadReader;
+    readonly readThreadWithFolderGrant?: FolderThreadReader;
   } & WorkParentGrantReads,
 ): AgentRunAuthority | undefined {
   const binding = input.executionWindows.get(input.run.requestId);
@@ -435,7 +435,7 @@ export function scheduledAgentRunLiveAuthority(
     };
     readonly activeTurn?: CodeParentActiveTurn;
     /** A Work parent as it is stored now; absent, or unreadable, it reads as outside Plan. */
-    readonly readThreadWithFolderGrant?: WorkThreadReader;
+    readonly readThreadWithFolderGrant?: FolderThreadReader;
   } & WorkParentGrantReads,
 ): AgentRunAuthority | undefined {
   // A run's checks compare it with the grant narrowed to its own level, so an
@@ -476,23 +476,23 @@ export function scheduledAgentRunLiveAuthority(
       );
     }
     case "code": {
-      let codeThread;
+      let checkoutThread;
       try {
-        codeThread = input.persistence.readThreadWithCheckout(
+        checkoutThread = input.persistence.readThreadWithCheckout(
           decodeThreadId(String(input.run.parentThreadId)),
         );
       } catch {
         return undefined;
       }
-      if (codeThread === undefined || codeThread.lifecycle !== "active") return undefined;
+      if (checkoutThread === undefined || checkoutThread.lifecycle !== "active") return undefined;
       const sessionThread =
         input.executionWindow?.codeSessionAuthority.effectiveThread(
           input.executionWindow.windowId,
-          codeThread,
-        ) ?? codeThread;
+          checkoutThread,
+        ) ?? checkoutThread;
       // A resume while the parent is mid-turn is bound by that turn's posture too.
       const thread = input.activeTurn?.(sessionThread) ?? sessionThread;
-      const grant = codeThreadLiveGrant(thread);
+      const grant = checkoutThreadLiveGrant(thread);
       return helperCeiling(
         grant,
         thread.autoApprove === true && grant.executionPolicy === "approval-gated",

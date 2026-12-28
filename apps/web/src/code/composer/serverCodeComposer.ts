@@ -2,11 +2,11 @@ import type { PickerGroup } from "@octant/domain";
 import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts/providers";
 
 /** Why a runtime is not offered in a server Project. */
-export const SERVER_CODE_THREAD_PROVIDER_UNAVAILABLE =
+export const SERVER_CHECKOUT_THREAD_PROVIDER_UNAVAILABLE =
   "Runs on this computer's files; a Project on a server runs on the Octant Harness, or on a runtime that runs on the server itself.";
 
 /** Why a runtime is not offered for a Work thread in a server Project. */
-export const SERVER_WORK_THREAD_PROVIDER_UNAVAILABLE =
+export const SERVER_FOLDER_THREAD_PROVIDER_UNAVAILABLE =
   "This thread needs the Octant Harness to run in a Project on a server.";
 
 /**
@@ -27,14 +27,14 @@ function runsInServerProject(group: PickerGroup, mode: "code" | "work"): boolean
  * reason, rather than disappearing from a menu that otherwise shows what
  * cannot be chosen.
  */
-export function serverCodeThreadProviderGroups(
+export function serverCheckoutThreadProviderGroups(
   groups: ReadonlyArray<PickerGroup>,
   mode: "code" | "work" = "code",
 ): ReadonlyArray<PickerGroup> {
   const reason =
     mode === "work"
-      ? SERVER_WORK_THREAD_PROVIDER_UNAVAILABLE
-      : SERVER_CODE_THREAD_PROVIDER_UNAVAILABLE;
+      ? SERVER_FOLDER_THREAD_PROVIDER_UNAVAILABLE
+      : SERVER_CHECKOUT_THREAD_PROVIDER_UNAVAILABLE;
   return groups.map((group) =>
     runsInServerProject(group, mode)
       ? group
@@ -66,16 +66,19 @@ export function serverCodeSelectionRefusal(
       }
     | undefined,
 ): string | undefined {
-  if (selection === undefined) return SERVER_CODE_THREAD_PROVIDER_UNAVAILABLE;
+  if (selection === undefined) return SERVER_CHECKOUT_THREAD_PROVIDER_UNAVAILABLE;
   const group = groups.find(
     (candidate) => String(candidate.instance.id) === String(selection.providerInstanceId),
   );
   const picker = group?.sections
     .flatMap((section) => section.models)
     .find((candidate) => String(candidate.model.id) === String(selection.modelId));
-  if (group === undefined || picker === undefined) return SERVER_CODE_THREAD_PROVIDER_UNAVAILABLE;
+  if (group === undefined || picker === undefined)
+    return SERVER_CHECKOUT_THREAD_PROVIDER_UNAVAILABLE;
   if (picker.unavailableReason !== undefined) return picker.unavailableReason;
-  return runsInServerProject(group, "code") ? undefined : SERVER_CODE_THREAD_PROVIDER_UNAVAILABLE;
+  return runsInServerProject(group, "code")
+    ? undefined
+    : SERVER_CHECKOUT_THREAD_PROVIDER_UNAVAILABLE;
 }
 
 /**

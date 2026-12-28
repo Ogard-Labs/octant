@@ -8,17 +8,17 @@ const row = {
 };
 
 describe("sidebarRowMode", () => {
-  const chatThreadIds = new Set(["chat-thread"]);
+  const folderlessThreadIds = new Set(["chat-thread"]);
 
   it("drags a Work row as a Work thread while a Chat thread is the active one, and the reverse", () => {
-    expect(sidebarRowMode("chat", "work-thread", chatThreadIds)).toBe("work");
-    expect(sidebarRowMode("work", "chat-thread", chatThreadIds)).toBe("chat");
-    expect(sidebarRowMode("chat", "chat-thread", chatThreadIds)).toBe("chat");
-    expect(sidebarRowMode("work", "work-thread", chatThreadIds)).toBe("work");
+    expect(sidebarRowMode("chat", "work-thread", folderlessThreadIds)).toBe("work");
+    expect(sidebarRowMode("work", "chat-thread", folderlessThreadIds)).toBe("chat");
+    expect(sidebarRowMode("chat", "chat-thread", folderlessThreadIds)).toBe("chat");
+    expect(sidebarRowMode("work", "work-thread", folderlessThreadIds)).toBe("work");
   });
 
   it("drags every Code row as a Code thread", () => {
-    expect(sidebarRowMode("code", "chat-thread", chatThreadIds)).toBe("code");
+    expect(sidebarRowMode("code", "chat-thread", folderlessThreadIds)).toBe("code");
   });
 });
 

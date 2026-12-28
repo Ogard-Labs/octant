@@ -11,10 +11,10 @@ import type { SidebarThreadDragRow } from "./useWorkspaceTabDrag";
 export function sidebarRowMode(
   activeMode: OctantMode,
   threadId: string,
-  chatThreadIds: ReadonlySet<string>,
+  folderlessThreadIds: ReadonlySet<string>,
 ): OctantMode {
   if (activeMode === "code") return "code";
-  return chatThreadIds.has(threadId) ? "chat" : "work";
+  return folderlessThreadIds.has(threadId) ? "chat" : "work";
 }
 
 /** A drag must resolve to the same visible pane as a click on this row. */

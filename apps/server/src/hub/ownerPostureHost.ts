@@ -13,7 +13,7 @@ import type {
 } from "@octant/contracts";
 import type { CodeService } from "../code/codeService";
 import type { ProjectService } from "../projectService";
-import type { WorkThreadService } from "../work/workThreadService";
+import type { FolderThreadService } from "../work/folderThreadService";
 
 export type OwnerPostureRefusalKind =
   | "not-found"
@@ -54,7 +54,7 @@ export function createOwnerPostureHost(options: {
   readonly work?: {
     readonly readThreads: () => ReadonlyArray<ThreadWithFolderGrant>;
     readonly readThread: (threadId: ThreadId) => ThreadWithFolderGrant | undefined;
-    readonly changeAccess: WorkThreadService["changeOwnerAccess"];
+    readonly changeAccess: FolderThreadService["changeOwnerAccess"];
   };
 }): OwnerPostureHost {
   const snapshot = (subject: OwnerPostureSubject): OwnerPostureRead => {

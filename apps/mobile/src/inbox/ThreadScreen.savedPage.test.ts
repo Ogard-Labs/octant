@@ -67,7 +67,7 @@ const { context, cachedFiles, nothing, kept, transcriptCalls, header, workReads,
 vi.mock("@octant/client-runtime", async () => ({
   ...(await vi.importActual<Record<string, unknown>>("@octant/client-runtime")),
   loadMobileChatTail: context.chatTail,
-  loadMobileWorkThread: async (transport: MobileRemoteTransport) => {
+  loadMobileFolderThread: async (transport: MobileRemoteTransport) => {
     await transport.authenticatedFetch({ method: "GET", path: "/thread" });
     return {
       id: "e4000000-0000-4000-8000-000000000002",
@@ -723,7 +723,7 @@ it("reads the thread again once when its computer returns to a saved page", asyn
   }
 });
 
-async function leaveWorkThread() {
+async function leaveFolderThread() {
   context.recent = recentThreadTestSession(hostId);
   const { state, transport } = computer();
   state.away = false;
@@ -735,7 +735,7 @@ async function leaveWorkThread() {
 }
 
 it("offers no Send, Stop or turn actions on a held transcript until the computer answers", async () => {
-  const { transport } = await leaveWorkThread();
+  const { transport } = await leaveFolderThread();
   const held = workReads.turns;
   workReads.turns = [{ turnId: "new", status: "completed" }];
   const gate = Promise.withResolvers<void>();
@@ -779,7 +779,7 @@ it("offers no Send, Stop or turn actions on a held transcript until the computer
 });
 
 it("keeps the transcript read-only on a transient failure and refreshes quietly", async () => {
-  const { state, transport } = await leaveWorkThread();
+  const { state, transport } = await leaveFolderThread();
   state.away = true;
   const { node, root } = await openScreen(transport);
   try {
@@ -796,7 +796,7 @@ it("keeps the transcript read-only on a transient failure and refreshes quietly"
 });
 
 it("holds Send and says it is reconnecting while a reachable computer leaves the session unanswered", async () => {
-  const { transport } = await leaveWorkThread();
+  const { transport } = await leaveFolderThread();
   // Nothing is allowed until it answers, though it last gave this phone full access.
   context.standing = { actsAsHostPerson: false, accessLevel: "read-only" };
   context.lastStanding = { actsAsHostPerson: true, accessLevel: "full" };
@@ -815,7 +815,7 @@ it("holds Send and says it is reconnecting while a reachable computer leaves the
 });
 
 it("says it only watches once the computer has answered that it does", async () => {
-  const { transport } = await leaveWorkThread();
+  const { transport } = await leaveFolderThread();
   context.standing = { actsAsHostPerson: false, accessLevel: "read-only" };
   const { node, root } = await openScreen(transport);
   try {
@@ -830,7 +830,7 @@ it("says it only watches once the computer has answered that it does", async () 
 });
 
 it("shows only the saved page and its timestamp when a recently read computer is out of reach", async () => {
-  const { state, transport } = await leaveWorkThread();
+  const { state, transport } = await leaveFolderThread();
   state.away = true;
   keepWorkPage();
   const { node, root } = await openScreen(transport, { health: "unavailable" });
@@ -848,7 +848,7 @@ it("shows only the saved page and its timestamp when a recently read computer is
 });
 
 it("opens a reachable thread live after a vault remount without drawing a saved page", async () => {
-  const { transport } = await leaveWorkThread();
+  const { transport } = await leaveFolderThread();
   keepWorkPage();
   context.recent = recentThreadTestSession(hostId);
   const { node, root } = await openScreen(transport);
@@ -863,7 +863,7 @@ it("opens a reachable thread live after a vault remount without drawing a saved 
 });
 
 it("discards a held transcript when its live read is refused", async () => {
-  await leaveWorkThread();
+  await leaveFolderThread();
   const refused: MobileRemoteTransport = {
     hostId,
     authenticatedFetch: async () => {
@@ -906,7 +906,7 @@ it("never carries a live view over to a replacement pairing with the same thread
 });
 
 it("cannot put a thread removed by a complete list back in memory on leaving", async () => {
-  const { transport } = await leaveWorkThread();
+  const { transport } = await leaveFolderThread();
   const { root } = await openScreen(transport);
   const recent = context.recent;
   act(() => recent?.views.forgetThreadsNotListed(hostId, new Set()));
@@ -915,7 +915,7 @@ it("cannot put a thread removed by a complete list back in memory on leaving", a
 });
 
 it("does not redisplay a withdrawn memory page when the same computer returns", async () => {
-  const { state, transport } = await leaveWorkThread();
+  const { state, transport } = await leaveFolderThread();
   state.away = true;
   const { root, reach } = await openScreen(transport);
   try {
@@ -938,7 +938,7 @@ it("does not redisplay a withdrawn memory page when the same computer returns", 
 it.each(["transient", "refused"])(
   "restarts a quiet reopen after losing reach with the same transport (%s)",
   async (failure) => {
-    await leaveWorkThread();
+    await leaveFolderThread();
     let status = "transient";
     const transport: MobileRemoteTransport = {
       hostId,
@@ -1032,7 +1032,7 @@ function computerWithQueue() {
 }
 
 it("reviews a move from the composer without steering or queuing it behind a running turn", async () => {
-  await leaveWorkThread();
+  await leaveFolderThread();
   workReads.turns = [runningTurn];
   const destination = "88888888-8888-4888-8888-888888888888";
   const commands: unknown[] = [];
@@ -1078,7 +1078,7 @@ it("reviews a move from the composer without steering or queuing it behind a run
 });
 
 it("leaves the field open, and sends nothing, until a running turn's queue has answered", async () => {
-  await leaveWorkThread();
+  await leaveFolderThread();
   workReads.turns = [runningTurn];
   const { posted, queue, transport } = computerWithQueue();
   const { node, root } = await openScreen(transport);
@@ -1113,7 +1113,7 @@ it("leaves the field open, and sends nothing, until a running turn's queue has a
 });
 
 it("uses only the queue for a Work follow-up and Send now while an approval waits", async () => {
-  await leaveWorkThread();
+  await leaveFolderThread();
   workReads.turns = [runningTurn];
   const messageId = "60000000-0000-4000-8000-000000000005";
   const snapshot = {
@@ -1219,7 +1219,7 @@ it("reads a running turn of a computer without the live feed only while its scre
 });
 
 it("closes the field for a running turn once the computer says its queue is not for this phone", async () => {
-  await leaveWorkThread();
+  await leaveFolderThread();
   workReads.turns = [runningTurn];
   const { queue, transport } = computerWithQueue();
   const { node, root } = await openScreen(transport);
@@ -1246,7 +1246,7 @@ it("takes a failed first read's words off the page once a quiet read lands", asy
 });
 
 it("opens the page again once a computer that refused it answers for it", async () => {
-  await leaveWorkThread();
+  await leaveFolderThread();
   let refuses = true;
   const { state, transport } = computer();
   state.away = false;

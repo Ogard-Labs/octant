@@ -176,7 +176,7 @@ export interface NativeHarnessCompositionOptions {
       readonly otherThreadBranches: ReadonlyArray<string>;
       readonly agentsMayMerge?: boolean | undefined;
       /** Whether it is a Code thread, whose Project has the Agents may merge switch. */
-      readonly codeThread?: boolean | undefined;
+      readonly checkoutThread?: boolean | undefined;
     };
     readonly record: (input: {
       readonly threadId: string;

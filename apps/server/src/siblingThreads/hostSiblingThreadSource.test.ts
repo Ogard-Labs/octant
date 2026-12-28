@@ -122,7 +122,7 @@ function fixture(options: {
     ],
   ]);
 
-  const codeThreads: ThreadWithCheckout[] = [
+  const checkoutThreads: ThreadWithCheckout[] = [
     {
       id: threadA,
       projectId: projectA,
@@ -150,7 +150,7 @@ function fixture(options: {
     } as unknown as ThreadWithCheckout,
   ];
 
-  const workThreads: ThreadWithFolderGrant[] = [
+  const folderThreads: ThreadWithFolderGrant[] = [
     {
       id: threadBWork,
       projectId: projectB,
@@ -173,8 +173,8 @@ function fixture(options: {
       } as never),
     windowCanReachProject: (_windowId, project) => project.lifecycle === "active",
     code: {
-      threads: () => codeThreads,
-      thread: (id) => codeThreads.find((t) => String(t.id) === String(id)),
+      threads: () => checkoutThreads,
+      thread: (id) => checkoutThreads.find((t) => String(t.id) === String(id)),
       runtimeWorks: () => [],
       turnAwaitsPerson: () => false,
       decisionPending: () => false,
@@ -189,8 +189,8 @@ function fixture(options: {
       },
     },
     work: {
-      threads: () => workThreads,
-      thread: (id) => workThreads.find((t) => String(t.id) === String(id)),
+      threads: () => folderThreads,
+      thread: (id) => folderThreads.find((t) => String(t.id) === String(id)),
       activity: () => ({
         executing: false,
         awaitingInput: true,
@@ -265,7 +265,7 @@ function fixture(options: {
     },
   });
 
-  return { service, source, slot, codeThreads, workThreads };
+  return { service, source, slot, checkoutThreads, folderThreads };
 }
 
 describe("host sibling thread source — cross-Project status, turn gate, and row facts", () => {
@@ -465,17 +465,17 @@ describe("host sibling thread source — cross-Project status, turn gate, and ro
   });
 
   it("reports authoritative doneAt timestamps in peer thread state for done Code and Work threads", () => {
-    const { slot, codeThreads, workThreads } = fixture({ widerView: true });
+    const { slot, checkoutThreads, folderThreads } = fixture({ widerView: true });
     const hostDeps = slot.currentHost();
     if (hostDeps === undefined) throw new Error("expected host deps");
     const port = createPeerThreadsHostPort(hostDeps);
 
-    codeThreads[1] = {
-      ...codeThreads[1],
+    checkoutThreads[1] = {
+      ...checkoutThreads[1],
       markedDoneAt: "2026-11-29T12:45:00.000Z",
     } as unknown as ThreadWithCheckout;
-    workThreads[0] = {
-      ...workThreads[0],
+    folderThreads[0] = {
+      ...folderThreads[0],
       completedAt: "2026-11-29T12:50:00.000Z",
     } as unknown as ThreadWithFolderGrant;
 
@@ -494,8 +494,8 @@ describe("host sibling thread source — cross-Project status, turn gate, and ro
 
     // A Work thread a person marked Done and that stayed out reports its mark,
     // not the time of its last unrelated change.
-    workThreads[0] = {
-      ...workThreads[0],
+    folderThreads[0] = {
+      ...folderThreads[0],
       completedAt: undefined,
       completionConfirmed: true,
       markedDoneAt: "2026-11-29T12:40:00.000Z",

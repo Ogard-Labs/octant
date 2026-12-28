@@ -2042,7 +2042,7 @@ describe("canvas routes", () => {
 
       const workProjectId = decodeProjectId("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
       const otherWorkProjectId = decodeProjectId("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb");
-      const workThreadId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+      const folderThreadId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
       const workCanvasId = decodeCanvasId("dddddddd-dddd-4ddd-8ddd-dddddddddddd");
       const v1Id = "11111111-1111-4111-8111-111111111111";
       const v2Id = "22222222-2222-4222-8222-222222222222";
@@ -2109,7 +2109,7 @@ describe("canvas routes", () => {
             hostId: "local" as never,
             mode: "work" as const,
             projectId: workProjectId,
-            threadId: workThreadId as never,
+            threadId: folderThreadId as never,
             actor: {
               kind: "local-user" as const,
               actorId: "00000000-0000-4000-8000-000000000002" as never,

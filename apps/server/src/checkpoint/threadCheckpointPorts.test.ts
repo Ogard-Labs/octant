@@ -3,9 +3,9 @@ import { describe, expect, it, vi } from "vitest";
 import { createCheckpointChatPort, createCheckpointCodePort } from "./threadCheckpointPorts";
 
 const ids = {
-  chatThread: "22222222-2222-4222-8222-222222222222",
+  folderlessThread: "22222222-2222-4222-8222-222222222222",
   chatTurn: "33333333-3333-4333-8333-333333333333",
-  codeThread: "44444444-4444-4444-8444-444444444444",
+  checkoutThread: "44444444-4444-4444-8444-444444444444",
   operation: "55555555-5555-4555-8555-555555555555",
   project: "66666666-6666-4666-8666-666666666666",
   branch: "77777777-7777-4777-8777-777777777777",
@@ -17,8 +17,8 @@ const revision = "a".repeat(40);
 const now = "2026-08-18T09:00:00.000Z";
 const activeProject = { id: ids.project, lifecycle: "active" } as unknown as Project;
 
-const codeThread = {
-  id: ids.codeThread,
+const checkoutThread = {
+  id: ids.checkoutThread,
   projectId: ids.project,
   bindingRevisionId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
   repositoryId: `repo_${"a".repeat(64)}`,
@@ -46,7 +46,7 @@ const codeThread = {
 function turnStartedEnvelope(options: { readonly head?: string } = {}): EventEnvelope {
   return {
     payload: {
-      threadId: ids.codeThread,
+      threadId: ids.checkoutThread,
       operationId: ids.operation,
       cursor: 1,
       occurredAt: now,
@@ -77,22 +77,22 @@ describe("Chat's side of a checkpoint", () => {
       thread: { id: ids.branch },
     }));
     const port = createCheckpointChatPort({
-      readThreadWithoutFolder: () => ({ id: ids.chatThread, version: 9 }) as never,
-      readChatThreadView: () => undefined,
+      readThreadWithoutFolder: () => ({ id: ids.folderlessThread, version: 9 }) as never,
+      readFolderlessThreadView: () => undefined,
       readProject: () => activeProject,
       execute,
     });
 
     const outcome = await port.branch({
       authenticatedWindowId: ids.window as never,
-      threadId: ids.chatThread as never,
+      threadId: ids.folderlessThread as never,
       turnId: ids.chatTurn as never,
       title: "Second direction",
     });
 
     expect(execute).toHaveBeenCalledWith({
       kind: "branch-chat-thread",
-      threadId: ids.chatThread,
+      threadId: ids.folderlessThread,
       expectedVersion: 9,
       turnId: ids.chatTurn,
       title: "Second direction",
@@ -102,8 +102,8 @@ describe("Chat's side of a checkpoint", () => {
 
   it("reports a refusal from Chat rather than a thread that was never created", async () => {
     const port = createCheckpointChatPort({
-      readThreadWithoutFolder: () => ({ id: ids.chatThread, version: 9 }) as never,
-      readChatThreadView: () => undefined,
+      readThreadWithoutFolder: () => ({ id: ids.folderlessThread, version: 9 }) as never,
+      readFolderlessThreadView: () => undefined,
       readProject: () => activeProject,
       execute: async () => {
         throw new Error("refused");
@@ -113,7 +113,7 @@ describe("Chat's side of a checkpoint", () => {
     expect(
       await port.branch({
         authenticatedWindowId: ids.window as never,
-        threadId: ids.chatThread as never,
+        threadId: ids.folderlessThread as never,
         turnId: ids.chatTurn as never,
         title: "Second direction",
       }),
@@ -129,7 +129,7 @@ describe("Code's side of a checkpoint", () => {
     return {
       execute,
       port: createCheckpointCodePort({
-        readThreadWithCheckout: () => codeThread,
+        readThreadWithCheckout: () => checkoutThread,
         readProject: () => activeProject,
         readOperationStart: () => options.envelope,
         execute: execute as never,
@@ -142,7 +142,7 @@ describe("Code's side of a checkpoint", () => {
   it("reads the revision the checkout was on before the marked turn ran", () => {
     const { port: subject } = port({ envelope: turnStartedEnvelope({ head: revision }) });
 
-    expect(subject.facts(ids.codeThread as never, ids.operation as never)).toMatchObject({
+    expect(subject.facts(ids.checkoutThread as never, ids.operation as never)).toMatchObject({
       carriesAnchor: true,
       revision,
     });
@@ -151,12 +151,12 @@ describe("Code's side of a checkpoint", () => {
   it("reports no revision for a turn the host never caught a checkout for", () => {
     const { port: subject } = port({ envelope: turnStartedEnvelope() });
 
-    expect(subject.facts(ids.codeThread as never, ids.operation as never)).toMatchObject({
+    expect(subject.facts(ids.checkoutThread as never, ids.operation as never)).toMatchObject({
       carriesAnchor: true,
     });
     expect(
-      subject.facts(ids.codeThread as never, ids.operation as never)?.mode === "code" &&
-        subject.facts(ids.codeThread as never, ids.operation as never)?.revision,
+      subject.facts(ids.checkoutThread as never, ids.operation as never)?.mode === "code" &&
+        subject.facts(ids.checkoutThread as never, ids.operation as never)?.revision,
     ).toBeUndefined();
   });
 
@@ -167,7 +167,7 @@ describe("Code's side of a checkpoint", () => {
 
     const outcome = await subject.restore({
       authenticatedWindowId: ids.window as never,
-      sourceThreadId: ids.codeThread as never,
+      sourceThreadId: ids.checkoutThread as never,
       operationId: ids.operation as never,
       revision,
       title: "From the green build",
@@ -195,7 +195,7 @@ describe("Code's side of a checkpoint", () => {
     // The proposal raised on the source thread stays there.
     expect(command.deliveryTarget.proposedOutcome).toBeUndefined();
     expect(command.forkedFrom).toEqual({
-      threadId: ids.codeThread,
+      threadId: ids.checkoutThread,
       throughOperationId: ids.operation,
     });
   });

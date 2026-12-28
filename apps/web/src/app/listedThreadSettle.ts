@@ -1,4 +1,4 @@
-import type { CodeThreadNavigationItem } from "../code/useCodeController";
+import type { CheckoutThreadNavigationItem } from "../code/useCodeController";
 import { threadRowRestState } from "../projects/threadRowRest";
 import type { ThreadNavigationItem } from "../shell/navigationModel";
 import type { SettleListed } from "../threadBoard/SettleThread";
@@ -30,7 +30,7 @@ function mayBeSettled(row: ListedRow, live: boolean): boolean {
  */
 export function listedThreadSettle(
   actions: ThreadRestShellActions,
-  codeRows: ReadonlyArray<CodeThreadNavigationItem>,
+  codeRows: ReadonlyArray<CheckoutThreadNavigationItem>,
   workRows: ReadonlyArray<ThreadNavigationItem>,
 ): SettleListed {
   const offered = {

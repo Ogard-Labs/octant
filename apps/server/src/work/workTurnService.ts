@@ -76,8 +76,8 @@ import {
   decodeCancelWorkTurnCommand,
   decodeContextSubjectRef,
   decodeProviderResumeCursor,
-  decodeWorkThreadTranscript,
-  decodeWorkThreadTranscriptWindow,
+  decodeFolderThreadTranscript,
+  decodeFolderThreadTranscriptWindow,
   decodeWorkTurnCancelResult,
   decodeWorkTurnFailure,
   decodeWorkTurnLookupResult,
@@ -86,11 +86,11 @@ import {
   decodeWorkTurnRequestId,
   type ThreadMessageSteered,
   decodeWorkTurnState,
-  decodeStartWorkThreadTurnCommand,
-  decodeRewindWorkThreadCommand,
+  decodeStartFolderThreadTurnCommand,
+  decodeRewindFolderThreadCommand,
   MAX_WORK_REWOUND_TURNS,
-  decodeWorkThreadRewindResult,
-  type WorkThreadRewindResult,
+  decodeFolderThreadRewindResult,
+  type FolderThreadRewindResult,
   type AccountMoveSessionHandoff,
   type AccountMoveTextHandoffCause,
   type WorkTurnHandoff,
@@ -105,15 +105,15 @@ import {
   type WorkAccess,
   type ComputerUseDestinationSelection,
   type ThreadWithFolderGrant,
-  type WorkThreadTranscript,
-  type WorkThreadTranscriptWindow,
-  type WorkThreadTranscriptWindowRequest,
+  type FolderThreadTranscript,
+  type FolderThreadTranscriptWindow,
+  type FolderThreadTranscriptWindowRequest,
   type WorkTurnCancelResult,
   type WorkTurnFailure,
   type WorkTurnLookupResult,
   type WorkTurnRequestId,
   type WorkTurnState,
-  type StartWorkThreadTurnCommand,
+  type StartFolderThreadTurnCommand,
   type AgentRun,
   type AgentRunId,
   type WorkTurnStreamFrame,
@@ -135,7 +135,7 @@ import {
   type DescribedTurnImages,
   type AdoptWorkNativeSessionResult,
   type WorkNativeSessions,
-  type WorkThreadAdoptedSession,
+  type FolderThreadAdoptedSession,
   decodeThreadWorkingDirectory,
   ProviderNativeSessionId,
   MAX_AGENT_RUN_ADMITTED_CONTEXT_BLOCKS,
@@ -188,7 +188,7 @@ import {
   hostProviderTurnRefusal,
   threadToolStepLimit,
   workCoordinatorTurnAccess,
-  workThreadAccessOf,
+  folderAccessOf,
   workTurnCapabilityFacts,
   projectExtraFolderRoots,
   projectExtraFoldersInstructions,
@@ -303,7 +303,7 @@ export const WORK_TRANSCRIPT_WINDOW_BYTES = 2 * 1024 * 1024;
 /** Why the host refuses a turn on a Work thread a person marked Done. */
 const WORK_REWIND_WHILE_TURN_RUNS =
   "A turn is running in this thread. Wait for it to finish or stop it, then rewind.";
-export const WORK_THREAD_MARKED_DONE_TURN_REFUSAL =
+export const FOLDER_THREAD_MARKED_DONE_TURN_REFUSAL =
   "This task is marked Done. Reopen it before sending more.";
 
 export class WorkTurnServiceError extends Error {
@@ -579,7 +579,7 @@ export interface WorkTurnServiceDependencies {
    */
   readonly recordAdoptedSession?: (
     thread: ThreadWithFolderGrant,
-    adopted: WorkThreadAdoptedSession,
+    adopted: FolderThreadAdoptedSession,
     history: ImportedSessionHistory,
     actor?: EventActor,
   ) => { readonly status: "recorded" } | { readonly status: "refused"; readonly message: string };
@@ -719,7 +719,7 @@ export interface WorkTurnServiceDependencies {
     readonly extraFolders?: ReadonlyArray<string>;
     readonly windowId: WindowId;
     /** The turn the tools serve. */
-    readonly turnId: StartWorkThreadTurnCommand["turnId"];
+    readonly turnId: StartFolderThreadTurnCommand["turnId"];
     /** The routine run this turn was started for, from the dispatcher only. */
     readonly routineRun?: AutomationRunReference;
     /** The disposable desktop lease bound to Computer for this turn, if any. */
@@ -1283,7 +1283,7 @@ export class WorkTurnService {
    * A move that cannot carry it says why, and the turn hands over as text.
    */
   async #carryMovedAccountSession(
-    command: StartWorkThreadTurnCommand,
+    command: StartFolderThreadTurnCommand,
     previous: WorkTurnState | undefined,
     projectRoot: string,
     eligible: boolean,
@@ -1358,7 +1358,7 @@ export class WorkTurnService {
     }
   }
 
-  #agentResultDelivery(command: StartWorkThreadTurnCommand): WorkTurnLookupResult | undefined {
+  #agentResultDelivery(command: StartFolderThreadTurnCommand): WorkTurnLookupResult | undefined {
     if (command.delivery?.kind !== "agent-result") return undefined;
     const requested = command.delivery;
     const validation = validateAgentResultDelivery({
@@ -1401,7 +1401,7 @@ export class WorkTurnService {
    * owed. A turn already carrying the mark answers a retried command.
    */
   #sideTaskReportDelivery(
-    command: StartWorkThreadTurnCommand,
+    command: StartFolderThreadTurnCommand,
     authenticatedWindowId: WindowId,
   ): WorkTurnLookupResult | undefined {
     const requested = command.delivery;
@@ -1456,7 +1456,7 @@ export class WorkTurnService {
    * thread. A turn already carrying the mark answers a retried command.
    */
   #hostOnlyDelivery(
-    command: StartWorkThreadTurnCommand,
+    command: StartFolderThreadTurnCommand,
     authenticatedWindowId: WindowId,
   ): WorkTurnLookupResult | undefined {
     const delivery = hostOnlyDelivery(command.delivery, String(command.threadId), {
@@ -1484,7 +1484,7 @@ export class WorkTurnService {
   /** Recheck after preparation as well. Requests journal on separate
    * aggregates, so their appends alone cannot exclude another live turn. */
   #priorTurn(
-    command: StartWorkThreadTurnCommand,
+    command: StartFolderThreadTurnCommand,
     windowId: WindowId,
     externalInput: WorkExternalInputReceipt | undefined,
   ): WorkTurnLookupResult | undefined {
@@ -1514,7 +1514,7 @@ export class WorkTurnService {
   }
 
   /** Marks the thread before a turn carrying reports is journaled; see `SideTaskReportAdmission`. */
-  #markSideTaskReports(command: StartWorkThreadTurnCommand): boolean {
+  #markSideTaskReports(command: StartFolderThreadTurnCommand): boolean {
     const mark = command.delivery;
     if (mark?.kind !== "side-task-report") return true;
     const admission = this.#sideTaskReports;
@@ -1566,7 +1566,7 @@ export class WorkTurnService {
     options?: WorkTurnStartOptions,
   ): Promise<WorkTurnAdmission> {
     this.#assertReady();
-    const sent = decodeStartWorkThreadTurnCommand(input);
+    const sent = decodeStartFolderThreadTurnCommand(input);
     if (this.#moveHeld?.(sent.threadId))
       throw this.#failure("unavailable", "This thread is moving or has moved to another computer.");
     const existing = this.#projection.lookup(sent.requestId);
@@ -1640,9 +1640,9 @@ export class WorkTurnService {
    * keeps the request it was admitted as, so it still matches.
    */
   #admitCommandPrompt(
-    sent: ReturnType<typeof decodeStartWorkThreadTurnCommand>,
+    sent: ReturnType<typeof decodeStartFolderThreadTurnCommand>,
     admittedBefore: boolean,
-  ): ReturnType<typeof decodeStartWorkThreadTurnCommand> {
+  ): ReturnType<typeof decodeStartFolderThreadTurnCommand> {
     if (this.#admitPrompt === undefined || sent.delivery !== undefined) return sent;
     const outcome = this.#admitPrompt({
       mode: "work",
@@ -2023,7 +2023,7 @@ export class WorkTurnService {
     const occupied = this.#conversationRefusal(thread);
     if (occupied !== undefined) return { status: "refused", ...occupied };
     if (thread.completionConfirmed === true)
-      return { status: "refused", message: WORK_THREAD_MARKED_DONE_TURN_REFUSAL };
+      return { status: "refused", message: FOLDER_THREAD_MARKED_DONE_TURN_REFUSAL };
     if (this.#serverProjects?.holds(thread) === true)
       return {
         status: "refused",
@@ -2073,7 +2073,7 @@ export class WorkTurnService {
   // A Work turn has its own aggregate. Even an unchanged thread version
   // can have an intervening turn, including a turn since rewound.
   #requireFirstTurn(
-    command: StartWorkThreadTurnCommand,
+    command: StartFolderThreadTurnCommand,
     thread: ThreadWithFolderGrant | undefined,
   ) {
     const expected = command.expectedFirstTurn;
@@ -2100,7 +2100,7 @@ export class WorkTurnService {
 
   async #admitTurn(
     authenticatedWindowId: WindowId,
-    command: StartWorkThreadTurnCommand,
+    command: StartFolderThreadTurnCommand,
     options: WorkTurnStartOptions | undefined,
     sender: MessageSender | undefined,
   ): Promise<WorkTurnAdmission> {
@@ -2153,7 +2153,7 @@ export class WorkTurnService {
     const sandboxRefusal = hostProviderTurnRefusal({
       platform,
       access: {
-        ...workThreadAccessOf(turnAccess),
+        ...folderAccessOf(turnAccess),
         ...(thread?.strict === undefined ? {} : { strict: thread.strict }),
         ...(thread?.fullAccessSandbox === true ? { fullAccessSandbox: true } : {}),
       },
@@ -2199,7 +2199,7 @@ export class WorkTurnService {
     // through. Checked before the turn request, so a refused turn never
     // wakes a snooze or reopens a put-away thread.
     if (thread?.completionConfirmed === true) {
-      throw this.#failure("invalid", WORK_THREAD_MARKED_DONE_TURN_REFUSAL);
+      throw this.#failure("invalid", FOLDER_THREAD_MARKED_DONE_TURN_REFUSAL);
     }
     if (thread !== undefined) {
       const model = this.#persistence.readProviderModel?.(
@@ -3156,7 +3156,7 @@ export class WorkTurnService {
         throw this.#failure("unauthorized", CONNECTOR_HISTORY_HANDOFF_REFUSAL);
       if (markedWhilePreparing || options?.admissionCurrent?.("admission") === false) {
         if (markedWhilePreparing) {
-          throw this.#failure("invalid", WORK_THREAD_MARKED_DONE_TURN_REFUSAL);
+          throw this.#failure("invalid", FOLDER_THREAD_MARKED_DONE_TURN_REFUSAL);
         }
         throw this.#failure("unauthorized", "Turn admission is no longer current.");
       }
@@ -3541,9 +3541,9 @@ export class WorkTurnService {
   async rewindThread(
     authenticatedWindowId: WindowId,
     input: unknown,
-  ): Promise<WorkThreadRewindResult> {
+  ): Promise<FolderThreadRewindResult> {
     this.#assertReady();
-    const command = decodeRewindWorkThreadCommand(input);
+    const command = decodeRewindFolderThreadCommand(input);
     if (this.#moveHeld?.(command.threadId))
       throw this.#failure("unavailable", "This thread is moving or has moved to another computer.");
     const thread = await this.#threads.read(authenticatedWindowId, command.threadId);
@@ -3601,13 +3601,13 @@ export class WorkTurnService {
   }
 
   #rewindResult(
-    command: ReturnType<typeof decodeRewindWorkThreadCommand>,
+    command: ReturnType<typeof decodeRewindFolderThreadCommand>,
     removed: ReadonlyArray<WorkTurnRequestId>,
-  ): WorkThreadRewindResult {
+  ): FolderThreadRewindResult {
     const prompt = this.#projection.lookup(command.fromRequestId)?.prompt;
     if (prompt === undefined)
       throw this.#failure("unavailable", "The rewound turn could not be read.");
-    return decodeWorkThreadRewindResult({
+    return decodeFolderThreadRewindResult({
       kind: "thread-rewound",
       threadId: command.threadId,
       fromRequestId: command.fromRequestId,
@@ -3748,13 +3748,13 @@ export class WorkTurnService {
   async transcript(
     authenticatedWindowId: WindowId,
     threadId: ThreadId,
-  ): Promise<WorkThreadTranscript> {
+  ): Promise<FolderThreadTranscript> {
     this.#assertReady();
     const thread = await this.#threads.read(authenticatedWindowId, threadId);
     if (thread === undefined) {
       throw this.#failure("unauthorized", "Thread is unavailable for this window.");
     }
-    return decodeWorkThreadTranscript({
+    return decodeFolderThreadTranscript({
       threadId,
       turns: this.#readableTurns(threadId, -MAX_WORK_TRANSCRIPT_TURNS),
       liveCursor: this.#liveUpdates.head(threadId),
@@ -3772,8 +3772,8 @@ export class WorkTurnService {
   async transcriptWindow(
     authenticatedWindowId: WindowId,
     threadId: ThreadId,
-    request: WorkThreadTranscriptWindowRequest,
-  ): Promise<WorkThreadTranscriptWindow> {
+    request: FolderThreadTranscriptWindowRequest,
+  ): Promise<FolderThreadTranscriptWindow> {
     this.#assertReady();
     const thread = await this.#threads.read(authenticatedWindowId, threadId);
     if (thread === undefined) {
@@ -3802,7 +3802,7 @@ export class WorkTurnService {
       turns.unshift(turn);
       start -= 1;
     }
-    return decodeWorkThreadTranscriptWindow({
+    return decodeFolderThreadTranscriptWindow({
       version: 1,
       threadId,
       turns,
@@ -4002,7 +4002,7 @@ export class WorkTurnService {
   }
 
   async #runTurn(input: {
-    readonly command: ReturnType<typeof decodeStartWorkThreadTurnCommand>;
+    readonly command: ReturnType<typeof decodeStartFolderThreadTurnCommand>;
     readonly thread?: ThreadWithFolderGrant;
     /** The thread's access, narrowed to ask-first when its caller held it. */
     readonly access?: WorkAccess;
@@ -4078,8 +4078,7 @@ export class WorkTurnService {
       input.thread?.documentDelivery === "native-artifacts"
         ? input.driver.nativeArtifactTool?.({
             mode: "work",
-            executionPolicy: workThreadAccessOf(input.access ?? DEFAULT_WORK_ACCESS)
-              .executionPolicy,
+            executionPolicy: folderAccessOf(input.access ?? DEFAULT_WORK_ACCESS).executionPolicy,
           })
         : undefined;
     const finalPlan = includeWorkToolDefinitions({
@@ -4819,7 +4818,7 @@ export class WorkTurnService {
    * early refusal goes through here so none of them can forget to settle.
    */
   #failTurn(
-    command: ReturnType<typeof decodeStartWorkThreadTurnCommand>,
+    command: ReturnType<typeof decodeStartFolderThreadTurnCommand>,
     failure: NonNullable<WorkTurnState["failure"]>,
   ): void {
     const current = this.#projection.lookup(command.requestId);
@@ -5412,7 +5411,7 @@ export class WorkTurnService {
   }
 
   #lookupMatching(
-    command: ReturnType<typeof decodeStartWorkThreadTurnCommand>,
+    command: ReturnType<typeof decodeStartFolderThreadTurnCommand>,
     existing: WorkTurnState,
     externalInput?: WorkExternalInputReceipt,
   ): WorkTurnLookupResult {
@@ -5620,7 +5619,7 @@ export class WorkTurnService {
     access: WorkAccess | undefined,
     strict: boolean,
   ): boolean {
-    const resolvedAccess = workThreadAccessOf(access ?? DEFAULT_WORK_ACCESS);
+    const resolvedAccess = folderAccessOf(access ?? DEFAULT_WORK_ACCESS);
     if (resolvedAccess.autoApprove !== true || thread === undefined) return false;
     if (this.#chosenAutoReviewer?.(thread) === "octant-shield") return false;
     const capabilities = this.#resolveProviderCapabilities?.(thread);

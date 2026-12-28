@@ -42,7 +42,7 @@ describe("createLinkedThreadRuntime", () => {
         actorId: "00000000-0000-4000-8000-000000000001" as never,
       },
       chat: { execute } as never,
-      readChatThreadView: () => ({ thread: sourceThread }),
+      readFolderlessThreadView: () => ({ thread: sourceThread }),
     });
     const windowId = "00000000-0000-4000-8000-000000000099" as WindowId;
     const scope = {
@@ -98,7 +98,7 @@ describe("createLinkedThreadRuntime", () => {
         actorId: "00000000-0000-4000-8000-000000000001" as never,
       },
       chat: { execute: vi.fn() } as never,
-      readChatThreadView: () => undefined,
+      readFolderlessThreadView: () => undefined,
     });
     const outcome = await service.execute("00000000-0000-4000-8000-000000000099" as WindowId, {
       kind: "linked-thread-prompt-preview",
@@ -152,7 +152,7 @@ describe("createLinkedThreadRuntime", () => {
         actorId: "00000000-0000-4000-8000-000000000001" as never,
       },
       chat: { execute } as never,
-      readChatThreadView: () => ({ thread: sourceThread }),
+      readFolderlessThreadView: () => ({ thread: sourceThread }),
     });
     const windowId = "00000000-0000-4000-8000-000000000099" as WindowId;
     const scope = {

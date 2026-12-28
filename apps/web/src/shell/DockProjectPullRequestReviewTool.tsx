@@ -39,7 +39,7 @@ import {
   usePullRequestCatalog,
   type HeldPullRequestFact,
 } from "../code/PullRequestReferenceCatalog";
-import type { CodeThreadRestOutcome } from "../code/useCodeController";
+import type { CheckoutThreadRestOutcome } from "../code/useCodeController";
 import { githubPullRequestUrl } from "../threadBoard/githubPullRequestUrl";
 import type { ProjectPullRequestPersonAction } from "../code/ProjectPullRequestActions";
 import {
@@ -103,7 +103,7 @@ export interface DockProjectPullRequestReviewToolProps {
   ) => Promise<CodeLineNotesSendResult>;
   readonly pullRequestReviewClient?: PullRequestReviewClient;
   /** Offered in the page's More actions when the pull request is open in a thread. */
-  readonly onUnlinkFromThread?: () => Promise<CodeThreadRestOutcome>;
+  readonly onUnlinkFromThread?: () => Promise<CheckoutThreadRestOutcome>;
 }
 
 /**

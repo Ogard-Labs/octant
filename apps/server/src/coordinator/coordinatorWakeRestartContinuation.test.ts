@@ -34,7 +34,7 @@ afterEach(() => {
     rmSync(directory, { recursive: true, force: true });
 });
 
-function codeThread(id: string, overrides: Record<string, unknown> = {}): ThreadWithCheckout {
+function checkoutThread(id: string, overrides: Record<string, unknown> = {}): ThreadWithCheckout {
   return decodeThreadWithCheckout({
     id,
     projectId: PROJECT,
@@ -83,7 +83,7 @@ function startHost(
     clock: () => now,
   });
   const wakes = createCoordinatorWakeJournal({ journal, connection, clock: () => now });
-  const threads = new Map([[COORDINATOR, codeThread(COORDINATOR, { messageWake: true })]]);
+  const threads = new Map([[COORDINATOR, checkoutThread(COORDINATOR, { messageWake: true })]]);
   const turns = new Map<string, CoordinatorTurn>();
   const service = new CoordinatorService({
     readThread: (id) => threads.get(id),
@@ -187,9 +187,9 @@ describe("coordinator wakes after a restart", () => {
     });
     next.threads.set(
       COORDINATOR,
-      codeThread(COORDINATOR, { coordinator: true, messageWake: true }),
+      checkoutThread(COORDINATOR, { coordinator: true, messageWake: true }),
     );
-    next.threads.set(SENDER, codeThread(SENDER, worker));
+    next.threads.set(SENDER, checkoutThread(SENDER, worker));
     await continueCoordinatorWakesAfterRestart(ports(next, connection));
     expect(starts).toEqual([]);
     expect(next.service.contextFor(COORDINATOR)).not.toContain(SENDER);
@@ -199,15 +199,15 @@ describe("coordinator wakes after a restart", () => {
   it("restores only the triggering notice's closed facts even if the worker has since reopened", async () => {
     const connection = openStoreFile();
     const first = startHost(connection, neverStarts);
-    const coordinator = codeThread(COORDINATOR, { coordinator: true, messageWake: true });
-    const worker = codeThread(SENDER, { coordinatorThreadId: COORDINATOR });
+    const coordinator = checkoutThread(COORDINATOR, { coordinator: true, messageWake: true });
+    const worker = checkoutThread(SENDER, { coordinatorThreadId: COORDINATOR });
     first.threads.set(COORDINATOR, coordinator);
     first.threads.set(SENDER, worker);
     first.turns.set(SENDER, { id: "turn-1", failed: true });
     await first.service.sweep();
     first.threads.set(
       SENDER,
-      codeThread(SENDER, {
+      checkoutThread(SENDER, {
         coordinatorThreadId: COORDINATOR,
         completedAt: now,
         settledBy: "pull-request-closed",

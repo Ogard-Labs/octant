@@ -163,7 +163,7 @@ function panes(layout: WorkspaceLayoutNode): Array<PaneNode> {
  * the production drag source; the workspace deduplicates by surface identity,
  * never by object or tab id.
  */
-function mintedCodeThreadSurface(threadId: ThreadId, title: string): WorkspaceTab {
+function mintedCheckoutThreadSurface(threadId: ThreadId, title: string): WorkspaceTab {
   return {
     kind: "code-overview",
     id: decodeWorkspaceTabId(crypto.randomUUID()),
@@ -1046,7 +1046,7 @@ describe("useShellController", () => {
     const { result, threadId } = await readyBoundCodeShell();
     const secondThreadId = decodeThreadId("00000000-0000-4000-8000-000000000896");
     await act(async () =>
-      result.current.pinInPane(mintedCodeThreadSurface(secondThreadId, "Second")),
+      result.current.pinInPane(mintedCheckoutThreadSurface(secondThreadId, "Second")),
     );
     const firstPaneId = panes(result.current.workspace!.layouts.code).find(
       (pane) => pane.surface.kind === "code-overview" && pane.surface.threadId === threadId,
@@ -1432,7 +1432,7 @@ describe("useShellController", () => {
     const { result } = await readyBoundCodeShell();
     const secondThreadId = decodeThreadId("00000000-0000-4000-8000-000000000894");
     await act(async () =>
-      result.current.pinInPane(mintedCodeThreadSurface(secondThreadId, "Second")),
+      result.current.pinInPane(mintedCheckoutThreadSurface(secondThreadId, "Second")),
     );
     expect(panes(result.current.workspace!.layouts.code)).toHaveLength(2);
 
@@ -3281,7 +3281,7 @@ describe("useShellController", () => {
     const targetPane = firstPane(result.current.workspace!.layouts.code);
 
     await act(async () =>
-      result.current.dropSurface(mintedCodeThreadSurface(secondThreadId, "Second"), {
+      result.current.dropSurface(mintedCheckoutThreadSurface(secondThreadId, "Second"), {
         kind: "edge",
         targetPaneId: targetPane.paneId,
         edge: "top",
@@ -3307,7 +3307,7 @@ describe("useShellController", () => {
     });
 
     await act(async () =>
-      result.current.dropSurface(mintedCodeThreadSurface(thirdThreadId, "Third"), {
+      result.current.dropSurface(mintedCheckoutThreadSurface(thirdThreadId, "Third"), {
         kind: "center",
         targetPaneId: targetPane.paneId,
       }),
@@ -3350,7 +3350,7 @@ describe("useShellController", () => {
     // The sidebar drag mints a fresh surface object; the workspace recognizes
     // the thread as already visible and moves its pane instead of duplicating.
     await act(async () =>
-      result.current.dropSurface(mintedCodeThreadSurface(firstThreadId, "First"), {
+      result.current.dropSurface(mintedCheckoutThreadSurface(firstThreadId, "First"), {
         kind: "center",
         targetPaneId: targetPane!.paneId,
       }),
@@ -3379,7 +3379,7 @@ describe("useShellController", () => {
     await act(async () => result.current.openThread("code", { id: firstThreadId, title: "First" }));
     const original = firstPane(result.current.workspace!.layouts.code);
     await act(async () =>
-      result.current.pinInPane(mintedCodeThreadSurface(secondThreadId, "Second")),
+      result.current.pinInPane(mintedCheckoutThreadSurface(secondThreadId, "Second")),
     );
 
     expect(server.client.execute).toHaveBeenLastCalledWith(
@@ -3418,12 +3418,12 @@ describe("useShellController", () => {
     await act(async () => result.current.openThread("code", { id: firstThreadId, title: "First" }));
     const firstPaneId = firstPane(result.current.workspace!.layouts.code).paneId;
     await act(async () =>
-      result.current.pinInPane(mintedCodeThreadSurface(secondThreadId, "Second")),
+      result.current.pinInPane(mintedCheckoutThreadSurface(secondThreadId, "Second")),
     );
     expect(panes(result.current.workspace!.layouts.code)).toHaveLength(2);
 
     await act(async () =>
-      result.current.pinInPane(mintedCodeThreadSurface(firstThreadId, "First")),
+      result.current.pinInPane(mintedCheckoutThreadSurface(firstThreadId, "First")),
     );
 
     expect(panes(result.current.workspace!.layouts.code)).toHaveLength(2);
@@ -3456,7 +3456,10 @@ describe("useShellController", () => {
     await waitFor(() => expect(result.current.status).toBe("ready"));
 
     await act(async () =>
-      result.current.pinInPane(mintedCodeThreadSurface(threadId, "Other Project"), nextProjectId),
+      result.current.pinInPane(
+        mintedCheckoutThreadSurface(threadId, "Other Project"),
+        nextProjectId,
+      ),
     );
 
     expect(host.execute).toHaveBeenCalled();
@@ -3491,7 +3494,7 @@ describe("useShellController", () => {
 
     await act(async () =>
       result.current.dropSurface(
-        mintedCodeThreadSurface(threadId, "Other Project"),
+        mintedCheckoutThreadSurface(threadId, "Other Project"),
         { kind: "edge", targetPaneId: targetPane.paneId, edge: "right" },
         nextProjectId,
       ),

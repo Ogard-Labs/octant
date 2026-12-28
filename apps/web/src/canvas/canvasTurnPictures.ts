@@ -1,7 +1,7 @@
 import { createChatClient } from "@octant/client-runtime/chat-client";
 import { createCodeClient } from "@octant/client-runtime/code-client";
 import { createNativeHarnessClient } from "@octant/client-runtime/native-harness-client";
-import { createWorkThreadClient } from "@octant/client-runtime/work-thread-client";
+import { createFolderThreadClient } from "@octant/client-runtime/folder-thread-client";
 import { createWorkTurnClient } from "@octant/client-runtime/work-turn-client";
 import type { SeesImagesAvailability } from "@octant/contracts";
 import {
@@ -102,7 +102,7 @@ export function createCanvasTurnPictures(port: {
   let chat: ReturnType<typeof createChatClient> | undefined;
   let work: ReturnType<typeof createWorkTurnClient> | undefined;
   let code: ReturnType<typeof createCodeClient> | undefined;
-  let workThreads: ReturnType<typeof createWorkThreadClient> | undefined;
+  let folderThreads: ReturnType<typeof createFolderThreadClient> | undefined;
   let harness: ReturnType<typeof createNativeHarnessClient> | undefined;
   const modelOf = async (mode: OctantMode, threadId: string): Promise<CanvasThreadModel> => {
     switch (mode) {
@@ -110,10 +110,10 @@ export function createCanvasTurnPictures(port: {
         chat ??= createChatClient(options);
         return threadModel((await chat.thread(decodeThreadId(threadId))).thread);
       case "work": {
-        workThreads ??= createWorkThreadClient(options);
-        if (workThreads.thread === undefined)
+        folderThreads ??= createFolderThreadClient(options);
+        if (folderThreads.thread === undefined)
           throw new Error("This window cannot read the thread.");
-        return threadModel(await workThreads.thread(threadId));
+        return threadModel(await folderThreads.thread(threadId));
       }
       case "code":
         code ??= createCodeClient(options);

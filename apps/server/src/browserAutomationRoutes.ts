@@ -233,7 +233,7 @@ export interface BrowserAutomationRouteDependencies {
   /** The member's Act item for its hub, which bounds where a device only the hub introduced may answer. */
   readonly hubActScope?: () => HubActScopePort | undefined;
   /** The Project of a Code or Work thread; undefined for a thread this host does not hold. */
-  readonly codeOrWorkThreadProjectId?: (threadId: string) => string | undefined;
+  readonly workspaceThreadProjectId?: (threadId: string) => string | undefined;
   /**
    * Records that someone other than a local window answered a prompt in this
    * thread's running turn, so the turn's finish-wait keeps its card.
@@ -1039,7 +1039,7 @@ export function createBrowserAutomationRouteHandler(
               ? undefined
               : hubActRefusal(
                   dependencies.hubActScope?.(),
-                  dependencies.codeOrWorkThreadProjectId?.(String(prompt.threadId)),
+                  dependencies.workspaceThreadProjectId?.(String(prompt.threadId)),
                   "answer",
                 );
           if (refusal !== undefined) {

@@ -82,7 +82,7 @@ function headerControls(pane: HTMLElement): ReadonlyArray<string | null> {
     .map((button) => button.getAttribute("aria-label"));
 }
 
-function codeThreadTab() {
+function checkoutThreadTab() {
   return {
     kind: "code-overview" as const,
     id: "00000000-0000-4000-8000-000000000961",
@@ -1006,7 +1006,7 @@ describe("SplitWorkspace", () => {
             kind: "pane",
             nodeId: "00000000-0000-4000-8000-000000000611",
             paneId: String(firstPaneId),
-            surface: codeThreadTab(),
+            surface: checkoutThreadTab(),
           })}
           mode="code"
           renderSurface={(surface) => surface.title}
@@ -1071,7 +1071,7 @@ describe("SplitWorkspace", () => {
         <SplitWorkspace
           {...splitCallbacks()}
           activePaneId={firstPaneId}
-          layout={single(codeThreadTab())}
+          layout={single(checkoutThreadTab())}
           mode="code"
           renderSurface={() => <ThreadMenu />}
         />
@@ -1097,7 +1097,7 @@ describe("SplitWorkspace", () => {
         <SplitWorkspace
           {...splitCallbacks()}
           activePaneId={firstPaneId}
-          layout={restingSplit(codeThreadTab())}
+          layout={restingSplit(checkoutThreadTab())}
           mode="chat"
           renderSurface={(surface) => surface.title}
         />
@@ -1610,7 +1610,7 @@ describe("SplitWorkspace", () => {
           <SplitWorkspace
             {...splitCallbacks()}
             activePaneId={secondPaneId}
-            layout={restingSplit(codeThreadTab())}
+            layout={restingSplit(checkoutThreadTab())}
             mode="code"
             renderSurface={(surface) => surface.title}
           />
@@ -1692,7 +1692,7 @@ describe("SplitWorkspace", () => {
           <SplitWorkspace
             {...splitCallbacks()}
             activePaneId={firstPaneId}
-            layout={restingSplit(codeThreadTab())}
+            layout={restingSplit(checkoutThreadTab())}
             mode="code"
             renderSurface={(surface) => surface.title}
           />
@@ -1784,7 +1784,7 @@ describe("a thread header that runs out of room", () => {
           {...splitCallbacks()}
           activePaneId={secondPaneId}
           contextLabel="Octant"
-          layout={restingSplit(codeThreadTab())}
+          layout={restingSplit(checkoutThreadTab())}
           mode="code"
           renderSurface={(surface) => surface.title}
         />
@@ -1844,7 +1844,7 @@ describe("a thread header that runs out of room", () => {
   });
 
   it("lets the state's word come back before the Project's name", () => {
-    const tab = codeThreadTab();
+    const tab = checkoutThreadTab();
     if (!("threadId" in tab)) throw new Error("Expected a thread tab");
     render(
       <SplitWorkspace
@@ -1882,7 +1882,7 @@ describe("a thread header that runs out of room", () => {
         {...splitCallbacks()}
         activePaneId={secondPaneId}
         contextLabel="Octant"
-        layout={restingSplit(codeThreadTab())}
+        layout={restingSplit(checkoutThreadTab())}
         mode="code"
         renderSurface={(surface) => surface.title}
       />,
@@ -1911,7 +1911,7 @@ describe("a thread header that runs out of room", () => {
         {...splitCallbacks()}
         activePaneId={secondPaneId}
         contextLabel="Octant"
-        layout={restingSplit(codeThreadTab())}
+        layout={restingSplit(checkoutThreadTab())}
         mode="code"
         renderSurface={(surface) => surface.title}
       />,

@@ -8,7 +8,7 @@ import {
   nativeHarnessToolCapabilityId,
   type CodeDigest,
   type ThreadWithCheckout,
-  type CodeThreadRepositoryResult,
+  type ThreadRepositoryResult,
   type ProviderToolDefinition,
   type ToolActionAuthority,
 } from "@octant/contracts";
@@ -70,7 +70,7 @@ interface Options {
   readonly execute: (
     request: RepositoryAgentAction,
     signal: AbortSignal,
-  ) => Promise<CodeThreadRepositoryResult>;
+  ) => Promise<ThreadRepositoryResult>;
 }
 
 const TOOL_NAME = "octant_thread_repositories";
@@ -169,7 +169,7 @@ function page(source: string, start = 0, cut = false) {
   };
 }
 
-type Opened = Extract<CodeThreadRepositoryResult, { kind: "thread-repository-file" }>;
+type Opened = Extract<ThreadRepositoryResult, { kind: "thread-repository-file" }>;
 
 function replacement(file: Opened, call: Extract<Call, { operation: "edit" }>) {
   const { oldText, newText } = call;

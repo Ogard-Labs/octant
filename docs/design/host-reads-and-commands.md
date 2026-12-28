@@ -437,7 +437,7 @@ whole-thread read beside it before reading anything, and is a
 | Chat | `GET /api/chat/threads/:threadId/window`              | one of `before`, `after`, `through=<turnId>` (or none) | `limit` 1 to 50 (the client asks 30), at most 2 MiB of encoded turns with their bodies, always at least one turn                            |
 | Code | `GET /api/code/threads/:threadId/conversation/window` | one of `before`, `through=<operationId>` (or none)     | `limit` 1 to 100 (the client asks 20, the CLI 50), at most 2 MiB of encoded turns, always at least one turn                                 |
 
-A Chat window answers `ChatThreadWindow`: the unchanged `ChatThreadView` shape
+A Chat window answers `FolderlessThreadWindow`: the unchanged `FolderlessThreadView` shape
 holding only the page, plus the bounds and `supersededTurnCount`. It pages over
 the active conversation, so an anchor an edit (in an old journal) or a rewind has left out is
 `stale` like one the thread never held, and the left-out-message count comes from the host

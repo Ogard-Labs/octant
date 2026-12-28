@@ -8,7 +8,7 @@ import {
 } from "@octant/client-runtime/typed-composer-text";
 import { decodeThreadWorkingDirectory, type ThreadWorkingFolderChoice } from "@octant/contracts";
 import { ApprovedWorkingFolderControl } from "../environment/ApprovedWorkingFolderControl";
-import { serverCodeThreadProviderGroups } from "../code/composer/serverCodeComposer";
+import { serverCheckoutThreadProviderGroups } from "../code/composer/serverCodeComposer";
 import { useDraftModelOptions } from "../providers/useDraftModelOptions";
 import type { AutoReview } from "../code/autoReview";
 import {
@@ -210,12 +210,12 @@ export interface DraftThreadWorkspaceProps {
    * Work start composers may offer ⌘↩ (start and stay).
    */
   readonly startsInBackground?: boolean;
-  readonly onCreateCodeThread?: (
+  readonly onCreateCheckoutThread?: (
     input: CodeComposerSubmitInput,
     projectId?: ProjectId,
   ) => boolean | void | Promise<boolean | void>;
   /**
-   * `onCreateCodeThread` honours a start that stays on the draft and one that
+   * `onCreateCheckoutThread` honours a start that stays on the draft and one that
    * names its model, so the Code composer may offer ⌘↩ and several models.
    */
   readonly codeStartsInBackground?: boolean;
@@ -649,7 +649,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
     props.mode === "code" &&
     props.codeScratchFolders === true &&
     props.codeDefaultFolderThreads !== false &&
-    props.onCreateCodeThread !== undefined;
+    props.onCreateCheckoutThread !== undefined;
   const scratchFolderEntry: ComposerProjectEntry | undefined =
     codeScratchFolders || (props.mode === "work" && props.workScratchFolders === true)
       ? { kind: "scratch-folder" }
@@ -847,7 +847,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
     );
   const codeGroups =
     props.mode === "code" && selectedServerProject !== undefined
-      ? serverCodeThreadProviderGroups(props.providerGroups)
+      ? serverCheckoutThreadProviderGroups(props.providerGroups)
       : props.providerGroups;
   const hasCodeModel =
     props.mode === "code" &&
@@ -940,7 +940,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
       selectedProjectId === undefined &&
       props.todoSource === undefined &&
       createFromSelection === undefined &&
-      props.onCreateCodeThread !== undefined,
+      props.onCreateCheckoutThread !== undefined,
     props.creating === true,
     props.selectedProviderInstanceId !== undefined && props.selectedModelId !== undefined
       ? { providerInstanceId: props.selectedProviderInstanceId, modelId: props.selectedModelId }
@@ -963,7 +963,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
     // stands only where the window can start one there.
     const startOptions =
       selectedProject?.type !== "code" ||
-      props.onCreateCodeThread === undefined ||
+      props.onCreateCheckoutThread === undefined ||
       (coordinator === undefined && onCoordinate === undefined) ? null : (
         <CoordinatorOption
           coordinator={coordinator}
@@ -1004,7 +1004,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
           : nextStep === undefined
             ? {}
             : { setupHint: nextStep })}
-        {...(props.onCreateCodeThread !== undefined && props.codeStartsInBackground === true
+        {...(props.onCreateCheckoutThread !== undefined && props.codeStartsInBackground === true
           ? { startsInBackground: true }
           : {})}
         foot={<NewThreadFoot />}
@@ -1097,11 +1097,11 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
                   ...(terminalSession === undefined ? {} : { terminalSession }),
                 };
           if (selectedProjectId === undefined) {
-            if (!codeScratchFolders || props.onCreateCodeThread === undefined) return false;
-            return props.onCreateCodeThread({ ...submitted, scratch: true }, undefined);
+            if (!codeScratchFolders || props.onCreateCheckoutThread === undefined) return false;
+            return props.onCreateCheckoutThread({ ...submitted, scratch: true }, undefined);
           }
-          if (props.onCreateCodeThread !== undefined) {
-            return props.onCreateCodeThread(
+          if (props.onCreateCheckoutThread !== undefined) {
+            return props.onCreateCheckoutThread(
               { ...submitted, ...(workingFolder === undefined ? {} : { workingFolder }) },
               selectedProjectId,
             );
@@ -1167,7 +1167,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
           {...(todoSource === undefined || onServer ? {} : { stashTodo: todoSource })}
           providerGroups={
             onServer
-              ? serverCodeThreadProviderGroups(props.providerGroups, "work")
+              ? serverCheckoutThreadProviderGroups(props.providerGroups, "work")
               : props.providerGroups
           }
           {...(props.selectedProviderInstanceId === undefined

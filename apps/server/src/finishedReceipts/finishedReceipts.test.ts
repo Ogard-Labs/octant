@@ -59,7 +59,7 @@ const ACTOR = decodeActor({
 });
 const PROJECT_ID = decodeProjectId("11111111-1111-4111-8111-111111111111");
 const THREAD_ID = "22222222-2222-4222-8222-222222222222";
-const WORK_THREAD_ID = "33333333-3333-4333-8333-333333333333";
+const FOLDER_THREAD_ID = "33333333-3333-4333-8333-333333333333";
 
 const tempDirs: string[] = [];
 const openConnections: Array<{ close(): void }> = [];
@@ -647,7 +647,7 @@ describe("octant_report_finished tool and receipt store", () => {
       // Below Full access, each check asks the person under the thread's rules.
       const guardedTool = createReportFinishedTool({
         mode: "work",
-        threadId: WORK_THREAD_ID,
+        threadId: FOLDER_THREAD_ID,
         projectId: String(PROJECT_ID),
         turnId: "work-turn-1",
         readPosture: () => "approval-gated",
@@ -668,7 +668,7 @@ describe("octant_report_finished tool and receipt store", () => {
       });
       expect(guardedOutcome.isError).toBeUndefined();
       expect(asked).toEqual(["Run check: check-doc"]);
-      expect(store.boardMark(WORK_THREAD_ID)?.provenCount).toBe(1);
+      expect(store.boardMark(FOLDER_THREAD_ID)?.provenCount).toBe(1);
     } finally {
       unsubscribe();
     }
@@ -988,7 +988,7 @@ describe("octant_report_finished tool and receipt store", () => {
       expect(unauthenticated?.status).toBe(401);
 
       const forbidden = await route(
-        new Request(`http://127.0.0.1:4123/api/finished-receipts/${WORK_THREAD_ID}`, {
+        new Request(`http://127.0.0.1:4123/api/finished-receipts/${FOLDER_THREAD_ID}`, {
           headers: { "x-octant-window-capability": capability },
         }),
       );
@@ -1279,7 +1279,7 @@ describe("octant_report_finished tool and receipt store", () => {
       const otherProjectId = decodeProjectId("11111111-1111-4111-8111-111111111199");
       const extraFolderId = `folder_${"b".repeat(64)}`;
 
-      const registerWorkThread = (input: {
+      const registerFolderThread = (input: {
         readonly id: string;
         readonly projectId: string;
         readonly workingFolderId?: string;
@@ -1314,28 +1314,28 @@ describe("octant_report_finished tool and receipt store", () => {
         });
       };
 
-      registerWorkThread({
+      registerFolderThread({
         id: workSameFolderA,
         projectId: String(PROJECT_ID),
         workingDirectory: "docs",
       });
-      registerWorkThread({
+      registerFolderThread({
         id: workSameFolderB,
         projectId: String(PROJECT_ID),
         workingDirectory: "docs",
       });
-      registerWorkThread({
+      registerFolderThread({
         id: workExtraFolder,
         projectId: String(PROJECT_ID),
         workingFolderId: extraFolderId,
         workingDirectory: "docs",
       });
-      registerWorkThread({
+      registerFolderThread({
         id: workDisjointSubdir,
         projectId: String(PROJECT_ID),
         workingDirectory: "notes",
       });
-      registerWorkThread({
+      registerFolderThread({
         id: workOtherProject,
         projectId: String(otherProjectId),
         workingDirectory: "docs",
@@ -1556,7 +1556,7 @@ describe("octant_report_finished tool and receipt store", () => {
       const extraThread = "33333333-3333-4333-8333-333333333402";
       const extraFolderId = `folder_${"c".repeat(64)}`;
 
-      const registerWorkThread = (id: string, workingFolderId?: string) => {
+      const registerFolderThread = (id: string, workingFolderId?: string) => {
         journal.append({
           aggregate: { aggregateType: "work-thread", aggregateId: decodeAggregateId(id) },
           expectedVersion: decodeAggregateVersion(0),
@@ -1582,8 +1582,8 @@ describe("octant_report_finished tool and receipt store", () => {
         });
       };
 
-      registerWorkThread(mainThread);
-      registerWorkThread(extraThread, extraFolderId);
+      registerFolderThread(mainThread);
+      registerFolderThread(extraThread, extraFolderId);
 
       const { shell } = makeShell(() => ({
         status: "ran",
@@ -1825,7 +1825,7 @@ describe("octant_report_finished tool and receipt store", () => {
       const explicitMainThread = "33333333-3333-4333-8333-333333333502";
       const extraFolderThread = "33333333-3333-4333-8333-333333333503";
 
-      const registerWorkThread = (id: string, workingFolderId?: string) => {
+      const registerFolderThread = (id: string, workingFolderId?: string) => {
         journal.append({
           aggregate: { aggregateType: "work-thread", aggregateId: decodeAggregateId(id) },
           expectedVersion: decodeAggregateVersion(0),
@@ -1851,9 +1851,9 @@ describe("octant_report_finished tool and receipt store", () => {
         });
       };
 
-      registerWorkThread(implicitMainThread);
-      registerWorkThread(explicitMainThread, String(mainChoiceV1.id));
-      registerWorkThread(extraFolderThread, String(extraChoiceV1.id));
+      registerFolderThread(implicitMainThread);
+      registerFolderThread(explicitMainThread, String(mainChoiceV1.id));
+      registerFolderThread(extraFolderThread, String(extraChoiceV1.id));
 
       const { shell } = makeShell(() => ({
         status: "ran",

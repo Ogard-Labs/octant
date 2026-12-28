@@ -8,9 +8,9 @@ import {
 
 const ids = {
   checkpoint: "11111111-1111-4111-8111-111111111111",
-  chatThread: "22222222-2222-4222-8222-222222222222",
+  folderlessThread: "22222222-2222-4222-8222-222222222222",
   chatTurn: "33333333-3333-4333-8333-333333333333",
-  codeThread: "44444444-4444-4444-8444-444444444444",
+  checkoutThread: "44444444-4444-4444-8444-444444444444",
   operation: "55555555-5555-4555-8555-555555555555",
   project: "66666666-6666-4666-8666-666666666666",
 };
@@ -19,7 +19,7 @@ const revision = "a".repeat(40);
 
 const chatCheckpoint = {
   id: ids.checkpoint,
-  anchor: { mode: "chat", threadId: ids.chatThread, turnId: ids.chatTurn },
+  anchor: { mode: "chat", threadId: ids.folderlessThread, turnId: ids.chatTurn },
   label: "Before the rewrite",
   projectId: ids.project,
   lifecycle: "marked",
@@ -33,7 +33,7 @@ const codeCheckpoint = {
   ...chatCheckpoint,
   anchor: {
     mode: "code",
-    threadId: ids.codeThread,
+    threadId: ids.checkoutThread,
     operationId: ids.operation,
     revision,
   },
@@ -90,7 +90,7 @@ describe("thread checkpoints", () => {
   it("takes a mark request that names identity only", () => {
     const command = decodeThreadCheckpointCommand({
       kind: "mark-thread-checkpoint",
-      anchor: { mode: "code", threadId: ids.codeThread, operationId: ids.operation },
+      anchor: { mode: "code", threadId: ids.checkoutThread, operationId: ids.operation },
       label: "Green tests",
     });
     expect(command.kind).toBe("mark-thread-checkpoint");
@@ -102,7 +102,7 @@ describe("thread checkpoints", () => {
         kind: "mark-thread-checkpoint",
         anchor: {
           mode: "code",
-          threadId: ids.codeThread,
+          threadId: ids.checkoutThread,
           operationId: ids.operation,
           revision,
         },
@@ -129,8 +129,10 @@ describe("thread checkpoints", () => {
         version: 2,
         updatedAt: "2026-08-18T10:00:00.000Z",
       },
-      restore: { mode: "code", threadId: ids.chatThread },
+      restore: { mode: "code", threadId: ids.folderlessThread },
     });
-    expect(result.kind === "checkpoint-restored" && result.restore.threadId).toBe(ids.chatThread);
+    expect(result.kind === "checkpoint-restored" && result.restore.threadId).toBe(
+      ids.folderlessThread,
+    );
   });
 });

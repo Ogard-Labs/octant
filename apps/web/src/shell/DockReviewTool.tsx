@@ -26,7 +26,7 @@ import type {
   CodeBootstrap,
   CodeCheckoutId,
   CodeRelativePath,
-  CodeThreadView,
+  CheckoutThreadView,
 } from "@octant/contracts/code";
 import { threadReachesCheckout } from "@octant/domain";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -38,7 +38,7 @@ import {
 } from "../code/threadRepositories";
 import type { MonacoDiffRuntime } from "../code/MonacoEditorAdapter";
 import { nativeCodeWorkspaceApprovals } from "../code/codeWorkspaceApprovals";
-import { observeCodeThreadDiff } from "../code/observeCodeThreadDiff";
+import { observeCheckoutThreadDiff } from "../code/observeCheckoutThreadDiff";
 import { useCodeDiffIgnoreWhitespace } from "../code/codeDiffWhitespacePreference";
 import { useCodeFileChangeWatch } from "../code/useCodeFileChangeWatch";
 import type { OctantHostBridge } from "./hostBridge";
@@ -53,7 +53,7 @@ export interface DockReviewToolProps {
   /** The thread's Code client; without one the tool only says it is loading. */
   readonly client?: CodeClient;
   /** The thread as its own controller last read it. */
-  readonly view?: CodeThreadView;
+  readonly view?: CheckoutThreadView;
   /** Settings › Editor & terminal's diff layout, the default while the thread has no stored choice. */
   readonly defaultDiffLayout?: CodeBootstrap["settings"]["defaultDiffLayout"];
   readonly threadId: ThreadId;
@@ -250,7 +250,7 @@ function BoundReview(props: {
   readonly client: CodeClient;
   readonly defaultDiffLayout?: CodeBootstrap["settings"]["defaultDiffLayout"];
   readonly threadId: ThreadId;
-  readonly view: CodeThreadView;
+  readonly view: CheckoutThreadView;
   readonly hostBridge?: OctantHostBridge;
   readonly requestApproval?: CodeGitApprovalRequest;
   readonly onOpenFile?: (relativePath: CodeRelativePath) => void;
@@ -290,7 +290,7 @@ function BoundReview(props: {
     setStale(false);
     setProjection({ state: "loading" });
     setProjection(
-      await observeCodeThreadDiff(props.client, nextUuid, scope, {
+      await observeCheckoutThreadDiff(props.client, nextUuid, scope, {
         ignoreWhitespace,
         workingTreeOnly,
       }),

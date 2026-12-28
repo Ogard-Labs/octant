@@ -424,7 +424,7 @@ describe("a Project-root skill stays with its own Project", () => {
   const alphaThread = String(decodeThreadId("51000000-0000-4000-8000-000000000011"));
   const alphaSecondThread = String(decodeThreadId("51000000-0000-4000-8000-000000000012"));
   const betaThread = String(decodeThreadId("51000000-0000-4000-8000-000000000021"));
-  const chatThread = "51000000-0000-4000-8000-000000000031";
+  const folderlessThread = "51000000-0000-4000-8000-000000000031";
   const chatProject = "51000000-0000-4000-8000-000000000003";
 
   async function discoverTwoProjects(): Promise<SkillCatalog> {
@@ -500,8 +500,8 @@ describe("a Project-root skill stays with its own Project", () => {
       "shared-notes",
     ]);
     // A Chat Project has no filesystem; a Project root never reaches Chat.
-    expect(offered("chat", chatProject, chatThread)).toEqual(["shared-notes"]);
-    expect(offered("chat", null, chatThread)).toEqual(["shared-notes"]);
+    expect(offered("chat", chatProject, folderlessThread)).toEqual(["shared-notes"]);
+    expect(offered("chat", null, folderlessThread)).toEqual(["shared-notes"]);
 
     // The resolver a turn is composed through, for a thread and for a new-task draft.
     const snapshot = {

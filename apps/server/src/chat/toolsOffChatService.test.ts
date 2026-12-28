@@ -25,7 +25,7 @@ import {
 } from "../browser/browserAuthorityResolver";
 import { connectorAppCallThread } from "../extensions/connectorAppToolCalls";
 import { conversationInputSource } from "../wiring/conversationInputs";
-import { WorkThreadProjection } from "../work/workThreadProjection";
+import { FolderThreadProjection } from "../work/folderThreadProjection";
 import { createChatRouteHandler } from "../chatRoutes";
 import { ContextHarnessService } from "../context/contextHarnessService";
 import { makeProviderCapacityScheduler } from "../context/contextRuntime";
@@ -40,7 +40,7 @@ import { SpendCeilingService } from "../spendCeilingService";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
 import { ChatService } from "./chatService";
 import { ResearchRouter } from "./research/researchRouter";
-import { createChatThreadMentionDirectory } from "./threadMentionService";
+import { createFolderlessThreadMentionDirectory } from "./threadMentionService";
 import { ThreadWorkService } from "./threadWorkService";
 import { createToolsOffChatHost, ToolsOffChatService } from "./toolsOffChatService";
 
@@ -123,8 +123,13 @@ async function fixture(directory?: string) {
   const store = await runtime.runPromise(Persistence);
   const readProviderInstance = vi.fn((): ProviderInstance | undefined => instance);
   const readProviderCatalog = vi.fn((): ProviderCatalogSnapshot | undefined => catalog);
-  const readChatThreadView = vi.fn(store.readChatThreadView);
-  const persistence = { ...store, readProviderInstance, readProviderCatalog, readChatThreadView };
+  const readFolderlessThreadView = vi.fn(store.readFolderlessThreadView);
+  const persistence = {
+    ...store,
+    readProviderInstance,
+    readProviderCatalog,
+    readFolderlessThreadView,
+  };
   const capacityScheduler = makeProviderCapacityScheduler({
     now: () => Date.parse(now),
     random: () => 0.5,
@@ -519,7 +524,7 @@ describe("Tools off direct APIs", () => {
       useApi(persistence, config);
       await expect(service.send(message(thread), signal)).rejects.toThrow(/destination changed/);
     }
-    expect(persistence.readChatThreadView).not.toHaveBeenCalled();
+    expect(persistence.readFolderlessThreadView).not.toHaveBeenCalled();
     expect(spendCeiling.admit).not.toHaveBeenCalled();
     expect(resolve).not.toHaveBeenCalled();
     expect(fetch).not.toHaveBeenCalled();
@@ -531,7 +536,7 @@ describe("Tools off direct APIs", () => {
     useApi(persistence, openAi, creation.modelId);
     persistence.readProviderCatalog.mockReturnValue(catalog);
     await expect(service.send(message(thread), signal)).rejects.toThrow(/destination changed/);
-    expect(persistence.readChatThreadView).not.toHaveBeenCalled();
+    expect(persistence.readFolderlessThreadView).not.toHaveBeenCalled();
     expect(resolve).not.toHaveBeenCalled();
     expect(fetch).not.toHaveBeenCalled();
   });
@@ -743,7 +748,7 @@ describe("Tools off host commands", () => {
     expect(ordinary.navigation().threads.map(({ id }) => id)).toEqual([thread.id]);
     expect(ordinary.navigation({ excludeToolsOff: true }).threads).toEqual([]);
     expect(() => ordinary.readForTools(thread.id)).toThrow(/Tools off/);
-    expect(persistence.readChatThreadView).not.toHaveBeenCalled();
+    expect(persistence.readFolderlessThreadView).not.toHaveBeenCalled();
     const terminal = vi.spyOn(capacityScheduler, "recordTerminal");
     spend.execute("local-window", {
       kind: "set-spend-ceiling",
@@ -805,7 +810,7 @@ describe("Tools off host commands", () => {
       hostId: deriveToolHostId(dataDirectory),
       workspaceHostId: LOCAL_HOST_ID,
       persistence,
-      workThreads: { read: () => undefined },
+      folderThreads: { read: () => undefined },
       isPersonPairedDevice: () => true,
     });
     expect(
@@ -818,7 +823,7 @@ describe("Tools off host commands", () => {
         readThreadWithCheckout: () => undefined,
       }),
     ).toBeUndefined();
-    const transfer = conversationInputSource(persistence, new WorkThreadProjection());
+    const transfer = conversationInputSource(persistence, new FolderThreadProjection());
     const reference = {
       source: { mode: "chat", threadId: id, attachmentId: randomUUID() },
       mediaType: "image/png",
@@ -830,7 +835,7 @@ describe("Tools off host commands", () => {
     expect(transfer.size(reference)).toBeUndefined();
     expect(await transfer.read(reference)).toBeUndefined();
     expect(persistence.readProviderInstance).not.toHaveBeenCalled();
-    expect(persistence.readChatThreadView).not.toHaveBeenCalled();
+    expect(persistence.readFolderlessThreadView).not.toHaveBeenCalled();
   });
 
   it("refuses hidden threads and draining hosts before capacity or dispatch", async () => {
@@ -1047,7 +1052,7 @@ describe("Tools off Chat", () => {
         failure: { category: "unsupported" },
       });
     }
-    expect(persistence.readChatThreadView).not.toHaveBeenCalled();
+    expect(persistence.readFolderlessThreadView).not.toHaveBeenCalled();
     expect(spendCeiling.admit).not.toHaveBeenCalled();
     expect(fetch).not.toHaveBeenCalled();
     expect(persistence.readThreadsWithoutFolder()).toEqual([thread]);
@@ -1109,7 +1114,7 @@ describe("Tools off Chat", () => {
     await expect(ordinary.scratchRoot(thread.id)).rejects.toThrow(/Tools off/);
     expect(() => ordinary.sessionCompactionConversation(thread.id)).toThrow(/Tools off/);
     expect(ordinary.idleForMove(thread.id)).toBe(false);
-    const directory = createChatThreadMentionDirectory({
+    const directory = createFolderlessThreadMentionDirectory({
       bootstrap: async () => ({ threads: [thread] }),
       read: (id) => ordinary.read(id),
     });
@@ -1146,7 +1151,7 @@ describe("Tools off Chat", () => {
     await expect(service.send(input, signal)).rejects.toMatchObject({
       failure: { category: "unauthorized" },
     });
-    expect(persistence.readChatThreadView).not.toHaveBeenCalled();
+    expect(persistence.readFolderlessThreadView).not.toHaveBeenCalled();
     expect(spendCeiling.admit).not.toHaveBeenCalled();
     expect(fetch).not.toHaveBeenCalled();
   });

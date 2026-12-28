@@ -9,9 +9,9 @@ import {
 
 const ids = {
   checkpoint: "11111111-1111-4111-8111-111111111111",
-  chatThread: "22222222-2222-4222-8222-222222222222",
+  folderlessThread: "22222222-2222-4222-8222-222222222222",
   chatTurn: "33333333-3333-4333-8333-333333333333",
-  codeThread: "44444444-4444-4444-8444-444444444444",
+  checkoutThread: "44444444-4444-4444-8444-444444444444",
   operation: "55555555-5555-4555-8555-555555555555",
   project: "66666666-6666-4666-8666-666666666666",
   branch: "77777777-7777-4777-8777-777777777777",
@@ -41,7 +41,7 @@ function harness(
   const chat: ThreadCheckpointChatPort = {
     facts: vi.fn(() => ({
       mode: "chat" as const,
-      threadId: ids.chatThread,
+      threadId: ids.folderlessThread,
       lifecycle: "active" as const,
       carriesAnchor: options.chatCarriesTurn ?? true,
       projectId: ids.project,
@@ -52,7 +52,7 @@ function harness(
   const code: ThreadCheckpointCodePort = {
     facts: vi.fn(() => ({
       mode: "code" as const,
-      threadId: ids.codeThread,
+      threadId: ids.checkoutThread,
       lifecycle: "active" as const,
       carriesAnchor: true,
       ...(options.codeRevision === undefined ? {} : { revision: options.codeRevision }),
@@ -80,19 +80,19 @@ function harness(
 
 const markChat = {
   kind: "mark-thread-checkpoint",
-  anchor: { mode: "chat", threadId: ids.chatThread, turnId: ids.chatTurn },
+  anchor: { mode: "chat", threadId: ids.folderlessThread, turnId: ids.chatTurn },
   label: "Before the rewrite",
 } as const;
 
 const markCode = {
   kind: "mark-thread-checkpoint",
-  anchor: { mode: "code", threadId: ids.codeThread, operationId: ids.operation },
+  anchor: { mode: "code", threadId: ids.checkoutThread, operationId: ids.operation },
   label: "Green tests",
 } as const;
 
 const storedChatCheckpoint = decodeThreadCheckpoint({
   id: ids.checkpoint,
-  anchor: { mode: "chat", threadId: ids.chatThread, turnId: ids.chatTurn },
+  anchor: { mode: "chat", threadId: ids.folderlessThread, turnId: ids.chatTurn },
   label: "Before the rewrite",
   projectId: ids.project,
   lifecycle: "marked",
@@ -104,7 +104,7 @@ const storedChatCheckpoint = decodeThreadCheckpoint({
 
 const storedCodeCheckpoint = decodeThreadCheckpoint({
   ...storedChatCheckpoint,
-  anchor: { mode: "code", threadId: ids.codeThread, operationId: ids.operation, revision },
+  anchor: { mode: "code", threadId: ids.checkoutThread, operationId: ids.operation, revision },
 });
 
 describe("marking a point in a thread", () => {
@@ -192,7 +192,7 @@ describe("taking a thread up again from a point", () => {
 
     expect(chat.branch).toHaveBeenCalledWith({
       authenticatedWindowId: windowId,
-      threadId: ids.chatThread,
+      threadId: ids.folderlessThread,
       turnId: ids.chatTurn,
       title: "Second direction",
     });
@@ -224,7 +224,7 @@ describe("taking a thread up again from a point", () => {
 
     expect(code.restore).toHaveBeenCalledWith({
       authenticatedWindowId: windowId,
-      sourceThreadId: ids.codeThread,
+      sourceThreadId: ids.checkoutThread,
       operationId: ids.operation,
       revision,
       title: "From the green build",
@@ -331,13 +331,13 @@ describe("listing the points a thread carries", () => {
     });
     const { service } = harness({ checkpoints: [storedChatCheckpoint, otherThreadCheckpoint] });
 
-    const listed = await service.list(windowId, ids.chatThread);
+    const listed = await service.list(windowId, ids.folderlessThread);
     expect(listed.map((checkpoint) => checkpoint.anchor.mode)).toEqual(["chat"]);
   });
 
   it("shows none of them to a window that may not see the Project", async () => {
     const { service } = harness({ checkpoints: [storedChatCheckpoint], canAccess: false });
 
-    expect(await service.list(windowId, ids.chatThread)).toEqual([]);
+    expect(await service.list(windowId, ids.folderlessThread)).toEqual([]);
   });
 });

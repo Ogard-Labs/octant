@@ -1,7 +1,7 @@
 import {
   ChatCommandResult,
   CodeCommandResult,
-  WorkThreadCommandResult,
+  FolderThreadCommandResult,
   decodeHostAnswer,
 } from "@octant/contracts";
 import {
@@ -218,7 +218,7 @@ async function postThreadCommand(
   const version = answeredVersion(body);
   const result =
     row.mode === "work"
-      ? decodeHostAnswer(WorkThreadCommandResult)(body)
+      ? decodeHostAnswer(FolderThreadCommandResult)(body)
       : row.mode === "chat"
         ? decodeHostAnswer(ChatCommandResult)(body)
         : decodeHostAnswer(CodeCommandResult)(body);

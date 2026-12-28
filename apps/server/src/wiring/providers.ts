@@ -1,7 +1,7 @@
 import { codeProjectAgentsMayMerge } from "@octant/domain/project-policy";
 import { hostReadsProviderCatalogUnconfined } from "@octant/domain/guardrail-policy";
 import { resolveAccountCompactionRules } from "@octant/domain/context-compaction";
-import { codeOrWorkThreadProjectId, type HubActScopeSlot } from "../hub/hubActScope";
+import { workspaceThreadProjectId, type HubActScopeSlot } from "../hub/hubActScope";
 import { appToolLevelForThread } from "../providers/providerNativeSetup";
 import { openAdmittedSqlite, openSqlite } from "../persistence/sqlitePort";
 import { ChildWorktreeSourceService } from "../code/childWorktreeSourceService";
@@ -103,7 +103,7 @@ import { ManagedWorktreeService } from "../code/managedWorktreeService";
 import { ManagedWorktreeSetService } from "../code/managedWorktreeSetService";
 import { ManagedRootGrantStore } from "../code/managedRootGrantStore";
 import { hasThreadRecord, rollBackLeftoverCreations } from "../code/leftoverCreationSweep";
-import { createManagedCodeThreadCreationPort } from "../code/managedCodeThreadCreation";
+import { createManagedCheckoutThreadCreationPort } from "../code/managedCheckoutThreadCreation";
 import { threadReachesCheckout } from "@octant/domain";
 import { GitMutationPort } from "../code/gitMutationPort";
 import { createAgentRunChildWorktreePort } from "../agentRun/agentRunChildWorktreePort";
@@ -183,7 +183,7 @@ import {
   readThreadProviderMentions,
   withVerifiedProjectModel,
 } from "../providers/threadProviderMentions";
-import { readCodeThreadsWithOwnWorkingDirectory } from "../persistence/codeProjection";
+import { readCheckoutThreadsWithOwnWorkingDirectory } from "../persistence/codeProjection";
 import { readDeviceRegistrations } from "../persistence/remoteAccessProjection";
 import { createDiscoveryRouteHandler } from "../providers/discoveryRoutes";
 import { createProviderFromDiscoveryCandidate } from "../providers/discoveryProviderCreate";
@@ -827,7 +827,7 @@ export type ProvidersDependencies = Pick<
     | "externalLinkedWorktrees"
     | "personDevices"
     | "providerRuntimeRegistry"
-    | "workThreadProjection"
+    | "folderThreadProjection"
     | "resolveThreadStrict"
     | "resolveHostStrict"
   > & {
@@ -873,11 +873,11 @@ export function wireProviders(deps: ProvidersDependencies) {
     spendCeilingService,
     version,
     windowAuthorityStore,
-    workThreadProjection,
+    folderThreadProjection,
     workRequestRuntime,
   } = deps;
   return Effect.gen(function* () {
-    const codeThreadDrivers = new Map<
+    const checkoutThreadDrivers = new Map<
       string,
       { readonly instanceId: string; readonly version: number; readonly driver: ProviderDriver }
     >();
@@ -969,7 +969,7 @@ export function wireProviders(deps: ProvidersDependencies) {
     const windowsCatalogUnconfined = () =>
       hostReadsProviderCatalogUnconfined({
         code: persistence.readCodeSettings()?.settings,
-        work: workThreadProjection.settings(),
+        work: folderThreadProjection.settings(),
       });
     const windowsConfinementLeases = new WindowsConfinementLeaseStore({
       leaseDirectory: join(providerDataDirectory, "windows-confinement", "leases"),
@@ -1097,11 +1097,11 @@ export function wireProviders(deps: ProvidersDependencies) {
               ];
         }),
       readThreads: () => [
-        ...readCodeThreadsWithOwnWorkingDirectory(persistence.connection).map((thread) => ({
+        ...readCheckoutThreadsWithOwnWorkingDirectory(persistence.connection).map((thread) => ({
           ...thread,
           mode: "code" as const,
         })),
-        ...workThreadProjection.list().map((thread) => ({ ...thread, mode: "work" as const })),
+        ...folderThreadProjection.list().map((thread) => ({ ...thread, mode: "work" as const })),
       ],
       resolveWorkingDirectory: resolveBoundThreadWorkingDirectory,
       userGlobalSkillsRoot,
@@ -1426,7 +1426,7 @@ export function wireProviders(deps: ProvidersDependencies) {
           {
             chat: (id) => persistence.readThreadWithoutFolder(id),
             code: (id) => persistence.readThreadWithCheckout(id),
-            work: (id) => workThreadProjection.read(id),
+            work: (id) => folderThreadProjection.read(id),
           },
           threadId,
         ),
@@ -1529,7 +1529,7 @@ export function wireProviders(deps: ProvidersDependencies) {
     const persistedExtensionActivationPolicy = createPersistedExtensionActivationPolicy({
       readProject: (projectId) => persistence.readProject(projectId),
       readThreadWithoutFolder: (threadId) => persistence.readThreadWithoutFolder(threadId),
-      readThreadWithFolderGrant: (threadId) => workThreadProjection.read(threadId),
+      readThreadWithFolderGrant: (threadId) => folderThreadProjection.read(threadId),
       readThreadWithCheckout: (threadId) => persistence.readThreadWithCheckout(threadId),
     });
     const extensionActivationService = new ExtensionActivationService({
@@ -1897,7 +1897,7 @@ export function wireProviders(deps: ProvidersDependencies) {
           connectorAppCallThread(mode, threadId, {
             readThreadWithoutFolder: (id) =>
               persistence.readThreadWithoutFolder(decodeThreadId(id)),
-            readThreadWithFolderGrant: (id) => workThreadProjection.read(decodeThreadId(id)),
+            readThreadWithFolderGrant: (id) => folderThreadProjection.read(decodeThreadId(id)),
             readThreadWithCheckout: (id) => persistence.readThreadWithCheckout(decodeThreadId(id)),
           }),
         sessions: agentPluginMcpSessionManager,
@@ -1913,7 +1913,7 @@ export function wireProviders(deps: ProvidersDependencies) {
           connectorAppCallThread(mode, threadId, {
             readThreadWithoutFolder: (id) =>
               persistence.readThreadWithoutFolder(decodeThreadId(id)),
-            readThreadWithFolderGrant: (id) => workThreadProjection.read(decodeThreadId(id)),
+            readThreadWithFolderGrant: (id) => folderThreadProjection.read(decodeThreadId(id)),
             readThreadWithCheckout: (id) => persistence.readThreadWithCheckout(decodeThreadId(id)),
           }),
         sessions: agentPluginMcpSessionManager,
@@ -1929,9 +1929,9 @@ export function wireProviders(deps: ProvidersDependencies) {
       }),
       toolGrants: extensionToolGrantStore,
       hubActScope: hubActScopeSlot.current,
-      codeOrWorkThreadProjectId: codeOrWorkThreadProjectId({
+      workspaceThreadProjectId: workspaceThreadProjectId({
         readThreadWithCheckout: (threadId) => persistence.readThreadWithCheckout(threadId),
-        readThreadWithFolderGrant: (threadId) => workThreadProjection.read(threadId),
+        readThreadWithFolderGrant: (threadId) => folderThreadProjection.read(threadId),
       }),
       answeredElsewhere,
     });
@@ -2205,7 +2205,7 @@ export function wireProviders(deps: ProvidersDependencies) {
     // Its own mutation port: laying a fork's files down happens once, in a
     // worktree no thread is bound to yet, so nothing else is serialized on it.
     const forkFileWriter = new GitMutationPort();
-    const managedCodeThreadCreation = createManagedCodeThreadCreationPort({
+    const managedCheckoutThreadCreation = createManagedCheckoutThreadCreationPort({
       readProject: (projectId) => persistence.readProject(projectId),
       runDependencyClone: (id, clone) => worktreePreparation.runDependencyClone(id, clone),
       service: managedWorktreeService,
@@ -2852,7 +2852,7 @@ export function wireProviders(deps: ProvidersDependencies) {
           canAccessProject: canAccessMentionProject,
           readThreadWithCheckout: (threadId) => persistence.readThreadWithCheckout(threadId),
           readCodeCheckout: (checkoutId) => persistence.readCodeCheckout(checkoutId),
-          readThreadWithFolderGrant: (threadId) => workThreadProjection.read(threadId),
+          readThreadWithFolderGrant: (threadId) => folderThreadProjection.read(threadId),
           readProject: (projectId) => persistence.readProject(projectId),
           readProviderInstance: (id) => persistence.readProviderInstance(id),
           readThreadNativeSetup: (threadId) => persistence.readThreadNativeSetup(threadId),
@@ -2908,7 +2908,7 @@ export function wireProviders(deps: ProvidersDependencies) {
         projectCode: (request) =>
           readThreadProjectCode(
             {
-              readThreadWithFolderGrant: (threadId) => workThreadProjection.read(threadId),
+              readThreadWithFolderGrant: (threadId) => folderThreadProjection.read(threadId),
               readThreadWithCheckout: (threadId) => persistence.readThreadWithCheckout(threadId),
               readProject: (projectId) => persistence.readProject(projectId),
               readProviderInstance: (id) => persistence.readProviderInstance(id),
@@ -3163,7 +3163,7 @@ export function wireProviders(deps: ProvidersDependencies) {
           const projectId = persistence.readThreadWithCheckout(decodeThreadId(threadId))?.projectId;
           return projectId === undefined ? undefined : String(projectId);
         }
-        const projectId = workThreadProjection.read(decodeThreadId(threadId))?.projectId;
+        const projectId = folderThreadProjection.read(decodeThreadId(threadId))?.projectId;
         return projectId === undefined ? undefined : String(projectId);
       },
     });
@@ -3197,7 +3197,7 @@ export function wireProviders(deps: ProvidersDependencies) {
           const projectId = persistence.readThreadWithCheckout(decodeThreadId(threadId))?.projectId;
           return projectId === undefined ? undefined : String(projectId);
         }
-        const projectId = workThreadProjection.read(decodeThreadId(threadId))?.projectId;
+        const projectId = folderThreadProjection.read(decodeThreadId(threadId))?.projectId;
         return projectId === undefined ? undefined : String(projectId);
       },
     });
@@ -3217,7 +3217,7 @@ export function wireProviders(deps: ProvidersDependencies) {
       chatAttachmentStore,
       chatDataDirectory,
       claudeResumeIdentityStore,
-      codeThreadDrivers,
+      checkoutThreadDrivers,
       configuredDriverOptions,
       credentialBroker,
       credentialResolver,
@@ -3233,7 +3233,7 @@ export function wireProviders(deps: ProvidersDependencies) {
       videoJobService,
       localPluginImportReceipts,
       localUsageHistoryRoutes,
-      managedCodeThreadCreation,
+      managedCheckoutThreadCreation,
       managedWorktreeRefsList,
       managedWorktreeBranchNames,
       managedWorktreeService,

@@ -3009,7 +3009,7 @@ describe("the act route through the receiving computer's real thread-actions hos
       [String(archivedProjectId), { id: archivedProjectId, type: "code", lifecycle: "archived" }],
     ]);
     const calls: Array<{ readonly method: string; readonly input: Record<string, unknown> }> = [];
-    const codeThreads = new Map(
+    const checkoutThreads = new Map(
       [remoteThreadId, archivedThreadId, strictThreadId].map((id) => [
         String(id),
         {
@@ -3046,7 +3046,7 @@ describe("the act route through the receiving computer's real thread-actions hos
         };
       };
     const actionsHost = createPeerThreadActionsHost({
-      readThreadWithCheckout: (id) => codeThreads.get(id) as never,
+      readThreadWithCheckout: (id) => checkoutThreads.get(id) as never,
       readThreadWithFolderGrant: () => undefined,
       journal: {
         startedBy: (threadId) => spokeB.peerThreadActions.startedBy(threadId),

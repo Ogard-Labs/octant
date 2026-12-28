@@ -22,7 +22,7 @@ import {
   codeProjectHasThreadHistory,
   readCodeCheckout,
   readCodeCoordinatorThreads,
-  readCodeThreadsWithIssueHistory,
+  readCheckoutThreadsWithIssueHistory,
   readManagedWorktreeThreads,
   readPullRequestSettleCandidates,
   readSettledThreadsWithCheckout,
@@ -39,9 +39,9 @@ import {
   readThreadsWithCheckout,
   readArchivedThreadsWithCheckout,
   readListedThreadsWithCheckout,
-  readCodeThreadsWithOwnWorkingDirectory,
-  readCodeThreadActivity,
-  readCodeThreadView,
+  readCheckoutThreadsWithOwnWorkingDirectory,
+  readCheckoutThreadActivity,
+  readCheckoutThreadView,
   reconcileCodeRestart,
 } from "./codeProjection";
 import { Journal } from "./journal";
@@ -142,7 +142,7 @@ describe("CodeProjection", () => {
         state: "running",
       });
       expect(readCodeRuntimeWorks(connection, decodeThreadId(ids.thread))).toHaveLength(1);
-      expect(readCodeThreadView(connection, decodeThreadId(ids.thread))).toMatchObject({
+      expect(readCheckoutThreadView(connection, decodeThreadId(ids.thread))).toMatchObject({
         thread: { id: ids.thread },
         checkout: { id: ids.checkout },
         lastSequence: 2,
@@ -291,16 +291,16 @@ describe("CodeProjection", () => {
       const threadId = decodeThreadId(ids.thread);
       const versionBefore = readThreadWithCheckout(connection, threadId)?.version;
       const updatedAtBefore = readThreadWithCheckout(connection, threadId)?.updatedAt;
-      expect(readCodeThreadActivity(connection)).toEqual([]);
+      expect(readCheckoutThreadActivity(connection)).toEqual([]);
 
       appendOperationEvent(journal, 1, "running");
-      const [first] = readCodeThreadActivity(connection);
+      const [first] = readCheckoutThreadActivity(connection);
       expect(String(first?.threadId)).toBe(ids.thread);
       expect(first?.lastSequence).toBeGreaterThan(0);
-      expect(readCodeThreadActivity(connection)[0]).toBe(first);
+      expect(readCheckoutThreadActivity(connection)[0]).toBe(first);
 
       appendOperationEvent(journal, 2, "completed");
-      const [second] = readCodeThreadActivity(connection);
+      const [second] = readCheckoutThreadActivity(connection);
       expect(second).not.toBe(first);
       // The turn finishing is exactly the moment an unread mark has to notice,
       // and it is invisible on the thread aggregate: same version, same
@@ -320,12 +320,12 @@ describe("CodeProjection", () => {
       let expected: string | null = null;
       TURN_AND_OTHER_EVENTS.forEach(([event, turn], index) => {
         const occurredAt = `2026-07-${10 + index}T09:00:00.000Z`;
-        const before = readCodeThreadActivity(connection)[0]?.lastSequence ?? 0;
+        const before = readCheckoutThreadActivity(connection)[0]?.lastSequence ?? 0;
         appendOperationEvent(journal, index + 1, "running", event, occurredAt);
         if (turn) expected = occurredAt;
         // Every operation event moves the sequence a read cursor compares
         // against; only a turn moving sets the time a list ages the thread by.
-        const [activity] = readCodeThreadActivity(connection);
+        const [activity] = readCheckoutThreadActivity(connection);
         expect(activity?.lastSequence).toBeGreaterThan(before);
         expect(activity?.lastTurnAt ?? null).toBe(expected);
       });
@@ -777,7 +777,7 @@ describe("reconcileCodeRestart", () => {
       const thread = readThreadWithCheckout(connection, decodeThreadId(ids.thread));
       expect(readManagedWorktreeThreads(connection)).toEqual([thread]);
       expect(readSettledThreadsWithCheckout(connection)).toEqual([]);
-      expect(readCodeThreadsWithIssueHistory(connection)).toEqual([]);
+      expect(readCheckoutThreadsWithIssueHistory(connection)).toEqual([]);
       const links = new ThreadLinkedIssueStore({
         connection,
         journal,
@@ -787,9 +787,9 @@ describe("reconcileCodeRestart", () => {
       });
       const issue = { forge: "github", owner: "acme", repository: "app", number: 1 } as const;
       links.link(ids.thread, issue, "person");
-      expect(readCodeThreadsWithIssueHistory(connection)).toEqual([thread]);
+      expect(readCheckoutThreadsWithIssueHistory(connection)).toEqual([thread]);
       links.unlink(ids.thread, issue);
-      expect(readCodeThreadsWithIssueHistory(connection)).toEqual([thread]);
+      expect(readCheckoutThreadsWithIssueHistory(connection)).toEqual([thread]);
       connection
         .prepare(
           "UPDATE thread_projection SET thread_json = json_set(thread_json, '$.completedAt', ?) WHERE aggregate_type = 'code-thread'",
@@ -901,7 +901,7 @@ describe("reconcileCodeRestart", () => {
       clone(4, "archived", "packages/app");
 
       expect(
-        readCodeThreadsWithOwnWorkingDirectory(connection).map((thread) =>
+        readCheckoutThreadsWithOwnWorkingDirectory(connection).map((thread) =>
           String(thread.id).slice(-1),
         ),
       ).toEqual(["1"]);
@@ -1283,7 +1283,7 @@ describe("decoded Code thread rows kept between list reads", () => {
   }
 
   it("keeps a negative navigation summary through committed text only and restores activity after rollback", () =>
-    withHost(({ connection, journal, readCodeThreadActivity: activity }) => {
+    withHost(({ connection, journal, readCheckoutThreadActivity: activity }) => {
       appendFixture(journal);
       appendOperationEvent(journal, 1, "running");
       const store = new CodeOperationEventStore({
@@ -1304,7 +1304,7 @@ describe("decoded Code thread rows kept between list reads", () => {
       expect(skips()).toBe(true);
       appendOperationEvent(journal, 2, "running", text);
       appendOperationEvent(journal, 3, "running", text);
-      expect(activity()).toEqual(readCodeThreadActivity(connection));
+      expect(activity()).toEqual(readCheckoutThreadActivity(connection));
       expect(first[0]?.lastSequence).toBe(journal.headSequence() - 2);
       expect(skips()).toBe(true);
       const issue = {
@@ -1330,7 +1330,7 @@ describe("decoded Code thread rows kept between list reads", () => {
           throw new Error("rollback");
         }),
       ).toThrow("rollback");
-      expect(activity()).toEqual(readCodeThreadActivity(connection));
+      expect(activity()).toEqual(readCheckoutThreadActivity(connection));
       expect(skips()).toBe(true);
       // The next commit can reuse the rolled-back sequence numbers. A text
       // history read inside the failed unit must not mask that issue write.
@@ -1348,7 +1348,7 @@ describe("decoded Code thread rows kept between list reads", () => {
         appendOperationEvent(journal, 5, "running", text);
       });
       expect(skips()).toBe(false);
-      expect(activity()).toEqual(readCodeThreadActivity(connection));
+      expect(activity()).toEqual(readCheckoutThreadActivity(connection));
       store.summariesForThreads([id]);
       expect(skips()).toBe(false);
       expect(store.historyForThread(id)).toMatchObject({
@@ -1393,7 +1393,7 @@ describe("decoded Code thread rows kept between list reads", () => {
       appendOperationEvent(journal, 1, "running");
       expect(navigation()).toBe(first);
       expect(list()).not.toBe(first);
-      expect(readCodeThreadActivity(connection)[0]?.lastSequence).toBe(journal.headSequence());
+      expect(readCheckoutThreadActivity(connection)[0]?.lastSequence).toBe(journal.headSequence());
 
       const resetsAt = "2026-07-21T13:00:00.000Z";
       const resume = {
@@ -1477,7 +1477,7 @@ describe("decoded Code thread rows kept between list reads", () => {
         projections,
         dataDirectory,
         readListedThreadsWithCheckout: list,
-        readCodeThreadActivity: activity,
+        readCheckoutThreadActivity: activity,
       }) => {
         appendFixture(journal);
         appendOperationEvent(journal, 1, "running");

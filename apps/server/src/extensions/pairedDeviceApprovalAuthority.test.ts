@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  chatThreadStandsInProject,
+  folderlessThreadStandsInProject,
   isDeviceRegistrationCurrent,
   windowReachesPromptThread,
 } from "./pairedDeviceApprovalAuthority";
@@ -26,18 +26,24 @@ describe("paired device approval authority", () => {
 
   it("refuses a Chat thread that was archived, moved to another Project, or is gone", () => {
     const projectId = "77000000-0000-4000-8000-000000000001";
-    expect(chatThreadStandsInProject({ lifecycle: "active", projectId }, projectId)).toBe(true);
-    expect(chatThreadStandsInProject({ lifecycle: "active" }, undefined)).toBe(true);
-    expect(chatThreadStandsInProject({ lifecycle: "archived", projectId }, projectId)).toBe(false);
+    expect(folderlessThreadStandsInProject({ lifecycle: "active", projectId }, projectId)).toBe(
+      true,
+    );
+    expect(folderlessThreadStandsInProject({ lifecycle: "active" }, undefined)).toBe(true);
+    expect(folderlessThreadStandsInProject({ lifecycle: "archived", projectId }, projectId)).toBe(
+      false,
+    );
     expect(
-      chatThreadStandsInProject(
+      folderlessThreadStandsInProject(
         { lifecycle: "active", projectId: "77000000-0000-4000-8000-000000000002" },
         projectId,
       ),
     ).toBe(false);
-    expect(chatThreadStandsInProject({ lifecycle: "active", projectId }, undefined)).toBe(false);
-    expect(chatThreadStandsInProject({ lifecycle: "active" }, projectId)).toBe(false);
-    expect(chatThreadStandsInProject(undefined, undefined)).toBe(false);
+    expect(folderlessThreadStandsInProject({ lifecycle: "active", projectId }, undefined)).toBe(
+      false,
+    );
+    expect(folderlessThreadStandsInProject({ lifecycle: "active" }, projectId)).toBe(false);
+    expect(folderlessThreadStandsInProject(undefined, undefined)).toBe(false);
   });
 });
 

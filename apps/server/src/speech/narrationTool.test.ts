@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
-  decodeCodeThreadView,
+  decodeCheckoutThreadView,
   decodeImageGenerationScopeId,
   decodeNarrationOffer,
   decodeProject,
@@ -32,7 +32,7 @@ import type { ServiceOfferAnswer } from "../offers/serviceOfferDecision";
 import { ServiceOfferService } from "../offers/serviceOfferService";
 import { applyProtectedFilesChoice, currentProtectedFilesChoice } from "../process/secretGuard";
 import { threadWorkingDirectoryCurrent } from "../threadWorkingDirectoryAuthority";
-import { resolveCodeThreadCheckoutRoot } from "../wiring/canvas";
+import { resolveThreadCheckoutRoot } from "../wiring/canvas";
 import { resolveCurrentCodeTurnRoot } from "../wiring/codeRuntime";
 import { makeOpenAiCompatibleSpeechAdapter } from "./speechAdapter";
 import { createSpeechGates } from "./speechGates";
@@ -291,7 +291,7 @@ it("writes into a Code thread's linked git worktree rather than the main project
   const bindingRevisionId = id(3);
   const checkoutId = id(4);
   const head = git("rev-parse", "HEAD");
-  const view = decodeCodeThreadView({
+  const view = decodeCheckoutThreadView({
     thread: {
       id: id(1),
       projectId,
@@ -376,7 +376,7 @@ it("writes into a Code thread's linked git worktree rather than the main project
           String(threadId) === String(view.thread.id) ? view.thread : undefined,
         readProject: (readId) => (String(readId) === String(project.id) ? project : undefined),
         threadProjectAssetRoot: async ({ threadId, projectId: assetProjectId }) =>
-          resolveCodeThreadCheckoutRoot({
+          resolveThreadCheckoutRoot({
             threadId,
             projectId: assetProjectId,
             readThreadWithCheckout: (readThreadId) =>

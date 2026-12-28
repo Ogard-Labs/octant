@@ -73,7 +73,7 @@ import { ComposerMark } from "../composer/ComposerMark";
 import type { ComposerSuggestionOffer } from "../composer/useComposerSuggestionInput";
 import { ComposerPlace } from "../composer/ComposerPlace";
 import { ThreadComposer, type ThreadComposerRow } from "../composer/ThreadComposer";
-import { CodeThreadEnvironment } from "../environment/CodeThreadEnvironment";
+import { CheckoutEnvironment } from "../environment/CheckoutEnvironment";
 import { LibraryView } from "../extensions/LibraryView";
 import { buildLibrary } from "../extensions/libraryModel";
 import { ComposerProjectSelector } from "../projects/ComposerProjectSelector";
@@ -115,7 +115,7 @@ import {
   CODE_SOURCES,
   CODE_TAB,
   CODE_LINKED_ISSUES,
-  CODE_THREAD_PULL_REQUESTS,
+  CHECKOUT_THREAD_PULL_REQUESTS,
   CODE_TOUCHED_ISSUES,
   CODE_TRACKER_PORTS,
   FIELD_NOTES,
@@ -354,7 +354,7 @@ function NewThreadScene(props: {
         mode="code"
         onCancel={noop}
         onCoordinate={noop}
-        onCreateCodeThread={noop}
+        onCreateCheckoutThread={noop}
         onCreateThread={noop}
         onSelectHost={noop}
         onSelectProvider={noop}
@@ -405,7 +405,7 @@ function FolderlessDraftScene(props: { readonly toolsOff?: boolean }) {
             onCancel={noop}
             onSelectProvider={noop}
             onCreateThread={noop}
-            onCreateCodeThread={noop}
+            onCreateCheckoutThread={noop}
           />
         </ToolsOffStartContext.Provider>
       </NewTaskDraftScopeContext.Provider>
@@ -842,7 +842,7 @@ function UsageModelPicker() {
 /** The Environment section beside that thread, from the side panel's fixtures. */
 function ThreadEnvironmentScene() {
   return (
-    <CodeThreadEnvironment
+    <CheckoutEnvironment
       active
       automationClient={threadRoutinesClient()}
       environmentOpen
@@ -856,7 +856,7 @@ function ThreadEnvironmentScene() {
       usageDashboardClient={threadUsageClient()}
     >
       {null}
-    </CodeThreadEnvironment>
+    </CheckoutEnvironment>
   );
 }
 
@@ -1157,7 +1157,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
             <TrackerReferenceProvider ports={CODE_TRACKER_PORTS}>
               <PullRequestActionsContext.Provider value={pullRequestActions}>
                 <ThreadSubagentsContext value={subagentsRead(SUBAGENT_TRAY_ENTRIES)}>
-                  <CodeThreadEnvironment
+                  <CheckoutEnvironment
                     active
                     agentRunClient={SCENE_SUBAGENTS_CLIENT}
                     automationClient={threadRoutinesClient()}
@@ -1183,11 +1183,11 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
                     onOpenThreadPage={noop}
                     onUnlinkIssue={async () => undefined}
                     threadIssues={CODE_TOUCHED_ISSUES}
-                    threadPullRequests={CODE_THREAD_PULL_REQUESTS}
+                    threadPullRequests={CHECKOUT_THREAD_PULL_REQUESTS}
                     usageDashboardClient={threadUsageClient()}
                   >
                     {null}
-                  </CodeThreadEnvironment>
+                  </CheckoutEnvironment>
                 </ThreadSubagentsContext>
               </PullRequestActionsContext.Provider>
             </TrackerReferenceProvider>

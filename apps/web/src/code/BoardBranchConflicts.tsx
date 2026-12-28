@@ -1,5 +1,5 @@
 import type { CodeCheckoutIdentity, ThreadWithCheckout } from "@octant/contracts/code";
-import type { CodeThreadNavigationItem } from "./useCodeController";
+import type { CheckoutThreadNavigationItem } from "./useCodeController";
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import type { CodeBranchConflicts } from "@octant/contracts/code-branch-preview";
 import { useEffect, useState } from "react";
@@ -13,7 +13,7 @@ export interface ConflictScope {
   readonly current?: {
     readonly navigation: ReadonlyArray<
       Pick<
-        CodeThreadNavigationItem,
+        CheckoutThreadNavigationItem,
         | "threadId"
         | "projectId"
         | "checkoutChip"

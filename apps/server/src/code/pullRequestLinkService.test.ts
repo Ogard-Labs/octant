@@ -38,7 +38,7 @@ import {
   cachedGithubObservationFromHistory,
   ownPullRequestsFromHistory,
   pullRequestIdentitiesFromHistory,
-} from "./codeThreadMetadataService";
+} from "./checkoutThreadMetadataService";
 import {
   PullRequestLinkService,
   collectLegacyPullRequestLinks,

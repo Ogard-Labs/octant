@@ -6,7 +6,7 @@ import {
   type CodeCommand,
   type CodeCommandResult,
   type ThreadWithoutFolder,
-  type ChatThreadView,
+  type FolderlessThreadView,
   type ChatTurnId,
   type CodeOperationId,
   type ThreadWithCheckout,
@@ -19,14 +19,14 @@ import type { WindowId } from "@octant/contracts/shell";
 import {
   chatTurnsThrough,
   defaultDeliveryBranchIntent,
-  type CheckpointChatThreadFacts,
-  type CheckpointCodeThreadFacts,
+  type CheckpointFolderlessThreadFacts,
+  type CheckpointCheckoutThreadFacts,
 } from "@octant/domain";
 import type { ThreadCheckpointChatPort, ThreadCheckpointCodePort } from "./threadCheckpointService";
 
 export interface CheckpointChatPortDeps {
   readonly readThreadWithoutFolder: (threadId: ThreadId) => ThreadWithoutFolder | undefined;
-  readonly readChatThreadView: (threadId: ThreadId) => ChatThreadView | undefined;
+  readonly readFolderlessThreadView: (threadId: ThreadId) => FolderlessThreadView | undefined;
   readonly readProject: (projectId: ProjectId) => Project | undefined;
   readonly execute: (command: unknown) => Promise<unknown>;
 }
@@ -42,10 +42,13 @@ export interface CheckpointChatPortDeps {
  */
 export function createCheckpointChatPort(deps: CheckpointChatPortDeps): ThreadCheckpointChatPort {
   return {
-    facts: (threadId: ThreadId, turnId: ChatTurnId): CheckpointChatThreadFacts | undefined => {
+    facts: (
+      threadId: ThreadId,
+      turnId: ChatTurnId,
+    ): CheckpointFolderlessThreadFacts | undefined => {
       const thread = readToolEnabledThreadWithoutFolder(deps, threadId);
       if (thread === undefined) return undefined;
-      const view = deps.readChatThreadView(threadId);
+      const view = deps.readFolderlessThreadView(threadId);
       const project =
         thread.projectId === undefined ? undefined : deps.readProject(thread.projectId);
       return {
@@ -112,7 +115,7 @@ export function createCheckpointCodePort(deps: CheckpointCodePortDeps): ThreadCh
     facts: (
       threadId: ThreadId,
       operationId: CodeOperationId,
-    ): CheckpointCodeThreadFacts | undefined => {
+    ): CheckpointCheckoutThreadFacts | undefined => {
       const thread = deps.readThreadWithCheckout(threadId);
       if (thread === undefined) return undefined;
       const project = deps.readProject(thread.projectId);

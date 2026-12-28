@@ -98,7 +98,7 @@ function normalizeInstructions(instructions: string): string {
   return normalized;
 }
 
-export interface CreateChatThreadInput {
+export interface CreateFolderlessThreadInput {
   readonly id: ThreadId;
   readonly title: string;
   readonly projectId?: ProjectId;
@@ -117,7 +117,7 @@ export interface CreateChatThreadInput {
   readonly createdAt: UtcTimestamp;
 }
 
-export function createChatThread(input: CreateChatThreadInput): ThreadWithoutFolder {
+export function createFolderlessThread(input: CreateFolderlessThreadInput): ThreadWithoutFolder {
   const title = normalizeTitle(input.title);
   const instructions = normalizeInstructions(input.personalityInstructions);
 
@@ -827,14 +827,14 @@ export function transitionChatAttempt(
   });
 }
 
-export interface ArchiveChatThreadInput {
+export interface ArchiveFolderlessThreadInput {
   readonly expectedVersion: AggregateVersion;
   readonly updatedAt: UtcTimestamp;
 }
 
-export function archiveChatThread(
+export function archiveFolderlessThread(
   thread: ThreadWithoutFolder,
-  input: ArchiveChatThreadInput,
+  input: ArchiveFolderlessThreadInput,
 ): ThreadWithoutFolder {
   if (thread.lifecycle !== "active") {
     reject("thread-not-active", `Cannot archive thread that is ${thread.lifecycle}`);
@@ -844,14 +844,14 @@ export function archiveChatThread(
   return decodeThreadWithoutFolder(editThread(thread, { kind: "archive" }, input.updatedAt));
 }
 
-export interface RequestChatThreadDeletionInput {
+export interface RequestFolderlessThreadDeletionInput {
   readonly expectedVersion: AggregateVersion;
   readonly updatedAt: UtcTimestamp;
 }
 
-export function requestChatThreadDeletion(
+export function requestFolderlessThreadDeletion(
   thread: ThreadWithoutFolder,
-  input: RequestChatThreadDeletionInput,
+  input: RequestFolderlessThreadDeletionInput,
 ): ThreadWithoutFolder {
   if (thread.lifecycle === "deleting" || thread.lifecycle === "deleted") {
     reject("invalid-lifecycle", `Thread is already ${thread.lifecycle}`);

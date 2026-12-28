@@ -4,7 +4,7 @@ import type { AutomationServerReach } from "../automation/automationWorkDispatch
 import type { ServerConnection } from "./serverConnection";
 import { serverCodeCheckout } from "./serverProjectThreads";
 import type { ServerProjectStore } from "./serverProjectStore";
-import { serverWorkBindingRevisionId } from "./serverWorkThreads";
+import { serverWorkBindingRevisionId } from "./serverFolderThreads";
 import { serverCurrentBranch } from "./serverWorktrees";
 
 /**

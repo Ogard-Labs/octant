@@ -41,8 +41,8 @@ import { openSqlite } from "../persistence/sqlitePort";
 import { purgeThreadArtifacts } from "../persistence/threadArtifactPurge";
 import { createArchivedWorktrees } from "./archivedWorktrees";
 import {
-  createCodeThreadExtraFolderResolver,
-  resolveCodeThreadExtraFolders,
+  createCheckoutThreadExtraFolderResolver,
+  resolveCheckoutThreadExtraFolders,
   withProjectExtraFolders,
 } from "./codeProjectFolderRoot";
 import { createFakeCopyOnWriteClonePort } from "./copyOnWriteClone.test-support";
@@ -382,7 +382,7 @@ describe("ManagedWorktreeSetService and multi-repository worktree lifecycle", ()
 
     // Per-thread confinement roots: extra folders contain linked worktree + unlinked extra,
     // NEVER original checkouts of chosen repos or the shared thread folder.
-    const extraFolders = await resolveCodeThreadExtraFolders({
+    const extraFolders = await resolveCheckoutThreadExtraFolders({
       thread: f.thread,
       project: f.project,
       setReceipts: f.setReceipts,
@@ -404,7 +404,7 @@ describe("ManagedWorktreeSetService and multi-repository worktree lifecycle", ()
     };
     expect(readyWorktreeSet(halfLoaded)).toBeUndefined();
     expect(
-      await resolveCodeThreadExtraFolders({
+      await resolveCheckoutThreadExtraFolders({
         thread: f.thread,
         project: f.project,
         setReceipts: { loadSetForThread: async () => halfLoaded },
@@ -853,7 +853,7 @@ describe("ManagedWorktreeSetService and multi-repository worktree lifecycle", ()
         },
       ],
     });
-    const resolver = createCodeThreadExtraFolderResolver({
+    const resolver = createCheckoutThreadExtraFolderResolver({
       readProject: () => currentProject,
       setReceipts: f.setReceipts,
     });

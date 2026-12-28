@@ -12,7 +12,7 @@ import {
   type WindowId,
 } from "@octant/contracts";
 import { Schema } from "effect";
-import type { WorkThreadProjection } from "../work/workThreadProjection";
+import type { FolderThreadProjection } from "../work/folderThreadProjection";
 import type { PersistenceService } from "../persistence/persistenceService";
 import { isRoutineHostScope } from "../routineHostScope";
 import type { WindowReachReader } from "../windowReach";
@@ -32,7 +32,7 @@ export interface BrowserAuthorityResolverOptions {
   >;
   /** What a window shows; without it no window reaches a thread's browser. */
   readonly readWindowReach?: WindowReachReader;
-  readonly workThreads: Pick<WorkThreadProjection, "read">;
+  readonly folderThreads: Pick<FolderThreadProjection, "read">;
   /**
    * True when `scopeId` is a live device directly paired by the host's own
    * person (no desktop shell workspace is stored for it). Hub-introduced and
@@ -69,7 +69,7 @@ export class ServerBrowserAuthorityResolver implements BrowserAuthorityResolver 
       };
     }
     if (mode === "work") {
-      const thread = this.#options.workThreads.read(decodeThreadId(threadId));
+      const thread = this.#options.folderThreads.read(decodeThreadId(threadId));
       if (thread === undefined || thread.lifecycle !== "active") return undefined;
       const project = this.#options.persistence.readProject(thread.projectId);
       const provider = this.#options.persistence.readProviderInstance(thread.providerInstanceId);

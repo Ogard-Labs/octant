@@ -13,7 +13,7 @@ import {
   automationDefinitionFixture,
   automationRunForDefinition,
 } from "../automation/automationTestFixtures";
-import { deriveManagedWorktreeCheckoutId } from "../code/managedCodeThreadCreation";
+import { deriveManagedWorktreeCheckoutId } from "../code/managedCheckoutThreadCreation";
 import { deriveToolHostId } from "./browserAuthorityResolver";
 import {
   currentRoutineBrowserTarget,

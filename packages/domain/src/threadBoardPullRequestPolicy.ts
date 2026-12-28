@@ -71,7 +71,7 @@ export function deriveConservativeReadyToMerge(input: {
   return true;
 }
 
-export function matchPullRequestRowsToCodeThread(input: {
+export function matchPullRequestRowsToCheckoutThread(input: {
   readonly threadId: string;
   readonly rows: ReadonlyArray<CodeProjectPullRequestRow>;
 }): ReadonlyArray<ThreadBoardPullRequestJoinRow> {

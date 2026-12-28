@@ -4,7 +4,7 @@ import {
   type ThreadId,
   decodeThreadDialogueMessageInput,
   decodeThreadDialogueResult,
-  type ChatThreadView,
+  type FolderlessThreadView,
   type MentionableThreadId,
   type MessageSender,
   type ProviderToolDefinition,
@@ -23,13 +23,13 @@ export interface ThreadDialogueServiceOptions {
     windowId: WindowId,
     threadIds: ReadonlyArray<MentionableThreadId>,
   ) => Promise<ReadonlyArray<{ readonly threadId: MentionableThreadId; readonly title: string }>>;
-  readonly readThreadWithoutFolder: (threadId: ThreadId) => ChatThreadView;
+  readonly readThreadWithoutFolder: (threadId: ThreadId) => FolderlessThreadView;
   /**
    * Whether a mentioned id names a Chat thread at all. A turn that mentions
    * only Work or Code threads is not offered the ask, because every call would
    * refuse; the call still re-resolves its target on the window's authority.
    */
-  readonly isChatThread: (threadId: string) => boolean;
+  readonly isThreadWithoutFolder: (threadId: string) => boolean;
   readonly executeChat: (
     command: unknown,
     context: {
@@ -78,7 +78,7 @@ export class ThreadDialogueService {
     const chatTargetIds = input.targetThreadIds.filter(
       (threadId) =>
         String(threadId) !== String(input.sourceThreadId) &&
-        this.#options.isChatThread(String(threadId)),
+        this.#options.isThreadWithoutFolder(String(threadId)),
     );
     const firstTarget = chatTargetIds[0];
     if (firstTarget === undefined) return undefined;
@@ -274,7 +274,7 @@ function turnIdFromResult(value: unknown): string | undefined {
  * The text a turn answered with: its completed attempts' assistant replies,
  * joined. Absent when the turn has no completed attempt or answered nothing.
  */
-export function extractReply(view: ChatThreadView, turnId: string): string | undefined {
+export function extractReply(view: FolderlessThreadView, turnId: string): string | undefined {
   const turn = view.turns.find((candidate) => String(candidate.id) === turnId);
   if (turn === undefined) return undefined;
   const contents = new Map(view.contents.map((content) => [String(content.contentId), content]));

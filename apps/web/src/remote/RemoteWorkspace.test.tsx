@@ -8,11 +8,11 @@ import type { ProjectTerminalClient } from "@octant/client-runtime/project-termi
 import type { ProviderClient } from "@octant/client-runtime/provider-client";
 import type { WorkMutationClient } from "@octant/client-runtime/work-mutation-client";
 import type { WorkRequestClient } from "@octant/client-runtime/work-request-client";
-import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client";
+import type { FolderThreadClient } from "@octant/client-runtime/folder-thread-client";
 import type { WorkTurnClient } from "@octant/client-runtime/work-turn-client";
 import {
   decodeChatBootstrap,
-  decodeChatThreadView,
+  decodeFolderlessThreadView,
   type ThreadWithoutFolder,
 } from "@octant/contracts/chat";
 import {
@@ -28,9 +28,9 @@ import {
   decodeProviderInstance,
   decodeProviderObservedState,
   decodeThreadWithFolderGrant,
-  decodeWorkThreadBootstrap,
-  decodeWorkThreadTranscript,
-  decodeWorkThreadTranscriptWindow,
+  decodeFolderThreadBootstrap,
+  decodeFolderThreadTranscript,
+  decodeFolderThreadTranscriptWindow,
   type CodeBootstrap,
 } from "@octant/contracts";
 import { decodeCommandCredentialResult } from "@octant/contracts/command-credentials";
@@ -70,7 +70,7 @@ function unused<T extends object>(label: string): T {
 }
 
 function workClients(
-  workThread: Pick<WorkThreadClient, "bootstrap" | "navigation">,
+  folderThread: Pick<FolderThreadClient, "bootstrap" | "navigation">,
   replyDetailRead: RemoteProductClients["replyDetail"]["read"] = async () => undefined,
 ): RemoteProductClients {
   return {
@@ -124,10 +124,10 @@ function workClients(
         throw new Error("provider.probe is unused");
       },
     } satisfies ProviderClient,
-    workThread: {
-      ...unused<WorkThreadClient>("workThread"),
-      bootstrap: workThread.bootstrap,
-      navigation: workThread.navigation,
+    folderThread: {
+      ...unused<FolderThreadClient>("folderThread"),
+      bootstrap: folderThread.bootstrap,
+      navigation: folderThread.navigation,
     },
     workTurn: unused<WorkTurnClient>("workTurn"),
     workMutation: unused<WorkMutationClient>("workMutation"),
@@ -258,7 +258,7 @@ function coordinatorFixture() {
   } as unknown as CodeClient;
   const clients = {
     ...workClients({
-      bootstrap: async () => decodeWorkThreadBootstrap({ threads: [] }),
+      bootstrap: async () => decodeFolderThreadBootstrap({ threads: [] }),
       navigation: async () => ({ threads: [], runtime: [] }),
     }),
     canvas: {
@@ -274,11 +274,13 @@ describe("RemoteWorkspace", () => {
   it("selects just the intended thread when two kinds share the same id", async () => {
     const { clients, coordinator, code } = coordinatorFixture();
     const work = decodeThreadWithFolderGrant({ ...hostCreatedThread(), id: coordinator.id });
-    const workThread = {
-      ...clients.workThread,
-      bootstrap: async () => decodeWorkThreadBootstrap({ threads: [work] }),
+    const folderThread = {
+      ...clients.folderThread,
+      bootstrap: async () => decodeFolderThreadBootstrap({ threads: [work] }),
     };
-    render(<RemoteWorkspace clients={{ ...clients, workThread }} connected mode="code" readOnly />);
+    render(
+      <RemoteWorkspace clients={{ ...clients, folderThread }} connected mode="code" readOnly />,
+    );
     const list = within(await screen.findByRole("navigation", { name: "Thread list" }));
     const other = await list.findByRole("button", { name: work.title });
     const target = await list.findByRole("button", { name: coordinator.title });
@@ -345,7 +347,7 @@ describe("RemoteWorkspace", () => {
   it("lists a host-created Work thread after navigation refresh without remounting", async () => {
     vi.useFakeTimers();
     let threads: ReturnType<typeof hostCreatedThread>[] = [];
-    const bootstrap = vi.fn(async () => decodeWorkThreadBootstrap({ threads }));
+    const bootstrap = vi.fn(async () => decodeFolderThreadBootstrap({ threads }));
     const navigation = vi.fn(async () => ({ threads, runtime: [] }));
     render(
       <RemoteWorkspace clients={workClients({ bootstrap, navigation })} connected mode="work" />,
@@ -371,7 +373,7 @@ describe("RemoteWorkspace", () => {
   it("re-reads Work navigation after a change notice for a person-paired browser, and not on a five-second timer", async () => {
     vi.useFakeTimers();
     let threads: ReturnType<typeof hostCreatedThread>[] = [];
-    const bootstrap = vi.fn(async () => decodeWorkThreadBootstrap({ threads }));
+    const bootstrap = vi.fn(async () => decodeFolderThreadBootstrap({ threads }));
     const navigation = vi.fn(async () => ({ threads, runtime: [] }));
     const quiet: MachineChangeRevisions = {
       computerUse: 0,
@@ -429,7 +431,7 @@ describe("RemoteWorkspace", () => {
 
   it("reads the host's reply detail when it opens and again when the window regains focus", async () => {
     const read = vi.fn(async () => ({ defaultLevel: "high" as const, threads: [] }));
-    const bootstrap = vi.fn(async () => decodeWorkThreadBootstrap({ threads: [] }));
+    const bootstrap = vi.fn(async () => decodeFolderThreadBootstrap({ threads: [] }));
     const navigation = vi.fn(async () => ({ threads: [], runtime: [] }));
     render(
       <RemoteWorkspace
@@ -1146,7 +1148,7 @@ describe("RemoteWorkspace", () => {
       })),
     } as unknown as CodeClient;
     const baseClients = workClients({
-      bootstrap: async () => decodeWorkThreadBootstrap({ threads: [] }),
+      bootstrap: async () => decodeFolderThreadBootstrap({ threads: [] }),
       navigation: async () => ({ threads: [], runtime: [] }),
     });
     const clients: RemoteProductClients = {
@@ -1610,7 +1612,7 @@ describe("RemoteWorkspace", () => {
   });
 
   it("shows Server Project vitals in Work Thread tools only for an authorized host-person session", async () => {
-    const workThread = hostCreatedThread();
+    const folderThread = hostCreatedThread();
     const resources = vi.fn(async () => ({
       status: "ready" as const,
       snapshot: {
@@ -1623,7 +1625,7 @@ describe("RemoteWorkspace", () => {
     const readServerProjects = vi.fn(async () => ({
       projects: [
         {
-          id: workThread.projectId,
+          id: folderThread.projectId,
           serverId: "80000000-0000-4000-8000-000000000088" as never,
           name: "Work Box",
           folder: "/srv/work",
@@ -1636,8 +1638,8 @@ describe("RemoteWorkspace", () => {
       ],
     }));
     const baseWork = workClients({
-      bootstrap: async () => decodeWorkThreadBootstrap({ threads: [workThread] }),
-      navigation: async () => ({ threads: [workThread], runtime: [] }),
+      bootstrap: async () => decodeFolderThreadBootstrap({ threads: [folderThread] }),
+      navigation: async () => ({ threads: [folderThread], runtime: [] }),
     });
     const workServerClients: RemoteProductClients = {
       ...baseWork,
@@ -1657,14 +1659,14 @@ describe("RemoteWorkspace", () => {
       projectTerminal: {
         execute: vi.fn(async () => ({
           kind: "project-shells-running" as const,
-          projectId: workThread.projectId,
+          projectId: folderThread.projectId,
           shells: [],
         })),
       },
-      workThread: {
-        ...baseWork.workThread,
-        readFollowUp: vi.fn(async () => ({ threadId: workThread.id, followUpVersion: 0 })),
-      } as unknown as WorkThreadClient,
+      folderThread: {
+        ...baseWork.folderThread,
+        readFollowUp: vi.fn(async () => ({ threadId: folderThread.id, followUpVersion: 0 })),
+      } as unknown as FolderThreadClient,
       workTurn: {
         list: vi.fn(async () => ({ turns: [] })),
         window: vi.fn(async () => ({ turns: [], hasEarlier: false })),
@@ -1698,7 +1700,7 @@ describe("RemoteWorkspace", () => {
     const vitalsPanel = await screen.findByRole("region", { name: "Vitals" });
     expect(await within(vitalsPanel).findByText("8 cores")).toBeVisible();
     expect(within(vitalsPanel).getByText("27%")).toBeVisible();
-    expect(resources).toHaveBeenCalledWith(String(workThread.projectId), expect.any(AbortSignal));
+    expect(resources).toHaveBeenCalledWith(String(folderThread.projectId), expect.any(AbortSignal));
     unmount();
 
     readServerProjects.mockClear();
@@ -2030,7 +2032,7 @@ describe("RemoteWorkspace", () => {
     }));
     const base = workClients(
       {
-        bootstrap: async () => decodeWorkThreadBootstrap({ threads: [thread] }),
+        bootstrap: async () => decodeFolderThreadBootstrap({ threads: [thread] }),
         navigation: async () => ({ threads: [thread], runtime: [] }),
       },
       async () => ({ defaultLevel: "medium", threads: [] }),
@@ -2540,7 +2542,7 @@ describe("RemoteWorkspace", () => {
     });
 
     function pairedChatView(id: string, title: string) {
-      return decodeChatThreadView({
+      return decodeFolderlessThreadView({
         thread: {
           id,
           title,
@@ -2570,7 +2572,7 @@ describe("RemoteWorkspace", () => {
       thread: ChatClient["thread"],
     ): RemoteProductClients {
       const baseClients = workClients({
-        bootstrap: async () => decodeWorkThreadBootstrap({ threads: [] }),
+        bootstrap: async () => decodeFolderThreadBootstrap({ threads: [] }),
         navigation: async () => ({ threads: [], runtime: [] }),
       });
       return {
@@ -2599,7 +2601,7 @@ describe("RemoteWorkspace", () => {
 
     const chatView = pairedChatView("22000000-0000-4000-8000-000000000001", "Paired chat");
     const olderView = pairedChatView("22000000-0000-4000-8000-000000000002", "Private chat");
-    const restrictedView = decodeChatThreadView({
+    const restrictedView = decodeFolderlessThreadView({
       ...olderView,
       thread: { ...olderView.thread, toolsOff: true, restartContinuationOff: true },
     });
@@ -2659,8 +2661,8 @@ describe("RemoteWorkspace", () => {
 
     it("shows and clears the outside-content mark in host-person-paired Chat and Work threads", async () => {
       const user = userEvent.setup();
-      const chatThreadId = chatView.thread.id;
-      const chatTaint = fakeOutsideContentClient(chatThreadId, 2);
+      const folderlessThreadId = chatView.thread.id;
+      const chatTaint = fakeOutsideContentClient(folderlessThreadId, 2);
       const chatClients: RemoteProductClients = {
         ...pairedChatClients([chatView.thread], async () => chatView),
         externalContent: chatTaint.externalContent,
@@ -2680,18 +2682,18 @@ describe("RemoteWorkspace", () => {
       await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
       expect(chatTaint.clearExternalContent).toHaveBeenCalledWith({
         mode: "chat",
-        threadId: chatThreadId,
+        threadId: folderlessThreadId,
         expectedVersion: 2,
       });
       unmount();
 
-      const workThread = hostCreatedThread();
-      const workTaint = fakeOutsideContentClient(String(workThread.id), 3);
-      const workBootstrap = decodeWorkThreadBootstrap({ threads: [workThread] });
+      const folderThread = hostCreatedThread();
+      const workTaint = fakeOutsideContentClient(String(folderThread.id), 3);
+      const workBootstrap = decodeFolderThreadBootstrap({ threads: [folderThread] });
       const workTestClients: RemoteProductClients = {
         ...workClients({
           bootstrap: async () => workBootstrap,
-          navigation: async () => ({ threads: [workThread], runtime: [] }),
+          navigation: async () => ({ threads: [folderThread], runtime: [] }),
         }),
         project: {
           ...unused<ProjectClient>("project"),
@@ -2701,20 +2703,20 @@ describe("RemoteWorkspace", () => {
           ...unused<RemoteProductClients["canvas"]>("canvas"),
           threadReferenceCards: async () => ({ cards: [] }) as never,
         },
-        workThread: {
-          ...unused<WorkThreadClient>("workThread"),
+        folderThread: {
+          ...unused<FolderThreadClient>("folderThread"),
           bootstrap: vi.fn(async () => workBootstrap),
-          navigation: vi.fn(async () => ({ threads: [workThread], runtime: [] })),
-        } as unknown as WorkThreadClient,
+          navigation: vi.fn(async () => ({ threads: [folderThread], runtime: [] })),
+        } as unknown as FolderThreadClient,
         workTurn: {
           ...unused<WorkTurnClient>("workTurn"),
           transcript: vi.fn(async () =>
-            decodeWorkThreadTranscript({ threadId: workThread.id, turns: [] }),
+            decodeFolderThreadTranscript({ threadId: folderThread.id, turns: [] }),
           ),
           transcriptWindow: vi.fn(async () =>
-            decodeWorkThreadTranscriptWindow({
+            decodeFolderThreadTranscriptWindow({
               version: 1,
-              threadId: workThread.id,
+              threadId: folderThread.id,
               turns: [],
               liveCursor: 0,
               hasEarlier: false,
@@ -2755,7 +2757,7 @@ describe("RemoteWorkspace", () => {
       await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
       expect(workTaint.clearExternalContent).toHaveBeenCalledWith({
         mode: "work",
-        threadId: String(workThread.id),
+        threadId: String(folderThread.id),
         expectedVersion: 3,
       });
     });
@@ -3234,7 +3236,7 @@ describe("RemoteWorkspace", () => {
     });
     const chatClients = {
       ...workClients({
-        bootstrap: async () => decodeWorkThreadBootstrap({ threads: [] }),
+        bootstrap: async () => decodeFolderThreadBootstrap({ threads: [] }),
         navigation: async () => ({ threads: [], runtime: [] }),
       }),
       project: {
@@ -3330,7 +3332,7 @@ describe("RemoteWorkspace", () => {
     });
     const workFixtureClients = {
       ...workClients({
-        bootstrap: async () => decodeWorkThreadBootstrap({ threads: [thread] }),
+        bootstrap: async () => decodeFolderThreadBootstrap({ threads: [thread] }),
         navigation: async () => ({ threads: [thread], runtime: [] }),
       }),
       canvas: {
@@ -3352,14 +3354,14 @@ describe("RemoteWorkspace", () => {
         execute: vi.fn(),
         probe: vi.fn(),
       } as unknown as ProviderClient,
-      workThread: {
-        ...unused<WorkThreadClient>("workThread"),
-        bootstrap: async () => decodeWorkThreadBootstrap({ threads: [thread] }),
+      folderThread: {
+        ...unused<FolderThreadClient>("folderThread"),
+        bootstrap: async () => decodeFolderThreadBootstrap({ threads: [thread] }),
         navigation: async () => ({ threads: [thread], runtime: [] }),
         read: async () => ({ thread, lastSequence: 0 }),
         readFollowUp: async () => ({ threadId: thread.id, followUpVersion: 0 }),
         execute: vi.fn(),
-      } as unknown as WorkThreadClient,
+      } as unknown as FolderThreadClient,
       workTurn: {
         ...unused<WorkTurnClient>("workTurn"),
         transcript: async () => ({

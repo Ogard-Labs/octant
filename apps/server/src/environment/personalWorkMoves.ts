@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import {
   THREAD_TERMINAL_SESSION_AGGREGATE,
   decodeProjectId,
-  decodeWorkThreadCommand,
+  decodeFolderThreadCommand,
   decodeThreadId,
   type Thread,
   type WindowId,
@@ -25,8 +25,8 @@ import { readMoveThread } from "./moveThread";
 import type { PersistenceService } from "../persistence/persistenceService";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import type { ThreadExportService } from "../threadExportService";
-import type { WorkThreadProjection } from "../work/workThreadProjection";
-import type { WorkThreadService } from "../work/workThreadService";
+import type { FolderThreadProjection } from "../work/folderThreadProjection";
+import type { FolderThreadService } from "../work/folderThreadService";
 import {
   restoreScratchDocuments,
   scratchDocuments,
@@ -101,7 +101,7 @@ function portableTurn(turn: WorkTurnState) {
 export function workMoveCommand(move: PersonalMove, threadId: string, title: string) {
   if (!move.work) throw new Error("Missing Work Project.");
   const { project, source } = move.work;
-  return decodeWorkThreadCommand({
+  return decodeFolderThreadCommand({
     kind: "create-work-thread",
     threadId,
     projectId: project.projectId,
@@ -117,8 +117,8 @@ export function workMoveCommand(move: PersonalMove, threadId: string, title: str
 
 export function personalWorkMoves(options: {
   readonly persistence: PersistenceService;
-  readonly service: WorkThreadService;
-  readonly projection: WorkThreadProjection;
+  readonly service: FolderThreadService;
+  readonly projection: FolderThreadProjection;
   readonly turnProjection: {
     readonly listForThread: (id: ThreadId) => ReadonlyArray<WorkTurnState>;
   };

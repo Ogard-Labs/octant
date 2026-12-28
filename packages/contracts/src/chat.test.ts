@@ -24,10 +24,10 @@ import {
   ChatSettings,
   decodeChatSettings,
   decodeThreadWithoutFolder,
-  decodeChatThreadView,
-  decodeChatThreadWindow,
-  decodeChatThreadWindowRequest,
-  MAX_CHAT_THREAD_WINDOW_TURNS,
+  decodeFolderlessThreadView,
+  decodeFolderlessThreadWindow,
+  decodeFolderlessThreadWindowRequest,
+  MAX_FOLDERLESS_THREAD_WINDOW_TURNS,
   decodeChatTranscriptSearch,
   decodeChatTurn,
   decodeChatTurnRouteDecision,
@@ -500,7 +500,7 @@ describe("chat contracts", () => {
     ).toThrow();
   });
 
-  it("decodes ChatThreadView with decoded transcript content, attachments, citations, work, and follow-up", () => {
+  it("decodes FolderlessThreadView with decoded transcript content, attachments, citations, work, and follow-up", () => {
     const view = {
       thread: threadFixture,
       turns: [turnFixture],
@@ -563,9 +563,9 @@ describe("chat contracts", () => {
         createdAt: now,
       },
     } as const;
-    expect(decodeChatThreadView(view)).toEqual(view);
+    expect(decodeFolderlessThreadView(view)).toEqual(view);
     expect(() =>
-      decodeChatThreadView({
+      decodeFolderlessThreadView({
         ...view,
         turns: [{ ...turnFixture, attempts: [{ ...attemptFixture, outcome: "unknown" }] }],
       }),
@@ -1274,7 +1274,7 @@ describe("chat contracts", () => {
       expect(event.kind).toBe("turn-route-decided");
     });
 
-    it("decodes ChatThreadView with an optional array of route decisions", () => {
+    it("decodes FolderlessThreadView with an optional array of route decisions", () => {
       const withDecisions = {
         thread: threadFixture,
         turns: [turnFixture],
@@ -1294,10 +1294,10 @@ describe("chat contracts", () => {
           },
         ],
       } as const;
-      expect(decodeChatThreadView(withDecisions)).toEqual(withDecisions);
+      expect(decodeFolderlessThreadView(withDecisions)).toEqual(withDecisions);
       const withoutDecisions = { ...withDecisions, routeDecisions: undefined };
       delete (withoutDecisions as { routeDecisions?: unknown }).routeDecisions;
-      expect(decodeChatThreadView(withoutDecisions).routeDecisions).toBeUndefined();
+      expect(decodeFolderlessThreadView(withoutDecisions).routeDecisions).toBeUndefined();
     });
   });
 
@@ -1421,7 +1421,7 @@ describe("Chat thread windows", () => {
   };
 
   it("decodes a window with its bounds and refuses a field it does not name", () => {
-    const window = decodeChatThreadWindow({
+    const window = decodeFolderlessThreadWindow({
       version: 1,
       view,
       hasEarlier: true,
@@ -1432,7 +1432,7 @@ describe("Chat thread windows", () => {
     expect(window.supersededTurnCount).toBe(2);
     for (const excess of [{ cursor: "next" }, { activeTurnCount: 1 }]) {
       expect(() =>
-        decodeChatThreadWindow({
+        decodeFolderlessThreadWindow({
           version: 1,
           view,
           hasEarlier: false,
@@ -1446,11 +1446,11 @@ describe("Chat thread windows", () => {
 
   it("refuses a window that carries more turns than one page holds", () => {
     expect(() =>
-      decodeChatThreadWindow({
+      decodeFolderlessThreadWindow({
         version: 1,
         view: {
           ...view,
-          turns: Array.from({ length: MAX_CHAT_THREAD_WINDOW_TURNS + 1 }, () => turnFixture),
+          turns: Array.from({ length: MAX_FOLDERLESS_THREAD_WINDOW_TURNS + 1 }, () => turnFixture),
         },
         hasEarlier: false,
         hasLater: false,
@@ -1460,23 +1460,24 @@ describe("Chat thread windows", () => {
   });
 
   it("bounds a window request to one page and at most one anchor", () => {
-    expect(decodeChatThreadWindowRequest({ limit: 30 }).limit).toBe(30);
+    expect(decodeFolderlessThreadWindowRequest({ limit: 30 }).limit).toBe(30);
     for (const anchor of ["before", "after", "through"] as const) {
       expect(
-        decodeChatThreadWindowRequest({ limit: MAX_CHAT_THREAD_WINDOW_TURNS, [anchor]: ids.turn })[
-          anchor
-        ],
+        decodeFolderlessThreadWindowRequest({
+          limit: MAX_FOLDERLESS_THREAD_WINDOW_TURNS,
+          [anchor]: ids.turn,
+        })[anchor],
       ).toBe(ids.turn);
     }
     for (const invalid of [
       { limit: 0 },
-      { limit: MAX_CHAT_THREAD_WINDOW_TURNS + 1 },
+      { limit: MAX_FOLDERLESS_THREAD_WINDOW_TURNS + 1 },
       { limit: 1.5 },
       { limit: 30, before: "not-a-turn" },
       { limit: 30, before: ids.turn, through: ids.turn },
       { limit: 30, cursor: ids.turn },
     ]) {
-      expect(() => decodeChatThreadWindowRequest(invalid)).toThrow();
+      expect(() => decodeFolderlessThreadWindowRequest(invalid)).toThrow();
     }
   });
 });

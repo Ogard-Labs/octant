@@ -5,7 +5,7 @@ import {
   type ThreadWithFolderGrant,
 } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
-import type { WorkBoardRuntimeActivity } from "../work/workThreadBoardService";
+import type { WorkBoardRuntimeActivity } from "../work/folderBoardService";
 import { workSiblingThreadSource, type WorkSiblingThreadEvidence } from "./workSiblingThreadSource";
 
 const created = "2026-11-01T06:00:00.000Z";
@@ -13,7 +13,7 @@ const projectA = "a2000000-0000-4000-8000-000000000001";
 const projectB = "b2000000-0000-4000-8000-000000000001";
 const windowId = "a2000000-0000-4000-8000-0000000000ff" as WindowId;
 
-function workThread(
+function folderThread(
   id: string,
   overrides: Partial<Record<keyof ThreadWithFolderGrant, unknown>> = {},
 ) {
@@ -49,11 +49,11 @@ function evidenceFor(
 
 describe("Work sibling-thread source", () => {
   it("files a Work thread's state by the activity the Work board reads", () => {
-    const running = workThread("a2000000-0000-4000-8000-000000000011");
-    const asking = workThread("a2000000-0000-4000-8000-000000000012");
-    const interrupted = workThread("a2000000-0000-4000-8000-000000000013");
-    const decided = workThread("a2000000-0000-4000-8000-000000000014");
-    const fresh = workThread("a2000000-0000-4000-8000-000000000015");
+    const running = folderThread("a2000000-0000-4000-8000-000000000011");
+    const asking = folderThread("a2000000-0000-4000-8000-000000000012");
+    const interrupted = folderThread("a2000000-0000-4000-8000-000000000013");
+    const decided = folderThread("a2000000-0000-4000-8000-000000000014");
+    const fresh = folderThread("a2000000-0000-4000-8000-000000000015");
     const source = workSiblingThreadSource(
       evidenceFor(
         [running, asking, interrupted, decided, fresh],
@@ -82,12 +82,20 @@ describe("Work sibling-thread source", () => {
   });
 
   it("lists the asked Project's Work threads and marks Done, archived, and deleting ones closed", () => {
-    const open = workThread("a2000000-0000-4000-8000-000000000021");
-    const done = workThread("a2000000-0000-4000-8000-000000000022", { completionConfirmed: true });
-    const completed = workThread("a2000000-0000-4000-8000-000000000023", { completedAt: created });
-    const archived = workThread("a2000000-0000-4000-8000-000000000024", { lifecycle: "archived" });
-    const deleting = workThread("a2000000-0000-4000-8000-000000000025", { lifecycle: "deleting" });
-    const elsewhere = workThread("a2000000-0000-4000-8000-000000000026", { projectId: projectB });
+    const open = folderThread("a2000000-0000-4000-8000-000000000021");
+    const done = folderThread("a2000000-0000-4000-8000-000000000022", {
+      completionConfirmed: true,
+    });
+    const completed = folderThread("a2000000-0000-4000-8000-000000000023", {
+      completedAt: created,
+    });
+    const archived = folderThread("a2000000-0000-4000-8000-000000000024", {
+      lifecycle: "archived",
+    });
+    const deleting = folderThread("a2000000-0000-4000-8000-000000000025", {
+      lifecycle: "deleting",
+    });
+    const elsewhere = folderThread("a2000000-0000-4000-8000-000000000026", { projectId: projectB });
     const source = workSiblingThreadSource(
       evidenceFor([open, done, completed, archived, deleting, elsewhere]),
       windowId,
@@ -107,7 +115,7 @@ describe("Work sibling-thread source", () => {
   });
 
   it("reads a transcript through the Work mention read for the turn's window", async () => {
-    const target = workThread("a2000000-0000-4000-8000-000000000031");
+    const target = folderThread("a2000000-0000-4000-8000-000000000031");
     const evidence = evidenceFor([target]);
     const source = workSiblingThreadSource(evidence, windowId);
     const observeAnswerProvider = vi.fn();

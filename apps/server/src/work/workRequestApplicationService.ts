@@ -11,7 +11,7 @@ import {
 } from "@octant/contracts";
 import type { EventActor } from "@octant/contracts";
 import type { WorkRequestService, WorkRequestServiceResult } from "./workRequestService";
-import { WorkThreadServiceError } from "./workThreadService";
+import { FolderThreadServiceError } from "./folderThreadService";
 
 const MAX_WORK_REQUEST_LIST_LIMIT = 128;
 
@@ -92,7 +92,7 @@ export class WorkRequestApplicationService {
       const thread = await this.#threads
         .thread(windowId, String(threadId))
         .catch((error: unknown) => {
-          if (error instanceof WorkThreadServiceError && error.failure.category === "invalid") {
+          if (error instanceof FolderThreadServiceError && error.failure.category === "invalid") {
             return undefined;
           }
           throw error;

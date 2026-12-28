@@ -104,7 +104,7 @@ import {
   toolEgressLaunchTaintReference,
   ToolEgressRules,
 } from "../harness/nativeHarnessEgressRules";
-import { isNativeHarnessDriverKind, workThreadAccessOf } from "@octant/domain";
+import { isNativeHarnessDriverKind, folderAccessOf } from "@octant/domain";
 import type { ServerStart } from "./serverShape";
 import type { AuthorityWiring } from "./authority";
 import type { AgentRunsWiring } from "./agentRuns";
@@ -245,7 +245,7 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
             projectId: thread.projectId,
             commandsProxied: harnessCommandsProxied(
               thread.providerInstanceId,
-              checkout ? thread.executionPolicy : workThreadAccessOf(thread.access).executionPolicy,
+              checkout ? thread.executionPolicy : folderAccessOf(thread.access).executionPolicy,
               checkout ? "code" : "work",
               thread.fullAccessSandbox,
             ),
@@ -736,7 +736,7 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
           project: projectId === undefined ? undefined : persistence.readProject(projectId),
           projectFolder: folder,
           threads: persistence.readThreadsWithCheckout(),
-          readCheckout: (threadId) => persistence.readCodeThreadView(threadId)?.checkout,
+          readCheckout: (threadId) => persistence.readCheckoutThreadView(threadId)?.checkout,
           loadReceipt: (receiptId) => managedWorktreeReceipts.load(receiptId),
           loadManagedSetForThread: (threadId) =>
             managedWorktreeSetReceipts.loadSetForThread(threadId),

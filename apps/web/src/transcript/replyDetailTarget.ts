@@ -10,17 +10,17 @@ import type { ReplyDetailThread } from "@octant/domain/reply-detail-policy";
  */
 export function replyDetailThreadInFront(input: {
   readonly activeMode: OctantMode;
-  readonly chatThreadId: string | undefined;
-  readonly workThreadId: string | undefined;
-  readonly codeThreadId: string | undefined;
+  readonly folderlessThreadId: string | undefined;
+  readonly folderThreadId: string | undefined;
+  readonly checkoutThreadId: string | undefined;
   readonly covered: boolean;
 }): ReplyDetailThread | undefined {
   if (input.covered) return undefined;
   const threadId =
     input.activeMode === "chat"
-      ? input.chatThreadId
+      ? input.folderlessThreadId
       : input.activeMode === "work"
-        ? input.workThreadId
-        : input.codeThreadId;
+        ? input.folderThreadId
+        : input.checkoutThreadId;
   return threadId === undefined ? undefined : { mode: input.activeMode, threadId };
 }

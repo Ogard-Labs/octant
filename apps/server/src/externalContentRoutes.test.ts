@@ -403,7 +403,7 @@ describe("the thread's own mode, read through its message queue", () => {
         live.thread
           ? { id: threadId, lifecycle: "active", providerInstanceId: actorId }
           : undefined,
-      readChatThreadView: () => undefined,
+      readFolderlessThreadView: () => undefined,
       readThreadWithCheckout: () => ({
         id: threadId,
         lifecycle: "active",
@@ -503,7 +503,7 @@ describe("a thread with a message still in its queue", () => {
           lifecycle: "active",
           providerInstanceId: actorId,
         }),
-        readChatThreadView: () => undefined,
+        readFolderlessThreadView: () => undefined,
         readProject: () => undefined,
         readProviderInstance: () => undefined,
       },

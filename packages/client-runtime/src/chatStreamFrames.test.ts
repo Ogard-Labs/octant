@@ -3,11 +3,11 @@ import {
   decodeChatAttempt,
   decodeChatContentBody,
   decodeChatEventFrame,
-  decodeChatThreadView,
+  decodeFolderlessThreadView,
   type ChatAttempt,
   type ChatContentBody,
   type ChatEventFrame,
-  type ChatThreadView,
+  type FolderlessThreadView,
 } from "@octant/contracts/chat";
 import { describe, expect, it } from "vitest";
 import { applyChatAttemptFrame } from "./chatStreamFrames";
@@ -57,8 +57,8 @@ function view(
   attempts: ReadonlyArray<ChatAttempt>,
   contents: ReadonlyArray<ChatContentBody>,
   lastSequence = 4,
-): ChatThreadView {
-  return decodeChatThreadView({
+): FolderlessThreadView {
+  return decodeFolderlessThreadView({
     thread: {
       id: threadId,
       title: "Planning",

@@ -22,7 +22,7 @@ const thread = {
 };
 let approvalPending = false;
 let decisions = 0;
-let refuseChatThreadOpen: string | undefined;
+let refuseFolderlessThreadOpen: string | undefined;
 const approval = {
   id: "70000000-0000-4000-8000-000000000001",
   toolName: "bash",
@@ -86,7 +86,7 @@ const session = {
       };
     if (path.startsWith("/api/chat/threads/")) {
       const openedId = path.slice("/api/chat/threads/".length);
-      if (openedId === refuseChatThreadOpen)
+      if (openedId === refuseFolderlessThreadOpen)
         return { status: 403, body: { message: "Thread open refused." } };
       return {
         status: 200,
@@ -202,7 +202,7 @@ for (const width of [70, 80, 100, 160]) {
       await test.waitForFrame((next) => next.split("\n", 1)[0]?.includes("Waiting task") === true);
       if (!test.captureCharFrame().includes("unsent text stays here"))
         throw new Error("Ctrl+J replaced the unsent composer text");
-      refuseChatThreadOpen = threadId;
+      refuseFolderlessThreadOpen = threadId;
       test.mockInput.pressKey("j", { ctrl: true });
       await test.waitForFrame((next) => next.includes("Thread open refused."));
       if (!test.captureCharFrame().includes("unsent text stays here"))
@@ -216,8 +216,8 @@ for (const width of [70, 80, 100, 160]) {
   }
 }
 
-const codeThreadId = "66000000-0000-4000-8000-000000000001";
-const waitingCodeThreadId = "66000000-0000-4000-8000-000000000002";
+const checkoutThreadId = "66000000-0000-4000-8000-000000000001";
+const waitingCheckoutThreadId = "66000000-0000-4000-8000-000000000002";
 const codeProjectId = "67000000-0000-4000-8000-000000000001";
 const codeBindingId = "68000000-0000-4000-8000-000000000001";
 const checkoutId = "69000000-0000-4000-8000-000000000001";
@@ -230,7 +230,7 @@ const codeCheckout = {
   head: { kind: "branch", name: "main", oid: "b".repeat(40) },
   observedAt: now,
 };
-const codeThread = (id: string, title: string) => ({
+const checkoutThread = (id: string, title: string) => ({
   id,
   projectId: codeProjectId,
   bindingRevisionId: codeBindingId,
@@ -254,9 +254,9 @@ const codeThread = (id: string, title: string) => ({
   createdAt: now,
   updatedAt: now,
 });
-const codeThreads = [
-  codeThread(codeThreadId, "Code task A"),
-  codeThread(waitingCodeThreadId, "Code task B"),
+const checkoutThreads = [
+  checkoutThread(checkoutThreadId, "Code task A"),
+  checkoutThread(waitingCheckoutThreadId, "Code task B"),
 ];
 const codeProject = {
   id: codeProjectId,
@@ -279,9 +279,9 @@ let codeQuestionMode = false;
 let codeAnswers = 0;
 let codeAnswerCalls = 0;
 let otherCodeCommands = 0;
-const answeredCodeThreads: string[] = [];
+const answeredCheckoutThreads: string[] = [];
 const stagedCodeTexts: string[] = [];
-const startedCodeThreads: Array<string | undefined> = [];
+const startedCheckoutThreads: Array<string | undefined> = [];
 const codeRequest = (id: string, title: string) =>
   codeQuestionMode
     ? {
@@ -297,7 +297,7 @@ const codeRequest = (id: string, title: string) =>
           threadId: id,
           checkoutId,
           requestId:
-            id === codeThreadId
+            id === checkoutThreadId
               ? "6a000000-0000-4000-8000-000000000003"
               : "6a000000-0000-4000-8000-000000000004",
         },
@@ -315,7 +315,7 @@ const codeRequest = (id: string, title: string) =>
           threadId: id,
           checkoutId,
           approvalId:
-            id === codeThreadId
+            id === checkoutThreadId
               ? "6a000000-0000-4000-8000-000000000001"
               : "6a000000-0000-4000-8000-000000000002",
         },
@@ -341,7 +341,7 @@ const codeSession = {
             version: 1,
             updatedAt: now,
           },
-          threads: codeThreads,
+          threads: checkoutThreads,
           checkouts: [codeCheckout],
         },
       };
@@ -349,9 +349,9 @@ const codeSession = {
       return {
         status: 200,
         body: {
-          threads: codeThreads,
+          threads: checkoutThreads,
           runtime: pendingCodeRequests
-            ? codeThreads.map((entry) => ({
+            ? checkoutThreads.map((entry) => ({
                 threadId: entry.id,
                 executing: false,
                 awaitingInput: true,
@@ -367,7 +367,7 @@ const codeSession = {
             status: 200,
             body: {
               requests: pendingCodeRequests
-                ? codeThreads.map((entry) => codeRequest(entry.id, entry.title))
+                ? checkoutThreads.map((entry) => codeRequest(entry.id, entry.title))
                 : [],
             },
           };
@@ -377,7 +377,7 @@ const codeSession = {
       return {
         status: 200,
         body: {
-          thread: codeThreads.find((entry) => request.path.endsWith(entry.id)),
+          thread: checkoutThreads.find((entry) => request.path.endsWith(entry.id)),
           checkout: codeCheckout,
           lastSequence: 1,
         },
@@ -387,7 +387,9 @@ const codeSession = {
         status: 200,
         body: {
           version: 1,
-          threadId: request.path.includes(waitingCodeThreadId) ? waitingCodeThreadId : codeThreadId,
+          threadId: request.path.includes(waitingCheckoutThreadId)
+            ? waitingCheckoutThreadId
+            : checkoutThreadId,
           turns: [],
           hasEarlier: false,
           hasLater: false,
@@ -416,13 +418,13 @@ const codeSession = {
       if (body.kind === "answer-provider-approval" || body.kind === "answer-provider-input") {
         codeAnswerCalls++;
         codeAnswers++;
-        if (body.threadId !== undefined) answeredCodeThreads.push(body.threadId);
+        if (body.threadId !== undefined) answeredCheckoutThreads.push(body.threadId);
         pendingCodeRequests = false;
         return { status: 200, body: { kind: "provider-turn-state", state: "running" } };
       }
       if (body.kind !== "observe-git") otherCodeCommands++;
       if (body.kind === "start-provider-turn") {
-        startedCodeThreads.push(body.threadId);
+        startedCheckoutThreads.push(body.threadId);
         return { status: 200, body: { kind: "provider-turn-state", state: "running" } };
       }
       if (checkoutReadRefused)
@@ -472,7 +474,7 @@ const codeRender = await createTestRenderer({ width: 120, height: 30 });
 try {
   const screen = mountAgentScreen(tui, codeRender.renderer, paletteFor(undefined, "dark"), {
     session: codeSession,
-    threadId: codeThreadId,
+    threadId: checkoutThreadId,
     mode: "code",
     quiet: true,
   });
@@ -583,7 +585,7 @@ try {
   await codeRender.mockInput.typeText("y");
   codeRender.mockInput.pressEnter();
   await codeRender.waitForFrame(() => codeAnswers === 1);
-  if (answeredCodeThreads.at(-1) !== waitingCodeThreadId)
+  if (answeredCheckoutThreads.at(-1) !== waitingCheckoutThreadId)
     throw new Error("A replacement answer did not target the destination request.");
   codeRender.mockInput.pressCtrlC();
   await running;
@@ -592,7 +594,7 @@ try {
 }
 console.log("Rendered draft provenance and slash-prefixed request-read refusal");
 
-refuseChatThreadOpen = undefined;
+refuseFolderlessThreadOpen = undefined;
 const followUpSuggestionId = "72000000-0000-4000-8000-000000000001";
 const followUpSuggestion = {
   id: followUpSuggestionId,
@@ -738,9 +740,9 @@ for (const hasPendingRequest of [false, true]) {
   codeAnswers = 0;
   codeAnswerCalls = 0;
   otherCodeCommands = 0;
-  answeredCodeThreads.length = 0;
+  answeredCheckoutThreads.length = 0;
   stagedCodeTexts.length = 0;
-  startedCodeThreads.length = 0;
+  startedCheckoutThreads.length = 0;
   const recoveryRender = await createTestRenderer({ width: 120, height: 30 });
   const recoveryScreen = mountAgentScreen(
     tui,
@@ -748,7 +750,7 @@ for (const hasPendingRequest of [false, true]) {
     paletteFor(undefined, "dark"),
     {
       session: codeSession,
-      threadId: codeThreadId,
+      threadId: checkoutThreadId,
       mode: "code",
       quiet: true,
     },
@@ -789,17 +791,17 @@ for (const hasPendingRequest of [false, true]) {
       await recoveryRender.mockInput.typeText("y");
       recoveryRender.mockInput.pressEnter();
       await recoveryRender.waitFor(() => codeAnswers === 1);
-      if (answeredCodeThreads[0] !== codeThreadId)
+      if (answeredCheckoutThreads[0] !== checkoutThreadId)
         throw new Error("A replacement approval answer reached the wrong thread.");
     } else {
       recoveryRender.mockInput.pressEnter();
-      await recoveryRender.waitFor(() => startedCodeThreads.length > 0);
+      await recoveryRender.waitFor(() => startedCheckoutThreads.length > 0);
       if (
         codeAnswers !== 0 ||
         stagedCodeTexts.length !== 1 ||
         stagedCodeTexts[0] !== "/tmp/file" ||
-        startedCodeThreads.length !== 1 ||
-        startedCodeThreads[0] !== codeThreadId
+        startedCheckoutThreads.length !== 1 ||
+        startedCheckoutThreads[0] !== checkoutThreadId
       )
         throw new Error("Recovery did not submit the preserved text as the ordinary prompt.");
     }
@@ -815,9 +817,9 @@ for (const hasPendingRequest of [false, true]) {
     codeAnswers = 0;
     codeAnswerCalls = 0;
     otherCodeCommands = 0;
-    answeredCodeThreads.length = 0;
+    answeredCheckoutThreads.length = 0;
     stagedCodeTexts.length = 0;
-    startedCodeThreads.length = 0;
+    startedCheckoutThreads.length = 0;
   }
 }
 console.log("Rendered first request-read refusal recovery");
@@ -981,7 +983,7 @@ try {
 
 // A Work questionnaire is answered in the terminal one question at a time and
 // submitted whole through the Work request route the app's thread view uses.
-const workThreadId = "6c000000-0000-4000-8000-000000000001";
+const folderThreadId = "6c000000-0000-4000-8000-000000000001";
 const workProjectId = "6c000000-0000-4000-8000-000000000002";
 const workRequestId = "6c000000-0000-4000-8000-000000000003";
 let workQuestionPending = true;
@@ -1032,7 +1034,7 @@ const workSession = {
         body: {
           threads: [
             {
-              id: workThreadId,
+              id: folderThreadId,
               projectId: workProjectId,
               title: "Export report",
               lifecycle: "active",
@@ -1045,8 +1047,8 @@ const workSession = {
           ],
         },
       };
-    if (request.path === `/api/work/turns/transcript/${workThreadId}`)
-      return { status: 200, body: { threadId: workThreadId, turns: [] } };
+    if (request.path === `/api/work/turns/transcript/${folderThreadId}`)
+      return { status: 200, body: { threadId: folderThreadId, turns: [] } };
     if (request.path.startsWith("/api/native-harness/sessions/"))
       return { status: 200, body: { view: null } };
     if (request.path === "/api/pending-requests")
@@ -1058,7 +1060,7 @@ const workSession = {
                 {
                   mode: "work",
                   projectId: workProjectId,
-                  threadId: workThreadId,
+                  threadId: folderThreadId,
                   threadTitle: "Export report",
                   requestedAt: now,
                   kind: "question",
@@ -1073,7 +1075,7 @@ const workSession = {
                   {
                     mode: "work",
                     projectId: workProjectId,
-                    threadId: workThreadId,
+                    threadId: folderThreadId,
                     threadTitle: "Export report",
                     requestedAt: now,
                     kind: "approval",
@@ -1086,7 +1088,7 @@ const workSession = {
                     {
                       mode: "work",
                       projectId: workProjectId,
-                      threadId: workThreadId,
+                      threadId: folderThreadId,
                       threadTitle: "Export report",
                       requestedAt: now,
                       kind: "question",
@@ -1098,7 +1100,7 @@ const workSession = {
                 : [],
         },
       };
-    if (request.path === `/api/work/requests?projectId=${workProjectId}&threadId=${workThreadId}`)
+    if (request.path === `/api/work/requests?projectId=${workProjectId}&threadId=${folderThreadId}`)
       return {
         status: 200,
         body: {
@@ -1107,7 +1109,7 @@ const workSession = {
                 {
                   requestId: workSecretId,
                   projectId: workProjectId,
-                  threadId: workThreadId,
+                  threadId: folderThreadId,
                   providerInstanceId: providerId,
                   providerSessionId: "6c000000-0000-4000-8000-000000000004",
                   providerRequestId: "request-3",
@@ -1127,7 +1129,7 @@ const workSession = {
                   {
                     requestId: workApprovalId,
                     projectId: workProjectId,
-                    threadId: workThreadId,
+                    threadId: folderThreadId,
                     providerInstanceId: providerId,
                     providerSessionId: "6c000000-0000-4000-8000-000000000004",
                     providerRequestId: "request-2",
@@ -1147,7 +1149,7 @@ const workSession = {
                     {
                       requestId: workRequestId,
                       projectId: workProjectId,
-                      threadId: workThreadId,
+                      threadId: folderThreadId,
                       providerInstanceId: providerId,
                       providerSessionId: "6c000000-0000-4000-8000-000000000004",
                       providerRequestId: "request-1",
@@ -1178,7 +1180,7 @@ const workRender = await createTestRenderer({ width: 120, height: 30 });
 try {
   const screen = mountAgentScreen(tui, workRender.renderer, paletteFor(undefined, "dark"), {
     session: workSession,
-    threadId: workThreadId,
+    threadId: folderThreadId,
     mode: "work",
     quiet: true,
   });
@@ -1235,7 +1237,7 @@ try {
   workApprovalPending = true;
   const screen = mountAgentScreen(tui, approvalRender.renderer, paletteFor(undefined, "dark"), {
     session: workSession,
-    threadId: workThreadId,
+    threadId: folderThreadId,
     mode: "work",
     quiet: true,
   });
@@ -1264,7 +1266,7 @@ try {
   workAnswers.length = 0;
   const screen = mountAgentScreen(tui, secretRender.renderer, paletteFor(undefined, "dark"), {
     session: workSession,
-    threadId: workThreadId,
+    threadId: folderThreadId,
     mode: "work",
     quiet: true,
   });

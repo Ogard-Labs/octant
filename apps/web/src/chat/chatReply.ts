@@ -2,7 +2,7 @@ import type {
   ChatAttempt,
   ChatContentBody,
   ChatContentReference,
-  ChatThreadView,
+  FolderlessThreadView,
 } from "@octant/contracts";
 import { chatTurnAnsweredAttempt } from "@octant/domain/chat-policy";
 import { withoutProviderCitationMarkers } from "@octant/domain/chat-message-parts";
@@ -39,7 +39,7 @@ export function attemptReplyText(
 }
 
 /** The text a turn answered with: its answering attempt's reply, or none. */
-export function turnReplyText(view: ChatThreadView, turnId: string): string | undefined {
+export function turnReplyText(view: FolderlessThreadView, turnId: string): string | undefined {
   const turn = view.turns.find((candidate) => String(candidate.id) === turnId);
   if (turn === undefined) return undefined;
   const answering = chatTurnAnsweredAttempt(turn);

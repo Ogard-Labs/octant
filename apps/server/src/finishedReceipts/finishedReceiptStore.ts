@@ -102,9 +102,9 @@ export class ThreadFinishedReceiptStore {
   /** Project main and extra folder roots folded in journal order so replay matches the binding active at each event. */
   readonly #projectFolders = new Map<string, ProjectFolderRegistry>();
   /** Current Work folder scope per Work thread id, populated from work-thread and work-turn journal events. */
-  readonly #workThreadFolders = new Map<string, WorkFolderScope>();
+  readonly #folderThreadFolders = new Map<string, WorkFolderScope>();
   /** Work thread ids that currently hold at least one recorded finished receipt. */
-  readonly #workThreadsWithReceipts = new Set<string>();
+  readonly #folderThreadsWithReceipts = new Set<string>();
   /** Retained folder scope per Work artifact id from created/revised/in-app-exported frames so deletes and exports stay folder-accurate. */
   readonly #workArtifactFolders = new Map<string, WorkFolderScope>();
   readonly #fileChanges = new ThreadFileChanges();
@@ -225,11 +225,11 @@ export class ThreadFinishedReceiptStore {
     // Work threads with receipts need work-turn/work-artifact folder history
     // folded in order with projects and receipts so folder-scoped invalidation
     // resolves the exact binding active at each receipt.
-    if (this.#workThreadsWithReceipts.size > 0) {
+    if (this.#folderThreadsWithReceipts.size > 0) {
       this.#threads.clear();
       this.#projectFolders.clear();
-      this.#workThreadFolders.clear();
-      this.#workThreadsWithReceipts.clear();
+      this.#folderThreadFolders.clear();
+      this.#folderThreadsWithReceipts.clear();
       this.#workArtifactFolders.clear();
       for (const envelope of replayAggregateTypesInOrder(this.#journal, [
         "project",
@@ -331,13 +331,14 @@ export class ThreadFinishedReceiptStore {
   ): void {
     this.#recordFileChange(writerThreadId, signal);
     const writerScope =
-      this.#workThreadFolders.get(writerThreadId) ?? this.#threads.get(writerThreadId)?.workFolder;
+      this.#folderThreadFolders.get(writerThreadId) ??
+      this.#threads.get(writerThreadId)?.workFolder;
     if (writerScope === undefined) return;
-    for (const siblingThreadId of this.#workThreadsWithReceipts) {
+    for (const siblingThreadId of this.#folderThreadsWithReceipts) {
       if (siblingThreadId === writerThreadId) continue;
       const siblingScope =
         this.#threads.get(siblingThreadId)?.workFolder ??
-        this.#workThreadFolders.get(siblingThreadId);
+        this.#folderThreadFolders.get(siblingThreadId);
       if (siblingScope !== undefined && this.#workFoldersOverlap(writerScope, siblingScope)) {
         this.#recordFileChange(siblingThreadId, { sequence: signal.sequence });
       }
@@ -371,16 +372,16 @@ export class ThreadFinishedReceiptStore {
       thread.receipts.push({ sequence: envelope.globalSequence, receipt });
       thread.version = Math.max(thread.version, envelope.aggregateVersion);
       if (receipt.mode === "work") {
-        const baseScope = this.#workThreadFolders.get(receipt.threadId) ?? {
+        const baseScope = this.#folderThreadFolders.get(receipt.threadId) ?? {
           projectId: String(receipt.projectId),
           workingDirectory: ".",
         };
-        if (!this.#workThreadFolders.has(receipt.threadId)) {
-          this.#workThreadFolders.set(receipt.threadId, baseScope);
+        if (!this.#folderThreadFolders.has(receipt.threadId)) {
+          this.#folderThreadFolders.set(receipt.threadId, baseScope);
         }
         const resolvedRoot = this.#resolveRootFor(baseScope.projectId, baseScope.workingFolderId);
         thread.workFolder = resolvedRoot === undefined ? baseScope : { ...baseScope, resolvedRoot };
-        this.#workThreadsWithReceipts.add(receipt.threadId);
+        this.#folderThreadsWithReceipts.add(receipt.threadId);
       }
       return;
     }
@@ -389,7 +390,7 @@ export class ThreadFinishedReceiptStore {
     if (change !== undefined) {
       if (
         envelope.aggregateType === TOOL_EFFECT_AGGREGATE_TYPE &&
-        this.#workThreadFolders.has(change.threadId)
+        this.#folderThreadFolders.has(change.threadId)
       ) {
         this.#recordWorkFolderFileChange(change.threadId, { sequence: envelope.globalSequence });
       } else {
@@ -407,9 +408,9 @@ export class ThreadFinishedReceiptStore {
         envelope.eventName === "work.thread-updated@1") &&
       envelope.eventVersion === 1
     ) {
-      const extracted = extractWorkThreadFolder(envelope.payload);
+      const extracted = extractFolderThreadFolder(envelope.payload);
       if (extracted !== undefined) {
-        this.#workThreadFolders.set(extracted.threadId, extracted.scope);
+        this.#folderThreadFolders.set(extracted.threadId, extracted.scope);
       }
       return;
     }
@@ -418,7 +419,7 @@ export class ThreadFinishedReceiptStore {
       if (envelope.eventName === "work.turn-accepted@1") {
         const extracted = extractWorkTurnAcceptedFolder(envelope.payload);
         if (extracted !== undefined) {
-          this.#workThreadFolders.set(extracted.threadId, extracted.scope);
+          this.#folderThreadFolders.set(extracted.threadId, extracted.scope);
         }
         return;
       }
@@ -449,9 +450,9 @@ export class ThreadFinishedReceiptStore {
     ) {
       const mutation = classifyWorkArtifactMutation(envelope.payload, this.#workArtifactFolders);
       if (mutation !== undefined) {
-        for (const threadId of this.#workThreadsWithReceipts) {
+        for (const threadId of this.#folderThreadsWithReceipts) {
           const threadScope =
-            this.#threads.get(threadId)?.workFolder ?? this.#workThreadFolders.get(threadId);
+            this.#threads.get(threadId)?.workFolder ?? this.#folderThreadFolders.get(threadId);
           if (threadScope === undefined) continue;
           const matches =
             mutation.kind === "folder"
@@ -602,7 +603,7 @@ function workingDirectoriesOverlap(a: string, b: string): boolean {
   return a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
 }
 
-function extractWorkThreadFolder(
+function extractFolderThreadFolder(
   payload: unknown,
 ): { readonly threadId: string; readonly scope: WorkFolderScope } | undefined {
   const frame = asRecord(payload);

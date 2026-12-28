@@ -27,7 +27,7 @@ export default function TerminalModule(
       client={props.projectTerminalClient}
       projectId={project.id}
       tabId={props.utilityTabId ?? "terminal"}
-      workThreadId={decodeThreadId(props.subject.threadId)}
+      folderThreadId={decodeThreadId(props.subject.threadId)}
     />
   );
 }

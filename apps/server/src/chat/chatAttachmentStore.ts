@@ -45,7 +45,7 @@ export class ChatAttachmentEmpty extends Error {
 }
 
 export interface ChatAttachmentStaged {
-  readonly chatThreadId: ThreadId;
+  readonly folderlessThreadId: ThreadId;
   readonly chatAttachmentId: ChatAttachmentId;
   readonly displayName: string;
   readonly size: number;
@@ -54,7 +54,7 @@ export interface ChatAttachmentStaged {
 }
 
 export interface ChatAttachmentFinalized {
-  readonly chatThreadId: ThreadId;
+  readonly folderlessThreadId: ThreadId;
   readonly chatAttachmentId: ChatAttachmentId;
   readonly displayName: string;
   readonly size: number;
@@ -102,21 +102,21 @@ export class ChatAttachmentStore {
   }
 
   async stage(input: {
-    readonly chatThreadId: ThreadId;
+    readonly folderlessThreadId: ThreadId;
     readonly chatAttachmentId: ChatAttachmentId;
     readonly displayName: string;
     readonly bytes: Uint8Array;
     readonly signal?: AbortSignal;
   }): Promise<ChatAttachmentStaged> {
     const staged = await this.#store.stage({
-      scopeId: String(input.chatThreadId),
+      scopeId: String(input.folderlessThreadId),
       attachmentId: String(input.chatAttachmentId),
       displayName: input.displayName,
       bytes: input.bytes,
       ...(input.signal === undefined ? {} : { signal: input.signal }),
     });
     return {
-      chatThreadId: decodeThreadId(staged.scopeId),
+      folderlessThreadId: decodeThreadId(staged.scopeId),
       chatAttachmentId: decodeChatAttachmentId(staged.attachmentId),
       displayName: staged.displayName,
       size: staged.size,
@@ -127,7 +127,7 @@ export class ChatAttachmentStore {
 
   async finalize(staged: ChatAttachmentStaged): Promise<ChatAttachmentFinalized> {
     const finalized = await this.#store.finalize({
-      scopeId: String(staged.chatThreadId),
+      scopeId: String(staged.folderlessThreadId),
       attachmentId: String(staged.chatAttachmentId),
       displayName: staged.displayName,
       size: staged.size,
@@ -135,7 +135,7 @@ export class ChatAttachmentStore {
       stagedAt: staged.stagedAt,
     });
     return {
-      chatThreadId: decodeThreadId(finalized.scopeId),
+      folderlessThreadId: decodeThreadId(finalized.scopeId),
       chatAttachmentId: decodeChatAttachmentId(finalized.attachmentId),
       displayName: finalized.displayName,
       size: finalized.size,
@@ -146,14 +146,14 @@ export class ChatAttachmentStore {
 
   /** Whether the finalized attachment under this id holds exactly these bytes. */
   async holdsSame(input: {
-    readonly chatThreadId: ThreadId;
+    readonly folderlessThreadId: ThreadId;
     readonly chatAttachmentId: ChatAttachmentId;
     readonly displayName: string;
     readonly bytes: Uint8Array;
   }): Promise<boolean> {
     return (
       (await this.#store.finalizedRepeat({
-        scopeId: String(input.chatThreadId),
+        scopeId: String(input.folderlessThreadId),
         attachmentId: String(input.chatAttachmentId),
         displayName: input.displayName,
         bytes: input.bytes,
@@ -163,7 +163,7 @@ export class ChatAttachmentStore {
 
   read(finalized: ChatAttachmentFinalized): Promise<Uint8Array> {
     return this.#store.read({
-      scopeId: String(finalized.chatThreadId),
+      scopeId: String(finalized.folderlessThreadId),
       attachmentId: String(finalized.chatAttachmentId),
       displayName: finalized.displayName,
       size: finalized.size,
@@ -194,7 +194,7 @@ export class ChatAttachmentStore {
       String(threadId),
       ownerId,
       references.map((ref) => ({
-        scopeId: String(ref.chatThreadId),
+        scopeId: String(ref.folderlessThreadId),
         attachmentId: String(ref.chatAttachmentId),
         displayName: ref.displayName,
         size: ref.size,

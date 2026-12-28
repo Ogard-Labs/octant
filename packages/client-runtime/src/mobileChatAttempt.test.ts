@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decodeChatThreadView } from "@octant/contracts";
+import { decodeFolderlessThreadView } from "@octant/contracts";
 import {
   latestActiveChatAttempt,
   latestRetryableChatAttempt,
@@ -25,7 +25,7 @@ function viewWithAttempt(
     readonly releasedStopId?: string;
   },
 ) {
-  return decodeChatThreadView({
+  return decodeFolderlessThreadView({
     thread: {
       id: threadId,
       title: "Live",

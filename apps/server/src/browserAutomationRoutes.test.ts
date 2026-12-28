@@ -521,7 +521,7 @@ describe("browser automation routes", () => {
         hubActScopeFromSpokeLink({
           status: () => ({ membership: "member", grant: grant.current }) as never,
         }),
-      codeOrWorkThreadProjectId: () => namedProject,
+      workspaceThreadProjectId: () => namedProject,
     });
     const decide = (approvalId: string) => {
       const request = new Request("http://127.0.0.1/api/browser/approvals", {

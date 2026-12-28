@@ -9,7 +9,7 @@ import {
   CodeOperationEventStore,
 } from "../code/codeOperationEventStore";
 import { AggregateHeadsProjection } from "../persistence/aggregateHeadsProjection";
-import { CodeProjection, readCodeThreadActivity } from "../persistence/codeProjection";
+import { CodeProjection, readCheckoutThreadActivity } from "../persistence/codeProjection";
 import { EventRegistry } from "../persistence/eventRegistry";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
@@ -62,17 +62,17 @@ import {
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const projectId = decodeProjectId(id(1));
-const workThreadId = decodeThreadId(id(2));
-const codeThreadId = decodeThreadId(id(3));
+const folderThreadId = decodeThreadId(id(2));
+const checkoutThreadId = decodeThreadId(id(3));
 const at = "2026-10-03T10:00:00.000Z";
-const workThread = {
-  id: workThreadId,
+const folderThread = {
+  id: folderThreadId,
   projectId,
   version: 1 as never,
   lifecycle: "active" as const,
 };
-const codeThread = {
-  id: codeThreadId,
+const checkoutThread = {
+  id: checkoutThreadId,
   projectId,
   version: 1 as never,
   lifecycle: "active" as const,
@@ -82,7 +82,7 @@ function workTurn(n: number, status: WorkTurnState["status"] = "completed") {
   return decodeWorkTurnState({
     requestId: id(100 + n),
     turnId: id(200 + n),
-    threadId: workThreadId,
+    threadId: folderThreadId,
     projectId,
     authority: {
       hostId: "local",
@@ -138,13 +138,13 @@ function codeTurn(n: number, status = "completed") {
 }
 function codeInput(turns = [codeTurn(1), codeTurn(2, "incomplete")]) {
   return {
-    threadId: codeThreadId,
+    threadId: checkoutThreadId,
     externalContentIngested: false,
-    readThread: () => codeThread,
-    readActivity: () => ({ threadId: codeThreadId, lastSequence: 20 as never }),
+    readThread: () => checkoutThread,
+    readActivity: () => ({ threadId: checkoutThreadId, lastSequence: 20 as never }),
     conversation: (): CodeConversationPage => ({
       version: 3,
-      threadId: codeThreadId,
+      threadId: checkoutThreadId,
       turns,
       nextCursor: 10,
       hasMore: false,
@@ -159,9 +159,9 @@ describe("admitted parent context", () => {
   it("includes accepted Work prompts and completed replies with durable source attribution", () => {
     const turns = [workTurn(1), workTurn(2, "failed"), workTurn(3, "running")];
     const result = admittedParentWorkContext({
-      threadId: workThreadId,
+      threadId: folderThreadId,
       externalContentIngested: true,
-      readThread: () => workThread,
+      readThread: () => folderThread,
       readTurns: () => turns,
     });
     expect(result.status).toBe("available");
@@ -179,7 +179,7 @@ describe("admitted parent context", () => {
     expect(JSON.stringify(result.blocks)).not.toContain("answer 3");
     expect(result.source).toMatchObject({
       mode: "work",
-      threadId: workThreadId,
+      threadId: folderThreadId,
       projectId,
       externalContentIngested: true,
     });
@@ -239,7 +239,7 @@ describe("admitted parent context", () => {
     if (result.status !== "available") return;
     expect(result.source).toMatchObject({
       mode: "code",
-      threadId: codeThreadId,
+      threadId: checkoutThreadId,
       projectId,
       point: { lastSequence: 20, conversationCursor: 10 },
     });
@@ -260,10 +260,10 @@ describe("admitted parent context", () => {
       purpose: "provider-switch",
     });
     const work = admittedParentWorkContext({
-      threadId: workThreadId,
+      threadId: folderThreadId,
       externalContentIngested: false,
       purpose: "provider-switch",
-      readThread: () => workThread,
+      readThread: () => folderThread,
       readTurns: () => [decodeWorkTurnState({ ...workTurn(1), steeredMessages })],
     });
     for (const result of [code, work]) {
@@ -285,7 +285,10 @@ describe("admitted parent context", () => {
     const input = codeInput();
     const foreign = decodeThreadId(id(99));
     expect(
-      admittedParentCodeContext({ ...input, readThread: () => ({ ...codeThread, id: foreign }) }),
+      admittedParentCodeContext({
+        ...input,
+        readThread: () => ({ ...checkoutThread, id: foreign }),
+      }),
     ).toMatchObject({ status: "unavailable", reason: "foreign-thread" });
     expect(
       admittedParentCodeContext({
@@ -297,7 +300,7 @@ describe("admitted parent context", () => {
     const readTurns = vi.fn(() => [workTurn(1)]);
     expect(
       admittedParentWorkContext({
-        threadId: workThreadId,
+        threadId: folderThreadId,
         externalContentIngested: false,
         readThread: () => undefined,
         readTurns,
@@ -306,9 +309,9 @@ describe("admitted parent context", () => {
     expect(readTurns).not.toHaveBeenCalled();
     expect(
       admittedParentWorkContext({
-        threadId: workThreadId,
+        threadId: folderThreadId,
         externalContentIngested: false,
-        readThread: () => workThread,
+        readThread: () => folderThread,
         readTurns: () => [{ ...workTurn(1), projectId: decodeProjectId(id(98)) }],
       }),
     ).toMatchObject({ status: "unavailable", reason: "foreign-project" });
@@ -319,9 +322,9 @@ describe("admitted parent context", () => {
       prompt: "😀".repeat(4_000),
     }));
     const result = admittedParentWorkContext({
-      threadId: workThreadId,
+      threadId: folderThreadId,
       externalContentIngested: false,
-      readThread: () => workThread,
+      readThread: () => folderThread,
       readTurns: () => turns,
     });
     expect(result.status).toBe("available");
@@ -370,7 +373,7 @@ describe("admitted parent context", () => {
     expect(
       admittedParentCodeContext({
         ...input,
-        readActivity: () => ({ threadId: codeThreadId, lastSequence: (++reads + 20) as never }),
+        readActivity: () => ({ threadId: checkoutThreadId, lastSequence: (++reads + 20) as never }),
       }),
     ).toMatchObject({ status: "unavailable", reason: "source-changed" });
     expect(
@@ -382,9 +385,9 @@ describe("admitted parent context", () => {
     let workReads = 0;
     expect(
       admittedParentWorkContext({
-        threadId: workThreadId,
+        threadId: folderThreadId,
         externalContentIngested: false,
-        readThread: () => workThread,
+        readThread: () => folderThread,
         readTurns: () => [{ ...workTurn(1), version: ++workReads as never }],
       }),
     ).toMatchObject({ status: "unavailable", reason: "source-changed" });
@@ -398,7 +401,7 @@ describe("admitted parent context", () => {
         calls.push(afterCursor);
         return {
           version: 3,
-          threadId: codeThreadId,
+          threadId: checkoutThreadId,
           turns: afterCursor === 0 ? [codeTurn(1)] : [codeTurn(2)],
           nextCursor: afterCursor === 0 ? 10 : 20,
           hasMore: afterCursor === 0,
@@ -413,9 +416,9 @@ describe("admitted parent context", () => {
     }
     const turn = workTurn(1);
     const selected = admittedParentWorkContext({
-      threadId: workThreadId,
+      threadId: folderThreadId,
       externalContentIngested: false,
-      readThread: () => workThread,
+      readThread: () => folderThread,
       readTurns: () => [
         {
           ...turn,
@@ -441,7 +444,7 @@ describe("admitted parent context", () => {
       ...input,
       conversation: () => ({
         version: 3,
-        threadId: codeThreadId,
+        threadId: checkoutThreadId,
         turns: [codeTurn(++pages)],
         nextCursor: pages,
         hasMore: true,
@@ -506,7 +509,7 @@ describe("a Code parent's context during its own turn", () => {
     let cursor = 0;
     const append = (event: Record<string, unknown>) =>
       store.append({
-        threadId: codeThreadId,
+        threadId: checkoutThreadId,
         operationId,
         expectedCursor: cursor++,
         event: decodeCodeOperationEvent(event),
@@ -540,11 +543,11 @@ describe("a Code parent's context during its own turn", () => {
     });
 
     const selection = admittedParentCodeContext({
-      threadId: codeThreadId,
+      threadId: checkoutThreadId,
       externalContentIngested: false,
-      readThread: () => codeThread,
+      readThread: () => checkoutThread,
       readActivity: (threadId) =>
-        readCodeThreadActivity(connection).find(
+        readCheckoutThreadActivity(connection).find(
           (activity) => String(activity.threadId) === String(threadId),
         ),
       conversation: (input) => store.conversation(input),
@@ -636,7 +639,7 @@ describe("a fork reading the thread it was forked from", () => {
     let sequence = 20;
     const input = {
       ...codeInput([codeTurn(1), codeTurn(2, "incomplete")]),
-      readActivity: () => ({ threadId: codeThreadId, lastSequence: sequence++ as never }),
+      readActivity: () => ({ threadId: checkoutThreadId, lastSequence: sequence++ as never }),
     };
     expect(
       admittedParentCodeContext({ ...input, throughOperationId: String(codeTurn(1).operationId) })
@@ -705,7 +708,7 @@ describe("a fork's conversation merged back into the thread it was forked from",
 
 describe("a forked thread reading its conversation for a provider switch", () => {
   const sourceThreadId = decodeThreadId(id(7));
-  const sourceThread = { ...codeThread, id: sourceThreadId };
+  const sourceThread = { ...checkoutThread, id: sourceThreadId };
 
   function forkedInput(sourceTurns: ReturnType<typeof codeTurn>[], ownTurns = [codeTurn(21)]) {
     const turnsOf = (threadId: unknown) =>
@@ -714,14 +717,15 @@ describe("a forked thread reading its conversation for a provider switch", () =>
       ...codeInput(ownTurns),
       purpose: "provider-switch" as const,
       readThread: (threadId: unknown) =>
-        String(threadId) === String(sourceThreadId) ? sourceThread : codeThread,
+        String(threadId) === String(sourceThreadId) ? sourceThread : checkoutThread,
       readActivity: (threadId: unknown) => ({
-        threadId: String(threadId) === String(sourceThreadId) ? sourceThreadId : codeThreadId,
+        threadId: String(threadId) === String(sourceThreadId) ? sourceThreadId : checkoutThreadId,
         lastSequence: 20 as never,
       }),
       conversation: (page: { readonly threadId: unknown }): CodeConversationPage => ({
         version: 3,
-        threadId: String(page.threadId) === String(sourceThreadId) ? sourceThreadId : codeThreadId,
+        threadId:
+          String(page.threadId) === String(sourceThreadId) ? sourceThreadId : checkoutThreadId,
         turns: turnsOf(page.threadId),
         nextCursor: 10,
         hasMore: false,
@@ -768,7 +772,7 @@ describe("a forked thread reading its conversation for a provider switch", () =>
       },
     });
     expect(result.source).toMatchObject({
-      threadId: String(codeThreadId),
+      threadId: String(checkoutThreadId),
       externalContentIngested: false,
     });
   });
@@ -808,7 +812,7 @@ describe("a forked thread reading its conversation for a provider switch", () =>
       admittedParentCodeContext({
         ...input,
         readThread: (threadId: unknown) =>
-          String(threadId) === String(sourceThreadId) ? undefined : codeThread,
+          String(threadId) === String(sourceThreadId) ? undefined : checkoutThread,
         inherited: {
           threadId: sourceThreadId,
           throughOperationId: String(codeTurn(1).operationId),
@@ -849,9 +853,9 @@ describe("a forked thread reading its conversation for a provider switch", () =>
 });
 
 describe("admitted Chat conversation context", () => {
-  const chatThreadId = decodeThreadId(id(7));
-  const chatThread = {
-    id: chatThreadId,
+  const folderlessThreadId = decodeThreadId(id(7));
+  const folderlessThread = {
+    id: folderlessThreadId,
     version: 4 as never,
     lifecycle: "active" as const,
   };
@@ -871,7 +875,7 @@ describe("admitted Chat conversation context", () => {
     return decodeChatAttempt({
       id: id(3_000 + n),
       turnId: id(4_000 + n),
-      threadId: chatThreadId,
+      threadId: folderlessThreadId,
       providerInstanceId: id(5),
       providerSessionId: id(6),
       modelId: "model",
@@ -890,7 +894,7 @@ describe("admitted Chat conversation context", () => {
   ) {
     return decodeChatTurn({
       id: id(4_000 + n),
-      threadId: chatThreadId,
+      threadId: folderlessThreadId,
       sequence: n,
       userMessageRef: reference(n),
       attachmentIds: Array.from({ length: extra.attachments ?? 0 }, (_, index) =>
@@ -930,10 +934,10 @@ describe("admitted Chat conversation context", () => {
     overrides: Partial<Parameters<typeof admittedChatConversationContext>[0]> = {},
     missing?: ReadonlySet<string>,
   ): Parameters<typeof admittedChatConversationContext>[0] => ({
-    threadId: chatThreadId,
+    threadId: folderlessThreadId,
     purpose: "provider-switch",
     externalContentIngested: false,
-    readThread: () => chatThread,
+    readThread: () => folderlessThread,
     readView: () => ({ turns, contents: bodies(turns, missing) }) as never,
     ...overrides,
   });
@@ -946,7 +950,7 @@ describe("admitted Chat conversation context", () => {
         admittedChatConversationContext(
           input([], {
             purpose,
-            readThread: () => ({ ...chatThread, toolsOff: true }),
+            readThread: () => ({ ...folderlessThread, toolsOff: true }),
             readView,
           }),
         ),
@@ -963,7 +967,7 @@ describe("admitted Chat conversation context", () => {
     const original = {
       source: {
         mode: "chat" as const,
-        threadId: String(chatThreadId),
+        threadId: String(folderlessThreadId),
         attachmentId: id(9_000),
         projectId: null,
       },
@@ -990,7 +994,7 @@ describe("admitted Chat conversation context", () => {
             attachments: [
               {
                 id: original.source.attachmentId,
-                threadId: chatThreadId,
+                threadId: folderlessThreadId,
                 status: "finalized",
                 ...original,
               },
@@ -1008,7 +1012,7 @@ describe("admitted Chat conversation context", () => {
       const original = {
         source: {
           mode: "chat" as const,
-          threadId: String(chatThreadId),
+          threadId: String(folderlessThreadId),
           attachmentId: id(9_000),
           projectId: null,
         },
@@ -1079,7 +1083,7 @@ describe("admitted Chat conversation context", () => {
     );
     expect(result.source).toMatchObject({
       mode: "chat",
-      threadId: chatThreadId,
+      threadId: folderlessThreadId,
       threadVersion: 4,
       externalContentIngested: false,
     });
@@ -1091,7 +1095,7 @@ describe("admitted Chat conversation context", () => {
     const result = admittedChatConversationContext(
       input([turn(1)], {
         externalContentIngested: true,
-        readThread: () => ({ ...chatThread, projectId }),
+        readThread: () => ({ ...folderlessThread, projectId }),
       }),
     );
 
@@ -1221,7 +1225,9 @@ describe("admitted Chat conversation context", () => {
     });
     expect(
       admittedChatConversationContext(
-        input(turns, { readThread: () => ({ ...chatThread, lifecycle: "deleting" as const }) }),
+        input(turns, {
+          readThread: () => ({ ...folderlessThread, lifecycle: "deleting" as const }),
+        }),
       ),
     ).toEqual({ status: "unavailable", reason: "thread-unavailable" });
     expect(admittedChatConversationContext(input(turns, { readView: () => undefined }))).toEqual({
@@ -1268,10 +1274,10 @@ describe("admitted Chat conversation context", () => {
 
   it("words a Work provider switch for the thread's own conversation, not a parent's", () => {
     const result = admittedParentWorkContext({
-      threadId: workThreadId,
+      threadId: folderThreadId,
       purpose: "provider-switch",
       externalContentIngested: false,
-      readThread: () => workThread,
+      readThread: () => folderThread,
       readTurns: () => [workTurn(1)],
     });
 
@@ -1335,8 +1341,8 @@ describe("imported session continuity across fork and provider-switch handoffs",
       purpose: "provider-switch",
       readThread: (tid) =>
         String(tid) === String(sourceThreadId)
-          ? { ...codeThread, id: sourceThreadId }
-          : { ...codeThread, id: forkThreadId },
+          ? { ...checkoutThread, id: sourceThreadId }
+          : { ...checkoutThread, id: forkThreadId },
       readActivity: (tid) => ({ threadId: tid, lastSequence: 20 as never }),
       conversation: (query): CodeConversationPage => ({
         version: 3,
@@ -1504,7 +1510,7 @@ describe("imported session continuity across fork and provider-switch handoffs",
         [String(nativeThreadId), { id: String(nativeThreadId), projectId: String(projectId) }],
       ]);
 
-      const readImported = (tid: typeof workThreadId) =>
+      const readImported = (tid: typeof folderThreadId) =>
         readImportedConversationHistoryWithForkAncestors({
           journal,
           threadId: String(tid),
@@ -1516,7 +1522,7 @@ describe("imported session continuity across fork and provider-switch handoffs",
         threadId: forkThreadId,
         purpose: "fork",
         externalContentIngested: true,
-        readThread: () => ({ ...workThread, id: forkThreadId }),
+        readThread: () => ({ ...folderThread, id: forkThreadId }),
         readTurns: () => [{ ...workTurn(1), threadId: forkThreadId }],
         readImportedHistory: readImported,
       });
@@ -1553,7 +1559,7 @@ describe("imported session continuity across fork and provider-switch handoffs",
         threadId: nativeThreadId,
         purpose: "provider-switch",
         externalContentIngested: true,
-        readThread: () => ({ ...workThread, id: nativeThreadId }),
+        readThread: () => ({ ...folderThread, id: nativeThreadId }),
         readTurns: () => [{ ...workTurn(1), threadId: nativeThreadId }],
         readImportedHistory: readImported,
       });

@@ -8,7 +8,7 @@ import { hasThreadRecord } from "../code/leftoverCreationSweep";
 import { scriptedWorkflowTurnOwner } from "../scriptedWorkflows/scriptedWorkflowOwnership";
 import { isRecognisedGithubHost } from "@octant/domain/github-remote-identity";
 import { helperModelRolesSetUp } from "@octant/domain/thread-helper-model-policy";
-import { codeThreadTurns } from "../code/codeForkPoint";
+import { checkoutThreadTurns } from "../code/codeForkPoint";
 import { copyThreadConnectorApps } from "../persistence/threadConnectorAppStore";
 import { projectReportsReader } from "../code/projectReports";
 import type { HubActScopeSlot } from "../hub/hubActScope";
@@ -26,14 +26,14 @@ import {
 import {
   cachedDiffStatsFromHistory,
   ownPullRequestsFromHistory,
-} from "../code/codeThreadMetadataService";
+} from "../code/checkoutThreadMetadataService";
 import { threadDeliversPullRequest } from "../code/mergedThreadPutAway";
 import { WorktreeReclaimSweep } from "../code/worktreeReclaimSweep";
 import type { ThreadCleanupWorkOptions } from "../code/threadCleanupWork";
 import {
   CODE_PROJECT_PULL_REQUEST_STACK_REBASE_RECORDED,
   decodeThreadWorkingDirectory,
-  type CodeThreadUnlinkedPullRequest,
+  type ThreadUnlinkedPullRequest,
   type ThreadTouchedIssue,
 } from "@octant/contracts";
 import type { ThreadSummaryRead } from "../code/codeOperationEventStore";
@@ -78,7 +78,7 @@ import {
   type ThreadId,
   type ThreadWithCheckout,
   decodeWindowId,
-  MAX_CODE_THREAD_LINKED_CHECKOUTS,
+  MAX_CHECKOUT_THREAD_LINKED_CHECKOUTS,
   type ProjectId,
   type ProviderInstance,
   type ProviderModel,
@@ -93,7 +93,7 @@ import {
   threadReachesCheckout,
 } from "@octant/domain";
 import {
-  createCodeThreadExtraFolderResolver,
+  createCheckoutThreadExtraFolderResolver,
   withProjectExtraFolders,
 } from "../code/codeProjectFolderRoot";
 import { Effect } from "effect";
@@ -120,13 +120,16 @@ import {
 } from "../code/codeService";
 import type { CompletedThreadArchiveInput } from "../completedThreadArchiveSweep";
 import type { InactiveSettleInput } from "../inactiveThreadSettleSweep";
-import { readCodeThreadActivityTime, readCodeThreadActivityTimes } from "../inactiveThreadActivity";
+import {
+  readCheckoutThreadActivityTime,
+  readCheckoutThreadActivityTimes,
+} from "../inactiveThreadActivity";
 import {
   pullRequestIdentitiesFromHistory,
   gitlabCreatesFromHistory,
   touchedIssuesFromHistory,
-  type CodeThreadKnownPullRequest,
-} from "../code/codeThreadMetadataService";
+  type CheckoutThreadKnownPullRequest,
+} from "../code/checkoutThreadMetadataService";
 import {
   type CodeProjectPullRequestDetailPort,
   type CodeProjectPullRequestListPort,
@@ -169,7 +172,7 @@ import {
   createManagedWorktreeNodePorts,
 } from "../code/managedWorktreeNodePorts";
 import {
-  createImportedCodeThreadProvenance,
+  createImportedCheckoutThreadProvenance,
   createImportedCodeWorktreePort,
 } from "../code/importedCodeWorktree";
 import { readImportedWorktreeKeys } from "../code/importedWorktreeRecords";
@@ -685,7 +688,7 @@ export function createExistingWorktreeCodeCheckoutObservation(options: {
               repo.canonicalRoot !== excludeCanonicalRoot &&
               String(repo.repositoryId) !== excludeRepositoryId,
           )
-          .slice(0, MAX_CODE_THREAD_LINKED_CHECKOUTS)
+          .slice(0, MAX_CHECKOUT_THREAD_LINKED_CHECKOUTS)
           .map((repo) => ({
             label: repo.name,
             checkout: decodeCodeCheckoutIdentity({
@@ -967,7 +970,7 @@ export type CodeDependencies = Pick<ServerStart, "options" | "persistence"> &
   > &
   Pick<
     ProvidersWiring,
-    | "managedCodeThreadCreation"
+    | "managedCheckoutThreadCreation"
     | "managedWorktreeService"
     | "managedWorktreeSetService"
     | "managedWorktreeRefsList"
@@ -1013,7 +1016,7 @@ export function wireCode(deps: CodeDependencies) {
     liveTurns,
     machineChangeFeed,
     terminalSessionImports,
-    managedCodeThreadCreation,
+    managedCheckoutThreadCreation,
     managedWorktreeReceipts,
     managedWorktreeSetReceipts,
     managedWorktreeRefsList,
@@ -1174,7 +1177,7 @@ export function wireCode(deps: CodeDependencies) {
             at: Date.now(),
             sequences: new Map(
               persistence
-                .readCodeThreadActivity()
+                .readCheckoutThreadActivity()
                 .map((entry) => [String(entry.threadId), entry.lastSequence] as const),
             ),
           };
@@ -1377,7 +1380,7 @@ export function wireCode(deps: CodeDependencies) {
         return { device: metadata.dev.toString(10), inode: metadata.ino.toString(10) };
       },
     });
-    const threadExtraFolders = createCodeThreadExtraFolderResolver({
+    const threadExtraFolders = createCheckoutThreadExtraFolderResolver({
       readProject: (projectId) => persistence.readProject(projectId),
       setReceipts: managedWorktreeSetReceipts,
     });
@@ -1939,7 +1942,7 @@ export function wireCode(deps: CodeDependencies) {
           forkConversation: ({ source, throughOperationId }) =>
             selectCodeConversation(source.id, { purpose: "fork", throughOperationId }),
           forkConnectorApps: ({ sourceThreadId, forkThreadId, throughOperationId }) => {
-            const turns = codeThreadTurns(
+            const turns = checkoutThreadTurns(
               (page) => codeBoardEventStore.conversation(page),
               sourceThreadId,
             );
@@ -1972,7 +1975,7 @@ export function wireCode(deps: CodeDependencies) {
                     contextInputPolicy,
                   ),
           },
-          importedThreads: createImportedCodeThreadProvenance(persistence.journal),
+          importedThreads: createImportedCheckoutThreadProvenance(persistence.journal),
           importedWorktrees: createImportedCodeWorktreePort({
             loadReceipt: (receiptId) => managedWorktreeReceipts.load(receiptId),
             repository,
@@ -1981,10 +1984,10 @@ export function wireCode(deps: CodeDependencies) {
           managedThreadCreation: withServerWorktreeCreation(
             { store: serverProjectStore, connection: serverConnection },
             {
-              prepare: (input, signal) => managedCodeThreadCreation.prepare(input, signal),
+              prepare: (input, signal) => managedCheckoutThreadCreation.prepare(input, signal),
               commit: (input, preparation, signal) =>
-                managedCodeThreadCreation.commit(input, preparation, signal),
-              cleanup: (input, signal) => managedCodeThreadCreation.cleanup(input, signal),
+                managedCheckoutThreadCreation.commit(input, preparation, signal),
+              cleanup: (input, signal) => managedCheckoutThreadCreation.cleanup(input, signal),
             },
           ),
           externalLinkedWorktrees,
@@ -2120,9 +2123,9 @@ export function wireCode(deps: CodeDependencies) {
           ? {
               mode: "code" as const,
               threads: () => persistence.readThreadsWithCheckout(),
-              lastActivity: () => readCodeThreadActivityTimes(persistence.connection),
+              lastActivity: () => readCheckoutThreadActivityTimes(persistence.connection),
               lastActivityOf: (threadId: string) =>
-                readCodeThreadActivityTime(persistence.connection, threadId),
+                readCheckoutThreadActivityTime(persistence.connection, threadId),
               settle: (threadId: string, input: InactiveSettleInput) =>
                 codeService.settleInactiveThread(decodeThreadId(threadId), input),
             }
@@ -2145,8 +2148,8 @@ export function wireCode(deps: CodeDependencies) {
         readonly repository: { readonly owner: string; readonly name: string };
         readonly checkoutId: string;
         readonly deliveryBranch: string;
-        readonly pullRequestNumbers: ReadonlyArray<CodeThreadKnownPullRequest>;
-        readonly unlinkedPullRequests?: ReadonlyArray<CodeThreadUnlinkedPullRequest>;
+        readonly pullRequestNumbers: ReadonlyArray<CheckoutThreadKnownPullRequest>;
+        readonly unlinkedPullRequests?: ReadonlyArray<ThreadUnlinkedPullRequest>;
       }> = [];
       const eligible = persistence.readThreadsWithCheckout().flatMap((thread) => {
         const repository = thread.deliveryTarget.proposedBaseRepository;

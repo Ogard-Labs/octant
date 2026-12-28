@@ -15,7 +15,7 @@ import { Schema } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as boundedGit from "./boundedGit";
 import { writeFile } from "node:fs/promises";
-import { deriveManagedWorktreeCheckoutId } from "./managedCodeThreadCreation";
+import { deriveManagedWorktreeCheckoutId } from "./managedCheckoutThreadCreation";
 import { ManagedRootGrantStore } from "./managedRootGrantStore";
 import {
   assessWorktreeLocation,

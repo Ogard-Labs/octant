@@ -7,7 +7,7 @@ import { workflowClientOnDemand } from "../automation/workflows/workflowClientOn
 import type { PendingRequestRead } from "../pendingRequests/usePendingRequests";
 import { gitlabPullRequestReads } from "../code/gitlabPullRequestReads";
 import type { ProjectId } from "@octant/contracts/projects";
-import type { CodeCheckChoice } from "../code/codeThreadCommands";
+import type { CodeCheckChoice } from "../code/checkoutThreadCommands";
 import type { ThreadWithCheckout } from "@octant/contracts/code";
 import {
   decodeUtcTimestamp,
@@ -34,7 +34,7 @@ import {
 import type { AgentProfile } from "@octant/contracts/agent-profile";
 import type { CodeBootstrap } from "@octant/contracts/code";
 import type { ThreadNavigationItem } from "../shell/navigationModel";
-import type { CodeThreadProviderChoice } from "../code/codeThreadCreate";
+import type { CheckoutProviderChoice } from "../code/checkoutThreadCreate";
 import type { ServerCodeProject, ServerWorkProject } from "../projects/serverProjectEntries";
 import type { WindowId } from "@octant/contracts/shell";
 import { localHostDisplayName } from "@octant/client-runtime";
@@ -65,7 +65,7 @@ import type { createReviewSource } from "../review/reviewSource";
 import type { OctantHostBridge } from "../shell/hostBridge";
 import type { useShellController } from "../shell/useShellController";
 import { WorkspaceRailLayers, type WorkspaceRailLayersProps } from "../shell/WorkspaceRailLayers";
-import type { useWorkThreadNavigation } from "../work/useWorkThreadNavigation";
+import type { useFolderThreadNavigation } from "../work/useFolderThreadNavigation";
 import type { CodeController } from "../code/useCodeController";
 import { codeBoardCoordinators, coordinatorTitleByWorker } from "../code/codeBoardCoordinators";
 import { workerListingFor } from "../code/coordinatorWorkerListing";
@@ -85,9 +85,9 @@ export interface AutomationCatalogSource {
   readonly actorId: WindowId;
   readonly localHostDisplayName?: string;
   readonly agentProfiles: ReadonlyArray<AgentProfile>;
-  readonly chatProviderChoices: ReadonlyArray<CodeThreadProviderChoice>;
-  readonly workProviderChoices: ReadonlyArray<CodeThreadProviderChoice>;
-  readonly codeProviderChoices: ReadonlyArray<CodeThreadProviderChoice>;
+  readonly chatProviderChoices: ReadonlyArray<CheckoutProviderChoice>;
+  readonly workProviderChoices: ReadonlyArray<CheckoutProviderChoice>;
+  readonly codeProviderChoices: ReadonlyArray<CheckoutProviderChoice>;
   readonly codeBootstrap?: CodeBootstrap;
   readonly serverCodeProjects: ReadonlyArray<ServerCodeProject>;
   readonly serverWorkProjects: ReadonlyArray<ServerWorkProject>;
@@ -99,12 +99,12 @@ export interface ReaderPagesContainerProps {
     ShellActions,
     | "aimDraftAtThisComputer"
     | "closeWorkspaceReaders"
-    | "completeChatThread"
-    | "completeCodeThread"
+    | "completeFolderlessThread"
+    | "completeCheckoutThread"
     | "createChat"
-    | "markChatThreadRead"
-    | "markCodeThreadRead"
-    | "markWorkThreadRead"
+    | "markFolderlessThreadRead"
+    | "markCheckoutThreadRead"
+    | "markFolderThreadRead"
     | "openArchivedThread"
     | "restoreArchivedThread"
     | "openCanvas"
@@ -152,9 +152,9 @@ export interface ReaderPagesContainerProps {
     | "setPendingIssue"
     | "setRailPlaceholder"
     | "setReviewOpen"
-    | "snoozeChatThread"
+    | "snoozeFolderlessThread"
     | "loadPendingChecks"
-    | "snoozeCodeThread"
+    | "snoozeCheckoutThread"
     | "tryWorkRestCommand"
   > &
     ThreadRestShellActions;
@@ -190,9 +190,9 @@ export interface ReaderPagesContainerProps {
   readonly codeWorkerListingSettings?: Parameters<typeof workerListingFor>[0];
   readonly codePullRequestsOpen: boolean;
   readonly codeProviderGroups: ReturnType<typeof buildModelPickerGroups>;
-  readonly codeThreads: ReadonlyArray<ThreadWithCheckout> | undefined;
+  readonly checkoutThreads: ReadonlyArray<ThreadWithCheckout> | undefined;
   /** The Chat sidebar's rows, so the Projects page counts a Chat Project's threads too. */
-  readonly chatThreadRows?: ReadonlyArray<ThreadNavigationItem>;
+  readonly folderlessThreadRows?: ReadonlyArray<ThreadNavigationItem>;
   readonly environmentNames: ReadonlyMap<string, string>;
   readonly githubClient: import("@octant/client-runtime/github-client").GithubClient;
   /** The signed-in GitHub login; the pull-request list's Involvement choices need it. */
@@ -249,9 +249,9 @@ export interface ReaderPagesContainerProps {
   readonly serverUrl: string;
   readonly settings: NonNullable<ShellController["settings"]>;
   readonly windowCapability: string;
-  readonly workNavigationRows: ReturnType<typeof useWorkThreadNavigation>["navigation"];
+  readonly workNavigationRows: ReturnType<typeof useFolderThreadNavigation>["navigation"];
   readonly workProviderGroups: ReturnType<typeof buildModelPickerGroups>;
-  readonly workThreads: ReadonlyArray<ThreadWithFolderGrant> | undefined;
+  readonly folderThreads: ReadonlyArray<ThreadWithFolderGrant> | undefined;
   readonly workspace: NonNullable<ShellController["workspace"]>;
 }
 
@@ -319,8 +319,8 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
     codeWorkerListingSettings,
     codePullRequestsOpen,
     codeProviderGroups,
-    codeThreads,
-    chatThreadRows,
+    checkoutThreads,
+    folderlessThreadRows,
     environmentNames,
     githubClient,
     githubIssuesReadAvailable,
@@ -356,7 +356,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
     windowCapability,
     workNavigationRows,
     workProviderGroups,
-    workThreads,
+    folderThreads,
     workspace,
   } = props;
   // Relative-time labels tick here, so the minute re-renders this subtree
@@ -375,7 +375,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
     pendingRequestClient,
     loadScriptedWorkflowClient,
     workRequestClient,
-    workThreadClient,
+    folderThreadClient,
     workTurnClient,
   } = props.clients;
   // Threads with a request waiting for the person, as `mode:threadId` keys, so
@@ -700,10 +700,10 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
             },
             onComplete: (entry: ReviewEntry): Promise<ReviewActionOutcome> => {
               if (entry.mode === "code") {
-                return actions.completeCodeThread(decodeThreadId(entry.threadId));
+                return actions.completeCheckoutThread(decodeThreadId(entry.threadId));
               }
               if (entry.mode === "chat") {
-                return actions.completeChatThread(decodeThreadId(entry.threadId));
+                return actions.completeFolderlessThread(decodeThreadId(entry.threadId));
               }
               return actions.tryWorkRestCommand(entry.threadId, (expectedVersion) => ({
                 kind: "complete-work-thread",
@@ -720,9 +720,9 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
                 const id = decodeThreadId(entry.threadId);
                 return typeof until === "string"
                   ? entry.codeVersion === undefined
-                    ? actions.snoozeCodeThread(id, until)
-                    : actions.snoozeCodeThread(id, until, entry.codeVersion)
-                  : actions.snoozeCodeThread(
+                    ? actions.snoozeCheckoutThread(id, until)
+                    : actions.snoozeCheckoutThread(id, until, entry.codeVersion)
+                  : actions.snoozeCheckoutThread(
                       id,
                       until.target,
                       entry.codeVersion ?? until.expectedVersion,
@@ -734,7 +734,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
                   message: "Link a thread to wait for checks.",
                 });
               if (entry.mode === "chat") {
-                return actions.snoozeChatThread(decodeThreadId(entry.threadId), until);
+                return actions.snoozeFolderlessThread(decodeThreadId(entry.threadId), until);
               }
               return actions.tryWorkRestCommand(entry.threadId, (expectedVersion) => ({
                 kind: "snooze-work-thread",
@@ -756,10 +756,11 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
               });
             },
             onMarkSeen: (entry: ReviewEntry) => {
-              if (entry.mode === "code") actions.markCodeThreadRead(decodeThreadId(entry.threadId));
+              if (entry.mode === "code")
+                actions.markCheckoutThreadRead(decodeThreadId(entry.threadId));
               else if (entry.mode === "chat") {
-                actions.markChatThreadRead(decodeThreadId(entry.threadId));
-              } else actions.markWorkThreadRead(entry.threadId);
+                actions.markFolderlessThreadRead(decodeThreadId(entry.threadId));
+              } else actions.markFolderThreadRead(entry.threadId);
             },
           }
         : undefined,
@@ -787,16 +788,19 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
   const workByProject = useMemo(
     () =>
       projectWork({
-        modeThreads: [...(workThreads ?? []), ...(codeThreads ?? [])],
+        modeThreads: [...(folderThreads ?? []), ...(checkoutThreads ?? [])],
         navigationRows: [...workNavigationRows, ...codeNavigationRows],
-        chatRows: chatThreadRows ?? [],
+        chatRows: folderlessThreadRows ?? [],
       }),
-    [chatThreadRows, codeNavigationRows, codeThreads, workNavigationRows, workThreads],
+    [folderlessThreadRows, codeNavigationRows, checkoutThreads, workNavigationRows, folderThreads],
   );
 
   const archiveChatReader = useMemo(() => archiveReaderOf(chatClient), [chatClient]);
   const archiveCodeReader = useMemo(() => archiveReaderOf(codeClient), [codeClient]);
-  const archiveWorkReader = useMemo(() => archiveReaderOf(workThreadClient), [workThreadClient]);
+  const archiveWorkReader = useMemo(
+    () => archiveReaderOf(folderThreadClient),
+    [folderThreadClient],
+  );
   const githubProjectLogins = useMemo(() => githubLoginsByProject(allProjects), [allProjects]);
   const archiveProjects = useMemo(
     () =>
@@ -838,7 +842,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
         ...(linearPluginEffective ? { loadOpenLinearIssues } : {}),
         codeProjects: homeCodeProjects,
         onOpenThread: (target) => {
-          const thread = codeThreads?.find(
+          const thread = checkoutThreads?.find(
             (candidate) => String(candidate.id) === String(target.threadId),
           );
           // Home covers the workspace, and the thread opened under it
@@ -869,7 +873,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
     };
   }, [
     actions,
-    codeThreads,
+    checkoutThreads,
     gitlabPullRequests,
     githubClient,
     githubPluginEffective,
@@ -1023,7 +1027,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
         {...(settings.workEnabled
           ? {
               workBoard: {
-                loadBoard: (query: WorkBoardQuery) => workThreadClient.queryBoard(query),
+                loadBoard: (query: WorkBoardQuery) => folderThreadClient.queryBoard(query),
                 unreadThreadIds: new Set(
                   workNavigationRows
                     .filter((thread) => thread.unread === true)
@@ -1044,7 +1048,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
                 revision: String(activeProject.version),
                 current: {
                   navigation: codeNavigationRows,
-                  threads: codeThreads ?? [],
+                  threads: checkoutThreads ?? [],
                   checkouts: props.boardCheckouts ?? [],
                 },
               }
@@ -1165,7 +1169,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
           )
         }
         onOpenCodeBoardThread={(target) => {
-          const thread = codeThreads?.find(
+          const thread = checkoutThreads?.find(
             (candidate) => String(candidate.id) === String(target.threadId),
           );
           actions.setThreadBoardOpen(false);
@@ -1178,7 +1182,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
           });
         }}
         onOpenWorkBoardThread={(target) => {
-          const thread = workThreads?.find(
+          const thread = folderThreads?.find(
             (candidate) => String(candidate.id) === String(target.threadId),
           );
           actions.setThreadBoardOpen(false);

@@ -19,7 +19,7 @@ import {
   decodeCodeBootstrap,
   decodeCodeOperationResult,
   decodeThreadWithCheckout,
-  decodeWorkThreadBootstrap,
+  decodeFolderThreadBootstrap,
   decodeProviderInstance,
   decodeStableHostId,
   DeviceId,
@@ -67,7 +67,7 @@ import type { ClaudeProcessPort } from "./providers/claudeProcess";
 import type { AcpProcessPort } from "./providers/acpProcess";
 import { ClaudeResumeIdentityStore } from "./providers/claudeResumeIdentityStore";
 import { ChatService } from "./chat/chatService";
-import { WorkThreadService } from "./work/workThreadService";
+import { FolderThreadService } from "./work/folderThreadService";
 import { AgentRunPersistenceService } from "./agentRun/agentRunPersistenceService";
 import { createAuthenticatedProductDispatch } from "./authenticatedProductRoutes";
 import { createRemoteDevicePrincipal } from "./clientPrincipal";
@@ -3988,7 +3988,7 @@ describe("startOctantServer", () => {
     directories.push(directory);
     let routeHandler: ((request: Request) => Response | Promise<Response>) | undefined;
     const now = "2026-08-15T09:00:00.000Z";
-    const codeThread = decodeThreadWithCheckout({
+    const checkoutThread = decodeThreadWithCheckout({
       id: "00000000-0000-4000-8000-000000001501",
       projectId: "00000000-0000-4000-8000-000000001502",
       bindingRevisionId: "00000000-0000-4000-8000-000000001503",
@@ -4012,8 +4012,8 @@ describe("startOctantServer", () => {
       createdAt: now,
       updatedAt: now,
     });
-    const workBootstrap = vi.spyOn(WorkThreadService.prototype, "bootstrap").mockResolvedValue(
-      decodeWorkThreadBootstrap({
+    const workBootstrap = vi.spyOn(FolderThreadService.prototype, "bootstrap").mockResolvedValue(
+      decodeFolderThreadBootstrap({
         threads: [
           {
             id: "00000000-0000-4000-8000-000000001511",
@@ -4037,7 +4037,7 @@ describe("startOctantServer", () => {
           version: 0,
           updatedAt: now,
         },
-        threads: [codeThread],
+        threads: [checkoutThread],
         checkouts: [],
         activity: [],
       }),

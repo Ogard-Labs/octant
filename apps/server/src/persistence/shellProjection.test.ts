@@ -224,7 +224,7 @@ describe("ShellProjection", () => {
   it("restores persisted Chat thread surfaces without downgrading them", () => {
     const chat = workspace.layouts.chat;
     if (chat.kind !== "pane") throw new Error("fixture chat layout must be a pane");
-    const chatThreadSurface = {
+    const folderlessThreadSurface = {
       kind: "chat-thread" as const,
       id: chat.surface.id,
       threadId: "70000000-0000-4000-8000-000000000021",
@@ -235,9 +235,9 @@ describe("ShellProjection", () => {
     expect(
       decodePersistedWindowWorkspace({
         ...workspace,
-        layouts: { ...workspace.layouts, chat: { ...chat, surface: chatThreadSurface } },
+        layouts: { ...workspace.layouts, chat: { ...chat, surface: folderlessThreadSurface } },
       }).layouts.chat,
-    ).toMatchObject({ surface: chatThreadSurface });
+    ).toMatchObject({ surface: folderlessThreadSurface });
   });
 
   it("restores persisted Code surfaces without downgrading them", () => {
@@ -369,7 +369,7 @@ describe("ShellProjection", () => {
       title: "New Code thread",
       projectId: "10000000-0000-4000-8000-000000000001",
     };
-    const workThreadSurface = {
+    const folderThreadSurface = {
       kind: "work-thread" as const,
       id: work.surface.id,
       threadId: "70000000-0000-4000-8000-000000000031",
@@ -382,7 +382,7 @@ describe("ShellProjection", () => {
       layouts: {
         ...workspace.layouts,
         code: { ...code, surface: draftSurface },
-        work: { ...work, surface: workThreadSurface },
+        work: { ...work, surface: folderThreadSurface },
       },
     });
     const restoredCode = restored.layouts.code;
@@ -390,7 +390,7 @@ describe("ShellProjection", () => {
     if (restoredCode.kind !== "pane") throw new Error("restored Code layout must be a pane");
     if (restoredWork.kind !== "pane") throw new Error("restored Work layout must be a pane");
     expect(restoredCode.surface).toEqual(draftSurface);
-    expect(restoredWork.surface).toEqual(workThreadSurface);
+    expect(restoredWork.surface).toEqual(folderThreadSurface);
   });
 
   it("recovers thread surfaces found outside their mode layouts as welcome surfaces", () => {
@@ -577,7 +577,7 @@ describe("ShellProjection", () => {
   it("replays a valid Chat thread surface through the durable shell projection", () => {
     const chat = workspace.layouts.chat;
     if (chat.kind !== "pane") throw new Error("fixture chat layout must be a pane");
-    const chatThreadSurface = {
+    const folderlessThreadSurface = {
       kind: "chat-thread" as const,
       id: chat.surface.id,
       threadId: "70000000-0000-4000-8000-000000000021",
@@ -586,14 +586,14 @@ describe("ShellProjection", () => {
     };
     const durableWorkspace = decodeWindowWorkspace({
       ...workspace,
-      layouts: { ...workspace.layouts, chat: { ...chat, surface: chatThreadSurface } },
+      layouts: { ...workspace.layouts, chat: { ...chat, surface: folderlessThreadSurface } },
     });
     const connection = openConnection();
 
     appendShellEvents(connection, durableWorkspace);
 
     expect(readWindowWorkspace(connection, ids.window)?.workspace.layouts.chat).toMatchObject({
-      surface: chatThreadSurface,
+      surface: folderlessThreadSurface,
     });
     connection.close();
   });

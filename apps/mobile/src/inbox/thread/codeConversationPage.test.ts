@@ -7,7 +7,7 @@ import {
 } from "@octant/client-runtime";
 import {
   isCodeTurnUnderWay,
-  rereadsCodeThread,
+  rereadsCheckoutThread,
   loadCodeConversationPage,
   looksForTurnStartedElsewhere,
   refreshesForNewestTurn,
@@ -89,20 +89,20 @@ describe("the Code page the phone shows", () => {
 
 describe("whether the phone keeps re-reading a Code thread", () => {
   it("re-reads while a turn runs or waits, so a message sent into it shows, and stops once it settles", () => {
-    expect(rereadsCodeThread([{ status: "completed" }, { status: "incomplete" }])).toBe(true);
-    expect(rereadsCodeThread([{ status: "waiting" }])).toBe(true);
-    expect(rereadsCodeThread([{ status: "completed" }, { status: "failed" }])).toBe(false);
-    expect(rereadsCodeThread([])).toBe(false);
+    expect(rereadsCheckoutThread([{ status: "completed" }, { status: "incomplete" }])).toBe(true);
+    expect(rereadsCheckoutThread([{ status: "waiting" }])).toBe(true);
+    expect(rereadsCheckoutThread([{ status: "completed" }, { status: "failed" }])).toBe(false);
+    expect(rereadsCheckoutThread([])).toBe(false);
   });
 
   it("does not re-read a thread whose only waiting turn is parked at a usage limit, and still does for one that runs", () => {
-    expect(rereadsCodeThread([{ status: "completed" }, parked("a")])).toBe(false);
-    expect(rereadsCodeThread([parked("a"), { status: "incomplete" }])).toBe(true);
-    expect(rereadsCodeThread([parked("a"), { status: "waiting" }])).toBe(true);
+    expect(rereadsCheckoutThread([{ status: "completed" }, parked("a")])).toBe(false);
+    expect(rereadsCheckoutThread([parked("a"), { status: "incomplete" }])).toBe(true);
+    expect(rereadsCheckoutThread([parked("a"), { status: "waiting" }])).toBe(true);
   });
 
   it("does not take an earlier turn left incomplete for one that runs", () => {
-    expect(rereadsCodeThread([{ status: "incomplete" }, { status: "completed" }])).toBe(false);
+    expect(rereadsCheckoutThread([{ status: "incomplete" }, { status: "completed" }])).toBe(false);
   });
 });
 

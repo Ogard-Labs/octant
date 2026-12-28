@@ -23,7 +23,7 @@ const ask =
 
 describe("Work turn decisions", () => {
   it("raises the ask a finished turn closes with, answered as the thread's next turn", () => {
-    const decision = workTurnDecision(workThread(), [turn(1, "completed", `Drafted.\n\n${ask}`)]);
+    const decision = workTurnDecision(folderThread(), [turn(1, "completed", `Drafted.\n\n${ask}`)]);
     expect(decision).toEqual({
       mode: "work",
       kind: "decision",
@@ -60,7 +60,7 @@ describe("Work turn decisions", () => {
   it("carries the why and urgency the block states onto the request", () => {
     const block =
       '```octant-decision\n{"ask":"Which chart leads?","why":"The board meets today.","urgent":true,"options":[{"label":"Revenue","recommended":true,"detail":"Matches last quarter"}]}\n```';
-    expect(workTurnDecision(workThread(), [turn(1, "completed", block)])).toMatchObject({
+    expect(workTurnDecision(folderThread(), [turn(1, "completed", block)])).toMatchObject({
       why: "The board meets today.",
       urgent: true,
       options: [{ label: "Revenue", recommended: true, detail: "Matches last quarter" }],
@@ -69,20 +69,20 @@ describe("Work turn decisions", () => {
 
   it("raises nothing for a reply without an ask, a newer turn, or a turn that did not complete", () => {
     expect(
-      workTurnDecision(workThread(), [turn(1, "completed", "Done, nothing needs you.")]),
+      workTurnDecision(folderThread(), [turn(1, "completed", "Done, nothing needs you.")]),
     ).toBeUndefined();
     expect(
-      workTurnDecision(workThread(), [turn(1, "completed", ask), turn(2, "running", "")]),
+      workTurnDecision(folderThread(), [turn(1, "completed", ask), turn(2, "running", "")]),
     ).toBeUndefined();
-    expect(workTurnDecision(workThread(), [turn(1, "failed", ask)])).toBeUndefined();
+    expect(workTurnDecision(folderThread(), [turn(1, "failed", ask)])).toBeUndefined();
   });
 
   it("raises nothing on an archived, completed, or snoozed thread", () => {
     const turns = [turn(1, "completed", ask)];
-    expect(workTurnDecision(workThread({ lifecycle: "archived" }), turns)).toBeUndefined();
-    expect(workTurnDecision(workThread({ completedAt: at }), turns)).toBeUndefined();
+    expect(workTurnDecision(folderThread({ lifecycle: "archived" }), turns)).toBeUndefined();
+    expect(workTurnDecision(folderThread({ completedAt: at }), turns)).toBeUndefined();
     expect(
-      workTurnDecision(workThread({ snooze: { until: "2026-10-10T09:00:00.000Z", at } }), turns),
+      workTurnDecision(folderThread({ snooze: { until: "2026-10-10T09:00:00.000Z", at } }), turns),
     ).toBeUndefined();
   });
 
@@ -90,8 +90,8 @@ describe("Work turn decisions", () => {
     const turns = [turn(1, "completed", ask)];
     const sources = historySources(turns);
     for (const thread of [
-      workThread({ completionConfirmed: true }),
-      workThread({ markedDoneAt: at, completionConfirmed: true }),
+      folderThread({ completionConfirmed: true }),
+      folderThread({ markedDoneAt: at, completionConfirmed: true }),
     ]) {
       expect(workTurnDecision(thread, turns)).toBeUndefined();
       const read = { history: new DecisionHistory(), suggestions: [] };
@@ -114,10 +114,10 @@ describe("Work turn decisions", () => {
     const resolved = new Set<string>();
     const clear = () =>
       history.clearForSettlement(
-        (read) => workTurnDecisionHistory(workThread(), turns, read),
+        (read) => workTurnDecisionHistory(folderThread(), turns, read),
         (key) => resolved.has(key),
       );
-    expect(workTurnDecision(workThread(), turns)).toBeUndefined();
+    expect(workTurnDecision(folderThread(), turns)).toBeUndefined();
     expect(clear()).toBe(false);
     resolved.add(decisionKey("work", threadId, first.turnId));
     expect(clear()).toBe(true);
@@ -214,7 +214,7 @@ describe("Work turn decisions", () => {
   it("lists a decision only on a thread in one of the window's Work Projects", async () => {
     const sources = (type: string) => ({
       projects: async () => ({ active: [{ id: projectId as never, type }] }),
-      threads: async () => ({ threads: [workThread()] }),
+      threads: async () => ({ threads: [folderThread()] }),
       turns: () => [turn(1, "completed", ask)],
     });
     expect(await listWorkTurnDecisions(sources("work"), windowId)).toHaveLength(1);
@@ -222,7 +222,7 @@ describe("Work turn decisions", () => {
   });
 });
 
-function workThread(overrides: Partial<Record<string, unknown>> = {}): ThreadWithFolderGrant {
+function folderThread(overrides: Partial<Record<string, unknown>> = {}): ThreadWithFolderGrant {
   return decodeThreadWithFolderGrant({
     id: threadId,
     projectId,
@@ -273,7 +273,7 @@ function turn(n: number, status: WorkTurnState["status"], response: string): Wor
 }
 
 function historySources(turns: ReadonlyArray<WorkTurnState>) {
-  const thread = workThread();
+  const thread = folderThread();
   return {
     projects: async () => ({ active: [{ id: thread.projectId, type: "work" }] }),
     threads: async () => ({ threads: [thread] }),

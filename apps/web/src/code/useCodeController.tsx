@@ -54,7 +54,7 @@ import type {
   CodeCheckoutId,
   CodeExternalEditor,
   ThreadWithCheckout,
-  CodeThreadView,
+  CheckoutThreadView,
   CodeWorktreeSettings,
 } from "@octant/contracts/code";
 import {
@@ -81,9 +81,9 @@ import {
   type CodeOperationFailure,
   type CodeOperationId,
   type CodeOperationResult,
-  type CodeThreadCheckoutRebindOutcome,
+  type ThreadCheckoutRebindOutcome,
   type CodeForkMergeBackOutcome,
-  type CodeThreadFollowUpView,
+  type CheckoutThreadFollowUpView,
   type CodeAttachmentId,
   type CodeAttachmentReference,
   type MentionableThreadId,
@@ -157,30 +157,30 @@ import {
   type CodeInheritedCursor,
 } from "./codeConversationWindow";
 import {
-  archiveCodeThread,
-  restoreCodeThread,
-  completeCodeThread,
-  moveCodeThread,
+  archiveCheckoutThread,
+  restoreCheckoutThread,
+  completeCheckoutThread,
+  moveCheckoutThread,
   findThreadWithCheckout,
   OUTSIDE_WINDOW_WORDS,
-  pinCodeThread,
-  renameCodeThread,
-  restoreCodeThreadDoneMark,
-  unlinkCodeThreadPullRequest,
-  reopenCodeThread,
+  pinCheckoutThread,
+  renameCheckoutThread,
+  restoreCheckoutThreadDoneMark,
+  unlinkThreadPullRequest,
+  reopenCheckoutThread,
   restRefusalWords,
-  setCodeThreadCoordinator,
-  setCodeThreadCoordinatorBounds,
-  setCodeThreadCoordinatorChoices,
-  setCodeThreadCoordinatorDoneWhen,
-  setCodeThreadCoordinatorWake,
-  setCodeThreadMessageWake,
-  setCodeThreadAutoSettle,
-  setCodeThreadRestartContinuation,
-  snoozeCodeThread,
-  snoozeCodeThreadUntilChecks,
-  wakeCodeThread,
-} from "./codeThreadCommands";
+  setCheckoutThreadCoordinator,
+  setCheckoutThreadCoordinatorBounds,
+  setCheckoutThreadCoordinatorChoices,
+  setCheckoutThreadCoordinatorDoneWhen,
+  setCheckoutThreadCoordinatorWake,
+  setCheckoutThreadMessageWake,
+  setCheckoutThreadAutoSettle,
+  setCheckoutThreadRestartContinuation,
+  snoozeCheckoutThread,
+  snoozeCheckoutThreadUntilChecks,
+  wakeCheckoutThread,
+} from "./checkoutThreadCommands";
 import type { ThreadRestOutcome } from "../app/threadRestRowActions";
 import { keepArchivedThreads, rememberThreads } from "./keptArchivedThreads";
 
@@ -191,19 +191,19 @@ export type CodeControllerStatus = "loading" | "ready" | "disconnected" | "confl
 export type CodeTurnStatus = "idle" | "sending" | "running" | "waiting" | "interrupted" | "failed";
 
 /** What completing, reopening, snoozing, or waking a thread answered. */
-export type CodeThreadRestOutcome = ThreadRestOutcome;
+export type CheckoutThreadRestOutcome = ThreadRestOutcome;
 
 /**
  * A move's answer: the rest outcome, a queued intent dropped by its own
  * Cancel before it ever dispatched, or a queued intent whose real dispatch
  * answer arrives later on `settled`.
  */
-export type CodeThreadMoveOutcome =
-  | CodeThreadRestOutcome
+export type CheckoutThreadMoveOutcome =
+  | CheckoutThreadRestOutcome
   | { readonly status: "cancelled" }
   | {
       readonly status: "deferred";
-      readonly settled: Promise<CodeThreadMoveOutcome>;
+      readonly settled: Promise<CheckoutThreadMoveOutcome>;
       readonly cancel: () => void;
     };
 
@@ -212,7 +212,7 @@ interface PendingThreadMove {
   readonly threadId: ThreadId;
   readonly projectId: ProjectId;
   readonly sourceTurnStartedAt?: string | undefined;
-  readonly resolve: (outcome: CodeThreadMoveOutcome) => void;
+  readonly resolve: (outcome: CheckoutThreadMoveOutcome) => void;
 }
 
 /**
@@ -241,7 +241,7 @@ export type CodeProviderAnswer =
       readonly secret?: true;
     };
 
-export interface CodeThreadNavigationItem {
+export interface CheckoutThreadNavigationItem {
   readonly codeVersion?: AggregateVersion;
   readonly checkWaitSupported?: true;
   readonly checkWait?: CodeCheckWait;
@@ -417,7 +417,7 @@ function createReplyBeat(commit: () => void) {
  * heard about. Every figure comes from the provider: a provider that reports
  * no cost leaves `costUsd` absent rather than showing a derived number.
  */
-export interface CodeThreadUsage {
+export interface CheckoutThreadUsage {
   readonly cacheCoverage?: CodeCacheCoverage;
   readonly inputTokens?: number;
   readonly cacheReadInputTokens?: number;
@@ -435,7 +435,7 @@ export interface CodeThreadUsage {
   readonly limits: ReadonlyArray<CodeProviderLimit>;
 }
 
-const EMPTY_THREAD_USAGE: CodeThreadUsage = { limits: [] };
+const EMPTY_THREAD_USAGE: CheckoutThreadUsage = { limits: [] };
 
 /** A list read with the archived threads the window already knows; see `keepArchivedThreads`. */
 function withKeptArchived(read: CodeBootstrap, known: CodeBootstrap | undefined): CodeBootstrap {
@@ -460,7 +460,10 @@ function withNavigationPlanners(current: CodeBootstrap, next: CodeNavigation): C
  * so the shell surfaces reading it (the dock overview, the context meter) can
  * bail out instead of redrawing on every event of a streaming turn.
  */
-function retainThreadUsage(current: CodeThreadUsage, next: CodeThreadUsage): CodeThreadUsage {
+function retainThreadUsage(
+  current: CheckoutThreadUsage,
+  next: CheckoutThreadUsage,
+): CheckoutThreadUsage {
   return samePollingData(current, next) ? current : next;
 }
 
@@ -532,13 +535,13 @@ function threadListActivity(
  */
 export interface CodeKeptThread {
   readonly client: CodeClient;
-  readonly view: CodeThreadView;
+  readonly view: CheckoutThreadView;
   readonly conversation: ReadonlyArray<CodeConversationMessage>;
   readonly inheritedConversation: ReadonlyArray<CodeConversationMessage>;
   readonly earlierConversation: CodeEarlierConversation;
   readonly forkedFrom: ThreadWithCheckout["forkedFrom"];
   readonly turnActivity: ReadonlyMap<string, TurnActivity>;
-  readonly threadUsage: CodeThreadUsage;
+  readonly threadUsage: CheckoutThreadUsage;
   readonly usageByOperation: ReadonlyMap<string, CodeTurnUsage>;
   readonly earlierUsage: CodeConversationUsageTotals | undefined;
 }
@@ -642,7 +645,7 @@ export function useCodeController(options: CodeControllerOptions) {
   const [bootstrap, setBootstrap] = useState<CodeBootstrap>();
   const bootstrapRef = useRef(bootstrap);
   bootstrapRef.current = bootstrap;
-  const [activeView, setActiveView] = useState<CodeThreadView | undefined>(kept?.view);
+  const [activeView, setActiveView] = useState<CheckoutThreadView | undefined>(kept?.view);
   const activeViewRef = useRef(activeView);
   activeViewRef.current = activeView;
   const lastStandingRead = useRef(0);
@@ -727,7 +730,7 @@ export function useCodeController(options: CodeControllerOptions) {
   // sets the state to loading first, and one may start while another reads.
   const settledHistory = useRef(conversationHistory);
   if (conversationHistory !== "loading") settledHistory.current = conversationHistory;
-  const [followUps, setFollowUps] = useState<ReadonlyMap<string, CodeThreadFollowUpView>>(
+  const [followUps, setFollowUps] = useState<ReadonlyMap<string, CheckoutThreadFollowUpView>>(
     () => new Map(),
   );
   const [turnStatus, setTurnStatus] = useState<CodeTurnStatus>("idle");
@@ -901,7 +904,7 @@ export function useCodeController(options: CodeControllerOptions) {
   // What this thread has consumed and how much of the provider's usage windows
   // is left. Both are the provider's own figures; nothing here is derived from
   // a price list or a limit Octant assumed.
-  const [threadUsage, setThreadUsage] = useState<CodeThreadUsage>(
+  const [threadUsage, setThreadUsage] = useState<CheckoutThreadUsage>(
     kept?.threadUsage ?? EMPTY_THREAD_USAGE,
   );
   const [accessNotice, setAccessNotice] = useState<string>();
@@ -922,12 +925,12 @@ export function useCodeController(options: CodeControllerOptions) {
   // close that.
   const [restorePoint, setRestorePoint] = useState<{
     readonly threadId: ThreadId | undefined;
-    readonly checkoutId: CodeThreadView["checkout"]["id"] | undefined;
+    readonly checkoutId: CheckoutThreadView["checkout"]["id"] | undefined;
     readonly checkpoint: CodeCheckpoint;
   }>();
   // The checkout of the thread view last installed for the open thread; none
   // until the first is installed, and a point read before then binds to it.
-  const installedCheckout = useRef<CodeThreadView["checkout"]["id"] | undefined>(undefined);
+  const installedCheckout = useRef<CheckoutThreadView["checkout"]["id"] | undefined>(undefined);
   /**
    * Carry what a restore just replaced, so the offer appears without waiting
    * for the thread to be reopened. The host has already recorded it; this only
@@ -938,7 +941,7 @@ export function useCodeController(options: CodeControllerOptions) {
       checkpoint: CodeCheckpoint | undefined,
       ranOn?: {
         readonly threadId: ThreadId;
-        readonly checkoutId: CodeThreadView["checkout"]["id"];
+        readonly checkoutId: CheckoutThreadView["checkout"]["id"];
       },
     ) => {
       if (
@@ -988,7 +991,7 @@ export function useCodeController(options: CodeControllerOptions) {
   const noteUsages = useCallback(
     (operationId: CodeOperationId, events: ReadonlyArray<CodeOperationEvent>) => {
       let usageChanged = false;
-      const limits: Array<CodeThreadUsage["limits"][number]> = [];
+      const limits: Array<CheckoutThreadUsage["limits"][number]> = [];
       for (const event of events) {
         if (event.kind === "usage") {
           const {
@@ -1238,7 +1241,7 @@ export function useCodeController(options: CodeControllerOptions) {
     async (
       threadId: ThreadId,
       onFailure?: (error: unknown) => void,
-    ): Promise<CodeThreadFollowUpView | undefined> => {
+    ): Promise<CheckoutThreadFollowUpView | undefined> => {
       try {
         const view = await client.readFollowUp(threadId);
         if (!mounted.current) return undefined;
@@ -1490,7 +1493,7 @@ export function useCodeController(options: CodeControllerOptions) {
   );
 
   const installView = useCallback(
-    (view: CodeThreadView) => {
+    (view: CheckoutThreadView) => {
       const resolvedView =
         bootstrapRef.current === undefined
           ? view
@@ -3090,7 +3093,7 @@ export function useCodeController(options: CodeControllerOptions) {
   );
 
   const navigation = useMemo(
-    (): ReadonlyArray<CodeThreadNavigationItem> =>
+    (): ReadonlyArray<CheckoutThreadNavigationItem> =>
       (bootstrap?.threads ?? [])
         .filter((thread) => thread.lifecycle !== "archived")
         .map((thread) => {
@@ -3624,7 +3627,7 @@ export function useCodeController(options: CodeControllerOptions) {
     async (threadId: ThreadId, title: string): Promise<boolean> => {
       const thread = findThreadWithCheckout(bootstrapRef.current?.threads, threadId);
       if (thread === undefined) return false;
-      const result = await execute(renameCodeThread(thread, title));
+      const result = await execute(renameCheckoutThread(thread, title));
       return result !== undefined;
     },
     [execute],
@@ -3711,7 +3714,7 @@ export function useCodeController(options: CodeControllerOptions) {
    * shows rather than a failure it swallows.
    */
   const rebindThreadCheckout = useCallback(
-    async (threadId: ThreadId): Promise<CodeThreadCheckoutRebindOutcome | undefined> => {
+    async (threadId: ThreadId): Promise<ThreadCheckoutRebindOutcome | undefined> => {
       const thread = bootstrapRef.current?.threads.find(
         (candidate) => String(candidate.id) === String(threadId),
       );
@@ -3740,7 +3743,7 @@ export function useCodeController(options: CodeControllerOptions) {
     async (
       threadId: ThreadId,
       command: (thread: ThreadWithCheckout) => CodeCommand,
-    ): Promise<CodeThreadRestOutcome> => {
+    ): Promise<CheckoutThreadRestOutcome> => {
       const thread = findThreadWithCheckout(bootstrapRef.current?.threads, threadId);
       if (thread === undefined) {
         return { status: "refused", message: "This thread is no longer in the list." };
@@ -3790,7 +3793,7 @@ export function useCodeController(options: CodeControllerOptions) {
    * for the other row commands.
    */
   const archiveThread = useCallback(
-    (threadId: ThreadId) => restCommand(threadId, archiveCodeThread),
+    (threadId: ThreadId) => restCommand(threadId, archiveCheckoutThread),
     [restCommand],
   );
   /**
@@ -3801,7 +3804,7 @@ export function useCodeController(options: CodeControllerOptions) {
    * own matter, and a cleaned-up one keeps its own Restore worktree.
    */
   const restoreThread = useCallback(
-    async (threadId: ThreadId): Promise<CodeThreadRestOutcome> => {
+    async (threadId: ThreadId): Promise<CheckoutThreadRestOutcome> => {
       let thread = findThreadWithCheckout(bootstrapRef.current?.threads, threadId);
       if (thread?.lifecycle !== "archived") {
         let outside = false;
@@ -3819,7 +3822,7 @@ export function useCodeController(options: CodeControllerOptions) {
         thread = view.thread;
         rememberListedThreads([thread]);
       }
-      const request = restoreCodeThread(thread);
+      const request = restoreCheckoutThread(thread);
       const result = await execute(request);
       if (result !== undefined) return { status: "ok" };
       return {
@@ -3831,7 +3834,7 @@ export function useCodeController(options: CodeControllerOptions) {
   );
   const completeThread = useCallback(
     (threadId: ThreadId, expectedVersion?: AggregateVersion) =>
-      restCommand(threadId, (thread) => completeCodeThread(thread, expectedVersion)),
+      restCommand(threadId, (thread) => completeCheckoutThread(thread, expectedVersion)),
     [restCommand],
   );
   const reopenThread = useCallback(
@@ -3841,12 +3844,12 @@ export function useCodeController(options: CodeControllerOptions) {
         readonly undoesSettle?: true;
         readonly expectedVersion?: AggregateVersion;
       },
-    ) => restCommand(threadId, (thread) => reopenCodeThread(thread, options)),
+    ) => restCommand(threadId, (thread) => reopenCheckoutThread(thread, options)),
     [restCommand],
   );
   const restoreThreadDoneMark = useCallback(
     (threadId: ThreadId, expectedVersion?: AggregateVersion) =>
-      restCommand(threadId, (thread) => restoreCodeThreadDoneMark(thread, expectedVersion)),
+      restCommand(threadId, (thread) => restoreCheckoutThreadDoneMark(thread, expectedVersion)),
     [restCommand],
   );
   const unlinkPullRequest = useCallback(
@@ -3856,7 +3859,7 @@ export function useCodeController(options: CodeControllerOptions) {
         ThreadBoardPullRequestIdentity,
         "repositoryOwner" | "repositoryName" | "number"
       >,
-    ) => restCommand(threadId, (thread) => unlinkCodeThreadPullRequest(thread, pullRequest)),
+    ) => restCommand(threadId, (thread) => unlinkThreadPullRequest(thread, pullRequest)),
     [restCommand],
   );
   // Read only for an open chooser. The Board summary can omit GitLab, the
@@ -3889,20 +3892,20 @@ export function useCodeController(options: CodeControllerOptions) {
     (threadId: ThreadId, until: string | CodeCheckTarget, expectedVersion?: AggregateVersion) =>
       restCommand(threadId, (thread) =>
         typeof until === "string"
-          ? snoozeCodeThread(thread, decodeUtcTimestamp(until), expectedVersion)
-          : snoozeCodeThreadUntilChecks(thread, until, expectedVersion),
+          ? snoozeCheckoutThread(thread, decodeUtcTimestamp(until), expectedVersion)
+          : snoozeCheckoutThreadUntilChecks(thread, until, expectedVersion),
       ),
     [restCommand],
   );
   const wakeThread = useCallback(
     (threadId: ThreadId, expectedVersion?: AggregateVersion) =>
-      restCommand(threadId, (thread) => wakeCodeThread(thread, expectedVersion)),
+      restCommand(threadId, (thread) => wakeCheckoutThread(thread, expectedVersion)),
     [restCommand],
   );
   /** A list pin from a sidebar row, which has nowhere else to show a refusal. */
   const setThreadPin = useCallback(
     (threadId: ThreadId, pinned: boolean, expectedVersion?: AggregateVersion) =>
-      restCommand(threadId, (thread) => pinCodeThread(thread, pinned, expectedVersion)),
+      restCommand(threadId, (thread) => pinCheckoutThread(thread, pinned, expectedVersion)),
     [restCommand],
   );
   /**
@@ -3935,9 +3938,9 @@ export function useCodeController(options: CodeControllerOptions) {
       return;
     }
     pendingMoveRef.current = undefined;
-    void restCommand(pending.threadId, (thread) => moveCodeThread(thread, pending.projectId)).then(
-      pending.resolve,
-    );
+    void restCommand(pending.threadId, (thread) =>
+      moveCheckoutThread(thread, pending.projectId),
+    ).then(pending.resolve);
   }, [bootstrap, restCommand]);
   const cancelPendingMove = useCallback((pending: PendingThreadMove) => {
     if (pendingMoveRef.current !== pending) return;
@@ -3957,15 +3960,15 @@ export function useCodeController(options: CodeControllerOptions) {
       threadId: ThreadId,
       projectId: ProjectId,
       options?: { readonly when?: "after-turn" | "stop-now" | undefined },
-    ): Promise<CodeThreadMoveOutcome> => {
+    ): Promise<CheckoutThreadMoveOutcome> => {
       const runtime = bootstrapRef.current?.runtime.find(
         (entry) => String(entry.threadId) === String(threadId),
       );
       const turnRunning =
         runtime !== undefined && (runtime.executing === true || runtime.awaitingInput === true);
-      const queueAfterTurn = (): CodeThreadMoveOutcome => {
-        let resolveSettled: (outcome: CodeThreadMoveOutcome) => void = () => undefined;
-        const settled = new Promise<CodeThreadMoveOutcome>((resolve) => {
+      const queueAfterTurn = (): CheckoutThreadMoveOutcome => {
+        let resolveSettled: (outcome: CheckoutThreadMoveOutcome) => void = () => undefined;
+        const settled = new Promise<CheckoutThreadMoveOutcome>((resolve) => {
           resolveSettled = resolve;
         });
         const pending: PendingThreadMove = {
@@ -3985,11 +3988,11 @@ export function useCodeController(options: CodeControllerOptions) {
       };
       if (options?.when === "after-turn") {
         if (turnRunning) return queueAfterTurn();
-        return await restCommand(threadId, (thread) => moveCodeThread(thread, projectId));
+        return await restCommand(threadId, (thread) => moveCheckoutThread(thread, projectId));
       }
       if (options?.when === "stop-now") {
         if (!turnRunning) {
-          return await restCommand(threadId, (thread) => moveCodeThread(thread, projectId));
+          return await restCommand(threadId, (thread) => moveCheckoutThread(thread, projectId));
         }
         const scopedTurn = activeTurnOperations.current.get(String(threadId));
         if (scopedTurn === undefined) {
@@ -4023,7 +4026,7 @@ export function useCodeController(options: CodeControllerOptions) {
         // as moving mid-turn.
         return queueAfterTurn();
       }
-      return await restCommand(threadId, (thread) => moveCodeThread(thread, projectId));
+      return await restCommand(threadId, (thread) => moveCheckoutThread(thread, projectId));
     },
     [cancelPendingMove, client, queuePendingMove, restCommand],
   );
@@ -4033,44 +4036,44 @@ export function useCodeController(options: CodeControllerOptions) {
   const setThreadCoordinator = useCallback(
     (threadId: ThreadId, coordinator: boolean, workerLevel?: CoordinatorWorkerLevel) =>
       restCommand(threadId, (thread) =>
-        setCodeThreadCoordinator(thread, coordinator, coordinator ? workerLevel : undefined),
+        setCheckoutThreadCoordinator(thread, coordinator, coordinator ? workerLevel : undefined),
       ),
     [restCommand],
   );
   const setThreadCoordinatorBounds = useCallback(
     (threadId: ThreadId, bounds: CoordinatorBounds) =>
-      restCommand(threadId, (thread) => setCodeThreadCoordinatorBounds(thread, bounds)),
+      restCommand(threadId, (thread) => setCheckoutThreadCoordinatorBounds(thread, bounds)),
     [restCommand],
   );
   const setThreadCoordinatorChoices = useCallback(
     (threadId: ThreadId, choices: CoordinatorChoices) =>
-      restCommand(threadId, (thread) => setCodeThreadCoordinatorChoices(thread, choices)),
+      restCommand(threadId, (thread) => setCheckoutThreadCoordinatorChoices(thread, choices)),
     [restCommand],
   );
   const setThreadCoordinatorDoneWhen = useCallback(
     (threadId: ThreadId, doneWhen: CoordinatorDoneWhen | undefined) =>
-      restCommand(threadId, (thread) => setCodeThreadCoordinatorDoneWhen(thread, doneWhen)),
+      restCommand(threadId, (thread) => setCheckoutThreadCoordinatorDoneWhen(thread, doneWhen)),
     [restCommand],
   );
   const setThreadMessageWake = useCallback(
     (threadId: ThreadId, wake: boolean) =>
-      restCommand(threadId, (thread) => setCodeThreadMessageWake(thread, wake)),
+      restCommand(threadId, (thread) => setCheckoutThreadMessageWake(thread, wake)),
     [restCommand],
   );
   const setThreadCoordinatorWake = useCallback(
     (threadId: ThreadId, wake: boolean) =>
-      restCommand(threadId, (thread) => setCodeThreadCoordinatorWake(thread, wake)),
+      restCommand(threadId, (thread) => setCheckoutThreadCoordinatorWake(thread, wake)),
     [restCommand],
   );
   const setThreadAutoSettle = useCallback(
     (threadId: ThreadId, autoSettle: "default" | "never") =>
-      restCommand(threadId, (thread) => setCodeThreadAutoSettle(thread, autoSettle)),
+      restCommand(threadId, (thread) => setCheckoutThreadAutoSettle(thread, autoSettle)),
     [restCommand],
   );
   const setThreadRestartContinuation = useCallback(
     (threadId: ThreadId, continueAfterRestart: boolean) =>
       restCommand(threadId, (thread) =>
-        setCodeThreadRestartContinuation(thread, continueAfterRestart),
+        setCheckoutThreadRestartContinuation(thread, continueAfterRestart),
       ),
     [restCommand],
   );
@@ -4085,7 +4088,7 @@ export function useCodeController(options: CodeControllerOptions) {
    * words and the caller shows it where the person acted.
    */
   const sendBackTurn = useCallback(
-    async (threadId: ThreadId, prompt: string): Promise<CodeThreadRestOutcome> => {
+    async (threadId: ThreadId, prompt: string): Promise<CheckoutThreadRestOutcome> => {
       const text = prompt.trim();
       if (text.length === 0) return { status: "refused", message: "Write a follow-up first." };
       const thread = findThreadWithCheckout(bootstrapRef.current?.threads, threadId);

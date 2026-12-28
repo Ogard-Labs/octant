@@ -1,7 +1,7 @@
-import type { ChatThreadView, ChatThreadWindow } from "@octant/contracts/chat";
+import type { FolderlessThreadView, FolderlessThreadWindow } from "@octant/contracts/chat";
 import { prependEarlierTurns, refreshNewestTurns } from "@octant/domain";
 
-type ChatTurnView = ChatThreadView["turns"][number];
+type ChatTurnView = FolderlessThreadView["turns"][number];
 
 export const chatTurnKey = (turn: ChatTurnView): string => String(turn.id);
 
@@ -13,10 +13,10 @@ export const chatTurnKey = (turn: ChatTurnView): string => String(turn.id);
  * accepted) comes from `head` alone, because only the newest read knows it.
  */
 export function joinChatViews(
-  head: ChatThreadView,
-  other: ChatThreadView,
+  head: FolderlessThreadView,
+  other: FolderlessThreadView,
   turns: ReadonlyArray<ChatTurnView>,
-): ChatThreadView {
+): FolderlessThreadView {
   const kept = new Set(turns.map(chatTurnKey));
   const headTurns = new Set(head.turns.map(chatTurnKey));
   const attachments = unionBy(head.attachments, other.attachments, (item) =>
@@ -68,10 +68,10 @@ export function joinChatViews(
  * what was held, taking its own bound on earlier turns.
  */
 export function refreshChatTail(
-  current: ChatThreadView,
+  current: FolderlessThreadView,
   currentHasEarlier: boolean,
-  newest: ChatThreadWindow,
-): { readonly view: ChatThreadView; readonly hasEarlier: boolean } {
+  newest: FolderlessThreadWindow,
+): { readonly view: FolderlessThreadView; readonly hasEarlier: boolean } {
   const refreshed = refreshNewestTurns(current.turns, newest.view.turns, chatTurnKey);
   if (refreshed.kind === "replaced") {
     return { view: newest.view, hasEarlier: newest.hasEarlier };
@@ -83,12 +83,18 @@ export function refreshChatTail(
 }
 
 /** Put an earlier page above a run of turns. */
-export function prependChatPage(current: ChatThreadView, page: ChatThreadView): ChatThreadView {
+export function prependChatPage(
+  current: FolderlessThreadView,
+  page: FolderlessThreadView,
+): FolderlessThreadView {
   return joinChatViews(current, page, prependEarlierTurns(current.turns, page.turns, chatTurnKey));
 }
 
 /** Put a later page below a run of turns. */
-export function appendChatPage(current: ChatThreadView, page: ChatThreadView): ChatThreadView {
+export function appendChatPage(
+  current: FolderlessThreadView,
+  page: FolderlessThreadView,
+): FolderlessThreadView {
   const held = new Set(current.turns.map(chatTurnKey));
   return joinChatViews(current, page, [
     ...current.turns,

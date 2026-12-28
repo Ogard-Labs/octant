@@ -6,7 +6,7 @@ import { createChatClient } from "./chatClient";
 import { createCodeClient } from "./codeClient";
 import { RemoteConnectionError } from "./remoteConnection";
 import { createSpeechClient } from "./speechClient";
-import { createWorkThreadClient } from "./workThreadClient";
+import { createFolderThreadClient } from "./folderThreadClient";
 import { createInMemoryDeviceKeyStore } from "./remotePairingClient";
 import { createRemoteProductFetch } from "./remoteProductFetch";
 import { createRemoteSessionBridge } from "./remoteSessionBridge";
@@ -232,8 +232,8 @@ describe("remote product fetch", () => {
       name: "CodeClientFailure",
       category: "disconnected",
     });
-    await expect(createWorkThreadClient(port).navigation()).rejects.toMatchObject({
-      name: "WorkThreadClientFailure",
+    await expect(createFolderThreadClient(port).navigation()).rejects.toMatchObject({
+      name: "FolderThreadClientFailure",
       status: 0,
     });
     await chat.navigation();

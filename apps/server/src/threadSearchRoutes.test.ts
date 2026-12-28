@@ -13,9 +13,9 @@ import { WindowAuthorityStore } from "./windowAuthorityStore";
 const capability = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const windowId = decodeWindowId("86000000-0000-4000-8000-000000000001");
 const projectId = "86000000-0000-4000-8000-000000000002";
-const chatThread = "86000000-0000-4000-8000-000000000003";
-const workThread = "86000000-0000-4000-8000-000000000004";
-const codeThread = "86000000-0000-4000-8000-000000000005";
+const folderlessThread = "86000000-0000-4000-8000-000000000003";
+const folderThread = "86000000-0000-4000-8000-000000000004";
+const checkoutThread = "86000000-0000-4000-8000-000000000005";
 const hiddenThread = "86000000-0000-4000-8000-000000000006";
 const chatTurn = "86000000-0000-4000-8000-000000000007";
 const operation = "86000000-0000-4000-8000-000000000008";
@@ -29,7 +29,7 @@ describe("search across modes", () => {
     const route = fixture({
       search,
       chat: () => [
-        { id: chatThread, title: "Ordinary", lifecycle: "active", updatedAt: now },
+        { id: folderlessThread, title: "Ordinary", lifecycle: "active", updatedAt: now },
         { id: hiddenThread, title: "Private", lifecycle: "active", updatedAt: now, toolsOff: true },
       ],
     });
@@ -54,7 +54,7 @@ describe("search across modes", () => {
     expect((await remote("scope=chat"))?.status).toBe(200);
     expect(search).toHaveBeenCalledExactlyOnceWith(
       "test",
-      [{ mode: "chat", threadId: chatThread, updatedAt: now }],
+      [{ mode: "chat", threadId: folderlessThread, updatedAt: now }],
       MAX_CHAT_TRANSCRIPT_SEARCH_HITS,
     );
     expect((await remote(`thread=chat:${hiddenThread}`))?.status).toBe(404);
@@ -72,7 +72,7 @@ describe("search across modes", () => {
         matches: [
           {
             mode: "chat",
-            threadId: chatThread,
+            threadId: folderlessThread,
             anchorId: "",
             field: "title",
             snippet: "Release plan",
@@ -80,7 +80,7 @@ describe("search across modes", () => {
           },
           {
             mode: "code",
-            threadId: codeThread,
+            threadId: checkoutThread,
             anchorId: operation,
             field: "tool",
             snippet: "release.yml",
@@ -95,11 +95,11 @@ describe("search across modes", () => {
             snippet: "x",
             matchRanges: [],
           },
-          ...(visible.some((thread) => thread.threadId === workThread)
+          ...(visible.some((thread) => thread.threadId === folderThread)
             ? [
                 {
                   mode: "work" as const,
-                  threadId: workThread,
+                  threadId: folderThread,
                   anchorId: chatTurn,
                   field: "reply" as const,
                   snippet: "release",
@@ -113,14 +113,14 @@ describe("search across modes", () => {
     const route = fixture({
       search,
       chat: () => [
-        { id: chatThread, title: "Release plan", lifecycle: "active", updatedAt: now },
+        { id: folderlessThread, title: "Release plan", lifecycle: "active", updatedAt: now },
         { id: hiddenThread, title: "Deleted", lifecycle: "deleted", updatedAt: now },
       ],
       work: () => [
-        { id: workThread, title: "Brief", lifecycle: "archived", projectId, updatedAt: now },
+        { id: folderThread, title: "Brief", lifecycle: "archived", projectId, updatedAt: now },
       ],
       code: async () => [
-        { id: codeThread, title: "CI", lifecycle: "waiting", projectId, updatedAt: now },
+        { id: checkoutThread, title: "CI", lifecycle: "waiting", projectId, updatedAt: now },
       ],
     });
 
@@ -130,9 +130,9 @@ describe("search across modes", () => {
     expect(search).toHaveBeenCalledWith(
       "release",
       [
-        { mode: "chat", threadId: chatThread, updatedAt: now },
-        { mode: "work", threadId: workThread, updatedAt: now },
-        { mode: "code", threadId: codeThread, updatedAt: now },
+        { mode: "chat", threadId: folderlessThread, updatedAt: now },
+        { mode: "work", threadId: folderThread, updatedAt: now },
+        { mode: "code", threadId: checkoutThread, updatedAt: now },
       ],
       50,
     );
@@ -144,7 +144,7 @@ describe("search across modes", () => {
       hits: [
         {
           mode: "chat",
-          threadId: chatThread,
+          threadId: folderlessThread,
           field: "title",
           title: "Release plan",
           lifecycle: "active",
@@ -154,7 +154,7 @@ describe("search across modes", () => {
         },
         {
           mode: "code",
-          threadId: codeThread,
+          threadId: checkoutThread,
           operationId: operation,
           field: "tool",
           title: "CI",
@@ -165,7 +165,7 @@ describe("search across modes", () => {
         },
         {
           mode: "work",
-          threadId: workThread,
+          threadId: folderThread,
           turnId: chatTurn,
           field: "reply",
           title: "Brief",
@@ -207,7 +207,7 @@ describe("search across modes", () => {
     const route = fixture({
       search,
       chat: () => [
-        { id: chatThread, title: "Loose", lifecycle: "active", updatedAt: now },
+        { id: folderlessThread, title: "Loose", lifecycle: "active", updatedAt: now },
         {
           id: hiddenThread,
           title: "Other",
@@ -217,11 +217,11 @@ describe("search across modes", () => {
         },
       ],
       work: () => [
-        { id: workThread, title: "Brief", lifecycle: "active", projectId, updatedAt: now },
+        { id: folderThread, title: "Brief", lifecycle: "active", projectId, updatedAt: now },
       ],
       code: async () => [
         {
-          id: codeThread,
+          id: checkoutThread,
           title: "CI",
           lifecycle: "active",
           projectId: otherProjectId,
@@ -237,7 +237,7 @@ describe("search across modes", () => {
     // outside the Project never takes a place a thread inside it could hold.
     expect(search).toHaveBeenCalledWith(
       "release",
-      [{ mode: "work", threadId: workThread, updatedAt: now }],
+      [{ mode: "work", threadId: folderThread, updatedAt: now }],
       50,
     );
 
@@ -245,8 +245,8 @@ describe("search across modes", () => {
     await route(request(`/api/search?q=release&project=${projectId}&project=${otherProjectId}`));
     expect(search.mock.calls[0]?.[1]).toEqual([
       { mode: "chat", threadId: hiddenThread, updatedAt: now },
-      { mode: "work", threadId: workThread, updatedAt: now },
-      { mode: "code", threadId: codeThread, updatedAt: now },
+      { mode: "work", threadId: folderThread, updatedAt: now },
+      { mode: "code", threadId: checkoutThread, updatedAt: now },
     ]);
   });
 
@@ -268,7 +268,7 @@ describe("search across modes", () => {
     const route = fixture({
       search,
       work: () => [
-        { id: workThread, title: "Brief", lifecycle: "active", projectId, updatedAt: now },
+        { id: folderThread, title: "Brief", lifecycle: "active", projectId, updatedAt: now },
       ],
     });
 
@@ -317,7 +317,7 @@ describe("search across modes", () => {
         matches: [
           {
             mode: "code",
-            threadId: codeThread,
+            threadId: checkoutThread,
             anchorId: canvasId,
             visualTurnId: operationId,
             field: "canvas",
@@ -327,10 +327,10 @@ describe("search across modes", () => {
         ],
       }),
       code: async () => [
-        { id: codeThread, title: "CI", lifecycle: "active", projectId, updatedAt: now },
+        { id: checkoutThread, title: "CI", lifecycle: "active", projectId, updatedAt: now },
       ],
     });
-    const response = await route(request(`/api/search?q=Sales&thread=code:${codeThread}`));
+    const response = await route(request(`/api/search?q=Sales&thread=code:${checkoutThread}`));
     expect(await response?.json()).toMatchObject({
       hits: [{ field: "canvas", canvasId, operationId }],
     });
@@ -345,7 +345,7 @@ describe("search across modes", () => {
       truncated: false,
       matches: turns.map((turn) => ({
         mode: "code" as const,
-        threadId: codeThread,
+        threadId: checkoutThread,
         anchorId: turn,
         field: "reply" as const,
         snippet: "release",
@@ -355,16 +355,16 @@ describe("search across modes", () => {
     const route = fixture({
       search,
       code: async () => [
-        { id: codeThread, title: "CI", lifecycle: "active", projectId, updatedAt: now },
+        { id: checkoutThread, title: "CI", lifecycle: "active", projectId, updatedAt: now },
       ],
     });
 
-    const response = await route(request(`/api/search?q=release&thread=code:${codeThread}`));
+    const response = await route(request(`/api/search?q=release&thread=code:${checkoutThread}`));
 
     expect(response?.status).toBe(200);
     expect(search).toHaveBeenCalledWith(
       "release",
-      [{ mode: "code", threadId: codeThread, updatedAt: now }],
+      [{ mode: "code", threadId: checkoutThread, updatedAt: now }],
       500,
       "turn",
     );
@@ -377,16 +377,20 @@ describe("search across modes", () => {
     const route = fixture({
       search,
       code: async () => [
-        { id: codeThread, title: "CI", lifecycle: "active", projectId, updatedAt: now },
+        { id: checkoutThread, title: "CI", lifecycle: "active", projectId, updatedAt: now },
       ],
     });
     const status = async (path: string) => (await route(request(path)))?.status;
 
     expect(await status(`/api/search?q=release&thread=code:${hiddenThread}`)).toBe(404);
-    expect(await status(`/api/search?q=release&thread=chat:${codeThread}`)).toBe(404);
-    expect(await status(`/api/search?q=release&thread=code:${codeThread}&scope=code`)).toBe(400);
+    expect(await status(`/api/search?q=release&thread=chat:${checkoutThread}`)).toBe(404);
+    expect(await status(`/api/search?q=release&thread=code:${checkoutThread}&scope=code`)).toBe(
+      400,
+    );
     expect(
-      await status(`/api/search?q=release&thread=code:${codeThread}&thread=code:${codeThread}`),
+      await status(
+        `/api/search?q=release&thread=code:${checkoutThread}&thread=code:${checkoutThread}`,
+      ),
     ).toBe(400);
     expect(await status("/api/search?q=release&thread=code:not-an-id")).toBe(400);
     expect(search).not.toHaveBeenCalled();

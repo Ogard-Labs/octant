@@ -82,8 +82,8 @@ function hostOver(persistence: PersistenceService, clock: { now: number }) {
     recipe: (owner) =>
       readProjectDesktopRecipe({
         owner,
-        codeThreadProject: (id) => (id === threadId ? projectId : undefined),
-        workThreadProject: (id) => (id === threadId ? projectId : undefined),
+        checkoutThreadProject: (id) => (id === threadId ? projectId : undefined),
+        folderThreadProject: (id) => (id === threadId ? projectId : undefined),
         readProject: (id: ProjectId) => persistence.readProject(id),
       }),
     thread: () => ({ active: true, executionPolicy: "approval-gated" }),
@@ -343,8 +343,8 @@ function cloudHostOver(
     recipe: (owner) =>
       readProjectDesktopRecipe({
         owner,
-        codeThreadProject: (id) => (id === threadId ? projectId : undefined),
-        workThreadProject: (id) => (id === threadId ? projectId : undefined),
+        checkoutThreadProject: (id) => (id === threadId ? projectId : undefined),
+        folderThreadProject: (id) => (id === threadId ? projectId : undefined),
         readProject: (id: ProjectId) => persistence.readProject(id),
       }),
     thread: () => ({ active: true, executionPolicy: "approval-gated" }),

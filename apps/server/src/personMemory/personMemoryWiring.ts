@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import {
   type ThreadWithoutFolder,
   type ThreadWithCheckout,
-  type ChatThreadView,
+  type FolderlessThreadView,
   type ChatTurn,
   decodeThreadId,
   decodeProjectId,
@@ -37,7 +37,7 @@ import {
   type PersonMessage,
 } from "./personMemorySweep";
 
-interface WorkThreadFacts {
+interface FolderThreadFacts {
   readonly id: string;
   readonly title: string;
   readonly projectId: string;
@@ -275,7 +275,7 @@ export function chatPersonMessages(
       }
     >;
     readonly contents: ReadonlyArray<
-      Pick<ChatThreadView["contents"][number], "contentId" | "body">
+      Pick<FolderlessThreadView["contents"][number], "contentId" | "body">
     >;
   },
   limit: number,
@@ -401,7 +401,7 @@ export function createPersonMemorySweep(input: {
     | "connection"
     | "journal"
     | "readThreadsWithoutFolder"
-    | "readChatThreadView"
+    | "readFolderlessThreadView"
     | "readThreadsWithCheckout"
     | "readThreadWithoutFolder"
     | "readThreadWithCheckout"
@@ -410,10 +410,10 @@ export function createPersonMemorySweep(input: {
     | "readProject"
   >;
   readonly store: PersonMemoryStore;
-  readonly workThreads: {
-    readonly list: () => ReadonlyArray<WorkThreadFacts>;
+  readonly folderThreads: {
+    readonly list: () => ReadonlyArray<FolderThreadFacts>;
     /** One thread as it is now, without listing the others. */
-    readonly get: (threadId: string) => WorkThreadFacts | undefined;
+    readonly get: (threadId: string) => FolderThreadFacts | undefined;
   };
   /** The newest messages the person wrote in a Work or Code thread that count as theirs. */
   readonly workPersonMessages: (threadId: string, limit: number) => ReadonlyArray<PersonMessage>;
@@ -480,7 +480,7 @@ export function createPersonMemorySweep(input: {
       const thread =
         listedChat.get(threadId) ?? readToolEnabledThreadWithoutFolder(persistence, id);
       if (thread === undefined) return undefined;
-      const view = persistence.readChatThreadView(id);
+      const view = persistence.readFolderlessThreadView(id);
       if (view === undefined) return undefined;
       return {
         title: thread.title,
@@ -496,17 +496,17 @@ export function createPersonMemorySweep(input: {
       };
     },
   };
-  const listedWork = new Map<string, WorkThreadFacts>();
+  const listedWork = new Map<string, FolderThreadFacts>();
   const work: PersonMemoryThreadSource = {
     mode: "work",
     threads: () => {
-      const threads = input.workThreads.list();
+      const threads = input.folderThreads.list();
       listedWork.clear();
       for (const thread of threads) listedWork.set(thread.id, thread);
       return threads;
     },
     current: (threadId) => {
-      const thread = input.workThreads.get(threadId);
+      const thread = input.folderThreads.get(threadId);
       return thread === undefined
         ? undefined
         : {
@@ -523,7 +523,7 @@ export function createPersonMemorySweep(input: {
     read: (threadId) => {
       const thread =
         listedWork.get(threadId) ??
-        input.workThreads.list().find((candidate) => candidate.id === threadId);
+        input.folderThreads.list().find((candidate) => candidate.id === threadId);
       if (thread === undefined) return undefined;
       return {
         title: thread.title,

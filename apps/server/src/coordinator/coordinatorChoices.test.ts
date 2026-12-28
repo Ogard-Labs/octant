@@ -83,7 +83,7 @@ const flows = decodeReviewFlowsDocument({
   otherChecks: [],
 });
 
-function codeThread(id: string, overrides: Record<string, unknown> = {}): ThreadWithCheckout {
+function checkoutThread(id: string, overrides: Record<string, unknown> = {}): ThreadWithCheckout {
   return decodeThreadWithCheckout({
     id,
     projectId: PROJECT,
@@ -138,13 +138,16 @@ function countStore() {
 function harness(choices: CoordinatorChoices | undefined = ownRoles) {
   const own = choices === undefined ? {} : { coordinatorChoices: choices };
   const threads = new Map<string, ThreadWithCheckout>([
-    [COORDINATOR, codeThread(COORDINATOR, { coordinator: true, messageWake: true, ...own })],
-    [WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR, coordinatorFlow: "Security" })],
+    [COORDINATOR, checkoutThread(COORDINATOR, { coordinator: true, messageWake: true, ...own })],
+    [
+      WORKER,
+      checkoutThread(WORKER, { coordinatorThreadId: COORDINATOR, coordinatorFlow: "Security" }),
+    ],
     // A thread that kept choices and was then designated planner reads none.
-    [PLANNER, codeThread(PLANNER, { coordinator: true, ...own })],
-    [PLANNER_WORKER, codeThread(PLANNER_WORKER, { coordinatorThreadId: PLANNER })],
-    [CONVERSATION, codeThread(CONVERSATION, { coordinator: true })],
-    [ORDINARY, codeThread(ORDINARY)],
+    [PLANNER, checkoutThread(PLANNER, { coordinator: true, ...own })],
+    [PLANNER_WORKER, checkoutThread(PLANNER_WORKER, { coordinatorThreadId: PLANNER })],
+    [CONVERSATION, checkoutThread(CONVERSATION, { coordinator: true })],
+    [ORDINARY, checkoutThread(ORDINARY)],
   ]);
   const executed: Array<{ readonly command: CodeCommand; readonly context: unknown }> = [];
   const self = { settings: undefined as CodeSettings | undefined };
@@ -170,7 +173,7 @@ function harness(choices: CoordinatorChoices | undefined = ownRoles) {
       if (command.kind === "create-managed-code-thread") {
         threads.set(
           String(command.threadId),
-          codeThread(String(command.threadId), {
+          checkoutThread(String(command.threadId), {
             coordinatorThreadId: COORDINATOR,
             providerInstanceId: command.providerInstanceId,
             modelId: command.modelId,
@@ -299,7 +302,10 @@ describe("the order a role's models are read in", () => {
   it("starts a worker on the Project's model again after Stop coordinating and Make Coordinator", async () => {
     const h = harness();
     h.stopCoordinating();
-    h.threads.set(COORDINATOR, codeThread(COORDINATOR, { coordinator: true, messageWake: true }));
+    h.threads.set(
+      COORDINATOR,
+      checkoutThread(COORDINATOR, { coordinator: true, messageWake: true }),
+    );
     await h.service.start(start({ task: "feature", size: "normal" }));
     expect(created(h)?.command).toMatchObject({ modelId: "project-model" });
   });

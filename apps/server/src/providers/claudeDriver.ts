@@ -3480,7 +3480,7 @@ function makeConnection(
   mode: ProviderAcquireInput["mode"],
   factories: ConnectionFactories,
   /** The Work thread this connection serves, which names it to the network reviewer. */
-  workThreadId?: string,
+  folderThreadId?: string,
   /** The thread's attachments folder, which the session reads and never writes. */
   attachmentsFolder?: string,
   /**
@@ -4613,7 +4613,7 @@ function makeConnection(
                     ? {}
                     : { listener: "loopback" as const }),
                   sessionId: String(input.sessionId),
-                  ...(workThreadId === undefined ? {} : { threadId: workThreadId }),
+                  ...(folderThreadId === undefined ? {} : { threadId: folderThreadId }),
                 }).pipe(Effect.provideService(Scope.Scope, scope)),
                 signal,
               );
@@ -4871,7 +4871,7 @@ function makeConnection(
                 executionPolicy: networkPolicy,
                 autoReview: input.autoApprove === true,
                 sessionId: String(input.sessionId),
-                ...(workThreadId === undefined ? {} : { threadId: workThreadId }),
+                ...(folderThreadId === undefined ? {} : { threadId: folderThreadId }),
                 // The sandbox points its commands at a bare port on the
                 // host's loopback and sends no proxy credentials.
                 authentication: "none",

@@ -9,7 +9,7 @@ import {
   chats,
   client,
   codeShellBootstrap,
-  codeThreadRows,
+  checkoutThreadRows,
   codes,
   projectWindowCapability,
   projects,
@@ -21,7 +21,7 @@ import { writeInAppNotices } from "./notifications/desktopNotificationMode";
 /** Two Code threads, the first open in the pane, each with activity to have read. */
 async function twoThreads(): Promise<CodeClient> {
   const base = codes();
-  const threads = (await codeThreadRows(base, 2))();
+  const threads = (await checkoutThreadRows(base, 2))();
   const activity = threads.map((thread) => ({ threadId: thread.id, lastSequence: 4 }));
   const { bootstrap } = base;
   return {

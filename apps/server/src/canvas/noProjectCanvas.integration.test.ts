@@ -15,7 +15,7 @@ import {
   decodeCodeCommandResult,
   decodeCodeFileOpenResultEnvelope,
   decodeCodeFileSaveResultEnvelope,
-  decodeCodeThreadView,
+  decodeCheckoutThreadView,
   decodeProjectCommandResult,
   decodeShellBootstrap,
   decodeShellCommandResult,
@@ -211,7 +211,7 @@ async function reopenHolidayThread({ json, open }: LocalWindow, thread: ThreadWi
   expect(await json("/api/code/bootstrap")).toMatchObject({
     checkouts: [expect.objectContaining({ id: thread.checkoutId, availability: "available" })],
   });
-  expect(decodeCodeThreadView(await json(`/api/code/threads/${thread.id}`))).toMatchObject({
+  expect(decodeCheckoutThreadView(await json(`/api/code/threads/${thread.id}`))).toMatchObject({
     thread,
     checkout: { kind: "plain-folder", id: thread.checkoutId, head: { kind: "none" } },
   });

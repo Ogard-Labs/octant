@@ -3,7 +3,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type MobileModelOption, type MobileProviderDirectoryEntry } from "@octant/client-runtime";
-import { decodeChatThreadView, type ChatThreadView } from "@octant/contracts/chat";
+import { decodeFolderlessThreadView, type FolderlessThreadView } from "@octant/contracts/chat";
 import { decodeUtcTimestamp } from "@octant/contracts/events";
 import { ThemeProvider } from "../../design-system/theme";
 import { ThreadTranscript, type ThreadTranscriptProps } from "../inbox/thread/ThreadTranscript";
@@ -97,7 +97,7 @@ function renderDivider(entry: MobileTranscriptHandoffEntry): HTMLElement {
 }
 
 function renderChatTranscript(
-  view: ChatThreadView,
+  view: FolderlessThreadView,
   focus?: ThreadTranscriptProps["focus"],
 ): HTMLElement {
   const host = document.createElement("div");
@@ -189,7 +189,7 @@ function twoTurnView() {
     byteLength: text.length,
     digest: "a".repeat(64),
   });
-  return decodeChatThreadView({
+  return decodeFolderlessThreadView({
     thread: {
       id: threadId,
       title: "Handoff",
@@ -448,7 +448,7 @@ describe("TranscriptHandoffDivider on the phone", () => {
 
   it("the phone shows a message steered into a Chat turn after its reply, headed Sent while the turn ran", () => {
     const view = twoTurnView();
-    const steeredView: ChatThreadView = {
+    const steeredView: FolderlessThreadView = {
       ...view,
       turns: view.turns.map((turn, index) =>
         index === 0
@@ -568,7 +568,7 @@ describe("TranscriptHandoffDivider on the phone", () => {
     const turnId = "00000000-0000-4000-8000-000000000902";
     const userId = "00000000-0000-4000-8000-000000000911";
     const ref = (contentId: string) => ({ contentId, digest: "b".repeat(64), byteLength: 10 });
-    const view = decodeChatThreadView({
+    const view = decodeFolderlessThreadView({
       thread: {
         id: threadId,
         title: "Retry handoff",
@@ -709,7 +709,7 @@ describe("TranscriptHandoffDivider on the phone", () => {
     const replyId = "00000000-0000-4000-8000-000000000010";
     const userId = "00000000-0000-4000-8000-000000000999";
     const ref = (contentId: string) => ({ contentId, digest: "c".repeat(64), byteLength: 10 });
-    const view = decodeChatThreadView({
+    const view = decodeFolderlessThreadView({
       thread: {
         id: threadId,
         title: "Retry ordering",
@@ -852,7 +852,7 @@ describe("TranscriptHandoffDivider on the phone", () => {
       byteLength: text.length,
       digest: "d".repeat(64),
     });
-    const view = decodeChatThreadView({
+    const view = decodeFolderlessThreadView({
       thread: {
         id: threadId,
         title: "Described image",
@@ -961,7 +961,7 @@ describe("TranscriptHandoffDivider on the phone", () => {
 
   it("keeps a Chat answer's accepted file with the attempt that asked for it", () => {
     const base = twoTurnView();
-    const view = decodeChatThreadView({
+    const view = decodeFolderlessThreadView({
       ...base,
       turns: base.turns.map((turn) => ({
         ...turn,
@@ -1021,7 +1021,7 @@ describe("TranscriptHandoffDivider on the phone", () => {
     const descriptionId = "00000000-0000-4000-8000-000000000994";
     const attachmentId = "00000000-0000-4000-8000-000000000995";
     const ref = (contentId: string) => ({ contentId, digest: "e".repeat(64), byteLength: 10 });
-    const view = decodeChatThreadView({
+    const view = decodeFolderlessThreadView({
       thread: {
         id: threadId,
         title: "Replyless image retry",

@@ -17,9 +17,9 @@ const ids = {
   workProject: "00000000-0000-4000-8000-000000000012",
   codeProject: "00000000-0000-4000-8000-000000000013",
   archivedProject: "00000000-0000-4000-8000-000000000014",
-  chatThread: "00000000-0000-4000-8000-000000000021",
-  workThread: "00000000-0000-4000-8000-000000000022",
-  codeThread: "00000000-0000-4000-8000-000000000023",
+  folderlessThread: "00000000-0000-4000-8000-000000000021",
+  folderThread: "00000000-0000-4000-8000-000000000022",
+  checkoutThread: "00000000-0000-4000-8000-000000000023",
   hiddenThread: "00000000-0000-4000-8000-000000000024",
   binding: "00000000-0000-4000-8000-000000000031",
   repository: "00000000-0000-4000-8000-000000000032",
@@ -61,8 +61,8 @@ function project(id: string, type: "chat" | "work" | "code", name: string) {
   };
 }
 
-function chatThread(
-  id: string = ids.chatThread,
+function folderlessThread(
+  id: string = ids.folderlessThread,
   projectId: string = ids.chatProject,
 ): ThreadWithoutFolder {
   return {
@@ -81,9 +81,9 @@ function chatThread(
   } as unknown as ThreadWithoutFolder;
 }
 
-function workThread(): ThreadWithFolderGrant {
+function folderThread(): ThreadWithFolderGrant {
   return {
-    id: ids.workThread,
+    id: ids.folderThread,
     access: "ask-first",
     projectId: ids.workProject,
     title: "Release blocker",
@@ -96,9 +96,9 @@ function workThread(): ThreadWithFolderGrant {
   } as unknown as ThreadWithFolderGrant;
 }
 
-function codeThread(): ThreadWithCheckout {
+function checkoutThread(): ThreadWithCheckout {
   return {
-    id: ids.codeThread,
+    id: ids.checkoutThread,
     projectId: ids.codeProject,
     bindingRevisionId: ids.binding,
     repositoryId: ids.repository,
@@ -147,12 +147,12 @@ function catalog(
     readSettings: () => options.settings ?? { chatEnabled: true, workEnabled: true },
     readProjects: async () => options.projects ?? projectBootstrap(),
     readThreads: () => [
-      workThread(),
-      codeThread(),
-      chatThread(),
-      chatThread(ids.hiddenThread, ids.archivedProject),
+      folderThread(),
+      checkoutThread(),
+      folderlessThread(),
+      folderlessThread(ids.hiddenThread, ids.archivedProject),
       {
-        ...chatThread("00000000-0000-4000-8000-000000000025"),
+        ...folderlessThread("00000000-0000-4000-8000-000000000025"),
         projectId: undefined,
         toolsOff: true,
         restartContinuationOff: true,
@@ -173,9 +173,9 @@ describe("ZenThreadCatalog", () => {
 
     expect(entries).toHaveLength(3);
     expect(entries.map((entry) => entry.catalogRef)).toEqual([
-      `code:${ids.codeThread}`,
-      `work:${ids.workThread}`,
-      `chat:${ids.chatThread}`,
+      `code:${ids.checkoutThread}`,
+      `work:${ids.folderThread}`,
+      `chat:${ids.folderlessThread}`,
     ]);
     expect(entries.map((entry) => [entry.mode, entry.projectLabel, entry.status])).toEqual([
       ["code", "Octant", "waiting"],
@@ -209,9 +209,9 @@ describe("ZenThreadCatalog", () => {
       },
     }).search(ids.window);
 
-    expect(entries.map((entry) => entry.catalogRef)).toEqual([`chat:${ids.chatThread}`]);
+    expect(entries.map((entry) => entry.catalogRef)).toEqual([`chat:${ids.folderlessThread}`]);
     expect(JSON.stringify(entries)).not.toContain(ids.hiddenThread);
-    expect(JSON.stringify(entries)).not.toContain(ids.workThread);
-    expect(JSON.stringify(entries)).not.toContain(ids.codeThread);
+    expect(JSON.stringify(entries)).not.toContain(ids.folderThread);
+    expect(JSON.stringify(entries)).not.toContain(ids.checkoutThread);
   });
 });

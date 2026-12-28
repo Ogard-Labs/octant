@@ -8,7 +8,7 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { basename, extname } from "node:path";
 import {
-  ChatThreadView,
+  FolderlessThreadView,
   NativeHarnessFollowUpActivationResult,
   NativeHarnessFollowUpPreview,
   NativeHarnessSessionView,
@@ -25,7 +25,7 @@ import {
   ChatNavigation,
   CodeNavigation,
   CodeBoardView,
-  WorkThreadNavigation,
+  FolderThreadNavigation,
   ChatAttachment,
   CodeAttachmentReference,
   WorkAttachmentReference,
@@ -70,13 +70,13 @@ const sessionsPath = (threadId: string) =>
 export async function readAgentThread(
   session: OpenedLocalControlSession,
   threadId: string,
-): Promise<ChatThreadView | undefined> {
+): Promise<FolderlessThreadView | undefined> {
   const response = await session.send({
     path: `/api/chat/threads/${encodeURIComponent(threadId)}`,
     method: "GET",
   });
   if (response.status !== 200) return undefined;
-  return decodeHostAnswer(ChatThreadView)(response.body);
+  return decodeHostAnswer(FolderlessThreadView)(response.body);
 }
 
 export async function readAgentSession(
@@ -93,7 +93,7 @@ export async function readAgentSession(
 
 export async function sendAgentPrompt(
   session: OpenedLocalControlSession,
-  thread: ChatThreadView,
+  thread: FolderlessThreadView,
   prompt: string,
   extras: {
     readonly attachmentIds?: ReadonlyArray<string>;
@@ -130,7 +130,7 @@ export async function sendAgentPrompt(
  */
 export async function answerAgentTurnQuestion(
   session: OpenedLocalControlSession,
-  thread: ChatThreadView,
+  thread: FolderlessThreadView,
   question: {
     readonly turnId: string;
     readonly attemptId: string;
@@ -238,7 +238,7 @@ export async function activateAgentFollowUp(
 }
 
 /** The latest assistant reply, from the content the latest attempt references. */
-export function latestReplyText(view: ChatThreadView): string {
+export function latestReplyText(view: FolderlessThreadView): string {
   const attempt = view.turns.at(-1)?.attempts.at(-1);
   if (attempt === undefined) return "";
   const bodies = new Map(view.contents.map((content) => [String(content.contentId), content.body]));
@@ -248,7 +248,7 @@ export function latestReplyText(view: ChatThreadView): string {
 /** Stops the turn in flight; a thread with nothing running is left alone. */
 export async function interruptAgentTurn(
   session: OpenedLocalControlSession,
-  thread: ChatThreadView,
+  thread: FolderlessThreadView,
 ): Promise<HostRefusal | { readonly kind: "interrupted" } | { readonly kind: "nothing-running" }> {
   const turn = thread.turns.at(-1);
   const attempt = turn?.attempts.at(-1);
@@ -524,7 +524,7 @@ export async function reviseAgentGoal(
   return { kind: "refused", message: refusalMessage(response, "The goal was not revised.") };
 }
 
-export function isAgentTurnRunning(thread: ChatThreadView | undefined): boolean {
+export function isAgentTurnRunning(thread: FolderlessThreadView | undefined): boolean {
   const outcome = thread?.turns.at(-1)?.attempts.at(-1)?.outcome;
   return outcome === "streaming" || outcome === "queued" || outcome === "waiting";
 }
@@ -572,7 +572,7 @@ export async function listAgentNavigation(
   const view =
     mode === "code"
       ? decodeHostAnswer(CodeNavigation)(response.body)
-      : decodeHostAnswer(WorkThreadNavigation)(response.body);
+      : decodeHostAnswer(FolderThreadNavigation)(response.body);
   const reviewIds = new Set<string>();
   if (mode === "code") {
     const board = await session.send({
@@ -686,7 +686,7 @@ export async function listAgentModels(
 
 export async function changeAgentModel(
   session: OpenedLocalControlSession,
-  thread: Pick<ChatThreadView, "thread">,
+  thread: Pick<FolderlessThreadView, "thread">,
   choice: Pick<AgentModelChoice, "instanceId" | "modelId"> & {
     readonly modelOptionValues?: Readonly<Record<string, string>>;
   },
@@ -726,7 +726,10 @@ export async function changeAgentThreadModel(
   if (thread.mode === "chat")
     return changeAgentModel(
       session,
-      { thread: { id: thread.id, version: thread.version } } as Pick<ChatThreadView, "thread">,
+      { thread: { id: thread.id, version: thread.version } } as Pick<
+        FolderlessThreadView,
+        "thread"
+      >,
       choice,
     );
   const response = await session.send({

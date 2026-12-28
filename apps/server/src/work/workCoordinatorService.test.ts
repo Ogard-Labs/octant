@@ -17,7 +17,7 @@ import {
   decodeThreadWithFolderGrant,
   decodeThreadId,
   type ThreadId,
-  type CreateWorkThreadCommand,
+  type CreateFolderThreadCommand,
   type MessageSender,
   type Project,
   type ProjectId,
@@ -41,7 +41,7 @@ import {
   WorkCoordinatorService,
   type WorkCoordinatorServiceOptions,
 } from "./workCoordinatorService";
-import type { WorkThreadExecutionContext } from "./workThreadService";
+import type { FolderThreadExecutionContext } from "./folderThreadService";
 
 const directories: Array<string> = [];
 const baseNow = "2026-12-11T12:00:00.000Z";
@@ -190,8 +190,8 @@ function harness(
   let failCreate = overrides.failNextCreate ?? false;
   const starts: Array<{ readonly threadId: string; readonly at: number }> = [];
   const createdCommands: Array<{
-    readonly command: CreateWorkThreadCommand;
-    readonly context: WorkThreadExecutionContext;
+    readonly command: CreateFolderThreadCommand;
+    readonly context: FolderThreadExecutionContext;
   }> = [];
   const startedTurns: Array<{
     readonly threadId: ThreadId;

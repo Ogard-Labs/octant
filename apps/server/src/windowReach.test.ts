@@ -84,7 +84,7 @@ function fixture(input: {
       readThreadWithoutFolder: (id: unknown) =>
         id === ids.chat ? { lifecycle: "active" } : undefined,
     } as never,
-    workThreads: {
+    folderThreads: {
       read: (id: unknown) =>
         id === ids.work ? { projectId: onDesk, lifecycle: "active" } : undefined,
     } as never,

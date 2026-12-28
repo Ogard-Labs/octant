@@ -2,7 +2,7 @@ import {
   CodeBootstrap,
   CodeSettings,
   WorkSettings,
-  WorkThreadBootstrap,
+  FolderThreadBootstrap,
   decodeHostAnswer,
 } from "@octant/contracts";
 import type { MobileRemoteTransport } from "./mobileInboxClient";
@@ -37,6 +37,6 @@ export async function fetchMobileWorkSettings(transport: MobileRemoteTransport) 
     }),
     // Absent from a host that predates Work settings.
     decode: (body: unknown): WorkSettings | undefined =>
-      decodeHostAnswer(WorkThreadBootstrap)(body).settings,
+      decodeHostAnswer(FolderThreadBootstrap)(body).settings,
   };
 }

@@ -6,15 +6,15 @@ import {
   WORK_TURN_EVENT_NAMES,
   decodeCancelWorkTurnCommand,
   MAX_WORK_TRANSCRIPT_TURNS,
-  decodeWorkThreadTranscript,
-  decodeWorkThreadTranscriptWindow,
-  decodeWorkThreadTranscriptWindowRequest,
+  decodeFolderThreadTranscript,
+  decodeFolderThreadTranscriptWindow,
+  decodeFolderThreadTranscriptWindowRequest,
   decodeWorkTurnAccepted,
   decodeWorkTurnAuthority,
   decodeWorkTurnLookupResult,
   decodeWorkTurnState,
   decodeWorkTurnUpdated,
-  decodeStartWorkThreadTurnCommand,
+  decodeStartFolderThreadTurnCommand,
   decodeWorkExternalInputReceipt,
   WorkTurnStreamFrame,
 } from "./workTurns";
@@ -109,7 +109,7 @@ describe("work turn handoff", () => {
 
 describe("work turn contracts", () => {
   it("decodes an exact Project-backed start-turn command", () => {
-    const command = decodeStartWorkThreadTurnCommand({
+    const command = decodeStartFolderThreadTurnCommand({
       kind: "start-work-thread-turn",
       requestId: ids.request,
       threadId: ids.thread,
@@ -122,7 +122,7 @@ describe("work turn contracts", () => {
   });
 
   it("decodes a start-turn command that names staged image ids", () => {
-    const command = decodeStartWorkThreadTurnCommand({
+    const command = decodeStartFolderThreadTurnCommand({
       kind: "start-work-thread-turn",
       requestId: ids.request,
       threadId: ids.thread,
@@ -135,7 +135,7 @@ describe("work turn contracts", () => {
   });
 
   it("carries a Work turn's `#thread` mentions as ids the host resolves itself", () => {
-    const command = decodeStartWorkThreadTurnCommand({
+    const command = decodeStartFolderThreadTurnCommand({
       kind: "start-work-thread-turn",
       requestId: ids.request,
       threadId: ids.thread,
@@ -148,7 +148,7 @@ describe("work turn contracts", () => {
   });
 
   it("carries a Work turn's `@file` mentions as paths the host re-checks itself", () => {
-    const command = decodeStartWorkThreadTurnCommand({
+    const command = decodeStartFolderThreadTurnCommand({
       kind: "start-work-thread-turn",
       requestId: ids.request,
       threadId: ids.thread,
@@ -164,7 +164,7 @@ describe("work turn contracts", () => {
 
   it("rejects a start-turn command that names more images than a turn may carry", () => {
     expect(() =>
-      decodeStartWorkThreadTurnCommand({
+      decodeStartFolderThreadTurnCommand({
         kind: "start-work-thread-turn",
         requestId: ids.request,
         threadId: ids.thread,
@@ -262,7 +262,7 @@ describe("work turn contracts", () => {
     ).toBe("accepted");
 
     expect(
-      decodeWorkThreadTranscript({
+      decodeFolderThreadTranscript({
         threadId: ids.thread,
         turns: [],
       }).threadId,
@@ -333,7 +333,7 @@ describe("work turn contracts", () => {
   });
 
   it("decodes a transcript window with its bounds and refuses a field it does not name", () => {
-    const window = decodeWorkThreadTranscriptWindow({
+    const window = decodeFolderThreadTranscriptWindow({
       version: 1,
       threadId: ids.thread,
       turns: [],
@@ -346,15 +346,15 @@ describe("work turn contracts", () => {
     // The newest page says when the thread was rewound with no turn since.
     expect(window.rewoundSinceLatestTurn).toBeUndefined();
     expect(
-      decodeWorkThreadTranscriptWindow({ ...window, rewoundSinceLatestTurn: true })
+      decodeFolderThreadTranscriptWindow({ ...window, rewoundSinceLatestTurn: true })
         .rewoundSinceLatestTurn,
     ).toBe(true);
     expect(() =>
-      decodeWorkThreadTranscriptWindow({ ...window, rewoundSinceLatestTurn: false }),
+      decodeFolderThreadTranscriptWindow({ ...window, rewoundSinceLatestTurn: false }),
     ).toThrow();
     for (const excess of [{ cursor: "next" }, { supersededTurnCount: 0 }]) {
       expect(() =>
-        decodeWorkThreadTranscriptWindow({
+        decodeFolderThreadTranscriptWindow({
           version: 1,
           threadId: ids.thread,
           turns: [],
@@ -368,9 +368,9 @@ describe("work turn contracts", () => {
   });
 
   it("bounds a transcript window request to one page and at most one anchor", () => {
-    expect(decodeWorkThreadTranscriptWindowRequest({ limit: 30 }).limit).toBe(30);
+    expect(decodeFolderThreadTranscriptWindowRequest({ limit: 30 }).limit).toBe(30);
     expect(
-      decodeWorkThreadTranscriptWindowRequest({
+      decodeFolderThreadTranscriptWindowRequest({
         limit: MAX_WORK_TRANSCRIPT_TURNS,
         before: ids.request,
       }).before,
@@ -382,7 +382,7 @@ describe("work turn contracts", () => {
       { limit: 30, before: "not-a-turn" },
       { limit: 30, after: ids.request },
     ]) {
-      expect(() => decodeWorkThreadTranscriptWindowRequest(invalid)).toThrow();
+      expect(() => decodeFolderThreadTranscriptWindowRequest(invalid)).toThrow();
     }
   });
 });
@@ -458,7 +458,7 @@ describe("host-owned Work external input receipt", () => {
     "does not let a public start command claim %s",
     (field) => {
       expect(() =>
-        decodeStartWorkThreadTurnCommand({
+        decodeStartFolderThreadTurnCommand({
           kind: "start-work-thread-turn",
           requestId: ids.request,
           threadId: ids.thread,

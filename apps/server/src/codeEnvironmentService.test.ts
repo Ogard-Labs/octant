@@ -18,7 +18,7 @@ const codeProjectId = decodeProjectId("00000000-0000-4000-8000-000000000802");
 const chatProjectId = decodeProjectId("00000000-0000-4000-8000-000000000803");
 const archivedCodeProjectId = decodeProjectId("00000000-0000-4000-8000-000000000804");
 const missingProjectId = decodeProjectId("00000000-0000-4000-8000-000000000805");
-const codeThreadId = decodeThreadId("00000000-0000-4000-8000-000000000806");
+const checkoutThreadId = decodeThreadId("00000000-0000-4000-8000-000000000806");
 const codeCheckoutId = decodeCodeCheckoutId("00000000-0000-4000-8000-000000000807");
 const observedAt = "2026-07-16T10:00:00.000Z";
 
@@ -111,7 +111,7 @@ describe("CodeEnvironmentService", () => {
     };
     const service = serviceFixture(git, {
       readThread: vi.fn(() => ({
-        id: codeThreadId,
+        id: checkoutThreadId,
         projectId: codeProjectId,
         checkoutId: codeCheckoutId,
       })),
@@ -124,11 +124,11 @@ describe("CodeEnvironmentService", () => {
     });
 
     await expect(
-      service.observeThread(windowId, codeProjectId, codeThreadId, controller.signal),
+      service.observeThread(windowId, codeProjectId, checkoutThreadId, controller.signal),
     ).resolves.toMatchObject({
       status: "ready",
       projectId: codeProjectId,
-      threadId: codeThreadId,
+      threadId: checkoutThreadId,
       checkoutId: codeCheckoutId,
       worktreeRoot: "/repo/.octant-worktrees/issue-204",
     });
@@ -160,7 +160,7 @@ describe("CodeEnvironmentService", () => {
       clock: () => observedAt,
       code: {
         readThread: vi.fn().mockReturnValue({
-          id: codeThreadId,
+          id: checkoutThreadId,
           projectId: codeProjectId,
           bindingRevisionId,
           repositoryId,
@@ -172,12 +172,12 @@ describe("CodeEnvironmentService", () => {
       },
     });
 
-    const result = await service.observeThreadChanges(windowId, codeProjectId, codeThreadId);
+    const result = await service.observeThreadChanges(windowId, codeProjectId, checkoutThreadId);
     expect(result).toEqual({
       observation: {
         projectId: codeProjectId,
         projectName: "Octant",
-        threadId: codeThreadId,
+        threadId: checkoutThreadId,
         checkoutId,
         workingDirectory: ".",
         threadVersion: 7,
@@ -189,7 +189,7 @@ describe("CodeEnvironmentService", () => {
     });
     await rmdir(root);
     await expect(
-      service.observeThread(windowId, codeProjectId, codeThreadId),
+      service.observeThread(windowId, codeProjectId, checkoutThreadId),
     ).rejects.toMatchObject({ failure: { category: "unavailable" } });
     expect(git.observe).not.toHaveBeenCalled();
     expect(git.commitsBehind).not.toHaveBeenCalled();
@@ -213,7 +213,7 @@ describe("CodeEnvironmentService", () => {
       backgroundFetchStopped: () => "timeout",
       code: {
         readThread: vi.fn(() => ({
-          id: codeThreadId,
+          id: checkoutThreadId,
           projectId: codeProjectId,
           checkoutId: codeCheckoutId,
           deliveryTarget: { remoteName: "upstream" },
@@ -228,7 +228,7 @@ describe("CodeEnvironmentService", () => {
     });
 
     await expect(
-      service.observeThread(windowId, codeProjectId, codeThreadId),
+      service.observeThread(windowId, codeProjectId, checkoutThreadId),
     ).resolves.toMatchObject({ commitsBehind: 4, backgroundFetchStopped: "timeout" });
     expect(git.commitsBehind).toHaveBeenCalledWith(
       "/repo",
@@ -264,7 +264,7 @@ describe("CodeEnvironmentService", () => {
       clock: () => observedAt,
       code: {
         readThread: vi.fn(() => ({
-          id: codeThreadId,
+          id: checkoutThreadId,
           projectId: codeProjectId,
           checkoutId: codeCheckoutId,
           deliveryTarget: { remoteName: "upstream", proposedBaseBranch: "main" },
@@ -278,7 +278,7 @@ describe("CodeEnvironmentService", () => {
       } as never,
     });
 
-    const observed = await service.observeThread(windowId, codeProjectId, codeThreadId);
+    const observed = await service.observeThread(windowId, codeProjectId, checkoutThreadId);
     expect(observed).toMatchObject({
       branchChanges: {
         baseRef: "upstream/main",
@@ -290,14 +290,14 @@ describe("CodeEnvironmentService", () => {
     });
     expect(observed).not.toHaveProperty("newFiles");
     // A second reader shares the first one's count, and a fresh read asks again.
-    await service.observeThread(windowId, codeProjectId, codeThreadId);
+    await service.observeThread(windowId, codeProjectId, checkoutThreadId);
     expect(git.branchChanges).toHaveBeenCalledTimes(1);
-    await service.observeThread(windowId, codeProjectId, codeThreadId, undefined, true);
+    await service.observeThread(windowId, codeProjectId, checkoutThreadId, undefined, true);
     expect(git.branchChanges).toHaveBeenCalledTimes(2);
 
     git.branchChanges.mockResolvedValue(undefined);
     await expect(
-      service.observeThread(windowId, codeProjectId, codeThreadId, undefined, true),
+      service.observeThread(windowId, codeProjectId, checkoutThreadId, undefined, true),
     ).resolves.not.toHaveProperty("branchChanges");
   });
 
@@ -312,7 +312,7 @@ describe("CodeEnvironmentService", () => {
     const git = { observe: vi.fn(() => pending.promise) };
     const code = {
       readThread: vi.fn(() => ({
-        id: codeThreadId,
+        id: checkoutThreadId,
         projectId: codeProjectId,
         checkoutId: codeCheckoutId,
       })),
@@ -325,8 +325,8 @@ describe("CodeEnvironmentService", () => {
     };
     const service = serviceFixture(git, code);
 
-    const first = service.observeThread(windowId, codeProjectId, codeThreadId);
-    const second = service.observeThread(windowId, codeProjectId, codeThreadId);
+    const first = service.observeThread(windowId, codeProjectId, checkoutThreadId);
+    const second = service.observeThread(windowId, codeProjectId, checkoutThreadId);
     await vi.waitFor(() => expect(git.observe).toHaveBeenCalledOnce());
     pending.resolve({
       status: "ready",
@@ -336,7 +336,7 @@ describe("CodeEnvironmentService", () => {
       changes: "clean",
     });
     await Promise.all([first, second]);
-    await service.observeThread(windowId, codeProjectId, codeThreadId);
+    await service.observeThread(windowId, codeProjectId, checkoutThreadId);
     expect(git.observe).toHaveBeenCalledOnce();
   });
 
@@ -352,7 +352,7 @@ describe("CodeEnvironmentService", () => {
     const git = { observe: vi.fn(() => pending.promise) };
     const code = {
       readThread: vi.fn(() => ({
-        id: codeThreadId,
+        id: checkoutThreadId,
         projectId: codeProjectId,
         checkoutId: codeCheckoutId,
       })),
@@ -365,10 +365,10 @@ describe("CodeEnvironmentService", () => {
     };
     const service = serviceFixture(git, code, { cacheMs: 5, now: () => now });
 
-    const first = service.observeThread(windowId, codeProjectId, codeThreadId);
+    const first = service.observeThread(windowId, codeProjectId, checkoutThreadId);
     await vi.waitFor(() => expect(git.observe).toHaveBeenCalledOnce());
     now = 10;
-    const second = service.observeThread(windowId, codeProjectId, codeThreadId);
+    const second = service.observeThread(windowId, codeProjectId, checkoutThreadId);
     expect(git.observe).toHaveBeenCalledOnce();
     pending.resolve({
       status: "ready",
@@ -402,7 +402,7 @@ describe("CodeEnvironmentService", () => {
     };
     const code = {
       readThread: vi.fn(() => ({
-        id: codeThreadId,
+        id: checkoutThreadId,
         projectId: codeProjectId,
         checkoutId: codeCheckoutId,
       })),
@@ -420,14 +420,14 @@ describe("CodeEnvironmentService", () => {
     const first = service.observeThread(
       windowId,
       codeProjectId,
-      codeThreadId,
+      checkoutThreadId,
       firstController.signal,
     );
     const firstOutcome = first.catch(() => undefined);
     const second = service.observeThread(
       windowId,
       codeProjectId,
-      codeThreadId,
+      checkoutThreadId,
       secondController.signal,
     );
     await vi.waitFor(() => expect(git.observe).toHaveBeenCalledOnce());
@@ -456,7 +456,7 @@ describe("CodeEnvironmentService", () => {
     };
     const code = {
       readThread: vi.fn(() => ({
-        id: codeThreadId,
+        id: checkoutThreadId,
         projectId: codeProjectId,
         checkoutId: codeCheckoutId,
       })),
@@ -473,9 +473,9 @@ describe("CodeEnvironmentService", () => {
     };
     const service = serviceFixture(git, code, { maxCachedRoots: 1 });
 
-    await service.observeThread(windowId, codeProjectId, codeThreadId);
-    await service.observeThread(windowId, codeProjectId, codeThreadId);
-    await service.observeThread(windowId, codeProjectId, codeThreadId);
+    await service.observeThread(windowId, codeProjectId, checkoutThreadId);
+    await service.observeThread(windowId, codeProjectId, checkoutThreadId);
+    await service.observeThread(windowId, codeProjectId, checkoutThreadId);
 
     expect(git.observe).toHaveBeenCalledTimes(3);
   });
@@ -492,7 +492,7 @@ describe("CodeEnvironmentService", () => {
     };
     const service = serviceFixture(git, {
       readThread: vi.fn(() => ({
-        id: codeThreadId,
+        id: checkoutThreadId,
         projectId: codeProjectId,
         checkoutId: codeCheckoutId,
       })),
@@ -504,8 +504,8 @@ describe("CodeEnvironmentService", () => {
       resolveCheckoutRoot: vi.fn().mockResolvedValue("/repo/shared"),
     });
 
-    await service.observeThread(windowId, codeProjectId, codeThreadId);
-    await service.observeThread(windowId, codeProjectId, codeThreadId, undefined, true);
+    await service.observeThread(windowId, codeProjectId, checkoutThreadId);
+    await service.observeThread(windowId, codeProjectId, checkoutThreadId, undefined, true);
 
     expect(git.observe).toHaveBeenCalledTimes(2);
   });
@@ -514,7 +514,7 @@ describe("CodeEnvironmentService", () => {
     const git = { observe: vi.fn() };
     const service = serviceFixture(git, {
       readThread: vi.fn(() => ({
-        id: codeThreadId,
+        id: checkoutThreadId,
         projectId: codeProjectId,
         checkoutId: codeCheckoutId,
       })),
@@ -527,7 +527,7 @@ describe("CodeEnvironmentService", () => {
     });
 
     await expect(
-      service.observeThread(windowId, codeProjectId, codeThreadId),
+      service.observeThread(windowId, codeProjectId, checkoutThreadId),
     ).rejects.toMatchObject({ failure: { category: "unavailable" } });
     expect(git.observe).not.toHaveBeenCalled();
   });

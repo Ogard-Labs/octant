@@ -90,7 +90,7 @@ async function staged(
     mode === "chat"
       ? await current.chatStore.finalize(
           await current.chatStore.stage({
-            chatThreadId: decodeThreadId(thread),
+            folderlessThreadId: decodeThreadId(thread),
             chatAttachmentId: decodeChatAttachmentId(attachment),
             displayName: "queued.txt",
             bytes,
@@ -115,7 +115,7 @@ async function staged(
     chatMetadata.push(
       decodeChatAttachment({
         id: reference.chatAttachmentId,
-        threadId: reference.chatThreadId,
+        threadId: reference.folderlessThreadId,
         displayName: reference.displayName,
         mediaType: "text/plain",
         byteLength: reference.size,
@@ -281,7 +281,9 @@ it("refuses Chat references belonging to another thread before acquiring ownersh
       mode: "chat",
       threadId: thread,
       messageId,
-      attachments: [{ ...initial.reference, chatThreadId: "40000000-0000-4000-8000-000000000002" }],
+      attachments: [
+        { ...initial.reference, folderlessThreadId: "40000000-0000-4000-8000-000000000002" },
+      ],
     }),
   };
   const restarted = stores();

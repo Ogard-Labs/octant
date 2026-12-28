@@ -1,6 +1,6 @@
 import {
   decodeCodeRelativePath,
-  type CodeThreadView,
+  type CheckoutThreadView,
   type ImageGenerationSaveResult,
   type WindowId,
 } from "@octant/contracts";
@@ -18,7 +18,7 @@ import { WorkResolutionService } from "../work/workResolutionService";
 export async function saveGeneratedCodeImage(
   input: {
     readonly windowId: WindowId;
-    readonly view: CodeThreadView;
+    readonly view: CheckoutThreadView;
     readonly relativePath: string;
     readonly bytes: Uint8Array;
   },

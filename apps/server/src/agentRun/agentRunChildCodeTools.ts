@@ -23,7 +23,7 @@ import type { CodeLanguageService } from "../code/codeLanguageService";
 import type { TerminalService } from "../code/terminalService";
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
 import { taintAppManagedToolResults } from "../providers/appManagedToolTaint";
-import type { AgentRunChildCodeThreads } from "./agentRunChildCodeThreads";
+import type { AgentRunChildCheckoutThreads } from "./agentRunChildCheckoutThreads";
 import {
   whileChildRuns,
   type AgentRunChildResources,
@@ -33,7 +33,7 @@ import {
 /** What a Code child's tool needs of the host beside the child itself. */
 export interface ChildCodeToolInput {
   readonly host: AgentRunChildToolHost;
-  readonly threads: AgentRunChildCodeThreads;
+  readonly threads: AgentRunChildCheckoutThreads;
   readonly resources: AgentRunChildResources;
   readonly hostId: ToolActionAuthority["hostId"];
   /** Whether this run, or the thread it works for, has read outside content. */

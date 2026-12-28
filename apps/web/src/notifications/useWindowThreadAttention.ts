@@ -38,9 +38,9 @@ interface WindowAttentionInput extends ThreadAttentionSources {
  * visible in the window can answer its own notifications. */
 export function useWindowThreadAttention(input: WindowAttentionInput) {
   const {
-    chatThreads,
-    workThreads,
-    codeThreads,
+    folderlessThreads,
+    folderThreads,
+    checkoutThreads,
     codeProviderRequestsByThreadId,
     pending,
     paired,
@@ -51,12 +51,12 @@ export function useWindowThreadAttention(input: WindowAttentionInput) {
   const index = useMemo(
     () =>
       indexThreadAttention({
-        chatThreads,
-        workThreads,
-        codeThreads,
+        folderlessThreads,
+        folderThreads,
+        checkoutThreads,
         ...(codeProviderRequestsByThreadId === undefined ? {} : { codeProviderRequestsByThreadId }),
       }),
-    [chatThreads, workThreads, codeThreads, codeProviderRequestsByThreadId],
+    [folderlessThreads, folderThreads, checkoutThreads, codeProviderRequestsByThreadId],
   );
 
   const wakeTimes = useMemo(

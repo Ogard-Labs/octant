@@ -1,9 +1,9 @@
 import { threadModeOfAggregateType } from "./threadIdentity";
 import {
-  decodeCodeThreadActivity,
+  decodeCheckoutThreadActivity,
   type Thread,
   type ThreadWithCheckout,
-  type CodeThreadActivity,
+  type CheckoutThreadActivity,
   type EventEnvelope,
   type Project,
 } from "@octant/contracts";
@@ -152,9 +152,9 @@ class KeptThreads extends KeptRows<Thread> {
 
 // Only the exact immutable activity row vouches for its intervening frames.
 // Nothing about the stream is exposed in the wire projection.
-const textSince = new WeakMap<CodeThreadActivity, number>();
+const textSince = new WeakMap<CheckoutThreadActivity, number>();
 
-export function activityOnlyAddedTextSince(row: CodeThreadActivity, sequence: number): boolean {
+export function activityOnlyAddedTextSince(row: CheckoutThreadActivity, sequence: number): boolean {
   return sequence <= row.lastSequence && (textSince.get(row) ?? row.lastSequence) <= sequence;
 }
 
@@ -170,7 +170,7 @@ class KeptCodeActivity {
           number,
           { readonly lastSequence: number; readonly lastTurnAt: string }
         >;
-        readonly rows: CodeThreadActivity[];
+        readonly rows: CheckoutThreadActivity[];
       }
     | undefined;
 
@@ -212,8 +212,8 @@ class KeptCodeActivity {
 
   navigation(
     connection: SqliteConnection,
-    read: () => ReadonlyArray<CodeThreadActivity>,
-  ): ReadonlyArray<CodeThreadActivity> {
+    read: () => ReadonlyArray<CheckoutThreadActivity>,
+  ): ReadonlyArray<CheckoutThreadActivity> {
     const dataVersion = connection.pragma("data_version", { simple: true });
     const snapshot = this.#snapshot;
     if (snapshot === undefined || dataVersion !== snapshot.dataVersion) {
@@ -238,7 +238,7 @@ class KeptCodeActivity {
           return read();
         }
         const next = Object.freeze(
-          decodeCodeThreadActivity({ threadId: prior.threadId, ...change }),
+          decodeCheckoutThreadActivity({ threadId: prior.threadId, ...change }),
         );
         textSince.set(next, textSince.get(prior) ?? prior.lastSequence);
         rows[index] = next;
@@ -252,7 +252,7 @@ class KeptCodeActivity {
 
 export interface StoreKeptRows {
   readonly threads: KeptThreads;
-  codeActivity: ReadonlyArray<CodeThreadActivity>;
+  codeActivity: ReadonlyArray<CheckoutThreadActivity>;
   readonly navigationActivity: KeptCodeActivity;
   readonly projects: KeptRows<Project>;
 }

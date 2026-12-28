@@ -9,7 +9,7 @@ import type {
   ThreadWakeup,
   ThreadWakeupMode,
 } from "@octant/contracts";
-import type { CodeThreadPullRequestWait } from "@octant/contracts/code-project-pull-request-switches";
+import type { ThreadPullRequestWait } from "@octant/contracts/code-project-pull-request-switches";
 import type {
   ThreadLiveTaskWait,
   ThreadWaitCommand,
@@ -83,7 +83,7 @@ export function ThreadBackgroundWork<Id extends string>(props: {
   const turnRunning = unified?.turnRunning ?? props.pullRequests?.turnRunning ?? false;
   const resting = unified?.resting ?? props.pullRequests?.resting ?? false;
   const [tasks, setTasks] = useState<ReadonlyArray<ThreadLiveTaskWait>>([]);
-  const [waits, setWaits] = useState<ReadonlyArray<CodeThreadPullRequestWait>>([]);
+  const [waits, setWaits] = useState<ReadonlyArray<ThreadPullRequestWait>>([]);
   const [wakeups, setWakeups] = useState<ReadonlyArray<ThreadWakeup>>([]);
   const [subagents, setSubagents] = useState<ReadonlyArray<ThreadWorkingSubagentWait>>([]);
   const [sessionTurnRunning, setSessionTurnRunning] = useState(false);
@@ -254,7 +254,7 @@ export function ThreadBackgroundWork<Id extends string>(props: {
     );
   };
 
-  const stopWait = (wait: CodeThreadPullRequestWait) => {
+  const stopWait = (wait: ThreadPullRequestWait) => {
     if (unifiedClient !== undefined && unifiedMode === "code") {
       void act(
         waitKey(wait),

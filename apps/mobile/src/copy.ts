@@ -1030,8 +1030,10 @@ export const MOBILE_COPY = {
   pullRequestRequestChanges: t("Request changes"),
   pullRequestCloseAction: t("Close pull request"),
   pullRequestReopenAction: t("Reopen pull request"),
-  pullRequestStartCodeThread: t("Start a thread"),
-  pullRequestStartCodeThreadHelp: t("Starts a new thread on this computer for this pull request."),
+  pullRequestStartCheckoutThread: t("Start a thread"),
+  pullRequestStartCheckoutThreadHelp: t(
+    "Starts a new thread on this computer for this pull request.",
+  ),
   pullRequestSourceLabel: (number: number): string => t`Pull request #${number}`,
   pullRequestSectionStack: (size: number): string => t`Stack of ${size}`,
   pullRequestMergeStackAction: t("Merge stack…"),

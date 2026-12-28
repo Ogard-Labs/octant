@@ -26,7 +26,7 @@ import type { NavigatorAssistantBindingStore } from "./navigatorAssistantBinding
 /** The title the host-owned Navigator conversation is created with. */
 export const NAVIGATOR_ASSISTANT_THREAD_TITLE = "Navigator";
 
-/** The thread facts Navigator needs from Chat; a subset of `ChatThreadView`. */
+/** The thread facts Navigator needs from Chat; a subset of `FolderlessThreadView`. */
 export interface NavigatorAssistantThreadFacts {
   readonly threadId: ThreadId;
   readonly version: AggregateVersion;

@@ -9,7 +9,7 @@ import type {
 import type { ProjectService } from "../projectService";
 import type { LocalServerScopeBinding, LocalServerScopeResolver } from "./localServerService";
 
-export interface CodeThreadLocalServerSource {
+export interface CheckoutLocalServerSource {
   readonly readThread: (threadId: ThreadId) => ThreadWithCheckout | undefined;
   readonly readCheckout: (checkoutId: CodeCheckoutId) => CodeCheckoutIdentity | undefined;
   /** Canonical root of the checkout this thread is bound to, or undefined. */
@@ -23,9 +23,9 @@ export interface CodeThreadLocalServerSource {
   readonly ownedPids: () => ReadonlySet<number>;
 }
 
-export interface CodeThreadLocalServerScopeOptions {
+export interface CheckoutLocalServerScopeOptions {
   readonly projects: Pick<ProjectService, "bootstrap">;
-  readonly source: CodeThreadLocalServerSource;
+  readonly source: CheckoutLocalServerSource;
 }
 
 /**
@@ -45,8 +45,8 @@ export interface CodeThreadLocalServerScopeOptions {
  * supplies it per request and no construction-time default can silently make a
  * paired device look like the host user.
  */
-export function createCodeThreadLocalServerScopeResolver(
-  options: CodeThreadLocalServerScopeOptions,
+export function createCheckoutLocalServerScopeResolver(
+  options: CheckoutLocalServerScopeOptions,
 ): LocalServerScopeResolver {
   return {
     async resolve(

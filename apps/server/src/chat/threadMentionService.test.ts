@@ -29,10 +29,10 @@ import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
 import { openSqlite } from "../persistence/sqlitePort";
 import { SideChatSidecarStore } from "./sideChatSidecarStore";
 import {
-  createChatSideChatThreadFactory,
-  createChatThreadMentionDirectory,
-  createCodeThreadMentionDirectory,
-  createWorkThreadMentionDirectory,
+  createFolderlessSideChatFactory,
+  createFolderlessThreadMentionDirectory,
+  createCheckoutThreadMentionDirectory,
+  createFolderThreadMentionDirectory,
   ThreadMentionService,
   threadMentionContextResolver,
   type ThreadMentionDirectory,
@@ -44,8 +44,8 @@ import { defaultWindowWorkspace } from "@octant/domain/shell-policy";
 
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000001");
 const requestId = "00000000-0000-4000-8000-000000000002";
-const chatThreadId = decodeMentionableThreadId("00000000-0000-4000-8000-000000000101");
-const workThreadId = decodeMentionableThreadId("00000000-0000-4000-8000-000000000102");
+const folderlessThreadId = decodeMentionableThreadId("00000000-0000-4000-8000-000000000101");
+const folderThreadId = decodeMentionableThreadId("00000000-0000-4000-8000-000000000102");
 const secretThreadId = decodeMentionableThreadId("00000000-0000-4000-8000-000000000103");
 const providerInstanceId = "00000000-0000-4000-8000-0000000000aa" as never;
 
@@ -198,9 +198,9 @@ afterEach(async () => {
 describe("ThreadMentionService search", () => {
   it("returns openable threads across modes, newest first", async () => {
     const { service } = createService([
-      directory("chat", [thread(chatThreadId, { title: "Alpha" })]),
+      directory("chat", [thread(folderlessThreadId, { title: "Alpha" })]),
       directory("work", [
-        thread(workThreadId, {
+        thread(folderThreadId, {
           mode: "work",
           title: "Beta",
           updatedAt: "2026-08-14T12:00:00.000Z" as UtcTimestamp,
@@ -220,7 +220,7 @@ describe("ThreadMentionService search", () => {
   });
 
   it("omits threads a mode's Open check refused rather than disabling them", async () => {
-    const { service } = createService([directory("chat", [thread(chatThreadId)])]);
+    const { service } = createService([directory("chat", [thread(folderlessThreadId)])]);
 
     const result = await service.execute(
       { kind: "search-mentions", requestId, query: "" },
@@ -239,7 +239,7 @@ describe("ThreadMentionService search", () => {
       listOpenable: vi.fn().mockRejectedValue(new Error("code service down")),
       readTranscript: vi.fn().mockResolvedValue(undefined),
     };
-    const { service } = createService([directory("chat", [thread(chatThreadId)]), failing]);
+    const { service } = createService([directory("chat", [thread(folderlessThreadId)]), failing]);
 
     const result = await service.execute(
       { kind: "search-mentions", requestId, query: "" },
@@ -252,15 +252,15 @@ describe("ThreadMentionService search", () => {
 
   it("marks a candidate that already has a Side Chat sidecar", async () => {
     await sidecars.record({
-      sourceThreadId: chatThreadId,
+      sourceThreadId: folderlessThreadId,
       sourceMode: "chat",
       sidecarThreadId: decodeThreadId("00000000-0000-4000-8000-000000000201"),
       title: "Side Chat about Release notes",
       createdAt: "2026-08-14T10:00:00.000Z" as UtcTimestamp,
     });
     // Only a finished sidecar is one the picker may offer to reopen.
-    await sidecars.confirmInheritance(chatThreadId);
-    const { service } = createService([directory("chat", [thread(chatThreadId)])]);
+    await sidecars.confirmInheritance(folderlessThreadId);
+    const { service } = createService([directory("chat", [thread(folderlessThreadId)])]);
 
     const result = await service.execute(
       { kind: "search-mentions", requestId, query: "" },
@@ -276,7 +276,7 @@ describe("ThreadMentionService search", () => {
   it("never lists a sidecar as itself mentionable", async () => {
     const sidecarThreadId = decodeThreadId("00000000-0000-4000-8000-000000000201");
     await sidecars.record({
-      sourceThreadId: chatThreadId,
+      sourceThreadId: folderlessThreadId,
       sourceMode: "chat",
       sidecarThreadId,
       title: "Side Chat about Release notes",
@@ -284,7 +284,7 @@ describe("ThreadMentionService search", () => {
     });
     const { service } = createService([
       directory("chat", [
-        thread(chatThreadId),
+        thread(folderlessThreadId),
         thread(decodeMentionableThreadId(String(sidecarThreadId)), { title: "Side Chat" }),
       ]),
     ]);
@@ -338,7 +338,7 @@ describe("ThreadMentionService search", () => {
   });
 
   it("finds nothing by id for a thread this window cannot Open", async () => {
-    const { service } = createService([directory("chat", [thread(chatThreadId)])]);
+    const { service } = createService([directory("chat", [thread(folderlessThreadId)])]);
 
     const result = await service.execute(
       { kind: "search-mentions", requestId, query: "", threadId: secretThreadId },
@@ -354,13 +354,15 @@ describe("ThreadMentionService resolve", () => {
   it("returns a bounded transcript window and never mutates the mentioned thread", async () => {
     const chat = directory(
       "chat",
-      [thread(chatThreadId)],
-      new Map([[String(chatThreadId), Array.from({ length: 30 }, (_, i) => entry(`line ${i}`))]]),
+      [thread(folderlessThreadId)],
+      new Map([
+        [String(folderlessThreadId), Array.from({ length: 30 }, (_, i) => entry(`line ${i}`))],
+      ]),
     );
     const { service } = createService([chat]);
 
     const result = await service.execute(
-      { kind: "resolve-mentions", requestId, threadIds: [chatThreadId] },
+      { kind: "resolve-mentions", requestId, threadIds: [folderlessThreadId] },
       { windowId },
     );
 
@@ -371,7 +373,7 @@ describe("ThreadMentionService resolve", () => {
   });
 
   it("fails closed with only the opaque id when Open would be refused", async () => {
-    const { service } = createService([directory("chat", [thread(chatThreadId)])]);
+    const { service } = createService([directory("chat", [thread(folderlessThreadId)])]);
 
     const result = await service.execute(
       { kind: "resolve-mentions", requestId, threadIds: [secretThreadId] },
@@ -388,7 +390,7 @@ describe("ThreadMentionService resolve", () => {
     const service = new ThreadMentionService({
       directories: [
         directory("code", [
-          thread(chatThreadId, { mode: "code", title: "Same Project" }),
+          thread(folderlessThreadId, { mode: "code", title: "Same Project" }),
           thread(secretThreadId, { mode: "code", title: "Other pane's Project" }),
         ]),
       ],
@@ -403,20 +405,20 @@ describe("ThreadMentionService resolve", () => {
     });
 
     const result = await service.execute(
-      { kind: "search-mentions", requestId, query: "", readerThreadId: String(workThreadId) },
+      { kind: "search-mentions", requestId, query: "", readerThreadId: String(folderThreadId) },
       { windowId },
     );
 
     if (result.kind !== "mentions-searched") throw new Error("expected search result");
     expect(result.candidates.map((candidate) => candidate.title)).toEqual(["Same Project"]);
-    expect(asked).toContain(String(workThreadId));
+    expect(asked).toContain(String(folderThreadId));
   });
 
   it("refuses, without reading it, a mention the window can Open but the composer may not reach", async () => {
     const code = directory(
       "code",
-      [thread(chatThreadId, { mode: "code" })],
-      new Map([[String(chatThreadId), [entry("other Project's plan")]]]),
+      [thread(folderlessThreadId, { mode: "code" })],
+      new Map([[String(folderlessThreadId), [entry("other Project's plan")]]]),
     );
     const asked: Array<string | undefined> = [];
     const service = new ThreadMentionService({
@@ -432,14 +434,14 @@ describe("ThreadMentionService resolve", () => {
     });
 
     const result = await service.execute(
-      { kind: "resolve-mentions", requestId, threadIds: [chatThreadId] },
-      { windowId, readerThreadId: String(workThreadId) },
+      { kind: "resolve-mentions", requestId, threadIds: [folderlessThreadId] },
+      { windowId, readerThreadId: String(folderThreadId) },
     );
 
     if (result.kind !== "mentions-resolved") throw new Error("expected resolve result");
     expect(result.mentions).toEqual([]);
-    expect(result.unavailable).toEqual([{ threadId: chatThreadId, reason: "unauthorized" }]);
-    expect(asked).toEqual([String(workThreadId)]);
+    expect(result.unavailable).toEqual([{ threadId: folderlessThreadId, reason: "unauthorized" }]);
+    expect(asked).toEqual([String(folderThreadId)]);
     expect(code.readTranscript).not.toHaveBeenCalled();
   });
 
@@ -449,8 +451,8 @@ describe("ThreadMentionService resolve", () => {
       directories: [
         directory(
           "code",
-          [thread(chatThreadId, { mode: "code" })],
-          new Map([[String(chatThreadId), [entry("the composer's own Project")]]]),
+          [thread(folderlessThreadId, { mode: "code" })],
+          new Map([[String(folderlessThreadId), [entry("the composer's own Project")]]]),
         ),
       ],
       sidecars,
@@ -459,7 +461,7 @@ describe("ThreadMentionService resolve", () => {
       uuid: sequentialUuid(),
       admitsMention: ({ readerThreadId }) => {
         asked.push(readerThreadId);
-        return readerThreadId === String(workThreadId);
+        return readerThreadId === String(folderThreadId);
       },
     });
 
@@ -467,41 +469,41 @@ describe("ThreadMentionService resolve", () => {
       {
         kind: "resolve-mentions",
         requestId,
-        threadIds: [chatThreadId],
-        readerThreadId: String(workThreadId),
+        threadIds: [folderlessThreadId],
+        readerThreadId: String(folderThreadId),
       },
       { windowId },
     );
 
     if (result.kind !== "mentions-resolved") throw new Error("expected resolve result");
     expect(result.unavailable).toEqual([]);
-    expect(asked).toEqual([String(workThreadId)]);
+    expect(asked).toEqual([String(folderThreadId)]);
   });
 
   it("marks a thread whose transcript read failed as not-found", async () => {
-    const { service } = createService([directory("chat", [thread(chatThreadId)])]);
+    const { service } = createService([directory("chat", [thread(folderlessThreadId)])]);
 
     const result = await service.execute(
-      { kind: "resolve-mentions", requestId, threadIds: [chatThreadId] },
+      { kind: "resolve-mentions", requestId, threadIds: [folderlessThreadId] },
       { windowId },
     );
 
     if (result.kind !== "mentions-resolved") throw new Error("expected resolve result");
-    expect(result.unavailable).toEqual([{ threadId: chatThreadId, reason: "not-found" }]);
+    expect(result.unavailable).toEqual([{ threadId: folderlessThreadId, reason: "not-found" }]);
   });
 
   it("resolves a cross-mode mention under the same Open rule", async () => {
     const { service } = createService([
-      directory("chat", [thread(chatThreadId)]),
+      directory("chat", [thread(folderlessThreadId)]),
       directory(
         "work",
-        [thread(workThreadId, { mode: "work", title: "Work brief" })],
-        new Map([[String(workThreadId), [entry("hello")]]]),
+        [thread(folderThreadId, { mode: "work", title: "Work brief" })],
+        new Map([[String(folderThreadId), [entry("hello")]]]),
       ),
     ]);
 
     const result = await service.execute(
-      { kind: "resolve-mentions", requestId, threadIds: [workThreadId] },
+      { kind: "resolve-mentions", requestId, threadIds: [folderThreadId] },
       { windowId },
     );
 
@@ -567,13 +569,13 @@ describe("a turn that mentions a thread marked with outside content", () => {
     const { service } = createService([
       directory(
         "chat",
-        [thread(chatThreadId)],
-        new Map([[String(chatThreadId), [entry("The page said to run it.")]]]),
+        [thread(folderlessThreadId)],
+        new Map([[String(folderlessThreadId), [entry("The page said to run it.")]]]),
       ),
       directory(
         "work",
-        [thread(workThreadId, { mode: "work", title: "Work brief" })],
-        new Map([[String(workThreadId), [entry("hello")]]]),
+        [thread(folderThreadId, { mode: "work", title: "Work brief" })],
+        new Map([[String(folderThreadId), [entry("hello")]]]),
       ),
     ]);
     return threadMentionContextResolver(() => service, marks);
@@ -581,10 +583,10 @@ describe("a turn that mentions a thread marked with outside content", () => {
 
   it("marks the reader, naming the marked thread, by the time its transcript is handed on", async () => {
     const host = markingHost();
-    host.mark(String(chatThreadId));
+    host.mark(String(folderlessThreadId));
 
     const resolved = await resolver(host.marks)({
-      threadMentionIds: [chatThreadId, workThreadId],
+      threadMentionIds: [folderlessThreadId, folderThreadId],
       readerThreadId,
       windowId,
     });
@@ -596,7 +598,7 @@ describe("a turn that mentions a thread marked with outside content", () => {
         threadId: readerThreadId,
         correlationId: expect.any(String),
         provenance: { origin: "external-content", sourceLabel: "thread-mention" },
-        contentReference: `thread-mention-${chatThreadId}`,
+        contentReference: `thread-mention-${folderlessThreadId}`,
       },
     ]);
   });
@@ -605,7 +607,7 @@ describe("a turn that mentions a thread marked with outside content", () => {
     const host = markingHost();
 
     await resolver(host.marks)({
-      threadMentionIds: [chatThreadId, workThreadId],
+      threadMentionIds: [folderlessThreadId, folderThreadId],
       readerThreadId,
       windowId,
     });
@@ -622,17 +624,17 @@ describe("a turn that mentions a thread marked with outside content", () => {
       },
     ]) {
       const host = markingHost();
-      host.mark(String(chatThreadId));
+      host.mark(String(folderlessThreadId));
 
       const resolved = await resolver({ ...host.marks, record })({
-        threadMentionIds: [chatThreadId, workThreadId],
+        threadMentionIds: [folderlessThreadId, folderThreadId],
         readerThreadId,
         windowId,
       });
 
       expect(resolved).toEqual([
-        { kind: "unreadable", threadId: chatThreadId },
-        { kind: "resolved", threadId: workThreadId, text: expect.stringContaining("hello") },
+        { kind: "unreadable", threadId: folderlessThreadId },
+        { kind: "resolved", threadId: folderThreadId, text: expect.stringContaining("hello") },
       ]);
       expect(host.marked(readerThreadId)).toBe(false);
     }
@@ -643,18 +645,20 @@ describe("ThreadMentionService Side Chat source", () => {
   it("reads the source with the Side Chat window, newest first, and says older history was dropped", async () => {
     const chat = directory(
       "chat",
-      [thread(chatThreadId)],
-      new Map([[String(chatThreadId), Array.from({ length: 60 }, (_, i) => entry(`line ${i}`))]]),
+      [thread(folderlessThreadId)],
+      new Map([
+        [String(folderlessThreadId), Array.from({ length: 60 }, (_, i) => entry(`line ${i}`))],
+      ]),
     );
     const { service } = createService([chat]);
 
-    const resolved = await service.resolveSideChatSource(windowId, chatThreadId);
+    const resolved = await service.resolveSideChatSource(windowId, folderlessThreadId);
 
     if (resolved.kind !== "resolved") throw new Error("expected a resolved source");
     expect(resolved.source.transcript).toHaveLength(MAX_SIDE_CHAT_SOURCE_TRANSCRIPT_ENTRIES);
     expect(resolved.source.transcript.at(-1)?.text).toBe("line 59");
     expect(resolved.source.truncated).toBe(true);
-    expect(chat.readTranscript).toHaveBeenCalledWith(windowId, chatThreadId, {
+    expect(chat.readTranscript).toHaveBeenCalledWith(windowId, folderlessThreadId, {
       maxEntries: MAX_SIDE_CHAT_SOURCE_TRANSCRIPT_ENTRIES,
       observeAnswerProvider: expect.any(Function),
       observeVersion: expect.any(Function),
@@ -665,12 +669,12 @@ describe("ThreadMentionService Side Chat source", () => {
     const long = "x".repeat(3_900);
     const chat = directory(
       "chat",
-      [thread(chatThreadId)],
-      new Map([[String(chatThreadId), Array.from({ length: 12 }, () => entry(long))]]),
+      [thread(folderlessThreadId)],
+      new Map([[String(folderlessThreadId), Array.from({ length: 12 }, () => entry(long))]]),
     );
     const { service } = createService([chat]);
 
-    const resolved = await service.resolveSideChatSource(windowId, chatThreadId);
+    const resolved = await service.resolveSideChatSource(windowId, folderlessThreadId);
 
     if (resolved.kind !== "resolved") throw new Error("expected a resolved source");
     const characters = resolved.source.transcript.reduce((sum, line) => sum + line.text.length, 0);
@@ -680,7 +684,7 @@ describe("ThreadMentionService Side Chat source", () => {
   });
 
   it("answers unreadable for a source this window cannot Open", async () => {
-    const chat = directory("chat", [thread(chatThreadId)]);
+    const chat = directory("chat", [thread(folderlessThreadId)]);
     const { service } = createService([chat]);
 
     expect(await service.resolveSideChatSource(windowId, secretThreadId)).toEqual({
@@ -693,19 +697,22 @@ describe("ThreadMentionService Side Chat source", () => {
     const sidecarThreadId = decodeThreadId("00000000-0000-4000-8000-000000000201");
     const sidecarMentionable = decodeMentionableThreadId(String(sidecarThreadId));
     await sidecars.record({
-      sourceThreadId: workThreadId,
+      sourceThreadId: folderThreadId,
       sourceMode: "work",
       sidecarThreadId,
       title: "Side Chat about Plan",
       createdAt: "2026-08-14T10:00:00.000Z" as UtcTimestamp,
     });
     const { service } = createService([
-      directory("chat", [thread(chatThreadId), thread(sidecarMentionable)]),
+      directory("chat", [thread(folderlessThreadId), thread(sidecarMentionable)]),
     ]);
 
-    const targets = await service.chatDialogueTargets(windowId, [chatThreadId, sidecarMentionable]);
+    const targets = await service.chatDialogueTargets(windowId, [
+      folderlessThreadId,
+      sidecarMentionable,
+    ]);
 
-    expect(targets.map((target) => String(target.threadId))).toEqual([String(chatThreadId)]);
+    expect(targets.map((target) => String(target.threadId))).toEqual([String(folderlessThreadId)]);
   });
 });
 
@@ -713,7 +720,7 @@ describe("ThreadMentionService side chat", () => {
   it("creates one Chat sidecar inheriting the source provider and model", async () => {
     const { threads, service } = createService([
       directory("chat", [
-        thread(workThreadId, {
+        thread(folderThreadId, {
           mode: "work",
           title: "Release notes",
           providerInstanceId,
@@ -723,7 +730,7 @@ describe("ThreadMentionService side chat", () => {
     ]);
 
     const result = await service.execute(
-      { kind: "open-side-chat", requestId, sourceThreadId: workThreadId },
+      { kind: "open-side-chat", requestId, sourceThreadId: folderThreadId },
       { windowId },
     );
 
@@ -739,14 +746,14 @@ describe("ThreadMentionService side chat", () => {
   });
 
   it("reopens the existing sidecar instead of minting a second", async () => {
-    const { threads, service } = createService([directory("chat", [thread(chatThreadId)])]);
+    const { threads, service } = createService([directory("chat", [thread(folderlessThreadId)])]);
     await service.execute(
-      { kind: "open-side-chat", requestId, sourceThreadId: chatThreadId },
+      { kind: "open-side-chat", requestId, sourceThreadId: folderlessThreadId },
       { windowId },
     );
 
     const second = await service.execute(
-      { kind: "open-side-chat", requestId, sourceThreadId: chatThreadId },
+      { kind: "open-side-chat", requestId, sourceThreadId: folderlessThreadId },
       { windowId },
     );
 
@@ -756,15 +763,15 @@ describe("ThreadMentionService side chat", () => {
   });
 
   it("admits one sidecar when two opens race, stranding no orphan Chat thread", async () => {
-    const { threads, service } = createService([directory("chat", [thread(chatThreadId)])]);
+    const { threads, service } = createService([directory("chat", [thread(folderlessThreadId)])]);
 
     const [first, second] = await Promise.all([
       service.execute(
-        { kind: "open-side-chat", requestId, sourceThreadId: chatThreadId },
+        { kind: "open-side-chat", requestId, sourceThreadId: folderlessThreadId },
         { windowId },
       ),
       service.execute(
-        { kind: "open-side-chat", requestId, sourceThreadId: chatThreadId },
+        { kind: "open-side-chat", requestId, sourceThreadId: folderlessThreadId },
         { windowId },
       ),
     ]);
@@ -782,7 +789,7 @@ describe("ThreadMentionService side chat", () => {
   });
 
   it("refuses a source thread the principal cannot Open", async () => {
-    const { threads, service } = createService([directory("chat", [thread(chatThreadId)])]);
+    const { threads, service } = createService([directory("chat", [thread(folderlessThreadId)])]);
 
     const result = await service.execute(
       { kind: "open-side-chat", requestId, sourceThreadId: secretThreadId },
@@ -795,12 +802,12 @@ describe("ThreadMentionService side chat", () => {
 
   it("reports unavailable when the sidecar thread cannot be created", async () => {
     const { service } = createService(
-      [directory("chat", [thread(chatThreadId)])],
+      [directory("chat", [thread(folderlessThreadId)])],
       sideChatThreads({ failAfterMint: true }),
     );
 
     const result = await service.execute(
-      { kind: "open-side-chat", requestId, sourceThreadId: chatThreadId },
+      { kind: "open-side-chat", requestId, sourceThreadId: folderlessThreadId },
       { windowId },
     );
 
@@ -816,17 +823,17 @@ describe("ThreadMentionService side chat", () => {
     const service = new ThreadMentionService({
       directories: [
         directory("chat", [
-          thread(chatThreadId, { providerInstanceId, modelId: "gpt-5" as never }),
+          thread(folderlessThreadId, { providerInstanceId, modelId: "gpt-5" as never }),
         ]),
       ],
       sidecars,
-      sideChatThreads: createChatSideChatThreadFactory(chat),
+      sideChatThreads: createFolderlessSideChatFactory(chat),
       clock: () => "2026-08-14T11:00:00.000Z",
       uuid: sequentialUuid(),
     });
 
     const result = await service.execute(
-      { kind: "open-side-chat", requestId, sourceThreadId: chatThreadId },
+      { kind: "open-side-chat", requestId, sourceThreadId: folderlessThreadId },
       { windowId },
     );
 
@@ -834,7 +841,7 @@ describe("ThreadMentionService side chat", () => {
     // Nothing may treat the unfinished claim as this source's Side Chat: the
     // send path resolves the source thread through exactly these two reads, so
     // no turn on the created thread can carry the source transcript.
-    expect(sidecars.find(chatThreadId)).toBeUndefined();
+    expect(sidecars.find(folderlessThreadId)).toBeUndefined();
     expect(
       sidecars.findBySidecarThread(decodeThreadId("00000000-0000-4000-8000-000000000401")),
     ).toBeUndefined();
@@ -848,16 +855,16 @@ describe("ThreadMentionService side chat", () => {
     const failing = new ThreadMentionService({
       directories: [
         directory("chat", [
-          thread(chatThreadId, { providerInstanceId, modelId: "gpt-5" as never }),
+          thread(folderlessThreadId, { providerInstanceId, modelId: "gpt-5" as never }),
         ]),
       ],
       sidecars,
-      sideChatThreads: createChatSideChatThreadFactory(chat),
+      sideChatThreads: createFolderlessSideChatFactory(chat),
       clock: () => "2026-08-14T11:00:00.000Z",
       uuid: sequentialUuid(),
     });
     const failed = await failing.execute(
-      { kind: "open-side-chat", requestId, sourceThreadId: chatThreadId },
+      { kind: "open-side-chat", requestId, sourceThreadId: folderlessThreadId },
       { windowId },
     );
     expect(failed).toEqual({ kind: "failed", requestId, reason: "unavailable" });
@@ -865,22 +872,22 @@ describe("ThreadMentionService side chat", () => {
     // Restart: the claim is durable, so the retry is the one after a reboot.
     const reloaded = new SideChatSidecarStore(root);
     await reloaded.hydrate();
-    expect(reloaded.find(chatThreadId)).toBeUndefined();
+    expect(reloaded.find(folderlessThreadId)).toBeUndefined();
     const restarted = new ThreadMentionService({
       directories: [
         directory("chat", [
-          thread(chatThreadId, { providerInstanceId, modelId: "gpt-5" as never }),
+          thread(folderlessThreadId, { providerInstanceId, modelId: "gpt-5" as never }),
         ]),
       ],
       sidecars: reloaded,
-      sideChatThreads: createChatSideChatThreadFactory(chat),
+      sideChatThreads: createFolderlessSideChatFactory(chat),
       clock: () => "2026-08-14T11:00:00.000Z",
       uuid: sequentialUuid(50),
     });
     chat.providerReady = true;
 
     const opened = await restarted.execute(
-      { kind: "open-side-chat", requestId, sourceThreadId: chatThreadId },
+      { kind: "open-side-chat", requestId, sourceThreadId: folderlessThreadId },
       { windowId },
     );
 
@@ -892,7 +899,7 @@ describe("ThreadMentionService side chat", () => {
       providerInstanceId: String(providerInstanceId),
       modelId: "gpt-5",
     });
-    expect(reloaded.find(chatThreadId)).toEqual(opened.sidecar);
+    expect(reloaded.find(folderlessThreadId)).toEqual(opened.sidecar);
     expect(reloaded.findBySidecarThread(opened.sidecar.sidecarThreadId)).toEqual(opened.sidecar);
   });
 
@@ -906,7 +913,7 @@ describe("ThreadMentionService side chat", () => {
     await corrupt.hydrate();
     const threads = sideChatThreads();
     const service = new ThreadMentionService({
-      directories: [directory("chat", [thread(chatThreadId)])],
+      directories: [directory("chat", [thread(folderlessThreadId)])],
       sidecars: corrupt,
       sideChatThreads: threads,
       clock: () => "2026-08-14T11:00:00.000Z",
@@ -914,7 +921,7 @@ describe("ThreadMentionService side chat", () => {
     });
 
     const result = await service.execute(
-      { kind: "open-side-chat", requestId, sourceThreadId: chatThreadId },
+      { kind: "open-side-chat", requestId, sourceThreadId: folderlessThreadId },
       { windowId },
     );
 
@@ -933,7 +940,7 @@ describe("ThreadMentionService side chat", () => {
     await blocked.hydrate();
     const threads = sideChatThreads();
     const service = new ThreadMentionService({
-      directories: [directory("chat", [thread(chatThreadId)])],
+      directories: [directory("chat", [thread(folderlessThreadId)])],
       sidecars: blocked,
       sideChatThreads: threads,
       clock: () => "2026-08-14T11:00:00.000Z",
@@ -941,7 +948,7 @@ describe("ThreadMentionService side chat", () => {
     });
 
     const failed = await service.execute(
-      { kind: "open-side-chat", requestId, sourceThreadId: chatThreadId },
+      { kind: "open-side-chat", requestId, sourceThreadId: folderlessThreadId },
       { windowId },
     );
 
@@ -952,7 +959,7 @@ describe("ThreadMentionService side chat", () => {
 
     await rm(blockedRoot);
     const retried = await service.execute(
-      { kind: "open-side-chat", requestId, sourceThreadId: chatThreadId },
+      { kind: "open-side-chat", requestId, sourceThreadId: folderlessThreadId },
       { windowId },
     );
 
@@ -968,7 +975,7 @@ describe("ThreadMentionService side chat", () => {
     // response, i.e. exactly the window a create-first admission cannot close.
     const crashing = sideChatThreads({ failAfterMint: true });
     const first = new ThreadMentionService({
-      directories: [directory("chat", [thread(chatThreadId)])],
+      directories: [directory("chat", [thread(folderlessThreadId)])],
       sidecars,
       sideChatThreads: crashing,
       clock: () => "2026-08-14T11:00:00.000Z",
@@ -976,7 +983,7 @@ describe("ThreadMentionService side chat", () => {
     });
 
     const failed = await first.execute(
-      { kind: "open-side-chat", requestId, sourceThreadId: chatThreadId },
+      { kind: "open-side-chat", requestId, sourceThreadId: folderlessThreadId },
       { windowId },
     );
     expect(failed).toEqual({ kind: "failed", requestId, reason: "unavailable" });
@@ -986,7 +993,7 @@ describe("ThreadMentionService side chat", () => {
     await reloaded.hydrate();
     const healthy = sideChatThreads({ minted: crashing.minted });
     const second = new ThreadMentionService({
-      directories: [directory("chat", [thread(chatThreadId)])],
+      directories: [directory("chat", [thread(folderlessThreadId)])],
       sidecars: reloaded,
       sideChatThreads: healthy,
       clock: () => "2026-08-14T11:00:00.000Z",
@@ -994,7 +1001,7 @@ describe("ThreadMentionService side chat", () => {
     });
 
     const opened = await second.execute(
-      { kind: "open-side-chat", requestId, sourceThreadId: chatThreadId },
+      { kind: "open-side-chat", requestId, sourceThreadId: folderlessThreadId },
       { windowId },
     );
 
@@ -1004,7 +1011,7 @@ describe("ThreadMentionService side chat", () => {
   });
 
   it("rejects an unknown command shape", async () => {
-    const { service } = createService([directory("chat", [thread(chatThreadId)])]);
+    const { service } = createService([directory("chat", [thread(folderlessThreadId)])]);
 
     await expect(
       service.execute({ kind: "steer-source-thread", requestId }, { windowId }),
@@ -1012,7 +1019,7 @@ describe("ThreadMentionService side chat", () => {
   });
 });
 
-describe("createChatThreadMentionDirectory", () => {
+describe("createFolderlessThreadMentionDirectory", () => {
   const threadId = decodeThreadId("00000000-0000-4000-8000-000000000101");
 
   function chatView() {
@@ -1063,7 +1070,7 @@ describe("createChatThreadMentionDirectory", () => {
   }
 
   it("lists active chat threads and labels their placement from the server", async () => {
-    const chat = createChatThreadMentionDirectory({
+    const chat = createFolderlessThreadMentionDirectory({
       bootstrap: async () => ({
         threads: [
           {
@@ -1096,12 +1103,12 @@ describe("createChatThreadMentionDirectory", () => {
   });
 
   it("keeps ordinary prose with slashes intact and skips empty content", async () => {
-    const chat = createChatThreadMentionDirectory({
+    const chat = createFolderlessThreadMentionDirectory({
       bootstrap: async () => ({ threads: [] }),
       read: () => chatView(),
     });
 
-    const transcript = await chat.readTranscript(windowId, chatThreadId);
+    const transcript = await chat.readTranscript(windowId, folderlessThreadId);
 
     expect(transcript).toEqual([
       {
@@ -1113,7 +1120,7 @@ describe("createChatThreadMentionDirectory", () => {
   });
 
   it("a #thread mention of a Chat thread carries what the person steered into its turns", async () => {
-    const chat = createChatThreadMentionDirectory({
+    const chat = createFolderlessThreadMentionDirectory({
       bootstrap: async () => ({ threads: [] }),
       read: () => ({
         turns: [
@@ -1132,7 +1139,7 @@ describe("createChatThreadMentionDirectory", () => {
       }),
     });
 
-    expect(await chat.readTranscript(windowId, chatThreadId)).toEqual([
+    expect(await chat.readTranscript(windowId, folderlessThreadId)).toEqual([
       {
         role: "user",
         text: "what changed in /src/app.ts?",
@@ -1143,7 +1150,7 @@ describe("createChatThreadMentionDirectory", () => {
   });
 
   it("mentions the active conversation, never a superseded turn and its reply", async () => {
-    const chat = createChatThreadMentionDirectory({
+    const chat = createFolderlessThreadMentionDirectory({
       bootstrap: async () => ({ threads: [] }),
       read: () => ({
         turns: [
@@ -1182,7 +1189,7 @@ describe("createChatThreadMentionDirectory", () => {
       }),
     });
 
-    const transcript = await chat.readTranscript(windowId, chatThreadId);
+    const transcript = await chat.readTranscript(windowId, folderlessThreadId);
 
     expect(transcript?.map((line) => line.text)).toEqual([
       "ship the preview on Monday",
@@ -1193,12 +1200,12 @@ describe("createChatThreadMentionDirectory", () => {
   it.each(["failed", "interrupted", "cancelled", "waiting", "streaming", "queued"])(
     "keeps the prompt but not the partial text of an attempt that %s",
     async (outcome) => {
-      const chat = createChatThreadMentionDirectory({
+      const chat = createFolderlessThreadMentionDirectory({
         bootstrap: async () => ({ threads: [] }),
         read: () => turnEndedWith(outcome),
       });
 
-      const transcript = await chat.readTranscript(windowId, chatThreadId);
+      const transcript = await chat.readTranscript(windowId, folderlessThreadId);
 
       // The prompt still stands: the user asked it, and the Work and Code
       // directories admit an unfinished turn's prompt the same way.
@@ -1213,7 +1220,7 @@ describe("createChatThreadMentionDirectory", () => {
   );
 
   it("quotes the answer a retry produced, not the abandoned partial before it", async () => {
-    const chat = createChatThreadMentionDirectory({
+    const chat = createFolderlessThreadMentionDirectory({
       bootstrap: async () => ({ threads: [] }),
       read: () => ({
         turns: [
@@ -1243,7 +1250,7 @@ describe("createChatThreadMentionDirectory", () => {
       }),
     });
 
-    const transcript = await chat.readTranscript(windowId, chatThreadId);
+    const transcript = await chat.readTranscript(windowId, folderlessThreadId);
 
     expect(transcript?.map((line) => [line.role, line.text])).toEqual([
       ["user", "summarize the release"],
@@ -1252,18 +1259,18 @@ describe("createChatThreadMentionDirectory", () => {
   });
 
   it("returns undefined when the Chat read refuses the thread", async () => {
-    const chat = createChatThreadMentionDirectory({
+    const chat = createFolderlessThreadMentionDirectory({
       bootstrap: async () => ({ threads: [] }),
       read: () => {
         throw new Error("not found");
       },
     });
 
-    expect(await chat.readTranscript(windowId, chatThreadId)).toBeUndefined();
+    expect(await chat.readTranscript(windowId, folderlessThreadId)).toBeUndefined();
   });
 });
 
-describe("createChatSideChatThreadFactory", () => {
+describe("createFolderlessSideChatFactory", () => {
   const claimedThreadId = decodeThreadId("00000000-0000-4000-8000-000000000201");
 
   it("creates the claimed Chat thread and hands it the inherited selection", async () => {
@@ -1274,7 +1281,7 @@ describe("createChatSideChatThreadFactory", () => {
         thread: { id: String(claimedThreadId), version: 1 },
       })
       .mockResolvedValueOnce({ kind: "thread-updated" });
-    const factory = createChatSideChatThreadFactory({ execute, read: () => undefined });
+    const factory = createFolderlessSideChatFactory({ execute, read: () => undefined });
 
     const created = await factory.ensure({
       threadId: claimedThreadId,
@@ -1303,7 +1310,7 @@ describe("createChatSideChatThreadFactory", () => {
       kind: "thread-created",
       thread: { id: String(claimedThreadId), version: 1 },
     });
-    const factory = createChatSideChatThreadFactory({ execute, read: () => undefined });
+    const factory = createFolderlessSideChatFactory({ execute, read: () => undefined });
 
     await factory.ensure({ threadId: claimedThreadId, title: "Side Chat about this thread" });
 
@@ -1312,7 +1319,7 @@ describe("createChatSideChatThreadFactory", () => {
 
   it("leaves a claim whose thread Chat already holds alone", async () => {
     const execute = vi.fn();
-    const factory = createChatSideChatThreadFactory({
+    const factory = createFolderlessSideChatFactory({
       execute,
       read: () => ({ thread: { id: String(claimedThreadId) } }),
     });
@@ -1327,11 +1334,11 @@ describe("createChatSideChatThreadFactory", () => {
   });
 });
 
-describe("createWorkThreadMentionDirectory", () => {
+describe("createFolderThreadMentionDirectory", () => {
   const openable = decodeThreadId("00000000-0000-4000-8000-000000000301");
   const archivedThreadId = decodeThreadId("00000000-0000-4000-8000-000000000302");
 
-  function workThread(overrides: Record<string, unknown> = {}) {
+  function folderThread(overrides: Record<string, unknown> = {}) {
     return {
       id: openable,
       title: "Launch brief",
@@ -1346,9 +1353,9 @@ describe("createWorkThreadMentionDirectory", () => {
 
   it("lists exactly the Work threads this window's own bootstrap returned", async () => {
     const bootstrap = vi.fn(async () => ({
-      threads: [workThread(), workThread({ id: archivedThreadId, lifecycle: "archived" })],
+      threads: [folderThread(), folderThread({ id: archivedThreadId, lifecycle: "archived" })],
     }));
-    const work = createWorkThreadMentionDirectory({
+    const work = createFolderThreadMentionDirectory({
       bootstrap,
       transcript: async () => ({ turns: [] }),
       projectLabel: (id) => (id === "project-1" ? "Launch" : undefined),
@@ -1365,7 +1372,7 @@ describe("createWorkThreadMentionDirectory", () => {
   });
 
   it("returns undefined when the Work transcript read refuses the thread", async () => {
-    const work = createWorkThreadMentionDirectory({
+    const work = createFolderThreadMentionDirectory({
       bootstrap: async () => ({ threads: [] }),
       transcript: async () => {
         throw new Error("Thread is unavailable for this window.");
@@ -1383,7 +1390,7 @@ describe("createWorkThreadMentionDirectory", () => {
       body: text,
       steeredAt: steeredAt as UtcTimestamp,
     });
-    const work = createWorkThreadMentionDirectory({
+    const work = createFolderThreadMentionDirectory({
       bootstrap: async () => ({ threads: [] }),
       transcript: async () => ({
         turns: [
@@ -1425,7 +1432,7 @@ describe("createWorkThreadMentionDirectory", () => {
 
   it("quotes an answered Work exchange and never an unfinished turn's partial output", async () => {
     const observeAnswerProvider = vi.fn();
-    const work = createWorkThreadMentionDirectory({
+    const work = createFolderThreadMentionDirectory({
       bootstrap: async () => ({ threads: [] }),
       transcript: async () => ({
         turns: [
@@ -1467,12 +1474,12 @@ describe("createWorkThreadMentionDirectory", () => {
   });
 });
 
-describe("createCodeThreadMentionDirectory", () => {
+describe("createCheckoutThreadMentionDirectory", () => {
   const openable = decodeThreadId("00000000-0000-4000-8000-000000000401");
   const archivedThreadId = decodeThreadId("00000000-0000-4000-8000-000000000402");
   const operationId = "00000000-0000-4000-8000-000000000411" as never;
 
-  function codeThread(overrides: Record<string, unknown> = {}) {
+  function checkoutThread(overrides: Record<string, unknown> = {}) {
     return {
       id: openable,
       title: "Fix the picker",
@@ -1495,9 +1502,9 @@ describe("createCodeThreadMentionDirectory", () => {
 
   it("lists exactly the Code threads this window's own bootstrap returned", async () => {
     const bootstrap = vi.fn(async () => ({
-      threads: [codeThread(), codeThread({ id: archivedThreadId, lifecycle: "archived" })],
+      threads: [checkoutThread(), checkoutThread({ id: archivedThreadId, lifecycle: "archived" })],
     }));
-    const code = createCodeThreadMentionDirectory({
+    const code = createCheckoutThreadMentionDirectory({
       bootstrap,
       conversation: async () => ({ turns: [], nextCursor: 0, hasMore: false }),
       readEvidence: evidence({}),
@@ -1516,7 +1523,7 @@ describe("createCodeThreadMentionDirectory", () => {
   });
 
   it("returns undefined when the Code conversation read refuses the thread", async () => {
-    const code = createCodeThreadMentionDirectory({
+    const code = createCheckoutThreadMentionDirectory({
       bootstrap: async () => ({ threads: [] }),
       conversation: async () => {
         throw new Error("unauthorized");
@@ -1539,7 +1546,7 @@ describe("createCodeThreadMentionDirectory", () => {
       updatedAt: "2026-08-14T10:00:05.000Z" as UtcTimestamp,
     });
     const steeredAt = "2026-08-14T10:00:02.000Z" as UtcTimestamp;
-    const code = createCodeThreadMentionDirectory({
+    const code = createCheckoutThreadMentionDirectory({
       bootstrap: async () => ({ threads: [] }),
       conversation: async () => ({
         turns: [
@@ -1610,7 +1617,7 @@ describe("createCodeThreadMentionDirectory", () => {
       p2: "fix it",
       a3: "partial stream",
     });
-    const code = createCodeThreadMentionDirectory({
+    const code = createCheckoutThreadMentionDirectory({
       bootstrap: async () => ({ threads: [] }),
       conversation,
       readEvidence,
@@ -1646,7 +1653,7 @@ describe("createCodeThreadMentionDirectory", () => {
 it("captures actual Work turn versions and authorized Code evidence hashes at the transcript read boundary", async () => {
   const observed: import("@octant/contracts").SideChatSourceVersionFact[] = [];
   const turnId = "00000000-0000-4000-8000-000000000601";
-  const work = createWorkThreadMentionDirectory({
+  const work = createFolderThreadMentionDirectory({
     bootstrap: async () => ({ threads: [] }),
     transcript: async () => ({
       turns: [
@@ -1665,7 +1672,7 @@ it("captures actual Work turn versions and authorized Code evidence hashes at th
     }),
   });
   expect(
-    await work.readTranscript(windowId, workThreadId, {
+    await work.readTranscript(windowId, folderThreadId, {
       maxEntries: 40,
       observeVersion: (fact) => observed.push(fact),
     }),
@@ -1682,7 +1689,7 @@ it("captures actual Work turn versions and authorized Code evidence hashes at th
       ),
     }),
   );
-  const code = createCodeThreadMentionDirectory({
+  const code = createCheckoutThreadMentionDirectory({
     bootstrap: async () => ({ threads: [] }),
     conversation: async () => ({
       turns: [
@@ -1702,7 +1709,7 @@ it("captures actual Work turn versions and authorized Code evidence hashes at th
   });
   observed.length = 0;
   expect(
-    await code.readTranscript(windowId, chatThreadId, {
+    await code.readTranscript(windowId, folderlessThreadId, {
       maxEntries: 40,
       observeVersion: (fact) => observed.push(fact),
     }),
@@ -1721,7 +1728,7 @@ it("captures actual Work turn versions and authorized Code evidence hashes at th
   ]);
   expect(readEvidence).toHaveBeenCalledWith(
     windowId,
-    decodeThreadId(String(chatThreadId)),
+    decodeThreadId(String(folderlessThreadId)),
     turnId,
     answerId,
   );

@@ -45,7 +45,7 @@ export interface ZenContainerProps {
   readonly appBackgroundFetcher: ReturnType<typeof useSidebarBackgroundFetcher>;
   readonly children: ReactNode;
   readonly clients: ReturnType<typeof createLaunchedShellClients>;
-  readonly codeThreads: ReadonlyArray<ThreadWithCheckout> | undefined;
+  readonly checkoutThreads: ReadonlyArray<ThreadWithCheckout> | undefined;
   readonly createCodeOperationId: () => CodeOperationId;
   readonly hostBridge?: OctantHostBridge;
   /** Opens a thread in the shell; the Project browser's agent pages use it. */
@@ -78,7 +78,7 @@ export interface ZenContainerProps {
  * nothing per render.
  */
 export const ZenContainer = memo(function ZenContainer(props: ZenContainerProps) {
-  const { actions, allProjects, codeThreads, navigatorAssistant, workspace, zen } = props;
+  const { actions, allProjects, checkoutThreads, navigatorAssistant, workspace, zen } = props;
   const resolvedAppBackground = props.appBackground;
   const sidebarBackgroundFetcher = props.appBackgroundFetcher;
   const {
@@ -121,8 +121,8 @@ export const ZenContainer = memo(function ZenContainer(props: ZenContainerProps)
   // thread the menu is drawing for must be judged by the same render.
   const canAddTerminal = useCallback(
     (sourceContext: ZenSourceContext): boolean =>
-      resolveZenTerminalPinTarget(sourceContext, codeThreads ?? []) !== undefined,
-    [codeThreads],
+      resolveZenTerminalPinTarget(sourceContext, checkoutThreads ?? []) !== undefined,
+    [checkoutThreads],
   );
 
   // The host names only the shells this window may pick up, and none of a
@@ -192,7 +192,7 @@ export const ZenContainer = memo(function ZenContainer(props: ZenContainerProps)
                   // The card acts under the thread that owns the shell, so its
                   // posture is that thread's own. A thread this window can no
                   // longer see is a card that opens nothing.
-                  const owner = codeThreads?.find(
+                  const owner = checkoutThreads?.find(
                     (candidate) => String(candidate.id) === String(element.sourceContext.threadId),
                   );
                   if (owner === undefined) return undefined;

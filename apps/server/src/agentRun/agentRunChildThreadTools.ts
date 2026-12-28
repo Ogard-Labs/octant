@@ -3,8 +3,8 @@ import { workAccessOfPosture } from "@octant/domain";
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
 import type {
   AskOnCallerThread,
-  CodeThreadsToolsFor,
-  WorkThreadsToolsFor,
+  CheckoutThreadsToolsFor,
+  FolderThreadsToolsFor,
 } from "../siblingThreads/threadsToolCaller";
 import { whileChildHolds, type AgentRunChildToolHost } from "./agentRunChildTools";
 
@@ -19,11 +19,11 @@ import { whileChildHolds, type AgentRunChildToolHost } from "./agentRunChildTool
 export function childThreadsTools(input: {
   readonly host: AgentRunChildToolHost;
   readonly work?: {
-    readonly build: WorkThreadsToolsFor;
+    readonly build: FolderThreadsToolsFor;
     readonly readThread: (threadId: string) => ThreadWithFolderGrant | undefined;
   };
   readonly code?: {
-    readonly build: CodeThreadsToolsFor;
+    readonly build: CheckoutThreadsToolsFor;
     readonly readThread: (threadId: string) => ThreadWithCheckout | undefined;
   };
 }): AppManagedToolSet | undefined {

@@ -18,7 +18,7 @@ import {
   type TerminalSessionImportRequest,
   CodeCommandResult,
   CodeEvidenceReference,
-  CodeThreadView,
+  CheckoutThreadView,
   ProjectBootstrap,
   decodeProjectId,
   decodeHostAnswer,
@@ -277,7 +277,7 @@ async function resolveRemoteName(input: {
   );
 }
 
-async function findCodeThreadForRetry(
+async function findCheckoutThreadForRetry(
   transport: MobileRemoteTransport,
   threadId: string,
 ): Promise<
@@ -289,7 +289,7 @@ async function findCodeThreadForRetry(
         method: "GET",
         path: `/api/code/threads/${encodeURIComponent(threadId)}`,
       }),
-      decodeHostAnswer(CodeThreadView),
+      decodeHostAnswer(CheckoutThreadView),
       "Could not confirm the state of the existing thread.",
     );
   } catch (cause) {
@@ -385,7 +385,7 @@ function requireCodePrompt(text: string): string {
   return prompt;
 }
 
-type MobileCodeThreadInput = Pick<
+type MobileCheckoutThreadInput = Pick<
   Parameters<typeof createMobileCodeFromPrompt>[0],
   | "transport"
   | "prompt"
@@ -401,8 +401,8 @@ type MobileCodeThreadInput = Pick<
 >;
 
 /** The thread and its checkout, made on the host or found there under the same id. */
-async function openCodeThread(
-  input: MobileCodeThreadInput & {
+async function openCheckoutThread(
+  input: MobileCheckoutThreadInput & {
     readonly ids: {
       readonly threadId: string;
       readonly operationId: string;
@@ -425,7 +425,7 @@ async function openCodeThread(
   const existing =
     input.retry === undefined && input.mayExist !== true
       ? undefined
-      : await findCodeThreadForRetry(input.transport, threadId);
+      : await findCheckoutThreadForRetry(input.transport, threadId);
   if (existing !== undefined) {
     if (
       String(existing.thread.projectId) !== input.project.projectId ||
@@ -618,11 +618,11 @@ async function openCodeThread(
  * Make a Code thread under an id the phone chose, without a turn. Asked again
  * under that id it answers the thread already there, so it is made once.
  */
-export async function openMobileCodeThread(
-  input: MobileCodeThreadInput & { readonly threadId: string },
+export async function openMobileCheckoutThread(
+  input: MobileCheckoutThreadInput & { readonly threadId: string },
 ): Promise<MobileInboxRow> {
   requireCodePrompt(input.prompt);
-  const { thread } = await openCodeThread({
+  const { thread } = await openCheckoutThread({
     ...input,
     ids: { threadId: input.threadId, operationId: input.threadId, sessionId: input.threadId },
     mayExist: true,
@@ -671,7 +671,7 @@ export async function createMobileCodeFromPrompt(input: {
   const threadId = input.retry?.threadId ?? input.threadId ?? uuid();
   const operationId = input.retry?.operationId ?? uuid();
   const sessionId = input.retry?.sessionId ?? uuid();
-  const opened = await openCodeThread({ ...input, ids: { threadId, operationId, sessionId } });
+  const opened = await openCheckoutThread({ ...input, ids: { threadId, operationId, sessionId } });
   const { checkout } = opened;
   let { thread } = opened;
   const retry = {

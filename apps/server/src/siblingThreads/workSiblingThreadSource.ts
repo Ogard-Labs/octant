@@ -8,7 +8,7 @@ import {
   type ThreadWithFolderGrant,
 } from "@octant/contracts";
 import type { ThreadMentionDirectory } from "../chat/threadMentionService";
-import type { WorkBoardRuntimeActivity } from "../work/workThreadBoardService";
+import type { WorkBoardRuntimeActivity } from "../work/folderBoardService";
 import type { SiblingThreadSnapshot, SiblingThreadSource } from "./siblingThreadTools";
 
 /**

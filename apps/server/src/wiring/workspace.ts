@@ -1,5 +1,5 @@
 import { wireBotFoundation } from "../bots/botFoundation";
-import { serverWorkProjectOf } from "../serverProjects/serverWorkThreads";
+import { serverWorkProjectOf } from "../serverProjects/serverFolderThreads";
 import { projectAgentsMayWriteMemory } from "@octant/domain/project-policy";
 import { randomUUID } from "node:crypto";
 import { hostDefaultFolder } from "../defaultFolder";
@@ -16,7 +16,7 @@ import { Effect, Schema } from "effect";
 import {
   hydrateWorkProjectConversationsFromJournal,
   hydrateWorkSettingsFromJournal,
-} from "../work/workThreadProjection";
+} from "../work/folderThreadProjection";
 import { createThemeRouteHandler } from "../theme/themeRoutes";
 import { createGoalRouteHandler } from "../goal/goalRoutes";
 import {
@@ -111,7 +111,10 @@ export type WorkspaceDependencies = Pick<ServerStart, "options" | "persistence">
   > &
   Pick<
     FoundationsWiring,
-    "providerRuntimeRegistry" | "readWindowReach" | "workThreadProjection" | "resolveProjectStrict"
+    | "providerRuntimeRegistry"
+    | "readWindowReach"
+    | "folderThreadProjection"
+    | "resolveProjectStrict"
   > &
   Pick<ComputerUseWiring, "desktopRecipeKeys" | "offeredDesktopProviders"> &
   Pick<HarnessStateWiring, "serverProjectStore"> & {
@@ -144,7 +147,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
     resolveProjectStrict,
     spendCeilingHolder,
     windowAuthorityStore,
-    workThreadProjection,
+    folderThreadProjection,
   } = deps;
   return Effect.gen(function* () {
     const projectRootPort = new ProjectRootPort();
@@ -224,7 +227,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
         if (input.threadType === "code-thread") {
           return persistence.readThreadWithCheckout(input.threadId as never) !== undefined;
         }
-        return workThreadProjection.read(input.threadId as never) !== undefined;
+        return folderThreadProjection.read(input.threadId as never) !== undefined;
       },
       projectExists: (projectId) => persistence.readProject(projectId as never) !== undefined,
       notMeasuredProvider: (providerInstanceId, keptBelowFullAccess) =>
@@ -250,7 +253,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
             }),
             aggregateType: cursor.aggregateType ?? "work-settings",
           }),
-        projection: workThreadProjection,
+        projection: folderThreadProjection,
       }),
       "Work settings",
     );
@@ -264,18 +267,19 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
             }),
             aggregateType: cursor.aggregateType ?? "work-project-conversation",
           }),
-        projection: workThreadProjection,
+        projection: folderThreadProjection,
       }),
       "Work Project conversations",
     );
     const shellService = new ShellService({
       persistence,
-      readThreadWithFolderGrant: (threadId) => workThreadProjection.read(threadId),
+      readThreadWithFolderGrant: (threadId) => folderThreadProjection.read(threadId),
       serverCodeProjects: {
         has: (projectId) => serverProjectStore.codeProject(String(projectId)) !== undefined,
         holdsThread: (thread) => serverProjectOf(serverProjectStore, thread) !== undefined,
         hasWork: (projectId) => serverProjectStore.workProject(String(projectId)) !== undefined,
-        holdsWorkThread: (thread) => serverWorkProjectOf(serverProjectStore, thread) !== undefined,
+        holdsFolderThread: (thread) =>
+          serverWorkProjectOf(serverProjectStore, thread) !== undefined,
       },
       uuid: randomUUID,
       clock: () => new Date().toISOString(),
@@ -304,7 +308,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
     const themeRoutes = createThemeRouteHandler({ service: themeService, windowAuthorityStore });
     const threadFolderService = new ThreadFolderService({
       persistence,
-      readThreadsWithFolderGrant: () => workThreadProjection.list(),
+      readThreadsWithFolderGrant: () => folderThreadProjection.list(),
       ...(readThreadStatus === undefined ? {} : { readThreadStatus }),
       uuid: randomUUID,
       clock: () => new Date().toISOString(),
@@ -351,7 +355,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
     // A Goal and its loop both belong to a Work thread, so the window must
     // currently show, in Work, the Project that owns the thread. Read the
     // window's own workspace, never a scope the caller supplied.
-    const authorizeWorkThreadForWindow = ({
+    const authorizeFolderThreadForWindow = ({
       threadId,
       windowId,
     }: {
@@ -364,7 +368,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
       if (context.mode !== "work") return false;
       let thread;
       try {
-        thread = workThreadProjection.read(threadId as never);
+        thread = folderThreadProjection.read(threadId as never);
       } catch {
         return false;
       }
@@ -387,7 +391,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
       if (workspace.contextByMode.code.mode !== "code") return false;
       return windowAdmitsProject(workspace, "code", projectId);
     };
-    const authorizeCodeThreadForWindow = ({
+    const authorizeCheckoutThreadForWindow = ({
       threadId,
       windowId,
     }: {
@@ -408,7 +412,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
     const threadPlanLookup: GoalThreadLookup = {
       readThreadWithFolderGrant: (threadId) => {
         try {
-          const thread = workThreadProjection.read(decodeThreadId(threadId));
+          const thread = folderThreadProjection.read(decodeThreadId(threadId));
           return thread === undefined
             ? undefined
             : { projectId: String(thread.projectId), lifecycle: thread.lifecycle };
@@ -446,7 +450,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
           lookup: threadPlanLookup,
           modes: ["work", "code"],
           windowReaches: (request) =>
-            authorizeWorkThreadForWindow(request) || authorizeCodeThreadForWindow(request),
+            authorizeFolderThreadForWindow(request) || authorizeCheckoutThreadForWindow(request),
         }),
     });
     // Only a Work thread's goal runs a loop.
@@ -454,7 +458,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
       authorizeGoalThread(input, {
         lookup: threadPlanLookup,
         modes: ["work"],
-        windowReaches: authorizeWorkThreadForWindow,
+        windowReaches: authorizeFolderThreadForWindow,
       });
     // Hoisted so the Code board can read the same durable state instead
     // of standing up a second plan store.
@@ -596,7 +600,8 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
         uid: process.getuid?.() ?? 0,
         today: () => localCalendarDate(),
       }),
-      resolveWorkStrictDefault: () => resolveStrict({ settings: workThreadProjection.settings() }),
+      resolveWorkStrictDefault: () =>
+        resolveStrict({ settings: folderThreadProjection.settings() }),
     });
     cloneProjects.service = projectService;
     // Memory changes a thread's agent asked for wait for the window whose
@@ -651,7 +656,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
         return persistence.readThreadWithoutFolder(decodeThreadId(threadId))?.projectId;
       }
       if (threadKind === "work-thread") {
-        return workThreadProjection.read(decodeThreadId(threadId))?.projectId;
+        return folderThreadProjection.read(decodeThreadId(threadId))?.projectId;
       }
       return persistence.readThreadWithCheckout(decodeThreadId(threadId))?.projectId;
     }
@@ -666,7 +671,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
     });
     return {
       authorizeGoalLoopThread,
-      authorizeWorkThreadForWindow,
+      authorizeFolderThreadForWindow,
       codeBoardPlanProgressSource,
       contextHarness,
       gitEnvironmentPort,

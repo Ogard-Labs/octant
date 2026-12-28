@@ -488,7 +488,7 @@ describe("ShellService", () => {
     // Threads of a Project that was bound to a folder on an SSH target keep
     // their journal, but the Project itself is gone, so nothing resolves them.
     const remoteThreadId = "00000000-0000-4000-8000-000000000241";
-    const fixture = persistenceStub({ codeThread: { id: remoteThreadId, projectId } as never });
+    const fixture = persistenceStub({ checkoutThread: { id: remoteThreadId, projectId } as never });
     const service = new ShellService({
       persistence: fixture.persistence,
       uuid: uuidSequence(),
@@ -522,7 +522,7 @@ describe("ShellService", () => {
   it("binds the window to a server Project with no folder of this host, and opens only its thread's view", () => {
     const serverThreadId = "00000000-0000-4000-8000-000000000251";
     const fixture = persistenceStub({
-      codeThread: { id: serverThreadId, projectId } as never,
+      checkoutThread: { id: serverThreadId, projectId } as never,
     });
     const service = new ShellService({
       persistence: fixture.persistence,
@@ -615,7 +615,7 @@ describe("ShellService", () => {
         has: () => false,
         holdsThread: () => false,
         hasWork: (candidate) => String(candidate) === String(projectId),
-        holdsWorkThread: (thread) => String(thread.id) === serverThreadId,
+        holdsFolderThread: (thread) => String(thread.id) === serverThreadId,
       },
       uuid: uuidSequence(),
       clock: () => now,
@@ -1139,12 +1139,12 @@ describe("ShellService", () => {
     } as never;
     const surfaceWith = (
       canvasProjection: CanvasProjection,
-      chatThread: ThreadWithoutFolder | undefined,
+      folderlessThread: ThreadWithoutFolder | undefined,
     ) => {
       const fixture = persistenceStub({
         workspace: { workspace: restored, aggregateVersion: 2 as never },
         canvasProjection,
-        ...(chatThread === undefined ? {} : { chatThread }),
+        ...(folderlessThread === undefined ? {} : { folderlessThread }),
       });
       const bootstrap = new ShellService({
         persistence: fixture.persistence,
@@ -1214,7 +1214,7 @@ describe("ShellService", () => {
       const fixture = persistenceStub({
         workspace: { workspace: base, aggregateVersion: base.version },
         canvasProjection: projection,
-        chatThread: {
+        folderlessThread: {
           id: decodeThreadId("99999999-9999-4999-8999-999999999999"),
           title: "Memo thread",
           lifecycle,
@@ -3467,7 +3467,7 @@ describe("ShellService", () => {
     const fixture = persistenceStub({
       workspace: { workspace: base, aggregateVersion: base.version },
       project: projectFixture("chat"),
-      chatThread: thread,
+      folderlessThread: thread,
     });
     const service = new ShellService({
       persistence: fixture.persistence,
@@ -3616,7 +3616,7 @@ describe("ShellService", () => {
         String(id) === String(otherProject)
           ? ({ ...projectFixture("chat"), id: otherProject } as never)
           : (projectFixture("chat") as never),
-      chatThread: thread,
+      folderlessThread: thread,
     });
     const service = new ShellService({
       persistence: fixture.persistence,
@@ -3661,7 +3661,7 @@ describe("ShellService", () => {
         String(id) === String(otherProject)
           ? ({ ...projectFixture("chat"), id: otherProject, lifecycle: "archived" } as never)
           : (projectFixture("chat") as never),
-      chatThread: thread,
+      folderlessThread: thread,
     });
     const restarted = new ShellService({
       persistence: archived.persistence,
@@ -3873,8 +3873,8 @@ function persistenceStub(
     readonly projectFor?: (
       projectId: Parameters<PersistenceService["readProject"]>[0],
     ) => ReturnType<PersistenceService["readProject"]>;
-    readonly chatThread?: ReturnType<PersistenceService["readThreadWithoutFolder"]>;
-    readonly codeThread?: ReturnType<PersistenceService["readThreadWithCheckout"]>;
+    readonly folderlessThread?: ReturnType<PersistenceService["readThreadWithoutFolder"]>;
+    readonly checkoutThread?: ReturnType<PersistenceService["readThreadWithCheckout"]>;
     readonly canvasProjection?: CanvasProjection;
     readonly appendError?: Error;
     readonly statusState?: "current" | "recovery-required";
@@ -3894,8 +3894,8 @@ function persistenceStub(
       options.workspaces ?? (options.workspace === undefined ? [] : [options.workspace]),
     readProject: (projectId: Parameters<PersistenceService["readProject"]>[0]) =>
       options.projectFor === undefined ? options.project : options.projectFor(projectId),
-    readThreadWithoutFolder: () => options.chatThread,
-    readThreadWithCheckout: () => options.codeThread,
+    readThreadWithoutFolder: () => options.folderlessThread,
+    readThreadWithCheckout: () => options.checkoutThread,
     canvasProjection: options.canvasProjection ?? new CanvasProjection(),
     status: () => ({
       state: options.statusState ?? "current",

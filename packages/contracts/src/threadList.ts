@@ -1,5 +1,5 @@
 import { Schema } from "effect";
-import { CodeThreadLinkedPullRequest, CodeThreadReviewState } from "./codeOperations";
+import { ThreadLinkedPullRequest, ThreadReviewState } from "./codeOperations";
 import { UtcTimestamp, GlobalSequence } from "./events";
 import { NonEmptyTrimmedString, NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { ThreadBoardPullRequestSummaries } from "./threadBoardPullRequests";
@@ -78,10 +78,10 @@ export const ThreadListRow = Schema.Struct({
    */
   ...ThreadReadStateFields,
   /** Code threads of the current shelf only. */
-  reviewState: Schema.optional(CodeThreadReviewState.fields.state),
+  reviewState: Schema.optional(ThreadReviewState.fields.state),
   branch: Schema.optional(Schema.String),
   pullRequestSummaries: Schema.optional(ThreadBoardPullRequestSummaries),
-  linkedPullRequest: Schema.optional(CodeThreadLinkedPullRequest),
+  linkedPullRequest: Schema.optional(ThreadLinkedPullRequest),
 });
 export type ThreadListRow = typeof ThreadListRow.Type;
 

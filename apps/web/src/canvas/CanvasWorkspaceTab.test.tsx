@@ -72,7 +72,7 @@ const canvasTab = {
 };
 
 const workRootId = "77777777-7777-4777-8777-777777777777";
-const workThreadId = "12121212-1212-4212-8212-121212121212";
+const folderThreadId = "12121212-1212-4212-8212-121212121212";
 
 const readyVersion = {
   kind: "ready" as const,
@@ -983,7 +983,7 @@ describe("CanvasWorkspaceTab", () => {
           ...readyVersion.version,
           definition: {
             ...canvasFixture,
-            provenance: { ...canvasFixture.provenance, mode: "work", threadId: workThreadId },
+            provenance: { ...canvasFixture.provenance, mode: "work", threadId: folderThreadId },
           },
         },
       } as unknown as Awaited<ReturnType<CanvasClient["get"]>>,
@@ -3753,7 +3753,7 @@ describe("CanvasWorkspaceTab choice blocks", () => {
             ...canvasFixture.provenance,
             mode: "work" as const,
             projectId: canvasInventoryProjectId,
-            threadId: workThreadId as never,
+            threadId: folderThreadId as never,
           },
           blocks: [designWithAssetsAndFonts],
         },

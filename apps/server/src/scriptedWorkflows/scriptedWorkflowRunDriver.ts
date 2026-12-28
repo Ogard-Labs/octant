@@ -1795,7 +1795,7 @@ export class ScriptedWorkflowRunDriver {
     return id !== undefined && this.#ownership.isThreadErasing(id);
   }
 
-  #codeThreadForPullRequest(
+  #checkoutThreadForPullRequest(
     run: ScriptedWorkflowFoldedRun,
     request: ScriptedWorkflowPullRequestWaitRequest,
   ) {
@@ -1867,7 +1867,7 @@ export class ScriptedWorkflowRunDriver {
       });
 
     const projectId = run.started.projectId;
-    const threadId = this.#codeThreadForPullRequest(run, request);
+    const threadId = this.#checkoutThreadForPullRequest(run, request);
     const target = request.pullRequest;
     if (typeof threadId === "object") return settle(threadId);
 
@@ -1887,7 +1887,7 @@ export class ScriptedWorkflowRunDriver {
         return settle({ outcome: "timed-out" });
       if (
         this.#policy.liveFacts(current.run) !== "hold" ||
-        this.#codeThreadForPullRequest(current.run, current.request) !== threadId
+        this.#checkoutThreadForPullRequest(current.run, current.request) !== threadId
       )
         return true;
       if (resolved?.status !== "pinned")
@@ -1921,7 +1921,7 @@ export class ScriptedWorkflowRunDriver {
       if (
         current === undefined ||
         this.#policy.liveFacts(current.run) !== "hold" ||
-        this.#codeThreadForPullRequest(current.run, current.request) !== threadId
+        this.#checkoutThreadForPullRequest(current.run, current.request) !== threadId
       )
         return true;
       if (hasScriptedWorkflowDeadlinePassed(this.#store.now(), deadline))
@@ -1951,14 +1951,14 @@ export class ScriptedWorkflowRunDriver {
           }
           const pin = latest.wait.attempt.pullRequestPin;
           if (pin === undefined) return false;
-          const currentThread = this.#codeThreadForPullRequest(latest.run, latest.request);
+          const currentThread = this.#checkoutThreadForPullRequest(latest.run, latest.request);
           if (this.#policy.liveFacts(latest.run) === "hold" && currentThread === threadId) {
             const permission = await port.authorize(projectId, pin, threadId);
             const current = this.#currentPullRequestWait(runId, key);
             if (current === undefined) return false;
             if (
               this.#policy.liveFacts(current.run) === "hold" &&
-              this.#codeThreadForPullRequest(current.run, current.request) === threadId
+              this.#checkoutThreadForPullRequest(current.run, current.request) === threadId
             ) {
               if (permission.status === "authorized") return true;
               this.#recordPullRequestObservation(
@@ -2011,7 +2011,7 @@ export class ScriptedWorkflowRunDriver {
       )
         return;
       // A purge or archive can finish between delivery authorization and this append.
-      const thread = this.#codeThreadForPullRequest(current.run, current.request);
+      const thread = this.#checkoutThreadForPullRequest(current.run, current.request);
       if (typeof thread === "object") {
         terminal = true;
         return settleDrafts(step, attempt.attempt, thread);

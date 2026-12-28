@@ -465,7 +465,7 @@ describe("Code aggregate contracts", () => {
   });
 
   it("is accepted by a lenient reader built before the thread view named a cleaned-up worktree", () => {
-    const olderView = codeContracts.CodeThreadView.mapFields(Struct.omit(["worktreeCleanup"]));
+    const olderView = codeContracts.CheckoutThreadView.mapFields(Struct.omit(["worktreeCleanup"]));
     const view = {
       thread,
       checkout: {
@@ -485,7 +485,9 @@ describe("Code aggregate contracts", () => {
       Schema.decodeUnknownSync(olderView, { onExcessProperty: "error" })(view),
     ).toThrow();
     expect(
-      Schema.decodeUnknownSync(codeContracts.CodeThreadView, { onExcessProperty: "error" })(view),
+      Schema.decodeUnknownSync(codeContracts.CheckoutThreadView, { onExcessProperty: "error" })(
+        view,
+      ),
     ).toMatchObject({
       worktreeCleanup: "cleaned-up",
     });
@@ -863,29 +865,29 @@ describe("Code aggregate contracts", () => {
       }),
     ).toThrow();
     expect(() =>
-      codeContracts.decodeCodeThreadActivity({ threadId: ids.thread, lastSequence: -1 }),
+      codeContracts.decodeCheckoutThreadActivity({ threadId: ids.thread, lastSequence: -1 }),
     ).toThrow();
     // When the thread's last turn moved: absent for a thread a window only
     // read, and a canonical UTC stamp when present.
     expect(
-      codeContracts.decodeCodeThreadActivity({
+      codeContracts.decodeCheckoutThreadActivity({
         threadId: ids.thread,
         lastSequence: 4,
         lastTurnAt: "2026-07-20T22:00:00.000Z",
       }).lastTurnAt,
     ).toBe("2026-07-20T22:00:00.000Z");
     expect(
-      codeContracts.decodeCodeThreadActivity({ threadId: ids.thread, lastSequence: 4 }),
+      codeContracts.decodeCheckoutThreadActivity({ threadId: ids.thread, lastSequence: 4 }),
     ).not.toHaveProperty("lastTurnAt");
     expect(() =>
-      codeContracts.decodeCodeThreadActivity({
+      codeContracts.decodeCheckoutThreadActivity({
         threadId: ids.thread,
         lastSequence: 4,
         lastTurnAt: "2026-07-20",
       }),
     ).toThrow();
     expect(() =>
-      codeContracts.decodeCodeThreadActivity({
+      codeContracts.decodeCheckoutThreadActivity({
         threadId: ids.thread,
         lastSequence: 1,
         version: 1,
@@ -1656,7 +1658,7 @@ describe("Code managed thread creation contracts", () => {
     expect(single.linkedCheckouts).toBeUndefined();
     expect("linkedCheckouts" in single).toBe(false);
 
-    // Multi-repo threads carry 1..MAX_CODE_THREAD_LINKED_CHECKOUTS entries.
+    // Multi-repo threads carry 1..MAX_CHECKOUT_THREAD_LINKED_CHECKOUTS entries.
     const multi = decodeThreadWithCheckout({ ...thread, linkedCheckouts: [linkedCheckout] });
     expect(multi.linkedCheckouts).toEqual([linkedCheckout]);
 
@@ -1666,7 +1668,7 @@ describe("Code managed thread creation contracts", () => {
       decodeThreadWithCheckout({
         ...thread,
         linkedCheckouts: Array.from(
-          { length: codeContracts.MAX_CODE_THREAD_LINKED_CHECKOUTS + 1 },
+          { length: codeContracts.MAX_CHECKOUT_THREAD_LINKED_CHECKOUTS + 1 },
           (_, index) => ({
             checkoutId: codeContracts.decodeCodeCheckoutId(
               `00000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,

@@ -10,11 +10,11 @@ import {
   decodeChatNavigation,
   decodeChatCommandResult,
   decodeChatEventFrame,
-  decodeChatThreadView,
+  decodeFolderlessThreadView,
   decodeChatTurn,
   type ChatSubmissionId,
 } from "@octant/contracts/chat";
-import type { ChatEventFrame, ChatThreadView } from "@octant/contracts";
+import type { ChatEventFrame, FolderlessThreadView } from "@octant/contracts";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { decodeSideChatDraftReturnReference, decodeUtcTimestamp } from "@octant/contracts";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -82,8 +82,8 @@ const bootstrap = () =>
     ],
   });
 
-function threadView(sequence: number, followUpOpen = false): ChatThreadView {
-  return decodeChatThreadView({
+function threadView(sequence: number, followUpOpen = false): FolderlessThreadView {
+  return decodeFolderlessThreadView({
     thread: bootstrap().threads[0]!,
     turns: [],
     lastSequence: sequence,
@@ -359,7 +359,7 @@ describe("Chat in the shared sidebar", () => {
 
 describe("useChatController", () => {
   it("opens a Tools off draft and only permits a deliberate text send to that thread", async () => {
-    const view = decodeChatThreadView({
+    const view = decodeFolderlessThreadView({
       ...threadView(1),
       thread: { ...threadView(1).thread, toolsOff: true, restartContinuationOff: true },
     });
@@ -529,7 +529,7 @@ describe("useChatController", () => {
         }),
       ),
       thread: vi.fn(async (requestedThreadId) =>
-        decodeChatThreadView({
+        decodeFolderlessThreadView({
           ...threadView(String(requestedThreadId) === String(threadId) ? 5 : 7, true),
           thread:
             String(requestedThreadId) === String(threadId)
@@ -590,7 +590,7 @@ describe("useChatController", () => {
       thread: vi.fn(async (requestedThreadId) =>
         String(requestedThreadId) === String(threadId)
           ? threadView(2, true)
-          : decodeChatThreadView({
+          : decodeFolderlessThreadView({
               ...threadView(3),
               thread: bootstrap().threads[1]!,
             }),
@@ -647,11 +647,11 @@ describe("useChatController", () => {
       ),
       thread: vi.fn(async (requestedThreadId) =>
         String(requestedThreadId) === String(threadId)
-          ? decodeChatThreadView({
+          ? decodeFolderlessThreadView({
               ...threadView(4, true),
               thread: { ...bootstrap().threads[0]!, updatedAt: later, version: 2 },
             })
-          : decodeChatThreadView({
+          : decodeFolderlessThreadView({
               ...threadView(3),
               thread: bootstrap().threads[1]!,
             }),
@@ -700,7 +700,7 @@ describe("useChatController", () => {
       thread: vi.fn(async (requestedThreadId) =>
         String(requestedThreadId) === String(threadId)
           ? threadView(0)
-          : decodeChatThreadView({
+          : decodeFolderlessThreadView({
               ...threadView(otherSequence, otherFollowUp),
               thread: bootstrap().threads[1]!,
             }),
@@ -735,7 +735,7 @@ describe("useChatController", () => {
     });
     try {
       const threadRead = vi.fn(async (requestedThreadId: ThreadId) =>
-        decodeChatThreadView({
+        decodeFolderlessThreadView({
           ...threadView(1),
           thread:
             String(requestedThreadId) === String(threadId)
@@ -1117,7 +1117,7 @@ describe("useChatController", () => {
   it("cancels inactive-thread refresh scheduling on unmount", async () => {
     vi.useFakeTimers();
     try {
-      const pending = deferred<ChatThreadView>();
+      const pending = deferred<FolderlessThreadView>();
       const client = createMockClient({
         bootstrap: vi.fn(async () =>
           decodeChatBootstrap({ ...bootstrap(), threads: [bootstrap().threads[0]!] }),
@@ -1239,7 +1239,7 @@ describe("useChatController", () => {
     const client = createMockClient({
       bootstrap: vi.fn(async () => bootstrap()),
       thread: vi.fn(async () =>
-        decodeChatThreadView({ ...threadView(1), thread: { ...listed, version: 8 } }),
+        decodeFolderlessThreadView({ ...threadView(1), thread: { ...listed, version: 8 } }),
       ),
       subscribe: vi.fn(async function* () {}),
       execute,
@@ -1284,7 +1284,7 @@ describe("useChatController", () => {
     const client = createMockClient({
       bootstrap: vi.fn(async () => bootstrap()),
       thread: vi.fn(async () =>
-        decodeChatThreadView({ ...threadView(1), thread: { ...listed, version: 5 } }),
+        decodeFolderlessThreadView({ ...threadView(1), thread: { ...listed, version: 5 } }),
       ),
       subscribe: vi.fn(async function* () {}),
       execute,
@@ -1362,7 +1362,7 @@ describe("useChatController", () => {
       bootstrap: vi.fn(async () => bootstrap()),
       navigation,
       thread: vi.fn(async () =>
-        decodeChatThreadView({
+        decodeFolderlessThreadView({
           ...threadView(position),
           thread:
             position === 8 ? { ...listed, pinned: true, version: listed.version + 1 } : listed,
@@ -1423,7 +1423,9 @@ describe("useChatController", () => {
     const client = createMockClient({
       bootstrap: vi.fn(async () => bootstrap()),
       navigation,
-      thread: vi.fn(async () => decodeChatThreadView({ ...threadView(position), thread: held })),
+      thread: vi.fn(async () =>
+        decodeFolderlessThreadView({ ...threadView(position), thread: held }),
+      ),
       subscribe: vi.fn(async function* () {}),
       execute: vi.fn<ChatClient["execute"]>(async (command) => {
         position += 1;
@@ -1502,7 +1504,9 @@ describe("useChatController", () => {
     const client = createMockClient({
       bootstrap: vi.fn(async () => ({ ...bootstrap(), threads: listedNow() })),
       navigation,
-      thread: vi.fn(async () => decodeChatThreadView({ ...threadView(position), thread: held })),
+      thread: vi.fn(async () =>
+        decodeFolderlessThreadView({ ...threadView(position), thread: held }),
+      ),
       subscribe: vi.fn(async function* () {}),
       execute,
     });
@@ -1538,7 +1542,7 @@ describe("useChatController", () => {
     });
     const client = createMockClient({
       bootstrap: vi.fn(async () => ({ ...bootstrap(), threads: bootstrap().threads.slice(1) })),
-      thread: vi.fn(async () => decodeChatThreadView({ ...threadView(3), thread: archived })),
+      thread: vi.fn(async () => decodeFolderlessThreadView({ ...threadView(3), thread: archived })),
       subscribe: vi.fn(async function* () {}),
       execute,
     });
@@ -1597,7 +1601,7 @@ describe("useChatController", () => {
       bootstrap: vi.fn(async () => bootstrap()),
       navigation,
       thread: vi.fn(async () =>
-        decodeChatThreadView({
+        decodeFolderlessThreadView({
           ...threadView(position),
           thread:
             position === 9 ? { ...listed, pinned: true, version: listed.version + 2 } : listed,
@@ -1639,7 +1643,7 @@ describe("useChatController", () => {
     const client = createMockClient({
       bootstrap: vi.fn(async () => bootstrap()),
       thread: vi.fn(async () =>
-        decodeChatThreadView({
+        decodeFolderlessThreadView({
           ...threadView(1),
           thread: { ...bootstrap().threads[0]!, version: 5 },
         }),
@@ -1691,7 +1695,7 @@ describe("useChatController", () => {
     );
     const client = createMockClient({
       bootstrap: vi.fn(async () => bootstrap()),
-      thread: vi.fn(async () => decodeChatThreadView({ ...threadView(1), thread: held })),
+      thread: vi.fn(async () => decodeFolderlessThreadView({ ...threadView(1), thread: held })),
       subscribe: vi.fn(async function* () {}),
       execute,
     });
@@ -1767,7 +1771,7 @@ describe("useChatController", () => {
     const client = createMockClient({
       bootstrap: vi.fn(async () => bootstrap()),
       thread: vi.fn(async () =>
-        decodeChatThreadView({
+        decodeFolderlessThreadView({
           ...threadView(1),
           thread: { ...bootstrap().threads[0]!, version: 5 },
         }),
@@ -1998,7 +2002,7 @@ describe("useChatController", () => {
   });
 
   it("clears the previous view while a newly selected thread is loading", async () => {
-    const pendingOther = deferred<ChatThreadView>();
+    const pendingOther = deferred<FolderlessThreadView>();
     const client = createMockClient({
       bootstrap: vi.fn(async () =>
         decodeChatBootstrap({ ...bootstrap(), threads: [bootstrap().threads[0]!] }),
@@ -2026,7 +2030,7 @@ describe("useChatController", () => {
     expect(result.current.activeView).toBeUndefined();
     expect(await result.current.sendTurn("must not reach the old thread")).toBe(false);
     pendingOther.resolve(
-      decodeChatThreadView({ ...threadView(1), thread: bootstrap().threads[1]! }),
+      decodeFolderlessThreadView({ ...threadView(1), thread: bootstrap().threads[1]! }),
     );
   });
 
@@ -2035,7 +2039,7 @@ describe("useChatController", () => {
     const client = createMockClient({
       bootstrap: vi.fn(async () => bootstrap()),
       thread: vi.fn(async (requestedThreadId) =>
-        decodeChatThreadView({
+        decodeFolderlessThreadView({
           ...threadView(1),
           thread:
             String(requestedThreadId) === String(threadId)
@@ -2097,7 +2101,7 @@ describe("useChatController", () => {
     const client = createMockClient({
       bootstrap: vi.fn(async () => bootstrap()),
       thread: vi.fn(async (requestedThreadId) =>
-        decodeChatThreadView({
+        decodeFolderlessThreadView({
           ...threadView(1),
           thread:
             String(requestedThreadId) === String(threadId)
@@ -2152,7 +2156,7 @@ describe("useChatController", () => {
   });
 
   it("awaits the active-thread refresh before resolving an attachment upload", async () => {
-    const refreshed = deferred<ChatThreadView>();
+    const refreshed = deferred<FolderlessThreadView>();
     const threadRead = vi.fn<ChatClient["thread"]>().mockResolvedValue(threadView(1));
     const client = createMockClient({
       bootstrap: vi.fn(async () => bootstrap()),
@@ -2200,7 +2204,7 @@ describe("useChatController", () => {
     await waitFor(() => expect(threadRead.mock.calls.length).toBeGreaterThanOrEqual(1));
     expect(settled).toBe(false);
     refreshed.resolve(
-      decodeChatThreadView({
+      decodeFolderlessThreadView({
         ...threadView(2),
         thread: { ...threadView(2).thread, version: 2 },
       }),
@@ -2214,7 +2218,7 @@ describe("useChatController", () => {
     const client = createMockClient({
       bootstrap: vi.fn(async () => bootstrap()),
       thread: vi.fn(async (requestedThreadId) =>
-        decodeChatThreadView({
+        decodeFolderlessThreadView({
           ...threadView(1),
           thread:
             String(requestedThreadId) === String(threadId)
@@ -2258,7 +2262,7 @@ describe("useChatController", () => {
     const client = createMockClient({
       bootstrap: vi.fn(async () => bootstrap()),
       thread: vi.fn(async (requestedThreadId) =>
-        decodeChatThreadView({
+        decodeFolderlessThreadView({
           ...threadView(1),
           thread:
             String(requestedThreadId) === String(threadId)
@@ -3087,7 +3091,7 @@ describe("useChatController", () => {
       thread: vi.fn(async (requested) =>
         String(requested) === String(threadId)
           ? threadView(1)
-          : decodeChatThreadView({
+          : decodeFolderlessThreadView({
               ...threadView(1),
               thread: bootstrap().threads[1]!,
             }),
@@ -3319,11 +3323,11 @@ function createMockClient(
 describe("useChatController model changes", () => {
   it("publishes the confirmed model before its change finishes while the snapshot refresh is pending", async () => {
     const initial = threadView(1);
-    const updated = decodeChatThreadView({
+    const updated = decodeFolderlessThreadView({
       ...initial,
       thread: { ...initial.thread, modelId: "model-b", version: 2 },
     });
-    const refresh = deferred<ChatThreadView>();
+    const refresh = deferred<FolderlessThreadView>();
     const client = createMockClient({
       bootstrap: vi.fn(async () => bootstrap()),
       thread: vi.fn().mockResolvedValueOnce(initial).mockReturnValue(refresh.promise),
@@ -3387,7 +3391,7 @@ describe("useChatController streaming", () => {
       createdAt: now,
       updatedAt: now,
     });
-    const snapshot = decodeChatThreadView({
+    const snapshot = decodeFolderlessThreadView({
       ...threadView(1),
       turns: [
         {
@@ -3483,7 +3487,7 @@ describe("useChatController streaming", () => {
       attempts: [attempt([hello])],
       createdAt: now,
     };
-    const snapshot = decodeChatThreadView({
+    const snapshot = decodeFolderlessThreadView({
       ...threadView(1),
       turns: [turn],
       contents: [prompt, hello],
@@ -3494,12 +3498,12 @@ describe("useChatController streaming", () => {
       steeredAt: now,
     };
     // Read before the second reply frame was journaled, after the steer was.
-    const lateRead = decodeChatThreadView({
+    const lateRead = decodeFolderlessThreadView({
       ...threadView(1),
       turns: [{ ...turn, steeredMessages: [steered] }],
       contents: [prompt, hello],
     });
-    const refresh = deferred<ChatThreadView>();
+    const refresh = deferred<FolderlessThreadView>();
     const thread = vi.fn().mockResolvedValueOnce(snapshot).mockReturnValue(refresh.promise);
     const subscribe = vi
       .fn()
@@ -3572,7 +3576,7 @@ describe("useChatController streaming", () => {
         digest: "a".repeat(64),
         byteLength: 1,
       };
-      const snapshot = decodeChatThreadView({
+      const snapshot = decodeFolderlessThreadView({
         ...threadView(1),
         turns: [
           {
@@ -3744,7 +3748,7 @@ describe("useChatController streaming", () => {
         byteLength: 1,
       };
       const initialChunk = content(0, "chunk-0");
-      const snapshot = decodeChatThreadView({
+      const snapshot = decodeFolderlessThreadView({
         ...threadView(1),
         turns: [
           {
@@ -3839,7 +3843,7 @@ describe("useChatController streaming", () => {
         subscribe,
       });
 
-      const observedViews: Array<ChatThreadView | undefined> = [];
+      const observedViews: Array<FolderlessThreadView | undefined> = [];
       const { result, unmount } = renderHook(() => {
         const controller = useChatController({
           activeThreadId: threadId,
@@ -3906,8 +3910,8 @@ describe("useChatController streaming", () => {
         byteLength: 1,
       };
       const initialTwo = content(0, "initial");
-      const threadOneView = decodeChatThreadView({ ...threadView(1), turns: [] });
-      const threadTwoView = decodeChatThreadView({
+      const threadOneView = decodeFolderlessThreadView({ ...threadView(1), turns: [] });
+      const threadTwoView = decodeFolderlessThreadView({
         ...threadView(1),
         thread: bootstrap().threads[1]!,
         turns: [
@@ -4080,7 +4084,7 @@ describe("useChatController thread windows", () => {
     let active = Array.from({ length: count }, (_, index) => exchange(index));
     let superseded = 0;
     const view = (slice: typeof active) =>
-      decodeChatThreadView({
+      decodeFolderlessThreadView({
         ...threadView(10),
         turns: slice.map((entry) => entry.turn),
         contents: slice.map((entry) => entry.content),
@@ -4160,7 +4164,7 @@ describe("useChatController thread windows", () => {
     };
   }
 
-  const indexes = (view: ChatThreadView | undefined) =>
+  const indexes = (view: FolderlessThreadView | undefined) =>
     (view?.turns ?? []).map((turn) => Number(String(turn.id).slice(-6)) - 100_000);
 
   it("opens a long Chat thread on its newest turns without the whole-thread read", async () => {

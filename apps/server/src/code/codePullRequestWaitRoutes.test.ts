@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { decodeThreadId, decodeWindowId } from "@octant/contracts";
 import {
   decodeCodeProjectPullRequestSwitchTarget,
-  decodeCodeThreadPullRequestWaits,
+  decodeThreadPullRequestWaits,
 } from "@octant/contracts/code-project-pull-request-switches";
 import { bindPrincipalRouteContext } from "../principalRouteContext";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
@@ -19,7 +19,7 @@ const target = decodeCodeProjectPullRequestSwitchTarget({
   repositoryName: "octant",
   number: 372,
 });
-const { waits } = decodeCodeThreadPullRequestWaits({
+const { waits } = decodeThreadPullRequestWaits({
   threadId,
   waits: [{ kind: "watch", target, since: "2026-11-25T10:00:00.000Z", paused: false }],
 });

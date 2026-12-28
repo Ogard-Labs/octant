@@ -1,3 +1,4 @@
+import { threadRoute } from "@octant/domain/thread-policy";
 import { NEW_THREAD_TITLE } from "@octant/domain/thread-type-labels";
 import { postWithTypedClaim } from "./typedClaim";
 import { threadFailureWords } from "./threadFailureWords";
@@ -5,12 +6,11 @@ import {
   type ChatEventFrame,
   type ThreadWithoutFolder,
   type ThreadId,
-  ChatThreadView,
-  ChatThreadWindow,
+  FolderlessThreadView,
+  FolderlessThreadWindow,
   CodeBoardView,
-  type ThreadWithCheckout,
-  type CodeThreadLinkedPullRequest,
-  type CodeThreadReviewState,
+  type ThreadLinkedPullRequest,
+  type ThreadReviewState,
   type ThreadBoardPullRequestSummaries,
   type ProviderModelOptionValues,
   type SideChatDraftReturnReference,
@@ -18,13 +18,12 @@ import {
   type ThreadSettledBy,
   type ThreadTurnProgress,
   type ThreadBoardPullRequestSummary,
-  type ThreadWithFolderGrant,
   HARNESS_QUESTION_FILES_MEDIA_TYPE,
   ChatBootstrap,
   ChatCommandResult,
   ChatNavigation,
   CodeNavigation,
-  WorkThreadBootstrap,
+  FolderThreadBootstrap,
   decodeHostAnswer,
 } from "@octant/contracts";
 import { Schema } from "effect";
@@ -49,7 +48,7 @@ import { ListReader } from "./listReader";
 import { remoteRefusalCopy } from "./remoteConnection";
 
 export type MobileInboxMode = "chat" | "work" | "code";
-export type MobileCodeReviewState = CodeThreadReviewState["state"];
+export type MobileCodeReviewState = ThreadReviewState["state"];
 
 /**
  * What the host's runtime sidecar says a thread is doing now: a turn running,
@@ -417,9 +416,7 @@ function threadRow(hostId: string, source: ThreadListRow | BootstrapThread): Mob
 
 interface MobileInboxBootstrapRows {
   readonly hostId: string;
-  readonly chatThreads: ReadonlyArray<ThreadWithoutFolder>;
-  readonly workThreads: ReadonlyArray<ThreadWithFolderGrant>;
-  readonly codeThreads: ReadonlyArray<ThreadWithCheckout>;
+  readonly threads: ReadonlyArray<Thread>;
   readonly workCoordinatorThreadIds?: ReadonlySet<string>;
   readonly codePlannerThreadIds?: ReadonlySet<string>;
   readonly workRuntime?: ReadonlyArray<MobileThreadRuntimeReport>;
@@ -458,11 +455,23 @@ export function normalizeMobileInbox(
   const rows: MobileInboxRow[] = [];
   // Older hosts can reuse an id in another route. Keep every index local
   // to its route, and look up activity once per thread, even on large lists.
-  for (const mode of ["chat", "work", "code"] as const) {
-    const threads: readonly Thread[] = input[`${mode}Threads`];
-    const reports = new Map(
-      (input[`${mode}Runtime`] ?? []).map((report) => [report.threadId, report]),
-    );
+  const byId = (reports: ReadonlyArray<MobileThreadRuntimeReport> = []) =>
+    new Map(reports.map((report) => [report.threadId, report]));
+  const reports = {
+    chat: byId(input.chatRuntime),
+    work: byId(input.workRuntime),
+    code: byId(input.codeRuntime),
+  };
+  for (const thread of input.threads) {
+    // A waiting or interrupted checkout can still have a pending approval.
+    if (
+      thread.lifecycle === "archived" ||
+      thread.lifecycle === "deleting" ||
+      thread.lifecycle === "deleted"
+    )
+      continue;
+    const { id } = thread;
+    const mode = threadRoute(thread);
     const activity = input[`${mode}Activity`];
     const readState = input[`${mode}ReadState`];
     const lastTurns = mode === "chat" ? undefined : input[`${mode}LastTurns`];
@@ -473,29 +482,18 @@ export function normalizeMobileInbox(
           ? input.codePlannerThreadIds
           : undefined;
     const reviewStates = mode === "code" ? input.codeReviewStates : undefined;
-    for (const thread of threads) {
-      // Keep waiting and interrupted threads. An outstanding ask can still
-      // restore an ended thread to the list through its own row.
-      if (
-        thread.lifecycle === "archived" ||
-        thread.lifecycle === "deleting" ||
-        thread.lifecycle === "deleted"
-      )
-        continue;
-      const { id } = thread;
-      rows.push(
-        threadRow(input.hostId, {
-          mode,
-          thread,
-          runtime: reports.get(id),
-          lastSequence: activity?.get(id),
-          readState: readState?.get(id),
-          lastTurnAt: lastTurns?.get(id),
-          coordinator: coordinators?.has(id),
-          reviewState: reviewStates?.get(id),
-        }),
-      );
-    }
+    rows.push(
+      threadRow(input.hostId, {
+        mode,
+        thread,
+        runtime: reports[mode].get(id),
+        lastSequence: activity?.get(id),
+        readState: readState?.get(id),
+        lastTurnAt: lastTurns?.get(id),
+        coordinator: coordinators?.has(id),
+        reviewState: reviewStates?.get(id),
+      }),
+    );
   }
   return sortMobileInboxRows(rows);
 }
@@ -550,7 +548,7 @@ async function fetchMobileInboxBootstrapRows(
   );
   const work = await decodeBootstrap(
     settled[1],
-    decodeHostAnswer(WorkThreadBootstrap),
+    decodeHostAnswer(FolderThreadBootstrap),
     "Could not load folder threads from the host.",
   );
   // A host that predates the navigation read answers 404, and its bootstrap
@@ -573,9 +571,7 @@ async function fetchMobileInboxBootstrapRows(
 
   return {
     hostId: transport.hostId,
-    chatThreads: chat?.threads ?? [],
-    workThreads: work?.threads ?? [],
-    codeThreads: code?.threads ?? [],
+    threads: [...(chat?.threads ?? []), ...(work?.threads ?? []), ...(code?.threads ?? [])],
     workCoordinatorThreadIds: new Set((work?.coordinatorThreadIds ?? []).map(String)),
     codePlannerThreadIds: new Set((code?.plannerThreadIds ?? []).map(String)),
     workRuntime: work?.runtime ?? [],
@@ -683,7 +679,7 @@ function splitRepository(baseRepository: string):
 /** What names a Code thread's pull requests: a board card or a thread-list row. */
 interface PullRequestSource {
   readonly pullRequestSummaries: ThreadBoardPullRequestSummaries;
-  readonly linkedPullRequest?: CodeThreadLinkedPullRequest | undefined;
+  readonly linkedPullRequest?: ThreadLinkedPullRequest | undefined;
   readonly projectId?: string | undefined;
 }
 
@@ -1259,16 +1255,16 @@ export async function listAllHostsMobileInbox(
   return { rows: sortMobileInboxRows(rows), failures };
 }
 
-export async function loadMobileChatThread(
+export async function loadMobileFolderlessThread(
   transport: MobileRemoteTransport,
   threadId: string,
-): Promise<ChatThreadView> {
+): Promise<FolderlessThreadView> {
   const response = await transport.authenticatedFetch({
     method: "GET",
     headers: { accept: HARNESS_QUESTION_FILES_MEDIA_TYPE },
     path: `/api/chat/threads/${encodeURIComponent(threadId)}`,
   });
-  return decodeJson(response, decodeHostAnswer(ChatThreadView), "Could not load the thread.");
+  return decodeJson(response, decodeHostAnswer(FolderlessThreadView), "Could not load the thread.");
 }
 
 /** How many Chat turns the phone asks for per window; the host answers at most 50. */
@@ -1276,7 +1272,7 @@ export const MOBILE_CHAT_WINDOW_TURNS = 30;
 
 /** What the phone holds of a Chat thread: a run of turns and whether earlier ones exist. */
 export interface MobileChatTail {
-  readonly view: ChatThreadView;
+  readonly view: FolderlessThreadView;
   readonly hasEarlier: boolean;
   /** False when the host has no window read and answered the whole thread. */
   readonly windowed: boolean;
@@ -1286,7 +1282,7 @@ async function readChatWindow(
   transport: MobileRemoteTransport,
   threadId: string,
   before: string | undefined,
-): Promise<ChatThreadWindow | undefined> {
+): Promise<FolderlessThreadWindow | undefined> {
   const response = await transport.authenticatedFetch({
     method: "GET",
     headers: { accept: HARNESS_QUESTION_FILES_MEDIA_TYPE },
@@ -1295,7 +1291,11 @@ async function readChatWindow(
   });
   // An older host has no window route and answers its plain 404 page.
   if (response.status === 404) return undefined;
-  return decodeJson(response, decodeHostAnswer(ChatThreadWindow), "Could not load the thread.");
+  return decodeJson(
+    response,
+    decodeHostAnswer(FolderlessThreadWindow),
+    "Could not load the thread.",
+  );
 }
 
 /**
@@ -1314,7 +1314,7 @@ export async function loadMobileChatTail(
   const window = await readChatWindow(transport, threadId, undefined);
   if (window === undefined) {
     return {
-      view: await loadMobileChatThread(transport, threadId),
+      view: await loadMobileFolderlessThread(transport, threadId),
       hasEarlier: false,
       windowed: false,
     };
@@ -1330,7 +1330,7 @@ export async function loadMobileEarlierChatTurns(
   transport: MobileRemoteTransport,
   threadId: string,
   oldestTurnId: string,
-): Promise<{ readonly page: ChatThreadView; readonly hasEarlier: boolean }> {
+): Promise<{ readonly page: FolderlessThreadView; readonly hasEarlier: boolean }> {
   const window = await readChatWindow(transport, threadId, oldestTurnId);
   if (window === undefined) {
     throw new MobileInboxFailure("unavailable", "This host cannot load earlier messages.");
@@ -1349,7 +1349,7 @@ function titleFromPrompt(prompt: string): string {
  * Create a Chat thread on the host. Same authoritative journal/SQLite path as
  * desktop — the phone never keeps a separate thread store.
  */
-export async function createMobileChatThread(input: {
+export async function createMobileFolderlessThread(input: {
   readonly transport: MobileRemoteTransport;
   readonly title: string;
   readonly threadId?: string;
@@ -1470,7 +1470,7 @@ export async function createMobileChatWithFirstTurn(input: {
   if (trimmed.length === 0) {
     throw new MobileInboxFailure("unavailable", "Prompt text is required.");
   }
-  let thread = await createMobileChatThread({
+  let thread = await createMobileFolderlessThread({
     transport: input.transport,
     title: titleFromPrompt(trimmed),
   });
@@ -1500,7 +1500,7 @@ export async function createMobileChatWithFirstTurn(input: {
   const expectedVersion =
     attachmentIds.length === 0
       ? thread.version
-      : (await loadMobileChatThread(input.transport, thread.id)).thread.version;
+      : (await loadMobileFolderlessThread(input.transport, thread.id)).thread.version;
   await sendMobileChatTurn({
     transport: input.transport,
     threadId: thread.id,
@@ -1509,7 +1509,7 @@ export async function createMobileChatWithFirstTurn(input: {
     ...(input.typedByPerson === true ? { typedByPerson: true as const } : {}),
     ...(attachmentIds.length === 0 ? {} : { attachmentIds }),
   });
-  const view = await loadMobileChatThread(input.transport, thread.id);
+  const view = await loadMobileFolderlessThread(input.transport, thread.id);
   return threadRow(input.transport.hostId, { mode: "chat", thread: view.thread });
 }
 
@@ -1599,7 +1599,7 @@ export async function sendMobileChatTurn(input: {
  */
 const ANSWER_AT_ACCEPTANCE = { prefer: "respond-async" };
 
-async function postChatThreadCommand(input: {
+async function postFolderlessThreadCommand(input: {
   readonly transport: MobileRemoteTransport;
   readonly body: Record<string, unknown>;
   readonly headers?: Record<string, string>;
@@ -1629,7 +1629,7 @@ export async function interruptMobileChatTurn(input: {
   readonly turnId: string;
   readonly attemptId: string;
 }): Promise<void> {
-  await postChatThreadCommand({
+  await postFolderlessThreadCommand({
     transport: input.transport,
     body: {
       kind: "interrupt-chat-turn",
@@ -1650,7 +1650,7 @@ export async function retryMobileChatTurn(input: {
   readonly turnId: string;
   readonly attemptId: string;
 }): Promise<void> {
-  await postChatThreadCommand({
+  await postFolderlessThreadCommand({
     transport: input.transport,
     body: {
       kind: "retry-chat-turn",
@@ -1712,7 +1712,7 @@ export async function completeMobileChatWorkItem(input: {
   readonly expectedVersion: number;
   readonly itemId: string;
 }): Promise<void> {
-  await postChatThreadCommand({
+  await postFolderlessThreadCommand({
     transport: input.transport,
     body: {
       kind: "complete-chat-work-item",
@@ -1730,7 +1730,7 @@ export async function cancelMobileChatWorkItem(input: {
   readonly expectedVersion: number;
   readonly itemId: string;
 }): Promise<void> {
-  await postChatThreadCommand({
+  await postFolderlessThreadCommand({
     transport: input.transport,
     body: {
       kind: "cancel-chat-work-item",
@@ -1748,7 +1748,7 @@ export async function completeMobileChatFollowUp(input: {
   readonly expectedVersion: number;
   readonly acknowledgedThroughSequence: number;
 }): Promise<void> {
-  await postChatThreadCommand({
+  await postFolderlessThreadCommand({
     transport: input.transport,
     body: {
       kind: "complete-chat-follow-up",

@@ -68,7 +68,7 @@
     "./code-follow-up-policy": "./src/codeFollowUpPolicy.ts",
     "./code-operation-end-policy": "./src/codeOperationEndPolicy.ts",
     "./code-planner-policy": "./src/codePlannerPolicy.ts",
-    "./code-thread-activity-policy": "./src/codeThreadActivityPolicy.ts",
+    "./checkout-thread-activity-policy": "./src/checkoutThreadActivityPolicy.ts",
     "./code-worktree-cleanup-policy": "./src/codeWorktreeCleanupPolicy.ts",
     "./code-checkout-fetch-policy": "./src/codeCheckoutFetchPolicy.ts",
     "./code-worktree-naming": "./src/codeWorktreeNaming.ts",

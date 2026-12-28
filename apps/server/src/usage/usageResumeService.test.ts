@@ -247,7 +247,7 @@ function resumeRow(connection: SqliteConnection, aggregateType: string, threadId
   return readUsageResumeState(connection, aggregateType, threadId);
 }
 
-function seededChatThread(connection: SqliteConnection) {
+function seededFolderlessThread(connection: SqliteConnection) {
   const store = journal(connection);
   store.append({
     aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
@@ -267,7 +267,7 @@ describe("UsageResumeService", () => {
     const connection = openConnection();
     const spies = { chat: portSpies(), work: portSpies(), code: portSpies() };
     const { store } = serviceWith(connection, spies);
-    seededChatThread(connection);
+    seededFolderlessThread(connection);
     store.append({
       aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
       expectedVersion: 2,
@@ -317,7 +317,7 @@ describe("UsageResumeService", () => {
       }),
     );
     const { store } = serviceWith(connection, spies);
-    seededChatThread(connection);
+    seededFolderlessThread(connection);
     store.append({
       aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
       expectedVersion: 2,
@@ -350,7 +350,7 @@ describe("UsageResumeService", () => {
     const connection = openConnection();
     const spies = { chat: portSpies(), work: portSpies(), code: portSpies() };
     const { store } = serviceWith(connection, spies);
-    seededChatThread(connection);
+    seededFolderlessThread(connection);
     store.append({
       aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
       expectedVersion: 2,
@@ -374,7 +374,7 @@ describe("UsageResumeService", () => {
     const connection = openConnection();
     const spies = { chat: portSpies(), work: portSpies(), code: portSpies() };
     const { store } = serviceWith(connection, spies);
-    seededChatThread(connection);
+    seededFolderlessThread(connection);
     store.append({
       aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
       expectedVersion: 2,
@@ -404,7 +404,7 @@ describe("UsageResumeService", () => {
     const connection = openConnection();
     const spies = { chat: portSpies(), work: portSpies(), code: portSpies() };
     const { store } = serviceWith(connection, spies);
-    seededChatThread(connection);
+    seededFolderlessThread(connection);
     store.append({
       aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
       expectedVersion: 2,
@@ -530,7 +530,7 @@ describe("UsageResumeService", () => {
       code: portSpies(),
     };
     const { store } = serviceWith(connection, spies);
-    seededChatThread(connection);
+    seededFolderlessThread(connection);
     store.append({
       aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
       expectedVersion: 2,
@@ -556,7 +556,7 @@ describe("UsageResumeService", () => {
       code: portSpies(),
     };
     const { store } = serviceWith(connection, spies);
-    seededChatThread(connection);
+    seededFolderlessThread(connection);
     store.append({
       aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
       expectedVersion: 2,
@@ -586,7 +586,7 @@ describe("UsageResumeService", () => {
       code: portSpies(),
     };
     const { store } = serviceWith(connection, spies);
-    seededChatThread(connection);
+    seededFolderlessThread(connection);
     store.append({
       aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
       expectedVersion: 2,
@@ -623,7 +623,7 @@ describe("UsageResumeService", () => {
     const connection = openConnection();
     const spies = { chat: portSpies(), work: portSpies(), code: portSpies() };
     const { store } = serviceWith(connection, spies);
-    seededChatThread(connection);
+    seededFolderlessThread(connection);
     store.append({
       aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
       expectedVersion: 2,
@@ -652,7 +652,7 @@ describe("UsageResumeService", () => {
     const connection = openConnection();
     const spies = { chat: portSpies(), work: portSpies(), code: portSpies() };
     const { store } = serviceWith(connection, spies);
-    seededChatThread(connection);
+    seededFolderlessThread(connection);
     const farReset = new Date(Date.parse(RESET) + 2_200_000_000).toISOString();
     store.append({
       aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
@@ -688,7 +688,7 @@ describe("UsageResumeService", () => {
 
   it("evaluates a resume whose reset passed while the host was away on start", async () => {
     const connection = openConnection();
-    seededChatThread(connection);
+    seededFolderlessThread(connection);
     const store = journal(connection);
     store.append({
       aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
@@ -722,7 +722,7 @@ describe("UsageResumeService", () => {
     "invalidates on start, arming no timer, a workflow-owned resume whose reset is %s",
     async (_when, resetsAt) => {
       const connection = openConnection();
-      const store = seededChatThread(connection);
+      const store = seededFolderlessThread(connection);
       store.append({
         aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
         expectedVersion: 2,
@@ -750,7 +750,7 @@ describe("UsageResumeService", () => {
     const spies = { chat: portSpies(), work: portSpies(), code: portSpies() };
     let claimed = false;
     const { store } = serviceWith(connection, spies, { ownedTurn: () => claimed });
-    seededChatThread(connection);
+    seededFolderlessThread(connection);
     store.append({
       aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
       expectedVersion: 2,

@@ -2,8 +2,8 @@ import type { ChatClient } from "@octant/client-runtime/chat-client";
 import { decodeThreadId } from "@octant/contracts/thread-id";
 import {
   decodeChatBootstrap,
-  decodeChatThreadView,
-  type ChatThreadView,
+  decodeFolderlessThreadView,
+  type FolderlessThreadView,
 } from "@octant/contracts/chat";
 import type { ZenSourceContext, ZenThreadCatalogEntry } from "@octant/contracts/zen";
 import type { ZenLiveCardActivity } from "@octant/domain";
@@ -33,8 +33,8 @@ function thread(id: string, title: string) {
   };
 }
 
-function view(id: string, title: string): ChatThreadView {
-  return decodeChatThreadView({
+function view(id: string, title: string): FolderlessThreadView {
+  return decodeFolderlessThreadView({
     thread: thread(id, title),
     turns: [],
     lastSequence: 1,

@@ -42,7 +42,7 @@ describe("path traversal protection", () => {
     const attachmentId = makeAttachmentId(1);
 
     const staged = await store.stage({
-      chatThreadId: threadId,
+      folderlessThreadId: threadId,
       chatAttachmentId: attachmentId,
       displayName: "../../../etc/passwd",
       bytes: new Uint8Array([1, 2, 3]),
@@ -59,7 +59,7 @@ describe("path traversal protection", () => {
 
     await expect(
       store.stage({
-        chatThreadId: "../../../escape" as ThreadId,
+        folderlessThreadId: "../../../escape" as ThreadId,
         chatAttachmentId: attachmentId,
         displayName: "payload.bin",
         bytes: new Uint8Array([1]),
@@ -72,7 +72,7 @@ describe("path traversal protection", () => {
 
     await expect(
       store.stage({
-        chatThreadId: threadId,
+        folderlessThreadId: threadId,
         chatAttachmentId: "../../outside" as ChatAttachmentId,
         displayName: "payload.bin",
         bytes: new Uint8Array([1]),
@@ -86,7 +86,7 @@ describe("path traversal protection", () => {
 
     await expect(
       store.stage({
-        chatThreadId: threadId,
+        folderlessThreadId: threadId,
         chatAttachmentId: attachmentId,
         displayName: "   ",
         bytes: new Uint8Array([1, 2, 3]),
@@ -107,7 +107,7 @@ describe("path traversal protection", () => {
 
       await expect(
         store.stage({
-          chatThreadId: threadId,
+          folderlessThreadId: threadId,
           chatAttachmentId: attachmentId,
           displayName: "escape.bin",
           bytes: new Uint8Array([1, 2, 3]),
@@ -125,7 +125,7 @@ describe("path traversal protection", () => {
     const attachmentId = makeAttachmentId(1);
     const payload = new Uint8Array([4, 5, 6]);
     const staged = await store.stage({
-      chatThreadId: threadId,
+      folderlessThreadId: threadId,
       chatAttachmentId: attachmentId,
       displayName: "escape-finalize.bin",
       bytes: payload,
@@ -154,7 +154,7 @@ describe("size enforcement", () => {
 
     await expect(
       store.stage({
-        chatThreadId: threadId,
+        folderlessThreadId: threadId,
         chatAttachmentId: attachmentId,
         displayName: "empty.txt",
         bytes: new Uint8Array(),
@@ -170,7 +170,7 @@ describe("size enforcement", () => {
 
     await expect(
       store.stage({
-        chatThreadId: threadId,
+        folderlessThreadId: threadId,
         chatAttachmentId: attachmentId,
         displayName: "oversize.bin",
         bytes: oversized,
@@ -185,7 +185,7 @@ describe("size enforcement", () => {
     exact[0] = 0xab;
 
     const staged = await store.stage({
-      chatThreadId: threadId,
+      folderlessThreadId: threadId,
       chatAttachmentId: attachmentId,
       displayName: "exact.bin",
       bytes: exact,
@@ -202,7 +202,7 @@ describe("stage, finalize, and read lifecycle", () => {
     const payload = new Uint8Array([0xde, 0xad, 0xbe, 0xef]);
 
     const staged = await store.stage({
-      chatThreadId: threadId,
+      folderlessThreadId: threadId,
       chatAttachmentId: attachmentId,
       displayName: "payload.bin",
       bytes: payload,
@@ -225,7 +225,7 @@ describe("stage, finalize, and read lifecycle", () => {
     const attachmentId = makeAttachmentId(1);
 
     await store.stage({
-      chatThreadId: threadId,
+      folderlessThreadId: threadId,
       chatAttachmentId: attachmentId,
       displayName: "first.bin",
       bytes: new Uint8Array([1]),
@@ -233,7 +233,7 @@ describe("stage, finalize, and read lifecycle", () => {
 
     await expect(
       store.stage({
-        chatThreadId: threadId,
+        folderlessThreadId: threadId,
         chatAttachmentId: attachmentId,
         displayName: "second.bin",
         bytes: new Uint8Array([2]),
@@ -247,7 +247,7 @@ describe("stage, finalize, and read lifecycle", () => {
     const payload = new Uint8Array([1, 2, 3]);
 
     const staged = await store.stage({
-      chatThreadId: threadId,
+      folderlessThreadId: threadId,
       chatAttachmentId: attachmentId,
       displayName: "first.bin",
       bytes: payload,
@@ -255,7 +255,7 @@ describe("stage, finalize, and read lifecycle", () => {
 
     await expect(
       store.stage({
-        chatThreadId: threadId,
+        folderlessThreadId: threadId,
         chatAttachmentId: attachmentId,
         displayName: "second.bin",
         bytes: new Uint8Array([9]),
@@ -272,7 +272,7 @@ describe("stage, finalize, and read lifecycle", () => {
     const payload = new Uint8Array([7, 8, 9]);
 
     const staged = await store.stage({
-      chatThreadId: threadId,
+      folderlessThreadId: threadId,
       chatAttachmentId: attachmentId,
       displayName: "final.bin",
       bytes: payload,
@@ -282,7 +282,7 @@ describe("stage, finalize, and read lifecycle", () => {
 
     await expect(
       store.stage({
-        chatThreadId: threadId,
+        folderlessThreadId: threadId,
         chatAttachmentId: attachmentId,
         displayName: "retry.bin",
         bytes: new Uint8Array([0]),
@@ -303,7 +303,7 @@ describe("stage, finalize, and read lifecycle", () => {
 
     await expect(
       store.stage({
-        chatThreadId: threadId,
+        folderlessThreadId: threadId,
         chatAttachmentId: attachmentId,
         displayName: "abort.bin",
         bytes: new Uint8Array([1, 2, 3]),
@@ -329,7 +329,7 @@ describe("stage, finalize, and read lifecycle", () => {
 
     await expect(
       store.stage({
-        chatThreadId: threadId,
+        folderlessThreadId: threadId,
         chatAttachmentId: attachmentId,
         displayName: "abort-after-write.bin",
         bytes: new Uint8Array([1, 2, 3]),
@@ -345,7 +345,7 @@ describe("stage, finalize, and read lifecycle", () => {
     const attachmentId = makeAttachmentId(1);
 
     const staged = await store.stage({
-      chatThreadId: threadId,
+      folderlessThreadId: threadId,
       chatAttachmentId: attachmentId,
       displayName: "ref.bin",
       bytes: new Uint8Array([1]),
@@ -353,12 +353,12 @@ describe("stage, finalize, and read lifecycle", () => {
 
     const finalized = await store.finalize(staged);
 
-    const decodedThread = decodeThreadId(finalized.chatThreadId);
+    const decodedThread = decodeThreadId(finalized.folderlessThreadId);
     const decodedAtt = decodeChatAttachmentId(finalized.chatAttachmentId);
 
-    expect(decodedThread).toBe(finalized.chatThreadId);
+    expect(decodedThread).toBe(finalized.folderlessThreadId);
     expect(decodedAtt).toBe(finalized.chatAttachmentId);
-    expect(finalized.chatThreadId).toBe(threadId);
+    expect(finalized.folderlessThreadId).toBe(threadId);
     expect(finalized.chatAttachmentId).toBe(attachmentId);
   });
 
@@ -367,7 +367,7 @@ describe("stage, finalize, and read lifecycle", () => {
     const attachmentId = makeAttachmentId(1);
 
     const staged = await store.stage({
-      chatThreadId: threadId,
+      folderlessThreadId: threadId,
       chatAttachmentId: attachmentId,
       displayName: "tamper.bin",
       bytes: new Uint8Array([1, 2, 3]),
@@ -388,7 +388,7 @@ describe("stage, finalize, and read lifecycle", () => {
     const attachmentId = makeAttachmentId(1);
 
     const staged = await store.stage({
-      chatThreadId: threadId,
+      folderlessThreadId: threadId,
       chatAttachmentId: attachmentId,
       displayName: "tamper-size.bin",
       bytes: new Uint8Array([1, 2, 3]),
@@ -404,7 +404,7 @@ describe("stage, finalize, and read lifecycle", () => {
     const attachmentId = makeAttachmentId(1);
 
     const staged = await store.stage({
-      chatThreadId: threadId,
+      folderlessThreadId: threadId,
       chatAttachmentId: attachmentId,
       displayName: "forged.bin",
       bytes: new Uint8Array([1]),
@@ -415,7 +415,7 @@ describe("stage, finalize, and read lifecycle", () => {
     await expect(
       store.read({
         ...finalized,
-        chatThreadId: "../../../escape" as ThreadId,
+        folderlessThreadId: "../../../escape" as ThreadId,
       }),
     ).rejects.toThrow();
   });
@@ -425,7 +425,7 @@ describe("stage, finalize, and read lifecycle", () => {
     const attachmentId = makeAttachmentId(1);
 
     const staged = await store.stage({
-      chatThreadId: threadId,
+      folderlessThreadId: threadId,
       chatAttachmentId: attachmentId,
       displayName: "missing.bin",
       bytes: new Uint8Array([1]),
@@ -445,7 +445,7 @@ describe("stage, finalize, and read lifecycle", () => {
     const attachmentId = makeAttachmentId(1);
 
     const staged = await store.stage({
-      chatThreadId: threadId,
+      folderlessThreadId: threadId,
       chatAttachmentId: attachmentId,
       displayName: "idempotent.bin",
       bytes: new Uint8Array([42]),
@@ -469,7 +469,7 @@ describe("recovery", () => {
     const payload = new Uint8Array([4, 5, 6]);
 
     const staged = await store.stage({
-      chatThreadId: threadId,
+      folderlessThreadId: threadId,
       chatAttachmentId: attachmentId,
       displayName: "both.bin",
       bytes: payload,
@@ -493,7 +493,7 @@ describe("recovery", () => {
     const attachmentId = makeAttachmentId(1);
 
     const staged = await store.stage({
-      chatThreadId: threadId,
+      folderlessThreadId: threadId,
       chatAttachmentId: attachmentId,
       displayName: "incomplete.bin",
       bytes: new Uint8Array([1, 2, 3]),
@@ -501,7 +501,7 @@ describe("recovery", () => {
 
     const attachmentId2 = makeAttachmentId(2);
     const staged2 = await store.stage({
-      chatThreadId: threadId,
+      folderlessThreadId: threadId,
       chatAttachmentId: attachmentId2,
       displayName: "complete.bin",
       bytes: new Uint8Array([4, 5, 6]),
@@ -528,7 +528,7 @@ describe("recovery", () => {
     const attachmentId = makeAttachmentId(1);
     const finalized = await store
       .stage({
-        chatThreadId: threadId,
+        folderlessThreadId: threadId,
         chatAttachmentId: attachmentId,
         displayName: "orphan.bin",
         bytes: new Uint8Array([7, 8, 9]),
@@ -551,7 +551,7 @@ describe("recovery", () => {
     await writeFile(join(root, "threads", "rogue-file.txt"), "ignore me");
 
     const staged = await store.stage({
-      chatThreadId: threadId,
+      folderlessThreadId: threadId,
       chatAttachmentId: attachmentId,
       displayName: "valid.bin",
       bytes: new Uint8Array([9]),
@@ -578,7 +578,7 @@ describe("purgeThread", () => {
 
     const finalizedA = await store
       .stage({
-        chatThreadId: threadA,
+        folderlessThreadId: threadA,
         chatAttachmentId: attA,
         displayName: "a.bin",
         bytes: new Uint8Array([1]),
@@ -587,7 +587,7 @@ describe("purgeThread", () => {
 
     const finalizedB = await store
       .stage({
-        chatThreadId: threadB,
+        folderlessThreadId: threadB,
         chatAttachmentId: attB,
         displayName: "b.bin",
         bytes: new Uint8Array([2]),
@@ -617,7 +617,7 @@ describe("queued attachment ownership", () => {
   async function finalized(threadId: ThreadId, attachmentId: ChatAttachmentId) {
     return store.finalize(
       await store.stage({
-        chatThreadId: threadId,
+        folderlessThreadId: threadId,
         chatAttachmentId: attachmentId,
         displayName: "queued.txt",
         bytes: new Uint8Array([1, 2, 3]),

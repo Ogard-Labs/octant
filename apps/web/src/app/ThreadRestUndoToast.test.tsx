@@ -142,18 +142,18 @@ describe("the sidebar Undo notice", () => {
     const { threadRestRowActions } = await import("./threadRestRowActions");
     const { ThreadRestUndoHost } = await import("./ThreadRestUndoToast");
     const answers: Array<(outcome: { readonly status: "ok" }) => void> = [];
-    const completeCodeThread = vi.fn(
+    const completeCheckoutThread = vi.fn(
       () => new Promise<{ readonly status: "ok" }>((resolve) => answers.push(resolve)),
     );
     const actions = threadRestRowActions({
       threadRestRow: () => ({ title: "Plan" }),
       setWindowNotice: vi.fn(),
-      completeCodeThread,
+      completeCheckoutThread,
     } as never);
     const view = render(<ThreadRestUndoHost hostKey="http://127.0.0.1:4000" />);
     const settle = async (count: number) => {
       actions.code.onCompleteThread?.("00000000-0000-4000-8000-0000000000c1");
-      await vi.waitFor(() => expect(completeCodeThread).toHaveBeenCalledTimes(count), {
+      await vi.waitFor(() => expect(completeCheckoutThread).toHaveBeenCalledTimes(count), {
         timeout: 5_000,
       });
     };

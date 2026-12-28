@@ -217,11 +217,11 @@ it("marks the Work and Code thread a finished clip was delivered to, and no othe
           };
           const workProject = makeProject("work");
           const codeProject = makeProject("code");
-          const workThread: ThreadWithFolderGrant = decodeThreadWithFolderGrant({
+          const folderThread: ThreadWithFolderGrant = decodeThreadWithFolderGrant({
             ...workProject.common,
             access: "full-access",
           });
-          const codeThread: ThreadWithCheckout = decodeThreadWithCheckout({
+          const checkoutThread: ThreadWithCheckout = decodeThreadWithCheckout({
             ...codeProject.common,
             repositoryId: `repo_${"a".repeat(64)}`,
             checkoutId: randomUUID(),
@@ -236,13 +236,13 @@ it("marks the Work and Code thread a finished clip was delivered to, and no othe
               confirmedAt: now,
             },
           });
-          append("work-thread", workThread.id, "work.thread-created@1", {
+          append("work-thread", folderThread.id, "work.thread-created@1", {
             kind: "thread-created",
-            thread: workThread,
+            thread: folderThread,
           });
-          append("code-thread", codeThread.id, "code.thread-created@1", {
+          append("code-thread", checkoutThread.id, "code.thread-created@1", {
             kind: "thread-created",
-            thread: codeThread,
+            thread: checkoutThread,
           });
           const workspace = defaultWindowWorkspace(windowId);
           append("window-workspace", windowId, "workspace.layout-replaced", {
@@ -287,12 +287,12 @@ it("marks the Work and Code thread a finished clip was delivered to, and no othe
               inputJson: JSON.stringify({ prompt: "A paper boat on a pond" }),
             });
           // A running turn's level decides whether a card is asked for; nobody answers one here.
-          runningWorkTurns?.set(String(workThread.id), {
+          runningWorkTurns?.set(String(folderThread.id), {
             requestId: randomUUID(),
             access: "full-access",
           });
           const workTools = workDependencies?.resolveAppManagedTools?.({
-            thread: workThread,
+            thread: folderThread,
             projectRoot: workProject.root,
             windowId,
             turnId: randomUUID() as never,
@@ -300,24 +300,24 @@ it("marks the Work and Code thread a finished clip was delivered to, and no othe
           expect(yield* Effect.promise(() => makeClip(workTools))).toMatchObject({
             result: { status: "completed" },
           });
-          expect(marked).toEqual([String(workThread.id)]);
+          expect(marked).toEqual([String(folderThread.id)]);
           const codeTools = codeOptions?.contributedTools?.({
             windowId,
-            thread: codeThread,
+            thread: checkoutThread,
             verificationScope: async () => ({ paths: [] }),
-            readThread: () => persistence.readThreadWithCheckout(codeThread.id),
+            readThread: () => persistence.readThreadWithCheckout(checkoutThread.id),
             folders: [codeProject.root],
             askPerson: async () => "denied",
           });
           expect(yield* Effect.promise(() => makeClip(codeTools))).toMatchObject({
             result: { status: "completed" },
           });
-          expect(marked).toEqual([String(workThread.id), String(codeThread.id)]);
+          expect(marked).toEqual([String(folderThread.id), String(checkoutThread.id)]);
           expect(
             clips.enqueue.mock.calls.map(([input]) => [input.threadKind, String(input.scopeId)]),
           ).toEqual([
-            ["work-thread", String(workThread.id)],
-            ["code-thread", String(codeThread.id)],
+            ["work-thread", String(folderThread.id)],
+            ["code-thread", String(checkoutThread.id)],
           ]);
         }),
       ).pipe(Effect.provide(makePersistenceLive({ dataDirectory: directory }))),

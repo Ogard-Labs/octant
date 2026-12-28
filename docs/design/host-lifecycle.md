@@ -312,7 +312,7 @@ its pending launches and clears their private sessions.
 
 **Server (`apps/server`).** A Bun HTTP server bound to the stable canonical
 loopback endpoint `127.0.0.1:13773`. It registers route modules per feature (`chatRoutes`,
-`workThreadRoutes`, `codeRoutes`, `projectRoutes`, `extensionRoutes`,
+`folderThreadRoutes`, `codeRoutes`, `projectRoutes`, `extensionRoutes`,
 `remote/*`, …), resolves a **client principal** for every request — a
 process-local client context on the loopback listener (internally still named
 `local-window` while that contract is migrated), or a `remote-device` principal

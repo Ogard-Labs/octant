@@ -72,7 +72,7 @@ function record(): UsageResumeRecord {
   };
 }
 
-function chatThread(overrides: Record<string, unknown> = {}) {
+function folderlessThread(overrides: Record<string, unknown> = {}) {
   return decodeThreadWithoutFolder({
     id: ids.thread,
     title: "Provider-neutral Chat",
@@ -89,7 +89,7 @@ function chatThread(overrides: Record<string, unknown> = {}) {
   });
 }
 
-function workThread(overrides: Record<string, unknown> = {}) {
+function folderThread(overrides: Record<string, unknown> = {}) {
   return decodeThreadWithFolderGrant({
     id: ids.thread,
     projectId: ids.project,
@@ -146,7 +146,7 @@ function waitingWorkTurn() {
   });
 }
 
-function codeThread(overrides: Record<string, unknown> = {}) {
+function checkoutThread(overrides: Record<string, unknown> = {}) {
   return decodeThreadWithCheckout({
     id: ids.thread,
     projectId: ids.project,
@@ -332,11 +332,11 @@ function resumableCode(
   executeOperation: NonNullable<UsageResumePortDependencies["code"]["executeOperation"]>,
 ): UsageResumePortDependencies["code"] {
   return {
-    readThread: () => codeThread(),
+    readThread: () => checkoutThread(),
     readRuntimeWorks: () => [],
     readOperationContents: async () =>
       decodeCodeEvidenceBatchResponse({
-        threadId: String(codeThread().id),
+        threadId: String(checkoutThread().id),
         items: [{ operationId: ids.turn, contentId: String(ids.content), text: "Keep going." }],
       }),
     stageEvidence: async () =>
@@ -365,7 +365,7 @@ describe("usage-resume ports", () => {
       dependencies({
         journal: { replayAggregate: () => [waitingProviderTurnFrame()] },
         work: {
-          readThread: () => workThread(),
+          readThread: () => folderThread(),
           listTurns: () => [waitingWorkTurn()],
           startFirstTurn,
         },
@@ -395,7 +395,7 @@ describe("usage-resume ports", () => {
       dependencies({
         journal: { replayAggregate: () => [waitingProviderTurnFrame()] },
         work: {
-          readThread: () => workThread(),
+          readThread: () => folderThread(),
           listTurns: () => [waitingWorkTurn()],
           startFirstTurn,
         },
@@ -419,7 +419,7 @@ describe("usage-resume ports", () => {
       dependencies({
         workEnabled: false,
         work: {
-          readThread: () => workThread(),
+          readThread: () => folderThread(),
           listTurns: () => [waitingWorkTurn()],
           startFirstTurn,
         },
@@ -443,7 +443,7 @@ describe("usage-resume ports", () => {
       dependencies({
         work: {
           readThread: () =>
-            workThread({
+            folderThread({
               usageResume: { record: record(), status: "scheduled" },
               ...(markedDone ? { completionConfirmed: true } : {}),
             }),
@@ -466,7 +466,7 @@ describe("usage-resume ports", () => {
     const ports = createUsageResumePorts(
       dependencies({
         work: {
-          readThread: () => workThread(reads++ === 0 ? {} : { completionConfirmed: true }),
+          readThread: () => folderThread(reads++ === 0 ? {} : { completionConfirmed: true }),
           listTurns: () => [waitingWorkTurn()],
           startFirstTurn: async () => {
             throw new Error("This task is marked Done.");
@@ -504,7 +504,7 @@ describe("usage-resume ports", () => {
     const ports = createUsageResumePorts(
       dependencies({
         work: {
-          readThread: () => workThread(),
+          readThread: () => folderThread(),
           listTurns: () => [waitingWorkTurn()],
           startFirstTurn,
         },
@@ -536,7 +536,7 @@ describe("usage-resume ports", () => {
           compacting: () => compacting,
         },
         work: {
-          readThread: () => workThread(),
+          readThread: () => folderThread(),
           listTurns: () => [waitingWorkTurn()],
           startFirstTurn: async () => {
             throw new Error("This session is being compacted. Send again when it finishes.");
@@ -615,11 +615,11 @@ describe("usage-resume ports", () => {
       dependencies({
         journal: { replayAggregate: () => [waitingProviderTurnFrame()] },
         code: {
-          readThread: () => codeThread(),
+          readThread: () => checkoutThread(),
           readRuntimeWorks: () => [],
           readOperationContents: async () =>
             decodeCodeEvidenceBatchResponse({
-              threadId: String(codeThread().id),
+              threadId: String(checkoutThread().id),
               items: [
                 {
                   operationId: ids.turn,
@@ -667,7 +667,7 @@ describe("usage-resume ports", () => {
       dependencies({
         journal: codeTurnJournal(codeTurnStartedFrame({ sender })),
         work: {
-          readThread: () => workThread(),
+          readThread: () => folderThread(),
           listTurns: () => [{ ...waitingWorkTurn(), sender }],
           startFirstTurn,
         },
@@ -788,7 +788,7 @@ describe("usage-resume ports", () => {
         dependencies({
           journal: workTurnAcceptedJournal(accepted),
           work: {
-            readThread: () => workThread({ access: "full-access" }),
+            readThread: () => folderThread({ access: "full-access" }),
             listTurns: () => [waitingWorkTurn()],
             startFirstTurn,
           },
@@ -809,7 +809,7 @@ describe("usage-resume ports", () => {
       dependencies({
         chat: {
           readThread: () =>
-            chatThread({ snooze: { until: RESET, at: NOW, origin: "usage-limit" } }),
+            folderlessThread({ snooze: { until: RESET, at: NOW, origin: "usage-limit" } }),
           readThreadView: () => undefined,
           execute: async () => ({}),
         },
@@ -827,7 +827,7 @@ describe("usage-resume ports", () => {
     const ports = createUsageResumePorts(
       dependencies({
         chat: {
-          readThread: () => chatThread({ snooze: { until: RESET, at: NOW } }),
+          readThread: () => folderlessThread({ snooze: { until: RESET, at: NOW } }),
           readThreadView: () => undefined,
           execute: async () => ({}),
         },
@@ -845,7 +845,7 @@ describe("usage-resume ports", () => {
       dependencies({
         chat: {
           readThread: () =>
-            chatThread({ snooze: { until: RESET, at: NOW, origin: "usage-limit" } }),
+            folderlessThread({ snooze: { until: RESET, at: NOW, origin: "usage-limit" } }),
           readThreadView: () => undefined,
           execute: async () => ({}),
         },

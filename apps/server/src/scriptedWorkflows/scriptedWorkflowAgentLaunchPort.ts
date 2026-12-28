@@ -21,9 +21,9 @@ import type {
   StructuredOutputOwner,
   StructuredOutputStore,
 } from "../structuredOutput/structuredOutputService";
-import { WorkThreadServiceError } from "../work/workThreadService";
+import { FolderThreadServiceError } from "../work/folderThreadService";
 import {
-  WORK_THREAD_MARKED_DONE_TURN_REFUSAL,
+  FOLDER_THREAD_MARKED_DONE_TURN_REFUSAL,
   WorkTurnServiceError,
   type WorkTurnAdmission,
   type WorkTurnStartOptions,
@@ -409,7 +409,7 @@ function refusalAnswer(
     case "unauthorized":
       return "unauthorized";
     case "invalid":
-      return error.failure.message === WORK_THREAD_MARKED_DONE_TURN_REFUSAL
+      return error.failure.message === FOLDER_THREAD_MARKED_DONE_TURN_REFUSAL
         ? "thread-done"
         : "other-refusal";
     case "stale":
@@ -496,7 +496,7 @@ export function createScriptedWorkflowWorkLaunchPort(
         return {
           status: "refused",
           answer:
-            error instanceof WorkThreadServiceError && error.failure.category === "unauthorized"
+            error instanceof FolderThreadServiceError && error.failure.category === "unauthorized"
               ? "unauthorized"
               : "other-refusal",
           message: error instanceof Error ? error.message : "The step's thread was not created.",

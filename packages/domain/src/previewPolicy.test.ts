@@ -73,7 +73,7 @@ const ids = {
   otherProject: decodeProjectId("33333333-3333-4333-8333-333333333333"),
   host: decodePreviewHostId("44444444-4444-4444-8444-444444444444"),
   otherHost: decodePreviewHostId("66666666-6666-4666-8666-666666666666"),
-  codeThread: decodeThreadId("77777777-7777-4777-8777-777777777777"),
+  checkoutThread: decodeThreadId("77777777-7777-4777-8777-777777777777"),
   otherThread: decodeThreadId("88888888-8888-4888-8888-888888888888"),
 } as const;
 
@@ -320,7 +320,7 @@ describe("authorizePreviewHandoff", () => {
         projectType: "code",
         activeProjectId: ids.project,
         activeHostId: ids.host,
-        activeThreadId: ids.codeThread,
+        activeThreadId: ids.checkoutThread,
         target: target({
           kind: "file",
           projectId: ids.project,
@@ -339,7 +339,7 @@ describe("authorizePreviewHandoff", () => {
         target: target({
           kind: "file",
           projectId: ids.project,
-          boundCodeThreadId: ids.codeThread,
+          boundCodeThreadId: ids.checkoutThread,
         }),
         posture: "full",
         principalKind: "local-window",
@@ -616,7 +616,7 @@ describe("authorizePreviewTarget Code thread scoping", () => {
         projectType: "code",
         activeProjectId: ids.project,
         activeHostId: ids.host,
-        activeThreadId: ids.codeThread,
+        activeThreadId: ids.checkoutThread,
         target: target({ kind: "file", boundCodeThreadId: ids.otherThread }),
       }),
     ).toBe("deny");
@@ -629,8 +629,8 @@ describe("authorizePreviewTarget Code thread scoping", () => {
         projectType: "code",
         activeProjectId: ids.project,
         activeHostId: ids.host,
-        activeThreadId: ids.codeThread,
-        target: target({ kind: "file", boundCodeThreadId: ids.codeThread }),
+        activeThreadId: ids.checkoutThread,
+        target: target({ kind: "file", boundCodeThreadId: ids.checkoutThread }),
       }),
     ).toBe("allow");
   });
@@ -785,7 +785,7 @@ describe("authorizePreviewTarget Code thread fail-closed", () => {
         projectType: "code",
         activeProjectId: ids.project,
         activeHostId: ids.host,
-        target: target({ kind: "file", boundCodeThreadId: ids.codeThread }),
+        target: target({ kind: "file", boundCodeThreadId: ids.checkoutThread }),
       }),
     ).toBe("deny");
   });

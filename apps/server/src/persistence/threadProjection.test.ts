@@ -1,6 +1,6 @@
 import { readAgentThread } from "../threadReadAuthority";
 import { readThreadRoutes } from "./threadIdentity";
-import { WorkThreadProjection } from "../work/workThreadProjection";
+import { FolderThreadProjection } from "../work/folderThreadProjection";
 import { randomUUID } from "node:crypto";
 import { decodeThreadId, type Thread } from "@octant/contracts/thread";
 import { threadRoute } from "@octant/domain/thread-policy";
@@ -94,7 +94,7 @@ describe("one thread projection", () => {
       expect(readAgentThread(source, "not-an-id")).toBeUndefined();
       expect(readAgentThread(source, id)).toBeUndefined();
       expect(readAgentThread(source, otherId)).toMatchObject({ id: otherId, projectId });
-      const live = new WorkThreadProjection(db);
+      const live = new FolderThreadProjection(db);
       expect(live.read(otherId)).toEqual({ ...folder, access: "ask-first" });
       expect(live.read(id)).toBeUndefined();
       const changed = { ...folder, version: 2, access: "plan", title: "Review" };

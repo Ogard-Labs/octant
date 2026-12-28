@@ -1,13 +1,13 @@
-import type { ChatEventFrame, ChatThreadView } from "@octant/contracts/chat";
+import type { ChatEventFrame, FolderlessThreadView } from "@octant/contracts/chat";
 
 interface PrefixIdIndex {
   readonly indexById: Map<string, number>;
   length: number;
 }
 
-const contentIndexCache = new WeakMap<ChatThreadView["contents"], PrefixIdIndex>();
+const contentIndexCache = new WeakMap<FolderlessThreadView["contents"], PrefixIdIndex>();
 const responseRefIndexCache = new WeakMap<
-  ChatThreadView["turns"][number]["attempts"][number]["responseRefs"],
+  FolderlessThreadView["turns"][number]["attempts"][number]["responseRefs"],
   PrefixIdIndex
 >();
 
@@ -69,10 +69,10 @@ function appendIndexed<T>(
   return next;
 }
 
-const contentIdOf = (content: ChatThreadView["contents"][number]): string =>
+const contentIdOf = (content: FolderlessThreadView["contents"][number]): string =>
   String(content.contentId);
 const responseRefIdOf = (
-  reference: ChatThreadView["turns"][number]["attempts"][number]["responseRefs"][number],
+  reference: FolderlessThreadView["turns"][number]["attempts"][number]["responseRefs"][number],
 ): string => String(reference.contentId);
 
 /**
@@ -87,9 +87,9 @@ const responseRefIdOf = (
  * every frame before frames carried the body their delta appended.
  */
 export function applyChatAttemptFrame(
-  view: ChatThreadView | undefined,
+  view: FolderlessThreadView | undefined,
   frame: ChatEventFrame,
-): ChatThreadView | undefined {
+): FolderlessThreadView | undefined {
   if (view === undefined) return undefined;
   if (String(view.thread.id) !== String(frame.threadId)) return undefined;
   const event = frame.event;
@@ -231,7 +231,7 @@ export function applyChatAttemptFrame(
   const turn = view.turns[turnIndex];
   if (turn === undefined) return undefined;
 
-  const added: Array<ChatThreadView["contents"][number]> = [];
+  const added: Array<FolderlessThreadView["contents"][number]> = [];
   const addedIds = new Set<string>();
   for (const content of frame.contents ?? []) {
     const id = String(content.contentId);

@@ -55,7 +55,7 @@ export type ThreadNotificationDependencies = Pick<ServerStart, "persistence"> &
     | "pushReceivingDevicesSlot"
   > &
   Pick<ChatWiring, "chatHiddenThreadIds"> &
-  Pick<FoundationsWiring, "workThreadProjection" | "workCoordinatorProjection"> & {
+  Pick<FoundationsWiring, "folderThreadProjection" | "workCoordinatorProjection"> & {
     readonly chatService: Pick<ChatWiring["chatService"], "hasOpenQuestion">;
     readonly codeOperationRuntime: Pick<CodeOperationRuntime, "hasOpenTurnRequest"> | undefined;
     readonly windowAuthorityStore: Pick<WindowAuthorityStore, "listDesktopWindowIds">;
@@ -95,7 +95,7 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
     pushNotificationTokenStore,
     pushRateWindows,
     pushReceivingDevicesSlot,
-    workThreadProjection,
+    folderThreadProjection,
     workCoordinatorProjection,
   } = deps;
   return Effect.gen(function* () {
@@ -134,7 +134,7 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
         };
       }
       const workId = decoded(decodeThreadId, threadId);
-      const work = workId === undefined ? undefined : workThreadProjection.read(workId);
+      const work = workId === undefined ? undefined : folderThreadProjection.read(workId);
       if (work !== undefined) {
         if (!modes.includes("work")) return undefined;
         if (work.lifecycle === "deleting" || work.lifecycle === "deleted") return undefined;
@@ -151,7 +151,7 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
             needsCoordinator &&
             ((work.lifecycle === "active" &&
               work.coordinatorThreadId === undefined &&
-              workThreadProjection.projectConversationId(work.projectId) === work.id) ||
+              folderThreadProjection.projectConversationId(work.projectId) === work.id) ||
               (designation?.kind === "designated" &&
                 String(designation.coordinatorThreadId) === threadId)),
           ...(projectName === undefined ? {} : { projectName }),
@@ -597,7 +597,7 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
       }
 
       if (modes.includes("work")) {
-        for (const thread of workThreadProjection.list()) {
+        for (const thread of folderThreadProjection.list()) {
           if (thread.lifecycle === "deleting" || thread.lifecycle === "deleted") continue;
           const id = String(thread.id);
           const pending = pendingAskOf(id);

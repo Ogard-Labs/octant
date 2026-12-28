@@ -28,32 +28,32 @@ function shellActions() {
   const accepted = { status: "ok", version: decodeAggregateVersion(4) } as const;
   return {
     offered,
-    archiveChatThread: vi.fn(async () => ({ status: "ok" as const })),
-    restoreChatThread: vi.fn(async () => ({ status: "ok" as const })),
-    archiveCodeThread: vi.fn(async (_id: string): Promise<ThreadRestOutcome> => accepted),
-    restoreCodeThread: vi.fn(async (_id: string): Promise<ThreadRestOutcome> => accepted),
-    completeChatThread: vi.fn<ShellActions["completeChatThread"]>(async () => accepted),
-    reopenChatThread: vi.fn<ShellActions["reopenChatThread"]>(async () => accepted),
-    snoozeChatThread: vi.fn(async () => ({ status: "ok" as const })),
-    wakeChatThread: vi.fn(async () => ({ status: "ok" as const })),
-    completeCodeThread: vi.fn(async (_id: string): Promise<ThreadRestOutcome> => accepted),
-    reopenCodeThread: vi.fn(
+    archiveFolderlessThread: vi.fn(async () => ({ status: "ok" as const })),
+    restoreFolderlessThread: vi.fn(async () => ({ status: "ok" as const })),
+    archiveCheckoutThread: vi.fn(async (_id: string): Promise<ThreadRestOutcome> => accepted),
+    restoreCheckoutThread: vi.fn(async (_id: string): Promise<ThreadRestOutcome> => accepted),
+    completeFolderlessThread: vi.fn<ShellActions["completeFolderlessThread"]>(async () => accepted),
+    reopenFolderlessThread: vi.fn<ShellActions["reopenFolderlessThread"]>(async () => accepted),
+    snoozeFolderlessThread: vi.fn(async () => ({ status: "ok" as const })),
+    wakeFolderlessThread: vi.fn(async () => ({ status: "ok" as const })),
+    completeCheckoutThread: vi.fn(async (_id: string): Promise<ThreadRestOutcome> => accepted),
+    reopenCheckoutThread: vi.fn(
       async (
         _id: string,
         _options?: { readonly undoesSettle?: true },
       ): Promise<ThreadRestOutcome> => accepted,
     ),
-    snoozeCodeThread: vi.fn(async () => ({ status: "ok" as const })),
-    wakeCodeThread: vi.fn(async () => ({ status: "ok" as const })),
-    setCodeThreadPin: vi.fn(
+    snoozeCheckoutThread: vi.fn(async () => ({ status: "ok" as const })),
+    wakeCheckoutThread: vi.fn(async () => ({ status: "ok" as const })),
+    setCheckoutThreadPin: vi.fn(
       async (_id: string, _pinned: boolean): Promise<ThreadRestOutcome> => accepted,
     ),
-    setChatThreadPin: vi.fn(
+    setFolderlessThreadPin: vi.fn(
       async (_id: string, _pinned: boolean): Promise<ThreadRestOutcome> => accepted,
     ),
-    setCodeThreadAutoSettle: vi.fn(async () => ({ status: "ok" as const })),
-    setChatThreadAutoSettle: vi.fn(async () => ({ status: "ok" as const })),
-    restoreCodeThreadDoneMark: vi.fn(async (): Promise<ThreadRestOutcome> => accepted),
+    setCheckoutThreadAutoSettle: vi.fn(async () => ({ status: "ok" as const })),
+    setFolderlessThreadAutoSettle: vi.fn(async () => ({ status: "ok" as const })),
+    restoreCheckoutThreadDoneMark: vi.fn(async (): Promise<ThreadRestOutcome> => accepted),
     tryWorkRestCommand: vi.fn<ShellActions["tryWorkRestCommand"]>(async () => accepted),
     setWindowNotice: vi.fn(),
     threadInFront: vi.fn((): string | undefined => undefined),
@@ -89,7 +89,7 @@ describe("Undo after a sidebar state change", () => {
     await vi.waitFor(() => expect(shell.offered).toHaveLength(1));
     expect(shell.offered[0]).toMatchObject({ title: "Settled", detail: "Controller foundation" });
 
-    shell.reopenCodeThread.mockResolvedValue({
+    shell.reopenCheckoutThread.mockResolvedValue({
       status: "refused",
       message: "This thread is waiting on you.",
     });
@@ -100,7 +100,7 @@ describe("Undo after a sidebar state change", () => {
       ),
     );
     // One reopen, refused in the host's own words: nothing is sent again.
-    expect(shell.reopenCodeThread.mock.calls).toEqual([
+    expect(shell.reopenCheckoutThread.mock.calls).toEqual([
       [CODE_ID, { undoesSettle: true, expectedVersion: 4 }],
     ]);
     // An Undo is itself a person's command, not a change that offers another Undo.
@@ -114,7 +114,7 @@ describe("Undo after a sidebar state change", () => {
     await vi.waitFor(() => expect(shell.offered).toHaveLength(1));
     shell.offered[0]?.undo();
     await vi.waitFor(() =>
-      expect(shell.reopenCodeThread).toHaveBeenCalledWith(CODE_ID, {
+      expect(shell.reopenCheckoutThread).toHaveBeenCalledWith(CODE_ID, {
         undoesSettle: true,
         expectedVersion: 4,
       }),
@@ -123,7 +123,7 @@ describe("Undo after a sidebar state change", () => {
     await vi.waitFor(() => expect(shell.offered).toHaveLength(2));
     shell.offered[1]?.undo();
     await vi.waitFor(() =>
-      expect(shell.reopenChatThread).toHaveBeenCalledWith(CHAT_ID, {
+      expect(shell.reopenFolderlessThread).toHaveBeenCalledWith(CHAT_ID, {
         undoesSettle: true,
         expectedVersion: 4,
       }),
@@ -142,8 +142,8 @@ describe("Undo after a sidebar state change", () => {
     expect(undo?.(3 as never, {} as never)).not.toHaveProperty("undoesSettle");
 
     actions.code.onReopenThread?.(CODE_ID);
-    await vi.waitFor(() => expect(shell.reopenCodeThread).toHaveBeenCalledTimes(2));
-    expect(shell.reopenCodeThread.mock.calls[1]).toEqual([CODE_ID]);
+    await vi.waitFor(() => expect(shell.reopenCheckoutThread).toHaveBeenCalledTimes(2));
+    expect(shell.reopenCheckoutThread.mock.calls[1]).toEqual([CODE_ID]);
   });
 
   it.each([
@@ -169,7 +169,7 @@ describe("Undo after a sidebar state change", () => {
 
   it("offers no Undo for a change the host refused", async () => {
     const shell = shellActions();
-    shell.completeCodeThread.mockResolvedValueOnce({ status: "refused", message: "Not done." });
+    shell.completeCheckoutThread.mockResolvedValueOnce({ status: "refused", message: "Not done." });
     threadRestRowActions(shell).code.onCompleteThread?.(CODE_ID);
     await vi.waitFor(() =>
       expect(shell.setWindowNotice).toHaveBeenCalledWith(
@@ -195,7 +195,7 @@ describe("Undo after a sidebar state change", () => {
       ...shell,
       loadPendingChecks: async () => [{ target, expectedVersion }],
       threadRestRow: () => ({ title: "Release", checkWaitSupported: true }),
-      snoozeCodeThread: async () => ({ status: "refused", message: "Checks passed." }),
+      snoozeCheckoutThread: async () => ({ status: "refused", message: "Checks passed." }),
     });
     code.checkChoicesFor?.(CODE_ID)?.choose(CODE_ID, { target, expectedVersion });
     await vi.waitFor(() =>
@@ -213,7 +213,7 @@ describe("Undo after a sidebar state change", () => {
     await vi.waitFor(() => expect(shell.offered).toHaveLength(2));
     for (const notice of shell.offered) notice.undo();
     await vi.waitFor(() => expect(shell.tryWorkRestCommand).toHaveBeenCalledTimes(2));
-    expect(shell.setCodeThreadPin.mock.calls).toEqual([
+    expect(shell.setCheckoutThreadPin.mock.calls).toEqual([
       [CODE_ID, true],
       [CODE_ID, false, 4],
     ]);
@@ -246,18 +246,18 @@ describe("Undo after a sidebar state change", () => {
       const shell = shellActions();
       const version = decodeAggregateVersion(8);
       const until = "2099-01-01T00:00:00.000Z";
-      const wakeCodeThread = vi.fn<ShellActions["wakeCodeThread"]>(async () => ({
+      const wakeCheckoutThread = vi.fn<ShellActions["wakeCheckoutThread"]>(async () => ({
         status: "ok",
         version,
       }));
-      const snoozeCodeThread = vi.fn<ShellActions["snoozeCodeThread"]>(async () => ({
+      const snoozeCheckoutThread = vi.fn<ShellActions["snoozeCheckoutThread"]>(async () => ({
         status: "ok",
         version,
       }));
       const actions = threadRestRowActions({
         ...shell,
-        wakeCodeThread,
-        snoozeCodeThread,
+        wakeCheckoutThread,
+        snoozeCheckoutThread,
         threadRestRow: () => ({
           title: "Release",
           snooze: { at: "2026-11-26T09:00:00.000Z", until },
@@ -269,8 +269,8 @@ describe("Undo after a sidebar state change", () => {
       shell.offered[0]?.undo();
       await vi.waitFor(() => {
         if (change === "wake")
-          expect(snoozeCodeThread).toHaveBeenCalledWith(CODE_ID, until, version);
-        else expect(wakeCodeThread).toHaveBeenCalledWith(CODE_ID, version);
+          expect(snoozeCheckoutThread).toHaveBeenCalledWith(CODE_ID, until, version);
+        else expect(wakeCheckoutThread).toHaveBeenCalledWith(CODE_ID, version);
       });
     },
   );
@@ -280,21 +280,21 @@ describe("Undo after a sidebar state change", () => {
     const version = decodeAggregateVersion(7);
     const other = "00000000-0000-4000-8000-0000000000c2";
     let observed = version;
-    const wakeCodeThread = vi.fn<ShellActions["wakeCodeThread"]>(async () => {
+    const wakeCheckoutThread = vi.fn<ShellActions["wakeCheckoutThread"]>(async () => {
       observed = decodeAggregateVersion(8);
       return { status: "ok", version: observed };
     });
     const actions = threadRestRowActions({
       ...shell,
-      wakeCodeThread,
+      wakeCheckoutThread,
       threadRestRow: () => ({ title: "Build", codeVersion: observed }),
     }).code;
     runAsOneThreadRestBatch(() => {
       actions.onWakeThread?.(CODE_ID);
       actions.onWakeThread?.(other);
     });
-    await vi.waitFor(() => expect(wakeCodeThread).toHaveBeenCalledTimes(2));
-    expect(wakeCodeThread.mock.calls).toEqual([
+    await vi.waitFor(() => expect(wakeCheckoutThread).toHaveBeenCalledTimes(2));
+    expect(wakeCheckoutThread.mock.calls).toEqual([
       [CODE_ID, version],
       [other, version],
     ]);
@@ -321,7 +321,7 @@ describe("Undo after a sidebar state change", () => {
     });
     actions.code.checkChoicesFor?.(CODE_ID)?.choose(CODE_ID, refreshed);
     await vi.waitFor(() => expect(shell.offered).toHaveLength(1));
-    expect(shell.snoozeCodeThread).toHaveBeenCalledWith(CODE_ID, checkTarget, opened);
+    expect(shell.snoozeCheckoutThread).toHaveBeenCalledWith(CODE_ID, checkTarget, opened);
     shell.offered[0]?.undo();
     await vi.waitFor(() =>
       expect(shell.setWindowNotice).toHaveBeenCalledWith(
@@ -331,7 +331,7 @@ describe("Undo after a sidebar state change", () => {
         ),
       ),
     );
-    expect(shell.wakeCodeThread).not.toHaveBeenCalled();
+    expect(shell.wakeCheckoutThread).not.toHaveBeenCalled();
   });
 
   it("binds Undo to the accepted version and restores a check wait only for the original head", async () => {
@@ -352,13 +352,13 @@ describe("Undo after a sidebar state change", () => {
       ...shell,
       loadPendingChecks: async () => [{ target, expectedVersion: version }],
       threadRestRow: () => before,
-      wakeCodeThread: async () => ({ status: "ok", version }),
+      wakeCheckoutThread: async () => ({ status: "ok", version }),
     });
     actions.code.onWakeThread?.(CODE_ID);
     await vi.waitFor(() => expect(shell.offered).toHaveLength(1));
     shell.offered[0]?.undo();
     await vi.waitFor(() =>
-      expect(shell.snoozeCodeThread).toHaveBeenCalledWith(CODE_ID, target, version),
+      expect(shell.snoozeCheckoutThread).toHaveBeenCalledWith(CODE_ID, target, version),
     );
     const stale = { ...before, checkWait: { ...before.checkWait, generation: "older" } };
     expect(inverseThreadRestChange({ kind: "wake" }, stale, new Date())).toMatchObject({
@@ -399,21 +399,23 @@ describe("Undo after a sidebar state change", () => {
   it("only restores an older Code thread's Done mark on Undo of Reopen", async () => {
     const shell = shellActions();
     shell.threadRestRow.mockReturnValue({ title: "Draft", markedDone: true, pinned: true });
-    shell.reopenCodeThread.mockResolvedValueOnce({
+    shell.reopenCheckoutThread.mockResolvedValueOnce({
       status: "ok",
       version: decodeAggregateVersion(8),
     });
-    shell.restoreCodeThreadDoneMark.mockResolvedValueOnce({
+    shell.restoreCheckoutThreadDoneMark.mockResolvedValueOnce({
       status: "ok",
       version: decodeAggregateVersion(9),
     });
     threadRestRowActions(shell).code.onReopenThread?.(CODE_ID);
     await vi.waitFor(() => expect(shell.offered).toHaveLength(1));
-    expect(shell.restoreCodeThreadDoneMark).not.toHaveBeenCalled();
+    expect(shell.restoreCheckoutThreadDoneMark).not.toHaveBeenCalled();
     shell.offered[0]?.undo();
-    await vi.waitFor(() => expect(shell.setCodeThreadPin).toHaveBeenCalledWith(CODE_ID, true, 9));
-    expect(shell.restoreCodeThreadDoneMark).toHaveBeenCalledWith(CODE_ID, 8);
-    expect(shell.completeCodeThread).not.toHaveBeenCalled();
+    await vi.waitFor(() =>
+      expect(shell.setCheckoutThreadPin).toHaveBeenCalledWith(CODE_ID, true, 9),
+    );
+    expect(shell.restoreCheckoutThreadDoneMark).toHaveBeenCalledWith(CODE_ID, 8);
+    expect(shell.completeCheckoutThread).not.toHaveBeenCalled();
   });
 
   it("restores the pin after undoing Reopen settles a pinned Chat thread", async () => {
@@ -423,19 +425,21 @@ describe("Undo after a sidebar state change", () => {
       pinned: true,
       completedAt: "2026-11-25T10:00:00.000Z",
     });
-    shell.reopenChatThread.mockResolvedValueOnce({
+    shell.reopenFolderlessThread.mockResolvedValueOnce({
       status: "ok",
       version: decodeAggregateVersion(10),
     });
-    shell.completeChatThread.mockResolvedValueOnce({
+    shell.completeFolderlessThread.mockResolvedValueOnce({
       status: "ok",
       version: decodeAggregateVersion(11),
     });
     threadRestRowActions(shell).chat.onReopenThread?.(CHAT_ID);
     await vi.waitFor(() => expect(shell.offered).toHaveLength(1));
     shell.offered[0]?.undo();
-    await vi.waitFor(() => expect(shell.setChatThreadPin).toHaveBeenCalledWith(CHAT_ID, true, 11));
-    expect(shell.completeChatThread).toHaveBeenCalledWith(CHAT_ID, 10);
+    await vi.waitFor(() =>
+      expect(shell.setFolderlessThreadPin).toHaveBeenCalledWith(CHAT_ID, true, 11),
+    );
+    expect(shell.completeFolderlessThread).toHaveBeenCalledWith(CHAT_ID, 10);
   });
 
   it("stops Undo of Reopen when another device changes the Work thread", async () => {
@@ -465,7 +469,7 @@ describe("Undo after a sidebar state change", () => {
 
   it("shows the host's sentence when a pin is refused, and offers no Undo", async () => {
     const shell = shellActions();
-    shell.setCodeThreadPin.mockResolvedValueOnce({
+    shell.setCheckoutThreadPin.mockResolvedValueOnce({
       status: "refused",
       message: "This thread changed in another window.",
     });
@@ -481,12 +485,12 @@ describe("Undo after a sidebar state change", () => {
   it("binds pin Undo to the version each host command returned and skips an unchanged pin", async () => {
     const shell = shellActions();
     const actions = threadRestRowActions(shell);
-    shell.setChatThreadPin.mockResolvedValueOnce({
+    shell.setFolderlessThreadPin.mockResolvedValueOnce({
       status: "ok",
       version: decodeAggregateVersion(11),
       wasPinned: false,
     });
-    shell.setCodeThreadPin.mockResolvedValueOnce({
+    shell.setCheckoutThreadPin.mockResolvedValueOnce({
       status: "ok",
       version: decodeAggregateVersion(21),
       wasPinned: true,
@@ -504,11 +508,14 @@ describe("Undo after a sidebar state change", () => {
     await vi.waitFor(() => expect(shell.offered).toHaveLength(1));
     expect(shell.offered[0]?.title).toBe("Pinned 2");
     expect(shell.offered[0]?.detail).toContain("inactivity");
-    shell.setChatThreadPin.mockResolvedValueOnce({ status: "refused", message: "Access revoked." });
+    shell.setFolderlessThreadPin.mockResolvedValueOnce({
+      status: "refused",
+      message: "Access revoked.",
+    });
     shell.offered[0]?.undo();
     await vi.waitFor(() => expect(shell.tryWorkRestCommand).toHaveBeenCalledTimes(2));
-    expect(shell.setChatThreadPin).toHaveBeenLastCalledWith(CHAT_ID, false, 11);
-    expect(shell.setCodeThreadPin).toHaveBeenCalledTimes(1);
+    expect(shell.setFolderlessThreadPin).toHaveBeenLastCalledWith(CHAT_ID, false, 11);
+    expect(shell.setCheckoutThreadPin).toHaveBeenCalledTimes(1);
     expect(
       shell.tryWorkRestCommand.mock.calls[1]?.[1](decodeAggregateVersion(33), {} as never),
     ).toMatchObject({ expectedVersion: 31, pinned: false });
@@ -520,16 +527,16 @@ describe("Undo after a sidebar state change", () => {
   it("stops a Settle Undo if the window switches computers during reopen", async () => {
     const shell = shellActions();
     shell.threadRestRow.mockReturnValue({ title: "Draft", pinned: true });
-    shell.reopenCodeThread.mockImplementationOnce(async () => {
+    shell.reopenCheckoutThread.mockImplementationOnce(async () => {
       threadRestUndoStore.retire();
       return { status: "ok", version: decodeAggregateVersion(12) };
     });
     threadRestRowActions(shell).code.onCompleteThread?.(CODE_ID);
     await vi.waitFor(() => expect(shell.offered).toHaveLength(1));
     shell.offered[0]?.undo();
-    await vi.waitFor(() => expect(shell.reopenCodeThread).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(shell.reopenCheckoutThread).toHaveBeenCalledOnce());
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(shell.setCodeThreadPin).not.toHaveBeenCalled();
+    expect(shell.setCheckoutThreadPin).not.toHaveBeenCalled();
   });
 
   it("uses the confirmed pin before a Settle, then the reopen version, and explains a partial Undo", async () => {
@@ -566,7 +573,7 @@ describe("Undo after a sidebar state change", () => {
 
     for (const notice of shell.offered) notice.undo();
     await vi.waitFor(() => expect(shell.tryWorkRestCommand).toHaveBeenCalledTimes(2));
-    expect(shell.setChatThreadPin.mock.calls).toEqual([
+    expect(shell.setFolderlessThreadPin.mock.calls).toEqual([
       [CHAT_ID, true],
       [CHAT_ID, false, 4],
     ]);
@@ -589,11 +596,13 @@ describe("Undo after a sidebar state change", () => {
     await vi.waitFor(() => expect(shell.offered).toHaveLength(2));
 
     for (const notice of shell.offered) notice.undo();
-    await vi.waitFor(() => expect(shell.setChatThreadPin).toHaveBeenCalledWith(CHAT_ID, true, 4));
+    await vi.waitFor(() =>
+      expect(shell.setFolderlessThreadPin).toHaveBeenCalledWith(CHAT_ID, true, 4),
+    );
     await vi.waitFor(() => expect(shell.tryWorkRestCommand).toHaveBeenCalledTimes(3));
     // Reopen first: the pin goes back onto a thread that is in play again.
-    expect(shell.reopenChatThread.mock.invocationCallOrder[0]).toBeLessThan(
-      shell.setChatThreadPin.mock.invocationCallOrder[0] ?? 0,
+    expect(shell.reopenFolderlessThread.mock.invocationCallOrder[0]).toBeLessThan(
+      shell.setFolderlessThreadPin.mock.invocationCallOrder[0] ?? 0,
     );
     const built = shell.tryWorkRestCommand.mock.calls.map(
       (call) => call[1](4 as never, { title: "Quarterly report" } as never).kind,
@@ -604,7 +613,7 @@ describe("Undo after a sidebar state change", () => {
 
   it("shows the host's sentence when a Chat or Work pin is refused, and offers no Undo", async () => {
     const shell = shellActions();
-    shell.setChatThreadPin.mockResolvedValueOnce({
+    shell.setFolderlessThreadPin.mockResolvedValueOnce({
       status: "refused",
       message: "Chat thread changed; reload and retry.",
     });
@@ -645,7 +654,7 @@ describe("Undo after a sidebar state change", () => {
   it("keeps the newer change's Undo when an older change's reply arrives after it", async () => {
     const shell = shellActions();
     let answerFirst: (value: { readonly status: "ok" }) => void = () => {};
-    shell.completeCodeThread.mockReturnValueOnce(
+    shell.completeCheckoutThread.mockReturnValueOnce(
       new Promise((resolve) => {
         answerFirst = resolve;
       }),
@@ -655,7 +664,7 @@ describe("Undo after a sidebar state change", () => {
     actions.code.onPinThread?.(CODE_ID, true);
     await vi.waitFor(() => expect(shell.offered).toHaveLength(1));
     answerFirst({ status: "ok" });
-    await vi.waitFor(() => expect(shell.completeCodeThread).toHaveBeenCalled());
+    await vi.waitFor(() => expect(shell.completeCheckoutThread).toHaveBeenCalled());
     await new Promise((resolve) => setTimeout(resolve, 0));
     // The settle was asked for first, so its later reply does not replace the
     // pin's Undo.
@@ -675,7 +684,7 @@ describe("Undo after one change to several selected threads", () => {
       title: `Thread ${id.slice(-1)}`,
       ...(id === pinnedId ? { pinned: true } : {}),
     }));
-    shell.completeCodeThread.mockImplementation(async (id: string) =>
+    shell.completeCheckoutThread.mockImplementation(async (id: string) =>
       id === refusedId
         ? { status: "refused" as const, message: "It is waiting on you." }
         : { status: "ok" as const, version: decodeAggregateVersion(3) },
@@ -686,19 +695,21 @@ describe("Undo after one change to several selected threads", () => {
     });
     await vi.waitFor(() => expect(shell.offered).toHaveLength(1));
     // Each thread was sent its own command, in the order they were chosen.
-    expect(shell.completeCodeThread.mock.calls.map(([id]) => id)).toEqual(ids);
+    expect(shell.completeCheckoutThread.mock.calls.map(([id]) => id)).toEqual(ids);
     expect(shell.offered[0]).toMatchObject({ title: "Settled 4 · 1 refused" });
     expect(shell.offered[0]?.detail).toContain("Thread 3: It is waiting on you.");
 
     shell.offered[0]?.undo();
-    await vi.waitFor(() => expect(shell.setCodeThreadPin).toHaveBeenCalledWith(pinnedId, true, 4));
-    expect(shell.reopenCodeThread.mock.calls.map(([id]) => id)).toEqual(
+    await vi.waitFor(() =>
+      expect(shell.setCheckoutThreadPin).toHaveBeenCalledWith(pinnedId, true, 4),
+    );
+    expect(shell.reopenCheckoutThread.mock.calls.map(([id]) => id)).toEqual(
       ids.filter((id) => id !== refusedId),
     );
     // A thread's pin goes back only after its own reopen.
-    const reopened = shell.reopenCodeThread.mock.calls.findIndex(([id]) => id === pinnedId);
-    expect(shell.reopenCodeThread.mock.invocationCallOrder[reopened]).toBeLessThan(
-      shell.setCodeThreadPin.mock.invocationCallOrder[0] ?? 0,
+    const reopened = shell.reopenCheckoutThread.mock.calls.findIndex(([id]) => id === pinnedId);
+    expect(shell.reopenCheckoutThread.mock.invocationCallOrder[reopened]).toBeLessThan(
+      shell.setCheckoutThreadPin.mock.invocationCallOrder[0] ?? 0,
     );
   });
 
@@ -719,11 +730,11 @@ describe("Undo after one change to several selected threads", () => {
 
     shell.offered[0]?.undo();
     await vi.waitFor(() => expect(shell.tryWorkRestCommand).toHaveBeenCalledTimes(2));
-    expect(shell.setCodeThreadPin.mock.calls).toEqual([
+    expect(shell.setCheckoutThreadPin.mock.calls).toEqual([
       [CODE_ID, true],
       [CODE_ID, false, 4],
     ]);
-    expect(shell.setChatThreadPin.mock.calls).toEqual([
+    expect(shell.setFolderlessThreadPin.mock.calls).toEqual([
       [CHAT_ID, true],
       [CHAT_ID, false, 4],
     ]);
@@ -740,7 +751,7 @@ describe("Undo after one change to several selected threads", () => {
   it("shows the refusals and no Undo when the host refuses every thread", async () => {
     const shell = shellActions();
     shell.threadRestRow.mockImplementation((_mode, id) => ({ title: `Thread ${id.slice(-1)}` }));
-    shell.completeCodeThread.mockResolvedValue({ status: "refused", message: "Not now." });
+    shell.completeCheckoutThread.mockResolvedValue({ status: "refused", message: "Not now." });
     const code = threadRestRowActions(shell).code;
     runAsOneThreadRestBatch(() => {
       for (const id of ids.slice(0, 2)) code.onCompleteThread?.(id);
@@ -767,13 +778,13 @@ describe("Archive and Restore", () => {
       "Archived",
       "Archived",
     ]);
-    expect(shell.archiveCodeThread).toHaveBeenCalledWith(CODE_ID);
-    expect(shell.archiveChatThread).toHaveBeenCalledWith(CHAT_ID);
+    expect(shell.archiveCheckoutThread).toHaveBeenCalledWith(CODE_ID);
+    expect(shell.archiveFolderlessThread).toHaveBeenCalledWith(CHAT_ID);
 
     for (const notice of shell.offered) notice.undo();
     await vi.waitFor(() => expect(shell.tryWorkRestCommand).toHaveBeenCalledTimes(2));
-    expect(shell.restoreCodeThread).toHaveBeenCalledWith(CODE_ID);
-    expect(shell.restoreChatThread).toHaveBeenCalledWith(CHAT_ID);
+    expect(shell.restoreCheckoutThread).toHaveBeenCalledWith(CODE_ID);
+    expect(shell.restoreFolderlessThread).toHaveBeenCalledWith(CHAT_ID);
     const built = shell.tryWorkRestCommand.mock.calls.map((call) =>
       call[1](4 as never, { title: "Quarterly report" } as never),
     );
@@ -799,7 +810,7 @@ describe("Archive and Restore", () => {
     const actions = threadRestRowActions(shell);
     shell.threadInFront.mockReturnValue(CODE_ID);
     actions.code.onArchiveThread?.(CODE_ID);
-    await vi.waitFor(() => expect(shell.archiveCodeThread).toHaveBeenCalledWith(CODE_ID));
+    await vi.waitFor(() => expect(shell.archiveCheckoutThread).toHaveBeenCalledWith(CODE_ID));
     // Any other thread, and any other change, still says so with its Undo.
     actions.chat.onArchiveThread?.(CHAT_ID);
     await vi.waitFor(() => expect(shell.offered).toHaveLength(1));
@@ -808,8 +819,8 @@ describe("Archive and Restore", () => {
     await vi.waitFor(() => expect(shell.offered).toHaveLength(2));
     expect(shell.offered[1]?.title).toBe("Pinned");
     shell.offered[0]?.undo();
-    await vi.waitFor(() => expect(shell.restoreChatThread).toHaveBeenCalledWith(CHAT_ID));
-    expect(shell.restoreCodeThread).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(shell.restoreFolderlessThread).toHaveBeenCalledWith(CHAT_ID));
+    expect(shell.restoreCheckoutThread).not.toHaveBeenCalled();
   });
 
   it("restores an archived thread named by its caller, offers Undo, and says the host accepted it", async () => {
@@ -828,14 +839,14 @@ describe("Archive and Restore", () => {
     expect(shell.offered[0]).toMatchObject({ title: "Restored", detail: "Old work" });
 
     shell.offered[0]?.undo();
-    await vi.waitFor(() => expect(shell.archiveCodeThread).toHaveBeenCalledWith(CODE_ID));
+    await vi.waitFor(() => expect(shell.archiveCheckoutThread).toHaveBeenCalledWith(CODE_ID));
     // The caller hears that the thread is archived again, so its page can list it.
     await vi.waitFor(() => expect(onUndone).toHaveBeenCalledOnce());
   });
 
   it("shows the host's sentence when Restore is refused, and offers no Undo", async () => {
     const shell = shellActions();
-    shell.restoreChatThread.mockResolvedValueOnce({
+    shell.restoreFolderlessThread.mockResolvedValueOnce({
       status: "refused",
       message: "This thread is not archived.",
     } as never);
@@ -901,7 +912,7 @@ describe("Archive and Restore", () => {
     await vi.waitFor(() => expect(shell.offered).toHaveLength(1));
     expect(shell.offered[0]).toMatchObject({ title: "Archived 2", detail: "2 threads" });
     shell.offered[0]?.undo();
-    await vi.waitFor(() => expect(shell.restoreCodeThread).toHaveBeenCalledTimes(2));
-    expect(shell.restoreCodeThread.mock.calls.map(([id]) => id)).toEqual(ids);
+    await vi.waitFor(() => expect(shell.restoreCheckoutThread).toHaveBeenCalledTimes(2));
+    expect(shell.restoreCheckoutThread.mock.calls.map(([id]) => id)).toEqual(ids);
   });
 });

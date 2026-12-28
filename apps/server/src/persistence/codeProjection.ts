@@ -14,28 +14,28 @@ import {
   decodeCodeRuntimeWork,
   decodeCodeSettings,
   decodeCodeSettingsUpdated,
-  decodeCodeThreadView,
-  decodePersistedCodeThreadCreated,
-  decodePersistedCodeThreadUpdated,
+  decodeCheckoutThreadView,
+  decodePersistedCheckoutThreadCreated,
+  decodePersistedCheckoutThreadUpdated,
   decodeCodeCheckoutObserved,
   decodeCodeCheckoutRemoved,
   decodeCodeFileReferenceUpdated,
   decodeCodeRuntimeWorkUpdated,
   decodeCodeReviewFinding,
   decodeCodeReviewFindingUpdated,
-  decodeCodeThreadFollowUp,
-  decodePersistedCodeThreadFollowUpUpdated,
+  decodeCheckoutThreadFollowUp,
+  decodePersistedCheckoutThreadFollowUpUpdated,
   decodeCodePlannerDesignation,
   decodeCodePlannerDesignationUpdated,
   decodeCodePlannerProposalUpdated,
   decodeCodePlannerWorkProposal,
-  decodeCodeThreadActivity,
+  decodeCheckoutThreadActivity,
   decodeProjectId,
   type CodePlannerDesignation,
   type CodePlannerProposalId,
   type CodePlannerWorkProposal,
-  type CodeThreadActivity,
-  type CodeThreadFollowUp,
+  type CheckoutThreadActivity,
+  type CheckoutThreadFollowUp,
   type CodeCheckoutId,
   type CodeCheckoutIdentity,
   type CodeFileId,
@@ -46,12 +46,12 @@ import {
   type CodeReviewFinding,
   type ThreadWithCheckout,
   type ThreadId,
-  type CodeThreadView,
+  type CheckoutThreadView,
   type EventEnvelope,
   type ProjectId,
 } from "@octant/contracts";
 import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
-import { codeOperationEventIsTurnActivity } from "@octant/domain/code-thread-activity-policy";
+import { codeOperationEventIsTurnActivity } from "@octant/domain/checkout-thread-activity-policy";
 import { followUpAwaitsPerson } from "@octant/domain/code-pull-request-switch-policy";
 import { Schema } from "effect";
 import type { ArchivedThreadsPosition } from "../archivedThreadsPage";
@@ -67,7 +67,7 @@ import {
   type CodeRuntimeProjectionRow,
   type CodeReviewProjectionRow,
   type CodeSettingsProjectionRow,
-  type CodeThreadActivityProjectionRow,
+  type CheckoutThreadActivityProjectionRow,
   type ProjectedCodeSettings,
 } from "./codePersistenceSchema";
 import type { SqliteConnection } from "./sqlitePort";
@@ -150,8 +150,8 @@ export class CodeProjection implements Projection {
         // defaulting the missing kind. New events always carry a confirmed one.
         const thread = decodeProjection(() =>
           event.eventName === "code.thread-created@1"
-            ? decodePersistedCodeThreadCreated(event.payload).thread
-            : decodePersistedCodeThreadUpdated(event.payload).thread,
+            ? decodePersistedCheckoutThreadCreated(event.payload).thread
+            : decodePersistedCheckoutThreadUpdated(event.payload).thread,
         );
         assertEnvelope(
           String(thread.id) === String(event.aggregateId) &&
@@ -222,7 +222,7 @@ export class CodeProjection implements Projection {
       case "code.follow-up-updated@1": {
         assertEnvelope(event.aggregateType === CODE_FOLLOW_UP_AGGREGATE_TYPE);
         const followUp = decodeProjection(
-          () => decodePersistedCodeThreadFollowUpUpdated(event.payload).followUp,
+          () => decodePersistedCheckoutThreadFollowUpUpdated(event.payload).followUp,
         );
         assertEnvelope(String(followUp.threadId) === String(event.aggregateId));
         upsertFollowUp(connection, followUp, event);
@@ -435,7 +435,7 @@ function upsertThreadActivity(
 
 function upsertFollowUp(
   connection: SqliteConnection,
-  followUp: CodeThreadFollowUp,
+  followUp: CheckoutThreadFollowUp,
   event: EventEnvelope,
 ): void {
   connection
@@ -461,10 +461,10 @@ function upsertFollowUp(
     );
 }
 
-export function readCodeThreadFollowUp(
+export function readCheckoutThreadFollowUp(
   connection: SqliteConnection,
   threadId: ThreadId,
-): CodeThreadFollowUp | undefined {
+): CheckoutThreadFollowUp | undefined {
   const row = connection
     .prepare(
       "SELECT schema_version, follow_up_json FROM code_thread_follow_up_projection WHERE thread_id = ?",
@@ -474,7 +474,7 @@ export function readCodeThreadFollowUp(
     | undefined;
   if (row === undefined) return undefined;
   assertCodeProjectionSchema(row.schema_version);
-  return decodeCodeThreadFollowUp(JSON.parse(row.follow_up_json));
+  return decodeCheckoutThreadFollowUp(JSON.parse(row.follow_up_json));
 }
 
 /** Read open follow-ups together so board attention can exclude optional Auto-fix offers. */
@@ -496,7 +496,7 @@ export function readOpenCodeFollowUpThreadIds(
   const waiting = new Set<string>();
   for (const row of rows) {
     assertCodeProjectionSchema(row.schema_version);
-    if (followUpAwaitsPerson(decodeCodeThreadFollowUp(JSON.parse(row.follow_up_json)))) {
+    if (followUpAwaitsPerson(decodeCheckoutThreadFollowUp(JSON.parse(row.follow_up_json)))) {
       waiting.add(row.thread_id);
     }
   }
@@ -757,7 +757,7 @@ export function readThreadWithCheckout(
 export function readCodeCoordinatorThreads(
   connection: SqliteConnection,
 ): ReadonlyArray<ThreadWithCheckout> {
-  return readCodeThreadRows(
+  return readCheckoutThreadRows(
     connection,
     `WHERE json_extract(t.thread_json, '$.coordinatorThreadId') IS NOT NULL
        OR (t.lifecycle != 'archived' AND (
@@ -776,7 +776,7 @@ export function readCodeCoordinatorThreads(
 export function readSettledThreadsWithCheckout(
   connection: SqliteConnection,
 ): ReadonlyArray<ThreadWithCheckout> {
-  return readCodeThreadRows(
+  return readCheckoutThreadRows(
     connection,
     "WHERE t.lifecycle = 'active' AND json_extract(t.thread_json, '$.completedAt') IS NOT NULL",
     [],
@@ -786,7 +786,7 @@ export function readSettledThreadsWithCheckout(
 export function readManagedWorktreeThreads(
   connection: SqliteConnection,
 ): ReadonlyArray<ThreadWithCheckout> {
-  return readCodeThreadRows(
+  return readCheckoutThreadRows(
     connection,
     `WHERE t.checkout_id IN (
        SELECT checkout_id FROM code_checkout_projection
@@ -796,11 +796,11 @@ export function readManagedWorktreeThreads(
   );
 }
 
-export function readCodeThreadsWithIssueHistory(
+export function readCheckoutThreadsWithIssueHistory(
   connection: SqliteConnection,
 ): ReadonlyArray<ThreadWithCheckout> {
   // An unlink leaves history. The pass can still deliver a held notice.
-  return readCodeThreadRows(
+  return readCheckoutThreadRows(
     connection,
     "WHERE t.thread_id IN (SELECT aggregate_id FROM aggregate_heads WHERE aggregate_type = ?)",
     [THREAD_LINKED_ISSUES_AGGREGATE],
@@ -815,7 +815,7 @@ export function readPullRequestSettleCandidates(
   // observations (cachedGithubObservationFromHistory). Unary + removes TEXT
   // affinity so SQLite probes the thread and kind keys of the expression index
   // instead of scanning the entire operation journal for each thread.
-  return readCodeThreadRows(
+  return readCheckoutThreadRows(
     connection,
     `WHERE t.lifecycle = 'active' AND (
        t.thread_id IN (SELECT value FROM json_each(?)) OR EXISTS (
@@ -833,7 +833,7 @@ export function readPullRequestSettleCandidates(
 export function readThreadsWithCheckout(
   connection: SqliteConnection,
 ): ReadonlyArray<ThreadWithCheckout> {
-  return readCodeThreadRows(connection, "", []);
+  return readCheckoutThreadRows(connection, "", []);
 }
 
 /**
@@ -844,7 +844,7 @@ export function readThreadsWithCheckout(
 export function readListedThreadsWithCheckout(
   connection: SqliteConnection,
 ): ReadonlyArray<ThreadWithCheckout> {
-  return readCodeThreadRows(connection, "WHERE t.lifecycle != 'archived'", []);
+  return readCheckoutThreadRows(connection, "WHERE t.lifecycle != 'archived'", []);
 }
 
 /**
@@ -853,10 +853,10 @@ export function readListedThreadsWithCheckout(
  * the host starts, and decoding every thread there cost about 30 ms a read at
  * 6,000 threads.
  */
-export function readCodeThreadsWithOwnWorkingDirectory(
+export function readCheckoutThreadsWithOwnWorkingDirectory(
   connection: SqliteConnection,
 ): ReadonlyArray<ThreadWithCheckout> {
-  return readCodeThreadRows(
+  return readCheckoutThreadRows(
     connection,
     `WHERE t.lifecycle = 'active'
        AND json_extract(t.thread_json, '$.workingDirectory') IS NOT NULL
@@ -876,7 +876,7 @@ export function readArchivedThreadsWithCheckout(
   page: ArchivedThreadsPage,
 ): ReadonlyArray<ThreadWithCheckout> {
   const archive = archivePageSql(page.before);
-  return readCodeThreadRows(
+  return readCheckoutThreadRows(
     connection,
     `WHERE t.lifecycle = 'archived' ${archive.after}`,
     archive.parameters,
@@ -885,7 +885,7 @@ export function readArchivedThreadsWithCheckout(
   );
 }
 
-function readCodeThreadRows(
+function readCheckoutThreadRows(
   connection: SqliteConnection,
   where: string,
   parameters: ReadonlyArray<string>,
@@ -915,16 +915,16 @@ function readCodeThreadRows(
  * of its latest operation event. Threads that have never run one are absent, so
  * a caller can tell "nothing has happened" from "sequence zero".
  */
-export function readCodeThreadActivity(
+export function readCheckoutThreadActivity(
   connection: SqliteConnection,
-): ReadonlyArray<CodeThreadActivity> {
+): ReadonlyArray<CheckoutThreadActivity> {
   // Operation events move independently of the thread aggregate. Always
   // query SQLite, but only decode a row again if one of its columns changed.
   const kept = keptRowsOf(connection);
   const activity = (
     connection
       .prepare("SELECT * FROM code_thread_activity_projection ORDER BY thread_id ASC")
-      .all() as ReadonlyArray<CodeThreadActivityProjectionRow>
+      .all() as ReadonlyArray<CheckoutThreadActivityProjectionRow>
   ).map((row, index) => {
     assertCodeProjectionSchema(row.schema_version);
     const prior = kept.codeActivity[index];
@@ -935,7 +935,7 @@ export function readCodeThreadActivity(
     )
       return prior;
     return Object.freeze(
-      decodeCodeThreadActivity({
+      decodeCheckoutThreadActivity({
         threadId: row.thread_id,
         lastSequence: row.last_sequence,
         ...(row.last_turn_at === null ? {} : { lastTurnAt: row.last_turn_at }),
@@ -1145,7 +1145,7 @@ export function readCodeRuntimeWorksForThreads(
  * The threads holding a push or pull request step whose outcome the host
  * never learned: `ambiguous` work that recorded the remote step it was taking.
  */
-export function readCodeThreadsWithUnconfirmedRemoteSteps(
+export function readCheckoutThreadsWithUnconfirmedRemoteSteps(
   connection: SqliteConnection,
 ): ReadonlyArray<ThreadId> {
   const rows = connection
@@ -1185,10 +1185,10 @@ export function readCodeReviewFindings(
   ).map(decodeReviewFindingRow);
 }
 
-export function readCodeThreadView(
+export function readCheckoutThreadView(
   connection: SqliteConnection,
   threadId: ThreadId,
-): CodeThreadView | undefined {
+): CheckoutThreadView | undefined {
   const thread = readThreadWithCheckout(connection, threadId);
   if (thread === undefined) return undefined;
   const checkout = readCodeCheckout(connection, thread.checkoutId);
@@ -1199,7 +1199,7 @@ export function readCodeThreadView(
       : thread.linkedCheckouts
           .map((entry) => readCodeCheckout(connection, entry.checkoutId))
           .filter((entry): entry is CodeCheckoutIdentity => entry !== undefined);
-  return decodeCodeThreadView({
+  return decodeCheckoutThreadView({
     thread,
     checkout,
     ...(linkedCheckouts !== undefined && linkedCheckouts.length > 0 ? { linkedCheckouts } : {}),

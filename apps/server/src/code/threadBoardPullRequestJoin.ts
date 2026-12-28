@@ -7,7 +7,7 @@ import type {
 import {
   composeThreadBoardPullRequestSummaries,
   composeThreadNavigationPullRequestSummaries,
-  matchPullRequestRowsToCodeThread,
+  matchPullRequestRowsToCheckoutThread,
 } from "@octant/domain/thread-board-pull-request-policy";
 
 export interface ThreadBoardPullRequestSnapshot {
@@ -16,11 +16,11 @@ export interface ThreadBoardPullRequestSnapshot {
   readonly githubRevoked: boolean;
 }
 
-export function joinCodeThreadBoardPullRequests(input: {
+export function joinCheckoutBoardPullRequests(input: {
   readonly threadId: ThreadId;
   readonly snapshot: ThreadBoardPullRequestSnapshot;
 }): ThreadBoardPullRequestSummaries {
-  const matches = matchPullRequestRowsToCodeThread({
+  const matches = matchPullRequestRowsToCheckoutThread({
     threadId: String(input.threadId),
     rows: input.snapshot.rows,
   });
@@ -36,11 +36,11 @@ export function joinCodeThreadBoardPullRequests(input: {
  * The same exact matches as a board card's, bounded and ordered for the
  * thread's navigation entry, which lists every pull request it worked on.
  */
-export function joinCodeThreadNavigationPullRequests(input: {
+export function joinCheckoutThreadNavigationPullRequests(input: {
   readonly threadId: ThreadId;
   readonly snapshot: ThreadBoardPullRequestSnapshot;
 }): ThreadBoardPullRequestSummaries {
-  const matches = matchPullRequestRowsToCodeThread({
+  const matches = matchPullRequestRowsToCheckoutThread({
     threadId: String(input.threadId),
     rows: input.snapshot.rows,
   });
@@ -52,7 +52,7 @@ export function joinCodeThreadNavigationPullRequests(input: {
   });
 }
 
-export function joinWorkThreadBoardPullRequests(): ThreadBoardPullRequestSummaries {
+export function joinFolderBoardPullRequests(): ThreadBoardPullRequestSummaries {
   // Promotions are Project-scoped today, so they cannot prove which Work
   // thread produced a Code thread. Fail closed until the contract carries an
   // authoritative Work-thread relationship.

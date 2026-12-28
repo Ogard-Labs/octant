@@ -32,9 +32,9 @@ function memoryStorage(initial: Record<string, string> = {}): Storage {
   };
 }
 
-const chatThread = "00000000-0000-4000-8000-000000000801";
-const workThread = "00000000-0000-4000-8000-000000000802";
-const codeThread = "00000000-0000-4000-8000-000000000803";
+const folderlessThread = "00000000-0000-4000-8000-000000000801";
+const folderThread = "00000000-0000-4000-8000-000000000802";
+const checkoutThread = "00000000-0000-4000-8000-000000000803";
 
 describe("composer thread draft store", () => {
   it.each(["caret", "unchanged", "empty write", "empty clear"] as const)(
@@ -44,12 +44,12 @@ describe("composer thread draft store", () => {
       const store = createComposerThreadDraftStore(storage);
       const empty = update === "empty write" || update === "empty clear";
       const draft = { text: "Original", caretIndex: 8, stagedDropped: false };
-      if (!empty) store.write("code", codeThread, draft);
+      if (!empty) store.write("code", checkoutThread, draft);
       const receipt = {
         host: "local",
         command: decodeThreadMessageQueueCommand({
           kind: "enqueue",
-          scope: { mode: "code", threadId: codeThread },
+          scope: { mode: "code", threadId: checkoutThread },
           requestId: "22222222-2222-4222-8222-222222222222",
           messageId: "33333333-3333-4333-8333-333333333333",
           expectedVersion: 0,
@@ -60,8 +60,8 @@ describe("composer thread draft store", () => {
       const restored = createComposerThreadDraftStore(storage);
       const result =
         update === "empty clear"
-          ? restored.clear("code", codeThread)
-          : restored.write("code", codeThread, {
+          ? restored.clear("code", checkoutThread)
+          : restored.write("code", checkoutThread, {
               ...draft,
               text: empty ? "" : draft.text,
               caretIndex: update === "caret" ? 2 : draft.caretIndex,
@@ -71,7 +71,7 @@ describe("composer thread draft store", () => {
         status: "ready",
         receipts: [receipt],
       });
-      expect(createComposerThreadDraftStore(storage).read("code", codeThread)).toEqual(
+      expect(createComposerThreadDraftStore(storage).read("code", checkoutThread)).toEqual(
         empty ? undefined : { ...draft, caretIndex: update === "caret" ? 2 : draft.caretIndex },
       );
     },
@@ -80,14 +80,14 @@ describe("composer thread draft store", () => {
   it("persists text and caret, then restores them from ordinary client storage", () => {
     const storage = memoryStorage();
     const store = createComposerThreadDraftStore(storage);
-    store.write("chat", chatThread, {
+    store.write("chat", folderlessThread, {
       text: "half-written plan",
       caretIndex: 4,
       stagedDropped: false,
     });
 
     const restored = createComposerThreadDraftStore(storage);
-    expect(restored.read("chat", chatThread)).toEqual({
+    expect(restored.read("chat", folderlessThread)).toEqual({
       text: "half-written plan",
       caretIndex: 4,
       stagedDropped: false,
@@ -97,38 +97,50 @@ describe("composer thread draft store", () => {
 
   it("keeps one draft per thread and does not carry text across modes", () => {
     const store = createComposerThreadDraftStore(memoryStorage());
-    store.write("chat", chatThread, { text: "chat draft", caretIndex: 2, stagedDropped: false });
-    store.write("work", workThread, { text: "work draft", caretIndex: 0, stagedDropped: false });
-    store.write("code", codeThread, { text: "code draft", caretIndex: 1, stagedDropped: false });
+    store.write("chat", folderlessThread, {
+      text: "chat draft",
+      caretIndex: 2,
+      stagedDropped: false,
+    });
+    store.write("work", folderThread, { text: "work draft", caretIndex: 0, stagedDropped: false });
+    store.write("code", checkoutThread, {
+      text: "code draft",
+      caretIndex: 1,
+      stagedDropped: false,
+    });
 
-    expect(store.read("chat", workThread)).toBeUndefined();
-    expect(store.read("work", chatThread)).toBeUndefined();
-    expect(store.read("chat", chatThread)?.text).toBe("chat draft");
-    expect(store.read("work", workThread)?.text).toBe("work draft");
-    expect(store.read("code", codeThread)?.text).toBe("code draft");
+    expect(store.read("chat", folderThread)).toBeUndefined();
+    expect(store.read("work", folderlessThread)).toBeUndefined();
+    expect(store.read("chat", folderlessThread)?.text).toBe("chat draft");
+    expect(store.read("work", folderThread)?.text).toBe("work draft");
+    expect(store.read("code", checkoutThread)?.text).toBe("code draft");
   });
 
   it("clears an empty draft so it cannot reappear", () => {
     const storage = memoryStorage();
     const store = createComposerThreadDraftStore(storage);
-    store.write("code", codeThread, { text: "retry this", caretIndex: 5, stagedDropped: false });
-    store.write("code", codeThread, { text: "", caretIndex: 0, stagedDropped: false });
+    store.write("code", checkoutThread, {
+      text: "retry this",
+      caretIndex: 5,
+      stagedDropped: false,
+    });
+    store.write("code", checkoutThread, { text: "", caretIndex: 0, stagedDropped: false });
 
-    expect(store.read("code", codeThread)).toBeUndefined();
+    expect(store.read("code", checkoutThread)).toBeUndefined();
     expect(storage.getItem(COMPOSER_THREAD_DRAFTS_STORAGE_KEY)).toBeNull();
   });
 
   it("drops every mode's draft when that thread is purged", () => {
     const store = createComposerThreadDraftStore(memoryStorage());
-    store.write("chat", chatThread, { text: "keep me", caretIndex: 0, stagedDropped: false });
-    store.write("work", chatThread, { text: "gone", caretIndex: 0, stagedDropped: false });
-    store.write("code", codeThread, { text: "other", caretIndex: 0, stagedDropped: false });
+    store.write("chat", folderlessThread, { text: "keep me", caretIndex: 0, stagedDropped: false });
+    store.write("work", folderlessThread, { text: "gone", caretIndex: 0, stagedDropped: false });
+    store.write("code", checkoutThread, { text: "other", caretIndex: 0, stagedDropped: false });
 
-    purgeComposerThreadDrafts([chatThread], store);
+    purgeComposerThreadDrafts([folderlessThread], store);
 
-    expect(store.read("chat", chatThread)).toBeUndefined();
-    expect(store.read("work", chatThread)).toBeUndefined();
-    expect(store.read("code", codeThread)?.text).toBe("other");
+    expect(store.read("chat", folderlessThread)).toBeUndefined();
+    expect(store.read("work", folderlessThread)).toBeUndefined();
+    expect(store.read("code", checkoutThread)?.text).toBe("other");
   });
 
   it("ignores malformed storage instead of inventing a draft", () => {
@@ -136,12 +148,12 @@ describe("composer thread draft store", () => {
       [COMPOSER_THREAD_DRAFTS_STORAGE_KEY]: "{not json",
     });
     const store = createComposerThreadDraftStore(storage);
-    expect(store.read("chat", chatThread)).toBeUndefined();
+    expect(store.read("chat", folderlessThread)).toBeUndefined();
   });
 
   it("clamps a caret that sits past the restored text", () => {
     expect(clampComposerCaret(99, 4)).toBe(4);
-    expect(composerDraftRecordKey("chat", chatThread)).toBe(`chat:${chatThread}`);
+    expect(composerDraftRecordKey("chat", folderlessThread)).toBe(`chat:${folderlessThread}`);
     const element = { setSelectionRange: (start: number, end: number) => ({ start, end }) };
     applyComposerCaret(element, 99, 4);
   });
@@ -157,12 +169,12 @@ describe("composer thread draft store", () => {
 
     try {
       const store = createComposerThreadDraftStore();
-      store.write("chat", chatThread, {
+      store.write("chat", folderlessThread, {
         text: "held in memory",
         caretIndex: 0,
         stagedDropped: false,
       });
-      expect(store.read("chat", chatThread)?.text).toBe("held in memory");
+      expect(store.read("chat", folderlessThread)?.text).toBe("held in memory");
     } finally {
       if (original === undefined) delete (globalThis as { localStorage?: unknown }).localStorage;
       else Object.defineProperty(globalThis, "localStorage", original);
@@ -173,15 +185,19 @@ describe("composer thread draft store", () => {
     const storage = memoryStorage();
     const first = createComposerThreadDraftStore(storage);
     const second = createComposerThreadDraftStore(storage);
-    first.write("chat", chatThread, { text: "thread A", caretIndex: 0, stagedDropped: false });
-    second.write("code", codeThread, { text: "thread B", caretIndex: 0, stagedDropped: false });
+    first.write("chat", folderlessThread, {
+      text: "thread A",
+      caretIndex: 0,
+      stagedDropped: false,
+    });
+    second.write("code", checkoutThread, { text: "thread B", caretIndex: 0, stagedDropped: false });
     // Both stores started empty. The second write must keep the first thread
     // rather than replacing storage with only thread B.
 
-    expect(second.read("chat", chatThread)?.text).toBe("thread A");
+    expect(second.read("chat", folderlessThread)?.text).toBe("thread A");
     expect(JSON.parse(storage.getItem(COMPOSER_THREAD_DRAFTS_STORAGE_KEY) ?? "{}")).toEqual({
-      [`chat:${chatThread}`]: { text: "thread A", caretIndex: 0 },
-      [`code:${codeThread}`]: { text: "thread B", caretIndex: 0 },
+      [`chat:${folderlessThread}`]: { text: "thread A", caretIndex: 0 },
+      [`code:${checkoutThread}`]: { text: "thread B", caretIndex: 0 },
     });
   });
 
@@ -191,12 +207,12 @@ describe("composer thread draft store", () => {
     storage.setItem(
       COMPOSER_THREAD_DRAFTS_STORAGE_KEY,
       JSON.stringify({
-        [`chat:${chatThread}`]: { text: "from another window", caretIndex: 3 },
+        [`chat:${folderlessThread}`]: { text: "from another window", caretIndex: 3 },
       }),
     );
     store.reloadFromStorage();
 
-    expect(store.read("chat", chatThread)).toEqual({
+    expect(store.read("chat", folderlessThread)).toEqual({
       text: "from another window",
       caretIndex: 3,
       stagedDropped: false,
@@ -211,50 +227,54 @@ describe("composer thread draft store", () => {
       },
       removeItem: () => undefined,
     });
-    const write = refusingWrite.write("chat", chatThread, {
+    const write = refusingWrite.write("chat", folderlessThread, {
       text: "unsaved",
       caretIndex: 0,
       stagedDropped: false,
     });
     expect(write.status).toBe("unpersisted");
-    expect(refusingWrite.read("chat", chatThread)?.text).toBe("unsaved");
+    expect(refusingWrite.read("chat", folderlessThread)?.text).toBe("unsaved");
     expect(refusingWrite.persistError()).toMatch(/could not be saved/);
 
     const refusingRemove = createComposerThreadDraftStore({
       getItem: () =>
         JSON.stringify({
-          [`chat:${chatThread}`]: { text: "keep", caretIndex: 0 },
+          [`chat:${folderlessThread}`]: { text: "keep", caretIndex: 0 },
         }),
       setItem: () => undefined,
       removeItem: () => {
         throw new Error("blocked");
       },
     });
-    const remove = refusingRemove.clear("chat", chatThread);
+    const remove = refusingRemove.clear("chat", folderlessThread);
     expect(remove.status).toBe("unpersisted");
-    expect(refusingRemove.read("chat", chatThread)).toBeUndefined();
+    expect(refusingRemove.read("chat", folderlessThread)).toBeUndefined();
     expect(refusingRemove.persistError()).toMatch(/could not be removed/);
   });
 
   it("drops drafts whose threads are no longer in authoritative state", () => {
     const store = createComposerThreadDraftStore(memoryStorage());
-    store.write("code", codeThread, { text: "gone", caretIndex: 0, stagedDropped: false });
-    store.write("code", chatThread, { text: "keep", caretIndex: 0, stagedDropped: false });
-    store.dropUnknownThreads("code", [chatThread]);
+    store.write("code", checkoutThread, { text: "gone", caretIndex: 0, stagedDropped: false });
+    store.write("code", folderlessThread, { text: "keep", caretIndex: 0, stagedDropped: false });
+    store.dropUnknownThreads("code", [folderlessThread]);
 
-    expect(store.read("code", codeThread)).toBeUndefined();
-    expect(store.read("code", chatThread)?.text).toBe("keep");
+    expect(store.read("code", checkoutThread)).toBeUndefined();
+    expect(store.read("code", folderlessThread)?.text).toBe("keep");
   });
 
   it("treats a clear as a mutation so an explicit empty draft is not restored", () => {
     const store = createComposerThreadDraftStore(memoryStorage());
-    store.write("chat", chatThread, { text: "prompt", caretIndex: 0, stagedDropped: false });
-    const before = store.revision("chat", chatThread);
-    store.clear("chat", chatThread);
-    expect(store.revision("chat", chatThread)).toBe(before + 1);
-    store.write("chat", chatThread, { text: "replacement", caretIndex: 0, stagedDropped: false });
-    store.clear("chat", chatThread);
-    expect(store.revision("chat", chatThread)).toBe(before + 3);
+    store.write("chat", folderlessThread, { text: "prompt", caretIndex: 0, stagedDropped: false });
+    const before = store.revision("chat", folderlessThread);
+    store.clear("chat", folderlessThread);
+    expect(store.revision("chat", folderlessThread)).toBe(before + 1);
+    store.write("chat", folderlessThread, {
+      text: "replacement",
+      caretIndex: 0,
+      stagedDropped: false,
+    });
+    store.clear("chat", folderlessThread);
+    expect(store.revision("chat", folderlessThread)).toBe(before + 3);
   });
 });
 
@@ -271,19 +291,25 @@ it("appends a returned reply to newer unsaved in-memory text on a busy source, p
     },
   };
   const store = createComposerThreadDraftStore(storage);
-  store.write("work", workThread, { text: "stored text", caretIndex: 2, stagedDropped: false });
+  store.write("work", folderThread, { text: "stored text", caretIndex: 2, stagedDropped: false });
   fail = true;
-  store.write("work", workThread, {
+  store.write("work", folderThread, {
     text: "newer busy task draft",
     caretIndex: 5,
     stagedDropped: true,
   });
   const prepared = decodeSideChatDraftPrepared({
     kind: "side-chat-draft-prepared",
-    destination: { threadId: workThread, mode: "work", title: "Busy task", version: 9, busy: true },
+    destination: {
+      threadId: folderThread,
+      mode: "work",
+      title: "Busy task",
+      version: 9,
+      busy: true,
+    },
     reference: {
-      sidecarThreadId: chatThread,
-      sourceThreadId: workThread,
+      sidecarThreadId: folderlessThread,
+      sourceThreadId: folderThread,
       sourceMode: "work",
       turnId: "00000000-0000-4000-8000-000000000811",
       attemptId: "00000000-0000-4000-8000-000000000812",
@@ -293,7 +319,7 @@ it("appends a returned reply to newer unsaved in-memory text on a busy source, p
     omissions: [],
   });
   expect(store.appendSideChatReturn(prepared).status).toBe("unpersisted");
-  expect(store.read("work", workThread)).toMatchObject({
+  expect(store.read("work", folderThread)).toMatchObject({
     text: "newer busy task draft\n\nselected answer",
     caretIndex: 5,
     stagedDropped: true,
@@ -301,10 +327,10 @@ it("appends a returned reply to newer unsaved in-memory text on a busy source, p
   });
   fail = false;
   store.reloadFromStorage();
-  expect(store.read("work", workThread)?.text).toBe("newer busy task draft\n\nselected answer");
-  store.write("work", workThread, store.read("work", workThread)!);
+  expect(store.read("work", folderThread)?.text).toBe("newer busy task draft\n\nselected answer");
+  store.write("work", folderThread, store.read("work", folderThread)!);
   const reopened = createComposerThreadDraftStore(storage);
-  expect(reopened.read("work", workThread)?.sideChatReturns).toEqual([prepared.reference]);
+  expect(reopened.read("work", folderThread)?.sideChatReturns).toEqual([prepared.reference]);
   expect(reopened.appendSideChatReturn(prepared).status).toBe("refused");
 });
 
@@ -313,31 +339,31 @@ it.each(["", "   \n", "existing unsent text"])(
   (text) => {
     const storage = memoryStorage();
     const store = createComposerThreadDraftStore(storage);
-    store.write("chat", chatThread, {
+    store.write("chat", folderlessThread, {
       text,
       caretIndex: Math.min(2, text.length),
       stagedDropped: false,
     });
     const prepared = decodeSideChatDraftPrepared({
       kind: "side-chat-draft-prepared",
-      destination: { threadId: chatThread, mode: "chat", title: "Source", version: 1 },
+      destination: { threadId: folderlessThread, mode: "chat", title: "Source", version: 1 },
       reference: {
-        sidecarThreadId: workThread,
-        sourceThreadId: chatThread,
+        sidecarThreadId: folderThread,
+        sourceThreadId: folderlessThread,
         sourceMode: "chat",
-        turnId: workThread,
-        attemptId: codeThread,
+        turnId: folderThread,
+        attemptId: checkoutThread,
         answerDigest: "b".repeat(64),
       },
       text: "answer",
       omissions: [],
     });
     expect(store.appendSideChatReturn(prepared).status).toBe("ok");
-    expect(store.read("chat", chatThread)).toMatchObject({
+    expect(store.read("chat", folderlessThread)).toMatchObject({
       text: text.length ? `${text}\n\nanswer` : "answer",
       caretIndex: text.length ? Math.min(2, text.length) : 6,
     });
-    const key = composerDraftRecordKey("chat", chatThread);
+    const key = composerDraftRecordKey("chat", folderlessThread);
     storage.setItem(
       COMPOSER_THREAD_DRAFTS_STORAGE_KEY,
       JSON.stringify({
@@ -349,12 +375,12 @@ it.each(["", "   \n", "existing unsent text"])(
       }),
     );
     store.reloadFromStorage();
-    expect(store.read("chat", chatThread)).toMatchObject({
+    expect(store.read("chat", folderlessThread)).toMatchObject({
       text: "edited excerpt",
       sideChatReturnsInvalid: true,
     });
     expect(store.appendSideChatReturn(prepared).status).toBe("refused");
-    store.clear("chat", chatThread);
+    store.clear("chat", folderlessThread);
     expect(store.appendSideChatReturn(prepared).status).toBe("ok");
   },
 );
@@ -371,30 +397,30 @@ it("keeps an explicit pending clear authoritative over older persisted return te
     },
   };
   const store = createComposerThreadDraftStore(storage);
-  store.write("chat", chatThread, {
+  store.write("chat", folderlessThread, {
     text: "older returned excerpt",
     caretIndex: 0,
     stagedDropped: false,
     sideChatReturnsInvalid: true,
   });
   failed = true;
-  expect(store.clear("chat", chatThread).status).toBe("unpersisted");
+  expect(store.clear("chat", folderlessThread).status).toBe("unpersisted");
   store.reloadFromStorage();
-  expect(store.read("chat", chatThread)).toBeUndefined();
+  expect(store.read("chat", folderlessThread)).toBeUndefined();
   failed = false;
-  store.clear("chat", chatThread);
-  expect(createComposerThreadDraftStore(storage).read("chat", chatThread)).toBeUndefined();
+  store.clear("chat", folderlessThread);
+  expect(createComposerThreadDraftStore(storage).read("chat", folderlessThread)).toBeUndefined();
 });
 
 function reviewCorrection() {
   return decodeCodeReviewCorrectionPrepared({
-    threadId: codeThread,
-    checkoutId: workThread,
+    threadId: checkoutThread,
+    checkoutId: folderThread,
     text: "Selected review finding with bounded untrusted captured regions; other findings omitted.",
     references: [
       {
-        threadId: codeThread,
-        checkoutId: workThread,
+        threadId: checkoutThread,
+        checkoutId: folderThread,
         findingId: "00000000-0000-4000-8000-000000000999",
         version: 1,
         anchorDigest: "a".repeat(64),
@@ -417,12 +443,12 @@ it("appends selected review findings to newer failed-write draft text and preser
     },
   };
   const store = createComposerThreadDraftStore(storage);
-  store.write("code", codeThread, { text: "A", caretIndex: 1, stagedDropped: false });
+  store.write("code", checkoutThread, { text: "A", caretIndex: 1, stagedDropped: false });
   fail = true;
-  store.write("code", codeThread, { text: "AB", caretIndex: 1, stagedDropped: true });
+  store.write("code", checkoutThread, { text: "AB", caretIndex: 1, stagedDropped: true });
   const prepared = reviewCorrection();
   expect(store.appendReviewCorrection(prepared).status).toBe("unpersisted");
-  expect(store.read("code", codeThread)).toMatchObject({
+  expect(store.read("code", checkoutThread)).toMatchObject({
     text: `AB\n\n${prepared.text}`,
     caretIndex: 1,
     stagedDropped: true,
@@ -430,13 +456,13 @@ it("appends selected review findings to newer failed-write draft text and preser
   });
   fail = false;
   store.reloadFromStorage();
-  store.write("code", codeThread, {
-    ...store.read("code", codeThread)!,
+  store.write("code", checkoutThread, {
+    ...store.read("code", checkoutThread)!,
     text: "Person edited the excerpt",
     caretIndex: 3,
   });
   const reopened = createComposerThreadDraftStore(storage);
-  expect(reopened.read("code", codeThread)).toMatchObject({
+  expect(reopened.read("code", checkoutThread)).toMatchObject({
     text: "Person edited the excerpt",
     reviewFindingReferences: prepared.references,
   });
@@ -444,7 +470,7 @@ it("appends selected review findings to newer failed-write draft text and preser
   backing.setItem(
     COMPOSER_THREAD_DRAFTS_STORAGE_KEY,
     JSON.stringify({
-      [`code:${codeThread}`]: {
+      [`code:${checkoutThread}`]: {
         text: "Edited excerpt with damaged provenance",
         caretIndex: 2,
         reviewFindingReferences: [{ ...prepared.references[0], anchorDigest: "broken" }],
@@ -452,15 +478,15 @@ it("appends selected review findings to newer failed-write draft text and preser
     }),
   );
   reopened.reloadFromStorage();
-  expect(reopened.read("code", codeThread)?.reviewFindingReferencesInvalid).toBe(true);
-  reopened.write("code", codeThread, {
-    ...reopened.read("code", codeThread)!,
+  expect(reopened.read("code", checkoutThread)?.reviewFindingReferencesInvalid).toBe(true);
+  reopened.write("code", checkoutThread, {
+    ...reopened.read("code", checkoutThread)!,
     text: "Another arbitrary edit",
   });
-  expect(reopened.read("code", codeThread)?.reviewFindingReferencesInvalid).toBe(true);
+  expect(reopened.read("code", checkoutThread)?.reviewFindingReferencesInvalid).toBe(true);
   expect(reopened.appendReviewCorrection(prepared).status).toBe("refused");
-  reopened.clear("code", codeThread);
-  expect(reopened.read("code", codeThread)).toBeUndefined();
+  reopened.clear("code", checkoutThread);
+  expect(reopened.read("code", checkoutThread)).toBeUndefined();
   expect(reopened.appendReviewCorrection(prepared).status).toBe("ok");
 });
 
@@ -469,14 +495,14 @@ it.each(["", "   \n", "existing text"])(
   (text) => {
     const storage = memoryStorage();
     const store = createComposerThreadDraftStore(storage);
-    store.write("code", codeThread, {
+    store.write("code", checkoutThread, {
       text,
       caretIndex: Math.min(text.length, 2),
       stagedDropped: false,
     });
     const prepared = reviewCorrection();
     expect(store.appendReviewCorrection(prepared).status).toBe("ok");
-    expect(store.read("code", codeThread)).toMatchObject({
+    expect(store.read("code", checkoutThread)).toMatchObject({
       text: text.length ? `${text}\n\n${prepared.text}` : prepared.text,
       caretIndex: text.length ? Math.min(text.length, 2) : prepared.text.length,
     });

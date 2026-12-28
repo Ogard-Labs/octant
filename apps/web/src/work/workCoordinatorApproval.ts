@@ -4,13 +4,13 @@ import {
   type ThreadId,
   decodeWorkTurnId,
   decodeWorkTurnRequestId,
-  type CreateWorkThreadCommand,
+  type CreateFolderThreadCommand,
   type ProjectAccessLimit,
   type WorkCoordinatorWorkerLevel,
   type ThreadWithFolderGrant,
 } from "@octant/contracts";
 import type { HostId } from "@octant/contracts/host";
-import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client";
+import type { FolderThreadClient } from "@octant/client-runtime/folder-thread-client";
 import type { WorkTurnClient } from "@octant/client-runtime/work-turn-client";
 import { accessLevelName } from "@octant/domain/access-level-names";
 import {
@@ -89,7 +89,7 @@ export async function approveWorkCoordinatorProposal(input: {
   readonly entry: WorkCoordinatorProposalEntry;
   readonly coordinatorThread: ThreadWithFolderGrant;
   readonly level: WorkCoordinatorWorkerLevel;
-  readonly client: Pick<WorkThreadClient, "executeCoordinatorProposal">;
+  readonly client: Pick<FolderThreadClient, "executeCoordinatorProposal">;
   readonly turnClient?: Pick<WorkTurnClient, "startFirstTurn">;
   readonly hostId?: HostId;
   readonly storage?: WorkCoordinatorAttemptStorage | undefined;
@@ -143,7 +143,7 @@ export async function approveWorkCoordinatorProposal(input: {
     entry.proposal.workerOptions?.providerInstanceId ?? coordinatorThread.providerInstanceId;
   const modelId = entry.proposal.workerOptions?.modelId ?? coordinatorThread.modelId;
 
-  const creation: CreateWorkThreadCommand = {
+  const creation: CreateFolderThreadCommand = {
     kind: "create-work-thread",
     threadId,
     hostId,
@@ -165,7 +165,7 @@ export async function approveWorkCoordinatorProposal(input: {
       : {}),
   };
 
-  let outcome: Awaited<ReturnType<NonNullable<WorkThreadClient["executeCoordinatorProposal"]>>>;
+  let outcome: Awaited<ReturnType<NonNullable<FolderThreadClient["executeCoordinatorProposal"]>>>;
   try {
     outcome = await client.executeCoordinatorProposal({
       kind: "confirm-work-coordinator-proposal",

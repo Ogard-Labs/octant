@@ -1,4 +1,4 @@
-import { decodeChatThreadView, type ChatThreadView } from "@octant/contracts/chat";
+import { decodeFolderlessThreadView, type FolderlessThreadView } from "@octant/contracts/chat";
 import { describe, expect, it } from "vitest";
 import {
   canvasCardsForShownRun,
@@ -83,8 +83,8 @@ function view(
     readonly receipts?: ReadonlyArray<string>;
     readonly lastSequence?: number;
   } = {},
-): ChatThreadView {
-  return decodeChatThreadView({
+): FolderlessThreadView {
+  return decodeFolderlessThreadView({
     thread: {
       id: threadId,
       title: "Windowed",
@@ -116,7 +116,7 @@ function view(
   });
 }
 
-const ids = (joined: ChatThreadView) => joined.turns.map((entry) => String(entry.id));
+const ids = (joined: FolderlessThreadView) => joined.turns.map((entry) => String(entry.id));
 
 describe("joining Chat thread pages", () => {
   it("keeps each turn's body, attachments, and route receipt when pages join", () => {

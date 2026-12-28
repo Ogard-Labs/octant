@@ -5,7 +5,7 @@ import {
   adjacentThread,
   drawnThreadToOpen,
   threadAtPosition,
-  buildChatThreadNavigation,
+  buildFolderlessThreadNavigation,
   buildSidebarAppMenu,
   buildSidebarNavigation,
   layoutSidebarDestinations,
@@ -517,7 +517,7 @@ describe("buildSidebarNavigation", () => {
 
   it("carries Tools off only on rows the host restricted", () => {
     const row = { title: "Planning", readSequence: 0 };
-    const [restricted, ordinary] = buildChatThreadNavigation([
+    const [restricted, ordinary] = buildFolderlessThreadNavigation([
       { ...row, threadId: "first", toolsOff: true },
       { ...row, threadId: "second" },
     ]);
@@ -527,7 +527,7 @@ describe("buildSidebarNavigation", () => {
 
   it("keeps session-local unread separate from durable follow-up on thread rows", () => {
     expect(
-      buildChatThreadNavigation([
+      buildFolderlessThreadNavigation([
         {
           followUpOpen: true,
           lastSequence: 4,
@@ -562,7 +562,7 @@ describe("buildSidebarNavigation", () => {
   });
 
   it("marks a row whose agent waits on its own approval as needing the person, not working", () => {
-    const [waiting] = buildChatThreadNavigation([
+    const [waiting] = buildFolderlessThreadNavigation([
       {
         awaitingInput: true,
         liveStep: { kind: "tool", tool: "Command", argument: "bun run test" },
@@ -576,7 +576,7 @@ describe("buildSidebarNavigation", () => {
   });
 
   it("marks a row whose turn waits on a question as needing the person's answer", () => {
-    const [waiting] = buildChatThreadNavigation([
+    const [waiting] = buildFolderlessThreadNavigation([
       {
         awaitingInput: true,
         awaitingKind: "user-input",
@@ -589,7 +589,7 @@ describe("buildSidebarNavigation", () => {
   });
 
   it("carries a running turn's start time and latest step onto the row, and nothing when idle", () => {
-    const [running, idle] = buildChatThreadNavigation([
+    const [running, idle] = buildFolderlessThreadNavigation([
       {
         executing: true,
         liveStep: { kind: "tool", tool: "Command", argument: "bun run test" },
@@ -624,7 +624,7 @@ describe("buildSidebarNavigation", () => {
 
   it("marks a row working while the host projects the thread as executing", () => {
     expect(
-      buildChatThreadNavigation([
+      buildFolderlessThreadNavigation([
         {
           executing: true,
           followUpOpen: true,
@@ -661,7 +661,7 @@ describe("buildSidebarNavigation", () => {
 
   it("forwards last activity when the source includes updatedAt", () => {
     expect(
-      buildChatThreadNavigation([
+      buildFolderlessThreadNavigation([
         {
           readSequence: 0,
           threadId: "00000000-0000-4000-8000-000000000101",
@@ -680,7 +680,7 @@ describe("buildSidebarNavigation", () => {
 
   it("forwards the source provider instance so the shared row can resolve its mark", () => {
     expect(
-      buildChatThreadNavigation([
+      buildFolderlessThreadNavigation([
         {
           providerInstanceId: "00000000-0000-4000-8000-000000000901",
           readSequence: 0,
@@ -699,7 +699,7 @@ describe("buildSidebarNavigation", () => {
 
   it("passes lineageParentThreadId through when the source carries it", () => {
     expect(
-      buildChatThreadNavigation([
+      buildFolderlessThreadNavigation([
         {
           lineageParentThreadId: "00000000-0000-4000-8000-000000000100",
           readSequence: 0,
@@ -718,7 +718,7 @@ describe("buildSidebarNavigation", () => {
 
   it("omits lineageParentThreadId when the source does not carry it", () => {
     expect(
-      buildChatThreadNavigation([
+      buildFolderlessThreadNavigation([
         {
           readSequence: 0,
           threadId: "00000000-0000-4000-8000-000000000101",
@@ -730,7 +730,7 @@ describe("buildSidebarNavigation", () => {
 
   it("omits unread when lastSequence is absent", () => {
     expect(
-      buildChatThreadNavigation([
+      buildFolderlessThreadNavigation([
         {
           readSequence: 0,
           threadId: "00000000-0000-4000-8000-000000000101",
@@ -813,7 +813,7 @@ function descriptorIds(
 
 describe("a Chat thread stopped on a usage limit", () => {
   it("carries the host's limit fact onto its sidebar row", () => {
-    const [row] = buildChatThreadNavigation([
+    const [row] = buildFolderlessThreadNavigation([
       { threadId: "thread-a", title: "Planning", readSequence: 0, limited: {} },
     ]);
     expect(row?.limited).toEqual({});

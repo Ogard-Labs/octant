@@ -22,7 +22,7 @@ export * from "./workFileListingClient";
 export * from "./workPromotionClient";
 export * from "./workRequestClient";
 export * from "./pendingRequestClient";
-export * from "./workThreadClient";
+export * from "./folderThreadClient";
 export * from "./workTurnClient";
 export * from "./contextClient";
 export * from "./discoveryClient";

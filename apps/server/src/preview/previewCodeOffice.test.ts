@@ -101,7 +101,7 @@ async function fixture(
         head: { kind: "branch", name: "feature", oid: "a".repeat(40) },
       })
     : initial;
-  const { owner: work, work: workThread, context: workContext } = documentTask("work", root);
+  const { owner: work, work: folderThread, context: workContext } = documentTask("work", root);
   const workWindow = decodeWindowId(randomUUID());
   const workWorkspace = workspaceFor(workContext, workWindow, root);
   const artifacts = new Map<WorkArtifactEntry["artifactId"], WorkArtifactEntry>();
@@ -364,7 +364,7 @@ async function fixture(
         readShellSettings: () => undefined,
         readThreadWithCheckout: () => state.thread,
       },
-      readThread: (id) => (id === workThread.id ? workThread : undefined),
+      readThread: (id) => (id === folderThread.id ? folderThread : undefined),
       runningAccess: () => undefined,
       effectiveCode: () => (state.canOpen ? state.posture : undefined),
       artifacts: { snapshot: () => artifacts },

@@ -27,7 +27,7 @@ import type {
   CodeBootstrap,
   CodeCheckoutId,
   CodeRelativePath,
-  CodeThreadView,
+  CheckoutThreadView,
 } from "@octant/contracts/code";
 import type { ProjectSummary } from "@octant/contracts";
 import type { ProjectTerminalClient } from "@octant/client-runtime/project-terminal-client";
@@ -110,7 +110,7 @@ export interface ThreadUtilityDockContentProps {
    */
   readonly codeController?: CodeController;
   /** The Code thread as its own controller last read it. */
-  readonly codeThreadView?: CodeThreadView;
+  readonly checkoutThreadView?: CheckoutThreadView;
   /** Settings › Editor & terminal's diff layout, the default while the thread has no stored choice. */
   readonly codeDiffLayout?: CodeBootstrap["settings"]["defaultDiffLayout"];
   readonly codeProviderGroups?: ReadonlyArray<PickerGroup>;

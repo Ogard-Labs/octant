@@ -31,7 +31,7 @@ function harnessFor(stored: {
         }) as never,
       readProviderInstance: () => ({ enabled: true }) as never,
     },
-    workThreads: { read: () => undefined },
+    folderThreads: { read: () => undefined },
     readThreadTaint: () => ({ externalContentIngested: false }) as never,
   });
 }
@@ -89,7 +89,7 @@ describe("native harness authority", () => {
 });
 
 describe("native harness authority for a Work thread on a server", () => {
-  const workThread = {
+  const folderThread = {
     id: threadId,
     lifecycle: "active",
     projectId,
@@ -106,9 +106,9 @@ describe("native harness authority for a Work thread on a server", () => {
         readThreadWithCheckout: () => undefined,
         readProviderInstance: () => ({ enabled: true }) as never,
       },
-      workThreads: { read: () => workThread },
+      folderThreads: { read: () => folderThread },
       readThreadTaint: () => ({ externalContentIngested: false }) as never,
-      holdsServerWorkThread: () => holds,
+      holdsServerFolderThread: () => holds,
       runningWorkTurnAccess: () => running,
     });
   let running: "plan" | "full-access" | undefined;

@@ -1,4 +1,4 @@
-import { decodeNativeHarnessSessionView, type ChatThreadView } from "@octant/contracts";
+import { decodeNativeHarnessSessionView, type FolderlessThreadView } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import { chatAnswers, sessionAnswers } from "./threadAnswers";
 
@@ -88,7 +88,7 @@ describe("sessionAnswers", () => {
 
 describe("chatAnswers", () => {
   const chat = (answeredQuestions: ReadonlyArray<object>) =>
-    ({ turns: [{ attempts: [{}, { answeredQuestions }] }] }) as unknown as ChatThreadView;
+    ({ turns: [{ attempts: [{}, { answeredQuestions }] }] }) as unknown as FolderlessThreadView;
 
   it("reads a set as the choices it made, and never shows a secret", () => {
     const answers = chatAnswers(

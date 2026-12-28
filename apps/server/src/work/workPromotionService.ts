@@ -49,14 +49,14 @@ export interface WorkPromotionProjectPort {
 /**
  * Port for creating the linked Code thread on approval. Implementations MUST
  * be idempotent on `proposalId`: calling `createApprovalGatedThread` twice
- * with the same `proposalId` returns the same `codeThreadId`. `cancelCodeThread`
+ * with the same `proposalId` returns the same `checkoutThreadId`. `cancelCheckoutThread`
  * is best-effort cleanup for the race where a concurrent dismiss/expire wins
  * after thread creation; it MUST be idempotent and safe to call even if no
  * thread was created. The promotion event journal remains the authoritative
  * record of the approval; the port merely creates and reclaims the side
  * effect that the journal records.
  */
-export interface WorkPromotionCodeThreadPort {
+export interface WorkPromotionCheckoutThreadPort {
   createApprovalGatedThread(input: {
     readonly authenticatedWindowId: WindowId;
     readonly proposalId: WorkPromotionProposalId;
@@ -67,11 +67,11 @@ export interface WorkPromotionCodeThreadPort {
     readonly permissionPersistence: PermissionPersistence;
     readonly originSummary: string;
     readonly originArtifactRefs: ReadonlyArray<WorkArtifactRef>;
-  }): Promise<{ codeThreadId: ThreadId }>;
-  cancelCodeThread(input: {
+  }): Promise<{ checkoutThreadId: ThreadId }>;
+  cancelCheckoutThread(input: {
     readonly authenticatedWindowId: WindowId;
     readonly proposalId: WorkPromotionProposalId;
-    readonly codeThreadId: ThreadId;
+    readonly checkoutThreadId: ThreadId;
   }): Promise<void>;
 }
 
@@ -88,7 +88,7 @@ export interface WorkPromotionEventStorePort {
 
 export interface WorkPromotionServiceOptions {
   readonly projects: WorkPromotionProjectPort;
-  readonly codeThreads: WorkPromotionCodeThreadPort;
+  readonly checkoutThreads: WorkPromotionCheckoutThreadPort;
   readonly projection: WorkPromotionProjection;
   readonly eventStore: WorkPromotionEventStorePort;
   readonly actor: typeof EventActor.Type;
@@ -148,7 +148,7 @@ function mapEventStoreFailure(
  */
 export class WorkPromotionService {
   readonly #projects: WorkPromotionProjectPort;
-  readonly #codeThreads: WorkPromotionCodeThreadPort;
+  readonly #checkoutThreads: WorkPromotionCheckoutThreadPort;
   readonly #projection: WorkPromotionProjection;
   readonly #eventStore: WorkPromotionEventStorePort;
   readonly #actor: typeof EventActor.Type;
@@ -157,7 +157,7 @@ export class WorkPromotionService {
 
   constructor(options: WorkPromotionServiceOptions) {
     this.#projects = options.projects;
-    this.#codeThreads = options.codeThreads;
+    this.#checkoutThreads = options.checkoutThreads;
     this.#projection = options.projection;
     this.#eventStore = options.eventStore;
     this.#clock = options.clock;
@@ -322,7 +322,7 @@ export class WorkPromotionService {
       return failure("stale", "The Git branch or remote changed. Reload the project details.");
     }
 
-    let created: { codeThreadId: ThreadId };
+    let created: { checkoutThreadId: ThreadId };
     const authenticatedWindowId = this.#authenticatedWindowId?.();
     if (authenticatedWindowId === undefined) {
       return failure(
@@ -331,7 +331,7 @@ export class WorkPromotionService {
       );
     }
     try {
-      created = await this.#codeThreads.createApprovalGatedThread({
+      created = await this.#checkoutThreads.createApprovalGatedThread({
         authenticatedWindowId,
         proposalId: command.proposalId,
         targetCodeProjectId: entry.proposal.targetCodeProjectId,
@@ -359,13 +359,13 @@ export class WorkPromotionService {
       ...entry.proposal,
       status: "approved",
       decidedAt,
-      linkedCodeThreadId: created.codeThreadId,
+      linkedCodeThreadId: created.checkoutThreadId,
       version: nextVersion,
     });
     const frame: WorkPromotionFrame = {
       kind: "approved",
       proposal: approvedProposal,
-      linkedCodeThreadId: created.codeThreadId,
+      linkedCodeThreadId: created.checkoutThreadId,
     };
     try {
       this.#eventStore.append({
@@ -376,7 +376,7 @@ export class WorkPromotionService {
     } catch (error) {
       // Only cancel the created thread when a concurrent dismiss/expire
       // terminally won the race. If another approve won (same idempotent
-      // thread), the projection shows approved with this codeThreadId and
+      // thread), the projection shows approved with this checkoutThreadId and
       // the thread is legitimately linked. If the journal failed
       // transiently, the proposal is still proposed and a retry binds to
       // the same idempotent thread, so we must NOT cancel it.
@@ -384,7 +384,11 @@ export class WorkPromotionService {
       const terminallyDismissedOrExpired =
         current?.proposal.status === "dismissed" || current?.proposal.status === "expired";
       if (terminallyDismissedOrExpired) {
-        await this.#cancelThread(command.proposalId, created.codeThreadId, authenticatedWindowId);
+        await this.#cancelThread(
+          command.proposalId,
+          created.checkoutThreadId,
+          authenticatedWindowId,
+        );
       }
       return mapEventStoreFailure(error, "Promotion proposal was concurrently modified.");
     }
@@ -392,7 +396,7 @@ export class WorkPromotionService {
     return ok({
       kind: "work-promotion-approved",
       proposal: approvedProposal,
-      linkedCodeThreadId: created.codeThreadId,
+      linkedCodeThreadId: created.checkoutThreadId,
     });
   }
 
@@ -456,14 +460,14 @@ export class WorkPromotionService {
 
   async #cancelThread(
     proposalId: WorkPromotionProposalId,
-    codeThreadId: ThreadId,
+    checkoutThreadId: ThreadId,
     authenticatedWindowId: WindowId,
   ): Promise<void> {
     try {
-      await this.#codeThreads.cancelCodeThread({
+      await this.#checkoutThreads.cancelCheckoutThread({
         authenticatedWindowId,
         proposalId,
-        codeThreadId,
+        checkoutThreadId,
       });
     } catch {
       // Best-effort cleanup; an orphan thread is recoverable through GC.

@@ -3,7 +3,7 @@ import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AgentRunChildCodeThreads } from "./agentRunChildCodeThreads";
+import { AgentRunChildCheckoutThreads } from "./agentRunChildCheckoutThreads";
 import {
   ChildBootedDeviceLedger,
   childAndroidTools,
@@ -24,7 +24,7 @@ beforeEach(async () => {
 afterEach(() => rm(directory, { recursive: true, force: true }));
 
 const threads = () =>
-  new AgentRunChildCodeThreads({
+  new AgentRunChildCheckoutThreads({
     readThread: (id) =>
       String(id) === CHILD_PARENT
         ? ({

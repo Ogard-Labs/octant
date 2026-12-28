@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, AppState, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../ui/Text";
 import {
-  loadMobileCodeThread,
+  loadMobileCheckoutThread,
   loadMobilePullRequestDiff,
   MobileInboxFailure,
   observeMobilePullRequest,
@@ -99,7 +99,7 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
     setOpenedFile(undefined);
     setDiffState({ status: "idle" });
     try {
-      const thread = await loadMobileCodeThread(props.transport, props.threadId);
+      const thread = await loadMobileCheckoutThread(props.transport, props.threadId);
       const next = await observeMobilePullRequest({
         transport: props.transport,
         threadId: thread.id,

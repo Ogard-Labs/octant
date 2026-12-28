@@ -65,7 +65,7 @@ afterEach(() => {
     rmSync(directory, { recursive: true, force: true });
 });
 
-function codeThread(id: string, overrides: Record<string, unknown> = {}): ThreadWithCheckout {
+function checkoutThread(id: string, overrides: Record<string, unknown> = {}): ThreadWithCheckout {
   return decodeThreadWithCheckout({
     id,
     projectId: PROJECT,
@@ -107,9 +107,9 @@ function world() {
   return {
     connection: openStore(),
     threads: new Map<string, ThreadWithCheckout>([
-      [COORDINATOR, codeThread(COORDINATOR, { coordinator: true, messageWake: true })],
-      [WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR })],
-      [OTHER_WORKER, codeThread(OTHER_WORKER, { coordinatorThreadId: COORDINATOR })],
+      [COORDINATOR, checkoutThread(COORDINATOR, { coordinator: true, messageWake: true })],
+      [WORKER, checkoutThread(WORKER, { coordinatorThreadId: COORDINATOR })],
+      [OTHER_WORKER, checkoutThread(OTHER_WORKER, { coordinatorThreadId: COORDINATOR })],
     ]),
     states: new Map<string, "working" | "waiting-for-person" | "idle">(),
     turns: new Map<string, CoordinatorTurn>(),
@@ -512,7 +512,7 @@ describe("who a worker's request asks", () => {
 
   it("refuses a thread that is no coordinator's worker and records nothing", async () => {
     const place = world();
-    place.threads.set(STRANGER, codeThread(STRANGER));
+    place.threads.set(STRANGER, checkoutThread(STRANGER));
     const host = startHost(place);
     expect((await host.escalate("blocked", {}, STRANGER)).isError).toBe(true);
     expect((await host.escalate("blocked", {}, COORDINATOR)).isError).toBe(true);

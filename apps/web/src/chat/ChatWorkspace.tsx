@@ -46,7 +46,7 @@ import {
   type ChatAttempt,
   type ChatResearchRouting,
   type ThreadWithoutFolder,
-  type ChatThreadView,
+  type FolderlessThreadView,
   type ChatTurnId,
 } from "@octant/contracts/chat";
 import type {
@@ -110,7 +110,7 @@ import {
   type ChatComposerResearchBackend,
 } from "./ChatComposer";
 import { attemptCanForceStop } from "./attemptForceStop";
-import { ChatThreadActionsMenu } from "./ChatThreadActionsMenu";
+import { FolderlessThreadActionsMenu } from "./FolderlessThreadActionsMenu";
 import { ThreadReplyDetailMenu } from "../transcript/ThreadReplyDetail";
 import { ThreadTranscriptScope } from "../transcript/ThreadTranscriptScope";
 import type { CitedFile } from "../markdown/citedFile";
@@ -370,7 +370,9 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
 }
 
 // Load context and tool integrations only after the host identifies ordinary Chat.
-function OrdinaryChatWorkspace(props: ChatWorkspaceProps & { readonly view: ChatThreadView }) {
+function OrdinaryChatWorkspace(
+  props: ChatWorkspaceProps & { readonly view: FolderlessThreadView },
+) {
   const readOnly = props.readOnly === true;
   const view = props.view;
   const archiveRestore = useArchivedThreadRestore();
@@ -1897,7 +1899,7 @@ function OrdinaryChatWorkspace(props: ChatWorkspaceProps & { readonly view: Chat
               {...(headerActionsPlace === undefined ? {} : { "data-menu-in-pane-header": "true" })}
             >
               <h1 className="sr-only">{view.thread.title}</h1>
-              <ChatThreadActionsMenu
+              <FolderlessThreadActionsMenu
                 {...(headerActionsPlace === undefined ? {} : { triggerPlace: headerActionsPlace })}
                 {...(readOnly || !props.onOpenCanvas ? {} : { onOpenCanvas: props.onOpenCanvas })}
                 {...(readOnly || props.moveToProject === undefined
@@ -2125,7 +2127,7 @@ function OrdinaryChatWorkspace(props: ChatWorkspaceProps & { readonly view: Chat
               {...(canvasClient === undefined
                 ? {}
                 : {
-                    beforeReply: (turn: ChatThreadView["turns"][number]) => {
+                    beforeReply: (turn: FolderlessThreadView["turns"][number]) => {
                       const cards = canvasPlacement.beforeReply.get(String(turn.id));
                       return cards === undefined ? undefined : (
                         <ThreadCanvases
@@ -2151,7 +2153,7 @@ function OrdinaryChatWorkspace(props: ChatWorkspaceProps & { readonly view: Chat
               {...(canvasClient === undefined && imageClient === undefined
                 ? {}
                 : {
-                    afterTurn: (turn: ChatThreadView["turns"][number]) => (
+                    afterTurn: (turn: FolderlessThreadView["turns"][number]) => (
                       <>
                         {canvasClient === undefined ? null : (
                           <ThreadCanvases
@@ -3070,7 +3072,7 @@ function OrdinaryChatWorkspace(props: ChatWorkspaceProps & { readonly view: Chat
 function recoverClaimedAttachments(
   attachments: ReadonlyArray<PendingAttachment>,
   mounted: boolean,
-  threadId: ChatThreadView["thread"]["id"],
+  threadId: FolderlessThreadView["thread"]["id"],
   pendingRef: React.MutableRefObject<ReadonlyArray<PendingAttachment>>,
   discardRef: React.MutableRefObject<ChatController["discard"]>,
 ): void {
@@ -3113,13 +3115,13 @@ const FORCE_STOP_AFTER_MS = 10_000;
  * may have gone into that turn. A turn parked on a usage limit runs nothing a
  * message could go into.
  */
-function turnTakesMessages(view: ChatThreadView): boolean {
+function turnTakesMessages(view: FolderlessThreadView): boolean {
   if (latestActiveAttempt(view) !== undefined) return true;
   const tail = view.turns.at(-1)?.attempts.at(-1);
   return tail?.outcome === "waiting" && tail.usageLimit === undefined;
 }
 
-function latestActiveAttempt(view: ChatThreadView): ChatAttempt | undefined {
+function latestActiveAttempt(view: FolderlessThreadView): ChatAttempt | undefined {
   for (let turnIndex = view.turns.length - 1; turnIndex >= 0; turnIndex -= 1) {
     const turn = view.turns[turnIndex];
     if (turn === undefined) continue;
@@ -3135,7 +3137,7 @@ function latestActiveAttempt(view: ChatThreadView): ChatAttempt | undefined {
 
 function providerPresentation(
   snapshot: ProviderRegistrySnapshot | undefined,
-  view: ChatThreadView,
+  view: FolderlessThreadView,
 ) {
   const available: Array<{
     readonly instance: ProviderRegistrySnapshot["instances"][number];
@@ -3220,7 +3222,7 @@ function providerPresentation(
 function researchBackend(
   controller: ChatController,
   observation: ProviderObservedState | undefined,
-  view: ChatThreadView,
+  view: FolderlessThreadView,
 ): ChatComposerResearchBackend {
   if (!view.thread.researchEnabled) return { kind: "disabled" };
   // For Foundry, the provider-level appManagedTools stays "unsupported" and
@@ -3259,7 +3261,7 @@ function researchBackend(
 
 /** The person's own prompts in a Chat thread, newest first: none that anyone else sent. */
 function chatPromptsNewestFirst(
-  view: ChatThreadView,
+  view: FolderlessThreadView,
   senderOf: ChatTurnSender,
 ): ReadonlyArray<SentPrompt> {
   const bodies = new Map(

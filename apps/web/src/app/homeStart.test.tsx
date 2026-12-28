@@ -58,7 +58,7 @@ function input(computerSnapshots: HomeStartInput["computerSnapshots"]): HomeStar
     chatClient: stubClient,
     codeCheckouts: none,
     codeClient: stubClient,
-    codeThreads: none,
+    checkoutThreads: none,
     computerSnapshots,
     feedRevision: 0,
     githubPullRequestCapability: noPullRequests,

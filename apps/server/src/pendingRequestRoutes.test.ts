@@ -26,7 +26,7 @@ import { Schema } from "effect";
 import { describe, expect, it, vi } from "vitest";
 import { createRemoteDevicePrincipal } from "./clientPrincipal";
 import {
-  chatThreadStandsInProject,
+  folderlessThreadStandsInProject,
   windowReachesPromptThread,
 } from "./extensions/pairedDeviceApprovalAuthority";
 import { ExtensionToolApprovalService } from "./extensions/extensionToolApprovalService";
@@ -587,20 +587,23 @@ describe("pending request route", () => {
   });
 
   it("lists a Chat turn's MCP prompt the host raised with no window to every local window, which answers it once", async () => {
-    const chatThreadId = "00000000-0000-4000-8000-000000000921";
+    const folderlessThreadId = "00000000-0000-4000-8000-000000000921";
     const approvalId = "00000000-0000-4000-8000-000000000922";
-    let chatThread: { lifecycle: string; projectId?: string } | undefined = { lifecycle: "active" };
+    let folderlessThread: { lifecycle: string; projectId?: string } | undefined = {
+      lifecycle: "active",
+    };
     const approvals = new ExtensionToolApprovalService({
       uuid: () => approvalId,
       now: () => Date.parse("2026-10-06T08:06:00.000Z"),
       isHostScope: isRoutineHostScope,
       threadAuthorityIsCurrent: (thread, project) =>
-        thread === chatThreadId && chatThreadStandsInProject(chatThread, project),
+        thread === folderlessThreadId && folderlessThreadStandsInProject(folderlessThread, project),
       windowCanReachThread: (_scope, thread, project) =>
         windowReachesPromptThread(
           { threadId: thread, projectId: project },
           {
-            readThreadWithoutFolder: (id) => (id === chatThreadId ? chatThread : undefined),
+            readThreadWithoutFolder: (id) =>
+              id === folderlessThreadId ? folderlessThread : undefined,
             readProject: () => undefined,
             windowDrivesProjectThread: () => false,
           },
@@ -621,7 +624,7 @@ describe("pending request route", () => {
             threadSecrets: [],
           },
           (id) =>
-            id === chatThreadId && chatThread?.lifecycle === "active"
+            id === folderlessThreadId && folderlessThread?.lifecycle === "active"
               ? { mode: "chat", title: "Morning digest" }
               : undefined,
         ),
@@ -630,7 +633,7 @@ describe("pending request route", () => {
     // own scope, since no window sent the turn.
     const call = approvals.request({
       windowId: ROUTINE_HOST_SCOPE_ID,
-      threadId: chatThreadId,
+      threadId: folderlessThreadId,
       extensionId: "00000000-0000-4000-8000-000000000923",
       packageId: "00000000-0000-4000-8000-000000000924",
       componentId: "linear",
@@ -646,7 +649,7 @@ describe("pending request route", () => {
         kind: "tool-approval",
         askId: approvalId,
         mode: "chat",
-        threadId: chatThreadId,
+        threadId: folderlessThreadId,
         threadTitle: "Morning digest",
         requestedAt: "2026-10-06T08:06:00.000Z",
         text: "Run search_issues from Linear?",
@@ -655,7 +658,7 @@ describe("pending request route", () => {
     ]);
     // The card the row opens carries the same prompt, unrememberable.
     expect(approvals.list({ kind: "local-window", scopeId: windowId })).toEqual([
-      expect.objectContaining({ approvalId, threadId: chatThreadId, rememberable: false }),
+      expect.objectContaining({ approvalId, threadId: folderlessThreadId, rememberable: false }),
     ]);
 
     const answer = { approvalId: body.asks[0].askId, decision: "approved" } as const;
@@ -667,7 +670,7 @@ describe("pending request route", () => {
     // Archived while it waits, nobody can answer the next one, and it is released.
     const withdrawn = approvals.request({
       windowId: ROUTINE_HOST_SCOPE_ID,
-      threadId: chatThreadId,
+      threadId: folderlessThreadId,
       extensionId: "00000000-0000-4000-8000-000000000923",
       packageId: "00000000-0000-4000-8000-000000000924",
       componentId: "linear",
@@ -676,9 +679,9 @@ describe("pending request route", () => {
       mcpToolName: "search_issues",
       inputJson: "{}",
     });
-    chatThread = { lifecycle: "archived" };
+    folderlessThread = { lifecycle: "archived" };
     expect(approvals.list({ kind: "local-window", scopeId: windowId })).toEqual([]);
-    approvals.withdrawThread(chatThreadId);
+    approvals.withdrawThread(folderlessThreadId);
     await expect(withdrawn).resolves.toBe(false);
   });
 

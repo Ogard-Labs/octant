@@ -113,7 +113,7 @@ export interface ServerCodeProjectBindings {
   /** Whether a server Project holds Work threads; a window binds one as it binds a Code one. */
   readonly hasWork?: (projectId: ProjectId) => boolean;
   /** Whether the Work thread runs in a server Work Project, on the binding that Project derives. */
-  readonly holdsWorkThread?: (thread: ThreadWithFolderGrant) => boolean;
+  readonly holdsFolderThread?: (thread: ThreadWithFolderGrant) => boolean;
 }
 
 const NO_SERVER_CODE_PROJECTS: ServerCodeProjectBindings = {
@@ -1517,7 +1517,7 @@ function resolveTabContext(
   if (tab.kind === "work-thread") {
     const thread = readThreadWithFolderGrant?.(tab.threadId);
     if (thread === undefined) return undefined;
-    if (thread.lifecycle === "active" && server.holdsWorkThread?.(thread) === true) {
+    if (thread.lifecycle === "active" && server.holdsFolderThread?.(thread) === true) {
       return { host: LOCAL_HOST_ID, mode: "work", projectId: thread.projectId, boundRoot: null };
     }
     const project = persistence.readProject(thread.projectId);

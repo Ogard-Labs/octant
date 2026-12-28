@@ -30,7 +30,7 @@ export interface CodeSettingsProjectionRow {
  * provider turn is journaled on `code-operation`, so it never touches the
  * thread row's `aggregate_version` or `updated_at`.
  */
-export interface CodeThreadActivityProjectionRow {
+export interface CheckoutThreadActivityProjectionRow {
   readonly thread_id: string;
   readonly schema_version: number;
   readonly last_sequence: number;

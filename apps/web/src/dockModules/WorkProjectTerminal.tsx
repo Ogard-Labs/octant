@@ -31,9 +31,9 @@ export function WorkProjectTerminal(props: {
   readonly client: ProjectTerminalClient;
   readonly projectId: ProjectId;
   readonly tabId: string;
-  readonly workThreadId: ThreadId;
+  readonly folderThreadId: ThreadId;
 }) {
-  const { client, projectId, tabId, workThreadId } = props;
+  const { client, projectId, tabId, folderThreadId } = props;
   const closeTab = useContext(TerminalTabCloseContext);
   const activated = useTabActivatedThisSession(workspaceDockTabId(tabId, "terminal"));
   const [asked, setAsked] = useState(false);
@@ -41,7 +41,7 @@ export function WorkProjectTerminal(props: {
   const [shell, setShell] = useState<Shell>({ kind: "starting" });
   const mayStart = activated || asked;
   useEffect(() => {
-    const place = { projectId, workThreadId: String(workThreadId), tabId };
+    const place = { projectId, folderThreadId: String(folderThreadId), tabId };
     let current = true;
     const start = async () => {
       if (!mayStart) {
@@ -76,7 +76,7 @@ export function WorkProjectTerminal(props: {
           terminalId,
           columns: 100,
           rows: 30,
-          workThreadId,
+          workThreadId: folderThreadId,
         });
         if (started.kind === "project-terminal-refused") {
           forget();
@@ -150,7 +150,7 @@ export function WorkProjectTerminal(props: {
     return () => {
       current = false;
     };
-  }, [attempt, client, mayStart, projectId, tabId, workThreadId]);
+  }, [attempt, client, mayStart, projectId, tabId, folderThreadId]);
 
   if (shell.kind === "starting") {
     return <OctantEmpty state="loading" title="Starting the Project terminal" />;
@@ -185,7 +185,7 @@ export function WorkProjectTerminal(props: {
         live
         {...(closeTab === undefined ? {} : { onCloseTab: closeTab })}
         onRunningProgram={(program) =>
-          publishRunningProgram(dockTerminalTabKey(tabId, String(workThreadId)), program)
+          publishRunningProgram(dockTerminalTabKey(tabId, String(folderThreadId)), program)
         }
         projectId={projectId}
         startedHere={shell.startedHere}

@@ -6,8 +6,8 @@ import {
 } from "../composer/composerThreadDraftStore";
 import { ChatClientFailure, type ChatClient } from "@octant/client-runtime/chat-client";
 import type { ThreadMentionClient } from "@octant/client-runtime";
-import { decodeChatBootstrap, decodeChatThreadView } from "@octant/contracts/chat";
-import type { ChatThreadView } from "@octant/contracts/chat";
+import { decodeChatBootstrap, decodeFolderlessThreadView } from "@octant/contracts/chat";
+import type { FolderlessThreadView } from "@octant/contracts/chat";
 import type { SideChatSidecar } from "@octant/contracts";
 import { decodeWorkspaceTab } from "@octant/contracts/shell";
 import { act, render, screen, waitFor } from "@testing-library/react";
@@ -40,8 +40,8 @@ function sideChatTab(overrides: Record<string, unknown> = {}) {
   return tab;
 }
 
-function sidecarView(): ChatThreadView {
-  return decodeChatThreadView({
+function sidecarView(): FolderlessThreadView {
+  return decodeFolderlessThreadView({
     thread: {
       id: sidecarThreadId,
       title: "Side Chat about Release notes",
@@ -169,7 +169,7 @@ describe("SideChatWorkspaceTab", () => {
           digest: "a".repeat(64),
           byteLength: 13,
         };
-        return decodeChatThreadView({
+        return decodeFolderlessThreadView({
           ...sidecarView(),
           turns: [
             {
@@ -395,7 +395,7 @@ function answeredSidecar() {
     answerDigest: "b".repeat(64),
   };
   const view = sidecarView();
-  const answered = decodeChatThreadView({
+  const answered = decodeFolderlessThreadView({
     ...view,
     turns: [
       {

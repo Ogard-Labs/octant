@@ -50,7 +50,7 @@ describe("seeding Canvas fixtures", () => {
 
     const reopened = await inspect(dataDirectory, (persistence) =>
       outcome.threads.map((seeded) => {
-        const view = persistence.readChatThreadView(decodeThreadId(seeded.threadId));
+        const view = persistence.readFolderlessThreadView(decodeThreadId(seeded.threadId));
         const canvases = persistence.canvasProjection.byThread({
           mode: "chat",
           threadId: seeded.threadId,
@@ -116,7 +116,7 @@ describe("seeding Canvas fixtures", () => {
     const threads = await inspect(dataDirectory, (persistence) =>
       persistence.readThreadsWithoutFolder().map((thread) => ({
         id: String(thread.id),
-        turns: persistence.readChatThreadView(thread.id)?.turns.length,
+        turns: persistence.readFolderlessThreadView(thread.id)?.turns.length,
       })),
     );
     expect(threads).toEqual([{ id: outcome.threads[0]?.threadId, turns: 1 }]);

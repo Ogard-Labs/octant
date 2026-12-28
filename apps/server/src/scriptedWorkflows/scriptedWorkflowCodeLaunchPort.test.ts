@@ -30,7 +30,7 @@ import {
 import type { ScriptedWorkflowIngestionRecord } from "./scriptedWorkflowOutsideContent";
 import type {
   ScriptedWorkflowCodeReceiver,
-  ScriptedWorkflowCodeThreadCreation,
+  ScriptedWorkflowCheckoutThreadCreation,
 } from "./scriptedWorkflowHost";
 import { scriptedWorkflowThreadLinkId } from "./scriptedWorkflowEventStore";
 import type { ScriptedWorkflowFenceAnswer } from "./scriptedWorkflowOwnership";
@@ -51,7 +51,7 @@ function sha256(text: string): string {
   return createHash("sha256").update(Buffer.from(text, "utf8")).digest("hex");
 }
 
-function codeThread(id: string): ThreadWithCheckout {
+function checkoutThread(id: string): ThreadWithCheckout {
   return decodeThreadWithCheckout({
     id,
     projectId: PROJECT_ID,
@@ -99,12 +99,12 @@ class StubCode implements ScriptedWorkflowCodeReceiver {
   turns: string[] = [];
   hold: ReturnType<ScriptedWorkflowCodeReceiver["restartHold"]> = undefined;
   create: (
-    creation: ScriptedWorkflowCodeThreadCreation,
+    creation: ScriptedWorkflowCheckoutThreadCreation,
     options: { readonly signal: AbortSignal; readonly onCreationBoundary: () => void },
   ) => Promise<void> = async (creation, options) => {
     options.onCreationBoundary();
     this.calls.push(`worktree:${creation.threadId}`);
-    this.threads.set(creation.threadId, codeThread(creation.threadId));
+    this.threads.set(creation.threadId, checkoutThread(creation.threadId));
   };
   start: (command: Readonly<Record<string, unknown>>) => CodeOperationResult = (command) =>
     decodeCodeOperationResult({
@@ -334,7 +334,7 @@ describe("the Code launch port's send of a marked run", () => {
     });
     const claim = claimOf(h, runId);
     const thread = linkedThreadOf(h, runId);
-    s.code.threads.set(thread, codeThread(thread));
+    s.code.threads.set(thread, checkoutThread(thread));
     const marked = { ...h.run(runId), outsideContent: true };
     const send = () =>
       s.port.send({ claim, threadId: thread, request: REQUEST, run: marked, fence: () => CURRENT });
@@ -476,7 +476,7 @@ describe("the Code launch port's lookup", () => {
     const s = setup(h, runId);
     const claim = claimOf(h, runId);
     const thread = linkedThreadOf(h, runId);
-    s.code.threads.set(thread, codeThread(thread));
+    s.code.threads.set(thread, checkoutThread(thread));
     await s.port.lookup(claim);
     s.code.records.set(operationOf(claim), [
       started(thread),
@@ -503,7 +503,7 @@ describe("the Code launch port's send", () => {
 
     const s = setup(h, runId);
     const thread = linkedThreadOf(h, runId);
-    s.code.threads.set(thread, codeThread(thread));
+    s.code.threads.set(thread, checkoutThread(thread));
     const answer = await s.port.send({
       claim,
       threadId: thread,
@@ -571,7 +571,7 @@ describe("a Code continuation", () => {
     expect(continuation.slot).toBe("continuation-1");
     const s = setup(h, runId);
     const thread = linkedThreadOf(h, runId);
-    s.code.threads.set(thread, codeThread(thread));
+    s.code.threads.set(thread, checkoutThread(thread));
     const send = () =>
       s.port.send({
         claim: continuation,
@@ -599,7 +599,7 @@ describe("a Code continuation", () => {
     const { h, runId, stopped, continuation } = await continued();
     const code = new StubCode();
     const thread = linkedThreadOf(h, runId);
-    code.threads.set(thread, codeThread(thread));
+    code.threads.set(thread, checkoutThread(thread));
     code.records.set(operationOf(stopped), [started(thread)]);
     const holds = scriptedWorkflowCodePredecessorHolds(code, () => ({
       providerInstanceId: PROVIDER,
@@ -620,7 +620,7 @@ describe("a Code continuation", () => {
     const { h, runId, stopped, continuation } = await continued();
     const code = new StubCode();
     const thread = linkedThreadOf(h, runId);
-    code.threads.set(thread, codeThread(thread));
+    code.threads.set(thread, checkoutThread(thread));
     code.records.set(operationOf(stopped), [started(thread)]);
     const holds = scriptedWorkflowCodePredecessorHolds(code, () => ({
       providerInstanceId: PROVIDER,

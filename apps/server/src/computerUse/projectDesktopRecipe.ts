@@ -9,14 +9,14 @@ import type { DesktopLeaseOwner, DesktopRecipe, Project, ProjectId } from "@octa
  */
 export function readProjectDesktopRecipe(input: {
   readonly owner: DesktopLeaseOwner;
-  readonly codeThreadProject: (threadId: string) => ProjectId | undefined;
-  readonly workThreadProject?: (threadId: string) => ProjectId | undefined;
+  readonly checkoutThreadProject: (threadId: string) => ProjectId | undefined;
+  readonly folderThreadProject?: (threadId: string) => ProjectId | undefined;
   readonly readProject: (projectId: ProjectId) => Project | undefined;
 }): DesktopRecipe | undefined {
   const projectId =
     input.owner.mode === "code"
-      ? input.codeThreadProject(input.owner.threadId)
-      : input.workThreadProject?.(input.owner.threadId);
+      ? input.checkoutThreadProject(input.owner.threadId)
+      : input.folderThreadProject?.(input.owner.threadId);
   if (projectId === undefined) return undefined;
   const project = input.readProject(projectId);
   if (project === undefined || project.lifecycle !== "active") return undefined;

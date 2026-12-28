@@ -1312,7 +1312,7 @@ async function resolveThread(input: RunAgentCliCommandInput): Promise<string | u
   }
   if (input.command.threadId !== undefined) {
     resolvedMode = "chat";
-    return await openedChatThread(input, input.command.threadId);
+    return await openedFolderlessThread(input, input.command.threadId);
   }
   if (input.command.last) {
     const latest = (await listAgentThreads(input.session))[0];
@@ -1320,7 +1320,7 @@ async function resolveThread(input: RunAgentCliCommandInput): Promise<string | u
       input.stderr.write("There is no text conversation to continue yet.\n");
       return undefined;
     }
-    return await openedChatThread(input, String(latest.id));
+    return await openedFolderlessThread(input, String(latest.id));
   }
   if (
     (input.command.mode === "auto" || input.command.mode === "code") &&
@@ -1433,7 +1433,7 @@ function checkoutRoot(folder: string): string | undefined {
 }
 
 /** A Chat thread's id once this terminal's window has it open, so its session answers. */
-async function openedChatThread(
+async function openedFolderlessThread(
   input: RunAgentCliCommandInput,
   threadId: string,
 ): Promise<string | undefined> {

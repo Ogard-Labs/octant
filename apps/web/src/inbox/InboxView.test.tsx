@@ -119,10 +119,16 @@ describe("InboxView decisions", () => {
     await user.click(reply);
     await waitFor(() =>
       expect(clients.codeClient.executeOperation).toHaveBeenCalledWith(
-        expect.objectContaining({ kind: "start-provider-turn", threadId: pendingIds.codeThread }),
+        expect.objectContaining({
+          kind: "start-provider-turn",
+          threadId: pendingIds.checkoutThread,
+        }),
       ),
     );
-    expect(clients.codeClient.putEvidence).toHaveBeenCalledWith(pendingIds.codeThread, "Open it");
+    expect(clients.codeClient.putEvidence).toHaveBeenCalledWith(
+      pendingIds.checkoutThread,
+      "Open it",
+    );
     await waitFor(() =>
       expect(
         screen.queryByRole("group", { name: "Fix the parser asks you to decide" }),
@@ -170,7 +176,7 @@ describe("InboxView decisions", () => {
     expect(screen.getByRole("textbox")).toHaveValue("Use branch 2");
     await user.click(screen.getByRole("button", { name: "Reply" }));
     expect(clients.codeClient.putEvidence).toHaveBeenCalledExactlyOnceWith(
-      pendingIds.codeThread,
+      pendingIds.checkoutThread,
       "Open it\n\nUse branch 2",
     );
   });
@@ -379,7 +385,7 @@ describe("InboxView triage", () => {
       requestedAt: "2026-10-06T08:00:00.000Z",
       text: "Should I open an issue?",
       answer: {
-        threadId: pendingIds.codeThread,
+        threadId: pendingIds.checkoutThread,
         checkoutId: pendingIds.checkout,
         operationId: pendingIds.attempt,
       },
@@ -390,7 +396,7 @@ describe("InboxView triage", () => {
       attentionItems: [
         {
           signal: {
-            threadId: pendingIds.workThread,
+            threadId: pendingIds.folderThread,
             source: "work",
             reason: "question-asked",
             title: "Update report",
@@ -440,7 +446,7 @@ describe("InboxView triage", () => {
         attentionItems={[
           {
             signal: {
-              threadId: pendingIds.codeThread,
+              threadId: pendingIds.checkoutThread,
               reason: "approval-required",
               title: "Duplicate approval",
               source: "code",
@@ -599,7 +605,7 @@ describe("InboxView waiting agent approvals", () => {
         attentionItems={[
           {
             signal: {
-              threadId: pendingIds.workThread,
+              threadId: pendingIds.folderThread,
               reason: "approval-required",
               title: "Quarterly report",
               source: "work",
@@ -627,7 +633,7 @@ describe("InboxView waiting agent approvals", () => {
         attentionItems={[
           {
             signal: {
-              threadId: pendingIds.workThread,
+              threadId: pendingIds.folderThread,
               reason: "question-asked",
               title: "Quarterly report",
               source: "work",
@@ -656,7 +662,7 @@ describe("InboxView waiting agent approvals", () => {
         attentionItems={[
           {
             signal: {
-              threadId: pendingIds.workThread,
+              threadId: pendingIds.folderThread,
               reason: "approval-required",
               title: "Quarterly report",
               source: "work",

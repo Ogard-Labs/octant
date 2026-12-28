@@ -11,7 +11,7 @@ import {
   type WorkAccess,
   type ThreadWithFolderGrant,
 } from "@octant/contracts";
-import { permissionModeOf, workThreadAccessOfMode } from "@octant/domain";
+import { permissionModeOf, folderAccessOfMode } from "@octant/domain";
 import type {
   ExternalContentIngestionResult,
   RecordExternalContentIngestionInput,
@@ -89,7 +89,7 @@ export function createPeerThreadActionsHost(
       return String(code.projectId) === String(projectId)
         ? {
             mode: "code" as const,
-            level: workThreadAccessOfMode(permissionModeOf(code)),
+            level: folderAccessOfMode(permissionModeOf(code)),
             providerInstanceId: code.providerInstanceId,
           }
         : undefined;

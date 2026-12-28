@@ -44,9 +44,9 @@ import {
 } from "../agentRun/agentRunParentContext";
 import { readImportedConversationHistoryWithForkAncestors } from "../agentRun/importedConversationHistory";
 import {
-  hydrateWorkThreadProjectionFromJournal,
-  WorkThreadProjection,
-} from "../work/workThreadProjection";
+  hydrateFolderThreadProjectionFromJournal,
+  FolderThreadProjection,
+} from "../work/folderThreadProjection";
 import {
   hydrateWorkCoordinatorProjectionFromJournal,
   WorkCoordinatorProjection,
@@ -80,9 +80,9 @@ export type FoundationsDependencies = Pick<ServerStart, "latencyStats" | "option
 export function wireFoundations(deps: FoundationsDependencies) {
   const { latencyStats, options, persistence } = deps;
 
-  const workThreadProjection = new WorkThreadProjection(persistence.connection);
+  const folderThreadProjection = new FolderThreadProjection(persistence.connection);
   requireJournalHydration(
-    hydrateWorkThreadProjectionFromJournal({
+    hydrateFolderThreadProjectionFromJournal({
       replay: (cursor) =>
         persistence.journal.replayAggregateType({
           ...Schema.decodeUnknownSync(ReplayCursor)({
@@ -91,7 +91,7 @@ export function wireFoundations(deps: FoundationsDependencies) {
           }),
           aggregateType: cursor.aggregateType ?? "work-thread",
         }),
-      projection: workThreadProjection,
+      projection: folderThreadProjection,
     }),
     "Work thread",
   );
@@ -239,7 +239,7 @@ export function wireFoundations(deps: FoundationsDependencies) {
   const zenDeskSlot: ZenDeskSlot = {};
   const readWindowReach = createWindowReachReader({
     persistence,
-    workThreads: workThreadProjection,
+    folderThreads: folderThreadProjection,
     zenDesk: zenDeskSlot,
   });
   const browserAuthority = new ServerBrowserAuthorityResolver({
@@ -247,7 +247,7 @@ export function wireFoundations(deps: FoundationsDependencies) {
     workspaceHostId: LOCAL_HOST_ID,
     persistence,
     readWindowReach,
-    workThreads: workThreadProjection,
+    folderThreads: folderThreadProjection,
     isPersonPairedDevice: (scopeId) => hostPersonDeviceScopes.deviceActor(scopeId) !== undefined,
   });
 
@@ -294,7 +294,7 @@ export function wireFoundations(deps: FoundationsDependencies) {
       readThread: (id) => persistence.readThreadWithCheckout(id),
       readActivity: (id) =>
         persistence
-          .readCodeThreadActivity()
+          .readCheckoutThreadActivity()
           .find((activity) => String(activity.threadId) === String(id)),
       conversation: (input) => codeBoardEventStore.conversation(input),
       readEvidence: (reference) => codeEvidence.read(reference),
@@ -348,7 +348,7 @@ export function wireFoundations(deps: FoundationsDependencies) {
 
   const conversationInputTransfer = createConversationInputTransfer(
     persistence,
-    workThreadProjection,
+    folderThreadProjection,
     providerRuntimeRegistry,
   );
   // Set by the continuation layer once both modes' turn paths exist.
@@ -360,14 +360,14 @@ export function wireFoundations(deps: FoundationsDependencies) {
   };
   // The one reading of Strict every gate uses, decided per launch and call.
   const strictReads = {
-    codeThread: (threadId) => persistence.readThreadWithCheckout(threadId as ThreadId),
-    workThread: (threadId) => workThreadProjection.read(threadId as ThreadId),
+    checkoutThread: (threadId) => persistence.readThreadWithCheckout(threadId as ThreadId),
+    folderThread: (threadId) => folderThreadProjection.read(threadId as ThreadId),
     project: (projectId) => {
       const project = persistence.readProject(projectId as ProjectId);
       return project?.type === "chat" ? undefined : project;
     },
     codeSettings: () => persistence.readCodeSettings()?.settings,
-    workSettings: () => workThreadProjection.settings(),
+    workSettings: () => folderThreadProjection.settings(),
   } satisfies StrictReads;
   const resolveThreadStrict = createStrictResolver(strictReads);
   const resolveProjectStrict = createProjectStrictResolver(strictReads);
@@ -406,7 +406,7 @@ export function wireFoundations(deps: FoundationsDependencies) {
     selectCodeConversation,
     workArtifactProjection,
     workCoordinatorProjection,
-    workThreadProjection,
+    folderThreadProjection,
     workTurnProjection,
     workTurnSnapshots,
     workTurnsCutOffByRestart,

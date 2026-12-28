@@ -18,12 +18,12 @@ import {
 } from "@octant/contracts";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import {
-  decodeStartWorkThreadTurnCommand,
+  decodeStartFolderThreadTurnCommand,
   decodeWorkTurnRequestId,
   type WorkTurnRequestId,
   type WorkTurnState,
   type WorkExternalInputReceipt,
-  type StartWorkThreadTurnCommand,
+  type StartFolderThreadTurnCommand,
 } from "@octant/contracts/work-turns";
 import { sameWorkExternalInput, workExternalInputReceipt } from "../work/workExternalInput";
 import { WorkTurnServiceError, type WorkTurnStartOptions } from "../work/workTurnService";
@@ -111,7 +111,7 @@ export function createAutomationWorkDispatchPort(
     available: true,
     unavailableReason: undefined,
     async createThread(input) {
-      return createWorkThread(options, input);
+      return createFolderThread(options, input);
     },
     async startOrRecoverFirstTurn(input) {
       return startOrRecover(options, input);
@@ -119,7 +119,7 @@ export function createAutomationWorkDispatchPort(
   };
 }
 
-async function createWorkThread(
+async function createFolderThread(
   options: CreateAutomationWorkDispatchPortOptions,
   input: {
     readonly run: AutomationThreadRun;
@@ -222,9 +222,9 @@ async function startOrRecover(
   const turnId = automationWorkTurnId(input.run);
   // A prompt the turn would refuse fails the run here, rather than throwing
   // past this port's failure path; nothing has been sent yet.
-  let command: ReturnType<typeof decodeStartWorkThreadTurnCommand>;
+  let command: ReturnType<typeof decodeStartFolderThreadTurnCommand>;
   try {
-    command = decodeStartWorkThreadTurnCommand({
+    command = decodeStartFolderThreadTurnCommand({
       kind: "start-work-thread-turn",
       requestId: decodeWorkTurnRequestId(String(input.firstTurnRequestId)),
       threadId: input.threadId,
@@ -396,7 +396,7 @@ async function startOrRecover(
 
 function matchesFileAcceptance(
   retained: WorkTurnState | undefined,
-  command: StartWorkThreadTurnCommand,
+  command: StartFolderThreadTurnCommand,
   expectedInput: WorkExternalInputReceipt | undefined,
 ): boolean {
   if (retained === undefined) return false;

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { decodeThreadId } from "@octant/contracts";
-import { AgentRunChildCodeThreads } from "./agentRunChildCodeThreads";
+import { AgentRunChildCheckoutThreads } from "./agentRunChildCheckoutThreads";
 import {
   childDebugTools,
   childLanguageTools,
@@ -41,7 +41,7 @@ const checkout = {
 } as never;
 
 function threadsFor(owned = true) {
-  return new AgentRunChildCodeThreads({
+  return new AgentRunChildCheckoutThreads({
     readThread: (id) => (String(id) === CHILD_PARENT ? parent : undefined),
     readCheckout: () => checkout,
     verifiedHead: async () => (owned ? "a".repeat(40) : undefined),

@@ -1175,7 +1175,7 @@ the model at another size.
   2. **Approval and question attention.** A pending approval, and the lead's
      own pending question, raise the same attention as a pending provider
      question: the thread's state, the Inbox, and the sidebar mark, and each
-     shows in the thread. `workThreadBoardService.test.ts` pins
+     shows in the thread. `folderBoardService.test.ts` pins
      that a Work thread parked on the lead's approval, live or after a
      restart, reads exactly as one parked on a question (same state, same
      board column), differing only in naming the wait an approval, and that

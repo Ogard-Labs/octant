@@ -8,7 +8,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   chats,
-  codeThreadId,
+  checkoutThreadId,
   codes,
   projectId,
   projects,
@@ -168,11 +168,11 @@ describe("the ordinary composer on a paired computer", () => {
     });
     const destinationLink = {
       hostId: decodeStableHostId(hostId),
-      threadId: decodeMentionableThreadId(String(codeThreadId)),
+      threadId: decodeMentionableThreadId(String(checkoutThreadId)),
       mode: "code" as const,
     };
     const baseCode = codes();
-    const initialView = await baseCode.thread(codeThreadId);
+    const initialView = await baseCode.thread(checkoutThreadId);
     let received = false;
     let subscriptionCount = 0;
     const updatedThread = {
@@ -181,7 +181,7 @@ describe("the ordinary composer on a paired computer", () => {
       updatedAt: "2026-11-16T10:01:00.000Z" as never,
     };
     const frame = {
-      threadId: codeThreadId,
+      threadId: checkoutThreadId,
       sequence: 1,
       event: { kind: "thread-updated", thread: updatedThread },
     } as never;
@@ -238,7 +238,7 @@ describe("the ordinary composer on a paired computer", () => {
       })),
       conversation: vi.fn(async () => ({
         version: 3 as const,
-        threadId: codeThreadId,
+        threadId: checkoutThreadId,
         turns: received ? [destinationTurn] : [],
         nextCursor: received ? 1 : 0,
         hasMore: false,
@@ -302,7 +302,7 @@ describe("the ordinary composer on a paired computer", () => {
     const destinationLink = {
       hostId: decodeStableHostId(hostId),
       mode: "code" as const,
-      threadId: decodeMentionableThreadId(codeThreadId),
+      threadId: decodeMentionableThreadId(checkoutThreadId),
     };
     const sent: URL[] = [];
     const bridge = await readyPairedBridge(sent, {
@@ -354,7 +354,7 @@ describe("the ordinary composer on a paired computer", () => {
     await waitFor(() =>
       expect(listVideo).toHaveBeenCalledWith({
         threadKind: "code-thread",
-        scopeId: codeThreadId,
+        scopeId: checkoutThreadId,
       }),
     );
   });

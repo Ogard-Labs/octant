@@ -19,7 +19,7 @@ import {
   pickerCatalogs,
   pickerGroupCarriesAppManagedTools,
   startedConversationPickerGroups,
-  startedCodeThreadPickerGroups,
+  startedCheckoutThreadPickerGroups,
   startedThreadPickerGroups,
   type ModelPickerInput,
 } from "./modelPickerPolicy";
@@ -1009,7 +1009,7 @@ describe("model picker policy", () => {
     it("keeps every other provider for a started Code thread, since a switch hands its conversation over", () => {
       expect(
         modelIds(
-          startedCodeThreadPickerGroups(groups, {
+          startedCheckoutThreadPickerGroups(groups, {
             providerInstanceId: fixed.id,
             modelId: decodeProviderModelId("m-b"),
           }),
@@ -1020,7 +1020,7 @@ describe("model picker policy", () => {
     it("still offers the other providers when the Code thread's own provider is gone", () => {
       expect(
         modelIds(
-          startedCodeThreadPickerGroups(groups, {
+          startedCheckoutThreadPickerGroups(groups, {
             providerInstanceId: "00000000-0000-4000-8000-000000000199" as never,
             modelId: decodeProviderModelId("m-a"),
           }),

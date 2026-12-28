@@ -26,13 +26,13 @@ import {
   decodeChatSettingsUpdated,
   decodeThreadWithoutFolder,
   decodeChatNavigationThread,
-  decodeChatThreadCreated,
+  decodeFolderlessThreadCreated,
   decodeThreadId,
   type ThreadId,
-  decodeChatThreadRewound,
-  decodeChatThreadUpdated,
-  decodeChatThreadView,
-  decodeChatThreadWindow,
+  decodeFolderlessThreadRewound,
+  decodeFolderlessThreadUpdated,
+  decodeFolderlessThreadView,
+  decodeFolderlessThreadWindow,
   decodeChatTurn,
   decodeChatTurnCreated,
   decodeChatTurnId,
@@ -52,8 +52,8 @@ import {
   type ChatSettings,
   type ChatNavigationThread,
   type ThreadWithoutFolder,
-  type ChatThreadView,
-  type ChatThreadWindow,
+  type FolderlessThreadView,
+  type FolderlessThreadWindow,
   type ChatTurnId,
   type ChatTranscriptSearchHit,
   type ChatTurn,
@@ -339,7 +339,7 @@ export class ChatProjection implements Projection {
 
   #applyThreadCreated(connection: SqliteConnection, event: EventEnvelope): void {
     assertEnvelope(event.aggregateType === "chat-thread");
-    const thread = decodeProjection(() => decodeChatThreadCreated(event.payload).thread);
+    const thread = decodeProjection(() => decodeFolderlessThreadCreated(event.payload).thread);
     assertEnvelope(String(thread.id) === String(event.aggregateId));
     this.#upsertThread(connection, thread, event, true);
     upsertSearch(connection).run(
@@ -353,7 +353,7 @@ export class ChatProjection implements Projection {
 
   #applyThreadUpdated(connection: SqliteConnection, event: EventEnvelope): void {
     assertEnvelope(event.aggregateType === "chat-thread");
-    const thread = decodeProjection(() => decodeChatThreadUpdated(event.payload).thread);
+    const thread = decodeProjection(() => decodeFolderlessThreadUpdated(event.payload).thread);
     assertEnvelope(
       String(thread.id) === String(event.aggregateId) && thread.version === event.aggregateVersion,
     );
@@ -376,7 +376,7 @@ export class ChatProjection implements Projection {
    */
   #applyThreadRewound(connection: SqliteConnection, event: EventEnvelope): void {
     assertEnvelope(event.aggregateType === "chat-thread");
-    const rewound = decodeProjection(() => decodeChatThreadRewound(event.payload));
+    const rewound = decodeProjection(() => decodeFolderlessThreadRewound(event.payload));
     assertEnvelope(
       String(rewound.thread.id) === String(event.aggregateId) &&
         rewound.thread.version === event.aggregateVersion,
@@ -960,7 +960,7 @@ export function readThreadWithoutFolder(
  * used to decode every thread view, about 150 ms at 6,000 threads, to find
  * the few a stopped host left running.
  */
-export function readChatThreadIdsWithRunningAttempts(
+export function readFolderlessThreadIdsWithRunningAttempts(
   connection: SqliteConnection,
 ): ReadonlyArray<ThreadId> {
   const rows = connection
@@ -1004,7 +1004,10 @@ export function readChatBootstrapThreads(
     .all(JSON.stringify(excludeIds)) as ReadonlyArray<
     ListedThreadRow & { readonly head_version: AggregateVersion }
   >;
-  return rows.map((row) => ({ ...listedChatThread(connection, row), version: row.head_version }));
+  return rows.map((row) => ({
+    ...listedFolderlessThread(connection, row),
+    version: row.head_version,
+  }));
 }
 
 export function readThreadsWithoutFolder(
@@ -1024,7 +1027,7 @@ export function readThreadsWithoutFolder(
       ORDER BY t.updated_at DESC, t.thread_id ASC
     `)
     .all() as ReadonlyArray<ListedThreadRow>;
-  return rows.map((row) => listedChatThread(connection, row));
+  return rows.map((row) => listedFolderlessThread(connection, row));
 }
 
 /**
@@ -1076,7 +1079,7 @@ export function readArchivedThreadsWithoutFolder(
       ...archive.parameters,
       options.limit,
     ) as ReadonlyArray<ListedThreadRow>;
-  return rows.map((row) => listedChatThread(connection, row));
+  return rows.map((row) => listedFolderlessThread(connection, row));
 }
 
 function requireConversation(thread: Thread): ThreadWithoutFolder {
@@ -1084,7 +1087,10 @@ function requireConversation(thread: Thread): ThreadWithoutFolder {
   return thread;
 }
 
-function listedChatThread(connection: SqliteConnection, row: ListedThreadRow): ThreadWithoutFolder {
+function listedFolderlessThread(
+  connection: SqliteConnection,
+  row: ListedThreadRow,
+): ThreadWithoutFolder {
   return requireConversation(listedThread(connection, row));
 }
 
@@ -1366,10 +1372,10 @@ export function readChatTurnAttachmentIds(
   return ids;
 }
 
-export function readChatThreadView(
+export function readFolderlessThreadView(
   connection: SqliteConnection,
   threadId: ThreadId,
-): ChatThreadView | undefined {
+): FolderlessThreadView | undefined {
   const thread = readRawThread(connection, threadId);
   if (thread === undefined) return undefined;
   const turns = Array.from(readStoredChatTurns(connection, threadId), (turn) =>
@@ -1379,8 +1385,8 @@ export function readChatThreadView(
   const citations = readChatCitations(connection, threadId);
   const contents = readChatContentBodies(connection, threadId, turns, citations);
   const routeDecisions = readChatTurnRouteDecisions(connection, threadId);
-  return decodeChatThreadView({
-    ...readChatThreadViewHead(connection, thread),
+  return decodeFolderlessThreadView({
+    ...readFolderlessThreadViewHead(connection, thread),
     turns,
     contents,
     attachments,
@@ -1396,17 +1402,17 @@ export function readChatThreadView(
  * and route receipt, so a page of the maximum turns could otherwise pass the
  * 8 MiB a paired device's response is cut at and fail to decode there.
  */
-export const CHAT_THREAD_WINDOW_BYTES = 2 * 1024 * 1024;
+export const FOLDERLESS_THREAD_WINDOW_BYTES = 2 * 1024 * 1024;
 
 /** Where a window starts reading: the newest turns, or beside one named active turn. */
-export type ChatThreadWindowAnchor =
+export type FolderlessThreadWindowAnchor =
   | { readonly kind: "newest" }
   | { readonly kind: "before"; readonly turnId: ChatTurnId }
   | { readonly kind: "after"; readonly turnId: ChatTurnId }
   | { readonly kind: "through"; readonly turnId: ChatTurnId };
 
-export type ChatThreadWindowRead =
-  | { readonly kind: "window"; readonly window: ChatThreadWindow }
+export type FolderlessThreadWindowRead =
+  | { readonly kind: "window"; readonly window: FolderlessThreadWindow }
   | { readonly kind: "missing" }
   /** The anchor is not an active turn of this thread: unknown, or an edit superseded it. */
   | { readonly kind: "stale" };
@@ -1422,14 +1428,14 @@ export type ChatThreadWindowRead =
  * never accepted, because those sit after the last turn.
  *
  * The run stops at `limit` turns or once its encoded turns would pass
- * `CHAT_THREAD_WINDOW_BYTES`, and always holds at least one turn when the
+ * `FOLDERLESS_THREAD_WINDOW_BYTES`, and always holds at least one turn when the
  * thread has one. `through` is the page that ends with the named turn.
  */
-export function readChatThreadWindow(
+export function readFolderlessThreadWindow(
   connection: SqliteConnection,
   threadId: ThreadId,
-  request: { readonly limit: number; readonly anchor: ChatThreadWindowAnchor },
-): ChatThreadWindowRead {
+  request: { readonly limit: number; readonly anchor: FolderlessThreadWindowAnchor },
+): FolderlessThreadWindowRead {
   const thread = readRawThread(connection, threadId);
   if (thread === undefined) return { kind: "missing" };
   const { journaled, active } = readTurnIds(connection, threadId);
@@ -1453,7 +1459,7 @@ export function readChatThreadWindow(
     const turnId = walk === "back" ? active[start - 1] : active[end];
     if (turnId === undefined) break;
     const piece = readChatTurnWindowPiece(connection, threadId, turnId);
-    if (pages.length > 0 && bytes + piece.bytes > CHAT_THREAD_WINDOW_BYTES) break;
+    if (pages.length > 0 && bytes + piece.bytes > FOLDERLESS_THREAD_WINDOW_BYTES) break;
     bytes += piece.bytes;
     if (walk === "back") {
       pages.unshift(piece);
@@ -1488,10 +1494,10 @@ export function readChatThreadWindow(
   );
   return {
     kind: "window",
-    window: decodeChatThreadWindow({
+    window: decodeFolderlessThreadWindow({
       version: 1,
       view: {
-        ...readChatThreadViewHead(connection, thread),
+        ...readFolderlessThreadViewHead(connection, thread),
         turns: pages.map((piece) => piece.turn),
         contents: [...contentById.keys()].sort().flatMap((id) => {
           const content = contentById.get(id);
@@ -1603,7 +1609,7 @@ function compareIds(left: string, right: string): number {
  * its task list and follow-up, and the newest sequence any of its projections
  * reached, which is where a client's event stream continues from.
  */
-function readChatThreadViewHead(connection: SqliteConnection, thread: ThreadWithoutFolder) {
+function readFolderlessThreadViewHead(connection: SqliteConnection, thread: ThreadWithoutFolder) {
   const threadId = thread.id;
   const workState = readThreadWorkState(connection, threadId);
   const lastSequenceRow = connection
@@ -1831,7 +1837,7 @@ function withStreamedResponses(connection: SqliteConnection, turn: ChatTurn): Ch
   };
 }
 
-export function searchChatThreads(
+export function searchFolderlessThreads(
   connection: SqliteConnection,
   query: string,
 ): ReadonlyArray<ThreadWithoutFolder> {

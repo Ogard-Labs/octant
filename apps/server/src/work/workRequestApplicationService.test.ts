@@ -11,7 +11,7 @@ import {
   WorkRequestApplicationService,
 } from "./workRequestApplicationService";
 import { WorkRequestProjection } from "./workRequestProjection";
-import { WorkThreadServiceError } from "./workThreadService";
+import { FolderThreadServiceError } from "./folderThreadService";
 import { WorkRequestService } from "./workRequestService";
 
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000801");
@@ -61,7 +61,7 @@ function fixture(
         ...(overrides.archivedThreads ?? []),
       ].find((candidate) => String(candidate.id) === id);
       if (found === undefined) {
-        throw new WorkThreadServiceError({
+        throw new FolderThreadServiceError({
           category: "invalid",
           message: "Thread was not found.",
         });

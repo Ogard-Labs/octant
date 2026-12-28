@@ -32,8 +32,11 @@ vi.mock("../../design-system", async () => ({
 const STUDIO = "11111111-1111-4111-8111-111111111111";
 const TRAVEL = "22222222-2222-4222-8222-222222222222";
 const DEVBOX = "33333333-3333-4333-8333-333333333333";
-const codeThread = { mode: "code", threadId: "60000000-0000-4000-8000-000000000001" } as const;
-const chatThread = { mode: "chat", threadId: "40000000-0000-4000-8000-000000000001" } as const;
+const checkoutThread = { mode: "code", threadId: "60000000-0000-4000-8000-000000000001" } as const;
+const folderlessThread = {
+  mode: "chat",
+  threadId: "40000000-0000-4000-8000-000000000001",
+} as const;
 
 let container: HTMLDivElement;
 let root: Root;
@@ -57,7 +60,7 @@ function sampleComputer(): MobileRemoteTransport {
 
 function Harness(props: {
   readonly transport: MobileRemoteTransport | undefined;
-  readonly thread: typeof codeThread | typeof chatThread;
+  readonly thread: typeof checkoutThread | typeof folderlessThread;
   readonly destination?: MobileRemoteTransport | undefined;
 }) {
   current = useThreadMoveAndShare({
@@ -111,13 +114,13 @@ afterEach(async () => {
 
 describe("moving a thread from the phone", () => {
   it("offers nothing where the phone does not act as the computer's person", async () => {
-    await render({ transport: undefined, thread: codeThread });
+    await render({ transport: undefined, thread: checkoutThread });
     expect(current).toMatchObject({ actions: [], heldReason: undefined, sheets: null });
     expect(commands).toEqual([]);
   });
 
   it("reviews, chooses a new file, moves and holds the thread until the computer settles it", async () => {
-    await render({ transport: sampleComputer(), thread: codeThread });
+    await render({ transport: sampleComputer(), thread: checkoutThread });
     await openSheet("mobile-move-open");
     await press(`mobile-move-to-${TRAVEL}`);
     expect(container.textContent).toContain("Move to Travel MacBook?");
@@ -161,7 +164,7 @@ describe("moving a thread from the phone", () => {
         return Response.json({ status: "refused", message: "Desktop is busy." });
       },
     };
-    await render({ transport, thread: chatThread });
+    await render({ transport, thread: folderlessThread });
     await act(async () => current.reviewPrompt?.({ target: { name: "Travel" }, continuing: true }));
     await settle();
     await act(async () =>
@@ -177,7 +180,7 @@ describe("moving a thread from the phone", () => {
   });
 
   it("gives the thread back when the move is cancelled", async () => {
-    await render({ transport: sampleComputer(), thread: chatThread });
+    await render({ transport: sampleComputer(), thread: folderlessThread });
     await openSheet("mobile-move-open");
     await press(`mobile-move-to-${TRAVEL}`);
     await press("mobile-move-confirm");
@@ -187,7 +190,7 @@ describe("moving a thread from the phone", () => {
   });
 
   it("reads a refusal in the computer's words and goes back to the choice", async () => {
-    await render({ transport: sampleComputer(), thread: chatThread });
+    await render({ transport: sampleComputer(), thread: folderlessThread });
     await openSheet("mobile-move-open");
     await press(`mobile-move-to-${DEVBOX}`);
     expect(control("mobile-move-refused")?.textContent).toContain("move permissions");
@@ -210,7 +213,7 @@ describe("moving a thread from the phone", () => {
           : response;
       },
     };
-    await render({ transport, thread: chatThread });
+    await render({ transport, thread: folderlessThread });
     await act(async () =>
       current.reviewPrompt?.({ target: { memberId: TRAVEL }, continuing: true }),
     );
@@ -257,20 +260,20 @@ describe("moving a thread from the phone", () => {
             status: "complete",
             name: "Travel MacBook",
             destination: TRAVEL,
-            destinationThreadId: chatThread.threadId,
+            destinationThreadId: folderlessThread.threadId,
             nextChat: next,
           });
         },
       };
-      await render({ transport, thread: chatThread, destination });
+      await render({ transport, thread: folderlessThread, destination });
       if (via === "prompt") {
         const prompt = readThreadMovePrompt('Please continue on @"Travel MacBook"');
         if (!prompt || !current.reviewPrompt) throw new Error("The thread should offer a move.");
         await act(async () => current.reviewPrompt?.(prompt));
         await settle();
         expect(commands.slice(-2)).toEqual([
-          { kind: "inspect", threadId: chatThread.threadId },
-          { kind: "preview", threadId: chatThread.threadId, destination: TRAVEL },
+          { kind: "inspect", threadId: folderlessThread.threadId },
+          { kind: "preview", threadId: folderlessThread.threadId, destination: TRAVEL },
         ]);
         expect(control("mobile-move-message")).toHaveProperty(
           "value",
@@ -294,7 +297,7 @@ describe("moving a thread from the phone", () => {
       expect(sent.map((body) => JSON.parse(body))).toEqual([
         {
           kind: "send-chat-turn",
-          threadId: chatThread.threadId,
+          threadId: folderlessThread.threadId,
           ...next,
           prompt: via === "prompt" ? "Continue from where you left off." : "Carry on.",
         },
@@ -302,7 +305,11 @@ describe("moving a thread from the phone", () => {
       expect(container.textContent).toContain("accepted on Travel MacBook");
       await press("mobile-move-open-there");
       expect(onOpenThread).toHaveBeenCalledWith(
-        expect.objectContaining({ hostId: TRAVEL, mode: "chat", threadId: chatThread.threadId }),
+        expect.objectContaining({
+          hostId: TRAVEL,
+          mode: "chat",
+          threadId: folderlessThread.threadId,
+        }),
       );
     },
   );
@@ -318,7 +325,7 @@ describe("moving a thread from the phone", () => {
           : new Response("", { status: 404 });
       },
     };
-    await render({ transport, thread: codeThread });
+    await render({ transport, thread: checkoutThread });
     expect(current.heldReason).toBeUndefined();
     await openSheet("mobile-move-open");
     expect(control("mobile-move-update-host")?.textContent).toContain(
@@ -330,7 +337,7 @@ describe("moving a thread from the phone", () => {
   });
 
   it("opens the private copy as a Canvas and publishes nothing", async () => {
-    await render({ transport: sampleComputer(), thread: chatThread });
+    await render({ transport: sampleComputer(), thread: folderlessThread });
     await openSheet("mobile-share-as-link-open");
     expect(container.textContent).toContain("Nothing leaves Studio Mac until you share the copy.");
     await press("mobile-share-as-link-confirm");

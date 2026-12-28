@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import { Effect, ManagedRuntime, Queue, Schema, Stream } from "effect";
 import {
   decodeThreadWithoutFolder,
-  decodeChatThreadView,
+  decodeFolderlessThreadView,
   decodeCodeCheckoutIdentity,
   decodeCodeEvidenceReference,
   decodeCodeOperationResult,
@@ -25,7 +25,7 @@ import {
   decodeProviderObservedState,
   decodeProviderRuntimeEvent,
   decodeProviderSessionId,
-  decodeStartWorkThreadTurnCommand,
+  decodeStartFolderThreadTurnCommand,
   decodeThreadMessageQueueCommand,
   decodeThreadMessageQueuePayload,
   decodeThreadQueueMessageId,
@@ -73,7 +73,7 @@ function setup() {
   const deps: ThreadMessageQueuePortDependencies = {
     persistence: {
       readThreadWithoutFolder: () => current,
-      readChatThreadView: () => undefined,
+      readFolderlessThreadView: () => undefined,
       readThreadWithCheckout: () => undefined,
       readCodeRuntimeWorks: () => [],
       readCodeCheckout: () => undefined,
@@ -84,7 +84,7 @@ function setup() {
     turnUnderWay: () => false,
     chat: {
       read: () =>
-        decodeChatThreadView({
+        decodeFolderlessThreadView({
           thread: current,
           turns: [],
           contents: [],
@@ -149,14 +149,14 @@ describe("queued turn admission", () => {
       const persistence = await runtime.runPromise(Persistence);
       expect(persistence.readThreadWithoutFolder(restricted.id)?.toolsOff).toBe(true);
       const { deps } = setup();
-      const readChatThreadView = vi.fn(persistence.readChatThreadView);
+      const readFolderlessThreadView = vi.fn(persistence.readFolderlessThreadView);
       const readProviderInstance = vi.fn(persistence.readProviderInstance);
       const prepare = vi.fn(deps.attachments.prepare);
       const retain = vi.fn(deps.attachments.retain);
       const liveTurn = vi.fn(() => undefined);
       const port = createThreadMessageQueuePort({
         ...deps,
-        persistence: { ...persistence, readChatThreadView, readProviderInstance },
+        persistence: { ...persistence, readFolderlessThreadView, readProviderInstance },
         attachments: { ...deps.attachments, prepare, retain },
         steering: {
           liveTurn,
@@ -182,7 +182,7 @@ describe("queued turn admission", () => {
         await port.admit({ ...message, binding: "prior", signal: new AbortController().signal }),
       ).toEqual({ status: "refused", reason: "thread-unavailable" });
       for (const effect of [
-        readChatThreadView,
+        readFolderlessThreadView,
         readProviderInstance,
         retain,
         prepare,
@@ -520,12 +520,12 @@ describe("queued turn admission", () => {
         createdAt: now,
         updatedAt: now,
       };
-      const workThread = decodeThreadWithFolderGrant({ ...fields, workingDirectory: "docs" });
+      const folderThread = decodeThreadWithFolderGrant({ ...fields, workingDirectory: "docs" });
       let workTurns: ReadonlyArray<WorkTurnState> = [];
       const replay = vi.fn<ThreadMessageQueuePortDependencies["journal"]["replayAggregate"]>(
         () => [],
       );
-      const codeThread = decodeThreadWithCheckout({
+      const checkoutThread = decodeThreadWithCheckout({
         ...fields,
         checkoutId,
         repositoryId,
@@ -542,7 +542,7 @@ describe("queued turn admission", () => {
       });
       const startFirstTurn = vi.fn<ThreadMessageQueuePortDependencies["work"]["startFirstTurn"]>(
         async (_window, raw) => {
-          const command = decodeStartWorkThreadTurnCommand(raw);
+          const command = decodeStartFolderThreadTurnCommand(raw);
           return {
             kind: "accepted",
             turn: decodeWorkTurnState({
@@ -587,7 +587,7 @@ describe("queued turn admission", () => {
         persistence: {
           ...deps.persistence,
           readProject: () => project,
-          readThreadWithCheckout: () => codeThread,
+          readThreadWithCheckout: () => checkoutThread,
           readCodeCheckout: () =>
             decodeCodeCheckoutIdentity({
               id: checkoutId,
@@ -600,7 +600,7 @@ describe("queued turn admission", () => {
         },
         work: {
           ...deps.work,
-          readThread: () => workThread,
+          readThread: () => folderThread,
           listTurns: () => workTurns,
           startFirstTurn,
         },
@@ -913,12 +913,12 @@ describe("queued turn admission", () => {
       createdAt: now,
       updatedAt: now,
     });
-    let workThread = decodeThreadWithFolderGrant({ ...active, completionConfirmed: true });
+    let folderThread = decodeThreadWithFolderGrant({ ...active, completionConfirmed: true });
     const startFirstTurn = vi.fn<ThreadMessageQueuePortDependencies["work"]["startFirstTurn"]>();
     const port = createThreadMessageQueuePort({
       ...deps,
       persistence: { ...deps.persistence, readProject: () => project },
-      work: { readThread: () => workThread, listTurns: () => [], startFirstTurn },
+      work: { readThread: () => folderThread, listTurns: () => [], startFirstTurn },
     });
     const scope = { mode: "work", threadId } as const;
     const held = { status: "held", reason: "thread-unavailable" };
@@ -941,7 +941,7 @@ describe("queued turn admission", () => {
     ).toEqual({ status: "refused", reason: "thread-unavailable" });
     expect(startFirstTurn).not.toHaveBeenCalled();
 
-    workThread = decodeThreadWithFolderGrant({ ...active, version: 3 });
+    folderThread = decodeThreadWithFolderGrant({ ...active, version: 3 });
     expect(await port.inspect({ scope, windowId, intent: "dispatch" })).toMatchObject({
       status: "ready",
     });
@@ -1018,7 +1018,7 @@ describe("ordinary failure", () => {
     const projectId = "92000000-0000-4000-8000-000000000010";
     const bindingRevisionId = "92000000-0000-4000-8000-000000000011";
     const messageId = decodeThreadQueueMessageId("92000000-0000-4000-8000-000000000004");
-    const workThread = decodeThreadWithFolderGrant({
+    const folderThread = decodeThreadWithFolderGrant({
       id: threadId,
       projectId,
       bindingRevisionId,
@@ -1064,7 +1064,7 @@ describe("ordinary failure", () => {
     let turns: ReadonlyArray<WorkTurnState> = [];
     const port = createThreadMessageQueuePort({
       ...deps,
-      work: { readThread: () => workThread, listTurns: () => turns, startFirstTurn: vi.fn() },
+      work: { readThread: () => folderThread, listTurns: () => turns, startFirstTurn: vi.fn() },
     });
     const scope = { mode: "work", threadId } as const;
     const tail = async () => {
@@ -1193,7 +1193,7 @@ describe("a turn parked on a usage limit", () => {
     const turns: WorkTurnState[] = [];
     const startFirstTurn = vi.fn<ThreadMessageQueuePortDependencies["work"]["startFirstTurn"]>(
       async (_window, raw) => {
-        const command = decodeStartWorkThreadTurnCommand(raw);
+        const command = decodeStartFolderThreadTurnCommand(raw);
         const turn =
           command.requestId === parked.requestId
             ? parked
@@ -1270,16 +1270,16 @@ describe("a turn parked on a usage limit", () => {
 
   it("lets the next Work message dispatch once the hand-off released the parked turn", async () => {
     const { deps } = setup();
-    let workThread = decodeThreadWithFolderGrant(fields);
+    let folderThread = decodeThreadWithFolderGrant(fields);
     const port = createThreadMessageQueuePort({
       ...deps,
       persistence: { ...deps.persistence, readProject: () => project("work") },
-      work: { readThread: () => workThread, listTurns: () => [parked], startFirstTurn: vi.fn() },
+      work: { readThread: () => folderThread, listTurns: () => [parked], startFirstTurn: vi.fn() },
     });
     const input = { scope: { mode: "work", threadId }, windowId, intent: "dispatch" } as const;
 
     expect(await port.inspect(input)).toMatchObject({ status: "busy" });
-    workThread = decodeThreadWithFolderGrant({ ...fields, ...moved });
+    folderThread = decodeThreadWithFolderGrant({ ...fields, ...moved });
     expect(await port.inspect(input)).toMatchObject({
       status: "ready",
       tail: { id: stopId, status: "failed", ordinaryFailure: true },
@@ -1307,13 +1307,13 @@ describe("a turn parked on a usage limit", () => {
           confirmedAt: now,
         },
       });
-    let codeThread = code({});
+    let checkoutThread = code({});
     const port = createThreadMessageQueuePort({
       ...deps,
       persistence: {
         ...deps.persistence,
         readProject: () => project("code"),
-        readThreadWithCheckout: () => codeThread,
+        readThreadWithCheckout: () => checkoutThread,
         readCodeRuntimeWorks: () => [
           {
             work: decodeCodeRuntimeWork({
@@ -1340,7 +1340,7 @@ describe("a turn parked on a usage limit", () => {
     const input = { scope: { mode: "code", threadId }, windowId, intent: "dispatch" } as const;
 
     expect(await port.inspect(input)).toMatchObject({ status: "busy" });
-    codeThread = code(moved);
+    checkoutThread = code(moved);
     expect(await port.inspect(input)).toMatchObject({
       status: "ready",
       tail: { id: stopId, status: "failed", ordinaryFailure: true },
@@ -1368,7 +1368,7 @@ describe("a turn parked on a usage limit", () => {
           confirmedAt: now,
         },
       });
-    let codeThread = code({});
+    let checkoutThread = code({});
     let standing: Parameters<typeof cleanedUpWorktreeSentence>[0] | undefined;
     const port = createThreadMessageQueuePort({
       ...deps,
@@ -1376,7 +1376,7 @@ describe("a turn parked on a usage limit", () => {
       persistence: {
         ...deps.persistence,
         readProject: () => project("code"),
-        readThreadWithCheckout: () => codeThread,
+        readThreadWithCheckout: () => checkoutThread,
         readCodeRuntimeWorks: () => [
           {
             work: decodeCodeRuntimeWork({
@@ -1414,7 +1414,7 @@ describe("a turn parked on a usage limit", () => {
     // What the queue already holds stays readable and removable.
     expect(await port.inspect({ ...input, intent: "read" })).toMatchObject({ status: "busy" });
     standing = undefined;
-    codeThread = code(moved);
+    checkoutThread = code(moved);
     expect(await port.inspect(input)).toMatchObject({ status: "ready" });
   });
 });
@@ -1590,7 +1590,7 @@ describe("a Chat attempt parked on a usage limit after the thread moved to anoth
     const attemptId = "92000000-0000-4000-8000-000000000031";
     const reference = { contentId: turnId, digest: "c".repeat(64), byteLength: 4 };
     const view = (current: typeof thread) =>
-      decodeChatThreadView({
+      decodeFolderlessThreadView({
         thread: current,
         turns: [
           {
@@ -1633,7 +1633,7 @@ describe("a Chat attempt parked on a usage limit after the thread moved to anoth
       persistence: {
         ...deps.persistence,
         readThreadWithoutFolder: () => current,
-        readChatThreadView: () => view(current),
+        readFolderlessThreadView: () => view(current),
       },
     });
     const input = { scope: { mode: "chat", threadId }, windowId, intent: "dispatch" } as const;
@@ -1654,7 +1654,7 @@ describe("a Chat attempt parked on a usage limit after the thread moved to anoth
 describe("a message sent while the thread's turn runs", () => {
   const now = thread.createdAt;
   const messageId = decodeThreadQueueMessageId("92000000-0000-4000-8000-000000000004");
-  const workThread = decodeThreadWithFolderGrant({
+  const folderThread = decodeThreadWithFolderGrant({
     id: threadId,
     projectId: "92000000-0000-4000-8000-000000000010",
     bindingRevisionId: "92000000-0000-4000-8000-000000000011",
@@ -1676,7 +1676,7 @@ describe("a message sent while the thread's turn runs", () => {
     const connection = (steer === undefined ? {} : { steer }) as unknown as ProviderConnection;
     const port = createThreadMessageQueuePort({
       ...deps,
-      work: { readThread: () => workThread, listTurns: () => [], startFirstTurn: vi.fn() },
+      work: { readThread: () => folderThread, listTurns: () => [], startFirstTurn: vi.fn() },
       steering: {
         liveTurn: (id) =>
           id === String(threadId)

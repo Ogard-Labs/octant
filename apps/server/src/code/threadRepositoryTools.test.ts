@@ -3,10 +3,10 @@ import {
   MAX_PROVIDER_TOOL_RESULT_BYTES,
   decodeCodeCheckoutId,
   decodeThreadWithCheckout,
-  decodeCodeThreadRepositoryResult,
+  decodeThreadRepositoryResult,
   decodeToolActionAuthority,
   type ThreadWithCheckout,
-  type CodeThreadRepositoryResult,
+  type ThreadRepositoryResult,
 } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { holdSecretValue } from "../process/secretRedaction";
@@ -73,13 +73,13 @@ function fixture(
     async (
       action: RepositoryAgentAction,
       _signal: AbortSignal,
-    ): Promise<CodeThreadRepositoryResult> => {
+    ): Promise<ThreadRepositoryResult> => {
       const base = { threadId: thread.id, checkoutId: action.checkoutId, selectionVersion: 1 };
       const byteLength = Buffer.byteLength(state.source);
       const metadata = { identity, byteLength, digest, modifiedNanoseconds: "1" };
       switch (action.kind) {
         case "open-code-thread-repository-file":
-          return decodeCodeThreadRepositoryResult({
+          return decodeThreadRepositoryResult({
             ...base,
             kind: "thread-repository-file",
             relativePath: action.relativePath,
@@ -87,14 +87,14 @@ function fixture(
             metadata,
           });
         case "save-code-thread-repository-file":
-          return decodeCodeThreadRepositoryResult({
+          return decodeThreadRepositoryResult({
             ...base,
             kind: "thread-repository-file-saved",
             relativePath: action.relativePath,
             result: { status: "completed", metadata },
           });
         case "read-code-thread-repository-diff":
-          return decodeCodeThreadRepositoryResult({
+          return decodeThreadRepositoryResult({
             ...base,
             kind: "thread-repository-diff",
             scope: action.scope,
@@ -287,7 +287,7 @@ describe("thread repository agent tools", () => {
     const f = fixture({ executionPolicy: "full-access" });
     await f.call(read);
     f.execute.mockResolvedValueOnce(
-      decodeCodeThreadRepositoryResult({
+      decodeThreadRepositoryResult({
         kind: "thread-repository-file-saved",
         checkoutId,
         threadId: thread.id,
@@ -329,7 +329,7 @@ describe("thread repository agent tools", () => {
   it("does not disclose a reply from another checkout or raw service errors", async () => {
     const f = fixture();
     f.execute.mockResolvedValueOnce(
-      decodeCodeThreadRepositoryResult({
+      decodeThreadRepositoryResult({
         kind: "thread-repository-diff",
         threadId: thread.id,
         selectionVersion: 1,
