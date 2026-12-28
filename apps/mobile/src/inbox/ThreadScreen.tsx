@@ -4721,6 +4721,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
         </BottomSheet>
         <BottomSheet
           onClose={() => setDetailsOpen(false)}
+          size={offlineDemo ? "fitted" : "half"}
           testID="mobile-thread-details"
           title={MOBILE_COPY.threadDetails}
           visible={detailsOpen}

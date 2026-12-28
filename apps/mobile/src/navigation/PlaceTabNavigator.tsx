@@ -17,6 +17,7 @@ import { useAppearance } from "../appearance/AppearanceContext";
 import { useInboxCount } from "../inbox/useInboxCount";
 import { hasLiquidGlass } from "../ui/systemVersion";
 import { MoreMenuSheet } from "../ui/MoreMenuSheet";
+import { SetPlaceReading } from "./hidePlaceTabs";
 import { PlaceTabs } from "./PlaceTabs";
 import { RootListScrolled } from "./pageScroll";
 import { hiddenPlaces, placeFor, screenHidesTabs, type MobilePlaceId } from "./places";
@@ -71,6 +72,7 @@ function PlaceTabNavigator({ onNew, newDisabled, ...options }: Props) {
   const opened = useRef(new Set<string>());
   const phone = useAppearance().preferences.navigation?.phone;
   const [more, setMore] = useState(false);
+  const [reading, setReading] = useState(false);
   const [selecting, setSelecting] = useState(false);
   const inboxCount = useInboxCount();
   const focused = state.routes[state.index];
@@ -112,20 +114,22 @@ function PlaceTabNavigator({ onNew, newDisabled, ...options }: Props) {
   };
   return (
     <NavigationContent>
-      <PlaceTabs
-        active={placeFor(focused?.name ?? "threads")}
-        inboxCount={inboxCount}
-        newHidden={selecting}
-        tabsHidden={screenHidesTabs(activePage ?? "")}
-        atRoot={atRoot}
-        rootScrolled={rootKey !== undefined && scrolledRoot === rootKey}
-        newDisabled={newDisabled}
-        onNew={onNew}
-        onSelect={select}
-        phone={phone}
-        onMore={() => setMore(true)}
-        screens={screens}
-      />
+      <SetPlaceReading.Provider value={setReading}>
+        <PlaceTabs
+          active={placeFor(focused?.name ?? "threads")}
+          inboxCount={inboxCount}
+          newHidden={selecting}
+          tabsHidden={reading || screenHidesTabs(activePage ?? "")}
+          atRoot={atRoot}
+          rootScrolled={rootKey !== undefined && scrolledRoot === rootKey}
+          newDisabled={newDisabled}
+          onNew={onNew}
+          onSelect={select}
+          phone={phone}
+          onMore={() => setMore(true)}
+          screens={screens}
+        />
+      </SetPlaceReading.Provider>
       {more ? (
         <MoreMenuSheet
           open

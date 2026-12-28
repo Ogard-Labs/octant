@@ -22,7 +22,6 @@ import {
   font,
   foregroundStyle,
   lineLimit,
-  underline,
 } from "@expo/ui/swift-ui/modifiers";
 import { isLiquidGlassAvailable } from "expo-glass-effect";
 import { useTheme } from "../../design-system";
@@ -56,7 +55,7 @@ export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
             modifiers={
               setting
                 ? [
-                    padding({ horizontal: 10, vertical: 5 }),
+                    padding({ horizontal: 16, vertical: 5 }),
                     frame({ minHeight: MIN_TAP_TARGET }),
                     contentShape(shapes.rectangle()),
                   ]
@@ -71,7 +70,7 @@ export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
             {setting ? (
               <Text
                 modifiers={[
-                  font({ textStyle: "subheadline" }),
+                  font({ textStyle: "callout" }),
                   foregroundStyle(colors.textPrimary),
                   fixedSize({ horizontal: false, vertical: true }),
                 ]}
@@ -85,14 +84,17 @@ export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
                 look === "title"
                   ? font({ textStyle: "title2", weight: "semibold" })
                   : font({ textStyle: "subheadline", weight: "medium" }),
-                foregroundStyle(look === "title" ? colors.textPrimary : ink),
+                foregroundStyle(look === "title" ? colors.accent : ink),
                 setting ? fixedSize({ horizontal: false, vertical: true }) : lineLimit(1),
-                ...(look === "title" ? [underline({ isActive: true, pattern: "solid" })] : []),
               ]}
             >
               {label}
             </Text>
-            <Image color={ink} size={10} systemName="chevron.down" />
+            <Image
+              color={look === "title" ? colors.accent : ink}
+              size={look === "title" ? 13 : 10}
+              systemName="chevron.down"
+            />
           </HStack>
         }
         modifiers={[

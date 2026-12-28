@@ -91,6 +91,8 @@ export const SYSTEM_SYMBOLS: Readonly<Partial<Record<MobileIconName, SystemSymbo
   "git-pull-request": undefined,
   "git-pull-request-outline": undefined,
   "globe-outline": "globe",
+  grid: "tablecells",
+  "reorder-three-outline": "line.3.horizontal",
   "grid-outline": "sidebar.right",
   "hardware-chip-outline": "memorychip",
   "help-circle-outline": "questionmark.circle",

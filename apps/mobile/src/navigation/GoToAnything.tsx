@@ -504,11 +504,20 @@ export function GoToAnything(props: GoToAnythingProps) {
         content: { flexShrink: 1 },
         field: {
           minHeight: 56,
-          paddingHorizontal: 18,
+          paddingLeft: space.md,
+          paddingRight: space.sm,
           flexDirection: "row",
           alignItems: "center",
-          gap: 12,
+          gap: space.sm,
         },
+        cancel: {
+          minHeight: 48,
+          minWidth: 48,
+          justifyContent: "center",
+          alignItems: "center",
+          paddingHorizontal: space.xs,
+        },
+        cancelText: { ...typography.body, color: colors.accent, fontWeight: "500" },
         fieldRuled: {
           borderBottomWidth: StyleSheet.hairlineWidth,
           borderBottomColor: colors.hairline,
@@ -529,7 +538,7 @@ export function GoToAnything(props: GoToAnythingProps) {
           borderRadius: radii.sm,
           flexDirection: "row",
           alignItems: "center",
-          gap: 12,
+          gap: space.sm,
         },
         first: { backgroundColor: colors.selection },
         pressed: { backgroundColor: colors.controlHover },
@@ -612,6 +621,14 @@ export function GoToAnything(props: GoToAnythingProps) {
                 <Icon name="close-circle" size={18} color={colors.textSecondary} />
               </Pressable>
             ) : null}
+            <Pressable
+              accessibilityRole="button"
+              onPress={close}
+              testID="mobile-go-to-cancel"
+              style={styles.cancel}
+            >
+              <Text style={styles.cancelText}>{t("Cancel")}</Text>
+            </Pressable>
           </View>
           <ScrollView keyboardShouldPersistTaps="handled" style={styles.list}>
             <SearchProgress
@@ -646,7 +663,7 @@ export function GoToAnything(props: GoToAnythingProps) {
                       style={({ pressed }) => [
                         styles.hit,
                         // Return opens it.
-                        index === 0 ? styles.first : null,
+                        index === 0 && !!query?.trim() ? styles.first : null,
                         pressed ? styles.pressed : null,
                       ]}
                       testID={`mobile-go-to-${key}`}

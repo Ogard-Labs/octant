@@ -169,7 +169,13 @@ export function ThreadViewsSheet(props: {
         key={profile ?? editing?.kind ?? "views"}
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
-        contentContainerStyle={{ padding: space.md, gap: space.sm }}
+        contentContainerStyle={{
+          paddingVertical: space.md,
+          gap: space.sm,
+          width: "100%",
+          maxWidth: 720,
+          alignSelf: "center",
+        }}
       >
         {profile === "choose" ? (
           <>
@@ -208,7 +214,13 @@ export function ThreadViewsSheet(props: {
               onRemove={(item) => void changeCollection(item, true)}
             />
             {sources.length > 1 || (source === undefined && sources.length > 0) ? (
-              <View style={{ alignSelf: "flex-start", marginHorizontal: space.md }}>
+              <View
+                style={{
+                  alignSelf: "flex-start",
+                  marginHorizontal: space.md,
+                  marginBottom: space.sm,
+                }}
+              >
                 <ChoicePill
                   testID="mobile-view-computer"
                   title={t("Computer")}
@@ -322,7 +334,7 @@ export function ThreadViewsSheet(props: {
                 testID="mobile-view-options"
                 icon="options-outline"
                 label={t("View options")}
-                accessory="none"
+                expanded={optionsOpen}
                 detail={optionsOpen ? t("Hide options") : t("Order, density, details and widgets")}
                 onPress={() => setOptionsOpen((open) => !open)}
                 last
@@ -330,12 +342,14 @@ export function ThreadViewsSheet(props: {
             </ListSection>
             {optionsOpen ? (
               <>
-                <SegmentedControl
-                  options={arrangementChoice.options}
-                  selected={props.arrangement}
-                  onSelect={arrangementChoice.select}
-                  optionTestID={(id) => `mobile-home-arrangement-${id}`}
-                />
+                <View style={{ marginHorizontal: space.md }}>
+                  <SegmentedControl
+                    options={arrangementChoice.options}
+                    selected={props.arrangement}
+                    onSelect={arrangementChoice.select}
+                    optionTestID={(id) => `mobile-home-arrangement-${id}`}
+                  />
+                </View>
                 <ListNote
                   last
                   text={t(

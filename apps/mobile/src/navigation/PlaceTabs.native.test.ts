@@ -149,10 +149,10 @@ it("leaves a repeated tap to the bar when the bar already returned the place to 
   expect(onSelect).not.toHaveBeenCalled();
 });
 
-it("captions the New tab New rather than the system's Search caption", async () => {
+it("keeps the phone compose glyph level with its neighbours and names it for VoiceOver", async () => {
   await render(vi.fn());
   const newTab = native.screens.find((screen) => screen["screenKey"] === "new");
-  expect(newTab?.["title"]).toBe("New");
+  expect(newTab?.["title"]).toBe("");
   expect(newTab?.["tabBarItemAccessibilityLabel"]).toBe("New thread");
 });
 

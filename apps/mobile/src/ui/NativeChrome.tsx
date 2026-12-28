@@ -157,6 +157,8 @@ export interface ListRowProps {
   readonly valueTone?: string | undefined;
   readonly valueMarks?: ReadonlyArray<TextMark> | undefined;
   readonly accessory?: "chevron" | "check" | "none";
+  readonly expanded?: boolean;
+  readonly ellipsizeMode?: "middle" | "tail";
   readonly labelTone?: string | undefined;
   readonly last?: boolean;
   /** Among the thread rows of the workbench's sidebar, on their edges. */
@@ -260,6 +262,7 @@ export function ListRow(props: ListRowProps) {
         <View style={styles.text}>
           <Text
             numberOfLines={lines}
+            ellipsizeMode={props.ellipsizeMode}
             style={[
               styles.label,
               props.labelTone === undefined ? null : { color: props.labelTone },
@@ -292,13 +295,24 @@ export function ListRow(props: ListRowProps) {
         {props.accessory === "check" ? (
           <Icon color={colors.accent} name="checkmark" size={20} />
         ) : props.accessory === "none" || props.onPress === undefined ? null : (
-          <Icon color={colors.textTertiary} name="chevron-forward" size={17} />
+          <Icon
+            color={colors.textTertiary}
+            name={
+              props.expanded === undefined
+                ? "chevron-forward"
+                : props.expanded
+                  ? "chevron-up"
+                  : "chevron-down"
+            }
+            size={17}
+          />
         )}
       </View>
     </>
   );
 
   const accessibilityState = {
+    ...(props.expanded === undefined ? {} : { expanded: props.expanded }),
     ...(props.disabled === true ? { disabled: true } : {}),
     ...(props.accessory === "check" ? { checked: true } : {}),
   };

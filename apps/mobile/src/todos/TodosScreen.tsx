@@ -282,7 +282,7 @@ export function TodosScreen(props: TodosScreenProps) {
         >
           <Icon
             color={done ? colors.success : colors.textSecondary}
-            name={done ? "checkmark-circle" : "ellipse-outline"}
+            name={done ? "checkmark-circle" : "radio-button-off"}
             size={24}
           />
         </Pressable>

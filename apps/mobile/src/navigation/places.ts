@@ -192,13 +192,16 @@ export function placeFor(id: string): MobilePlaceId {
   return shippedMobilePlaces().find((place) => place.id === id)?.id ?? "threads";
 }
 
-/**
- * A page that ends in a reply field has the screen to itself: the tabs, and
- * New drawn over their end, stood under the field and took a line of the
- * conversation. Back leads to them.
- */
+/** Keep destinations on lists. A focused conversation, review or run has its own Back action. */
 export function screenHidesTabs(screen: string): boolean {
-  return screen === "thread" || screen === "newThread";
+  return (
+    screen === "thread" ||
+    screen === "newThread" ||
+    screen === "pullRequest" ||
+    screen === "issue" ||
+    screen === "automation" ||
+    screen === "automationEditor"
+  );
 }
 
 /** Room under a place's list for New, which floats over it where the bar has no place for it. */
