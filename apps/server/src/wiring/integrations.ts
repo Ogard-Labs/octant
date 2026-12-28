@@ -1,3 +1,5 @@
+import { hasThreadCheckout, hasThreadFolder, threadRoute } from "@octant/domain/thread-policy";
+import { readAgentThread } from "../threadReadAuthority";
 import { projectConversationId } from "../code/projectConversationBinding";
 import { eligibleTerminalSessionFolders } from "../terminalSessions/terminalSessionScopes";
 import { personalMoveHistory } from "../environment/personalMoveHistory";
@@ -10,7 +12,6 @@ import {
   decodeProjectId,
   type ProjectId,
   type GithubProfileRef,
-  decodeWorkThreadId,
   THREAD_EXTERNAL_CONTENT_AGGREGATE,
   THREAD_RETENTION_EVENT_NAMES,
 } from "@octant/contracts";
@@ -122,7 +123,7 @@ export type IntegrationsDependencies = Pick<ServerStart, "options" | "persistenc
     AgentRunsWiring,
     "externalContentIngestionStore" | "managedWorktreeReceipts" | "managedWorktreeSetReceipts"
   > &
-  Pick<FoundationsWiring, "codeRepository" | "externalLinkedWorktrees" | "workThreadProjection"> &
+  Pick<FoundationsWiring, "codeRepository" | "externalLinkedWorktrees"> &
   Pick<HarnessStateWiring, "shieldHolder">;
 
 export function wireIntegrations(deps: IntegrationsDependencies) {
@@ -137,7 +138,6 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
     persistence,
     shieldHolder,
     windowAuthorityStore,
-    workThreadProjection,
   } = deps;
   return Effect.gen(function* () {
     const githubAuthenticationPort =
@@ -238,31 +238,16 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
               ) === "proxied"
             );
           };
-          const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
-          if (thread !== undefined) {
-            return {
-              projectId: String(thread.projectId),
-              // Mirrors the harness composition: a harness thread's commands on
-              // macOS and Linux run on the network its posture resolves now.
-              commandsProxied: harnessCommandsProxied(
-                thread.providerInstanceId,
-                thread.executionPolicy,
-                "code",
-                thread.fullAccessSandbox,
-              ),
-            };
-          }
-          // Work and Code share the shell at the thread's level, so a Work
-          // thread's commands follow the same rules at its stored level.
-          const work = workThreadProjection.read(decodeWorkThreadId(threadId));
-          if (work === undefined) return undefined;
+          const thread = readAgentThread(persistence, threadId);
+          if (!thread || !hasThreadFolder(thread)) return undefined;
+          const checkout = hasThreadCheckout(thread);
           return {
-            projectId: String(work.projectId),
+            projectId: thread.projectId,
             commandsProxied: harnessCommandsProxied(
-              work.providerInstanceId,
-              workThreadAccessOf(work.access).executionPolicy,
-              "work",
-              work.fullAccessSandbox,
+              thread.providerInstanceId,
+              checkout ? thread.executionPolicy : workThreadAccessOf(thread.access).executionPolicy,
+              checkout ? "code" : "work",
+              thread.fullAccessSandbox,
             ),
           };
         } catch {
@@ -367,42 +352,28 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
     // carry a message, so its id resolves to nothing and refuses like any
     // other unreachable one.
     const resolveAgentMessageEndpoint: AgentMessageEndpointResolver = (threadId) => {
-      const chat = persistence.readChatThread(threadId as never);
-      if (chat !== undefined) {
-        if (chat.toolsOff === true) return undefined;
-        return {
-          mode: "chat",
-          projectId: chat.projectId === undefined ? undefined : String(chat.projectId),
-          terminal: chat.lifecycle !== "active",
-        };
-      }
-      const code = persistence.readCodeThread(threadId as never);
-      if (code !== undefined) {
-        const projectConversation =
-          code.coordinator === true &&
-          projectConversationId(persistence.journal, code.projectId) === code.id;
-        return {
-          mode: "code",
-          projectId: String(code.projectId),
-          ...(projectConversation ? { projectConversation: true } : {}),
-          ...(code.coordinatorThreadId === undefined
-            ? {}
-            : { coordinatorThreadId: code.coordinatorThreadId }),
-          terminal:
-            code.lifecycle !== "active" ||
-            (projectConversation &&
-              persistence.readProject(code.projectId)?.lifecycle !== "active"),
-        };
-      }
-      const work = workThreadProjection.list().find((thread) => String(thread.id) === threadId);
-      if (work !== undefined) {
-        return {
-          mode: "work",
-          projectId: String(work.projectId),
-          terminal: work.lifecycle !== "active",
-        };
-      }
-      return undefined;
+      const thread = readAgentThread(persistence, threadId);
+      if (!thread) return undefined;
+      const endpoint = {
+        mode: threadRoute(thread),
+        projectId: thread.projectId,
+        terminal: thread.lifecycle !== "active",
+      };
+      if (!hasThreadCheckout(thread)) return endpoint;
+      const projectConversation =
+        thread.coordinator === true &&
+        projectConversationId(persistence.journal, thread.projectId) === thread.id;
+      return {
+        ...endpoint,
+        ...(projectConversation ? { projectConversation: true } : {}),
+        ...(thread.coordinatorThreadId === undefined
+          ? {}
+          : { coordinatorThreadId: thread.coordinatorThreadId }),
+        terminal:
+          endpoint.terminal ||
+          (projectConversation &&
+            persistence.readProject(thread.projectId)?.lifecycle !== "active"),
+      };
     };
     const agentMessageService = new AgentMessageService({
       journal: persistence.journal,

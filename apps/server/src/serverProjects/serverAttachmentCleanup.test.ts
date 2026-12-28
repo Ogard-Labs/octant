@@ -239,12 +239,20 @@ function makeRetention(input: {
     readonly updatedAt: string;
   }>;
 }) {
+  for (const thread of input.workThreads ?? [])
+    input.connection
+      .prepare(`
+      INSERT INTO thread_projection (
+        aggregate_type, thread_id, project_id, lifecycle, schema_version, thread_json,
+        aggregate_version, updated_at, last_sequence
+      ) VALUES ('work-thread', ?, ?, 'active', 1, '{}', 1, ?, 1)
+    `)
+      .run(thread.id, thread.projectId, thread.updatedAt);
   return new ThreadRetentionService({
     connection: input.connection,
     journal: input.journal,
     clock: () => NOW,
     uuid: randomUUID,
-    listWorkThreads: () => input.workThreads ?? [],
     purgeThreadArtifacts: ({ mode, threadId }) =>
       purgeThreadArtifacts({
         connection: input.connection,

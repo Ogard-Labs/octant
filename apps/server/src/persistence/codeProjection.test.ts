@@ -664,10 +664,10 @@ describe("reconcileCodeRestart", () => {
              keyed(n, id, lifecycle) AS (
                SELECT n, '84000000-0000-4000-8000-' || printf('%012d', n),
                  CASE WHEN n <= 1000 THEN 'active' ELSE 'archived' END FROM rows)
-           INSERT INTO code_thread_projection
-             (thread_id, project_id, checkout_id, lifecycle, schema_version, thread_json,
+           INSERT INTO thread_projection
+             (aggregate_type, thread_id, project_id, checkout_id, lifecycle, schema_version, thread_json,
               aggregate_version, updated_at, last_sequence)
-           SELECT keyed.id, source.project_id, source.checkout_id, keyed.lifecycle, source.schema_version,
+           SELECT 'code-thread', keyed.id, source.project_id, source.checkout_id, keyed.lifecycle, source.schema_version,
                   json_set(source.thread_json, '$.id', keyed.id, '$.lifecycle', keyed.lifecycle),
                   source.aggregate_version, source.updated_at, source.last_sequence
            FROM keyed, code_thread_projection AS source WHERE source.thread_id = ?`,
@@ -695,10 +695,10 @@ describe("reconcileCodeRestart", () => {
         const id = `83000000-0000-4000-8000-${String(index).padStart(12, "0")}`;
         connection
           .prepare(
-            `INSERT INTO code_thread_projection
-               (thread_id, project_id, checkout_id, lifecycle, schema_version, thread_json,
+            `INSERT INTO thread_projection
+               (aggregate_type, thread_id, project_id, checkout_id, lifecycle, schema_version, thread_json,
                 aggregate_version, updated_at, last_sequence)
-             SELECT ?, project_id, checkout_id, 'archived', schema_version,
+             SELECT 'code-thread', ?, project_id, checkout_id, 'archived', schema_version,
                     json_patch(thread_json, ?), aggregate_version, ?, last_sequence
              FROM code_thread_projection WHERE thread_id = ?`,
           )
@@ -740,14 +740,14 @@ describe("reconcileCodeRestart", () => {
     try {
       appendFixture(journal);
       for (let index = 1; index <= 4; index++) cloneThread(connection, index);
-      const kept = keptRowsOf(connection).codeThreads;
+      const kept = keptRowsOf(connection).threads;
       const before = kept.decodes;
       expect(readCodeCoordinatorThreads(connection)).toEqual([]);
       expect(kept.decodes).toBe(before);
 
       const id = (index: number) => `85000000-0000-4000-8000-${String(index).padStart(12, "0")}`;
       const update = connection.prepare(
-        "UPDATE code_thread_projection SET thread_json = json_patch(thread_json, ?), lifecycle = ? WHERE thread_id = ?",
+        "UPDATE thread_projection SET thread_json = json_patch(thread_json, ?), lifecycle = ? WHERE aggregate_type = 'code-thread' AND thread_id = ?",
       );
       update.run(JSON.stringify({ coordinator: true }), "active", id(1));
       update.run(JSON.stringify({ coordinatorThreadId: id(1) }), "active", id(2));
@@ -790,12 +790,12 @@ describe("reconcileCodeRestart", () => {
       expect(readCodeThreadsWithIssueHistory(connection)).toEqual([thread]);
       connection
         .prepare(
-          "UPDATE code_thread_projection SET thread_json = json_set(thread_json, '$.completedAt', ?)",
+          "UPDATE thread_projection SET thread_json = json_set(thread_json, '$.completedAt', ?) WHERE aggregate_type = 'code-thread'",
         )
         .run(now);
       expect(readSettledCodeThreads(connection).map((row) => row.id)).toEqual([ids.thread]);
       connection.exec(`
-        UPDATE code_thread_projection SET lifecycle = 'archived', thread_json = json_set(thread_json, '$.lifecycle', 'archived');
+        UPDATE thread_projection SET lifecycle = 'archived', thread_json = json_set(thread_json, '$.lifecycle', 'archived') WHERE aggregate_type = 'code-thread';
       `);
       expect(readSettledCodeThreads(connection)).toEqual([]);
       expect(readManagedWorktreeThreads(connection).map((row) => row.id)).toEqual([ids.thread]);
@@ -874,10 +874,10 @@ describe("reconcileCodeRestart", () => {
       const clone = (index: number, lifecycle: string, workingDirectory: string | null) =>
         connection
           .prepare(
-            `INSERT INTO code_thread_projection
-               (thread_id, project_id, checkout_id, lifecycle, schema_version, thread_json,
+            `INSERT INTO thread_projection
+               (aggregate_type, thread_id, project_id, checkout_id, lifecycle, schema_version, thread_json,
                 aggregate_version, updated_at, last_sequence)
-             SELECT ?, project_id, checkout_id, ?, schema_version,
+             SELECT 'code-thread', ?, project_id, checkout_id, ?, schema_version,
                     CASE WHEN ? IS NULL
                       THEN json_remove(json_set(thread_json, '$.id', ?, '$.lifecycle', ?), '$.workingDirectory')
                       ELSE json_set(thread_json, '$.id', ?, '$.lifecycle', ?, '$.workingDirectory', ?)
@@ -1451,11 +1451,13 @@ describe("decoded Code thread rows kept between list reads", () => {
       appendFixture(journal);
       cloneThread(connection, 1);
       connection
-        .prepare("UPDATE code_thread_projection SET thread_json = thread_json || ?")
+        .prepare(
+          "UPDATE thread_projection SET thread_json = thread_json || ? WHERE aggregate_type = 'code-thread'",
+        )
         .run(" ".repeat(2_000_000));
       const first = list("navigation");
       expect(first).toHaveLength(2);
-      expect(keptRowsOf(connection).codeThreads.size).toBe(1);
+      expect(keptRowsOf(connection).threads.size).toBe(1);
       expect(list("navigation")).not.toBe(first);
     }));
 
@@ -1508,7 +1510,7 @@ describe("decoded Code thread rows kept between list reads", () => {
       appendFixture(journal);
       cloneThread(connection, 1);
       cloneThread(connection, 2);
-      const kept = keptRowsOf(connection).codeThreads;
+      const kept = keptRowsOf(connection).threads;
       const first = readListedCodeThreads(connection);
       const decodedByFirstRead = kept.decodes;
       expect(first).toHaveLength(3);
@@ -1554,7 +1556,7 @@ describe("decoded Code thread rows kept between list reads", () => {
     try {
       appendFixture(journal);
       cloneThread(connection, 1);
-      const kept = keptRowsOf(connection).codeThreads;
+      const kept = keptRowsOf(connection).threads;
       readListedCodeThreads(connection);
       expect(kept.size).toBeGreaterThan(0);
 
@@ -1583,10 +1585,10 @@ function cloneThread(connection: ReturnType<typeof openSqlite>, index: number): 
   const id = `85000000-0000-4000-8000-${String(index).padStart(12, "0")}`;
   connection
     .prepare(
-      `INSERT INTO code_thread_projection
-         (thread_id, project_id, checkout_id, lifecycle, schema_version, thread_json,
+      `INSERT INTO thread_projection
+         (aggregate_type, thread_id, project_id, checkout_id, lifecycle, schema_version, thread_json,
           aggregate_version, updated_at, last_sequence)
-       SELECT ?, project_id, checkout_id, lifecycle, schema_version,
+       SELECT 'code-thread', ?, project_id, checkout_id, lifecycle, schema_version,
               json_set(thread_json, '$.id', ?), aggregate_version, updated_at, last_sequence
        FROM code_thread_projection WHERE thread_id = ?`,
     )

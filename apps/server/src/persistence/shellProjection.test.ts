@@ -19,7 +19,7 @@ import {
 } from "./shellPersistenceSchema";
 import {
   ShellProjection,
-  hasChatOrCodeThreads,
+  hasProjectedThreads,
   readEnvironmentPresentation,
   readShellSettings,
   readWindowWorkspace,
@@ -674,22 +674,35 @@ describe("ShellProjection", () => {
   it("checks for retained threads without loading their contents to choose settle defaults", () => {
     const connection = openConnection();
     try {
-      expect(hasChatOrCodeThreads(connection)).toBe(false);
+      expect(hasProjectedThreads(connection)).toBe(false);
       connection.exec(`
-        INSERT INTO chat_thread_projection
-          (thread_id, lifecycle, schema_version, thread_json, aggregate_version, updated_at, last_sequence)
-        VALUES ('chat', 'archived', 1, '{}', 1, 'today', 1)
+        INSERT INTO thread_projection
+          (aggregate_type, thread_id, lifecycle, schema_version, thread_json, aggregate_version, updated_at, last_sequence)
+        VALUES ('chat-thread', 'chat', 'archived', 1, '{}', 1, 'today', 1)
       `);
-      expect(hasChatOrCodeThreads(connection)).toBe(true);
-      connection.exec("UPDATE chat_thread_projection SET lifecycle = 'deleted'");
-      expect(hasChatOrCodeThreads(connection)).toBe(false);
+      expect(hasProjectedThreads(connection)).toBe(true);
+      connection.exec(
+        "UPDATE thread_projection SET lifecycle = 'deleted' WHERE aggregate_type = 'chat-thread'",
+      );
+      expect(hasProjectedThreads(connection)).toBe(false);
       connection.exec(`
-        INSERT INTO code_thread_projection
-          (thread_id, project_id, checkout_id, lifecycle, schema_version, thread_json,
+        INSERT INTO thread_projection
+          (aggregate_type, thread_id, project_id, lifecycle, schema_version, thread_json,
            aggregate_version, updated_at, last_sequence)
-        VALUES ('code', 'project', 'checkout', 'waiting', 1, '{}', 1, 'today', 1)
+        VALUES ('work-thread', 'folder', 'project', 'active', 1, '{}', 1, 'today', 1)
       `);
-      expect(hasChatOrCodeThreads(connection)).toBe(true);
+      expect(hasProjectedThreads(connection)).toBe(true);
+      connection.exec(
+        "UPDATE thread_projection SET lifecycle = 'deleted' WHERE aggregate_type = 'work-thread'",
+      );
+      expect(hasProjectedThreads(connection)).toBe(false);
+      connection.exec(`
+        INSERT INTO thread_projection
+          (aggregate_type, thread_id, project_id, checkout_id, lifecycle, schema_version, thread_json,
+           aggregate_version, updated_at, last_sequence)
+        VALUES ('code-thread', 'code', 'project', 'checkout', 'waiting', 1, '{}', 1, 'today', 1)
+      `);
+      expect(hasProjectedThreads(connection)).toBe(true);
     } finally {
       connection.close();
     }

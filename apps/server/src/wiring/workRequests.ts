@@ -1,14 +1,13 @@
+import { readAgentThread } from "../threadReadAuthority";
 import { decisionKeyFor } from "../turnDecisions/decisionHistory";
 import { ChatDecisionSuggestions } from "../turnDecisions/chatDecisionSuggestions";
 import type { HubActScopeSlot } from "../hub/hubActScope";
 import { randomUUID } from "node:crypto";
 import {
   decodeAgentRunParentThreadId,
-  decodeChatThreadId,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProjectId,
   decodeWindowId,
-  decodeWorkThreadId,
   type WindowId,
   type AgentRun,
   type AgentRunId,
@@ -72,7 +71,13 @@ import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import { listWorkTurnDecisions, workTurnDecision } from "../turnDecisions/workTurnDecisions";
 import { DecisionReviews, type DecisionReviewDependencies } from "../turnDecisions/decisionReviews";
 import { replyBeforeTurnDecision } from "@octant/domain/turn-decision-policy";
-import { defaultShellSettings, workProjectKeepsStatusFile } from "@octant/domain";
+import {
+  defaultShellSettings,
+  hasThreadCheckout,
+  hasThreadFolder,
+  threadRoute,
+  workProjectKeepsStatusFile,
+} from "@octant/domain";
 import {
   authorizeAgentRunCancellation,
   authorizeAgentRunParentThread,
@@ -300,21 +305,14 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
           persistence.connection
             .prepare("SELECT 1 FROM thread_purge_tombstone WHERE thread_id = ?")
             .get(threadId) !== undefined,
-        codeThread: (threadId) => {
-          try {
-            return persistence.readCodeThread(decodeCodeThreadId(threadId));
-          } catch {
-            // A Work thread id is not a Code thread id.
-            return undefined;
-          }
-        },
-        workThread: (threadId) => {
-          try {
-            return workThreadProjection.read(decodeWorkThreadId(threadId));
-          } catch {
-            // Neither mode owns this id.
-            return undefined;
-          }
+        thread: (threadId) => {
+          const thread = readAgentThread(persistence, threadId);
+          if (!thread || !hasThreadFolder(thread)) return undefined;
+          return {
+            mode: hasThreadCheckout(thread) ? "code" : "work",
+            projectId: thread.projectId,
+            lifecycle: thread.lifecycle,
+          };
         },
         workspace: (windowId) => readWindowReach(decodeWindowId(windowId)),
         hasActiveProject: (projectId, mode) => projectService.hasActiveProject(projectId, mode),
@@ -406,10 +404,8 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
     readOpen: (decision) => {
       if (attention.resolved(decisionKeyFor(decision))) return undefined;
       if (decision.mode === "work") {
-        const thread = workThreadProjection
-          .list()
-          .find((candidate) => String(candidate.id) === String(decision.threadId));
-        if (thread === undefined) return undefined;
+        const thread = workThreadProjection.read(decodeThreadId(decision.threadId));
+        if (thread === undefined || thread.lifecycle === "deleted") return undefined;
         const turns = workTurnProjection.listForThread(thread.id);
         const open = workTurnDecision(thread, turns);
         if (String(open?.answer.turnId) !== String(decision.answer.turnId)) return undefined;
@@ -429,33 +425,17 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
   // An ask's thread as a row names it: active threads only, since an archived
   // thread's asks are withdrawn and a deleted one has nothing to open.
   const readWaitingAskThread = (threadId: string): WaitingAskThread | undefined => {
-    const read = <T>(decode: () => T | undefined): T | undefined => {
-      try {
-        return decode();
-      } catch {
-        return undefined;
-      }
-    };
-    const chat = read(() => persistence.readChatThread(decodeChatThreadId(threadId)));
-    if (chat !== undefined) {
-      return chat.lifecycle !== "active"
-        ? undefined
-        : {
-            mode: "chat",
-            title: chat.title,
-            ...(chat.projectId === undefined ? {} : { projectId: String(chat.projectId) }),
-          };
+    try {
+      const thread = persistence.readThread(decodeThreadId(threadId));
+      if (thread?.lifecycle !== "active") return undefined;
+      return {
+        mode: threadRoute(thread),
+        title: thread.title,
+        ...(thread.projectId === undefined ? {} : { projectId: thread.projectId }),
+      };
+    } catch {
+      return undefined;
     }
-    const work = read(() => workThreadProjection.read(decodeWorkThreadId(threadId)));
-    if (work !== undefined) {
-      return work.lifecycle !== "active"
-        ? undefined
-        : { mode: "work", title: work.title, projectId: String(work.projectId) };
-    }
-    const code = read(() => persistence.readCodeThread(decodeCodeThreadId(threadId)));
-    return code === undefined || code.lifecycle !== "active"
-      ? undefined
-      : { mode: "code", title: code.title, projectId: String(code.projectId) };
   };
   const serviceOffersForWindow = async (
     windowId: WindowId,
@@ -779,14 +759,12 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
               authorizeAgentRunCancellation({
                 persistence,
                 readWindowReach,
-                workThreadProjection,
                 run,
                 windowId,
               }) &&
               authorizeAgentRunParentThread({
                 persistence,
                 readWindowReach,
-                workThreadProjection,
                 parentThreadId: run.parentThreadId,
                 windowId,
               }),

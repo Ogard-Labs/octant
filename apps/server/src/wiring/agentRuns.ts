@@ -1,9 +1,11 @@
+import { readAgentThread } from "../threadReadAuthority";
 import { projectGithubLaunch, ProjectGithubLoginUnavailable } from "../github/projectGithubLaunch";
 import type { ProjectGithubAccounts } from "../github/projectGithubAccounts";
 import { readToolEnabledChatThread, readToolEnabledChatView } from "../chat/chatToolAuthority";
 import type { ComputerLinksPort } from "../environment/computerLinkRequests";
 import {
   enabledModes,
+  threadRoute,
   modelRolesRouteHelpers,
   readsAsWorkCoordinator,
   resolveOrchestrationModelOptionValues,
@@ -14,10 +16,10 @@ import {
   DEFAULT_HOST_RESOURCE_POLICY,
   decodeAgentRunParentThreadId,
   type AgentObservedChild,
+  type Thread,
   type HostKeepAwakeStatus,
   type NativeHarnessSlotCandidate,
   type ProviderExecutionPolicy,
-  type WorkThread,
 } from "@octant/contracts";
 import { effectiveKeepAwakePolicy } from "@octant/domain/host-resource-policy";
 import { modelRoleNamesFor, modelRolesForHelpers } from "@octant/domain/model-role-names";
@@ -138,10 +140,7 @@ import {
 import { AgentRunWorkspaceReceiptStore } from "../agentRun/agentRunWorkspaceReceiptStore";
 import { AgentRunWorkspaceService } from "../agentRun/agentRunWorkspaceService";
 import { AgentRunSettingsStore } from "../agentRun/agentRunSettingsStore";
-import {
-  currentParentAuthorityForWaiter,
-  type AgentRunParentThreadFacts,
-} from "../agentRun/agentRunWaiterAuthority";
+import { currentParentAuthorityForWaiter } from "../agentRun/agentRunWaiterAuthority";
 import { createAgentRunSettingsRouteHandler } from "../agentRun/agentRunSettingsRoutes";
 import {
   type AgentRunSessionRuntimeOptions,
@@ -215,48 +214,17 @@ import type { ThreadRuntimeScratch } from "../providers/providerRuntimeScratch";
  * a thread a person narrowed gives its next attempt a working-time limit
  * again. An unreadable thread counts as not at Full access.
  */
-function agentRunParentThreadAtFullAccess(
-  persistence: PersistenceService,
-  workThreadProjection: WorkThreadProjection,
-  run: AgentRun,
-): boolean {
-  try {
-    const threadId = String(run.parentThreadId);
-    switch (run.routingReceipt.mode) {
-      case "chat":
-        return false;
-      case "work":
-        return workThreadProjection.read(decodeWorkThreadId(threadId))?.access === "full-access";
-      case "code":
-        return (
-          persistence.readCodeThread(decodeCodeThreadId(threadId))?.executionPolicy ===
-          "full-access"
-        );
-    }
-  } catch {
-    return false;
-  }
+function agentRunParentThreadAtFullAccess(persistence: PersistenceService, run: AgentRun): boolean {
+  const thread = readAgentRunParentThread(persistence, run);
+  return thread?.access === "full-access" || thread?.executionPolicy === "full-access";
 }
 
-/** The thread a child belongs to as it stands now, in whichever mode started it. */
 function readAgentRunParentThread(
   persistence: PersistenceService,
-  workThreadProjection: WorkThreadProjection,
   run: AgentRun,
-): AgentRunParentThreadFacts | undefined {
-  try {
-    const threadId = String(run.parentThreadId);
-    switch (run.routingReceipt.mode) {
-      case "chat":
-        return readToolEnabledChatThread(persistence, decodeChatThreadId(threadId));
-      case "work":
-        return workThreadProjection.read(run.parentThreadId as never);
-      case "code":
-        return persistence.readCodeThread(decodeCodeThreadId(threadId));
-    }
-  } catch {
-    return undefined;
-  }
+): Thread | undefined {
+  const thread = readAgentThread(persistence, run.parentThreadId);
+  return thread && threadRoute(thread) === run.routingReceipt.mode ? thread : undefined;
 }
 
 /**
@@ -266,51 +234,20 @@ function readAgentRunParentThread(
  */
 function readAgentRunLeadPersonMemoryScope(
   persistence: PersistenceService,
-  workThreadProjection: WorkThreadProjection,
   run: AgentRun,
   ownerWindowId: string | undefined,
 ): PersonMemoryTurnScope | undefined {
   try {
-    const windowId = ownerWindowId === undefined ? undefined : decodeWindowId(ownerWindowId);
-    const threadId = String(run.parentThreadId);
-    switch (run.routingReceipt.mode) {
-      case "chat": {
-        const thread = readToolEnabledChatThread(persistence, decodeChatThreadId(threadId));
-        if (thread === undefined) return undefined;
-        return {
-          mode: "chat",
-          threadId: String(thread.id),
-          projectId: thread.projectId === undefined ? undefined : String(thread.projectId),
-          createdAt: thread.createdAt,
-          providerInstanceId: thread.providerInstanceId,
-          windowId,
-        };
-      }
-      case "work": {
-        const thread = workThreadProjection.read(decodeWorkThreadId(threadId));
-        if (thread === undefined) return undefined;
-        return {
-          mode: "work",
-          threadId: String(thread.id),
-          projectId: String(thread.projectId),
-          createdAt: thread.createdAt,
-          providerInstanceId: thread.providerInstanceId,
-          windowId,
-        };
-      }
-      case "code": {
-        const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
-        if (thread === undefined) return undefined;
-        return {
-          mode: "code",
-          threadId: String(thread.id),
-          projectId: String(thread.projectId),
-          createdAt: thread.createdAt,
-          providerInstanceId: thread.providerInstanceId,
-          windowId,
-        };
-      }
-    }
+    const thread = readAgentRunParentThread(persistence, run);
+    if (!thread) return undefined;
+    return {
+      mode: run.routingReceipt.mode,
+      threadId: thread.id,
+      projectId: thread.projectId,
+      createdAt: thread.createdAt,
+      providerInstanceId: thread.providerInstanceId,
+      windowId: ownerWindowId === undefined ? undefined : decodeWindowId(ownerWindowId),
+    };
   } catch {
     return undefined;
   }
@@ -319,7 +256,6 @@ function readAgentRunLeadPersonMemoryScope(
 export function authorizeAgentRunCancellation(input: {
   readonly persistence: PersistenceService;
   readonly readWindowReach: WindowReachReader;
-  readonly workThreadProjection: WorkThreadProjection;
   readonly run: AgentRun;
   readonly windowId: string;
 }): boolean {
@@ -335,29 +271,9 @@ export function authorizeAgentRunCancellation(input: {
     return false;
   }
 
-  let threadProjectId: ProjectId | null | undefined;
-  try {
-    if (mode === "chat") {
-      const thread = readToolEnabledChatThread(
-        input.persistence,
-        decodeChatThreadId(String(input.run.parentThreadId)),
-      );
-      if (thread === undefined) return false;
-      threadProjectId = thread.projectId;
-    } else if (mode === "work") {
-      const thread = input.workThreadProjection.read(input.run.parentThreadId as never);
-      if (thread === undefined) return false;
-      threadProjectId = thread.projectId;
-    } else {
-      const thread = input.persistence.readCodeThread(
-        decodeCodeThreadId(String(input.run.parentThreadId)),
-      );
-      if (thread === undefined) return false;
-      threadProjectId = thread.projectId;
-    }
-  } catch {
-    return false;
-  }
+  const thread = readAgentRunParentThread(input.persistence, input.run);
+  if (!thread) return false;
+  const threadProjectId = thread.projectId;
   if (!windowAdmitsProject(reach, mode, threadProjectId ?? null)) return false;
   if (
     input.run.routingReceipt.projectId !== undefined &&
@@ -379,120 +295,50 @@ export function authorizeAgentRunCancellation(input: {
   );
 }
 
-/**
- * Authorizes a window to read a parent thread's AgentRuns (the parent summary,
- * which carries each completed child's reply, and result acknowledgements).
- *
- * Same shape as the cancellation check above, but resolved from a bare parent
- * thread id: the thread is looked up in this host's own stores across all
- * three modes — the parent-summary route serves Chat, Work, and Code — and
- * the window's own workspace must currently contain that thread on the
- * matching Project. Nothing the caller supplied is trusted as scope.
- */
+/** Bare parent IDs can occur in several old histories. Only a unique,
+ * unpurged record can identify the parent for a window or paired device. */
+function resolveAgentParent(persistence: PersistenceService, id: string): Thread | undefined {
+  if (
+    persistence.connection
+      .prepare("SELECT 1 FROM thread_purge_tombstone WHERE thread_id = ?")
+      .get(id) !== undefined
+  )
+    return undefined;
+  return readAgentThread(persistence, id);
+}
+
 export function authorizeAgentRunParentThread(input: {
   readonly persistence: PersistenceService;
   readonly readWindowReach: WindowReachReader;
-  readonly workThreadProjection: WorkThreadProjection;
   readonly parentThreadId: AgentRunParentThreadId;
   readonly windowId: string;
 }): boolean {
   const reach = input.readWindowReach(input.windowId as WindowId);
   if (reach === undefined) return false;
-  const threadId = String(input.parentThreadId);
-  if (
-    input.persistence.connection
-      .prepare("SELECT 1 FROM thread_purge_tombstone WHERE thread_id = ?")
-      .get(threadId) !== undefined
-  )
-    return false;
-
-  const chatContext = reach.contextByMode.chat;
-  let chatThread;
-  try {
-    chatThread = readToolEnabledChatThread(input.persistence, decodeChatThreadId(threadId));
-  } catch {
-    chatThread = undefined;
-  }
-  if (
-    chatThread !== undefined &&
-    chatContext.mode === "chat" &&
-    windowAdmitsProject(reach, "chat", chatThread.projectId ?? null) &&
-    windowShowsAgentRunThread(reach, "chat", threadId, String(chatContext.host))
-  ) {
-    return true;
-  }
-
-  const workContext = reach.contextByMode.work;
-  let workThread;
-  try {
-    workThread = input.workThreadProjection.read(threadId as never);
-  } catch {
-    workThread = undefined;
-  }
-  if (
-    workThread !== undefined &&
-    workContext.mode === "work" &&
-    windowAdmitsProject(reach, "work", workThread.projectId) &&
-    windowShowsAgentRunThread(reach, "work", threadId, String(workContext.host))
-  ) {
-    return true;
-  }
-
-  const codeContext = reach.contextByMode.code;
-  let codeThread;
-  try {
-    codeThread = input.persistence.readCodeThread(decodeCodeThreadId(threadId));
-  } catch {
-    codeThread = undefined;
-  }
+  const thread = resolveAgentParent(input.persistence, input.parentThreadId);
+  if (!thread) return false;
+  const mode = threadRoute(thread);
+  const context = reach.contextByMode[mode];
   return (
-    codeThread !== undefined &&
-    codeContext.mode === "code" &&
-    windowAdmitsProject(reach, "code", codeThread.projectId) &&
-    windowShowsAgentRunThread(reach, "code", threadId, String(codeContext.host))
+    context.mode === mode &&
+    windowAdmitsProject(reach, mode, thread.projectId ?? null) &&
+    windowShowsAgentRunThread(reach, mode, thread.id, String(context.host))
   );
 }
 
-/**
- * The parent thread a paired device asks about, found in this host's own
- * stores: its mode and Project, when that Project is still active here. A
- * Chat outside any Project counts, as the sidebar lists it.
- */
+/** Full devices can reach unfiled threads and those in an active Project. */
 export function devicePartOfAgentRunParent(input: {
   readonly persistence: PersistenceService;
-  readonly workThreadProjection: WorkThreadProjection;
   readonly parentThreadId: string;
 }): { readonly mode: OctantMode; readonly projectId: ProjectId | null } | undefined {
-  const { persistence, parentThreadId } = input;
-  if (
-    persistence.connection
-      .prepare("SELECT 1 FROM thread_purge_tombstone WHERE thread_id = ?")
-      .get(parentThreadId) !== undefined
-  ) {
-    return undefined;
-  }
-  const projectActive = (projectId: ProjectId, mode: OctantMode) => {
-    const project = persistence.readProject(projectId);
-    return project?.lifecycle === "active" && project.type === mode;
-  };
+  const thread = resolveAgentParent(input.persistence, input.parentThreadId);
+  if (!thread) return undefined;
+  const mode = threadRoute(thread);
+  if (thread.projectId === undefined) return { mode, projectId: null };
   try {
-    const code = persistence.readCodeThread(decodeCodeThreadId(parentThreadId));
-    if (code !== undefined) {
-      return projectActive(code.projectId, "code")
-        ? { mode: "code", projectId: code.projectId }
-        : undefined;
-    }
-    const work = input.workThreadProjection.read(decodeWorkThreadId(parentThreadId));
-    if (work !== undefined) {
-      return projectActive(work.projectId, "work")
-        ? { mode: "work", projectId: work.projectId }
-        : undefined;
-    }
-    const chat = readToolEnabledChatThread(persistence, decodeChatThreadId(parentThreadId));
-    if (chat === undefined) return undefined;
-    const chatProjectId = chat.projectId ?? null;
-    return chatProjectId === null || projectActive(chatProjectId, "chat")
-      ? { mode: "chat", projectId: chatProjectId }
+    const project = input.persistence.readProject(thread.projectId);
+    return project?.lifecycle === "active" && project.type === mode
+      ? { mode, projectId: thread.projectId }
       : undefined;
   } catch {
     return undefined;
@@ -524,11 +370,10 @@ export function authorizeScopedAgentRunCreation(
 export function createAgentRunRouteAuthority(input: {
   readonly persistence: PersistenceService;
   readonly readWindowReach: WindowReachReader;
-  readonly workThreadProjection: WorkThreadProjection;
   readonly isPairedDeviceScope: (scopeId: WindowId) => boolean;
   readonly isRestrictedDeviceScope: (scopeId: WindowId) => boolean;
 }): Pick<AgentRunRouteDependencies, "authorizeCancellation" | "authorizeParentThread"> {
-  const { persistence, readWindowReach, workThreadProjection } = input;
+  const { persistence, readWindowReach } = input;
   const fullDevice = (windowId: string): boolean | undefined => {
     const scopeId = windowId as WindowId;
     if (!input.isPairedDeviceScope(scopeId)) return undefined;
@@ -541,7 +386,6 @@ export function createAgentRunRouteAuthority(input: {
         return authorizeAgentRunCancellation({
           persistence,
           readWindowReach,
-          workThreadProjection,
           run,
           windowId,
         });
@@ -549,7 +393,6 @@ export function createAgentRunRouteAuthority(input: {
       if (!device) return false;
       const parent = devicePartOfAgentRunParent({
         persistence,
-        workThreadProjection,
         parentThreadId: String(run.parentThreadId),
       });
       const mode = run.routingReceipt.mode;
@@ -570,7 +413,6 @@ export function createAgentRunRouteAuthority(input: {
         return authorizeAgentRunParentThread({
           persistence,
           readWindowReach,
-          workThreadProjection,
           parentThreadId,
           windowId,
         });
@@ -579,7 +421,6 @@ export function createAgentRunRouteAuthority(input: {
         device &&
         devicePartOfAgentRunParent({
           persistence,
-          workThreadProjection,
           parentThreadId: String(parentThreadId),
         }) !== undefined
       );
@@ -773,7 +614,6 @@ export function createAgentRunControlWorkspace(
  */
 function outsideContentGatesHelpers(
   persistence: PersistenceService,
-  workThreadProjection: WorkThreadProjection,
   turnLevels: {
     readonly runningWorkTurnAccess: (threadId: string) => WorkAccess | undefined;
     readonly codeParentActiveTurn: CodeParentActiveTurn;
@@ -784,10 +624,7 @@ function outsideContentGatesHelpers(
   return outsideContentRefusesDelegation({
     externalContentIngested: readThreadExternalContentTaint(persistence.connection, parentThreadId)
       .externalContentIngested,
-    fullAccessThread: parentRunsAtFullAccess(
-      { persistence, workThreadProjection, ...turnLevels },
-      parentThreadId,
-    ),
+    fullAccessThread: parentRunsAtFullAccess({ persistence, ...turnLevels }, parentThreadId),
     strict: turnLevels.resolveThreadStrict(parentThreadId),
   });
 }
@@ -1339,7 +1176,6 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     }
     const lead = readAgentRunLeadPersonMemoryScope(
       persistence,
-      workThreadProjection,
       run,
       ownerWindowId ?? agentRunRequestOwner(run),
     );
@@ -1565,11 +1401,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
       },
       workingTimeLimitMs: (run) => {
         const minutes = agentRunWorkingTimeLimitMinutes(agentRunSettingsStore.current(), {
-          threadAtFullAccess: agentRunParentThreadAtFullAccess(
-            persistence,
-            workThreadProjection,
-            run,
-          ),
+          threadAtFullAccess: agentRunParentThreadAtFullAccess(persistence, run),
           strict: resolveThreadStrict(String(run.parentThreadId)),
         });
         return minutes === "none" ? "none" : minutes * 60_000;
@@ -1729,7 +1561,6 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
       personMemoryBlock: (run, ownerWindowId) => {
         const lead = readAgentRunLeadPersonMemoryScope(
           persistence,
-          workThreadProjection,
           run,
           ownerWindowId ?? agentRunRequestOwner(run),
         );
@@ -1875,12 +1706,10 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
           isTainted: (waiter) =>
             outsideContentGatesHelpers(
               persistence,
-              workThreadProjection,
               { runningWorkTurnAccess, codeParentActiveTurn, resolveThreadStrict },
               String(waiter.parentThreadId),
             ) && !threadStandingAnswers.covers(String(waiter.parentThreadId), "delegation", true),
-          parentThread: (waiter) =>
-            readAgentRunParentThread(persistence, workThreadProjection, waiter),
+          parentThread: (waiter) => readAgentRunParentThread(persistence, waiter),
           parentLiveAuthority: agentRunParentAuthority,
         }),
     },
@@ -1950,7 +1779,6 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
       authorizeScopedAgentRunCreation({
         persistence,
         readWindowReach,
-        workThreadProjection,
         parentThreadId,
         windowId,
         isPairedDeviceScope,
@@ -1964,28 +1792,9 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
       }),
     poolRouting: ({ request }) => {
       if (request.pool === undefined) return undefined;
-      // Prefer the parent mode's persisted route as the mixed-vendor binding.
-      let parentThread:
-        | ReturnType<PersistenceService["readChatThread"]>
-        | ReturnType<PersistenceService["readCodeThread"]>;
-      try {
-        parentThread = readToolEnabledChatThread(
-          persistence,
-          decodeChatThreadId(String(request.parentThreadId)),
-        );
-      } catch {
-        parentThread = undefined;
-      }
-      if (parentThread === undefined) {
-        try {
-          parentThread = persistence.readCodeThread(
-            decodeCodeThreadId(String(request.parentThreadId)),
-          );
-        } catch {
-          parentThread = undefined;
-        }
-      }
-      if (parentThread === undefined) return undefined;
+      // Only the existing conversation and checkout adapters support a pool.
+      const parentThread = readAgentThread(persistence, request.parentThreadId);
+      if (!parentThread || threadRoute(parentThread) === "work") return undefined;
       const parentCandidate: MultiModelPoolCandidate = {
         hostId: LOCAL_HOST_ID,
         providerInstanceId: parentThread.providerInstanceId,
@@ -2132,7 +1941,6 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
   const agentRunRouteAuthority = createAgentRunRouteAuthority({
     persistence,
     readWindowReach,
-    workThreadProjection,
     isPairedDeviceScope,
     isRestrictedDeviceScope,
   });
@@ -2158,7 +1966,6 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
   const resolveAgentRunParentProvider = (run: AgentRun): string | undefined => {
     const provider = readAgentRunLeadPersonMemoryScope(
       persistence,
-      workThreadProjection,
       run,
       undefined,
     )?.providerInstanceId;
@@ -2289,7 +2096,6 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     outsideContentGatesHelpers: (parentThreadId) =>
       outsideContentGatesHelpers(
         persistence,
-        workThreadProjection,
         { runningWorkTurnAccess, codeParentActiveTurn, resolveThreadStrict },
         parentThreadId,
       ),
@@ -2449,22 +2255,21 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
         ...(live.connection.messageChildAgent === undefined ? [] : (["message"] as const)),
       ];
     };
-  // What a parent thread's own turns observed of its children, from whichever
-  // mode holds the id. An id no mode or more than one mode holds observes none.
+  // A parent can see observations from its own turn history alone.
   const observationsOfParent = (
     parentThreadId: AgentRunParentThreadId,
-    held: { readonly chat: boolean; readonly work: WorkThread | undefined; readonly code: boolean },
+    route: OctantMode | undefined,
     codeHistory: () => ThreadSummaryRead,
   ): {
     readonly observations: ReadonlyArray<AgentObservedChild>;
     readonly observationsTruncated: boolean;
   } => {
-    if ([held.chat, held.work !== undefined, held.code].filter(Boolean).length !== 1) {
+    if (route === undefined) {
       return { observations: [], observationsTruncated: false };
     }
     const stoppable = stoppableByLiveTurn(String(parentThreadId));
     const steering = steeringByLiveTurn(String(parentThreadId));
-    if (held.chat) {
+    if (route === "chat") {
       const view = readToolEnabledChatView(persistence, decodeChatThreadId(String(parentThreadId)));
       return observedChildren({
         parentThreadId,
@@ -2482,8 +2287,8 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
         truncated: (view?.turns.length ?? 0) > 64,
       });
     }
-    if (held.work !== undefined) {
-      const turns = workTurnProjection.listForThread(held.work.id);
+    if (route === "work") {
+      const turns = workTurnProjection.listForThread(decodeWorkThreadId(parentThreadId));
       return observedChildren({
         parentThreadId,
         stoppable,
@@ -2522,19 +2327,8 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
   const readObservationsForThreads = (
     parentThreadIds: ReadonlyArray<AgentRunParentThreadId>,
   ): ReadonlyMap<string, ReadonlyArray<AgentObservedChild>> => {
-    const held = persistence.readChatAndCodeThreadIdsAmong(parentThreadIds.map(String));
-    const works = new Map(
-      parentThreadIds.map((id) => [
-        String(id),
-        workThreadProjection.read(decodeWorkThreadId(String(id))),
-      ]),
-    );
-    const codeOnly = parentThreadIds.filter(
-      (id) =>
-        held.code.has(String(id)) &&
-        !held.chat.has(String(id)) &&
-        works.get(String(id)) === undefined,
-    );
+    const routes = persistence.readThreadRoutes(parentThreadIds);
+    const codeOnly = parentThreadIds.filter((id) => routes.get(id) === "code");
     const histories = codeBoardEventStore.summariesForThreads(
       codeOnly.map((id) => decodeCodeThreadId(String(id))),
     );
@@ -2543,11 +2337,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
         String(id),
         observationsOfParent(
           id,
-          {
-            chat: held.chat.has(String(id)),
-            work: works.get(String(id)),
-            code: held.code.has(String(id)),
-          },
+          routes.get(id),
           () =>
             histories.get(String(id)) ??
             codeBoardEventStore.summaryForThread(decodeCodeThreadId(String(id))),
@@ -2560,16 +2350,9 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
   const agentRunRouteDependencies: Omit<AgentRunRouteDependencies, "snapshotCanvas"> = {
     liveTurnConnection: (threadId) => liveTurns.connection(threadId),
     readObservations: ({ parentThreadId }) => {
-      const chat = readToolEnabledChatThread(
-        persistence,
-        decodeChatThreadId(String(parentThreadId)),
-      );
-      const work = workThreadProjection.read(decodeWorkThreadId(String(parentThreadId)));
-      const code = persistence.readCodeThread(decodeCodeThreadId(String(parentThreadId)));
-      return observationsOfParent(
-        parentThreadId,
-        { chat: chat !== undefined, work, code: code !== undefined },
-        () => codeBoardEventStore.summaryForThread(decodeCodeThreadId(String(parentThreadId))),
+      const thread = readAgentThread(persistence, parentThreadId);
+      return observationsOfParent(parentThreadId, thread ? threadRoute(thread) : undefined, () =>
+        codeBoardEventStore.summaryForThread(decodeCodeThreadId(String(parentThreadId))),
       );
     },
     // A retried or resumed helper is judged at its own level, never above
@@ -2677,7 +2460,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     /** The level a parent thread runs at, for the outside-content gate on helpers. */
     parentRunsAtFullAccess: (parentThreadId: string) =>
       parentRunsAtFullAccess(
-        { persistence, workThreadProjection, runningWorkTurnAccess, codeParentActiveTurn },
+        { persistence, runningWorkTurnAccess, codeParentActiveTurn },
         parentThreadId,
       ),
     agentRunChildWorktree,

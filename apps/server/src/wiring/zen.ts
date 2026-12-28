@@ -141,9 +141,7 @@ export function wireZen(deps: ZenDependencies) {
     localHostDisplayName: localHostDisplayName(),
     readSettings: () => persistence.readShellSettings()?.settings ?? defaultShellSettings(),
     readProjects: (windowId) => projectService.bootstrap(windowId),
-    readChatThreads: () => persistence.readChatThreads(),
-    readWorkThreads: () => workThreadProjection.list(),
-    readCodeThreads: () => persistence.readCodeThreads(),
+    readThreads: (routes) => persistence.readThreads(routes),
     readCodeCheckout: (checkoutId) => persistence.readCodeCheckout(checkoutId),
   });
   const zenFocusZones = new ZenFocusZoneStore({

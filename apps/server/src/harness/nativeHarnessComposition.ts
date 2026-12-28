@@ -7,6 +7,7 @@ import {
   type AgentRun,
   type AgentRunAuthority,
   type ChatThread,
+  type Thread,
   type CodeThread,
   type ContextSubjectRef,
   type NativeHarnessCommandHost,
@@ -92,9 +93,7 @@ interface SecretEgressTagScope {
 export interface NativeHarnessCompositionOptions {
   readonly authority: NativeHarnessAuthority;
   /** External leads receive the question tool alone, through their own managed transport. */
-  readonly externalQuestionSupport?: (
-    thread: ChatThread | WorkThread | CodeThread,
-  ) => QuestionFileSupport | undefined;
+  readonly externalQuestionSupport?: (thread: Thread) => QuestionFileSupport | undefined;
   readonly isHarnessProvider: (providerInstanceId: ProviderInstanceId) => boolean;
   /**
    * Whether a model takes image input, as its provider reports it. Absent, or
@@ -253,13 +252,13 @@ export interface NativeHarnessCompositionOptions {
   readonly journal?: {
     readonly transcripts: Pick<NativeHarnessTranscriptStore, "load">;
     readonly latestChatSession: (
-      threadId: ChatThread["id"],
+      threadId: Thread["id"],
     ) => NativeHarnessJournaledSession | undefined;
     readonly latestWorkSession: (
-      threadId: WorkThread["id"],
+      threadId: Thread["id"],
     ) => NativeHarnessJournaledSession | undefined;
     readonly latestCodeSession: (
-      threadId: CodeThread["id"],
+      threadId: Thread["id"],
     ) => NativeHarnessJournaledSession | undefined;
   };
   /**
@@ -282,7 +281,7 @@ export interface NativeHarnessCompositionOptions {
     readonly projectId: ProjectId | null;
     readonly threadVersion: number;
     readonly providerInstanceId: ProviderInstanceId;
-    readonly modelId: ChatThread["modelId"];
+    readonly modelId: Thread["modelId"];
   }) => NativeHarnessSkillPort;
   readonly hostId: ToolActionAuthority["hostId"];
   readonly readThreadTaint: (threadId: string) => boolean;
@@ -730,10 +729,7 @@ export function createNativeHarnessComposition(
   const approvalStore = options.approvals;
   // Reuse the same admitted ask, without exposing any of the harness's other
   // tools. The external name also lets a resumed session keep its starting catalog.
-  const externalQuestion = (
-    thread: ChatThread | WorkThread | CodeThread,
-    mode: OctantMode,
-  ): AppManagedToolSet | undefined => {
+  const externalQuestion = (thread: Thread, mode: OctantMode): AppManagedToolSet | undefined => {
     const questions = options.questions;
     const support = () => options.externalQuestionSupport?.(thread);
     if (!questions || !support()) return undefined;
@@ -1217,10 +1213,7 @@ export function createNativeHarnessComposition(
             transcripts: options.journal.transcripts,
           }),
         };
-  const skillsFor = (
-    mode: OctantMode,
-    thread: ChatThread | WorkThread | CodeThread,
-  ): Pick<NativeHarnessToolPorts, "skills"> =>
+  const skillsFor = (mode: OctantMode, thread: Thread): Pick<NativeHarnessToolPorts, "skills"> =>
     options.skills === undefined
       ? {}
       : {

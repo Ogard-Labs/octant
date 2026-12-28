@@ -1544,13 +1544,20 @@ async function withStoredChats(
               strftime('%Y-%m-%dT%H:%M:%fZ',
                 1784000000 + CASE WHEN n BETWEEN ? AND ? THEN ? ELSE n END, 'unixepoch')
             FROM rows)
-        INSERT INTO chat_thread_projection
-          (thread_id, project_id, lifecycle, schema_version, thread_json, aggregate_version, updated_at, last_sequence)
-        SELECT id, NULL, 'active', 1,
-          json_set(?, '$.id', id, '$.updatedAt', stamp), 1, stamp, n FROM keyed
+        INSERT INTO thread_projection
+          (aggregate_type, thread_id, project_id, lifecycle, schema_version, thread_json, aggregate_version, updated_at, last_sequence)
+        SELECT 'chat-thread', id, NULL, 'active', 1,
+          json_set(?, '$.id', id, '$.updatedAt', stamp), ?, stamp, n FROM keyed
         ORDER BY n DESC
       `)
-      .run(count, tied.from, tied.to, tied.from, JSON.stringify(threadFixture));
+      .run(
+        count,
+        tied.from,
+        tied.to,
+        tied.from,
+        JSON.stringify(threadFixture),
+        threadFixture.version,
+      );
     const service = new ChatService({
       dataDirectory: directory,
       persistence: {

@@ -1,4 +1,16 @@
 import {
+  decodeThreadRow,
+  listedThread,
+  listThreadSnapshots,
+  projectThread,
+  readThreadSnapshot,
+  threadWithUsageResume,
+  type ListedThreadRow,
+  type ThreadRow,
+} from "./threadProjection";
+import { isFolderlessThread } from "@octant/domain/thread-policy";
+import type { Thread } from "@octant/contracts/thread";
+import {
   decodeChatAttempt,
   decodeChatAttemptResponseAppended,
   decodeChatAttemptToolStepChanged,
@@ -91,8 +103,6 @@ import { purgeThreadToolCallRecords } from "./threadToolCallRecordStore";
 import { purgeThreadConnectorApps } from "./threadConnectorAppStore";
 import { purgeContextSubjectContent } from "./contextProjection";
 import type { SqliteConnection, SqliteStatement } from "./sqlitePort";
-import { keptRowsOf } from "./keptRows";
-import { decodeUsageResumeRow, readUsageResumeState } from "./usageResumeProjection";
 import {
   clipTranscriptSearchSnippet,
   escapeLikePattern,
@@ -158,7 +168,7 @@ export class ChatProjection implements Projection {
       DELETE FROM chat_streamed_response_projection;
       DELETE FROM chat_attempt_projection;
       DELETE FROM chat_turn_projection;
-      DELETE FROM chat_thread_projection;
+      DELETE FROM thread_projection WHERE aggregate_type = 'chat-thread';
       DELETE FROM chat_settings_projection;
     `);
   }
@@ -331,7 +341,7 @@ export class ChatProjection implements Projection {
     assertEnvelope(event.aggregateType === "chat-thread");
     const thread = decodeProjection(() => decodeChatThreadCreated(event.payload).thread);
     assertEnvelope(String(thread.id) === String(event.aggregateId));
-    this.#upsertThread(connection, thread, event.aggregateVersion, event.globalSequence, true);
+    this.#upsertThread(connection, thread, event, true);
     upsertSearch(connection).run(
       thread.id,
       CHAT_PROJECTION_SCHEMA_VERSION,
@@ -347,7 +357,7 @@ export class ChatProjection implements Projection {
     assertEnvelope(
       String(thread.id) === String(event.aggregateId) && thread.version === event.aggregateVersion,
     );
-    this.#upsertThread(connection, thread, event.aggregateVersion, event.globalSequence);
+    this.#upsertThread(connection, thread, event);
     upsertSearch(connection).run(
       thread.id,
       CHAT_PROJECTION_SCHEMA_VERSION,
@@ -371,7 +381,7 @@ export class ChatProjection implements Projection {
       String(rewound.thread.id) === String(event.aggregateId) &&
         rewound.thread.version === event.aggregateVersion,
     );
-    this.#upsertThread(connection, rewound.thread, event.aggregateVersion, event.globalSequence);
+    this.#upsertThread(connection, rewound.thread, event);
     upsertSearch(connection).run(
       rewound.thread.id,
       CHAT_PROJECTION_SCHEMA_VERSION,
@@ -804,7 +814,7 @@ export class ChatProjection implements Projection {
       version: event.aggregateVersion,
       updatedAt: payload.requestedAt,
     });
-    this.#upsertThread(connection, deleting, event.aggregateVersion, event.globalSequence);
+    this.#upsertThread(connection, deleting, event);
     upsertPurge(connection).run(
       payload.threadId,
       "pending",
@@ -826,7 +836,7 @@ export class ChatProjection implements Projection {
         version: event.aggregateVersion,
         updatedAt: payload.deletedAt,
       });
-      this.#upsertThread(connection, deleted, event.aggregateVersion, event.globalSequence);
+      this.#upsertThread(connection, deleted, event);
     }
     purgeThreadContent(connection, payload.threadId);
     upsertPurge(connection).run(
@@ -841,8 +851,7 @@ export class ChatProjection implements Projection {
   #upsertThread(
     connection: SqliteConnection,
     thread: ChatThread,
-    aggregateVersion: number,
-    lastSequence: number,
+    event: EventEnvelope,
     creating = false,
   ): void {
     // An update or a rewind carries a whole thread snapshot. Even an older
@@ -858,18 +867,9 @@ export class ChatProjection implements Projection {
               prior.toolsOffEndpointDigest === thread.toolsOffEndpointDigest)),
       );
     } else if (thread.toolsOff === true) {
-      assertEnvelope(creating && aggregateVersion === 1 && thread.version === 1);
+      assertEnvelope(creating && event.aggregateVersion === 1 && thread.version === 1);
     }
-    upsertThread(connection).run(
-      thread.id,
-      thread.projectId ?? null,
-      thread.lifecycle,
-      CHAT_PROJECTION_SCHEMA_VERSION,
-      JSON.stringify(thread),
-      aggregateVersion,
-      thread.updatedAt,
-      lastSequence,
-    );
+    projectThread(connection, thread, event);
   }
 }
 
@@ -989,7 +989,7 @@ export function readChatBootstrapThreads(
 ): ReadonlyArray<ChatThread> {
   const rows = connection
     .prepare(`
-      SELECT t.thread_id, t.aggregate_version, t.schema_version, t.thread_json,
+      SELECT t.*, 'chat-thread' AS aggregate_type, NULL AS checkout_id,
              coalesce(h.aggregate_version, 0) AS head_version,
              r.resume_json AS ur_resume_json, r.status AS ur_status, r.detail AS ur_detail
       FROM chat_thread_projection AS t
@@ -1002,7 +1002,7 @@ export function readChatBootstrapThreads(
       ORDER BY t.updated_at DESC, t.thread_id ASC
     `)
     .all(JSON.stringify(excludeIds)) as ReadonlyArray<
-    ListedChatThreadRow & { readonly head_version: AggregateVersion }
+    ListedThreadRow & { readonly head_version: AggregateVersion }
   >;
   return rows.map((row) => ({ ...listedChatThread(connection, row), version: row.head_version }));
 }
@@ -1011,17 +1011,19 @@ export function readChatThreads(
   connection: SqliteConnection,
   options?: { readonly settledOnly: boolean },
 ): ReadonlyArray<ChatThread> {
+  if (!options?.settledOnly)
+    return listThreadSnapshots(connection, "chat").map(requireConversation);
   const rows = connection
     .prepare(`
-      SELECT t.thread_id, t.aggregate_version, t.schema_version, t.thread_json,
+      SELECT t.*, 'chat-thread' AS aggregate_type, NULL AS checkout_id,
              r.resume_json AS ur_resume_json, r.status AS ur_status, r.detail AS ur_detail
       FROM chat_thread_projection AS t
       LEFT JOIN usage_resume_projection AS r
         ON r.aggregate_type = 'chat-thread' AND r.aggregate_id = t.thread_id
-      WHERE ${options?.settledOnly ? "t.lifecycle = 'active' AND json_extract(t.thread_json, '$.completedAt') IS NOT NULL" : "t.lifecycle != 'deleted'"}
+      WHERE t.lifecycle = 'active' AND json_extract(t.thread_json, '$.completedAt') IS NOT NULL
       ORDER BY t.updated_at DESC, t.thread_id ASC
     `)
-    .all() as ReadonlyArray<ListedChatThreadRow>;
+    .all() as ReadonlyArray<ListedThreadRow>;
   return rows.map((row) => listedChatThread(connection, row));
 }
 
@@ -1058,7 +1060,7 @@ export function readArchivedChatThreads(
   const archive = archivePageSql(options.before);
   const rows = connection
     .prepare(`
-      SELECT t.thread_id, t.aggregate_version, t.schema_version, t.thread_json,
+      SELECT t.*, 'chat-thread' AS aggregate_type, NULL AS checkout_id,
              r.resume_json AS ur_resume_json, r.status AS ur_status, r.detail AS ur_detail
       FROM chat_thread_projection AS t
       LEFT JOIN usage_resume_projection AS r
@@ -1073,26 +1075,17 @@ export function readArchivedChatThreads(
       ...where.flatMap((condition) => condition.values),
       ...archive.parameters,
       options.limit,
-    ) as ReadonlyArray<ListedChatThreadRow>;
+    ) as ReadonlyArray<ListedThreadRow>;
   return rows.map((row) => listedChatThread(connection, row));
 }
 
-interface ListedChatThreadRow extends ChatThreadJsonRow {
-  readonly ur_resume_json: string | null;
-  readonly ur_status: string | null;
-  readonly ur_detail: string | null;
+function requireConversation(thread: Thread): ChatThread {
+  if (!isFolderlessThread(thread)) throw new Error("Unexpected folder in transcript stream");
+  return thread;
 }
 
-/** A listed thread with the usage-resume projection's state in place of its embedded copy. */
-function listedChatThread(connection: SqliteConnection, row: ListedChatThreadRow): ChatThread {
-  const thread = decodeKeptChatThreadRow(connection, row);
-  const usageResume = decodeUsageResumeRow({
-    resume_json: row.ur_resume_json,
-    status: row.ur_status,
-    detail: row.ur_detail,
-  });
-  const { usageResume: _embedded, ...rest } = thread;
-  return usageResume === undefined ? rest : { ...rest, usageResume };
+function listedChatThread(connection: SqliteConnection, row: ListedThreadRow): ChatThread {
+  return requireConversation(listedThread(connection, row));
 }
 
 /**
@@ -1159,6 +1152,7 @@ export function readChatNavigation(
   const rows = connection
     .prepare(`
       SELECT thread.thread_id, thread.aggregate_version, thread.schema_version, thread.thread_json,
+             'chat-thread' AS aggregate_type, NULL AS checkout_id, thread.lifecycle, thread.project_id, thread.updated_at,
              (SELECT max(last_sequence) FROM (
                SELECT thread.last_sequence AS last_sequence
                UNION ALL SELECT last_sequence FROM chat_turn_projection
@@ -1263,19 +1257,17 @@ export function readChatNavigation(
     .all(
       ...where.flatMap((condition) => condition.values),
       ...(options.limit === undefined ? [] : [options.limit]),
-    ) as ReadonlyArray<{
-    readonly thread_id: string;
-    readonly aggregate_version: number;
-    readonly schema_version: number;
-    readonly thread_json: string;
-    readonly last_sequence: number;
-    readonly follow_up_open: number;
-    readonly executing: number;
-    readonly limit_waiting: number;
-    readonly latest_failed_attempt: string | null;
-  }>;
+    ) as ReadonlyArray<
+    ThreadRow & {
+      readonly last_sequence: number;
+      readonly follow_up_open: number;
+      readonly executing: number;
+      readonly limit_waiting: number;
+      readonly latest_failed_attempt: string | null;
+    }
+  >;
   return rows.map((row) => {
-    const thread = decodeKeptChatThreadRow(connection, row);
+    const thread = requireConversation(decodeThreadRow(connection, row));
     // Only a thread whose stop may still be current reads its turn order: a
     // retried or passed stop leaves its waiting attempt in history for good.
     const limited = row.limit_waiting === 1 ? readChatLimitedFact(connection, thread) : undefined;
@@ -1327,7 +1319,7 @@ function readChatLimitedFact(
   assertChatProjectionSchema(row.schema_version);
   const attempt = decodeChatTurn(JSON.parse(row.turn_json)).attempts.at(-1);
   if (attempt === undefined) return undefined;
-  const stop = currentUsageLimitStop(hydrateThreadUsageResume(connection, thread), {
+  const stop = currentUsageLimitStop(threadWithUsageResume(connection, "chat-thread", thread), {
     state: attempt.outcome,
     limit: attempt.usageLimit,
     turnId,
@@ -2099,55 +2091,13 @@ export function readPendingChatPurges(
 }
 
 function readRawThread(connection: SqliteConnection, threadId: string): ChatThread | undefined {
-  const thread = readStoredThread(connection, threadId);
-  return thread === undefined ? undefined : hydrateThreadUsageResume(connection, thread);
+  const thread = readThreadSnapshot(connection, threadId, "chat");
+  return thread === undefined ? undefined : requireConversation(thread);
 }
 
 function readStoredThread(connection: SqliteConnection, threadId: string): ChatThread | undefined {
-  const row = connection
-    .prepare(`
-      SELECT thread_id, aggregate_version, schema_version, thread_json
-      FROM chat_thread_projection
-      WHERE thread_id = ?
-    `)
-    .get(threadId) as ChatThreadJsonRow | undefined;
-  if (row === undefined) return undefined;
-  return decodeKeptChatThreadRow(connection, row);
-}
-
-interface ChatThreadJsonRow {
-  readonly thread_id: string;
-  readonly aggregate_version: number;
-  readonly schema_version: number;
-  readonly thread_json: string;
-}
-
-/** A Chat thread row decoded, or answered from the store's kept rows while it is unchanged. */
-function decodeKeptChatThreadRow(connection: SqliteConnection, row: ChatThreadJsonRow): ChatThread {
-  return keptRowsOf(connection).chatThreads.decode(
-    row.thread_id,
-    {
-      schemaVersion: row.schema_version,
-      aggregateVersion: row.aggregate_version,
-      columns: [],
-      text: row.thread_json,
-    },
-    () => {
-      assertChatProjectionSchema(row.schema_version);
-      return decodeChatThread(JSON.parse(row.thread_json));
-    },
-  );
-}
-
-/**
- * The journaled thread copy can embed a resume state that later events moved
- * past; the usage-resume projection is the authoritative read, so every read
- * overrides the embedded copy with it (including clearing it).
- */
-function hydrateThreadUsageResume(connection: SqliteConnection, thread: ChatThread): ChatThread {
-  const usageResume = readUsageResumeState(connection, "chat-thread", String(thread.id));
-  const { usageResume: _embedded, ...rest } = thread;
-  return usageResume === undefined ? rest : { ...rest, usageResume };
+  const thread = readThreadSnapshot(connection, threadId, "chat", { storedOnly: true });
+  return thread === undefined ? undefined : requireConversation(thread);
 }
 
 /**
@@ -2371,24 +2321,6 @@ function upsertSettings(connection: SqliteConnection): SqliteStatement {
       settings_json = excluded.settings_json,
       aggregate_version = excluded.aggregate_version
     WHERE excluded.aggregate_version >= chat_settings_projection.aggregate_version
-  `);
-}
-
-function upsertThread(connection: SqliteConnection): SqliteStatement {
-  return connection.prepare(`
-    INSERT INTO chat_thread_projection (
-      thread_id, project_id, lifecycle, schema_version, thread_json,
-      aggregate_version, updated_at, last_sequence
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT (thread_id) DO UPDATE SET
-      project_id = excluded.project_id,
-      lifecycle = excluded.lifecycle,
-      schema_version = excluded.schema_version,
-      thread_json = excluded.thread_json,
-      aggregate_version = excluded.aggregate_version,
-      updated_at = excluded.updated_at,
-      last_sequence = excluded.last_sequence
-    WHERE excluded.aggregate_version >= chat_thread_projection.aggregate_version
   `);
 }
 

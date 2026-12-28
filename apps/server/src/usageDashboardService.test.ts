@@ -98,10 +98,10 @@ function seedChatThread(
 ): void {
   connection
     .prepare(`
-      INSERT INTO chat_thread_projection (
-        thread_id, project_id, lifecycle, schema_version, thread_json,
+      INSERT INTO thread_projection (
+        aggregate_type, thread_id, project_id, lifecycle, schema_version, thread_json,
         aggregate_version, updated_at, last_sequence
-      ) VALUES (?, ?, 'active', 1, '{}', 1, ?, 1)
+      ) VALUES ('chat-thread', ?, ?, 'active', 1, '{}', 1, ?, 1)
     `)
     .run(threadId, projectId, now);
 }
@@ -109,31 +109,23 @@ function seedChatThread(
 function seedCodeThread(connection: SqliteConnection, projectId: string): void {
   connection
     .prepare(`
-      INSERT INTO code_thread_projection (
-        thread_id, project_id, checkout_id, lifecycle, schema_version,
+      INSERT INTO thread_projection (
+        aggregate_type, thread_id, project_id, checkout_id, lifecycle, schema_version,
         thread_json, aggregate_version, updated_at, last_sequence
-      ) VALUES (?, ?, 'checkout-1', 'active', 1, '{}', 1, ?, 1)
+      ) VALUES ('code-thread', ?, ?, 'checkout-1', 'active', 1, '{}', 1, ?, 1)
     `)
     .run(ids.codeThread, projectId, now);
 }
 
-/** The authoritative `work.thread-created@1` record of a Work thread's Project. */
 function seedWorkThread(connection: SqliteConnection, threadId: string, projectId: string): void {
   connection
     .prepare(`
-      INSERT INTO event_journal (
-        event_id, aggregate_type, aggregate_id, aggregate_version, event_name,
-        event_version, correlation_id, actor_kind, actor_id, occurred_at, payload_json
-      ) VALUES (?, 'work-thread', ?, 1, 'work.thread-created@1', 1, ?, 'system', ?, ?, ?)
-    `)
-    .run(
-      `event-${threadId}`,
-      threadId,
-      `correlation-${threadId}`,
-      ids.provider,
-      now,
-      JSON.stringify({ kind: "thread-created", thread: { id: threadId, projectId } }),
-    );
+    INSERT INTO thread_projection (
+      aggregate_type, thread_id, project_id, lifecycle, schema_version,
+      thread_json, aggregate_version, updated_at, last_sequence
+    ) VALUES ('work-thread', ?, ?, 'active', 1, '{}', 1, ?, 1)
+  `)
+    .run(threadId, projectId, now);
 }
 
 /**
@@ -241,7 +233,7 @@ describe("readUsageDashboard", () => {
     ).toBe("partial");
   });
 
-  it("resolves Work Project attribution from the authoritative create event", () => {
+  it("resolves a folder-bound thread’s Project from its current snapshot", () => {
     const connection = connect();
     seedWorkThread(connection, ids.workThread, ids.project);
     seedUsageRow(connection, {

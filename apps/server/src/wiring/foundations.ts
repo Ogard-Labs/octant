@@ -80,7 +80,7 @@ export type FoundationsDependencies = Pick<ServerStart, "latencyStats" | "option
 export function wireFoundations(deps: FoundationsDependencies) {
   const { latencyStats, options, persistence } = deps;
 
-  const workThreadProjection = new WorkThreadProjection();
+  const workThreadProjection = new WorkThreadProjection(persistence.connection);
   requireJournalHydration(
     hydrateWorkThreadProjectionFromJournal({
       replay: (cursor) =>

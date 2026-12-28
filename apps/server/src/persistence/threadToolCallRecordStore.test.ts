@@ -215,10 +215,10 @@ describe("thread tool-call record store", () => {
     writeThreadToolCallPart(connection, part({ mode: "chat", threadId: otherThreadId }));
     connection
       .prepare(
-        `INSERT INTO chat_thread_projection (
-          thread_id, lifecycle, schema_version, thread_json, aggregate_version, updated_at,
+        `INSERT INTO thread_projection (
+          aggregate_type, thread_id, lifecycle, schema_version, thread_json, aggregate_version, updated_at,
           last_sequence
-        ) VALUES (?, 'deleting', 1, '{}', 1, ?, 1)`,
+        ) VALUES ('chat-thread', ?, 'deleting', 1, '{}', 1, ?, 1)`,
       )
       .run(threadId, now);
 

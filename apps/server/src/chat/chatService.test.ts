@@ -7485,9 +7485,9 @@ describe("ChatService", () => {
           keyed(n, id, stamp) AS (
             SELECT n, '82100000-0000-4000-8000-' || printf('%012d', n),
               strftime('%Y-%m-%dT%H:%M:%fZ', 1700000000 + n, 'unixepoch') FROM rows)
-        INSERT INTO chat_thread_projection
-          (thread_id, project_id, lifecycle, schema_version, thread_json, aggregate_version, updated_at, last_sequence)
-        SELECT id, NULL, 'active', 1,
+        INSERT INTO thread_projection
+          (aggregate_type, thread_id, project_id, lifecycle, schema_version, thread_json, aggregate_version, updated_at, last_sequence)
+        SELECT 'chat-thread', id, NULL, 'active', 1,
           json_set(?, '$.id', id, '$.updatedAt', stamp, '$.title', 'Seeded ' || n), 1, stamp, n FROM keyed
       `)
       .run(JSON.stringify(template.thread));

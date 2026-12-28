@@ -191,12 +191,11 @@ function sameIdentity(left: string, right: string): boolean {
 }
 
 /** The one-time settle default needs only existence, even on a large store. */
-export function hasChatOrCodeThreads(connection: SqliteConnection): boolean {
+export function hasProjectedThreads(connection: SqliteConnection): boolean {
   return (
     connection
       .prepare(`
-      SELECT 1 FROM chat_thread_projection WHERE lifecycle != 'deleted'
-      UNION ALL SELECT 1 FROM code_thread_projection
+      SELECT 1 FROM thread_projection WHERE lifecycle != 'deleted'
       LIMIT 1
     `)
       .get() !== undefined

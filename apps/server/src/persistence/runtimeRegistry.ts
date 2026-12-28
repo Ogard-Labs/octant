@@ -1,3 +1,4 @@
+import { FolderThreadEvents } from "./threadProjection";
 import {
   GitHandoverRecord,
   PersonalMoveHistory,
@@ -1389,6 +1390,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
       .register(new ShellProjection())
       .register(new ChatProjection())
       .register(new CodeProjection())
+      .register(new FolderThreadEvents())
       .register(new CodeTranscriptSearchProjection())
       .register(new ThreadSearchProjection())
       .register(agentRunProjection)

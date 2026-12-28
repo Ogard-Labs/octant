@@ -203,10 +203,10 @@ function seedProjectScopedUsage(connection: ReturnType<typeof openSqlite>): void
   threads.forEach(([threadId, projectId], index) => {
     connection
       .prepare(`
-        INSERT INTO chat_thread_projection (
-          thread_id, project_id, lifecycle, schema_version, thread_json,
+        INSERT INTO thread_projection (
+          aggregate_type, thread_id, project_id, lifecycle, schema_version, thread_json,
           aggregate_version, updated_at, last_sequence
-        ) VALUES (?, ?, 'active', 1, '{}', 1, ?, 1)
+        ) VALUES ('chat-thread', ?, ?, 'active', 1, '{}', 1, ?, 1)
       `)
       .run(threadId, projectId, now);
     connection

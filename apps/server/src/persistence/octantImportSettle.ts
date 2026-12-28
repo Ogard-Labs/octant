@@ -1,3 +1,5 @@
+import { FolderThreadEvents, readThreadSnapshot } from "./threadProjection";
+import { threadModeOfAggregateType } from "./threadIdentity";
 import {
   GOAL_LOOP_AGGREGATE_TYPE,
   GOAL_LOOP_EVENT_NAMES,
@@ -8,13 +10,10 @@ import {
   THREAD_WAKEUP_CHANGED_V2,
   USAGE_RESUME_SETTLED,
   UtcTimestamp,
-  decodeChatThreadId,
-  decodeCodeThreadId,
   decodeNativeHarnessApproval,
   decodeNativeHarnessSession,
   decodeThreadWakeupChanged,
   decodeThreadWakeupChangedV2,
-  decodeWorkThreadId,
 } from "@octant/contracts";
 import { reapsStaleProviderSession } from "@octant/domain";
 import { transitionChatAttempt } from "@octant/domain/chat-policy";
@@ -42,21 +41,12 @@ import {
 import { THREAD_MESSAGE_QUEUE_CHANGED } from "../messageQueue/threadMessageQueuePersistence";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import {
-  WorkThreadProjection,
-  hydrateWorkThreadProjectionFromJournal,
-} from "../work/workThreadProjection";
-import {
   WorkTurnProjection,
   hydrateWorkTurnProjectionFromJournal,
 } from "../work/workTurnProjection";
 import { AggregateHeadsProjection } from "./aggregateHeadsProjection";
-import {
-  ChatProjection,
-  readChatThread,
-  readChatThreads,
-  readChatThreadView,
-} from "./chatProjection";
-import { CodeProjection, readCodeThread } from "./codeProjection";
+import { ChatProjection, readChatThreads, readChatThreadView } from "./chatProjection";
+import { CodeProjection } from "./codeProjection";
 import { listPendingUsageResumes, UsageResumeProjection } from "./usageResumeProjection";
 import type { EventRegistry } from "./eventRegistry";
 import { Journal } from "./journal";
@@ -131,11 +121,12 @@ export function settleOctantInFlightWork(input: {
       new AggregateHeadsProjection(),
       new ChatProjection(),
       new CodeProjection(),
+      new FolderThreadEvents(),
       new UsageResumeProjection(),
     ],
     clock: input.clock,
   });
-  settled += settleUsageResumes(input.connection, journal, append, input.clock);
+  settled += settleUsageResumes(input.connection, append, input.clock);
   settled += settleChatAttempts(input.connection, append, input.clock);
   settled += settleWakeups(input.connection, append);
   settled += settleAutomations(input.connection, append, input.clock);
@@ -198,21 +189,9 @@ const IMPORTED_RESUME_DETAIL =
  */
 function settleUsageResumes(
   connection: SqliteConnection,
-  journal: Journal,
   append: Append,
   clock: () => string,
 ): number {
-  const workThreads = new WorkThreadProjection();
-  const hydrated = hydrateWorkThreadProjectionFromJournal({
-    replay: (cursor) =>
-      journal.replayAggregateType({
-        aggregateType: cursor.aggregateType ?? "work-thread",
-        afterSequence: cursor.afterSequence,
-        limit: cursor.limit,
-      }),
-    projection: workThreads,
-  });
-  if (hydrated !== "ok") throw new Error("The snapshot's Work threads could not be read whole.");
   let settled = 0;
   for (const pending of listPendingUsageResumes(connection)) {
     const head = streamHead(connection, pending.aggregateType, pending.threadId);
@@ -221,20 +200,15 @@ function settleUsageResumes(
       status: "invalidated",
       detail: IMPORTED_RESUME_DETAIL,
     };
+    const route = threadModeOfAggregateType(pending.aggregateType);
     const thread =
-      pending.aggregateType === "chat-thread"
-        ? readChatThread(connection, decodeChatThreadId(pending.threadId))
-        : pending.aggregateType === "work-thread"
-          ? workThreads.read(decodeWorkThreadId(pending.threadId))
-          : pending.aggregateType === "code-thread"
-            ? readCodeThread(connection, decodeCodeThreadId(pending.threadId))
-            : undefined;
+      route === undefined ? undefined : readThreadSnapshot(connection, pending.threadId, route);
     const threadUpdate =
       thread === undefined
         ? []
         : [
             {
-              eventName: `${pending.aggregateType.slice(0, -"-thread".length)}.thread-updated@1`,
+              eventName: `${route}.thread-updated@1`,
               payload: {
                 kind: "thread-updated",
                 thread: { ...thread, usageResume, version: head + 2, updatedAt: clock() },

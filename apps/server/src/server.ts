@@ -100,7 +100,7 @@ import { makeConnectorAppSource } from "./connectorAppSource";
 import type { ConnectorAppReadsSlot } from "./extensions/connectorAppToolCalls";
 import { readThreadConnectorApp } from "./persistence/threadConnectorAppStore";
 import { readChatThreadWindow, readChatAttempt } from "./persistence/chatProjection";
-import { hasChatOrCodeThreads } from "./persistence/shellProjection";
+import { hasProjectedThreads } from "./persistence/shellProjection";
 import { startPlannerStatisticsRefresh } from "./persistence/plannerStatistics";
 import { makeClaudeLibraryPublishes } from "./claudeLibraryPublishes";
 import { assertReadableChatThread } from "./chat/chatService";
@@ -699,7 +699,6 @@ export function startOctantServer(
       persistence,
       shieldHolder,
       windowAuthorityStore,
-      workThreadProjection,
     });
     // Language-server tooling is wired later in this scope; both Diagnostics
     // exports and managed-worktree removals reach it through these slots once ready.
@@ -2440,7 +2439,7 @@ export function startOctantServer(
           const threadId = String(thread.id);
           if (!requested.has(threadId)) continue;
           const activity = {
-            ...observeWorkThreadRuntime(thread.id),
+            ...observeWorkThreadRuntime(thread.id, undefined, thread.projectId),
             ...liveTurns.read(threadId),
           };
           statuses.set(
@@ -2882,9 +2881,7 @@ export function startOctantServer(
       hostSiblingThreadsSlot,
       threadSecretFacts,
     });
-    shellService.recordUnsavedStoreSettleRules(
-      () => workThreadProjection.hasThreads() || hasChatOrCodeThreads(persistence.connection),
-    );
+    shellService.recordUnsavedStoreSettleRules(() => hasProjectedThreads(persistence.connection));
     const { threadNotifications, liveStatusNotifications, notifyWaitingAsk } =
       yield* wireThreadNotifications({
         shellService,

@@ -1,3 +1,4 @@
+import { hasThreadFolder } from "@octant/domain/thread-policy";
 import { projectGithubLaunch, ProjectGithubLoginUnavailable } from "../github/projectGithubLaunch";
 import type { ProjectGithubAccounts } from "../github/projectGithubAccounts";
 import { readToolEnabledChatView } from "../chat/chatToolAuthority";
@@ -857,7 +858,6 @@ export function wireHarness(deps: HarnessDependencies) {
     authorizeAgentRunParentThread({
       persistence,
       readWindowReach,
-      workThreadProjection,
       parentThreadId: threadId as never,
       windowId,
     });
@@ -1750,10 +1750,9 @@ export function wireHarness(deps: HarnessDependencies) {
       const instance = persistence.readProviderInstance(thread.providerInstanceId);
       if (!instance?.enabled) return undefined;
       const observed = providerRuntimeRegistry.observedState(thread.providerInstanceId);
-      const level =
-        "executionPolicy" in thread || "access" in thread
-          ? appToolLevelForThread(persistence, thread, resolveThreadStrict(String(thread.id)))
-          : undefined;
+      const level = hasThreadFolder(thread)
+        ? appToolLevelForThread(persistence, thread, resolveThreadStrict(String(thread.id)))
+        : undefined;
       if (browserToolTransport(observed, String(thread.modelId), level) !== true) return undefined;
       return {
         readsImages:

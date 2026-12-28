@@ -1,3 +1,5 @@
+import { hasThreadCheckout, hasThreadFolder } from "@octant/domain/thread-policy";
+import { readAgentThread } from "../threadReadAuthority";
 import { readToolEnabledChatView } from "../chat/chatToolAuthority";
 import { directSetup } from "../hub/directSetup";
 import { directSignIn } from "../hub/directSignIn";
@@ -2695,7 +2697,6 @@ export function wireRemote(deps: RemoteDependencies) {
       isPersonDevice(id) &&
       devicePartOfAgentRunParent({
         persistence,
-        workThreadProjection,
         parentThreadId: thread.threadId,
       })?.mode === thread.mode &&
       (thread.mode === "chat"
@@ -2722,7 +2723,6 @@ export function wireRemote(deps: RemoteDependencies) {
       authorizeAgentRunParentThread({
         persistence,
         readWindowReach,
-        workThreadProjection,
         parentThreadId: decodeAgentRunParentThreadId(thread.threadId),
         windowId,
       }),
@@ -2884,25 +2884,13 @@ export function wireRemote(deps: RemoteDependencies) {
     dispatch: authenticatedProductDispatch,
     hostId: () => String(resolveRemoteGatewayServices().hostId),
     threadProject: (threadId) => {
-      try {
-        const chat = persistence.readChatThread(decodeChatThreadId(threadId));
-        if (chat !== undefined) {
-          if (chat.toolsOff === true) return undefined;
-          return chat.projectId === undefined ? {} : { projectId: String(chat.projectId) };
-        }
-      } catch {
-        // Not a Chat thread id; try the other modes.
-      }
-      try {
-        const code = persistence.readCodeThread(decodeCodeThreadId(threadId));
-        if (code !== undefined) return { projectId: String(code.projectId) };
-      } catch {
-        // Not a Code thread id either.
-      }
-      const work = workThreadProjection.list().find((thread) => String(thread.id) === threadId);
-      return work === undefined ? undefined : { projectId: String(work.projectId) };
+      const thread = readAgentThread(persistence, threadId);
+      if (!thread) return undefined;
+      return thread.projectId === undefined ? {} : { projectId: thread.projectId };
     },
     threadAccess: (threadId) => {
+      const thread = readAgentThread(persistence, threadId);
+      if (!thread) return undefined;
       // The running turn's provider is read as well as the thread's own: a
       // Chat turn a pool or fallback moved takes an answer on that provider.
       const live = deps.liveTurns.connection(threadId)?.providerInstanceId;
@@ -2916,72 +2904,48 @@ export function wireRemote(deps: RemoteDependencies) {
         }
         return {};
       };
-      try {
-        const chat = persistence.readChatThread(decodeChatThreadId(threadId));
-        if (chat !== undefined) {
-          if (chat.toolsOff === true) return undefined;
-          const fallback =
-            persistence.readChatSettings()?.settings.providerFallback?.providerInstanceId;
-          return {
-            kind: "chat",
-            modelId: String(chat.modelId),
-            ...refusalOf(
-              ...chatTurnProviders({
-                selected: String(chat.providerInstanceId),
-                ...(live === undefined ? {} : { live: String(live) }),
-                ...(chat.multiModelPool === undefined
-                  ? {}
-                  : {
-                      pool: chat.multiModelPool.candidates.map((candidate) => ({
-                        hostId: String(candidate.hostId),
-                        providerInstanceId: String(candidate.providerInstanceId),
-                      })),
-                    }),
-                ...(fallback === undefined ? {} : { fallback: String(fallback) }),
-                isEnabled: (providerInstanceId) =>
-                  persistence
-                    .readProviderInstances()
-                    .some(
-                      (instance) => String(instance.id) === providerInstanceId && instance.enabled,
-                    ),
-              }),
-            ),
-          };
-        }
-      } catch {
-        // Not a Chat thread id; try the other modes.
+      if (!hasThreadFolder(thread)) {
+        const fallback =
+          persistence.readChatSettings()?.settings.providerFallback?.providerInstanceId;
+        return {
+          kind: "chat",
+          modelId: String(thread.modelId),
+          ...refusalOf(
+            ...chatTurnProviders({
+              selected: String(thread.providerInstanceId),
+              ...(live === undefined ? {} : { live: String(live) }),
+              ...(thread.multiModelPool === undefined
+                ? {}
+                : {
+                    pool: thread.multiModelPool.candidates.map((candidate) => ({
+                      hostId: String(candidate.hostId),
+                      providerInstanceId: String(candidate.providerInstanceId),
+                    })),
+                  }),
+              ...(fallback === undefined ? {} : { fallback: String(fallback) }),
+              isEnabled: (providerInstanceId) =>
+                persistence
+                  .readProviderInstances()
+                  .some(
+                    (instance) => String(instance.id) === providerInstanceId && instance.enabled,
+                  ),
+            }),
+          ),
+        };
       }
-      try {
-        const code = persistence.readCodeThread(decodeCodeThreadId(threadId));
-        if (code !== undefined) {
-          return {
+      const common = {
+        modelId: String(thread.modelId),
+        fullAccessSandbox: thread.fullAccessSandbox === true,
+        ...refusalOf(thread.providerInstanceId, live),
+      };
+      return hasThreadCheckout(thread)
+        ? {
+            ...common,
             kind: "code",
-            modelId: String(code.modelId),
-            executionPolicy: code.executionPolicy,
-            autoApprove: code.autoApprove === true,
-            fullAccessSandbox: code.fullAccessSandbox === true,
-            ...refusalOf(
-              String(code.providerInstanceId),
-              live === undefined ? undefined : String(live),
-            ),
-          };
-        }
-      } catch {
-        // Not a Code thread id either.
-      }
-      const work = workThreadProjection.list().find((thread) => String(thread.id) === threadId);
-      return work === undefined
-        ? undefined
-        : {
-            kind: "work",
-            modelId: String(work.modelId),
-            access: work.access,
-            fullAccessSandbox: work.fullAccessSandbox === true,
-            ...refusalOf(
-              String(work.providerInstanceId),
-              live === undefined ? undefined : String(live),
-            ),
-          };
+            executionPolicy: thread.executionPolicy,
+            autoApprove: thread.autoApprove === true,
+          }
+        : { ...common, kind: "work", access: thread.access };
     },
     markOutsideContent: (threadId, grant) => {
       externalContentIngestionStore.record({
@@ -3349,12 +3313,6 @@ export function wireRemote(deps: RemoteDependencies) {
     navigatorThreadId: deps.navigatorThreadId,
     clock: () => new Date().toISOString(),
     uuid: randomUUID,
-    listWorkThreads: () =>
-      workThreadProjection.list().map((thread) => ({
-        id: String(thread.id),
-        projectId: thread.projectId,
-        updatedAt: thread.updatedAt,
-      })),
     forgetWorkThread: (threadId) => {
       workThreadProjection.forget(threadId as never);
     },
@@ -3765,7 +3723,6 @@ export function wireRemote(deps: RemoteDependencies) {
       clock: () => new Date().toISOString(),
       threads: threadExportService,
       connection: persistence.connection,
-      listWorkThreadIds: () => workThreadProjection.list().map((thread) => String(thread.id)),
       listProjects: () =>
         persistence.readProjects().map((project) => ({
           projectId: project.id,

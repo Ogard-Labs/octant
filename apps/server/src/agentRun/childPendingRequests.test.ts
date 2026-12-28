@@ -631,8 +631,7 @@ describe("windowMayListChildThread", () => {
   };
   const reads = (overrides: Partial<ChildParentReads> = {}): ChildParentReads => ({
     purged: () => false,
-    codeThread: () => undefined,
-    workThread: () => ({ projectId: project, lifecycle: "active" }),
+    thread: () => ({ mode: "work", projectId: project, lifecycle: "active" }),
     workspace: () => bound,
     hasActiveProject: () => true,
     ...overrides,
@@ -651,14 +650,14 @@ describe("windowMayListChildThread", () => {
     for (const lifecycle of ["archived", "deleting", "deleted"]) {
       expect(
         windowMayListChildThread(
-          reads({ workThread: () => ({ projectId: project, lifecycle }) }),
+          reads({ thread: () => ({ mode: "work", projectId: project, lifecycle }) }),
           ask,
         ),
       ).toBe(false);
     }
     expect(
       windowMayListChildThread(
-        reads({ codeThread: () => ({ projectId: project, lifecycle: "archived" }) }),
+        reads({ thread: () => ({ mode: "code", projectId: project, lifecycle: "archived" }) }),
         ask,
       ),
     ).toBe(false);
@@ -666,6 +665,6 @@ describe("windowMayListChildThread", () => {
 
   it("lists nothing when the parent's project is gone or the parent is unknown", () => {
     expect(windowMayListChildThread(reads({ hasActiveProject: () => false }), ask)).toBe(false);
-    expect(windowMayListChildThread(reads({ workThread: () => undefined }), ask)).toBe(false);
+    expect(windowMayListChildThread(reads({ thread: () => undefined }), ask)).toBe(false);
   });
 });

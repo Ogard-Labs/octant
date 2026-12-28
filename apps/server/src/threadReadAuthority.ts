@@ -1,13 +1,32 @@
 import {
-  decodeChatThreadId,
-  decodeCodeThreadId,
-  decodeWorkThreadId,
-  type ChatThreadId,
-  type CodeThreadId,
+  decodeThreadId,
+  type ThreadId,
+  type Thread,
+  type OctantMode,
   type ProjectId,
   type WindowId,
-  type WorkThreadId,
 } from "@octant/contracts";
+
+/** Resolve one bare ID for an agent. The host still applies the caller's
+ * grant, the current binding and provider restrictions after this lookup. */
+export function readAgentThread(
+  source: { readonly readThread: (id: ThreadId) => Thread | undefined },
+  id: string,
+): Thread | undefined {
+  try {
+    const thread = source.readThread(decodeThreadId(id));
+    if (
+      !thread ||
+      thread.toolsOff ||
+      thread.lifecycle === "deleted" ||
+      thread.lifecycle === "deleting"
+    )
+      return undefined;
+    return thread;
+  } catch {
+    return undefined;
+  }
+}
 
 /** Whether a caller may open one thread, and the Project it is filed in. */
 export type ThreadReadDecision =
@@ -16,48 +35,32 @@ export type ThreadReadDecision =
 
 export type ThreadReadAuthority = (
   scopeId: WindowId,
-  thread: { readonly mode: "chat" | "work" | "code"; readonly threadId: string },
+  thread: { readonly mode: OctantMode; readonly threadId: string },
 ) => Promise<ThreadReadDecision>;
 
-/**
- * Each mode's own Open check, the one its thread routes already run before
- * they answer. Each port throws or answers nothing when the caller may not
- * open the thread.
- */
+/** The same checks as opening a thread. Folder and checkout reads also need
+ * the current window's Project binding. A refusal reveals no existence. */
+type BoundRead = (
+  scopeId: WindowId,
+  threadId: ThreadId,
+) => Promise<{ readonly projectId: ProjectId } | undefined>;
+
 export interface ThreadReadPorts {
-  readonly chat: (threadId: ChatThreadId) => {
-    readonly projectId?: ProjectId | undefined;
-    readonly toolsOff?: true | undefined;
-  };
-  readonly work: (
-    scopeId: WindowId,
-    threadId: WorkThreadId,
-  ) => Promise<{ readonly projectId: ProjectId } | undefined>;
-  readonly code: (
-    scopeId: WindowId,
-    threadId: CodeThreadId,
-  ) => Promise<{ readonly projectId: ProjectId } | undefined>;
+  readonly chat: (threadId: ThreadId) => Pick<Thread, "projectId" | "toolsOff">;
+  readonly work: BoundRead;
+  readonly code: BoundRead;
 }
 
-/**
- * One answer to "may this caller open this thread?" across Chat, Work, and
- * Code, built from the checks the thread routes themselves run, so a surface
- * that serves what a thread owns (its Canvases, for a paired device) is never
- * wider or narrower than opening the thread. A refusal says nothing about
- * whether the thread exists.
- */
 export function createThreadReadAuthority(ports: ThreadReadPorts): ThreadReadAuthority {
   return async (scopeId, thread) => {
     try {
+      const id = decodeThreadId(thread.threadId);
       if (thread.mode === "chat") {
-        const read = ports.chat(decodeChatThreadId(thread.threadId));
+        const read = ports.chat(id);
         if (read.toolsOff === true) return { kind: "refused" };
         return { kind: "readable", projectId: read.projectId ?? null };
       }
-      const read =
-        thread.mode === "work"
-          ? await ports.work(scopeId, decodeWorkThreadId(thread.threadId))
-          : await ports.code(scopeId, decodeCodeThreadId(thread.threadId));
+      const read = await ports[thread.mode](scopeId, id);
       return read === undefined
         ? { kind: "refused" }
         : { kind: "readable", projectId: read.projectId };

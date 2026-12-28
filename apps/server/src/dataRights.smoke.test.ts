@@ -133,6 +133,14 @@ describe("data-rights smoke: export, purge, re-export on a throwaway host", () =
         updatedAt: decodeUtcTimestamp(now),
       } as unknown as WorkThread,
     ];
+    connection
+      .prepare(`
+      INSERT INTO thread_projection (
+        aggregate_type, thread_id, project_id, lifecycle, schema_version, thread_json,
+        aggregate_version, updated_at, last_sequence
+      ) VALUES ('work-thread', ?, ?, 'active', 1, '{}', 1, ?, 1)
+    `)
+      .run(threads.work.id, projectId, now);
     const evidence = new Map<string, Uint8Array>([
       [`prompt-${threads.code.id}`, new TextEncoder().encode(threads.code.marker)],
       [`answer-${threads.code.id}`, new TextEncoder().encode("done")],
@@ -239,7 +247,6 @@ describe("data-rights smoke: export, purge, re-export on a throwaway host", () =
       clock: () => now,
       threads: threadExports,
       connection,
-      listWorkThreadIds: () => workThreads.map((thread) => String(thread.id)),
       listProjects: () => [{ projectId, name: "Smoke project", type: "chat", lifecycle: "active" }],
       readProjectMemory: (id) => readProjectMemory(connection, decodeProjectId(id)),
       personMemoryEntries: () => [],
@@ -260,8 +267,6 @@ describe("data-rights smoke: export, purge, re-export on a throwaway host", () =
       journal,
       clock: () => now,
       uuid: randomUUID,
-      listWorkThreads: () =>
-        workThreads.map((thread) => ({ id: String(thread.id), projectId, updatedAt: now })),
       forgetWorkThread: (threadId) => {
         const index = workThreads.findIndex((thread) => String(thread.id) === threadId);
         if (index >= 0) workThreads.splice(index, 1);
@@ -445,10 +450,10 @@ function seedChatThread(connection: SqliteConnection, journal: Journal): void {
 function seedCodeThread(connection: SqliteConnection): void {
   connection
     .prepare(
-      `INSERT INTO code_thread_projection (
-        thread_id, project_id, checkout_id, lifecycle, schema_version, thread_json,
+      `INSERT INTO thread_projection (
+        aggregate_type, thread_id, project_id, checkout_id, lifecycle, schema_version, thread_json,
         aggregate_version, updated_at, last_sequence
-      ) VALUES (?, ?, ?, 'active', 1, '{}', 1, ?, 1)`,
+      ) VALUES ('code-thread', ?, ?, ?, 'active', 1, '{}', 1, ?, 1)`,
     )
     .run(threads.code.id, String(projectId), `checkout-${threads.code.id}`, now);
 }

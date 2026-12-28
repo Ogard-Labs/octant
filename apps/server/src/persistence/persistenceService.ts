@@ -1,3 +1,5 @@
+import { listThreadSnapshots, readThread } from "./threadProjection";
+import type { Thread, ThreadId } from "@octant/contracts/thread";
 import {
   createHostStartProgressWriter,
   type WindowsHostProfilePaths,
@@ -219,7 +221,7 @@ import type { VideoJobProjection } from "../video/videoJobProjection";
 import type { DesktopLeaseProjection } from "../computerUse/desktopLeaseProjection";
 import type { ReplicaMembershipProjection } from "../replica/replicaMembershipProjection";
 import type { ReplicaArtifactProjection } from "../replica/replicaArtifactProjection";
-import { readChatAndCodeThreadIdsAmong, readThreadIdModes } from "./threadIdentity";
+import { readThreadRoutes, readThreadIdModes } from "./threadIdentity";
 import { forgetKeptAggregate, forgetKeptRows, keptRowsOf } from "./keptRows";
 
 export interface VerifiedStoreBackupReceipt extends StoreBackupReceipt {
@@ -290,6 +292,8 @@ export interface PersistenceService {
   ) => ProviderCatalogSnapshot | undefined;
   readonly readProviderCatalogs?: () => ReadonlyArray<ProviderCatalogSnapshot>;
   readonly readChatSettings: () => ProjectedChatSettings | undefined;
+  readonly readThread: (threadId: ThreadId) => Thread | undefined;
+  readonly readThreads: (routes: ReadonlyArray<OctantMode>) => ReadonlyArray<Thread>;
   readonly readChatThread: (threadId: ChatThreadId) => ChatThread | undefined;
   readonly readChatThreads: () => ReadonlyArray<ChatThread>;
   /** One page of archived threads, newest first; see `readArchivedChatThreads`. */
@@ -326,10 +330,10 @@ export interface PersistenceService {
   readonly readCodeThread: (threadId: CodeThreadId) => CodeThread | undefined;
   /** The modes whose journaled thread answers to this id; see `readThreadIdModes`. */
   readonly readThreadIdModes: (threadId: string) => ReadonlyArray<OctantMode>;
-  /** Which of these ids have a Chat or a Code thread row; see `readChatAndCodeThreadIdsAmong`. */
-  readonly readChatAndCodeThreadIdsAmong: (
+  /** Thread identities for a whole page in one read. */
+  readonly readThreadRoutes: (
     threadIds: ReadonlyArray<string>,
-  ) => ReturnType<typeof readChatAndCodeThreadIdsAmong>;
+  ) => ReturnType<typeof readThreadRoutes>;
   readonly readCodeThreads: () => ReadonlyArray<CodeThread>;
   readonly readCodeCoordinatorThreads: () => ReadonlyArray<CodeThread>;
   /** The threads a list shows: those not archived. */
@@ -968,6 +972,8 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
       readProviderCatalog: (instanceId) => readProviderCatalog(connection, instanceId),
       readProviderCatalogs: () => readProviderCatalogs(connection),
       readChatSettings: () => readChatSettings(connection),
+      readThread: (threadId) => readThread(connection, threadId),
+      readThreads: (routes) => listThreadSnapshots(connection, routes),
       readChatThread: (threadId) => readChatThread(connection, threadId),
       readChatThreads: () => readChatThreads(connection),
       readArchivedChatThreads: (options) => readArchivedChatThreads(connection, options),
@@ -991,16 +997,15 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
       readThemeSettings: () => readThemeSettings(connection),
       readCodeThread: (threadId) => readCodeThread(connection, threadId),
       readThreadIdModes: (threadId) => readThreadIdModes(connection, threadId),
-      readChatAndCodeThreadIdsAmong: (threadIds) =>
-        readChatAndCodeThreadIdsAmong(connection, threadIds),
+      readThreadRoutes: (threadIds) => readThreadRoutes(connection, threadIds),
       readCodeThreads: () => readCodeThreads(connection),
       readCodeCoordinatorThreads: () =>
         navigationPublished()
-          ? keptRowsOf(connection).codeThreads.list("coordinator", connection, coordinators)
+          ? keptRowsOf(connection).threads.list("coordinator", connection, coordinators)
           : coordinators(),
       readListedCodeThreads: (scope) =>
         scope === "navigation" && navigationPublished()
-          ? keptRowsOf(connection).codeThreads.list("navigation", connection, listed)
+          ? keptRowsOf(connection).threads.list("navigation", connection, listed)
           : listed(),
       readArchivedCodeThreads: (page) => readArchivedCodeThreads(connection, page),
       searchCodeTranscript: (query, visibleThreadIds) =>

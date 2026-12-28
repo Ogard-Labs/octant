@@ -86,17 +86,21 @@ function openHarness(
   const navigator = new JournalNavigatorAssistantBindingStore({ journal });
   const forgottenProjects: string[] = [];
   const forgottenPresentation: Array<string> = [];
+  for (const thread of options.workThreads ?? [])
+    connection
+      .prepare(`
+      INSERT INTO thread_projection (
+        aggregate_type, thread_id, project_id, lifecycle, schema_version, thread_json,
+        aggregate_version, updated_at, last_sequence
+      ) VALUES ('work-thread', ?, ?, 'active', 1, '{}', 1, ?, 1)
+    `)
+      .run(thread.id, thread.projectId, thread.updatedAt);
   const service = new ThreadRetentionService({
     connection,
     journal,
     navigatorThreadId: () => navigator.read(),
     clock: options.clock ?? (() => now),
     uuid: randomUUID,
-    listWorkThreads: () =>
-      (options.workThreads ?? []).map((thread) => ({
-        ...thread,
-        projectId: decodeProjectId(thread.projectId),
-      })),
     forgetThreadPresentation: (threads) => {
       forgottenPresentation.push(
         ...threads.map((thread) => `${thread.mode}:${String(thread.threadId)}`),
@@ -192,6 +196,25 @@ function seedChatThread(
 }
 
 describe("ThreadRetentionService", () => {
+  it("refuses a rule or purge for a deleted folder snapshot even when its history remains", async () => {
+    const { service, connection, journal } = openHarness({
+      workThreads: [
+        { id: ids.thread, projectId: "c1000000-0000-4000-8000-0000000000c1", updatedAt: now },
+      ],
+    });
+    connection
+      .prepare("UPDATE thread_projection SET lifecycle = 'deleted' WHERE thread_id = ?")
+      .run(ids.thread);
+    const head = journal.headSequence();
+    const scope = { kind: "thread", mode: "work", threadId: ids.thread } as const;
+    const refused = { kind: "refused", reason: "unknown-thread" };
+    expect(
+      service.setWindow({ scope, window: { kind: "duration-days", days: 7 } }, "local-window"),
+    ).toMatchObject(refused);
+    expect(await service.purge({ scope, confirm: true }, "local-window")).toMatchObject(refused);
+    expect(journal.headSequence()).toBe(head);
+  });
+
   it("keeps Navigator out of retention settings and both direct and host purges", async () => {
     let time = now;
     const { connection, journal, navigator, service, forgottenPresentation } = openHarness({
@@ -301,10 +324,10 @@ describe("ThreadRetentionService", () => {
     seedProject(connection, projectId);
     connection
       .prepare(
-        `INSERT INTO code_thread_projection (
-          thread_id, project_id, checkout_id, lifecycle, schema_version, thread_json,
+        `INSERT INTO thread_projection (
+          aggregate_type, thread_id, project_id, checkout_id, lifecycle, schema_version, thread_json,
           aggregate_version, updated_at, last_sequence
-        ) VALUES (?, ?, 'checkout-a', 'active', 1, '{}', 1, ?, 1)`,
+        ) VALUES ('code-thread', ?, ?, 'checkout-a', 'active', 1, '{}', 1, ?, 1)`,
       )
       .run(ids.thread, projectId, past);
     service.setWindow(
@@ -617,10 +640,10 @@ describe("a purged thread's presentation choices", () => {
     seedProject(connection, projectId);
     connection
       .prepare(
-        `INSERT INTO code_thread_projection (
-          thread_id, project_id, checkout_id, lifecycle, schema_version, thread_json,
+        `INSERT INTO thread_projection (
+          aggregate_type, thread_id, project_id, checkout_id, lifecycle, schema_version, thread_json,
           aggregate_version, updated_at, last_sequence
-        ) VALUES (?, ?, 'checkout-a', 'active', 1, '{}', 1, ?, 1)`,
+        ) VALUES ('code-thread', ?, ?, 'checkout-a', 'active', 1, '{}', 1, ?, 1)`,
       )
       .run(ids.thread, projectId, now);
     await purge(service, "code");

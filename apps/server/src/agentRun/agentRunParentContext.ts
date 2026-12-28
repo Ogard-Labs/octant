@@ -11,13 +11,12 @@ import {
   type CodeEvidenceReference,
   type CodeThread,
   type CodeThreadActivity,
-  type CodeThreadId,
+  type ThreadId,
+  type Thread,
   type ChatThread,
-  type ChatThreadId,
   type ChatThreadView,
   type ProviderContextBlock,
   type WorkThread,
-  type WorkThreadId,
   type WorkTurnState,
 } from "@octant/contracts";
 import type { ReadCodeConversationInput } from "../code/codeOperationEventStore";
@@ -109,10 +108,7 @@ export interface ImportedConversationHistory {
   readonly messages: ReadonlyArray<ImportedConversationMessage>;
 }
 
-type ThreadSource = Pick<
-  WorkThread | CodeThread | ChatThread,
-  "id" | "projectId" | "version" | "lifecycle"
->;
+type ThreadSource = Pick<Thread, "id" | "projectId" | "version" | "lifecycle">;
 interface MessageSource {
   readonly kind: "user-message" | "assistant-message";
   readonly point: SourcePoint;
@@ -453,22 +449,20 @@ function recentMessages(
 }
 
 export interface AdmittedParentWorkContextInput {
-  readonly threadId: WorkThreadId;
+  readonly threadId: ThreadId;
   /** Who the selection is for; a child's parent context when absent. */
   readonly purpose?: ConversationSelectionPurpose;
   readonly externalContentIngested: boolean;
   readonly readThread: (
-    threadId: WorkThreadId,
+    threadId: ThreadId,
   ) => Pick<WorkThread, "id" | "projectId" | "version" | "lifecycle"> | undefined;
   /** The durable projection, without live delta overlays. */
-  readonly readTurns: (threadId: WorkThreadId) => ReadonlyArray<WorkTurnState>;
+  readonly readTurns: (threadId: ThreadId) => ReadonlyArray<WorkTurnState>;
   /**
    * Earlier messages imported from an outside provider session, read ahead of
    * native turns for fork, provider-switch, and rewind handoffs.
    */
-  readonly readImportedHistory?: (
-    threadId: WorkThreadId,
-  ) => ImportedConversationHistory | undefined;
+  readonly readImportedHistory?: (threadId: ThreadId) => ImportedConversationHistory | undefined;
 }
 
 /**
@@ -596,7 +590,7 @@ export function admittedParentWorkContext(
 }
 
 export interface AdmittedChatConversationInput {
-  readonly threadId: ChatThreadId;
+  readonly threadId: ThreadId;
   readonly purpose: Extract<
     ConversationSelectionPurpose,
     "child-delegation" | "provider-switch" | "branch" | "rewind"
@@ -608,11 +602,11 @@ export interface AdmittedChatConversationInput {
    */
   readonly excludeTurnId?: string;
   readonly readThread: (
-    threadId: ChatThreadId,
+    threadId: ThreadId,
   ) => Pick<ChatThread, "id" | "projectId" | "version" | "lifecycle" | "toolsOff"> | undefined;
   /** The durable projection of the thread's turns and message bodies. */
   readonly readView: (
-    threadId: ChatThreadId,
+    threadId: ThreadId,
   ) =>
     | (Pick<ChatThreadView, "turns" | "contents"> & Partial<Pick<ChatThreadView, "attachments">>)
     | undefined;
@@ -772,12 +766,12 @@ export function admittedChatConversationContext(
 }
 
 export interface AdmittedParentCodeContextInput {
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly externalContentIngested: boolean;
   readonly readThread: (
-    threadId: CodeThreadId,
+    threadId: ThreadId,
   ) => Pick<CodeThread, "id" | "projectId" | "version" | "lifecycle"> | undefined;
-  readonly readActivity: (threadId: CodeThreadId) => CodeThreadActivity | undefined;
+  readonly readActivity: (threadId: ThreadId) => CodeThreadActivity | undefined;
   readonly conversation: (input: ReadCodeConversationInput) => CodeConversationPage;
   /** CodeEvidenceStore.read verifies the immutable digest and byte length. */
   readonly readEvidence: (reference: CodeEvidenceReference) => string | undefined;
@@ -820,7 +814,7 @@ export interface AdmittedParentCodeContextInput {
    * first left out.
    */
   readonly inherited?: {
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly throughOperationId: string;
     readonly externalContentIngested: boolean;
   };
@@ -828,9 +822,7 @@ export interface AdmittedParentCodeContextInput {
    * Earlier messages imported from an outside provider session, read ahead of
    * native turns for fork, provider-switch, and rewind handoffs.
    */
-  readonly readImportedHistory?: (
-    threadId: CodeThreadId,
-  ) => ImportedConversationHistory | undefined;
+  readonly readImportedHistory?: (threadId: ThreadId) => ImportedConversationHistory | undefined;
 }
 
 type CodeScan =
@@ -850,7 +842,7 @@ function scanCodeConversation(
   input: AdmittedParentCodeContextInput,
   selected: ReturnType<typeof recentMessages>,
   read: {
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly excludeOperationId?: string;
     readonly throughOperationId?: string;
     readonly afterOperationId?: string;

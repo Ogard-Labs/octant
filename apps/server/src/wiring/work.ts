@@ -810,10 +810,10 @@ export function wireWork(deps: WorkDependencies) {
     const observeWorkThreadRuntime = (
       threadId: WorkThreadId,
       latestTurn = workTurnProjection.latestForThread(threadId),
+      projectId = workThreadProjection.read(threadId)?.projectId,
     ): WorkBoardRuntimeActivity => {
-      const thread = workThreadProjection.read(threadId);
-      const pendingRequest = thread
-        ? workRequestService.listPending(thread.projectId, threadId).at(0)
+      const pendingRequest = projectId
+        ? workRequestService.listPending(projectId, threadId).at(0)
         : undefined;
       const { childActive, childWaiting } = persistence.agentRunProjection.childActivity(threadId);
       return boardRuntimeActivityFromTurnsAndSignals({
@@ -880,8 +880,8 @@ export function wireWork(deps: WorkDependencies) {
       onWorkingDirectoryChanged: async () => refreshStandaloneSkills(),
       probeProvider: probeProviderForThreads,
       verifyModelToolsOnFirstUse: deps.verifyModelToolsOnFirstUse,
-      observeRuntime: (threadId, latestTurn) => {
-        const activity = observeWorkThreadRuntime(threadId, latestTurn);
+      observeRuntime: (threadId, latestTurn, projectId) => {
+        const activity = observeWorkThreadRuntime(threadId, latestTurn, projectId);
         const live = liveTurns.read(String(threadId));
         return live === undefined ? activity : { ...activity, ...live };
       },

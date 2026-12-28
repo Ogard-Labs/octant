@@ -4,7 +4,6 @@ import type {
   CodeRuntimeWorkKind,
   CodeRuntimeWorkState,
   CodeSettings,
-  CodeThreadLifecycle,
   CodeReviewFinding,
 } from "@octant/contracts";
 
@@ -22,18 +21,6 @@ export interface CodeSettingsProjectionRow {
   readonly schema_version: number;
   readonly settings_json: string;
   readonly aggregate_version: number;
-  readonly last_sequence: number;
-}
-
-export interface CodeThreadProjectionRow {
-  readonly thread_id: string;
-  readonly project_id: string;
-  readonly checkout_id: string;
-  readonly lifecycle: CodeThreadLifecycle;
-  readonly schema_version: number;
-  readonly thread_json: string;
-  readonly aggregate_version: number;
-  readonly updated_at: string;
   readonly last_sequence: number;
 }
 

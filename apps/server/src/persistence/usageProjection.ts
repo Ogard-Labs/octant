@@ -1,3 +1,4 @@
+import { THREAD_AGGREGATE_TYPE_BY_MODE } from "./threadIdentity";
 import {
   AGENT_RUN_TURN_REQUEST_SHAPE,
   AGENT_RUN_USAGE_AGGREGATE_TYPE,
@@ -479,48 +480,16 @@ export interface UsageQueryFilter {
   readonly to?: string;
 }
 
-/**
- * The threads of each mode whose Project passes `match`, as a subquery of
- * thread IDs.
- *
- * Chat and Code threads each carry their Project in a durable, indexed
- * `project_id` column. A Work thread has no SQL projection — its
- * ownership lives in the event journal that `WorkThreadProjection` hydrates
- * from — but a Work thread binds exactly one OS-confined Project root, so
- * `WorkThread.projectId` is required and immutable across updates, and the
- * create event is the host's authoritative record of it. `aggregate_id` is the
- * thread ID and is the leading column of the journal's unique key.
- */
-const PROJECT_THREADS = [
-  {
-    mode: "chat",
-    subjectType: "chat-thread",
+/** Usage receipts retain the source stream. Every receipt now resolves its
+ * current Project through the same indexed thread row. */
+const PROJECT_THREADS = Object.entries(THREAD_AGGREGATE_TYPE_BY_MODE).map(
+  ([mode, subjectType]) => ({
+    mode,
+    subjectType,
     threads: (match: (projectColumn: string) => string) =>
-      `SELECT thread_id FROM chat_thread_projection WHERE ${match("project_id")}`,
-  },
-  {
-    mode: "code",
-    subjectType: "code-thread",
-    threads: (match: (projectColumn: string) => string) =>
-      `SELECT thread_id FROM code_thread_projection WHERE ${match("project_id")}`,
-  },
-  {
-    mode: "work",
-    subjectType: "work-thread",
-    threads: (match: (projectColumn: string) => string) => `
-      SELECT w.aggregate_id FROM event_journal w
-      WHERE w.aggregate_type = 'work-thread'
-        AND w.event_name IN ('work.thread-created@1', 'work.thread-updated@1')
-        AND w.aggregate_version = (
-          SELECT MAX(w2.aggregate_version)
-          FROM event_journal w2
-          WHERE w2.aggregate_type = 'work-thread'
-            AND w2.aggregate_id = w.aggregate_id
-            AND w2.event_name IN ('work.thread-created@1', 'work.thread-updated@1')
-        )
-        AND ${match("json_extract(w.payload_json, '$.thread.projectId')")}`,
-  },
-] as const;
+      `SELECT thread_id FROM thread_projection WHERE aggregate_type = '${subjectType}' AND ${match("project_id")}`,
+  }),
+);
 
 /**
  * The owning Project of every Project-bearing usage subject type, as one SQL

@@ -1,3 +1,4 @@
+import { readThreadProject } from "./persistence/threadIdentity";
 import {
   ActorId,
   CorrelationId,
@@ -819,7 +820,7 @@ export class SpendCeilingService {
         continue;
       }
       // Resolve live Project ownership against the thread's current durable
-      // record so moving a Chat thread to another Project transfers its
+      // record so moving a thread to another Project transfers its
       // in-flight monetary reservation alongside its settled usage rows.
       const current = currentThreadProjectId(this.#connection, live.threadType, live.threadId);
       const effectiveProjectId = current.found ? current.projectId : live.projectId;
@@ -1092,22 +1093,8 @@ function currentThreadProjectId(
   threadType: SpendCeilingThreadType,
   threadId: string,
 ): { readonly found: true; readonly projectId: string | undefined } | { readonly found: false } {
-  const sql =
-    threadType === "chat-thread"
-      ? "SELECT project_id FROM chat_thread_projection WHERE thread_id = ?"
-      : threadType === "code-thread"
-        ? "SELECT project_id FROM code_thread_projection WHERE thread_id = ?"
-        : `SELECT json_extract(payload_json, '$.thread.projectId') AS project_id
-           FROM event_journal
-           WHERE aggregate_type = 'work-thread'
-             AND aggregate_id = ?
-             AND event_name IN ('work.thread-created@1', 'work.thread-updated@1')
-           ORDER BY aggregate_version DESC
-           LIMIT 1`;
   try {
-    const row = connection.prepare(sql).get(threadId) as
-      | { readonly project_id: string | null }
-      | undefined;
+    const row = readThreadProject(connection, threadType, threadId);
     if (row === undefined) return { found: false };
     return { found: true, projectId: row.project_id ?? undefined };
   } catch {

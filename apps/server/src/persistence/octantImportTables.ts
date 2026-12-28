@@ -235,8 +235,9 @@ export const EXCLUDED_TABLES = [
   "usage_audit_log",
 ] as const;
 
-/** The full-text index triggers keep in step with `thread_search_document`. */
+/** Rebuilt by the thread snapshot and search document triggers. */
 export const TRIGGER_MAINTAINED_TABLES = [
+  "thread_transcript_owner",
   "thread_search_fts",
   "thread_search_fts_config",
   "thread_search_fts_data",

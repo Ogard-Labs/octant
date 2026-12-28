@@ -33,21 +33,17 @@ function authority(input: {
   return createAgentRunRouteAuthority({
     persistence: {
       connection: { prepare: () => ({ get: () => undefined }) },
-      readChatThread: (threadId: unknown) =>
-        String(threadId) === String(ids.chat)
-          ? { id: ids.chat, projectId: undefined, toolsOff: input.toolsOff }
-          : undefined,
-      readCodeThread: (threadId: unknown) =>
-        String(threadId) === String(ids.code)
-          ? { id: ids.code, projectId: ids.project }
-          : undefined,
+      readThread: (id: unknown) => {
+        if (id === ids.chat) return { id, toolsOff: input.toolsOff };
+        if (id === ids.code) return { id, projectId: ids.project, checkoutId: "checkout" };
+        return undefined;
+      },
       readProject: (projectId: unknown) =>
         String(projectId) === String(ids.project)
           ? { id: ids.project, type: "code", lifecycle: input.projectLifecycle ?? "active" }
           : undefined,
     } as never,
     readWindowReach: () => input.workspace,
-    workThreadProjection: { read: () => undefined } as never,
     isPairedDeviceScope: (scopeId) =>
       String(scopeId) === String(ids.fullDevice) ||
       String(scopeId) === String(ids.restrictedDevice),

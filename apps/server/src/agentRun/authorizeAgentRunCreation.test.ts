@@ -15,13 +15,11 @@ import {
   decodeWorkspaceTabId,
   decodeWorkThread,
   decodeWorkThreadId,
-  type ChatThreadId,
-  type CodeThreadId,
+  type ThreadId,
   type Project,
   type ProviderExecutionPolicy,
   type WindowWorkspace,
   type WorkAccess,
-  type WorkThreadId,
   type WorkspaceLayoutNode,
   type WorkspaceTab,
 } from "@octant/contracts";
@@ -202,23 +200,13 @@ function authorize(input: {
           input.driverKindFor?.(String(providerInstanceId)) ?? input.parentDriverKind;
         return driverKind === undefined ? undefined : { driverKind };
       },
-      readChatThread: (threadId: ChatThreadId) =>
-        input.chat !== undefined && String(input.chat.id) === String(threadId)
-          ? input.chat
-          : undefined,
-      readCodeThread: (threadId: CodeThreadId) =>
-        input.code !== undefined && String(input.code.id) === String(threadId)
-          ? input.code
-          : undefined,
+      readThread: (id: ThreadId) => {
+        const matches = [input.chat, input.work, input.code].filter((thread) => thread?.id === id);
+        return matches.length === 1 ? matches[0] : undefined;
+      },
       readProject: () =>
         input.project ??
         (input.code === undefined ? undefined : { type: "code", lifecycle: "active" }),
-    } as never,
-    workThreadProjection: {
-      read: (threadId: WorkThreadId) =>
-        input.work !== undefined && String(input.work.id) === String(threadId)
-          ? input.work
-          : undefined,
     } as never,
     readWindowReach: () => input.workspace,
     parentThreadId: parentId(input.parentThreadId),
@@ -448,6 +436,26 @@ describe("live child execution authority", () => {
   });
 });
 
+function workspaceFor(thread: ReturnType<typeof codeThread>) {
+  return withSurface(
+    {
+      ...defaultWindowWorkspace(ids.window),
+      contextByMode: {
+        ...defaultWindowWorkspace(ids.window).contextByMode,
+        code: contextKeyForProject("code", LOCAL_HOST_ID, ids.project, "/repo"),
+      },
+    },
+    "code",
+    decodeWorkspaceTab({
+      kind: "code-overview",
+      id: ids.tab,
+      threadId: thread.id,
+      mode: "code",
+      title: thread.title,
+    }),
+  );
+}
+
 describe("authorizeAgentRunCreation", () => {
   it("refuses creation when the window has no persisted workspace", () => {
     expect(
@@ -456,6 +464,29 @@ describe("authorizeAgentRunCreation", () => {
         chat: chatThread(),
       }),
     ).toBeUndefined();
+  });
+
+  it("never picks one grant when two historical parents share an ID", () => {
+    const chat = chatThread();
+    const code = { ...codeThread("full-access"), id: chat.id };
+    const input = { chat, code, parentThreadId: chat.id, workspace: workspaceFor(code) };
+    expect(authorize(input)).toBeUndefined();
+    expect(authorize({ ...input, device: "full" })).toBeUndefined();
+  });
+
+  it("checks the running grant only for the resolved parent", () => {
+    const work = workThread();
+    const code = codeThread("full-access");
+    const grants = {
+      persistence: {
+        readThread: (id: ThreadId) => [work, code].find((thread) => thread.id === id),
+      },
+      runningWorkTurnAccess: () => "full-access" as const,
+      codeParentActiveTurn: turnHolding("plan"),
+    };
+    expect(parentRunsAtFullAccess(grants, work.id)).toBe(true);
+    expect(parentRunsAtFullAccess(grants, code.id)).toBe(false);
+    expect(parentRunsAtFullAccess(grants, ids.chat)).toBe(false);
   });
 
   it("uses a Full device's host-resolved parent and preserves each mode's live ceiling", () => {
@@ -1057,25 +1088,6 @@ describe("layoutContainsAgentRunThread", () => {
 });
 
 describe("a Code parent whose running turn is narrower than its thread", () => {
-  function workspaceFor(thread: ReturnType<typeof codeThread>) {
-    return withSurface(
-      {
-        ...defaultWindowWorkspace(ids.window),
-        contextByMode: {
-          ...defaultWindowWorkspace(ids.window).contextByMode,
-          code: contextKeyForProject("code", LOCAL_HOST_ID, ids.project, "/repo"),
-        },
-      },
-      "code",
-      decodeWorkspaceTab({
-        kind: "code-overview",
-        id: ids.tab,
-        threadId: thread.id,
-        mode: "code",
-        title: thread.title,
-      }),
-    );
-  }
   const admit = (stored: ProviderExecutionPolicy, activeTurn?: ReturnType<typeof turnHolding>) => {
     const thread = codeThread(stored);
     return authorize({

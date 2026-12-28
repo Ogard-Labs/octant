@@ -1738,9 +1738,7 @@ export function wireProviders(deps: ProvidersDependencies) {
           servers.has(`${extensionId}/${componentId}`),
         ),
       thread: createThreadMcpSignInThreads({
-        readChatThread: (threadId) => persistence.readChatThread(threadId),
-        readWorkThread: (threadId) => workThreadProjection.read(threadId),
-        readCodeThread: (threadId) => persistence.readCodeThread(threadId),
+        readThread: (threadId) => persistence.readThread(threadId),
         driverKind: (providerInstanceId) =>
           persistence.readProviderInstance(providerInstanceId)?.driverKind,
         onServer: (projectId) => serverProjectStore.project(projectId) !== undefined,

@@ -90,14 +90,12 @@ export function windowMayListChildParent(input: {
 export interface ChildParentReads {
   /** A purged thread stays out even when a projection row lingers. */
   readonly purged: (threadId: string) => boolean;
-  /** Undefined when the id is not a Code thread's. */
-  readonly codeThread: (
+  /** Only a unique parent with a bound folder can own this request. */
+  readonly thread: (
     threadId: string,
-  ) => { readonly projectId: ProjectId; readonly lifecycle: string } | undefined;
-  /** Undefined when the id is not a Work thread's. */
-  readonly workThread: (
-    threadId: string,
-  ) => { readonly projectId: ProjectId; readonly lifecycle: string } | undefined;
+  ) =>
+    | { readonly mode: "work" | "code"; readonly projectId: ProjectId; readonly lifecycle: string }
+    | undefined;
   readonly workspace: (windowId: string) => WindowReach | undefined;
   readonly hasActiveProject: (projectId: ProjectId, mode: "code" | "work") => boolean;
 }
@@ -113,18 +111,16 @@ export function windowMayListChildThread(
   input: { readonly threadId: string; readonly windowId: string },
 ): boolean {
   if (reads.purged(input.threadId)) return false;
-  const code = reads.codeThread(input.threadId);
-  const work = code === undefined ? reads.workThread(input.threadId) : undefined;
-  const parent =
-    code !== undefined
-      ? { mode: "code" as const, projectId: code.projectId, active: code.lifecycle === "active" }
-      : work !== undefined
-        ? { mode: "work" as const, projectId: work.projectId, active: work.lifecycle === "active" }
-        : undefined;
+  const thread = reads.thread(input.threadId);
+  if (!thread) return false;
   return windowMayListChildParent({
     workspace: reads.workspace(input.windowId),
-    parent,
-    projectActive: parent !== undefined && reads.hasActiveProject(parent.projectId, parent.mode),
+    parent: {
+      mode: thread.mode,
+      projectId: thread.projectId,
+      active: thread.lifecycle === "active",
+    },
+    projectActive: reads.hasActiveProject(thread.projectId, thread.mode),
   });
 }
 

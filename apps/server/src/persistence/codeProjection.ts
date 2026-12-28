@@ -1,4 +1,10 @@
-import { immutableProjection } from "./immutableProjection";
+import {
+  listedThread,
+  projectThread,
+  readThreadSnapshot,
+  type ListedThreadRow,
+} from "./threadProjection";
+import { hasThreadCheckout } from "@octant/domain/thread-policy";
 import {
   AggregateId as AggregateIdSchema,
   CODE_EVENT_NAMES,
@@ -9,7 +15,6 @@ import {
   decodeCodeSettings,
   decodeCodeSettingsUpdated,
   decodeCodeThreadView,
-  decodePersistedCodeThread,
   decodePersistedCodeThreadCreated,
   decodePersistedCodeThreadUpdated,
   decodeCodeCheckoutObserved,
@@ -63,12 +68,10 @@ import {
   type CodeReviewProjectionRow,
   type CodeSettingsProjectionRow,
   type CodeThreadActivityProjectionRow,
-  type CodeThreadProjectionRow,
   type ProjectedCodeSettings,
 } from "./codePersistenceSchema";
 import type { SqliteConnection } from "./sqlitePort";
 import { keptRowsOf } from "./keptRows";
-import { decodeUsageResumeRow, readUsageResumeState } from "./usageResumeProjection";
 
 const decodeAggregateId = Schema.decodeUnknownSync(AggregateIdSchema);
 export const CODE_SETTINGS_AGGREGATE_ID = decodeAggregateId("00000000-0000-4000-8000-000000000020");
@@ -101,7 +104,7 @@ export class CodeProjection implements Projection {
       DELETE FROM code_runtime_projection;
       DELETE FROM code_file_projection;
       DELETE FROM code_checkout_projection;
-      DELETE FROM code_thread_projection;
+      DELETE FROM thread_projection WHERE aggregate_type = 'code-thread';
       DELETE FROM code_settings_projection;
     `);
   }
@@ -154,7 +157,7 @@ export class CodeProjection implements Projection {
           String(thread.id) === String(event.aggregateId) &&
             thread.version === event.aggregateVersion,
         );
-        upsertThread(connection, thread, event);
+        projectThread(connection, thread, event);
         return;
       }
       case "code.checkout-observed@1": {
@@ -573,41 +576,6 @@ function upsertReviewFinding(
     );
 }
 
-function upsertThread(
-  connection: SqliteConnection,
-  thread: CodeThread,
-  event: EventEnvelope,
-): void {
-  connection
-    .prepare(`
-      INSERT INTO code_thread_projection (
-        thread_id, project_id, checkout_id, lifecycle, schema_version,
-        thread_json, aggregate_version, updated_at, last_sequence
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT (thread_id) DO UPDATE SET
-        project_id = excluded.project_id,
-        checkout_id = excluded.checkout_id,
-        lifecycle = excluded.lifecycle,
-        schema_version = excluded.schema_version,
-        thread_json = excluded.thread_json,
-        aggregate_version = excluded.aggregate_version,
-        updated_at = excluded.updated_at,
-        last_sequence = excluded.last_sequence
-      WHERE excluded.aggregate_version > code_thread_projection.aggregate_version
-    `)
-    .run(
-      thread.id,
-      thread.projectId,
-      thread.checkoutId,
-      thread.lifecycle,
-      CODE_PROJECTION_SCHEMA_VERSION,
-      JSON.stringify(thread),
-      event.aggregateVersion,
-      thread.updatedAt,
-      event.globalSequence,
-    );
-}
-
 function upsertCheckout(
   connection: SqliteConnection,
   checkout: CodeCheckoutIdentity,
@@ -776,12 +744,8 @@ export function readCodeThread(
   connection: SqliteConnection,
   threadId: CodeThreadId,
 ): CodeThread | undefined {
-  const row = connection
-    .prepare("SELECT * FROM code_thread_projection WHERE thread_id = ?")
-    .get(threadId) as CodeThreadProjectionRow | undefined;
-  return row === undefined
-    ? undefined
-    : hydrateThreadUsageResume(connection, decodeKeptThreadRow(connection, row));
+  const thread = readThreadSnapshot(connection, threadId, "code");
+  return thread && hasThreadCheckout(thread) ? thread : undefined;
 }
 
 /**
@@ -924,7 +888,7 @@ function readCodeThreadRows(
 ): ReadonlyArray<CodeThread> {
   const rows = connection
     .prepare(`
-      SELECT t.*, r.resume_json AS ur_resume_json, r.status AS ur_status, r.detail AS ur_detail
+      SELECT t.*, 'code-thread' AS aggregate_type, r.resume_json AS ur_resume_json, r.status AS ur_status, r.detail AS ur_detail
       FROM code_thread_projection AS t
       LEFT JOIN usage_resume_projection AS r
         ON r.aggregate_type = 'code-thread' AND r.aggregate_id = t.thread_id
@@ -932,23 +896,11 @@ function readCodeThreadRows(
       ORDER BY ${orderTime} DESC, t.thread_id ASC
       ${limit === undefined ? "" : "LIMIT ?"}
     `)
-    .all(...parameters, ...(limit === undefined ? [] : [limit])) as ReadonlyArray<
-    CodeThreadProjectionRow & {
-      readonly ur_resume_json: string | null;
-      readonly ur_status: string | null;
-      readonly ur_detail: string | null;
-    }
-  >;
+    .all(...parameters, ...(limit === undefined ? [] : [limit])) as ReadonlyArray<ListedThreadRow>;
   return rows.map((row) => {
-    const thread = decodeKeptThreadRow(connection, row);
-    const usageResume = decodeUsageResumeRow({
-      resume_json: row.ur_resume_json,
-      status: row.ur_status,
-      detail: row.ur_detail,
-    });
-    if (usageResume === undefined && thread.usageResume === undefined) return thread;
-    const { usageResume: _embedded, ...rest } = thread;
-    return usageResume === undefined ? rest : { ...rest, usageResume };
+    const thread = listedThread(connection, row);
+    if (!hasThreadCheckout(thread)) throw new Error("Missing thread checkout");
+    return thread;
   });
 }
 
@@ -1568,51 +1520,6 @@ export function reconcileCodeRestart(input: {
     });
   }
   return cutOff;
-}
-
-/**
- * The journaled thread copy can embed a resume state that later events moved
- * past; the usage-resume projection is the authoritative read, so every read
- * overrides the embedded copy with it (including clearing it).
- */
-function hydrateThreadUsageResume(connection: SqliteConnection, thread: CodeThread): CodeThread {
-  const usageResume = readUsageResumeState(connection, "code-thread", String(thread.id));
-  const { usageResume: _embedded, ...rest } = thread;
-  return usageResume === undefined ? rest : { ...rest, usageResume };
-}
-
-/** {@link decodeThreadRow}, answered from the store's kept rows while the row is unchanged. */
-function decodeKeptThreadRow(
-  connection: SqliteConnection,
-  row: CodeThreadProjectionRow,
-): CodeThread {
-  return keptRowsOf(connection).codeThreads.decode(
-    row.thread_id,
-    {
-      schemaVersion: row.schema_version,
-      aggregateVersion: row.aggregate_version,
-      columns: [row.project_id, row.checkout_id, row.lifecycle, row.updated_at],
-      text: row.thread_json,
-    },
-    () => immutableProjection(decodeThreadRow(row)),
-  );
-}
-
-function decodeThreadRow(row: CodeThreadProjectionRow): CodeThread {
-  assertCodeProjectionSchema(row.schema_version);
-  // Projection rows written before delivery outcomes existed store a delivery
-  // target without an `outcomeKind`; decode through the persisted variant so
-  // those cached rows survive without a forced rebuild.
-  const thread = decodePersistedCodeThread(JSON.parse(row.thread_json));
-  assertEnvelope(
-    String(thread.id) === row.thread_id &&
-      String(thread.projectId) === row.project_id &&
-      String(thread.checkoutId) === row.checkout_id &&
-      thread.lifecycle === row.lifecycle &&
-      thread.version === row.aggregate_version &&
-      String(thread.updatedAt) === row.updated_at,
-  );
-  return thread;
 }
 
 function decodeCheckoutRow(row: CodeCheckoutProjectionRow): CodeCheckoutIdentity {

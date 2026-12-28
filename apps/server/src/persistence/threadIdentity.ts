@@ -1,7 +1,7 @@
 import type { OctantMode } from "@octant/contracts";
 import type { SqliteConnection } from "./sqlitePort";
 
-/** The journal aggregate each mode's thread lives under. */
+/** Journal namespaces retained for existing events and scoped references. */
 export const THREAD_AGGREGATE_TYPE_BY_MODE: Readonly<Record<OctantMode, string>> = {
   chat: "chat-thread",
   work: "work-thread",
@@ -19,7 +19,7 @@ export function threadModeOfAggregateType(aggregateType: string): OctantMode | u
 /**
  * The modes whose journaled thread answers to this id.
  *
- * Chat, Work, and Code threads share one id space. The outside-content mark,
+ * All threads share one ID space. The outside-content mark,
  * turn metrics, harness sessions, attachments, worktree receipts, and the
  * thread purge all key by the bare id, so a second mode's thread under the
  * same id would share the first one's mark and rows, and purging it would
@@ -57,28 +57,50 @@ export function threadIdHeldByAnotherMode(
   return readThreadIdModes(connection, threadId).some((holder) => holder !== mode);
 }
 
-/**
- * Which of these ids have a Chat or a Code thread projection row, in one
- * statement for a whole list. A list read that asked per thread spent two
- * statements on each of 1,400 listed Code threads.
- */
-export function readChatAndCodeThreadIdsAmong(
+/** Bare IDs must be unique in the projections and in the journal. An
+ * incomplete rebuild cannot make the other history a valid fallback. */
+export const UNIQUE_THREAD_SOURCE_SQL = `
+  NOT EXISTS (
+    SELECT 1 FROM thread_projection other
+    WHERE other.thread_id = t.thread_id AND other.aggregate_type <> t.aggregate_type
+  ) AND NOT EXISTS (
+    SELECT 1 FROM event_journal j
+    WHERE j.aggregate_type IN ('chat-thread', 'work-thread', 'code-thread')
+      AND j.aggregate_id = t.thread_id AND j.aggregate_type <> t.aggregate_type
+  )`;
+
+/** Resolve the compatible history reader for a whole page in a single query.
+ * Missing and ambiguous identities both leave the entry absent. */
+export function readThreadRoutes(
   connection: SqliteConnection,
   threadIds: ReadonlyArray<string>,
-): { readonly chat: ReadonlySet<string>; readonly code: ReadonlySet<string> } {
-  const chat = new Set<string>();
-  const code = new Set<string>();
-  if (threadIds.length === 0) return { chat, code };
-  const ids = JSON.stringify([...new Set(threadIds)]);
+): ReadonlyMap<string, OctantMode> {
+  const routes = new Map<string, OctantMode>();
+  if (threadIds.length === 0) return routes;
   const rows = connection
-    .prepare(
-      `SELECT 'chat' AS mode, thread_id FROM chat_thread_projection
-       WHERE thread_id IN (SELECT value FROM json_each(?))
-       UNION ALL
-       SELECT 'code' AS mode, thread_id FROM code_thread_projection
-       WHERE thread_id IN (SELECT value FROM json_each(?))`,
-    )
-    .all(ids, ids) as ReadonlyArray<{ readonly mode: "chat" | "code"; readonly thread_id: string }>;
-  for (const row of rows) (row.mode === "chat" ? chat : code).add(row.thread_id);
-  return { chat, code };
+    .prepare(`
+    SELECT t.aggregate_type, t.thread_id FROM thread_projection t
+    WHERE t.thread_id IN (SELECT value FROM json_each(?)) AND ${UNIQUE_THREAD_SOURCE_SQL}
+  `)
+    .all(JSON.stringify([...new Set(threadIds)])) as ReadonlyArray<{
+    readonly aggregate_type: string;
+    readonly thread_id: string;
+  }>;
+  for (const row of rows) {
+    const mode = threadModeOfAggregateType(row.aggregate_type);
+    if (mode !== undefined) routes.set(row.thread_id, mode);
+  }
+  return routes;
+}
+
+/** No snapshot and a present but unfiled thread have different meanings for
+ * a live reservation. Keep the row around until the caller decides. */
+export function readThreadProject(
+  connection: SqliteConnection,
+  aggregateType: string,
+  threadId: string,
+): { readonly project_id: string | null } | undefined {
+  return connection
+    .prepare("SELECT project_id FROM thread_projection WHERE aggregate_type = ? AND thread_id = ?")
+    .get(aggregateType, threadId) as { readonly project_id: string | null } | undefined;
 }

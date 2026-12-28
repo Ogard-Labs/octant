@@ -130,10 +130,10 @@ async function purgeThread(): Promise<void> {
   journal("code-thread", String(threadId));
   connection
     .prepare(
-      `INSERT INTO code_thread_projection (
-        thread_id, project_id, checkout_id, lifecycle, schema_version, thread_json,
+      `INSERT INTO thread_projection (
+        aggregate_type, thread_id, project_id, checkout_id, lifecycle, schema_version, thread_json,
         aggregate_version, updated_at, last_sequence
-      ) VALUES (?, ?, ?, 'archived', 1, '{}', 1, ?, 1)`,
+      ) VALUES ('code-thread', ?, ?, ?, 'archived', 1, '{}', 1, ?, 1)`,
     )
     .run(String(threadId), projectId, checkoutId, now);
   const runtime = createPhase1RuntimeRegistries();
@@ -147,7 +147,6 @@ async function purgeThread(): Promise<void> {
     }),
     clock: () => now,
     uuid: randomUUID,
-    listWorkThreads: () => [],
     forgetWorkThread: () => undefined,
   });
   await retention.purge(

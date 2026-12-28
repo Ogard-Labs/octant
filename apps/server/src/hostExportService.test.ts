@@ -473,6 +473,15 @@ describe("host export", () => {
     const connection = openSqlite(join(directory, "events.sqlite3"));
     try {
       applyMigrations(connection, MIGRATIONS, () => now);
+      for (const id of THREADS.work)
+        connection
+          .prepare(`
+      INSERT INTO thread_projection (
+        aggregate_type, thread_id, project_id, lifecycle, schema_version, thread_json,
+        aggregate_version, updated_at, last_sequence
+      ) VALUES ('work-thread', ?, ?, 'active', 1, '{}', 1, ?, 1)
+    `)
+          .run(id, projectId, now);
       const exportThread = vi.fn(
         async (_window: unknown, _actor: unknown, request: { readonly threadId: string }) => ({
           kind: "exported" as const,
@@ -484,7 +493,6 @@ describe("host export", () => {
         clock: () => now,
         threads: { exportThread } as never,
         connection,
-        listWorkThreadIds: () => [...THREADS.work],
         listProjects: () => [],
         readProjectMemory: (id) => ({ projectId: decodeProjectId(id), active: [], history: [] }),
         personMemoryEntries: () => [],
@@ -533,7 +541,6 @@ describe("host export", () => {
             }),
           } as never,
           connection,
-          listWorkThreadIds: () => [],
           listProjects: () => [
             {
               projectId,

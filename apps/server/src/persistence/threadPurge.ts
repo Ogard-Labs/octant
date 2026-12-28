@@ -7,7 +7,8 @@ import {
   THREAD_FINISHED_RECEIPT_AGGREGATE_TYPE,
   THREAD_SIDE_TASK_REPORTS_AGGREGATE_TYPE,
   TURN_METRICS_AGGREGATE_TYPE,
-  decodeChatThread,
+  decodeThreadRetentionThreadId,
+  decodeProjectId,
   decodeContextSubjectRef,
   type OctantMode,
   type ProjectId,
@@ -39,7 +40,7 @@ import { THREAD_RETENTION_AGGREGATE } from "./threadRetentionProjection";
 import { REPLICA_ARTIFACT_EVENT_NAMES } from "../replica/replicaArtifactEvents";
 import { REPLICA_MEMBERSHIP_AGGREGATE_TYPE } from "../replica/replicaMembershipProjection";
 import type { SqliteConnection } from "./sqlitePort";
-import { THREAD_AGGREGATE_TYPE_BY_MODE } from "./threadIdentity";
+import { THREAD_AGGREGATE_TYPE_BY_MODE, threadModeOfAggregateType } from "./threadIdentity";
 import { flushDerivedViews } from "./journal";
 import { forgetKeptRows } from "./keptRows";
 
@@ -140,79 +141,54 @@ export function reconcileAggregateHeads(connection: SqliteConnection): void {
   );
 }
 
+// Transcript tombstones remain eligible for cleanup. A deleted folder
+// snapshot was never a retention subject. Apply the same rule on both reads.
+const RETAINED_THREAD = "(aggregate_type != 'work-thread' OR lifecycle != 'deleted')";
+
+export function retainedThreadExists(
+  connection: SqliteConnection,
+  route: OctantMode,
+  id: ThreadRetentionThreadId,
+): boolean {
+  return (
+    connection
+      .prepare(`
+    SELECT 1 FROM thread_projection
+    WHERE thread_id = ? AND aggregate_type = ? AND ${RETAINED_THREAD}
+  `)
+      .get(id, THREAD_AGGREGATE_TYPE_BY_MODE[route]) !== undefined
+  );
+}
+
 export function listProjectedThreadSubjects(connection: SqliteConnection): ReadonlyArray<{
   readonly mode: OctantMode;
   readonly threadId: ThreadRetentionThreadId;
   readonly projectId?: ProjectId;
   readonly updatedAt: string;
 }> {
-  const chat = connection
-    .prepare(`SELECT thread_id, thread_json, updated_at FROM chat_thread_projection`)
+  const rows = connection
+    .prepare(`
+    SELECT thread_id, aggregate_type, project_id, updated_at
+    FROM thread_projection
+    WHERE ${RETAINED_THREAD}
+    ORDER BY updated_at DESC, thread_id ASC, aggregate_type ASC
+  `)
     .all() as ReadonlyArray<{
     readonly thread_id: string;
-    readonly thread_json: string;
+    readonly aggregate_type: string;
+    readonly project_id: string | null;
     readonly updated_at: string;
   }>;
-  const code = connection
-    .prepare(`SELECT thread_id, project_id, updated_at FROM code_thread_projection`)
-    .all() as ReadonlyArray<{
-    readonly thread_id: string;
-    readonly project_id: string;
-    readonly updated_at: string;
-  }>;
-  const subjects: Array<{
-    readonly mode: OctantMode;
-    readonly threadId: ThreadRetentionThreadId;
-    readonly projectId?: ProjectId;
-    readonly updatedAt: string;
-  }> = [];
-  for (const row of chat) {
-    const thread = decodeChatThread(JSON.parse(row.thread_json));
-    subjects.push({
-      mode: "chat",
-      threadId: row.thread_id as ThreadRetentionThreadId,
-      ...(thread.projectId === undefined ? {} : { projectId: thread.projectId }),
+  return rows.map((row) => {
+    const mode = threadModeOfAggregateType(row.aggregate_type);
+    if (mode === undefined) throw new Error("Unknown thread stream");
+    return {
+      mode,
+      threadId: decodeThreadRetentionThreadId(row.thread_id),
+      ...(row.project_id === null ? {} : { projectId: decodeProjectId(row.project_id) }),
       updatedAt: row.updated_at,
-    });
-  }
-  for (const row of code) {
-    subjects.push({
-      mode: "code",
-      threadId: row.thread_id as ThreadRetentionThreadId,
-      projectId: row.project_id as ProjectId,
-      updatedAt: row.updated_at,
-    });
-  }
-  return subjects;
-}
-
-export function threadProjectionExists(
-  connection: SqliteConnection,
-  mode: OctantMode,
-  threadId: ThreadRetentionThreadId,
-): boolean {
-  if (mode === "chat") {
-    return (
-      connection
-        .prepare(`SELECT 1 AS present FROM chat_thread_projection WHERE thread_id = ?`)
-        .get(String(threadId)) !== undefined
-    );
-  }
-  if (mode === "code") {
-    return (
-      connection
-        .prepare(`SELECT 1 AS present FROM code_thread_projection WHERE thread_id = ?`)
-        .get(String(threadId)) !== undefined
-    );
-  }
-  return (
-    connection
-      .prepare(
-        `SELECT 1 AS present FROM event_journal
-         WHERE aggregate_type = 'work-thread' AND aggregate_id = ? LIMIT 1`,
-      )
-      .get(String(threadId)) !== undefined
-  );
+    };
+  });
 }
 
 const THREAD_OWNERSHIP_PATHS = [

@@ -44,8 +44,8 @@ import {
   type AggregateKey,
   listProjectCanvasIds,
   listProjectedThreadSubjects,
+  retainedThreadExists,
   listThreadFileAnchors,
-  threadProjectionExists,
 } from "./persistence/threadPurge";
 import {
   readThreadPurgeTombstone,
@@ -59,12 +59,6 @@ const decodeActorId = Schema.decodeUnknownSync(ActorId);
 const decodeCorrelationId = Schema.decodeUnknownSync(CorrelationId);
 const decodeEventId = Schema.decodeUnknownSync(EventId);
 const decodeTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
-
-export interface ThreadRetentionWorkThread {
-  readonly id: string;
-  readonly projectId: ProjectId;
-  readonly updatedAt: string;
-}
 
 interface ProjectErase {
   readonly deleted: ReadonlyArray<"project-memory" | "project-canvases">;
@@ -103,7 +97,6 @@ export interface ThreadRetentionServiceOptions {
   readonly journal: Journal;
   readonly clock: () => string;
   readonly uuid: () => string;
-  readonly listWorkThreads: () => ReadonlyArray<ThreadRetentionWorkThread>;
   /** Navigator can bind its private conversation after the host starts. */
   readonly navigatorThreadId?: () => string | undefined;
   readonly forgetWorkThread?: (threadId: string) => void;
@@ -155,7 +148,6 @@ export class ThreadRetentionService {
   readonly #journal: Journal;
   readonly #clock: () => string;
   readonly #uuid: () => string;
-  readonly #listWorkThreads: () => ReadonlyArray<ThreadRetentionWorkThread>;
   readonly #navigatorThreadId: ThreadRetentionServiceOptions["navigatorThreadId"];
   readonly #forgetWorkThread: ((threadId: string) => void) | undefined;
   readonly #forgetCanvases: ThreadRetentionServiceOptions["forgetCanvases"];
@@ -171,7 +163,6 @@ export class ThreadRetentionService {
     this.#journal = options.journal;
     this.#clock = options.clock;
     this.#uuid = options.uuid;
-    this.#listWorkThreads = options.listWorkThreads;
     this.#navigatorThreadId = options.navigatorThreadId;
     this.#forgetWorkThread = options.forgetWorkThread;
     this.#forgetCanvases = options.forgetCanvases;
@@ -400,17 +391,9 @@ export class ThreadRetentionService {
 
   #subjects(): ReadonlyArray<ThreadRetentionSubject> {
     const navigator = this.#navigatorThreadId?.();
-    return [
-      ...listProjectedThreadSubjects(this.#connection).filter(
-        (thread) => thread.mode !== "chat" || thread.threadId !== navigator,
-      ),
-      ...this.#listWorkThreads().map((thread) => ({
-        mode: "work" as const,
-        threadId: thread.id as ThreadRetentionThreadId,
-        projectId: thread.projectId,
-        updatedAt: thread.updatedAt,
-      })),
-    ];
+    return listProjectedThreadSubjects(this.#connection).filter(
+      (thread) => thread.mode !== "chat" || thread.threadId !== navigator,
+    );
   }
 
   #existence(scope: SetThreadRetentionRequest["scope"]): {
@@ -435,14 +418,7 @@ export class ThreadRetentionService {
     if (readThreadPurgeTombstone(this.#connection, scope.mode, scope.threadId) !== undefined) {
       return { threadAlreadyPurged: true, threadExists: false };
     }
-    if (scope.mode === "work") {
-      return {
-        threadExists: this.#listWorkThreads().some(
-          (thread) => String(thread.id) === String(scope.threadId),
-        ),
-      };
-    }
-    return { threadExists: threadProjectionExists(this.#connection, scope.mode, scope.threadId) };
+    return { threadExists: retainedThreadExists(this.#connection, scope.mode, scope.threadId) };
   }
 
   #tombstoneProject(mode: OctantMode, threadId: ThreadRetentionThreadId): ProjectId | undefined {

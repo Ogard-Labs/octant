@@ -980,11 +980,9 @@ describe("thread purge sweep", () => {
 
     // A host purge takes every thread past its window except the two that
     // share an id.
-    for (const table of ["chat_thread_projection", "code_thread_projection"]) {
-      harness.connection
-        .prepare(`UPDATE ${table} SET updated_at = ?`)
-        .run("2026-01-01T00:00:00.000Z");
-    }
+    harness.connection
+      .prepare("UPDATE thread_projection SET updated_at = ? WHERE thread_id IN (?, ?)")
+      .run("2026-01-01T00:00:00.000Z", sharedId, controlThreadId);
     expect(
       harness.service.setWindow(
         { scope: { kind: "host" }, window: { kind: "duration-days", days: 1 } },
@@ -1834,19 +1832,19 @@ function openHarness(
   const codeAttachments = new CodeAttachmentStore(directory);
   const images = new GeneratedImageStore(directory);
   const browserCaptures = new BrowserCaptureStore(directory);
-  const workThreads = [
-    { id: threads.work.id, projectId: decodeProjectId(projectId), updatedAt: now },
-  ];
+  connection
+    .prepare(`
+      INSERT INTO thread_projection (
+        aggregate_type, thread_id, project_id, lifecycle, schema_version, thread_json,
+        aggregate_version, updated_at, last_sequence
+      ) VALUES ('work-thread', ?, ?, 'active', 1, '{}', 1, ?, 1)
+    `)
+    .run(threads.work.id, projectId, now);
   const service = new ThreadRetentionService({
     connection,
     journal,
     clock: () => now,
     uuid: randomUUID,
-    listWorkThreads: () => workThreads,
-    forgetWorkThread: (threadId) => {
-      const index = workThreads.findIndex((thread) => thread.id === threadId);
-      if (index >= 0) workThreads.splice(index, 1);
-    },
     purgeThreadArtifacts: ({ mode, threadId }) =>
       purgeThreadArtifacts({
         connection,
@@ -1963,10 +1961,10 @@ function seedChatProjection(harness: Harness, threadId: string, marker: string):
 function seedCodeProjection(harness: Harness, threadId: string): void {
   harness.connection
     .prepare(
-      `INSERT INTO code_thread_projection (
-        thread_id, project_id, checkout_id, lifecycle, schema_version, thread_json,
+      `INSERT INTO thread_projection (
+        aggregate_type, thread_id, project_id, checkout_id, lifecycle, schema_version, thread_json,
         aggregate_version, updated_at, last_sequence
-      ) VALUES (?, ?, ?, 'active', 1, '{}', 1, ?, 1)`,
+      ) VALUES ('code-thread', ?, ?, ?, 'active', 1, '{}', 1, ?, 1)`,
     )
     .run(threadId, projectId, `checkout-${threadId}`, now);
 }

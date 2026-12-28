@@ -52,10 +52,10 @@ describe("provider cloud journal", () => {
       });
       store.put(job);
       connection
-        .prepare(`INSERT INTO code_thread_projection (
-        thread_id, project_id, checkout_id, lifecycle, schema_version, thread_json,
+        .prepare(`INSERT INTO thread_projection (
+        aggregate_type, thread_id, project_id, checkout_id, lifecycle, schema_version, thread_json,
         aggregate_version, updated_at, last_sequence
-      ) VALUES (?, ?, ?, 'active', 1, '{}', 1, ?, 1)`)
+      ) VALUES ('code-thread', ?, ?, ?, 'active', 1, '{}', 1, ?, 1)`)
         .run(job.threadId, job.projectId, randomUUID(), now);
       store.recordCreateDispatch(job);
       store.recordCreateDispatch(job);
@@ -82,7 +82,6 @@ describe("provider cloud journal", () => {
         journal,
         clock: () => now,
         uuid: randomUUID,
-        listWorkThreads: () => [],
       });
       await retention.purge(
         {

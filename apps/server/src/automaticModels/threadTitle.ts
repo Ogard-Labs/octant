@@ -1,4 +1,4 @@
-import { readToolEnabledChatThread } from "../chat/chatToolAuthority";
+import { threadRoute } from "@octant/domain/thread-policy";
 import { randomUUID } from "node:crypto";
 import {
   CorrelationId,
@@ -6,18 +6,14 @@ import {
   LOCAL_HOST_ID,
   THREAD_TITLE_REQUEST_SHAPE,
   THREAD_TITLE_USAGE_AGGREGATE_TYPE,
-  decodeChatThreadId,
-  decodeCodeThreadId,
+  decodeThreadId,
+  type Thread,
   decodeProviderSessionId,
   decodeSpendCeilingReservationId,
   decodeUtcTimestamp,
   decodeWorkThread,
-  decodeWorkThreadId,
-  type ChatThread,
-  type CodeThread,
   type OctantMode,
   type ProviderInstanceId,
-  type WorkThread,
 } from "@octant/contracts";
 import {
   pairedTodoThreadTitle,
@@ -89,13 +85,12 @@ export function createThreadTitleGenerator(input: {
     | "connection"
     | "journal"
     | "readShellSettings"
-    | "readChatThread"
-    | "readCodeThread"
+    | "readThread"
     | "readProject"
     | "readProviderInstance"
     | "readProviderCatalog"
   >;
-  readonly workThreads: Pick<WorkThreadProjection, "read" | "apply">;
+  readonly workThreads: Pick<WorkThreadProjection, "apply">;
   readonly fetch?: CompatibleFetch;
   readonly resolveDriver: (
     id: ProviderInstanceId,
@@ -116,18 +111,9 @@ export function createThreadTitleGenerator(input: {
     const choice = setting.source === "api" ? setting.apiModel : setting.subscriptionModel;
     return choice === undefined ? undefined : { source: setting.source, ...choice };
   };
-  const readThread = (
-    mode: OctantMode,
-    id: string,
-  ): ChatThread | CodeThread | WorkThread | undefined => {
-    switch (mode) {
-      case "chat":
-        return readToolEnabledChatThread(persistence, decodeChatThreadId(id));
-      case "code":
-        return persistence.readCodeThread(decodeCodeThreadId(id));
-      case "work":
-        return workThreads.read(decodeWorkThreadId(id));
-    }
+  const readThread = (mode: OctantMode, id: string): Thread | undefined => {
+    const thread = persistence.readThread(decodeThreadId(id));
+    if (thread && !thread.toolsOff && threadRoute(thread) === mode) return thread;
   };
 
   async function generate(

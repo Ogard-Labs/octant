@@ -81,6 +81,7 @@ function chatThread(id: string = ids.chatThread, projectId: string = ids.chatPro
 function workThread(): WorkThread {
   return {
     id: ids.workThread,
+    access: "ask-first",
     projectId: ids.workProject,
     title: "Release blocker",
     lifecycle: "archived",
@@ -142,7 +143,9 @@ function catalog(
     localHostDisplayName: "This computer",
     readSettings: () => options.settings ?? { chatEnabled: true, workEnabled: true },
     readProjects: async () => options.projects ?? projectBootstrap(),
-    readChatThreads: () => [
+    readThreads: () => [
+      workThread(),
+      codeThread(),
       chatThread(),
       chatThread(ids.hiddenThread, ids.archivedProject),
       {
@@ -153,8 +156,6 @@ function catalog(
         title: "Private question",
       },
     ],
-    readWorkThreads: () => [workThread()],
-    readCodeThreads: () => [codeThread()],
     readCodeCheckout: () => options.codeCheckout ?? checkout(),
   });
 }

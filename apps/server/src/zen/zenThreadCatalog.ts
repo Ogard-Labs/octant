@@ -1,8 +1,8 @@
+import { hasThreadCheckout, hasThreadFolder, threadRoute } from "@octant/domain/thread-policy";
 import type {
-  ChatThread,
+  Thread,
+  OctantMode,
   CodeCheckoutIdentity,
-  CodeThread,
-  WorkThread,
   HostId,
   ProductSurfaceSettings,
   ProjectBootstrap,
@@ -18,11 +18,9 @@ export interface ZenThreadCatalogDependencies {
   readonly localHostDisplayName: string;
   readonly readSettings: () => ProductSurfaceSettings;
   readonly readProjects: (windowId: WindowId) => Promise<ProjectBootstrap>;
-  readonly readChatThreads: () => ReadonlyArray<ChatThread>;
-  readonly readWorkThreads: () => ReadonlyArray<WorkThread>;
-  readonly readCodeThreads: () => ReadonlyArray<CodeThread>;
+  readonly readThreads: (routes: ReadonlyArray<OctantMode>) => ReadonlyArray<Thread>;
   readonly readCodeCheckout: (
-    checkoutId: CodeThread["checkoutId"],
+    checkoutId: CodeCheckoutIdentity["id"],
   ) => CodeCheckoutIdentity | undefined;
 }
 
@@ -41,69 +39,33 @@ export class ZenThreadCatalog {
     );
 
     const entries: ZenThreadCatalogEntry[] = [];
-    if (settings.chatEnabled) {
-      for (const thread of this.dependencies.readChatThreads()) {
+    const routes: OctantMode[] = ["code"];
+    if (settings.chatEnabled) routes.push("chat");
+    if (settings.workEnabled) routes.push("work");
+    for (const thread of this.dependencies.readThreads(routes)) {
+      if (thread.toolsOff || thread.lifecycle === "deleting" || thread.lifecycle === "deleted")
+        continue;
+      const mode = threadRoute(thread);
+      if (!routes.includes(mode)) continue;
+      const project =
+        thread.projectId === undefined ? undefined : activeProjects.get(thread.projectId);
+      if (thread.projectId !== undefined && project?.type !== mode) continue;
+      if (hasThreadFolder(thread) && (!project || !availableBoundProjects.has(project.id)))
+        continue;
+      const entry = { mode, project, thread, projectLabel: project?.name ?? "No Project" };
+      if (hasThreadCheckout(thread)) {
+        const checkout = this.dependencies.readCodeCheckout(thread.checkoutId);
+        // Opening is what checks a folder the host hasn't seen since startup.
         if (
-          thread.toolsOff === true ||
-          thread.lifecycle === "deleting" ||
-          thread.lifecycle === "deleted"
+          !checkout ||
+          checkout.availability === "unavailable" ||
+          checkout.repositoryId !== thread.repositoryId
         )
           continue;
-        const project =
-          thread.projectId === undefined ? undefined : activeProjects.get(String(thread.projectId));
-        if (thread.projectId !== undefined && (project === undefined || project.type !== "chat")) {
-          continue;
-        }
-        entries.push(
-          this.entry({
-            mode: "chat",
-            project,
-            thread,
-            projectLabel: project?.name ?? "No Project",
-          }),
-        );
+        entries.push(this.entry({ ...entry, worktreeId: checkout.id }));
+      } else {
+        entries.push(this.entry(entry));
       }
-    }
-
-    if (settings.workEnabled) {
-      for (const thread of this.dependencies.readWorkThreads()) {
-        if (thread.lifecycle === "deleting" || thread.lifecycle === "deleted") continue;
-        const project = activeProjects.get(String(thread.projectId));
-        if (
-          project === undefined ||
-          project.type !== "work" ||
-          !availableBoundProjects.has(String(project.id))
-        ) {
-          continue;
-        }
-        entries.push(this.entry({ mode: "work", project, thread, projectLabel: project.name }));
-      }
-    }
-
-    for (const thread of this.dependencies.readCodeThreads()) {
-      const project = activeProjects.get(String(thread.projectId));
-      const checkout = this.dependencies.readCodeCheckout(thread.checkoutId);
-      if (
-        project === undefined ||
-        project.type !== "code" ||
-        !availableBoundProjects.has(String(project.id)) ||
-        checkout === undefined ||
-        // A folder nobody has checked since the host started still belongs on
-        // the list: opening the thread is what checks it.
-        checkout.availability === "unavailable" ||
-        String(checkout.repositoryId) !== String(thread.repositoryId)
-      ) {
-        continue;
-      }
-      entries.push(
-        this.entry({
-          mode: "code",
-          project,
-          thread,
-          projectLabel: project.name,
-          worktreeId: String(checkout.id),
-        }),
-      );
     }
 
     return entries
@@ -124,10 +86,10 @@ export class ZenThreadCatalog {
   }
 
   private entry(input: {
-    readonly mode: "chat" | "work" | "code";
+    readonly mode: OctantMode;
     readonly project: ProjectSummary | undefined;
     readonly projectLabel: string;
-    readonly thread: ChatThread | WorkThread | CodeThread;
+    readonly thread: Thread;
     readonly worktreeId?: string;
   }): ZenThreadCatalogEntry {
     const sourceContext = {

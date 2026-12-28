@@ -6,13 +6,13 @@ import type {
   McpServerConnectionRequest,
 } from "@octant/contracts/extension-rpc";
 import {
-  decodeChatThreadId,
-  decodeCodeThreadId,
-  decodeWorkThreadId,
-  type ChatThread,
+  decodeThreadId,
+  type ThreadId,
+  type Thread,
   type CodeThread,
   type WorkThread,
 } from "@octant/contracts";
+import { hasThreadFolder, threadRoute } from "@octant/domain/thread-policy";
 import { ExtensionProviderFamily } from "@octant/contracts/extensions";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import type { OctantMode } from "@octant/contracts/modes";
@@ -52,9 +52,7 @@ export interface ThreadMcpSignInThread {
 
 /** Reads what a thread's next turn would run as, from the host's records. */
 export function createThreadMcpSignInThreads(records: {
-  readonly readChatThread: (threadId: ChatThread["id"]) => ChatThread | undefined;
-  readonly readWorkThread: (threadId: WorkThread["id"]) => WorkThread | undefined;
-  readonly readCodeThread: (threadId: CodeThread["id"]) => CodeThread | undefined;
+  readonly readThread: (threadId: ThreadId) => Thread | undefined;
   readonly driverKind: (
     providerInstanceId: ExtensionSelectionSubject["providerInstanceId"],
   ) => string | undefined;
@@ -68,39 +66,23 @@ export function createThreadMcpSignInThreads(records: {
   return (mode, threadId) => {
     // Windows Strict runs no Octant-operated tool, in any mode.
     if (records.platform === "win32" && records.strict(threadId)) return undefined;
-    const runsAs = (
-      thread: ChatThread | WorkThread | CodeThread,
-      pinnedExtensionIds: ReadonlyArray<string>,
-    ): ThreadMcpSignInThread | undefined => {
-      const driverKind = records.driverKind(thread.providerInstanceId);
-      if (driverKind === undefined) return undefined;
-      return {
-        projectId: thread.projectId ?? null,
-        version: Number(thread.version),
-        providerInstanceId: thread.providerInstanceId,
-        modelId: thread.modelId,
-        providerFamily: decodeProviderFamily(driverKind),
-        pinnedExtensionIds,
-        offeredExtensionIds: (thread.offeredExtensionIds ?? []).map(String),
-      };
+    const thread = records.readThread(decodeThreadId(threadId));
+    if (!thread || thread.toolsOff || threadRoute(thread) !== mode) return undefined;
+    // A provider that hasn't been observed yet may still carry these tools.
+    const bound = hasThreadFolder(thread);
+    if (bound && records.carriesAppManagedTools(thread) === false) return undefined;
+    const driverKind = records.driverKind(thread.providerInstanceId);
+    if (driverKind === undefined) return undefined;
+    return {
+      projectId: thread.projectId ?? null,
+      version: thread.version,
+      providerInstanceId: thread.providerInstanceId,
+      modelId: thread.modelId,
+      providerFamily: decodeProviderFamily(driverKind),
+      pinnedExtensionIds: bound ? records.pinnedExtensionIds(thread.projectId) : [],
+      offeredExtensionIds: (thread.offeredExtensionIds ?? []).map(String),
+      ...(bound && records.onServer(thread.projectId) ? { onServer: true } : {}),
     };
-    if (mode === "chat") {
-      const thread = records.readChatThread(decodeChatThreadId(threadId));
-      // Chat has no Project pins; each turn names its own servers beside the
-      // ones the thread was created with.
-      return thread === undefined || thread.toolsOff === true ? undefined : runsAs(thread, []);
-    }
-    const thread =
-      mode === "work"
-        ? records.readWorkThread(decodeWorkThreadId(threadId))
-        : records.readCodeThread(decodeCodeThreadId(threadId));
-    // Where a Work or Code turn leaves extension tools out. A provider not
-    // observed yet is not known to lack them, so it does not hide a sign-in.
-    if (thread === undefined || records.carriesAppManagedTools(thread) === false) return undefined;
-    const runs = runsAs(thread, records.pinnedExtensionIds(String(thread.projectId)));
-    return runs === undefined || !records.onServer(String(thread.projectId))
-      ? runs
-      : { ...runs, onServer: true };
   };
 }
 

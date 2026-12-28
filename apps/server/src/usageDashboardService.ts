@@ -1,3 +1,4 @@
+import { readThreadProject } from "./persistence/threadIdentity";
 import type {
   UsageAttributionEntry,
   UsageDashboardRequest,
@@ -258,21 +259,6 @@ function resolveProjectId(
   }
   cacheStats?.recordMiss("usage-project-resolution");
 
-  const ownership: Record<string, string | undefined> = {
-    "chat-thread": "SELECT project_id FROM chat_thread_projection WHERE thread_id = ?",
-    "code-thread": "SELECT project_id FROM code_thread_projection WHERE thread_id = ?",
-    // A Work thread has no SQL projection; its latest Project is recorded on
-    // the most recent create or update event the in-memory projection hydrates from.
-    "work-thread": `
-      SELECT json_extract(payload_json, '$.thread.projectId') AS project_id
-      FROM event_journal
-      WHERE aggregate_type = 'work-thread'
-        AND aggregate_id = ?
-        AND event_name IN ('work.thread-created@1', 'work.thread-updated@1')
-      ORDER BY aggregate_version DESC
-      LIMIT 1`,
-  };
-
   const imageThread =
     subjectType === "image-job" || subjectType === "video-job"
       ? readImageJobThread(connection, subjectId)
@@ -292,23 +278,9 @@ function resolveProjectId(
             )
         : subjectType === "code-project"
           ? subjectId
-          : readOwningProjectId(connection, ownership[subjectType], subjectId);
+          : (readThreadProject(connection, subjectType, subjectId)?.project_id ?? undefined);
   cache.set(key, projectId);
   return projectId;
-}
-
-function readOwningProjectId(
-  connection: SqliteConnection,
-  sql: string | undefined,
-  subjectId: string,
-): string | undefined {
-  const row =
-    sql === undefined
-      ? undefined
-      : (connection.prepare(sql).get(subjectId) as
-          | { readonly project_id: string | null }
-          | undefined);
-  return row?.project_id ?? undefined;
 }
 
 /** A child run is shown under its parent thread's Project, as it is scoped. */

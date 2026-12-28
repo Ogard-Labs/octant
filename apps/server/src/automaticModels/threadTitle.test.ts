@@ -1,3 +1,4 @@
+import { readThread } from "../persistence/threadProjection";
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -201,7 +202,7 @@ function fixture(
     });
   }
   writeTitle(prompt);
-  const workThreads = new WorkThreadProjection();
+  const workThreads = new WorkThreadProjection(connection);
   const workThread =
     workProject === undefined
       ? undefined
@@ -216,7 +217,23 @@ function fixture(
           createdAt: now,
           updatedAt: now,
         });
-  if (workThread !== undefined) workThreads.apply({ kind: "thread-created", thread: workThread });
+  if (workThread !== undefined) {
+    journal.append({
+      aggregate: { aggregateType: "work-thread", aggregateId: workThread.id },
+      expectedVersion: 0,
+      events: [
+        {
+          eventId: randomUUID(),
+          eventName: "work.thread-created@1",
+          eventVersion: 1,
+          correlationId: randomUUID(),
+          actor: { kind: "local-user", actorId: randomUUID() },
+          occurredAt: now,
+          payload: { kind: "thread-created", thread: workThread },
+        },
+      ],
+    });
+  }
   const fetch = vi.fn<CompatibleFetch>(async () =>
     plan === undefined ? titleStream('"Fix launch retries"') : planTitleStream(),
   );
@@ -278,8 +295,7 @@ function fixture(
       connection,
       journal,
       readShellSettings: () => ({ settings, aggregateVersion: version }),
-      readChatThread: (id) => readChatThread(connection, id),
-      readCodeThread: () => undefined,
+      readThread: (id) => readThread(connection, id),
       readProviderInstance: (id) => (id === provider.id ? provider : undefined),
       readProviderCatalog: () => ({
         instanceId: provider.id,

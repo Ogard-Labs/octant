@@ -1,9 +1,8 @@
 import {
-  decodeChatThreadId,
+  decodeThreadId,
+  type Thread,
   decodeCodeOperationId,
-  decodeCodeThreadId,
   decodeProviderSessionId,
-  decodeWorkThreadId,
   decodeWorkTurnId,
   decodeWorkTurnRequestId,
   type ChatThread,
@@ -12,13 +11,12 @@ import {
   type CodeOperationCommand,
   type CodeOperationResult,
   type CodeThread,
-  type CodeThreadId,
+  type ThreadId,
   type SideTaskReportDeliveryMark,
   type SideTaskReportOwed,
   type ThreadDeliveryMark,
   type WindowId,
   type WorkThread,
-  type WorkThreadId,
   type WorkTurnLookupResult,
   type WorkTurnState,
 } from "@octant/contracts";
@@ -87,7 +85,7 @@ export function noteRunningParent(
 }
 
 /** A deletion is final from its request on: no reopen brings the thread back. */
-const threadIsGone = (thread: Pick<ChatThread | WorkThread, "lifecycle">): boolean =>
+const threadIsGone = (thread: Pick<Thread, "lifecycle">): boolean =>
   thread.lifecycle === "deleting" || thread.lifecycle === "deleted";
 
 const refusalDetail = (error: unknown): string =>
@@ -135,14 +133,14 @@ const markCovers = (mark: ThreadDeliveryMark | undefined, reportId: string): boo
 export function createWorkSideTaskReportDeliveryPort(input: {
   readonly uuid: () => string;
   readonly isEnabled: () => boolean;
-  readonly readThread: (threadId: WorkThreadId) => WorkThread | undefined;
-  readonly listTurns: (threadId: WorkThreadId) => ReadonlyArray<WorkTurnState>;
+  readonly readThread: (threadId: ThreadId) => WorkThread | undefined;
+  readonly listTurns: (threadId: ThreadId) => ReadonlyArray<WorkTurnState>;
   readonly startFirstTurn: (windowId: WindowId, input: unknown) => Promise<WorkTurnLookupResult>;
 }): SideTaskReportDeliveryModePort {
   return {
     alreadyDelivered: (parentThreadId, reportId) =>
       input
-        .listTurns(decodeWorkThreadId(parentThreadId))
+        .listTurns(decodeThreadId(parentThreadId))
         .some((turn) => markCovers(turn.delivery, reportId)),
     dispatch: async (parentThreadId, reports) => {
       const first = reports[0];
@@ -153,7 +151,7 @@ export function createWorkSideTaskReportDeliveryPort(input: {
       if (!input.isEnabled()) {
         return { kind: "deferred", detail: "Folder threads are turned off on this host." };
       }
-      const thread = input.readThread(decodeWorkThreadId(parentThreadId));
+      const thread = input.readThread(decodeThreadId(parentThreadId));
       if (thread === undefined || threadIsGone(thread)) {
         return { kind: "refused", detail: "The parent thread is gone." };
       }
@@ -214,15 +212,15 @@ export function createWorkSideTaskReportDeliveryPort(input: {
  */
 export function createCodeSideTaskReportDeliveryPort(input: {
   readonly uuid: () => string;
-  readonly readThread: (threadId: CodeThreadId) => CodeThread | undefined;
+  readonly readThread: (threadId: ThreadId) => CodeThread | undefined;
   /** Whether the thread's session is being compacted, which holds every new turn. */
-  readonly compacting?: (threadId: CodeThreadId) => boolean;
-  readonly busy: (threadId: CodeThreadId) => boolean;
+  readonly compacting?: (threadId: ThreadId) => boolean;
+  readonly busy: (threadId: ThreadId) => boolean;
   /** The report marks journaled on the thread's conversation turns. */
   readonly turnDeliveryMarks: (threadId: string) => ReadonlyArray<ThreadDeliveryMark>;
   readonly stageEvidence?: (
     windowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     text: string,
   ) => Promise<CodeEvidenceReference> | CodeEvidenceReference;
   readonly executeOperation?: (
@@ -239,7 +237,7 @@ export function createCodeSideTaskReportDeliveryPort(input: {
         return { kind: "refused", detail: "No side-task reports were supplied." };
       }
       const delivery = reportMark(reports);
-      const thread = input.readThread(decodeCodeThreadId(parentThreadId));
+      const thread = input.readThread(decodeThreadId(parentThreadId));
       if (thread === undefined) {
         return { kind: "refused", detail: "The parent thread is gone." };
       }
@@ -295,15 +293,13 @@ export function createCodeSideTaskReportDeliveryPort(input: {
  * reports and journals the turn with the report mark.
  */
 export function createChatSideTaskReportDeliveryPort(input: {
-  readonly readThread: (threadId: ReturnType<typeof decodeChatThreadId>) => ChatThread | undefined;
-  readonly readThreadView: (
-    threadId: ReturnType<typeof decodeChatThreadId>,
-  ) => ChatThreadView | undefined;
+  readonly readThread: (threadId: ThreadId) => ChatThread | undefined;
+  readonly readThreadView: (threadId: ThreadId) => ChatThreadView | undefined;
   readonly chat: Pick<ChatService, "read" | "execute">;
 }): SideTaskReportDeliveryModePort {
   return {
     alreadyDelivered: (parentThreadId, reportId) => {
-      const threadId = decodeChatThreadId(parentThreadId);
+      const threadId = decodeThreadId(parentThreadId);
       return (input.readThreadView(threadId)?.turns ?? []).some((turn) =>
         markCovers(turn.delivery, reportId),
       );
@@ -313,7 +309,7 @@ export function createChatSideTaskReportDeliveryPort(input: {
       if (first === undefined || first.parentMode !== "chat") {
         return { kind: "refused", detail: "No side-task reports were supplied." };
       }
-      const threadId = decodeChatThreadId(parentThreadId);
+      const threadId = decodeThreadId(parentThreadId);
       const parent = input.readThread(threadId);
       if (parent === undefined || threadIsGone(parent)) {
         return { kind: "refused", detail: "The parent thread is gone." };

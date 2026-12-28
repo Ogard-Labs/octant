@@ -1,3 +1,4 @@
+import { readThread } from "./threadProjection";
 import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -226,9 +227,9 @@ describe("ChatProjection at scale", () => {
         keyed(n, id, stamp) AS (
           SELECT n, '82100000-0000-4000-8000-' || printf('%012d', n),
             strftime('%Y-%m-%dT%H:%M:%fZ', 1784000000 + n, 'unixepoch') FROM rows)
-      INSERT INTO chat_thread_projection
-        (thread_id, project_id, lifecycle, schema_version, thread_json, aggregate_version, updated_at, last_sequence)
-      SELECT id, NULL, 'active', 1,
+      INSERT INTO thread_projection
+        (aggregate_type, thread_id, project_id, lifecycle, schema_version, thread_json, aggregate_version, updated_at, last_sequence)
+      SELECT 'chat-thread', id, NULL, 'active', 1,
         json_set(?, '$.id', id, '$.updatedAt', stamp), 1, stamp, n FROM keyed
     `)
       .run(from, to, template);
@@ -279,7 +280,7 @@ describe("ChatProjection at scale", () => {
     const connection = openConnection();
     seedThreads(connection, 1, 100);
     refreshPlannerStatistics(connection, { initial: true });
-    expect(gatheredRows(connection, "chat_thread_projection")).toBe(100);
+    expect(gatheredRows(connection, "thread_projection")).toBe(100);
     seedThreads(connection, 101, 6_000);
     // A running host has served reads on this connection; optimize looks at
     // the tables those reads used.
@@ -290,7 +291,7 @@ describe("ChatProjection at scale", () => {
     const rows = readChatNavigation(connection);
     const elapsedMs = performance.now() - startedAt;
 
-    expect(gatheredRows(connection, "chat_thread_projection")).toBe(6_000);
+    expect(gatheredRows(connection, "thread_projection")).toBe(6_000);
     expect(rows).toHaveLength(6_000);
     // A smoke, not a benchmark: stale statistics took seconds on a real store,
     // and this full read of 6,000 rows took about 125 ms here. Wall time varies
@@ -344,11 +345,13 @@ describe("ChatProjection", () => {
     }
     // Decoding either excluded row would reject the entire answer.
     connection
-      .prepare("UPDATE chat_thread_projection SET schema_version = 2 WHERE thread_id IN (?, ?)")
+      .prepare(
+        "UPDATE thread_projection SET schema_version = 2 WHERE aggregate_type = 'chat-thread' AND thread_id IN (?, ?)",
+      )
       .run(hidden.id, archived.id);
     expect(readChatBootstrapThreads(connection, [hidden.id])).toEqual(visible);
     expect(() => readChatBootstrapThreads(connection, [])).toThrow(
-      "unsupported Chat projection schema version",
+      "unsupported thread projection schema version",
     );
     connection.close();
   });
@@ -601,14 +604,20 @@ describe("ChatProjection", () => {
     expect(readChatContent(connection, ids.content)?.body).toBe(body);
 
     connection
-      .prepare("UPDATE chat_thread_projection SET schema_version = 2 WHERE thread_id = ?")
+      .prepare(
+        "UPDATE thread_projection SET schema_version = 2 WHERE aggregate_type = 'chat-thread' AND thread_id = ?",
+      )
       .run(ids.thread);
-    expect(() => readChatThreads(connection)).toThrow("unsupported Chat projection schema version");
+    expect(() => readChatThreads(connection)).toThrow(
+      "unsupported thread projection schema version",
+    );
     expect(() => searchChatThreads(connection, "provider-neutral")).toThrow(
       "unsupported Chat projection schema version",
     );
     connection
-      .prepare("UPDATE chat_thread_projection SET schema_version = 1 WHERE thread_id = ?")
+      .prepare(
+        "UPDATE thread_projection SET schema_version = 1 WHERE aggregate_type = 'chat-thread' AND thread_id = ?",
+      )
       .run(ids.thread);
     connection
       .prepare("UPDATE chat_turn_projection SET schema_version = 2 WHERE turn_id = ?")
@@ -668,6 +677,9 @@ describe("ChatProjection", () => {
         },
       },
     );
+    // A turn advanced the command version without replacing the snapshot.
+    expect(readThread(connection, created.id)?.version).toBe(2);
+    expect(readChatThread(connection, created.id)?.version).toBe(1);
     store.append({
       aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
       expectedVersion: 2,
@@ -2471,9 +2483,9 @@ describe("ChatProjection", () => {
     // the decoded copy the reads above kept.
     connection
       .prepare(
-        `UPDATE chat_thread_projection
+        `UPDATE thread_projection
          SET thread_json = json_set(thread_json, '$.title', 'Renamed in place')
-         WHERE thread_id = ?`,
+         WHERE aggregate_type = 'chat-thread' AND thread_id = ?`,
       )
       .run(ids.thread);
 
@@ -2756,7 +2768,7 @@ describe("ChatProjection", () => {
       const branch = seedThread(2, { outcomeAt: new Map([[1, "failed"]]) });
       branch
         .prepare(
-          "UPDATE chat_thread_projection SET thread_json = json_set(thread_json, '$.branchedFrom', json(?))",
+          "UPDATE thread_projection SET thread_json = json_set(thread_json, '$.branchedFrom', json(?)) WHERE aggregate_type = 'chat-thread'",
         )
         .run(
           JSON.stringify({

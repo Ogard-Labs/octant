@@ -1,6 +1,7 @@
+import { threadModeOfAggregateType } from "./threadIdentity";
 import {
   decodeCodeThreadActivity,
-  type ChatThread,
+  type Thread,
   type CodeThread,
   type CodeThreadActivity,
   type EventEnvelope,
@@ -14,7 +15,7 @@ import type { SqliteConnection } from "./sqlitePort";
  * 100 ms Code list read at 6,000 threads (Effect Schema plus the row checks),
  * and every list read decoded every row again although almost none had
  * changed. A Code thread row measured about 1 KB of JSON, so this keeps about
- * 4,000 threads of each kind, or roughly 4 MB of text plus its decoded copy.
+ * 4,000 threads in total, or roughly 4 MB of text plus its decoded copy.
  * Past it the least recently read rows are decoded afresh on their next read,
  * as the kept operation histories are past their frame bound.
  */
@@ -106,7 +107,7 @@ export class KeptRows<V> {
   }
 }
 
-class KeptCodeThreads extends KeptRows<CodeThread> {
+class KeptThreads extends KeptRows<Thread> {
   readonly #lists = new Map<
     "navigation" | "coordinator",
     { readonly dataVersion: number; readonly threads: ReadonlyArray<CodeThread> }
@@ -250,10 +251,9 @@ class KeptCodeActivity {
 }
 
 export interface StoreKeptRows {
-  readonly codeThreads: KeptCodeThreads;
+  readonly threads: KeptThreads;
   codeActivity: ReadonlyArray<CodeThreadActivity>;
   readonly navigationActivity: KeptCodeActivity;
-  readonly chatThreads: KeptRows<ChatThread>;
   readonly projects: KeptRows<Project>;
 }
 
@@ -264,10 +264,9 @@ export function keptRowsOf(connection: SqliteConnection): StoreKeptRows {
   let kept = keptByConnection.get(connection);
   if (kept === undefined) {
     kept = {
-      codeThreads: new KeptCodeThreads(),
+      threads: new KeptThreads(),
       codeActivity: [],
       navigationActivity: new KeptCodeActivity(),
-      chatThreads: new KeptRows<ChatThread>(),
       projects: new KeptRows<Project>(),
     };
     keptByConnection.set(connection, kept);
@@ -281,11 +280,10 @@ export function forgetKeptAggregate(connection: SqliteConnection, aggregate: Eve
   if (kept === undefined) return;
   kept.navigationActivity.committed(aggregate);
   const id = String(aggregate.aggregateId);
-  if (aggregate.aggregateType === "code-thread") {
+  if (threadModeOfAggregateType(aggregate.aggregateType) !== undefined) {
     // Schedules, settlements and cancellations also journal on the thread.
-    kept.codeThreads.forget(id);
-  } else if (aggregate.aggregateType === "code-planner") kept.codeThreads.plannerChanged();
-  else if (aggregate.aggregateType === "chat-thread") kept.chatThreads.forget(id);
+    kept.threads.forget(id);
+  } else if (aggregate.aggregateType === "code-planner") kept.threads.plannerChanged();
   else if (aggregate.aggregateType === "project") kept.projects.forget(id);
 }
 
@@ -293,9 +291,8 @@ export function forgetKeptAggregate(connection: SqliteConnection, aggregate: Eve
 export function forgetKeptRows(connection: SqliteConnection): void {
   const kept = keptByConnection.get(connection);
   if (kept === undefined) return;
-  kept.codeThreads.clear();
+  kept.threads.clear();
   kept.codeActivity = [];
   kept.navigationActivity.clear();
-  kept.chatThreads.clear();
   kept.projects.clear();
 }

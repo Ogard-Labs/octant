@@ -162,10 +162,10 @@ function seedChatThread(
 ): void {
   connection
     .prepare(
-      `INSERT INTO chat_thread_projection (
-        thread_id, project_id, lifecycle, schema_version, thread_json,
+      `INSERT INTO thread_projection (
+        aggregate_type, thread_id, project_id, lifecycle, schema_version, thread_json,
         aggregate_version, updated_at, last_sequence
-      ) VALUES (?, ?, 'active', 1, '{}', 1, ?, 1)`,
+      ) VALUES ('chat-thread', ?, ?, 'active', 1, '{}', 1, ?, 1)`,
     )
     .run(threadId, projectId, now);
 }
@@ -1734,7 +1734,9 @@ describe("SpendCeilingService", () => {
 
     // Move the Chat thread from Project A to Project B while the image job is still in flight.
     connection
-      .prepare("UPDATE chat_thread_projection SET project_id = ? WHERE thread_id = ?")
+      .prepare(
+        "UPDATE thread_projection SET project_id = ? WHERE aggregate_type = 'chat-thread' AND thread_id = ?",
+      )
       .run(projectB, ids.thread);
 
     // Project A's 4-cent budget is freed immediately; Project B now carries the 4-cent reservation.
@@ -1777,23 +1779,13 @@ describe("SpendCeilingService", () => {
     const projectB = "73000000-0000-4000-8000-000000000098";
     const jobId = "73000000-0000-4000-8000-000000000097";
     connection
-      .prepare(
-        `INSERT INTO event_journal (
-          event_id, aggregate_type, aggregate_id, aggregate_version, event_name,
-          event_version, correlation_id, actor_kind, actor_id, occurred_at, payload_json
-        ) VALUES (?, 'work-thread', ?, 1, 'work.thread-created@1', 1, ?, 'system', ?, ?, ?)`,
-      )
-      .run(
-        crypto.randomUUID(),
-        ids.thread,
-        crypto.randomUUID(),
-        ids.provider,
-        now,
-        JSON.stringify({
-          kind: "thread-created",
-          thread: { id: ids.thread, projectId: ids.project },
-        }),
-      );
+      .prepare(`
+      INSERT INTO thread_projection (
+        aggregate_type, thread_id, project_id, lifecycle, schema_version,
+        thread_json, aggregate_version, updated_at, last_sequence
+      ) VALUES ('work-thread', ?, ?, 'active', 1, '{}', 1, ?, 1)
+    `)
+      .run(ids.thread, ids.project, now);
     service.execute("local-window", {
       kind: "set-spend-ceiling",
       scope: { kind: "project", projectId: decodeProjectId(ids.project) },
@@ -1821,22 +1813,12 @@ describe("SpendCeilingService", () => {
     });
     expect(first.status).toBe("admitted");
 
-    // Move the Work thread from Project A to Project B via work.thread-updated@1.
     connection
-      .prepare(
-        `INSERT INTO event_journal (
-          event_id, aggregate_type, aggregate_id, aggregate_version, event_name,
-          event_version, correlation_id, actor_kind, actor_id, occurred_at, payload_json
-        ) VALUES (?, 'work-thread', ?, 2, 'work.thread-updated@1', 1, ?, 'system', ?, ?, ?)`,
-      )
-      .run(
-        crypto.randomUUID(),
-        ids.thread,
-        crypto.randomUUID(),
-        ids.provider,
-        now,
-        JSON.stringify({ kind: "thread-updated", thread: { id: ids.thread, projectId: projectB } }),
-      );
+      .prepare(`
+      UPDATE thread_projection SET project_id = ?, aggregate_version = 2, last_sequence = 2
+      WHERE aggregate_type = 'work-thread' AND thread_id = ?
+    `)
+      .run(projectB, ids.thread);
 
     // While the first reservation is still live, it counts against Project B and frees Project A.
     expect(

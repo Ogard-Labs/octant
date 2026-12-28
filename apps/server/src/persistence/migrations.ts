@@ -3454,6 +3454,75 @@ CREATE INDEX validation_evidence_authority_idx
     // receipts of messages an agent sent to another thread.
     sql: "SELECT 1;",
   },
+  {
+    version: 149,
+    name: "project_threads_together",
+    // The journal stream is a compatibility key. Very old hosts allowed the
+    // same UUID in two streams. Keep both, including their distinct versions.
+    // Existing transcript FKs follow the rename. Keep just the parent key,
+    // never a second copy of a thread. The remaining folder snapshots are
+    // projected from the journal on the first catch-up and every rebuild.
+    sql: `
+      CREATE TABLE thread_projection (
+        thread_id TEXT NOT NULL CHECK(length(trim(thread_id)) > 0),
+        aggregate_type TEXT NOT NULL CHECK(aggregate_type IN ('chat-thread', 'work-thread', 'code-thread')),
+        project_id TEXT CHECK(project_id IS NULL OR length(trim(project_id)) > 0),
+        checkout_id TEXT CHECK(checkout_id IS NULL OR length(trim(checkout_id)) > 0),
+        lifecycle TEXT NOT NULL CHECK(lifecycle IN ('active', 'archived', 'deleting', 'deleted', 'waiting', 'interrupted')),
+        schema_version INTEGER NOT NULL CHECK(schema_version > 0),
+        thread_json TEXT NOT NULL CHECK(json_valid(thread_json)),
+        aggregate_version INTEGER NOT NULL CHECK(aggregate_version > 0),
+        updated_at TEXT NOT NULL,
+        last_sequence INTEGER NOT NULL CHECK(last_sequence > 0),
+        PRIMARY KEY (thread_id, aggregate_type),
+        CHECK(aggregate_type = 'chat-thread' OR project_id IS NOT NULL),
+        CHECK((aggregate_type = 'code-thread') = (checkout_id IS NOT NULL)),
+        CHECK(CASE WHEN checkout_id IS NULL THEN lifecycle NOT IN ('waiting', 'interrupted')
+                   ELSE lifecycle NOT IN ('deleting', 'deleted') END)
+      ) STRICT;
+
+      INSERT INTO thread_projection
+        SELECT thread_id, 'chat-thread', project_id, NULL, lifecycle, schema_version,
+               thread_json, aggregate_version, updated_at, last_sequence FROM chat_thread_projection;
+      INSERT INTO thread_projection
+        SELECT thread_id, 'code-thread', project_id, checkout_id, lifecycle, schema_version,
+               thread_json, aggregate_version, updated_at, last_sequence FROM code_thread_projection;
+      CREATE INDEX thread_by_project ON thread_projection(project_id, aggregate_type);
+      CREATE INDEX thread_by_activity ON thread_projection(aggregate_type, lifecycle, updated_at DESC);
+
+      DROP TABLE code_thread_projection;
+      DROP INDEX chat_thread_lifecycle_updated_idx;
+      DROP INDEX chat_thread_project_idx;
+      ALTER TABLE chat_thread_projection RENAME TO thread_transcript_owner;
+      -- Rebuild the key-only parent once. Defer the existing transcript
+      -- references to the end of this migration transaction, when every
+      -- copied key must be present again. No transcript child is replaced.
+      PRAGMA defer_foreign_keys = ON;
+      DROP TABLE thread_transcript_owner;
+      CREATE TABLE thread_transcript_owner (
+        thread_id TEXT PRIMARY KEY CHECK(length(trim(thread_id)) > 0)
+      ) STRICT;
+      INSERT INTO thread_transcript_owner(thread_id)
+        SELECT thread_id FROM thread_projection WHERE aggregate_type = 'chat-thread';
+      CREATE TRIGGER transcript_owner_insert AFTER INSERT ON thread_projection
+        WHEN new.aggregate_type = 'chat-thread' BEGIN
+          INSERT INTO thread_transcript_owner(thread_id) VALUES (new.thread_id);
+        END;
+      CREATE TRIGGER transcript_owner_delete AFTER DELETE ON thread_projection
+        WHEN old.aggregate_type = 'chat-thread' BEGIN
+          DELETE FROM thread_transcript_owner WHERE thread_id = old.thread_id;
+        END;
+
+      CREATE VIEW chat_thread_projection AS
+        SELECT thread_id, project_id, lifecycle, schema_version, thread_json,
+               aggregate_version, updated_at, last_sequence
+        FROM thread_projection WHERE aggregate_type = 'chat-thread';
+      CREATE VIEW code_thread_projection AS
+        SELECT thread_id, project_id, checkout_id, lifecycle, schema_version, thread_json,
+               aggregate_version, updated_at, last_sequence
+        FROM thread_projection WHERE aggregate_type = 'code-thread';
+    `,
+  },
 ];
 
 interface AppliedMigrationRow {

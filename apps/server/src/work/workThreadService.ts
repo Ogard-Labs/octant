@@ -327,6 +327,8 @@ export interface WorkThreadServiceDependencies {
   readonly observeRuntime?: (
     threadId: WorkThreadId,
     latestTurn?: WorkTurnState,
+    /** Batch reads already have the Project in the listed snapshot. */
+    projectId?: ProjectId,
   ) => WorkThreadRuntimeActivity | Promise<WorkThreadRuntimeActivity>;
   /**
    * Reads the most urgent dated line in a Work Project's `STATUS.md`, when
@@ -880,7 +882,7 @@ export class WorkThreadService {
     for (const thread of threads) {
       let turn = this.#latestTurn(thread.id);
       let activity: WorkThreadRuntimeActivity | Promise<WorkThreadRuntimeActivity> =
-        this.#observeRuntime?.(thread.id, turn) ?? { executing: false };
+        this.#observeRuntime?.(thread.id, turn, thread.projectId) ?? { executing: false };
       if (activity instanceof Promise) {
         activity = await activity;
         // Only an asynchronous observer can yield to a newer turn mid-row.
@@ -1184,7 +1186,7 @@ export class WorkThreadService {
       readonly turnStartedAt?: string;
     }> = [];
     for (const thread of threads) {
-      const activity = await this.#observeRuntime(thread.id);
+      const activity = await this.#observeRuntime(thread.id, undefined, thread.projectId);
       if (!activity.executing) continue;
       running.push({
         threadId: String(thread.id),

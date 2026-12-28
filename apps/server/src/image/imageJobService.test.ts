@@ -1266,10 +1266,10 @@ describe("image job spend ceilings", () => {
   ): void {
     connection
       .prepare(
-        `INSERT INTO chat_thread_projection (
-          thread_id, project_id, lifecycle, schema_version, thread_json,
+        `INSERT INTO thread_projection (
+          aggregate_type, thread_id, project_id, lifecycle, schema_version, thread_json,
           aggregate_version, updated_at, last_sequence
-        ) VALUES (?, ?, 'active', 1, '{}', 1, ?, 1)`,
+        ) VALUES ('chat-thread', ?, ?, 'active', 1, '{}', 1, ?, 1)`,
       )
       .run(threadId, targetProjectId, now);
   }
@@ -1945,7 +1945,9 @@ describe("image job spend ceilings", () => {
     // Move scopeId's thread to Project B while its job is still queued.
     currentProjectId = projectB;
     connection
-      .prepare("UPDATE chat_thread_projection SET project_id = ? WHERE thread_id = ?")
+      .prepare(
+        "UPDATE thread_projection SET project_id = ? WHERE aggregate_type = 'chat-thread' AND thread_id = ?",
+      )
       .run(projectB, String(scopeId));
 
     releaseFirst?.();
@@ -2064,7 +2066,9 @@ describe("image job spend ceilings", () => {
     // Move scopeId from Project A (uncapped) to Project B (8-cent ceiling) while both jobs are queued.
     currentProjectId = projectB;
     connection
-      .prepare("UPDATE chat_thread_projection SET project_id = ? WHERE thread_id = ?")
+      .prepare(
+        "UPDATE thread_projection SET project_id = ? WHERE aggregate_type = 'chat-thread' AND thread_id = ?",
+      )
       .run(projectB, String(scopeId));
 
     releaseFirst?.();
@@ -2178,7 +2182,9 @@ describe("image job spend ceilings", () => {
     // Move scopeId into Project B while Project B has no ceiling yet.
     currentProjectId = projectB;
     connection
-      .prepare("UPDATE chat_thread_projection SET project_id = ? WHERE thread_id = ?")
+      .prepare(
+        "UPDATE thread_projection SET project_id = ? WHERE aggregate_type = 'chat-thread' AND thread_id = ?",
+      )
       .run(projectB, String(scopeId));
 
     // Release blocker so firstMoved begins running on Project B (and secondMoved stays queued).

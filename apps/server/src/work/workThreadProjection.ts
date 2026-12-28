@@ -1,3 +1,6 @@
+import { hasThreadCheckout, hasThreadFolder } from "@octant/domain/thread-policy";
+import { listThreadSnapshots, readThreadSnapshot } from "../persistence/threadProjection";
+import type { SqliteConnection } from "../persistence/sqlitePort";
 import {
   USAGE_RESUME_CANCELLED,
   USAGE_RESUME_SCHEDULED,
@@ -19,7 +22,8 @@ import {
   type WorkThread,
   type WorkThreadCompletionConfirmed,
   type WorkThreadCreated,
-  type WorkThreadId,
+  type ThreadId,
+  type Thread,
   type WorkThreadUpdated,
   type ProjectId,
 } from "@octant/contracts";
@@ -34,15 +38,30 @@ const decodeWorkThreadCompletionConfirmed = Schema.decodeUnknownSync(
   WorkThreadCompletionConfirmedSchema,
 );
 
+function folderSnapshot(thread: Thread): WorkThread {
+  if (!hasThreadFolder(thread) || hasThreadCheckout(thread))
+    throw new Error("Invalid folder snapshot");
+  return thread;
+}
+
+/** Adapter for versioned folder operations and workflow reconciliation.
+ * A live host always reads the shared, committed projection. Journal-only
+ * replays can fold events without an open store. */
 export class WorkThreadProjection {
-  readonly #threads = new Map<WorkThreadId, WorkThread>();
+  readonly #connection: SqliteConnection | undefined;
+  readonly #replayed = new Map<ThreadId, Thread>();
+  readonly #factVersions = new Map<ThreadId, number>();
+
+  constructor(connection?: SqliteConnection) {
+    this.#connection = connection;
+  }
   #listed: ReadonlyArray<WorkThread> | undefined;
   readonly #lifecycleFacts: Array<WorkflowThreadLifecycleFact> = [];
   #settings: WorkSettings | undefined;
-  readonly #projectConversations = new Map<ProjectId, WorkThreadId>();
+  readonly #projectConversations = new Map<ProjectId, ThreadId>();
 
   /** Lasting Work Project conversation id bound to a Project, if any. */
-  projectConversationId(projectId: ProjectId): WorkThreadId | undefined {
+  projectConversationId(projectId: ProjectId): ThreadId | undefined {
     return this.#projectConversations.get(projectId);
   }
 
@@ -71,7 +90,8 @@ export class WorkThreadProjection {
   }
 
   clearThreads(): void {
-    this.#threads.clear();
+    this.#replayed.clear();
+    this.#factVersions.clear();
     this.#listed = undefined;
     this.#lifecycleFacts.length = 0;
     this.#usageResumeByThread.clear();
@@ -97,10 +117,11 @@ export class WorkThreadProjection {
    */
   applyDecoded(event: WorkThreadCreated | WorkThreadUpdated | WorkThreadCompletionConfirmed): void {
     const thread = event.thread;
-    const existing = this.#threads.get(thread.id);
-    if (existing !== undefined && thread.version <= existing.version) return;
+    const existing = this.#factVersions.get(thread.id);
+    if (existing !== undefined && thread.version <= existing) return;
+    this.#factVersions.set(thread.id, thread.version);
     this.#listed = undefined;
-    this.#threads.set(thread.id, immutableProjection(thread));
+    if (!this.#connection) this.#replayed.set(thread.id, immutableProjection(thread));
     this.#lifecycleFacts.push({
       projectId: thread.projectId,
       relatedThreadId: thread.id,
@@ -109,38 +130,42 @@ export class WorkThreadProjection {
     });
   }
 
-  /**
-   * The thread's recovery state, keyed apart from the journaled thread copy:
-   * `usage-resume.*` events land on this aggregate without embedding into a
-   * `thread-updated` payload, so this map — not the stored thread — is the
-   * authoritative read. `read`/`list` merge it over any embedded copy.
-   */
+  // Offline replay folds usage-resume events separately from snapshots.
+  // Live reads use the durable usage-resume overlay on every route.
   readonly #usageResumeByThread = new Map<string, UsageResumeThreadState>();
 
-  read(threadId: WorkThreadId): WorkThread | undefined {
-    const thread = this.#threads.get(threadId);
-    return thread === undefined ? undefined : this.#withUsageResume(thread);
+  read(threadId: ThreadId): WorkThread | undefined {
+    if (this.#connection) {
+      const thread = readThreadSnapshot(this.#connection, threadId, "work");
+      return thread === undefined ? undefined : folderSnapshot(thread);
+    }
+    const thread = this.#replayed.get(threadId);
+    return thread === undefined ? undefined : this.#withUsageResume(folderSnapshot(thread));
   }
 
-  forget(threadId: WorkThreadId): void {
-    this.#threads.delete(threadId);
+  forget(threadId: ThreadId): void {
+    this.#replayed.delete(threadId);
+    this.#factVersions.delete(threadId);
     this.#listed = undefined;
     this.#usageResumeByThread.delete(String(threadId));
   }
 
   hasThreads(): boolean {
-    for (const thread of this.#threads.values()) {
+    if (this.#connection) return this.list().length > 0;
+    for (const thread of this.#replayed.values()) {
       if (thread.lifecycle !== "deleted") return true;
     }
     return false;
   }
 
   list(): ReadonlyArray<WorkThread> {
+    if (this.#connection) return listThreadSnapshots(this.#connection, "work").map(folderSnapshot);
     // Live progress and turn events don't change the order of the durable rows.
     // Project visibility and live state are still checked by each reader.
     if (this.#listed !== undefined) return this.#listed;
     this.#listed = Object.freeze(
-      [...this.#threads.values()]
+      [...this.#replayed.values()]
+        .map(folderSnapshot)
         .filter((thread) => thread.lifecycle !== "deleted")
         .sort(
           (left, right) => right.updatedAt.localeCompare(left.updatedAt) || compareIds(left, right),
@@ -159,6 +184,7 @@ export class WorkThreadProjection {
 
   applyUsageResume(event: { readonly eventName: string; readonly payload: unknown }): void {
     this.#listed = undefined;
+    if (this.#connection) return;
     if (event.eventName === USAGE_RESUME_SCHEDULED) {
       const { resume } = decodeUsageResumeScheduled(event.payload);
       this.#usageResumeByThread.set(resume.threadId, { record: resume, status: "scheduled" });
