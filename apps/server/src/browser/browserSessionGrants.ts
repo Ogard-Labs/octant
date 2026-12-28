@@ -217,6 +217,12 @@ export class BrowserSessionGrants {
         return refused("invalid", "Choose a duration within this caller's session limit.");
       const expires = Math.min(now + duration * 60_000, current.notAfter ?? Infinity);
       if (expires <= now) return refused("expired", "That caller's session has ended.");
+      // A terminal's own grant ends with its window, and this permission with
+      // it, so its review never promises to go on without one.
+      const executionOwnerId =
+        nativeOwner?.status === "ready" && command.grantee.kind !== "terminal"
+          ? nativeOwner.ownerId
+          : undefined;
       const grant: BrowserSessionGrant = {
         grantId: decodeBrowserSessionGrantId(this.#options.uuid()),
         target: current.target,
@@ -226,7 +232,7 @@ export class BrowserSessionGrants {
         recipientRevisionDigest: recipientDigest(current.revision),
         grantedAt: decodeUtcTimestamp(new Date(now).toISOString()),
         expiresAt: decodeUtcTimestamp(new Date(expires).toISOString()),
-        ...(nativeOwner?.status === "ready" ? { continuesWithoutWindow: true } : {}),
+        ...(executionOwnerId === undefined ? {} : { continuesWithoutWindow: true }),
         ...(command.grantee.kind === "terminal" ? {} : { survivesRestart: true }),
       };
       if (this.#reviews.size >= MAX_PERMISSIONS)
@@ -236,7 +242,7 @@ export class BrowserSessionGrants {
         grant,
         revision: current.revision,
         windowId,
-        ...(nativeOwner?.status === "ready" ? { executionOwnerId: nativeOwner.ownerId } : {}),
+        ...(executionOwnerId === undefined ? {} : { executionOwnerId }),
         expires: now + REVIEW_MS,
       });
       return { kind: "browser-session-review", reviewId, grant };
