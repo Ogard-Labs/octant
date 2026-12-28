@@ -1,7 +1,9 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useRef } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { OctantTooltip } from "./OctantTooltip";
 import { OctantButton } from "./OctantButton";
 import { OctantDialog } from "./OctantDialog";
@@ -142,5 +144,66 @@ describe("OctantTooltip", () => {
     expect(await screen.findByRole("tooltip")).toBeInTheDocument();
     await user.unhover(trigger);
     await waitFor(() => expect(screen.queryByRole("tooltip")).not.toBeInTheDocument());
+  });
+});
+
+// Held to 280px, large text made an account's tip taller than the room over the
+// picker, and the window's edge cut off the account's name.
+describe("a tip above or below a picker", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  /** Opens a tip of this height, for a picker 352px tall that stands `top` px down the window. */
+  async function openTip(window: readonly [number, number], top: number, height: number) {
+    vi.spyOn(document.documentElement, "clientWidth", "get").mockReturnValue(window[0]);
+    vi.spyOn(document.documentElement, "clientHeight", "get").mockReturnValue(window[1]);
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(456);
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(height);
+    function Picker() {
+      const picker = useRef<HTMLDivElement>(null);
+      return (
+        <div data-testid="picker" ref={picker}>
+          <OctantTooltip label="Claude Lab: Usage limit reached" outsideOf={picker} side="left">
+            <OctantButton aria-label="Claude Lab" type="button" />
+          </OctantTooltip>
+        </div>
+      );
+    }
+    render(<Picker />);
+    vi.spyOn(screen.getByTestId("picker"), "getBoundingClientRect").mockReturnValue(
+      new DOMRect(65, top, 456, 352),
+    );
+    await userEvent.hover(screen.getByRole("button", { name: "Claude Lab" }));
+    const tip = await screen.findByRole("tooltip");
+    return { tip, place: tip.parentElement };
+  }
+
+  it.each([
+    { room: "above", window: [900, 600], picker: 144, height: 116, side: "top", top: 20 },
+    { room: "below", window: [700, 500], picker: 44, height: 46, side: "bottom", top: 404 },
+    // The larger room is taken first, and the tip moves in over the picker for the rest.
+    { room: "neither", window: [900, 600], picker: 144, height: 188, side: "top", top: 5 },
+    { room: "neither", window: [700, 500], picker: 44, height: 188, side: "bottom", top: 307 },
+  ] as const)(
+    "stays inside a window of $window with room $room for $height px",
+    async ({ window, picker, height, side, top }) => {
+      const { place } = await openTip(window, picker, height);
+      await waitFor(() => expect(place?.style.transform).toBe(`translate(65px, ${String(top)}px)`));
+      expect(place).toHaveAttribute("data-side", side);
+    },
+  );
+
+  it("may be as wide as the picker", async () => {
+    const { tip } = await openTip([900, 600], 144, 116);
+    expect(tip).toHaveClass("octant-tooltip--wide");
+    const styles = readFileSync(resolve(process.cwd(), "src/styles/octant.css"), "utf8");
+    expect(styles).toMatch(/\.octant-tooltip--wide \{\s*max-width: [^;]*var\(--anchor-width/);
+  });
+
+  it("lets the pointer through to the buttons it covers, and only to those", async () => {
+    const { tip, place } = await openTip([900, 600], 144, 188);
+    fireEvent.pointerMove(tip, { clientX: 80, clientY: 60 });
+    expect(place).not.toHaveStyle({ pointerEvents: "none" });
+    fireEvent.pointerMove(tip, { clientX: 80, clientY: 160 });
+    expect(place).toHaveStyle({ pointerEvents: "none" });
   });
 });

@@ -278,16 +278,18 @@ describe("ComposerModelPicker", () => {
     );
     expect(roomy).toHaveAccessibleDescription("5h · 80% left.");
     // Its tip opens away from the list, whose names it covered, and above the
-    // picker where the window has no room beside it.
+    // picker, up to its width, where the window has no room beside it.
+    const picker = rail.closest<HTMLElement>(".composer-model-picker__menu")!;
     for (const [left, side] of [
       [434, "left"],
       [226, "top"],
     ] as const) {
-      vi.spyOn(rail, "getBoundingClientRect").mockReturnValue(new DOMRect(left, 344, 36, 352));
+      vi.spyOn(picker, "getBoundingClientRect").mockReturnValue(new DOMRect(left, 344, 456, 352));
       vi.spyOn(roomy, "getBoundingClientRect").mockReturnValue(new DOMRect(left + 4, 416, 28, 28));
       await userEvent.hover(roomy);
       const tip = await screen.findByRole("tooltip");
       expect(tip.closest("[data-side]")).toHaveAttribute("data-side", side);
+      expect(tip.classList.contains("octant-tooltip--wide")).toBe(side === "top");
       await userEvent.unhover(roomy);
       await userEvent.keyboard("{Escape}");
       await waitFor(() => expect(screen.queryByRole("tooltip")).not.toBeInTheDocument());

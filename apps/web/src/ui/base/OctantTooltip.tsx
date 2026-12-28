@@ -15,9 +15,10 @@ export interface OctantTooltipProps {
   readonly side?: "top" | "right" | "bottom" | "left";
   /**
    * The element whose outer side a tip on the left or right belongs to, such
-   * as a picker's rail beside its list. A tip without room there goes above
-   * the whole element, or below it, where by itself it would flip back across
-   * the names beside it.
+   * as a picker with a rail along its edge. A tip without room there goes above
+   * the whole element, or below it, and may be as wide as it is; by itself it
+   * would flip back across the names beside the rail. With no room there
+   * either it moves in over the element, so that its words stay whole.
    */
   readonly outsideOf?: RefObject<HTMLElement | null>;
   /**
@@ -134,6 +135,9 @@ export function OctantTooltip(props: OctantTooltipProps) {
   useWatchInputModality();
   const [open, setOpen] = useState(false);
   const [beside, setBeside] = useState(true);
+  const [inTheWay, setInTheWay] = useState(false);
+  // What the tip stands above or below, where it has no room beside it.
+  const frame = beside ? undefined : props.outsideOf;
   const visible = open && props.disabled !== true;
   // Escape closes it from wherever focus is; a press and pointer leave are
   // the library's own closes (closeOnClick and the hover hook).
@@ -150,6 +154,7 @@ export function OctantTooltip(props: OctantTooltipProps) {
   }, [visible]);
   return (
     <Tooltip
+      disableHoverablePopup={inTheWay}
       onOpenChange={(next, details) => {
         if (next && props.disabled === true) return;
         if (next && details.reason === "trigger-focus" && lastInput !== "navigation") return;
@@ -169,13 +174,17 @@ export function OctantTooltip(props: OctantTooltipProps) {
           className="octant-tooltip__positioner"
           side={props.side ?? "bottom"}
           sideOffset={props.compact === true ? 6 : 8}
-          {...(beside || props.outsideOf === undefined
+          {...(frame === undefined
             ? {}
             : {
                 align: "start",
-                anchor: props.outsideOf,
-                collisionAvoidance: { side: "flip", align: "shift", fallbackAxisSide: "none" },
+                anchor: frame,
+                // With an alignment that flips, the library first tries above
+                // and below; `sticky` then moves a tip that fits in neither
+                // into the window.
+                collisionAvoidance: { side: "flip", align: "flip", fallbackAxisSide: "none" },
                 side: "top",
+                sticky: true,
               })}
         >
           <TooltipPopup
@@ -183,9 +192,18 @@ export function OctantTooltip(props: OctantTooltipProps) {
               "octant-tooltip",
               props.surface === "card" ? "octant-tooltip--card" : "",
               props.compact === true ? "octant-tooltip--compact" : "",
+              frame === undefined ? "" : "octant-tooltip--wide",
             ]
               .filter((name) => name !== "")
               .join(" ")}
+            onPointerMove={(event) => {
+              // Moved in over the element, it lets the pointer through to what
+              // it covers: the rail's first button could not be reached.
+              const box = frame?.current?.getBoundingClientRect();
+              if (box !== undefined && event.clientY > box.top && event.clientY < box.bottom) {
+                setInTheWay(true);
+              }
+            }}
             ref={markWrapped}
             role="tooltip"
           >

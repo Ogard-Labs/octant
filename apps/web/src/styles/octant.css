@@ -2456,6 +2456,11 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
 .octant-tooltip[data-wrapped="true"] {
   border-radius: var(--oct-radius-lg);
 }
+/* Above or below a picker a label may be as wide as the picker. Held to 280px,
+   large text wrapped into more lines than a small window has room for there. */
+.octant-tooltip--wide {
+  max-width: max(min(280px, calc(100vw - 24px)), var(--anchor-width, 0px));
+}
 /* A key cap after the label: quieter than the words, with no fill so it is
    not a second button. */
 .octant-tooltip__key {

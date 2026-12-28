@@ -217,7 +217,7 @@ interface ModelRow {
 export function ComposerModelPicker(input: ComposerModelPickerProps) {
   const [open, setOpen] = useState(false);
   const pickerElement = useRef<HTMLDivElement>(null);
-  const railElement = useRef<HTMLElement>(null);
+  const menuElement = useRef<HTMLDivElement>(null);
   const composerOffset = useComposerPopupOffset(open, pickerElement);
   const groups = useProjectModels(
     input.groups,
@@ -1117,7 +1117,7 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
             )}
           </>
         }
-        outsideOf={railElement}
+        outsideOf={menuElement}
         side="left"
       >
         <OctantListboxOption
@@ -1180,7 +1180,7 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
       <OctantTooltip
         key={OCTANT_RAIL_ID}
         label={worst === undefined ? "Octant — native harness" : `${name} — native harness`}
-        outsideOf={railElement}
+        outsideOf={menuElement}
         side="left"
       >
         <OctantListboxOption
@@ -1482,6 +1482,7 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
           setOpen(next);
         }}
         open={open}
+        popupRef={menuElement}
         returnFocus={fromLevel ? levelButton : undefined}
         side={props.menuSide ?? "top"}
         // Above a thread's composer it stands 8px clear of the composer's top
@@ -1572,9 +1573,8 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
           className="composer-model-picker__rail"
           navigation="roving"
           orientation="vertical"
-          ref={railElement}
         >
-          <OctantTooltip label="Favorites" outsideOf={railElement} side="left">
+          <OctantTooltip label="Favorites" outsideOf={menuElement} side="left">
             <OctantListboxOption
               aria-label="Favorites"
               className={`composer-model-picker__rail-item composer-model-picker__rail-item--favorites${favoritesActive ? " composer-model-picker__rail-item--active" : ""}`}
@@ -1588,7 +1588,7 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
               <Star aria-hidden="true" weight={favoritesActive ? "fill" : "regular"} size={16} />
             </OctantListboxOption>
           </OctantTooltip>
-          <OctantTooltip label="Recent" outsideOf={railElement} side="left">
+          <OctantTooltip label="Recent" outsideOf={menuElement} side="left">
             <OctantListboxOption
               aria-label="Recent"
               className={`composer-model-picker__rail-item composer-model-picker__rail-item--recent${recentActive ? " composer-model-picker__rail-item--active" : ""}`}
@@ -1617,7 +1617,7 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
             ? renderOctantRailItem()
             : null}
           {props.onOpenSettings === undefined ? null : (
-            <OctantTooltip label="Provider settings" outsideOf={railElement} side="left">
+            <OctantTooltip label="Provider settings" outsideOf={menuElement} side="left">
               <OctantButton
                 aria-label="Provider settings"
                 className="composer-model-picker__rail-item composer-model-picker__rail-item--settings"
