@@ -98,6 +98,7 @@ import type { ThemeController } from "../theme/useThemeController";
 import { PlanUsageProvider } from "../usage/PlanUsageContext";
 import { PAGE_RENDERERS } from "./pageScenes";
 import {
+  CONNECT_CONTINUE,
   MEASURED_SCENES,
   SCENE_LIST,
   SETTINGS_PAGE_SCENE,
@@ -1377,7 +1378,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   {
     id: "settings-octant-connect-sign-in",
     render: () => <OctantConnectScene state="ended" />,
-    settled: drawn('[data-setting-id="connect-address"] button'),
+    settled: drawn(CONNECT_CONTINUE),
   },
   {
     id: "settings-sync-connect",
