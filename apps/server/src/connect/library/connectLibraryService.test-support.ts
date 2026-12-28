@@ -57,6 +57,9 @@ const PROJECT = "30000000-0000-4000-8000-000000000001";
 const THREAD = "40000000-0000-4000-8000-000000000001";
 const ACTOR = "88888888-8888-4888-8888-888888888888";
 
+/** Comes before all others. */
+const DAMAGED = "0.sqlite";
+
 const hosts: TestHost[] = [];
 const folders: string[] = [];
 /** After each test, whatever became of it. */
@@ -236,6 +239,12 @@ export class TestHost {
     this.#sharing = sharing;
     this.sync = sync;
     this.artifacts = artifacts;
+    library.sweep();
+    this.enclosures.sweep(
+      (canvasId) =>
+        this.canvases.has(canvasId) ||
+        artifacts.state().artifact(canvasId as CanvasId) !== undefined,
+    );
     if (service !== undefined) library.attach(signInOf(this.listed, this));
   }
 
@@ -479,11 +488,15 @@ export class TestHost {
 
   // What it has.
 
+  /** One more account's library lies there, which does not open any more. */
+  hasDamagedLibrary(): void {
+    writeFileSync(join(this.#folder, "library", DAMAGED), randomBytes(20_000));
+  }
   /** All that its library keeps of the files there, which outlives what they were about. */
   libraryText(): string {
     const folder = join(this.#folder, "library");
     return readdirSync(folder)
-      .filter((name) => name.endsWith(".sqlite"))
+      .filter((name) => name.endsWith(".sqlite") && name !== DAMAGED)
       .map((name) => {
         const store = new LibraryStore(join(folder, name));
         const all = [...store.rows].flatMap(([row, files]) =>
@@ -637,7 +650,8 @@ export function projectFile(host: TestHost, path: string, bytes = picture()): Sh
 /** Which bytes a computer shows by that name, or how it stands with it. */
 export async function seen(host: TestHost, version: CanvasVersion, { name }: Pick<Shown, "name">) {
   const { canvasId, versionId } = version;
-  const found = host.enclosures.find(String(canvasId), String(versionId), name);
+  const madeAt = Date.parse(version.createdAt);
+  const found = host.enclosures.find(String(canvasId), String(versionId), name, madeAt);
   if (found?.status !== "here") return found?.status;
   const bytes = await host.enclosures.read(String(canvasId), found.sha256);
   return bytes === undefined ? "lost" : digestOf(bytes);

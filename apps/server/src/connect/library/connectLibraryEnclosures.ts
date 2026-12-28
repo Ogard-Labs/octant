@@ -9,6 +9,7 @@ import type { CanvasId, CanvasVersionId } from "@octant/contracts/canvas";
 import {
   CONNECT_LIBRARY_MAX_SHOWN,
   type ConnectLibraryPiece,
+  type ConnectLibraryShows,
 } from "@octant/contracts/connect-library";
 import { canvasEnclosures, canvasShows } from "@octant/domain/canvas-enclosures";
 import {
@@ -18,6 +19,7 @@ import {
   libraryPiecesRoom,
   type LibraryEncloses,
   type LibraryEnclosuresDue,
+  type LibraryLacking,
 } from "@octant/domain/connect-library-enclosures";
 import type {
   CanvasEnclosureCollector,
@@ -44,6 +46,21 @@ export interface ConnectLibraryEnclosures {
   >;
 }
 
+/** So long the others have to send what they are to, before this computer does it for them. */
+const OTHERS_TURN_MS = 24 * 60 * 60_000;
+/** After so long nobody waits any more for what was never sent. */
+const WAITED_FOR_MS = 30 * 24 * 60 * 60_000;
+
+/** Since when nothing came of what this computer leaves to others, and how many things that was. */
+type Left = readonly [since: number, things: number];
+/** Kept with the library, so that a restart does not begin that day anew. */
+const LEFT = "left-to-others";
+
+type Say = LibraryEnclosuresDue["says"][number];
+interface Lacking extends LibraryEnclosuresDue {
+  readonly enclosed: LibraryEnclosed;
+}
+
 interface Memo<A> {
   readonly of: ReadonlyArray<unknown>;
   readonly value: A;
@@ -63,26 +80,24 @@ export class LibraryEnclosures {
    * else waiting.
    */
   readonly #passedOver = new Set<string>();
-  readonly #othersHadTheirTurn: () => boolean;
-  #sentLast: string | undefined;
+  readonly #onSince: () => number | undefined;
+  readonly #now: () => number;
   #settledOf: Memo<undefined> | undefined;
   #versions: Memo<ReadonlySet<string>> | undefined;
-  #due: Memo<LibraryEnclosuresDue> | undefined;
+  #lacks: Memo<Lacking> | undefined;
 
   constructor(
     { collector, store }: ConnectLibraryEnclosures,
     options: {
-      /**
-       * Whether it was turned on here long enough ago for the others to have
-       * sent what their versions show. What they sent already cannot be told
-       * before one of them hands on its keys.
-       */
-      readonly othersHadTheirTurn: () => boolean;
+      /** When the person turned the library on here. */
+      readonly onSince: () => number | undefined;
+      readonly now: () => number;
     },
   ) {
     this.#store = store;
     this.#collector = collector;
-    this.#othersHadTheirTurn = options.othersHadTheirTurn;
+    this.#onSince = options.onSince;
+    this.#now = options.now;
   }
 
   #versionsThere({ computer, store }: LibraryView): ReadonlySet<string> {
@@ -103,6 +118,11 @@ export class LibraryEnclosures {
 
   #settle(view: LibraryView, { artifacts }: ReplicaArtifactState): void {
     const isThere = this.#versionsThere(view);
+    const members = new Map<string, string | undefined>();
+    const memberOf = (row: string) => {
+      if (!members.has(row)) members.set(row, libraryRowMember(view, row));
+      return members.get(row);
+    };
     const versions = new Map(
       artifacts.flatMap(({ canvasId, versions: all }) =>
         all.map(({ bundle, local, versionId, writtenBy }) => {
@@ -122,20 +142,18 @@ export class LibraryEnclosures {
       this.#settled.add(versionId);
       return canvasEnclosures(definition).length > 0;
     });
-    if (came.length > 0) this.#store.came(came);
-    const members = new Map<string, string | undefined>();
-    const memberOf = (row: string) => {
-      if (!members.has(row)) members.set(row, libraryRowMember(view, row));
-      return members.get(row);
-    };
+    if (came.length > 0) {
+      this.#store.came(came.map((version) => ({ ...version, maker: memberOf(version.row) })));
+    }
     for (const { shows, slot } of libraryLists(view)) {
       const key = `${slot.instanceId}/${String(slot.sequence)}`;
       const version = versions.get(shows.versionId);
       // One that sync has not taken in yet is told of once it has.
       if (this.#settled.has(key) || version?.canvasId !== shows.canvasId) continue;
       this.#settled.add(key);
-      const member = memberOf(shows.row);
-      const isSender = member !== undefined && member === memberOf(version.row);
+      // Its text may have come with an earlier library, whose rows are not here any more.
+      const maker = this.#store.makerOf(version.canvasId, version.versionId);
+      const isSender = maker !== undefined && maker === memberOf(shows.row);
       const by = isSender ? CANVAS_SHOWN_BY.sender : CANVAS_SHOWN_BY.another;
       // Whatever else a list names is nothing that the version could show.
       const isShown = canvasShows(version.definition);
@@ -171,40 +189,66 @@ export class LibraryEnclosures {
       .sort((one, other) => other.madeAt - one.madeAt);
   }
 
-  /** What the library lacks, of what is here and this computer has to send. */
-  #lacking(view: LibraryView): LibraryEnclosuresDue {
+  /**
+   * What the library lacks, of what is here. Of versions from others only once
+   * they had their turn: what they sent already cannot be told before one of
+   * them hands on its keys.
+   */
+  #lacking(view: LibraryView): Lacking {
     const { computer } = view;
     const { row } = computer;
-    if (row === undefined) return { says: [], sends: [] };
-    const isAnybodys = this.#othersHadTheirTurn();
+    if (row === undefined) {
+      return { enclosed: new LibraryEnclosed([]), leaves: [], says: [], sends: [] };
+    }
+    const isAnybodys = this.#now() - (this.#onSince() ?? Infinity) >= OTHERS_TURN_MS;
     const of = [computer.stand(), this.#store.revision, row, isAnybodys, this.#passedOver.size];
-    this.#due = memo(this.#due, of, () => {
+    this.#lacks = memo(this.#lacks, of, () => {
       const isThere = this.#versionsThere(view);
-      const members = new Map<string, boolean>();
-      const { says, sends } = libraryEnclosuresDue({
+      const enclosed = new LibraryEnclosed(libraryEnclosedFiles(view));
+      const { leaves, says, sends } = libraryEnclosuresDue({
         row,
-        enclosed: new LibraryEnclosed(libraryEnclosedFiles(view)),
+        enclosed,
         versions: this.#store
           .offers()
           .filter(
             ({ isMadeHere, versionId }) => isThere.has(versionId) && (isMadeHere || isAnybodys),
           ),
-        answersFor: (other) => {
-          const known = members.get(other);
-          if (known !== undefined) return known;
-          const member = libraryRowMember(view, other);
-          const isGone = member !== undefined && computer.acceptanceNow(member) === undefined;
-          const answers = isGone || member === computer.own?.member;
-          members.set(other, answers);
-          return answers;
-        },
-        isWrong: this.#store.isWrong,
+        whose: whoseIn(view),
+        isRight: this.#store.isRight,
       });
       const isLeft = (each: { readonly canvasId: string } & Partial<Named>) =>
         !this.#passedOver.has(nameOf(each));
-      return { says: says.filter(isLeft), sends: sends.filter(isLeft) };
+      return {
+        enclosed,
+        leaves: leaves.filter(isLeft),
+        says: says.filter(isLeft),
+        sends: sends.filter(isLeft),
+      };
     });
-    return this.#due.value;
+    return this.#lacks.value;
+  }
+
+  /** All that this computer sends now, with that of others once nothing of it came for a day. */
+  #due(view: LibraryView): Pick<LibraryEnclosuresDue, "says" | "sends"> {
+    const { leaves, says, sends } = this.#lacking(view);
+    return { says, sends: this.#isTheirTurn(view) ? sends : [...sends, ...leaves] };
+  }
+
+  #isTheirTurn({ store }: LibraryView): boolean {
+    const left = store.read<Left>(LEFT);
+    return left === undefined || this.#now() - left[0] < OTHERS_TURN_MS;
+  }
+
+  /** Once it is not their turn any more it stays so, until none of it is left. */
+  #noteLeft(view: LibraryView): void {
+    const { store } = view;
+    const mayGo = this.#mayGo();
+    const { leaves } = this.#lacking(view);
+    const things = leaves.filter(({ canvasId, versionIds }) => mayGo(canvasId, versionIds)).length;
+    const [since, had] = store.read<Left>(LEFT) ?? [this.#now(), 0];
+    if (things === had || (things > 0 && !this.#isTheirTurn(view))) return;
+    const left: Left = [things < had ? this.#now() : since, things];
+    store.write(LEFT, things === 0 ? undefined : left);
   }
 
   /** It cannot go out as it is, or went and does not count. */
@@ -242,43 +286,40 @@ export class LibraryEnclosures {
       });
   }
 
-  /** It is there. The same once more would mean that it did not count, and go on for ever. */
-  wasSent(what: LibraryEnclosing): void {
-    this.#sentLast = keyOf(what);
+  /** It is there. Where that is still lacking it does not count, and would be sent for ever. */
+  wasSent(view: LibraryView, what: LibraryEnclosing): void {
+    const { leaves, says, sends } = this.#lacking(view);
+    if ("shows" in what) {
+      const { things, versionId } = what.shows;
+      const said = new Set(things.map(({ name }) => name));
+      const untold = says.find((say) => say.versionId === versionId)?.things ?? [];
+      if (untold.some(({ name }) => said.has(name))) this.passOver(what);
+      return;
+    }
+    const { canvasId, from, sha256 } = what.piece;
+    const isLacking = [...sends, ...leaves].some(
+      (each) => each.canvasId === canvasId && each.sha256 === sha256 && each.lacks.includes(from),
+    );
+    if (isLacking) this.passOver(what);
   }
 
   /** The next of it that has room there, or `waits` where nothing has that is still to go. */
   async next(view: LibraryView): Promise<LibraryEnclosing | "waits" | undefined> {
-    for (;;) {
-      const what = await this.#next(view);
-      if (typeof what !== "object" || keyOf(what) !== this.#sentLast) return what;
-      this.passOver(what);
-    }
-  }
-
-  async #next(view: LibraryView): Promise<LibraryEnclosing | "waits" | undefined> {
-    const { sync } = view;
+    this.#noteLeft(view);
     const row = view.computer.row ?? "";
     const mayGo = this.#mayGo();
     for (;;) {
-      const { says, sends } = this.#lacking(view);
-      const say = says.find(({ canvasId, versionId }) => mayGo(canvasId, [versionId]));
-      if (say !== undefined) {
-        const things = say.things.slice(0, CONNECT_LIBRARY_MAX_SHOWN);
-        if (!sync.hasRoomFor(libraryListRoom(things))) return "waits";
-        return {
-          shows: {
-            canvasId: say.canvasId as CanvasId,
-            versionId: say.versionId as CanvasVersionId,
-            things,
-          },
-        };
-      }
-      let waits = false;
-      const send = sends.find(({ bytes, canvasId, lacks, versionIds }) => {
-        if (!mayGo(canvasId, versionIds)) return false;
-        waits = true;
-        return sync.hasRoomFor(libraryPiecesRoom(bytes, lacks));
+      const { says, sends } = this.#due(view);
+      const lists = says.filter(({ canvasId, versionId }) => mayGo(canvasId, [versionId]));
+      const say = lists.find((each) => hasRoomForList(view, each));
+      if (say !== undefined) return { shows: nextListOf(say) };
+      // None of these has room.
+      const unlisted = new Set(lists.map(({ versionId }) => versionId));
+      let waits = lists.length > 0;
+      const send = sends.find((each) => {
+        const versionIds = each.versionIds.filter((id) => mayGo(each.canvasId, [id]));
+        waits ||= versionIds.length > 0;
+        return hasRoomForPieces(view, { ...each, versionIds }, unlisted);
       });
       if (send === undefined) return waits ? "waits" : undefined;
       const { bytes, canvasId, lacks, sha256 } = send;
@@ -296,15 +337,29 @@ export class LibraryEnclosures {
     const toSend = { things: 0, bytes: 0 };
     const withoutRoom = { things: 0, bytes: 0 };
     const mayGo = this.#mayGo();
-    for (const { bytes, canvasId, lacks, versionIds } of this.#lacking(view).sends) {
-      if (!mayGo(canvasId, versionIds)) continue;
-      const room = libraryPiecesRoom(bytes, lacks);
-      const of = view.sync.hasRoomFor(room) ? toSend : withoutRoom;
+    const { says, sends } = this.#due(view);
+    const unlisted = new Set(
+      says.flatMap((say) => {
+        const waits = mayGo(say.canvasId, [say.versionId]) && !hasRoomForList(view, say);
+        return waits ? [say.versionId] : [];
+      }),
+    );
+    for (const each of sends) {
+      const versionIds = each.versionIds.filter((id) => mayGo(each.canvasId, [id]));
+      if (versionIds.length === 0) continue;
+      const hasRoom = hasRoomForPieces(view, { ...each, versionIds }, unlisted);
+      const of = hasRoom ? toSend : withoutRoom;
       of.things += 1;
-      of.bytes += room;
+      of.bytes += libraryPiecesRoom(each.bytes, each.lacks);
     }
     const isThere = this.#versionsThere(view);
-    const { hasRoom, ...toCome } = this.#store.coming((versionId) => isThere.has(versionId));
+    const { enclosed } = this.#lacking(view);
+    const { hasRoom, ...toCome } = this.#store.coming(({ canvasId, since, versionId }, what) => {
+      if (!isThere.has(versionId)) return false;
+      if (this.#now() - since < WAITED_FOR_MS) return true;
+      const isWrong = (row: string) => this.#store.isWrong(canvasId, what.sha256, row);
+      return enclosed.hasAll(canvasId, what, (row) => !isWrong(row));
+    });
     if (toSend.things + withoutRoom.things + toCome.things === 0) return undefined;
     return {
       ...(toSend.things === 0 ? {} : { toSend }),
@@ -322,5 +377,40 @@ interface Named {
 /** Of the list of a version, or of all the pieces of one file. */
 const nameOf = ({ canvasId, sha256, versionId }: { readonly canvasId: string } & Partial<Named>) =>
   `${canvasId}/${sha256 ?? versionId ?? ""}`;
-const keyOf = (what: LibraryEnclosing): string =>
-  JSON.stringify("shows" in what ? what.shows : what.piece);
+
+/** Whose each row is, for this computer: one that is off writes nothing more in its own. */
+function whoseIn(view: LibraryView): Parameters<typeof libraryEnclosuresDue>[0]["whose"] {
+  const { computer } = view;
+  const known = new Map<string, "own" | "gone" | "another">();
+  return (row) => {
+    const had = known.get(row);
+    if (had !== undefined) return had;
+    const member = libraryRowMember(view, row);
+    const isGone = member !== undefined && computer.acceptanceNow(member) === undefined;
+    const isOwn = member !== undefined && member === computer.own?.member;
+    const whose = isOwn ? "own" : isGone ? "gone" : "another";
+    known.set(row, whose);
+    return whose;
+  };
+}
+
+/** One file of what a version shows, which may take several. */
+const nextListOf = ({ canvasId, things, versionId }: Say): ConnectLibraryShows => ({
+  canvasId: canvasId as CanvasId,
+  versionId: versionId as CanvasVersionId,
+  things: things.slice(0, CONNECT_LIBRARY_MAX_SHOWN),
+});
+const hasRoomForList = ({ sync }: LibraryView, say: Say): boolean =>
+  sync.hasRoomFor(libraryListRoom(nextListOf(say).things));
+
+/**
+ * Of one thing, for the versions that show it and may go. Nobody could tell
+ * what it is while all of those wait with their lists, which are `unlisted`.
+ */
+const hasRoomForPieces = (
+  { sync }: LibraryView,
+  { bytes, lacks, versionIds }: LibraryLacking,
+  unlisted: ReadonlySet<string>,
+): boolean =>
+  versionIds.some((versionId) => !unlisted.has(versionId)) &&
+  sync.hasRoomFor(libraryPiecesRoom(bytes, lacks));

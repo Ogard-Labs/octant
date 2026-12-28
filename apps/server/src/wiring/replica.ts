@@ -198,7 +198,8 @@ export function wireReplica(deps: ReplicaDependencies) {
     enclosures: { store: canvasEnclosures, collector: canvasEnclosureCollector },
   });
   replicaArtifactSync.library = connectLibrary;
-  // What artifacts showed that were deleted here while Octant was off.
+  // What was deleted here for good just before Octant stopped, and what that showed.
+  connectLibrary.sweep();
   canvasEnclosures.sweep((canvasId) => {
     const id = decodeCanvasId(canvasId);
     return (

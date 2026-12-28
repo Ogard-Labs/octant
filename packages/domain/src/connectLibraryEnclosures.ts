@@ -58,31 +58,25 @@ function entryOf<K, V>(map: Map<K, V>, key: K, make: () => V): V {
   return found;
 }
 
-/** What a list says, by name, and every digest in it. */
-interface Said {
-  readonly byName: ReadonlyMap<string, string>;
-  readonly digests: ReadonlySet<string>;
-}
+/** The digest that a list has for each name. */
+type Said = ReadonlyMap<string, string>;
 
 /** A list never changes, and it is asked about each time that anything comes or goes. */
 const SAID = new WeakMap<ReadonlyArray<LibraryThing>, Said>();
 function saidIn(things: ReadonlyArray<LibraryThing>): Said {
   const had = SAID.get(things);
   if (had !== undefined) return had;
-  const byName = new Map<string, string>();
+  const said = new Map<string, string>();
   // The first word stays, as it does with whoever reads the list.
-  for (const { name, sha256 } of things) if (!byName.has(name)) byName.set(name, sha256);
-  const said = { byName, digests: new Set(byName.values()) };
+  for (const { name, sha256 } of things) if (!said.has(name)) said.set(name, sha256);
   SAID.set(things, said);
   return said;
 }
 
 /** What the library has of the things that artifacts show. */
 export class LibraryEnclosed {
-  /** By artifact: the rows that its lists are in, and what they say. */
+  /** By artifact and version: its lists, each with the row that it is in. */
   readonly #lists = new Map<string, Array<{ readonly row: string; readonly said: () => Said }>>();
-  /** By artifact and version: what the lists of that version say. */
-  readonly #ofVersion = new Map<string, Array<() => Said>>();
   /** By artifact, digest and length: where the pieces of it begin that each row has. */
   readonly #pieces = new Map<string, Map<string, Set<number>>>();
 
@@ -94,24 +88,33 @@ export class LibraryEnclosed {
         entryOf(rows, row, () => new Set<number>()).add(file.from);
         continue;
       }
-      // Read only once somebody asks about that artifact.
+      // Read only once somebody asks about that version.
       const said = () => saidIn(file.things);
-      entryOf(this.#lists, canvasId, () => []).push({ row, said });
-      entryOf(this.#ofVersion, at(canvasId, file.versionId), () => []).push(said);
+      entryOf(this.#lists, at(canvasId, file.versionId), () => []).push({ row, said });
     }
   }
 
-  /** Whether a computer that reads the library can tell that a version shows this by that name. */
-  tells(canvasId: string, versionId: string, { name, sha256 }: LibraryThing): boolean {
-    const lists = this.#ofVersion.get(at(canvasId, versionId)) ?? [];
-    return lists.some((said) => said().byName.get(name) === sha256);
+  /** The rows whose lists say of a version that it shows each of these by its name. */
+  toldBy(
+    canvasId: string,
+    versionId: string,
+    things: ReadonlyArray<LibraryThing>,
+  ): ReadonlyMap<LibraryThing, ReadonlySet<string>> {
+    const told = new Map<LibraryThing, Set<string>>();
+    const lists = this.#lists.get(at(canvasId, versionId));
+    if (lists === undefined) return told;
+    const byName = new Map(things.map((thing) => [thing.name, thing]));
+    for (const { row, said } of lists) {
+      const says = said();
+      // Somebody may send very many lists, or very long ones.
+      for (const name of (says.size < byName.size ? says : byName).keys()) {
+        const thing = byName.get(name);
+        if (thing === undefined || says.get(name) !== thing.sha256) continue;
+        entryOf(told, thing, () => new Set<string>()).add(row);
+      }
+    }
+    return told;
   }
-
-  /** Rows with a list of the artifact that names it. */
-  namedBy = (canvasId: string, sha256: string): ReadonlyArray<string> =>
-    (this.#lists.get(canvasId) ?? []).flatMap(({ row, said }) =>
-      said().digests.has(sha256) ? [row] : [],
-    );
 
   /** Where the pieces of it begin that a row does not have. */
   lacks(canvasId: string, thing: Omit<LibraryThing, "name">, row: string): ReadonlyArray<number> {
@@ -119,33 +122,50 @@ export class LibraryEnclosed {
     return libraryPieceStarts(thing.bytes).filter((from) => has?.has(from) !== true);
   }
 
-  /** Whether some row has all of it, other than those that are known to have something else. */
+  /** Whether some row has all of it, of those that are known to have just that. */
   hasAll(
     canvasId: string,
     thing: Omit<LibraryThing, "name">,
-    isWrong: (row: string) => boolean,
+    isRight: (row: string) => boolean,
   ): boolean {
     const rows = this.#pieces.get(whatOf(canvasId, thing))?.keys() ?? [];
-    return [...rows].some((row) => !isWrong(row) && this.lacks(canvasId, thing, row).length === 0);
+    return [...rows].some((row) => isRight(row) && this.lacks(canvasId, thing, row).length === 0);
   }
 }
 
-/** What a computer still has to send of what artifacts show, first to last. */
+/** One thing that the library does not have whole. */
+export interface LibraryLacking {
+  readonly canvasId: string;
+  readonly sha256: string;
+  readonly bytes: number;
+  /** Where the pieces begin that are still to go. */
+  readonly lacks: ReadonlyArray<number>;
+  /** Those of the versions that show it. */
+  readonly versionIds: ReadonlyArray<string>;
+}
+
+/** What the library lacks of what a computer has, first to last. */
 export interface LibraryEnclosuresDue {
   readonly says: ReadonlyArray<{
     readonly canvasId: string;
     readonly versionId: string;
     readonly things: ReadonlyArray<LibraryThing>;
   }>;
-  readonly sends: ReadonlyArray<{
-    readonly canvasId: string;
-    readonly sha256: string;
-    readonly bytes: number;
-    /** Where the pieces begin that are still to go. */
-    readonly lacks: ReadonlyArray<number>;
-    /** Those of the versions that show it. */
-    readonly versionIds: ReadonlyArray<string>;
-  }>;
+  readonly sends: ReadonlyArray<LibraryLacking>;
+  /** What it leaves to others, for as long as they may still send it. */
+  readonly leaves: ReadonlyArray<LibraryLacking>;
+}
+
+/**
+ * In the order of the computer that writes in this row. Several may do the
+ * same in the place of another, so each of them begins somewhere else.
+ */
+function inTurnOf(row: string, some: ReadonlyArray<LibraryLacking>): ReadonlyArray<LibraryLacking> {
+  const turnOf = ({ sha256 }: LibraryLacking) => `${sha256 < row ? 1 : 0}${sha256}`;
+  return some.toSorted((one, other) => {
+    const [first, second] = [turnOf(one), turnOf(other)];
+    return first < second ? -1 : first > second ? 1 : 0;
+  });
 }
 
 export function libraryEnclosuresDue(given: {
@@ -159,46 +179,69 @@ export function libraryEnclosuresDue(given: {
   readonly versions: Iterable<{
     readonly canvasId: string;
     readonly versionId: string;
+    /** On this computer, whose word on it goes before any other. */
+    readonly isMadeHere: boolean;
+    /** Each by a name of its own. */
     readonly things: ReadonlyArray<LibraryThing>;
   }>;
-  /** Rows of its own, and of computers that write nothing more. */
-  readonly answersFor: (row: string) => boolean;
-  /** Rows that sent something else than what they said it was. */
-  readonly isWrong: (canvasId: string, sha256: string, row: string) => boolean;
+  /** Whether a row is one of its own, of a computer that writes nothing more, or of another. */
+  readonly whose: (row: string) => "own" | "gone" | "another";
+  /** Rows whose pieces were found to be what they say they are. */
+  readonly isRight: (canvasId: string, sha256: string, row: string) => boolean;
 }): LibraryEnclosuresDue {
-  const { answersFor, enclosed, isWrong, row, versions } = given;
+  const { enclosed, isRight, row, versions, whose } = given;
   const says: Array<LibraryEnclosuresDue["says"][number]> = [];
-  /** What each thing lacks, or nothing where it is all there or cannot be sent. */
-  const sends = new Map<
+  const things = new Map<
     string,
-    { readonly lacks: ReadonlyArray<number>; readonly versionIds: string[]; isOwn: boolean } & Pick<
-      LibraryEnclosuresDue["sends"][number],
-      "bytes" | "canvasId" | "sha256"
-    >
+    {
+      readonly what: LibraryLacking;
+      readonly versionIds: string[];
+      isMadeHere: boolean;
+      isDue: boolean;
+    }
   >();
-  for (const { canvasId, things, versionId } of versions) {
+  for (const version of versions) {
+    const { canvasId, isMadeHere, versionId } = version;
     // Each version has a list of its own: whoever deleted the earlier ones here for good, or
     // never had them, still learns what this one shows.
-    const untold = things.filter((thing) => !enclosed.tells(canvasId, versionId, thing));
+    const told = enclosed.toldBy(canvasId, versionId, version.things);
+    const isToldBy = (thing: LibraryThing, by: ReadonlyArray<ReturnType<typeof whose>>) =>
+      [...(told.get(thing) ?? [])].some((each) => by.includes(whose(each)));
+    // The word of another is second best, and is there only for as long as its row counts.
+    const isTold = (thing: LibraryThing) =>
+      isMadeHere ? isToldBy(thing, ["own"]) : told.has(thing);
+    const untold = version.things.filter((thing) => !isTold(thing));
     if (untold.length > 0) says.push({ canvasId, versionId, things: untold });
-    const isUntold = new Set(untold);
-    for (const thing of things) {
+    for (const thing of version.things) {
       const { bytes, sha256 } = thing;
-      const due = entryOf(sends, whatOf(canvasId, thing), () => {
-        const isThere = enclosed.hasAll(canvasId, thing, (each) => isWrong(canvasId, sha256, each));
+      const each = entryOf(things, whatOf(canvasId, thing), () => {
+        const isThere = enclosed.hasAll(canvasId, thing, (one) => isRight(canvasId, sha256, one));
         // One that it sent wrongly it cannot send again in the same row.
         const lacks = isThere ? [] : enclosed.lacks(canvasId, thing, row);
-        const isOwn = lacks.length > 0 && enclosed.namedBy(canvasId, sha256).some(answersFor);
-        return { canvasId, sha256, bytes, lacks, versionIds: [], isOwn };
+        const versionIds: string[] = [];
+        const what = { canvasId, sha256, bytes, lacks, versionIds };
+        return { what, versionIds, isMadeHere: false, isDue: false };
       });
-      due.versionIds.push(versionId);
-      due.isOwn ||= isUntold.has(thing);
+      each.versionIds.push(versionId);
+      each.isMadeHere ||= isMadeHere;
+      each.isDue ||= !isTold(thing) || isToldBy(thing, ["own", "gone"]);
     }
   }
+  const lacking = [...things.values()].filter(({ what }) => what.lacks.length > 0);
+  const those = (isMeant: (each: (typeof lacking)[number]) => boolean) =>
+    lacking.filter(isMeant).map(({ what }) => what);
   return {
     says,
-    sends: [...sends.values()].flatMap(({ isOwn, ...due }) =>
-      isOwn && due.lacks.length > 0 ? [due] : [],
+    sends: [
+      ...those(({ isMadeHere }) => isMadeHere),
+      ...inTurnOf(
+        row,
+        those(({ isDue, isMadeHere }) => isDue && !isMadeHere),
+      ),
+    ],
+    leaves: inTurnOf(
+      row,
+      those(({ isDue, isMadeHere }) => !isDue && !isMadeHere),
     ),
   };
 }

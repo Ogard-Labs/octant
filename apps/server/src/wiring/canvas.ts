@@ -546,12 +546,16 @@ export function wireCanvas(deps: CanvasDependencies) {
     const canvasId = String(version.canvasId);
     const versionId = String(version.versionId);
     const synced = persistence.replicaArtifactProjection.state().artifact(version.canvasId);
+    const inThread = persistence.canvasProjection
+      .getById(version.canvasId)
+      ?.versions.find((each) => String(each.versionId) === versionId);
+    const madeAt = inThread === undefined ? undefined : Date.parse(inThread.createdAt);
     return {
       isFromElsewhere:
         synced?.versions.some((each) => !each.local && String(each.versionId) === versionId) ===
         true,
       names: () => canvasEnclosures.namesOf(canvasId),
-      find: (name) => canvasEnclosures.find(canvasId, versionId, name),
+      find: (name) => canvasEnclosures.find(canvasId, versionId, name, madeAt),
       read: (sha256) => canvasEnclosures.read(canvasId, sha256),
     };
   };

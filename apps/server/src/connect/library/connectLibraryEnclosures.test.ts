@@ -7,8 +7,11 @@ import {
   CONNECT_LIBRARY_PIECE_BYTES,
   type ConnectLibraryPiece,
 } from "@octant/contracts/connect-library";
+import type { CanvasVersion } from "@octant/contracts/canvas";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LibraryEnclosing } from "./connectLibraryComputer";
+import { libraryFilesOf } from "./connectLibraryReplica";
+import { LibrarySync } from "./connectLibrarySync";
 import { forgetTestFolders, type TestComputer } from "./connectLibrarySync.test-support";
 import {
   digestOf,
@@ -23,8 +26,14 @@ import {
   stopTestHosts,
   TestHost,
   testHosts,
+  type Shown,
   type TestHost as Host,
 } from "./connectLibraryService.test-support";
+
+const HOUR_MS = 60 * 60_000;
+const DAY_MS = 24 * HOUR_MS;
+/** Each of these runs several whole computers, on a machine that has other work beside them. */
+const SLOW = { timeout: 30_000 } as const;
 
 afterEach(async () => {
   vi.restoreAllMocks();
@@ -48,6 +57,45 @@ async function forges(thief: TestComputer, what: LibraryEnclosing): Promise<void
   reading.mockRestore();
 }
 
+/** What somebody says that a version shows, by the names that it has. */
+const listOf = (
+  { canvasId, versionId }: CanvasVersion,
+  ...shown: ReadonlyArray<Pick<Shown, "bytes" | "name">>
+): LibraryEnclosing => ({
+  shows: {
+    canvasId,
+    versionId,
+    things: shown.map(({ bytes, name }) => {
+      return { name, sha256: digestOf(bytes), bytes: bytes.byteLength };
+    }),
+  },
+});
+
+/** Has all go that came along with an artifact and none of its texts, so nobody is told. */
+async function dropsWhatShows(thief: TestComputer, { canvasId }: CanvasVersion): Promise<void> {
+  await thief.look();
+  const files = libraryFilesOf(thief, String(canvasId)).filter(({ number, row }) => {
+    const kept = thief.store.file(row, number);
+    return kept?.kind === "locked" && kept.encloses !== undefined;
+  });
+  expect(files.length).toBeGreaterThan(0);
+  const artifact = { canvasId, hostId: thief.row, projectName: "Launch" };
+  const done = await thief.sync.delete(artifact as never, files);
+  expect(done).toEqual({ why: undefined, isPart: false });
+}
+
+/** One more computer of the person's, with all that it is given. */
+async function comesLate(
+  { service }: Awaited<ReturnType<typeof testHosts>>,
+  ...hosts: readonly [Host, ...Host[]]
+): Promise<Host> {
+  const late = new TestHost(service, "Late");
+  await hosts[0].listed.accept(late.listed);
+  await late.does(EVERYTHING);
+  await settleHosts(...hosts, late);
+  return late;
+}
+
 /** How many files all rows have. */
 const filesOf = ({ service }: { readonly service: { readonly rows: Map<string, unknown> } }) =>
   [...(service.rows as Map<string, { files: Map<number, unknown> }>).values()].reduce(
@@ -55,7 +103,7 @@ const filesOf = ({ service }: { readonly service: { readonly rows: Map<string, u
     0,
   );
 
-describe("what an artifact shows", () => {
+describe("what an artifact shows", SLOW, () => {
   it("comes to the other computers whole, and the service can tell nothing of it", async () => {
     const { hosts, service } = await on("Studio", "Laptop");
     const [studio, laptop] = hosts as [Host, Host];
@@ -95,6 +143,21 @@ describe("what an artifact shows", () => {
     expect(filesOf(made)).toBe(files + 2);
     expect(await seen(laptop, later, cover)).toBe(digestOf(cover.bytes));
     expect(studio.standing()).toBe("in-step");
+  });
+
+  it("is not asked for again by the computer that sent it", async () => {
+    const { hosts, service } = await on("Studio");
+    const [studio] = hosts as [Host];
+    const asksWhenIdle = async () => {
+      const { asked } = service;
+      await studio.look();
+      return service.asked - asked;
+    };
+    const before = await asksWhenIdle();
+    const waves = madeVideo(studio, randomBytes(CONNECT_LIBRARY_PIECE_BYTES + 9));
+    await studio.write("Launch", { shows: [waves.block, madePicture(studio).block] });
+    await studio.look();
+    expect(await asksWhenIdle()).toBe(before);
   });
 
   it("is what a file of the Project was when each version was made", async () => {
@@ -215,6 +278,29 @@ describe("what an artifact shows", () => {
     }
   });
 
+  it.each([
+    ["on", true],
+    ["still off", false],
+  ] as const)("goes on past a version that stays here, with the library %s", async (_, isOn) => {
+    const { hosts } = await (isOn ? on : testHosts)("Studio", "Laptop");
+    const [studio, laptop] = hosts as [Host, Host];
+    const canvasId = randomUUID();
+    const hero = projectFile(studio, "assets/hero.png");
+    await studio.write("First", { canvasId, shows: [hero.block] });
+    await studio.library.idle();
+    if (isOn) studio.files.delete("assets/hero.png");
+    // A path of this computer may not leave it, so this one goes to nobody.
+    await studio.write("Logs are in /Users/me/octant.log", { canvasId, shows: [hero.block] });
+    const { versionId } = await studio.write("Last", { canvasId, shows: [hero.block] });
+    if (!isOn) for (const host of hosts) await host.does(EVERYTHING);
+    await settleHosts(studio, laptop);
+    expect(laptop.synced()).toEqual(["First", "Last"]);
+    // They are one after the other there, and what the first one showed is the last one's own.
+    expect(laptop.shownAs(canvasId)).toEqual({ status: "current" });
+    const what = { sha256: digestOf(hero.bytes), status: "here", isOfVersion: true };
+    expect(laptop.enclosures.find(canvasId, versionId, hero.name)).toMatchObject(what);
+  });
+
   it("is sent by another computer that has it where the first one sent something else", async () => {
     const { hosts } = await testHosts("Studio", "Laptop", "Mini");
     const [studio, laptop, mini] = hosts as [Host, Host, Host];
@@ -239,6 +325,31 @@ describe("what an artifact shows", () => {
     }
   });
 
+  it("is passed on by what its maker says, also of a version from an earlier library", async () => {
+    const { hosts } = await on("Studio", "Laptop");
+    const [studio, laptop] = hosts as [Host, Host];
+    const canvasId = randomUUID();
+    const hero = projectFile(studio, "assets/hero.png");
+    studio.files.delete("assets/hero.png");
+    const first = await studio.write("From the studio", { canvasId, shows: [hero.block] });
+    await settleHosts(studio, laptop);
+    // All rows are new after that, and the laptop has that version already.
+    await studio.does({ kind: "delete-everything" });
+    await settleHosts(studio, laptop);
+    studio.files.set("assets/hero.png", { bytes: hero.bytes, changedAt: 0 });
+    studio.collector.sourcesChanged();
+    for (const host of hosts) await host.does(EVERYTHING);
+    await settleHosts(studio, laptop);
+    laptop.canvases.set(canvasId, [first]);
+    const next = await laptop.write("From the laptop", { canvasId, shows: [hero.block] });
+    await settleHosts(studio, laptop);
+    const what = { sha256: digestOf(hero.bytes), status: "here", isOfVersion: true };
+    for (const { versionId } of [first, next]) {
+      expect(studio.enclosures.find(canvasId, versionId, hero.name)).toMatchObject(what);
+      expect(laptop.enclosures.find(canvasId, versionId, hero.name)).toMatchObject(what);
+    }
+  });
+
   it("comes later when it was not to be found at first", async () => {
     const { hosts } = await on("Studio", "Laptop");
     const [studio, laptop] = hosts as [Host, Host];
@@ -255,7 +366,7 @@ describe("what an artifact shows", () => {
   });
 });
 
-describe("a thread that is put in Plan while something of it goes out", () => {
+describe("a thread that is put in Plan while something of it goes out", SLOW, () => {
   it.each([
     ["the list", 1],
     ["the first piece", 2],
@@ -288,7 +399,7 @@ describe("a thread that is put in Plan while something of it goes out", () => {
   });
 });
 
-describe("a computer that somebody else has", () => {
+describe("a computer that somebody else has", SLOW, () => {
   it("keeps nothing from going out by what it says that a version shows", async () => {
     const made = await on("Studio", "Laptop");
     const [studio, laptop] = made.hosts as [Host, Host];
@@ -348,6 +459,67 @@ describe("a computer that somebody else has", () => {
     }
   });
 
+  it.each([
+    ["once", 1, false],
+    ["and once more", 2, false],
+    ["and saying that it is there", 1, true],
+  ] as const)("takes no picture from the others by having it go %s", async (_, times, isSaid) => {
+    const made = await on("Studio", "Laptop");
+    const [studio, laptop] = made.hosts as [Host, Host];
+    const thief = await stolen(made);
+    const cover = madePicture(studio);
+    const version = await studio.write("Launch", { shows: [cover.block] });
+    await settleHosts(studio, laptop);
+    for (let turn = 0; turn < times; turn += 1) {
+      await dropsWhatShows(thief, version);
+      if (isSaid) await forges(thief, listOf(version, cover));
+      await settleHosts(studio, laptop);
+    }
+    const late = await comesLate(made, studio, laptop);
+    expect(await seen(late, version, cover)).toBe(digestOf(cover.bytes));
+  });
+
+  it("does not keep the list of the one that made a version from going out by saying the same first", async () => {
+    const made = await on("Studio", "Laptop");
+    const [studio, laptop] = made.hosts as [Host, Host];
+    const { service } = made;
+    const thief = await stolen(made);
+    const cover = madePicture(studio);
+    // The text gets there, and its list does not go into what is left for texts.
+    service.mostBytes = service.bytes + 2 * 4_096;
+    await studio.look();
+    const version = await studio.write("Launch", { shows: [cover.block] });
+    await settleHosts(studio, laptop);
+    expect(laptop.synced()).toEqual(["Launch"]);
+    expect(laptop.enclosures.namesOf(String(version.canvasId)).size).toBe(0);
+    await thief.look();
+    service.mostBytes = 100_000_000;
+    await forges(thief, listOf(version, cover));
+    await settleHosts(studio, laptop);
+    const late = await comesLate(made, studio, laptop);
+    expect(await seen(late, version, cover)).toBe(digestOf(cover.bytes));
+  });
+
+  it("is not taken at its word for what came while the library was off", async () => {
+    const made = await on("Studio", "Laptop");
+    const [studio, laptop] = made.hosts as [Host, Host];
+    const thief = await stolen(made);
+    const cover = madePicture(studio);
+    const version = await studio.write("Launch", { shows: [cover.block] });
+    await settleHosts(studio, laptop);
+    await studio.does({ kind: "turn-off" });
+    await dropsWhatShows(thief, version);
+    const { bytes } = cover;
+    const { canvasId } = version;
+    const piece = { canvasId, sha256: digestOf(bytes), bytes: bytes.byteLength, from: 0 };
+    await forges(thief, { piece: piece as ConnectLibraryPiece, data: picture() });
+    await settleHosts(studio, laptop);
+    await studio.does(EVERYTHING);
+    await settleHosts(studio, laptop);
+    const late = await comesLate(made, studio, laptop);
+    expect(await seen(late, version, cover)).toBe(digestOf(bytes));
+  });
+
   it("has the last word of nothing that another computer's version shows", async () => {
     const made = await on("Studio", "Laptop");
     const [studio, laptop] = made.hosts as [Host, Host];
@@ -377,7 +549,7 @@ describe("a computer that somebody else has", () => {
   });
 });
 
-describe("a computer that comes late, stops or is gone", () => {
+describe("a computer that comes late, stops or is gone", SLOW, () => {
   it("gives a new computer everything", async () => {
     const { hosts, service } = await on("Studio");
     const [studio] = hosts as [Host];
@@ -442,7 +614,23 @@ describe("a computer that comes late, stops or is gone", () => {
     expect(await seen(laptop, first, bad)).toBe(digestOf(bad.bytes));
   });
 
-  it("leaves a video to the computer that made it, for as long as that one is in", async () => {
+  it("is sent once where it counts for nothing there, and not for ever", async () => {
+    const { hosts } = await on("Studio");
+    const [studio] = hosts as [Host];
+    // As if both got there, and this computer cannot find them in what it goes by.
+    const sending = vi
+      .spyOn(LibrarySync.prototype, "enclose")
+      .mockImplementation(async () => (sending.mock.calls.length > 9 ? "waits" : undefined));
+    await studio.write("Launch", { shows: [madePicture(studio).block] });
+    await settleHosts(studio);
+    expect(sending.mock.calls.map(([what]) => Object.keys(what))).toEqual([
+      ["shows"],
+      ["piece", "data"],
+    ]);
+    expect(studio.library.status().enclosures).toBeUndefined();
+  });
+
+  it("leaves a video to the computer that made it for a day", async () => {
     const { hosts, service } = await on("Studio", "Laptop");
     const [studio, laptop] = hosts as [Host, Host];
     const waves = madeVideo(laptop, randomBytes(3 * CONNECT_LIBRARY_PIECE_BYTES));
@@ -481,6 +669,57 @@ describe("a computer that comes late, stops or is gone", () => {
     expect(pieces()).toEqual([laptop.row, laptop.row, laptop.row]);
   });
 
+  it("sends it for a computer that is in, once nothing more came of it for a day", async () => {
+    const { hosts, service } = await on("Studio", "Laptop", "Mini");
+    const [studio, laptop, mini] = hosts as [Host, Host, Host];
+    const [one, two] = [picture(100_000), picture(100_000)].map((bytes) =>
+      madePicture(laptop, bytes),
+    ) as [Shown, Shown];
+    const version = await laptop.write("From the laptop", { shows: [one.block, two.block] });
+    await settleHosts(...hosts);
+    // All of them have both when the library is begun anew, and the laptop reads neither.
+    await laptop.does({ kind: "delete-everything" });
+    await settleHosts(...hosts);
+    const unread = (...some: ReadonlyArray<Shown>) => {
+      const { read } = laptop.enclosures.pieces;
+      const digests = some.map(({ bytes }) => digestOf(bytes));
+      vi.spyOn(laptop.enclosures.pieces, "read").mockImplementation((row, piece) =>
+        digests.includes(piece.sha256) ? undefined : read(row, piece),
+      );
+    };
+    unread(one, two);
+    for (const host of hosts) await host.does(EVERYTHING);
+    await settleHosts(...hosts);
+    // Each is one piece, and larger than anything else there.
+    const pieces = () =>
+      hosts.map(({ row = "" }) => {
+        const files = [...(service.rows.get(row)?.files.values() ?? [])];
+        return files.filter(({ bytes }) => bytes.byteLength > 100_000).length;
+      });
+    service.now += 2 * DAY_MS;
+    await settleHosts(...hosts);
+    expect(pieces()).toEqual([0, 0, 0]);
+    // It sends one of them a little later, so it has a day again for the other.
+    service.now += 20 * HOUR_MS;
+    laptop.restart();
+    unread(two);
+    await settleHosts(...hosts);
+    expect(pieces()).toEqual([0, 1, 0]);
+    service.now += 20 * HOUR_MS;
+    // How long that is goes on where it was when Octant starts anew.
+    for (const host of [studio, mini]) host.restart();
+    await settleHosts(...hosts);
+    expect(pieces()).toEqual([0, 1, 0]);
+    service.now += 5 * HOUR_MS;
+    await settleHosts(...hosts);
+    // Whoever looks first sends it, and nobody else does after that.
+    expect(pieces()).toEqual([1, 1, 0]);
+    const late = await comesLate({ hosts, service }, studio, laptop, mini);
+    for (const each of [one, two]) {
+      expect(await seen(late, version, each)).toBe(digestOf(each.bytes));
+    }
+  });
+
   it("does the rest for a computer that was taken off", async () => {
     const { hosts, service } = await on("Studio", "Laptop", "Mini");
     const [studio, laptop, mini] = hosts as [Host, Host, Host];
@@ -504,7 +743,7 @@ describe("a computer that comes late, stops or is gone", () => {
   });
 });
 
-describe("room", () => {
+describe("room", SLOW, () => {
   it("lets texts through where pictures have no room, and sends those once there is some", async () => {
     const { hosts, service } = await on("Studio", "Laptop");
     const [studio, laptop] = hosts as [Host, Host];
@@ -530,6 +769,35 @@ describe("room", () => {
     expect(studio.library.status().enclosures).toBeUndefined();
   });
 
+  it("sends what is small while the list of another version has no room", async () => {
+    const { hosts, service } = await on("Studio", "Laptop");
+    const [studio, laptop] = hosts as [Host, Host];
+    const cover = madePicture(studio);
+    const many = Array.from({ length: 64 }, () => madePicture(studio, picture(10)));
+    // Both texts go in, and 16,000 bytes beside what is left for more of those. The long list
+    // takes 20,000, and each of its pictures 4,000.
+    service.mostBytes = service.bytes + 28_000;
+    service.down = "unreachable";
+    const small = await studio.write("Small", { shows: [cover.block] });
+    const large = await studio.write("Large", { shows: many.map(({ block }) => block) });
+    // It has found all of them, so they are all to go at the same time.
+    await studio.library.idle();
+    service.down = undefined;
+    const files = filesOf({ service });
+    await settleHosts(studio, laptop);
+    expect(laptop.synced()).toEqual(["Large", "Small"]);
+    expect(await seen(laptop, small, cover)).toBe(digestOf(cover.bytes));
+    // Nothing goes of what nobody could tell the name of.
+    expect(filesOf({ service })).toBe(files + 4);
+    expect(laptop.enclosures.namesOf(String(large.canvasId)).size).toBe(0);
+    expect(studio.library.status().enclosures).toMatchObject({ withoutRoom: { things: 64 } });
+    expect(studio.library.status().enclosures?.toSend).toBeUndefined();
+    service.mostBytes = 100_000_000;
+    await settleHosts(studio, laptop);
+    expect(await seen(laptop, large, many[0]!)).toBe(digestOf(many[0]!.bytes));
+    expect(studio.library.status().enclosures).toBeUndefined();
+  });
+
   it("waits an hour when it was refused although there seemed to be room", async () => {
     const { hosts, service } = await on("Studio", "Laptop");
     const [studio, laptop] = hosts as [Host, Host];
@@ -552,7 +820,7 @@ describe("room", () => {
   });
 
   it("takes none in while this computer has none to spare, and says so", async () => {
-    const { hosts } = await on("Studio", "Laptop");
+    const { hosts, service } = await on("Studio", "Laptop");
     const [studio, laptop] = hosts as [Host, Host];
     laptop.freeBytes = 1_000_000;
     const cover = madePicture(studio);
@@ -564,13 +832,38 @@ describe("room", () => {
       toCome: { things: 1, bytes: cover.bytes.byteLength },
       isDiskFull: true,
     });
+    // It is there for as long as it takes.
+    service.now += 40 * DAY_MS;
+    await settleHosts(studio, laptop);
+    expect(laptop.library.status().enclosures).toMatchObject({ isDiskFull: true });
     laptop.freeBytes = Number.MAX_SAFE_INTEGER;
     await laptop.look();
     expect(await seen(laptop, version, cover)).toBe(digestOf(cover.bytes));
   });
+
+  it("is waited for a month where the rest of it is never sent", async () => {
+    const { hosts, service } = await on("Studio", "Laptop");
+    const [studio, laptop] = hosts as [Host, Host];
+    const waves = madeVideo(studio, randomBytes(3 * CONNECT_LIBRARY_PIECE_BYTES));
+    // Its text, the list and one piece, and then the person deletes it there for good.
+    service.sendsLeft = 3;
+    const { canvasId } = await studio.write("Launch", { shows: [waves.block] });
+    await studio.library.idle();
+    studio.purge(String(canvasId));
+    service.down = undefined;
+    await settleHosts(studio, laptop);
+    service.now += 29 * DAY_MS;
+    await settleHosts(studio, laptop);
+    const bytes = 2 * CONNECT_LIBRARY_PIECE_BYTES;
+    expect(laptop.library.status().enclosures).toEqual({ toCome: { things: 1, bytes } });
+    service.now += 2 * DAY_MS;
+    await settleHosts(studio, laptop);
+    expect(laptop.library.status().enclosures).toBeUndefined();
+    expect(laptop.synced()).toEqual(["Launch"]);
+  });
 });
 
-describe("turning it off, and deleting", () => {
+describe("turning it off, and deleting", SLOW, () => {
   it("takes up no room on a computer where it is off, and comes when that turns it on again", async () => {
     const { hosts } = await on("Studio", "Laptop");
     const [studio, laptop] = hosts as [Host, Host];
@@ -612,9 +905,10 @@ describe("turning it off, and deleting", () => {
   });
 
   it.each([
-    ["while it is signed in", true],
-    ["while it is signed out", false],
-  ] as const)("leaves no name of it in the library, deleted %s", async (_, isSignedIn) => {
+    ["while it is signed in", {}],
+    ["while it is signed out", { isSignedIn: false }],
+    ["while another account is signed in", { email: "you@example.com" }],
+  ] as const)("leaves no name of it in the library, deleted %s", async (_, account) => {
     const { hosts } = await on("Studio", "Laptop");
     const [studio, laptop] = hosts as [Host, Host];
     const hero = projectFile(studio, "secret-plans/merger.png");
@@ -622,17 +916,93 @@ describe("turning it off, and deleting", () => {
     const kept = await studio.write("Notes", { shows: [madePicture(studio).block] });
     await settleHosts(studio, laptop);
     expect(laptop.libraryText()).toContain("secret-plans");
-    laptop.isSignedIn = isSignedIn;
+    const isGone = () => {
+      expect(laptop.libraryText()).not.toContain("secret-plans");
+      expect(laptop.libraryText()).not.toContain("Merger");
+    };
+    const { email, isSignedIn } = laptop;
+    Object.assign(laptop, account);
+    laptop.hasDamagedLibrary();
     laptop.purge(String(canvasId));
     await laptop.library.idle();
-    laptop.isSignedIn = true;
+    isGone();
+    Object.assign(laptop, { email, isSignedIn });
     await settleHosts(studio, laptop);
-    expect(laptop.libraryText()).not.toContain("secret-plans");
-    expect(laptop.libraryText()).not.toContain("Merger");
+    isGone();
     // Of what is still here, all of it stays.
     expect(laptop.libraryText()).toContain("Notes");
     expect(laptop.synced()).toEqual(["Notes"]);
     expect(laptop.enclosures.offers()).toMatchObject([{ versionId: kept.versionId }]);
+  });
+
+  it("leaves no name of it that was deleted just before Octant stopped, but what came since", async () => {
+    const { hosts } = await on("Studio", "Laptop");
+    const [studio, laptop] = hosts as [Host, Host];
+    const canvasId = randomUUID();
+    const old = projectFile(studio, "secret-plans/merger.png");
+    await studio.write("Merger", { canvasId, shows: [old.block] });
+    await settleHosts(studio, laptop);
+    // The next one is read, and Octant stops before sync takes it in.
+    const hero = projectFile(studio, "assets/hero.png");
+    const next = await studio.write("Launch", { canvasId, shows: [hero.block] });
+    await studio.library.idle();
+    vi.spyOn(laptop.sync, "sync").mockResolvedValue(undefined);
+    await laptop.look();
+    expect(laptop.synced()).toEqual(["Merger"]);
+    laptop.library.stop();
+    laptop.purge(canvasId);
+    expect(laptop.libraryText()).toContain("Merger");
+    laptop.restart();
+    await laptop.library.idle();
+    expect(laptop.libraryText()).not.toContain("secret-plans");
+    expect(laptop.libraryText()).not.toContain("Merger");
+    await settleHosts(studio, laptop);
+    expect(laptop.synced()).toEqual(["Launch"]);
+    expect(await seen(laptop, next, hero)).toBe(digestOf(hero.bytes));
+  });
+
+  it.each([
+    ["at once", false],
+    ["after a restart", true],
+  ] as const)("leaves no name of it that comes only then, %s", async (_, restarts) => {
+    const { hosts } = await on("Studio", "Laptop");
+    const [studio, laptop] = hosts as [Host, Host];
+    const path = "secret-plans/merger.png";
+    const hero = projectFile(studio, path);
+    studio.files.delete(path);
+    const { canvasId } = await studio.write("Merger", { shows: [hero.block] });
+    await settleHosts(studio, laptop);
+    laptop.purge(String(canvasId));
+    await laptop.library.idle();
+    if (restarts) laptop.restart();
+    await laptop.library.idle();
+    studio.files.set(path, { bytes: hero.bytes, changedAt: 0 });
+    studio.collector.sourcesChanged();
+    await settleHosts(studio, laptop);
+    expect(studio.libraryText()).toContain("secret-plans");
+    expect(laptop.libraryText()).not.toContain("secret-plans");
+    expect(laptop.synced()).toEqual([]);
+  });
+
+  it.each([
+    ["its text", 0],
+    ["the list", 1],
+    ["the picture", 2],
+  ] as const)("goes on in its row where %s was signed and did not get there", async (_, before) => {
+    const { hosts, service } = await on("Studio", "Laptop");
+    const [studio, laptop] = hosts as [Host, Host];
+    const { row } = studio;
+    service.sendsLeft = before;
+    const version = await studio.write("Launch", { shows: [madePicture(studio).block] });
+    await studio.library.idle();
+    studio.purge(String(version.canvasId));
+    await studio.library.idle();
+    service.down = undefined;
+    await studio.write("Notes");
+    await settleHosts(studio, laptop);
+    expect(laptop.synced()).toContain("Notes");
+    expect([studio.row, service.rows.size]).toEqual([row, 2]);
+    expect(studio.standing()).toBe("in-step");
   });
 
   it("comes again with a later version that shows it", async () => {

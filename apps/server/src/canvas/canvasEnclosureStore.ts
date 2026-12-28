@@ -49,6 +49,10 @@ export interface CanvasEnclosedVersion {
   readonly versionId: string;
   readonly madeAt: number;
 }
+/** One from another computer, and which one that is where that is known. */
+export interface CanvasCameVersion extends CanvasEnclosedVersion {
+  readonly maker?: string | undefined;
+}
 
 export type CanvasEnclosureFound =
   | (CanvasEnclosedBytes & {
@@ -98,6 +102,8 @@ const SCHEMA = `
     made INTEGER NOT NULL,
     since INTEGER NOT NULL,
     collected INTEGER NOT NULL,
+    /* The computer that it is from, where that is another and is known. */
+    maker TEXT,
     PRIMARY KEY (canvas, version)
   ) STRICT;
   CREATE TABLE IF NOT EXISTS shown (
@@ -115,7 +121,10 @@ const SCHEMA = `
     bytes INTEGER NOT NULL,
     PRIMARY KEY (canvas, sha256)
   ) STRICT;
-  /* What came of something in one computer's row, which is not all of it yet. */
+  /*
+   * What came of something in one computer's row. Of what is here whole, the
+   * pieces that were found to be the same as that.
+   */
   CREATE TABLE IF NOT EXISTS parts (
     canvas TEXT NOT NULL,
     sha256 TEXT NOT NULL,
@@ -134,6 +143,7 @@ interface Version {
   readonly since: number;
   /** Everything it shows was looked for here. */
   isCollected: boolean;
+  maker: string | undefined;
   readonly shown: Map<string, CanvasEnclosedBytes & { readonly by: ShownBy }>;
 }
 interface Part {
@@ -246,10 +256,10 @@ export class CanvasEnclosureStore {
       });
     this.#database = this.#openIndex();
     // Something may have been whole when this computer stopped, and not looked over yet.
-    for (const [canvasId, { parts }] of this.#artifacts) {
+    for (const [canvasId, { parts, whole }] of this.#artifacts) {
       for (const [name, part] of parts) {
         const [sha256 = "", row = ""] = name.split(".");
-        if (isAll(part)) this.#finishSoon({ canvasId, sha256, row });
+        if (isAll(part) && !whole.has(sha256)) this.#finishSoon({ canvasId, sha256, row });
       }
     }
   }
@@ -301,13 +311,18 @@ export class CanvasEnclosureStore {
       else this.#artifacts.set(canvas, emptyArtifact(at));
     }
     const of = ({ canvas }: { readonly canvas: string }) => this.#artifacts.get(canvas);
-    for (const each of all<{ version: string; made: number; since: number; collected: number }>(
-      "versions",
-    )) {
+    for (const each of all<{
+      version: string;
+      made: number;
+      since: number;
+      collected: number;
+      maker: string | null;
+    }>("versions")) {
       of(each)?.versions.set(each.version, {
         madeAt: each.made,
         since: each.since,
         isCollected: each.collected === 1,
+        maker: each.maker ?? undefined,
         shown: new Map(),
       });
     }
@@ -377,13 +392,15 @@ export class CanvasEnclosureStore {
     }
   }
 
-  #setWhole(canvasId: string, { bytes, sha256 }: CanvasEnclosedBytes): void {
+  /** `from` is the row that it came in, where it came in pieces. */
+  #setWhole(canvasId: string, { bytes, sha256 }: CanvasEnclosedBytes, from?: string): void {
     const artifact = this.#artifactOf(canvasId);
     if (artifact === undefined) return;
     this.#database.transaction(() => {
       this.#database
         .prepare("INSERT OR REPLACE INTO whole VALUES (?, ?, ?)")
         .run(canvasId, sha256, bytes);
+      // What came of it in part from others was compared with nothing, and comes again for that.
       this.#database
         .prepare("DELETE FROM parts WHERE canvas = ? AND sha256 = ? AND wrong = 0")
         .run(canvasId, sha256);
@@ -394,6 +411,10 @@ export class CanvasEnclosureStore {
       artifact.parts.delete(name);
       const row = name.slice(sha256.length + 1);
       rmSync(this.#partAt({ canvasId, sha256, row }), { force: true });
+    }
+    if (from !== undefined) {
+      const starts = new Set(libraryPieceStarts(bytes));
+      this.#setPart({ canvasId, sha256, row: from }, { bytes, starts, isWrong: false });
     }
     this.#changed(canvasId);
   }
@@ -448,7 +469,12 @@ export class CanvasEnclosureStore {
     return this.#writeWhole(canvasId, what, bytes) ? what : undefined;
   }
 
-  #writeWhole(canvasId: string, what: CanvasEnclosedBytes, bytes: Uint8Array): boolean {
+  #writeWhole(
+    canvasId: string,
+    what: CanvasEnclosedBytes,
+    bytes: Uint8Array,
+    from?: string,
+  ): boolean {
     if (this.#artifactOf(canvasId) === undefined) return false;
     const path = this.#wholeAt(canvasId, what.sha256);
     try {
@@ -459,7 +485,7 @@ export class CanvasEnclosureStore {
     } catch {
       return false;
     }
-    this.#setWhole(canvasId, what);
+    this.#setWhole(canvasId, what, from);
     return true;
   }
 
@@ -547,21 +573,23 @@ export class CanvasEnclosureStore {
     read: (row: string, piece: LibraryPiece): Uint8Array | undefined => {
       const { canvasId, from, sha256 } = piece;
       const artifact = this.#artifacts.get(canvasId);
+      const isWhole = artifact?.whole.has(sha256) === true;
       const isPart = artifact?.parts.get(partOf(sha256, row))?.starts.has(from) === true;
-      if (artifact?.whole.has(sha256) !== true && !isPart) return undefined;
-      const path = isPart ? this.#partAt({ row, ...piece }) : this.#wholeAt(canvasId, sha256);
+      if (!isWhole && !isPart) return undefined;
+      const path = isWhole ? this.#wholeAt(canvasId, sha256) : this.#partAt({ row, ...piece });
       return readRange(path, from, connectLibraryPieceLength(piece));
     },
 
-    /** One that has no room here, or is of something that is wrong, need not come again. */
+    /**
+     * One that has no room here, or is of something that is wrong, need not
+     * come again. One of what is here whole comes once, to be compared with it.
+     */
     lacks: (row: string, { bytes, canvasId, from, sha256 }: LibraryPiece): boolean => {
       if (this.#gone.has(canvasId) || !ID.test(canvasId)) return false;
       const { parts, whole } = this.#artifacts.get(canvasId) ?? emptyArtifact(0);
       const part = parts.get(partOf(sha256, row));
-      if (whole.has(sha256) || part?.isWrong === true || part?.starts.has(from) === true) {
-        return false;
-      }
-      return this.#hasRoomFor(leftOf(bytes, part));
+      if (part?.isWrong === true || part?.starts.has(from) === true) return false;
+      return whole.has(sha256) || this.#hasRoomFor(leftOf(bytes, part));
     },
 
     /** Whether a version of the artifact that is here is said to show it. */
@@ -575,21 +603,30 @@ export class CanvasEnclosureStore {
     const { bytes, canvasId, from, row, sha256 } = piece;
     if (!ID.test(row) || !DIGEST.test(sha256)) return;
     const artifact = this.#artifactOf(canvasId);
-    const part = artifact?.parts.get(partOf(sha256, row));
-    if (artifact === undefined || part?.isWrong === true) return;
+    if (artifact === undefined) return;
+    const partNow = () => artifact.parts.get(partOf(sha256, row));
+    const withThis = (part: Part | undefined): Part => {
+      return { bytes, starts: new Set(part?.starts).add(from), isWrong: false };
+    };
+    const before = partNow();
+    if (before?.isWrong === true) return;
     const whole = artifact.whole.get(sha256);
     // What is here has the length that it has, whatever anybody says of it.
-    if ((whole ?? part?.bytes ?? bytes) !== bytes) return this.#setWrong(piece);
+    if ((whole ?? before?.bytes ?? bytes) !== bytes) return this.#setWrong(piece);
     if (whole !== undefined) {
       const there = readRange(this.#wholeAt(canvasId, sha256), from, data.byteLength);
-      if (there?.equals(data) === true) return;
-      if (there !== undefined) return this.#setWrong(piece);
+      if (there?.equals(data) === false) return this.#setWrong(piece);
+      if (there !== undefined) {
+        if (before?.starts.has(from) !== true) this.#setPart(piece, withThis(before));
+        return;
+      }
       this.#lose(canvasId, sha256);
     }
+    const part = partNow();
     if (part?.starts.has(from) === true || !this.#hasRoomFor(leftOf(bytes, part))) return;
     if (data.byteLength === bytes) {
       if (digestOf(data) !== sha256) this.#setWrong(piece);
-      else this.#writeWhole(canvasId, { sha256, bytes }, data);
+      else this.#writeWhole(canvasId, { sha256, bytes }, data, row);
       return;
     }
     try {
@@ -598,7 +635,7 @@ export class CanvasEnclosureStore {
     } catch {
       return;
     }
-    const now = { bytes, starts: new Set(part?.starts).add(from), isWrong: false };
+    const now = withThis(part);
     this.#setPart(piece, now);
     if (isAll(now)) this.#finishSoon(piece);
   }
@@ -630,6 +667,13 @@ export class CanvasEnclosureStore {
   isWrong = (canvasId: string, sha256: string, row: string): boolean =>
     this.#artifacts.get(canvasId)?.parts.get(partOf(sha256, row))?.isWrong === true;
 
+  /** Whether all that a row has of something was found to be just what is here. */
+  isRight = (canvasId: string, sha256: string, row: string): boolean => {
+    const { parts, whole } = this.#artifacts.get(canvasId) ?? emptyArtifact(0);
+    const part = parts.get(partOf(sha256, row));
+    return whole.has(sha256) && part !== undefined && isAll(part);
+  };
+
   #finishSoon(piece: Omit<LibraryPiece, "bytes" | "from"> & Row): void {
     this.#finishing = this.#finishing.then(async () => {
       try {
@@ -642,7 +686,10 @@ export class CanvasEnclosureStore {
 
   async #finish(piece: Omit<LibraryPiece, "bytes" | "from"> & Row): Promise<void> {
     const { canvasId, row, sha256 } = piece;
-    const partNow = () => this.#artifacts.get(canvasId)?.parts.get(partOf(sha256, row));
+    const partNow = () => {
+      const { parts, whole } = this.#artifacts.get(canvasId) ?? emptyArtifact(0);
+      return whole.has(sha256) ? undefined : parts.get(partOf(sha256, row));
+    };
     if (this.#isClosed || partNow() === undefined) return;
     const digest = await digestOfFile(this.#partAt(piece));
     // It may have been deleted, or come whole from another computer meanwhile.
@@ -657,7 +704,7 @@ export class CanvasEnclosureStore {
       return;
     }
     renameSync(this.#partAt(piece), this.#wholeAt(canvasId, sha256));
-    this.#setWhole(canvasId, { sha256, bytes: part.bytes });
+    this.#setWhole(canvasId, { sha256, bytes: part.bytes }, row);
   }
 
   // What versions show.
@@ -670,31 +717,43 @@ export class CanvasEnclosureStore {
     const had = artifact?.versions.get(versionId);
     if (artifact === undefined || had !== undefined) return had;
     this.#database
-      .prepare("INSERT INTO versions VALUES (?, ?, ?, ?, 0)")
+      .prepare("INSERT INTO versions VALUES (?, ?, ?, ?, 0, NULL)")
       .run(canvasId, versionId, madeAt, since);
-    const made = { madeAt, since, isCollected: false, shown: new Map() };
+    const made = { madeAt, since, isCollected: false, maker: undefined, shown: new Map() };
     artifact.versions.set(versionId, made);
     return made;
   }
 
   /** These versions are here now, also of an artifact that was deleted here before. */
-  #begin(versions: Iterable<CanvasEnclosedVersion>, since: number): void {
+  #begin(versions: Iterable<CanvasCameVersion>, since: number): void {
     this.#database.transaction(() => {
       for (const each of versions) {
-        const { canvasId, versionId } = each;
-        if (this.#artifacts.get(canvasId)?.versions.has(versionId) === true) continue;
-        if (this.#gone.delete(canvasId)) {
+        const { canvasId, maker, versionId } = each;
+        const isKnown = this.#artifacts.get(canvasId)?.versions.has(versionId) === true;
+        if (!isKnown && this.#gone.delete(canvasId)) {
           this.#database.prepare("DELETE FROM artifacts WHERE canvas = ?").run(canvasId);
         }
-        this.#versionOf(each, since);
+        const version = this.#versionOf(each, since);
+        if (version === undefined || version.maker !== undefined || maker === undefined) continue;
+        this.#database
+          .prepare("UPDATE versions SET maker = ? WHERE canvas = ? AND version = ?")
+          .run(maker, canvasId, versionId);
+        version.maker = maker;
       }
     })();
   }
 
-  /** From another computer, so what they show may be on its way. */
-  came(versions: Iterable<CanvasEnclosedVersion>): void {
+  /**
+   * From other computers, so what they show may be on its way. Whom a version
+   * is from stays, also when the library that it came with is there no more.
+   */
+  came(versions: Iterable<CanvasCameVersion>): void {
     this.#begin(versions, this.#now());
   }
+
+  /** The other computer that a version is from, where that is known. */
+  makerOf = (canvasId: string, versionId: string): string | undefined =>
+    this.#artifacts.get(canvasId)?.versions.get(versionId)?.maker;
 
   /** On this computer, which has what it shows or never will. */
   wasMade(version: CanvasEnclosedVersion): void {
@@ -738,12 +797,18 @@ export class CanvasEnclosureStore {
     this.#artifacts.get(canvasId)?.versions.get(versionId)?.isCollected === true;
 
   /**
-   * What a version shows by a name: its own, or else what the newest version
-   * that is said to show something by that name does. A file of a Project may
-   * have changed in between, so for one of those it waits a while for the
-   * version's own first.
+   * What a version shows by a name: its own, or else what the version nearest
+   * before it does that is said to show something by that name. A file of a
+   * Project may have changed in between, so for one of those it waits a while
+   * for the version's own first.
    */
-  find(canvasId: string, versionId: string, name: string): CanvasEnclosureFound | undefined {
+  find(
+    canvasId: string,
+    versionId: string,
+    name: string,
+    /** Where the version may not be known here: one that was made in Plan, or before the library. */
+    madeAt?: number,
+  ): CanvasEnclosureFound | undefined {
     const artifact = this.#artifacts.get(canvasId);
     if (artifact === undefined) return undefined;
     const version = artifact.versions.get(versionId);
@@ -752,7 +817,8 @@ export class CanvasEnclosureStore {
       version !== undefined && !isSaid && this.#now() - version.since < EXPECTED_FOR_MS;
     const own = version?.shown.get(name);
     const mayBeAnother = !isExpected || !libraryNameMayChange(name);
-    const found = own ?? (mayBeAnother ? newestOf(artifact, name) : undefined);
+    const at = version?.madeAt ?? madeAt ?? Infinity;
+    const found = own ?? (mayBeAnother ? nearestOf(artifact, name, at) : undefined);
     if (found === undefined) return isExpected ? { status: "comes" } : undefined;
     const { sha256 } = found;
     // Whoever told of it may have said another length than it has.
@@ -806,8 +872,16 @@ export class CanvasEnclosureStore {
     return this.#offers.offers;
   }
 
-  /** What those versions are said to show that is not here, and whether for want of room. */
-  coming(isMeant: (versionId: string) => boolean): {
+  /** What versions are said to show that is not here, and whether for want of room. */
+  coming(
+    isMeant: (
+      version: CanvasEnclosedVersion & {
+        /** Since when that is known here. */
+        readonly since: number;
+      },
+      what: CanvasEnclosedBytes,
+    ) => boolean,
+  ): {
     readonly things: number;
     readonly bytes: number;
     readonly hasRoom: boolean;
@@ -815,12 +889,13 @@ export class CanvasEnclosureStore {
     let things = 0;
     let bytes = 0;
     let largest = 0;
-    for (const { parts, versions, whole } of this.#artifacts.values()) {
+    for (const [canvasId, { parts, versions, whole }] of this.#artifacts) {
       const lacks = new Map<string, number>();
-      for (const [versionId, { shown }] of versions) {
-        if (!isMeant(versionId)) continue;
+      for (const [versionId, { madeAt, shown, since }] of versions) {
+        const version = { canvasId, versionId, madeAt, since: since === 0 ? madeAt : since };
         for (const each of shown.values()) {
-          if (!whole.has(each.sha256)) lacks.set(each.sha256, each.bytes);
+          if (whole.has(each.sha256) || !isMeant(version, each)) continue;
+          lacks.set(each.sha256, each.bytes);
         }
       }
       for (const [name, part] of parts) {
@@ -934,11 +1009,20 @@ const leftOf = (bytes: number, part: Part | undefined): number =>
     bytes,
   );
 
-function newestOf({ versions }: Artifact, name: string): CanvasEnclosedBytes | undefined {
-  let newest: { readonly madeAt: number; readonly found: CanvasEnclosedBytes } | undefined;
+/** What the last version up to then shows by that name, or else the first one after it. */
+function nearestOf(
+  { versions }: Artifact,
+  name: string,
+  at: number,
+): CanvasEnclosedBytes | undefined {
+  let before: { readonly madeAt: number; readonly found: CanvasEnclosedBytes } | undefined;
+  let after: typeof before;
   for (const { madeAt, shown } of versions.values()) {
     const found = shown.get(name);
-    if (found !== undefined && madeAt >= (newest?.madeAt ?? -Infinity)) newest = { madeAt, found };
+    if (found === undefined) continue;
+    if (madeAt <= at) {
+      if (madeAt >= (before?.madeAt ?? -Infinity)) before = { madeAt, found };
+    } else if (madeAt < (after?.madeAt ?? Infinity)) after = { madeAt, found };
   }
-  return newest?.found;
+  return (before ?? after)?.found;
 }

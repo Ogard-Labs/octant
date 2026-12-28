@@ -287,13 +287,20 @@ from before these kinds reads every text all the same, and says that something i
   of what the version's own thread may read and nothing else. So a file that changes later changes
   nothing in that version. It then sends the list, and the pieces that the library lacks. The bytes
   of a thing that several versions of an artifact show are sent once.
+- **What others say of that version keeps none of it back.** Its own list goes also where another
+  computer has said the same, and whatever is dropped of what it sent goes again. A computer goes by
+  what another one's row has of a thing only once it has compared all pieces of that with its own.
+  So those come once to a computer that has the thing already, and are not kept twice.
 - **What it does not have itself** and an earlier version brought along, it takes over from the
   versions that this one was made from, the nearest first, as the computer that each of those is
   from said it. A version that somebody put beside those, or what a third computer said of them,
   is never passed on as this computer's own word.
-- **After all texts.** Lists go first, then pieces, and those of the newest version before others.
-  A video has room or [waits](connect-allowances.md#when-a-number-is-reached) as a whole.
-- **What a computer that is off had not finished** is sent by any other that has it.
+- **After all texts.** Lists go first, then pieces, and those of the newest version before others. A
+  video has room or [waits](connect-allowances.md#when-a-number-is-reached) as a whole. What has no
+  room keeps nothing smaller waiting, and pieces wait for the list of a version that shows them.
+- **What another computer has said and not finished** is sent by any that has it: at once where that
+  computer is off, and otherwise when nothing more of such things came for 24 hours. Each begins
+  with something else, so two seldom send the same.
 - **A version that no list speaks of**, as one from an older Octant, is spoken for by any computer
   that has the version and what it shows. For its first 24 hours with the library a computer does
   that only for versions that were made on it, since it may not be able to open the others' lists
@@ -317,11 +324,14 @@ such.
 
 - **A thing is here when one row has all pieces of it** and they make its digest. When they do not,
   that row is passed over for it, and another computer that has it may send it anew.
+- **It counts as still to come** for 30 days after its version came, and longer only where the
+  library has all of it, as when this computer has no room.
 - **It stays** when the library is turned off or deleted on the service. **It goes** when the
-  artifact is deleted for good on that computer, with every name in the lists of it, also when
-  nobody was signed in to Octant Connect at that moment. That the files were there stays, with
-  which artifact and version each was of, its digest and its size. What a later version of the
-  artifact shows comes again.
+  artifact is deleted for good on that computer, with its title and every name in the lists of it.
+  That is so in each library that is kept there, whoever is signed in to Octant Connect at that
+  moment, and also for a list that comes only later. That the files were there stays, with which
+  artifact and version each was of, its digest and its size. What a later version of the artifact
+  shows comes again.
 - What the disk did not let go of then, or was left when Octant stopped in the middle, goes when
   Octant starts the next time.
 - A computer that would have less than 1 GB free with what is still to come of a thing takes no
@@ -335,7 +345,9 @@ such.
 
 - **Who says it:** first the computer that this version is from, and only where that one said
   nothing any other. For a version made here it is this computer. So nobody changes what another
-  computer's version shows.
+  computer's version shows. Which computer that is stays known when the library that the version
+  came through is gone. Of a version that came through a folder or a bucket nobody knows it, so what
+  is said of that one is shown here and never passed on.
 - **What a list is believed about:** only names that the version's own text has. How long something
   is that is here already, a computer knows itself. Bytes that do not make their digest, or say
   that it has another length, are passed over in that row and change nothing that is here.
@@ -343,11 +355,11 @@ such.
   copy stands in where that is gone, or is known to be something else than when the version was
   made.
 - **A version from another computer** shows a file of that one's Project from the copy. A file by
-  the same path here may be something else, so it is shown only when it has the digest that the
-  list says. A generated picture, a capture, a kept picture, a video or a font is the same wherever it
-  is found, so it is shown from here where it is here.
-- **Where this version has no word about a name**, the newest version of the artifact that has one
-  stands in, unless the version is known to have had other bytes there.
+  the same path here may be something else, so it is shown only when it has the digest that the list
+  says. A generated picture, a capture, a kept picture, a video or a font is the same wherever it is
+  found, so it is shown from here where it is here.
+- **Where this version has no word about a name**, the last version before it that has one stands
+  in, or else the first after it, unless the version is known to have had other bytes there.
 - **The copy is shown also when the file was moved, deleted or protected since.** It is what the
   version shows, and the other computers have it too. Deleting the artifact takes it away.
 
@@ -726,15 +738,16 @@ computer is not named, and stands beside the deletion.
   more only when the service does not go by that. Nobody else asks for it. When that computer is
   gone too, the files take up room until everything is deleted.
 - **It is refused** on a computer that waits for another's keys, since it cannot tell what those
-  files are of. What it cannot read for good, as from an earlier list, may be of the artifact as well.
-  That stays, and is listed as what this computer cannot read. It is not refused for an artifact whose
-  thread is in Plan: the person does it themselves in Settings, and nothing in the thread changes.
+  files are of. What it cannot read for good, as from an earlier list, may be of the artifact as
+  well. That stays, and is listed as what this computer cannot read. It is not refused for an
+  artifact whose thread is in Plan: the person does it themselves in Settings, and nothing in the
+  thread changes.
 - **What the computer has no [right](#who-may-do-what) to** stays, and the person is told so. That
   takes a row by a computer that never gave its keys to this one or to anybody that did, which is
-  rare. The service also refuses a note that another computer handed back, or that is older there than
-  the files. So the computer writes one anew, and says that something stays only when that is refused
-  too. It asks again once a day. [What takes room](connect-allowances.md#making-room) has a line for
-  it. The computer that sent it removes it with everything else.
+  rare. The service also refuses a note that another computer handed back, or that is older there
+  than the files. So the computer writes one anew, and says that something stays only when that is
+  refused too. It asks again once a day. [What takes room](connect-allowances.md#making-room) has a
+  line for it. The computer that sent it removes it with everything else.
 - **No other answer ends it.** A service that says anything else, or something in between that does,
   is asked again with the next look.
 - **A note takes 4 KB**, so a small artifact with one version makes no room.
@@ -869,12 +882,12 @@ that: it has a right to the rows of all that gave it their keys as it is.
   empty from then on, so that a computer hands it back. A disk that does not answer has
   lost nothing. What the service does not know of goes, unless it came within the hour,
   since it may be a backup that is being put back.
-- **After a restore** the service has less than the computers. Each sends what is
-  missing from its own row before anything new, and what is missing from a row whose
-  computer has not come within a day. A locked file is locked anew, and the digests
-  still fit. To be able to, a computer keeps the signed text of every file it has read,
-  as sync does with [its
-  entries](artifact-replica-sync.md#artifact-sync-publish-and-pull) today.
+- **After a restore** the service has less than the computers. Each sends what is missing from its
+  own row before anything new, and what is missing from a row whose computer has not come within a
+  day. A locked file is locked anew, and the digests still fit. To be able to, a computer keeps the
+  signed text of every file it has read, as sync does with [its
+  entries](artifact-replica-sync.md#artifact-sync-publish-and-pull) today. The service had all of
+  that before, so it goes back also while its thread is in Plan.
 
 ## Threats
 
@@ -896,8 +909,9 @@ that: it has a right to the rows of all that gave it their keys as it is.
   where the newest of a row was deleted. Then that shows as a loss.
 - **It can delete comments and answers without a word.** A note that names none of an artifact's
   versions shows nothing as deleted. The computers that had read those files keep them, and one that
-  comes later never hears of them. Pictures that such a note names are sent again by a computer that
-  has them, since the version that shows them still stands.
+  comes later never hears of them. Pictures that such a note names are sent again by the computer
+  that made the version, and [after a while](#who-sends-it) by another that has them, since that
+  version still stands.
 - **A lost file can take others along, for a computer that comes later.** An end or a
   reading names what leads back when it is written. When the service loses a locked file
   after that, from the middle of a row that has stopped, a new computer cannot tell what
@@ -943,10 +957,11 @@ that: it has a right to the rows of all that gave it their keys as it is.
   the service. Each stops taking pictures, videos and fonts in while less than 1 GB is free there,
   and goes on with texts. What comes for an artifact that a computer does not have goes from there
   after a day.
-- **It can say what a version shows** where the computer that this version is from has said
-  nothing. That is no more than it can do with a version of its own, and what the other says
-  takes its place. Nothing that it signs keeps what the others send waiting, or makes them let go
-  of what they have.
+- **It can say what a version shows** where the computer that this version is from has said nothing.
+  That is no more than it can do with a version of its own, and what the other says takes its place.
+  Nothing that it signs makes the others let go of what they have, or keeps waiting what a computer
+  sends of its own versions. What one would send in the place of another it can hold up for a day,
+  and for longer by sending some of that itself now and then.
 - **Storing is still storing.** Whoever runs the service for others holds data they
   cannot read, answers for it, and tells people so.
 
@@ -1100,9 +1115,11 @@ the library.
   says is passed over, and comes from another computer. Without room on the service or on the disk
   the rest waits and texts go on. Nothing of an artifact whose thread is in Plan goes out, also
   when it is put in Plan halfway through a video, and nothing that the thread may not read. What a
-  stolen computer signs of it keeps nothing else waiting and makes nobody let go of a file. After an
-  artifact is deleted for good, no name of a file that it showed is left there, and a later version
-  brings its pictures again.
+  stolen computer signs of it keeps nothing else waiting and makes nobody let go of a file. When it
+  has the pictures of another's version dropped, says that they are there, or puts others in their
+  place, a new computer gets the right ones all the same, also where the library was off meanwhile
+  on the computer that made the version. After an artifact is deleted for good, no name of a file
+  that it showed is left there, whoever is signed in, and a later version brings its pictures again.
 - **Deleting one artifact, and what takes room,** are tested as [the allowances
   say](connect-allowances.md#verification).
 - **A false service** in a test holds back a file, a key file and a list entry, shows

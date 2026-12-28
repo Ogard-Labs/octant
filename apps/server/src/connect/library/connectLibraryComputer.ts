@@ -836,24 +836,6 @@ export class LibraryComputer {
     }
   }
 
-  /**
-   * The person deleted these artifacts here for good, so what they said goes.
-   * That the files were there stays, and so do the other computers' own copies.
-   */
-  forgetArtifacts(canvasIds: ReadonlySet<string>): void {
-    this.#store.together(() => {
-      for (const [row, files] of this.#store.rows) {
-        for (const [number, kept] of files) {
-          if (kept.kind !== "locked") continue;
-          const { canvasId } = kept.about ?? kept.encloses ?? {};
-          if (canvasId !== undefined && canvasIds.has(canvasId)) {
-            this.#store.forgetText(row, number);
-          }
-        }
-      }
-    });
-  }
-
   // What is not here.
 
   /**
@@ -950,9 +932,13 @@ export class LibraryComputer {
     if (typeof wrote === "string" || data === undefined) return wrote;
     const place = { row: this.row ?? "", number: wrote.number };
     const kept = this.#store.file(place.row, place.number);
-    if (kept?.kind === "locked" && this.#signed(place, kept) !== undefined) return wrote;
-    this.takeBack(place);
-    return "unread";
+    if (kept?.kind !== "locked" || this.#signed(place, kept) === undefined) {
+      this.takeBack(place);
+      return "unread";
+    }
+    // Its own row is compared with what is here as every other is.
+    if (kept.encloses?.kind === "piece") this.#pieces.keep(place.row, kept.encloses, data);
+    return wrote;
   }
 
   /**

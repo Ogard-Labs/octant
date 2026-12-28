@@ -9,7 +9,7 @@
 // them waits for it. docs/design/connect-artifact-library.md owns the rules.
 
 import { createHash } from "node:crypto";
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { ConnectLibraryNote } from "@octant/contracts/connect-library";
 import type {
@@ -201,8 +201,6 @@ const LOOKED_JUST_NOW_MS = 5_000;
 const HELD_AT_ONCE = 20;
 /** How many changes are taken in before anything else on this computer gets its turn. */
 const READS_AT_ONCE = 50;
-/** So long the others have to send what their versions show, before this computer does. */
-const OTHERS_TURN_MS = 24 * 60 * 60_000;
 /** A code that was shown and never typed back is forgotten. */
 const CODE_LASTS_MS = 60 * 60_000;
 
@@ -375,18 +373,9 @@ export class ConnectLibraryService {
       pieces,
       identity: host.identity(),
     });
-    const { artifacts } = this.#options;
-    // Deleted while nobody was signed in, or just before Octant stopped.
-    computer.forgetArtifacts(
-      libraryPurged(store, {
-        holds: artifacts.membership().holds,
-        artifacts: artifacts.state(),
-        standsHere: artifacts.standsHere,
-      }),
-    );
     const enclosures = new LibraryEnclosures(this.#options.enclosures, {
-      othersHadTheirTurn: () =>
-        opened.on !== undefined && this.#now() - Date.parse(opened.on.at) >= OTHERS_TURN_MS,
+      onSince: () => (opened.on === undefined ? undefined : Date.parse(opened.on.at)),
+      now: this.#now,
     });
     const sync = new LibrarySync({
       computer,
@@ -949,7 +938,7 @@ export class ConnectLibraryService {
     if (what === "waits") return what;
     const had = engine.computer.row;
     const why = await engine.sync.enclose(what);
-    if (why === undefined) engine.enclosures.wasSent(what);
+    if (why === undefined) engine.enclosures.wasSent(view, what);
     if (why === "unread") engine.enclosures.passOver(what);
     // Without room it waits by itself, and what is smaller may still go.
     if (why === undefined || why === "full" || why === "unread") return "sent";
@@ -1387,13 +1376,51 @@ export class ConnectLibraryService {
 
   /** The person deleted these artifacts here for good. */
   forgetArtifacts(canvasIds: ReadonlyArray<string>): void {
-    if (canvasIds.length === 0) return;
-    void this.#next(async () => {
-      const opened = this.#open();
-      const engine = opened === undefined ? undefined : await this.#engine(opened);
-      if (engine === undefined || typeof engine === "string") return;
-      engine.computer.forgetArtifacts(new Set(canvasIds));
+    const deleted = new Set(canvasIds);
+    if (deleted.size > 0) this.#inEachStore((store) => store.forgetArtifacts(deleted));
+  }
+
+  /**
+   * Once Octant has started: forgets what was deleted for good just before it
+   * stopped. What came of it after that and was not taken in yet stays.
+   */
+  sweep(): void {
+    const { membership, standsHere, state } = this.#options.artifacts;
+    this.#inEachStore((store) => {
+      const { holds } = membership();
+      const purged = libraryPurged(store, { holds, artifacts: state(), standsHere });
+      store.forgetArtifacts(purged, (row, number) => holds(row as ReplicaInstanceId, number));
     });
+  }
+
+  /** Every library that is kept here, also of an account that is not signed in any more. */
+  #inEachStore(run: (store: LibraryStore) => void): void {
+    void this.#next(async () => {
+      for (const path of librariesIn(this.#options.folder)) {
+        if (this.#stopped) return;
+        this.#inStoreAt(path, run);
+        await turnOver();
+      }
+    });
+  }
+
+  /** One that does not open now is gone over when Octant starts the next time. */
+  #inStoreAt(path: string, run: (store: LibraryStore) => void): void {
+    const account = this.#host?.account();
+    const isNow = account !== undefined && this.#pathOf(account) === path;
+    try {
+      // That of whoever is signed in is wanted soon after this too, and is read only once.
+      const opened = isNow ? this.#open() : undefined;
+      const store = opened?.store ?? new LibraryStore(path);
+      try {
+        run(store);
+      } finally {
+        if (opened === undefined) store.close();
+      }
+    } catch {
+      // What is in memory may be ahead of the disk now, so it is read anew.
+      if (isNow) this.#close();
+    }
   }
 
   // How it stands.
@@ -1430,6 +1457,16 @@ export class ConnectLibraryService {
           : { ...engine, store: opened.store, codesSeen: opened.store.read(NAMES.codes) ?? {} },
       entryOf: (member) => this.#host?.entryOf(member),
     });
+  }
+}
+
+function librariesIn(folder: string): ReadonlyArray<string> {
+  try {
+    return readdirSync(folder).flatMap((name) =>
+      name.endsWith(".sqlite") ? [join(folder, name)] : [],
+    );
+  } catch {
+    return [];
   }
 }
 

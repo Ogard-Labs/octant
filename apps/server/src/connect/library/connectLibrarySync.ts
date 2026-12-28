@@ -750,10 +750,11 @@ export class LibrarySync {
   }
 
   /**
-   * While it is off here, no change goes out any more, and what an artifact
-   * shows does not while its thread is in Plan. One that was signed before and
-   * did not get there is taken back, unless the service has it after all and
-   * only its answer was lost.
+   * While it is off here, no change goes out any more, nothing does of an
+   * artifact that the person deleted here for good, and what one shows does not
+   * while its thread is in Plan. One that was signed before and did not get
+   * there is taken back, unless the service has it after all and only its answer
+   * was lost.
    */
   async keepBack(): Promise<LibraryStop | undefined> {
     const computer = this.#computer;
@@ -784,7 +785,7 @@ export class LibrarySync {
   #mayGo({ number, row }: { readonly row: string; readonly number: number }): boolean {
     const kept = this.#store.file(row, number);
     if (kept?.kind !== "locked") return true;
-    if (!this.#options.isOn()) return false;
+    if (!this.#options.isOn() || kept.forgotten === true) return false;
     return kept.encloses === undefined || !this.#options.isHeldBack(kept.encloses);
   }
 

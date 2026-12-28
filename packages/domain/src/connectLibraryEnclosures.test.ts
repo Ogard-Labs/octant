@@ -32,24 +32,45 @@ const piece = (row: string, { bytes, sha256 }: LibraryThing, from = 0): LibraryE
   from,
 });
 
-/** What the computer that writes in row `a` has to send, for versions of one page, newest first. */
-function due(
+interface Given {
+  /** The versions that were made by the computer that writes in row `a`. */
+  readonly made?: ReadonlyArray<string>;
+  /** Rows of computers that write nothing more. */
+  readonly gone?: ReadonlyArray<string>;
+  /** Rows of which it is not known that they have what they say. */
+  readonly unsure?: ReadonlyArray<string>;
+  readonly row?: string;
+}
+type Versions = ReadonlyArray<readonly [versionId: string, ...things: ReadonlyArray<LibraryThing>]>;
+
+/** What the library lacks of what one computer has, for versions of one page, newest first. */
+function lacking(
   files: ReadonlyArray<LibraryEnclosedFile>,
-  versions: ReadonlyArray<readonly [versionId: string, ...things: ReadonlyArray<LibraryThing>]>,
-  given: { readonly answersFor?: ReadonlyArray<string>; readonly wrong?: string } = {},
+  versions: Versions,
+  { gone = [], made, row = "a", unsure = [] }: Given = {},
 ) {
-  const { answersFor = ["a"], wrong } = given;
-  const { says, sends } = libraryEnclosuresDue({
-    row: "a",
+  const { leaves, says, sends } = libraryEnclosuresDue({
+    row,
     enclosed: new LibraryEnclosed(files),
-    versions: versions.map(([versionId, ...things]) => ({ canvasId: "page", versionId, things })),
-    answersFor: (row) => answersFor.includes(row),
-    isWrong: (_canvasId, _sha256, row) => row === wrong,
+    versions: versions.map(([versionId, ...things]) => {
+      const isMadeHere = made?.includes(versionId) ?? true;
+      return { canvasId: "page", versionId, isMadeHere, things };
+    }),
+    whose: (each) => (each === row ? "own" : gone.includes(each) ? "gone" : "another"),
+    isRight: (_canvasId, _sha256, each) => !unsure.includes(each),
   });
+  const pieces = (some: typeof sends) => some.map(({ lacks, sha256 }) => [sha256, ...lacks]);
   return {
     says: says.map(({ things, versionId }) => [versionId, ...things.map(({ name }) => name)]),
-    sends: sends.map(({ lacks, sha256 }) => [sha256, ...lacks]),
+    sends: pieces(sends),
+    leaves: pieces(leaves),
   };
+}
+/** What the one that made these versions has to send. */
+function due(...of: Parameters<typeof lacking>) {
+  const { leaves, ...all } = lacking(...of);
+  expect(leaves).toEqual([]);
+  return all;
 }
 
 describe("what is still to be sent of what artifacts show", () => {
@@ -111,13 +132,37 @@ describe("what is still to be sent of what artifacts show", () => {
   it("is said once more where another list has something else for that version", () => {
     const other = thing(cover.name, "ff");
     const there = [lists("b", "v3", other), piece("a", cover)];
-    expect(due(there, [["v3", cover]]).says).toEqual([["v3", cover.name]]);
-    const said = [...there, lists("a", "v3", cover)];
-    expect(due(said, [["v3", cover]]).says).toEqual([]);
-    // Within one list the first word is what everybody reads.
-    expect(due([lists("a", "v3", other, cover)], [["v3", cover]]).says).toEqual([
-      ["v3", cover.name],
-    ]);
+    for (const made of [["v3"], []]) {
+      expect(due(there, [["v3", cover]], { made }).says).toEqual([["v3", cover.name]]);
+      const said = [...there, lists("a", "v3", cover)];
+      expect(due(said, [["v3", cover]], { made }).says).toEqual([]);
+      // Within one list the first word is what everybody reads.
+      expect(due([lists("a", "v3", other, cover)], [["v3", cover]], { made }).says).toEqual([
+        ["v3", cover.name],
+      ]);
+    }
+  });
+
+  it("is said and sent by the one that made the version, whoever says the same", () => {
+    const video = thing("video:waves", "ee", 2 * PIECE);
+    const there = [lists("b", "v1", cover, video), piece("b", video)];
+    expect(due(there, [["v1", cover, video]])).toEqual({
+      says: [["v1", cover.name, video.name]],
+      sends: [
+        ["c0", 0],
+        ["ee", 0, PIECE],
+      ],
+    });
+    // Also where a later version of another shows it, and that one is to send it.
+    const later = [...there, lists("b", "v2", cover)];
+    const versions = [
+      ["v2", cover],
+      ["v1", cover],
+    ] as const;
+    expect(due(later, versions, { made: ["v1"] })).toEqual({
+      says: [["v1", cover.name]],
+      sends: [["c0", 0]],
+    });
   });
 
   it("is all of it where the pieces that are there are said to be of another length", () => {
@@ -140,17 +185,71 @@ describe("what is still to be sent of what artifacts show", () => {
     const { sends } = libraryEnclosuresDue({
       row: "a",
       enclosed: new LibraryEnclosed([lists("a", "v1", cover), other]),
-      versions: ["v2", "v1"].map((versionId) => ({ canvasId: "page", versionId, things })),
-      answersFor: (row) => row === "a",
-      isWrong: () => false,
+      versions: ["v2", "v1"].map((versionId) => {
+        return { canvasId: "page", versionId, isMadeHere: true, things };
+      }),
+      whose: (row) => (row === "a" ? "own" : "another"),
+      isRight: () => true,
     });
     expect(sends.map(({ versionIds }) => versionIds)).toEqual([["v2", "v1"]]);
   });
 
+  it("goes through each list once, however many versions and lists there are", () => {
+    let read = 0;
+    const counted = (file: LibraryEnclosedFile, things: ReadonlyArray<LibraryThing>) =>
+      Object.defineProperty({ ...file }, "things", {
+        get: () => {
+          read += 1;
+          return things;
+        },
+      });
+    const all = Array.from({ length: 200 }, (_, at) => thing(`project-file:${at}.png`, `f${at}`));
+    const versions = all.map((each, at) => [`v${at}`, each] as const);
+    const files = versions.map(([versionId, each]) => counted(lists("b", versionId), [each]));
+    expect(lacking(files, versions, { made: [] }).leaves).toHaveLength(200);
+    expect(read).toBe(200);
+    // As somebody might who wants it to take long.
+    const false_ = all.map((each) => counted(lists("b", "v1"), [{ ...each, sha256: "ff" }]));
+    expect(lacking(false_, [["v1", ...all]], { made: [] }).says).toHaveLength(1);
+    expect(read).toBe(400);
+  });
+
   it("is left to the computer that said it, unless that writes nothing more", () => {
     const there = [lists("b", "v1", cover)];
-    expect(due(there, [["v1", cover]])).toEqual({ says: [], sends: [] });
-    expect(due(there, [["v1", cover]], { answersFor: ["a", "b"] }).sends).toEqual([["c0", 0]]);
+    const versions = [["v1", cover]] as const;
+    expect(lacking(there, versions, { made: [] })).toEqual({
+      says: [],
+      sends: [],
+      leaves: [["c0", 0]],
+    });
+    expect(due(there, versions, { made: [], gone: ["b"] }).sends).toEqual([["c0", 0]]);
+    // It said the same itself, or says it now for a version that nobody spoke of.
+    const said = [...there, lists("a", "v1", cover)];
+    expect(due(said, versions, { made: [] }).sends).toEqual([["c0", 0]]);
+    expect(due(there, [["v2", cover], ...versions], { made: [] })).toEqual({
+      says: [["v2", cover.name]],
+      sends: [["c0", 0]],
+    });
+  });
+
+  it("begins with something else in each row where that is done for others, and with its own", () => {
+    const some = ["1a", "5b", "9c", "dd"].map((sha256) => thing(`video:${sha256}`, sha256));
+    const [first = cover] = some;
+    const versions = some.map((each) => [`v-${each.sha256}`, each] as const);
+    const there = versions.map(([versionId, each]) => lists("x", versionId, each));
+    const order = (row: string, given: Given) =>
+      lacking(there, versions, { made: [], row, ...given });
+    const digests = (of: ReadonlyArray<ReadonlyArray<unknown>>) => of.map(([sha256]) => sha256);
+    for (const [row, inOrder] of [
+      ["00", ["1a", "5b", "9c", "dd"]],
+      ["7f", ["9c", "dd", "1a", "5b"]],
+      ["ff", ["1a", "5b", "9c", "dd"]],
+    ] as const) {
+      expect(digests(order(row, {}).leaves)).toEqual(inOrder);
+      expect(digests(order(row, { gone: ["x"] }).sends)).toEqual(inOrder);
+    }
+    const own = order("7f", { gone: ["x"], made: [`v-${first.sha256}`] });
+    expect(digests(own.sends)).toEqual(["1a", "9c", "dd", "5b"]);
   });
 
   it("goes on with the pieces that its own row lacks", () => {
@@ -164,24 +263,24 @@ describe("what is still to be sent of what artifacts show", () => {
     expect(due(half, [["v1", video]]).sends).toEqual([["ee", 2 * PIECE]]);
     const whole = [list, ...[0, PIECE, 2 * PIECE].map((from) => piece("b", video, from))];
     expect(due(whole, [["v1", video]]).sends).toEqual([]);
-    // What that row has turned out to be something else.
-    expect(due(whole, [["v1", video]], { wrong: "b" }).sends).toEqual([
+    // What that row has turned out to be something else, or was never looked at.
+    expect(due(whole, [["v1", video]], { unsure: ["b"] }).sends).toEqual([
       ["ee", 0, PIECE, 2 * PIECE],
     ]);
   });
 
   it("is not for ever what it sent wrongly itself", () => {
     const there = [lists("a", "v1", cover), piece("a", cover)];
-    expect(due(there, [["v1", cover]], { wrong: "a" }).sends).toEqual([]);
+    expect(due(there, [["v1", cover]], { unsure: ["a"] }).sends).toEqual([]);
   });
 
   it("keeps artifacts apart", () => {
     const { says, sends } = libraryEnclosuresDue({
       row: "a",
       enclosed: new LibraryEnclosed([lists("a", "v1", cover), piece("a", cover)]),
-      versions: [{ canvasId: "other", versionId: "w1", things: [cover] }],
-      answersFor: (row) => row === "a",
-      isWrong: () => false,
+      versions: [{ canvasId: "other", versionId: "w1", isMadeHere: true, things: [cover] }],
+      whose: (row) => (row === "a" ? "own" : "another"),
+      isRight: () => true,
     });
     expect(says).toHaveLength(1);
     expect(sends).toHaveLength(1);

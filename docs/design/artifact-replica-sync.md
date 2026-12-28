@@ -420,20 +420,23 @@ them in.
   a version that fails, or exceeds the bundle size bound, is journaled as a
   refused publish and never queued. A queued entry is journaled first
   (`replica.artifact-queued@2`) with its kind, artifact origin, parents (the
-  previous local version, and up to 15 before that once the artifact was ever
-  deleted), and the artifact bundle whose header names the artifact's replica
-  origin - the instance that first published it, since every host calls itself
-  `local` - plus the Project name it is filed under. Drains run oldest first
-  through the membership service's single command line, at the identity's next
-  free slot, after finishing any stopped membership publish; only a member in
-  good standing drains. The entry is built for the slot it is about to take, so
-  a retry at that slot is the same bytes and the same signature, and a publish
-  that landed before the host stopped is found already there. A landed slot is
-  journaled inside that line (`replica.artifact-published@2`), so a membership
-  entry never takes it. A publish that does not land stays queued, in order,
-  across restarts, and is journaled as a receipt once per reason
-  (`replica.artifact-publish-failed@2`); the local version is never unwound. An
-  imported entry is never published again.
+  previous local version and those before it back to the last that sync has or
+  has queued, since one in between may never go out, as one made in Plan; at
+  least 15 before the previous one once the artifact was ever deleted; and of
+  more than 16 the nearest 15 and the furthest), and the artifact bundle whose
+  header names the artifact's replica origin - the instance that first published
+  it, since every host calls itself `local` - plus the Project name it is filed
+  under. Drains run oldest first through the membership service's single command
+  line, at the identity's next free slot, after finishing any stopped membership
+  publish; only a member in good standing drains. The entry is built for the
+  slot it is about to take, so a retry at that slot is the same bytes and the
+  same signature, and a publish that landed before the host stopped is found
+  already there. A landed slot is journaled inside that line
+  (`replica.artifact-published@2`), so a membership entry never takes it. A
+  publish that does not land stays queued, in order, across restarts, and is
+  journaled as a receipt once per reason (`replica.artifact-publish-failed@2`);
+  the local version is never unwound. An imported entry is never published
+  again.
 - **Pull.** On host start, every five minutes, and on the membership pull
   command, the read described above holds membership records and then
   hands each valid artifact entry, in instance and sequence order, to the

@@ -89,7 +89,7 @@ describe("what is kept with an artifact", () => {
   it("is let go of when its file is gone or is something else, so that it comes again", async () => {
     const bytes = randomBytes(2_000);
     const sha256 = digestOf(bytes);
-    store.keepBytes(CANVAS, bytes);
+    pieces(bytes);
     expect(lacks(bytes)).toBe(false);
     writeFileSync(join(folder, CANVAS, sha256), randomBytes(2_000));
     expect(await store.isIntact(CANVAS, sha256)).toBe(false);
@@ -141,6 +141,24 @@ describe("what is kept with an artifact", () => {
     expect(await store.keepFile(CANVAS, clip, other)).toBe(false);
     expect(await store.keepFile(CANVAS, join(folder, "none"), other)).toBe(false);
     expect(readdirSync(join(folder, CANVAS))).toEqual([what.sha256]);
+  });
+
+  it("is let go of where its file is not there when somebody's piece is compared with it", async () => {
+    const video = randomBytes(CONNECT_LIBRARY_PIECE_BYTES + 10);
+    const sha256 = pieces(video);
+    await store.whenIdle();
+    expect(store.isRight(CANVAS, sha256, ROW)).toBe(true);
+    rmSync(join(folder, CANVAS, sha256));
+    // Of what was found right before nothing is here any more either.
+    pieces(video, ROW, [0]);
+    expect(store.has(CANVAS, sha256)).toBe(false);
+    expect([0, CONNECT_LIBRARY_PIECE_BYTES].map((from) => lacks(video, ROW, from))).toEqual([
+      false,
+      true,
+    ]);
+    pieces(video, ROW, [CONNECT_LIBRARY_PIECE_BYTES]);
+    await store.whenIdle();
+    expect(await store.isIntact(CANVAS, sha256)).toBe(true);
   });
 
   it("is not kept while this computer has less than a gigabyte to spare", () => {
@@ -254,6 +272,52 @@ describe("what comes in pieces", () => {
     // Still known, so that the computer which has the right one sends it to the others.
     expect(store.isWrong(CANVAS, sha256, ROW)).toBe(true);
     expect(readdirSync(join(folder, CANVAS))).toEqual([sha256]);
+  });
+
+  it("comes once from each row, also where it is here already, to be compared with that", async () => {
+    const sha256 = pieces(video);
+    await store.whenIdle();
+    const isRight = (row: string) => store.isRight(CANVAS, sha256, row);
+    // It is what the first row had. Of the other nothing is known before its pieces came.
+    for (let turn = 0; turn < 2; turn += 1) {
+      expect([ROW, OTHER_ROW].map(isRight)).toEqual([true, false]);
+      expect([lacks(video), lacks(video, OTHER_ROW)]).toEqual([false, true]);
+      restart();
+      await store.whenIdle();
+      expect(store.has(CANVAS, sha256)).toBe(true);
+    }
+    // That takes up no room.
+    freeBytes = 0;
+    expect(lacks(video, OTHER_ROW)).toBe(true);
+    pieces(video, OTHER_ROW, [first, third]);
+    restart();
+    expect(isRight(OTHER_ROW)).toBe(false);
+    expect(lacks(video, OTHER_ROW, first)).toBe(false);
+    pieces(video, OTHER_ROW, [second]);
+    expect(isRight(OTHER_ROW)).toBe(true);
+    expect(readdirSync(join(folder, CANVAS))).toEqual([sha256]);
+    // The same piece once more in that row, and it is something else this time.
+    const at = { canvasId: CANVAS, sha256, bytes: video.byteLength, from: second };
+    store.pieces.keep(OTHER_ROW, at, randomBytes(CONNECT_LIBRARY_PIECE_BYTES));
+    expect([isRight(OTHER_ROW), store.isWrong(CANVAS, sha256, OTHER_ROW)]).toEqual([false, true]);
+    expect(await store.isIntact(CANVAS, sha256)).toBe(true);
+  });
+
+  it("is compared from the start where only some of it came before it was here", async () => {
+    pieces(video, OTHER_ROW, [first, second]);
+    const sha256 = pieces(video);
+    await store.whenIdle();
+    expect(store.isRight(CANVAS, sha256, OTHER_ROW)).toBe(false);
+    expect([first, second].map((from) => lacks(video, OTHER_ROW, from))).toEqual([true, true]);
+    pieces(video, OTHER_ROW);
+    await store.whenIdle();
+    expect(store.isRight(CANVAS, sha256, OTHER_ROW)).toBe(true);
+    // What was made here is no row's before one was compared with it.
+    const made = randomBytes(300);
+    store.keepBytes(CANVAS, made);
+    expect(store.isRight(CANVAS, digestOf(made), ROW)).toBe(false);
+    pieces(made);
+    expect(store.isRight(CANVAS, digestOf(made), ROW)).toBe(true);
   });
 
   it("is wrong at once where it is one piece, or is said to be of two sizes", () => {
@@ -371,12 +435,51 @@ describe("what a version shows", () => {
     store.tell(version("v3", 3), [nameIt(HERO, other)], sender);
     expect(store.find(CANVAS, "v2", HERO)).toEqual({ status: "comes" });
     now += 10 * 60_000;
-    // What the newest shows is closest to what is there today.
+    // It was most likely made from the one before it.
     expect(store.find(CANVAS, "v2", HERO)).toMatchObject({
-      sha256: digestOf(other),
+      sha256: digestOf(cover),
       isOfVersion: false,
     });
     expect(store.find(CANVAS, "v1", HERO)).toMatchObject({ sha256: digestOf(cover) });
+  });
+
+  it("is what the version nearest before it shows, or else the first after it", () => {
+    const those = [cover, other, randomBytes(300), randomBytes(300)];
+    for (const [at, bytes] of those.entries()) {
+      store.keepBytes(CANVAS, bytes);
+      store.tell(version(`v${10 * (at + 1)}`, 10 * (at + 1)), [nameIt(HERO, bytes)], sender);
+    }
+    const shown = (versionId: string, madeAt?: number) => {
+      const found = store.find(CANVAS, versionId, HERO, madeAt);
+      return found?.status === "here" ? those.map(digestOf).indexOf(found.sha256) : undefined;
+    };
+    for (const [madeAt, at] of [
+      [5, 0],
+      [15, 0],
+      [30, 2],
+      [35, 2],
+      [99, 3],
+    ] as const) {
+      // One that was made in Plan is not known here, and whoever asks knows when that was.
+      expect(shown("in-plan", madeAt)).toBe(at);
+      store.wasMade(version(`w${madeAt}`, madeAt));
+      expect(shown(`w${madeAt}`)).toBe(at);
+    }
+    expect(shown("unknown")).toBe(3);
+    expect(store.find(CANVAS, "unknown", PICTURE)).toBeUndefined();
+  });
+
+  it("is from the computer that it first came from, whatever is known of that later", () => {
+    const makers = () => ["v1", "v2"].map((versionId) => store.makerOf(CANVAS, versionId));
+    store.came([{ ...version("v1"), maker: "laptop" }, version("v2")]);
+    expect(makers()).toEqual(["laptop", undefined]);
+    store.came([
+      { ...version("v1"), maker: "mini" },
+      { ...version("v2"), maker: "mini" },
+    ]);
+    store.came([version("v1"), version("v2")]);
+    restart();
+    expect(makers()).toEqual(["laptop", "mini"]);
   });
 
   it("is not on its way for a version that was made here", () => {
@@ -398,6 +501,18 @@ describe("what a version shows", () => {
     ]);
     expect(store.coming(() => true)).toEqual({ things: 1, bytes: 300, hasRoom: true });
     expect(store.coming(() => false)).toEqual({ things: 0, bytes: 0, hasRoom: true });
+    store.came([version("v3", 3)]);
+    store.tell(version("v3", 3), [nameIt(HERO, other)], sender);
+    const asked: unknown[] = [];
+    store.coming(({ canvasId, since, versionId }, { bytes, sha256 }) => {
+      asked.push([canvasId, versionId, since, sha256, bytes]);
+      return true;
+    });
+    // One that was made here is known since then.
+    expect(asked).toEqual([
+      [CANVAS, "v1", 1, digestOf(other), 300],
+      [CANVAS, "v3", now, digestOf(other), 300],
+    ]);
     freeBytes = 0;
     expect(store.coming(() => true).hasRoom).toBe(false);
     expect([...store.namesOf(CANVAS)].sort()).toEqual([PICTURE, HERO].sort());

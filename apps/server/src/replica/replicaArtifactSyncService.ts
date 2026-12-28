@@ -476,7 +476,8 @@ interface HeldVersion {
   readonly canvasId: CanvasId;
   readonly createdAt: string;
   readonly sequence: number;
-  readonly parents: ReadonlyArray<string>;
+  /** Those that sync has it with. One of a Canvas here is given its own when it goes. */
+  readonly parents?: ReadonlyArray<string>;
   readonly version: CanvasVersion | ArtifactBundle;
   /** It was made on this computer, not read from another one's. */
   readonly isLocal: boolean;
@@ -874,14 +875,8 @@ export class ReplicaArtifactSyncService {
       }
       for (let index = 0; index < backfill.versionIds.length; index += 1) {
         const id = backfill.versionIds[index];
-        const state = this.#ports.artifactState();
-        if (
-          state.artifact(backfill.canvasId)?.versions.some((held) => same(held.versionId, id)) ||
-          state.outbox.some(
-            (held) => held.kind === "artifact-version" && same(held.bundle.octant.versionId, id),
-          )
-        )
-          continue;
+        const sent = this.#sent(backfill.canvasId);
+        if (sent.has(String(id))) continue;
         const version = this.#ports
           .canvas(backfill.canvasId)
           ?.versions.find((held) => same(held.versionId, id));
@@ -897,16 +892,7 @@ export class ReplicaArtifactSyncService {
           .canvas(backfill.canvasId)
           ?.versions.filter(
             (candidate) =>
-              candidate.sequence < version.sequence &&
-              (state
-                .artifact(backfill.canvasId)
-                ?.versions.some((held) => same(held.versionId, candidate.versionId)) ||
-                state.outbox.some(
-                  (held) =>
-                    held.kind === "artifact-version" &&
-                    same(held.artifact.canvasId, backfill.canvasId) &&
-                    same(held.bundle.octant.versionId, candidate.versionId),
-                )),
+              candidate.sequence < version.sequence && sent.has(String(candidate.versionId)),
           )
           .toSorted((left, right) => right.sequence - left.sequence)[0]?.versionId;
         const queued = this.#queue({
@@ -958,17 +944,49 @@ export class ReplicaArtifactSyncService {
         yield { canvasId, createdAt, parents, sequence, version: bundle, isLocal: local };
       }
       const versions = (canvas?.versions ?? []).toSorted((a, b) => a.sequence - b.sequence);
-      for (const [at, version] of versions.entries()) {
+      for (const version of versions) {
         const { createdAt, sequence, versionId } = version;
         if (version.definition.provenance.projectId === null) continue;
         // One artifact can have versions from several threads.
         if (!this.#publicationAllowed(version)) continue;
         if (known.has(String(versionId)) || !isSent(String(versionId), createdAt)) continue;
-        const previous = versions[at - 1];
-        const parents = previous === undefined ? [] : [String(previous.versionId)];
-        yield { canvasId, createdAt, parents, sequence, version, isLocal: true };
+        yield { canvasId, createdAt, sequence, version, isLocal: true };
       }
     }
+  }
+
+  /** Versions of an artifact that sync has, or that wait to go out. */
+  #sent(canvasId: CanvasId): ReadonlySet<string> {
+    const { artifact, outbox } = this.#ports.artifactState();
+    const waiting = outbox.flatMap(({ artifact: of, bundle, kind }) =>
+      kind === "artifact-version" && same(of.canvasId, canvasId) ? [bundle.octant] : [],
+    );
+    const all = [...(artifact(canvasId)?.versions ?? []), ...waiting];
+    return new Set(all.map(({ versionId }) => String(versionId)));
+  }
+
+  /**
+   * What a version made here names as those that it was made from: the one
+   * before it, and all back to the last that went out. Those in between may
+   * never go, as what was made in Plan, and then this one would stand beside
+   * the one that the others know.
+   */
+  #madeFrom({ canvasId, sequence }: CanvasVersion): ReadonlyArray<string> {
+    const state = this.#ports.artifactState();
+    const earlier = (this.#ports.canvas(canvasId)?.versions ?? [])
+      .filter((candidate) => candidate.sequence < sequence)
+      .sort((left, right) => right.sequence - left.sequence)
+      .map(({ versionId }) => String(versionId));
+    const sent = this.#sent(canvasId);
+    const last = earlier.findIndex((versionId) => sent.has(versionId));
+    // Once it was deleted, the one that this was made from may be gone for good. A computer
+    // that was away then knows it by one from before that.
+    const wasDeleted =
+      state.withdrawn(canvasId) !== undefined ||
+      (state.artifact(canvasId)?.tombstones.length ?? 0) > 0;
+    const named = earlier.slice(0, Math.max(last + 1, wasDeleted ? REPLICA_MAX_PARENTS : 1));
+    const most = REPLICA_MAX_PARENTS - 1;
+    return [...named.slice(0, most), ...named.slice(most).slice(-1)];
   }
 
   /** How large a version is as it is sent, or nothing when it stays on this computer. */
@@ -1042,10 +1060,15 @@ export class ReplicaArtifactSyncService {
         one.sequence - other.sequence,
     );
     let queued = 0;
-    for (const { canvasId, parents, version } of held) {
+    for (const { canvasId, parents = [], version } of held) {
       if (queued === most) break;
       if (this.#sentBytes(version) === undefined) continue;
-      const result = this.#queue({ kind: "artifact-version", canvasId, version, parents });
+      const result = this.#queue({
+        kind: "artifact-version",
+        canvasId,
+        version,
+        parents: "octant" in version ? parents : this.#madeFrom(version),
+      });
       if (result.status === "queued") queued += 1;
     }
     return queued;
@@ -1067,24 +1090,15 @@ export class ReplicaArtifactSyncService {
       // A version another computer wrote, now open in a thread here, is
       // already in the store under its writer's slot; it is not published
       // again under this computer's.
-      const state = this.#ports.artifactState();
-      const synced = state.artifact(version.canvasId);
+      const synced = this.#ports.artifactState().artifact(version.canvasId);
       if (synced?.versions.some((held) => same(held.versionId, version.versionId)) === true) {
         return;
       }
-      const earlier = (this.#ports.canvas(version.canvasId)?.versions ?? [])
-        .filter((candidate) => candidate.sequence < version.sequence)
-        .sort((left, right) => right.sequence - left.sequence)
-        .map(({ versionId }) => String(versionId));
-      // Once it was deleted, the one that this was made from may be gone for good. A computer
-      // that was away then knows it by one from before that.
-      const wasDeleted =
-        state.withdrawn(version.canvasId) !== undefined || (synced?.tombstones.length ?? 0) > 0;
       this.#queue({
         kind: "artifact-version",
         canvasId: version.canvasId,
         version,
-        parents: resolving ?? earlier.slice(0, wasDeleted ? REPLICA_MAX_PARENTS : 1),
+        parents: resolving ?? this.#madeFrom(version),
       });
       await this.drain();
     } catch {

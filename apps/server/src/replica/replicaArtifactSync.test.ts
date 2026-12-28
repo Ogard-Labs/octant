@@ -1372,6 +1372,53 @@ describe("artifact sync", () => {
     expect(laptop.artifactProjection.state().artifact(ids.canvas)?.versions).toHaveLength(18);
   });
 
+  it.each([
+    ["made in Plan", { planMode: true }, (at: number) => `Draft ${String(at)}`],
+    ["that may not leave this computer", {}, () => "Logs are in /Users/me/Library/octant.log"],
+  ] as const)("names the last version that went out too, past some %s", async (_, stays, text) => {
+    const { store } = memoryStore();
+    const shared: SharedStore = {
+      kind: "direct",
+      selection: () => ({ status: "selected", store }),
+    };
+    const { studio, laptop } = await pair(shared);
+    const { disk: saved, name } = studio;
+    const id = (at: number) => `20000000-0000-4000-8000-0000000001${String(at).padStart(2, "0")}`;
+    const all: CanvasVersion[] = [];
+    const commits = async (on: Computer, at: number, says: string) => {
+      const version = canvasVersion({ versionId: id(at), sequence: at, text: says });
+      on.canvases.set(String(ids.canvas), [...all]);
+      all.push(version);
+      await on.commit(version);
+    };
+    const named = (at: number) =>
+      studioNow.artifactProjection
+        .state()
+        .artifact(ids.canvas)
+        ?.versions.find(({ versionId }) => versionId === id(at))?.parentVersionIds;
+    let studioNow = studio;
+    await commits(studioNow, 1, "One");
+    for (const at of [2, 3]) {
+      await commits(computer(name, shared, { disk: saved, ...stays }), at, text(at));
+    }
+    studioNow = computer(name, shared, { disk: saved });
+    await commits(studioNow, 4, "Four");
+    expect(named(4)).toEqual([3, 2, 1].map(id));
+
+    for (let at = 5; at <= 24; at += 1) {
+      await commits(computer(name, shared, { disk: saved, ...stays }), at, text(at));
+    }
+    studioNow = computer(name, shared, { disk: saved });
+    await commits(studioNow, 25, "The last");
+    const nearest = Array.from({ length: 15 }, (__, back) => id(24 - back));
+    expect(named(25)).toEqual([...nearest, id(4)]);
+
+    await laptop.sync.pull();
+    const artifact = laptop.artifactProjection.state().artifact(ids.canvas);
+    expect(artifact?.versions.map(({ versionId }) => versionId)).toEqual([1, 4, 25].map(id));
+    expect(replicaArtifactHeads(artifact!)).toMatchObject([{ kind: "version", versionId: id(25) }]);
+  });
+
   it("stops sending the history of an artifact that was withdrawn, until the person starts it again", async () => {
     const memory = memoryStore();
     const shared: SharedStore = {

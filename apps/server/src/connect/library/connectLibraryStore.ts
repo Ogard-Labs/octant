@@ -121,9 +121,18 @@ const unpack = (bytes: Uint8Array | null): string =>
     maxOutputLength: CONNECT_LIBRARY_MAX_TEXT_BYTES,
   }).toString("utf8");
 
+/** The version of an artifact that a file holds. */
+const versionIn = ({ about }: KeptLockedFile): string | undefined =>
+  about?.kind === "artifact-version" ? about.versionId : undefined;
+/** The one that it is a list of, by what that shows. */
+const versionListed = ({ encloses }: KeptLockedFile): string | undefined =>
+  encloses?.kind === "shows" ? encloses.versionId : undefined;
+
 export class LibraryStore {
   readonly #database: SqliteConnection;
   readonly #files = new Map<string, Map<number, KeptLibraryFile>>();
+  /** Versions that the person deleted here for good, and that did not come again since. */
+  readonly #forgotten = new Set<string>();
 
   constructor(path: string) {
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
@@ -135,9 +144,15 @@ export class LibraryStore {
         CASE kind WHEN 'keys' THEN text END AS text
       FROM files ORDER BY row, number
     `);
+    const here = new Set<string>();
     for (const row of rows.all() as ReadonlyArray<FileRow>) {
-      this.#rowOf(row.row).set(row.number, readFile(row));
+      const kept = readFile(row);
+      this.#rowOf(row.row).set(row.number, kept);
+      const versionId = kept.kind === "locked" ? versionIn(kept) : undefined;
+      if (kept.kind !== "locked" || versionId === undefined) continue;
+      (kept.forgotten === true ? this.#forgotten : here).add(versionId);
     }
+    for (const versionId of here) this.#forgotten.delete(versionId);
   }
 
   close(): void {
@@ -243,7 +258,8 @@ export class LibraryStore {
 
   /**
    * In the place of whatever was there. A locked file comes with what was
-   * signed, or as it is. The bytes of a piece are not kept here.
+   * signed, or as it is. The bytes of a piece are not kept here, and neither is
+   * what a version shows that the person deleted here for good before that came.
    */
   put(
     row: string,
@@ -269,6 +285,9 @@ export class LibraryStore {
         kept.kind === "shut" || kept.sent ? 1 : 0,
       );
     this.#rowOf(row).set(number, kept);
+    if (kept.kind !== "locked") return;
+    this.#forgotten.delete(versionIn(kept) ?? "");
+    if (this.#forgotten.has(versionListed(kept) ?? "")) this.#forgetText(row, number);
   }
 
   /** The service has it now, or does not after all. */
@@ -307,10 +326,36 @@ export class LibraryStore {
   }
 
   /**
-   * The person deleted here for good what it holds. That it was there stays,
-   * and which artifact and version it was of, and its digests and sizes.
+   * The person deleted these artifacts here for good, so what the files say of
+   * them goes. That those were there stays, and so do the other computers' own
+   * copies. A change that `isTakenIn` says sync did not have yet stays too, with
+   * what that version shows.
    */
-  forgetText(row: string, number: number): void {
+  forgetArtifacts(
+    canvasIds: ReadonlySet<string>,
+    isTakenIn: (row: string, number: number) => boolean = () => true,
+  ): void {
+    const files = [...this.#files].flatMap(([row, all]) =>
+      [...all].flatMap(([number, kept]) => {
+        if (kept.kind !== "locked") return [];
+        const { canvasId } = kept.about ?? kept.encloses ?? {};
+        if (canvasId === undefined || !canvasIds.has(canvasId)) return [];
+        const stays = kept.about !== undefined && !isTakenIn(row, number);
+        return [{ kept, number, row, stays }];
+      }),
+    );
+    const staying = new Set(files.map(({ kept, stays }) => (stays ? versionIn(kept) : undefined)));
+    this.together(() => {
+      for (const { kept, number, row, stays } of files) {
+        const versionId = versionIn(kept) ?? versionListed(kept);
+        const isOfThose = versionId !== undefined && staying.has(versionId);
+        if (!stays && !isOfThose) this.#forgetText(row, number);
+      }
+    });
+  }
+
+  /** That it was there stays, and which version it was of, and its digests and sizes. */
+  #forgetText(row: string, number: number): void {
     const kept = this.file(row, number);
     if (kept?.kind !== "locked" || kept.forgotten === true) return;
     const textDigest = kept.textDigest ?? this.#digestOf(row, number);
@@ -326,6 +371,8 @@ export class LibraryStore {
       .prepare("UPDATE files SET text = NULL, facts = ? WHERE row = ? AND number = ?")
       .run(JSON.stringify(lockedFactsOf(forgotten)), row, number);
     this.#rowOf(row).set(number, forgotten);
+    const versionId = versionIn(kept);
+    if (versionId !== undefined) this.#forgotten.add(versionId);
   }
 
   /**
