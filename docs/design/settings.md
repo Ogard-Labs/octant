@@ -2426,7 +2426,9 @@ tabs a second row of them read as more tabs. Requests keeps Filters beside the
 tabs and ends with when its figures were read (**Updated 4m ago**, the full
 date in the tooltip) and an **Export** menu (CSV, JSON) before refresh: as an
 Export section and a closing **Queried** line they sat loose between the tables
-and the delete group. Turn health's four filters do not fit beside the tabs,
+and the delete group. That group, **Delete usage data**, has one word for one act: the two
+buttons, their questions and their answers all say Delete, never Purge or Reset
+(2026-12-28). Turn health's four filters do not fit beside the tabs,
 so they are one row of selects right under the toolbar, each the 180px of every
 Settings select and the last ending on the rows' control edge under refresh,
 each named by its value (Last 7 days, All modes, All providers, By day) with no
