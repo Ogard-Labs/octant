@@ -1752,10 +1752,10 @@ export function HubSettingsSection({
       {!hubOn || status === undefined ? null : (
         <SettingsSection title="Owner devices">
           <p className="settings-section-line">
-            An owner device acts as you on this hub, with no unlock. A device that joins with an
-            owner code is listed here. Turn on Require an unlock for a device that should ask for
-            Face ID, Touch ID or a passkey before each action. Remove one from this window, and add
-            it back later if you wish.
+            An owner device acts as you on this hub, with no unlock. Changing the owners or the hub
+            always needs one. A device that joins with an owner code is listed here. Turn on Require
+            an unlock for a device that should ask for Face ID, Touch ID or a passkey before each
+            action. Remove one from this window, and add it back later if you wish.
           </p>
           <OwnerDevices
             busy={busy}
@@ -1788,7 +1788,7 @@ export function HubSettingsSection({
                   The hub lists the unlock key of a device that joined with an owner code. An owner
                   here is confirmed by you, in this window, by name and fingerprint: the hub cannot
                   add one. It then acts as you on this computer, with no unlock, unless you turn on
-                  Require an unlock for it.
+                  Require an unlock for it. Changing the owners or the hub always needs one.
                 </p>
                 <OwnerDevices
                   busy={busy}
