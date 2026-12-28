@@ -94,8 +94,7 @@ export const mount: XtermAdapterRuntime["mount"] = (element, options) => {
     options.onFindResults?.({ index: resultIndex, count: resultCount }),
   );
   terminal.open(element);
-  const dimText = followReadableDimText(terminal);
-  dimText.set(colors.palette);
+  followReadableDimText(terminal);
   // An emoji or a flag is one character two cells wide; the engine's own
   // table counted many as one cell, and the cursor then drew a column early.
   terminal.loadAddon(new UnicodeGraphemesAddon());
@@ -304,7 +303,6 @@ export const mount: XtermAdapterRuntime["mount"] = (element, options) => {
     // the scrollback keeps its text and takes the new colours.
     setColors: (next) => {
       colors = next;
-      dimText.set(next.palette);
       terminal.options.minimumContrastRatio = next.minimumContrastRatio;
       terminal.options.theme = terminalTheme(element, next);
     },
