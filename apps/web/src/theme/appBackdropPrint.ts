@@ -12,9 +12,11 @@ import {
   columnFloor,
   columnShare,
   isDarkPage,
+  liesUnderHome,
   readContentColumns,
   readSidebarColumns,
   readStageStart,
+  watchScreenOver,
 } from "./appBackdropColumn";
 import { displayPixelRatio, watchDisplayPixelRatio } from "./appBackdropPhoto";
 import { createScene, type SceneKind, type SceneSample } from "./appBackdropScenes";
@@ -410,7 +412,7 @@ export function runMovingPrint(
     scene =
       source.scene === undefined
         ? undefined
-        : createScene(source.scene, columns, sceneRows, source.seed, lead);
+        : createScene(source.scene, columns, sceneRows, source.seed, lead, !liesUnderHome(canvas));
     // A scene is calmed behind the start screen's content column, across its
     // full height; a colour picture keeps every cell.
     shares = new Float32Array(columns);
@@ -627,6 +629,7 @@ export function runMovingPrint(
         });
   screenObserver?.observe(canvas);
   const stopPixelRatio = watchDisplayPixelRatio(scheduleRefit);
+  const stopScreenOver = watchScreenOver(canvas, refit);
   // The ink and accent are copied into pixels, so a theme switch redraws.
   const themeObserver =
     typeof MutationObserver === "undefined"
@@ -653,6 +656,7 @@ export function runMovingPrint(
     observer?.disconnect();
     screenObserver?.disconnect();
     stopPixelRatio();
+    stopScreenOver();
     themeObserver?.disconnect();
     delete canvas.dataset["ready"];
   };

@@ -15,6 +15,7 @@ import {
   columnShare,
   readContentColumns,
   readSidebarColumns,
+  watchScreenOver,
   type ContentColumn,
 } from "./appBackdropColumn";
 import type { AppBackgroundCharacterPattern } from "@octant/contracts/theme";
@@ -734,6 +735,7 @@ export function runAsciiField(
     typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(resize);
   resizeObserver?.observe(canvas);
   const stopPixelRatio = watchDisplayPixelRatio(resize);
+  const stopScreenOver = watchScreenOver(canvas, resize);
 
   // In Still mode no animation timer polls ink, so a light/dark theme switch
   // must redraw immediately rather than leaving characters in the old ink.
@@ -784,6 +786,7 @@ export function runAsciiField(
     resizeObserver?.disconnect();
     themeObserver?.disconnect();
     stopPixelRatio();
+    stopScreenOver();
     delete canvas.dataset["ready"];
   };
   return Object.assign(stop, { redraw });

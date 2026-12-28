@@ -640,8 +640,8 @@ wears a chip. Home has no frosted or glass surface
 and whichever of pull requests, limits and numbers have data. With none of those
 either, and once every read has answered, the page's middle says once what it is
 for: "Nothing here yet" over "Threads that need you, work or finish are listed
-here, from every Project." The drawn ground then stands behind the page as it
-does behind New thread. Steps that only set a source up are left out of a quiet
+here, from every Project." The ground then stands behind the page and
+keeps clear of its words ([Application ground](application-ground.md#the-ground)). Steps that only set a source up are left out of a quiet
 Home; a read that failed is still said.
 
 **Loading.** The opening outline draws the page's own head and only what the

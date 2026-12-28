@@ -1,5 +1,6 @@
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { useBehindSettings } from "../shell/SettingsStage";
+import { watchHomeGround } from "./homeGround";
 
 /**
  * Home's sections in their two columns, the side one under the main one where
@@ -18,9 +19,17 @@ export function HomeColumns(props: {
   // Settings stands over Home, and the ground a quiet Home is open to goes with it.
   const covered = useBehindSettings();
   const quiet = props.quiet === true && !covered;
-  if (main.length === 0 && side.length === 0) {
+  const columns = useRef<HTMLDivElement>(null);
+  // An empty page and one with sections are two elements, so the ground is told
+  // again when one takes the other's place.
+  const empty = main.length === 0 && side.length === 0;
+  useLayoutEffect(() => {
+    if (!quiet || columns.current === null) return;
+    return watchHomeGround(columns.current);
+  }, [quiet, empty]);
+  if (empty) {
     return props.quiet === true ? (
-      <div className="home-columns" data-quiet={quiet ? "" : undefined}>
+      <div className="home-columns" data-quiet={quiet ? "" : undefined} ref={columns}>
         {props.empty}
       </div>
     ) : null;
@@ -30,6 +39,7 @@ export function HomeColumns(props: {
       className="home-columns"
       data-columns={main.length === 0 ? "side" : side.length === 0 ? "main" : "both"}
       data-quiet={quiet ? "" : undefined}
+      ref={columns}
     >
       {main.length === 0 ? null : <div className="home-columns__main">{main}</div>}
       {side.length === 0 ? null : <div className="home-columns__side">{side}</div>}

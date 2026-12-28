@@ -167,7 +167,7 @@ import { TurnActivityRows } from "../transcript/TurnActivityRows";
 import { groundRenderers } from "./groundScenes";
 import { SHELL_WINDOW_CONTROLS } from "./shellFixtures";
 import { shellRenderers } from "./shellScenes";
-import { BusyHome, drawn, QuietHome, SURFACE_RENDERERS } from "./surfaceScenes";
+import { BusyHome, drawn, EmptyHome, QuietHome, SURFACE_RENDERERS } from "./surfaceScenes";
 import { QuestionnaireCard } from "../transcript/QuestionnaireCard";
 
 export interface VisualScene extends SceneMeta {
@@ -1665,6 +1665,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   ...groundRenderers({
     start: () => <NewThreadScene />,
     home: (options) => (options.quiet ? <QuietHome /> : <BusyHome />),
+    emptyHome: () => <EmptyHome />,
     thread: (options) => <ThreadScene modelPicker={options.modelPicker} />,
     environment: () => <ThreadEnvironmentScene />,
   }),

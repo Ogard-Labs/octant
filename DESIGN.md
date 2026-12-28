@@ -4243,9 +4243,11 @@ level was the accent ink and measured 3.21:1 on its wash on a dark float
 A start screen (New thread, in its pane) stands on the
 application ground; every other page covers it with the reading veil. Home
 does too while it lists what waits, works or has finished. With
-none of those the ground stands behind the lower part of the page, clear of its
-title, and pull requests or limits it still shows lie
-on a soft wash of the page's colour (maintainer decision, 2026-12-23).
+none of those the ground stands behind the page (maintainer decision, 2026-12-23) and
+keeps clear of its words in one shape that follows them: from the top edge, under the
+title and whatever pull requests or limits it still shows, and out softly below and
+beside the last of them ([Behind a quiet Home](docs/design/application-ground.md#the-ground),
+2026-12-28).
 
 - **Layout**: on Home the title greets the person
   ([Start screen](docs/design/start-screen.md#home)). On New thread the question
@@ -4450,7 +4452,8 @@ buttons, so their room is empty in a picture. The ground scenes
 screen or the Agents page: every background, every effect, each Glass level
 with and without a Tint, both Show behind scopes, and Reduce transparency and
 Increase contrast once each, a covering set rather than every combination;
-one draws a quiet Home over the field of characters, and three more draw Home's
+one draws a quiet Home over the field of characters, one an empty Home over the
+pixels, two a quiet Home over a photo, behind start screens and behind everything, and three more draw Home's
 sections under Glass: Strong over the field of characters, Subtle at the
 thinnest Tint over a photo, and Subtle with no ground. A
 Glass scene is drawn as the desktop app whose host confirmed its glass, over a

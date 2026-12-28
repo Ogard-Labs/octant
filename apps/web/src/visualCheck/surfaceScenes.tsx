@@ -1224,12 +1224,18 @@ export function QuietHome() {
 }
 
 /** A quiet Home with no plan limit either: its title and what an empty Home says. */
+export function EmptyHome() {
+  return (
+    <PlanUsageProvider client={planUsageClient()} instances={[]}>
+      <QuietHome />
+    </PlanUsageProvider>
+  );
+}
+
 function HomeEmptyScene() {
   return (
     <div className="visual-check__pane">
-      <PlanUsageProvider client={planUsageClient()} instances={[]}>
-        <QuietHome />
-      </PlanUsageProvider>
+      <EmptyHome />
     </div>
   );
 }

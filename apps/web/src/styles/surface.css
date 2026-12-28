@@ -1268,39 +1268,103 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 }
 
 /* Home with nothing waiting, working or finished is open to the ground, as a
-   start screen is. Its greeting and its buttons stand at the page's top, so the
-   ground comes in under them. The one page that has rows of its own over a
-   ground (pull requests, a plan's limits) lays a soft wash of the page under
-   them. */
-.shell-frame:has(.home-columns[data-quiet])
-  > .app-backdrop:is([data-placement="welcome"], [data-placement="shell"]) {
+   start screen is, and has no box in its middle to clear. The ground keeps
+   clear of its words in one shape: from the stage's top edge, under the title
+   and the sections, and out softly past the last of them, below and at both
+   sides, so the picture stands free where nothing is written. The page says
+   where its words are (homeGround.ts). The shape is the sides laid over what is
+   below, which has no corner; it is cut out of the ground and not painted over
+   it, so it is the window's own tone, opaque or glass. */
+.app-backdrop[data-over] {
   --oct-ground-fade: linear-gradient(currentColor, currentColor);
   --oct-ground-foot: var(--oct-ground-fade);
-  --oct-ground-head: linear-gradient(
-    to bottom,
-    transparent 128px,
-    color-mix(in srgb, currentColor 45%, transparent) 208px,
-    currentColor 328px
+  --oct-home-soft: 240px;
+  --oct-home-side: max(var(--oct-home-soft), 16vw);
+  --oct-home-note: linear-gradient(currentColor, currentColor);
+  mask-image:
+    var(--oct-home-note),
+    linear-gradient(
+      to bottom,
+      transparent var(--oct-home-end),
+      color-mix(in srgb, currentColor 3%, transparent)
+        calc(var(--oct-home-end) + var(--oct-home-soft) * 0.1),
+      color-mix(in srgb, currentColor 16%, transparent)
+        calc(var(--oct-home-end) + var(--oct-home-soft) * 0.25),
+      color-mix(in srgb, currentColor 50%, transparent)
+        calc(var(--oct-home-end) + var(--oct-home-soft) * 0.5),
+      color-mix(in srgb, currentColor 84%, transparent)
+        calc(var(--oct-home-end) + var(--oct-home-soft) * 0.75),
+      color-mix(in srgb, currentColor 97%, transparent)
+        calc(var(--oct-home-end) + var(--oct-home-soft) * 0.9),
+      currentColor calc(var(--oct-home-end) + var(--oct-home-soft))
+    ),
+    linear-gradient(
+      to right,
+      currentColor calc(var(--oct-home-left) - var(--oct-home-side)),
+      color-mix(in srgb, currentColor 97%, transparent)
+        calc(var(--oct-home-left) - var(--oct-home-side) * 0.9),
+      color-mix(in srgb, currentColor 84%, transparent)
+        calc(var(--oct-home-left) - var(--oct-home-side) * 0.75),
+      color-mix(in srgb, currentColor 50%, transparent)
+        calc(var(--oct-home-left) - var(--oct-home-side) * 0.5),
+      color-mix(in srgb, currentColor 16%, transparent)
+        calc(var(--oct-home-left) - var(--oct-home-side) * 0.25),
+      color-mix(in srgb, currentColor 3%, transparent)
+        calc(var(--oct-home-left) - var(--oct-home-side) * 0.1),
+      transparent var(--oct-home-left) var(--oct-home-right),
+      color-mix(in srgb, currentColor 3%, transparent)
+        calc(var(--oct-home-right) + var(--oct-home-side) * 0.1),
+      color-mix(in srgb, currentColor 16%, transparent)
+        calc(var(--oct-home-right) + var(--oct-home-side) * 0.25),
+      color-mix(in srgb, currentColor 50%, transparent)
+        calc(var(--oct-home-right) + var(--oct-home-side) * 0.5),
+      color-mix(in srgb, currentColor 84%, transparent)
+        calc(var(--oct-home-right) + var(--oct-home-side) * 0.75),
+      color-mix(in srgb, currentColor 97%, transparent)
+        calc(var(--oct-home-right) + var(--oct-home-side) * 0.9),
+      currentColor calc(var(--oct-home-right) + var(--oct-home-side))
+    ),
+    linear-gradient(
+      to bottom,
+      transparent calc(var(--oct-pane-header-h) * 3),
+      color-mix(in srgb, currentColor 3%, transparent)
+        calc(var(--oct-pane-header-h) * 3 + 560px * 0.1),
+      color-mix(in srgb, currentColor 16%, transparent)
+        calc(var(--oct-pane-header-h) * 3 + 560px * 0.25),
+      color-mix(in srgb, currentColor 50%, transparent)
+        calc(var(--oct-pane-header-h) * 3 + 560px * 0.5),
+      color-mix(in srgb, currentColor 84%, transparent)
+        calc(var(--oct-pane-header-h) * 3 + 560px * 0.75),
+      color-mix(in srgb, currentColor 97%, transparent)
+        calc(var(--oct-pane-header-h) * 3 + 560px * 0.9),
+      currentColor calc(var(--oct-pane-header-h) * 3 + 560px)
+    );
+  mask-composite: intersect, add, intersect, add;
+}
+
+/* The sentence an empty Home says in its middle has a clearing of its own, the
+   size of its words: a crest ran through its last line. */
+.app-backdrop[data-over="home-note"] {
+  --oct-home-note: radial-gradient(
+    ellipse calc(var(--oct-home-note-w) * 2 + var(--oct-space-12) * 2)
+      calc(var(--oct-home-note-h) * 2 + var(--oct-space-12) * 2) at var(--oct-home-note-x)
+      var(--oct-home-note-y),
+    transparent 45%,
+    color-mix(in srgb, currentColor 16%, transparent) 59%,
+    color-mix(in srgb, currentColor 50%, transparent) 72%,
+    color-mix(in srgb, currentColor 84%, transparent) 86%,
+    currentColor 100%
   );
+}
+
+/* No oval for a box that is not there. */
+.app-backdrop[data-over][data-placement="welcome"] > * {
+  mask-image:
+    var(--oct-ground-fade), var(--oct-ground-head, linear-gradient(currentColor, currentColor));
 }
 
 .shell-frame .home-page:has(.home-columns[data-quiet]) {
   background: transparent;
-}
-
-.home-columns[data-quiet][data-columns] {
-  position: relative;
-  isolation: isolate;
-}
-
-.shell-frame .home-columns[data-quiet][data-columns]::before {
-  position: absolute;
-  z-index: -1;
-  inset: calc(var(--oct-space-6) * -1);
-  background: color-mix(in srgb, var(--octant-stage-page) 84%, transparent);
-  filter: blur(var(--oct-space-3));
-  content: "";
-  pointer-events: none;
 }
 
 /* Under the whole shell the ground takes the softer foot. The mask is on the
@@ -1622,8 +1686,8 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 /* The line under the box says where and how the thread runs, in a quiet ink,
    and it stands past the calm the question has. No glow carries a quiet ink over
    a bright picture: it read at 1.8:1 over an aurora and at 3:1 over wood. So it
-   lies on a soft strip of the page, as the rows of a quiet Home do, whichever
-   setting put the ground there, and steps its ink up as a page does (below). */
+   lies on a soft strip of the page, whichever setting put the ground there, and
+   steps its ink up as a page does (below). */
 .shell-frame:has(> .app-backdrop) .composer-row[data-start] {
   position: relative;
   isolation: isolate;

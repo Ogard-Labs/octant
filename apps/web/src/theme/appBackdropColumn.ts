@@ -79,6 +79,28 @@ function isCalmedElsewhere(canvas: HTMLElement): boolean {
   return isGroundSample(canvas) || canvas.closest('[data-placement="shell"]') !== null;
 }
 
+function groundOf(canvas: HTMLElement): HTMLElement | null {
+  return canvas.closest<HTMLElement>(".app-backdrop");
+}
+
+/** Whether a quiet Home, which has no box and no heading in its middle, is over the ground. */
+export function liesUnderHome(canvas: HTMLElement): boolean {
+  return groundOf(canvas)?.dataset["over"] !== undefined;
+}
+
+/**
+ * Calls `onChange` when the screen over a drawn ground changes to or from a
+ * quiet Home. The ground keeps its size then, and with it kept the calm of the
+ * screen before. Returns what stops it.
+ */
+export function watchScreenOver(canvas: HTMLElement, onChange: () => void): () => void {
+  const ground = groundOf(canvas);
+  if (ground === null || typeof MutationObserver === "undefined") return () => undefined;
+  const observer = new MutationObserver(onChange);
+  observer.observe(ground, { attributes: true, attributeFilter: ["data-over"] });
+  return () => observer.disconnect();
+}
+
 /** Where the start screen's stage begins, in window pixels; undefined with no stage to compose for. */
 export function readStageStart(canvas: HTMLElement): number | undefined {
   if (isGroundSample(canvas)) return undefined;
@@ -92,9 +114,11 @@ export function readContentColumns(
   canvas: HTMLElement,
   width: number,
 ): ReadonlyArray<ContentColumn> {
-  if (isCalmedElsewhere(canvas)) return [];
+  // A quiet Home says where its words are and the stylesheet keeps the ground
+  // clear of them, so it needs no column down the whole page.
+  if (isCalmedElsewhere(canvas) || liesUnderHome(canvas)) return [];
   const origin = canvas.getBoundingClientRect();
-  const stage = canvas.closest(".app-backdrop")?.parentElement;
+  const stage = groundOf(canvas)?.parentElement;
   const content = stage?.querySelector(".welcome");
   if (content instanceof HTMLElement) {
     const rect = content.getBoundingClientRect();

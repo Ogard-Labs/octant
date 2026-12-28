@@ -112,7 +112,8 @@ edge and the picture with it: whole behind the rail where it shows behind start
 screens only, and stepped back to the sidebar's share there where it runs behind every page, easing in
 over 24px past the rail. A thread is read on a veil there, and at full strength beside it the picture drew
 a strip of itself down the window's edge. Ridges keeps the sky behind the heading
-and its subtitle empty, so the sun sits low toward a corner and no cell lies under text. Motion is slow: ridges drift
+and its subtitle empty, so the sun sits low toward a corner and no cell lies under text. An empty Home has no
+heading there, so its sky stays whole. Motion is slow: ridges drift
 a few cells a second, the sun and the burst breathe, the streaks slide. It runs at
 fifteen frames a second, stops while the document is hidden or the ground is off
 screen, caps its backing store at twice the display ratio, sets up in idle time,
@@ -191,7 +192,21 @@ on the ground layer under everything, so the composer and the lists under the
 question always sit on a calm area. The ramp is the same in the light theme and
 in the dark (the page colour under the mask is what the ground fades into), and
 the dim behind the content column stays beside it, because the greeting and the
-lists sit in that column. A person
+lists sit in that column.
+_Behind a quiet Home_ ([Start screen](start-screen.md#home)), whichever setting put the
+ground there, the ground keeps clear of the words in one shape that follows them. It is
+clear from the stage's top edge down to the foot of the last section and 24px past the
+columns at each side. Below it comes back over 240px. At the sides it comes back over 240px or
+16% of the window, whichever is more, and slowly from the title down, so the shape is as wide as
+the page at the top and has no corner. The sentence an empty Home says in its middle has a soft
+clearing of its own, the size of its words, so no line of a drawn scene runs through them.
+Where nothing is written the ground is at its own strength: no dimmed middle column, no
+clearing for a prompt and no fade at the foot, since none of them has anything to quiet
+there. The shape is cut out of the ground, not laid over it, so it is the
+window's own tone, opaque or glass (2026-12-28; until then a fade under the title, an oval
+in the middle and a box of wash behind the sections met as patches of fog).
+
+A person
 may instead put the ground behind every page, on the stage,
 and under the sidebar too when they ask for it. The sidebar lets through ten eighteenths of what a page does (`--octant-sidebar-keep`: 90% where a page keeps 82%, 73% where it keeps 52%). With the window opaque the ground runs from the window's edges with the sidebar's colour over it at that share. Under Glass that wash would be a second coat on the rail and the list, so the picture itself steps down to the same share left of the stage's edge and eases in over 24px past it ([Translucency](../../DESIGN.md#translucency)). Every
 surface that shows text or information softens it beneath one uniform

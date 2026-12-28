@@ -377,6 +377,9 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   },
   // A quiet Home, which is open to the ground as a start screen is.
   { id: "ground-characters-quiet-home", tolerance: GROUND_TOLERANCE },
+  { id: "ground-photo-quiet-home", tolerance: GROUND_TOLERANCE },
+  { id: "ground-photo-quiet-home-everywhere-strong", tolerance: GROUND_TOLERANCE },
+  { id: "ground-pixels-empty-home", tolerance: GROUND_TOLERANCE },
   // A busy Home over a ground: its rows and hairlines flat on the page's veil.
   { id: "cards-ground-characters-strong", tolerance: GROUND_TOLERANCE },
   { id: "cards-ground-photo-subtle-tint-floor", tolerance: GROUND_TOLERANCE },
