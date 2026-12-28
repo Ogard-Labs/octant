@@ -2338,8 +2338,8 @@ which drops saved pages and never drafts.
   ([runbook](../mobile-testflight.md)).
 - Phone approvals require the biometric or device-credential gate; a phone's
   pull-request merge needs the reviewed-head confirmation and passing required
-  checks, and, for a phone the host knows only through the hub's roster, an
-  owner unlock when the host's switch is on.
+  checks, and only a phone paired at Full access, or an owner device the host
+  honors as its person, can merge (2026-12-28).
 - Voice uses the host's OpenAI-compatible Voice endpoint and persists no audio
   ([Providers](../architecture.md#providers)).
 - A host delivers push through a [phone notification

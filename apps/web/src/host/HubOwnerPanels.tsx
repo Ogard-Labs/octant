@@ -221,8 +221,10 @@ export function OwnerDevices(props: {
 }
 
 /**
- * Whether a paired phone or web client's merge here needs a fresh unlock on one
- * of this computer's owner devices first. Only this window sets it.
+ * Whether a merge from a device that only the hub introduced needs a fresh
+ * unlock on one of this computer's owner devices first. The host refuses such a
+ * device's merge before it reads this switch, so for now it decides nothing and
+ * its sentences say so. Only this window sets it.
  */
 export function PairedMergeUnlockSwitch(props: {
   readonly enabled: boolean;
@@ -232,8 +234,8 @@ export function PairedMergeUnlockSwitch(props: {
   return (
     <div className="setgroup">
       <SettingRow
-        description="Asks an owner device to unlock before a phone or browser from the hub merges."
-        more="This window merges without one, and so do a device you paired with this computer yourself and an owner device you don't require an unlock of."
+        description="A device that only the hub introduced can't merge here yet, so this changes nothing."
+        more="This window, a device you paired here at Full access and an owner device you don't require an unlock of merge without one. No other device can merge here."
         label="Owner unlock before a phone or browser merges"
         scope="host"
         settingId="hub-paired-merge-unlock"

@@ -738,11 +738,19 @@ describe("HubSettingsSection owner unlock before a paired merge", () => {
       name: "Owner unlock before a phone or browser merges",
     });
     expect(toggle).not.toBeChecked();
+    // The host refuses a hub-introduced device's merge before it reads this switch.
+    expect(
+      screen.getByText(
+        "A device that only the hub introduced can't merge here yet, so this changes nothing.",
+      ),
+    ).toBeVisible();
     await user.click(
       screen.getByLabelText("More about Owner unlock before a phone or browser merges"),
     );
     expect(
-      await screen.findByText(/a device you paired with this computer yourself/),
+      await screen.findByText(
+        "This window, a device you paired here at Full access and an owner device you don't require an unlock of merge without one. No other device can merge here.",
+      ),
     ).toBeVisible();
     await user.click(toggle);
 
@@ -753,7 +761,32 @@ describe("HubSettingsSection owner unlock before a paired merge", () => {
     );
     expect(
       await screen.findByText(
-        "A phone or browser from the hub now needs an owner unlock to merge here.",
+        "Owner unlock before a phone or browser merges is on. It changes nothing for now: a device that only the hub introduced can't merge here yet, and one you paired here at Full access merges without an unlock.",
+      ),
+    ).toBeVisible();
+  });
+
+  it("says who can merge after turning it off, not that any phone or browser can", async () => {
+    const user = userEvent.setup();
+    const { calls } = renderHub({
+      status: { status: 200, body: { ...linkedStatus(), pairedMergeUnlock: true } },
+      "paired-merge-unlock": { status: 200, body: { status: "changed", enabled: false } },
+    });
+
+    const toggle = await screen.findByRole("switch", {
+      name: "Owner unlock before a phone or browser merges",
+    });
+    expect(toggle).toBeChecked();
+    await user.click(toggle);
+
+    await waitFor(() =>
+      expect(calls.find((call) => call.operation === "paired-merge-unlock")?.body).toEqual({
+        enabled: false,
+      }),
+    );
+    expect(
+      await screen.findByText(
+        "Owner unlock before a phone or browser merges is off. It changes nothing for now: a device that only the hub introduced can't merge here yet, and one you paired here at Full access merges without an unlock.",
       ),
     ).toBeVisible();
   });

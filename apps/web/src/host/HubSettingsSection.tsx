@@ -985,9 +985,7 @@ export function HubSettingsSection({
     );
     if (reply !== undefined) {
       setMessage(
-        enabled
-          ? "A phone or browser from the hub now needs an owner unlock to merge here."
-          : "A phone or browser merges here without an owner unlock.",
+        `Owner unlock before a phone or browser merges is ${enabled ? "on" : "off"}. It changes nothing for now: a device that only the hub introduced can't merge here yet, and one you paired here at Full access merges without an unlock.`,
       );
     }
     await refresh();

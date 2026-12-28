@@ -28,7 +28,8 @@
 3. High-risk mutations (approve, including Allow this session, and revoke) require
    biometric or device-credential confirmation on the phone in addition to host checks.
    A paired device's pull-request merge needs the reviewed-head confirmation and
-   passing required checks, and an owner unlock when the host's switch is on.
+   passing required checks, and only a device paired at Full access, or an owner
+   device the host honors as its person, can merge (2026-12-28).
 4. Lock-screen and recents/screenshot surfaces must never show secrets, absolute
    paths, or full prompts — hosts build redacted payloads via domain policy.
 5. Stale or unhealthy hosts present honest read-only state; the phone must not

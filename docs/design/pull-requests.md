@@ -1239,24 +1239,26 @@ on **Merge when ready** and **Auto-fix** for a Code thread's pull request
   merge rules above. A paired client's merge needs no owner unlock: the
   authenticated device is the person, and the reviewed-head confirmation and
   the required-checks gate are the whole of the check (maintainer decision,
-  2026-11-12). Built: a device the host's own person paired merges as a local
-  window does, with no unlock, and so does an owner device the host honors as
-  its person (maintainer decision, 2026-11-30). Not built yet: the host switch
-  below still exists, and while it is on a host asks the merge of any other
-  paired client the hub's roster introduced for a fresh unlock on one of its
-  owner devices first
-  ([Hub and spokes: owner devices](hub-and-spokes.md#owner-devices)).
+  2026-11-12). Built: a device the host's own person paired at Full access
+  merges as a local window does, with no unlock, and so does an owner device
+  the host honors as its person (maintainer decision, 2026-11-30). No other
+  device can merge yet, one the host knows only through the hub's roster
+  included: the merge routes are in no remote action catalogue, so the host
+  refuses such a device before it reads the switch below, with an unlock or
+  without one (2026-12-28;
+  [Hub and spokes: owner devices](hub-and-spokes.md#owner-devices)).
   **Owner unlock before a phone or browser merges** is a host switch, off by
   default and set only from a window on that host
-  (`POST /api/desktop/hub/paired-merge-unlock`; each change is journaled), so
-  no paired client is locked out until the person turns it on. While it is on,
-  the merge, stack, and Merge when ready routes answer a hub-introduced
-  client's request that carries no valid unlock with `owner-unlock-required`, a plain
-  reason, and the host's hub member id, before the service is reached, so
-  nothing merges. The owner device asks the host's owner route
-  (`/api/hub/owner/challenge`, a signed member request) for a challenge bound
-  to the merge route's own method, path, and body hash; only an owner on the
-  host's own list gets one. Its unlock key signs it (the phone's
+  (`POST /api/desktop/hub/paired-merge-unlock`; each change is journaled). It
+  changes nothing for now, and its row and its answers say so (2026-12-28). The
+  ask behind it is built and waits until such a device may merge: while the
+  switch is on, the merge, stack, and Merge when ready routes answer a
+  hub-introduced client's request that carries no valid unlock with
+  `owner-unlock-required`, a plain reason, and the host's hub member id, before
+  the service is reached, so nothing merges. The owner device asks the host's
+  owner route (`/api/hub/owner/challenge`, a signed member request) for a
+  challenge bound to the merge route's own method, path, and body hash; only an
+  owner on the host's own list gets one. Its unlock key signs it (the phone's
   biometric-gated key, or the browser's passkey for the origin that served the
   page), and the client sends the same body again with the proof in
   `x-octant-owner-unlock`. The host consumes the challenge, checks the proof
@@ -1266,7 +1268,8 @@ on **Merge when ready** and **Auto-fix** for a Code thread's pull request
   A missing, unreadable, replayed, expired, mismatched, unverified, or unlisted
   unlock is refused with its reason. The reviewed-head confirmation and the
   required-checks gate still apply after it. A local window's click and a
-  merge from a device the host's own person paired need no unlock. Hub and peer hosts never merge on a person's behalf.
+  merge from a device the host's own person paired at Full access need no
+  unlock. Hub and peer hosts never merge on a person's behalf.
   Rationale for the narrower choices taken: the proof names no owner, because
   the challenge was issued to one owner the owner route authenticated, so the
   host takes that owner and its key from its own list and never from the
@@ -1276,7 +1279,7 @@ on **Merge when ready** and **Auto-fix** for a Code thread's pull request
   ready off merges nothing, so it asks no unlock. A stack asks one unlock for
   the whole stack, because its body names every pull request and is checked
   whole before anything merges. The switch is offered only beside a host's
-  owner devices; a host left in no hub with it on refuses every paired merge
+  owner devices; a host left in no hub with it on refuses every such merge
   with `no-owner-list` rather than merging without an owner.
 - **Stack.** The command lists one to ten pull requests bottom first, each
   with the head the person reviewed. The server reads every one first and
