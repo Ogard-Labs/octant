@@ -3,6 +3,7 @@ import { useState } from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeCheckoutThreadBootstrap,
   decodeCodeOperationId,
@@ -25,6 +26,7 @@ import {
 } from "./useCheckoutThreadController";
 import { DockReviewTool } from "../shell/DockReviewTool";
 import {
+  composerDraftRecordKey,
   composerThreadDrafts,
   COMPOSER_THREAD_DRAFTS_STORAGE_KEY,
 } from "../composer/composerThreadDraftStore";
@@ -400,10 +402,9 @@ it.each([false, true])(
     expect(composerThreadDrafts.read("code", ids.thread)?.reviewFindingReferences).toEqual(
       f.prepared.references,
     );
-    expect(
-      JSON.parse(localStorage.getItem(COMPOSER_THREAD_DRAFTS_STORAGE_KEY)!)[`code:${ids.thread}`]
-        .reviewFindingReferences,
-    ).toEqual(f.prepared.references);
+    const stored = localStorage.getItem(COMPOSER_THREAD_DRAFTS_STORAGE_KEY)!;
+    const key = composerDraftRecordKey(THREAD_ROUTE.checkout, ids.thread);
+    expect(JSON.parse(stored)[key].reviewFindingReferences).toEqual(f.prepared.references);
     expect(
       vi
         .mocked(f.client.executeOperation)

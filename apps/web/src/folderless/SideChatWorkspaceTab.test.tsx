@@ -1,6 +1,8 @@
 import userEvent from "@testing-library/user-event";
 import { decodeThreadMentionCommandResult } from "@octant/contracts";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
+  composerDraftRecordKey,
   composerThreadDrafts,
   COMPOSER_THREAD_DRAFTS_STORAGE_KEY,
 } from "../composer/composerThreadDraftStore";
@@ -385,7 +387,8 @@ it("returns one selected finished answer to the source's editable saved draft wi
     sideChatReturns: [reference],
   });
   const stored = globalThis.localStorage.getItem(COMPOSER_THREAD_DRAFTS_STORAGE_KEY)!;
-  expect(JSON.parse(stored)[`work:${sourceThreadId}`].sideChatReturns).toEqual([reference]);
+  const key = composerDraftRecordKey(THREAD_ROUTE.folder, sourceThreadId);
+  expect(JSON.parse(stored)[key].sideChatReturns).toEqual([reference]);
   expect(folderlessThreadClient.execute).not.toHaveBeenCalled();
   rendered.unmount();
   composerThreadDrafts.reloadFromStorage();
