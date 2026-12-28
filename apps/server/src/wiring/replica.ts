@@ -191,6 +191,9 @@ export function wireReplica(deps: ReplicaDependencies) {
       },
       countHeld: (input) => artifactSyncService.countHeld(input),
       queueHeld: (input) => artifactSyncService.queueHeld(input),
+      standsHere: (canvasId) =>
+        persistence.canvasProjection.getById(decodeCanvasId(canvasId))?.currentVersion.versionId,
+      withdraw: (canvasId) => artifactSyncService.withdraw(decodeCanvasId(canvasId)),
     },
     enclosures: { store: canvasEnclosures, collector: canvasEnclosureCollector },
   });
@@ -512,8 +515,15 @@ export function wireReplica(deps: ReplicaDependencies) {
     view: readReplicaMembershipView,
     connect: () => {
       if (!connectLibrary.isOn) return undefined;
-      const { lookedAt, standing, waiting } = connectLibrary.status();
-      return { standing, waiting, ...(lookedAt === undefined ? {} : { lookedAt }) };
+      const { lookedAt, space, standing, waiting } = connectLibrary.status();
+      return {
+        standing,
+        waiting,
+        ...(lookedAt === undefined ? {} : { lookedAt }),
+        ...(space === undefined
+          ? {}
+          : { space: { bytes: space.bytes, mostBytes: space.mostBytes } }),
+      };
     },
     ...(options.allowedRendererHttpOrigin === undefined
       ? {}

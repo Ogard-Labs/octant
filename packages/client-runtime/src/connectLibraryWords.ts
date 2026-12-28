@@ -5,10 +5,12 @@
 
 import type { ConnectLibraryCodeGone } from "@octant/contracts/connect-library";
 import type {
+  ConnectLibraryHostAnswer,
   ConnectLibraryHostCode,
   ConnectLibraryHostComputer,
   ConnectLibraryHostEnclosures,
   ConnectLibraryHostRefusalKind,
+  ConnectLibraryHostRoom,
   ConnectLibraryHostStatus,
 } from "@octant/contracts/connect-library-host";
 import type { ConnectHostRefusalKind } from "@octant/contracts/octant-connect";
@@ -24,6 +26,8 @@ const REFUSALS: Readonly<Record<LibraryRefusalKind, string>> &
   "library-full": "There is no room left on Octant Connect.",
   "library-paused": "Whoever runs Octant Connect lets nothing new in right now.",
   "library-waits": "Something else has to arrive first. Try again in a moment.",
+  "library-needs-keys":
+    "This computer cannot read all that the others sent yet, so it cannot tell what is part of it. Open Octant on the computer that it waits for, or delete it there.",
   "code-mistyped": "That is not the code. Check each group of it.",
   "code-unknown":
     "Nothing on Octant Connect opens with that code. A newer one may have taken its place.",
@@ -202,6 +206,126 @@ export function connectLibrarySizeWords(bytes: number): string {
   return bytes < 1024 ** 3
     ? `${(bytes / 1024 ** 2).toFixed(1)} MB`
     : `${(bytes / 1024 ** 3).toFixed(1)} GB`;
+}
+
+export interface ConnectLibraryRoomSaid {
+  /** What a notice is headed, which stands by itself. */
+  readonly title: string;
+  /** One or two words, beside the figures. */
+  readonly state: string;
+  readonly detail: string;
+}
+
+/** What a person is told once little room is left, and nothing before that. */
+export function connectLibraryRoomWords({
+  bytes,
+  level,
+  mostBytes,
+}: NonNullable<ConnectLibraryHostStatus["space"]>): ConnectLibraryRoomSaid | undefined {
+  switch (level) {
+    case undefined:
+      return undefined;
+    case "low":
+      return {
+        title: "Little room left on Octant Connect",
+        state: "Nearly full",
+        detail: `${connectLibrarySizeWords(Math.max(0, mostBytes - bytes))} is left for your artifacts. After that, new versions wait on the computer that made them.`,
+      };
+    case "full":
+      return {
+        title: "No room left on Octant Connect",
+        state: "Full",
+        detail:
+          "What does not fit waits on the computer that made it. Delete an artifact from Octant Connect to make room.",
+      };
+  }
+}
+
+type RoomOfArtifact = ConnectLibraryHostRoom["artifacts"][number];
+
+/** What an artifact is called there. One that is not on this computer has no name to show. */
+export const connectLibraryArtifactName = ({ isPurged, title }: RoomOfArtifact): string =>
+  title ?? (isPurged === true ? "Deleted for good on this computer" : "Not on this computer");
+
+export const connectLibraryVersionsWords = ({ versions }: RoomOfArtifact): string =>
+  versions === 1 ? "1 version" : `${versions.toLocaleString("en-US")} versions`;
+
+/** What says that an artifact was deleted takes up that much itself. */
+const NOTE_BYTES = 4 * 1024;
+
+/** What a person is asked before one artifact goes from there. */
+export function connectLibraryDeletionAsks(artifact: RoomOfArtifact): {
+  readonly title: `${string}?`;
+  readonly detail: string;
+} {
+  const { bytes, title, versions } = artifact;
+  const what =
+    versions === 0
+      ? "What is there of it goes"
+      : versions === 1
+        ? "The one version there goes, with its comments and what it shows"
+        : `All ${connectLibraryVersionsWords(artifact)} there go, with their comments and what they show`;
+  const room = bytes - NOTE_BYTES;
+  const makes = room > 0 ? `, which makes ${connectLibrarySizeWords(room)} of room` : "";
+  return {
+    title: `Delete ${title === undefined ? "this artifact" : `“${title}”`} from Octant Connect?`,
+    detail: `${what}${makes}. ${
+      title === undefined ? "It is not on this computer. Your other" : "Your"
+    } computers keep what they have and show it as deleted. Restoring or changing it sends it again. Backups of Octant Connect may keep it, still locked, for another 14 days.`,
+  };
+}
+
+/** What became of it, once the person said yes. */
+export function connectLibraryDeletionWords(
+  deletion: NonNullable<Extract<ConnectLibraryHostAnswer, { readonly status: "ok" }>["deletion"]>,
+  { title }: Pick<RoomOfArtifact, "title">,
+): { readonly tone: ConnectLibraryTone; readonly detail: string } {
+  const name = title === undefined ? undefined : `“${title}”`;
+  switch (deletion) {
+    case "done":
+      return {
+        tone: "well",
+        detail: `${name ?? "The artifact"} is deleted from Octant Connect.`,
+      };
+    case "waits":
+      return {
+        tone: "going",
+        detail: `${name ?? "The artifact"} is deleted as soon as Octant Connect answers. Until then it still takes up room there.`,
+      };
+    case "partly":
+      return {
+        tone: "held",
+        // Everywhere it is deleted by now, so no other list has it to delete the rest from.
+        detail: `Some of ${name ?? "the artifact"} is still there. Another computer sent that, and only “Delete everything” on that computer removes it.`,
+      };
+  }
+}
+
+/** In place of a list with no artifact on it. */
+export const connectLibraryNothingListed = ({ shutBytes }: ConnectLibraryHostRoom): string =>
+  shutBytes > 0
+    ? "This computer cannot read the artifacts that are there."
+    : "None of your artifacts are on Octant Connect.";
+
+/** What else takes up room, for whoever adds the list up. */
+export function connectLibraryOtherRoom({
+  goingBytes,
+  others,
+  ownBytes,
+  shutBytes,
+}: ConnectLibraryHostRoom): ReadonlyArray<{ readonly label: string; readonly bytes: number }> {
+  return [
+    {
+      label:
+        others?.artifacts === 1
+          ? "1 smaller artifact"
+          : `${(others?.artifacts ?? 0).toLocaleString("en-US")} smaller artifacts`,
+      bytes: others?.bytes ?? 0,
+    },
+    { label: "Deleted, and still to go", bytes: goingBytes },
+    { label: "This computer cannot read", bytes: shutBytes },
+    { label: "Keys, and notes about what was deleted", bytes: ownBytes },
+  ].filter(({ bytes }) => bytes > 0);
 }
 
 const changes = (count: number): string =>

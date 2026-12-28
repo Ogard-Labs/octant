@@ -5,10 +5,10 @@
 // docs/design/connect-artifact-library.md, "What an artifact shows", owns the
 // rules.
 
+import type { CanvasId, CanvasVersionId } from "@octant/contracts/canvas";
 import {
   CONNECT_LIBRARY_MAX_SHOWN,
   type ConnectLibraryPiece,
-  type ConnectLibraryShows,
 } from "@octant/contracts/connect-library";
 import { canvasEnclosures } from "@octant/domain/canvas-enclosures";
 import {
@@ -222,7 +222,13 @@ export class LibraryEnclosures {
       if (say !== undefined) {
         const things = say.things.slice(0, CONNECT_LIBRARY_MAX_SHOWN);
         if (!sync.hasRoomFor(libraryListRoom(things))) return "waits";
-        return { shows: { ...say, things } as unknown as ConnectLibraryShows };
+        return {
+          shows: {
+            canvasId: say.canvasId as CanvasId,
+            versionId: say.versionId as CanvasVersionId,
+            things,
+          },
+        };
       }
       const send = sends.find(({ bytes, lacks }) =>
         sync.hasRoomFor(libraryPiecesRoom(bytes, lacks)),
@@ -254,7 +260,8 @@ export class LibraryEnclosures {
       of.things += 1;
       of.bytes += room;
     }
-    const { hasRoom, ...toCome } = this.#store.coming();
+    const isThere = this.#versionsThere(view);
+    const { hasRoom, ...toCome } = this.#store.coming((versionId) => isThere.has(versionId));
     if (toSend.things + withoutRoom.things + toCome.things === 0) return undefined;
     return {
       ...(toSend.things === 0 ? {} : { toSend }),

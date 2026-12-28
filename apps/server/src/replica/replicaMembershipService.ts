@@ -114,6 +114,8 @@ export type ReplicaArtifactPublishOutcome =
   | { readonly status: "published"; readonly sequence: number }
   /** Sync is off or no store is chosen: nothing was called. */
   | { readonly status: "not-configured" }
+  /** The person deleted the artifact while this waited for its turn, so it is queued no more. */
+  | { readonly status: "withdrawn" }
   | {
       readonly status: "failed";
       readonly reason:

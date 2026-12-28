@@ -714,14 +714,19 @@ export class CanvasEnclosureStore {
       .sort((one, other) => other.madeAt - one.madeAt);
   }
 
-  /** What versions are said to show that is not here, and whether for want of room. */
-  coming(): { readonly things: number; readonly bytes: number; readonly hasRoom: boolean } {
+  /** What those versions are said to show that is not here, and whether for want of room. */
+  coming(isMeant: (versionId: string) => boolean): {
+    readonly things: number;
+    readonly bytes: number;
+    readonly hasRoom: boolean;
+  } {
     let things = 0;
     let bytes = 0;
     let largest = 0;
     for (const { versions, whole } of this.#artifacts.values()) {
       const lacks = new Map<string, number>();
-      for (const { shown } of versions.values()) {
+      for (const [versionId, { shown }] of versions) {
+        if (!isMeant(versionId)) continue;
         for (const each of shown.values()) {
           if (!whole.has(each.sha256)) lacks.set(each.sha256, each.bytes);
         }

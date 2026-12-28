@@ -12,6 +12,7 @@ import {
   connectHub,
   connectStack,
   connectStatus,
+  libraryStatus,
   phoneAsks,
   signedInAs,
 } from "./connectHub.test-support";
@@ -57,17 +58,19 @@ describe("Octant Connect in a window", () => {
     const host = connectHub(options);
     const say = vi.fn();
     const onOpenSettings = vi.fn();
+    const onOpenRoom = vi.fn();
     render(
       <WindowNoticeContext.Provider value={say}>
         <ConnectInWindow
           addComputerThroughConnect={undefined}
           hub={host.hub}
+          onOpenRoom={onOpenRoom}
           onOpenSettings={onOpenSettings}
           stack={undefined}
         />
       </WindowNoticeContext.Provider>,
     );
-    return { ...host, onOpenSettings, say };
+    return { ...host, onOpenRoom, onOpenSettings, say };
   }
   const asking = () =>
     connectStatus({ signedIn: signedInAs(), asking: [phoneAsks(minutesAgo(2))] });
@@ -108,6 +111,7 @@ describe("Octant Connect in a window", () => {
       <ConnectInWindow
         addComputerThroughConnect={undefined}
         hub={hub}
+        onOpenRoom={() => undefined}
         onOpenSettings={() => undefined}
         stack={undefined}
       />,
@@ -303,6 +307,102 @@ describe("Octant Connect in a window", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
+  describe("room for artifacts", () => {
+    const signedIn = connectStatus({ signedIn: signedInAs() });
+    const used = (bytes: number, more: object = {}) =>
+      libraryStatus({
+        standing: "in-step",
+        space: { bytes, mostBytes: 100 * 1024 ** 2, ...more },
+      });
+    const LOW = used(82 * 1024 ** 2, { level: "low" });
+    const FULL = used(100 * 1024 ** 2, { level: "full" });
+    /** Remembers what was said, as this computer does. */
+    const remembers: NonNullable<Parameters<typeof connectHub>[0]["libraryAnswer"]> = (
+      command,
+      library,
+    ) =>
+      command.kind === "room-said" && library.space !== undefined
+        ? { library: { ...library, space: { ...library.space, isSaid: true } } }
+        : undefined;
+    const looksAgain = async () =>
+      await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+    const dismiss = async () =>
+      await userEvent.click(await screen.findByRole("button", { name: "Dismiss notification" }));
+
+    it("says nothing while there is enough, or once it was said", async () => {
+      const { changeLibrary, operations } = open({
+        status: signedIn,
+        library: used(1024),
+        libraryAnswer: remembers,
+      });
+      await waitFor(() => expect(operations).toContain("connect-library"));
+      changeLibrary(used(82 * 1024 ** 2, { level: "low", isSaid: true }));
+      await looksAgain();
+      expect(screen.queryByRole("status")).toBeNull();
+    });
+
+    it("says it once when little is left, and once when nothing is", async () => {
+      const { changeLibrary, libraryCommands } = open({
+        status: signedIn,
+        library: LOW,
+        libraryAnswer: remembers,
+      });
+      expect(await screen.findByRole("status")).toHaveTextContent(
+        /Little room left on Octant Connect\s*18\.0 MB is left for your artifacts\./,
+      );
+      await dismiss();
+      expect(screen.queryByRole("status")).toBeNull();
+      await looksAgain();
+      expect(screen.queryByRole("status")).toBeNull();
+      changeLibrary(FULL);
+      await looksAgain();
+      expect(await screen.findByRole("status")).toHaveTextContent(/No room left on Octant Connect/);
+      await dismiss();
+      expect(libraryCommands).toEqual([
+        { kind: "room-said", level: "low" },
+        { kind: "room-said", level: "full" },
+      ]);
+    });
+
+    it("is put away at once, and comes back when it runs out anew", async () => {
+      const { changeLibrary } = open({
+        status: signedIn,
+        library: LOW,
+        // This computer does not answer that it was said.
+        libraryAnswer: () => ({ status: "refused", kind: "library-busy" }),
+      });
+      await dismiss();
+      await looksAgain();
+      expect(screen.queryByRole("status")).toBeNull();
+      changeLibrary(used(1024));
+      await looksAgain();
+      changeLibrary(LOW);
+      await looksAgain();
+      expect(await screen.findByRole("status")).toHaveTextContent(/Little room left/);
+    });
+
+    it("opens what takes room", async () => {
+      const { libraryCommands, onOpenRoom } = open({
+        status: signedIn,
+        library: FULL,
+        libraryAnswer: remembers,
+      });
+      const notice = await screen.findByRole("status");
+      await userEvent.click(within(notice).getByRole("button", { name: "What takes room" }));
+      expect(onOpenRoom).toHaveBeenCalledOnce();
+      expect(libraryCommands).toEqual([{ kind: "room-said", level: "full" }]);
+      expect(screen.queryByRole("status")).toBeNull();
+    });
+
+    it("is not asked about on a computer that is not signed in", async () => {
+      const { hub, operations } = open({ status: connectStatus(), library: LOW });
+      await waitFor(() => expect(connectHostOf(hub).current().status).toBeDefined());
+      await looksAgain();
+      expect(operations).not.toContain("connect-library");
+      expect(screen.queryByRole("status")).toBeNull();
+    });
+  });
+
   it("adds the person's other computers by itself, and takes them off on sign-out", async () => {
     const { hub } = connectHub({
       status: connectStatus({ signedIn: signedInAs() }),
@@ -317,6 +417,7 @@ describe("Octant Connect in a window", () => {
           identityFingerprint: FINGERPRINT,
         })}
         hub={hub}
+        onOpenRoom={() => undefined}
         onOpenSettings={() => undefined}
         stack={stack}
       />,

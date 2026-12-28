@@ -45,6 +45,7 @@ import {
   decodeReplicaArtifactPublishFailed,
   decodeReplicaArtifactQueued,
   decodeReplicaArtifactReconciled,
+  decodeReplicaArtifactWithdrawn,
   decodeReplicaBackfillStarted,
   decodeReplicaBackfillRestoring,
   type ReplicaBackfillRestoring,
@@ -166,6 +167,8 @@ export interface ReplicaArtifactState {
   ) => ReadonlyArray<ReplicaChoiceAnswerRecord>;
   /** The restore of this identity, once one started. */
   readonly restore: (instanceId: ReplicaInstanceId) => ReplicaRestoreState | undefined;
+  /** The version that stood here when the person last deleted this Canvas from the library. */
+  readonly withdrawnAt: (canvasId: CanvasId) => CanvasVersionId | undefined;
 }
 
 interface MutableArtifact {
@@ -233,6 +236,8 @@ export class ReplicaArtifactProjection implements Projection {
       readonly restoring?: ReplicaBackfillRestoring;
     }
   >();
+  /** By Canvas: the version that stood here when it was last deleted from the library. */
+  readonly #withdrawn = new Map<string, CanvasVersionId | undefined>();
   #state: ReplicaArtifactState | undefined;
 
   reset(_connection: SqliteConnection): void {
@@ -246,6 +251,7 @@ export class ReplicaArtifactProjection implements Projection {
     this.#localInstanceId = undefined;
     this.#restores.clear();
     this.#backfills.clear();
+    this.#withdrawn.clear();
     this.#state = undefined;
   }
 
@@ -266,6 +272,18 @@ export class ReplicaArtifactProjection implements Projection {
         this.#queued.clear();
         this.#backfills.clear();
         break;
+      case names.withdrawn: {
+        const { canvasId, versionId } = decodeReplicaArtifactWithdrawn(event.payload);
+        this.#withdrawn.set(String(canvasId), versionId);
+        for (const [queueId, { artifact }] of this.#queued) {
+          if (String(artifact.canvasId) === String(canvasId)) this.#queued.delete(queueId);
+        }
+        for (const [backfillId, batch] of this.#backfills) {
+          if (String(batch.canvasId) !== String(canvasId)) continue;
+          this.#backfills.set(backfillId, { ...batch, state: "stopped" });
+        }
+        break;
+      }
       case names.backfillStarted: {
         const started = decodeReplicaBackfillStarted(event.payload);
         if (!this.#backfills.has(started.backfillId))
@@ -464,6 +482,7 @@ export class ReplicaArtifactProjection implements Projection {
       this.#artifacts.delete(id);
       this.#comments.delete(id);
       this.#choiceAnswers.delete(id);
+      this.#withdrawn.delete(id);
     }
     for (const key of this.#choiceAnswerHistory.keys()) {
       const canvasId = key.slice(0, key.indexOf("\0"));
@@ -644,6 +663,7 @@ export class ReplicaArtifactProjection implements Projection {
         restore,
       ]),
     );
+    const withdrawn = new Map(this.#withdrawn);
     return {
       backfills: [...this.#backfills.values()],
       queue,
@@ -674,6 +694,7 @@ export class ReplicaArtifactProjection implements Projection {
         return queued.length === 0 ? held : [...held, ...queued];
       },
       restore: (instanceId) => restores.get(String(instanceId)),
+      withdrawnAt: (canvasId) => withdrawn.get(String(canvasId)),
       artifacts,
       artifact: (canvasId) => byId.get(String(canvasId)),
       applied: [...this.#applied.values()],

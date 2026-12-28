@@ -6,7 +6,13 @@
 // docs/design/connect-artifact-library.md owns the rules, and
 // docs/design/artifact-replica-sync.md how an entry applies.
 
+import type { CanvasId, CanvasVersionId } from "@octant/contracts/canvas";
 import { decodeConnectLibraryLockedText } from "@octant/contracts/connect-library";
+import {
+  CONNECT_LIBRARY_HOST_MOST_LISTED,
+  type ConnectLibraryHostRoom,
+} from "@octant/contracts/connect-library-host";
+import type { HostId } from "@octant/contracts/host";
 import {
   encodeReplicaEntry,
   type ReplicaDevicePublicKey,
@@ -18,9 +24,14 @@ import type { LibraryStanding } from "@octant/domain/connect-library-standing";
 import { libraryDeleted } from "@octant/domain/connect-library-writing";
 import type { ReplicaMembershipNode } from "@octant/domain/replica-membership-policy";
 import { MAX_REPLICA_ARTIFACT_ENTRY_TEXT_LENGTH } from "../../replica/replicaArtifactEvents";
+import type {
+  ReplicaArtifactState,
+  ReplicaSyncedVersion,
+} from "../../replica/replicaArtifactProjection";
+import { replicaArtifactEntryFor } from "../../replica/replicaArtifactSyncService";
 import type { ReplicaMembershipState } from "../../replica/replicaMembershipProjection";
 import type { ReplicaArtifactRead, Slot } from "../../replica/replicaMembershipService";
-import type { LibraryComputer } from "./connectLibraryComputer";
+import type { LibraryComputer, LibraryFilePoint } from "./connectLibraryComputer";
 import type { KeptLockedFile, LibraryStore } from "./connectLibraryStore";
 import type { LibrarySync } from "./connectLibrarySync";
 
@@ -155,6 +166,17 @@ export function libraryVersions({
   return versions;
 }
 
+/** Every file that is there of an artifact, also those of this computer that are not sent yet. */
+export function libraryFilesOf(
+  { computer, store }: Pick<LibraryView, "computer" | "store">,
+  canvasId: string,
+): ReadonlyArray<LibraryFilePoint> {
+  return [...thereOf(computer.stand(), store)].flatMap(({ kept, slot }) => {
+    if ((kept.about ?? kept.encloses)?.canvasId !== canvasId) return [];
+    return [{ row: slot.instanceId, number: slot.sequence, digest: kept.file.digest }];
+  });
+}
+
 /** `heldBack` are rows with something missing for so long that nothing waits for it any more. */
 export function libraryShown(
   { computer, store, sync }: LibraryView,
@@ -269,3 +291,189 @@ export function libraryReads(
     return [{ instanceId, sequence, entry: text.entry, text: entry }];
   });
 }
+
+/** What working out the deletions takes beside the library itself. */
+export interface LibraryDeletionsGiven {
+  readonly holds: ReplicaMembershipState["holds"];
+  readonly artifacts: ReplicaArtifactState;
+  /** The version of an artifact that stands in a thread here. */
+  readonly standsHere: (canvasId: string) => string | undefined;
+  /** What the computer that writes a row is called. */
+  readonly nameOf: (row: string) => string;
+}
+
+/**
+ * What the notes say that sync has not taken in yet, as the deletions that it
+ * knows. A note names files, and whoever wrote it had other versions than this
+ * computer has, so each works out for itself what was deleted of its own: the
+ * versions that it holds and the note names. One that the note does not name
+ * was made meanwhile, and stands beside the deletion.
+ */
+export function libraryDeletions(
+  view: Pick<LibraryView, "computer" | "store">,
+  given: LibraryDeletionsGiven,
+): ReadonlyArray<ReplicaArtifactRead> {
+  const { computer, store } = view;
+  return [...computer.stand().rows].flatMap(([row, { counts }]) =>
+    counts.flatMap(({ holds, number }) => {
+      if (holds.kind !== "note") return [];
+      const note = store.file(row, number);
+      const slot = slotOf(row, number);
+      // One that is not sent yet may be taken back, and another file come to its place.
+      if (note?.kind !== "locked" || !note.sent) return [];
+      if (given.holds(slot.instanceId, slot.sequence)) return [];
+      const versions = holds.gone.flatMap((file) => {
+        const about = computer.heldAt(file)?.about;
+        return about?.kind === "artifact-version" ? [about] : [];
+      });
+      const canvasId = versions[0]?.canvasId;
+      if (canvasId === undefined) return [];
+      const named = new Set(
+        versions.flatMap((each) =>
+          each.canvasId === canvasId && each.versionId !== undefined ? [each.versionId] : [],
+        ),
+      );
+      const read = deletionOf(view, { canvasId: canvasId as CanvasId, named, slot }, given);
+      return read === undefined ? [] : [read];
+    }),
+  );
+}
+
+/** How many versions a deletion says that it was taken from. */
+const MOST_PARENTS = 16;
+
+function deletionOf(
+  { computer, store }: Pick<LibraryView, "computer" | "store">,
+  gone: { readonly canvasId: CanvasId; readonly named: ReadonlySet<string>; readonly slot: Slot },
+  { artifacts, nameOf, standsHere }: LibraryDeletionsGiven,
+): ReplicaArtifactRead | undefined {
+  const { canvasId, named, slot } = gone;
+  const { instanceId, sequence } = slot;
+  const artifact = artifacts.artifact(canvasId);
+  const held = (artifact?.versions ?? []).filter(({ versionId }) => named.has(String(versionId)));
+  const last = newestFirst(standingOf(held));
+  const [newest] = last;
+  const publicKey = libraryWritingKey(store, instanceId);
+  if (artifact === undefined || newest === undefined || publicKey === undefined) return undefined;
+  const here = standsHere(canvasId);
+  // Where the person deleted it, that goes for what stood there then, sent or not.
+  const isOwn = instanceId === computer.row;
+  const parents = new Set([
+    ...(here !== undefined && named.has(here) ? [here] : []),
+    ...(isOwn ? [artifacts.withdrawnAt(canvasId)].filter((each) => each !== undefined) : []),
+    ...last.map(({ versionId }) => String(versionId)),
+  ]);
+  const { bundle } = newest;
+  try {
+    const entry = replicaArtifactEntryFor(
+      {
+        kind: "artifact-tombstone",
+        artifact: {
+          canvasId,
+          hostId: bundle.octant.hostId as HostId,
+          projectName: artifact.projectName,
+        },
+        parents: [...parents].slice(0, MOST_PARENTS).map((versionId) => ({
+          versionId: versionId as CanvasVersionId,
+        })),
+        bundle,
+      },
+      {
+        instanceId,
+        sequence,
+        displayName: nameOf(instanceId) as ReplicaDisplayName,
+        publicKey: publicKey as ReplicaDevicePublicKey,
+      },
+    );
+    const text = encodeReplicaEntry(entry);
+    if (text.length > MAX_REPLICA_ARTIFACT_ENTRY_TEXT_LENGTH) return undefined;
+    return { instanceId, sequence, entry, text };
+  } catch {
+    // It is journaled for good, so one that would not be read again is not begun with.
+    return undefined;
+  }
+}
+
+/** Those that no other of them was made from. */
+function standingOf(
+  versions: ReadonlyArray<ReplicaSyncedVersion>,
+): ReadonlyArray<ReplicaSyncedVersion> {
+  const revised = new Set(versions.flatMap(({ parentVersionIds }) => parentVersionIds));
+  return versions.filter(({ versionId }) => !revised.has(String(versionId)));
+}
+
+const madeAt = ({ bundle }: ReplicaSyncedVersion): number => Date.parse(bundle.octant.createdAt);
+const newestFirst = (
+  versions: ReadonlyArray<ReplicaSyncedVersion>,
+): ReadonlyArray<ReplicaSyncedVersion> =>
+  versions.toSorted((one, other) => madeAt(other) - madeAt(one));
+
+/** What takes up the room there, as far as this computer can tell. */
+export function libraryRoom(
+  { computer, store, sync }: LibraryView,
+  artifacts: ReplicaArtifactState,
+): ConnectLibraryHostRoom {
+  const standing = computer.stand();
+  const isDeleted = libraryDeleted(standing);
+  const going = new Set(sync.going.flatMap(({ files }) => files.map(pointKeyOf)));
+  const byArtifact = new Map<
+    string,
+    { readonly versions: Set<string>; bytes: number; isPurged: boolean }
+  >();
+  let ownBytes = 0;
+  let goingBytes = 0;
+  for (const [row, { counts }] of standing.rows) {
+    for (const file of counts) {
+      const kept = store.file(row, file.number);
+      if (kept === undefined || kept.kind === "shut" || !kept.sent) continue;
+      if (kept.kind === "keys") {
+        ownBytes += Buffer.byteLength(JSON.stringify(kept.stored), "utf8");
+        continue;
+      }
+      const { about, encloses, forgotten, size } = kept;
+      const canvasId = (about ?? encloses)?.canvasId;
+      if (canvasId === undefined) {
+        ownBytes += size;
+        continue;
+      }
+      if (going.has(pointKeyOf({ row, number: file.number, digest: file.digest }))) {
+        goingBytes += size;
+        continue;
+      }
+      if (isDeleted(row, file)) continue;
+      const its = byArtifact.get(canvasId) ?? { versions: new Set(), bytes: 0, isPurged: false };
+      byArtifact.set(canvasId, its);
+      its.bytes += size;
+      if (about?.versionId !== undefined) its.versions.add(about.versionId);
+      if (forgotten === true) its.isPurged = true;
+    }
+  }
+  const all = [...byArtifact]
+    .map(([id, { bytes, isPurged, versions }]) => {
+      const canvasId = id as CanvasId;
+      const [newest] = newestFirst(artifacts.artifact(canvasId)?.versions ?? []);
+      const title = newest?.bundle.octant.title.slice(0, 500);
+      return {
+        canvasId,
+        ...(title === undefined ? {} : { title }),
+        ...(isPurged && title === undefined ? { isPurged: true as const } : {}),
+        versions: versions.size,
+        bytes,
+      };
+    })
+    .sort((one, other) => other.bytes - one.bytes || (one.canvasId < other.canvasId ? -1 : 1));
+  const others = all.slice(CONNECT_LIBRARY_HOST_MOST_LISTED);
+  const sumOf = (some: ReadonlyArray<{ readonly bytes: number }>) =>
+    some.reduce((sum, { bytes }) => sum + bytes, 0);
+  const told = ownBytes + goingBytes + sumOf(all);
+  return {
+    artifacts: all.slice(0, CONNECT_LIBRARY_HOST_MOST_LISTED),
+    ...(others.length === 0 ? {} : { others: { artifacts: others.length, bytes: sumOf(others) } }),
+    ownBytes,
+    goingBytes,
+    shutBytes: Math.max(0, (sync.state?.space.bytes ?? 0) - told),
+  };
+}
+
+const pointKeyOf = ({ digest, number, row }: LibraryFilePoint): string =>
+  `${row}/${String(number)}/${digest}`;

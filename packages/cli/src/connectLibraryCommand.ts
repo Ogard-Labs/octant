@@ -4,10 +4,17 @@
 // Rules: docs/design/connect-artifact-library.md, "Where it appears".
 
 import {
+  connectLibraryArtifactName,
   connectLibraryCodeWords,
+  connectLibraryDeletionAsks,
+  connectLibraryDeletionWords,
+  connectLibraryNothingListed,
+  connectLibraryOtherRoom,
   connectLibraryRefusalWords,
+  connectLibraryRoomWords,
   connectLibrarySizeWords,
   connectLibraryStandingWords,
+  connectLibraryVersionsWords,
   connectLibraryWaitsFor,
 } from "@octant/client-runtime/connect-library-words";
 import {
@@ -17,6 +24,7 @@ import {
   type ConnectLibraryHostCommand,
   type ConnectLibraryHostComputer,
   type ConnectLibraryHostQuestion,
+  type ConnectLibraryHostRoom,
   type ConnectLibraryHostStatus,
 } from "@octant/contracts/connect-library-host";
 import type { RunConnectCliCommandInput } from "./connectCommand";
@@ -25,20 +33,31 @@ import { read, saysYes, send, type Fail, type Say } from "./connectSession";
 type SendKind = "new" | "everything";
 
 export type ConnectLibraryCliCommand =
-  | { readonly do: "status"; readonly json: boolean }
+  | { readonly do: "status" | "room"; readonly json: boolean }
   /** Without `send`, a terminal is asked, and told how much there is. */
   | { readonly do: "on"; readonly send?: SendKind }
+  /** One artifact, by how its id begins. */
+  | { readonly do: "delete-artifact"; readonly id: string }
   | { readonly do: "off" | "code" | "use-code" | "go-on" | "delete" | "stop-deletion" };
 
 export function resolveConnectLibraryCliCommand(
   target: string | undefined,
   flags: Readonly<Record<string, string | boolean>>,
+  more: ReadonlyArray<string> = [],
 ): ConnectLibraryCliCommand | undefined {
   const given = Object.keys(flags);
+  if (target === "delete-artifact") {
+    const [id = ""] = more;
+    return given.length === 0 && more.length === 1 && BEGINS_AN_ID.test(id)
+      ? { do: target, id: id.toLowerCase() }
+      : undefined;
+  }
+  if (more.length > 0) return undefined;
   switch (target) {
     case undefined:
+    case "room":
       return given.length === 0 || (given.length === 1 && flags.json === true)
-        ? { do: "status", json: flags.json === true }
+        ? { do: target ?? "status", json: flags.json === true }
         : undefined;
     case "on": {
       if (given.length === 0) return { do: target };
@@ -58,6 +77,10 @@ export function resolveConnectLibraryCliCommand(
       return undefined;
   }
 }
+
+/** The list shows eight characters of each, or more where two begin alike. */
+const SHOWN_OF_AN_ID = 8;
+const BEGINS_AN_ID = /^[0-9a-f]{8}[0-9a-f-]{0,28}$/i;
 
 type Session = RunConnectCliCommandInput["session"];
 
@@ -117,6 +140,20 @@ export async function runConnectLibraryCliCommand(
       say(command.json ? jsonText(status) : statusText(status, commandName, refused));
       return 0;
     }
+    case "room": {
+      const listed = await run(session, { kind: "list-room" });
+      if ("refused" in listed) return fail(listed.refused);
+      const { library, room } = listed;
+      if (room === undefined) return fail("Octant did not say what takes room.");
+      say(
+        command.json
+          ? jsonText({ space: library.space, ...room })
+          : roomText(library, room, commandName),
+      );
+      return 0;
+    }
+    case "delete-artifact":
+      return await deleteOne(input, command.id, say, fail);
     case "on":
       return await turnOn(input, command.send, say, fail);
     case "off":
@@ -346,6 +383,97 @@ async function deleteAll(
   return 0;
 }
 
+/** One artifact with every version there, after a yes. */
+async function deleteOne(
+  { ask, commandName, session }: RunConnectCliCommandInput,
+  id: string,
+  say: Say,
+  fail: Fail,
+): Promise<number> {
+  if (ask === undefined) return fail("Deleting needs a terminal, to ask first.");
+  const listed = await run(session, { kind: "list-room" });
+  if ("refused" in listed) return fail(listed.refused);
+  const found = (listed.room?.artifacts ?? []).filter(({ canvasId }) => canvasId.startsWith(id));
+  const [artifact] = found;
+  if (artifact === undefined) {
+    return fail(
+      `No artifact on the list has that id. See \`${commandName} connect library room\`.`,
+    );
+  }
+  if (found.length > 1) return fail("More than one artifact has an id that begins like that.");
+  const { detail, title } = connectLibraryDeletionAsks(artifact);
+  say(onOneLine(detail));
+  if (!saysYes(await ask(`${onOneLine(title)} (yes/no) `))) return fail("Nothing changed.");
+  const done = await run(session, { kind: "delete-artifact", canvasId: artifact.canvasId });
+  if ("refused" in done) return fail(done.refused);
+  say(onOneLine(connectLibraryDeletionWords(done.deletion ?? "done", artifact).detail));
+  return 0;
+}
+
+/** The largest first, with what `delete-artifact` takes for each. */
+function roomText(
+  status: ConnectLibraryHostStatus,
+  room: ConnectLibraryHostRoom,
+  commandName: string,
+): string {
+  const { artifacts } = room;
+  const shown = shownOfIds(artifacts.map(({ canvasId }) => canvasId));
+  const rows = [
+    ...artifacts.map((artifact) => ({
+      size: connectLibrarySizeWords(artifact.bytes),
+      versions: connectLibraryVersionsWords(artifact),
+      what: `${artifact.canvasId.slice(0, shown)}  ${connectLibraryArtifactName(artifact)}`,
+    })),
+    ...connectLibraryOtherRoom(room).map(({ bytes, label }) => ({
+      size: connectLibrarySizeWords(bytes),
+      versions: "",
+      what: label,
+    })),
+  ];
+  const widthOf = (each: (row: (typeof rows)[number]) => string) =>
+    Math.max(0, ...rows.map((row) => each(row).length));
+  const sizes = widthOf(({ size }) => size);
+  const versions = widthOf((row) => row.versions);
+  return [
+    ...spaceLines(status, commandName),
+    "",
+    ...rows.map((row) =>
+      `${row.size.padStart(sizes)}  ${row.versions.padStart(versions)}  ${row.what}`.trimEnd(),
+    ),
+    ...(artifacts.length === 0
+      ? [connectLibraryNothingListed(room)]
+      : ["", `Delete one there with \`${commandName} connect library delete-artifact <id>\`.`]),
+  ]
+    .map(onOneLine)
+    .join("\n");
+}
+
+/** How much of each id is shown, so that no two of them look alike. */
+function shownOfIds(ids: ReadonlyArray<string>): number {
+  let shown = SHOWN_OF_AN_ID;
+  while (shown < 36 && new Set(ids.map((id) => id.slice(0, shown))).size < ids.length) shown += 1;
+  return shown;
+}
+
+function spaceLines(
+  { space }: ConnectLibraryHostStatus,
+  commandName: string,
+  hint = false,
+): ReadonlyArray<string> {
+  if (space === undefined) return [];
+  const { bytes, mostBytes } = space;
+  const said = connectLibraryRoomWords(space);
+  return [
+    `Space used        ${connectLibrarySizeWords(bytes)} of ${connectLibrarySizeWords(mostBytes)}${
+      said === undefined ? "" : `, ${said.state.toLowerCase()}`
+    }`,
+    ...(said === undefined ? [] : [`                  ${said.detail}`]),
+    ...(said === undefined || !hint
+      ? []
+      : [`                  See what takes it with \`${commandName} connect library room\`.`]),
+  ];
+}
+
 /** Names come from other computers, and must not steer this terminal. */
 const STEERS = /[\p{Cc}\p{Bidi_Control}\p{Zl}\p{Zp}]/gu;
 const onOneLine = (text: string): string => text.replace(STEERS, " ");
@@ -394,11 +522,7 @@ function statusText(
       const codeSaid = connectLibraryCodeWords(code, { alone: isAlone, day: dayText });
       lines.push(`Recovery code     ${codeSaid.state.toLowerCase()}. ${codeSaid.detail}`);
     }
-    if (space !== undefined) {
-      lines.push(
-        `Space used        ${connectLibrarySizeWords(space.bytes)} of ${connectLibrarySizeWords(space.mostBytes)}`,
-      );
-    }
+    lines.push(...spaceLines(status, commandName, true));
     for (const each of computers) {
       const what = [
         COMPUTERS[each.standing],

@@ -1,8 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
+  connectLibraryArtifactName,
   connectLibraryCodeWords,
+  connectLibraryDeletionAsks,
+  connectLibraryDeletionWords,
+  connectLibraryNothingListed,
+  connectLibraryOtherRoom,
   connectLibraryRefusalWords,
+  connectLibraryRoomWords,
   connectLibraryStandingWords,
+  connectLibraryVersionsWords,
   connectLibraryWaitsFor,
 } from "./connectLibraryWords";
 
@@ -169,5 +176,100 @@ describe("a recovery code", () => {
     ).toBe(
       "The last code went with a computer that you took off. If you lose all your computers, nobody can open your artifacts there.",
     );
+  });
+});
+
+describe("room on Octant Connect", () => {
+  const MB = 1024 ** 2;
+  const space = { bytes: 82 * MB, mostBytes: 100 * MB };
+
+  it("is nothing to speak of before four fifths of it is used", () => {
+    expect(connectLibraryRoomWords(space)).toBeUndefined();
+  });
+
+  it("says how much is left, and what happens when it is used up", () => {
+    const low = connectLibraryRoomWords({ ...space, level: "low" });
+    expect(low?.state).toBe("Nearly full");
+    expect(low?.detail).toBe(
+      "18.0 MB is left for your artifacts. After that, new versions wait on the computer that made them.",
+    );
+    const full = connectLibraryRoomWords({ ...space, bytes: 101 * MB, level: "full" });
+    expect(full?.state).toBe("Full");
+    expect(full?.detail).toContain("Delete an artifact from Octant Connect to make room.");
+    expect(full?.title).not.toBe(low?.title);
+  });
+
+  const canvasId = "10000000-0000-4000-8000-000000000001" as never;
+  const launch = { canvasId, title: "Launch review", versions: 3, bytes: 14.2 * MB };
+
+  it("calls an artifact by its title, and says why one has none", () => {
+    expect(connectLibraryArtifactName(launch)).toBe("Launch review");
+    const { title: _, ...unnamed } = launch;
+    expect(connectLibraryArtifactName(unnamed)).toBe("Not on this computer");
+    expect(connectLibraryArtifactName({ ...unnamed, isPurged: true })).toBe(
+      "Deleted for good on this computer",
+    );
+    expect(connectLibraryVersionsWords(launch)).toBe("3 versions");
+    expect(connectLibraryVersionsWords({ ...launch, versions: 1 })).toBe("1 version");
+  });
+
+  it("says what goes and what stays before an artifact is deleted from there", () => {
+    const { detail, title } = connectLibraryDeletionAsks(launch);
+    expect(title).toBe("Delete “Launch review” from Octant Connect?");
+    expect(detail).toBe(
+      "All 3 versions there go, with their comments and what they show, which makes 14.2 MB of room. Your computers keep what they have and show it as deleted. Restoring or changing it sends it again. Backups of Octant Connect may keep it, still locked, for another 14 days.",
+    );
+    const { title: _, ...unnamed } = launch;
+    const last = connectLibraryDeletionAsks({ ...unnamed, isPurged: true, versions: 1 });
+    expect(last.title).toBe("Delete this artifact from Octant Connect?");
+    expect(last.detail).toContain("The one version there goes, with its comments");
+    expect(last.detail).toContain(
+      "It is not on this computer. Your other computers keep what they have",
+    );
+    expect(connectLibraryDeletionAsks({ ...launch, versions: 0 }).detail).toContain(
+      "What is there of it goes",
+    );
+  });
+
+  it("promises no room where what says that it was deleted takes as much", () => {
+    const { detail } = connectLibraryDeletionAsks({ ...launch, bytes: 4096 });
+    expect(detail).not.toContain("room");
+    expect(connectLibraryDeletionAsks({ ...launch, bytes: 8192 }).detail).toContain(
+      "which makes 4 KB of room",
+    );
+  });
+
+  it("says what became of it, and names it", () => {
+    expect(connectLibraryDeletionWords("done", launch)).toEqual({
+      tone: "well",
+      detail: "“Launch review” is deleted from Octant Connect.",
+    });
+    expect(connectLibraryDeletionWords("waits", {}).detail).toBe(
+      "The artifact is deleted as soon as Octant Connect answers. Until then it still takes up room there.",
+    );
+    expect(connectLibraryDeletionWords("partly", launch)).toEqual({
+      tone: "held",
+      detail:
+        "Some of “Launch review” is still there. Another computer sent that, and only “Delete everything” on that computer removes it.",
+    });
+  });
+
+  it("adds up what is no artifact on the list, and leaves out what is nothing", () => {
+    const room = { artifacts: [launch], ownBytes: 24 * 1024, goingBytes: 0, shutBytes: 0 };
+    expect(connectLibraryOtherRoom(room)).toEqual([
+      { label: "Keys, and notes about what was deleted", bytes: 24 * 1024 },
+    ]);
+    const others = { artifacts: 1, bytes: 4096 };
+    const all = connectLibraryOtherRoom({ ...room, goingBytes: 1, shutBytes: 2, others });
+    expect(all.map(({ bytes }) => bytes)).toEqual([4096, 1, 2, 24 * 1024]);
+    expect(all[0]?.label).toBe("1 smaller artifact");
+    const many = connectLibraryOtherRoom({ ...room, others: { ...others, artifacts: 1_204 } });
+    expect(many[0]?.label).toBe("1,204 smaller artifacts");
+  });
+
+  it("does not say that nothing is there where this computer cannot read it", () => {
+    const none = { artifacts: [], ownBytes: 0, goingBytes: 0, shutBytes: 0 };
+    expect(connectLibraryNothingListed(none)).toContain("None of your artifacts");
+    expect(connectLibraryNothingListed({ ...none, shutBytes: 4096 })).toContain("cannot read");
   });
 });

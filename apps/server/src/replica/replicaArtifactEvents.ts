@@ -49,6 +49,7 @@ export const REPLICA_ARTIFACT_EVENT_NAMES = {
   backfillResumed: "replica.backfill-resumed@1",
   backfillQueued: "replica.backfill-version-queued@1",
   backfillRestoring: "replica.backfill-restore-requested@1",
+  withdrawn: "replica.artifact-withdrawn@1",
 } as const;
 
 export const ReplicaArtifactKind = Schema.Literals(["artifact-version", "artifact-tombstone"]);
@@ -92,6 +93,18 @@ export const ReplicaBackfillQueued = Schema.Struct({
   ...ReplicaArtifactQueued.fields,
   backfillId: Schema.String.check(Schema.isGUID()),
 });
+
+/**
+ * The person deleted an artifact from the library that sync keeps it in. What
+ * was queued of it before this does not go out, and what is made of it later
+ * does. `versionId` is the version that stood in a thread here then: that one
+ * is deleted, and one that takes its place is not.
+ */
+export const ReplicaArtifactWithdrawn = Schema.Struct({
+  canvasId: CanvasId,
+  versionId: Schema.optional(CanvasVersionId),
+});
+export type ReplicaArtifactWithdrawn = typeof ReplicaArtifactWithdrawn.Type;
 
 /**
  * A change to a Canvas's comments this host will publish, in the same queue
@@ -263,6 +276,7 @@ export function registerReplicaArtifactEvents(registry: EventRegistry): EventReg
     .register(names.backfillResumed, 1, ReplicaBackfillMarked)
     .register(names.backfillQueued, 1, ReplicaBackfillQueued)
     .register(names.backfillRestoring, 1, ReplicaBackfillRestoring)
+    .register(names.withdrawn, 1, ReplicaArtifactWithdrawn)
     .register(names.queued, 1, ReplicaArtifactQueued)
     .register(names.publishRefused, 1, ReplicaArtifactPublishRefused)
     .register(names.published, 1, ReplicaArtifactPublished)
@@ -282,6 +296,9 @@ export const decodeReplicaArtifactQueued = Schema.decodeUnknownSync(ReplicaArtif
   onExcessProperty: "error",
 });
 export const decodeReplicaBackfillRestoring = Schema.decodeUnknownSync(ReplicaBackfillRestoring, {
+  onExcessProperty: "error",
+});
+export const decodeReplicaArtifactWithdrawn = Schema.decodeUnknownSync(ReplicaArtifactWithdrawn, {
   onExcessProperty: "error",
 });
 export const decodeReplicaBackfillStarted = Schema.decodeUnknownSync(ReplicaBackfillStarted, {

@@ -89,9 +89,7 @@
       "opens": [
         {
           "by": "south",
-          "lockKeys": [
-            "b1d221482a7c7ce2fb00e813f7025e1a8c28b66077a239c2650a78ea6be78bd9"
-          ]
+          "lockKeys": ["b1d221482a7c7ce2fb00e813f7025e1a8c28b66077a239c2650a78ea6be78bd9"]
         },
         {
           "by": "north",

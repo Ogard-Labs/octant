@@ -222,3 +222,16 @@ export function libraryHasRoomFor(
   const left = Math.min(LEFT_FOR_TEXTS_BYTES, Math.floor(space.mostBytes / 10));
   return space.bytes + room <= space.mostBytes - left;
 }
+
+/**
+ * How near an account is to all its room, which a person is told from four
+ * fifths on. It is full where something `waits` for some, as pictures and
+ * videos do a little before texts.
+ */
+export function libraryRoomLevel(
+  { bytes, mostBytes }: { readonly bytes: number; readonly mostBytes: number },
+  waits: boolean,
+): "low" | "full" | undefined {
+  if (waits || bytes >= mostBytes) return "full";
+  return bytes * 5 >= mostBytes * 4 ? "low" : undefined;
+}

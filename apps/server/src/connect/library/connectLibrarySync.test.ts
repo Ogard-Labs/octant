@@ -139,7 +139,7 @@ describe("taking a computer off", () => {
     const kept = service.rows.get(c.row);
     if (kept === undefined) throw new Error("It has no row.");
     const late = c.forge("Too late");
-    kept.files.set(late.number, { kind: "locked", bytes: late.bytes });
+    kept.files.set(late.number, { kind: "locked", bytes: late.bytes, turn: 1_000, by: kept.entry });
     kept.newest = late.number;
     await a.hear();
     const after = await a.write("After");

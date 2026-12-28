@@ -1293,6 +1293,132 @@ describe("artifact sync", () => {
     expect(studio.artifactProjection.state().backfills).toHaveLength(0);
   });
 
+  it("sends nothing more of an artifact that was withdrawn, after a restart either, but what is made of it later", async () => {
+    const memory = memoryStore();
+    const shared: SharedStore = {
+      kind: "direct",
+      selection: () => ({ status: "selected", store: memory.store }),
+    };
+    const { studio, laptop } = await pair(shared);
+    memory.state.offline = true;
+    const first = canvasVersion({ versionId: ids.v1, sequence: 1, text: "Withdrawn first" });
+    const second = canvasVersion({ versionId: ids.v2a, sequence: 2, text: "Withdrawn second" });
+    const other = canvasVersion({
+      canvasId: ids.second,
+      versionId: ids.v2b,
+      sequence: 1,
+      text: "Stays queued",
+    });
+    for (const version of [first, second, other]) await studio.commit(version);
+    expect(studio.artifactProjection.state().queue).toHaveLength(3);
+
+    studio.sync.withdraw(ids.canvas);
+    const queuedIn = (host: Computer) =>
+      host.artifactProjection.state().queue.map(({ artifact }) => artifact.canvasId);
+    expect(queuedIn(studio)).toEqual([ids.second]);
+    expect(studio.artifactProjection.state().withdrawnAt(ids.canvas)).toBe(ids.v2a);
+    expect(studio.artifactProjection.state().withdrawnAt(ids.second)).toBeUndefined();
+
+    const restarted = computer(studio.name, shared, { disk: studio.disk });
+    restarted.canvases.set(String(ids.canvas), [first, second]);
+    expect(queuedIn(restarted)).toEqual([ids.second]);
+    expect(restarted.artifactProjection.state().withdrawnAt(ids.canvas)).toBe(ids.v2a);
+    memory.state.offline = false;
+    await restarted.sync.drain();
+    await laptop.sync.pull();
+    expect(laptop.artifactProjection.state().artifact(ids.canvas)).toBeUndefined();
+    expect(laptop.artifactProjection.state().artifact(ids.second)?.versions).toHaveLength(1);
+
+    const later = canvasVersion({
+      versionId: "20000000-0000-4000-8000-000000000003",
+      sequence: 3,
+      text: "Made after it was withdrawn",
+    });
+    await restarted.commit(later);
+    await laptop.sync.pull();
+    expect(
+      laptop.artifactProjection
+        .state()
+        .artifact(ids.canvas)
+        ?.versions.map(({ versionId }) => versionId),
+    ).toEqual([later.versionId]);
+  });
+
+  it("stops sending the history of an artifact that was withdrawn, until the person starts it again", async () => {
+    const memory = memoryStore();
+    const shared: SharedStore = {
+      kind: "direct",
+      selection: () => ({ status: "selected", store: memory.store }),
+    };
+    const { studio } = await pair(shared);
+    const versions = [
+      canvasVersion({ versionId: ids.v1, sequence: 1, text: "Historical first" }),
+      canvasVersion({ versionId: ids.v2a, sequence: 2, text: "Historical second" }),
+    ];
+    studio.canvases.set(String(ids.canvas), versions);
+    memory.state.offline = true;
+    const preview = studio.sync.publicationPreview(ids.canvas);
+    if (preview === undefined) throw new Error("Missing preview");
+    const request = {
+      canvasId: ids.canvas,
+      backfillId: nextUuid(),
+      previewToken: preview.previewToken,
+      versionIds: versions.map((version) => version.versionId),
+    };
+    expect(studio.sync.startBackfill(request)).toEqual({ status: "accepted" });
+    await studio.sync.drain();
+    const before = memory.files.size;
+
+    studio.sync.withdraw(ids.canvas);
+    memory.state.offline = false;
+    const restarted = computer(studio.name, shared, { disk: studio.disk });
+    restarted.canvases.set(String(ids.canvas), versions);
+    for (const host of [studio, restarted]) {
+      await host.sync.drain();
+      expect(host.sync.publicationPreview(ids.canvas)?.backfill).toMatchObject({
+        state: "stopped",
+        done: 0,
+      });
+      expect(host.artifactProjection.state().queue).toHaveLength(0);
+    }
+    expect(memory.files.size).toBe(before);
+    expect(restarted.sync.controlBackfill(ids.canvas, request.backfillId, true)).toBe(true);
+    await restarted.sync.drain();
+    expect(memory.files.size).toBeGreaterThan(before);
+  });
+
+  it("forgets that an artifact was withdrawn when a person erases it for good", async () => {
+    const memory = memoryStore();
+    const shared: SharedStore = {
+      kind: "direct",
+      selection: () => ({ status: "selected", store: memory.store }),
+    };
+    const { studio } = await pair(shared);
+    await studio.commit(canvasVersion({ versionId: ids.v1, sequence: 1, text: "Withdrawn" }));
+    await studio.commit(
+      canvasVersion({
+        canvasId: ids.second,
+        versionId: ids.v2a,
+        sequence: 1,
+        text: "Withdrawn too",
+      }),
+    );
+    studio.sync.withdraw(ids.canvas);
+    studio.sync.withdraw(ids.second);
+    erasePurgedProjectData({
+      connection: studio.connection,
+      projectId: ids.studioProject,
+      canvasIds: [ids.canvas],
+    });
+    studio.artifactProjection.evict([ids.canvas]);
+    const restarted = computer(studio.name, shared, { disk: studio.disk });
+    for (const host of [studio, restarted]) {
+      expect(host.artifactProjection.state().withdrawnAt(ids.canvas)).toBeUndefined();
+      expect(host.artifactProjection.state().withdrawnAt(ids.second)).toBe(ids.v2a);
+      expect(eventsNamed(host, REPLICA_ARTIFACT_EVENT_NAMES.withdrawn)).toHaveLength(1);
+    }
+  });
+
   it("rebuilds the same state after a restart in the middle of a pull", async () => {
     const shared: SharedStore = { kind: "folder", folder: scratch(homedir()) };
     const { studio, laptop } = await pair(shared);

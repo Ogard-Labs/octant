@@ -311,9 +311,10 @@ describe("what a version shows", () => {
       ["v2", 1],
       ["v1", 1],
     ]);
-    expect(store.coming()).toEqual({ things: 1, bytes: 300, hasRoom: true });
+    expect(store.coming(() => true)).toEqual({ things: 1, bytes: 300, hasRoom: true });
+    expect(store.coming(() => false)).toEqual({ things: 0, bytes: 0, hasRoom: true });
     freeBytes = 0;
-    expect(store.coming().hasRoom).toBe(false);
+    expect(store.coming(() => true).hasRoom).toBe(false);
     expect([...store.namesOf(CANVAS)].sort()).toEqual([PICTURE, HERO].sort());
   });
 });

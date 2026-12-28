@@ -7,6 +7,7 @@ import {
   libraryListRoom,
   libraryPiecesRoom,
   libraryPieceStarts,
+  libraryRoomLevel,
   type LibraryEnclosedFile,
   type LibraryThing,
 } from "./connectLibraryEnclosures";
@@ -175,5 +176,28 @@ describe("room for them", () => {
     expect(libraryHasRoomFor(small, 900_001)).toBe(false);
     const huge = { bytes: 0, mostBytes: 25_000_000_000 };
     expect(libraryHasRoomFor(huge, 24_990_000_000)).toBe(true);
+  });
+});
+
+describe("how near an account is to all its room", () => {
+  const most = 100_000_000;
+
+  it("is said from four fifths on, and once nothing is left", () => {
+    const levelOf = (bytes: number) => libraryRoomLevel({ bytes, mostBytes: most }, false);
+    expect(levelOf(0)).toBeUndefined();
+    expect(levelOf(79_999_999)).toBeUndefined();
+    expect(levelOf(80_000_000)).toBe("low");
+    expect(levelOf(99_999_999)).toBe("low");
+    expect(levelOf(most)).toBe("full");
+    // Key files and notes still fit then.
+    expect(levelOf(most + 1)).toBe("full");
+  });
+
+  it("is full where something waits for room, however much there is", () => {
+    expect(libraryRoomLevel({ bytes: 0, mostBytes: most }, true)).toBe("full");
+  });
+
+  it("is full where an account may have nothing", () => {
+    expect(libraryRoomLevel({ bytes: 0, mostBytes: 0 }, false)).toBe("full");
   });
 });

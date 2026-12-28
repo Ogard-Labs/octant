@@ -34,14 +34,17 @@ import type { ProviderCredentialStore } from "../../providers/credentialBrokerCl
 import { ReplicaArtifactProjection } from "../../replica/replicaArtifactProjection";
 import {
   ReplicaArtifactImport,
+  replicaSyncedLibraryEntries,
   ReplicaArtifactSyncService,
 } from "../../replica/replicaArtifactSyncService";
 import {
   createReplicaMembershipJournal,
   registerReplicaMembershipEvents,
   ReplicaMembershipProjection,
+  type ReplicaMembershipState,
 } from "../../replica/replicaMembershipProjection";
 import { ConnectLibraryService, type ConnectLibraryHost } from "./connectLibraryService";
+import { localArtifactSyncFacts } from "../../replica/syncedArtifactService";
 import { TestComputer, TestService } from "./connectLibrarySync.test-support";
 
 const PROJECT = "30000000-0000-4000-8000-000000000001";
@@ -105,6 +108,7 @@ export class TestHost {
   library!: ConnectLibraryService;
   sync!: ReplicaArtifactSyncService;
   artifacts!: ReplicaArtifactProjection;
+  #sharing!: () => ReplicaMembershipState;
 
   /** Without a service here, a ConnectHostService with this library attaches to it. */
   constructor(service: TestService | undefined, name: string) {
@@ -195,6 +199,8 @@ export class TestHost {
         },
         countHeld: (input) => sync.countHeld(input),
         queueHeld: (input) => sync.queueHeld(input),
+        standsHere: (canvasId) => this.canvases.get(canvasId)?.at(-1)?.versionId,
+        withdraw: (canvasId) => sync.withdraw(canvasId as CanvasId),
       },
       now: () => this.#clock(),
       ...(service === undefined
@@ -220,6 +226,7 @@ export class TestHost {
       planMode: () => this.isPlan,
     });
     this.library = library;
+    this.#sharing = sharing;
     this.sync = sync;
     this.artifacts = artifacts;
     if (service !== undefined) library.attach(signInOf(this.listed, this));
@@ -390,6 +397,23 @@ export class TestHost {
   }
   waiting(): number {
     return this.artifacts.state().queue.length;
+  }
+  /** How the artifact library shows one, in a thread here or as it came from the others. */
+  shownAs(canvasId: string): { readonly status: string; readonly deletedOn?: string } | undefined {
+    const state = this.artifacts.state();
+    const versions = this.canvases.get(canvasId);
+    const currentVersion = versions?.at(-1);
+    if (versions !== undefined && currentVersion !== undefined) {
+      const { deletedOn, syncStatus = "current" } = localArtifactSyncFacts(state, this.#sharing(), {
+        currentVersion,
+        versions,
+      });
+      return { status: syncStatus, ...(deletedOn === undefined ? {} : { deletedOn }) };
+    }
+    const entry = replicaSyncedLibraryEntries(state).find((each) => each.canvasId === canvasId);
+    if (entry === undefined) return undefined;
+    const { deletedOn, status } = entry;
+    return { status, ...(deletedOn === undefined ? {} : { deletedOn }) };
   }
   get row(): ReplicaInstanceId | undefined {
     return this.library.membership()?.local?.instanceId;

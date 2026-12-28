@@ -6,6 +6,11 @@
 // docs/design/connect-artifact-library.md owns the rules.
 
 import {
+  CONNECT_LIBRARY_MAX_GONE,
+  decodeConnectLibraryLockedText,
+  type ConnectLibraryNote,
+} from "@octant/contracts/connect-library";
+import {
   CONNECT_LIBRARY_MOST_PLACES,
   type ConnectLibraryNotTakenWhy,
   type ConnectLibraryOver,
@@ -23,14 +28,21 @@ import {
 } from "@octant/domain/octant-connect-circle";
 import { connectCircleCrypto } from "../connectCircleKeeper";
 import type { ConnectLibraryClient, LibraryReply } from "./connectLibraryClient";
-import type { LibraryComputer, LibraryEnclosing, LibraryOutgoing } from "./connectLibraryComputer";
+import {
+  turnOver,
+  type LibraryComputer,
+  type LibraryEnclosing,
+  type LibraryFilePoint,
+  type LibraryGoneFile,
+  type LibraryOutgoing,
+} from "./connectLibraryComputer";
 import type { LibraryStore } from "./connectLibraryStore";
 import type { LibraryVault } from "./connectLibraryVault";
 
 /** What the service is asked, as `ConnectLibraryClient` does it. */
 export type LibraryService = Pick<
   ConnectLibraryClient,
-  "circle" | "files" | "list" | "over" | "send" | "state"
+  "circle" | "drop" | "files" | "list" | "over" | "send" | "state"
 >;
 
 export interface LibrarySyncOptions {
@@ -97,6 +109,16 @@ const OVER_AT_ONCE = 1_000;
  * missing here, so whatever hands out more than that is no Octant Connect.
  */
 const MOST_PARTS = 3 * CONNECT_LIBRARY_MOST_PLACES;
+/** Files of an artifact whose texts are read for a note before anything else gets its turn. */
+const READ_AT_ONCE = 20;
+/** The service said nothing of what it was asked, so it is asked again with a later look. */
+const ASKED_LATER: ReadonlySet<ConnectHostRefusalKind> = new Set([
+  "unreachable",
+  "unavailable",
+  "too-many",
+  "no-sign-in",
+  "not-signed-in",
+] satisfies ReadonlyArray<ConnectHostRefusalKind>);
 /** It begins another row only where something was wrong with the one it had. */
 const ROWS_AT_ONCE = 4;
 
@@ -109,6 +131,8 @@ const NAMES = {
   /** Since when something of a row is missing here, and when it was last asked for. */
   missing: "missing",
   deleted: "deleted",
+  /** What the person deleted that the service has not let go of yet, as `Going`. */
+  going: "going",
 } as const;
 
 type MissingSince = readonly [since: number, asked: number];
@@ -121,6 +145,13 @@ interface Missing {
 }
 const placesIn = (missing: Missing | undefined): number =>
   (missing?.gaps ?? []).reduce((sum, { from, to }) => sum + to - from + 1, 0);
+/** Files of an artifact that the person deleted, until the service has let go of them. */
+interface Going {
+  /** What its note in this computer's row is found by. */
+  readonly id: string;
+  readonly artifact: ConnectLibraryNote["artifact"];
+  readonly files: ReadonlyArray<LibraryGoneFile>;
+}
 /** Since when it lacks something, or when that was last handed back, and whether sync was off then. */
 type Lacks = readonly [at: number, wasOff: boolean];
 
@@ -149,6 +180,7 @@ export class LibrarySync {
   #isReading = false;
   /** When a picture or a video was refused for want of room, and how much there was then. */
   #full: { readonly at: number; readonly bytes: number; readonly mostBytes: number } | undefined;
+  #going: ReadonlyArray<Going>;
 
   constructor(options: LibrarySyncOptions) {
     this.#options = options;
@@ -157,6 +189,7 @@ export class LibrarySync {
     this.#client = options.client;
     this.#vault = options.vault;
     this.#asked = new Map(this.#store.read<ReadonlyArray<[string, number]>>(NAMES.asked));
+    this.#going = this.#store.read(NAMES.going) ?? [];
   }
 
   /** What the service said last. */
@@ -283,14 +316,20 @@ export class LibrarySync {
     const notKept = await this.keepBack();
     if (notKept !== undefined) return notKept;
     const isLongDue = this.#isLongDue();
+    let notSent: LibraryStop | undefined;
     for (let turn = 0; turn < 2; turn += 1) {
       computer.writeDue(isLongDue);
-      const notSent = await this.#push();
-      if (notSent !== undefined) return notSent;
+      notSent = await this.#push();
       // Said once more where a picture before it had no room and took it along.
-      if (computer.plan()?.when !== "now") break;
+      if (notSent !== undefined || computer.plan()?.when !== "now") break;
     }
-    return await this.#askForMissing();
+    // A note has room where nothing else has, and what it says is deleted makes some.
+    if (notSent !== undefined && notSent !== "full" && notSent !== "off") return notSent;
+    const going = this.#going.length;
+    const notGone = await this.#letGo();
+    const why = notGone ?? (this.#going.length < going ? undefined : notSent);
+    if (why !== undefined && why !== "waits") return why;
+    return (await this.#askForMissing()) ?? why;
   }
 
   async #readLists(
@@ -356,6 +395,7 @@ export class LibrarySync {
 
   #setDeleted(deleted: LibraryDeleted): void {
     this.#store.write(NAMES.deleted, deleted);
+    this.#setGoing([]);
     this.#computer.endRow();
   }
 
@@ -651,6 +691,7 @@ export class LibrarySync {
         // It may have no right to that one.
         return reply.kind === "not-allowed" && !isOwn ? undefined : reply.kind;
       }
+      if (reply.value === "done" && isOwn && file.kind === "note") this.#goesAgain(number);
       if (reply.value === "done" || reply.value === "taken") continue;
       return isOwn ? this.#stopAt(reply.value) : undefined;
     }
@@ -875,6 +916,140 @@ export class LibrarySync {
       const isTakenBack = this.#computer.row === row && last() < said;
       if (!isTakenBack || turn > 0) return why;
     }
+  }
+
+  // Deleting an artifact.
+
+  #setGoing(going: ReadonlyArray<Going>): void {
+    this.#going = going;
+    this.#store.write(NAMES.going, going.length === 0 ? undefined : going);
+  }
+
+  /** Whether the service has not let go yet of something that the person deleted of an artifact. */
+  isGoing = (canvasId: string): boolean =>
+    this.#going.some(({ artifact }) => artifact.canvasId === canvasId);
+
+  /** All that it has not let go of, by what each deletion is of. */
+  get going(): ReadonlyArray<{ readonly files: ReadonlyArray<LibraryFilePoint> }> {
+    return this.#going;
+  }
+
+  /**
+   * Deletes these files of an artifact for good. What does not get there now
+   * goes with a later look, and what is sent of the artifact later stays. From
+   * the moment that it is `certain` it goes on by itself, after a restart too.
+   * `isPart` when the service keeps some, which this computer has no right to.
+   */
+  async delete(
+    artifact: ConnectLibraryNote["artifact"],
+    points: ReadonlyArray<LibraryFilePoint>,
+    certain: () => void = () => undefined,
+  ): Promise<{ readonly why: LibraryStop | undefined; readonly isPart: boolean }> {
+    const files: LibraryGoneFile[] = [];
+    for (const [at, point] of points.entries()) {
+      if (at % READ_AT_ONCE === READ_AT_ONCE - 1) await turnOver();
+      const previous = this.#computer.heldAt(point)?.file.previous;
+      const text = this.#store.textDigest(point.row, point.number);
+      if (previous !== undefined && text !== undefined) files.push({ ...point, previous, text });
+    }
+    const going = [...this.#going];
+    for (let from = 0; from < files.length; from += CONNECT_LIBRARY_MAX_GONE) {
+      const some = files.slice(from, from + CONNECT_LIBRARY_MAX_GONE);
+      going.push({ id: crypto.randomUUID(), artifact, files: some });
+    }
+    this.#setGoing(going);
+    certain();
+    const kept = new Set<string>();
+    const why = await this.#letGo(kept);
+    return { why, isPart: kept.has(artifact.canvasId) };
+  }
+
+  /** The service was put back to before it had this note, so it may have those files again too. */
+  #goesAgain(number: number): void {
+    const row = this.#computer.row ?? "";
+    const kept = this.#store.file(row, number);
+    const signed = this.#store.signed(row, number);
+    if (kept?.kind !== "locked" || kept.queueId === undefined || signed === undefined) return;
+    const { queueId: id } = kept;
+    const text = decodeConnectLibraryLockedText(signed.text);
+    if (kept.file.holds.kind !== "note" || !("gone" in text)) return;
+    if (this.#going.some((each) => each.id === id)) return;
+    const digests = kept.file.holds.gone.map(({ digest }) => digest);
+    const files = text.gone.files.map((file, at) => ({ ...file, digest: digests[at] ?? "" }));
+    this.#setGoing([...this.#going, { id, artifact: text.gone.artifact, files }]);
+  }
+
+  /**
+   * Has the service let go of what the person deleted, one note after another.
+   * While it is off here no note goes out, and those that are there still do
+   * their work. Where it does not get to that, it is asked again with the next
+   * look, and nothing else waits for it. `kept` is told of the artifacts that
+   * it will keep something of.
+   */
+  async #letGo(kept?: Set<string>): Promise<LibraryStop | undefined> {
+    for (const { artifact, files, id } of this.#going) {
+      const isSaid = this.#computer.written(id)?.sent === true;
+      if (!isSaid && !this.#options.isOn()) continue;
+      const note = await this.#sayGone({ artifact, files, id });
+      if (typeof note === "string" && note !== "nothing") return note;
+      const came = note === "nothing" ? "gone" : await this.#drop(note, files);
+      if (came === "later") return undefined;
+      if (came === "kept") kept?.add(artifact.canvasId);
+      this.#setGoing(this.#going.filter((each) => each.id !== id));
+    }
+    return undefined;
+  }
+
+  /** Where the note about it is, once the service has that, or `nothing` where none is needed. */
+  async #sayGone({
+    artifact,
+    files,
+    id: queueId,
+  }: Going): Promise<{ readonly number: number } | "nothing" | LibraryStop> {
+    const computer = this.#computer;
+    let isNothing = false;
+    let why: LibraryStop | undefined;
+    if (computer.written(queueId)?.sent !== true) {
+      why = await this.say(() => {
+        if (computer.written(queueId) !== undefined) return;
+        computer.writeDue(false);
+        isNothing = computer.writeNote({ queueId, artifact, files }) === "nothing";
+      });
+    }
+    const at = computer.written(queueId);
+    if (at?.sent === true) return at;
+    return isNothing ? "nothing" : (why ?? "waits");
+  }
+
+  /**
+   * Asked for each row by itself, since one that this computer has no right to
+   * has all of them refused. `kept` where the service does not let go of some.
+   */
+  async #drop(
+    { number }: { readonly number: number },
+    files: ReadonlyArray<LibraryGoneFile>,
+  ): Promise<"gone" | "kept" | "later"> {
+    const note = { row: this.#computer.row ?? "", number };
+    // Another file may have come to that place since, and nobody means that one.
+    const there = files.filter((file) => this.#computer.heldAt(file)?.sent === true);
+    let came: "gone" | "kept" = "gone";
+    for (const [row, some] of Map.groupBy(there, (file) => file.row)) {
+      const places = some.map((file) => ({ row, number: file.number }));
+      const reply = await this.#client.drop({ note, files: places });
+      if (reply.status === "refused" && ASKED_LATER.has(reply.kind)) return "later";
+      if (reply.status === "ok" && reply.value === "done") this.#noteGone(some);
+      else came = "kept";
+    }
+    return came;
+  }
+
+  /** There is that much more room now, which the service did not say in its last answer. */
+  #noteGone(files: ReadonlyArray<LibraryFilePoint>): void {
+    const state = this.#state;
+    if (state === undefined) return;
+    const gone = files.reduce((sum, file) => sum + (this.#computer.heldAt(file)?.size ?? 0), 0);
+    const bytes = Math.max(0, state.space.bytes - gone);
+    this.#state = { ...state, space: { ...state.space, bytes } };
   }
 
   // Taking others off.

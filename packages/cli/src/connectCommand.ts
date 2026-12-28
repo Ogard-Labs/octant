@@ -64,6 +64,10 @@ export function resolveConnectCliCommand(
   const [action, target, ...rest] = positional;
   const only = (...allowed: readonly string[]): boolean =>
     Object.keys(flags).every((flag) => allowed.includes(flag));
+  if (action === "library") {
+    const library = resolveConnectLibraryCliCommand(target, flags, rest);
+    return library === undefined ? undefined : { action, library };
+  }
   if (rest.length !== 0) return undefined;
   switch (action) {
     case "sign-in": {
@@ -110,10 +114,6 @@ export function resolveConnectCliCommand(
       if (target === undefined) return { action };
       const code = connectJoinCodeFrom(target);
       return code === undefined ? undefined : { action, code };
-    }
-    case "library": {
-      const library = resolveConnectLibraryCliCommand(target, flags);
-      return library === undefined ? undefined : { action, library };
     }
     case "decline":
     case "put-back":

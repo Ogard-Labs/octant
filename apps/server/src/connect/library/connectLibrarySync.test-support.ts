@@ -41,6 +41,9 @@ import { exampleEntry, exampleHostSignature } from "./connectLibraryVectors.test
 interface Kept {
   readonly kind: "keys" | "locked" | "dropped";
   readonly bytes: Uint8Array;
+  /** Its turn among all that was ever sent. */
+  readonly turn: number;
+  readonly by: string;
 }
 interface KeptRow {
   readonly list: string;
@@ -90,6 +93,13 @@ export class TestService {
   now = Date.parse("2026-12-27T10:00:00.000Z");
   /** Files that it does not hand out. */
   readonly hides = new Set<string>();
+  /** Rows that nobody but the computer whose they are has a right to. */
+  readonly keepsApart = new Set<string>();
+  /** The next files that are dropped are gone, and that answer does not come back. */
+  losesDrop = false;
+  /** What a request to drop files, and nothing else, is answered with. */
+  dropDown: ConnectHostRefusalKind | undefined;
+  #turns = 0;
 
   get entries(): ConnectCircleEntry[] {
     return this.lists.at(-1) ?? [];
@@ -165,6 +175,7 @@ export class TestService {
         return asking((own) => this.#add(file, own));
       },
       over: (said) => asking(() => this.#end(said)),
+      drop: (asked) => asking((own) => this.#drop(asked, own)),
       order: (goes) =>
         asking(() => {
           const at = this.now + 7 * 24 * 60 * 60_000;
@@ -235,10 +246,41 @@ export class TestService {
     }
     if (found.entry === own && number > found.newest + 1) return ok("not-next");
     if (found.files.has(number)) return ok("taken");
-    found.files.set(number, { kind: kind === "keys" ? "keys" : "locked", bytes });
+    this.#turns += 1;
+    const turn = this.#turns;
+    found.files.set(number, { kind: kind === "keys" ? "keys" : "locked", bytes, turn, by: own });
     found.newest = Math.max(found.newest, number);
     if (this.losesAnswer) {
       this.losesAnswer = false;
+      return refused("unreachable");
+    }
+    return ok("done");
+  }
+
+  /** What the real one checks of it, but for how a computer came by its right to a row. */
+  #drop({ files, note }: Parameters<ConnectLibraryClient["drop"]>[0], own: string): Answer {
+    if (this.dropDown !== undefined) return refused(this.dropDown);
+    const says = this.rows.get(note.row);
+    const saying = says?.files.get(note.number);
+    if (says === undefined || saying === undefined) return refused("not-found");
+    if (says.entry !== own || saying.by !== own || saying.kind !== "locked") {
+      return refused("not-allowed");
+    }
+    const gone: Array<() => void> = [];
+    for (const { number, row } of files) {
+      const its = this.rows.get(row);
+      const mayDrop = its?.entry === own || !this.keepsApart.has(row);
+      if (its === undefined || !mayDrop) return refused("not-allowed");
+      const file = its.files.get(number);
+      if (file === undefined || file.kind === "dropped") continue;
+      const isBefore = row === note.row ? number < note.number : file.turn <= saying.turn;
+      if (file.kind === "keys" || !isBefore) return refused("not-allowed");
+      const dropped = { ...file, kind: "dropped", bytes: new Uint8Array() } as const;
+      gone.push(() => its.files.set(number, dropped));
+    }
+    for (const drop of gone) drop();
+    if (this.losesDrop) {
+      this.losesDrop = false;
       return refused("unreachable");
     }
     return ok("done");

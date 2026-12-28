@@ -130,7 +130,7 @@ describe("what an artifact shows", () => {
     await laptop.does(EVERYTHING);
     await settleHosts(studio, laptop);
     expect(laptop.synced()).toHaveLength(30);
-    expect(laptop.enclosures.coming().things).toBe(0);
+    expect(laptop.enclosures.coming(() => true).things).toBe(0);
     expect(laptop.enclosures.offers()).toHaveLength(30);
   });
 

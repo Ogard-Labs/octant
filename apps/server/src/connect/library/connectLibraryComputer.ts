@@ -9,6 +9,7 @@ import {
   type ConnectLibraryKeyFile,
   type ConnectLibraryListPoint,
   type ConnectLibraryLockedText,
+  type ConnectLibraryNote,
   type ConnectLibraryPiece,
   type ConnectLibraryShows,
   type ConnectLibraryStatement,
@@ -147,6 +148,16 @@ export type LibraryEnclosing =
   | { readonly shows: ConnectLibraryShows }
   | { readonly piece: ConnectLibraryPiece; readonly data: Uint8Array };
 
+/** One file of the library, by its place and what it is. */
+export interface LibraryFilePoint extends Place {
+  readonly digest: string;
+}
+/** One that is deleted for good, with what a note says of it. */
+export type LibraryGoneFile = LibraryFilePoint & {
+  readonly previous: string;
+  readonly text: string;
+};
+
 /** Where it was written, or why that has to wait. */
 type Wrote = { readonly number: number } | "list" | "key-file" | "too-large";
 
@@ -163,7 +174,8 @@ const KEY_FILES_AT_ONCE = 4;
 /** How much of what waited for its key is opened before anything else gets its turn. */
 const OPENED_AT_ONCE_BYTES = 8 * 1024 * 1024;
 
-const turnOver = () => new Promise<void>((resolve) => setImmediate(resolve));
+/** Lets whatever else waits on this computer go first. */
+export const turnOver = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 export class LibraryComputer {
   readonly #store: LibraryStore;
@@ -924,6 +936,34 @@ export class LibraryComputer {
     if (kept?.kind === "locked" && this.#signed(place, kept) !== undefined) return wrote;
     this.takeBack(place);
     return "unread";
+  }
+
+  /**
+   * Signs a note into its row that these files of an artifact are deleted for
+   * good. A place that has another file by now is left out, and the answer is
+   * `nothing` when that leaves none.
+   */
+  writeNote({
+    artifact,
+    files,
+    queueId,
+  }: {
+    readonly queueId: string;
+    readonly artifact: ConnectLibraryNote["artifact"];
+    readonly files: ReadonlyArray<LibraryGoneFile>;
+  }): Wrote | "nothing" {
+    const named = files.flatMap(({ digest, ...file }) =>
+      this.heldAt({ ...file, digest }) === undefined ? [] : [file],
+    );
+    if (named.length === 0) return "nothing";
+    const gone = { artifact, files: named };
+    return this.#add({ queueId, says: () => ({ format: CONNECT_LIBRARY_FILE_FORMAT, gone }) });
+  }
+
+  /** That very file, where it is the one that is held at its place. */
+  heldAt({ digest, number, row }: LibraryFilePoint): KeptLockedFile | undefined {
+    const kept = this.#store.file(row, number);
+    return kept?.kind === "locked" && kept.file.digest === digest ? kept : undefined;
   }
 
   /**

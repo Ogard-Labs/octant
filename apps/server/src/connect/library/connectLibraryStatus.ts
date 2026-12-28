@@ -6,12 +6,14 @@ import type {
   ConnectLibraryHostCode,
   ConnectLibraryHostComputer,
   ConnectLibraryHostQuestion,
+  ConnectLibraryHostRoomLevel,
   ConnectLibraryHostStatus,
   ConnectLibraryStanding,
 } from "@octant/contracts/connect-library-host";
 import type { ConnectLibraryState } from "@octant/contracts/connect-library-store";
 import type { UtcTimestamp } from "@octant/contracts/events";
 import type { ConnectEntryId, ConnectHostRefusalKind } from "@octant/contracts/octant-connect";
+import { libraryRoomLevel } from "@octant/domain/connect-library-enclosures";
 import type { LibraryQuestion } from "@octant/domain/connect-library-recovery";
 import type { LibraryStanding } from "@octant/domain/connect-library-standing";
 import type { LibraryComputer } from "./connectLibraryComputer";
@@ -37,6 +39,8 @@ export interface LibraryStatusGiven {
   readonly takingIn: { readonly done: number; readonly total: number } | undefined;
   readonly lookedAt: number | undefined;
   readonly why: LibraryStop | undefined;
+  /** How little room the person was told is left. */
+  readonly roomSaid: ConnectLibraryHostRoomLevel | undefined;
   /** What of the pictures, videos and fonts is not where it should be yet. */
   readonly enclosures: ConnectLibraryHostStatus["enclosures"];
   readonly deleted: LibraryDeleted | undefined;
@@ -86,9 +90,7 @@ export function libraryHostStatus(given: LibraryStatusGiven): ConnectLibraryHost
     ...(lookedAt === undefined ? {} : { lookedAt: timeOf(lookedAt) }),
     waiting: isOn ? waiting : 0,
     ...(reading === undefined ? {} : { reading }),
-    ...(state === undefined
-      ? {}
-      : { space: { bytes: state.space.bytes, mostBytes: state.space.mostBytes } }),
+    ...(state === undefined ? {} : { space: spaceOf(state, given) }),
     ...(given.enclosures === undefined || !isOn ? {} : { enclosures: given.enclosures }),
     computers,
     // One that was in what somebody deleted opens nothing.
@@ -105,6 +107,16 @@ export function libraryHostStatus(given: LibraryStatusGiven): ConnectLibraryHost
     ...(state?.goesAt === undefined ? {} : { goesAt: state.goesAt }),
     ...(given.otherStore === undefined || isOn ? {} : { otherStore: given.otherStore }),
   };
+}
+
+function spaceOf(
+  { space: { bytes, mostBytes } }: ConnectLibraryState,
+  { enclosures, isOn, roomSaid, why }: LibraryStatusGiven,
+): NonNullable<ConnectLibraryHostStatus["space"]> {
+  const waits = why === "full" || enclosures?.withoutRoom !== undefined;
+  const level = isOn ? libraryRoomLevel({ bytes, mostBytes }, waits) : undefined;
+  if (level === undefined) return { bytes, mostBytes };
+  return { bytes, mostBytes, level, ...(roomSaid === level ? { isSaid: true as const } : {}) };
 }
 
 const timeOf = (at: number): UtcTimestamp => new Date(at).toISOString() as UtcTimestamp;

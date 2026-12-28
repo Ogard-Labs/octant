@@ -15,7 +15,14 @@ import {
   TEST_MS,
   type Computer,
 } from "../connectHost.test-support";
-import { stopTestHosts, TestHost } from "./connectLibraryService.test-support";
+import {
+  digestOf,
+  madePicture,
+  picture,
+  seen,
+  stopTestHosts,
+  TestHost,
+} from "./connectLibraryService.test-support";
 import { forgetTestFolders } from "./connectLibrarySync.test-support";
 
 afterEach(async () => {
@@ -56,7 +63,8 @@ it(
     }
     // Nobody asks again: Connect tells each one that the other wrote something.
     await inStep(laptop, "Lighthouse");
-    await laptop.library.write("Orchard");
+    const cover = madePicture(laptop.library, picture(50_000));
+    const orchard = await laptop.library.write("Orchard", { shows: [cover.block] });
     await inStep(studio, "Lighthouse", "Orchard");
     const names = studio.library.library.status().computers.map(({ entryId, name }) => ({
       entryId,
@@ -67,6 +75,29 @@ it(
       { entryId: entryOf(studio), name: "Studio" },
       { entryId: entryOf(laptop), name: "Laptop" },
     ]);
+
+    // One of them goes from there for good, from a computer that did not send it.
+    await vi.waitFor(
+      async () => expect(await seen(studio.library, orchard, cover)).toBe(digestOf(cover.bytes)),
+      10_000,
+    );
+    const bytes = () => studio.library.library.status().space?.bytes ?? 0;
+    const before = bytes();
+    const { canvasId } = orchard;
+    expect(await studio.library.does({ kind: "delete-artifact", canvasId })).toMatchObject({
+      deletion: "done",
+    });
+    const shown = { status: "deleted", deletedOn: "Studio" };
+    await vi.waitFor(() => {
+      for (const { library } of [studio, laptop]) {
+        expect(library.shownAs(String(canvasId))).toEqual(shown);
+        expect(library.standing()).toBe("in-step");
+      }
+    }, 10_000);
+    const { room } = await studio.library.does({ kind: "list-room" });
+    expect(room).toMatchObject({ artifacts: [{ title: "Lighthouse" }], goingBytes: 0 });
+    expect(room?.shutBytes).toBe(0);
+    expect(bytes()).toBeLessThan(before - 50_000);
 
     const { code = "" } = await studio.library.does({ kind: "make-code" });
     await studio.library.does({ kind: "keep-code", typed: code.slice(-9) });
@@ -84,7 +115,7 @@ it(
     expect((await signIn(bought.host, at)).standing).toEqual({ kind: "in" });
     await connected(bought.host);
     await bought.library.does({ kind: "use-code", code });
-    await inStep(bought, "Lighthouse", "Orchard", "Windmill");
+    await inStep(bought, "Lighthouse", "Windmill");
 
     await bought.library.does({ kind: "delete-everything" });
     expect(bought.library.library.status()).toMatchObject({
@@ -92,7 +123,7 @@ it(
       deleted: { here: true },
       space: { bytes: 0 },
     });
-    expect(bought.library.synced()).toEqual(["Lighthouse", "Orchard", "Windmill"]);
+    expect(bought.library.synced()).toEqual(["Lighthouse", "Windmill"]);
   },
   TEST_MS,
 );

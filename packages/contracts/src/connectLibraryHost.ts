@@ -1,9 +1,10 @@
 import { Schema } from "effect";
+import { CanvasId } from "./canvas";
 import { ConnectLibraryCodeGone } from "./connectLibrary";
 import { ConnectLibraryStanding } from "./connectLibraryStanding";
 import { UtcTimestamp } from "./events";
 import { ConnectEntryId, ConnectHostRefusalKind, ConnectMemberKey } from "./octantConnect";
-import { NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
+import { NonNegativeInt, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 
 export { ConnectLibraryStanding };
 
@@ -58,6 +59,10 @@ export type ConnectLibraryHostCode = typeof ConnectLibraryHostCode.Type;
 const Enclosures = Schema.Struct({ things: NonNegativeInt, bytes: NonNegativeInt });
 export type ConnectLibraryHostEnclosures = typeof Enclosures.Type;
 
+/** `low` from four fifths of the room on, and `full` once something waits for some. */
+export const ConnectLibraryHostRoomLevel = Schema.Literals(["low", "full"]);
+export type ConnectLibraryHostRoomLevel = typeof ConnectLibraryHostRoomLevel.Type;
+
 export const ConnectLibraryHostStatus = Schema.Struct({
   standing: ConnectLibraryStanding,
   /** Whether the service keeps a library for this account. Absent until it was asked. */
@@ -69,7 +74,15 @@ export const ConnectLibraryHostStatus = Schema.Struct({
   /** Changes made here that the service does not have yet. */
   waiting: NonNegativeInt,
   reading: Schema.optional(Schema.Struct({ done: NonNegativeInt, total: NonNegativeInt })),
-  space: Schema.optional(Schema.Struct({ bytes: NonNegativeInt, mostBytes: NonNegativeInt })),
+  space: Schema.optional(
+    Schema.Struct({
+      bytes: NonNegativeInt,
+      mostBytes: NonNegativeInt,
+      level: Schema.optional(ConnectLibraryHostRoomLevel),
+      /** A window on this computer has told the person that. */
+      isSaid: Schema.optional(Schema.Literal(true)),
+    }),
+  ),
   /** Pictures, videos and fonts that are not where they should be yet. They go after all text. */
   enclosures: Schema.optional(
     Schema.Struct({
@@ -140,6 +153,12 @@ export const ConnectLibraryHostCommand = Schema.Union([
   /** Every row after seven days, for a person with no computer that has a right to them. */
   Schema.Struct({ kind: Schema.Literal("order-deletion") }),
   Schema.Struct({ kind: Schema.Literal("stop-deletion") }),
+  /** Which artifacts take up how much of the room. */
+  Schema.Struct({ kind: Schema.Literal("list-room") }),
+  /** One artifact, with every version that this computer knows of, and what those show. */
+  Schema.Struct({ kind: Schema.Literal("delete-artifact"), canvasId: CanvasId }),
+  /** The person was told how little room is left, so no other window says it again. */
+  Schema.Struct({ kind: Schema.Literal("room-said"), level: ConnectLibraryHostRoomLevel }),
 ]);
 export type ConnectLibraryHostCommand = typeof ConnectLibraryHostCommand.Type;
 export const decodeConnectLibraryHostCommand = Schema.decodeUnknownSync(
@@ -161,6 +180,8 @@ export const ConnectLibraryHostRefusalKind = Schema.Union([
     "library-paused",
     /** It cannot be written yet, since something else has to be there first. */
     "library-waits",
+    /** Another computer has not given this one its keys, so what it sent cannot be told apart. */
+    "library-needs-keys",
     /** What was typed is no recovery code, or not the end of the one that was shown. */
     "code-mistyped",
     /** No library here was opened with that code. */
@@ -180,6 +201,35 @@ export const ConnectLibraryHostQuestion = Schema.Struct({
 });
 export type ConnectLibraryHostQuestion = typeof ConnectLibraryHostQuestion.Type;
 
+/** How many artifacts are listed by themselves. */
+export const CONNECT_LIBRARY_HOST_MOST_LISTED = 1_000;
+
+const RoomOfArtifact = Schema.Struct({
+  canvasId: CanvasId,
+  /** Absent where it is not on this computer: deleted here for good, or still to come. */
+  title: Schema.optional(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(500))),
+  isPurged: Schema.optional(Schema.Literal(true)),
+  versions: NonNegativeInt,
+  bytes: PositiveInt,
+});
+
+/** What takes up the room there, as far as this computer can read it. */
+export const ConnectLibraryHostRoom = Schema.Struct({
+  /** The largest first, each with its pictures, videos, fonts and comments. */
+  artifacts: Schema.Array(RoomOfArtifact).check(
+    Schema.isMaxLength(CONNECT_LIBRARY_HOST_MOST_LISTED),
+  ),
+  /** Those that are smaller than all of these. */
+  others: Schema.optional(Schema.Struct({ artifacts: PositiveInt, bytes: PositiveInt })),
+  /** Key files, and notes about what was deleted. */
+  ownBytes: NonNegativeInt,
+  /** Deleted, and not gone from there yet. */
+  goingBytes: NonNegativeInt,
+  /** What this computer cannot read. */
+  shutBytes: NonNegativeInt,
+});
+export type ConnectLibraryHostRoom = typeof ConnectLibraryHostRoom.Type;
+
 export const ConnectLibraryHostAnswer = Schema.Union([
   Schema.Struct({
     status: Schema.Literal("ok"),
@@ -188,6 +238,13 @@ export const ConnectLibraryHostAnswer = Schema.Union([
     /** Shown once. */
     code: Schema.optional(Schema.String.check(Schema.isMaxLength(100))),
     asks: Schema.optional(Schema.Array(ConnectLibraryHostQuestion).check(Schema.isMaxLength(300))),
+    room: Schema.optional(ConnectLibraryHostRoom),
+    /**
+     * Whether the artifact is gone from there, or goes as soon as Octant Connect
+     * answers. `partly` where a computer sent some of it that this one has no
+     * right to delete for.
+     */
+    deletion: Schema.optional(Schema.Literals(["done", "waits", "partly"])),
   }),
   Schema.Struct({
     status: Schema.Literal("refused"),

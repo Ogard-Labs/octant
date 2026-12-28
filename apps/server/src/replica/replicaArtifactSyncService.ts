@@ -1130,6 +1130,19 @@ export class ReplicaArtifactSyncService {
   }
 
   /**
+   * The person deletes an artifact from the library that sync keeps it in.
+   * What is queued of it does not go out any more. A version, a comment or an
+   * answer made later is queued as always.
+   */
+  withdraw(canvasId: CanvasId): void {
+    const versionId = this.#ports.canvas(canvasId)?.currentVersion.versionId;
+    this.#ports.journal.append({
+      eventName: REPLICA_ARTIFACT_EVENT_NAMES.withdrawn,
+      payload: { canvasId, ...(versionId === undefined ? {} : { versionId }) },
+    });
+  }
+
+  /**
    * Queue a tombstone for an artifact a person deleted on this host, taken
    * from every head this host knows, and publish it. Never throws.
    */
@@ -1557,7 +1570,7 @@ export class ReplicaArtifactSyncService {
         queueId: next.queueId,
         build: (origin) => replicaCanvasEntryFor(next, origin),
       });
-      if (outcome.status === "published") continue;
+      if (outcome.status === "published" || outcome.status === "withdrawn") continue;
       if (outcome.status === "not-configured") return;
       // One receipt per reason: a retry on the interval that fails the same
       // way says nothing new.
@@ -1777,7 +1790,7 @@ function commentChangeOf(event: CanvasCommentEvent): ReplicaCommentChange | unde
 
 /** The entry a queued artifact becomes at one slot. Rebuilt at the same slot it is the same bytes. */
 export function replicaArtifactEntryFor(
-  queued: ReplicaArtifactQueued,
+  queued: Pick<ReplicaArtifactQueued, "kind" | "artifact" | "parents" | "bundle">,
   origin: ReplicaArtifactEntry["origin"],
 ): ReplicaArtifactEntry {
   const bundle = decodeArtifactBundle(JSON.parse(encodeArtifactBundle(queued.bundle)));

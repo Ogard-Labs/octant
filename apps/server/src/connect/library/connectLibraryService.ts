@@ -11,13 +11,16 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import type { ConnectLibraryNote } from "@octant/contracts/connect-library";
 import type {
   ConnectLibraryHostAnswer,
   ConnectLibraryHostCommand,
   ConnectLibraryHostRefusalKind,
+  ConnectLibraryHostRoomLevel,
   ConnectLibraryHostStatus,
 } from "@octant/contracts/connect-library-host";
 import type { ConnectLibraryState } from "@octant/contracts/connect-library-store";
+import type { CanvasId } from "@octant/contracts/canvas";
 import type { ConnectEntryId, ConnectHostRefusalKind } from "@octant/contracts/octant-connect";
 import type { ReplicaInstanceId } from "@octant/contracts/replica-entry";
 import { isLibraryCodeEnd } from "@octant/domain/connect-library-forms";
@@ -40,12 +43,17 @@ import type {
   ReplicaArtifactReconciler,
 } from "../../replica/replicaMembershipService";
 import { ConnectLibraryClient, type LibraryAsk } from "./connectLibraryClient";
-import { LibraryComputer, type LibraryPieces } from "./connectLibraryComputer";
+import { LibraryComputer, turnOver, type LibraryPieces } from "./connectLibraryComputer";
 import { LibraryEnclosures, type ConnectLibraryEnclosures } from "./connectLibraryEnclosures";
 import { libraryCodeKeys, makeLibraryCode } from "./connectLibraryKeys";
 import {
+  libraryDeletions,
+  libraryFilesOf,
   libraryMembership,
   libraryReads,
+  libraryRoom,
+  libraryRowMember,
+  libraryRowName,
   libraryShown,
   libraryUnread,
   libraryVersions,
@@ -108,6 +116,10 @@ export interface ConnectLibraryArtifacts {
     readonly since?: string | undefined;
     readonly most: number;
   }) => number;
+  /** The version of an artifact that stands in a thread here. */
+  readonly standsHere: (canvasId: string) => string | undefined;
+  /** Nothing goes out any more of what is queued of an artifact now. */
+  readonly withdraw: (canvasId: string) => void;
 }
 
 export interface ConnectLibraryServiceOptions {
@@ -148,6 +160,8 @@ const NAMES = {
   codes: "codes-seen",
   /** What each computer called itself, which goes on after what it wrote was deleted. */
   names: "names",
+  /** How little room the person was told is left. */
+  roomSaid: "room-said",
 } as const;
 
 interface Engine {
@@ -224,8 +238,6 @@ const TAKES_NOBODY_OFF: ReadonlySet<LibraryStop> = new Set([
   "not-signed-in",
   "not-allowed",
 ] satisfies ReadonlyArray<LibraryStop>);
-
-const turnOver = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 export class ConnectLibraryService {
   readonly #options: ConnectLibraryServiceOptions;
@@ -492,6 +504,7 @@ export class ConnectLibraryService {
       this.#noteCodes(opened, computer);
       this.#noteNames(opened, computer);
     }
+    this.#noteRoom(opened);
     if (isFirst && opened.lookedAt !== undefined) this.#host?.keepsChanged();
     return why;
   }
@@ -512,6 +525,14 @@ export class ConnectLibraryService {
     const names = new Map([...had, ...libraryNames({ computer, store })]);
     const isSame = [...names].every(([member, name]) => had.get(member) === name);
     if (!isSame) store.write(NAMES.names, [...names]);
+  }
+
+  /** Once there is more room again, the person is told anew when that is used up. */
+  #noteRoom({ store }: Opened): void {
+    const said = store.read<ConnectLibraryHostRoomLevel>(NAMES.roomSaid);
+    if (said === undefined) return;
+    const level = this.status().space?.level;
+    if (level !== said && level !== "full") store.write(NAMES.roomSaid, level);
   }
 
   #namesIn(store: LibraryStore | undefined): ReadonlyMap<string, string> {
@@ -709,7 +730,30 @@ export class ConnectLibraryService {
       refused = all;
       if (kept.size === before || unread.length <= READS_AT_ONCE) break;
     }
-    return { kept: [...kept.values()], refused };
+    const deleted = this.#takeInDeletions();
+    return { kept: [...kept.values(), ...deleted.kept], refused: [...refused, ...deleted.refused] };
+  }
+
+  /** What was deleted for good shows as deleted here, once all that came before that is here. */
+  #takeInDeletions(): ReturnType<ReplicaArtifactReconciler["reconcile"]> {
+    const { artifacts, displayName } = this.#options;
+    const view = this.isOn ? this.#viewNow() : undefined;
+    if (view === undefined) return { kept: [], refused: [] };
+    const names = this.#namesIn(view.store);
+    const reads = libraryDeletions(view, {
+      holds: artifacts.membership().holds,
+      artifacts: artifacts.state(),
+      standsHere: artifacts.standsHere,
+      nameOf: (row) =>
+        row === view.computer.row
+          ? displayName()
+          : (names.get(libraryRowMember(view, row) ?? "") ??
+            libraryRowName(view.store, row) ??
+            // It never sent anything that says what it is called.
+            "another computer"),
+    });
+    if (reads.length === 0) return { kept: [], refused: [] };
+    return artifacts.reconciler.reconcile({ reads, listed: this.#shownNow(view).listed });
   }
 
   async #publish(
@@ -721,6 +765,8 @@ export class ConnectLibraryService {
     if (opened === undefined || typeof engine === "string") {
       return { status: "failed", reason: "key-unavailable" };
     }
+    const { queue } = this.#options.artifacts.state();
+    if (!queue.some((queued) => queued.queueId === queueId)) return { status: "withdrawn" };
     const displayName = this.#options.displayName();
     const had = engine.computer.row;
     const sent = await engine.sync.publish({ queueId, displayName, build: build as never });
@@ -989,6 +1035,10 @@ export class ConnectLibraryService {
         this.#made = { code: makeLibraryCode(), at: this.#now() };
         return { code: this.#made.code };
       }
+      case "room-said": {
+        this.#open()?.store.write(NAMES.roomSaid, command.level);
+        return {};
+      }
       default:
         return await this.#inTime("library-busy", () => this.#act(command));
     }
@@ -997,7 +1047,7 @@ export class ConnectLibraryService {
   async #act(
     command: Exclude<
       ConnectLibraryHostCommand,
-      { readonly kind: "look" | "count" | "turn-off" | "make-code" }
+      { readonly kind: "look" | "count" | "turn-off" | "make-code" | "room-said" }
     >,
   ): Promise<Outcome> {
     switch (command.kind) {
@@ -1016,6 +1066,13 @@ export class ConnectLibraryService {
       }
       case "delete-everything":
         return await this.#deleteEverything();
+      case "list-room": {
+        const read = await this.#readNow();
+        if (typeof read === "string") return read;
+        return { room: libraryRoom(read.view, this.#options.artifacts.state()) };
+      }
+      case "delete-artifact":
+        return await this.#deleteArtifact(command.canvasId);
       case "order-deletion":
       case "stop-deletion": {
         const host = this.#host;
@@ -1126,6 +1183,57 @@ export class ConnectLibraryService {
     this.#heard(opened, engine, await sync.look({ begins: true }), computer.row);
     this.soon();
     return {};
+  }
+
+  /** What is there now, for something that is done with it while it is on here. */
+  async #readNow(): Promise<
+    | { readonly opened: Opened; readonly engine: Engine; readonly view: LibraryView }
+    | ConnectLibraryHostRefusalKind
+  > {
+    const ready = await this.#ready();
+    if (typeof ready === "string") return ready === "not-found" ? "library-off" : ready;
+    const { engine, opened } = ready;
+    if (opened.on === undefined) return "library-off";
+    const had = engine.computer.row;
+    const looked = this.#heard(opened, engine, await engine.sync.look({ begins: true }), had);
+    if (isNotRead(looked)) return refusalOf(looked);
+    const view = this.#viewNow();
+    // It was deleted meanwhile, on another computer.
+    return opened.on === undefined || view === undefined ? "library-off" : { ...ready, view };
+  }
+
+  /**
+   * Every version of one artifact that this computer knows of, with all that
+   * they show. What was made meanwhile on another stays, and so does what is
+   * made of it from now on.
+   */
+  async #deleteArtifact(canvasId: string): Promise<Outcome> {
+    const read = await this.#readNow();
+    if (typeof read === "string") return read;
+    const { engine, opened, view } = read;
+    // What that computer sent may be of this artifact too, and nobody here can tell.
+    const needsKeys = this.status().computers.some(({ standing }) => standing === "needs-keys");
+    if (needsKeys) return "library-needs-keys";
+    const files = libraryFilesOf(view, canvasId);
+    if (files.length === 0) return "not-found";
+    const { artifacts } = this.#options;
+    const known = artifacts.state().artifact(canvasId as CanvasId);
+    const row = engine.computer.row ?? "";
+    const artifact = {
+      canvasId,
+      hostId: known?.originHostId ?? row,
+      projectName: known?.projectName ?? "Project",
+    } as ConnectLibraryNote["artifact"];
+    const { isPart, why } = await engine.sync.delete(artifact, files, () =>
+      artifacts.withdraw(canvasId),
+    );
+    this.#heard(opened, engine, why, row);
+    await this.#takeIn();
+    this.#settle();
+    // There may be room now for what had none.
+    this.soon();
+    if (engine.sync.isGoing(canvasId)) return { deletion: "waits" };
+    return { deletion: isPart ? "partly" : "done" };
   }
 
   async #deleteEverything(): Promise<Outcome> {
@@ -1258,10 +1366,11 @@ export class ConnectLibraryService {
       isSignedIn: account?.ended === false,
       isOn: opened?.on !== undefined,
       hasMoreToSend: opened?.on?.sends !== undefined,
-      waiting: artifacts.state().queue.length,
+      waiting: artifacts.state().queue.length + (engine?.sync.going.length ?? 0),
       takingIn: artifacts.restoring(),
       lookedAt: opened?.lookedAt,
       why: opened?.why,
+      roomSaid: opened?.store.read(NAMES.roomSaid),
       enclosures: view === undefined ? undefined : engine?.enclosures.status(view),
       deleted: opened?.store.read(NAMES.deleted),
       names: this.#namesIn(opened?.store),
