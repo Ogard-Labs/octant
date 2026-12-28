@@ -2264,6 +2264,10 @@ describe("SettingsView", () => {
     );
     expect(note).toHaveClass("settings-view__effective-note");
     expect(note).toHaveAttribute("data-visible-when-material", "opaque");
+    // It is the row's own sentence, so the row keeps its two columns.
+    const row = screen.getByRole("group", { name: "Transparency setting" });
+    expect(note.closest(".setrow-hint")).not.toBeNull();
+    expect(row.querySelector(".setrow-control")).not.toContainElement(note);
 
     rerender(
       <SettingsView

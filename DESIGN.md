@@ -441,7 +441,8 @@ system's Reduce transparency, high contrast and thermal pressure (the system's
 rich-animation hint, which reads false over screen sharing, is not a gate:
 transparency is a material, not an animation); a browser window never has it.
 While Transparency is chosen and the window is opaque, the row says why in one
-sentence that starts "Transparency is off because", naming the host's reason
+sentence that starts "Transparency is off because", in place of the sentence on
+what shows through and never as a line of its own (2026-12-28), naming the host's reason
 (Reduce transparency, Increase contrast, thermal pressure, an unsupported
 system) or, in a browser, that it has no translucent material. The desktop app
 logs the gate's inputs, and each change of them, to its log.

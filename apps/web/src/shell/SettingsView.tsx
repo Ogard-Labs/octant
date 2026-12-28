@@ -3111,12 +3111,28 @@ function AppearanceSection({ focusedSetting, props, capabilities }: AppearanceSe
       props.onSettingsChange({ sidebarBackground: next });
     }
   };
+  // The row's one sentence: what shows through, or why nothing does. The
+  // stylesheet knows when a chosen scope is not drawn, and swaps the two. As a
+  // line of its own the reason fell out of the row, under its control.
+  const offNote = props.glassOffNote ?? glassOffNote(null, false);
+  const transparencyWords = glassUnavailable ? (
+    offNote
+  ) : transparency === "off" ? (
+    TRANSPARENCY_WORDS.off
+  ) : (
+    <>
+      <span className="settings-view__effective-words">{TRANSPARENCY_WORDS[transparency]}</span>
+      <span className="settings-view__effective-note" data-visible-when-material="opaque">
+        {offNote}
+      </span>
+    </>
+  );
   const windowSection = () => (
     <SettingsSection title="Window">
       <div className="setgroup">
         {isAvailable("sidebar-material") ? (
           <SettingRow
-            description={TRANSPARENCY_WORDS[transparency]}
+            description={transparencyWords}
             focused={focusedSetting === settingId("sidebar-material")}
             label="Transparency"
             scope="app"
@@ -3137,15 +3153,6 @@ function AppearanceSection({ focusedSetting, props, capabilities }: AppearanceSe
                 Window
               </OctantToggleGroupItem>
             </OctantToggleGroup>
-            {glassUnavailable || props.settings.sidebarMaterial === "system" ? (
-              <p
-                className="settings-view__effective-note"
-                data-visible-when-material="opaque"
-                id="translucent-sidebar-effective-note"
-              >
-                {props.glassOffNote ?? glassOffNote(null, false)}
-              </p>
-            ) : null}
           </SettingRow>
         ) : null}
         {isAvailable("glass-tint") &&

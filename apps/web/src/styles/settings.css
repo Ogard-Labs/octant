@@ -2176,9 +2176,10 @@ textarea.settings-view__text-input {
   line-height: 1.4;
 }
 
-.settings-view__effective-note {
-  display: block;
-  margin-top: var(--oct-space-2);
+/* Transparency's one sentence is what shows through, or, while the window is
+   opaque, why nothing does: never both. */
+.settings-view__effective-words {
+  display: none;
 }
 
 /* Appearance's blocks are sections of the same page as General's, so they take
@@ -2932,6 +2933,10 @@ textarea.settings-view__text-input {
   display: none;
 }
 
+:is(.shell--material-translucent, .shell--sidebar-translucent) .settings-view__effective-words {
+  display: inline;
+}
+
 .settings-view__actions {
   display: flex;
   flex-wrap: wrap;
@@ -2940,7 +2945,11 @@ textarea.settings-view__text-input {
 
 @supports ((not (backdrop-filter: blur(1px))) and (not (-webkit-backdrop-filter: blur(1px)))) {
   :is(.shell--material-translucent, .shell--sidebar-translucent) .settings-view__effective-note {
-    display: block;
+    display: inline;
+  }
+
+  :is(.shell--material-translucent, .shell--sidebar-translucent) .settings-view__effective-words {
+    display: none;
   }
 }
 
@@ -2953,14 +2962,24 @@ textarea.settings-view__text-input {
   }
 
   :is(.shell--material-translucent, .shell--sidebar-translucent) .settings-view__effective-note {
-    display: block;
+    display: inline;
+  }
+
+  :is(.shell--material-translucent, .shell--sidebar-translucent) .settings-view__effective-words {
+    display: none;
   }
 }
 
 html[data-octant-increased-contrast="true"]
   :is(.shell--material-translucent, .shell--sidebar-translucent)
   .settings-view__effective-note {
-  display: block;
+  display: inline;
+}
+
+html[data-octant-increased-contrast="true"]
+  :is(.shell--material-translucent, .shell--sidebar-translucent)
+  .settings-view__effective-words {
+  display: none;
 }
 
 /* Settings > Host: open sections for identity, policy, readiness, and
