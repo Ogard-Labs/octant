@@ -392,9 +392,10 @@ file-type glyph beside each path (matching the Files explorer hues under Colour
 and muted ink under Mono), right-aligned tabular `+N −M` totals, and inline
 header actions (**Undo** when the turn's checkout checkpoint can be restored,
 confirming before overwriting files, and **Review** to open the turn's diff). Over the application ground, the conversation supplies one quiet,
-continuous reading veil: the page's colour at 82%, edge to edge over the whole pane
-with no band behind the text column (maintainer request, 2026-12-07), so the
-ground stays a whisper behind the transcript. The pane's header row lies on it
+continuous reading veil: the page's colour, edge to edge over the whole pane
+with no band behind the text column (maintainer request, 2026-12-07) and as thin as the
+ground lets its text read ([how thick](application-ground.md)), so the
+ground stays quiet behind the transcript. The pane's header row lies on it
 too. Replies remain bare prose, including on translucent
 workspaces; a person's bubble keeps 84% of its fill over the ground, and the composer
 its tint. The veil is the page's colour, with the window opaque and under Glass

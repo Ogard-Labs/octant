@@ -53,18 +53,20 @@
   /* A surface that holds running text (a thread pane or destination page over
      an application ground) lays one uniform veil over the ground so the
      background glows gently across the whole surface with no center-column
-     band or seam (maintainer request, 2026-12-07). Reduced transparency and
-     increased contrast step back to 100%. */
-  --octant-reading-surface-keep: 82%;
-  /* The ASCII field's own keep (surface.css): its ink is drawn faint already. */
-  --octant-characters-surface-keep: 52%;
-  /* The sidebar keeps a slightly denser ground keep so narrow navigation rows
-     stay razor-sharp over busy backgrounds. */
-  --octant-sidebar-keep: 90%;
-  /* A pane's bar is the pane's own colour. */
+     band or seam (maintainer request, 2026-12-07). The ground says how thick:
+     as thin as its own brightness and the theme's quiet ink allow
+     (readingVeil.ts), and 82% until it has. Reduced transparency and increased
+     contrast step back to 100%. */
+  --octant-reading-surface-keep: var(--octant-ground-veil, 82%);
+  /* The sidebar lets through a little over half of what a page does, so narrow
+     navigation rows stay razor-sharp over busy backgrounds: 90% where a page
+     keeps 82%. */
+  --octant-sidebar-keep: calc(100% - (100% - var(--octant-reading-surface-keep)) * 10 / 18);
+  /* A pane's bar is the pane's own colour, and dense whatever the ground: what
+     scrolls under it is the pane's text. */
   --octant-sidebar-fill: color-mix(
     in srgb,
-    var(--octant-panel-opaque) var(--octant-sidebar-keep),
+    var(--octant-panel-opaque) max(90%, var(--octant-sidebar-keep)),
     transparent
   );
   /* Every pane (the thread, a tool tile, the bottom panel, the dock's
@@ -218,7 +220,6 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
   --octant-veil-surface: initial;
   --octant-sidebar-keep: 100%;
   --octant-reading-surface-keep: 100%;
-  --octant-characters-surface-keep: 100%;
   --octant-card: inherit;
   --card: inherit;
   --octant-outline-rest: initial;
@@ -242,7 +243,6 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
     --octant-veil-surface: initial;
     --octant-sidebar-keep: 100%;
     --octant-reading-surface-keep: 100%;
-    --octant-characters-surface-keep: 100%;
     --octant-card: inherit;
     --card: inherit;
     --octant-outline-rest: initial;

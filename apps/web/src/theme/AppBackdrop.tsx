@@ -1,8 +1,10 @@
 import type { ResolvedAppBackground } from "@octant/domain";
 import { DEFAULT_CHARACTER_LEVEL, DEFAULT_CHARACTER_SET } from "@octant/domain/theme-policy";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import type { AsciiFieldOptions, AsciiFieldStop } from "./appBackdropAscii";
 import type { DecodedPhoto } from "./appBackdropPhoto";
+import { readingVeil, type PictureTones } from "./readingVeil";
+import { useReadingPage } from "./ThemeSettingsProvider";
 
 const FALLBACK_ASCII_OPTIONS: AsciiFieldOptions = {
   characterSet: DEFAULT_CHARACTER_SET,
@@ -162,6 +164,34 @@ export function AppBackdrop({ resolved, fetcher, placement }: AppBackdropProps) 
     resolved.effect.levels,
     wavesWithin,
   ]);
+
+  // Behind everything the ground says how thick a veil it is read under. Threads
+  // and pages are not inside the ground, so the document carries the answer to
+  // the stylesheet (shell.css).
+  const [tones, setTones] = useState<PictureTones>();
+  const veiled = placement === "shell" && active;
+  useEffect(() => {
+    if (!veiled || photo === null) return;
+    let cancelled = false;
+    void import("./appBackdropPhoto")
+      .then(({ pictureTones }) => {
+        if (!cancelled) setTones(pictureTones(photo.source, photo.size, resolved.effect));
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+      setTones(undefined);
+    };
+  }, [photo, veiled, resolved.effect.kind, resolved.effect.cell, resolved.effect.levels]);
+  const veil = readingVeil(resolved, useReadingPage(), tones);
+  useLayoutEffect(() => {
+    if (!veiled) return;
+    const { style } = document.documentElement;
+    style.setProperty("--octant-ground-veil", `${String(veil)}%`);
+    return () => {
+      style.removeProperty("--octant-ground-veil");
+    };
+  }, [veiled, veil]);
 
   const characters = resolved.kind === "characters";
   // The field reads its set, density and speed each frame, so editing them

@@ -1016,7 +1016,11 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   .shell-frame > .app-backdrop:is([data-placement="welcome"], [data-placement="shell"]) {
     --oct-ground-head: linear-gradient(
       to bottom,
-      color-mix(in srgb, currentColor calc(100% - var(--octant-sidebar-keep)), transparent),
+      color-mix(
+        in srgb,
+        currentColor min(10%, calc(100% - var(--octant-sidebar-keep))),
+        transparent
+      ),
       color-mix(in srgb, currentColor 20%, transparent) var(--oct-pane-header-h),
       color-mix(in srgb, currentColor 62%, transparent) calc(var(--oct-pane-header-h) * 2),
       currentColor calc(var(--oct-pane-header-h) * 3)
@@ -1098,8 +1102,10 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 
   /* A dark picture greys the light sidebar over it, where the meta ink fell to
      3.7:1. It steps up here as it does on a page over a ground. A drawn ground
-     is too faint under the sidebar to need it: the list's times and captions
-     grew brighter each time a start screen opened, and went back in a thread. */
+     behind start screens only is too faint to need it: the list's times and
+     captions grew brighter each time a start screen opened, and went back in a
+     thread. Behind everything the list keeps one ink, and there Ridges greys a
+     light sidebar to 3.9:1. */
   :where(
       html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
     )
@@ -1118,6 +1124,19 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
       .shell--sidebar-collapsed
     ):has(
       > .app-backdrop:is([data-octant-app-backdrop="photo"], [data-octant-app-backdrop="builtin"])
+    )
+    > :is(.sidebar-rail, .sidebar),
+  :where(
+      html[data-octant-theme-mode="light"]:not(
+          [data-octant-reduced-transparency="true"],
+          [data-octant-increased-contrast="true"]
+        )
+    )
+    .shell--app-backdrop-sidebar.shell-frame:not(
+      .shell--material-translucent,
+      .shell--sidebar-collapsed
+    ):has(
+      > .app-backdrop:is([data-octant-app-backdrop="pixels"], [data-octant-app-backdrop="flowing"])
     )
     > :is(.sidebar-rail, .sidebar) {
     --octant-text-muted: var(--octant-text-secondary);
@@ -1580,19 +1599,55 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
    width of a stroke in the page colour lifts the letters off the ground
    without the wash's dark stain on the glass.
 
-   The same glow holds every line of text the start screen sets straight on
-   the ground, in either material: the note under the question, the line under
-   the box and the way to the tour. Under Glass Strong, Ridges' full-strength
+   The same glow holds the other words the start screen sets straight on the
+   ground, in either material: the note under the question and the way to the
+   tour. Under Glass Strong, Ridges' full-strength
    dither ran straight under the headers of the list that then stood under the
    composer (maintainer request, 2026-11-29). Home's list stands on
    its own page, which hides the ground, and a Home with nothing to list keeps
    the ground clear of its words. Nothing else is covered, blurred or
    recoloured: the ground keeps its strength around the letters. */
-.shell--app-backdrop.shell-frame
-  :is(.welcome__question, .welcome__status, .composer-row[data-start], .new-thread-foot) {
+.shell--app-backdrop.shell-frame :is(.welcome__question, .welcome__status, .new-thread-foot) {
   text-shadow:
     0 0 var(--oct-space-1) var(--octant-stage-page),
     0 0 var(--oct-space-3) var(--octant-stage-page);
+}
+
+/* A button starts with no shadow, so the Project's name in the question and
+   the way to the tour ask for the line's own. */
+.shell--app-backdrop.shell-frame :is(.welcome__question, .new-thread-foot) button {
+  text-shadow: inherit;
+}
+
+/* The line under the box says where and how the thread runs, in a quiet ink,
+   and it stands past the calm the question has. No glow carries a quiet ink over
+   a bright picture: it read at 1.8:1 over an aurora and at 3:1 over wood. So it
+   lies on a soft strip of the page, as the rows of a quiet Home do, whichever
+   setting put the ground there, and steps its ink up as a page does (below). */
+.shell-frame:has(> .app-backdrop) .composer-row[data-start] {
+  position: relative;
+  isolation: isolate;
+}
+
+.shell-frame:has(> .app-backdrop:not([data-octant-app-backdrop="characters"]))
+  .composer-row[data-start] {
+  --octant-text-muted: var(--octant-text-secondary);
+  --oct-meta: var(--octant-text-secondary);
+}
+
+.shell-frame:has(> .app-backdrop) .composer-row[data-start]::before {
+  position: absolute;
+  z-index: -1;
+  inset: var(--oct-space-1) calc(-1 * var(--oct-space-2)) 0;
+  border-radius: var(--oct-radius-lg);
+  background: color-mix(
+    in srgb,
+    var(--octant-veil-surface, var(--octant-stage-page)) 84%,
+    transparent
+  );
+  filter: blur(var(--oct-space-2));
+  content: "";
+  pointer-events: none;
 }
 
 /* A conversation needs one quiet reading surface: separate reply cards over
@@ -1698,20 +1753,20 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   }
 }
 
-/* The veil lets a dark picture grey a light page, where the meta ink fell to
-   3.4:1. A page over a ground steps it up as Glass does (shell.css). The ASCII
-   field's own ink is faint enough for a page's quiet ink to stand as it is. */
+/* The veil lets a dark picture grey a light page, and a bright one a dark page,
+   where the meta ink fell to 3.4:1. A page over a ground steps it up as Glass
+   does (shell.css), and so do a transcript's times where the window is opaque;
+   Glass has stepped those up already. The ASCII field's own ink is faint enough
+   for the quiet ink to stand as it is. */
 .shell--app-backdrop.shell-frame:not(:has(> .app-backdrop[data-octant-app-backdrop="characters"]))
-  :is(.primary-workspace-layer > :not(.workspace), .settings-layer) {
+  :is(.primary-workspace-layer > :not(.workspace), .settings-layer),
+.shell--app-backdrop.shell-frame:not(
+    .shell--material-translucent,
+    :has(> .app-backdrop[data-octant-app-backdrop="characters"])
+  )
+  .transcript-scroll {
   --octant-text-muted: var(--octant-text-secondary);
   --oct-meta: var(--octant-text-secondary);
-}
-
-/* The ASCII field is drawn in a seventh of the text's ink where a picture is
-   whole, so under a picture's veil a fortieth of it was left and a thread or a
-   page looked plain. Its veil lets half of it through. */
-.shell--app-backdrop.shell-frame:has(> .app-backdrop[data-octant-app-backdrop="characters"]) {
-  --octant-reading-surface-keep: var(--octant-characters-surface-keep);
 }
 
 /* A veil is the colour of what it lies on at the reading keep: the page's with

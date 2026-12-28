@@ -18,6 +18,7 @@ import {
   columnShare,
   isDarkPage,
   readContentColumns,
+  readSidebarColumns,
 } from "./appBackdropColumn";
 
 /**
@@ -231,6 +232,25 @@ describe("character ground", () => {
     ground.getBoundingClientRect = () => rect(100, 1000);
     content.getBoundingClientRect = () => rect(300, 600);
     expect(readContentColumns(ground, 1000)).toEqual([{ left: 200, right: 800 }]);
+    document.body.innerHTML = "";
+  });
+
+  it("clears nothing behind everything, where each surface brings a veil or a wash of its own", () => {
+    // Dimmed here as well, the field kept a fiftieth of its ink down the middle
+    // of every thread and page, and a person who had picked it saw a plain one.
+    document.body.innerHTML =
+      '<div data-octant-sidebar></div><div class="app-backdrop" data-placement="shell"><canvas></canvas></div><div class="welcome"></div>';
+    const box = { left: 0, right: 600, width: 600, top: 0, bottom: 10, height: 10, x: 0, y: 0 };
+    for (const element of document.querySelectorAll<HTMLElement>("*"))
+      element.getBoundingClientRect = () => box as DOMRect;
+    const field = document.querySelector("canvas");
+    if (field === null) throw new Error("The fixture lost its canvas.");
+    expect(readContentColumns(field, 1000)).toEqual([]);
+    expect(readSidebarColumns(field)).toEqual([]);
+    // Behind start screens alone it still clears the question and the list.
+    field.parentElement?.setAttribute("data-placement", "welcome");
+    expect(readContentColumns(field, 1000)).not.toEqual([]);
+    expect(readSidebarColumns(field)).not.toEqual([]);
     document.body.innerHTML = "";
   });
 

@@ -2,6 +2,8 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { WorkspaceTab } from "@octant/contracts/shell";
+import { decodeAppBackground, DEFAULT_THEME_SETTINGS } from "@octant/contracts/theme";
+import { resolveAppBackground } from "@octant/domain/theme-policy";
 import {
   hexToOklch,
   parseHexColor,
@@ -19,6 +21,7 @@ import {
   type Coat,
   type WindowState,
 } from "./paintedWindow.test-support";
+import { readingVeil, USUAL_VEIL } from "./readingVeil";
 import { glassCoat, glassGround } from "./ThemeSettingsProvider";
 
 const styles = join(process.cwd(), "src");
@@ -346,9 +349,10 @@ describe("window glass", () => {
         /--octant-(?:sheet-(?:veil|page|left|right)|panel-gap|stage-gap|stage-surface|bar-keep|rail-ground|depth-sheet|workspace-sheet-veil)/,
       );
     }
-    // A pane's bar is the pane's own colour, never a mix with the sidebar's.
+    // A pane's bar is the pane's own colour, never a mix with the sidebar's,
+    // and dense under any ground: the pane's text scrolls under it.
     expect(shell).toContain(
-      "--octant-sidebar-fill: color-mix( in srgb, var(--octant-panel-opaque) var(--octant-sidebar-keep), transparent );",
+      "--octant-sidebar-fill: color-mix( in srgb, var(--octant-panel-opaque) max(90%, var(--octant-sidebar-keep)), transparent );",
     );
   });
 
@@ -814,12 +818,19 @@ describe("window glass", () => {
 
   it("keeps the ground subtle behind threads and sidebar text, and opaque under reduced transparency and increased contrast", () => {
     const shell = read("styles/shell.css");
-    // A thread pane keeps a uniform 82% veil so the background shows smoothly
-    // with no center-column seam; the sidebar keeps 90% for crisp row text.
-    const keep = /--octant-reading-surface-keep:\s*(\d+)%;/.exec(shell)?.[1];
-    expect(Number(keep)).toBe(82);
-    const sidebarKeep = /--octant-sidebar-keep:\s*(\d+)%;/.exec(shell)?.[1];
-    expect(Number(sidebarKeep)).toBeGreaterThanOrEqual(90);
+    // A thread pane keeps one uniform veil so the background shows smoothly
+    // with no center-column seam. The ground says how thick (readingVeil.ts),
+    // and until it has it is the veil of a picture that is strong all over.
+    expect(shell).toContain(
+      `  --octant-reading-surface-keep: var(--octant-ground-veil, ${String(USUAL_VEIL)}%);`,
+    );
+    // The sidebar follows it and stays denser for crisp row text: 90% where a
+    // page keeps 82%.
+    const [, part, whole] =
+      /--octant-sidebar-keep: calc\(100% - \(100% - var\(--octant-reading-surface-keep\)\) \* (\d+) \/ (\d+)\);/.exec(
+        shell,
+      ) ?? [];
+    expect(100 - ((100 - USUAL_VEIL) * Number(part)) / Number(whole)).toBeCloseTo(90);
     expect(read("styles/surface.css")).toMatch(
       /--octant-thread-veil: color-mix\(\s*in srgb,\s*var\(--octant-veil-surface, var\(--octant-stage-page\)\)\s*var\(--octant-reading-surface-keep, 82%\),\s*transparent\s*\);/,
     );
@@ -901,7 +912,7 @@ describe("window glass", () => {
     // fifth under the row, with no flat strip that would draw the row as a band.
     const head = /--oct-ground-head: linear-gradient\(([\s\S]*?)\);/.exec(shape)?.[1] ?? "";
     expect(head).toContain(
-      "to bottom, color-mix(in srgb, currentColor calc(100% - var(--octant-sidebar-keep)), transparent), color-mix(in srgb, currentColor 20%, transparent) var(--oct-pane-header-h),",
+      "to bottom, color-mix( in srgb, currentColor min(10%, calc(100% - var(--octant-sidebar-keep))), transparent ), color-mix(in srgb, currentColor 20%, transparent) var(--oct-pane-header-h),",
     );
     expect(head).toMatch(/currentColor calc\(var\(--oct-pane-header-h\) \* 3\)\s*$/);
     for (const placement of ["welcome", "shell"]) {
@@ -1137,30 +1148,29 @@ describe("the ground behind a thread and Home", () => {
     ]) {
       const body = block.exec(shell)?.[1] ?? "";
       expect(body).toContain("--octant-reading-surface-keep: 100%;");
-      expect(body).toContain("--octant-characters-surface-keep: 100%;");
       expect(body).toContain("--octant-sidebar-keep: 100%;");
     }
   });
 
   it.each(MODES)(
-    "lets more of the ASCII field through than of a picture, and reads the quietest ink over its strongest letter in %s",
+    "lets more of the ASCII field through than of a bright picture, and reads the quietest ink over its strongest letter in %s",
     (mode) => {
-      const shell = read("styles/shell.css");
-      const keep = Number(/--octant-characters-surface-keep:\s*(\d+)%;/.exec(shell)?.[1]);
-      expect(keep).toBeLessThan(
-        Number(/--octant-reading-surface-keep:\s*(\d+)%;/.exec(shell)?.[1]),
-      );
-      expect(flat(read("styles/surface.css"))).toContain(
-        '.shell--app-backdrop.shell-frame:has(> .app-backdrop[data-octant-app-backdrop="characters"]) { --octant-reading-surface-keep: var(--octant-characters-surface-keep); }',
-      );
       const tokens = mode === "dark" ? DEFAULT_DARK_TOKENS : DEFAULT_LIGHT_TOKENS;
       const surfaces = workspaceSurfaces(tokens, mode);
       const roles = paintedRoles(tokens, surfaces, mode);
+      const muted = roles["text-muted"] ?? "";
+      const field = resolveAppBackground(
+        {
+          ...DEFAULT_THEME_SETTINGS,
+          appBackground: decodeAppBackground({ kind: "characters", scope: "everywhere" }),
+        },
+        false,
+      );
+      const keep = readingVeil(field, { mode, page: surfaces.base, ink: muted });
+      expect(keep).toBeLessThan(USUAL_VEIL);
       const ink = parseHexColor(roles["text-primary"] ?? "");
       const letter = blend(ink, PEAK_ALPHA * (100 - keep), parseHexColor(surfaces.base));
-      expect(contrast(parseHexColor(roles["text-muted"] ?? ""), letter)).toBeGreaterThanOrEqual(
-        4.5,
-      );
+      expect(contrast(parseHexColor(muted), letter)).toBeGreaterThanOrEqual(4.5);
     },
   );
 
@@ -1299,14 +1309,16 @@ describe("the ground behind a thread and Home", () => {
     expect(surface).toContain(
       ".shell--app-backdrop.shell-frame .primary-workspace-layer:has(> .inbox-layer .home-columns[data-quiet]) { background: transparent; box-shadow: none; }",
     );
-    // A dark picture greys a light page under the meta ink's 4.5:1. The ASCII
-    // field is too faint to.
+    // A dark picture greys a light page under the meta ink's 4.5:1, and an
+    // opaque window's transcript with it; Glass has stepped its times up. The
+    // ASCII field is too faint to.
     expect(surface).toContain(
-      '.shell--app-backdrop.shell-frame:not(:has(> .app-backdrop[data-octant-app-backdrop="characters"])) :is(.primary-workspace-layer > :not(.workspace), .settings-layer) { --octant-text-muted: var(--octant-text-secondary); --oct-meta: var(--octant-text-secondary); }',
+      '.shell--app-backdrop.shell-frame:not(:has(> .app-backdrop[data-octant-app-backdrop="characters"])) :is(.primary-workspace-layer > :not(.workspace), .settings-layer), .shell--app-backdrop.shell-frame:not( .shell--material-translucent, :has(> .app-backdrop[data-octant-app-backdrop="characters"]) ) .transcript-scroll { --octant-text-muted: var(--octant-text-secondary); --oct-meta: var(--octant-text-secondary); }',
     );
-    // A picture greys the sidebar over it too, whichever setting put it there,
-    // and a drawn ground does not: the list kept its own inks behind threads
-    // and grew brighter each time a start screen opened.
+    // A picture greys the sidebar over it too, whichever setting put it there.
+    // A drawn ground behind start screens only does not: the list kept its own
+    // inks behind threads and grew brighter each time a start screen opened.
+    // Behind everything it is strong enough to grey a light sidebar.
     const pictures = '[data-octant-app-backdrop="photo"], [data-octant-app-backdrop="builtin"]';
     const lifted =
       /([^{}]*) \{ --octant-text-muted: var\(--octant-text-secondary\); --oct-meta: var\(--octant-text-secondary\); \}/g;
@@ -1317,6 +1329,13 @@ describe("the ground behind a thread and Home", () => {
     expect(sidebar[0]).toContain('> .app-backdrop[data-placement="welcome"]:is(');
     expect(sidebar[0]).toContain(".shell--app-backdrop-sidebar.shell-frame:not(");
     expect(sidebar[0]?.split(pictures)).toHaveLength(3);
+    const drawn = '[data-octant-app-backdrop="pixels"], [data-octant-app-backdrop="flowing"]';
+    const [pictured, light = ""] = (sidebar[0] ?? "").split(
+      ':where( html[data-octant-theme-mode="light"]:not(',
+    );
+    expect(pictured).not.toContain(drawn);
+    expect(light).toContain(".shell--app-backdrop-sidebar.shell-frame:not(");
+    expect(light).toContain(`> .app-backdrop:is(${drawn})`);
     // A start screen under Glass lays its veil up to the same edge, and none
     // where less transparency leaves it clear.
     expect(surface).toContain(
@@ -1327,17 +1346,29 @@ describe("the ground behind a thread and Home", () => {
     );
   });
 
-  it("lifts every word New thread sets outside its box off the ground with the question's glow, and gives none to Home's sections, whose page has a veil", () => {
+  it("lifts every word New thread sets outside its box off the ground, and gives none of that to Home's sections, whose page has a veil", () => {
     const surface = flat(read("styles/surface.css"));
     const glowed =
-      /\.shell--app-backdrop\.shell-frame :is\(([^)]*(?:\([^)]*\))?[^)]*)\) \{ text-shadow:/.exec(
-        surface,
-      )?.[1] ?? "";
-    expect(glowed).toContain(".welcome__question");
-    expect(glowed).toContain(".welcome__status");
-    expect(glowed).toContain(".composer-row[data-start]");
-    expect(glowed).toContain(".new-thread-foot");
-    expect(glowed).not.toContain(".home-section");
+      /\.shell--app-backdrop\.shell-frame :is\(([^)]*)\) \{ text-shadow:/.exec(surface)?.[1] ?? "";
+    expect(glowed.split(", ")).toEqual([
+      ".welcome__question",
+      ".welcome__status",
+      ".new-thread-foot",
+    ]);
+    // The Project's name and the way to the tour are buttons, which start with
+    // no shadow of their own.
+    expect(surface).toContain(
+      ".shell--app-backdrop.shell-frame :is(.welcome__question, .new-thread-foot) button { text-shadow: inherit; }",
+    );
+    // A glow did not carry the quiet line under the box over a bright picture
+    // (1.8:1). It lies on a strip of the page, whichever setting put the ground
+    // there, and takes the stronger ink over all but the faint ASCII field.
+    expect(surface).toMatch(
+      /\.shell-frame:has\(> \.app-backdrop\) \.composer-row\[data-start\]::before \{[^}]*background: color-mix\( ?in srgb, var\(--octant-veil-surface, var\(--octant-stage-page\)\) 84%, transparent ?\);/,
+    );
+    expect(surface).toContain(
+      '.shell-frame:has(> .app-backdrop:not([data-octant-app-backdrop="characters"])) .composer-row[data-start] { --octant-text-muted: var(--octant-text-secondary); --oct-meta: var(--octant-text-secondary); }',
+    );
   });
 
   it("keeps the ground at its own strength under Glass, behind a start screen, a thread, a page and Settings alike", () => {

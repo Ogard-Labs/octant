@@ -2353,11 +2353,6 @@ textarea.settings-view__text-input {
   opacity: calc(100% - var(--octant-reading-surface-keep, 82%));
 }
 
-.settings-appearance-preview__body[data-view="thread"]
-  .app-backdrop[data-octant-app-backdrop="characters"] {
-  opacity: calc(100% - var(--octant-characters-surface-keep, 52%));
-}
-
 .settings-appearance-preview__prose {
   margin: 0;
   max-width: 42ch;
