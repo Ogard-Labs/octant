@@ -223,7 +223,6 @@
    titles even at 384px. */
 .pr-page .work-list__title {
   -webkit-line-clamp: 2;
-  color: var(--oct-fg-strong);
 }
 
 .pr-page__more {

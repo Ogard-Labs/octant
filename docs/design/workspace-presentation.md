@@ -777,9 +777,8 @@ marks in its own Groups view.
 
 The sidebar starts under the window row, which holds the window's own controls
 and none of the list's. The header is one row: **Search threads** as a glyph and its word, then
-**New coordinator** and **New thread**, each its own icon button. When there is no
-rail it also offers Home. The creation icons
-show labels and shortcuts on hover or focus.
+**New thread** as an icon button. When there is no
+rail it also offers Home. The icon shows its label and shortcut on hover or focus.
 Clicking Search threads or pressing `thread-search` opens the
 field in that same place. Leaving an empty field or pressing Escape in it
 puts the word back. The scope row holds
@@ -1036,8 +1035,8 @@ group named "Window controls" at the window's top-left corner. The
 window places them, not the sidebar, the rail or the stage, so they stand at one
 place whatever those are doing and under every Icon rail choice: after the window
 buttons on a Mac window, and at the window's inset where there are none (macOS full
-screen, Windows, Linux, a browser). While the sidebar is hidden, Search,
-**New coordinator** in Code and New thread follow Forward, in the order the
+screen, Windows, Linux, a browser). While the sidebar is hidden, Search
+and New thread follow Forward, in the order the
 sidebar's own header has them. With the rail away too, an 8px amber dot on Show
 sidebar says that something waits on the person, and its tooltip says so in words,
 since no other mark in the window can (maintainer decision, 2026-12-26). Search opens the thread search overlay. While Zen needs recovery, **Recover Zen** is the group's last
@@ -1218,8 +1217,8 @@ account that reports a reading, in the person's order, each as the ring's card
 draws it; with no reading it shows only its name, as any rail button does. In
 this choice the face has no ring and no card, only its name.
 
-The reading is the host's last observation, the one the start screen's composer
-line reads, never a fresh provider call, and it survives a restart.
+The reading is the host's last observation, the one Plan limits on Home
+reads, never a fresh provider call, and it survives a restart.
 
 **Back and forward.** Back and Forward stand beside the sidebar control, among the
 window's controls, in every window and in both sidebar states. They step
@@ -3218,14 +3217,14 @@ interface at its real size with its own words in it, so what it shows can be fou
 the page behind, and it follows the theme in both schemes. The card
 never covers the control it points at (with its ring), the account row, the
 start screen's question, the composer (at 900 the Projects card lay over the
-composer's top row) or the suggestions under it: on its
+composer's top row) or the line under it: on its
 side of the control it slides along until it clears, above or below the
 control it may also step out past a row that spans its side, and a side where
 nothing clears is passed over. It stands 16px clear of the ring (the composer's card
 sat 10px above it), and the list's card stands beside the sidebar, its top level
 with the list's head, because below it the card covered the rows it explains. The
-composer's card stands under the start screen's composer and its suggestions
-(it covered their row), where the window is empty (above it the card covered the composer's notice, and slid aside it
+composer's card stands under the start screen's composer and the line of where
+and how the thread runs, where the window is empty (above it the card covered the composer's notice, and slid aside it
 covered the sidebar at 900), and above a thread's composer, which ends the pane.
 A notice in the window's stack is kept clear the same way: the card moves off it,
 and back when it goes. It takes the desktop's dense float fill, so no text shows
@@ -3259,8 +3258,7 @@ It is offered once, to an installation that starts fresh: while first-run setup
 is unanswered the window records that the tour is due, and once the host reports
 setup completed the tour opens as soon as the window is quiet. **Skip setup**
 leaves the tour entirely optional, including after a mode change or relaunch.
-While the tour is due, an empty New thread foot line offers **Take the tour**
-beside Home. After completion the automatic offer waits while a dialog or menu
+While the tour is due, **Take the tour** stands at the foot of New thread. After completion the automatic offer waits while a dialog or menu
 is open, Settings or Project
 create is up, a What's new announcement is showing, Zen is active, or the Inbox
 counts anything that needs attention, and it closes if a dialog opens over it.

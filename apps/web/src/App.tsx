@@ -8760,8 +8760,7 @@ function LaunchedShell(
   );
   // Held by identity, so the reader pages bail out of a window render that
   // changed nothing Home reads; Home builds its cards from it only while open.
-  // New thread's foot line and Home's line of counts say the same two numbers,
-  // the rail's own, so the two never disagree.
+  // Home's line of counts says the rail's own numbers, so the two never disagree.
   const threadCounts = useMemo(
     (): HomeThreadCounts => ({
       needYou: inboxCount,
@@ -13360,7 +13359,7 @@ function LaunchedShell(
                           : { effectiveDraftProviderInstanceId })}
                         environmentNames={environmentNames}
                         githubClient={githubClient}
-                        hidden={pageOpen}
+                        hidden={readerOpen}
                         threadsCovered={threadsCovered}
                         settingsOpen={controller.settingsOpen}
                         {...(props.hostBridge === undefined

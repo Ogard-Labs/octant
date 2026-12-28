@@ -75,13 +75,12 @@ function readAhead(sources: CreateFromSources): void {
 }
 
 /**
- * "Create from…" on a start screen: a quiet mark after the thread's place in the
- * strip, where the strip has room for its name, and a row of the plus menu at
- * every width. The mark takes the name of the source once one is chosen, and
- * its remove mark lets the source go. The popup is one fixed
- * frame: its tabs, its search and its list area stand in the same boxes whether
- * the rows have arrived or not, so nothing in it resizes, moves or jumps while
- * it loads or while a tab is chosen.
+ * "Create from…" on a start screen: a row of the plus menu, and a quiet mark
+ * inside the box once a source is chosen or while its popup is open. The mark
+ * takes the source's name, and its remove mark lets the source go. The popup is
+ * one fixed frame: its tabs, its search and its list area stand in the same
+ * boxes whether the rows have arrived or not, so nothing in it resizes, moves
+ * or jumps while it loads or while a tab is chosen.
  */
 export function CreateFromControl(
   props: CreateFromSources & {

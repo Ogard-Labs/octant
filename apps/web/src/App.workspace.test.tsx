@@ -332,10 +332,15 @@ describe("App", () => {
       "aria-current",
       "page",
     );
+    // The background is drawn for what is on screen, and the panes are not: a
+    // start screen under Settings would leave its own background behind it.
+    const panes = () => document.querySelector("main.workspace");
+    expect(panes()).toHaveAttribute("hidden");
 
     // Escape gives focus back to the control whose menu opened it.
     await leaveSettings(user);
     expect(settings()).toBeNull();
+    expect(panes()).not.toHaveAttribute("hidden");
     expect(screen.getByRole("region", { name: "Workspace pane: Older chat" })).toBeVisible();
     expect(screen.getByRole("button", { name: /^Account menu/ })).toHaveFocus();
 

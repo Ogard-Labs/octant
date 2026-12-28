@@ -344,8 +344,8 @@
 }
 
 .new-thread-projects__name {
-  color: var(--oct-fg-strong);
-  font-weight: var(--oct-weight-medium);
+  color: var(--oct-fg);
+  font-weight: var(--oct-weight-regular);
 }
 
 .new-thread-projects__row[data-row-kind="no-project"] .new-thread-projects__name,

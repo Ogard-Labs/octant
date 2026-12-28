@@ -32,6 +32,7 @@ import type {
   ProviderModelOptionValues,
 } from "@octant/contracts/providers";
 import {
+  draftThreadModePresentation,
   type CreateHostViewScope,
   type ModelPickerSelection,
   type PickerGroup,
@@ -472,7 +473,7 @@ export function ChatWelcome(props: ChatWelcomeProps) {
                   atMenu.sync(event.currentTarget.value, event.currentTarget.selectionStart);
                 }}
                 onKeyDown={handleKeyDown}
-                placeholder="Ask anything, or pick a Project to begin…"
+                placeholder={draftThreadModePresentation("chat").composerPlaceholder}
                 ref={textareaRef}
                 value={prompt}
               />

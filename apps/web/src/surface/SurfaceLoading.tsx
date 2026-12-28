@@ -59,9 +59,10 @@ export interface HomeOutlineProps {
 
 /**
  * Home while its code loads: the title and its line of counts as the page
- * draws them, and a section only for what the window already counts. A place held for a section that then has nothing in it is a
- * page that empties as it arrives. Its rules are start-up CSS, so it is the
- * first thing seen even before the reader pages' code arrives.
+ * draws them, and a section only for what the window already counts. A place
+ * held for a section that then has nothing in it is a page that empties as it
+ * arrives. Its rules are start-up CSS, so it is the first thing seen even
+ * before the reader pages' code arrives.
  */
 function HomeOutline(props: HomeOutlineProps) {
   return (

@@ -10,6 +10,7 @@ import {
   resolveEditorColorProjection,
   type EditorColorProjection,
 } from "@octant/theme/editor-colors";
+import { inksOverGlass } from "@octant/theme/contrast";
 import { CUSTOM_CONTRAST_SCALE } from "@octant/theme/custom-preset";
 import { resolveEffectiveTokens } from "@octant/theme/fallback";
 import {
@@ -115,6 +116,10 @@ const GLASS_VARIABLES = [
   "--octant-workspace-translucent-strong",
   "--octant-workspace-ground-subtle",
   "--octant-workspace-ground-strong",
+  "--octant-text-secondary-glass-subtle",
+  "--octant-text-secondary-glass-strong",
+  "--octant-text-muted-glass-subtle",
+  "--octant-text-muted-glass-strong",
 ] as const;
 
 const IncreasedContrastContext = createContext<boolean | undefined>(undefined);
@@ -272,6 +277,17 @@ export function ThemeSettingsProvider(props: {
             `color-mix(in srgb, ${color} ${glassGround(resolved.mode, coat[level])}%, transparent)`,
           );
         }
+      }
+      // The quiet inks lift only as far as each level's density asks, so a
+      // dense window reads as calm as an opaque one.
+      for (const level of ["subtle", "strong"] as const) {
+        const inks = inksOverGlass(
+          resolved.painted,
+          resolved.mode,
+          glassGround(resolved.mode, coat[level]),
+        );
+        root.style.setProperty(`--octant-text-secondary-glass-${level}`, inks.secondary);
+        root.style.setProperty(`--octant-text-muted-glass-${level}`, inks.muted);
       }
       root.style.setProperty(
         "--octant-workspace-translucent",

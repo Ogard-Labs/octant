@@ -264,7 +264,7 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   gap: var(--oct-space-2);
   margin-inline-end: auto;
   font-size: var(--oct-type-row-label);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-regular);
   color: var(--oct-fg);
 }
 

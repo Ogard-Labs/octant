@@ -143,9 +143,9 @@ button.environment-link:active {
   min-width: 0;
   margin: 0;
   overflow: hidden;
-  color: var(--oct-fg);
+  color: var(--oct-muted);
   font-size: var(--oct-type-row-label);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-regular);
   line-height: var(--oct-line-meta);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -163,7 +163,7 @@ button.environment-link:active {
   flex: 0 0 auto;
   min-width: 0;
   margin-inline-start: auto;
-  color: color-mix(in srgb, var(--oct-meta) 73%, var(--oct-fg));
+  color: var(--oct-meta);
   font-size: var(--oct-type-row-label);
   line-height: var(--oct-line-meta);
   font-variant-numeric: tabular-nums;
@@ -172,7 +172,7 @@ button.environment-link:active {
 }
 
 .environment-row__figure {
-  color: var(--oct-fg);
+  color: var(--oct-muted);
 }
 
 /* A working folder or an activity summary can be long: it takes a second line
@@ -201,7 +201,7 @@ button.environment-link:active {
 
 .environment-row[data-muted="true"] .environment-row__title,
 .environment-group__header[data-muted="true"] .environment-group__title {
-  color: var(--oct-muted);
+  color: var(--oct-meta);
 }
 
 /* A path follows the name on its line and is cut before the name is. It
@@ -975,7 +975,7 @@ button.environment-link:active {
 .environment-thread-pr__number,
 .environment-thread-pr__title {
   font-size: var(--oct-type-row-label);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-regular);
   line-height: 1.35;
 }
 

@@ -190,14 +190,21 @@ lists sit in that column. A person
 may instead put the ground behind every page, on the stage,
 and under the sidebar too when they ask for it. Under the sidebar it is as faint as a start screen's there. With the window opaque it runs from the window's edges with the sidebar's colour over it at 90% (`--octant-sidebar-keep`). Under Glass that wash would be a second coat on the rail and the list, so the picture itself steps down to 10% left of the stage's edge and eases in over 24px past it ([Translucency](../../DESIGN.md#translucency)). Every
 surface that shows text or information softens it beneath one uniform
-edge-to-edge reading veil, the page's colour at 82% (`--octant-reading-surface-keep`), with no vertical center-column reading plate or gradient seam so backgrounds flow cleanly behind threads and shine softly through the translucent composer field (maintainer request, 2026-12-07): a thread (a Chat, Work or Code thread, a
-side chat, an agent's own thread), a Project's page, and every destination page
-(Home, Inbox, Board, Archive, Review, Projects, Agents, Automations, Artifacts, Image
-generator). A pane's veil is the colour of what it lies on at 82%, with the window
-opaque and under Glass alike. It starts at the stage's top edge, under
-the pane's header, because a veil that started below the header drew it as a band; a destination page under Glass
-takes the page's own see-through ground ([Translucency](../../DESIGN.md#translucency)) at 82%, and the application ground steps down to an eighth while a page is
-up. A veil of the coat alone would leave 15% of a white picture and desktop behind a page's rows in dark Strong, where the page's ground leaves 10%. A start screen (a welcome or a new thread) is the one exception and
+edge-to-edge reading veil, the page's colour at 82% (`--octant-reading-surface-keep`; 52% over the ASCII field, below), with no vertical center-column reading plate or gradient seam so backgrounds flow cleanly behind threads and shine softly through the translucent composer field (maintainer request, 2026-12-07): a thread (a Chat, Work or Code thread, a
+side chat, an agent's own thread), a Project's page, every destination page
+(Home, Inbox, To-dos, Board, Archive, Review, Pull requests, Issues, Projects, Agents, Automations, Artifacts, Image
+generator) and Settings. The veil is the page's opaque colour at that share, with the window
+opaque and under Glass alike, and the ground keeps its strength behind all of them. It starts at the stage's top edge, under
+the pane's header, because a veil that started below the header drew it as a band.
+_Why one veil._ Until 2026-12-28 a page under Glass laid a veil of its own see-through
+ground, which cannot quiet a picture, so the picture itself stepped down to an eighth
+while a page was up, and Settings painted the page over it whole. A person who had put a
+background behind everything saw it in threads and nowhere else (maintainer request,
+2026-12-27).
+_Why the ASCII field has a veil of its own._ Its ink is at most 15% opaque where a
+picture is whole, so 82% left under 3% of it and a thread or a page looked plain. At 52%
+(`--octant-characters-surface-keep`) the strongest letter lies at about 7%, and the
+quietest ink still reads at 4.5:1 on it in both themes (`translucencyContract.test.ts`). A start screen (a welcome or a new thread) is the one exception and
 stays open on the ground, but only its stage, with the ground behind start
 screens or behind everything: behind everything never shows less than behind
 start screens (with Glass off the pane fill under a start screen hid the ground
@@ -205,7 +212,7 @@ on Code Home, seen 2026-11-29). With the window opaque the shell lays one solid
 fill under the stage's column, and a veil over that fill would hide the ground
 whole. So with the ground behind everything the fill goes clear while every pane
 in the stage is a start screen, a thread or a Project's page, and while a
-destination page covers the panes, whatever they hold: each surface then lies on
+destination page or Settings covers the panes, whatever they hold: each surface then lies on
 the ground under exactly one veil. The rule names the pane kinds the contract
 writes (`WorkspaceTab`), and `translucencyContract.test.ts` places every one of
 them, so a kind that is renamed or added cannot lose the ground unseen. Under

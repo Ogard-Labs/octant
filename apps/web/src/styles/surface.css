@@ -543,9 +543,12 @@
   padding: 0;
 }
 
-/* Not in Settings. */
+/* A part of a page has one heading, a list page's (page-list.css) included.
+   Not in Settings. */
 .surface :is(.surface-section, .surface-section__head) > .oct-section-label {
-  color: var(--oct-fg);
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-medium);
 }
 
 .surface-section__actions {
@@ -1094,12 +1097,17 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   }
 
   /* A dark picture greys the light sidebar over it, where the meta ink fell to
-     3.7:1. It steps up here as it does on a page over a ground. */
+     3.7:1. It steps up here as it does on a page over a ground. A drawn ground
+     is too faint under the sidebar to need it: the list's times and captions
+     grew brighter each time a start screen opened, and went back in a thread. */
   :where(
       html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
     )
     .shell-frame:not(.shell--sidebar-collapsed, .shell--material-translucent):has(
-      > .app-backdrop[data-placement="welcome"]
+      > .app-backdrop[data-placement="welcome"]:is(
+          [data-octant-app-backdrop="photo"],
+          [data-octant-app-backdrop="builtin"]
+        )
     ):has(main.workspace[data-octant-start-only]:not([hidden]), .home-columns[data-quiet])
     > :is(.sidebar-rail, .sidebar),
   :where(
@@ -1108,6 +1116,8 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
     .shell--app-backdrop-sidebar.shell-frame:not(
       .shell--material-translucent,
       .shell--sidebar-collapsed
+    ):has(
+      > .app-backdrop:is([data-octant-app-backdrop="photo"], [data-octant-app-backdrop="builtin"])
     )
     > :is(.sidebar-rail, .sidebar) {
     --octant-text-muted: var(--octant-text-secondary);
@@ -1238,20 +1248,20 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   }
 }
 
-/* Home with nothing waiting, working or finished is a start screen as well,
-   with its question and composer at the page's top: there the ground stands
-   behind the lower part and clear of both. The one page that has rows of its
-   own over a ground (pull requests, a plan's limits) lays a soft wash of the
-   page under them. */
+/* Home with nothing waiting, working or finished is open to the ground, as a
+   start screen is. Its greeting and its buttons stand at the page's top, so the
+   ground comes in under them. The one page that has rows of its own over a
+   ground (pull requests, a plan's limits) lays a soft wash of the page under
+   them. */
 .shell-frame:has(.home-columns[data-quiet])
   > .app-backdrop:is([data-placement="welcome"], [data-placement="shell"]) {
   --oct-ground-fade: linear-gradient(currentColor, currentColor);
   --oct-ground-foot: var(--oct-ground-fade);
   --oct-ground-head: linear-gradient(
     to bottom,
-    transparent 260px,
-    color-mix(in srgb, currentColor 45%, transparent) 340px,
-    currentColor 460px
+    transparent 128px,
+    color-mix(in srgb, currentColor 45%, transparent) 208px,
+    currentColor 328px
   );
 }
 
@@ -1439,7 +1449,9 @@ html[data-octant-reduced-motion="true"]
     .projects-page-layer,
     .agents-center-layer,
     .automation-center-layer,
-    .artifact-library-layer
+    .artifact-library-layer,
+    .settings-layer,
+    .settings-view
   ),
 .shell--app-backdrop.shell-frame .workspace,
 .shell--app-backdrop.shell-frame .workspace-pane,
@@ -1485,7 +1497,8 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
     .projects-page-layer,
     .agents-center-layer,
     .automation-center-layer,
-    .artifact-library-layer
+    .artifact-library-layer,
+    .settings-layer
   ) {
   --oct-surface: var(--octant-card);
 }
@@ -1500,7 +1513,8 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
       .projects-page-layer,
       .agents-center-layer,
       .automation-center-layer,
-      .artifact-library-layer
+      .artifact-library-layer,
+      .settings-layer
     ) {
     --oct-surface: var(--octant-floating);
   }
@@ -1591,7 +1605,8 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
    Every surface that shows text or information reads on this veil, not only
    a thread: the Image generator, the Projects list, and a Project's page drew
    their text straight on the ground, and a photo ran through the letters
-   (October 2026). Only a start screen (a welcome or a new thread) stays open
+   (October 2026). Settings painted the page over the ground instead, and was
+   the one page without it. Only a start screen (a welcome or a new thread) stays open
    on the ground; its reading column has a wash of its own above. One list
    names them, so a new page or pane kind reads on the veil without a rule of
    its own.
@@ -1619,7 +1634,8 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
         .automation-center-layer,
         .artifact-library-layer
       )
-    )
+    ),
+    .settings-layer
   ) {
   --octant-thread-veil: var(--octant-veil-surface, var(--octant-stage-page));
   background: var(--octant-thread-veil);
@@ -1641,7 +1657,8 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
           .automation-center-layer,
           .artifact-library-layer
         )
-      )
+      ),
+      .settings-layer
     ) {
     --octant-thread-veil: color-mix(
       in srgb,
@@ -1656,7 +1673,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
    is the column's own. A thread's is its pane's, which the stage clips, so the
    column names it for the step alone. A start screen in the stage is open to
    the ground, and the column beside it then has no veil and so no shadow. */
-.shell--app-backdrop.shell-frame .primary-workspace-layer {
+.shell--app-backdrop.shell-frame :is(.primary-workspace-layer, .settings-layer) {
   box-shadow: 0 calc(-1 * var(--octant-stage-top)) var(--octant-thread-veil);
 }
 
@@ -1682,24 +1699,34 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 }
 
 /* The veil lets a dark picture grey a light page, where the meta ink fell to
-   3.4:1. A page over a ground steps it up as Glass does (shell.css). */
-.shell--app-backdrop.shell-frame .primary-workspace-layer > :not(.workspace) {
+   3.4:1. A page over a ground steps it up as Glass does (shell.css). The ASCII
+   field's own ink is faint enough for a page's quiet ink to stand as it is. */
+.shell--app-backdrop.shell-frame:not(:has(> .app-backdrop[data-octant-app-backdrop="characters"]))
+  :is(.primary-workspace-layer > :not(.workspace), .settings-layer) {
   --octant-text-muted: var(--octant-text-secondary);
   --oct-meta: var(--octant-text-secondary);
 }
 
-/* A pane's veil is the colour of what it lies on at the reading keep: the
-   page's with the window opaque (above), and under Glass the window coat's own
-   (the workspace colour the coat is made of). Under Glass the veil used to be
-   the coat itself, which is see-through by design, so the
-   ground had to step down behind every thread to be read through; with the
-   veil made of the coat's colour the ground can stay whole beside the
-   text. Reduced transparency and increased contrast keep the veil they had,
-   opaque. A destination page's veil is the window's ground (below). */
+/* The ASCII field is drawn in a seventh of the text's ink where a picture is
+   whole, so under a picture's veil a fortieth of it was left and a thread or a
+   page looked plain. Its veil lets half of it through. */
+.shell--app-backdrop.shell-frame:has(> .app-backdrop[data-octant-app-backdrop="characters"]) {
+  --octant-reading-surface-keep: var(--octant-characters-surface-keep);
+}
+
+/* A veil is the colour of what it lies on at the reading keep: the page's with
+   the window opaque (above), and under Glass the window coat's own (the
+   workspace colour the coat is made of). Made of the coat or of the window's
+   ground, which are see-through by design, it could not quiet the ground, so
+   the ground itself stepped down: behind every page of a Glass window an eighth
+   of it was left, and a person who had put it behind everything saw it in
+   threads alone. One veil for a thread, a page and Settings shows it at one
+   strength. Reduced transparency and increased contrast keep the veil they had,
+   opaque. */
 @media (prefers-reduced-transparency: no-preference) {
   html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
     .shell--app-backdrop.shell--material-translucent.shell-frame
-    .workspace-pane:not([data-surface-kind="welcome"], [data-surface-kind="draft-thread"]) {
+    :is(.primary-workspace-layer, .settings-layer) {
     --octant-veil-surface: var(--octant-workspace);
   }
 }
@@ -1771,7 +1798,8 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
           .agents-center-layer,
           .automation-center-layer,
           .artifact-library-layer
-        )
+        ),
+      .settings-layer:not([hidden])
     )
     > .workspace-layer::before {
     background: transparent;
@@ -1810,35 +1838,6 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   .workspace-pane
   :is(.chat-workspace, .work-thread-workspace, .code-thread-workspace) {
   background: transparent;
-}
-
-/* Under Glass a destination page's veil is the window's ground, which is still see-through,
-   so a veil of it could not quiet the ground: on a page "Describe with
-   Octant" sat on a column of glyphs. While a page is up the ground itself
-   steps down to about the strength the veil leaves it on an opaque page; a
-   third was tried first and the To review list still read as names printed
-   over a character ground (walk-through, October 2026), and at a fifth the
-   packaged window still showed a field of letters, so it is an eighth. A
-   backdrop blur was tried too: a browser frosted the letters, but the
-   packaged window, whose glass is the system's, drew them sharp. A thread no
-   longer steps the ground down: its plate is the coat's colour at the reading
-   keep (above), so the ground shows whole beside it (maintainer decision,
-   2026-11-28), and neither does Home with nothing to list, which is open to it. */
-.shell--app-backdrop.shell--material-translucent.shell-frame:has(
-    .primary-workspace-layer
-      > :is(
-        .inbox-layer,
-        .code-board-layer,
-        .archive-layer,
-        .review-layer,
-        .projects-page-layer,
-        .agents-center-layer,
-        .automation-center-layer,
-        .artifact-library-layer
-      )
-  ):not(:has(.home-columns[data-quiet]))
-  > .app-backdrop[data-placement="shell"] {
-  opacity: 0.12;
 }
 
 /* Home with nothing to list is open to the ground, as a start screen is, and

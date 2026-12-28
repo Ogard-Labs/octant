@@ -334,13 +334,13 @@
   justify-content: flex-start;
   padding: 0;
   margin-inline-start: 0;
-  font-size: var(--oct-text-sm);
+  font-size: var(--oct-type-row-label);
   text-align: left;
 }
 
 .code-project-thread__title span {
   overflow: hidden;
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-regular);
   text-overflow: ellipsis;
   white-space: nowrap;
 }

@@ -28,9 +28,9 @@
   --oct-bg: light-dark(#ffffff, #141519);
   --oct-surface: light-dark(#f5f6f8, #1b1c21);
   --oct-surface-warm: light-dark(#eceef2, #26272e);
-  --oct-fg: light-dark(#2a2d35, #e3e5ea);
-  --oct-muted: light-dark(#4a4f5a, #b9bcc5);
-  --oct-meta: light-dark(#646a76, #8d919c);
+  --oct-fg: light-dark(#2a2d35, #d8dadf);
+  --oct-muted: light-dark(#4a4f5a, #a8abb4);
+  --oct-meta: light-dark(#646a76, #868a94);
   --oct-border: light-dark(#dfe1e7, #2a2b32);
   --oct-wash-ink: var(--oct-fg);
   --oct-border-soft: color-mix(in oklab, var(--oct-fg) 7%, transparent);
@@ -40,8 +40,8 @@
   --oct-selection: light-dark(#e9ebf0, #2a2b32);
 
   /* Static Mono fallback for actions. The runtime theme owns the accent. */
-  --oct-accent: light-dark(#16181d, #f3f4f6);
-  --oct-accent-fg: light-dark(#16181d, #f3f4f6);
+  --oct-accent: light-dark(#16181d, #eceef1);
+  --oct-accent-fg: light-dark(#16181d, #eceef1);
   --oct-accent-on: light-dark(#ffffff, #141519);
   --oct-accent-hover: light-dark(
     color-mix(in oklab, var(--oct-accent), black 10%),
@@ -3442,7 +3442,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   color: var(--oct-fg);
   font-family: var(--oct-font-display);
   font-size: var(--octant-ui-font-size);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-regular);
   line-height: var(--oct-leading-snug);
   overflow-wrap: anywhere;
 }
@@ -4742,6 +4742,17 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   line-height: var(--oct-composer-line);
   resize: none;
   field-sizing: content;
+  /* What an empty box asks for is a hint, in the hint ink of every field: in
+     the secondary ink it read as words already written. */
+  --composer-hint: var(--oct-field-hint, var(--octant-text-muted));
+}
+/* A picture greys the box it runs behind, so over one the hint keeps the
+   stronger ink. */
+.shell-frame:has(
+    > .app-backdrop:is([data-octant-app-backdrop="photo"], [data-octant-app-backdrop="builtin"])
+  )
+  .composer-input {
+  --composer-hint: var(--octant-text-secondary);
 }
 /* The focused-field fill the shared focus rule paints is for standalone form
    fields; the composer input lives inside a raised card and keeps that card's
@@ -4753,7 +4764,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   color: var(--oct-fg);
 }
 .composer-input::placeholder {
-  color: var(--octant-text-secondary);
+  color: var(--composer-hint);
 }
 /* The prompt is an editable element, not a text field: it keeps typed line
    breaks and spaces as a field would, scrolls past its max height, and draws
@@ -4769,7 +4780,7 @@ octant-composer-input.composer-input[data-empty="true"]::before {
   position: absolute;
   inset-inline: var(--oct-space-1);
   overflow: hidden;
-  color: var(--octant-text-secondary);
+  color: var(--composer-hint);
   content: attr(placeholder);
   pointer-events: none;
   text-overflow: ellipsis;
@@ -5782,20 +5793,21 @@ html[data-octant-increased-contrast="true"] .thread-pill {
   align-items: center;
   gap: var(--oct-space-2);
   height: var(--oct-composer-line);
-  color: var(--octant-text-muted);
+  color: var(--oct-field-hint, var(--octant-text-muted));
   font-family: var(--oct-font-transcript);
   font-size: var(--oct-transcript-font-size);
   line-height: var(--oct-composer-line);
   container-type: inline-size;
   pointer-events: none;
 }
-/* Faded as a whole, so it cannot be taken for a draft: in the secondary ink it
-   read as words the person had written. Each theme lands on 4.5:1. */
+/* Faded as a whole, a step under the hint an empty box shows, so it cannot be
+   taken for a draft: in the secondary ink it read as words the person had
+   written. Each theme lands on 4.5:1. */
 .composer-suggestion {
-  opacity: 0.78;
+  opacity: 0.92;
 }
 :root[data-octant-theme-mode="dark"] .composer-suggestion {
-  opacity: 0.64;
+  opacity: 0.88;
 }
 :root[data-octant-increased-contrast="true"] .composer-suggestion {
   opacity: 1;
@@ -7745,7 +7757,7 @@ html[data-octant-desktop-window="true"]
   gap: var(--oct-space-1);
   font-family: var(--oct-font-display);
   font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-regular);
   color: var(--oct-fg);
 }
 .prov-meta {

@@ -8,8 +8,10 @@ Settings is a page in the window's stage, like the Inbox: the rail and the
 sidebar stay beside it and keep working (maintainer decision, 2026-12-23). It
 is two columns on the page's own ground with one hairline between them: the
 list of its pages, and the open page. The list does not take the sidebar's
-ground, or it would read as a second sidebar beside the first. Both columns
-stay opaque under Glass. Settings is a region named **Settings**, not a dialog:
+ground, or it would read as a second sidebar beside the first. Under Glass and
+over a [background](application-ground.md) both columns are as see-through as every
+other page: opaque, Settings was the one place where neither showed, on the page
+where a person chooses them (maintainer request, 2026-12-27). Settings is a region named **Settings**, not a dialog:
 no scrim, no frame, no focus trap, and no close button of its own.
 
 **Opening.** Settings opens from the account menu, the command palette, a link

@@ -17,7 +17,9 @@
   overflow-clip-margin: var(--octant-stage-top, 0px);
   container: settings-frame / inline-size;
   color: var(--octant-text-primary);
-  /* Opaque under Glass too: the covered thread never shows through. */
+  /* The page's own colour. Under Glass and over a background it goes clear with
+     every other page (shell.css, surface.css); what Settings covers is out of
+     the layout, so nothing of it shows through. */
   background: var(--octant-panel-opaque, var(--octant-app-background));
   font-family: var(--oct-font-display);
   --oct-settings-gutter: var(--oct-space-6);
@@ -241,7 +243,7 @@
   align-items: baseline;
   gap: var(--oct-space-1);
   margin: 0;
-  color: var(--octant-text-secondary);
+  color: var(--octant-text-muted);
   font-size: var(--oct-type-meta);
   line-height: 1.45;
   white-space: nowrap;
@@ -360,7 +362,7 @@
   display: block;
   padding: var(--oct-space-1) var(--oct-space-2);
   border-radius: var(--oct-radius-sm);
-  color: var(--oct-muted);
+  color: var(--oct-meta);
   font-size: var(--oct-text-xs);
   line-height: 20px;
   text-decoration: none;
@@ -629,7 +631,7 @@
 
 /* Keep the names distinct from their quieter icons. */
 .settings-navigation .setnav-item:not(:hover, :focus-visible, [aria-current="page"]) {
-  color: var(--oct-fg);
+  color: var(--oct-muted);
 }
 
 .settings-navigation .setnav-item[aria-current="page"] {
@@ -1518,7 +1520,7 @@
   margin: 0;
   padding: 0 0 12px;
   max-width: 68ch;
-  color: var(--octant-text-secondary);
+  color: var(--octant-text-muted);
   font-size: var(--oct-text-detail);
   line-height: 1.45;
 }
@@ -1560,7 +1562,7 @@
   margin: 0;
   padding: var(--oct-space-3) 0 0;
   max-width: 68ch;
-  color: var(--octant-text-secondary);
+  color: var(--octant-text-muted);
   font-size: var(--oct-text-detail);
   line-height: 1.45;
 }
@@ -1682,7 +1684,7 @@
   color: var(--octant-text-primary);
   font-family: var(--oct-font-display);
   font-size: var(--oct-type-row-label);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-regular);
   line-height: var(--oct-line-label);
 }
 
@@ -1914,7 +1916,7 @@
   color: var(--octant-text-primary);
   font-family: var(--oct-font-display);
   font-size: var(--oct-type-row-label);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-regular);
   line-height: var(--oct-line-label);
   overflow-wrap: anywhere;
 }
@@ -1929,7 +1931,7 @@
 
 .setrow-hint {
   max-width: none;
-  color: var(--oct-fg-2);
+  color: var(--oct-meta);
   font-family: var(--oct-font-display);
   font-size: var(--oct-type-meta);
   line-height: var(--oct-line-detail);
@@ -1943,7 +1945,7 @@
   grid-column: 1;
   min-width: 0;
   margin-top: 2px;
-  color: var(--oct-fg-2);
+  color: var(--oct-meta);
   font-family: var(--oct-font-display);
   font-size: var(--oct-type-meta);
   line-height: var(--oct-line-detail);
@@ -2160,7 +2162,7 @@ textarea.settings-view__text-input {
   gap: var(--oct-space-1);
   color: var(--oct-fg);
   font-size: var(--oct-type-row-label);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-regular);
 }
 
 .settings-view__setting-copy p {
@@ -2349,6 +2351,11 @@ textarea.settings-view__text-input {
    own share. */
 .settings-appearance-preview__body[data-view="thread"] .app-backdrop {
   opacity: calc(100% - var(--octant-reading-surface-keep, 82%));
+}
+
+.settings-appearance-preview__body[data-view="thread"]
+  .app-backdrop[data-octant-app-backdrop="characters"] {
+  opacity: calc(100% - var(--octant-characters-surface-keep, 52%));
 }
 
 .settings-appearance-preview__prose {
@@ -3175,7 +3182,7 @@ html[data-octant-increased-contrast="true"]
   margin: 0;
   color: var(--octant-text-primary);
   font-size: var(--oct-text-detail);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-regular);
 }
 
 .host-data-map__project + .host-data-map__project {
@@ -4486,7 +4493,7 @@ html[data-octant-increased-contrast="true"]
   max-width: none;
   margin: 0;
   padding: var(--oct-space-3) var(--oct-settings-row-inset);
-  color: var(--octant-text-secondary);
+  color: var(--octant-text-muted);
   font-size: var(--oct-text-detail);
   line-height: var(--oct-line-detail);
   border-top: 1px solid var(--oct-hairline);
@@ -4530,7 +4537,7 @@ html[data-octant-increased-contrast="true"]
   > span:first-child {
   color: var(--octant-text-primary);
   font-size: var(--oct-type-row-label);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-regular);
 }
 
 /* A row list inside the fold is the fold's own rows, so it draws no second card. */
@@ -5581,7 +5588,7 @@ html[data-octant-increased-contrast="true"]
   min-width: 0;
   overflow: hidden;
   font-size: var(--oct-type-row-label);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-regular);
   text-overflow: ellipsis;
   white-space: nowrap;
 }

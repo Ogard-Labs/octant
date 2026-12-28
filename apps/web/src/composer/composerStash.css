@@ -93,7 +93,7 @@
   -webkit-line-clamp: 2;
   overflow: hidden;
   font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-regular);
 }
 .saved-drafts__hint,
 .saved-drafts__action,

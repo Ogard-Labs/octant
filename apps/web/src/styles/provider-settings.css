@@ -287,7 +287,7 @@
 .endpoint-row__name {
   color: var(--oct-fg);
   font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-regular);
 }
 
 .endpoint-row__sub,
@@ -664,7 +664,7 @@
 .endpoint-kind__name {
   color: var(--oct-fg);
   font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-regular);
 }
 
 .endpoint-kind__detail {
@@ -1421,7 +1421,7 @@
   min-width: 0;
   color: var(--octant-text-primary);
   font-size: var(--oct-type-row-label);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-regular);
   overflow-wrap: anywhere;
 }
 
@@ -1580,7 +1580,7 @@
   padding-block: var(--oct-space-3);
   color: var(--octant-text-primary);
   font-size: var(--oct-type-row-label);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-regular);
 }
 
 .settings-view .provider-settings__create.provider-settings__create--rows > label + label {

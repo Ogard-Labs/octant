@@ -68,14 +68,18 @@
   --oct-meta: var(--octant-text-muted);
   --oct-muted: var(--octant-text-secondary);
   --octant-primary-foreground: #ffffff;
-  --octant-text-faint: #5f636e;
-  --octant-text-muted: #8d919c;
+  --octant-text-faint: #5b5f69;
+  --octant-text-muted: #868a94;
+  --octant-text-muted-glass-strong: #aaaeb5;
+  --octant-text-muted-glass-subtle: #9498a1;
   --octant-text-muted-high-contrast: #c2c2c7;
-  --octant-text-primary: #e3e5ea;
+  --octant-text-primary: #d8dadf;
   --octant-text-primary-high-contrast: #ffffff;
-  --octant-text-secondary: #b9bcc5;
+  --octant-text-secondary: #a8abb4;
+  --octant-text-secondary-glass-strong: #bdc0c7;
+  --octant-text-secondary-glass-subtle: #b0b3bb;
   --octant-text-secondary-high-contrast: #d5d5da;
-  --octant-text-strong: #f3f4f6;
+  --octant-text-strong: #eceef1;
   /* ── Borders and hairlines ── */
   --oct-border: var(--octant-border);
   --oct-border-soft: color-mix(in oklab, var(--octant-border) 55%, var(--octant-workspace));
