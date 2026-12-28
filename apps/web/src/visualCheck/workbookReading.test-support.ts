@@ -189,7 +189,7 @@ export async function verifyWorkbookReading(page: Page, artifacts: string) {
       if (mode === THREAD_ROUTE.checkout) {
         // The full preview has no composer. Open Document for the same checkout.
         expect(await probe.getByRole("button", { name: /^Quote / }).count()).toBe(0);
-        await page.evaluate(() => window.showWorkbook(THREAD_ROUTE.checkout, true));
+        await page.evaluate((mode) => window.showWorkbook(mode, true), mode);
         await probe.getByRole("button", { name: "Quote A1:B2" }).waitFor();
         await probe.getByRole("tab", { name: "Rates" }).click();
       }
