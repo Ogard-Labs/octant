@@ -2557,9 +2557,11 @@ is costly to render mounts only while open.
   they use the theme's secondary text colour for the track and edge and
   the workspace colour for the thumb. A switch for something the computer
   is known to be unable to run is off as well as disabled, whatever choice
-  is saved, and its row says why. A window that cannot tell, such as a
-  browser that cannot ask the desktop app, shows the saved choice and can
-  change it (2026-12-28). Keep the reason in the accessible
+  is saved, and its row says why. One whose choice still decides something
+  there, as Computer use decides disposable desktops, stays live and shows
+  the saved choice, and its row says what it decides. A window that cannot
+  tell, such as a browser that cannot ask the desktop app, shows the saved
+  choice and can change it (2026-12-28). Keep the reason in the accessible
   description. Show the prerequisite in the row for settings that depend
   on another selection. Where a switch has no room for a hint, its tooltip
   prefers the left and wraps to keep the next control visible.

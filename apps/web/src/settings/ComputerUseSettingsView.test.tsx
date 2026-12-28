@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HostPlatformContext } from "../platform";
 import { ComputerUseSettingsView } from "./ComputerUseSettingsView";
@@ -61,16 +61,18 @@ describe("Computer use Settings", () => {
     [
       "a browser on the Mac itself",
       "darwin",
+      "this Mac",
       "Lets agents use apps on this Mac once you set it up in the Octant desktop app.",
     ],
     [
       "a paired device, which is not told the platform",
       undefined,
+      "this computer",
       "Lets agents use apps on a Mac once you set it up in the Octant desktop app there.",
     ],
   ] as const)(
     "shows the saved choice and lets it be changed from %s",
-    (_window, hostPlatform, sentence) => {
+    (_window, hostPlatform, computer, sentence) => {
       const onSettingsChange = vi.fn();
       const settings = { enabled: true, automaticUpdates: true };
       const page = (enabled: boolean) => (
@@ -97,8 +99,12 @@ describe("Computer use Settings", () => {
       expect(enable).not.toHaveAttribute("aria-disabled", "true");
       // The rest waits behind the row's details mark.
       fireEvent.click(screen.getByLabelText("More about Computer use"));
-      expect(screen.getByText(/^Under Strict, each app asks you first\./)).toHaveTextContent(
-        "Runs only in the Octant desktop app on an Apple Silicon Mac.",
+      const details = screen.getByText(/^Under Strict, each app asks you first\./);
+      expect(details).toHaveTextContent(
+        `Using ${computer}'s own apps needs the Octant desktop app on an Apple Silicon Mac.`,
+      );
+      expect(details).toHaveTextContent(
+        "Disposable desktops follow this switch too: turning it off ends any that are running.",
       );
       // It cannot ask how Computer use is doing there, so it says nothing of it
       // and offers no step it could not take.
@@ -110,42 +116,65 @@ describe("Computer use Settings", () => {
     },
   );
 
-  it.each([
-    ["the host is a Linux computer", "linux", {}],
-    ["the host is a Windows computer", "win32", {}],
+  describe.each([
+    ["a Linux computer", "linux", "this computer", {}],
+    ["a Windows computer", "win32", "this computer", {}],
     [
-      "its own app answers that it is not supported",
+      "a Mac whose own app answers that it is not supported",
       "darwin",
+      "this Mac",
       { getComputerUseStatus: async () => ({ ...status, supported: false }) },
     ],
-  ] as const)("is off and held back when %s", async (_why, hostPlatform, bridge) => {
-    const onSettingsChange = vi.fn();
-    render(
+  ] as const)("on %s", (_name, hostPlatform, computer, bridge) => {
+    const settings = { enabled: true, automaticUpdates: true };
+    const page = (enabled: boolean, onSettingsChange = vi.fn()) => (
       <HostPlatformContext.Provider value={hostPlatform}>
         <ComputerUseSettingsView
-          settings={{ enabled: true, automaticUpdates: true }}
+          settings={{ ...settings, enabled }}
           onSettingsChange={onSettingsChange}
           bridge={bridge}
         />
-      </HostPlatformContext.Provider>,
+      </HostPlatformContext.Provider>
     );
-    expect(
-      await screen.findByText("Runs only in the Octant desktop app on an Apple Silicon Mac."),
-    ).toBeVisible();
-    expect(screen.getByText("Not on this computer")).toBeVisible();
-    // Off and held back where it cannot run, with the stored choice untouched.
-    const enable = screen.getByRole("switch", { name: "Enable Computer use" });
-    expect(enable).not.toBeChecked();
-    expect(enable).toHaveAttribute("aria-disabled", "true");
-    expect(enable).toHaveAccessibleDescription(
-      expect.stringContaining("Runs only in the Octant desktop app on an Apple Silicon Mac."),
+
+    it.each([
+      [true, "Disposable desktops only"],
+      [false, "Off"],
+    ])(
+      "shows the saved choice (on: %s), can change it, and says what it decides there",
+      async (enabled, word) => {
+        const onSettingsChange = vi.fn();
+        render(page(enabled, onSettingsChange));
+        const sentence = "Lets you and agents use disposable desktops here.";
+        expect(await screen.findByText(sentence)).toBeVisible();
+        const row = screen.getByRole("group", { name: "Computer use setting" });
+        expect(within(row).getByRole("status").textContent).toBe(word);
+        const enable = screen.getByRole("switch", { name: "Enable Computer use" });
+        expect(enable).toHaveAttribute("aria-checked", String(enabled));
+        expect(enable).not.toHaveAttribute("aria-disabled", "true");
+        expect(enable).toHaveAccessibleDescription(expect.stringContaining(sentence));
+        fireEvent.click(screen.getByLabelText("More about Computer use"));
+        expect(
+          screen.getByText(
+            `Using ${computer}'s own apps needs the Octant desktop app on an Apple Silicon Mac. Turning this off ends any desktop that is running.`,
+          ),
+        ).toBeVisible();
+        fireEvent.click(enable);
+        expect(onSettingsChange).toHaveBeenCalledWith({
+          computerUse: { ...settings, enabled: !enabled },
+        });
+      },
     );
-    fireEvent.click(enable);
-    expect(onSettingsChange).not.toHaveBeenCalled();
-    // Nothing here can be set up, so no step, driver or permission row is drawn.
-    expect(screen.queryByRole("heading", { name: "Set up" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Set up Computer use" })).not.toBeInTheDocument();
-    expect(screen.queryByText("Installed driver")).not.toBeInTheDocument();
+
+    it("offers no step, driver or permission it could not use, not even while the switch moves", async () => {
+      const { rerender } = render(page(true));
+      expect(await screen.findByText("Disposable desktops only")).toBeVisible();
+      rerender(page(false));
+      expect(screen.getByText("Off")).toBeVisible();
+      expect(screen.queryByRole("heading", { name: "Set up" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Set up Computer use" })).not.toBeInTheDocument();
+      expect(screen.queryByText("Installed driver")).not.toBeInTheDocument();
+    });
   });
 
   it.each([
@@ -244,6 +273,12 @@ describe.each(HOSTS)("Computer use Settings on $host", (host) => {
       ),
     ).toBeVisible();
     expect(screen.getByRole("heading", { name: `On ${host.computer}` })).toBeVisible();
+    fireEvent.click(screen.getByLabelText("More about Computer use"));
+    expect(
+      screen.getByText(
+        "Disposable desktops follow this switch too: turning it off ends any that are running.",
+      ),
+    ).toBeVisible();
     // Computer use runs only on macOS, so its set-up keeps naming macOS.
     expect(await screen.findByText(/macOS asks for each permission/)).toBeVisible();
   });

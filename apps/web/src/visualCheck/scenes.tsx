@@ -12,6 +12,7 @@ import {
 import { githubPullRequestUrl } from "../threadBoard/githubPullRequestUrl";
 import { firstSelectableProviderSelection } from "../providers/firstSelectableProviderSelection";
 import { ACCESS_LEVEL_RENDERERS } from "./accessLevelScenes";
+import { ComputerUseOnLinuxScene } from "./computerUseScene";
 import { ConnectionsMapScene } from "./connectionsMapScene";
 import { COORDINATOR_RENDERERS } from "./coordinatorScenes";
 import { MESSAGE_SENDER_RENDERERS } from "./messageSenderScenes";
@@ -1353,6 +1354,11 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   {
     id: "settings-phone-notifications-own-keys",
     render: () => <PhoneNotificationScene sender="own-keys" />,
+  },
+  { id: "settings-computer-use-linux", render: () => <ComputerUseOnLinuxScene enabled /> },
+  {
+    id: "settings-computer-use-linux-off",
+    render: () => <ComputerUseOnLinuxScene enabled={false} />,
   },
   { id: "settings-octant-connect", render: () => <OctantConnectScene /> },
   {

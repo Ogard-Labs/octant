@@ -731,6 +731,13 @@ describe("octantSettingsRegistry", () => {
     }
   });
 
+  it("finds the Computer use switch by the disposable desktops it decides too", () => {
+    const sections = listAvailableSections(octantSettingsRegistry, capabilities);
+    expect(searchSettings(sections, capabilities, "disposable desktop")).toContainEqual(
+      expect.objectContaining({ kind: "setting", settingId: "computer-use-enabled" }),
+    );
+  });
+
   it("keeps Device tools' rows on Computer use, the emulator's own among them, found by the tools' own words", () => {
     const computerUse = octantSettingsRegistry.sections.find((s) => s.id === "computer-use");
     expect(computerUse?.settings.slice(-3).map((setting) => setting.id)).toEqual([

@@ -1089,31 +1089,21 @@ describe("SettingsView", () => {
     expect(screen.getByText("Everything is optional and kept on this Mac.")).toBeVisible();
   });
 
-  it("uses the host computer name in the Computer use page description instead of hardcoding Mac", () => {
-    const props = {
-      ...defaultProps(),
-      initialDeepLink: { section: "computer-use" as const },
-    };
-    const { unmount } = render(
+  it("promises no use of a Linux computer's own apps on the Computer use page", () => {
+    render(
       <HostPlatformContext.Provider value="linux">
-        <SettingsView {...props} />
+        <SettingsView {...defaultProps()} initialDeepLink={{ section: "computer-use" }} />
       </HostPlatformContext.Provider>,
     );
     expect(
       screen.getByText(
-        "Let agents use apps on this computer, and keep the simulator tools current.",
+        "Let agents use apps and disposable desktops, and keep the simulator tools current.",
       ),
     ).toBeVisible();
-    unmount();
-
-    render(
-      <HostPlatformContext.Provider value="darwin">
-        <SettingsView {...props} />
-      </HostPlatformContext.Provider>,
+    expect(screen.getByRole("group", { name: "Computer use setting" })).toHaveTextContent(
+      "Lets you and agents use disposable desktops here.",
     );
-    expect(
-      screen.getByText("Let agents use apps on this Mac, and keep the simulator tools current."),
-    ).toBeVisible();
+    expect(screen.queryByText(/use apps on this/)).toBeNull();
   });
 
   it("keeps links to the pages folded into General and Permissions on the page that holds them now", () => {

@@ -1956,7 +1956,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("computer-use-enabled"),
           label: "Computer use",
           scope: "host",
-          keywords: "plugin enable computer control",
+          keywords: "plugin enable computer control disposable desktop",
         },
         {
           id: settingId("computer-use-setup"),

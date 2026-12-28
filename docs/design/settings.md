@@ -296,14 +296,17 @@ turns it on. Until it works, **Set up**
 follows with the guided steps, each step's state a word before its button; once it
 works, the same steps wait in a **Permissions and test** fold under the switch,
 and where it cannot run here nothing about setting it up is drawn: a full page of dead controls stood there.
-There the switch is off and held back whatever was chosen, the choice is kept, and
-the row says where it runs: an on switch beside **Not on this computer** left open
-whether it worked. That holds only where the computer is known to be unable: it
-says it is not a Mac, or its own app answers that Computer use is not supported. A
-window that cannot ask (a browser, a paired device) shows the saved choice and can
-change it, with no state word, and the row's sentence says to set it up in the
-Octant desktop app on that Mac: held there too, the switch read Off while agents
-could still use apps (2026-12-28).
+The switch shows the saved choice and can be changed on every computer, because the
+same choice decides whether anyone may start or use a
+[disposable desktop](disposable-desktops.md) there. On a computer that cannot use its
+own apps (it says it is not a Mac, or its own app answers that Computer use is not
+supported) that is all it decides: the row's sentence says so, its state word is
+**Disposable desktops only** or **Off**, and its details say what the computer's own
+apps need. Held off there, the switch read Off while desktops could be used, and a
+person who had turned it off could not turn it on again. Elsewhere the details say
+that disposable desktops follow the switch too. A window that cannot ask (a browser,
+a paired device) has no state word, and the row's sentence says to set it up in the
+Octant desktop app on that Mac (2026-12-28).
 **Remembered approvals** is one group of two fold rows, **Remembered
 applications** listing each Project and application remembered from a
 below-Full-access approval with **Forget** and **Remembered desktop files** listing

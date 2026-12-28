@@ -515,6 +515,8 @@ const SECTION_DESCRIPTIONS: Readonly<Partial<Record<SettingsSectionId, string>>>
   skills: "Skills are instructions that teach agents a job. Choose which ones agents may use.",
   integrations: "The services Octant connects to on this computer.",
   browser: "What the agent's Browser keeps: extensions, sign-ins, and what it may fetch or send.",
+  "computer-use":
+    "Let agents use apps and disposable desktops, and keep the simulator tools current.",
   permissions: "What you have allowed, files agents may not touch, and places they may reach.",
   limits: "How far an agent runs on its own before Octant stops it or asks you.",
   "secret-stores":
@@ -899,7 +901,6 @@ export function SettingsView(props: SettingsViewProps) {
           ),
         });
   const activeSectionScope = activePageScope?.scope;
-  const hostComputer = thisComputerName(useHostPlatform());
   const activeSectionDescription =
     selectedRemoteProviderHost !== undefined
       ? route.activeSection === "providers"
@@ -907,9 +908,7 @@ export function SettingsView(props: SettingsViewProps) {
         : route.activeSection === "code"
           ? `Thread rules on ${selectedRemoteProviderHost.displayName}.`
           : `${SECTION_LABELS[route.activeSection]} on ${selectedRemoteProviderHost.displayName}.`
-      : route.activeSection === "computer-use"
-        ? `Let agents use apps on ${hostComputer}, and keep the simulator tools current.`
-        : SECTION_DESCRIPTIONS[route.activeSection];
+      : SECTION_DESCRIPTIONS[route.activeSection];
   const subPage = hasQuery
     ? undefined
     : route.activeSection === "providers"

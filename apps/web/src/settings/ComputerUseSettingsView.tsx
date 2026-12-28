@@ -43,8 +43,9 @@ interface Standing {
 
 /**
  * How Computer use is doing on this computer, in one word: what is left of its
- * three steps (two permissions and a working test) once it is on. A window
- * that cannot ask has no word for it.
+ * three steps (two permissions and a working test) once it is on. A computer
+ * that cannot use its own apps still runs disposable desktops while it is on,
+ * so its word names those. A window that cannot ask has no word for it.
  */
 function computerUseStanding(input: {
   readonly unable: boolean;
@@ -53,7 +54,9 @@ function computerUseStanding(input: {
   readonly status: ComputerUseStatus | undefined;
   readonly unreadable: boolean;
 }): Standing | undefined {
-  if (input.unable) return { tone: "off", word: "Not on this computer" };
+  if (input.unable) {
+    return { tone: "off", word: input.enabled ? "Disposable desktops only" : "Off" };
+  }
   if (!input.canAsk) return undefined;
   if (input.unreadable || input.status?.permissionsUnavailable === true) {
     return { tone: "failed", word: "Couldn’t check" };
@@ -72,25 +75,35 @@ function computerUseStanding(input: {
   return { tone: "attention", word: steps === 1 ? "Needs 1 step" : `Needs ${String(steps)} steps` };
 }
 
-const RUNS_ONLY_ON = "Runs only in the Octant desktop app on an Apple Silicon Mac.";
 const ASKS_UNDER_STRICT = "Under Strict, each app asks you first.";
+const DESKTOPS_FOLLOW_IT =
+  "Disposable desktops follow this switch too: turning it off ends any that are running.";
 
 /**
- * What the row says: where Computer use runs, on a computer that cannot run it,
- * and otherwise what the switch does when it is on. A window that cannot ask
- * the computer has no set-up rows, so its one sentence says where to set it up,
- * and it calls the computer a Mac only when the computer has said it is one.
+ * What the switch does here. It decides two things: whether agents may use the
+ * computer's own apps, and whether anyone may start or use a disposable
+ * desktop. Where the computer cannot do the first, the row is about the second.
+ * A window that cannot ask the computer has no set-up rows, so its one sentence
+ * says where to set it up, and it calls the computer a Mac only when the
+ * computer has said it is one.
  */
 function computerUseWords(input: {
   readonly unable: boolean;
   readonly canAsk: boolean;
   readonly hostPlatform: HostPlatform | undefined;
-}): { readonly description: string; readonly more?: string } {
-  if (input.unable) return { description: RUNS_ONLY_ON };
+}): { readonly description: string; readonly more: string } {
+  const computer = thisComputerName(input.hostPlatform);
+  const appsNeed = `Using ${computer}'s own apps needs the Octant desktop app on an Apple Silicon Mac.`;
+  if (input.unable) {
+    return {
+      description: "Lets you and agents use disposable desktops here.",
+      more: `${appsNeed} Turning this off ends any desktop that is running.`,
+    };
+  }
   if (input.canAsk) {
-    const computer = thisComputerName(input.hostPlatform);
     return {
       description: `Lets agents on a supported provider use apps on ${computer}. ${ASKS_UNDER_STRICT}`,
+      more: DESKTOPS_FOLLOW_IT,
     };
   }
   return {
@@ -98,17 +111,18 @@ function computerUseWords(input: {
       input.hostPlatform === "darwin"
         ? "Lets agents use apps on this Mac once you set it up in the Octant desktop app."
         : "Lets agents use apps on a Mac once you set it up in the Octant desktop app there.",
-    more: `${ASKS_UNDER_STRICT} Works for agents on a supported provider. ${RUNS_ONLY_ON}`,
+    more: `${ASKS_UNDER_STRICT} Works for agents on a supported provider. ${appsNeed} ${DESKTOPS_FOLLOW_IT}`,
   };
 }
 
 /**
  * Settings › Computer use. It opens with one row that says how Computer use is
- * doing here. Where it cannot run, and in a window that cannot ask the
- * computer, its own set-up and driver rows stop there; the rest of the page
- * (what was remembered, disposable desktops, devices) holds on every computer.
- * While it needs set-up the steps stand open under the row, and once it works
- * they fold away.
+ * doing here, and whose switch shows and changes the saved choice on every
+ * computer. Where the computer's own apps cannot be used, and in a window that
+ * cannot ask the computer, the set-up and driver rows stop there; the rest of
+ * the page (what was remembered, disposable desktops, devices) holds on every
+ * computer. While it needs set-up the steps stand open under the row, and once
+ * it works they fold away.
  */
 export function ComputerUseSettingsView(props: {
   readonly settings: ComputerUseSettings;
@@ -129,7 +143,8 @@ export function ComputerUseSettingsView(props: {
   const setup = useComputerUseSetup(bridge, props.settings.enabled);
   const { status, error, busy, run } = setup;
   const supported = status?.supported === true;
-  // Known to be unable: it is no Mac, or its own app answers that it cannot.
+  // Known to be unable to use its own apps: it is no Mac, or its own app
+  // answers that it cannot.
   const unable =
     (hostPlatform !== undefined && hostPlatform !== "darwin") || status?.supported === false;
   // Only a desktop app that answers for this computer has anything to set up. A
@@ -198,10 +213,8 @@ export function ComputerUseSettingsView(props: {
             <OctantSwitch
               label="Enable Computer use"
               describedBy="computer-use-enabled-description"
-              // Where it cannot run it is off, whatever was chosen; the choice
-              // itself is kept for a computer that can.
-              checked={!unable && props.settings.enabled}
-              disabled={busy || unable}
+              checked={props.settings.enabled}
+              disabled={busy}
               onCheckedChange={(enabled) =>
                 props.onSettingsChange({ computerUse: { ...props.settings, enabled } })
               }

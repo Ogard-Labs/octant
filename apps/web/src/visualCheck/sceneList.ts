@@ -249,6 +249,17 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     id: "settings-phone-notifications-own-keys",
     waitFor: '[data-setting-id="host-push-apple"]',
   },
+  // Computer use on a Linux computer, on and then off: the switch still decides
+  // whether disposable desktops may run there.
+  {
+    id: "settings-computer-use-linux",
+    narrow: true,
+    waitFor: '[data-setting-id="desktop-spend-cap"] input',
+  },
+  {
+    id: "settings-computer-use-linux-off",
+    waitFor: '[data-setting-id="desktop-spend-cap"] input',
+  },
   // Signed in to Octant Connect: a tablet asks to be accepted, then the person's computers.
   {
     id: "settings-octant-connect",
