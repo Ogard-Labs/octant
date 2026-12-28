@@ -12,8 +12,7 @@ import {
   workThreadAccessOf,
   threadAccessOf,
 } from "@octant/domain/guardrail-policy";
-import { decodeWorkThreadId } from "@octant/contracts";
-import { decodeCodeThreadId } from "@octant/contracts";
+import { decodeThreadId } from "@octant/contracts";
 import { LOCAL_HOST_ID } from "@octant/contracts";
 import { notifyWindowRevocations, type WindowRevocation } from "../windowRevocations";
 import { createHash, randomUUID } from "node:crypto";
@@ -21,7 +20,6 @@ import { defaultShellSettings } from "@octant/domain";
 import type { ModelRoleNames } from "@octant/domain/model-role-names";
 import {
   type AgentRun,
-  decodeChatThreadId,
   decodeProjectId,
   decodeWindowId,
   MAX_PENDING_IMAGE_GENERATION_OFFERS,
@@ -267,11 +265,11 @@ export function wireAuthority(deps: AuthorityDependencies) {
     strictPreferences: (scope) => {
       const code =
         scope.kind === "session"
-          ? persistence.readCodeThread(decodeCodeThreadId(scope.threadId))
+          ? persistence.readCodeThread(decodeThreadId(scope.threadId))
           : undefined;
       const work =
         scope.kind === "session" && code === undefined
-          ? deps.workThreadProjection.read(decodeWorkThreadId(scope.threadId))
+          ? deps.workThreadProjection.read(decodeThreadId(scope.threadId))
           : undefined;
       const thread = code ?? work;
       const projectId =
@@ -312,9 +310,9 @@ export function wireAuthority(deps: AuthorityDependencies) {
     actor: { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },
     project: (id) => persistence.readProject(decodeProjectId(id)),
     thread: (id) => {
-      const code = persistence.readCodeThread(decodeCodeThreadId(id));
+      const code = persistence.readCodeThread(decodeThreadId(id));
       if (code !== undefined) return { projectId: String(code.projectId), mode: "code" };
-      const work = deps.workThreadProjection.read(decodeWorkThreadId(id));
+      const work = deps.workThreadProjection.read(decodeThreadId(id));
       return work === undefined ? undefined : { projectId: String(work.projectId), mode: "work" };
     },
   });
@@ -471,7 +469,7 @@ export function wireAuthority(deps: AuthorityDependencies) {
     threadAuthorityIsCurrent: (threadId, projectId) => {
       const chatThread = () => {
         try {
-          return persistence.readChatThread(decodeChatThreadId(threadId));
+          return persistence.readChatThread(decodeThreadId(threadId));
         } catch {
           return undefined;
         }
@@ -496,7 +494,7 @@ export function wireAuthority(deps: AuthorityDependencies) {
         {
           readChatThread: (id) => {
             try {
-              return persistence.readChatThread(decodeChatThreadId(id));
+              return persistence.readChatThread(decodeThreadId(id));
             } catch {
               return undefined;
             }

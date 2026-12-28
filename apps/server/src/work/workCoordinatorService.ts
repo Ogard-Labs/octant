@@ -20,7 +20,8 @@ import {
   decodeWorkCoordinatorProposalId,
   decodeWorkCoordinatorStartInput,
   decodeWorkCoordinatorView,
-  decodeWorkThreadId,
+  decodeThreadId,
+  type ThreadId,
   WorkThreadFailure as WorkThreadFailureSchema,
   type CoordinatorWorkerState,
   type CreateWorkThreadCommand,
@@ -44,7 +45,6 @@ import {
   type WorkThread,
   type WorkThreadCommandResult,
   type WorkThreadFailure,
-  type WorkThreadId,
 } from "@octant/contracts";
 import {
   coordinatorNoticeFor,
@@ -132,7 +132,7 @@ export interface WorkCoordinatorServiceOptions {
   };
   readonly projection: WorkCoordinatorProjection;
   readonly readProject: (projectId: ProjectId) => Project | undefined;
-  readonly readThread: (threadId: WorkThreadId) => WorkThread | undefined;
+  readonly readThread: (threadId: ThreadId) => WorkThread | undefined;
   readonly readThreads: () => ReadonlyArray<WorkThread>;
   readonly readSettings: () => WorkSettings | undefined;
   readonly canAccessProject: (windowId: WindowId, projectId: ProjectId) => boolean;
@@ -145,9 +145,9 @@ export interface WorkCoordinatorServiceOptions {
   readonly isMarked: (threadId: string) => boolean;
   readonly isStrict?: (threadId: string) => boolean;
   readonly threadState: (
-    threadId: WorkThreadId,
+    threadId: ThreadId,
   ) => "working" | "waiting-for-person" | "idle" | undefined;
-  readonly latestTurn: (threadId: WorkThreadId) => CoordinatorTurn | undefined;
+  readonly latestTurn: (threadId: ThreadId) => CoordinatorTurn | undefined;
   readonly resolveWorkingDirectory: (
     authoritativeRoot: string,
     workingDirectory: ThreadWorkingDirectory,
@@ -161,22 +161,22 @@ export interface WorkCoordinatorServiceOptions {
     | { readonly kind: "creation-not-started"; readonly failure: WorkThreadFailure }
   >;
   readonly startHostTurn: (
-    threadId: WorkThreadId,
+    threadId: ThreadId,
     prompt: string,
     sender: MessageSender,
   ) => Promise<
     | { readonly status: "started"; readonly turnId: string }
     | { readonly status: "refused"; readonly message: string }
   >;
-  readonly enableMessageWake?: (threadId: WorkThreadId, actor: EventActor) => void;
+  readonly enableMessageWake?: (threadId: ThreadId, actor: EventActor) => void;
   readonly counts: Pick<CoordinatorCounts, "recordStart" | "startsSince">;
   readonly uuid: () => string;
   readonly clock: () => string;
   readonly now: () => number;
   readonly onWorkerNotice?: (
     input: WorkerOutcome & {
-      readonly coordinatorThreadId: WorkThreadId;
-      readonly workerThreadId: WorkThreadId;
+      readonly coordinatorThreadId: ThreadId;
+      readonly workerThreadId: ThreadId;
       readonly state: CoordinatorWorkerState;
       readonly linked?: true;
     },
@@ -559,9 +559,9 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
     return this.levelOf(threadId) !== undefined;
   }
 
-  designatedThreadIds(): ReadonlyArray<WorkThreadId> {
+  designatedThreadIds(): ReadonlyArray<ThreadId> {
     const ids = new Set<string>();
-    const result: WorkThreadId[] = [];
+    const result: ThreadId[] = [];
     for (const threadId of this.#options.projection.designatedThreadIds()) {
       const thread = this.#options.readThread(threadId);
       if (thread !== undefined && this.#readsAsCoordinator(thread)) {
@@ -586,7 +586,7 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
 
   workersOf(
     threadId: string,
-  ): { readonly workers: ReadonlyArray<WorkThreadId>; readonly truncated: boolean } | undefined {
+  ): { readonly workers: ReadonlyArray<ThreadId>; readonly truncated: boolean } | undefined {
     const coordinator = this.#readThreadByString(threadId);
     if (coordinator === undefined || !this.#readsAsCoordinator(coordinator)) return undefined;
     const workers = this.#rosterOf(coordinator);
@@ -994,7 +994,7 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
         if (linked !== undefined && this.isCoordinator(String(coordinator.id))) {
           await this.#options.onWorkerNotice?.({
             coordinatorThreadId: coordinator.id,
-            workerThreadId: decodeWorkThreadId(linked.threadId),
+            workerThreadId: decodeThreadId(linked.threadId),
             linked: true,
             state: linked.state,
           });
@@ -1060,7 +1060,7 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
     readonly workingFolderId?: WorkThread["workingFolderId"];
     readonly assignmentId?: string;
   }): Promise<ToolAnswer> {
-    const workerId = decodeWorkThreadId(input.assignmentId ?? this.#options.uuid());
+    const workerId = decodeThreadId(input.assignmentId ?? this.#options.uuid());
     const creation: CreateWorkThreadCommand = {
       kind: "create-work-thread",
       threadId: workerId,
@@ -1227,8 +1227,8 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
   }
 
   #inheritedMarkFor(
-    coordinatorThreadId: WorkThreadId,
-    workerThreadId: WorkThreadId,
+    coordinatorThreadId: ThreadId,
+    workerThreadId: ThreadId,
   ): Pick<WorkThreadExecutionContext, "inheritedMark"> {
     if (!this.#options.isMarked(String(coordinatorThreadId))) return {};
     const inheritedMark: InheritedExternalContentMark = {
@@ -1340,7 +1340,7 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
     this.#options.projection.applyProposal(payload, expectedVersion + 1);
   }
 
-  #agentActor(threadId: WorkThreadId): EventActor {
+  #agentActor(threadId: ThreadId): EventActor {
     const thread = this.#options.readThread(threadId);
     if (thread === undefined) return systemActor();
     return {
@@ -1357,7 +1357,7 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
     return { id: project.id, type: project.type, lifecycle: project.lifecycle };
   }
 
-  #threadFacts(threadId: WorkThreadId): WorkCoordinatorThreadFacts | undefined {
+  #threadFacts(threadId: ThreadId): WorkCoordinatorThreadFacts | undefined {
     const thread = this.#options.readThread(threadId);
     if (thread === undefined) return undefined;
     return {
@@ -1370,7 +1370,7 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
 
   #readThreadByString(threadId: string): WorkThread | undefined {
     try {
-      return this.#options.readThread(decodeWorkThreadId(threadId));
+      return this.#options.readThread(decodeThreadId(threadId));
     } catch {
       return undefined;
     }

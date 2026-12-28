@@ -42,6 +42,7 @@ import { ExtensionSelection } from "./extensions";
 import { ComputerUseDestinationSelection } from "./desktopLease";
 import { AppleActionRequest } from "./appleToolchain";
 import { AndroidEmulatorRequest } from "./androidToolchain";
+import { ThreadId } from "./threadId";
 import {
   CodeAttachmentId,
   CodeAttachmentReference,
@@ -65,7 +66,6 @@ import {
   CodeTestRunId,
   CodeThread,
   CodeThreadForkOrigin,
-  CodeThreadId,
   CreateManagedCodeThreadCommand,
   MAX_CODE_CITED_FILE_PATH_LENGTH,
   MAX_CODE_OPERATION_EVIDENCE_BYTES,
@@ -233,11 +233,11 @@ export type CodeCitedFileResultEnvelope = typeof CodeCitedFileResultEnvelope.Typ
 
 const OperationScope = {
   operationId: CodeOperationId,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
 } as const;
 export const CodeTerminalInspectionRequest = Schema.Struct({
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
   terminalId: CodeTerminalId,
 });
@@ -271,7 +271,7 @@ export const TerminalReplayLines = Schema.Int.check(
  * current output as a replace.
  */
 export const CodeTerminalLiveRequest = Schema.Struct({
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
   terminalId: CodeTerminalId,
   afterCharacters: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
@@ -512,7 +512,7 @@ export const CodeReviewTarget = Schema.Struct({
 export type CodeReviewTarget = typeof CodeReviewTarget.Type;
 export const MAX_CODE_REVIEW_CORRECTION_FINDINGS = 16;
 export const CodeReviewFindingReference = Schema.Struct({
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
   findingId: CodeReviewFindingId,
   version: AggregateVersion,
@@ -525,7 +525,7 @@ export const CodeReviewFindingReferences = Schema.Array(CodeReviewFindingReferen
 
 export const CodeReviewFinding = Schema.Struct({
   id: CodeReviewFindingId,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
   fileId: CodeFileId,
   path: CodeRelativePath,
@@ -958,7 +958,7 @@ export type CodeTurnChangedFiles = typeof CodeTurnChangedFiles.Type;
 
 export const MAX_CODE_LINE_ATTRIBUTION_LINES = 5_000;
 export const CodeLineAttributionQuery = Schema.Struct({
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
   path: CodeRelativePath,
   startLine: PositiveInt,
@@ -1624,9 +1624,7 @@ const GitRemoteEndpoint = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("local") }),
 ]);
 const GitObservation = Schema.Struct({
-  reviewScope: Schema.optional(
-    Schema.Struct({ threadId: CodeThreadId, checkoutId: CodeCheckoutId }),
-  ),
+  reviewScope: Schema.optional(Schema.Struct({ threadId: ThreadId, checkoutId: CodeCheckoutId })),
   kind: Schema.Literal("git-observed"),
   operationId: CodeOperationId,
   gitOperationId: CodeGitOperationId,
@@ -1658,7 +1656,7 @@ const GitObservation = Schema.Struct({
 const GitHunksResult = Schema.Struct({
   kind: Schema.Literal("git-hunks"),
   operationId: CodeOperationId,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
   gitOperationId: CodeGitOperationId,
   scope: CodeGitHunkScope,
@@ -1738,7 +1736,7 @@ const RepositoryTestResult = Schema.Union([
  */
 export const CodeRepositoryTestStatus = Schema.Struct({
   kind: Schema.Literal("code-repository-test-status"),
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
   result: Schema.optional(RepositoryTestResult),
 });
@@ -2051,7 +2049,7 @@ export const CodeReviewFindingAssessment = Schema.Struct({
 });
 export type CodeReviewFindingAssessment = typeof CodeReviewFindingAssessment.Type;
 export const CodeReviewCorrectionPrepared = Schema.Struct({
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
   text: boundedNonEmptyText(64_000),
   references: CodeReviewFindingReferences,
@@ -2069,14 +2067,14 @@ const TurnReviewPreviewResult = Schema.Struct({
   kind: Schema.Literal("turn-review-preview"),
   operationId: CodeOperationId,
   turnOperationId: CodeOperationId,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
   preview: CodeTurnReviewPreview,
 });
 const ReviewFindingsResult = Schema.Struct({
   kind: Schema.Literal("review-findings-state"),
   operationId: CodeOperationId,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
   findings: Schema.Array(CodeReviewFindingAssessment).check(Schema.isMaxLength(256)),
   truncated: Schema.Boolean,
@@ -2150,9 +2148,7 @@ const GitDraftResult = Schema.Struct({
 });
 
 const RunReviewResult = Schema.Struct({
-  reviewScope: Schema.optional(
-    Schema.Struct({ threadId: CodeThreadId, checkoutId: CodeCheckoutId }),
-  ),
+  reviewScope: Schema.optional(Schema.Struct({ threadId: ThreadId, checkoutId: CodeCheckoutId })),
   kind: Schema.Literal("run-reviewed"),
   operationId: CodeOperationId,
   gitOperationId: CodeGitOperationId,
@@ -2402,7 +2398,7 @@ export const MAX_CODE_FORK_MERGE_BACKS_PER_TURN = 2;
  */
 export const CodeForkMergeBack = Schema.Struct({
   inputReceipt: Schema.optional(ConversationInputReceipt),
-  forkThreadId: CodeThreadId,
+  forkThreadId: ThreadId,
   /** The fork turn the previous merge back ended at; absent for the first one. */
   afterOperationId: Schema.optional(CodeOperationId),
   throughOperationId: CodeOperationId,
@@ -2645,7 +2641,7 @@ export const CodeConversationPage = Schema.Struct({
    * added the images a turn carried.
    */
   version: Schema.Literal(3),
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   turns: Schema.Array(CodeConversationTurn).check(
     Schema.makeFilter((turns) => turns.length <= MAX_CODE_CONVERSATION_PAGE_SIZE),
   ),
@@ -2720,7 +2716,7 @@ export type CodeConversationUsageTotals = typeof CodeConversationUsageTotals.Typ
  */
 export const CodeConversationWindow = Schema.Struct({
   version: Schema.Literal(1),
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   turns: Schema.Array(CodeConversationTurn).check(
     Schema.isMaxLength(MAX_CODE_CONVERSATION_PAGE_SIZE),
   ),
@@ -2780,7 +2776,7 @@ export const MAX_CODE_EVIDENCE_BATCH_ITEMS = 64;
 
 /** References whose immutable display text one conversation page needs. */
 export const CodeEvidenceBatchRequest = Schema.Struct({
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   items: Schema.Array(
     Schema.Struct({
       operationId: CodeOperationId,
@@ -2791,7 +2787,7 @@ export const CodeEvidenceBatchRequest = Schema.Struct({
 export type CodeEvidenceBatchRequest = typeof CodeEvidenceBatchRequest.Type;
 
 export const CodeEvidenceBatchResponse = Schema.Struct({
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   items: Schema.Array(
     Schema.Struct({
       operationId: CodeOperationId,
@@ -2974,7 +2970,7 @@ export type CodeThreadDeliverySatisfaction = typeof CodeThreadDeliverySatisfacti
  * here is independently mutable.
  */
 export const CodeThreadOperationalMetadata = Schema.Struct({
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
   outcomeKind: CodeDeliveryOutcomeKind,
   worktree: CodeThreadWorktreeMetadata,
@@ -3014,7 +3010,7 @@ const NonNegativeInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
  * shape used by Chat/Work so a single durable model spans every mode.
  */
 export const CodeThreadFollowUp = Schema.Struct({
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   state: Schema.Literals(["open", "completed"]),
   origin: Schema.Literals(["manual", "automatic"]),
   reason: NonEmptyTrimmedString,
@@ -3035,7 +3031,7 @@ export type CodeThreadFollowUp = typeof CodeThreadFollowUp.Type;
  */
 export const OpenCodeFollowUpCommand = Schema.Struct({
   kind: Schema.Literal("open-code-follow-up"),
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   expectedVersion: AggregateVersion,
   reason: NonEmptyTrimmedString,
   origin: Schema.Literals(["manual", "automatic"]),
@@ -3050,7 +3046,7 @@ export type OpenCodeFollowUpCommand = typeof OpenCodeFollowUpCommand.Type;
  */
 export const CompleteCodeFollowUpCommand = Schema.Struct({
   kind: Schema.Literal("complete-code-follow-up"),
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   expectedVersion: AggregateVersion,
   acknowledgedThroughSequence: NonNegativeInt,
 });
@@ -3085,7 +3081,7 @@ export type PersistedCodeThreadFollowUpUpdated = typeof PersistedCodeThreadFollo
  * `followUp` is absent until the marker is first opened.
  */
 export const CodeThreadFollowUpView = Schema.Struct({
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   followUpVersion: AggregateVersion,
   followUp: Schema.optional(CodeThreadFollowUp),
 });
@@ -3160,7 +3156,7 @@ export const CodeBoardQuery = Schema.Struct({
   checks: Schema.optional(CodeBoardCheckFilter),
   followUp: Schema.optional(CodeBoardFollowUpFilter),
   /** Keeps only the workers one coordinator started (docs/design/coordinator-threads.md). */
-  coordinatorThreadId: Schema.optional(CodeThreadId),
+  coordinatorThreadId: Schema.optional(ThreadId),
 });
 export type CodeBoardQuery = typeof CodeBoardQuery.Type;
 
@@ -3175,7 +3171,7 @@ export type CodeBoardQuery = typeof CodeBoardQuery.Type;
  * its own unread projection.
  */
 export const CodeBoardCard = Schema.Struct({
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   projectId: ProjectId,
   checkoutId: CodeCheckoutId,
   checkoutKind: Schema.Literals([
@@ -3230,7 +3226,7 @@ export const CodeBoardCard = Schema.Struct({
    * creation. Absent on a thread no coordinator started. A coordinator itself
    * is never a card.
    */
-  coordinatorThreadId: Schema.optional(CodeThreadId),
+  coordinatorThreadId: Schema.optional(ThreadId),
   /** Fresh finished-with-proof mark; absent when none exists or when stale. Never moves the column. */
   finishedReceipt: Schema.optional(ThreadBoardFinishedMark),
 });
@@ -3329,7 +3325,7 @@ export const CodeApprovalEffect = Schema.Union([
   }),
   Schema.Struct({
     kind: Schema.Literal("change-thread-full-access"),
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     expectedVersion: AggregateVersion,
     permissionPersistence: PermissionPersistence,
   }),
@@ -3351,7 +3347,7 @@ export const CodeOperationApprovalChallenge = Schema.Struct({
   effectDigest: CodeDigest,
   contextDigest: CodeDigest,
   projectId: ProjectId,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   threadTitle: boundedNonEmptyText(512),
   checkoutId: CodeCheckoutId,
   repositoryId: CodeRepositoryId,

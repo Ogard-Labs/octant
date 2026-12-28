@@ -3,14 +3,14 @@ import { expect, it } from "vitest";
 import {
   decodeCodeEvidenceReference,
   decodeCodeOperationId,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeCodeCheckoutId,
   UtcTimestamp,
 } from "@octant/contracts";
 import { Schema } from "effect";
 import { retainedReviewTarget, type RetainedCodeReview } from "./codeReviewComparison";
 
-const threadId = decodeCodeThreadId("10000000-0000-4000-8000-000000000001");
+const threadId = decodeThreadId("10000000-0000-4000-8000-000000000001");
 const checkoutId = decodeCodeCheckoutId("10000000-0000-4000-8000-000000000002");
 function retained(text: string): RetainedCodeReview {
   return {

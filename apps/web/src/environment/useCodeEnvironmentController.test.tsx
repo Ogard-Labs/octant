@@ -1,6 +1,6 @@
 import type { ProjectClient } from "@octant/client-runtime/project-client";
 import {
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProjectId,
   type CodeEnvironmentObservation,
   type ProjectId,
@@ -11,7 +11,7 @@ import { describe, expect, it, vi } from "vitest";
 import { useCodeEnvironmentController } from "./useCodeEnvironmentController";
 
 const codeId = decodeProjectId("00000000-0000-4000-8000-000000000901");
-const threadId = decodeCodeThreadId("00000000-0000-4000-8000-000000000905");
+const threadId = decodeThreadId("00000000-0000-4000-8000-000000000905");
 const otherCodeId = decodeProjectId("00000000-0000-4000-8000-000000000902");
 const chatId = decodeProjectId("00000000-0000-4000-8000-000000000903");
 const workId = decodeProjectId("00000000-0000-4000-8000-000000000904");

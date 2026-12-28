@@ -84,7 +84,8 @@ import {
   type CodeApprovalId,
   type ProviderExecutionPolicy,
   decodeCodeTerminalId,
-  decodeCodeThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeCodeRuntimeWorkId,
   decodeDesktopLeaseId,
   decodeProjectId,
@@ -103,7 +104,6 @@ import {
   type CodeRuntimeWork,
   type CodeThread,
   type CodeCheckoutId,
-  type CodeThreadId,
   type ProviderContextBlock,
   type ProviderResumeCursor,
   type ProviderRuntimeEvent,
@@ -254,7 +254,7 @@ import {
 
 const now = "2026-07-21T13:00:00.000Z";
 const windowId = "90000000-0000-4000-8000-000000000001" as WindowId;
-const threadId = decodeCodeThreadId("90000000-0000-4000-8000-000000000002");
+const threadId = decodeThreadId("90000000-0000-4000-8000-000000000002");
 const checkoutId = decodeCodeCheckoutId("90000000-0000-4000-8000-000000000003");
 const sessionId = decodeProviderSessionId("90000000-0000-4000-8000-000000000004");
 const actor = {
@@ -1479,7 +1479,7 @@ describe("CodeOperationRuntime", () => {
       const fixture = runtimeFixture({ provider: providerDriver(connection) });
       const restoringThread = decodeCodeThread({
         ...thread(),
-        id: decodeCodeThreadId("90000000-0000-4000-8000-0000000000a1"),
+        id: decodeThreadId("90000000-0000-4000-8000-0000000000a1"),
         title: "Restoring thread",
       });
       fixture.setOtherThread(restoringThread);
@@ -1677,7 +1677,7 @@ describe("CodeOperationRuntime", () => {
   });
 
   describe("an in-place restore beside a turn that is still preparing to start", () => {
-    const restoringThreadId = decodeCodeThreadId("90000000-0000-4000-8000-0000000000a1");
+    const restoringThreadId = decodeThreadId("90000000-0000-4000-8000-0000000000a1");
 
     /**
      * A writing turn on the thread under test, held in credential resolution:
@@ -12351,7 +12351,7 @@ describe("CodeOperationRuntime", () => {
       await expect(
         fixture.runtime.conversationWindow(
           windowId,
-          decodeCodeThreadId("70000000-0000-4000-8000-0000000000ff"),
+          decodeThreadId("70000000-0000-4000-8000-0000000000ff"),
           { limit: 20 },
         ),
       ).rejects.toMatchObject({ category: "invalid" });
@@ -15417,7 +15417,7 @@ describe("CodeOperationRuntime", () => {
 describe("managed Code creation approval", () => {
   const managedCommand = {
     kind: "create-managed-code-thread" as const,
-    threadId: decodeCodeThreadId("90000000-0000-4000-8000-000000000009"),
+    threadId: decodeThreadId("90000000-0000-4000-8000-000000000009"),
     projectId: thread().projectId,
     bindingRevisionId: thread().bindingRevisionId,
     title: "Managed runtime",
@@ -17346,7 +17346,7 @@ describe("provider switch handoff", () => {
   });
 
   describe("a fork's first turn", () => {
-    const forkThreadId = decodeCodeThreadId("90000000-0000-4000-8000-0000000000f0");
+    const forkThreadId = decodeThreadId("90000000-0000-4000-8000-0000000000f0");
     const forkSession = decodeProviderSessionId("90000000-0000-4000-8000-0000000000f1");
     const forkPoint = { threadId, throughOperationId: String(operationId(84)) };
 
@@ -18915,8 +18915,8 @@ function runtimeFixture(options: {
   managedThreadCreation?: Parameters<typeof createCodeOperationRuntime>[0]["managedThreadCreation"];
   failRuntimeWorkJournal?: boolean;
   throwRuntimeWorkReporter?: boolean;
-  onProviderTurnRequested?: (threadId: CodeThreadId) => void;
-  onPersonTurnRequested?: (threadId: CodeThreadId) => void;
+  onProviderTurnRequested?: (threadId: ThreadId) => void;
+  onPersonTurnRequested?: (threadId: ThreadId) => void;
   helperQuestions?: Parameters<typeof createCodeOperationRuntime>[0]["helperQuestions"];
   onSideTaskReportAdmitted?: Parameters<
     typeof createCodeOperationRuntime
@@ -18939,7 +18939,7 @@ function runtimeFixture(options: {
   firstRunSessionAccounts?: Parameters<
     typeof createCodeOperationRuntime
   >[0]["firstRunSessionAccounts"];
-  compactionRunning?: (threadId: CodeThreadId) => boolean;
+  compactionRunning?: (threadId: ThreadId) => boolean;
   sessionCompactions?: Parameters<typeof createCodeOperationRuntime>[0]["sessionCompactions"];
   spendCeiling?: Parameters<typeof createCodeOperationRuntime>[0]["spendCeiling"];
   nativeHarness?: Parameters<typeof createCodeOperationRuntime>[0]["nativeHarness"];
@@ -19076,7 +19076,7 @@ function runtimeFixture(options: {
   });
   // Threads other than the one under test, such as the source a fork reads.
   const otherThreads = new Map<string, CodeThread>();
-  const readThread = (id: CodeThreadId) =>
+  const readThread = (id: ThreadId) =>
     id === threadId ? (threadPurged ? undefined : activeThread) : otherThreads.get(String(id));
   const prompt = evidence(40);
   const response = evidence(41);
@@ -19682,7 +19682,7 @@ function runtimeFixture(options: {
     selectConversation,
     selectForkConversation,
     selectForkMergeBack,
-    conversation: (of: CodeThreadId = threadId) =>
+    conversation: (of: ThreadId = threadId) =>
       conversationReader.conversation({ threadId: of, afterCursor: 0, limit: 100 }),
     spyJournalReplay: () => vi.spyOn(journal, "replayAggregate"),
     appendOperationEvent: (input: Parameters<CodeOperationEventStore["append"]>[0]) =>
@@ -21645,7 +21645,7 @@ describe("language reads on Code turns", () => {
 });
 
 describe("the threads tool on Code turns", () => {
-  const siblingId = decodeCodeThreadId("90000000-0000-4000-8000-0000000000a1");
+  const siblingId = decodeThreadId("90000000-0000-4000-8000-0000000000a1");
   const siblingReference = `${String(siblingId)}@${String(thread().projectId)}`;
   const quietSource: SiblingThreadSource = {
     thread: () => undefined,
@@ -23150,7 +23150,7 @@ it("reports an explicit recipient receipt through the real turn tool path after 
     actor,
   });
   const projection = new AgentMessageProjection();
-  const senderId = decodeCodeThreadId("90000000-0000-4000-8000-000000009101");
+  const senderId = decodeThreadId("90000000-0000-4000-8000-000000009101");
   const service = new AgentMessageService({
     journal,
     connection: messageConnection,
@@ -27933,7 +27933,7 @@ describe("continuing a Code turn a restart cut off", () => {
     cutOff: CodeRestartContinuationPorts["cutOff"],
     overrides: Partial<CodeRestartContinuationPorts> = {},
   ) {
-    const releaseQueue = vi.fn(async (_threadId: CodeThreadId) => {});
+    const releaseQueue = vi.fn(async (_threadId: ThreadId) => {});
     const ports: CodeRestartContinuationPorts = {
       cutOff,
       quitByPerson: false,
@@ -29371,7 +29371,7 @@ describe("coordinator host-turn admission", () => {
  */
 function recordRestorePoint(
   fixture: ReturnType<typeof runtimeFixture>,
-  of: CodeThreadId,
+  of: ThreadId,
   ranOn: CodeCheckoutId,
   replaced: { readonly worktree: string; readonly index: string },
   id: number,

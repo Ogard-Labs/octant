@@ -1,4 +1,4 @@
-import type { CodeThread, CodeThreadId } from "@octant/contracts";
+import type { CodeThread, ThreadId } from "@octant/contracts";
 import {
   recordCoversPullRequest,
   type MergedPullRequest,
@@ -58,7 +58,7 @@ export interface MergedThreadPutAwayOptions {
   readonly decisionPending: (thread: CodeThread) => boolean;
   readonly samePullRequest: SameMergedPullRequest;
   readonly putAway: (
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     merges: ReadonlyArray<MergedPullRequest>,
     samePullRequest: (left: MergedPullRequest, right: MergedPullRequest) => boolean,
   ) => MergedThreadPutAwayOutcome;
@@ -144,8 +144,8 @@ export class MergedThreadPutAway {
   }
 
   /** One pass over potential matches. Exposed so a test can drive it without the timer. */
-  async pass(): Promise<ReadonlyArray<CodeThreadId>> {
-    const putAway: CodeThreadId[] = [];
+  async pass(): Promise<ReadonlyArray<ThreadId>> {
+    const putAway: ThreadId[] = [];
     if (!this.#anyRuleOn()) return putAway;
     const candidates = this.#options
       .threads()

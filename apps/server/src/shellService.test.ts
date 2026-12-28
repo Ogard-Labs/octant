@@ -1,10 +1,9 @@
 import {
   CANVAS_SCHEMA_VERSION,
   decodeAggregateVersion,
-  decodeChatThreadId,
+  decodeThreadId,
   decodeEnvironmentPresentationState,
   decodeWorkThread,
-  decodeWorkThreadId,
   decodeProjectId,
   decodeShellCommand,
   decodeShellSettings,
@@ -111,8 +110,8 @@ describe("ShellService", () => {
   });
 
   it("opens a moved thread's old link as its tombstone pane after its record was erased, and refuses any other missing thread", () => {
-    const departed = decodeChatThreadId("00000000-0000-4000-8000-000000000230");
-    const missing = decodeChatThreadId("00000000-0000-4000-8000-000000000231");
+    const departed = decodeThreadId("00000000-0000-4000-8000-000000000230");
+    const missing = decodeThreadId("00000000-0000-4000-8000-000000000231");
     const chatLayout = defaultWindowWorkspace(ids.window).layouts.chat;
     if (chatLayout.kind !== "pane") throw new Error("expected pane");
     const open = (threadId: typeof departed) => ({
@@ -336,7 +335,7 @@ describe("ShellService", () => {
     const base = { ...defaultWindowWorkspace(ids.window), activeMode: "work" as const };
     const work = base.layouts.work;
     if (work.kind !== "pane") throw new Error("expected pane");
-    const threadId = decodeWorkThreadId("00000000-0000-4000-8000-000000000212");
+    const threadId = decodeThreadId("00000000-0000-4000-8000-000000000212");
     const thread = decodeWorkThread({
       id: threadId,
       projectId,
@@ -1067,7 +1066,7 @@ describe("ShellService", () => {
     const canvasId = "11111111-1111-4111-8111-111111111112" as never;
     const ownerThread = (lifecycle: ChatThread["lifecycle"]) =>
       ({
-        id: decodeChatThreadId("99999999-9999-4999-8999-999999999999"),
+        id: decodeThreadId("99999999-9999-4999-8999-999999999999"),
         title: "Memo thread",
         lifecycle,
         providerInstanceId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
@@ -1216,7 +1215,7 @@ describe("ShellService", () => {
         workspace: { workspace: base, aggregateVersion: base.version },
         canvasProjection: projection,
         chatThread: {
-          id: decodeChatThreadId("99999999-9999-4999-8999-999999999999"),
+          id: decodeThreadId("99999999-9999-4999-8999-999999999999"),
           title: "Memo thread",
           lifecycle,
           providerInstanceId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
@@ -3450,7 +3449,7 @@ describe("ShellService", () => {
     const base = { ...defaultWindowWorkspace(ids.window), activeMode: "chat" as const };
     const chat = base.layouts.chat;
     if (chat.kind !== "pane") throw new Error("expected pane");
-    const threadId = decodeChatThreadId("00000000-0000-4000-8000-000000000221");
+    const threadId = decodeThreadId("00000000-0000-4000-8000-000000000221");
     const thread = {
       id: threadId,
       title: "Pinned chat",
@@ -3596,7 +3595,7 @@ describe("ShellService", () => {
     };
     const chat = anchored.layouts.chat;
     if (chat.kind !== "pane") throw new Error("expected pane");
-    const threadId = decodeChatThreadId("00000000-0000-4000-8000-000000000226");
+    const threadId = decodeThreadId("00000000-0000-4000-8000-000000000226");
     const thread = {
       id: threadId,
       title: "Other Project chat",

@@ -1,6 +1,7 @@
 import type { FolderBrowseClient } from "@octant/client-runtime/folder-browse-client";
 import type { GithubRepositoryRow } from "@octant/contracts";
-import type { CodeCheckoutId, CodeRelativePath, CodeThreadId } from "@octant/contracts/code";
+import type { ThreadId } from "@octant/contracts/thread-id";
+import type { CodeCheckoutId, CodeRelativePath } from "@octant/contracts/code";
 import type { OctantMode } from "@octant/contracts/modes";
 import type { FirstRunOnboardingStatus } from "@octant/contracts/shell";
 import type { ProjectId } from "@octant/contracts/projects";
@@ -45,7 +46,7 @@ import { GuidedTour } from "../tour/GuidedTour";
 
 export interface ShellDialogHostCodeThreadView {
   readonly checkout: { readonly id: CodeCheckoutId };
-  readonly thread: { readonly id: CodeThreadId; readonly executionPolicy?: string };
+  readonly thread: { readonly id: ThreadId; readonly executionPolicy?: string };
 }
 
 export interface ShellDialogHostProps {

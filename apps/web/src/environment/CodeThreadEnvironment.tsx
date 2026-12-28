@@ -17,7 +17,7 @@ import type {
   CodeEnvironmentObservation,
   CodeOperationId,
   CodeProjectPullRequestRow,
-  CodeThreadId,
+  ThreadId,
   CodeWorktreeRef,
   LocalServerOpenTarget,
   ProjectSummary,
@@ -105,7 +105,7 @@ import type { PullCodeBranchOutcome } from "../code/pullCodeBranch";
 import type { CodeBranchPreviewOutcome, SwitchCodeBranchOutcome } from "../code/switchCodeBranch";
 
 type CodeThreadWorkspaceTab = Extract<WorkspaceTab, { readonly mode: "code" }> & {
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
 };
 
 export interface CodeThreadEnvironmentProps {
@@ -434,7 +434,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
   const latestMoveToWorktree = useRef(props.onMoveToWorktree);
   latestMoveToWorktree.current = props.onMoveToWorktree;
   const [linkedIssuesOpen, setLinkedIssuesOpen] = useState(false);
-  const [repositoryThread, setRepositoryThread] = useState<CodeThreadId>();
+  const [repositoryThread, setRepositoryThread] = useState<ThreadId>();
   const [deliveryOpen, setDeliveryOpen] = useState(false);
   const onExecute = props.onExecute;
   const fetchLocalRefs = useCallback(async (): Promise<ReadonlyArray<CodeWorktreeRef>> => {

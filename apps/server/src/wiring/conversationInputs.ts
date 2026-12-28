@@ -4,11 +4,9 @@ import type { ProviderRuntimeRegistry } from "../providers/providerRuntimeRegist
 import { decodeProviderInstanceId, isAcpAgentKind } from "@octant/contracts";
 import {
   decodeChatAttachmentId,
-  decodeChatThreadId,
+  decodeThreadId,
   decodeCodeAttachmentId,
-  decodeCodeThreadId,
   decodeWorkAttachmentId,
-  decodeWorkThreadId,
   type ProviderObservedState,
 } from "@octant/contracts";
 import type { ConversationInputReference } from "@octant/contracts/conversation-inputs";
@@ -78,10 +76,10 @@ export function conversationInputSource(
   }): boolean => {
     const thread =
       source.mode === "chat"
-        ? readToolEnabledChatThread(persistence, decodeChatThreadId(source.threadId))
+        ? readToolEnabledChatThread(persistence, decodeThreadId(source.threadId))
         : source.mode === "work"
-          ? workThreads.read(decodeWorkThreadId(source.threadId))
-          : persistence.readCodeThread(decodeCodeThreadId(source.threadId));
+          ? workThreads.read(decodeThreadId(source.threadId))
+          : persistence.readCodeThread(decodeThreadId(source.threadId));
     return (
       thread !== undefined &&
       thread.lifecycle !== "deleting" &&
@@ -95,10 +93,7 @@ export function conversationInputSource(
   const current = (reference: ConversationInputReference) => ownerCurrent(reference.source);
   // A Chat source's attachment must still be the finalized one the reference recorded.
   const chatAttachmentOf = (reference: ConversationInputReference) =>
-    readChatThreadView(
-      persistence,
-      decodeChatThreadId(reference.source.threadId),
-    )?.attachments.find(
+    readChatThreadView(persistence, decodeThreadId(reference.source.threadId))?.attachments.find(
       (item) =>
         String(item.id) === reference.source.attachmentId &&
         item.status === "finalized" &&
@@ -125,7 +120,7 @@ export function conversationInputSource(
       if (!current(reference)) return undefined;
       const source = reference.source;
       if (source.mode === "chat") {
-        const threadId = decodeChatThreadId(source.threadId);
+        const threadId = decodeThreadId(source.threadId);
         const attachment = chatAttachmentOf(reference);
         if (attachment === undefined) return undefined;
         return chat.read({
@@ -138,12 +133,12 @@ export function conversationInputSource(
         });
       }
       return source.mode === "work"
-        ? work.read(decodeWorkThreadId(source.threadId), {
+        ? work.read(decodeThreadId(source.threadId), {
             attachmentId: decodeWorkAttachmentId(source.attachmentId),
             byteLength: reference.byteLength,
             digest: reference.digest,
           })
-        : code.read(decodeCodeThreadId(source.threadId), {
+        : code.read(decodeThreadId(source.threadId), {
             attachmentId: decodeCodeAttachmentId(source.attachmentId),
             byteLength: reference.byteLength,
             digest: reference.digest,

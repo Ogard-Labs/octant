@@ -11,7 +11,8 @@ import {
   type RemoteSessionBridge,
   type RemoteSessionStanding,
 } from "@octant/client-runtime";
-import type { CodeCheckoutIdentity, CodeThread, CodeThreadId } from "@octant/contracts/code";
+import type { ThreadId } from "@octant/contracts/thread-id";
+import type { CodeCheckoutIdentity, CodeThread } from "@octant/contracts/code";
 import { LOCAL_HOST_ID, type HostId, type HostIdentity } from "@octant/contracts/host";
 import { buildModelPickerGroups, type CreateHostViewScope } from "@octant/domain";
 import { useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
@@ -52,8 +53,8 @@ export interface PairedComputerCodeSurfaceProps {
   readonly onSelectHost: (hostId: HostId) => void;
   readonly viewScope?: CreateHostViewScope;
   /** A thread on that computer to open, chosen from this window's list of its threads. */
-  readonly initialThreadId?: CodeThreadId;
-  readonly onActiveThreadChange?: (threadId: CodeThreadId | undefined) => void;
+  readonly initialThreadId?: ThreadId;
+  readonly onActiveThreadChange?: (threadId: ThreadId | undefined) => void;
   /** Counts each request to open `initialThreadId`, so the same thread can be reopened. */
   readonly initialThreadRequest?: number;
   /** Desktop pairing bridge, used by "Connect to reply" on a Watching thread. */

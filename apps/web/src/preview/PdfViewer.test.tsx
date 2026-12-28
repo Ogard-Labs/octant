@@ -2,7 +2,8 @@ import { createHash, webcrypto } from "node:crypto";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { decodePreviewSourceVersion } from "@octant/contracts/previews";
-import { decodeCodeCheckoutId, decodeCodeThreadId } from "@octant/contracts/code";
+import { decodeThreadId } from "@octant/contracts/thread-id";
+import { decodeCodeCheckoutId } from "@octant/contracts/code";
 import { decodeWorkspaceTabId } from "@octant/contracts/shell";
 import { openPdf, type PdfPages, type PdfDrawOutcome } from "../composer/pdfDocument";
 import DocumentModule from "../dockModules/DocumentModule";
@@ -13,7 +14,7 @@ import { buildChunk, buildManifest } from "./previewViewTestModel";
 
 vi.mock("../composer/pdfDocument", () => ({ openPdf: vi.fn() }));
 const source = "%PDF-bounded";
-const threadId = decodeCodeThreadId("77777777-7777-4777-8777-777777777777");
+const threadId = decodeThreadId("77777777-7777-4777-8777-777777777777");
 const checkoutId = decodeCodeCheckoutId("88888888-8888-4888-8888-888888888888");
 
 function fixture(mode: "code" | "work", bytes = source, versionBytes = bytes) {

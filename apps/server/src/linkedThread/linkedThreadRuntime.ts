@@ -2,7 +2,6 @@ import type {
   AgentRunAuthority,
   ChatThread,
   ChatThreadView,
-  ChatThreadId,
   EventActor,
   LinkedThreadLimitSnapshot,
   LinkedThreadPromptPreviewCommand,
@@ -11,7 +10,7 @@ import type {
   ProviderInstanceId,
   ProviderModelId,
 } from "@octant/contracts";
-import { decodeChatThreadId } from "@octant/contracts";
+import { type ThreadId, decodeThreadId } from "@octant/contracts";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import {
   LINKED_THREAD_REVIEW_ISOLATED_AUTHORITY,
@@ -29,9 +28,7 @@ export interface LinkedThreadRuntimeOptions {
    * against the aggregate-head version exposed to the renderer, not the raw
    * projection version.
    */
-  readonly readChatThreadView: (
-    threadId: ChatThreadId,
-  ) => Pick<ChatThreadView, "thread"> | undefined;
+  readonly readChatThreadView: (threadId: ThreadId) => Pick<ChatThreadView, "thread"> | undefined;
   readonly authorityCeiling?: AgentRunAuthority;
 }
 
@@ -48,7 +45,7 @@ function sourceThreadFor(
   ) {
     return undefined;
   }
-  const source = options.readChatThreadView(decodeChatThreadId(command.sourceThreadId))?.thread;
+  const source = options.readChatThreadView(decodeThreadId(command.sourceThreadId))?.thread;
   if (source === undefined || source.toolsOff === true || source.lifecycle !== "active")
     return undefined;
   if (source.version !== command.sourceVersion) return undefined;
@@ -106,7 +103,7 @@ export function createLinkedThreadRuntime(
           try {
             const created = await options.chat.execute({
               kind: "create-chat-thread",
-              threadId: decodeChatThreadId(target.threadId),
+              threadId: decodeThreadId(target.threadId),
               hostId: preview.targetScope.hostId,
               ...(projectId === undefined ? {} : { projectId }),
               title: target.label,

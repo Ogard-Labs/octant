@@ -17,7 +17,8 @@ import {
   decodeChatRouteCommand,
   decodeChatEventFrame,
   decodeChatFailure,
-  decodeChatThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeChatThreadWindow,
   decodeChatThreadWindowRequest,
   decodeCodeEvidenceContentId,
@@ -32,7 +33,6 @@ import {
   type ChatEventFrame,
   type ChatFailure,
   type ChatThread,
-  type ChatThreadId,
   type ChatThreadView,
   type ChatThreadWindowRequest,
   type ProjectId,
@@ -148,7 +148,7 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
       origin,
     );
 
-  const readChatThreadProjectId = (threadId: ChatThreadId): string | undefined => {
+  const readChatThreadProjectId = (threadId: ThreadId): string | undefined => {
     try {
       const projectId = dependencies.service.readThread(threadId).projectId;
       return projectId === undefined ? undefined : String(projectId);
@@ -301,7 +301,7 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
     const authenticatedWindowId = authenticated.scopeId;
     const person = boundPrincipalIsThePerson(request);
     const visibility = person ? {} : { excludeToolsOff: true };
-    const checkReader = (threadId: ChatThreadId) => {
+    const checkReader = (threadId: ThreadId) => {
       if (!person && dependencies.service.readThread(threadId).toolsOff) {
         throw new ChatServiceError({
           category: "unauthorized",
@@ -446,9 +446,9 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
             origin,
           );
         }
-        let threadId: ChatThreadId;
+        let threadId: ThreadId;
         try {
-          threadId = decodeChatThreadId(decodeURIComponent(threadMatch![1] ?? ""));
+          threadId = decodeThreadId(decodeURIComponent(threadMatch![1] ?? ""));
         } catch {
           return failureResponse(
             { category: "invalid", message: "Chat thread ID is invalid." },
@@ -470,9 +470,9 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
             origin,
           );
         }
-        let threadId: ChatThreadId;
+        let threadId: ThreadId;
         try {
-          threadId = decodeChatThreadId(decodeURIComponent(windowMatch[1] ?? ""));
+          threadId = decodeThreadId(decodeURIComponent(windowMatch[1] ?? ""));
         } catch {
           return failureResponse(
             { category: "invalid", message: "Chat thread ID is invalid." },
@@ -507,9 +507,9 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
             origin,
           );
         }
-        let threadId: ChatThreadId;
+        let threadId: ThreadId;
         try {
-          threadId = decodeChatThreadId(decodeURIComponent(eventsMatch![1] ?? ""));
+          threadId = decodeThreadId(decodeURIComponent(eventsMatch![1] ?? ""));
         } catch {
           return failureResponse(
             { category: "invalid", message: "Chat thread ID is invalid." },
@@ -963,7 +963,7 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
           );
         }
         if (boundPrincipalIsHubIntroduced(request)) {
-          let attachmentThreadId: ChatThreadId | undefined;
+          let attachmentThreadId: ThreadId | undefined;
           try {
             attachmentThreadId = decodeStrictThreadHeader(
               request.headers.get("x-octant-chat-thread-id"),
@@ -1017,7 +1017,7 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
             origin,
           );
         }
-        let threadId: ChatThreadId;
+        let threadId: ThreadId;
         try {
           threadId = decodeStrictThreadHeader(request.headers.get("x-octant-chat-thread-id"));
         } catch {
@@ -1086,7 +1086,7 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
           return invalid("Chat request is invalid.");
         }
         let attachmentId;
-        let threadId: ChatThreadId;
+        let threadId: ThreadId;
         try {
           attachmentId = decodeChatAttachmentId(decodeURIComponent(pictureMatch?.[1] ?? ""));
           threadId = decodeStrictThreadHeader(request.headers.get("x-octant-chat-thread-id"));
@@ -1221,7 +1221,7 @@ async function readAttachmentUpload(
   | {
       kind: "ok";
       value: {
-        threadId: ChatThreadId;
+        threadId: ThreadId;
         attachmentId: ChatAttachment["id"];
         displayName: string;
         mediaType: string;
@@ -1233,7 +1233,7 @@ async function readAttachmentUpload(
 > {
   const declared = Number(request.headers.get("content-length"));
   if (Number.isFinite(declared) && declared > maxBytes) return { kind: "too-large" };
-  let threadId: ChatThreadId;
+  let threadId: ThreadId;
   let attachmentId: ChatAttachment["id"];
   let displayName: string;
   let mediaType: string;
@@ -1262,9 +1262,9 @@ async function readAttachmentUpload(
   return { kind: "ok", value: { threadId, attachmentId, displayName, mediaType, bytes } };
 }
 
-function decodeStrictThreadHeader(value: string | null): ChatThreadId {
+function decodeStrictThreadHeader(value: string | null): ThreadId {
   if (value === null || value === "") throw new Error("missing thread id");
-  return decodeChatThreadId(value);
+  return decodeThreadId(value);
 }
 
 function findAttachmentMetadata(

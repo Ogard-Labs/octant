@@ -8,7 +8,7 @@
 import {
   decodeAggregateVersion,
   decodeCodeOperationId,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeEventActor,
   type WindowId,
 } from "@octant/contracts";
@@ -84,7 +84,7 @@ export function usageLimitDefaultCommands(ports: UsageLimitDefaultCommandPorts):
           ports.hostScope,
           {
             kind: "schedule-code-usage-resume",
-            threadId: decodeCodeThreadId(stop.threadId),
+            threadId: decodeThreadId(stop.threadId),
             expectedVersion,
             operationId: decodeCodeOperationId(stop.turnId),
           } as never,
@@ -112,7 +112,7 @@ export function usageLimitDefaultCommands(ports: UsageLimitDefaultCommandPorts):
           ports.hostScope,
           {
             kind: "snooze-code-thread-at-usage-reset",
-            threadId: decodeCodeThreadId(stop.threadId),
+            threadId: decodeThreadId(stop.threadId),
             expectedVersion,
           } as never,
           undefined,

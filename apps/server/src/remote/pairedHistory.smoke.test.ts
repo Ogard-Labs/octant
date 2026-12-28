@@ -24,14 +24,12 @@ import { CodeOperationEventStore } from "../code/codeOperationEventStore";
 import {
   MAX_CODE_EVIDENCE_BATCH_ITEMS,
   MAX_WORK_TRANSCRIPT_TURNS,
-  decodeChatThreadId,
+  decodeThreadId,
   decodeCodeOperationId,
-  decodeCodeThreadId,
   decodeEventActor,
   decodeProviderInstanceId,
   decodeProviderModelId,
   decodeProviderSessionId,
-  decodeWorkThreadId,
   type CodeConversationTurn,
 } from "@octant/contracts";
 import { writeChatContent } from "../persistence/chatProjection";
@@ -54,7 +52,7 @@ const pageSize = 30;
 const chatWindowBytes = 100_000;
 const workWindowBytes = 160_000;
 const codeWindowBytes = 65_000;
-const threadId = decodeChatThreadId("83000000-0000-4000-8000-000000000001");
+const threadId = decodeThreadId("83000000-0000-4000-8000-000000000001");
 const actor = decodeEventActor({ kind: "system", actorId: randomUUID() });
 const aggregate = { aggregateType: "chat-thread", aggregateId: threadId };
 
@@ -151,8 +149,8 @@ function seedProjectHistory(persistence: PersistenceService, total: number) {
   const providerInstanceId = decodeProviderInstanceId(randomUUID());
   const bindingRevisionId = randomUUID();
   const providerSessionId = decodeProviderSessionId(randomUUID());
-  const work = decodeWorkThreadId(randomUUID());
-  const code = decodeCodeThreadId(randomUUID());
+  const work = decodeThreadId(randomUUID());
+  const code = decodeThreadId(randomUUID());
   const checkoutId = randomUUID();
   const append = (
     aggregateType: string,

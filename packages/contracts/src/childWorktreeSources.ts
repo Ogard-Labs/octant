@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { CodeCheckoutId, CodeRelativePath, CodeThreadId, WorktreeReceiptId } from "./code";
+import { ThreadId } from "./threadId";
+import { CodeCheckoutId, CodeRelativePath, WorktreeReceiptId } from "./code";
 
 import { BindingRevisionId } from "./projects";
 import { UtcTimestamp } from "./events";
@@ -43,7 +44,7 @@ export type ChildWorktreeSourceReview = typeof ChildWorktreeSourceReview.Type;
 export const CHILD_WORKTREE_SOURCE_UPDATED = "code.child-worktree-source-updated@1";
 export const ChildWorktreeSourceUpdated = Schema.Struct({
   kind: Schema.Literal("child-worktree-source-updated"),
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
   bindingRevisionId: BindingRevisionId,
   root: Schema.String.check(Schema.isMaxLength(4096)),

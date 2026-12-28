@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { decodeCodeThreadId, decodeProjectId, type EventActor } from "@octant/contracts";
+import { decodeThreadId, decodeProjectId, type EventActor } from "@octant/contracts";
 import { decodeForgeHost } from "@octant/contracts/forge-identity";
 import { vi } from "vitest";
 import { CodeProjectPullRequestService } from "../code/codeProjectPullRequestService";
@@ -28,7 +28,7 @@ export function gitlabPhoneProject(
   sessionIsCurrent: Parameters<typeof pullRequestAutoFixRoutes>[1],
 ) {
   const projectId = decodeProjectId(randomUUID());
-  const threadId = decodeCodeThreadId(randomUUID());
+  const threadId = decodeThreadId(randomUUID());
   const target = {
     projectId,
     forge: "gitlab",

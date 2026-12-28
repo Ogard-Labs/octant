@@ -1,5 +1,6 @@
 import { Schema } from "effect";
-import { CodeCheckoutId, CodeThreadId } from "./code";
+import { ThreadId } from "./threadId";
+import { CodeCheckoutId } from "./code";
 import {
   CodeOperationId,
   CodeTurnChangedFiles,
@@ -12,7 +13,7 @@ import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 
 /** The host looks up the starting tree in the thread's own turn history. */
 export const CodeChangesSinceMessageQuery = Schema.Struct({
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
   turnOperationId: CodeOperationId,
 });

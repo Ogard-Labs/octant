@@ -1,7 +1,7 @@
 import {
   decodeWorkRequest,
   decodeWorkThread,
-  decodeWorkThreadId,
+  decodeThreadId,
   decodeWorkflow,
   decodeProjectId,
   decodeWindowId,
@@ -33,7 +33,7 @@ describe("Work overview routes", () => {
     const route = createRoute(artifacts, {
       threads: [
         decodeWorkThread({
-          id: decodeWorkThreadId("11111111-1111-4111-8111-111111111119"),
+          id: decodeThreadId("11111111-1111-4111-8111-111111111119"),
           projectId,
           title: "Prepare the brief",
           lifecycle: "active",
@@ -70,7 +70,7 @@ describe("Work overview routes", () => {
 
   it("distinguishes a thread backed by an active workflow using the workflow projection scoped to the exact Project", async () => {
     const artifacts = new WorkArtifactProjection();
-    const threadId = decodeWorkThreadId("11111111-1111-4111-8111-111111111119");
+    const threadId = decodeThreadId("11111111-1111-4111-8111-111111111119");
     const route = createRoute(artifacts, {
       threads: [
         decodeWorkThread({

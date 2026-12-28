@@ -1,10 +1,10 @@
-import type { CodeCheckoutId, CodeSearchResult, CodeThreadId } from "@octant/contracts";
+import type { CodeCheckoutId, CodeSearchResult, ThreadId } from "@octant/contracts";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { CodeSearchDialog } from "./CodeSearchDialog";
 
-const threadId = "00000000-0000-4000-8000-000000000901" as CodeThreadId;
+const threadId = "00000000-0000-4000-8000-000000000901" as ThreadId;
 const checkoutId = "00000000-0000-4000-8000-000000000902" as CodeCheckoutId;
 const fileId = "00000000-0000-4000-8000-000000000903";
 

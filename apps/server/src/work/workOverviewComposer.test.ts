@@ -1,7 +1,7 @@
 import {
   decodeWorkRequest,
   decodeWorkThread,
-  decodeWorkThreadId,
+  decodeThreadId,
   decodeWorkflow,
   decodeProjectId as decodeWorkProjectId,
 } from "@octant/contracts";
@@ -57,7 +57,7 @@ describe("composeWorkOverviewProjection", () => {
   });
 
   it("composes active Work threads from the Work thread spine", () => {
-    const threadId = decodeWorkThreadId("88888888-8888-4888-8888-888888888888");
+    const threadId = decodeThreadId("88888888-8888-4888-8888-888888888888");
     const overview = composeWorkOverviewProjection(new WorkArtifactProjection(), ids.project, [
       decodeWorkThread({
         id: threadId,
@@ -79,8 +79,8 @@ describe("composeWorkOverviewProjection", () => {
   });
 
   it("distinguishes a thread backed by a real active workflow from an ordinary thread", () => {
-    const workflowThreadId = decodeWorkThreadId("88888888-8888-4888-8888-888888888888");
-    const ordinaryThreadId = decodeWorkThreadId("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
+    const workflowThreadId = decodeThreadId("88888888-8888-4888-8888-888888888888");
+    const ordinaryThreadId = decodeThreadId("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
     const workflowId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
     const threads = [
       decodeWorkThread({
@@ -142,7 +142,7 @@ describe("composeWorkOverviewProjection", () => {
   });
 
   it("does not surface a completed workflow's thread as a workflow item once its lifecycle-driving thread is no longer active", () => {
-    const threadId = decodeWorkThreadId("cccccccc-cccc-4ccc-8ccc-cccccccccccc");
+    const threadId = decodeThreadId("cccccccc-cccc-4ccc-8ccc-cccccccccccc");
     const thread = decodeWorkThread({
       id: threadId,
       projectId: decodeWorkProjectId(String(ids.project)),
@@ -178,7 +178,7 @@ describe("composeWorkOverviewProjection", () => {
   });
 
   it("does not surface an active thread after the user confirmed its workflow complete", () => {
-    const threadId = decodeWorkThreadId("cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd");
+    const threadId = decodeThreadId("cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd");
     const thread = decodeWorkThread({
       id: threadId,
       projectId: decodeWorkProjectId(String(ids.project)),
@@ -213,7 +213,7 @@ describe("composeWorkOverviewProjection", () => {
   });
 
   it("retains an archived thread when it still owns an active workflow", () => {
-    const threadId = decodeWorkThreadId("eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee");
+    const threadId = decodeThreadId("eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee");
     const thread = decodeWorkThread({
       id: threadId,
       projectId: decodeWorkProjectId(String(ids.project)),
@@ -249,7 +249,7 @@ describe("composeWorkOverviewProjection", () => {
   });
 
   it("preserves workflow membership supplied outside the bounded workflow slice", () => {
-    const threadId = decodeWorkThreadId("12121212-1212-4121-8121-121212121212");
+    const threadId = decodeThreadId("12121212-1212-4121-8121-121212121212");
     const thread = decodeWorkThread({
       id: threadId,
       projectId: decodeWorkProjectId(String(ids.project)),
@@ -276,7 +276,7 @@ describe("composeWorkOverviewProjection", () => {
   });
 
   it("uses unbounded workflow membership for archived threads before filtering them", () => {
-    const threadId = decodeWorkThreadId("13131313-1313-4131-8131-131313131313");
+    const threadId = decodeThreadId("13131313-1313-4131-8131-131313131313");
     const thread = decodeWorkThread({
       id: threadId,
       projectId: decodeWorkProjectId(String(ids.project)),

@@ -10,7 +10,7 @@ import type {
   CodeSearchMatch,
   CodeRelativePath,
   CodeSearchScope,
-  CodeThreadId,
+  ThreadId,
 } from "@octant/contracts";
 import { decodeCodeProjectFilePath } from "@octant/contracts";
 import { FileText, Search } from "../ui/icons";
@@ -60,7 +60,7 @@ export function isCodeContentSearchEvent(
 
 export interface CodeSearchDialogProps {
   readonly readOnly?: boolean;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly checkoutId: CodeCheckoutId;
   /** Injected in tests; otherwise built from the server URL and capability. */
   readonly client?: Pick<CodeFileListingClient, "search">;

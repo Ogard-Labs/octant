@@ -1,7 +1,7 @@
 import "./pull-request-reference.css";
 import type {
   CodeProjectPullRequestRow,
-  CodeThreadId,
+  ThreadId,
   ProjectId,
   ProjectSummary,
   ThreadBoardPullRequestChecksSummary,
@@ -47,7 +47,7 @@ export interface PullRequestCatalog {
 }
 
 export interface PullRequestThreadScope {
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly projectId?: ProjectId;
   /** Lowercase `owner/name#number` keys currently linked to this thread. */
   readonly linkedKeys: ReadonlySet<string>;

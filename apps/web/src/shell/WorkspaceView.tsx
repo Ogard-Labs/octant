@@ -12,7 +12,6 @@ import type { PreparationTarget } from "../projects/WorktreePreparationDialog";
 import type { SandboxRestrictionsScope } from "@octant/contracts/sandbox-policy";
 import type { SandboxRestrictionsClient } from "@octant/client-runtime/sandbox-restrictions-client";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
-import { decodeCodeThreadId } from "@octant/contracts/code";
 import { requestThreadControl } from "../composer/threadControlNavigation";
 import { WorkspaceViewStateContext, useWorkspaceViewStore } from "./workspaceViewState";
 import { TranscriptFindSeedContext } from "../transcript/transcriptFindSeed";
@@ -54,9 +53,9 @@ import {
 import { TaskAccessContext, type TaskAccessContextValue } from "../code/TaskAccessDetails";
 import {
   LOCAL_HOST_ID,
-  decodeChatThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeContextSubjectRef,
-  decodeWorkThreadId,
 } from "@octant/contracts";
 import type { ContextClient } from "@octant/client-runtime/context-client";
 import {
@@ -144,15 +143,14 @@ import {
 } from "react";
 import { buildModelPickerGroups, resolveStrict } from "@octant/domain";
 import type { ChatClient } from "@octant/client-runtime/chat-client";
-import type { ChatThread, ChatThreadId, ChatTurnId } from "@octant/contracts/chat";
+import type { ChatThread, ChatTurnId } from "@octant/contracts/chat";
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
 import { useChatController } from "../chat/useChatController";
 import type { ChatController, ChatReadCursorStore } from "../chat/useChatController";
 import type { CodeController, CodeThreadRestOutcome } from "../code/useCodeController";
 import { useCodeThreadController, type CodeThreadControllers } from "../code/codeThreadControllers";
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
-import type { CodeCheckoutId, CodeThreadId } from "@octant/contracts/code";
-import type { WorkThreadId } from "@octant/contracts/work-threads";
+import type { CodeCheckoutId } from "@octant/contracts/code";
 import type { WorkTurnId } from "@octant/contracts/work-turns";
 import type { CodeOverviewSurfaceKind } from "../code/CodeOverview";
 import { codeSurfaceTitle } from "../code/codeSurfaces";
@@ -384,11 +382,11 @@ type CodeWorkspaceProps = import("../code/CodeWorkspace").CodeWorkspaceProps;
  * the turn arrives; it is spent with the jump.
  */
 export type RevealedThreadTurn = (
-  | { readonly mode: "chat"; readonly threadId: ChatThreadId; readonly turnId: ChatTurnId }
-  | { readonly mode: "work"; readonly threadId: WorkThreadId; readonly turnId: WorkTurnId }
+  | { readonly mode: "chat"; readonly threadId: ThreadId; readonly turnId: ChatTurnId }
+  | { readonly mode: "work"; readonly threadId: ThreadId; readonly turnId: WorkTurnId }
   | {
       readonly mode: "code";
-      readonly threadId: CodeThreadId;
+      readonly threadId: ThreadId;
       readonly operationId: CodeOperationId;
     }
 ) & {
@@ -400,7 +398,7 @@ export type RevealedThreadTurn = (
 export interface WorkspaceViewProps {
   readonly onOpenCodeWorkerBeside?: (
     pane: PaneId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     title: string,
     projectId: ProjectId,
   ) => Promise<void>;
@@ -450,7 +448,7 @@ export interface WorkspaceViewProps {
   readonly workMutationClient?: WorkMutationClient;
   readonly workThreadClient?: WorkThreadClient;
   readonly workThreads?: ReadonlyArray<WorkThread>;
-  readonly workProjectConversationIds?: ReadonlyArray<WorkThreadId>;
+  readonly workProjectConversationIds?: ReadonlyArray<ThreadId>;
   readonly workNavigationRows?: ReadonlyArray<ThreadNavigationItem>;
   readonly onRefreshWorkThreads?: () => void;
   readonly workTurnClient?: WorkTurnClient;
@@ -526,11 +524,7 @@ export interface WorkspaceViewProps {
     draft: string,
     modelOptionValues?: import("@octant/contracts/providers").ProviderModelOptionValues,
   ) => boolean | Promise<boolean>;
-  readonly onOpenChatThread?: (
-    threadId: ChatThreadId,
-    title: string,
-    projectId?: ProjectId,
-  ) => void;
+  readonly onOpenChatThread?: (threadId: ThreadId, title: string, projectId?: ProjectId) => void;
   readonly onViewAllChatProjectThreads?: (projectId: ProjectId) => void;
   /** Opens the Side Chat tab for a sidecar the host has already resolved. */
   readonly onOpenSideChat?: (sidecar: SideChatSidecar) => void;
@@ -555,22 +549,18 @@ export interface WorkspaceViewProps {
   readonly onCommitResize: (splitNodeId: LayoutNodeId, ratio: number) => void;
   readonly onFocus: (paneId: PaneId) => void;
   readonly onPinCodeThread?: (threadId: string, pinned: boolean) => void;
-  readonly onOpenCodeThread: (threadId: CodeThreadId, title: string, projectId?: ProjectId) => void;
+  readonly onOpenCodeThread: (threadId: ThreadId, title: string, projectId?: ProjectId) => void;
   /** A pane's own thread items for its header menu, such as a Code thread's coordinator items. */
   readonly threadMenuItems?: SplitWorkspaceProps["threadMenuItems"];
   readonly threadHeader?: SplitWorkspaceProps["threadHeader"];
-  readonly onOpenWorkThread?: (
-    threadId: WorkThreadId,
-    projectId: ProjectId,
-    title?: string,
-  ) => void;
+  readonly onOpenWorkThread?: (threadId: ThreadId, projectId: ProjectId, title?: string) => void;
   /** Opens one repository file as a Code file tab, from the file explorer. */
   readonly onOpenCodeFile?: (input: {
-    readonly threadId: import("@octant/contracts/code").CodeThreadId;
+    readonly threadId: import("@octant/contracts/thread-id").ThreadId;
     readonly relativePath: import("@octant/contracts/code").CodeRelativePath;
   }) => void;
   /** Opens Review in the dock for this Code thread, keeping the transcript in view. */
-  readonly onOpenReview?: (threadId: CodeThreadId, request?: CodeReviewFileRequest) => void;
+  readonly onOpenReview?: (threadId: ThreadId, request?: CodeReviewFileRequest) => void;
   readonly onOpenCitedFile?: (threadId: string, file: CitedFile, mode?: OctantMode) => void;
   /** Selects a pull request named on a pane tab for the dock's Review pane. */
   readonly onSelectPullRequest?: (identity: ThreadBoardPullRequestIdentity) => void;
@@ -578,7 +568,7 @@ export interface WorkspaceViewProps {
   readonly onOpenPullRequests?: () => void;
   readonly onOpenCodeSurface: (
     kind: CodeOverviewSurfaceKind,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     title: string,
     /**
      * The terminal process a `code-terminal` surface must show, when the caller
@@ -602,7 +592,7 @@ export interface WorkspaceViewProps {
    * pane. Absent, the Environment opens it in the Review dock as before.
    */
   readonly onOpenThreadPullRequestTab?: (
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     pullRequest: ThreadBoardPullRequestIdentity,
     title: string,
   ) => void;
@@ -611,7 +601,7 @@ export interface WorkspaceViewProps {
    * the pull request, with Unlink from thread when opened for a linked thread.
    */
   readonly renderThreadPullRequest?: (input: {
-    readonly threadId?: CodeThreadId;
+    readonly threadId?: ThreadId;
     readonly pullRequest: ThreadBoardPullRequestIdentity;
     readonly onUnlink?: () => Promise<CodeThreadRestOutcome>;
   }) => React.ReactNode;
@@ -2224,7 +2214,7 @@ function renderCodeTab(
     props.onOpenCodeSurface(kind, tab.threadId, title);
     window.dispatchEvent(new Event(PANE_TOOL_OPENED_EVENT));
   };
-  const openBeside = (id: CodeThreadId, title: string) => {
+  const openBeside = (id: ThreadId, title: string) => {
     if (project === undefined) return;
     if (props.isNarrow || props.onOpenCodeWorkerBeside === undefined)
       props.onOpenCodeThread(id, title, project.id);
@@ -3217,7 +3207,7 @@ function renderNonCodeTab(
         (targetRow?.projectId as ProjectId | undefined);
       if (projectId !== undefined) {
         props.onOpenWorkThread?.(
-          targetThread?.id ?? decodeWorkThreadId(workerId),
+          targetThread?.id ?? decodeThreadId(workerId),
           projectId,
           workerTitle ?? targetThread?.title ?? targetRow?.title,
         );
@@ -3588,7 +3578,7 @@ function renderNonCodeTab(
                 (candidate) => String(candidate.id) === String(tab.threadId),
               );
               props.onOpenCodeThread(
-                decodeCodeThreadId(String(tab.threadId)),
+                decodeThreadId(String(tab.threadId)),
                 thread?.title ?? "Thread",
                 thread?.projectId,
               );
@@ -3738,11 +3728,7 @@ function renderNonCodeTab(
                               }
                             },
                             onOpenArchivedThread: ({ threadId, title }) =>
-                              props.onOpenChatThread?.(
-                                decodeChatThreadId(threadId),
-                                title,
-                                project.id,
-                              ),
+                              props.onOpenChatThread?.(decodeThreadId(threadId), title, project.id),
                           })}
                       {...(project.lifecycle !== "active" ||
                       props.onViewAllChatProjectThreads === undefined
@@ -3911,7 +3897,7 @@ function renderNonCodeTab(
                       ? {}
                       : { onOpenSettings: openProviderSettings })}
                     onOpenThread={(threadId) => {
-                      props.onOpenWorkThread?.(threadId as WorkThreadId, project.id);
+                      props.onOpenWorkThread?.(threadId as ThreadId, project.id);
                     }}
                     {...(props.onDraftSelectProvider === undefined
                       ? {}
@@ -4164,7 +4150,7 @@ type ThreadBoundCodeTab =
           | "apple-workbench";
       }
     >
-  | (Extract<WorkspaceTab, { readonly kind: "code-pr" }> & { readonly threadId: CodeThreadId });
+  | (Extract<WorkspaceTab, { readonly kind: "code-pr" }> & { readonly threadId: ThreadId });
 
 function isCodeWorkspaceTab(tab: WorkspaceTab): tab is ThreadBoundCodeTab {
   if (tab.kind === "code-pr") return tab.threadId !== undefined;
@@ -4389,7 +4375,7 @@ function threadPullRequestProps(
   ): Promise<string | undefined> => {
     const result = await codeController.execute({
       ...command,
-      threadId: decodeCodeThreadId(threadId),
+      threadId: decodeThreadId(threadId),
     });
     if (result?.kind !== "thread-issue-links") {
       return codeController.lastExecuteError.current?.message ?? "The issue was not changed.";
@@ -4404,7 +4390,7 @@ function threadPullRequestProps(
     (openTab === undefined
       ? undefined
       : (identity: ThreadBoardPullRequestIdentity) =>
-          openTab(decodeCodeThreadId(threadId), identity, `#${String(identity.number)}`));
+          openTab(decodeThreadId(threadId), identity, `#${String(identity.number)}`));
   const hostBridge = props.hostBridge;
   return {
     ...(summaries === undefined ? {} : { threadPullRequests: summaries }),
@@ -4507,7 +4493,7 @@ interface ChatThreadWorkspaceProps {
   ) => void;
   readonly onThreadHandedOff?: (threadId: string, outcome: ThreadHandOffOutcome) => void;
   /** Opens another Chat thread as a workspace tab — e.g. a branch just minted. */
-  readonly onOpenThread?: (threadId: ChatThreadId, title: string, projectId?: ProjectId) => void;
+  readonly onOpenThread?: (threadId: ThreadId, title: string, projectId?: ProjectId) => void;
   /** Opens the Side Chat tab for a sidecar the host has already resolved. */
   readonly onOpenSideChat?: (sidecar: SideChatSidecar) => void;
   readonly projects: ReadonlyArray<ProjectSummary>;
@@ -5101,15 +5087,11 @@ function SubagentTab(props: {
   const parentTitle = parent?.title ?? workParent?.title;
   const openParent = (): void => {
     if (tab.mode === "code") {
-      view.onOpenCodeThread(
-        decodeCodeThreadId(parentId),
-        parentTitle ?? "Thread",
-        parent?.projectId,
-      );
+      view.onOpenCodeThread(decodeThreadId(parentId), parentTitle ?? "Thread", parent?.projectId);
     } else if (tab.mode === "chat") {
-      view.onOpenChatThread?.(decodeChatThreadId(parentId), parentTitle ?? "Thread");
+      view.onOpenChatThread?.(decodeThreadId(parentId), parentTitle ?? "Thread");
     } else if (workParent !== undefined) {
-      view.onOpenWorkThread?.(decodeWorkThreadId(parentId), workParent.projectId, workParent.title);
+      view.onOpenWorkThread?.(decodeThreadId(parentId), workParent.projectId, workParent.title);
     }
   };
   const canOpenParent =

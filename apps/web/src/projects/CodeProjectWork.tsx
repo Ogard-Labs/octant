@@ -3,7 +3,8 @@ import type { CodeClient } from "@octant/client-runtime/code-client";
 import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-client";
 import type { OctantInstructionsClient } from "@octant/client-runtime/octant-instructions-client";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
-import type { CodeProjectReportPage, CodeThread, CodeThreadId } from "@octant/contracts/code";
+import type { ThreadId } from "@octant/contracts/thread-id";
+import type { CodeProjectReportPage, CodeThread } from "@octant/contracts/code";
 import { decodeCodeOperationId } from "@octant/contracts/code-operations";
 import type { ProjectId } from "@octant/contracts/projects";
 import { decodeProviderSessionId } from "@octant/contracts/providers";
@@ -159,18 +160,18 @@ export interface ProjectCoordinatorBrief {
 
 export function CodeProjectWork(props: {
   readonly projectId: ProjectId;
-  readonly conversationId: CodeThreadId;
+  readonly conversationId: ThreadId;
   readonly client: CodeClient;
-  readonly onRead: (id: CodeThreadId, sequence: number) => void;
+  readonly onRead: (id: ThreadId, sequence: number) => void;
   readonly reportCount: number;
   readonly reportSequence: number;
   readonly threads: ReadonlyArray<CodeThreadNavigationItem>;
-  readonly onOpen: (id: CodeThreadId, title: string) => void;
-  readonly onOpenBeside: (id: CodeThreadId, title: string) => void;
+  readonly onOpen: (id: ThreadId, title: string) => void;
+  readonly onOpenBeside: (id: ThreadId, title: string) => void;
   readonly onSelectPullRequest?: (identity: ThreadBoardPullRequestIdentity) => void;
-  readonly onSettleWorker?: (id: CodeThreadId) => Promise<void> | void;
-  readonly onSendFollowUp?: (id: CodeThreadId, message: string) => Promise<void> | void;
-  readonly onRequestReview?: (id: CodeThreadId, title: string) => Promise<void> | void;
+  readonly onSettleWorker?: (id: ThreadId) => Promise<void> | void;
+  readonly onSendFollowUp?: (id: ThreadId, message: string) => Promise<void> | void;
+  readonly onRequestReview?: (id: ThreadId, title: string) => Promise<void> | void;
   /** Full thread snapshots for dispatching direct follow-ups and review requests. */
   readonly codeThreads?: ReadonlyArray<Pick<CodeThread, "id" | "checkoutId">>;
   readonly octantInstructionsClient?: OctantInstructionsClient;
@@ -351,7 +352,7 @@ export function CodeProjectWork(props: {
             needsPerson(worker) && !reports.some((report) => report.workerId === worker.threadId),
         )
       : [];
-  function coordinatorFor(workerId: CodeThreadId, place: "roster" | "report") {
+  function coordinatorFor(workerId: ThreadId, place: "roster" | "report") {
     const ownerId = byId.get(workerId)?.coordinatorThreadId;
     if (ownerId === conversationId)
       return place === "report"
@@ -395,7 +396,7 @@ export function CodeProjectWork(props: {
   const sendFollowUp =
     props.onSendFollowUp ??
     (props.codeThreads !== undefined
-      ? async (workerId: CodeThreadId, message: string) => {
+      ? async (workerId: ThreadId, message: string) => {
           const target = props.codeThreads?.find(
             (candidate) => String(candidate.id) === String(workerId),
           );
@@ -403,7 +404,7 @@ export function CodeProjectWork(props: {
           await dispatchCodeTurnPrompt(props.client, target, message, { typedByPerson: true });
         }
       : undefined);
-  const hasActiveOwnerCoordinator = (workerId: CodeThreadId): boolean => {
+  const hasActiveOwnerCoordinator = (workerId: ThreadId): boolean => {
     const ownerId = byId.get(workerId)?.coordinatorThreadId;
     if (ownerId === undefined) return false;
     if (ownerId === conversationId) return true;
@@ -417,7 +418,7 @@ export function CodeProjectWork(props: {
     );
   };
   const reviewCoordinatorFor = (
-    workerId: CodeThreadId,
+    workerId: ThreadId,
   ): Pick<CodeThread, "id" | "checkoutId"> | undefined => {
     if (!hasActiveOwnerCoordinator(workerId)) return undefined;
     const ownerId = byId.get(workerId)?.coordinatorThreadId;
@@ -427,7 +428,7 @@ export function CodeProjectWork(props: {
   const requestReview =
     props.onRequestReview ??
     (props.codeThreads !== undefined
-      ? async (workerId: CodeThreadId, title: string) => {
+      ? async (workerId: ThreadId, title: string) => {
           const owner = reviewCoordinatorFor(workerId);
           if (owner === undefined) {
             throw new Error("This worker's coordinator is unavailable to start a review.");
@@ -449,7 +450,7 @@ export function CodeProjectWork(props: {
     setFollowUpTarget(undefined);
     setFollowUpText("");
   }
-  const links = (id: CodeThreadId, title: string) => (
+  const links = (id: ThreadId, title: string) => (
     <>
       <OctantButton onClick={() => props.onOpen(id, title)} size="sm" title={title} variant="ghost">
         <span className="truncate">{title}</span>

@@ -1,9 +1,9 @@
 import {
   decodeCodeRuntimeWork,
   decodeCodeThread,
-  decodeCodeThreadId,
+  decodeThreadId,
+  type ThreadId,
   type CodeThread,
-  type CodeThreadId,
 } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import {
@@ -13,7 +13,7 @@ import {
 import type { CodeOperationOwnership } from "./codeOperationObservation";
 
 const now = "2026-12-16T10:00:00.000Z";
-const threadId = decodeCodeThreadId("91000000-0000-4000-8000-000000000002");
+const threadId = decodeThreadId("91000000-0000-4000-8000-000000000002");
 const owned = "91000000-0000-4000-8000-000000000011";
 const ordinary = "91000000-0000-4000-8000-000000000012";
 
@@ -104,7 +104,7 @@ function recordingPorts(input: {
       calls.push("liftHarnessRecovery");
       return { kind: "none" };
     },
-    settleCutOffTurns: (id: CodeThreadId) => {
+    settleCutOffTurns: (id: ThreadId) => {
       calls.push(`settleCutOffTurns:${String(id)}`);
     },
     ownership: ({ operationId }) => {

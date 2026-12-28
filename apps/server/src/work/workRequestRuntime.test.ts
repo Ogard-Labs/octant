@@ -1,6 +1,6 @@
 import {
   decodeWorkRequestId,
-  decodeWorkThreadId,
+  decodeThreadId,
   decodeProjectId,
   decodeProviderInstanceId,
   decodeProviderSessionId,
@@ -23,7 +23,7 @@ import type { ShieldReviewPort } from "../shield/octantShield";
 import { attachWorkRequestRuntime, WorkRequestRuntime } from "./workRequestRuntime";
 
 const projectId = decodeProjectId("00000000-0000-4000-8000-000000000901");
-const threadId = decodeWorkThreadId("00000000-0000-4000-8000-000000000902");
+const threadId = decodeThreadId("00000000-0000-4000-8000-000000000902");
 const providerInstanceId = decodeProviderInstanceId("00000000-0000-4000-8000-000000000903");
 const sessionId = decodeProviderSessionId("00000000-0000-4000-8000-000000000904");
 const decodeCorrelationId = Schema.decodeUnknownSync(CorrelationId);
@@ -1115,7 +1115,7 @@ describe("WorkRequestRuntime", () => {
       const endTurn = vi.fn();
       const change = vi.fn(
         (input: {
-          readonly threadId: import("@octant/contracts").WorkThreadId;
+          readonly threadId: import("@octant/contracts").ThreadId;
           readonly kind: "enter-plan" | "exit-plan";
         }) => {
           currentAccess = input.kind === "enter-plan" ? "plan" : "auto-accept-edits";

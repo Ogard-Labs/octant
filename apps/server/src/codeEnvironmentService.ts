@@ -3,7 +3,7 @@ import {
   decodeCodeEnvironmentObservation,
   type CodeEnvironmentObservation,
   type CodeThread,
-  type CodeThreadId,
+  type ThreadId,
   type ProjectId,
   type WindowId,
 } from "@octant/contracts";
@@ -24,14 +24,14 @@ export interface CodeEnvironmentServiceApi {
   readonly observeThread: (
     authenticatedWindowId: WindowId,
     projectId: ProjectId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     signal?: AbortSignal,
     fresh?: boolean,
   ) => Promise<CodeEnvironmentObservation>;
 }
 
 export interface CodeEnvironmentThreadSource {
-  readonly readThread: (threadId: CodeThreadId) => CodeThread | undefined;
+  readonly readThread: (threadId: ThreadId) => CodeThread | undefined;
   readonly readCheckout: (checkoutId: CodeThread["checkoutId"]) => CodeCheckoutIdentity | undefined;
   readonly resolveCheckoutRoot: (
     authenticatedWindowId: WindowId,
@@ -131,7 +131,7 @@ export class CodeEnvironmentService implements CodeEnvironmentServiceApi {
   async observeThread(
     windowId: WindowId,
     projectId: ProjectId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     signal?: AbortSignal,
     fresh = false,
   ): Promise<CodeEnvironmentObservation> {
@@ -148,7 +148,7 @@ export class CodeEnvironmentService implements CodeEnvironmentServiceApi {
   async observeThreadChanges(
     windowId: WindowId,
     projectId: ProjectId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     signal?: AbortSignal,
     fresh = false,
   ): Promise<{

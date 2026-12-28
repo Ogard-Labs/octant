@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { Schema } from "effect";
-import { decodeProjectId, decodeWindowId, decodeWorkThreadId } from "@octant/contracts";
+import { decodeProjectId, decodeWindowId, decodeThreadId } from "@octant/contracts";
 import { ServerProject } from "@octant/contracts/server-projects";
 import { createServerWorkFileListing } from "./serverWorkFiles";
 import { serverWorkBindingRevisionId } from "./serverWorkThreads";
 import { ServerCodeFiles } from "./serverCodeFiles";
-import { decodeCodeCheckoutId, decodeCodeThreadId } from "@octant/contracts/code";
+import { decodeCodeCheckoutId } from "@octant/contracts/code";
 import { listServerDirectory } from "./serverDirectoryListing";
 
 const project = Schema.decodeUnknownSync(ServerProject)({
@@ -22,7 +22,7 @@ function fixture() {
     held = true,
     allowed = true;
   let bound = project;
-  const threadId = decodeWorkThreadId("22222222-2222-4222-8222-222222222223");
+  const threadId = decodeThreadId("22222222-2222-4222-8222-222222222223");
   const thread = () => ({
     id: threadId,
     projectId: project.id,
@@ -233,7 +233,7 @@ describe("server Work file listings", () => {
       clock: () => "2026-11-08T12:00:00.000Z",
     });
     const result = await code.list({
-      threadId: decodeCodeThreadId("44444444-4444-4444-8444-444444444444"),
+      threadId: decodeThreadId("44444444-4444-4444-8444-444444444444"),
       checkoutId: decodeCodeCheckoutId("55555555-5555-4555-8555-555555555555"),
     });
     expect(result.status).toBe("listed");
@@ -345,7 +345,7 @@ describe("server Work file listings", () => {
     });
     expect(
       await reader.list({
-        threadId: decodeCodeThreadId("44444444-4444-4444-8444-444444444444"),
+        threadId: decodeThreadId("44444444-4444-4444-8444-444444444444"),
         checkoutId: decodeCodeCheckoutId("55555555-5555-4555-8555-555555555555"),
       }),
     ).toMatchObject({ status: "failed", failure: { category: "not-found" } });

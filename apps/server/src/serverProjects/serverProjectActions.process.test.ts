@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   decodeCodeCheckoutId,
   decodeCodeTerminalId,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProjectActions,
   decodeWindowId,
 } from "@octant/contracts";
@@ -159,7 +159,7 @@ describe.skipIf(!canRunThrowawaySshd)("saved actions on a throwaway server", () 
     });
     let taskCurrent = true;
     const thread = {
-      threadId: decodeCodeThreadId(randomUUID()),
+      threadId: decodeThreadId(randomUUID()),
       checkoutId: decodeCodeCheckoutId(randomUUID()),
     };
     const remoteActions = createServerProjectActions({

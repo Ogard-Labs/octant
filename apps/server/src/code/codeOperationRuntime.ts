@@ -88,7 +88,8 @@ import {
   decodeCodeOperationCommand,
   decodeCodeTurnReviewCapture,
   decodeCodeOperationId,
-  decodeCodeThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeCodeEvidenceBatchResponse,
   decodeCodeRelativePath,
   decodeHarnessRetryNotice,
@@ -145,7 +146,6 @@ import {
   type ShieldDecision,
   type ComputerUseDestinationSelection,
   type CodeMergeStandingSource,
-  type CodeThreadId,
   type AutomationRunReference,
   type EventActor,
   type PendingRequest,
@@ -446,10 +446,10 @@ interface RuntimePersistence extends ReviewFindingPersistencePort {
    * and no Git or pull request tab ever settled one outside tests.
    */
   readonly readCodeRuntimeWorks: (
-    threadId: CodeThreadId,
+    threadId: ThreadId,
   ) => ReadonlyArray<{ readonly work: CodeRuntimeWork }>;
   /** The threads holding a push or pull request step whose outcome is unknown. */
-  readonly readCodeThreadsWithUnconfirmedRemoteSteps?: () => ReadonlyArray<CodeThreadId>;
+  readonly readCodeThreadsWithUnconfirmedRemoteSteps?: () => ReadonlyArray<ThreadId>;
   readonly journal: Journal;
   readonly readCodeCheckout: (
     checkoutId: CodeCheckoutIdentity["id"],
@@ -503,7 +503,7 @@ function defaultAcpTerminalConfinement(): CodeAcpTerminalConfinement {
 export interface CodeTrackerToolInput {
   readonly windowId: WindowId;
   readonly thread: CodeThread;
-  readonly readThread: (windowId: WindowId, threadId: CodeThreadId) => CodeThread | undefined;
+  readonly readThread: (windowId: WindowId, threadId: ThreadId) => CodeThread | undefined;
   /** Asks the person in the thread, showing the whole summary. */
   readonly ask: (
     summary: string,
@@ -681,15 +681,15 @@ export interface CodeOperationRuntimeOptions {
   /** The program a thread's provider terminal opens; see CodeOperationServiceOptions. */
   readonly providerTerminal?: CodeOperationServiceOptions["providerTerminal"];
   readonly resolvePullRequestTarget: (
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     checkoutId?: CodeCheckoutId,
   ) => Promise<ForgeDeliveryTarget | undefined>;
   /** The standing merge permissions the person has stored for a thread; absent reads none. */
   readonly standingMergeAllowance?: (thread: CodeThread) => ReadonlyArray<CodeMergeStandingSource>;
   /** The issues a thread is linked to; a pull request it opens names them as fixed. */
-  readonly linkedIssues?: (threadId: CodeThreadId) => ReadonlyArray<LinkedIssueRef>;
+  readonly linkedIssues?: (threadId: ThreadId) => ReadonlyArray<LinkedIssueRef>;
   /** A thread's agent opened its pull request through the pull-request tool. */
-  readonly onPullRequestCreated?: (threadId: CodeThreadId) => void;
+  readonly onPullRequestCreated?: (threadId: ThreadId) => void;
   readonly onPullRequestOpened?: CodeOperationServiceOptions["onPullRequestOpened"];
   /** The Project's stored choices for comments and default-branch pushes; absent reads neither. */
   readonly projectForgeChoices?: (thread: CodeThread) => ProjectForgeChoices;
@@ -703,7 +703,7 @@ export interface CodeOperationRuntimeOptions {
   readonly continueImportedThread?: CodeOperationServiceOptions["continueImportedThread"];
   /** See `CodeOperationServiceOptions.admitPrompt`. */
   readonly admitPrompt?: CodeOperationServiceOptions["admitPrompt"];
-  readonly readThreadMove?: (threadId: CodeThreadId) =>
+  readonly readThreadMove?: (threadId: ThreadId) =>
     | {
         readonly fromCheckoutId: CodeThread["checkoutId"];
         readonly toCheckoutId: CodeThread["checkoutId"];
@@ -753,13 +753,13 @@ export interface CodeOperationRuntimeOptions {
    * be a half-applied state, so the host starts nothing on a record it could
    * not bring back.
    */
-  readonly onProviderTurnRequested?: (threadId: CodeThreadId) => void;
+  readonly onProviderTurnRequested?: (threadId: ThreadId) => void;
   /**
    * The same turn request, when a person made it: the host's own turns (a
    * wake, an approved plan's continuation, a routine) start through its
    * routine scope and are left out, as linked issues move only for a person.
    */
-  readonly onPersonTurnRequested?: (threadId: CodeThreadId) => void;
+  readonly onPersonTurnRequested?: (threadId: ThreadId) => void;
   /** A side task's report was admitted; its turn is about to be journaled. */
   readonly onSideTaskReportAdmitted?: CodeOperationServiceOptions["onSideTaskReportAdmitted"];
   readonly workerRequests?: CodeOperationServiceOptions["workerRequests"];
@@ -774,7 +774,7 @@ export interface CodeOperationRuntimeOptions {
    * the provider itself reported it. Fires once the turn has closed. A
    * rejection is ignored: the stop is journaled and stays.
    */
-  readonly onUsageLimitStop?: (threadId: CodeThreadId, stopped: CodeStoppedTurn) => Promise<void>;
+  readonly onUsageLimitStop?: (threadId: ThreadId, stopped: CodeStoppedTurn) => Promise<void>;
   /**
    * The thread's provider turn just stopped on a failure that was not a usage
    * limit the provider reported: `down` when the provider could not take the
@@ -783,7 +783,7 @@ export interface CodeOperationRuntimeOptions {
    * rejection is ignored.
    */
   readonly onProviderStop?: (
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     availability: "down" | undefined,
     stopped: CodeStoppedTurn,
   ) => Promise<void>;
@@ -796,7 +796,7 @@ export interface CodeOperationRuntimeOptions {
    * journaled and stays, and the person's next message carries the plan out.
    * Never fires for a Strict thread, or one whose Strict cannot be resolved.
    */
-  readonly onPlanApproved?: (threadId: CodeThreadId) => Promise<void>;
+  readonly onPlanApproved?: (threadId: ThreadId) => Promise<void>;
   /** Refuses every new Code turn whose current Project policy no longer accepts its provider/model. */
   readonly isProviderModelAllowed?: (thread: CodeThread) => boolean;
   readonly projectAccessLimit?: CodeOperationServiceOptions["projectAccessLimit"];
@@ -884,7 +884,7 @@ export interface CodeOperationRuntimeOptions {
    * Whether the thread's session is being compacted. A turn is refused
    * meanwhile: it would resume the session the runtime is rewriting.
    */
-  readonly compactionRunning?: (threadId: CodeThreadId) => boolean;
+  readonly compactionRunning?: (threadId: ThreadId) => boolean;
   /**
    * The thread's context ledger, for compactions a turn's runtime makes by
    * itself: each one is journaled there, and any compaction journaled since
@@ -893,14 +893,14 @@ export interface CodeOperationRuntimeOptions {
    */
   readonly sessionCompactions?: {
     readonly record: (input: {
-      readonly threadId: CodeThreadId;
+      readonly threadId: ThreadId;
       readonly turnKey: string;
       readonly sighting: AutomaticCompactionSighting;
       readonly executor: Extract<ContextCompactionExecutor, { readonly kind: "runtime" }>;
       readonly priorOccupancy?: { readonly tokens: number; readonly observedAt: string };
     }) => void;
     /** Whether the ledger records a compaction after this journal position. */
-    readonly compactedAfter: (threadId: CodeThreadId, globalSequence: number) => boolean;
+    readonly compactedAfter: (threadId: ThreadId, globalSequence: number) => boolean;
   };
   /**
    * Reads the thread's own earlier conversation for a provider-switch handoff,
@@ -1032,7 +1032,7 @@ export interface CodeOperationRuntimeOptions {
    */
   readonly moveThreadToWorktree?: (input: {
     readonly windowId: WindowId;
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly branchName?: string;
     readonly baseRef?: string;
     readonly startFromOrigin?: boolean;
@@ -1375,7 +1375,7 @@ export interface CodeOperationRuntimeOptions {
    * is present. Absent means no taint reader is available, so
    * delegation is never enabled.
    */
-  readonly readThreadExternalContentTaint?: (threadId: CodeThreadId) => {
+  readonly readThreadExternalContentTaint?: (threadId: ThreadId) => {
     readonly externalContentIngested: boolean;
   };
   /**
@@ -1383,7 +1383,7 @@ export interface CodeOperationRuntimeOptions {
    * at each launch and each decision. Absent reads as Strict, so a runtime
    * built without the resolver keeps every protection.
    */
-  readonly resolveStrict?: (threadId: CodeThreadId) => boolean;
+  readonly resolveStrict?: (threadId: ThreadId) => boolean;
   /** The GitHub host a Project's repository lives on; github.com when absent. */
   readonly repositoryHost?: (projectId: CodeThread["projectId"]) => Promise<string | undefined>;
   /** Enterprise hosts the person's `gh` is signed in to. */
@@ -1424,7 +1424,7 @@ export interface CodeOperationRuntimeOptions {
    */
   readonly changeThreadLevel?: (input: {
     readonly windowId: WindowId;
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly executionPolicy: ProviderExecutionPolicy;
     readonly planReturnPolicy?: ProviderExecutionPolicy;
   }) => Promise<boolean>;
@@ -1471,7 +1471,7 @@ export interface CodeOperationRuntimeOptions {
    * cannot take up the source's own session is refused, naming that reason.
    */
   readonly forkContext?: CodeForkConversationReader;
-  readonly forkGoal?: (id: CodeThreadId) => ThreadGoal | undefined;
+  readonly forkGoal?: (id: ThreadId) => ThreadGoal | undefined;
   /**
    * Reads a fork's own turns for a merge back into the thread it was forked
    * from, through the same selector. Absent means this host cannot merge a
@@ -1497,7 +1497,7 @@ export interface CodeOperationRuntimeOptions {
    * Absent, or undefined for a turn, means that turn goes back as text.
    */
   readonly nativeTurnAnchor?: (
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     operationId: string,
   ) =>
     | {
@@ -1561,7 +1561,7 @@ export interface CodeOperationRuntime {
   revokeTerminalStreams(windowId: WindowId): void;
   subscribe(
     windowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     operationId: CodeOperationId,
     afterCursor: number,
     limit: number,
@@ -1571,7 +1571,7 @@ export interface CodeOperationRuntime {
   readonly holdsRead?: CodeOperationService["holdsRead"];
   readRepositoryTestStatus(
     windowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     checkoutId: import("@octant/contracts").CodeCheckoutId,
   ): Promise<import("@octant/contracts").CodeRepositoryTestStatus>;
   createReviewFinding?: ReviewFindingService["create"];
@@ -1579,7 +1579,7 @@ export interface CodeOperationRuntime {
   retainPullRequestDiff?: CodeOperationService["retainPullRequestDiff"];
   conversation(
     windowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     afterCursor: number,
     limit: number,
   ): Promise<CodeConversationPage>;
@@ -1588,7 +1588,7 @@ export interface CodeOperationRuntime {
    * Ordinary routes must keep calling `conversation`.
    */
   conversationForHostExport?(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     afterCursor: number,
     limit: number,
   ): Promise<CodeConversationPage>;
@@ -1599,7 +1599,7 @@ export interface CodeOperationRuntime {
    */
   conversationWindow(
     windowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     request: CodeConversationWindowRequest,
   ): Promise<CodeConversationWindowRead>;
   /**
@@ -1609,7 +1609,7 @@ export interface CodeOperationRuntime {
    */
   turnSteps(
     windowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     operationId: CodeOperationId,
     request: CodeConversationTurnStepsRequest,
   ): Promise<CodeTurnStepsRead>;
@@ -1619,7 +1619,7 @@ export interface CodeOperationRuntime {
    */
   mergeForkContext?(
     windowId: WindowId,
-    forkThreadId: CodeThreadId,
+    forkThreadId: ThreadId,
     throughOperationId: string,
     contextInputPolicy?: ConversationInputPolicy,
   ): Promise<CodeForkMergeBackOutcome>;
@@ -1633,7 +1633,7 @@ export interface CodeOperationRuntime {
   checkoutCapture(windowId: WindowId, source: CodeThread): Promise<CodeCheckoutCapture>;
   readEvidence(
     windowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     operationId: CodeOperationId,
     contentId: CodeEvidenceContentId,
     admissionCurrent?: () => boolean,
@@ -1643,7 +1643,7 @@ export interface CodeOperationRuntime {
    * Ordinary routes must keep calling `readEvidence`.
    */
   readEvidenceForHostExport?(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     operationId: CodeOperationId,
     contentId: CodeEvidenceContentId,
   ): Promise<{ readonly bytes: Uint8Array; readonly digest: string; readonly byteLength: number }>;
@@ -1745,7 +1745,7 @@ export interface CodeOperationRuntime {
    * see `CodeOperationService.interruptOperation`. Never a command or a route.
    */
   interruptOperation?(input: {
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly operationId: CodeOperationId;
   }): Promise<"interrupted" | "not-found" | "ended">;
   /** The thread has a provider turn running or being prepared in this process. */
@@ -1775,7 +1775,7 @@ export interface CodeOperationRuntime {
    * effect of this kind now with no card: the thread is on Auto, or a person
    * allowed its device actions for the session. Never under Strict.
    */
-  deviceEffectSettled?(windowId: WindowId, threadId: CodeThreadId, kind: string): boolean;
+  deviceEffectSettled?(windowId: WindowId, threadId: ThreadId, kind: string): boolean;
   /**
    * Whether a turn on the thread is being prepared, runs, or waits on the
    * person. A compaction is refused meanwhile.
@@ -1795,7 +1795,7 @@ export interface CodeOperationRuntime {
   runningTerminalCounts?(): ReadonlyMap<string, number>;
   /** Ends the shells a thread started under a checkout it has moved off. */
   endThreadTerminalsIn?(left: {
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly checkoutId: CodeCheckoutId;
   }): Promise<void>;
   /**
@@ -1830,12 +1830,12 @@ export interface CodeOperationRuntime {
   readonly nativeSessions?: {
     readonly list: (
       windowId: WindowId,
-      threadId: CodeThreadId,
+      threadId: ThreadId,
       before?: CodeNativeSessionsBefore,
     ) => Promise<CodeNativeSessions>;
     readonly adopt: (
       windowId: WindowId,
-      threadId: CodeThreadId,
+      threadId: ThreadId,
       nativeSessionId: CodeNativeSessionId,
       /** Who asked: the local person or the paired device; absent, the host. */
       actor?: EventActor,
@@ -1847,7 +1847,7 @@ export interface CodeOperationRuntime {
      */
     readonly import: (
       windowId: WindowId,
-      threadId: CodeThreadId,
+      threadId: ThreadId,
       nativeSessionId: CodeNativeSessionId,
       actor?: EventActor,
       /** The session the client listed just before it: where to look first. */
@@ -2392,7 +2392,7 @@ export function createCodeOperationRuntime(
    * refuse: the same provider, checkout, and model (or one the provider can
    * carry the session on to), and a cursor to resume from.
    */
-  const compactableSession = (threadId: CodeThreadId, allowRemoteRoot = false) => {
+  const compactableSession = (threadId: ThreadId, allowRemoteRoot = false) => {
     const thread = options.persistence.readCodeThread(threadId);
     if (thread === undefined || thread.lifecycle !== "active") return undefined;
     const checkout = options.persistence.readCodeCheckout(thread.checkoutId);
@@ -2444,7 +2444,7 @@ export function createCodeOperationRuntime(
    * synchronously so a caller can act on the answer before another turn is
    * admitted.
    */
-  const adoptedWithHistory = (threadId: CodeThreadId, nativeSessionId: string) => {
+  const adoptedWithHistory = (threadId: ThreadId, nativeSessionId: string) => {
     const history = readJournaledSessionHistory(
       options.persistence.journal,
       String(threadId),
@@ -2481,7 +2481,7 @@ export function createCodeOperationRuntime(
    */
   const adoptionTarget = async (
     windowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
   ): Promise<
     | {
         readonly status: "ready";
@@ -2647,7 +2647,7 @@ export function createCodeOperationRuntime(
     instanceTargetLister(target.thread.providerInstanceId, target.nativeSessions);
   const importNativeSession = async (
     windowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     nativeSessionId: CodeNativeSessionId,
     hint: CodeNativeSessionsBefore | undefined,
     importingActor?: EventActor,
@@ -3440,7 +3440,7 @@ export function createCodeOperationRuntime(
       scopeId,
       { signal, stepTimeoutMs = UNCONFIRMED_STEP_TIMEOUT_MS },
     ) => {
-      let waiting: Array<CodeThreadId>;
+      let waiting: Array<ThreadId>;
       try {
         waiting = [...(options.persistence.readCodeThreadsWithUnconfirmedRemoteSteps?.() ?? [])];
       } catch {
@@ -3475,9 +3475,9 @@ export function createCodeOperationRuntime(
     runningTerminalCounts: () => service.runningTerminalCounts(),
     endThreadTerminalsIn: (left) => service.endThreadTerminalsIn(left),
     compactionSessions: {
-      exists: (threadId) => compactableSession(decodeCodeThreadId(threadId), true) !== undefined,
+      exists: (threadId) => compactableSession(decodeThreadId(threadId), true) !== undefined,
       occupancy: (threadId) => {
-        const found = compactableSession(decodeCodeThreadId(threadId), true);
+        const found = compactableSession(decodeThreadId(threadId), true);
         return found === undefined
           ? undefined
           : events.latestWindowOccupancy(found.thread.id, found.sessionId);
@@ -3485,7 +3485,7 @@ export function createCodeOperationRuntime(
       open: async (threadId, windowId) => {
         if (fileReviewLeases.has(threadId)) return undefined;
         if (windowId === undefined) return undefined;
-        const found = compactableSession(decodeCodeThreadId(threadId), true);
+        const found = compactableSession(decodeThreadId(threadId), true);
         if (found === undefined) return undefined;
         const stored = found.thread;
         if (!(await options.windowAccess.canAccessProject(windowId, stored.projectId)))
@@ -5032,7 +5032,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
    * closed, and a turn with no end still reads as under way.
    */
   abandonUnlaunched(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     operationId: CodeOperationId,
     result?: "result-unrecorded",
   ): void {
@@ -5056,7 +5056,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
   }
 
   #journalUnstartedEnd(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     operationId: CodeOperationId,
     state: "interrupted" | "failed",
   ): void {
@@ -7184,7 +7184,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     return false;
   }
 
-  threadsWritingIn(checkoutRoot: string, exceptThreadId: CodeThreadId): ReadonlyArray<CodeThread> {
+  threadsWritingIn(checkoutRoot: string, exceptThreadId: ThreadId): ReadonlyArray<CodeThread> {
     return checkoutWriters(this.#ownership.active.values(), checkoutRoot, exceptThreadId);
   }
 
@@ -7288,7 +7288,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
    * held to less keeps its own, as it does for Allow input, so what it allows
    * never reaches further than its own turns.
    */
-  #deviceSessionKey(windowId: WindowId, threadId: CodeThreadId): string {
+  #deviceSessionKey(windowId: WindowId, threadId: ThreadId): string {
     const holder =
       isRoutineHostScope(windowId) || this.#options.actsAsPerson?.(windowId) === true
         ? "person"
@@ -7297,7 +7297,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
   }
 
   /** The level a session answer is given at, as the running turn holds it. */
-  #deviceSessionLevel(threadId: CodeThreadId): string | undefined {
+  #deviceSessionLevel(threadId: ThreadId): string | undefined {
     const stored = this.#options.persistence.readCodeThread(threadId);
     if (stored === undefined) return undefined;
     const thread = this.threadWithActiveTurnPosture(stored);
@@ -7319,7 +7319,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
   }
 
   /** See {@link CodeOperationRuntime.deviceEffectSettled}. */
-  deviceEffectSettled(windowId: WindowId, threadId: CodeThreadId, kind: string): boolean {
+  deviceEffectSettled(windowId: WindowId, threadId: ThreadId, kind: string): boolean {
     const stored = this.#options.persistence.readCodeThread(threadId);
     if (stored === undefined || stored.lifecycle !== "active") return false;
     const thread = this.threadWithActiveTurnPosture(stored);
@@ -8607,7 +8607,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
    * too long for its whole history to be read.
    */
   #latestCutOffTurn(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     liveOperationId: CodeOperationId | undefined,
   ): (OperationAsks & { readonly operationId: CodeOperationId }) | undefined {
     const operationId = this.#events.latestTurnOperation?.(threadId);
@@ -8629,7 +8629,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
    * settles it alone by its id, whoever sweeps the thread.
    */
   settleCutOffTurns(threadIdInput: string): void {
-    const threadId = decodeCodeThreadId(threadIdInput);
+    const threadId = decodeThreadId(threadIdInput);
     const history = this.#events.historyForThread(threadId);
     const liveOperationId = this.#ownership.active.get(threadIdInput)?.operationId;
     if (history.status !== "ok") {
@@ -8675,7 +8675,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
    * reads would end the owner's step under it, while a turn left alone is
    * settled by the owner or the next sweep.
    */
-  #ownedElsewhere(threadId: CodeThreadId, operationId: CodeOperationId): boolean {
+  #ownedElsewhere(threadId: ThreadId, operationId: CodeOperationId): boolean {
     try {
       return (
         this.#options.operationOwnership?.({
@@ -8701,10 +8701,10 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     threadIdInput: string,
     operationIdInput: string,
   ): CodeCutOffOperationSettlement {
-    let threadId: CodeThreadId;
+    let threadId: ThreadId;
     let operationId: CodeOperationId;
     try {
-      threadId = decodeCodeThreadId(threadIdInput);
+      threadId = decodeThreadId(threadIdInput);
       operationId = decodeCodeOperationId(operationIdInput);
     } catch {
       return { status: "read-failed" };
@@ -8779,7 +8779,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
    * history to be read still finds them. Undefined when the rows cannot be
    * read.
    */
-  #operationAsks(threadId: CodeThreadId, operationId: CodeOperationId): OperationAsks | undefined {
+  #operationAsks(threadId: ThreadId, operationId: CodeOperationId): OperationAsks | undefined {
     const questions = new Set<string>();
     const approvals = new Set<string>();
     let cursor = 0;
@@ -8855,7 +8855,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
    * not be settled.
    */
   #interruptOwner(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     owner: { readonly operationId: CodeOperationId; readonly cursor: number },
     failure: { readonly category: "failed"; readonly message: string },
   ): "interrupted" | "asks-open" | "unrecorded" {
@@ -8891,7 +8891,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
    * journal refuses.
    */
   #settleOpenAsks(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     operationId: CodeOperationId,
     afterCursor: number,
     open: OperationAsks["asks"],
@@ -10532,7 +10532,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         });
   }
 
-  #effectiveThread(windowId: WindowId, threadId: CodeThreadId): CodeThread | undefined {
+  #effectiveThread(windowId: WindowId, threadId: ThreadId): CodeThread | undefined {
     const stored = this.#options.persistence.readCodeThread(threadId);
     if (stored === undefined) return undefined;
     const session = this.#options.sessionAuthority?.effectiveThread(windowId, stored) ?? stored;
@@ -10561,7 +10561,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     });
   }
 
-  #strict(threadId: CodeThreadId): boolean {
+  #strict(threadId: ThreadId): boolean {
     return this.#options.resolveStrict?.(threadId) ?? true;
   }
 
@@ -10950,7 +10950,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
    * passed on, because an interrupted turn is exactly one whose changes a
    * person needs to see.
    */
-  #reviewSource(threadId: CodeThreadId, operationId: CodeOperationId) {
+  #reviewSource(threadId: ThreadId, operationId: CodeOperationId) {
     return this.#events.reviewSource(threadId, operationId);
   }
 
@@ -11661,7 +11661,7 @@ function adoptionBinding(thread: CodeThread): string {
 }
 
 /** The key a Code thread's kept provider session is held under. */
-export function codeSessionKey(threadId: CodeThreadId): string {
+export function codeSessionKey(threadId: ThreadId): string {
   return `code:${String(threadId)}`;
 }
 

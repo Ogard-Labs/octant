@@ -3,7 +3,7 @@ import type {
   CodeProjectPullRequestAutoFixState,
   CodeProjectPullRequestRow,
   CodeProjectPullRequestForgeTarget,
-  CodeThreadId,
+  ThreadId,
   ProjectId,
 } from "@octant/contracts";
 import { useEffect, useId, useMemo, useRef, useState, type RefObject } from "react";
@@ -36,13 +36,13 @@ interface WatchChoice {
   readonly id: string;
   readonly label: string;
   readonly target: CodeProjectPullRequestForgeTarget;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
 }
 
 export function PullRequestBabysitDialog(props: {
   readonly client: CodeClient;
   readonly projectId: ProjectId;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   /**
    * Opens the thread's own Create pull request. A request made there is linked
    * to the thread, so it is the way out when nothing is linked yet: the dialog
@@ -340,7 +340,7 @@ interface BabysitDraft {
 function BabysitControls(props: {
   readonly onClose: () => void;
   readonly target: CodeProjectPullRequestForgeTarget;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly client: BabysitClient;
   /** The dismissing answer, where the dialog starts its focus. */
   readonly cancel: RefObject<HTMLButtonElement | null>;

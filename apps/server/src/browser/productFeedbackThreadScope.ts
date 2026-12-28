@@ -1,6 +1,5 @@
 import {
-  decodeCodeThreadId,
-  decodeWorkThreadId,
+  decodeThreadId,
   type CodeThread,
   type WorkThread,
   type Project,
@@ -26,8 +25,8 @@ export function createProductFeedbackThreadScope(deps: Dependencies) {
     const read = () => {
       try {
         if (!deps.canUseWindow(windowId)) return undefined;
-        const code = deps.readCodeThread(decodeCodeThreadId(threadId));
-        const work = deps.readWorkThread(decodeWorkThreadId(threadId));
+        const code = deps.readCodeThread(decodeThreadId(threadId));
+        const work = deps.readWorkThread(decodeThreadId(threadId));
         if ((code === undefined) === (work === undefined)) return undefined;
         const found =
           code === undefined

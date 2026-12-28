@@ -14,16 +14,12 @@ import {
 import { execFileSync, spawnSync } from "node:child_process";
 import { Schema } from "effect";
 import { ServerProject } from "@octant/contracts/server-projects";
-import { decodeWindowId, decodeWorkThreadId } from "@octant/contracts";
+import { decodeWindowId, decodeThreadId } from "@octant/contracts";
 import { createServerWorkFileListing } from "./serverWorkFiles";
 import { serverWorkBindingRevisionId } from "./serverWorkThreads";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
-import {
-  decodeCodeCheckoutId,
-  decodeCodeRelativePath,
-  decodeCodeThreadId,
-} from "@octant/contracts/code";
+import { decodeCodeCheckoutId, decodeCodeRelativePath } from "@octant/contracts/code";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { CodeContentStore } from "../code/codeContentStore";
 import { ServerCodeFiles } from "./serverCodeFiles";
@@ -34,7 +30,7 @@ import {
   type ThrowawaySshd,
 } from "./throwawaySshd.test-support";
 
-const threadId = decodeCodeThreadId("1a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c3d");
+const threadId = decodeThreadId("1a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c3d");
 const checkoutId = decodeCodeCheckoutId("6a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c3d");
 const path = (value: string) => decodeCodeRelativePath(value);
 const sha = (text: string) => createHash("sha256").update(text).digest("hex");
@@ -155,7 +151,7 @@ describe.skipIf(!canRunThrowawaySshd)("a server Project's file browser", () => {
       mode: "work",
       boundAt: "2026-11-08T12:00:00.000Z",
     });
-    const workThreadId = decodeWorkThreadId("22222222-2222-4222-8222-222222222223");
+    const workThreadId = decodeThreadId("22222222-2222-4222-8222-222222222223");
     let alias = sshd.alias;
     const reader = createServerWorkFileListing({
       store: {

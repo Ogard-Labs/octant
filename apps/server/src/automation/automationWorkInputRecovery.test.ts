@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   decodeWorkTurnAccepted,
   decodeWorkTurnState,
-  decodeWorkThreadId,
+  decodeThreadId,
   decodeWorkTurnId,
   decodeWorkTurnRequestId,
   WORK_TURN_CAPABILITIES,
@@ -61,7 +61,7 @@ function fixture() {
   });
   const context = automationFileContext(run);
   if (context === undefined) throw new Error("Expected file context");
-  const threadId = decodeWorkThreadId("aa000000-0000-4000-8000-0000000000d0");
+  const threadId = decodeThreadId("aa000000-0000-4000-8000-0000000000d0");
   const projection = new WorkTurnProjection();
   projection.apply(
     decodeWorkTurnAccepted({

@@ -48,10 +48,10 @@ import { mkdirSync, rmSync } from "node:fs";
 import { lstat } from "node:fs/promises";
 import { join } from "node:path";
 import {
-  decodeChatThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeCodeEvidenceContentId,
   decodeCodeOperationId,
-  decodeCodeThreadId,
   decodeContextSubjectRef,
   decodeImageGenerationScopeId,
   decodeProviderSessionId,
@@ -61,7 +61,6 @@ import {
   decodeProviderInstanceId,
   decodeProviderModelId,
   decodeWindowId,
-  decodeWorkThreadId,
   decodeWorkTurnId,
   decodeWorkTurnRequestId,
   decodeWorkAttachmentId,
@@ -83,7 +82,6 @@ import {
   type WindowId,
   type WorkAccess,
   type WorkThread,
-  type WorkThreadId,
   type WorkStatusDatedItem,
 } from "@octant/contracts";
 import { Effect, Schema } from "effect";
@@ -617,9 +615,9 @@ export function wireWork(deps: WorkDependencies) {
   const admitComposerPrompt = createComposerPromptAdmission({
     canvases: persistence.canvasProjection,
     threadProjectId: composerThreadProjectId({
-      chat: (threadId) => persistence.readChatThread(decodeChatThreadId(threadId)),
-      work: (threadId) => workThreadProjection.read(decodeWorkThreadId(threadId)),
-      code: (threadId) => persistence.readCodeThread(decodeCodeThreadId(threadId)),
+      chat: (threadId) => persistence.readChatThread(decodeThreadId(threadId)),
+      work: (threadId) => workThreadProjection.read(decodeThreadId(threadId)),
+      code: (threadId) => persistence.readCodeThread(decodeThreadId(threadId)),
     }),
   });
   return Effect.gen(function* () {
@@ -648,7 +646,7 @@ export function wireWork(deps: WorkDependencies) {
       currentTerms: (key) => {
         if (!key.startsWith("work:")) return undefined;
         try {
-          const thread = workThreadProjection.read(decodeWorkThreadId(key.slice("work:".length)));
+          const thread = workThreadProjection.read(decodeThreadId(key.slice("work:".length)));
           return thread === undefined
             ? undefined
             : workSessionTerms(thread, persistence.readProject(thread.projectId));
@@ -659,7 +657,7 @@ export function wireWork(deps: WorkDependencies) {
       launchCredentials: (key, posture) => {
         let driverKind: string | undefined;
         try {
-          const thread = workThreadProjection.read(decodeWorkThreadId(key.slice("work:".length)));
+          const thread = workThreadProjection.read(decodeThreadId(key.slice("work:".length)));
           driverKind =
             thread === undefined
               ? undefined
@@ -724,7 +722,7 @@ export function wireWork(deps: WorkDependencies) {
     // running turn holds, or its own between turns.
     const workThreadCeilingNow = (threadId: string): WorkTerminalCeiling | undefined => {
       try {
-        const thread = workThreadProjection.read(decodeWorkThreadId(threadId));
+        const thread = workThreadProjection.read(decodeThreadId(threadId));
         if (thread === undefined || threadMoveHeld(persistence.journal, threadId)) return undefined;
         return {
           strict: resolveThreadStrict(threadId),
@@ -738,7 +736,7 @@ export function wireWork(deps: WorkDependencies) {
     };
     // The folder a Work thread works in now: undefined once it is archived,
     // deleted, or its Project no longer binds it as it did.
-    const workThreadFolderNow = async (threadId: WorkThreadId) => {
+    const workThreadFolderNow = async (threadId: ThreadId) => {
       const thread = workThreadProjection.read(threadId);
       if (thread?.lifecycle !== "active") return undefined;
       const project = persistence.readProject(thread.projectId);
@@ -765,7 +763,7 @@ export function wireWork(deps: WorkDependencies) {
       ceilingNow: (threadId) => workThreadCeilingNow(threadId),
       folderNow: async (threadId) => {
         try {
-          return await workThreadFolderNow(decodeWorkThreadId(threadId));
+          return await workThreadFolderNow(decodeThreadId(threadId));
         } catch {
           return undefined;
         }
@@ -808,7 +806,7 @@ export function wireWork(deps: WorkDependencies) {
       return item;
     };
     const observeWorkThreadRuntime = (
-      threadId: WorkThreadId,
+      threadId: ThreadId,
       latestTurn = workTurnProjection.latestForThread(threadId),
       projectId = workThreadProjection.read(threadId)?.projectId,
     ): WorkBoardRuntimeActivity => {
@@ -903,8 +901,8 @@ export function wireWork(deps: WorkDependencies) {
     });
     // Hosts composed after Work (delegation to another spoke) learn that a
     // person stopped a thread's turn through this, not through the service.
-    const turnCancelledListeners = new Set<(threadId: WorkThreadId) => void>();
-    const onWorkTurnCancelled = (listener: (threadId: WorkThreadId) => void): void => {
+    const turnCancelledListeners = new Set<(threadId: ThreadId) => void>();
+    const onWorkTurnCancelled = (listener: (threadId: ThreadId) => void): void => {
       turnCancelledListeners.add(listener);
     };
     // The Work `#thread` mention read, which a Work turn's threads tool reads
@@ -981,14 +979,14 @@ export function wireWork(deps: WorkDependencies) {
       /** The launching caller's level, where it is not its Work thread's own running turn's: a helper's. */
       readonly callerAccess?: () => WorkAccess;
     }) => {
-      const readThread = (threadId: WorkThreadId) => {
+      const readThread = (threadId: ThreadId) => {
         try {
           return workThreadProjection.read(threadId);
         } catch {
           return undefined;
         }
       };
-      const turnsOf = (threadId: WorkThreadId) => workTurnProjection.listForThread(threadId);
+      const turnsOf = (threadId: ThreadId) => workTurnProjection.listForThread(threadId);
       return createWorkThreadLifecyclePort({
         uuid: randomUUID,
         clock: () => new Date().toISOString(),
@@ -1309,7 +1307,7 @@ export function wireWork(deps: WorkDependencies) {
         },
         readThreadLevel: ({ mode, threadId }) => {
           if (mode !== "work") return undefined;
-          const thread = workThreadProjection.read(decodeWorkThreadId(threadId));
+          const thread = workThreadProjection.read(decodeThreadId(threadId));
           return thread === undefined ||
             thread.lifecycle === "deleting" ||
             thread.lifecycle === "deleted"
@@ -1400,7 +1398,7 @@ export function wireWork(deps: WorkDependencies) {
           threadId: String(threadId),
           mode: "work",
           readThread: (candidateId) => {
-            const candidate = workThreadProjection.read(decodeWorkThreadId(candidateId));
+            const candidate = workThreadProjection.read(decodeThreadId(candidateId));
             return candidate === undefined
               ? undefined
               : {
@@ -2664,7 +2662,7 @@ export function wireWork(deps: WorkDependencies) {
               threadId: String(id),
               mode: "work",
               readThread: (candidateId) => {
-                const candidate = workThreadProjection.read(decodeWorkThreadId(candidateId));
+                const candidate = workThreadProjection.read(decodeThreadId(candidateId));
                 return candidate === undefined
                   ? undefined
                   : {
@@ -2768,7 +2766,7 @@ export function wireWork(deps: WorkDependencies) {
         },
         resolveCodeRoot: async (windowId, threadId, checkoutId) => {
           try {
-            const view = await codeService.read(windowId, decodeCodeThreadId(threadId));
+            const view = await codeService.read(windowId, decodeThreadId(threadId));
             if (String(view.checkout.id) !== checkoutId) return { kind: "unauthorized" };
             const rooted = await roots.resolve(
               windowId,
@@ -2883,7 +2881,7 @@ export function wireWork(deps: WorkDependencies) {
       chat: {
         read: (threadId) => {
           try {
-            return readToolEnabledChatView(persistence, decodeChatThreadId(threadId), chatService);
+            return readToolEnabledChatView(persistence, decodeThreadId(threadId), chatService);
           } catch {
             return undefined;
           }
@@ -2892,7 +2890,7 @@ export function wireWork(deps: WorkDependencies) {
       work: {
         read: async (windowId, threadId) => {
           try {
-            const id = decodeWorkThreadId(threadId);
+            const id = decodeThreadId(threadId);
             const turns = await workTurnService.turns(windowId, id);
             const thread = await workThreadService
               .thread(windowId, threadId)
@@ -2907,7 +2905,7 @@ export function wireWork(deps: WorkDependencies) {
       code: {
         readThread: async (windowId, threadId) => {
           try {
-            const view = await routeCodeService.read(windowId, decodeCodeThreadId(threadId));
+            const view = await routeCodeService.read(windowId, decodeThreadId(threadId));
             return {
               threadId: String(view.thread.id),
               title: view.thread.title,
@@ -2941,7 +2939,7 @@ export function wireWork(deps: WorkDependencies) {
         chat: {
           read: (threadId) => {
             try {
-              return chatService.read(decodeChatThreadId(threadId));
+              return chatService.read(decodeThreadId(threadId));
             } catch {
               return undefined;
             }
@@ -2950,7 +2948,7 @@ export function wireWork(deps: WorkDependencies) {
         work: {
           read: async (threadId) => {
             try {
-              const id = decodeWorkThreadId(threadId);
+              const id = decodeThreadId(threadId);
               const thread = workThreadService.readForHostExport(id);
               if (thread === undefined) return undefined;
               const turns = workTurnService.turnsForHostExport(id);
@@ -2964,7 +2962,7 @@ export function wireWork(deps: WorkDependencies) {
         code: {
           readThread: async (threadId) => {
             try {
-              const id = decodeCodeThreadId(threadId);
+              const id = decodeThreadId(threadId);
               const thread =
                 codeService instanceof CodeService
                   ? codeService.readForHostExport(id)
@@ -3053,7 +3051,7 @@ export function wireWork(deps: WorkDependencies) {
       const resolved = resolveCanvasWorkspace({ mode, threadId });
       const currentProjectId =
         mode === "chat"
-          ? (persistence.readChatThread(decodeChatThreadId(threadId))?.projectId ?? null)
+          ? (persistence.readChatThread(decodeThreadId(threadId))?.projectId ?? null)
           : resolved?.projectId;
       if (!resolved || currentProjectId !== projectId) {
         return {
@@ -3330,8 +3328,7 @@ export function wireWork(deps: WorkDependencies) {
     // a reply; the service's read stamps the head version, as the queue does.
     const readChatThreadHead = (threadId: string) => {
       try {
-        return readToolEnabledChatView(persistence, decodeChatThreadId(threadId), chatService)
-          ?.thread;
+        return readToolEnabledChatView(persistence, decodeThreadId(threadId), chatService)?.thread;
       } catch {
         return undefined;
       }
@@ -3375,7 +3372,7 @@ export function wireWork(deps: WorkDependencies) {
         });
       }
       if (mode === "work") {
-        const thread = workThreadProjection.read(decodeWorkThreadId(threadId));
+        const thread = workThreadProjection.read(decodeThreadId(threadId));
         if (thread === undefined || thread.bindingRevisionId === undefined) return false;
         const result = await workTurnService.startFirstTurn(
           window,
@@ -3404,7 +3401,7 @@ export function wireWork(deps: WorkDependencies) {
         );
         return result.kind === "accepted";
       }
-      const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
+      const thread = persistence.readCodeThread(decodeThreadId(threadId));
       if (
         thread === undefined ||
         routeCodeService.stageEvidence === undefined ||
@@ -3760,7 +3757,7 @@ export function wireWork(deps: WorkDependencies) {
       codeStore: codeAttachments,
       workStore: workAttachments,
       readChatAttachment: (threadId, attachmentId) =>
-        readToolEnabledChatView(persistence, decodeChatThreadId(threadId))?.attachments.find(
+        readToolEnabledChatView(persistence, decodeThreadId(threadId))?.attachments.find(
           (attachment) => String(attachment.id) === String(attachmentId),
         ),
       discardChatAttachment: (threadId, attachmentId) =>
@@ -3768,13 +3765,13 @@ export function wireWork(deps: WorkDependencies) {
       isTurnOwned: (mode, threadId, attachmentId) => {
         if (mode === "chat")
           return (
-            readToolEnabledChatView(persistence, decodeChatThreadId(threadId))?.turns.some((turn) =>
+            readToolEnabledChatView(persistence, decodeThreadId(threadId))?.turns.some((turn) =>
               turn.attachmentIds.some((id) => String(id) === String(attachmentId)),
             ) ?? false
           );
         if (mode === "work")
           return workTurnProjection
-            .listForThread(decodeWorkThreadId(threadId))
+            .listForThread(decodeThreadId(threadId))
             .some((turn) =>
               turn.attachments?.some(
                 (attachment) => String(attachment.attachmentId) === String(attachmentId),
@@ -3812,7 +3809,7 @@ export function wireWork(deps: WorkDependencies) {
     }): boolean => {
       if (
         input.mode === "chat" &&
-        readToolEnabledChatThread(persistence, decodeChatThreadId(input.threadId)) === undefined
+        readToolEnabledChatThread(persistence, decodeThreadId(input.threadId)) === undefined
       )
         return false;
       const turnKey =
@@ -3820,10 +3817,10 @@ export function wireWork(deps: WorkDependencies) {
         (input.mode === "chat"
           ? // The turn holding the running attempt: Regenerate can run an older one.
             chatTurnRunning(
-              persistence.readChatThreadView(decodeChatThreadId(input.threadId))?.turns ?? [],
+              persistence.readChatThreadView(decodeThreadId(input.threadId))?.turns ?? [],
             )?.id
           : input.mode === "work"
-            ? workTurnProjection.latestForThread(decodeWorkThreadId(input.threadId))?.requestId
+            ? workTurnProjection.latestForThread(decodeThreadId(input.threadId))?.requestId
             : persistence.journal.latestThreadEvents({
                 aggregateType: "code-operation",
                 threadId: input.threadId,
@@ -3867,9 +3864,9 @@ export function wireWork(deps: WorkDependencies) {
       turnUnderWay: ({ mode, threadId }) => {
         switch (mode) {
           case "chat":
-            return chatService.turnUnderWay(decodeChatThreadId(threadId));
+            return chatService.turnUnderWay(decodeThreadId(threadId));
           case "work":
-            return workTurnService.turnUnderWay(decodeWorkThreadId(threadId));
+            return workTurnService.turnUnderWay(decodeThreadId(threadId));
           case "code":
             return deps.codeOperationRuntime?.turnUnderWay?.(threadId) === true;
         }
@@ -3931,11 +3928,11 @@ export function wireWork(deps: WorkDependencies) {
             if (scope.mode === "chat") return "none";
             if (scope.mode === "work") {
               const running = workTurnService.runningTurnAccess(String(scope.threadId));
-              const own = workThreadProjection.read(decodeWorkThreadId(scope.threadId))?.access;
+              const own = workThreadProjection.read(decodeThreadId(scope.threadId))?.access;
               return running === undefined || own === undefined ? undefined : { running, own };
             }
             const turn = codeActiveTurns.get(String(scope.threadId));
-            const thread = persistence.readCodeThread(decodeCodeThreadId(scope.threadId));
+            const thread = persistence.readCodeThread(decodeThreadId(scope.threadId));
             if (turn === undefined || thread === undefined) return undefined;
             const levelOf = (code: CodeThread) => workThreadAccessOfMode(permissionModeOf(code));
             return {
@@ -4013,14 +4010,10 @@ export function wireWork(deps: WorkDependencies) {
     yield* Effect.promise(() => threadMessageQueue.recover());
     const sideTaskTurnReaders = {
       chatTurns: (threadId: string) =>
-        readToolEnabledChatView(persistence, decodeChatThreadId(threadId))?.turns,
-      workTurns: (threadId: string) =>
-        workTurnProjection.listForThread(decodeWorkThreadId(threadId)),
+        readToolEnabledChatView(persistence, decodeThreadId(threadId))?.turns,
+      workTurns: (threadId: string) => workTurnProjection.listForThread(decodeThreadId(threadId)),
       codeTurns: (threadId: string) =>
-        codeThreadTurns(
-          (page) => codeBoardEventStore.conversation(page),
-          decodeCodeThreadId(threadId),
-        ),
+        codeThreadTurns((page) => codeBoardEventStore.conversation(page), decodeThreadId(threadId)),
     };
     sideTaskHost.current = {
       offeringTurn: (input) => offeringTurnStanding(sideTaskTurnReaders, input),
@@ -4067,7 +4060,7 @@ export function wireWork(deps: WorkDependencies) {
                 // A limit stop is not input on the row, released or not, but
                 // the child is still stopped and the receipt keeps saying so.
                 awaitingInput:
-                  observeWorkThreadRuntime(decodeWorkThreadId(threadId)).awaitingInput === true,
+                  observeWorkThreadRuntime(decodeThreadId(threadId)).awaitingInput === true,
               });
             }
             const navigation = await (code ??= readCode());
@@ -4076,7 +4069,7 @@ export function wireWork(deps: WorkDependencies) {
             if (thread === undefined || runtime === undefined) return undefined;
             const followUp = await routeCodeService.readFollowUp?.(
               window,
-              decodeCodeThreadId(threadId),
+              decodeThreadId(threadId),
             );
             return sideTaskChildState({
               executing: runtime.executing,
@@ -4093,21 +4086,21 @@ export function wireWork(deps: WorkDependencies) {
     // The same facts the receipt shows, read by the host for itself: which
     // window asks to settle a thread does not change what its child is doing.
     threadUnfinishedWorkHost.childStanding = createSideTaskChildStanding({
-      chatRow: (threadId) => chatService.navigationRow(decodeChatThreadId(threadId)),
-      workThread: (threadId) => workThreadProjection.read(decodeWorkThreadId(threadId)),
-      workRuntime: (threadId) => observeWorkThreadRuntime(decodeWorkThreadId(threadId)),
-      codeThread: (threadId) => persistence.readCodeThread(decodeCodeThreadId(threadId)),
+      chatRow: (threadId) => chatService.navigationRow(decodeThreadId(threadId)),
+      workThread: (threadId) => workThreadProjection.read(decodeThreadId(threadId)),
+      workRuntime: (threadId) => observeWorkThreadRuntime(decodeThreadId(threadId)),
+      codeThread: (threadId) => persistence.readCodeThread(decodeThreadId(threadId)),
       codeActivity: (threadId) =>
         codeService instanceof CodeService
-          ? codeService.threadActivity(decodeCodeThreadId(threadId))
+          ? codeService.threadActivity(decodeThreadId(threadId))
           : {},
       codeFollowUpOpen: (threadId) =>
         followUpAwaitsPerson(
-          readCodeThreadFollowUp(persistence.connection, decodeCodeThreadId(threadId)),
+          readCodeThreadFollowUp(persistence.connection, decodeThreadId(threadId)),
         ),
     });
     restartContinuation.current = async ({ threadId, windowId, mode }) => {
-      if (mode === "chat") chatService.settleCutOffTurns(decodeChatThreadId(threadId));
+      if (mode === "chat") chatService.settleCutOffTurns(decodeThreadId(threadId));
       const recoveryIdentity = nativeHarnessSessions.recoveryIdentity(threadId);
       return recoveryIdentity === undefined
         ? {
@@ -4157,7 +4150,7 @@ export function wireWork(deps: WorkDependencies) {
     const workThreadWakeupPort: ThreadWakeupModePort = {
       threadOpen: (threadId) => {
         try {
-          return workThreadProjection.read(decodeWorkThreadId(threadId))?.lifecycle === "active";
+          return workThreadProjection.read(decodeThreadId(threadId))?.lifecycle === "active";
         } catch {
           return false;
         }
@@ -4170,7 +4163,7 @@ export function wireWork(deps: WorkDependencies) {
         ) {
           return { status: "refused", message: "Folder threads are turned off on this host." };
         }
-        const thread = workThreadProjection.read(decodeWorkThreadId(threadId));
+        const thread = workThreadProjection.read(decodeThreadId(threadId));
         if (thread === undefined || thread.bindingRevisionId === undefined) {
           return { status: "refused", message: "The thread is unavailable." };
         }
@@ -4230,7 +4223,7 @@ export function wireWork(deps: WorkDependencies) {
         return { status: "refused", message: "Folder threads are turned off on this host." };
       let thread: ReturnType<typeof workThreadProjection.read>;
       try {
-        thread = workThreadProjection.read(decodeWorkThreadId(key.slice("work:".length)));
+        thread = workThreadProjection.read(decodeThreadId(key.slice("work:".length)));
       } catch {
         thread = undefined;
       }
@@ -4301,7 +4294,7 @@ export function wireWork(deps: WorkDependencies) {
     const isWorkCoordinatorThread = (threadId: string): boolean => {
       let thread: WorkThread | undefined;
       try {
-        thread = workThreadProjection.read(decodeWorkThreadId(threadId));
+        thread = workThreadProjection.read(decodeThreadId(threadId));
       } catch {
         return false;
       }
@@ -4331,7 +4324,7 @@ export function wireWork(deps: WorkDependencies) {
       | { readonly status: "started"; readonly turnId: string }
       | { readonly status: "refused"; readonly message: string }
     > => {
-      const thread = workThreadProjection.read(decodeWorkThreadId(threadId));
+      const thread = workThreadProjection.read(decodeThreadId(threadId));
       if (thread === undefined || thread.bindingRevisionId === undefined) {
         return { status: "refused", message: "The thread is unavailable." };
       }
@@ -4378,7 +4371,7 @@ export function wireWork(deps: WorkDependencies) {
       readThread: (threadId) => {
         let thread: ReturnType<typeof workThreadProjection.read>;
         try {
-          thread = workThreadProjection.read(decodeWorkThreadId(threadId));
+          thread = workThreadProjection.read(decodeThreadId(threadId));
         } catch {
           return undefined;
         }
@@ -4395,9 +4388,9 @@ export function wireWork(deps: WorkDependencies) {
               ...(thread.coordinatorWakeOff === true ? { coordinatorWakeOff: true } : {}),
             };
       },
-      turnActive: (threadId) => workTurnService.isTurnActive(decodeWorkThreadId(threadId)),
+      turnActive: (threadId) => workTurnService.isTurnActive(decodeThreadId(threadId)),
       latestTurnId: (threadId) => {
-        const latest = workTurnProjection.latestForThread(decodeWorkThreadId(threadId));
+        const latest = workTurnProjection.latestForThread(decodeThreadId(threadId));
         return latest === undefined ? undefined : String(latest.requestId);
       },
       startHostTurn: startWorkHostTurn,
@@ -4526,13 +4519,13 @@ export function wireWork(deps: WorkDependencies) {
       if (device && isRestrictedDeviceScope(windowId)) return false;
       try {
         if (mode === "work") {
-          const thread = workThreadProjection.read(decodeWorkThreadId(threadId));
+          const thread = workThreadProjection.read(decodeThreadId(threadId));
           if (thread === undefined) return false;
           return device
             ? persistence.readProject(thread.projectId)?.type === "work"
             : windowHoldsProject(windowId, thread.projectId, "work");
         }
-        const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
+        const thread = persistence.readCodeThread(decodeThreadId(threadId));
         if (thread === undefined) return false;
         return device
           ? codeProjectAccess.hasActiveCodeProject(thread.projectId)

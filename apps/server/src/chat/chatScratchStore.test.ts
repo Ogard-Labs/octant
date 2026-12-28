@@ -2,15 +2,15 @@ import { access, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { decodeChatThreadId, type ChatThreadId } from "@octant/contracts";
+import { decodeThreadId, type ThreadId } from "@octant/contracts";
 import { ChatScratchStore } from "./chatScratchStore";
 
 let root: string;
 let store: ChatScratchStore;
 
-const makeThreadId = (n: number): ChatThreadId => {
+const makeThreadId = (n: number): ThreadId => {
   const hex = n.toString(16).padStart(12, "0");
-  return decodeChatThreadId(`00000000-0000-4000-8000-${hex}`);
+  return decodeThreadId(`00000000-0000-4000-8000-${hex}`);
 };
 
 beforeEach(async () => {
@@ -40,7 +40,7 @@ describe("ChatScratchStore.acquire", () => {
   });
 
   it("rejects forged thread IDs before deriving managed paths", async () => {
-    await expect(store.acquire("../../../escape" as ChatThreadId)).rejects.toThrow();
+    await expect(store.acquire("../../../escape" as ThreadId)).rejects.toThrow();
   });
 
   it("resets a reused scratch root to empty", async () => {

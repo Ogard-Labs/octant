@@ -2,9 +2,8 @@ import type { OctantMode } from "@octant/contracts/modes";
 import type { ThreadRowActions } from "../projects/ThreadRowMenu";
 import type { ThreadNavigationItem } from "../shell/navigationModel";
 import type { ShellActions } from "./shellActions";
-import { decodeWorkThreadId, type AggregateVersion } from "@octant/contracts";
-import { decodeChatThreadId } from "@octant/contracts/chat";
-import { decodeCodeThreadId, type CodeCheckTarget } from "@octant/contracts/code";
+import { decodeThreadId, type AggregateVersion } from "@octant/contracts";
+import { type CodeCheckTarget } from "@octant/contracts/code";
 import { couldNot, couldNotLoadNotice } from "../shell/windowNotice";
 
 export type ThreadRestRowActions = Pick<
@@ -246,12 +245,12 @@ export function threadRestRowActions(
   const setAutoSettle = (mode: OctantMode, threadId: string, autoSettle: "default" | "never") => {
     const sent =
       mode === "code"
-        ? actions.setCodeThreadAutoSettle(decodeCodeThreadId(threadId), autoSettle)
+        ? actions.setCodeThreadAutoSettle(decodeThreadId(threadId), autoSettle)
         : mode === "chat"
-          ? actions.setChatThreadAutoSettle(decodeChatThreadId(threadId), autoSettle)
+          ? actions.setChatThreadAutoSettle(decodeThreadId(threadId), autoSettle)
           : actions.tryWorkRestCommand(threadId, (expectedVersion) => ({
               kind: "set-work-thread-auto-settle",
-              threadId: decodeWorkThreadId(threadId),
+              threadId: decodeThreadId(threadId),
               expectedVersion,
               autoSettle,
             }));

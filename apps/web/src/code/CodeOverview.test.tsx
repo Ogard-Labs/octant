@@ -1,5 +1,5 @@
 import type { CodeBoardCard, CodeBoardView } from "@octant/contracts";
-import { decodeCodeThreadId } from "@octant/contracts/code";
+import { decodeThreadId } from "@octant/contracts/thread-id";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -181,7 +181,7 @@ describe("CodeOverview", () => {
     const thread = value.bootstrap?.threads[0];
     if (value.bootstrap === undefined || thread === undefined)
       throw new Error("Expected a thread.");
-    const conversationId = decodeCodeThreadId("10000000-0000-4000-8000-000000000009");
+    const conversationId = decodeThreadId("10000000-0000-4000-8000-000000000009");
     value.bootstrap = {
       ...value.bootstrap,
       projectConversationIds: [conversationId],
@@ -189,7 +189,7 @@ describe("CodeOverview", () => {
         { ...thread, id: conversationId, title: "Octant", coordinator: true },
         {
           ...thread,
-          id: decodeCodeThreadId("10000000-0000-4000-8000-000000000010"),
+          id: decodeThreadId("10000000-0000-4000-8000-000000000010"),
           title: "Fix parser",
           coordinatorThreadId: conversationId,
         },

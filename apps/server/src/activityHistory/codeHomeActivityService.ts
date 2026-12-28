@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import {
-  CodeThreadId,
+  decodeThreadId,
   decodeProjectId,
   type OctantMode,
   type WindowId,
@@ -62,7 +62,6 @@ const decodeRunFactMetadata = Schema.decodeUnknownSync(
     mode: Schema.Literals(["chat", "work", "code"]),
   }),
 );
-const decodeFactThreadId = Schema.decodeUnknownSync(CodeThreadId);
 
 /** Who may read a fact, resolved by composition; this service asks, never knows. */
 export interface CodeHomeActivityServicePorts {
@@ -772,7 +771,7 @@ export class CodeHomeActivityService {
     try {
       if (!RUN_IDENTITY.test(fact.identity)) {
         const metadata = decodeDeliveryFactMetadata(JSON.parse(fact.metadataJson));
-        const threadId = decodeFactThreadId(fact.threadId);
+        const threadId = decodeThreadId(fact.threadId);
         const projectId = fact.projectId === null ? undefined : decodeProjectId(fact.projectId);
         const label =
           metadata.title ??

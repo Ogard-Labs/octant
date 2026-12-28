@@ -12,7 +12,7 @@ import {
   decodeCodeCheckoutId,
   decodeCodeCommand,
   decodeCodeOperationId,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProjectId,
   decodeProviderInstanceId,
   decodeSiblingThreadId,
@@ -69,9 +69,9 @@ import {
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 
 const windowId = decodeWindowId("10000000-0000-4000-8000-000000000001");
-const threadId = decodeCodeThreadId("20000000-0000-4000-8000-000000000001");
-const siblingThreadId = decodeCodeThreadId("20000000-0000-4000-8000-000000000002");
-const foreignThreadId = decodeCodeThreadId("20000000-0000-4000-8000-000000000003");
+const threadId = decodeThreadId("20000000-0000-4000-8000-000000000001");
+const siblingThreadId = decodeThreadId("20000000-0000-4000-8000-000000000002");
+const foreignThreadId = decodeThreadId("20000000-0000-4000-8000-000000000003");
 const projectId = decodeProjectId("30000000-0000-4000-8000-000000000001");
 const foreignProjectId = decodeProjectId("30000000-0000-4000-8000-000000000002");
 const checkoutId = decodeCodeCheckoutId("40000000-0000-4000-8000-000000000001");
@@ -631,7 +631,7 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
   it("enforces sibling admission on paginated reads and search, confirmation on queue/pending-requests mutations, and valid fork/merge-back commands", async () => {
     const callerThread = makeThread();
     const sameProjectSibling = makeThread({ id: siblingThreadId, title: "Sibling billing" });
-    const forkedThreadId = decodeCodeThreadId("20000000-0000-4000-8000-000000000004");
+    const forkedThreadId = decodeThreadId("20000000-0000-4000-8000-000000000004");
     const forkedThread = makeThread({
       id: forkedThreadId,
       title: "Billing fork",
@@ -1620,7 +1620,7 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
 
   it("refuses failed queue mutations and propagates refused initial turns when launching a thread", async () => {
     const callerThread = makeThread({ id: threadId, projectId, title: "Caller" });
-    const createdThreadId = decodeCodeThreadId("80000000-0000-4000-8000-000000000055");
+    const createdThreadId = decodeThreadId("80000000-0000-4000-8000-000000000055");
     const outputs = new StructuredOutputStore({ clock: () => "2026-11-01T00:00:00.000Z" });
     let nextQueueOutcome:
       | {
@@ -4312,7 +4312,7 @@ describe("thread actions for every running turn", () => {
   it("a Code search keeps the newest matches when more match than the limit", async () => {
     const report = (id: string, updatedAt: string) =>
       makeThread({
-        id: decodeCodeThreadId(id),
+        id: decodeThreadId(id),
         title: `Release report ${updatedAt.slice(0, 10)}`,
         updatedAt: updatedAt as CodeThread["updatedAt"],
       });

@@ -1,4 +1,4 @@
-import { decodeProjectId, decodeWorkThreadId } from "@octant/contracts";
+import { decodeProjectId, decodeThreadId } from "@octant/contracts";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -6,7 +6,7 @@ import { FileDisplayMaskContext } from "../privacy/displayMask";
 import { WorkFilesPanel } from "./WorkFilesPanel";
 
 const projectId = decodeProjectId("00000000-0000-4000-8000-0000000009b1");
-const threadId = decodeWorkThreadId("00000000-0000-4000-8000-0000000007b1");
+const threadId = decodeThreadId("00000000-0000-4000-8000-0000000007b1");
 
 function listing(
   entries: ReadonlyArray<Record<string, unknown>>,

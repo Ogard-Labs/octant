@@ -10,12 +10,10 @@ import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import {
   AggregateVersion,
-  decodeChatThreadId,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeEventActor,
   decodeThreadWorkingDirectory,
   decodeWindowId,
-  decodeWorkThreadId,
   type DesktopLeaseMode,
   type DesktopPreviewRequest,
   type DesktopPreviewAnswer,
@@ -319,16 +317,16 @@ export function wireComputerUse(deps: ComputerUseDependencies) {
       readProjectDesktopRecipe({
         owner,
         codeThreadProject: (threadId) =>
-          persistence.readCodeThread(decodeCodeThreadId(threadId))?.projectId,
+          persistence.readCodeThread(decodeThreadId(threadId))?.projectId,
         workThreadProject: (threadId) =>
-          workThreadProjection.read(decodeWorkThreadId(threadId))?.projectId,
+          workThreadProjection.read(decodeThreadId(threadId))?.projectId,
         readProject: (projectId) => persistence.readProject(projectId),
       }),
     thread: (owner) => {
       const current =
         owner.mode === "code"
-          ? persistence.readCodeThread(decodeCodeThreadId(owner.threadId))
-          : workThreadProjection.read(decodeWorkThreadId(owner.threadId));
+          ? persistence.readCodeThread(decodeThreadId(owner.threadId))
+          : workThreadProjection.read(decodeThreadId(owner.threadId));
       if (current === undefined) return undefined;
       return {
         active:
@@ -368,8 +366,8 @@ export function wireComputerUse(deps: ComputerUseDependencies) {
       if (actor.kind !== "agent") return false;
       const current =
         owner.mode === "code"
-          ? persistence.readCodeThread(decodeCodeThreadId(owner.threadId))
-          : workThreadProjection.read(decodeWorkThreadId(owner.threadId));
+          ? persistence.readCodeThread(decodeThreadId(owner.threadId))
+          : workThreadProjection.read(decodeThreadId(owner.threadId));
       return (
         current !== undefined &&
         String(current.providerInstanceId) === String(actor.providerInstanceId)
@@ -383,7 +381,7 @@ export function wireComputerUse(deps: ComputerUseDependencies) {
     // threads also honor their own approved working folder and working directory.
     threadRoot: async (owner) => {
       if (owner.mode === "work") {
-        const thread = workThreadProjection.read(decodeWorkThreadId(owner.threadId));
+        const thread = workThreadProjection.read(decodeThreadId(owner.threadId));
         const project =
           thread === undefined ? undefined : persistence.readProject(thread.projectId);
         if (thread === undefined || project?.type !== "work" || project.lifecycle !== "active") {
@@ -403,7 +401,7 @@ export function wireComputerUse(deps: ComputerUseDependencies) {
           thread.workingDirectory ?? decodeThreadWorkingDirectory("."),
         ).catch(() => undefined);
       }
-      const thread = persistence.readCodeThread(decodeCodeThreadId(owner.threadId));
+      const thread = persistence.readCodeThread(decodeThreadId(owner.threadId));
       const project = thread === undefined ? undefined : persistence.readProject(thread.projectId);
       if (thread === undefined) return undefined;
       const checkout = persistence.readCodeCheckout(thread.checkoutId);
@@ -585,10 +583,10 @@ export function wireComputerUse(deps: ComputerUseDependencies) {
               );
             const current =
               owner.mode === "chat"
-                ? readToolEnabledChatThread(persistence, decodeChatThreadId(owner.threadId))
+                ? readToolEnabledChatThread(persistence, decodeThreadId(owner.threadId))
                 : owner.mode === "code"
-                  ? persistence.readCodeThread(decodeCodeThreadId(owner.threadId))
-                  : workThreadProjection.read(decodeWorkThreadId(owner.threadId));
+                  ? persistence.readCodeThread(decodeThreadId(owner.threadId))
+                  : workThreadProjection.read(decodeThreadId(owner.threadId));
             return (
               current?.lifecycle === "active" &&
               String(current.providerInstanceId) === String(owner.providerInstanceId) &&
@@ -610,8 +608,7 @@ export function wireComputerUse(deps: ComputerUseDependencies) {
           // A child's host has already applied its parent's profile.
           toolConstraints: (owner) =>
             owner.mode === "code" && childOwner(owner) === undefined
-              ? (persistence.readCodeThread(decodeCodeThreadId(owner.threadId))?.toolConstraints ??
-                [])
+              ? (persistence.readCodeThread(decodeThreadId(owner.threadId))?.toolConstraints ?? [])
               : [],
           // Read from the thread as it stands now, so lowering a thread from
           // Full access brings back the ask on its next action. A Code
@@ -623,10 +620,10 @@ export function wireComputerUse(deps: ComputerUseDependencies) {
               ? owner.executionPolicy === "full-access"
               : owner.mode === "code"
                 ? owner.executionPolicy === "full-access" &&
-                  persistence.readCodeThread(decodeCodeThreadId(owner.threadId))
-                    ?.executionPolicy === "full-access"
+                  persistence.readCodeThread(decodeThreadId(owner.threadId))?.executionPolicy ===
+                    "full-access"
                 : owner.mode === "work" &&
-                  workThreadProjection.read(decodeWorkThreadId(owner.threadId))?.access ===
+                  workThreadProjection.read(decodeThreadId(owner.threadId))?.access ===
                     "full-access" &&
                   (deps.runningWorkTurnAccess(owner.threadId) ?? "full-access") === "full-access",
           externalContentIngested: (owner) =>
@@ -670,10 +667,10 @@ export function wireComputerUse(deps: ComputerUseDependencies) {
             const threadId = threadOf(owner);
             const title =
               owner.mode === "chat"
-                ? readToolEnabledChatThread(persistence, decodeChatThreadId(threadId))?.title
+                ? readToolEnabledChatThread(persistence, decodeThreadId(threadId))?.title
                 : owner.mode === "code"
-                  ? persistence.readCodeThread(decodeCodeThreadId(threadId))?.title
-                  : workThreadProjection.read(decodeWorkThreadId(threadId))?.title;
+                  ? persistence.readCodeThread(decodeThreadId(threadId))?.title
+                  : workThreadProjection.read(decodeThreadId(threadId))?.title;
             return childOwner(owner) === undefined
               ? (title ?? "this task")
               : `a helper of ${title ?? "this task"}`;
@@ -841,14 +838,14 @@ export function wireComputerUse(deps: ComputerUseDependencies) {
               .computerUse.enabled;
             if (!enabled) return false;
             if (mode === "work") {
-              const current = workThreadProjection.read(decodeWorkThreadId(threadId));
+              const current = workThreadProjection.read(decodeThreadId(threadId));
               return (
                 current?.lifecycle === "active" &&
                 current.completedAt === undefined &&
                 current.access !== "plan"
               );
             }
-            const current = persistence.readCodeThread(decodeCodeThreadId(threadId));
+            const current = persistence.readCodeThread(decodeThreadId(threadId));
             return (
               current?.lifecycle === "active" &&
               current.completedAt === undefined &&

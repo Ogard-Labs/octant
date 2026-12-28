@@ -11,7 +11,7 @@ import {
   type CodeProjectPullRequestActionCommand,
   type CodeProjectPullRequestActionRecordedV2,
   type CodeProjectPullRequestMergeRecordedV2,
-  type CodeThreadId,
+  type ThreadId,
   type EventActor,
 } from "@octant/contracts";
 import { decodeForgeHost, decodeForgeRepositoryPath } from "@octant/contracts/forge-identity";
@@ -42,7 +42,7 @@ import type { GitlabProjectRepository } from "./gitlabProjectMergeRequests";
 
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000901");
 const projectId = decodeProjectId("10000000-0000-4000-8000-000000000001");
-const threadId = "thread-1" as CodeThreadId;
+const threadId = "thread-1" as ThreadId;
 const headSha = "a".repeat(40);
 const movedSha = "b".repeat(40);
 const signal = new AbortController().signal;

@@ -19,7 +19,7 @@ import {
   type BrowserThreadId,
   type CodeTerminalId,
   type CodeThread,
-  type CodeThreadId,
+  type ThreadId,
   type EventActor as EventActorValue,
   type TerminalBrowserGrantId,
   type TerminalBrowserGrantOutcome,
@@ -67,7 +67,7 @@ const UNAVAILABLE: ManagedToolAnswer = {
 export type TerminalBrowserGrantCaller = "local-window" | "remote-device";
 
 export interface TerminalBrowserGrantServiceOptions {
-  readonly readThread: (threadId: CodeThreadId) => CodeThread | undefined;
+  readonly readThread: (threadId: ThreadId) => CodeThread | undefined;
   /** The rule Code already uses for a window to open a thread's Project. */
   readonly canAccessProject: (
     windowId: WindowId,
@@ -123,7 +123,7 @@ export type TerminalBrowserGrantOpening =
 
 interface LiveGrant {
   readonly grantId: TerminalBrowserGrantId;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly browserThreadId: BrowserThreadId;
   readonly terminalId: CodeTerminalId;
   readonly windowId: WindowId;
@@ -186,7 +186,7 @@ export class TerminalBrowserGrantService {
   async open(input: {
     readonly caller: TerminalBrowserGrantCaller;
     readonly windowId: WindowId;
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly terminalId: CodeTerminalId;
     readonly actor?: EventActorValue | undefined;
   }): Promise<TerminalBrowserGrantOpening> {
@@ -349,7 +349,7 @@ export class TerminalBrowserGrantService {
    * it looked elsewhere, reads as it is.
    */
   liveGrant(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     terminalId: CodeTerminalId,
   ): Extract<TerminalBrowserGrantOutcome, { readonly status: "granted" }> | undefined {
     const grant = this.#byTerminal.get(String(terminalId));
@@ -412,7 +412,7 @@ export class TerminalBrowserGrantService {
   /** The person switching a live grant off, without closing the terminal. */
   async switchOff(input: {
     readonly windowId: WindowId;
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly terminalId: CodeTerminalId;
     readonly actor?: EventActorValue | undefined;
   }): Promise<Extract<TerminalBrowserGrantOutcome, { readonly status: "revoked" | "refused" }>> {

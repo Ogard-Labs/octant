@@ -75,7 +75,7 @@ import {
   type CodeProjectPullRequestStackMergeCommand,
   type CodeProjectPullRequestStackMergeOutcome,
   type CodeProjectPullRequestSwitchOutcome,
-  type CodeThreadId,
+  type ThreadId,
   type EventActor,
   type ProjectId,
   type ProviderExecutionPolicy,
@@ -535,7 +535,7 @@ export class GitlabMergeRequestActions {
   ) => Promise<GitlabProjectRepository | undefined>;
   readonly #record: (record: CodeProjectPullRequestActionRecordedV2, actor?: EventActor) => void;
   readonly #agentStanding: (
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     windowId: WindowId,
   ) => Promise<GitlabAgentStanding | undefined>;
   readonly #recordMerge:
@@ -545,7 +545,7 @@ export class GitlabMergeRequestActions {
     | ((entry: GitlabMergeWhenReadyEntry, actor?: EventActor) => void)
     | undefined;
   readonly #standingMergeAllowance:
-    | ((threadId: CodeThreadId) => ReadonlyArray<CodeMergeStandingSource>)
+    | ((threadId: ThreadId) => ReadonlyArray<CodeMergeStandingSource>)
     | undefined;
   readonly #clock: () => string;
   readonly #wait: (milliseconds: number, signal: AbortSignal) => Promise<void>;
@@ -572,7 +572,7 @@ export class GitlabMergeRequestActions {
      * agent writes to GitLab: every agent write is then refused.
      */
     readonly agentStanding?: (
-      threadId: CodeThreadId,
+      threadId: ThreadId,
       windowId: WindowId,
     ) => Promise<GitlabAgentStanding | undefined>;
     /** Journals one merge attempt as merge `@2`. */
@@ -590,7 +590,7 @@ export class GitlabMergeRequestActions {
      * every standing merge claim is refused.
      */
     readonly standingMergeAllowance?: (
-      threadId: CodeThreadId,
+      threadId: ThreadId,
     ) => ReadonlyArray<CodeMergeStandingSource>;
     readonly clock?: () => string;
     readonly wait?: (milliseconds: number, signal: AbortSignal) => Promise<void>;
@@ -672,7 +672,7 @@ export class GitlabMergeRequestActions {
    */
   async agentLocate(
     windowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     signal: AbortSignal,
   ): Promise<GitlabAgentLocated> {
     const standing = await this.#agentStanding(threadId, windowId);
@@ -709,7 +709,7 @@ export class GitlabMergeRequestActions {
    */
   async agentWrite(
     windowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     write: GitlabAgentWrite,
     signal: AbortSignal,
   ): Promise<GitlabAgentOutcome> {
@@ -1282,7 +1282,7 @@ export class GitlabMergeRequestActions {
    */
   async agentMerge(
     windowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     merge: GitlabAgentMerge,
     signal: AbortSignal,
     actor?: EventActor,

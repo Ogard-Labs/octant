@@ -1,4 +1,4 @@
-import type { CodeProjectPullRequestForgeTarget, CodeThreadId, WindowId } from "@octant/contracts";
+import type { CodeProjectPullRequestForgeTarget, ThreadId, WindowId } from "@octant/contracts";
 import type { ForgeCiLogEntry, ForgeCiRerunRefusal } from "./forgePullRequestPorts";
 
 /** Reruns of one check's run on one head before the host refuses another. */
@@ -13,7 +13,7 @@ export const MAX_PULL_REQUEST_CI_RERUNS = 3;
 export interface PullRequestCiPort {
   logs(input: {
     readonly windowId: WindowId;
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly check?: string;
     readonly tailLines: number;
     readonly signal: AbortSignal;
@@ -24,7 +24,7 @@ export interface PullRequestCiPort {
    */
   rerun(input: {
     readonly windowId: WindowId;
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly check?: string;
     readonly headSha?: string;
     readonly confirm?: (plan: PullRequestCiRerunPlanSummary) => Promise<PullRequestCiConfirmation>;

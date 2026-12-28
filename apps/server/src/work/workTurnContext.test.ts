@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { BROWSER_TOOL_HOST_LINE } from "@octant/plugin-host/browser-use";
-import { decodeWorkThreadId } from "@octant/contracts";
+import { decodeThreadId } from "@octant/contracts";
 import { appToolHostLines } from "../providers/appToolHostLines";
 import { includeWorkToolDefinitions, planWorkTurnContext } from "./workTurnContext";
 
-const threadId = decodeWorkThreadId("cccccccc-cccc-4ccc-8ccc-cccccccccccc");
+const threadId = decodeThreadId("cccccccc-cccc-4ccc-8ccc-cccccccccccc");
 const provider = "ffffffff-ffff-4fff-8fff-ffffffffffff";
 const model = "model-a";
 const canvasHostLine = appToolHostLines([{ name: "octant_canvas" }])[0]?.text;

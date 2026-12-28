@@ -1,8 +1,8 @@
 import {
   decodeCodeThread,
-  decodeCodeThreadId,
+  decodeThreadId,
+  type ThreadId,
   type CodeDeliveryTarget,
-  type CodeThreadId,
   type WorkArtifactRef,
   type WorkPromotionProposalId,
   type ProviderInstanceId,
@@ -30,7 +30,7 @@ export function createWorkPromotionCodeThreadPort(
 ): WorkPromotionCodeThreadPort {
   return {
     async createApprovalGatedThread(input) {
-      const threadId = decodeCodeThreadId(String(input.proposalId));
+      const threadId = decodeThreadId(String(input.proposalId));
       const existing = await readThreadIfPresent(
         options.codeService,
         input.authenticatedWindowId,
@@ -104,7 +104,7 @@ export function createWorkPromotionCodeThreadPort(
 async function readThreadIfPresent(
   codeService: Pick<CodeRouteService, "bootstrap">,
   windowId: WindowId,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
 ) {
   try {
     const bootstrap = await codeService.bootstrap(windowId);

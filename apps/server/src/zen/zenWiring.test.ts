@@ -3,12 +3,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   LOCAL_HOST_ID,
-  decodeChatThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeProviderInstanceId,
   decodeProviderModelId,
   decodeWindowId,
   type ChatThread,
-  type ChatThreadId,
   type ChatThreadView,
   type NavigatorAssistantSettings,
   type ZenSpace,
@@ -36,7 +36,7 @@ function createHarness(
   const chatDefaultProvider = decodeProviderInstanceId("00000000-0000-4000-8000-000000000999");
 
   let navigatorSettings: NavigatorAssistantSettings = initialNavigatorSettings;
-  let boundThreadId: ChatThreadId | undefined;
+  let boundThreadId: ThreadId | undefined;
   let currentSpace: ZenSpace = createZenSpace(windowId, LOCAL_HOST_ID);
   const threads = new Map<string, ChatThread>();
   const chatCommands: Array<Record<string, unknown>> = [];
@@ -45,7 +45,7 @@ function createHarness(
     execute: vi.fn(async (command: Record<string, unknown>) => {
       chatCommands.push(command);
       if (command["kind"] === "create-chat-thread") {
-        const id = decodeChatThreadId(String(command["threadId"]));
+        const id = decodeThreadId(String(command["threadId"]));
         const now = "2026-12-01T10:00:00.000Z" as ChatThread["createdAt"];
         const created: ChatThread = {
           id,
@@ -86,7 +86,7 @@ function createHarness(
       }
       throw new Error(`Unexpected chat command: ${String(command["kind"])}`);
     }),
-    read: vi.fn((threadId: ChatThreadId): ChatThreadView => {
+    read: vi.fn((threadId: ThreadId): ChatThreadView => {
       const thread = threads.get(String(threadId));
       if (thread === undefined) throw new Error("Thread not found");
       return {
@@ -136,7 +136,7 @@ function createHarness(
       id,
       displayName: String(id) === String(providerA) ? "Provider A" : "Provider B",
     }),
-    readChatThread: (id: ChatThreadId) => threads.get(String(id)),
+    readChatThread: (id: ThreadId) => threads.get(String(id)),
     readChatThreads: () => [...threads.values()],
     readCodeThreads: () => [],
     readCodeCheckout: () => undefined,
@@ -197,7 +197,7 @@ function createHarness(
     contributeChatTools: () => {},
     navigatorAssistantBindings: {
       read: () => boundThreadId,
-      bind: ({ threadId }: { readonly threadId: ChatThreadId }) => {
+      bind: ({ threadId }: { readonly threadId: ThreadId }) => {
         boundThreadId = threadId;
         return threadId;
       },

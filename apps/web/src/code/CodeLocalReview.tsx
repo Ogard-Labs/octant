@@ -5,7 +5,7 @@ import {
   decodeCodeOperationId,
   decodeCodeReviewFindingId,
   type CodeCheckoutId,
-  type CodeThreadId,
+  type ThreadId,
   type CodeOperationId,
   type CodeOperationResult,
   type CodeReviewTarget,
@@ -57,7 +57,7 @@ export async function readLocalReview<T>(
 
 interface CodeLocalReviewProps {
   readonly client: CodeClient;
-  readonly scope: { readonly threadId: CodeThreadId; readonly checkoutId: CodeCheckoutId };
+  readonly scope: { readonly threadId: ThreadId; readonly checkoutId: CodeCheckoutId };
   readonly executionPolicy: ProviderExecutionPolicy;
   readonly line?: CodeReviewLineSelection;
   readonly createUuid?: () => string;

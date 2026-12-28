@@ -2,7 +2,7 @@ import { Schema } from "effect";
 import { PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { ProjectId } from "./projects";
 import { UtcTimestamp } from "./events";
-import { WorkThreadId } from "./workThreads";
+import { ThreadId } from "./threadId";
 
 const brandedUuid = <B extends string>(brand: Parameters<typeof Schema.brand<B>>[0]) =>
   Schema.String.pipe(Schema.check(Schema.isGUID()), Schema.brand<B>(brand));
@@ -43,7 +43,7 @@ const WorkflowLabel = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLeng
 export const Workflow = Schema.Struct({
   workflowId: WorkflowId,
   projectId: ProjectId,
-  relatedThreadId: WorkThreadId,
+  relatedThreadId: ThreadId,
   label: WorkflowLabel,
   lifecycle: WorkflowLifecycle,
   startedAt: UtcTimestamp,

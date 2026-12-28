@@ -3,12 +3,12 @@ import {
   decodeBindingRevisionId,
   decodeCodeCheckoutId,
   decodeCodeRepositoryId,
-  decodeCodeThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeProjectId,
   decodeWindowId,
   type AgentRunWorkspaceReceipt,
   type CodeCheckoutIdentity,
-  type CodeThreadId,
   type ProviderExecutionPolicy,
   type ChildWorktreeSnapshotData,
   type ChildWorktreeSnapshot,
@@ -85,7 +85,7 @@ export async function resolveAgentRunCodeWorkspaceContext(input: {
   if (input.project !== undefined && input.thread.id !== undefined) {
     const resolved = await resolveCodeCheckoutRoot({
       thread: {
-        id: decodeCodeThreadId(input.thread.id),
+        id: decodeThreadId(input.thread.id),
         projectId: decodeProjectId(input.thread.projectId),
         bindingRevisionId: decodeBindingRevisionId(input.thread.bindingRevisionId),
         repositoryId: decodeCodeRepositoryId(input.thread.repositoryId),
@@ -212,7 +212,7 @@ export function resolveAgentRunChildWorktreeThreadId(input: {
   readonly requestId: string;
   readonly repositoryId: string;
   readonly workspace: AgentRunWorkspaceReceipt;
-}): CodeThreadId | undefined {
+}): ThreadId | undefined {
   const workspace = input.workspace;
   if (workspace.kind !== "code-worktree" || !workspace.verified) return undefined;
   // Legacy runs also have request ids. Only the recorded workspace distinguishes
@@ -227,7 +227,7 @@ export function resolveAgentRunChildWorktreeThreadId(input: {
         workspace.worktreeRoot,
       )
     ) {
-      return decodeCodeThreadId(childThreadId);
+      return decodeThreadId(childThreadId);
     }
   }
   return undefined;
@@ -568,7 +568,7 @@ export function createAgentRunChildWorktreePort(input: {
       }
     },
     prepare: async (request: AgentRunChildWorktreePrepareInput) => {
-      const childThreadId = decodeCodeThreadId(
+      const childThreadId = decodeThreadId(
         deriveAgentRunChildWorktreeThreadId(request.parentThreadId, request.requestId),
       );
       const lookup = agentRunChildWorktreeLookup({

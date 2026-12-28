@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { decodeCodeReviewFindingId, decodeCodeThreadId } from "@octant/contracts";
+import { decodeCodeReviewFindingId, decodeThreadId } from "@octant/contracts";
 import { afterEach, describe, expect, it } from "vitest";
 import { readCodeReviewFinding, readCodeReviewFindings } from "./codeProjection";
 import { Journal } from "./journal";
@@ -81,7 +81,7 @@ describe("Code review finding projection", () => {
       expect(readCodeReviewFinding(connection, decodeCodeReviewFindingId(ids.finding))).toEqual(
         finding,
       );
-      expect(readCodeReviewFindings(connection, decodeCodeThreadId(ids.thread))).toEqual([finding]);
+      expect(readCodeReviewFindings(connection, decodeThreadId(ids.thread))).toEqual([finding]);
 
       const expected = connection.prepare("SELECT * FROM code_review_projection").all();
       rebuildProjection({ connection, journal, projection, clock: () => now });

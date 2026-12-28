@@ -1,5 +1,5 @@
 import type { GithubClient } from "@octant/client-runtime/github-client";
-import type { CodeThreadId } from "@octant/contracts";
+import type { ThreadId } from "@octant/contracts";
 import type { ProjectId, ProjectSummary } from "@octant/contracts/projects";
 import type { HomeCardCustomization } from "@octant/contracts/shell";
 import { matchProjectForLinearIssue } from "@octant/domain";
@@ -48,7 +48,7 @@ export interface HomePageRows {
   /** Code Projects a Linear issue may belong to, by the team or project each is bound to. */
   readonly codeProjects?: ReadonlyArray<CodeProject> | undefined;
   readonly onOpenThread?:
-    | ((target: { readonly threadId: CodeThreadId; readonly projectId: ProjectId }) => void)
+    | ((target: { readonly threadId: ThreadId; readonly projectId: ProjectId }) => void)
     | undefined;
   readonly onOpenIssues?: (() => void) | undefined;
 }

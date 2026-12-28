@@ -1,4 +1,4 @@
-import type { ChatThreadId } from "@octant/contracts";
+import type { ThreadId } from "@octant/contracts";
 
 export const CHAT_PROJECTION_SCHEMA_VERSION = 1;
 export const CHAT_SETTINGS_KEY = "chat-settings";
@@ -136,7 +136,7 @@ export interface ChatPurgeProjectionRow {
 
 export interface ProjectedChatContent {
   readonly contentId: string;
-  readonly threadId: ChatThreadId;
+  readonly threadId: ThreadId;
   readonly role: ChatContentRole;
   readonly body: string;
   readonly digest: string;
@@ -144,7 +144,7 @@ export interface ProjectedChatContent {
 }
 
 export interface PendingChatPurge {
-  readonly threadId: ChatThreadId;
+  readonly threadId: ThreadId;
   readonly requestedAt: string;
   readonly lastSequence: number;
 }

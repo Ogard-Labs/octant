@@ -61,7 +61,8 @@ import {
   decodeWorkMutationRequestId,
   decodeWorkTurnId,
   decodeWorkTurnRequestId,
-  decodeWorkThreadId,
+  decodeThreadId,
+  type ThreadId,
   type ProviderModelOptionValues,
   type ThreadDocumentDelivery,
   type MessageSender,
@@ -71,7 +72,6 @@ import {
   type WorkAttachmentReference,
   type WorkRequest,
   type WorkThread,
-  type WorkThreadId,
   type WorkTurnRequestId,
   type WorkTurnId,
   type WorkTurnState,
@@ -567,7 +567,7 @@ const clientsWithoutWorkWindow = new WeakSet<WorkTurnClient>();
 
 async function readNewestWorkTurns(
   client: WorkTurnClient,
-  threadId: WorkThreadId,
+  threadId: ThreadId,
   signal: AbortSignal,
 ): Promise<WorkNewestTurns> {
   // A test double or an older client may not carry the window read at all.
@@ -637,7 +637,7 @@ function withNewestWorkTurns(
 function WorkSentAttachments(props: {
   readonly attachments: ReadonlyArray<WorkAttachmentReference> | undefined;
   readonly client: Pick<WorkTurnClient, "attachmentPicture" | "attachmentFile"> | undefined;
-  readonly threadId: WorkThreadId;
+  readonly threadId: ThreadId;
 }) {
   const { attachments, client, threadId } = props;
   const entries = useMemo(
@@ -879,7 +879,7 @@ export interface WorkThreadWorkspaceProps {
   /** True when the host says this paired browser acts as the host's own person (Full). */
   readonly actsAsHostPerson?: boolean;
   readonly title: string;
-  readonly threadId: WorkThreadId;
+  readonly threadId: ThreadId;
   /**
    * A search hit's turn to bring into view once. Earlier pages load until the
    * turn is among them, so the reader lands on it with every newer turn below.
@@ -920,7 +920,7 @@ export interface WorkThreadWorkspaceProps {
   readonly terminalSessionClient?: TerminalSessionClient;
   readonly messageQueueClient?: ThreadMessageQueueClient;
   /** The thread's live tasks and outside sessions; absent builds one from the server address. */
-  readonly sessionClient?: ThreadSessionClient<WorkThreadId>;
+  readonly sessionClient?: ThreadSessionClient<ThreadId>;
   /** Unified host waits client; absent builds one from the server address. */
   readonly unifiedThreadWaitsClient?: UnifiedThreadWaitsClient;
   readonly extensionClient?: ExtensionClient;
@@ -1025,7 +1025,7 @@ function applyWorkRetryFrame(
 
 async function consumeWorkTurnStream(input: {
   readonly client: WorkTurnClient;
-  readonly threadId: WorkThreadId;
+  readonly threadId: ThreadId;
   readonly afterSequence: number;
   readonly signal: AbortSignal;
   readonly active: () => boolean;
@@ -1366,7 +1366,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   const officeOpen = useRef(false);
   // Other reads share errorMessage. Only a fresh transcript snapshot can
   // establish recovery for an open local document.
-  const [recoveringTranscript, setRecoveringTranscript] = useState<WorkThreadId>();
+  const [recoveringTranscript, setRecoveringTranscript] = useState<ThreadId>();
   // Retry now restarts the transcript read instead of waiting out its back-off.
   const [reloadToken, setReloadToken] = useState(0);
   const [toolCatalogHandoffRequired, setToolCatalogHandoffRequired] = useState(false);
@@ -1684,7 +1684,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     try {
       const result = await props.threadClient.execute({
         kind: "fork-work-thread",
-        threadId: decodeWorkThreadId(globalThis.crypto.randomUUID()),
+        threadId: decodeThreadId(globalThis.crypto.randomUUID()),
         sourceThreadId: props.threadId,
         throughRequestId: through.requestId,
         title: workForkTitle(thread.title),

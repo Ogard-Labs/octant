@@ -2,9 +2,7 @@ import { readToolEnabledChatThread } from "../chat/chatToolAuthority";
 import { projectConversationId } from "../code/projectConversationBinding";
 import { randomUUID } from "node:crypto";
 import {
-  decodeChatThreadId,
-  decodeCodeThreadId,
-  decodeWorkThreadId,
+  decodeThreadId,
   decodeHostPushReceivingDevicesV1,
   LOCAL_HOST_ID,
   type WorkspaceLayoutNode,
@@ -114,7 +112,7 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
       const modes = enabledModes(settings);
       const filters = settings.mobileThreadViews?.filters ?? [];
       const needsCoordinator = filters.some((filter) => filter.mode === "coordinators");
-      const chatId = decoded(decodeChatThreadId, threadId);
+      const chatId = decoded(decodeThreadId, threadId);
       const chat = chatId === undefined ? undefined : persistence.readChatThread(chatId);
       if (chat !== undefined) {
         if (
@@ -135,7 +133,7 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
           ...(projectName === undefined ? {} : { projectName }),
         };
       }
-      const workId = decoded(decodeWorkThreadId, threadId);
+      const workId = decoded(decodeThreadId, threadId);
       const work = workId === undefined ? undefined : workThreadProjection.read(workId);
       if (work !== undefined) {
         if (!modes.includes("work")) return undefined;
@@ -159,7 +157,7 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
           ...(projectName === undefined ? {} : { projectName }),
         };
       }
-      const codeId = decoded(decodeCodeThreadId, threadId);
+      const codeId = decoded(decodeThreadId, threadId);
       const code = codeId === undefined ? undefined : persistence.readCodeThread(codeId);
       if (code !== undefined && modes.includes("code")) {
         const projectName = projectNameFor(String(code.projectId));

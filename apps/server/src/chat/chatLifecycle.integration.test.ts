@@ -6,14 +6,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   decodeChatAttachmentId,
-  decodeChatThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeContextSubjectRef,
   decodeEventActor,
   decodeProviderInstanceId,
   decodeProviderObservedState,
   type AggregateVersion,
   type ChatSettings,
-  type ChatThreadId,
   type ProviderProbeResult,
 } from "@octant/contracts";
 import { Cause, Effect, Queue, Stream } from "effect";
@@ -266,9 +266,9 @@ function makePersistence(databasePath: string): PersistenceService {
     }),
     readChatSettings: () => readChatSettings(connection),
     readChatNavigation: () => readChatNavigation(connection),
-    readChatThread: (threadId: ChatThreadId) => readChatThread(connection, threadId),
+    readChatThread: (threadId: ThreadId) => readChatThread(connection, threadId),
     readChatThreads: () => readChatThreads(connection),
-    readChatThreadView: (threadId: ChatThreadId) => readChatThreadView(connection, threadId),
+    readChatThreadView: (threadId: ThreadId) => readChatThreadView(connection, threadId),
     readChatContent: (contentId: string) => readChatContent(connection, contentId),
     searchChatThreads: (query: string) => searchChatThreads(connection, query),
     readPendingChatPurges: () => readPendingChatPurges(connection),
@@ -368,16 +368,16 @@ function createFixture(behaviors?: {
         conversationInputTransfer: new ConversationInputTransfer({
           dataDirectory,
           ownerCurrent: (owner) =>
-            persistence.readChatThread(decodeChatThreadId(owner.threadId))?.lifecycle === "active",
+            persistence.readChatThread(decodeThreadId(owner.threadId))?.lifecycle === "active",
           sourceCurrent: (reference) =>
             behaviors?.originalInputsCurrent?.() !== false &&
-            persistence.readChatThread(decodeChatThreadId(reference.source.threadId))?.lifecycle ===
+            persistence.readChatThread(decodeThreadId(reference.source.threadId))?.lifecycle ===
               "active",
           supports: (target) =>
             target.providerInstanceId === ids.providerA || behaviors?.providerBAttachments === true,
           read: (reference) =>
             new ChatAttachmentStore(dataDirectory).read({
-              chatThreadId: decodeChatThreadId(reference.source.threadId),
+              chatThreadId: decodeThreadId(reference.source.threadId),
               chatAttachmentId: decodeChatAttachmentId(reference.source.attachmentId),
               displayName: reference.displayName,
               size: reference.byteLength,
@@ -445,7 +445,7 @@ async function until(predicate: () => boolean): Promise<void> {
   }
 }
 
-async function replayAll(service: ChatService, threadId: ChatThreadId) {
+async function replayAll(service: ChatService, threadId: ThreadId) {
   const frames = [];
   for await (const frame of service.subscribe(threadId, 0)) frames.push(frame);
   return frames;
@@ -1401,7 +1401,7 @@ describe("Chat lifecycle integration", () => {
     for (const mode of ["code", "work"] as const) {
       const fixture = createFixture({ providerA: ["complete"] });
       const { connection, journal } = fixture.persistence;
-      const heldId = decodeChatThreadId(
+      const heldId = decodeThreadId(
         mode === "code"
           ? "86000000-0000-4000-8000-0000000c0de1"
           : "86000000-0000-4000-8000-0000000a0be1",

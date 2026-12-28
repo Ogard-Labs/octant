@@ -1,10 +1,9 @@
 import {
-  decodeWorkThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeGitlabMergeWakeupSchedule,
   type GitlabMergeWakeupSchedule,
   type WindowId,
-  type CodeThreadId,
-  decodeCodeThreadId,
   type CodeThread,
   type WorkThread,
   type Project,
@@ -56,7 +55,7 @@ type GitlabMergeFailure =
  */
 export type ObserveGitlabMerge = (input: {
   readonly windowId: WindowId;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly projectId: ProjectId;
   readonly number: number;
   readonly expected?: GitlabIdentity;
@@ -109,8 +108,8 @@ export function createThreadPullRequestMergeObserver(sources: ThreadPullRequestM
       return undefined;
     const thread =
       mode === "code"
-        ? sources.readCode(decodeCodeThreadId(threadId))
-        : sources.readWork(decodeWorkThreadId(threadId));
+        ? sources.readCode(decodeThreadId(threadId))
+        : sources.readWork(decodeThreadId(threadId));
     if (
       !thread ||
       !sources.enabled(mode, forge, thread.projectId) ||

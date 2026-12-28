@@ -6,9 +6,8 @@ import {
   SIDE_CHAT_RETURN_UNAVAILABLE,
 } from "./sideChatReturn";
 import {
-  decodeChatThreadId,
-  decodeCodeThreadId,
-  decodeWorkThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeMentionableThreadId,
   decodeThreadMentionCommand,
   decodeThreadMentionCommandResult,
@@ -17,10 +16,7 @@ import {
   MAX_SIDE_CHAT_SOURCE_TRANSCRIPT_ENTRIES,
   MAX_SIDE_CHAT_SOURCE_VERSION_FACTS,
   MAX_THREAD_MENTION_TRANSCRIPT_ENTRIES,
-  type ChatThreadId,
   type CodeOperationId,
-  type CodeThreadId,
-  type WorkThreadId,
   type MentionableThreadId,
   type OctantMode,
   type ProviderInstanceId,
@@ -152,7 +148,7 @@ export type SideChatSourceResolution =
 export interface SideChatThreadFactory {
   /** Resolves `true` when this call is what committed the thread. */
   ensure(input: {
-    readonly threadId: ChatThreadId;
+    readonly threadId: ThreadId;
     readonly title: string;
     readonly providerInstanceId?: ProviderInstanceId;
     readonly modelId?: ProviderModelId;
@@ -161,7 +157,7 @@ export interface SideChatThreadFactory {
 
 export interface ThreadMentionServiceOptions {
   /** Host-owned Chat read, used only after revalidating the linked source's Open authority. */
-  readonly readSidecar?: (threadId: ChatThreadId) => ChatThreadView | undefined;
+  readonly readSidecar?: (threadId: ThreadId) => ChatThreadView | undefined;
   readonly directories: ReadonlyArray<ThreadMentionDirectory>;
   readonly sidecars: SideChatSidecarStore;
   readonly sideChatThreads: SideChatThreadFactory;
@@ -267,7 +263,7 @@ export class ThreadMentionService {
     },
   ) {
     const sidecar = this.#sidecars.findBySidecarThread(
-      decodeChatThreadId(String(anchor.sidecarThreadId)),
+      decodeThreadId(String(anchor.sidecarThreadId)),
     );
     if (sidecar === undefined || String(sidecar.sourceThreadId) !== String(anchor.sourceThreadId))
       return undefined;
@@ -703,7 +699,7 @@ export class ThreadMentionService {
     const claimed = await this.#sidecars.record({
       sourceThreadId: source.threadId,
       sourceMode: source.mode,
-      sidecarThreadId: decodeChatThreadId(this.#uuid()),
+      sidecarThreadId: decodeThreadId(this.#uuid()),
       title,
       createdAt: decodeUtcTimestamp(this.#clock()),
     });
@@ -902,7 +898,7 @@ export function sideChatReturnContextResolver(
 export function createChatThreadMentionDirectory(input: {
   readonly bootstrap: () => Promise<{
     readonly threads: ReadonlyArray<{
-      readonly id: ChatThreadId;
+      readonly id: ThreadId;
       readonly toolsOff?: true | undefined;
       readonly title: string;
       readonly lifecycle: string;
@@ -913,7 +909,7 @@ export function createChatThreadMentionDirectory(input: {
       readonly modelId: ProviderModelId;
     }>;
   }>;
-  readonly read: (threadId: ChatThreadId) => {
+  readonly read: (threadId: ThreadId) => {
     readonly thread?: { readonly version: AggregateVersion; readonly toolsOff?: true | undefined };
     readonly turns: ReadonlyArray<{
       readonly id: string;
@@ -953,7 +949,7 @@ export function createChatThreadMentionDirectory(input: {
     async readTranscript(_windowId, threadId, options) {
       let view: ReturnType<typeof input.read>;
       try {
-        view = input.read(decodeChatThreadId(String(threadId)));
+        view = input.read(decodeThreadId(String(threadId)));
       } catch {
         return undefined;
       }
@@ -1028,7 +1024,7 @@ export function createChatThreadMentionDirectory(input: {
 export function createChatSideChatThreadFactory(input: {
   readonly execute: (command: unknown) => Promise<unknown>;
   /** The thread as Chat would open it, or `undefined` when it does not exist. */
-  readonly read: (threadId: ChatThreadId) => unknown;
+  readonly read: (threadId: ThreadId) => unknown;
 }): SideChatThreadFactory {
   return {
     async ensure({ threadId, title, providerInstanceId, modelId }) {
@@ -1100,7 +1096,7 @@ function chatThreadFacts(value: unknown):
 export function createWorkThreadMentionDirectory(input: {
   readonly bootstrap: (windowId: WindowId) => Promise<{
     readonly threads: ReadonlyArray<{
-      readonly id: WorkThreadId;
+      readonly id: ThreadId;
       readonly title: string;
       readonly lifecycle: string;
       readonly projectId: unknown;
@@ -1117,7 +1113,7 @@ export function createWorkThreadMentionDirectory(input: {
    */
   readonly transcript: (
     windowId: WindowId,
-    threadId: WorkThreadId,
+    threadId: ThreadId,
   ) => Promise<{
     readonly turns: ReadonlyArray<{
       readonly turnId?: string;
@@ -1156,7 +1152,7 @@ export function createWorkThreadMentionDirectory(input: {
     async readTranscript(windowId, threadId, options) {
       let view: Awaited<ReturnType<typeof input.transcript>>;
       try {
-        view = await input.transcript(windowId, decodeWorkThreadId(String(threadId)));
+        view = await input.transcript(windowId, decodeThreadId(String(threadId)));
       } catch {
         return undefined;
       }
@@ -1214,7 +1210,7 @@ export function createWorkThreadMentionDirectory(input: {
 export function createCodeThreadMentionDirectory(input: {
   readonly bootstrap: (windowId: WindowId) => Promise<{
     readonly threads: ReadonlyArray<{
-      readonly id: CodeThreadId;
+      readonly id: ThreadId;
       readonly title: string;
       readonly lifecycle: string;
       readonly projectId: unknown;
@@ -1226,7 +1222,7 @@ export function createCodeThreadMentionDirectory(input: {
   }>;
   readonly conversation: (
     windowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     afterCursor: number,
     limit: number,
   ) => Promise<{
@@ -1245,7 +1241,7 @@ export function createCodeThreadMentionDirectory(input: {
   }>;
   readonly readEvidence: (
     windowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     operationId: CodeOperationId,
     contentId: string,
   ) => Promise<{ readonly bytes: Uint8Array }>;
@@ -1270,7 +1266,7 @@ export function createCodeThreadMentionDirectory(input: {
         }));
     },
     async readTranscript(windowId, mentionableThreadId, options) {
-      const threadId = decodeCodeThreadId(String(mentionableThreadId));
+      const threadId = decodeThreadId(String(mentionableThreadId));
       const turns = await walkCodeConversation(input.conversation, windowId, threadId);
       if (turns === undefined) return undefined;
       const entries: ThreadMentionTranscriptEntry[] = [];
@@ -1324,7 +1320,7 @@ export function createCodeThreadMentionDirectory(input: {
 export async function walkCodeConversation<Turn>(
   conversation: (
     windowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     afterCursor: number,
     limit: number,
   ) => Promise<{
@@ -1333,7 +1329,7 @@ export async function walkCodeConversation<Turn>(
     readonly hasMore: boolean;
   }>,
   windowId: WindowId,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
 ): Promise<ReadonlyArray<Turn> | undefined> {
   try {
     let cursor = 0;
@@ -1370,13 +1366,13 @@ async function readCodeEvidenceText(
   input: {
     readonly readEvidence: (
       windowId: WindowId,
-      threadId: CodeThreadId,
+      threadId: ThreadId,
       operationId: CodeOperationId,
       contentId: string,
     ) => Promise<{ readonly bytes: Uint8Array }>;
   },
   windowId: WindowId,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   operationId: CodeOperationId,
   contentIds: ReadonlyArray<string>,
   observeVersion?: (fact: SideChatSourceVersionFact) => void,

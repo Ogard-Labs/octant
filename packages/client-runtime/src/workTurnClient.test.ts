@@ -3,7 +3,7 @@ import {
   decodeWorkTurnAuthority,
   decodeWorkTurnId,
   decodeWorkTurnRequestId,
-  decodeWorkThreadId,
+  decodeThreadId,
   decodeProjectId,
   WORK_TURN_CAPABILITIES,
 } from "@octant/contracts";
@@ -12,7 +12,7 @@ import { WorkTurnClientFailure, createWorkTurnClient } from "./workTurnClient";
 const ids = {
   request: decodeWorkTurnRequestId("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
   turn: decodeWorkTurnId("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"),
-  thread: decodeWorkThreadId("cccccccc-cccc-4ccc-8ccc-cccccccccccc"),
+  thread: decodeThreadId("cccccccc-cccc-4ccc-8ccc-cccccccccccc"),
   project: decodeProjectId("dddddddd-dddd-4ddd-8ddd-dddddddddddd"),
   binding: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
   provider: "ffffffff-ffff-4fff-8fff-ffffffffffff",

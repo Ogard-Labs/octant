@@ -152,7 +152,8 @@ import {
   decodeCodeProjectFilePath,
   decodeCodeThreadFollowUpUpdated,
   decodeCodeThreadFollowUpView,
-  decodeCodeThreadId,
+  decodeThreadId,
+  type ThreadId,
   type CodeBoardQuery,
   type CodeBoardView,
   type CodeProjectPullRequestQuery,
@@ -226,7 +227,6 @@ import {
   type CodeRepositoryTestStatus,
   type CodeThreadFollowUpUpdated,
   type CodeThreadFollowUpView,
-  type CodeThreadId,
   type CodeThreadView,
   type WindowId,
   decodeCodeArchivedThreads,
@@ -335,7 +335,7 @@ export interface CodeContentRead {
 }
 
 export interface CodeFileSaveInput {
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly checkoutId: typeof CodeCheckoutId.Type;
   readonly relativePath: ReturnType<typeof decodeCodeProjectFilePath>;
   readonly expectedIdentity: FileIdentity;
@@ -344,7 +344,7 @@ export interface CodeFileSaveInput {
 }
 
 export interface CodeFileListingInput {
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly checkoutId: typeof CodeCheckoutId.Type;
   /** Subdirectory relative to the checkout root. Absent lists the root. */
   readonly directory?: CodeRelativePath | undefined;
@@ -354,7 +354,7 @@ export interface CodeFileListingInput {
 }
 
 export interface CodeSearchFilesInput {
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly checkoutId: typeof CodeCheckoutId.Type;
   readonly scope: CodeSearchScope;
   readonly query: string;
@@ -362,7 +362,7 @@ export interface CodeSearchFilesInput {
 }
 
 export interface CodeFileWatchInput {
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly checkoutId: typeof CodeCheckoutId.Type;
   /** An extra folder of the Project, by absolute path, in place of the checkout. */
   readonly folder?: CodeRelativePath | undefined;
@@ -372,14 +372,14 @@ export interface CodeFileWatchInput {
 }
 
 export interface CodeFileOpenInput {
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly checkoutId: typeof CodeCheckoutId.Type;
   readonly relativePath: CodeRelativePath;
   readonly signal?: AbortSignal | undefined;
 }
 
 export interface CodeCitedFileInput {
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly checkoutId: typeof CodeCheckoutId.Type;
   /** The path as the reply wrote it, without a line suffix. */
   readonly path: string;
@@ -389,7 +389,7 @@ export interface CodeCitedFileInput {
 }
 
 export interface CodeTestListingInput {
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly checkoutId: typeof CodeCheckoutId.Type;
 }
 
@@ -452,7 +452,7 @@ export interface CodeRouteService {
   readonly archivedThreads?: CodeService["archivedThreads"];
   readonly read: (
     authenticatedWindowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     reads?: Readonly<{ worktreeCleanup?: boolean }>,
   ) => Promise<CodeThreadView> | CodeThreadView;
   readonly execute: (
@@ -472,13 +472,13 @@ export interface CodeRouteService {
   ) => Promise<CodeTerminalInspection> | CodeTerminalInspection;
   readonly subscribe: (
     authenticatedWindowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     afterSequence: number,
     signal?: AbortSignal,
   ) => AsyncIterable<CodeEventFrame>;
   readonly subscribeOperation?: (
     authenticatedWindowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     operationId: CodeOperationId,
     afterCursor: number,
     signal?: AbortSignal,
@@ -491,7 +491,7 @@ export interface CodeRouteService {
   readonly holdsOperationRead?: (operationId: CodeOperationId) => boolean;
   readonly conversation?: (
     authenticatedWindowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     afterCursor: number,
     limit: number,
   ) => Promise<CodeConversationPage> | CodeConversationPage;
@@ -501,7 +501,7 @@ export interface CodeRouteService {
    */
   readonly conversationWindow?: (
     authenticatedWindowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     request: CodeConversationWindowRequest,
   ) => Promise<CodeConversationWindowAnswer> | CodeConversationWindowAnswer;
   /**
@@ -510,7 +510,7 @@ export interface CodeRouteService {
    */
   readonly turnSteps?: (
     authenticatedWindowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     operationId: CodeOperationId,
     request: CodeConversationTurnStepsRequest,
   ) => Promise<CodeTurnStepsAnswer> | CodeTurnStepsAnswer;
@@ -635,7 +635,7 @@ export interface CodeRouteService {
   ) => Promise<CodePlannerProposalOutcome> | CodePlannerProposalOutcome;
   readonly readFollowUp?: (
     authenticatedWindowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
   ) => Promise<CodeThreadFollowUpView> | CodeThreadFollowUpView;
   readonly executeFollowUp?: (
     authenticatedWindowId: WindowId,
@@ -647,7 +647,7 @@ export interface CodeRouteService {
   ) => Promise<CodeContentRead> | CodeContentRead;
   readonly readOperationContent?: (
     authenticatedWindowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     operationId: CodeOperationId,
     contentId: string,
     admissionCurrent?: () => boolean,
@@ -687,7 +687,7 @@ export interface CodeRouteService {
   readonly resolveDesktopFileTarget?: (
     authenticatedWindowId: WindowId,
     input: {
-      readonly threadId: typeof CodeThreadId.Type;
+      readonly threadId: typeof ThreadId.Type;
       readonly checkoutId: typeof CodeCheckoutId.Type;
       readonly fileId: typeof CodeFileId.Type;
     },
@@ -766,13 +766,13 @@ export interface CodeRouteService {
   ) => Promise<CodeRepositoryTestStatus> | CodeRepositoryTestStatus;
   readonly stageEvidence?: (
     authenticatedWindowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     text: string,
   ) => Promise<CodeEvidenceReference> | CodeEvidenceReference;
   readonly stageAttachment?: (
     authenticatedWindowId: WindowId,
     input: {
-      readonly threadId: CodeThreadId;
+      readonly threadId: ThreadId;
       readonly attachmentId: CodeAttachmentId;
       readonly displayName: string;
       readonly mediaType: CodeAttachmentMediaType;
@@ -782,7 +782,7 @@ export interface CodeRouteService {
   ) => Promise<CodeAttachmentReference>;
   readonly readAttachment?: (
     authenticatedWindowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     input: {
       readonly attachmentId: CodeAttachmentId;
       readonly byteLength: number;
@@ -791,7 +791,7 @@ export interface CodeRouteService {
   ) => Promise<Uint8Array>;
   readonly discardAttachment?: (
     authenticatedWindowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     attachmentId: CodeAttachmentId,
   ) => Promise<void>;
 }
@@ -868,13 +868,13 @@ export interface CodeRouteDependencies {
   readonly checkoutSubmodules?: {
     readonly list: (
       windowId: WindowId,
-      threadId: CodeThreadId,
+      threadId: ThreadId,
       checkoutId: CodeCheckoutId,
       signal: AbortSignal,
     ) => Promise<CheckoutSubmodulesView>;
     readonly retryInit: (
       windowId: WindowId,
-      threadId: CodeThreadId,
+      threadId: ThreadId,
       checkoutId: CodeCheckoutId,
       signal: AbortSignal,
     ) => Promise<RetryCheckoutSubmodulesResult>;
@@ -3532,7 +3532,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           if (threadHeader === null || threadHeader.trim() === "") {
             throw new CodeRouteRejected("Code evidence requires a thread identity.", 400);
           }
-          const threadId = decodeCodeThreadId(threadHeader);
+          const threadId = decodeThreadId(threadHeader);
           const body = await readBoundedBytes(request, MAX_CODE_OPERATION_TEXT_BYTES);
           let text: string;
           try {
@@ -3680,7 +3680,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           if (dependencies.checkoutSubmodules === undefined) {
             throw new CodeRouteRejected("Checkout submodule inspection is unavailable.", 503);
           }
-          const threadId = decodeCodeThreadId(route.threadId);
+          const threadId = decodeThreadId(route.threadId);
           const checkoutId = decodeCodeCheckoutId(route.checkoutId);
           const view = await dependencies.checkoutSubmodules.list(
             authenticatedWindowId,
@@ -3703,7 +3703,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           if (dependencies.checkoutSubmodules === undefined) {
             throw new CodeRouteRejected("Checkout submodule initialization is unavailable.", 503);
           }
-          const threadId = decodeCodeThreadId(route.threadId);
+          const threadId = decodeThreadId(route.threadId);
           const checkoutId = decodeCodeCheckoutId(route.checkoutId);
           const outcome = await dependencies.checkoutSubmodules.retryInit(
             authenticatedWindowId,
@@ -3833,7 +3833,7 @@ type MatchedRoute =
  * be parsed as a document before its bytes are bounded.
  */
 function readAttachmentUpload(request: Request): {
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly attachmentId: CodeAttachmentId;
   readonly displayName: string;
   readonly mediaType: CodeAttachmentMediaType;
@@ -3859,7 +3859,7 @@ function readAttachmentUpload(request: Request): {
   }
   try {
     return {
-      threadId: decodeCodeThreadId(threadHeader),
+      threadId: decodeThreadId(threadHeader),
       attachmentId: decodeCodeAttachmentId(attachmentHeader),
       displayName,
       mediaType: decodeCodeAttachmentMediaType(mediaType),
@@ -3875,12 +3875,12 @@ function readAttachmentUpload(request: Request): {
  * from disk alone.
  */
 function readAttachmentTarget(url: URL): {
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly attachmentId: CodeAttachmentId;
 } {
   try {
     return {
-      threadId: decodeCodeThreadId(url.searchParams.get("thread") ?? ""),
+      threadId: decodeThreadId(url.searchParams.get("thread") ?? ""),
       attachmentId: decodeCodeAttachmentId(url.searchParams.get("attachment") ?? ""),
     };
   } catch {
@@ -3935,7 +3935,7 @@ function attachmentReadHeaders(mediaType: string): Readonly<Record<string, strin
 }
 
 function readAttachmentIdentity(url: URL): {
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly attachmentId: CodeAttachmentId;
   readonly mediaType: CodeAttachmentMediaType;
   readonly byteLength: number;
@@ -4134,9 +4134,9 @@ function contentResponse(content: CodeContentRead, origin: string | null): Respo
   });
 }
 
-function decodePathThreadId(value: string): CodeThreadId {
+function decodePathThreadId(value: string): ThreadId {
   try {
-    return decodeCodeThreadId(decodeURIComponent(value));
+    return decodeThreadId(decodeURIComponent(value));
   } catch {
     throw new CodeRouteRejected("Code thread ID is invalid.", 400);
   }
@@ -4307,7 +4307,7 @@ function decodeFileListingQuery(url: URL): Omit<CodeFileListingInput, "signal"> 
   }
   try {
     return {
-      threadId: decodeCodeThreadId(threadId),
+      threadId: decodeThreadId(threadId),
       checkoutId: decodeCheckoutId(checkoutId),
       ...(rootOnly === "1" ? { rootOnly: true } : {}),
       ...(directory === null ? {} : { directory: decodeCodeProjectFilePath(directory) }),
@@ -4339,7 +4339,7 @@ function decodeFileSearchQuery(url: URL): Omit<CodeSearchFilesInput, "signal"> {
   }
   try {
     return {
-      threadId: decodeCodeThreadId(threadId),
+      threadId: decodeThreadId(threadId),
       checkoutId: decodeCheckoutId(checkoutId),
       scope,
       query,
@@ -4383,7 +4383,7 @@ function decodeFileWatchQuery(url: URL): Omit<CodeFileWatchInput, "signal"> {
     )
       throw new Error("invalid folders");
     return {
-      threadId: decodeCodeThreadId(threadId),
+      threadId: decodeThreadId(threadId),
       checkoutId: decodeCheckoutId(checkoutId),
       ...(rootOnly === "1" ? { rootOnly: true } : {}),
       ...(folder === null ? {} : { folder: decodeCodeProjectFilePath(folder) }),
@@ -4441,7 +4441,7 @@ function decodeFileOpenQuery(url: URL): Omit<CodeFileOpenInput, "signal"> {
   }
   try {
     return {
-      threadId: decodeCodeThreadId(threadId),
+      threadId: decodeThreadId(threadId),
       checkoutId: decodeCheckoutId(checkoutId),
       relativePath: decodeCodeProjectFilePath(path),
     };
@@ -4471,7 +4471,7 @@ function decodeCitedFileQuery(url: URL): Omit<CodeCitedFileInput, "signal" | "ac
   }
   try {
     return {
-      threadId: decodeCodeThreadId(threadId),
+      threadId: decodeThreadId(threadId),
       checkoutId: decodeCheckoutId(checkoutId),
       path,
     };
@@ -4492,7 +4492,7 @@ function decodeTestListingQuery(url: URL): CodeTestListingInput {
     throw new CodeRouteRejected("Code repository test listing query is invalid.", 400);
   }
   try {
-    return { threadId: decodeCodeThreadId(threadId), checkoutId: decodeCheckoutId(checkoutId) };
+    return { threadId: decodeThreadId(threadId), checkoutId: decodeCheckoutId(checkoutId) };
   } catch {
     throw new CodeRouteRejected("Code repository test listing query is invalid.", 400);
   }
@@ -4504,7 +4504,7 @@ function decodeFileSaveHeaders(headers: Headers): Omit<CodeFileSaveInput, "text"
     const relativePath = decodeURIComponent(encodedPath);
     if (encodeURIComponent(relativePath) !== encodedPath) throw new Error("non-canonical path");
     return {
-      threadId: decodeCodeThreadId(requiredHeader(headers, "x-octant-code-thread-id")),
+      threadId: decodeThreadId(requiredHeader(headers, "x-octant-code-thread-id")),
       checkoutId: decodeCheckoutId(requiredHeader(headers, "x-octant-code-checkout-id")),
       relativePath: decodeCodeProjectFilePath(relativePath),
       expectedIdentity: {
@@ -4673,7 +4673,7 @@ function ndjsonLinesResponse(
 async function readOperationEventBatch(input: {
   readonly service: CodeRouteService;
   readonly windowId: WindowId;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly operationId: CodeOperationId;
   readonly afterCursor: number;
   readonly signal: AbortSignal | undefined;
@@ -4721,7 +4721,7 @@ async function readOperationEventBatch(input: {
 async function withOperationText(
   service: CodeRouteService,
   windowId: WindowId,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   frames: ReadonlyArray<CodeOperationEventFrame>,
 ): Promise<ReadonlyArray<CodeOperationStreamFrame>> {
   const plain = () => frames.map((frame) => decodeCodeOperationStreamFrame(frame));

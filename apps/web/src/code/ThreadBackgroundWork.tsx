@@ -1,8 +1,9 @@
+import { decodeThreadId } from "@octant/contracts/thread-id";
 import { Bot, Clock } from "../ui/icons";
 import type {
   AgentRunId,
   CodeLiveTask,
-  CodeThreadId,
+  ThreadId,
   OctantMode,
   CodeProjectPullRequestForgeTarget,
   ThreadWakeup,
@@ -59,7 +60,7 @@ export function ThreadBackgroundWork<Id extends string>(props: {
   /** Legacy/test-only pull-request wait source when `unified` is absent. */
   readonly pullRequests?:
     | {
-        readonly threadId: CodeThreadId;
+        readonly threadId: ThreadId;
         readonly client: ThreadWaitClient | undefined;
         readonly turnRunning: boolean;
         readonly resting: boolean;
@@ -258,11 +259,10 @@ export function ThreadBackgroundWork<Id extends string>(props: {
       void act(
         waitKey(wait),
         async () => {
-          const { decodeCodeThreadId } = await import("@octant/contracts/code");
           return await executeUnified({
             kind: "stop-pull-request-wait",
             mode: "code",
-            threadId: decodeCodeThreadId(String(threadId)),
+            threadId: decodeThreadId(String(threadId)),
             wait: wait.kind === "watch" ? "watch" : "auto-fix",
             target: wait.target,
             since: wait.since,

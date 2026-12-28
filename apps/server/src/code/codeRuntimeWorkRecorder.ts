@@ -13,7 +13,7 @@ import {
   type CodeTerminalId,
   type CodeTestRunId,
   type CodeGitOperationId,
-  type CodeThreadId,
+  type ThreadId,
   type EventActor,
 } from "@octant/contracts";
 import type { Journal } from "../persistence/journal";
@@ -108,7 +108,7 @@ export class CodeRuntimeWorkRecorder {
   /** Open a record for work that has started. */
   open(input: {
     readonly id: CodeRuntimeWorkUnitId;
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly kind: CodeRuntimeWorkKind;
     readonly remoteStep: CodeRuntimeRemoteStep | undefined;
   }): CodeRuntimeWorkRecordOutcome {
@@ -126,7 +126,7 @@ export class CodeRuntimeWorkRecorder {
    */
   settle(input: {
     readonly id: CodeRuntimeWorkUnitId;
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly kind: CodeRuntimeWorkKind;
     readonly state: CodeRuntimeWorkState;
   }): CodeRuntimeWorkRecordOutcome {
@@ -144,7 +144,7 @@ export class CodeRuntimeWorkRecorder {
    */
   settleOrphaned(input: {
     readonly id: CodeRuntimeWorkUnitId;
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly kind: CodeRuntimeWorkKind;
     readonly state: CodeRuntimeWorkState;
   }): CodeRuntimeWorkRecordOutcome {
@@ -161,7 +161,7 @@ export class CodeRuntimeWorkRecorder {
 
   #settle(input: {
     readonly id: CodeRuntimeWorkUnitId;
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly kind: CodeRuntimeWorkKind;
     readonly state: CodeRuntimeWorkState;
   }): CodeRuntimeWorkRecordOutcome {
@@ -185,7 +185,7 @@ export class CodeRuntimeWorkRecorder {
    */
   describeRemoteStep(input: {
     readonly id: CodeRuntimeWorkUnitId;
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly kind: CodeRuntimeWorkKind;
     readonly remoteStep: CodeRuntimeRemoteStep;
   }): CodeRuntimeWorkRecordOutcome {
@@ -201,7 +201,7 @@ export class CodeRuntimeWorkRecorder {
 
   #record(
     id: CodeRuntimeWorkUnitId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     kind: CodeRuntimeWorkKind,
     state: CodeRuntimeWorkState,
     remoteStep: CodeRuntimeRemoteStep | undefined,

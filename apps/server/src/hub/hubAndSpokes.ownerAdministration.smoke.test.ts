@@ -35,7 +35,7 @@ import {
 } from "@octant/contracts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  CodeThreadId,
+  decodeThreadId,
   HubMemberId,
   OWNER_SESSION_HEADER,
   decodeHubOfferBody,
@@ -61,7 +61,6 @@ afterEach(async () => {
 
 const window = { kind: "local-window" } as const;
 const decodeMemberId = Schema.decodeUnknownSync(HubMemberId);
-const decodeThreadId = Schema.decodeUnknownSync(CodeThreadId);
 
 const THREAD = "77777777-7777-4777-8777-777777777777";
 const TICKET = "66666666-6666-4666-8666-666666666666";

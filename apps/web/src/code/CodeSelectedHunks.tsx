@@ -1,10 +1,6 @@
 import type { CodeClient } from "@octant/client-runtime/code-client";
-import type {
-  CodeApprovalId,
-  CodeCheckoutId,
-  CodeGitOperationId,
-  CodeThreadId,
-} from "@octant/contracts/code";
+import type { ThreadId } from "@octant/contracts/thread-id";
+import type { CodeApprovalId, CodeCheckoutId, CodeGitOperationId } from "@octant/contracts/code";
 import type { CodeOperationId, CodeOperationResult } from "@octant/contracts/code-operations";
 import type { ProviderExecutionPolicy } from "@octant/contracts/providers";
 import { MAX_CODE_SELECTED_GIT_HUNKS, type CodeGitHunkUnavailableReason } from "@octant/contracts";
@@ -24,7 +20,7 @@ type Comparison = Extract<CodeOperationResult, { readonly kind: "git-hunks" }>;
 type Command = Parameters<CodeClient["executeOperation"]>[0];
 export interface CodeSelectedHunksProps {
   readonly client: Pick<CodeClient, "executeOperation" | "operationContent">;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly checkoutId: CodeCheckoutId;
   readonly executionPolicy: ProviderExecutionPolicy;
   readonly createOperationId: () => CodeOperationId;
@@ -51,7 +47,7 @@ const WAIT_MS = 30_000;
 export function CodeSelectedHunks(props: CodeSelectedHunksProps) {
   const [view, setView] = useState<{
     readonly owner: CodeSelectedHunksProps["client"];
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly checkoutId: CodeCheckoutId;
     readonly comparison: Comparison;
     readonly text: string;

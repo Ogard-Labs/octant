@@ -190,7 +190,8 @@ import {
   type CodeThread,
   type CodeThreadActivity,
   type CodeThreadForkOrigin,
-  type CodeThreadId,
+  type ThreadId,
+  decodeThreadId,
   type CoordinatorWorkerChoice,
   type CodeThreadView,
   type Project,
@@ -259,7 +260,7 @@ import {
   nextThreadRevision,
   withoutThreadRest,
 } from "@octant/domain/thread-lifecycle";
-import { decodeThreadId, type Thread } from "@octant/contracts/thread";
+import { type Thread } from "@octant/contracts/thread";
 import type { InactiveSettleInput, InactiveSettleOutcome } from "../inactiveThreadSettleSweep";
 import { THREAD_MOVE_REFUSALS, decideThreadMove } from "@octant/domain/thread-project-move-policy";
 import {
@@ -626,7 +627,7 @@ export interface CodePersistencePort {
   readonly journal: Pick<Journal, "append" | "replay" | "replayAggregate"> &
     Partial<Pick<Journal, "transaction">>;
   readonly readCodeSettings: () => { readonly settings: CodeSettings } | undefined;
-  readonly readCodeThread: (threadId: CodeThreadId) => CodeThread | undefined;
+  readonly readCodeThread: (threadId: ThreadId) => CodeThread | undefined;
   /** The modes whose journaled thread answers to this id. */
   readonly readThreadIdModes: (threadId: string) => ReadonlyArray<OctantMode>;
   readonly readCodeThreads: () => ReadonlyArray<CodeThread>;
@@ -641,14 +642,12 @@ export interface CodePersistencePort {
     visibleThreadIds: ReadonlySet<string>,
   ) => CodeTranscriptSearchRows;
   /** The thread a Code Project designated as its planner; absent where the host keeps none. */
-  readonly readCodePlannerThreadId?: (projectId: ProjectId) => CodeThreadId | undefined;
+  readonly readCodePlannerThreadId?: (projectId: ProjectId) => ThreadId | undefined;
   readonly readCodeThreadActivity: () => ReadonlyArray<CodeThreadActivity>;
-  readonly readCodeThreadActivityTime: (threadId: CodeThreadId) => UtcTimestamp | undefined;
-  readonly readCodeRuntimeWorks: (
-    threadId: CodeThreadId,
-  ) => ReadonlyArray<ProjectedCodeRuntimeWork>;
+  readonly readCodeThreadActivityTime: (threadId: ThreadId) => UtcTimestamp | undefined;
+  readonly readCodeRuntimeWorks: (threadId: ThreadId) => ReadonlyArray<ProjectedCodeRuntimeWork>;
   readonly readCodeRuntimeWorksForThreads: (
-    threadIds: ReadonlyArray<CodeThreadId>,
+    threadIds: ReadonlyArray<ThreadId>,
   ) => ReadonlyMap<string, ReadonlyArray<ProjectedCodeRuntimeWork>>;
   readonly readCodeCheckout: (checkoutId: CodeCheckoutId) => CodeCheckoutIdentity | undefined;
   readonly readCodeCheckoutsById: (
@@ -657,12 +656,12 @@ export interface CodePersistencePort {
   readonly readCodeCheckoutAggregateVersion: (checkoutId: CodeCheckoutId) => number;
   readonly readCodeCheckouts: () => ReadonlyArray<CodeCheckoutIdentity>;
   readonly readCodeFileReference: (fileId: CodeFileId) => CodeFileReference | undefined;
-  readonly readCodeFileReferences: (threadId: CodeThreadId) => ReadonlyArray<CodeFileReference>;
+  readonly readCodeFileReferences: (threadId: ThreadId) => ReadonlyArray<CodeFileReference>;
   readonly readCodeFileReferencesByContentId: (contentId: string) => ReadonlyArray<{
     readonly projectId: ProjectId;
     readonly reference: CodeFileReference;
   }>;
-  readonly readCodeThreadView: (threadId: CodeThreadId) => CodeThreadView | undefined;
+  readonly readCodeThreadView: (threadId: ThreadId) => CodeThreadView | undefined;
   readonly readProject?: (projectId: ProjectId) => Project | undefined;
   /** The account a thread runs on or would move to; absent refuses every account move. */
   readonly readProviderInstance?: (
@@ -744,7 +743,7 @@ export interface ManagedCodeThreadCreationInput {
   readonly authenticatedWindowId: WindowId;
   readonly projectId: ProjectId;
   readonly bindingRevisionId: BindingRevisionId;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly branchIntent: string;
   readonly sourceBranch: string;
   readonly startFromOrigin: boolean;
@@ -936,7 +935,7 @@ export interface CodeFileRootAuthorityPort {
  */
 export interface CodeServerCheckoutPort {
   readonly list: (request: {
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly checkoutId: CodeCheckoutId;
     readonly directory?: CodeRelativePath | undefined;
     readonly rootOnly?: boolean | undefined;
@@ -1010,7 +1009,7 @@ export interface CodeServiceExecutionContext {
    * host's coordinator start and a confirmed coordinator proposal. No wire
    * command carries it, and a created thread's own record never may.
    */
-  readonly coordinatorThreadId?: CodeThreadId;
+  readonly coordinatorThreadId?: ThreadId;
   /**
    * How the host chose a coordinator worker's model, set only by the host's
    * coordinator start (on creation, and when a first request that failed
@@ -1089,7 +1088,7 @@ export interface CodeServiceOptions {
    */
   readonly threadsWaitingSince?: (threadIds?: ReadonlyArray<string>) => ReadonlyMap<string, string>;
   readonly withNavigationSummaries?: <T>(
-    read: (withoutChildOrIssueEvents: ReadonlySet<CodeThreadId>) => T,
+    read: (withoutChildOrIssueEvents: ReadonlySet<ThreadId>) => T,
     activity: ReadonlyArray<CodeThreadActivity>,
   ) => T;
   /** Where a running turn's start time and latest step are kept for the navigation read. */
@@ -1121,7 +1120,7 @@ export interface CodeServiceOptions {
   readonly projectReportPage?: import("./projectReports").ProjectReportReader["projectReportPage"];
   readonly projectReportActivity?: import("./projectReports").ProjectReportReader["projectReportActivity"];
   /** Cached host-fact diff statistics attached to Project report rows. */
-  readonly readReportEvidence?: (workerIds: ReadonlyArray<CodeThreadId>) => ReadonlyMap<
+  readonly readReportEvidence?: (workerIds: ReadonlyArray<ThreadId>) => ReadonlyMap<
     string,
     {
       readonly changedFiles?: number;
@@ -1151,7 +1150,7 @@ export interface CodeServiceOptions {
   ) => { readonly root: string; readonly reader: Pick<GitHistoryPort, "read"> } | undefined;
   readonly lineAttribution?: {
     readonly history: (
-      threadId: CodeThreadId,
+      threadId: ThreadId,
       checkoutId: CodeCheckoutId,
     ) => ReadonlyArray<AttributionCapture>;
     readonly read: LineAttribution["read"];
@@ -1174,7 +1173,7 @@ export interface CodeServiceOptions {
    * Whether Strict holds for a thread now. Absent, the thread's own choice,
    * its Project's default and Code Settings are read directly.
    */
-  readonly threadStrict?: (threadId: CodeThreadId) => boolean;
+  readonly threadStrict?: (threadId: ThreadId) => boolean;
   /** Per-thread extra bound roots; falls back to the Project's extra folders when absent. */
   readonly resolveThreadExtraFolders?: (
     thread: CodeThread,
@@ -1285,8 +1284,8 @@ export interface CodeServiceOptions {
    * through the fork point) onto the fork, with the pages they use.
    */
   readonly forkConnectorApps?: (input: {
-    readonly sourceThreadId: CodeThreadId;
-    readonly forkThreadId: CodeThreadId;
+    readonly sourceThreadId: ThreadId;
+    readonly forkThreadId: ThreadId;
     readonly throughOperationId: string;
   }) => void;
   /**
@@ -1302,7 +1301,7 @@ export interface CodeServiceOptions {
   readonly forkMergeBack?: {
     readonly merge: (
       authenticatedWindowId: WindowId,
-      forkThreadId: CodeThreadId,
+      forkThreadId: ThreadId,
       throughOperationId: string,
       contextInputPolicy?: ConversationInputPolicy,
     ) => Promise<CodeForkMergeBackOutcome>;
@@ -1336,7 +1335,7 @@ export interface CodeServiceOptions {
    * after the journal records it. Archiving keeps the thread; this lets the
    * host reclaim the disk its managed worktree holds when that loses nothing.
    */
-  readonly onThreadArchived?: (threadId: CodeThreadId) => void;
+  readonly onThreadArchived?: (threadId: ThreadId) => void;
   /**
    * Told once a Code thread has moved off a checkout, after the journal
    * records the move. A shell the thread started there is reachable only
@@ -1344,13 +1343,13 @@ export interface CodeServiceOptions {
    * could ever end it.
    */
   readonly onThreadCheckoutLeft?: (left: {
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly checkoutId: CodeCheckoutId;
   }) => void;
   readonly onWorkingDirectoryChanged: (scope: {
     readonly mode: "code";
     readonly projectId: ProjectId;
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
   }) => Promise<void>;
   readonly waitForThreadChange?: (
     signal: AbortSignal,
@@ -1419,7 +1418,7 @@ export interface CodeLinkedIssuesPort {
 }
 
 export interface CodeNavigationTouchedIssueSource {
-  issuesFor(threadId: CodeThreadId, thread?: CodeThread): ReadonlyArray<ThreadTouchedIssue>;
+  issuesFor(threadId: ThreadId, thread?: CodeThread): ReadonlyArray<ThreadTouchedIssue>;
   /**
    * `issuesFor` for a whole list, keyed by thread id, so a list read does not
    * ask per thread. A thread left out is asked alone.
@@ -1482,7 +1481,7 @@ export const MAXIMUM_OPENED_CODE_FILE_BYTES = 8 * 1024 * 1024;
 export const MAXIMUM_BROWSED_CODE_FILE_PATHS = 512;
 
 export interface CodeListFilesInput {
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly checkoutId: CodeCheckoutId;
   /** Subdirectory relative to the checkout root. Absent lists the root. */
   readonly directory?: CodeRelativePath | undefined;
@@ -1537,7 +1536,7 @@ function threadStrictChoice(
  */
 function readWaitingSince(
   waits: ReadonlyMap<string, string> | undefined,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
 ): UtcTimestamp | undefined {
   const since = waits?.get(String(threadId));
   if (since === undefined) return undefined;
@@ -1634,7 +1633,7 @@ const SNOOZE_REFUSALS = {
 } as const;
 
 export interface CodeSearchFilesInput {
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly checkoutId: CodeCheckoutId;
   readonly scope: CodeSearchScope;
   readonly query: string;
@@ -1642,7 +1641,7 @@ export interface CodeSearchFilesInput {
 }
 
 export interface CodeWatchFilesInput {
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly checkoutId: CodeCheckoutId;
   /**
    * One of the Project's extra folders, by absolute path, to watch instead of
@@ -1655,26 +1654,26 @@ export interface CodeWatchFilesInput {
 }
 
 export interface CodeListTestsInput {
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly checkoutId: CodeCheckoutId;
 }
 
 export interface CodeReadFileInput {
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly checkoutId: CodeCheckoutId;
   readonly relativePath: CodeRelativePath;
   readonly maximumBytes: number;
 }
 
 export interface CodeOpenFileInput {
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly checkoutId: CodeCheckoutId;
   readonly relativePath: CodeRelativePath;
   readonly signal?: AbortSignal | undefined;
 }
 
 export interface CodeOpenCitedFileInput {
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly checkoutId: CodeCheckoutId;
   /** The path as the reply wrote it, without a line suffix. */
   readonly path: string;
@@ -1684,7 +1683,7 @@ export interface CodeOpenCitedFileInput {
 }
 
 export interface CodeSaveFileInput {
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly checkoutId: CodeCheckoutId;
   readonly relativePath: CodeRelativePath;
   readonly expectedIdentity: FileIdentity;
@@ -1871,7 +1870,7 @@ export class CodeService {
    */
   readonly #openedFiles = new Map<
     string,
-    { readonly threadId: CodeThreadId; readonly content: CodeContentReference }
+    { readonly threadId: ThreadId; readonly content: CodeContentReference }
   >();
   #openedFileBytes = 0;
   /**
@@ -2155,7 +2154,7 @@ export class CodeService {
    * Project's threads, at most once per bound. Restore and relinking stay the
    * person's.
    */
-  async recheckUnavailableCheckout(scopeId: WindowId, threadId: CodeThreadId): Promise<void> {
+  async recheckUnavailableCheckout(scopeId: WindowId, threadId: ThreadId): Promise<void> {
     const thread = this.#persistence.readCodeThread(threadId);
     if (thread === undefined) return;
     const persisted = this.#persistence.readCodeCheckout(thread.checkoutId);
@@ -2563,15 +2562,15 @@ export class CodeService {
    * a window learns nothing about a Project it cannot browse.
    */
   #visiblePlanners(threads: ReadonlyArray<CodeThread>): {
-    readonly plannerThreadIds?: ReadonlyArray<CodeThreadId>;
+    readonly plannerThreadIds?: ReadonlyArray<ThreadId>;
   } {
     const read = this.#persistence.readCodePlannerThreadId;
     if (read === undefined) return {};
-    const plannerByProject = new Map<string, CodeThreadId | undefined>();
+    const plannerByProject = new Map<string, ThreadId | undefined>();
     const plannerThreadIds = threads
       .filter((thread) => {
         const key = String(thread.projectId);
-        let planner: CodeThreadId | undefined;
+        let planner: ThreadId | undefined;
         if (plannerByProject.has(key)) {
           planner = plannerByProject.get(key);
         } else {
@@ -2594,12 +2593,12 @@ export class CodeService {
   }
 
   #visibleConversations(threads: ReadonlyArray<CodeThread>) {
-    const conversationByProject = new Map<string, CodeThreadId | undefined>();
+    const conversationByProject = new Map<string, ThreadId | undefined>();
     const ids = threads
       .filter((thread) => {
         if (thread.coordinator !== true) return false;
         const key = String(thread.projectId);
-        let conversationId: CodeThreadId | undefined;
+        let conversationId: ThreadId | undefined;
         if (conversationByProject.has(key)) {
           conversationId = conversationByProject.get(key);
         } else {
@@ -2619,7 +2618,7 @@ export class CodeService {
   }
 
   /** Whether a thread's turn runs or waits on the person, as its sidebar row says. */
-  threadActivity(threadId: CodeThreadId): {
+  threadActivity(threadId: ThreadId): {
     readonly executing: boolean;
     readonly awaitingInput: boolean;
   } {
@@ -2708,7 +2707,7 @@ export class CodeService {
   }
 
   #turnActivity(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     works: ReadonlyArray<ProjectedCodeRuntimeWork> = this.#persistence.readCodeRuntimeWorks(
       threadId,
     ),
@@ -2738,7 +2737,7 @@ export class CodeService {
 
   /** Since when a thread between turns waits on something other than the person. */
   #waitingSince(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     waits: ReadonlyMap<string, string> | undefined,
   ): UtcTimestamp | undefined {
     const request = this.#workerRequestWait?.(String(threadId));
@@ -2749,7 +2748,7 @@ export class CodeService {
   }
 
   #boardActivity(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     works: ReadonlyArray<ProjectedCodeRuntimeWork>,
     runningSubagents: ReadonlyMap<string, number> | undefined,
     liveTerminals: ReadonlyMap<string, number> | undefined,
@@ -3110,7 +3109,7 @@ export class CodeService {
 
   async read(
     authenticatedWindowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     reads: Readonly<{ worktreeCleanup?: boolean }> = {},
   ): Promise<CodeThreadView> {
     const thread = this.#persistence.readCodeThread(threadId);
@@ -3134,13 +3133,13 @@ export class CodeService {
    * active-Project checks. Used only by local-owner host export; ordinary
    * window routes still call `read`.
    */
-  readForHostExport(threadId: CodeThreadId): CodeThread | undefined {
+  readForHostExport(threadId: ThreadId): CodeThread | undefined {
     return this.#persistence.readCodeThread(threadId);
   }
 
   /** Called only by the host's owner route after verifying its action-bound unlock. */
   changeOwnerPosture(input: {
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly expectedVersion: number;
     readonly executionPolicy: ProviderExecutionPolicy;
     readonly permissionPersistence: PermissionPersistence;
@@ -3214,7 +3213,7 @@ export class CodeService {
    * owner device; the coordinator role itself is never set this way.
    */
   changeOwnerWake(input: {
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly expectedVersion: number;
     readonly switch: "message-wake" | "coordinator-wake";
     readonly wake: boolean;
@@ -6070,7 +6069,7 @@ export class CodeService {
    * was already in play. Decided here on the host so a renderer cannot forge
    * the neutral reset, and never on a turn the thread did not ask for.
    */
-  noteProviderTurnRequested(threadId: CodeThreadId): void {
+  noteProviderTurnRequested(threadId: ThreadId): void {
     this.#changeRest(threadId, withoutThreadRest);
   }
 
@@ -6078,17 +6077,17 @@ export class CodeService {
    * A side task's report is about to start a turn here. The thread is not
    * settled any more; a snooze the person set keeps holding.
    */
-  noteReportAdmitted(threadId: CodeThreadId): void {
+  noteReportAdmitted(threadId: ThreadId): void {
     this.#changeRest(threadId, restAfterReport, "system");
   }
 
   /** The turn a side task's report started here failed, so a person's snooze ends. */
-  noteReportTurnFailed(threadId: CodeThreadId): void {
+  noteReportTurnFailed(threadId: ThreadId): void {
     this.#changeRest(threadId, (thread) => restAfterReportFailure(thread), "system");
   }
 
   #changeRest(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     rested: (
       thread: CodeThread,
     ) => Omit<CodeThread, "completedAt" | "snooze"> &
@@ -6157,7 +6156,7 @@ export class CodeService {
    * evidence. Archiving keeps everything; it only leaves the shelves.
    */
   archiveCompletedThread(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     input: CompletedThreadArchiveInput,
   ): CompletedThreadArchiveOutcome {
     const current = this.#persistence.readCodeThread(threadId);
@@ -6200,7 +6199,7 @@ export class CodeService {
    * merges.
    */
   putAwayMergedThread(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     merges: ReadonlyArray<MergedPullRequest>,
     samePullRequest: (left: MergedPullRequest, right: MergedPullRequest) => boolean,
   ): MergedThreadPutAwayOutcome {
@@ -6271,7 +6270,7 @@ export class CodeService {
    * usage limit armed. A coordinator ends by its own condition, never by being
    * quiet.
    */
-  settleInactiveThread(threadId: CodeThreadId, input: InactiveSettleInput): InactiveSettleOutcome {
+  settleInactiveThread(threadId: ThreadId, input: InactiveSettleInput): InactiveSettleOutcome {
     const current = this.#persistence.readCodeThread(threadId);
     if (current === undefined) return { status: "skipped", reason: "not-found" };
     if (current.coordinator === true) return { status: "skipped", reason: "coordinator" };
@@ -6298,7 +6297,7 @@ export class CodeService {
   }
 
   /** Called synchronously after the scheduler rechecks the latest operation and its asks. */
-  settleQuietRoutineThread(threadId: CodeThreadId, claimedAt: string): boolean {
+  settleQuietRoutineThread(threadId: ThreadId, claimedAt: string): boolean {
     const current = this.#persistence.readCodeThread(threadId);
     if (
       current === undefined ||
@@ -6365,7 +6364,7 @@ export class CodeService {
 
   async *subscribe(
     authenticatedWindowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     afterSequence: number,
     signal?: AbortSignal,
   ): AsyncGenerator<CodeEventFrame> {
@@ -6470,7 +6469,7 @@ export class CodeService {
 
   async stageEvidence(
     authenticatedWindowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     text: string,
   ): Promise<CodeEvidenceReference> {
     const thread = this.#persistence.readCodeThread(threadId);
@@ -6503,7 +6502,7 @@ export class CodeService {
   async stageAttachment(
     authenticatedWindowId: WindowId,
     input: {
-      readonly threadId: CodeThreadId;
+      readonly threadId: ThreadId;
       readonly attachmentId: CodeAttachmentId;
       readonly displayName: string;
       readonly mediaType: CodeAttachmentMediaType;
@@ -6532,7 +6531,7 @@ export class CodeService {
    */
   async readAttachment(
     authenticatedWindowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     input: {
       readonly attachmentId: CodeAttachmentId;
       readonly byteLength: number;
@@ -6549,7 +6548,7 @@ export class CodeService {
 
   async discardAttachment(
     authenticatedWindowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     attachmentId: CodeAttachmentId,
   ): Promise<void> {
     const attachments = await this.#authorizeAttachment(authenticatedWindowId, threadId);
@@ -6562,7 +6561,7 @@ export class CodeService {
 
   async #authorizeAttachment(
     authenticatedWindowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
   ): Promise<CodeAttachmentStore> {
     const thread = this.#persistence.readCodeThread(threadId);
     if (thread === undefined) throw this.#failure("invalid", "Thread was not found.");
@@ -7380,7 +7379,7 @@ export class CodeService {
   async resolveDesktopFileTarget(
     authenticatedWindowId: WindowId,
     input: {
-      readonly threadId: CodeThreadId;
+      readonly threadId: ThreadId;
       readonly checkoutId: CodeCheckoutId;
       readonly fileId: CodeFileId;
     },
@@ -7442,7 +7441,7 @@ export class CodeService {
   }
 
   #rememberBrowsedFile(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     checkoutId: CodeCheckoutId,
     fileId: CodeFileId,
     relativePath: CodeRelativePath,
@@ -7472,7 +7471,7 @@ export class CodeService {
    * id for every open and a staged reference stays stored until it is released,
    * so a staged key is never reused and the byte total stays exact.
    */
-  #stageOpenedFile(threadId: CodeThreadId, content: CodeContentReference): void {
+  #stageOpenedFile(threadId: ThreadId, content: CodeContentReference): void {
     this.#openedFiles.set(content.contentId, { threadId, content });
     this.#openedFileBytes += content.byteLength;
     for (const staged of this.#openedFiles.keys()) {
@@ -7570,7 +7569,7 @@ export class CodeService {
    */
   async #authorizeCheckoutRead(
     authenticatedWindowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     checkoutId: CodeCheckoutId,
     unauthorizedMessage: string,
   ): Promise<{
@@ -8171,10 +8170,7 @@ export class CodeService {
     });
   }
 
-  #rebindRefused(
-    threadId: CodeThreadId,
-    reason: CodeThreadCheckoutRebindRefusal,
-  ): CodeCommandResult {
+  #rebindRefused(threadId: ThreadId, reason: CodeThreadCheckoutRebindRefusal): CodeCommandResult {
     return { kind: "thread-checkout-rebind", threadId, outcome: { status: "refused", reason } };
   }
 
@@ -8383,7 +8379,7 @@ export class CodeService {
         return refused("working-folder");
       }
     }
-    const executing = (threadId: CodeThreadId) =>
+    const executing = (threadId: ThreadId) =>
       boardRuntimeActivityFromWorks(this.#persistence.readCodeRuntimeWorks(threadId)).executing;
     // Read before the move starts and again just before it is journaled: a
     // turn a phone, a wake or a routine starts in between keeps writing to
@@ -8548,7 +8544,7 @@ export class CodeService {
    */
   async continueImportedThread(
     windowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
   ): Promise<ImportedThreadContinuation> {
     const current = this.#persistence.readCodeThread(threadId);
     if (
@@ -8812,7 +8808,7 @@ export class CodeService {
   }
 
   /** The thread's latest provider turn, when it is parked on a usage limit. */
-  #limitParkedStopId(threadId: CodeThreadId): string | undefined {
+  #limitParkedStopId(threadId: ThreadId): string | undefined {
     const providerTurn = this.#persistence
       .readCodeRuntimeWorks(threadId)
       .filter(({ work }) => work.kind === "provider-turn")
@@ -8843,7 +8839,7 @@ export class CodeService {
    * the next turn carries the disclosed handoff; what happened (or why
    * nothing could) is recorded on the thread naming both accounts.
    */
-  async handOffAfterUsageLimit(threadId: CodeThreadId): Promise<UsageLimitHandedOff | undefined> {
+  async handOffAfterUsageLimit(threadId: ThreadId): Promise<UsageLimitHandedOff | undefined> {
     const current = this.#persistence.readCodeThread(threadId);
     const handoff = current?.usageLimitHandoff;
     if (current === undefined || handoff === undefined || current.lifecycle === "archived")
@@ -8927,7 +8923,7 @@ export class CodeService {
    * left as it is.
    */
   recordUsageLimitContinuation(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     stopId: string,
     continuation: ThreadUsageLimitContinuation,
   ): void {
@@ -8956,7 +8952,7 @@ export class CodeService {
    * state rather than the caller. Refuses when the latest provider turn is
    * not a waiting limited stop or the provider never disclosed a reset.
    */
-  #usageResetUntil(threadId: CodeThreadId): UtcTimestamp {
+  #usageResetUntil(threadId: ThreadId): UtcTimestamp {
     const providerTurn = this.#persistence
       .readCodeRuntimeWorks(threadId)
       .filter(({ work }) => work.kind === "provider-turn")
@@ -8981,7 +8977,7 @@ export class CodeService {
 
   #publicFrame(
     authenticatedWindowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     event: EventEnvelope,
   ): CodeEventFrame | undefined {
     if (event.aggregateType !== "code-thread" || String(event.aggregateId) !== String(threadId)) {
@@ -9044,7 +9040,7 @@ export class CodeService {
    * prepared, so a colliding id creates no worktree and journals no checkout.
    * The journal refuses the same append as the backstop for a race.
    */
-  #assertThreadIdFree(threadId: CodeThreadId): void {
+  #assertThreadIdFree(threadId: ThreadId): void {
     if (this.#persistence.readThreadIdModes(String(threadId)).length > 0) {
       throw this.#failure("conflict", THREAD_ID_IN_USE_MESSAGE);
     }
@@ -9315,7 +9311,7 @@ export class CodeService {
   #profiledAuthority(input: {
     readonly profileId: AgentProfileId | undefined;
     readonly projectId: ProjectId;
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly modelId: ProviderModelId;
     readonly requestedExecutionPolicy: ProviderExecutionPolicy;
     readonly requestedPermissionPersistence: PermissionPersistence;
@@ -9678,7 +9674,7 @@ export class CodeService {
    * the creation.
    */
   #journalNewThread(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     inheritedMark: InheritedExternalContentMark | undefined,
     journalThread: () => void,
     forkedFrom?: CodeThreadForkOrigin,
@@ -9750,7 +9746,7 @@ function withoutModelOptionValues(thread: CodeThread): CodeThread {
 }
 
 function browsedFileKey(
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
   fileId: CodeFileId,
 ): string {

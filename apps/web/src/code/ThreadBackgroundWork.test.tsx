@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { MachineChangeClient } from "@octant/client-runtime/machine-change-client";
-import { decodeCodeThreadId, type CodeLiveTask } from "@octant/contracts";
+import { decodeThreadId, type CodeLiveTask } from "@octant/contracts";
 import {
   decodeMachineChangeFrame,
   type MachineChangeFrame,
@@ -28,8 +28,8 @@ import {
   type UnifiedThreadWaitsClient,
 } from "./threadWaitClient";
 
-const threadId = decodeCodeThreadId("22222222-2222-4222-8222-222222222223");
-const otherThreadId = decodeCodeThreadId("22222222-2222-4222-8222-222222222224");
+const threadId = decodeThreadId("22222222-2222-4222-8222-222222222223");
+const otherThreadId = decodeThreadId("22222222-2222-4222-8222-222222222224");
 const target = {
   projectId: "10000000-0000-4000-8000-000000000001",
   repositoryOwner: "octant",

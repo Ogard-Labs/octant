@@ -6,21 +6,19 @@ import {
   MAX_CODE_ATTACHMENT_BYTES,
   MAX_CODE_TURN_ATTACHMENTS,
   decodeCodeAttachmentId,
-  decodeCodeThreadId,
+  decodeThreadId,
+  type ThreadId,
   type CodeAttachmentId,
   type CodeAttachmentMediaType,
   type CodeAttachmentReference,
-  type CodeThreadId,
 } from "@octant/contracts";
 import {
   MAX_WORK_ATTACHMENT_BYTES,
   MAX_WORK_TURN_ATTACHMENTS,
   decodeWorkAttachmentId,
-  decodeWorkThreadId,
   type WorkAttachmentId,
   type WorkAttachmentMediaType,
   type WorkAttachmentReference,
-  type WorkThreadId,
 } from "@octant/contracts";
 import {
   CodeAttachmentInvalid,
@@ -415,12 +413,7 @@ function turnAttachmentSuite<
   });
 }
 
-turnAttachmentSuite<
-  CodeThreadId,
-  CodeAttachmentId,
-  CodeAttachmentMediaType,
-  CodeAttachmentReference
->({
+turnAttachmentSuite<ThreadId, CodeAttachmentId, CodeAttachmentMediaType, CodeAttachmentReference>({
   name: "Code",
   scopesDirectory: "code-threads",
   maxBytes: MAX_CODE_ATTACHMENT_BYTES,
@@ -428,18 +421,12 @@ turnAttachmentSuite<
   tooLarge: CodeAttachmentTooLarge,
   invalid: CodeAttachmentInvalid,
   makeStore: (root) => new CodeAttachmentStore(root),
-  threadId: (n) =>
-    decodeCodeThreadId(`20000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`),
+  threadId: (n) => decodeThreadId(`20000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`),
   attachmentId: (n) =>
     decodeCodeAttachmentId(`30000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`),
 });
 
-turnAttachmentSuite<
-  WorkThreadId,
-  WorkAttachmentId,
-  WorkAttachmentMediaType,
-  WorkAttachmentReference
->({
+turnAttachmentSuite<ThreadId, WorkAttachmentId, WorkAttachmentMediaType, WorkAttachmentReference>({
   name: "Work",
   scopesDirectory: "work-threads",
   maxBytes: MAX_WORK_ATTACHMENT_BYTES,
@@ -447,8 +434,7 @@ turnAttachmentSuite<
   tooLarge: WorkAttachmentTooLarge,
   invalid: WorkAttachmentInvalid,
   makeStore: (root) => new WorkAttachmentStore(root),
-  threadId: (n) =>
-    decodeWorkThreadId(`20000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`),
+  threadId: (n) => decodeThreadId(`20000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`),
   attachmentId: (n) =>
     decodeWorkAttachmentId(`30000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`),
 });

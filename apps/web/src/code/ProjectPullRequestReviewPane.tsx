@@ -14,7 +14,7 @@ import {
   type CodeProjectPullRequestMergeOutcome,
   type CodeProjectPullRequestSwitchOutcome,
   type CodeProjectPullRequestSwitchesView,
-  type CodeThreadId,
+  type ThreadId,
   type PullRequestReviewTarget,
 } from "@octant/contracts";
 import type { CodeGitDraftReview } from "@octant/contracts/code-operations";
@@ -72,7 +72,7 @@ export interface ProjectPullRequestReviewPaneProps {
   ) => Promise<CodeProjectPullRequestMergeOutcome | OwnerUnlockNotGiven>;
   readonly onRefresh?: () => void;
   readonly onRedraftDescription?: (scope: {
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly checkoutId: CodeCheckoutId;
     readonly reviewedPullRequest: CodeGitDraftReview;
   }) => Promise<CodeOperationResult>;
@@ -93,10 +93,10 @@ export interface ProjectPullRequestReviewPaneProps {
   ) => Promise<CodeProjectPullRequestSwitchOutcome | OwnerUnlockNotGiven>;
   readonly onAutoFix?: (
     enabled: boolean,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
   ) => Promise<CodeProjectPullRequestSwitchOutcome | OwnerUnlockNotGiven>;
   readonly onSendLineNotes?: (
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     message: string,
   ) => Promise<CodeLineNotesSendResult>;
   readonly pullRequestReviewClient?: PullRequestReviewClient;

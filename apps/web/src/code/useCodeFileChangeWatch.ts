@@ -3,7 +3,7 @@ import {
   isRefusedCodeFileWatch,
   type CodeFileListingClient,
 } from "@octant/client-runtime";
-import type { CodeCheckoutId, CodeFileChangeNotice, CodeThreadId } from "@octant/contracts";
+import type { CodeCheckoutId, CodeFileChangeNotice, ThreadId } from "@octant/contracts";
 import { useEffect, useMemo, useRef } from "react";
 
 /** How long a dropped watch waits before asking the host for another one. */
@@ -13,7 +13,7 @@ export interface CodeFileChangeWatchOptions {
   /** Injected in tests; otherwise built from the server URL and capability. */
   readonly client?: Pick<CodeFileListingClient, "watch">;
   readonly enabled: boolean;
-  readonly threadId?: CodeThreadId | undefined;
+  readonly threadId?: ThreadId | undefined;
   readonly checkoutId?: CodeCheckoutId | undefined;
   /** Watch this extra folder of the Project (absolute path) instead of the checkout. */
   readonly folder?: string | undefined;

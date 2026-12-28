@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { CodeTerminalId, CodeThreadId } from "./code";
+import { ThreadId } from "./threadId";
+import { CodeTerminalId } from "./code";
 import { UtcTimestamp } from "./events";
 import { WindowId } from "./shell";
 export {
@@ -68,7 +69,7 @@ export type TerminalBrowserGrantRevokeReason = typeof TerminalBrowserGrantRevoke
 
 const GrantTarget = {
   grantId: TerminalBrowserGrantId,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   terminalId: CodeTerminalId,
 } as const;
 

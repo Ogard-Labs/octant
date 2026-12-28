@@ -1,8 +1,8 @@
-import { decodeCodeThreadId, decodeProjectId } from "@octant/contracts";
+import { decodeThreadId, decodeProjectId } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import { threadHasWork, type ThreadCleanupWorkPorts } from "./threadCleanupWork";
 
-const threadId = decodeCodeThreadId("71000000-0000-4000-8000-000000000001");
+const threadId = decodeThreadId("71000000-0000-4000-8000-000000000001");
 const projectId = decodeProjectId("71000000-0000-4000-8000-000000000002");
 
 const quiet: ThreadCleanupWorkPorts = {

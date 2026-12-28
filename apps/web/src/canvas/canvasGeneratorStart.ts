@@ -1,4 +1,5 @@
-import { decodeChatAttachmentId, type ChatThread, type ChatThreadId } from "@octant/contracts/chat";
+import type { ThreadId } from "@octant/contracts/thread-id";
+import { decodeChatAttachmentId, type ChatThread } from "@octant/contracts/chat";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { Dispatch, SetStateAction } from "react";
 import type { LinkedModels } from "../app/PromptLinkHost";
@@ -17,11 +18,9 @@ export interface CanvasGeneratorStartPort {
   >;
   /** The Chat Project on screen, when it is an active Chat Project. */
   readonly chatProjectId: ProjectId | undefined;
-  readonly openThread: (threadId: ChatThreadId, title: string, prompt: string) => Promise<boolean>;
+  readonly openThread: (threadId: ThreadId, title: string, prompt: string) => Promise<boolean>;
   /** The thread's version as the host holds it now, or undefined when it cannot be read. */
-  readonly readThreadVersion: (
-    threadId: ChatThreadId,
-  ) => Promise<ChatThread["version"] | undefined>;
+  readonly readThreadVersion: (threadId: ThreadId) => Promise<ChatThread["version"] | undefined>;
   /** Puts the message back in the open thread's composer; it notes pictures that were not kept. */
   readonly seedDraft: (threadId: string, prompt: string, picturesDropped: boolean) => void;
   readonly closeDialog: () => void;
@@ -146,7 +145,7 @@ export async function startCanvasGeneratorThread(
 
 async function uploadPictures(
   chat: CanvasGeneratorStartPort["chat"],
-  threadId: ChatThreadId,
+  threadId: ThreadId,
   pictures: ReadonlyArray<File>,
 ): Promise<ReadonlyArray<ReturnType<typeof decodeChatAttachmentId>> | undefined> {
   const uploaded: Array<ReturnType<typeof decodeChatAttachmentId>> = [];

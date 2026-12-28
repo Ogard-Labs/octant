@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import { NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { CodeThreadId } from "./code";
+import { ThreadId } from "./threadId";
 import { ProjectId } from "./projects";
 
 const text = (max: number) => Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(max));
@@ -18,7 +18,7 @@ export const ArchivedWorktreeMember = Schema.Struct({
 export type ArchivedWorktreeMember = typeof ArchivedWorktreeMember.Type;
 
 export const ArchivedWorktree = Schema.Struct({
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   projectId: ProjectId,
   title: Schema.String.check(Schema.isMaxLength(512)),
   branch: text(255),
@@ -43,7 +43,7 @@ export type ArchivedWorktreeList = typeof ArchivedWorktreeList.Type;
 
 /** Removing carries `confirmed: true`: the window asks first. */
 export const RemoveArchivedWorktreeRequest = Schema.Struct({
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   confirmed: Schema.Literal(true),
 });
 export type RemoveArchivedWorktreeRequest = typeof RemoveArchivedWorktreeRequest.Type;
@@ -63,7 +63,7 @@ export type ArchivedWorktreeRefusalReason = typeof ArchivedWorktreeRefusalReason
 export const RemoveArchivedWorktreeResult = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("archived-worktree-removed"),
-    threadId: CodeThreadId,
+    threadId: ThreadId,
   }),
   Schema.Struct({
     kind: Schema.Literal("archived-worktree-refused"),

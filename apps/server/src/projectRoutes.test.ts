@@ -1,5 +1,5 @@
 import {
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeMemoryEntryId,
   decodeProjectId,
   decodeWindowId,
@@ -18,7 +18,7 @@ const capability = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000701");
 const projectId = decodeProjectId("00000000-0000-4000-8000-000000000702");
 const entryId = decodeMemoryEntryId("00000000-0000-4000-8000-000000000703");
-const threadId = decodeCodeThreadId("00000000-0000-4000-8000-000000000704");
+const threadId = decodeThreadId("00000000-0000-4000-8000-000000000704");
 const pairedDeviceId = "00000000-0000-4000-8000-000000000705";
 // What a local window's change is journaled as.
 const localUser = { kind: "local-user", actorId: "00000000-0000-4000-8000-000000000002" };

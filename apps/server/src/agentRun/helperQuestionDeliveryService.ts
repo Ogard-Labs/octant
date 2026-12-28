@@ -12,11 +12,10 @@
  * so nothing is delivered for one asked before boot.
  */
 import {
-  decodeChatThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeCodeOperationId,
-  decodeCodeThreadId,
   decodeProviderSessionId,
-  decodeWorkThreadId,
   decodeWorkTurnId,
   decodeWorkTurnRequestId,
   MAX_HELPER_QUESTION_DELIVERY_BATCH_SIZE,
@@ -27,7 +26,6 @@ import {
   type CodeOperationCommand,
   type CodeOperationResult,
   type CodeThread,
-  type CodeThreadId,
   type CommittedAppend,
   type HelperQuestionDeliveryMark,
   type HelperQuestionRequest,
@@ -35,7 +33,6 @@ import {
   type ThreadDeliveryMark,
   type WindowId,
   type WorkThread,
-  type WorkThreadId,
   type WorkTurnLookupResult,
 } from "@octant/contracts";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
@@ -653,12 +650,12 @@ const toldIn = (
 
 /** A Chat parent wakes with the host's delivery command. */
 export function createChatHelperQuestionDeliveryPort(input: {
-  readonly readThread: (threadId: ReturnType<typeof decodeChatThreadId>) => ChatThread | undefined;
+  readonly readThread: (threadId: ReturnType<typeof decodeThreadId>) => ChatThread | undefined;
   readonly chat: Pick<ChatService, "read" | "execute">;
 }): HelperQuestionDeliveryModePort {
   const told = (parentThreadId: string, requestIds: ReadonlyArray<string>) =>
     toldIn(() => {
-      const id = decodeChatThreadId(parentThreadId);
+      const id = decodeThreadId(parentThreadId);
       const thread = input.readThread(id);
       if (thread === undefined || thread.toolsOff === true) return undefined;
       return input.chat.read(id).turns.map((turn) => turn.delivery);
@@ -666,7 +663,7 @@ export function createChatHelperQuestionDeliveryPort(input: {
   return {
     alreadyTold: (parentThreadId, requestId) => told(parentThreadId, [requestId]) === true,
     dispatch: async (parentThreadId, mark) => {
-      const threadId = decodeChatThreadId(parentThreadId);
+      const threadId = decodeThreadId(parentThreadId);
       const parent = input.readThread(threadId);
       if (
         parent === undefined ||
@@ -707,7 +704,7 @@ export function createChatHelperQuestionDeliveryPort(input: {
 export function createWorkHelperQuestionDeliveryPort(input: {
   readonly uuid: () => string;
   readonly isEnabled: () => boolean;
-  readonly readThread: (threadId: WorkThreadId) => WorkThread | undefined;
+  readonly readThread: (threadId: ThreadId) => WorkThread | undefined;
   readonly startFirstTurn: (windowId: WindowId, input: unknown) => Promise<WorkTurnLookupResult>;
   /** The delivery marks the thread's Work turns journaled. */
   readonly turnDeliveryMarks: (threadId: string) => ReadonlyArray<ThreadDeliveryMark>;
@@ -719,7 +716,7 @@ export function createWorkHelperQuestionDeliveryPort(input: {
     dispatch: async (parentThreadId, mark, prompt) => {
       if (!input.isEnabled())
         return { kind: "deferred", detail: "Folder threads are turned off on this host." };
-      const thread = input.readThread(decodeWorkThreadId(parentThreadId));
+      const thread = input.readThread(decodeThreadId(parentThreadId));
       if (thread === undefined || thread.lifecycle === "deleting" || thread.lifecycle === "deleted")
         return { kind: "refused", detail: "The parent thread is gone." };
       if (thread.lifecycle === "archived")
@@ -762,8 +759,8 @@ export function createWorkHelperQuestionDeliveryPort(input: {
 export function createCodeHelperQuestionDeliveryPort(input: {
   readonly uuid: () => string;
   readonly isEnabled: () => boolean;
-  readonly readThread: (threadId: CodeThreadId) => CodeThread | undefined;
-  readonly busy: (threadId: CodeThreadId) => boolean;
+  readonly readThread: (threadId: ThreadId) => CodeThread | undefined;
+  readonly busy: (threadId: ThreadId) => boolean;
   /**
    * The delivery marks journaled on the thread's conversation turns, or
    * undefined while its history is being rebuilt and cannot say.
@@ -771,7 +768,7 @@ export function createCodeHelperQuestionDeliveryPort(input: {
   readonly turnDeliveryMarks: (threadId: string) => ReadonlyArray<ThreadDeliveryMark> | undefined;
   readonly stageEvidence?: (
     windowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     text: string,
   ) => Promise<CodeEvidenceReference> | CodeEvidenceReference;
   readonly executeOperation?: (
@@ -787,7 +784,7 @@ export function createCodeHelperQuestionDeliveryPort(input: {
     dispatch: async (parentThreadId, mark, prompt) => {
       if (!input.isEnabled())
         return { kind: "deferred", detail: "General threads are turned off on this host." };
-      const thread = input.readThread(decodeCodeThreadId(parentThreadId));
+      const thread = input.readThread(decodeThreadId(parentThreadId));
       if (thread === undefined) return { kind: "refused", detail: "The parent thread is gone." };
       // An archived parent takes no turn until the person restores it; the
       // question waits on its card meanwhile.

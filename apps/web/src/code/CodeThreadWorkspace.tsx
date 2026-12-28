@@ -63,12 +63,12 @@ import type {
   ThreadDocumentDelivery,
 } from "@octant/contracts";
 import { decodeMentionableThreadId } from "@octant/contracts";
+import type { ThreadId } from "@octant/contracts/thread-id";
 import {
   MAX_CODE_THREAD_TITLE_LENGTH,
   type CodeApprovalId,
   type CodeCheckoutId,
   type CodeThread,
-  type CodeThreadId,
 } from "@octant/contracts/code";
 import type {
   CodeCheckpoint,
@@ -405,7 +405,7 @@ export interface CodeThreadWorkspaceProps {
   readonly strictDefault?: boolean;
   /** Who answers the thread's prompts at Auto, or why nobody can. */
   readonly autoReview?: AutoReview;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly canvasClient?: CanvasClient;
   readonly imageGenerationClient?: ImageGenerationClient;
   readonly imageResults?: ThreadImageResults;
@@ -480,7 +480,7 @@ export interface CodeThreadWorkspaceProps {
    * creating a thread the user would then have to go looking for.
    */
   readonly onOpenCodeThread?: (
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     title: string,
     projectId: CodeThread["projectId"],
   ) => void;
@@ -785,7 +785,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     threadId: view === undefined ? props.threadId : view.thread.id,
     ...(providerFamily === undefined ? {} : { providerFamily }),
   });
-  const [babysitThread, setBabysitThread] = useState<CodeThreadId>();
+  const [babysitThread, setBabysitThread] = useState<ThreadId>();
   const pullRequestReceipts = useMemo(() => new Map<string, string>(), [props.threadId]);
   const canBabysit =
     view?.thread.lifecycle === "active" &&
@@ -4995,7 +4995,7 @@ function useObservedChangedFiles(options: {
   readonly client: CodeClient | undefined;
   readonly enabled: boolean;
   readonly projectId: CodeThread["projectId"] | undefined;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
 }): ThreadTaskChangedFiles | undefined {
   const [changedFiles, setChangedFiles] = useState<ThreadTaskChangedFiles>();
   const { client, enabled, projectId, threadId } = options;

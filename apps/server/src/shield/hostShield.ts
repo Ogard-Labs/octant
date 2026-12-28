@@ -1,9 +1,8 @@
 import { randomUUID } from "node:crypto";
 import {
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeSpendCeilingReservationId,
   type AutoReviewer,
-  decodeWorkThreadId,
   type CodeThread,
   type WorkAccess,
   type WorkThread,
@@ -158,7 +157,7 @@ export function createHostShield(deps: HostShieldDependencies): HostShield {
   let showDecision: ((input: ShieldTranscriptRecord) => void) | undefined;
   const readThread = (threadId: string): CodeThread | undefined => {
     try {
-      return deps.readCodeThread(decodeCodeThreadId(threadId));
+      return deps.readCodeThread(decodeThreadId(threadId));
     } catch {
       return undefined;
     }
@@ -166,7 +165,7 @@ export function createHostShield(deps: HostShieldDependencies): HostShield {
   const readWorkThread = (threadId: string): WorkThread | undefined => {
     if (deps.readWorkThread === undefined) return undefined;
     try {
-      return deps.readWorkThread(decodeWorkThreadId(threadId));
+      return deps.readWorkThread(decodeThreadId(threadId));
     } catch {
       return undefined;
     }

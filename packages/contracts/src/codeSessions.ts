@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { CodeThreadId } from "./code";
+import { ThreadId } from "./threadId";
 import { CodeNativeSessionId } from "./codeOperations";
 import { UtcTimestamp } from "./events";
 import { ImportedSessionHistory } from "./importedSessionHistory";
@@ -39,7 +39,7 @@ export type CodeLiveTask = typeof CodeLiveTask.Type;
  * journaled: the tasks are processes on this host, and a restart ends them.
  */
 export const CodeLiveTasks = Schema.Struct({
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   tasks: Schema.Array(CodeLiveTask).check(Schema.isMaxLength(64)),
   /** A turn holds the session now: the person's, or one the runtime started. */
   turnRunning: Schema.Boolean,
@@ -49,7 +49,7 @@ export type CodeLiveTasks = typeof CodeLiveTasks.Type;
 /** The person stops a thread's live tasks, and the session that runs them. */
 export const StopCodeLiveTasks = Schema.Struct({
   kind: Schema.Literal("stop-code-live-tasks"),
-  threadId: CodeThreadId,
+  threadId: ThreadId,
 });
 export type StopCodeLiveTasks = typeof StopCodeLiveTasks.Type;
 export const decodeStopCodeLiveTasks = Schema.decodeUnknownSync(
@@ -96,7 +96,7 @@ export type CodeNativeSession = typeof CodeNativeSession.Type;
  * message or a session of its own.
  */
 export const CodeNativeSessions = Schema.Struct({
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   adopted: Schema.optional(
     Schema.Struct({
       nativeSessionId: CodeNativeSessionId,
@@ -136,7 +136,7 @@ export const decodeCodeNativeSessionsBefore = Schema.decodeUnknownSync(
  */
 export const AdoptCodeNativeSession = Schema.Struct({
   kind: Schema.Literal("adopt-code-native-session"),
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   nativeSessionId: CodeNativeSessionId,
 });
 export type AdoptCodeNativeSession = typeof AdoptCodeNativeSession.Type;
@@ -148,7 +148,7 @@ export const decodeAdoptCodeNativeSession = Schema.decodeUnknownSync(
 export const AdoptCodeNativeSessionResult = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("code-native-session-adopted"),
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     nativeSessionId: CodeNativeSessionId,
   }),
   Schema.Struct({
@@ -168,7 +168,7 @@ export type AdoptCodeNativeSessionResult = typeof AdoptCodeNativeSessionResult.T
  */
 export const ImportCodeNativeSession = Schema.Struct({
   kind: Schema.Literal("import-code-native-session"),
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   nativeSessionId: CodeNativeSessionId,
   before: Schema.optional(CodeNativeSessionsBefore),
 });
@@ -185,7 +185,7 @@ export const decodeImportCodeNativeSession = Schema.decodeUnknownSync(
 export const ImportCodeNativeSessionResult = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("code-native-session-imported"),
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     nativeSessionId: CodeNativeSessionId,
   }),
   Schema.Struct({

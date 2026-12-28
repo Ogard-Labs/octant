@@ -1,10 +1,10 @@
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import type { ProjectTerminalClient } from "@octant/client-runtime/project-terminal-client";
+import type { ThreadId } from "@octant/contracts/thread-id";
 import {
   decodeCodeTerminalId,
   type CodeCheckoutId,
   type CodeTerminalId,
-  type CodeThreadId,
 } from "@octant/contracts/code";
 import { decodeCodeOperationId } from "@octant/contracts/code-operations";
 import { stopWorkDockShell, type WorkDockShellPlace } from "../dockModules/workDockShells";
@@ -104,7 +104,7 @@ type ShellStop =
  */
 async function stopShell(
   client: Pick<CodeClient, "executeOperation">,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
   shell: StartedShell,
 ): Promise<ShellStop> {
@@ -145,7 +145,7 @@ async function stopShell(
 export async function stopTabShells(input: {
   readonly client: Pick<CodeClient, "executeOperation">;
   readonly tabTerminalId: CodeTerminalId;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   /** The thread's checkout now. */
   readonly checkoutId: CodeCheckoutId;
   /**
@@ -223,7 +223,7 @@ export async function closeTerminalTab(input: {
   readonly client: Pick<CodeClient, "executeOperation" | "watchTerminal">;
   readonly tab: {
     readonly id: string;
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly terminalId?: CodeTerminalId | undefined;
   };
   /** The thread's checkout when the close goes ahead. */

@@ -13,7 +13,7 @@ import {
   decodeProjectMemoryProposalDecision,
   decodeProjectMemoryProposalDecisionResult,
   decodeProjectMemoryProposalList,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProjectCommand,
   decodeProjectId,
   type ProjectFailure,
@@ -363,7 +363,7 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
         if (threadValue !== null) {
           let threadId;
           try {
-            threadId = decodeCodeThreadId(threadValue);
+            threadId = decodeThreadId(threadValue);
           } catch {
             return response(
               { category: "invalid", message: "Code thread ID is invalid." },

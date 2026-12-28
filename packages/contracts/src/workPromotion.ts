@@ -5,7 +5,8 @@ import { ProjectId } from "./projects";
 import { AggregateVersion, EventActor, UtcTimestamp } from "./events";
 import { PermissionPersistence, ProviderInstanceId, ProviderModelId } from "./providers";
 import { WorkArtifactRef } from "./workArtifacts";
-import { CodeDeliveryTarget, CodeThreadId } from "./code";
+import { ThreadId } from "./threadId";
+import { CodeDeliveryTarget } from "./code";
 
 const brandedUuid = <B extends string>(brand: Parameters<typeof Schema.brand<B>>[0]) =>
   Schema.String.pipe(Schema.check(Schema.isGUID()), Schema.brand<B>(brand));
@@ -88,7 +89,7 @@ export const WorkPromotionProposal = Schema.Struct({
   proposedBy: EventActor,
   proposedAt: UtcTimestamp,
   decidedAt: Schema.optional(UtcTimestamp),
-  linkedCodeThreadId: Schema.optional(CodeThreadId),
+  linkedCodeThreadId: Schema.optional(ThreadId),
   version: AggregateVersion,
 })
   .check(
@@ -161,7 +162,7 @@ export const WorkPromotionCommandResult = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("work-promotion-approved"),
     proposal: WorkPromotionProposal,
-    linkedCodeThreadId: CodeThreadId,
+    linkedCodeThreadId: ThreadId,
   }).check(
     Schema.makeFilter(
       (result) =>
@@ -238,7 +239,7 @@ export const WorkPromotionFrame = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("approved"),
     proposal: WorkPromotionProposal,
-    linkedCodeThreadId: CodeThreadId,
+    linkedCodeThreadId: ThreadId,
   }).check(
     Schema.makeFilter(
       (frame) =>

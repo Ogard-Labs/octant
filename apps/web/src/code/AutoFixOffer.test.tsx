@@ -1,7 +1,7 @@
 import { CodeClientFailure } from "@octant/client-runtime/code-client";
 import {
   CODE_PROJECT_PULL_REQUEST_AUTO_FIX_MAX_ATTEMPTS,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProjectId,
 } from "@octant/contracts";
 import { render, screen } from "@testing-library/react";
@@ -15,7 +15,7 @@ const target = {
   repositoryName: "app",
   number: 9,
 };
-const threadId = decodeCodeThreadId("40000000-0000-4000-8000-0000000000a1");
+const threadId = decodeThreadId("40000000-0000-4000-8000-0000000000a1");
 const start = () => screen.findByRole("button", { name: "Start Auto-fix for acme/app#9" });
 
 function setup() {

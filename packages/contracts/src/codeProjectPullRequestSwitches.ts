@@ -1,6 +1,6 @@
 import { Schema, Struct } from "effect";
 import { NonNegativeInt, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { CodeThreadId } from "./code";
+import { ThreadId } from "./threadId";
 import {
   CodeOwnerMergeUnlockRefusal,
   CodeProjectPullRequestForgeTarget,
@@ -109,13 +109,13 @@ export const CodeProjectPullRequestAutoFixCommand = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("enable"),
     target: CodeProjectPullRequestForgeTarget,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     babysit: Schema.optional(PullRequestBabysitRules),
     expectedStoppedAt: Schema.optional(UtcTimestamp),
   }),
   Schema.Struct({
     kind: Schema.Literal("disable"),
-    threadId: Schema.optional(CodeThreadId),
+    threadId: Schema.optional(ThreadId),
     target: CodeProjectPullRequestForgeTarget,
   }),
 ]);
@@ -188,7 +188,7 @@ export const CodeProjectPullRequestAutoFixState = Schema.Union([
   Schema.Struct({ status: Schema.Literal("off") }),
   Schema.Struct({
     status: Schema.Literal("on"),
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     enabledAt: UtcTimestamp,
     babysit: Schema.optional(PullRequestBabysitRules),
     pausedFor: Schema.optional(CodeProjectPullRequestAutoFixPauseReason),
@@ -210,7 +210,7 @@ export const CodeProjectPullRequestAutoFixState = Schema.Union([
   }),
   Schema.Struct({
     status: Schema.Literal("stopped"),
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     reason: CodeProjectPullRequestAutoFixStopReason,
     babysit: Schema.optional(PullRequestBabysitRules),
     readyHeadSha: Schema.optional(boundedNonEmptyText(64)),
@@ -280,7 +280,7 @@ export type CodeProjectPullRequestSwitchOutcome = typeof CodeProjectPullRequestS
  * its wake back while this is recent, so it never talks over the person.
  */
 export const CodeThreadComposerActivity = Schema.Struct({
-  threadId: CodeThreadId,
+  threadId: ThreadId,
 });
 export type CodeThreadComposerActivity = typeof CodeThreadComposerActivity.Type;
 
@@ -318,7 +318,7 @@ export const CodeThreadPullRequestWait = Schema.Struct({
 export type CodeThreadPullRequestWait = typeof CodeThreadPullRequestWait.Type;
 
 export const CodeThreadPullRequestWaits = Schema.Struct({
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   waits: Schema.Array(CodeThreadPullRequestWait).check(
     Schema.isMaxLength(MAX_CODE_THREAD_PULL_REQUEST_WAITS),
   ),
@@ -328,7 +328,7 @@ export type CodeThreadPullRequestWaits = typeof CodeThreadPullRequestWaits.Type;
 /** The person stops one of a thread's own waits. Babysitting stops as Auto-fix. */
 export const StopCodeThreadPullRequestWait = Schema.Struct({
   kind: Schema.Literal("stop-code-thread-pull-request-wait"),
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   wait: Schema.Literals(["watch", "auto-fix"]),
   target: CodeProjectPullRequestForgeTarget,
   since: UtcTimestamp,
@@ -404,7 +404,7 @@ export type CodeProjectPullRequestMergeWhenReadyRecorded =
  */
 export const CodeProjectPullRequestAutoFixRecorded = Schema.Struct({
   target: CodeProjectPullRequestSwitchTarget,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   change: Schema.Union([
     Schema.Struct({
       kind: Schema.Literal("enabled"),
@@ -489,7 +489,7 @@ export type CodeProjectPullRequestWatchStopReason =
  */
 export const CodeProjectPullRequestWatchRecorded = Schema.Struct({
   target: CodeProjectPullRequestSwitchTarget,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   change: Schema.Union([
     Schema.Struct({
       kind: Schema.Literal("enabled"),

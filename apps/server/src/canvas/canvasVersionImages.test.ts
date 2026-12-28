@@ -15,7 +15,7 @@ import {
   decodeCanvasVersion,
   decodeProjectId,
   decodeUtcTimestamp,
-  decodeWorkThreadId,
+  decodeThreadId,
   type CanvasVersion,
 } from "@octant/contracts";
 import { Journal } from "../persistence/journal";
@@ -35,7 +35,7 @@ const SHA_A = createHash("sha256").update(PNG_A).digest("hex");
 const SHA_B = createHash("sha256").update(PNG_B).digest("hex");
 
 const projectId = decodeProjectId("22222222-2222-4222-8222-222222222222");
-const threadId = decodeWorkThreadId("33333333-3333-4333-8333-333333333333");
+const threadId = decodeThreadId("33333333-3333-4333-8333-333333333333");
 const actor = Schema.decodeUnknownSync(EventActor)({
   kind: "system",
   actorId: "00000000-0000-4000-8000-000000000001",

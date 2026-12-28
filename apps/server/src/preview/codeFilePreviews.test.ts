@@ -8,7 +8,7 @@ import {
   type WindowId,
   decodePreviewHostId,
   decodeWindowId,
-  decodeCodeThreadId,
+  decodeThreadId,
 } from "@octant/contracts";
 import { it, expect, vi } from "vitest";
 import { liveCodeTestSourcePort } from "../code/codeDirectoryPort";
@@ -61,7 +61,7 @@ it("binds each Code preview to the chosen local checkout and window and rechecks
     expect(
       await files.resolveFile(
         windowId,
-        { ...target, boundCodeThreadId: decodeCodeThreadId(randomUUID()) },
+        { ...target, boundCodeThreadId: decodeThreadId(randomUUID()) },
         1_024,
       ),
     ).toBeUndefined();

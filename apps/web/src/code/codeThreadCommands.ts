@@ -5,19 +5,14 @@ import type {
   CoordinatorWorkerLevel,
   UtcTimestamp,
 } from "@octant/contracts";
-import type {
-  CodeCheckTarget,
-  CodeCommand,
-  CodeFailure,
-  CodeThread,
-  CodeThreadId,
-} from "@octant/contracts/code";
+import type { ThreadId } from "@octant/contracts/thread-id";
+import type { CodeCheckTarget, CodeCommand, CodeFailure, CodeThread } from "@octant/contracts/code";
 import type { ProjectId } from "@octant/contracts/projects";
 import { reopenMayMarkSettleUndo } from "@octant/domain/thread-completion-policy";
 
 export function findCodeThread(
   threads: ReadonlyArray<CodeThread> | undefined,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
 ): CodeThread | undefined {
   return threads?.find((thread) => String(thread.id) === String(threadId));
 }

@@ -44,15 +44,13 @@ import {
 } from "../providers/accountSessionCarry";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import {
-  decodeChatThreadId,
+  decodeThreadId,
   decodeCodeCheckoutId,
   decodeCodeRepositoryId,
-  decodeCodeThreadId,
   decodeCodeWorktreeRef,
   decodeCodeWorktreeSourcePreview,
   decodeProviderInstanceId,
   decodeWindowId,
-  decodeWorkThreadId,
   type DiscoveryCandidate,
   type EventActor,
   isOutsideDriverProviderInstance,
@@ -1491,7 +1489,7 @@ export function wireProviders(deps: ProvidersDependencies) {
         // merge, and a Work or Chat thread has no such switch.
         agentsMayMerge: (threadId) => {
           try {
-            const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
+            const thread = persistence.readCodeThread(decodeThreadId(threadId));
             return (
               thread === undefined ||
               codeProjectAgentsMayMerge(persistence.readProject(thread.projectId))
@@ -1897,9 +1895,9 @@ export function wireProviders(deps: ProvidersDependencies) {
           await deps.connectorAppReads.current?.findApp(scopeId, request),
         thread: (mode, threadId) =>
           connectorAppCallThread(mode, threadId, {
-            readChatThread: (id) => persistence.readChatThread(decodeChatThreadId(id)),
-            readWorkThread: (id) => workThreadProjection.read(decodeWorkThreadId(id)),
-            readCodeThread: (id) => persistence.readCodeThread(decodeCodeThreadId(id)),
+            readChatThread: (id) => persistence.readChatThread(decodeThreadId(id)),
+            readWorkThread: (id) => workThreadProjection.read(decodeThreadId(id)),
+            readCodeThread: (id) => persistence.readCodeThread(decodeThreadId(id)),
           }),
         sessions: agentPluginMcpSessionManager,
         ledger: deps.toolEffectLedger,
@@ -1912,9 +1910,9 @@ export function wireProviders(deps: ProvidersDependencies) {
           await deps.connectorAppReads.current?.findApp(scopeId, request),
         thread: (mode, threadId) =>
           connectorAppCallThread(mode, threadId, {
-            readChatThread: (id) => persistence.readChatThread(decodeChatThreadId(id)),
-            readWorkThread: (id) => workThreadProjection.read(decodeWorkThreadId(id)),
-            readCodeThread: (id) => persistence.readCodeThread(decodeCodeThreadId(id)),
+            readChatThread: (id) => persistence.readChatThread(decodeThreadId(id)),
+            readWorkThread: (id) => workThreadProjection.read(decodeThreadId(id)),
+            readCodeThread: (id) => persistence.readCodeThread(decodeThreadId(id)),
           }),
         sessions: agentPluginMcpSessionManager,
         approvals: extensionToolApprovalService,
@@ -2005,7 +2003,7 @@ export function wireProviders(deps: ProvidersDependencies) {
         readonly threadId: string;
         readonly checkoutId: string;
       }) => {
-        const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
+        const thread = persistence.readCodeThread(decodeThreadId(threadId));
         const decodedCheckoutId = decodeCodeCheckoutId(checkoutId);
         const checkout = persistence.readCodeCheckout(decodedCheckoutId);
         const reach =
@@ -2092,7 +2090,7 @@ export function wireProviders(deps: ProvidersDependencies) {
     );
     agentRunChildWorktree.current = createAgentRunChildWorktreePort({
       sourceSnapshot: async (request) => {
-        const parent = persistence.readCodeThread(decodeCodeThreadId(request.parentThreadId));
+        const parent = persistence.readCodeThread(decodeThreadId(request.parentThreadId));
         if (parent === undefined)
           return { status: "refused", message: "The parent task is unavailable." };
         return childWorktreeSources.selected({
@@ -2115,7 +2113,7 @@ export function wireProviders(deps: ProvidersDependencies) {
       applySourceSnapshot: (receipt) => childWorktreeSources.apply(receipt),
       sourceSnapshotApplied: (receipt) => childWorktreeSources.applied(receipt),
       prepareForExecution: async (receipt, request) => {
-        const parent = persistence.readCodeThread(decodeCodeThreadId(request.parentThreadId));
+        const parent = persistence.readCodeThread(decodeThreadId(request.parentThreadId));
         if (parent === undefined) return "The parent task is unavailable.";
         const context = await worktreePreparation.context({
           receiptId: receipt.receiptId,
@@ -3154,14 +3152,14 @@ export function wireProviders(deps: ProvidersDependencies) {
       spendCeiling: spendCeilingService,
       resolveThreadProjectId: ({ threadType, threadId }) => {
         if (threadType === "chat-thread") {
-          const projectId = persistence.readChatThread(decodeChatThreadId(threadId))?.projectId;
+          const projectId = persistence.readChatThread(decodeThreadId(threadId))?.projectId;
           return projectId === undefined ? undefined : String(projectId);
         }
         if (threadType === "code-thread") {
-          const projectId = persistence.readCodeThread(decodeCodeThreadId(threadId))?.projectId;
+          const projectId = persistence.readCodeThread(decodeThreadId(threadId))?.projectId;
           return projectId === undefined ? undefined : String(projectId);
         }
-        const projectId = workThreadProjection.read(decodeWorkThreadId(threadId))?.projectId;
+        const projectId = workThreadProjection.read(decodeThreadId(threadId))?.projectId;
         return projectId === undefined ? undefined : String(projectId);
       },
     });
@@ -3186,14 +3184,14 @@ export function wireProviders(deps: ProvidersDependencies) {
       spendCeiling: spendCeilingService,
       resolveThreadProjectId: ({ threadType, threadId }) => {
         if (threadType === "chat-thread") {
-          const projectId = persistence.readChatThread(decodeChatThreadId(threadId))?.projectId;
+          const projectId = persistence.readChatThread(decodeThreadId(threadId))?.projectId;
           return projectId === undefined ? undefined : String(projectId);
         }
         if (threadType === "code-thread") {
-          const projectId = persistence.readCodeThread(decodeCodeThreadId(threadId))?.projectId;
+          const projectId = persistence.readCodeThread(decodeThreadId(threadId))?.projectId;
           return projectId === undefined ? undefined : String(projectId);
         }
-        const projectId = workThreadProjection.read(decodeWorkThreadId(threadId))?.projectId;
+        const projectId = workThreadProjection.read(decodeThreadId(threadId))?.projectId;
         return projectId === undefined ? undefined : String(projectId);
       },
     });

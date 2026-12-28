@@ -4,7 +4,7 @@ import {
   decodeCodeRelativePath,
   type CodeCheckoutId,
   type CodeFileChangeNotice,
-  type CodeThreadId,
+  type ThreadId,
 } from "@octant/contracts";
 import { classifyPathContainment } from "@octant/domain";
 import { liveCodeDirectoryPort, type CodeDirectoryPort } from "./codeDirectoryPort";
@@ -28,7 +28,7 @@ const IGNORED_DIRECTORIES: ReadonlySet<string> = new Set([".git", "node_modules"
 const DEFAULT_QUIET_PERIOD_MS = 250;
 
 export interface CodeFileWatchRequest {
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly checkoutId: CodeCheckoutId;
   /** Canonical host path of the checkout this thread is bound to. */
   readonly rootPath: string;

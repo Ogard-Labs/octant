@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { NonEmptyTrimmedString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { ProjectId } from "./projects";
-import { WorkThreadId } from "./workThreads";
+import { ThreadId } from "./threadId";
 import { ThreadWorkingDirectory, ProjectWorkingFolderId } from "./workingDirectory";
 import { EventActor, UtcTimestamp } from "./events";
 import { PreviewSourceVersion, PreviewTarget } from "./previews";
@@ -202,7 +202,7 @@ export const WorkMutationRequest = Schema.Union([
      * the folder that thread works in; absent, it goes to the Project's main
      * folder. The request never names a path.
      */
-    threadId: Schema.optional(WorkThreadId),
+    threadId: Schema.optional(ThreadId),
   }),
   Schema.Struct({
     kind: Schema.Literal("revise-artifact"),

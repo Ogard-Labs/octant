@@ -13,7 +13,7 @@ import { decodeReviewFlowsDocument } from "@octant/contracts/review-flows";
 import { ThreadPurgeTombstone } from "@octant/contracts/thread-retention";
 import {
   decodeCodeOperationId,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeEventActor,
   decodeWindowId,
 } from "@octant/contracts";
@@ -960,7 +960,7 @@ describe("live GET /api/host-control/export across multiple and archived Project
           ],
         });
         const operationId = decodeCodeOperationId(randomUUID());
-        const threadId = decodeCodeThreadId(input.threadId);
+        const threadId = decodeThreadId(input.threadId);
         const promptRef = evidence.put(input.promptText);
         const replyRef = evidence.put(input.replyText);
         codeEvents.append({

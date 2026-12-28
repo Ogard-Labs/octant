@@ -12,7 +12,7 @@ import {
   type WorkCoordinatorProposal,
   type WorkCoordinatorProposalId,
   type WorkCoordinatorProposalUpdated,
-  type WorkThreadId,
+  type ThreadId,
 } from "@octant/contracts";
 import { hydrateJournalProjection } from "../persistence/journalHydration";
 
@@ -95,8 +95,8 @@ export class WorkCoordinatorProjection {
     return pending;
   }
 
-  designatedThreadIds(): ReadonlyArray<WorkThreadId> {
-    const ids: WorkThreadId[] = [];
+  designatedThreadIds(): ReadonlyArray<ThreadId> {
+    const ids: ThreadId[] = [];
     for (const entry of this.#designations.values()) {
       if (entry.designation.kind === "designated") {
         ids.push(entry.designation.coordinatorThreadId);

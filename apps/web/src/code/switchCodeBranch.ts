@@ -1,5 +1,5 @@
 import type { CodeClient } from "@octant/client-runtime/code-client";
-import type { CodeApprovalId, CodeCheckoutId, CodeThreadId } from "@octant/contracts";
+import type { CodeApprovalId, CodeCheckoutId, ThreadId } from "@octant/contracts";
 import type { ProviderExecutionPolicy } from "@octant/contracts/providers";
 import { decidesCodeEffectsByApproval } from "@octant/domain";
 
@@ -46,7 +46,7 @@ export type CodeBranchPreviewOutcome =
 export async function observeCodeBranchState(
   client: Pick<CodeClient, "executeOperation">,
   nextUuid: () => string,
-  scope: { readonly threadId: CodeThreadId; readonly checkoutId: CodeCheckoutId },
+  scope: { readonly threadId: ThreadId; readonly checkoutId: CodeCheckoutId },
 ): Promise<CodeBranchPreviewOutcome> {
   try {
     const observed = await client.executeOperation({
@@ -97,7 +97,7 @@ export async function observeCodeBranchState(
 export async function switchCodeBranch(
   client: Pick<CodeClient, "executeOperation">,
   nextUuid: () => string,
-  scope: { readonly threadId: CodeThreadId; readonly checkoutId: CodeCheckoutId },
+  scope: { readonly threadId: ThreadId; readonly checkoutId: CodeCheckoutId },
   request: SwitchCodeBranchRequest,
   authority?: {
     readonly executionPolicy: ProviderExecutionPolicy;

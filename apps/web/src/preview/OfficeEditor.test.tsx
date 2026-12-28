@@ -9,7 +9,7 @@ import { FileDisplayMaskContext } from "../privacy/displayMask";
 import { useRef, type ReactNode } from "react";
 import {
   decodeCodeCheckoutId,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeCodeRelativePath,
   decodeWorkThread,
   decodeWorkTurnState,
@@ -47,7 +47,7 @@ const paragraphs = ["Draft", "Notes"].map((text, index) =>
   }),
 );
 
-const threadId = decodeCodeThreadId("10000000-0000-4000-8000-000000000001");
+const threadId = decodeThreadId("10000000-0000-4000-8000-000000000001");
 const checkoutId = decodeCodeCheckoutId("20000000-0000-4000-8000-000000000002");
 const inBothModes = it.each(["work", "code"] as const);
 function forMode(mode: "work" | "code", manifest: PreviewManifest): PreviewManifest {

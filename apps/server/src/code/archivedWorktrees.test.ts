@@ -1,7 +1,7 @@
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { decodeCodeThreadId } from "@octant/contracts";
+import { decodeThreadId } from "@octant/contracts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ARCHIVE_UNDO_WINDOW_MS,
@@ -10,7 +10,7 @@ import {
 } from "./archivedWorktrees";
 import type { ManagedWorktreeReceipt } from "./managedWorktreeReceiptStore";
 
-const threadId = decodeCodeThreadId("76000000-0000-4000-8000-000000000001");
+const threadId = decodeThreadId("76000000-0000-4000-8000-000000000001");
 const receiptId = "76000000-0000-4000-8000-000000000002";
 const directories: string[] = [];
 

@@ -6,7 +6,7 @@ import {
   CodeDigest,
   CodeFileId,
   CodeRelativePath,
-  CodeThreadId,
+  ThreadId,
   CorrelationId,
   EventId,
   UtcTimestamp,
@@ -25,13 +25,11 @@ import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 
 export interface ReviewFindingPersistencePort {
   readonly journal: Pick<Journal, "append">;
-  readonly readCodeThread: (threadId: typeof CodeThreadId.Type) => CodeThread | undefined;
+  readonly readCodeThread: (threadId: typeof ThreadId.Type) => CodeThread | undefined;
   readonly readReviewFinding: (
     findingId: typeof CodeReviewFindingId.Type,
   ) => CodeReviewFinding | undefined;
-  readonly readReviewFindings: (
-    threadId: typeof CodeThreadId.Type,
-  ) => ReadonlyArray<CodeReviewFinding>;
+  readonly readReviewFindings: (threadId: typeof ThreadId.Type) => ReadonlyArray<CodeReviewFinding>;
 }
 
 export interface ReviewFindingFilePort {
@@ -53,13 +51,13 @@ export interface ReviewFindingFilePort {
   ) => Promise<CodeReviewTarget | undefined>;
   readonly resolve: (input: {
     readonly fileId: typeof CodeFileId.Type;
-    readonly threadId: typeof CodeThreadId.Type;
+    readonly threadId: typeof ThreadId.Type;
     readonly checkoutId: typeof CodeCheckoutId.Type;
     readonly path: typeof CodeRelativePath.Type;
     readonly digest: typeof CodeDigest.Type;
   }) =>
     | Readonly<{
-        threadId: typeof CodeThreadId.Type;
+        threadId: typeof ThreadId.Type;
         checkoutId: typeof CodeCheckoutId.Type;
         path: typeof CodeRelativePath.Type;
         digest: typeof CodeDigest.Type;
@@ -187,7 +185,7 @@ export class ReviewFindingService {
     authenticatedWindowId: WindowId,
     input: Readonly<{
       findingId: typeof CodeReviewFindingId.Type;
-      threadId?: CodeThreadId;
+      threadId?: ThreadId;
       checkoutId?: CodeCheckoutId;
       expectedVersion: number;
       state: CodeReviewFinding["state"];
@@ -229,7 +227,7 @@ export class ReviewFindingService {
 
   async list(
     authenticatedWindowId: WindowId,
-    threadId: typeof CodeThreadId.Type,
+    threadId: typeof ThreadId.Type,
   ): Promise<ReadonlyArray<CodeReviewFinding>> {
     await this.#authorize(authenticatedWindowId, threadId);
     return this.#persistence.readReviewFindings(threadId);
@@ -237,7 +235,7 @@ export class ReviewFindingService {
 
   async #authorize(
     authenticatedWindowId: WindowId,
-    threadId: typeof CodeThreadId.Type,
+    threadId: typeof ThreadId.Type,
   ): Promise<CodeThread> {
     const thread = this.#persistence.readCodeThread(threadId);
     if (thread === undefined) throw new ReviewFindingServiceError("invalid");

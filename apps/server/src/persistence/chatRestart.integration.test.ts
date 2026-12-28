@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { decodeChatThreadId } from "@octant/contracts";
+import { decodeThreadId } from "@octant/contracts";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   readChatContent,
@@ -166,7 +166,7 @@ describe("chat persistence restart", () => {
       });
     }
 
-    expect(readChatThread(reopened, decodeChatThreadId(ids.thread))?.lifecycle).toBe("deleting");
+    expect(readChatThread(reopened, decodeThreadId(ids.thread))?.lifecycle).toBe("deleting");
     expect(readChatContent(reopened, ids.content)?.body).toBe(body);
     expect(readPendingChatPurges(reopened)).toHaveLength(1);
 
@@ -177,7 +177,7 @@ describe("chat persistence restart", () => {
       clock: () => now,
     });
 
-    expect(readChatThread(reopened, decodeChatThreadId(ids.thread))?.lifecycle).toBe("deleting");
+    expect(readChatThread(reopened, decodeThreadId(ids.thread))?.lifecycle).toBe("deleting");
     expect(readChatContent(reopened, ids.content)?.body).toBe(body);
     expect(readChatThreads(reopened)).toHaveLength(1);
     reopened.close();

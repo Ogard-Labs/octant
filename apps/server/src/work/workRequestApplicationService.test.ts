@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   decodeWorkRequest,
   decodeWorkRequestId,
-  decodeWorkThreadId,
+  decodeThreadId,
   decodeProjectId,
   decodeWindowId,
 } from "@octant/contracts";
@@ -17,7 +17,7 @@ import { WorkRequestService } from "./workRequestService";
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000801");
 const projectId = decodeProjectId("00000000-0000-4000-8000-000000000901");
 const otherProjectId = decodeProjectId("00000000-0000-4000-8000-000000000904");
-const threadId = decodeWorkThreadId("00000000-0000-4000-8000-000000000902");
+const threadId = decodeThreadId("00000000-0000-4000-8000-000000000902");
 const requestId = decodeWorkRequestId("00000000-0000-4000-8000-000000000903");
 
 const pendingRequest = decodeWorkRequest({

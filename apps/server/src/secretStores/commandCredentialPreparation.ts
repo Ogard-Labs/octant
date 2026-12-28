@@ -2,9 +2,9 @@ import { realpath } from "node:fs/promises";
 import {
   AggregateId,
   ToolEgressLaunchId,
-  decodeCodeThreadId,
+  decodeThreadId,
+  type ThreadId,
   type CodeThread,
-  type CodeThreadId,
   type ProviderDriverKind,
 } from "@octant/contracts";
 import { Schema } from "effect";
@@ -20,7 +20,7 @@ import { acquireSandboxCommand, registerSandboxCleanup } from "../process/sandbo
 
 /** Ordinary Code policy and egress are additional to one-use credential consent. */
 export function createCommandCredentialPreparation(options: {
-  readonly readThread: (id: CodeThreadId) => CodeThread | undefined;
+  readonly readThread: (id: ThreadId) => CodeThread | undefined;
   readonly providerKind: (thread: CodeThread) => ProviderDriverKind | undefined;
   readonly ordinary: Pick<NativeHarnessComposition, "prepareCodeCommand">;
   readonly egress: Pick<ToolEgressRules, "startLaunch">;
@@ -46,7 +46,7 @@ export function createCommandCredentialPreparation(options: {
     | { readonly status: "admitted"; readonly command: PreparedCredentialCommand }
     | { readonly status: "refused" }
   > => {
-    const thread = options.readThread(decodeCodeThreadId(context.threadId));
+    const thread = options.readThread(decodeThreadId(context.threadId));
     if (thread === undefined || !context.current() || signal.aborted) return { status: "refused" };
     // Quoting is solely for the existing policy/reviewer; this text is never executed.
     const commandText = [binding.definition.executable, ...binding.definition.args]

@@ -8,10 +8,8 @@ import {
   EventId,
   EventName,
   decodeAggregateVersion,
-  decodeChatThreadId,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeUtcTimestamp,
-  decodeWorkThreadId,
   type ChatThreadBranchOrigin,
   type CodeThreadForkOrigin,
   type ContextManifest,
@@ -99,13 +97,13 @@ export interface ConnectorHistoryPolicy {
 
 interface ConnectorHistoryThreadReaders {
   readonly chat: (
-    id: ReturnType<typeof decodeChatThreadId>,
+    id: ReturnType<typeof decodeThreadId>,
   ) => { readonly branchedFrom?: ChatThreadBranchOrigin | undefined } | undefined;
   readonly code: (
-    id: ReturnType<typeof decodeCodeThreadId>,
+    id: ReturnType<typeof decodeThreadId>,
   ) => { readonly forkedFrom?: CodeThreadForkOrigin | undefined } | undefined;
   readonly work: (
-    id: ReturnType<typeof decodeWorkThreadId>,
+    id: ReturnType<typeof decodeThreadId>,
   ) => { readonly forkedFrom?: WorkThreadForkOrigin | undefined } | undefined;
 }
 
@@ -113,17 +111,17 @@ export function connectorHistoryAncestor(
   readers: ConnectorHistoryThreadReaders,
   threadId: string,
 ): HistoryAncestor | undefined {
-  const branch = readers.chat(decodeChatThreadId(threadId))?.branchedFrom;
+  const branch = readers.chat(decodeThreadId(threadId))?.branchedFrom;
   if (branch !== undefined)
     return {
       threadId: branch.threadId,
       through: { mode: "chat", id: branch.turnId, sourceVersion: branch.sourceVersion },
       copiedTurnCount: branch.carriedTurnCount,
     };
-  const code = readers.code(decodeCodeThreadId(threadId))?.forkedFrom;
+  const code = readers.code(decodeThreadId(threadId))?.forkedFrom;
   if (code !== undefined)
     return { threadId: code.threadId, through: { mode: "code", id: code.throughOperationId } };
-  const work = readers.work(decodeWorkThreadId(threadId))?.forkedFrom;
+  const work = readers.work(decodeThreadId(threadId))?.forkedFrom;
   if (work !== undefined)
     return { threadId: work.threadId, through: { mode: "work", id: work.throughRequestId } };
   return undefined;

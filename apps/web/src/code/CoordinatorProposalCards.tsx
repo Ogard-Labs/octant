@@ -1,4 +1,4 @@
-import type { CodePlannerWorkProposal, CodeThreadId } from "@octant/contracts";
+import type { CodePlannerWorkProposal, ThreadId } from "@octant/contracts";
 import {
   approveCoordinatorProposalBatch,
   declineCoordinatorProposalBatch,
@@ -28,7 +28,7 @@ import {
  * decided in another window or in the overview reads as decided here.
  */
 export function CoordinatorProposalCards(
-  props: PlannerReviewProps & { readonly coordinatorThreadId: CodeThreadId },
+  props: PlannerReviewProps & { readonly coordinatorThreadId: ThreadId },
 ) {
   const { client } = props.controller;
   const planner = usePlannerState({ controller: props.controller, projectId: props.projectId });

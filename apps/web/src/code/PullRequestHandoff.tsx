@@ -10,7 +10,7 @@ import type {
   CodeProjectPullRequestMergeMethod,
   CodeProjectPullRequestRow,
   CodeThreadFollowUp,
-  CodeThreadId,
+  ThreadId,
   ProjectId,
 } from "@octant/contracts";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
@@ -319,7 +319,7 @@ function ThreadHandoffLine({
   readonly client: HandoffClient;
   readonly line: string;
   readonly match: ReadyHandoff | undefined;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly projectId: ProjectId;
 }) {
   // A successful merge removes the row from the open-PR list. The receipt belongs to the notice.
@@ -399,7 +399,7 @@ export function ThreadWatchHandoff({
 }: OfferActions & {
   client: HandoffClient;
   projectId: ProjectId;
-  threadId: CodeThreadId;
+  threadId: ThreadId;
   followUp: CodeThreadFollowUp | undefined;
 }) {
   const reason =

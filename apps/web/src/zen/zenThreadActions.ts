@@ -1,9 +1,5 @@
-import {
-  decodeCodeTerminalId,
-  type CodeThread,
-  type CodeThreadId,
-  type CodeTerminalId,
-} from "@octant/contracts/code";
+import type { ThreadId } from "@octant/contracts/thread-id";
+import { decodeCodeTerminalId, type CodeThread, type CodeTerminalId } from "@octant/contracts/code";
 import type { ProjectId, ProjectSummary } from "@octant/contracts/projects";
 import type { WindowWorkspace } from "@octant/contracts";
 import type { ZenSourceContext } from "@octant/contracts/zen";
@@ -11,7 +7,7 @@ import type { ZenSourceContext } from "@octant/contracts/zen";
 export interface ZenTerminalPinTarget {
   readonly checkoutId: CodeThread["checkoutId"];
   readonly terminalId: CodeTerminalId;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly title: string;
 }
 

@@ -1,12 +1,7 @@
 import { chmod, mkdir, mkdtemp, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  decodeBindingRevisionId,
-  decodeCodeThreadId,
-  decodeProjectId,
-  decodeWorkThreadId,
-} from "@octant/contracts";
+import { decodeBindingRevisionId, decodeThreadId, decodeProjectId } from "@octant/contracts";
 import type {
   ExtensionEffectiveSnapshot,
   ExtensionSnapshot,
@@ -426,9 +421,9 @@ describe("skills from provider folders and folders the person added", () => {
 describe("a Project-root skill stays with its own Project", () => {
   const alphaProject = decodeProjectId("51000000-0000-4000-8000-000000000001");
   const betaProject = decodeProjectId("51000000-0000-4000-8000-000000000002");
-  const alphaThread = String(decodeCodeThreadId("51000000-0000-4000-8000-000000000011"));
-  const alphaSecondThread = String(decodeCodeThreadId("51000000-0000-4000-8000-000000000012"));
-  const betaThread = String(decodeWorkThreadId("51000000-0000-4000-8000-000000000021"));
+  const alphaThread = String(decodeThreadId("51000000-0000-4000-8000-000000000011"));
+  const alphaSecondThread = String(decodeThreadId("51000000-0000-4000-8000-000000000012"));
+  const betaThread = String(decodeThreadId("51000000-0000-4000-8000-000000000021"));
   const chatThread = "51000000-0000-4000-8000-000000000031";
   const chatProject = "51000000-0000-4000-8000-000000000003";
 

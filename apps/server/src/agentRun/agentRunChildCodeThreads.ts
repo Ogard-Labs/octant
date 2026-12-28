@@ -2,14 +2,14 @@ import { createHash } from "node:crypto";
 import { lstat, realpath } from "node:fs/promises";
 import {
   decodeCodeCheckoutId,
-  decodeCodeThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeWorktreeReceiptId,
   type CodeCheckoutId,
   type CodeCheckoutIdentity,
   type CodeFileId,
   type CodeRelativePath,
   type CodeThread,
-  type CodeThreadId,
 } from "@octant/contracts";
 import type { CodeFileRootResolution } from "../code/codeService";
 import type { AgentRunChildToolHost } from "./agentRunChildTools";
@@ -36,7 +36,7 @@ function receiptIdOf(runId: string): string {
 }
 
 export interface AgentRunChildCodeThreadsOptions {
-  readonly readThread: (threadId: CodeThreadId) => CodeThread | undefined;
+  readonly readThread: (threadId: ThreadId) => CodeThread | undefined;
   readonly readCheckout: (checkoutId: CodeCheckoutId) => CodeCheckoutIdentity | undefined;
   /** Proves the worktree is still the one the run recorded, as the child's own start does. */
   readonly verifiedHead: (
@@ -69,7 +69,7 @@ export class AgentRunChildCodeThreads {
   read(host: AgentRunChildToolHost): AgentRunChildCodeThread | undefined {
     if (host.run.workspaceReceipt.kind !== "code-worktree" || host.folder === undefined)
       return undefined;
-    const parent = this.#options.readThread(decodeCodeThreadId(host.parentThreadId));
+    const parent = this.#options.readThread(decodeThreadId(host.parentThreadId));
     const checkout =
       parent === undefined ? undefined : this.#options.readCheckout(parent.checkoutId);
     if (
@@ -98,7 +98,7 @@ export class AgentRunChildCodeThreads {
       parent,
       thread: {
         ...shared,
-        id: decodeCodeThreadId(host.runId),
+        id: decodeThreadId(host.runId),
         checkoutId,
         providerInstanceId: host.target.providerInstanceId,
         modelId: host.target.modelId,
@@ -138,7 +138,7 @@ export class AgentRunChildCodeThreads {
     return host === undefined || !host.current() ? undefined : this.read(host);
   }
 
-  readonly readThread = (threadId: CodeThreadId): CodeThread | undefined =>
+  readonly readThread = (threadId: ThreadId): CodeThread | undefined =>
     this.#live(String(threadId))?.thread;
 
   readonly readThreads = (): ReadonlyArray<CodeThread> =>
@@ -184,7 +184,7 @@ export class AgentRunChildCodeThreads {
     const host = this.#held.get(String(thread.id))?.host;
     const child = host === undefined ? undefined : this.#live(host.runId);
     if (host === undefined || child === undefined || String(path).startsWith("/")) return undefined;
-    const parent = this.#options.readThread(decodeCodeThreadId(host.parentThreadId));
+    const parent = this.#options.readThread(decodeThreadId(host.parentThreadId));
     if (parent === undefined || (await this.#options.verifiedHead(host, parent)) === undefined)
       return undefined;
     try {
@@ -215,7 +215,7 @@ export class AgentRunChildCodeThreads {
     const parent =
       host === undefined
         ? undefined
-        : this.#options.readThread(decodeCodeThreadId(host.parentThreadId));
+        : this.#options.readThread(decodeThreadId(host.parentThreadId));
     return host === undefined || parent === undefined || !host.current()
       ? undefined
       : await this.#options.verifiedHead(host, parent);

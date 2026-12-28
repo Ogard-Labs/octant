@@ -1,10 +1,8 @@
 import {
   LOCAL_HOST_ID,
   decodeCanvasId,
-  decodeChatThreadId,
+  decodeThreadId,
   decodeCodeCheckoutId,
-  decodeCodeThreadId,
-  decodeWorkThreadId,
   decodeHostId,
   decodeProjectId,
   decodeProviderInstanceId,
@@ -57,9 +55,9 @@ const ids = {
   otherSpace: decodeZenSpaceId("00000000-0000-4000-8000-000000000009"),
   otherElement: decodeZenElementId("00000000-0000-4000-8000-000000000010"),
   project: decodeProjectId("00000000-0000-4000-8000-000000000005"),
-  thread: decodeChatThreadId("00000000-0000-4000-8000-000000000006"),
+  thread: decodeThreadId("00000000-0000-4000-8000-000000000006"),
   /** An ordinary conversation on this host that is nobody's Zen assistant. */
-  supersededThread: decodeChatThreadId("00000000-0000-4000-8000-000000000040"),
+  supersededThread: decodeThreadId("00000000-0000-4000-8000-000000000040"),
   provider: decodeProviderInstanceId("00000000-0000-4000-8000-000000000007"),
 } as const;
 
@@ -1359,7 +1357,7 @@ describe("ZenService focus zone", () => {
 });
 
 describe("ZenService terminal cards", () => {
-  const codeThread = decodeCodeThreadId("00000000-0000-4000-8000-000000000070");
+  const codeThread = decodeThreadId("00000000-0000-4000-8000-000000000070");
   const checkout = decodeCodeCheckoutId("00000000-0000-4000-8000-000000000071");
   const terminal = "00000000-0000-4000-8000-000000000072" as never;
   const codeRef = decodeZenThreadCatalogRef(`code:${codeThread}`);
@@ -1539,7 +1537,7 @@ describe("ZenService terminal cards", () => {
 });
 
 describe("ZenService research dock", () => {
-  const workThread = decodeWorkThreadId("00000000-0000-4000-8000-000000000080");
+  const workThread = decodeThreadId("00000000-0000-4000-8000-000000000080");
   const workEntry = decodeZenThreadCatalogEntry({
     catalogRef: decodeZenThreadCatalogRef(`work:${workThread}`),
     hostId: LOCAL_HOST_ID,

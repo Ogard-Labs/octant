@@ -1,9 +1,8 @@
 import { randomUUID } from "node:crypto";
 import {
   decodeBrowserThreadId,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeWindowId,
-  decodeWorkThreadId,
   type CodeThread,
   type WindowId,
   type WorkThread,
@@ -127,8 +126,8 @@ export function wireThreadSecrets(deps: ThreadSecretsDependencies) {
     ...(deps.readReference === undefined ? {} : { readReference: deps.readReference }),
     ...(deps.browse === undefined ? {} : { browse: deps.browse }),
     threadTitle: (threadId) =>
-      persistence.readCodeThread(decodeCodeThreadId(threadId))?.title ??
-      deps.workThreadProjection.read(decodeWorkThreadId(threadId))?.title,
+      persistence.readCodeThread(decodeThreadId(threadId))?.title ??
+      deps.workThreadProjection.read(decodeThreadId(threadId))?.title,
     mayAnswer: reach.mayAnswer,
     onAsked: deps.onWaitingAsk,
     onChanged: () => deps.machineChangeFeed.publish(["tool-approvals"]),

@@ -4,12 +4,12 @@ import { CodeWorkspaceReplace } from "./CodeWorkspaceReplace";
 import { createEditorDraftStore } from "../editor/editorDraftStore";
 import {
   decodeCodeCheckoutId,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeCodeFileMetadata,
   decodeCodeProjectFilePath,
   decodeCodeFileId,
 } from "@octant/contracts";
-const threadId = decodeCodeThreadId("10000000-0000-4000-8000-000000000001");
+const threadId = decodeThreadId("10000000-0000-4000-8000-000000000001");
 const checkoutId = decodeCodeCheckoutId("20000000-0000-4000-8000-000000000001");
 const fileId = decodeCodeFileId("30000000-0000-4000-8000-000000000001");
 const metadata = decodeCodeFileMetadata({

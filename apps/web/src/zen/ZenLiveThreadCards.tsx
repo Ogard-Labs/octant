@@ -5,10 +5,8 @@ import type { WorkMutationClient } from "@octant/client-runtime/work-mutation-cl
 import type { WorkRequestClient } from "@octant/client-runtime/work-request-client";
 import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client";
 import type { WorkTurnClient } from "@octant/client-runtime/work-turn-client";
-import { decodeChatThreadId, type ChatThreadId } from "@octant/contracts/chat";
-import { decodeCodeThreadId, type CodeThreadId } from "@octant/contracts/code";
+import { decodeThreadId, type ThreadId } from "@octant/contracts/thread-id";
 import type { HostId } from "@octant/contracts/host";
-import { decodeWorkThreadId, type WorkThreadId } from "@octant/contracts/work-threads";
 import type { ZenSourceContext, ZenThreadCatalogEntry } from "@octant/contracts/zen";
 import { buildModelPickerGroups } from "@octant/domain";
 import type { ZenLiveCardActivity } from "@octant/domain";
@@ -108,7 +106,7 @@ function buildCardSurface(
         {...(clients.providerController === undefined
           ? {}
           : { providerController: clients.providerController })}
-        threadId={decodeChatThreadId(String(sourceContext.threadId))}
+        threadId={decodeThreadId(String(sourceContext.threadId))}
       />
     );
   }
@@ -122,7 +120,7 @@ function buildCardSurface(
           ? {}
           : { providerController: clients.providerController })}
         threadClient={workThreadClient}
-        threadId={decodeWorkThreadId(String(sourceContext.threadId))}
+        threadId={decodeThreadId(String(sourceContext.threadId))}
         title={entry.title}
         {...(clients.workTurnClient === undefined ? {} : { turnClient: clients.workTurnClient })}
         {...(clients.workRequestClient === undefined
@@ -146,7 +144,7 @@ function buildCardSurface(
       {...(clients.codeReadCursorStore === undefined
         ? {}
         : { readCursorStore: clients.codeReadCursorStore })}
-      threadId={decodeCodeThreadId(String(sourceContext.threadId))}
+      threadId={decodeThreadId(String(sourceContext.threadId))}
       {...(clients.providerController === undefined
         ? {}
         : { providerController: clients.providerController })}
@@ -168,7 +166,7 @@ function ZenChatCardSurface(props: {
   readonly chatClient: ChatClient;
   readonly chatReadCursorStore: ChatReadCursorStore;
   readonly providerController?: ZenCardProviderView;
-  readonly threadId: ChatThreadId;
+  readonly threadId: ThreadId;
 }) {
   const controller = useChatController({
     // The App-level controller already refreshes navigation from the Machine
@@ -232,7 +230,7 @@ function ZenWorkCardSurface(props: {
   readonly requestClient?: WorkRequestClient;
   readonly serverUrl?: string;
   readonly threadClient: WorkThreadClient;
-  readonly threadId: WorkThreadId;
+  readonly threadId: ThreadId;
   readonly title: string;
   readonly turnClient?: WorkTurnClient;
   readonly windowCapability?: string;
@@ -283,7 +281,7 @@ function ZenCodeCardSurface(props: {
   readonly providerController?: ZenCardProviderView;
   readonly readCursorStore?: CodeReadCursorStore;
   readonly serverUrl?: string;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly windowCapability?: string;
 }) {
   const controller = useCodeController({

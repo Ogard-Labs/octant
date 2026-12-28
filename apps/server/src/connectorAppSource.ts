@@ -1,13 +1,9 @@
 import {
-  decodeChatThreadId,
-  decodeCodeThreadId,
-  decodeWorkThreadId,
-  type ChatThreadId,
+  decodeThreadId,
+  type ThreadId,
   type CodeConversationPage,
-  type CodeThreadId,
   type ThreadToolStep,
   type WindowId,
-  type WorkThreadId,
   type WorkTurnState,
 } from "@octant/contracts";
 import type { ConnectorAppRunRequest } from "@octant/contracts/connector-apps";
@@ -24,18 +20,18 @@ export interface ConnectorAppSourceDependencies {
   readonly readAuthority: ThreadReadAuthority;
   /** A Chat thread's attempts' tool steps, read once the read check passed. */
   readonly chatSteps: (
-    threadId: ChatThreadId,
+    threadId: ThreadId,
     attemptId: string,
   ) => ReadonlyArray<ThreadToolStep> | undefined;
   /** Every turn of a Work thread, under the window's read check. */
   readonly workTurns: (
     windowId: WindowId,
-    threadId: WorkThreadId,
+    threadId: ThreadId,
   ) => Promise<ReadonlyArray<WorkTurnState>>;
   /** One forward page of a Code thread's conversation, under the window's read check. */
   readonly codeConversation?: (
     windowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     afterCursor: number,
     limit: number,
   ) => CodeConversationPage | Promise<CodeConversationPage>;
@@ -89,18 +85,18 @@ async function stepDigest(
   request: Pick<ConnectorAppRunRequest, "mode" | "threadId" | "turnId" | "toolCallId">,
 ): Promise<string | undefined> {
   if (request.mode === "chat") {
-    const steps = dependencies.chatSteps(decodeChatThreadId(request.threadId), request.turnId);
+    const steps = dependencies.chatSteps(decodeThreadId(request.threadId), request.turnId);
     return steps?.find((step) => step.toolCallId === request.toolCallId)?.connectorApp?.pageDigest;
   }
   if (request.mode === "work") {
-    const turns = await dependencies.workTurns(windowId, decodeWorkThreadId(request.threadId));
+    const turns = await dependencies.workTurns(windowId, decodeThreadId(request.threadId));
     const turn = turns.find((candidate) => String(candidate.requestId) === request.turnId);
     return turn?.toolSteps?.find((step) => step.toolCallId === request.toolCallId)?.connectorApp
       ?.pageDigest;
   }
   const read = dependencies.codeConversation;
   if (read === undefined) return undefined;
-  const threadId = decodeCodeThreadId(request.threadId);
+  const threadId = decodeThreadId(request.threadId);
   let cursor = 0;
   for (;;) {
     const page = await read(windowId, threadId, cursor, CODE_CONVERSATION_PAGE);

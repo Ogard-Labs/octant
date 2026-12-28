@@ -3,7 +3,7 @@ import { Schema } from "effect";
 import {
   ProjectId,
   type AutomationRun,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeEventActor,
   decodeUtcTimestamp,
   type EventActor,
@@ -1820,7 +1820,7 @@ export class ScriptedWorkflowRunDriver {
         reason: "The thread was erased.",
       } as const;
     }
-    const threadId = decodeCodeThreadId(id);
+    const threadId = decodeThreadId(id);
     if (!this.#pullRequests?.threadInProject(threadId, run.started.projectId)) {
       return {
         outcome: "failed",

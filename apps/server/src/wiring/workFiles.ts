@@ -4,7 +4,7 @@ import { approvedWorkingFolderId, approvedWorkingFolderRoot } from "../approvedW
 import type { ProjectTerminalService } from "../code/projectTerminalService";
 import type { PreviewTarget } from "@octant/contracts/previews";
 import {
-  decodeCodeThreadId,
+  decodeThreadId,
   IMAGE_LIBRARY_SCOPE_ID,
   type ImageGenerationSaveResult,
   type ProjectId,
@@ -298,7 +298,7 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
         if (input.threadKind === "code-thread") {
           const view = await routeCodeService.read(
             input.windowId,
-            decodeCodeThreadId(String(input.scopeId)),
+            decodeThreadId(String(input.scopeId)),
           );
           return await saveGeneratedCodeImage({ ...input, view }, roots);
         }
@@ -479,7 +479,7 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
     postureResolver: (
       windowId: WindowId,
       projectId: ProjectId,
-      resolvedThreadId?: ReturnType<typeof decodeCodeThreadId>,
+      resolvedThreadId?: ReturnType<typeof decodeThreadId>,
     ): PreviewPosture => {
       const activeContext = resolvePreviewActiveContext(shellService.bootstrap(windowId), {
         projectId,
@@ -494,7 +494,7 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
       if (thread.executionPolicy === "full-access") return "full";
       return "approval-gated";
     },
-    codeThreadResolver: (threadId: ReturnType<typeof decodeCodeThreadId>) =>
+    codeThreadResolver: (threadId: ReturnType<typeof decodeThreadId>) =>
       persistence.readCodeThread(threadId),
     hostId: previewHostId,
     maxJsonBodySize: MAX_JSON_REQUEST_BODY_SIZE,

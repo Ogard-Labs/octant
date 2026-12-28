@@ -1,6 +1,6 @@
 import type { ThreadMentionClient } from "@octant/client-runtime";
 import type {
-  ChatThreadId,
+  ThreadId,
   MentionableThreadId,
   SideChatSidecar,
   ThreadMentionRequestId,
@@ -22,7 +22,7 @@ export interface SideChatPanelProps {
    * the sidecar is a real Chat thread rather than a second chat implementation.
    */
   readonly renderSidecar: (
-    sidecarThreadId: ChatThreadId,
+    sidecarThreadId: ThreadId,
     sidecar: SideChatSidecar,
     /**
      * What this Side Chat can read, in one sentence. The caller draws it only

@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { NonEmptyTrimmedString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
+import { ThreadId } from "./threadId";
 import {
-  ChatThreadId,
   ChatTranscriptSearchMatchRange,
   ChatTurnId,
   MAX_CHAT_TRANSCRIPT_SEARCH_HITS,
@@ -9,10 +9,8 @@ import {
   MAX_CHAT_TRANSCRIPT_SEARCH_SNIPPET_LENGTH,
 } from "./chat";
 import { CanvasId } from "./canvasIdentity";
-import { CodeThreadId } from "./code";
 import { CodeOperationId } from "./codeOperations";
 import { ProjectId } from "./projects";
-import { WorkThreadId } from "./workThreads";
 import { WorkTurnId } from "./workTurns";
 
 /**
@@ -37,7 +35,7 @@ const TranscriptSearchHitFields = {
 
 /** One Work message match: the turn whose prompt or reply holds the text. */
 export const WorkTranscriptSearchHit = Schema.Struct({
-  threadId: WorkThreadId,
+  threadId: ThreadId,
   turnId: WorkTurnId,
   ...TranscriptSearchHitFields,
 });
@@ -57,7 +55,7 @@ export type WorkTranscriptSearch = typeof WorkTranscriptSearch.Type;
  * prompt or reply holds the text.
  */
 export const CodeTranscriptSearchHit = Schema.Struct({
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   operationId: CodeOperationId,
   ...TranscriptSearchHitFields,
 });
@@ -123,7 +121,7 @@ const ThreadSearchHitFields = {
 
 export const ChatThreadSearchHit = Schema.Struct({
   mode: Schema.Literal("chat"),
-  threadId: ChatThreadId,
+  threadId: ThreadId,
   turnId: Schema.optional(ChatTurnId),
   ...ThreadSearchHitFields,
   // A Chat thread may sit in no Project.
@@ -132,14 +130,14 @@ export const ChatThreadSearchHit = Schema.Struct({
 
 export const WorkThreadSearchHit = Schema.Struct({
   mode: Schema.Literal("work"),
-  threadId: WorkThreadId,
+  threadId: ThreadId,
   turnId: Schema.optional(WorkTurnId),
   ...ThreadSearchHitFields,
 });
 
 export const CodeThreadSearchHit = Schema.Struct({
   mode: Schema.Literal("code"),
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   operationId: Schema.optional(CodeOperationId),
   ...ThreadSearchHitFields,
 });

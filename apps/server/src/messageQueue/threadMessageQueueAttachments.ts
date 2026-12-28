@@ -1,18 +1,14 @@
 import {
   ChatAttachmentId,
-  ChatThreadId,
+  ThreadId,
+  decodeThreadId,
   CodeAttachmentReference,
-  CodeThreadId,
   MAX_CHAT_TURN_ATTACHMENTS,
   MAX_CODE_TURN_ATTACHMENTS,
   MAX_WORK_TURN_ATTACHMENTS,
   ThreadQueueMessageId,
   UtcTimestamp,
   WorkAttachmentReference,
-  WorkThreadId,
-  decodeChatThreadId,
-  decodeCodeThreadId,
-  decodeWorkThreadId,
   type ChatAttachment,
 } from "@octant/contracts";
 import { Schema } from "effect";
@@ -34,7 +30,7 @@ import {
 } from "./threadMessageQueuePort";
 
 const chatReference = Schema.Struct({
-  chatThreadId: ChatThreadId,
+  chatThreadId: ThreadId,
   chatAttachmentId: ChatAttachmentId,
   displayName: Schema.String.pipe(
     Schema.check(Schema.isMinLength(1)),
@@ -50,7 +46,7 @@ const chatReference = Schema.Struct({
 const privateContext = Schema.Union([
   Schema.Struct({
     mode: Schema.Literal("chat"),
-    threadId: ChatThreadId,
+    threadId: ThreadId,
     messageId: ThreadQueueMessageId,
     attachments: Schema.Array(chatReference).pipe(
       Schema.check(Schema.isMaxLength(MAX_CHAT_TURN_ATTACHMENTS)),
@@ -58,7 +54,7 @@ const privateContext = Schema.Union([
   }),
   Schema.Struct({
     mode: Schema.Literal("code"),
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     messageId: ThreadQueueMessageId,
     attachments: Schema.Array(CodeAttachmentReference).pipe(
       Schema.check(Schema.isMaxLength(MAX_CODE_TURN_ATTACHMENTS)),
@@ -66,7 +62,7 @@ const privateContext = Schema.Union([
   }),
   Schema.Struct({
     mode: Schema.Literal("work"),
-    threadId: WorkThreadId,
+    threadId: ThreadId,
     messageId: ThreadQueueMessageId,
     attachments: Schema.Array(WorkAttachmentReference).pipe(
       Schema.check(Schema.isMaxLength(MAX_WORK_TURN_ATTACHMENTS)),
@@ -83,12 +79,12 @@ export interface ThreadMessageQueueAttachmentOptions {
   readonly codeStore: CodeAttachmentStore;
   readonly workStore: WorkAttachmentStore;
   readonly readChatAttachment: (
-    threadId: typeof ChatThreadId.Type,
+    threadId: typeof ThreadId.Type,
     attachmentId: typeof ChatAttachmentId.Type,
   ) => ChatAttachment | undefined;
   /** Rechecks turn and queue ownership under Chat admission before journaling and deleting bytes. */
   readonly discardChatAttachment?: (
-    threadId: typeof ChatThreadId.Type,
+    threadId: typeof ThreadId.Type,
     attachmentId: typeof ChatAttachmentId.Type,
   ) => Promise<void>;
   readonly isTurnOwned: (
@@ -150,7 +146,7 @@ export function createThreadMessageQueueAttachments(
     const messageId = input.messageId;
     switch (input.payload.mode) {
       case "chat": {
-        const threadId = decodeChatThreadId(input.scope.threadId);
+        const threadId = decodeThreadId(input.scope.threadId);
         const attachments: Array<typeof chatReference.Type> = [];
         for (const id of input.payload.attachmentIds ?? []) {
           const ref = options.readChatAttachment(threadId, id);
@@ -173,14 +169,14 @@ export function createThreadMessageQueueAttachments(
         return { mode: "chat", threadId, messageId, attachments };
       }
       case "code": {
-        const threadId = decodeCodeThreadId(input.scope.threadId);
+        const threadId = decodeThreadId(input.scope.threadId);
         const found = options.codeStore.peek(threadId, input.payload.attachmentIds ?? []);
         return found.status === "ok"
           ? { mode: "code", threadId, messageId, attachments: found.attachments }
           : undefined;
       }
       case "work": {
-        const threadId = decodeWorkThreadId(input.scope.threadId);
+        const threadId = decodeThreadId(input.scope.threadId);
         const found = options.workStore.peek(threadId, input.payload.attachmentIds ?? []);
         return found.status === "ok"
           ? { mode: "work", threadId, messageId, attachments: found.attachments }

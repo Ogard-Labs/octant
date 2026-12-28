@@ -6,7 +6,7 @@ import type {
   BindingRevisionId,
   CodeCheckoutId,
   CodeRepositoryId,
-  CodeThreadId,
+  ThreadId,
   ManagedRootGrantId,
   ProjectAction,
   ProjectId,
@@ -64,7 +64,7 @@ export interface ManagedWorktreeSetCreationInput {
   readonly projectId: ProjectId;
   readonly projectMainRoot: string;
   readonly bindingRevisionId: BindingRevisionId;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly branchIntent: string;
   readonly members: ReadonlyArray<ManagedWorktreeSetMemberInput>;
 }

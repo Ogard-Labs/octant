@@ -1,7 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { decodeCodeCheckoutId, decodeCodeThreadId } from "@octant/contracts/code";
+import { decodeThreadId } from "@octant/contracts/thread-id";
+import { decodeCodeCheckoutId } from "@octant/contracts/code";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { CodeContentStore } from "../code/codeContentStore";
 import { ServerCodeFiles } from "./serverCodeFiles";
@@ -13,7 +14,7 @@ import {
   type ThrowawaySshd,
 } from "./throwawaySshd.test-support";
 
-const threadId = decodeCodeThreadId("1a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c3d");
+const threadId = decodeThreadId("1a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c3d");
 const checkoutId = decodeCodeCheckoutId("6a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c3d");
 
 it("propagates cancellation to the current server read and skips further discovery", async () => {

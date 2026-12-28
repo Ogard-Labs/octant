@@ -9,18 +9,15 @@
 // is working, and a turn stopped before it replied is idle.
 
 import {
-  decodeChatThreadId,
-  decodeCodeThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeMessageSender,
-  decodeWorkThreadId,
   type ChatAttemptOutcome,
   type CodeRuntimeWorkState,
   type CodeThread,
-  type CodeThreadId,
   type MessageSender,
   type ThreadMessageSteered,
   type WorkThread,
-  type WorkThreadId,
   type WorkTurnState,
 } from "@octant/contracts";
 import { activeChatTurns, parkedStopReleased } from "@octant/domain";
@@ -70,7 +67,7 @@ type VisitorThreadState = Extract<VisitorThreadRead, { status: "found" }>["state
  * Whether a Code thread's turn runs or waits on the person, as its sidebar row
  * says. The projection this source reads does not hold it; the Code service does.
  */
-export type CodeTurnActivity = (threadId: CodeThreadId) => {
+export type CodeTurnActivity = (threadId: ThreadId) => {
   readonly executing?: boolean;
   readonly awaitingInput?: boolean;
 };
@@ -145,9 +142,9 @@ export function workVisitorState(
  */
 export interface WorkVisitorThreads {
   readonly thread: (
-    threadId: WorkThreadId,
+    threadId: ThreadId,
   ) => Pick<WorkThread, "title" | "lifecycle" | "providerHandoff"> | undefined;
-  readonly turns: (threadId: WorkThreadId) => ReadonlyArray<{
+  readonly turns: (threadId: ThreadId) => ReadonlyArray<{
     readonly requestId: WorkTurnState["requestId"];
     readonly turnId: string;
     readonly sender?: MessageSender | undefined;
@@ -160,7 +157,7 @@ export interface WorkVisitorThreads {
   }>;
   /** The reply an unsettled turn has streamed so far; the journaled transcript lacks it. */
   readonly liveReplyText: (requestId: WorkTurnState["requestId"]) => string | undefined;
-  readonly activity: (threadId: WorkThreadId) => WorkTurnActivity;
+  readonly activity: (threadId: ThreadId) => WorkTurnActivity;
 }
 
 /** A scheme word whose value is the part still being written. */
@@ -181,7 +178,7 @@ function readWork(work: WorkVisitorThreads | undefined, threadId: string): Visit
   if (work === undefined) return MISSING;
   let id;
   try {
-    id = decodeWorkThreadId(threadId);
+    id = decodeThreadId(threadId);
   } catch {
     return MISSING;
   }
@@ -263,7 +260,7 @@ function readCode(
 ): VisitorThreadRead {
   let id;
   try {
-    id = decodeCodeThreadId(threadId);
+    id = decodeThreadId(threadId);
   } catch {
     return MISSING;
   }
@@ -349,7 +346,7 @@ function readCode(
 function readChat(connection: SqliteConnection, threadId: string): VisitorThreadRead {
   let id;
   try {
-    id = decodeChatThreadId(threadId);
+    id = decodeThreadId(threadId);
   } catch {
     return MISSING;
   }

@@ -1,6 +1,6 @@
 import { actsAsHostPerson, type PrincipalKind } from "./remoteAccessPolicy";
 import type { OctantMode } from "@octant/contracts/modes";
-import type { CodeThreadId } from "@octant/contracts/code";
+import type { ThreadId } from "@octant/contracts/thread-id";
 import type { ProjectId, ProjectType } from "@octant/contracts/projects";
 import type {
   PreviewCapabilityFlags,
@@ -37,7 +37,7 @@ export interface PreviewAuthorityInput {
   // Optional: the active Code thread when mode is `code`. Lets the pure
   // authority policy fail closed across worktrees within the same Code
   // Project; the host still enforces worktree containment.
-  readonly activeThreadId?: CodeThreadId;
+  readonly activeThreadId?: ThreadId;
   readonly target: PreviewTarget;
 }
 
@@ -96,7 +96,7 @@ export interface PreviewHandoffAuthorityInput {
   readonly projectType: ProjectType;
   readonly activeProjectId: ProjectId;
   readonly activeHostId: PreviewHostId;
-  readonly activeThreadId?: CodeThreadId;
+  readonly activeThreadId?: ThreadId;
   readonly target: PreviewTarget;
   readonly posture: PreviewPosture;
   readonly principalKind: PrincipalKind;

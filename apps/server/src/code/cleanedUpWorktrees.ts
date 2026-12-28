@@ -4,7 +4,7 @@ import type {
   CodeCheckoutId,
   CodeCheckoutIdentity,
   CodeThread,
-  CodeThreadId,
+  ThreadId,
   RestoreCleanedUpWorktreeResult,
 } from "@octant/contracts";
 import type { CleanedUpWorktreeStanding } from "@octant/domain";
@@ -13,7 +13,7 @@ import type { ManagedWorktreeReclaimResult } from "./managedWorktreeReclaim";
 
 export interface CleanedUpWorktreesDependencies {
   readonly readCodeThreads: () => ReadonlyArray<CodeThread>;
-  readonly readCodeThread: (threadId: CodeThreadId) => CodeThread | undefined;
+  readonly readCodeThread: (threadId: ThreadId) => CodeThread | undefined;
   readonly readCodeCheckout: (checkoutId: CodeCheckoutId) => CodeCheckoutIdentity | undefined;
   readonly loadReceipt: (receiptId: string) => Promise<ManagedWorktreeReceipt | undefined>;
   readonly restore: (
@@ -141,7 +141,7 @@ export function createCleanedUpWorktrees(dependencies: CleanedUpWorktreesDepende
       return listed;
     },
 
-    async restore(threadId: CodeThreadId): Promise<RestoreCleanedUpWorktreeResult> {
+    async restore(threadId: ThreadId): Promise<RestoreCleanedUpWorktreeResult> {
       const thread = dependencies.readCodeThread(threadId);
       if (thread === undefined) return cleanedUpRefusal("not-found");
       const receipt = await receiptOf(thread);
@@ -168,7 +168,7 @@ export type CleanedUpWorktrees = ReturnType<typeof createCleanedUpWorktrees>;
 function mapRefusal(
   result: ManagedWorktreeReclaimResult,
   receipt: ManagedWorktreeReceipt,
-  threadId?: CodeThreadId,
+  threadId?: ThreadId,
 ): RestoreCleanedUpWorktreeResult {
   if (result.status === "restored" && threadId !== undefined) {
     return { kind: "cleaned-up-worktree-restored", threadId };

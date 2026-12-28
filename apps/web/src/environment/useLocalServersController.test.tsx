@@ -1,5 +1,5 @@
 import type {
-  CodeThreadId,
+  ThreadId,
   LocalServerCommand,
   LocalServerCommandResult,
   LocalServerListenerId,
@@ -9,7 +9,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useLocalServersController } from "./useLocalServersController";
 
-const threadId = "00000000-0000-4000-8000-000000000901" as CodeThreadId;
+const threadId = "00000000-0000-4000-8000-000000000901" as ThreadId;
 const projectId = "00000000-0000-4000-8000-000000000902" as ProjectId;
 const listenerId = "lsn_0123456789abcdef0123456789abcdef" as LocalServerListenerId;
 

@@ -10,7 +10,7 @@ import {
   type CodePlannerProposalOutcome,
   type CodePlannerView,
   type CodeThread,
-  type CodeThreadId,
+  type ThreadId,
   type ProviderExecutionPolicy,
 } from "@octant/contracts";
 import { deriveDeliveryBranch } from "@octant/domain";
@@ -222,7 +222,7 @@ export async function declineCoordinatorProposal(input: {
 }
 
 export interface CoordinatorProposalNotStartedWorker {
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly title: string;
   readonly message: string;
 }

@@ -2,13 +2,13 @@ import {
   decodeCodeCheckoutId,
   decodeCodeRepositoryTestDefinition,
   decodeCodeRepositoryTestRun,
-  decodeCodeThreadId,
+  decodeThreadId,
 } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { RepositoryTestRuns } from "./repositoryTestRuns";
 
 const input = {
-  threadId: decodeCodeThreadId("30000000-0000-4000-8000-000000000001"),
+  threadId: decodeThreadId("30000000-0000-4000-8000-000000000001"),
   checkoutId: decodeCodeCheckoutId("40000000-0000-4000-8000-000000000001"),
   runId: "50000000-0000-4000-8000-000000000001",
   executionPolicy: "full-access",
@@ -76,7 +76,7 @@ describe("repository test lifetime", () => {
     expect(
       runs.cancel({
         ...owner,
-        threadId: decodeCodeThreadId("30000000-0000-4000-8000-000000000002"),
+        threadId: decodeThreadId("30000000-0000-4000-8000-000000000002"),
       }),
     ).toBe(false);
     expect(tests.head.mock.calls[0]?.[0]?.aborted).toBe(false);

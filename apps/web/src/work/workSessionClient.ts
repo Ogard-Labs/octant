@@ -4,7 +4,7 @@ import {
   StopWorkLiveTasksResult,
   WorkLiveTasks,
   WorkNativeSessions,
-  type WorkThreadId,
+  type ThreadId,
 } from "@octant/contracts";
 import type { ThreadSessionClient } from "../code/codeSessionClient";
 
@@ -17,7 +17,7 @@ export function createWorkSessionClient(options: {
   readonly serverUrl: string;
   readonly windowCapability: string;
   readonly fetch?: typeof fetch;
-}): ThreadSessionClient<WorkThreadId> {
+}): ThreadSessionClient<ThreadId> {
   const request = options.fetch ?? globalThis.fetch;
   const base = options.serverUrl.replace(/\/$/, "");
   const headers = { "x-octant-window-capability": options.windowCapability };

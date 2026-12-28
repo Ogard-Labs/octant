@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import {
   decodeCodeOperationId,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProviderSessionId,
   decodeUtcTimestamp,
   type CodeFailure,
@@ -739,7 +739,7 @@ export function createScriptedWorkflowCodeLaunchPort(
           {
             kind: "start-provider-turn",
             operationId: decodeCodeOperationId(identity.operationId),
-            threadId: decodeCodeThreadId(input.threadId),
+            threadId: decodeThreadId(input.threadId),
             checkoutId: thread.checkoutId,
             // The claim's requested session; Code may take up another, which the receipt never records.
             sessionId: decodeProviderSessionId(identity.sessionId),

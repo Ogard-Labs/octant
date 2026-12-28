@@ -10,7 +10,7 @@ import {
   type ProviderContextBlock,
   type ProviderInstanceId,
   type ProviderModelId,
-  type WorkThreadId,
+  type ThreadId,
 } from "@octant/contracts";
 import type { OctantInstructionsBlock } from "../octantInstructions/octantInstructionsStore";
 import { reduceContextToBudget } from "@octant/domain/context-policy";
@@ -74,7 +74,7 @@ export interface WorkTurnContextContribution {
  * contents are required; if they cannot fit, the turn is refused.
  */
 export function planWorkTurnContext(input: {
-  readonly threadId: WorkThreadId;
+  readonly threadId: ThreadId;
   readonly providerInstanceId: ProviderInstanceId | string;
   readonly modelId: ProviderModelId | string;
   readonly uuid: () => string;

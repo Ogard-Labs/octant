@@ -1,7 +1,5 @@
 import {
-  decodeChatThreadId,
-  decodeCodeThreadId,
-  decodeWorkThreadId,
+  decodeThreadId,
   type ChatThread,
   type CodeThread,
   type Project,
@@ -40,7 +38,7 @@ export function createPersistedExtensionActivationPolicy(
     thread: (scope) => {
       if (scope.threadId === null) return { allowed: true, revision: 0 };
       if (scope.mode === "chat") {
-        const thread = records.readChatThread(decodeChatThreadId(scope.threadId));
+        const thread = records.readChatThread(decodeThreadId(scope.threadId));
         return {
           allowed:
             thread?.lifecycle === "active" &&
@@ -50,13 +48,13 @@ export function createPersistedExtensionActivationPolicy(
         };
       }
       if (scope.mode === "work") {
-        const thread = records.readWorkThread(decodeWorkThreadId(scope.threadId));
+        const thread = records.readWorkThread(decodeThreadId(scope.threadId));
         return {
           allowed: thread?.lifecycle === "active" && thread.projectId === scope.projectId,
           revision: Number(thread?.version ?? 0),
         };
       }
-      const thread = records.readCodeThread(decodeCodeThreadId(scope.threadId));
+      const thread = records.readCodeThread(decodeThreadId(scope.threadId));
       return {
         allowed: thread?.lifecycle === "active" && thread.projectId === scope.projectId,
         revision: Number(thread?.version ?? 0),

@@ -3,7 +3,7 @@ import { mkdtemp, writeFile, rm, symlink, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { decodeCodeThreadId, decodeCodeCheckoutId } from "@octant/contracts";
+import { decodeThreadId, decodeCodeCheckoutId } from "@octant/contracts";
 import { languageEditPreview } from "./languageEditPreview";
 import { liveCodeTestSourcePort } from "./codeDirectoryPort";
 
@@ -20,7 +20,7 @@ describe("reviewed language edits", () => {
       const input = {
         root,
         port: liveCodeTestSourcePort,
-        threadId: decodeCodeThreadId("20000000-0000-4000-8000-000000000001"),
+        threadId: decodeThreadId("20000000-0000-4000-8000-000000000001"),
         checkoutId: decodeCodeCheckoutId("30000000-0000-4000-8000-000000000001"),
         current: () => true,
         openText: (_uri: string) => undefined as string | undefined,

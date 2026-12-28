@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   decodeChatAttachmentId,
-  decodeChatThreadId,
-  type ChatThreadId,
+  decodeThreadId,
+  type ThreadId,
   type ChatAttachmentId,
 } from "@octant/contracts";
 import {
@@ -17,9 +17,9 @@ import {
 let root: string;
 let store: ChatAttachmentStore;
 
-const makeThreadId = (n: number): ChatThreadId => {
+const makeThreadId = (n: number): ThreadId => {
   const hex = n.toString(16).padStart(12, "0");
-  return decodeChatThreadId(`00000000-0000-4000-8000-${hex}`);
+  return decodeThreadId(`00000000-0000-4000-8000-${hex}`);
 };
 
 const makeAttachmentId = (n: number): ChatAttachmentId => {
@@ -59,7 +59,7 @@ describe("path traversal protection", () => {
 
     await expect(
       store.stage({
-        chatThreadId: "../../../escape" as ChatThreadId,
+        chatThreadId: "../../../escape" as ThreadId,
         chatAttachmentId: attachmentId,
         displayName: "payload.bin",
         bytes: new Uint8Array([1]),
@@ -353,7 +353,7 @@ describe("stage, finalize, and read lifecycle", () => {
 
     const finalized = await store.finalize(staged);
 
-    const decodedThread = decodeChatThreadId(finalized.chatThreadId);
+    const decodedThread = decodeThreadId(finalized.chatThreadId);
     const decodedAtt = decodeChatAttachmentId(finalized.chatAttachmentId);
 
     expect(decodedThread).toBe(finalized.chatThreadId);
@@ -415,7 +415,7 @@ describe("stage, finalize, and read lifecycle", () => {
     await expect(
       store.read({
         ...finalized,
-        chatThreadId: "../../../escape" as ChatThreadId,
+        chatThreadId: "../../../escape" as ThreadId,
       }),
     ).rejects.toThrow();
   });
@@ -603,7 +603,7 @@ describe("purgeThread", () => {
   });
 
   it("rejects forged thread IDs before purge", async () => {
-    await expect(store.purgeThread("../../../escape" as ChatThreadId)).rejects.toThrow();
+    await expect(store.purgeThread("../../../escape" as ThreadId)).rejects.toThrow();
   });
 
   it("purgeThread is safe when called for a non-existent thread", async () => {
@@ -614,7 +614,7 @@ describe("purgeThread", () => {
 
 describe("queued attachment ownership", () => {
   const owner = "queued-message-1";
-  async function finalized(threadId: ChatThreadId, attachmentId: ChatAttachmentId) {
+  async function finalized(threadId: ThreadId, attachmentId: ChatAttachmentId) {
     return store.finalize(
       await store.stage({
         chatThreadId: threadId,

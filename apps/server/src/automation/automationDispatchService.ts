@@ -3,7 +3,7 @@ import {
   automationIsFollowUp,
   automationRunsInThread,
   decodeAutomationCancelRunRequestId,
-  decodeChatThreadId,
+  decodeThreadId,
   decodeProviderInstanceId,
   decodeProviderModelId,
   personalSignInRefusals,
@@ -18,8 +18,6 @@ import {
   type AutomationRuntimeFailureReason,
   type AutomationRuntimeLaunchClaim,
   type AutomationThreadId,
-  type CodeThreadId,
-  type WorkThreadId,
   type UtcTimestamp,
   type WindowId,
 } from "@octant/contracts";
@@ -812,26 +810,26 @@ export class AutomationDispatchService implements AutomationDispatchPort {
     definition: AutomationThreadDefinition,
     run: AutomationThreadRun,
   ): Promise<AutomationThreadId | undefined> {
-    const threadId = automationThreadIdForOccurrence(String(run.occurrenceKey));
+    const threadId = decodeThreadId(automationThreadIdForOccurrence(String(run.occurrenceKey)));
     const title = automationThreadTitle(definition.displayName);
     const mode = run.definitionSnapshot.mode;
     const outcome =
       mode === "code"
         ? await this.#code.createApprovalGatedThread({
             run,
-            threadId: threadId as unknown as CodeThreadId,
+            threadId,
             title,
             scopeId: ROUTINE_HOST_SCOPE_ID,
           })
         : mode === "chat" && this.#chat !== undefined
           ? await this.#chat.createThread({
               run,
-              threadId: decodeChatThreadId(String(threadId)),
+              threadId,
               title,
             })
           : await this.#work.createThread({
               run,
-              threadId: threadId as unknown as WorkThreadId,
+              threadId,
               title,
               scopeId: ROUTINE_HOST_SCOPE_ID,
             });
@@ -937,10 +935,11 @@ export class AutomationDispatchService implements AutomationDispatchPort {
     if (latest?.cancellationTombstone !== undefined) {
       return { kind: "failed", reason: "cancelled", message: "Automation run was cancelled." };
     }
+    const threadId = decodeThreadId(intent.threadId);
     if (run.definitionSnapshot.mode === "code") {
       return this.#code.startOrRecoverFirstTurn({
         run,
-        threadId: intent.threadId as unknown as CodeThreadId,
+        threadId,
         firstTurnRequestId: run.firstTurnRequestId,
         promptDigest: intent.promptDigest,
         scopeId: turnScopeId ?? ROUTINE_HOST_SCOPE_ID,
@@ -949,7 +948,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
     if (run.definitionSnapshot.mode === "chat" && this.#chat !== undefined) {
       return this.#chat.startOrRecoverFirstTurn({
         run,
-        threadId: decodeChatThreadId(String(intent.threadId)),
+        threadId,
         firstTurnRequestId: run.firstTurnRequestId,
         promptDigest: intent.promptDigest,
         ...(turnScopeId === undefined ? {} : { windowId: turnScopeId }),
@@ -957,7 +956,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
     }
     return this.#work.startOrRecoverFirstTurn({
       run,
-      threadId: intent.threadId as unknown as WorkThreadId,
+      threadId,
       firstTurnRequestId: run.firstTurnRequestId,
       promptDigest: intent.promptDigest,
       scopeId: turnScopeId ?? ROUTINE_HOST_SCOPE_ID,

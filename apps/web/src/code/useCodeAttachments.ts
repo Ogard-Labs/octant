@@ -5,7 +5,7 @@ import {
   decodeCodeAttachmentId,
   type CodeAttachmentId,
   type CodeAttachmentReference,
-  type CodeThreadId,
+  type ThreadId,
 } from "@octant/contracts";
 import type { CodeClient } from "@octant/client-runtime";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -33,7 +33,7 @@ interface DetachedCodeAttachment {
   readonly attachment: StagedCodeAttachment;
   readonly client: Pick<CodeClient, "discardAttachment">;
   readonly inFlight: boolean;
-  readonly threadId: CodeThreadId | undefined;
+  readonly threadId: ThreadId | undefined;
 }
 
 export interface CodeAttachments {
@@ -86,7 +86,7 @@ export { attachmentMediaType, isImageAttachment };
  */
 export function useCodeAttachments(input: {
   readonly client: Pick<CodeClient, "putAttachment" | "discardAttachment">;
-  readonly threadId: CodeThreadId | undefined;
+  readonly threadId: ThreadId | undefined;
 }): CodeAttachments {
   const { client, threadId } = input;
   const [staged, setStaged] = useState<ReadonlyArray<StagedCodeAttachment>>([]);
@@ -151,7 +151,7 @@ export function useCodeAttachments(input: {
   }, []);
 
   const stageFile = useCallback(
-    async (file: File, owner: CodeThreadId): Promise<StagedCodeAttachment> => {
+    async (file: File, owner: ThreadId): Promise<StagedCodeAttachment> => {
       const mediaType = attachmentMediaType(file);
       const image = IMAGES.has(mediaType);
       const attachmentId = decodeCodeAttachmentId(globalThis.crypto.randomUUID());

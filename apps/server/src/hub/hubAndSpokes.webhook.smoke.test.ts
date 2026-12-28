@@ -23,7 +23,7 @@ import {
   AUTOMATION_WEBHOOK_SOURCE_ID,
   EventActor,
   decodeAutomationCommand,
-  decodeWorkThreadId,
+  decodeThreadId,
   type HubGrant,
   type UtcTimestamp,
 } from "@octant/contracts";
@@ -194,7 +194,7 @@ describe("webhook triggers through the hub", () => {
           if (typeof raw !== "object" || raw === null || !("threadId" in raw)) {
             throw new Error("Missing created work thread identity.");
           }
-          const threadId = decodeWorkThreadId(raw.threadId);
+          const threadId = decodeThreadId(raw.threadId);
           launchedThreads.push(String(threadId));
           return { kind: "thread-created", thread: { id: threadId } };
         },

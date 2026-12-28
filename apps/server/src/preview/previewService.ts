@@ -8,7 +8,7 @@ import { randomUUID } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
 import { Schema } from "effect";
 import type { OctantMode } from "@octant/contracts/modes";
-import type { CodeThreadId } from "@octant/contracts/code";
+import type { ThreadId } from "@octant/contracts/thread-id";
 import type { ProjectId, ProjectType } from "@octant/contracts/projects";
 import {
   PreviewChunkSequence,
@@ -99,7 +99,7 @@ export interface PreviewAuthorityContext {
   readonly projectType: ProjectType;
   readonly activeProjectId: ProjectId;
   readonly activeHostId: PreviewHostId;
-  readonly activeThreadId?: CodeThreadId;
+  readonly activeThreadId?: ThreadId;
   readonly localWindowId?: WindowId;
   readonly posture: PreviewPosture;
 }

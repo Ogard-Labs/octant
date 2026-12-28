@@ -8,7 +8,8 @@ import {
   ThreadQueueMessageId,
   decodeMentionableThreadId,
   decodeUtcTimestamp,
-  decodeWorkThreadId,
+  decodeThreadId,
+  type ThreadId,
   type ForkWorkThreadCommand,
   type MessageSender,
   type ProviderModelOption,
@@ -21,7 +22,6 @@ import {
   type WorkAccess,
   type WorkThread,
   type WorkThreadCommand,
-  type WorkThreadId,
 } from "@octant/contracts";
 import {
   accessLevelName,
@@ -81,7 +81,7 @@ export interface WorkThreadLifecycleDeps {
   readonly clock: () => string;
   /** Search and paged reads of Work threads, under the tool's admission. */
   readonly reads: ThreadReadToolPort;
-  readonly readThread: (threadId: WorkThreadId) => WorkThread | undefined;
+  readonly readThread: (threadId: ThreadId) => WorkThread | undefined;
   /** The level the thread's running turn holds now, or its own when none runs. */
   readonly accessOf: (thread: WorkThread) => WorkAccess;
   /** One Work thread command, as the window; throws when the host refuses it. */
@@ -95,7 +95,7 @@ export interface WorkThreadLifecycleDeps {
   readonly createThread: (
     windowId: WindowId,
     input: {
-      readonly threadId: WorkThreadId;
+      readonly threadId: ThreadId;
       readonly projectId: WorkThread["projectId"];
       readonly title: string;
       readonly access: WorkAccess;
@@ -112,7 +112,7 @@ export interface WorkThreadLifecycleDeps {
   readonly startTurn: (
     windowId: WindowId,
     input: {
-      readonly threadId: WorkThreadId;
+      readonly threadId: ThreadId;
       readonly prompt: string;
       readonly attachmentIds?: ReadonlyArray<string>;
       /** Who wrote the message, for the turn's record. */
@@ -122,11 +122,11 @@ export interface WorkThreadLifecycleDeps {
   /** Stops the thread's running turn; `idle` when none runs. */
   readonly cancelRunningTurn: (
     windowId: WindowId,
-    threadId: WorkThreadId,
+    threadId: ThreadId,
   ) => Promise<"cancelled" | "idle">;
   /** The completed turn a fork carries through: the named one, or the newest. */
   readonly forkPoint: (
-    threadId: WorkThreadId,
+    threadId: ThreadId,
     requested: string | undefined,
   ) => ForkWorkThreadCommand["throughRequestId"] | undefined;
   readonly queue?: {
@@ -138,12 +138,12 @@ export interface WorkThreadLifecycleDeps {
     ) => Promise<ThreadMessageQueueResult>;
   };
   readonly questions?: {
-    readonly list: (threadId: WorkThreadId) => ReadonlyArray<WorkPendingQuestion>;
+    readonly list: (threadId: ThreadId) => ReadonlyArray<WorkPendingQuestion>;
     readonly answer: (
       windowId: WindowId,
       input: {
-        readonly callerThreadId: WorkThreadId;
-        readonly threadId: WorkThreadId;
+        readonly callerThreadId: ThreadId;
+        readonly threadId: ThreadId;
         readonly requestId: string;
         readonly answers: Readonly<Record<string, unknown>>;
       },
@@ -162,7 +162,7 @@ export interface WorkThreadLifecycleDeps {
   readonly stageAttachment?: (
     windowId: WindowId,
     input: {
-      readonly threadId: WorkThreadId;
+      readonly threadId: ThreadId;
       readonly displayName: string;
       readonly mediaType: string;
       readonly bytes: Uint8Array;
@@ -171,14 +171,14 @@ export interface WorkThreadLifecycleDeps {
   /** Drops a file staged for a turn that did not start. */
   readonly discardAttachment?: (
     windowId: WindowId,
-    threadId: WorkThreadId,
+    threadId: ThreadId,
     attachmentId: string,
   ) => Promise<void>;
   readonly recordExternalContentIngestion?: (
     input: RecordExternalContentIngestionInput,
   ) => ExternalContentIngestionResult;
   readonly askApproval?: (
-    callerThreadId: WorkThreadId,
+    callerThreadId: ThreadId,
     summary: string,
     signal?: AbortSignal,
   ) => Promise<"approved" | "denied" | "cancelled" | "expired" | "unavailable">;
@@ -259,7 +259,7 @@ export function createWorkThreadLifecyclePort(
 ): ThreadLifecycleToolPort {
   const discardStaged = async (
     windowId: WindowId,
-    threadId: WorkThreadId,
+    threadId: ThreadId,
     attachmentIds: ReadonlyArray<string>,
   ) => {
     for (const attachmentId of attachmentIds) {
@@ -268,7 +268,7 @@ export function createWorkThreadLifecyclePort(
   };
   const read = (id: string): WorkThread | undefined => {
     try {
-      return deps.readThread(decodeWorkThreadId(id));
+      return deps.readThread(decodeThreadId(id));
     } catch {
       return undefined;
     }
@@ -409,7 +409,7 @@ export function createWorkThreadLifecyclePort(
         "This action's details are too long to show whole in the approval, and an approval never covers text the person cannot read. Shorten the text (about 1.5 KB together) and ask again.",
       );
     }
-    const answer = await deps.askApproval(decodeWorkThreadId(callerThreadId), trimmed, signal);
+    const answer = await deps.askApproval(decodeThreadId(callerThreadId), trimmed, signal);
     if (answer !== "approved") {
       return fail(
         `action-${answer}`,
@@ -454,7 +454,7 @@ export function createWorkThreadLifecyclePort(
     started === "busy" ? fail("thread-busy", busyMessage) : fail("send-refused", started.refused);
   const cancelRunningTurn = async (
     windowId: WindowId,
-    threadId: WorkThreadId,
+    threadId: ThreadId,
   ): Promise<"cancelled" | "idle" | { readonly refused: string }> => {
     try {
       return await deps.cancelRunningTurn(windowId, threadId);
@@ -476,7 +476,7 @@ export function createWorkThreadLifecyclePort(
     }
   };
 
-  const queueScopeOf = (threadId: WorkThreadId): ThreadMessageQueueScope => ({
+  const queueScopeOf = (threadId: ThreadId): ThreadMessageQueueScope => ({
     mode: "work",
     threadId: decodeMentionableThreadId(String(threadId)),
   });
@@ -607,7 +607,7 @@ export function createWorkThreadLifecyclePort(
       if (gate !== undefined) return gate;
       const launched: Array<Record<string, unknown>> = [];
       for (const [index, spec] of threads.entries()) {
-        const threadId = decodeWorkThreadId(deps.uuid());
+        const threadId = decodeThreadId(deps.uuid());
         const resolvedSpec = resolvedSpecs[index];
         const targetProviderId =
           resolvedSpec?.targetProviderId ??
@@ -970,7 +970,7 @@ export function createWorkThreadLifecyclePort(
         signal,
       );
       if (gate !== undefined) return gate;
-      const forkThreadId = decodeWorkThreadId(deps.uuid());
+      const forkThreadId = decodeThreadId(deps.uuid());
       const refused = await runCommand(
         input.windowId,
         {
@@ -1152,7 +1152,7 @@ export function createWorkThreadLifecyclePort(
         if (!marked.ok) return marked.response;
       }
       const answered = await questions.answer(input.windowId, {
-        callerThreadId: decodeWorkThreadId(input.callerThreadId),
+        callerThreadId: decodeThreadId(input.callerThreadId),
         threadId: target.id,
         requestId: found.requestId,
         answers: input.answers,

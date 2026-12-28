@@ -3,7 +3,7 @@ import {
   decodeWorkBoardQuery,
   decodeWorkBoardView,
   decodeWorkThread,
-  decodeWorkThreadId,
+  decodeThreadId,
   decodeProjectId,
   type WorkBoardCard,
   type WorkBoardQuery,
@@ -24,12 +24,12 @@ import { WorkTurnProjection, hydrateWorkTurnProjectionFromJournal } from "./work
 const now = "2026-07-22T10:00:00.000Z";
 
 const ids = {
-  done: decodeWorkThreadId("00000000-0000-4000-8000-000000007001"),
-  waiting: decodeWorkThreadId("00000000-0000-4000-8000-000000007002"),
-  executing: decodeWorkThreadId("00000000-0000-4000-8000-000000007003"),
-  ready: decodeWorkThreadId("00000000-0000-4000-8000-000000007004"),
-  archived: decodeWorkThreadId("00000000-0000-4000-8000-000000007005"),
-  completed: decodeWorkThreadId("00000000-0000-4000-8000-000000007006"),
+  done: decodeThreadId("00000000-0000-4000-8000-000000007001"),
+  waiting: decodeThreadId("00000000-0000-4000-8000-000000007002"),
+  executing: decodeThreadId("00000000-0000-4000-8000-000000007003"),
+  ready: decodeThreadId("00000000-0000-4000-8000-000000007004"),
+  archived: decodeThreadId("00000000-0000-4000-8000-000000007005"),
+  completed: decodeThreadId("00000000-0000-4000-8000-000000007006"),
   projectA: decodeProjectId("00000000-0000-4000-8000-0000000070a1"),
   projectB: decodeProjectId("00000000-0000-4000-8000-0000000070a2"),
   providerA: "00000000-0000-4000-8000-000000007011",

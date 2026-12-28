@@ -3,11 +3,7 @@ import {
   type CodeFileListingClient,
   type FileMentionClient,
 } from "@octant/client-runtime";
-import {
-  decodeFileMentionRequestId,
-  type CodeCheckoutId,
-  type CodeThreadId,
-} from "@octant/contracts";
+import { decodeFileMentionRequestId, type CodeCheckoutId, type ThreadId } from "@octant/contracts";
 import { reconcileFileMentionPaths } from "@octant/domain";
 import { File, Folder } from "../ui/icons";
 import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
@@ -27,7 +23,7 @@ export interface CodePathMentionsOptions {
   readonly client?: CodeFileListingClient;
   /** Lists files in the Project's extra folders, which the checkout listing does not. */
   readonly mentionClient?: FileMentionClient;
-  readonly threadId?: CodeThreadId | undefined;
+  readonly threadId?: ThreadId | undefined;
   readonly checkoutId?: CodeCheckoutId | undefined;
   readonly draft: string;
   readonly onDraftChange: (draft: string, caretIndex: number) => void;

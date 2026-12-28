@@ -15,7 +15,8 @@ import type {
   NavigatorAssistantSnapshot,
   SettingsDeepLink,
 } from "@octant/contracts";
-import type { ChatThreadId, ChatThreadView } from "@octant/contracts/chat";
+import type { ThreadId } from "@octant/contracts/thread-id";
+import type { ChatThreadView } from "@octant/contracts/chat";
 import type { ProviderRegistrySnapshot } from "@octant/contracts/providers";
 import type { PickerGroup } from "@octant/domain";
 import {
@@ -499,7 +500,7 @@ function NavigatorConversation(props: {
   readonly takeFocus: boolean;
   readonly onTurnSettled: { readonly current: () => void };
   readonly pageThread?: ChatWorkspacePageThread;
-  readonly threadId: ChatThreadId;
+  readonly threadId: ThreadId;
 }) {
   const controller = useChatController({
     // The App-level controller already refreshes navigation; this one only

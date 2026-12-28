@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import {
   decodeAgentRunParentThreadId,
   decodeThreadId,
+  type ThreadId,
   decodeProjectId,
   decodeWindowId,
   type WindowId,
@@ -15,7 +16,6 @@ import {
   type ProjectSummary,
   type ServiceOffer,
   type WorkThread,
-  type WorkThreadId,
 } from "@octant/contracts";
 import type { ClientPrincipal } from "../clientPrincipal";
 import { createWorkOverviewRouteHandler } from "../workOverviewRoutes";
@@ -623,7 +623,7 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
     readPositions: (mode) => deps.threadReadPositionService.positions(mode),
     windowAuthorityStore,
   });
-  const observeWorkBoardRuntime = (threadId: WorkThreadId): WorkBoardRuntimeActivity => {
+  const observeWorkBoardRuntime = (threadId: ThreadId): WorkBoardRuntimeActivity => {
     const activity = observeWorkThreadRuntime(threadId) ?? {
       executing: false,
       awaitingInput: false,

@@ -4,8 +4,7 @@ import { join } from "node:path";
 import {
   decodeCodeCheckoutId,
   decodeCodeRelativePath,
-  decodeCodeThreadId,
-  decodeWorkThreadId,
+  decodeThreadId,
   type CodeCheckoutIdentity,
   type ProviderDriverKind,
   type RepoLessonFileName,
@@ -84,7 +83,7 @@ export function repoLessonRoots(deps: {
       )
         return;
       if (scope.threadKind === "code-thread") {
-        const id = decodeCodeThreadId(String(scope.scopeId));
+        const id = decodeThreadId(String(scope.scopeId));
         const { checkout: primary, thread } = await deps.code.read(windowId, id);
         const linked = findingCheckout !== undefined && findingCheckout !== String(primary.id);
         const checkout = linked
@@ -145,7 +144,7 @@ export function repoLessonRoots(deps: {
           },
         };
       }
-      const id = decodeWorkThreadId(String(scope.scopeId));
+      const id = decodeThreadId(String(scope.scopeId));
       const thread = deps.workThreads.read(id);
       if (thread?.lifecycle !== "active" || thread.completionConfirmed === true) return;
       const project = persistence.readProject(thread.projectId);

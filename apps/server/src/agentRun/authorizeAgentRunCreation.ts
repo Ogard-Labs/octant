@@ -1,9 +1,8 @@
 import { readAgentThread } from "../threadReadAuthority";
 import { readToolEnabledChatThread } from "../chat/chatToolAuthority";
 import {
-  decodeChatThreadId,
-  decodeCodeThreadId,
-  decodeWorkThreadId,
+  decodeThreadId,
+  type ThreadId,
   DEFAULT_WORK_ACCESS,
   personalSignInRefusals,
   type AgentRun,
@@ -17,7 +16,6 @@ import {
   type WindowId,
   type WorkAccess,
   type WorkThread,
-  type WorkThreadId,
   type WorkspaceLayoutNode,
 } from "@octant/contracts";
 import {
@@ -59,7 +57,7 @@ const chatParentLiveGrant = (): AgentRunAuthority =>
   });
 
 type WorkThreadReader = (
-  threadId: WorkThreadId,
+  threadId: ThreadId,
 ) => Pick<WorkThread, "access" | "fullAccessSandbox"> | undefined;
 
 /**
@@ -445,7 +443,7 @@ export function scheduledAgentRunLiveAuthority(
       try {
         const thread = readToolEnabledChatThread(
           input.persistence,
-          decodeChatThreadId(String(input.run.parentThreadId)),
+          decodeThreadId(String(input.run.parentThreadId)),
         );
         return thread?.lifecycle === "active" ? chatParentLiveGrant() : undefined;
       } catch {
@@ -457,8 +455,7 @@ export function scheduledAgentRunLiveAuthority(
         access: DEFAULT_WORK_ACCESS,
       };
       try {
-        thread =
-          input.readWorkThread?.(decodeWorkThreadId(String(input.run.parentThreadId))) ?? thread;
+        thread = input.readWorkThread?.(decodeThreadId(String(input.run.parentThreadId))) ?? thread;
       } catch {
         thread = { access: DEFAULT_WORK_ACCESS };
       }
@@ -472,7 +469,7 @@ export function scheduledAgentRunLiveAuthority(
       let codeThread;
       try {
         codeThread = input.persistence.readCodeThread(
-          decodeCodeThreadId(String(input.run.parentThreadId)),
+          decodeThreadId(String(input.run.parentThreadId)),
         );
       } catch {
         return undefined;

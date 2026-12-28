@@ -7,7 +7,7 @@ import {
   decodeChatAttemptId,
   decodeChatCitationId,
   decodeChatContentId,
-  decodeChatThreadId,
+  decodeThreadId,
   decodeChatTurnId,
   decodeContextSubjectRef,
   decodeProviderInstanceId,
@@ -33,7 +33,7 @@ import { createWebSearchTools } from "./research/webSearchTools";
 
 const now = "2026-07-19T22:00:00.000Z";
 const providerInstanceId = decodeProviderInstanceId("82000000-0000-4000-8000-000000000003");
-const threadId = decodeChatThreadId("82000000-0000-4000-8000-000000000010");
+const threadId = decodeThreadId("82000000-0000-4000-8000-000000000010");
 const turnId = decodeChatTurnId("82000000-0000-4000-8000-000000000020");
 const attemptId = decodeChatAttemptId("82000000-0000-4000-8000-000000000021");
 const sessionId = decodeProviderSessionId("82000000-0000-4000-8000-000000000041");

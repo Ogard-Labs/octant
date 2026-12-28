@@ -1,4 +1,4 @@
-import type { CodeAttachmentReference, CodeThreadId } from "@octant/contracts";
+import type { CodeAttachmentReference, ThreadId } from "@octant/contracts";
 import type { CodeClient } from "@octant/client-runtime";
 import { useMemo } from "react";
 import { SentAttachmentStrip } from "../composer/SentAttachmentStrip";
@@ -12,7 +12,7 @@ export type CodeAttachmentReader = Pick<CodeClient, "attachment">;
 export function CodeAttachmentGallery(props: {
   readonly attachments: ReadonlyArray<CodeAttachmentReference>;
   readonly client?: CodeAttachmentReader;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
 }) {
   const { attachments, client, threadId } = props;
   const entries = useMemo(

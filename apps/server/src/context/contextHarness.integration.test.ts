@@ -13,7 +13,7 @@ import {
 import { deriveCatalogEpoch, type CapabilityCatalogEntry } from "./capabilityCatalog";
 import { observeWorkContext, publishWorkContext } from "../work/workContextInspection";
 import { planWorkTurnContext } from "../work/workTurnContext";
-import { decodeWorkThreadId } from "@octant/contracts";
+import { decodeThreadId } from "@octant/contracts";
 import { ContextHarnessService } from "./contextHarnessService";
 import { purgeContextSubjectContent } from "../persistence/contextProjection";
 import { Journal } from "../persistence/journal";
@@ -51,7 +51,7 @@ describe("ContextHarnessService integration", () => {
       release = resolve;
     });
     const plan = planWorkTurnContext({
-      threadId: decodeWorkThreadId("81000000-0000-4000-8000-000000000010"),
+      threadId: decodeThreadId("81000000-0000-4000-8000-000000000010"),
       providerInstanceId,
       modelId: "model-a",
       createdAt: now,
@@ -89,7 +89,7 @@ describe("ContextHarnessService integration", () => {
   it("plans Work against the model's resolved window, and a person's window over the driver's", async () => {
     const plan = (n: { value: number }) => {
       const planned = planWorkTurnContext({
-        threadId: decodeWorkThreadId("81000000-0000-4000-8000-000000000010"),
+        threadId: decodeThreadId("81000000-0000-4000-8000-000000000010"),
         providerInstanceId,
         modelId: "model-a",
         createdAt: now,
@@ -157,7 +157,7 @@ describe("ContextHarnessService integration", () => {
     const fixture = createFixture();
     let n = 0;
     const plan = planWorkTurnContext({
-      threadId: decodeWorkThreadId("81000000-0000-4000-8000-000000000010"),
+      threadId: decodeThreadId("81000000-0000-4000-8000-000000000010"),
       providerInstanceId,
       modelId: "model-a",
       createdAt: now,
@@ -215,7 +215,7 @@ describe("ContextHarnessService integration", () => {
     const fixture = createFixture();
     let n = 0;
     const plan = planWorkTurnContext({
-      threadId: decodeWorkThreadId("81000000-0000-4000-8000-000000000010"),
+      threadId: decodeThreadId("81000000-0000-4000-8000-000000000010"),
       providerInstanceId,
       modelId: "model-a",
       createdAt: now,
@@ -278,7 +278,7 @@ describe("ContextHarnessService integration", () => {
     const fixture = createFixture();
     let n = 0;
     const plan = planWorkTurnContext({
-      threadId: decodeWorkThreadId("81000000-0000-4000-8000-000000000010"),
+      threadId: decodeThreadId("81000000-0000-4000-8000-000000000010"),
       providerInstanceId,
       modelId: "model-a",
       createdAt: now,

@@ -1,8 +1,8 @@
 import {
   decodeChatAttachmentId,
-  decodeChatThreadId,
+  decodeThreadId,
+  type ThreadId,
   type ChatAttachmentId,
-  type ChatThreadId,
 } from "@octant/contracts";
 import {
   ManagedAttachmentStore,
@@ -45,7 +45,7 @@ export class ChatAttachmentEmpty extends Error {
 }
 
 export interface ChatAttachmentStaged {
-  readonly chatThreadId: ChatThreadId;
+  readonly chatThreadId: ThreadId;
   readonly chatAttachmentId: ChatAttachmentId;
   readonly displayName: string;
   readonly size: number;
@@ -54,7 +54,7 @@ export interface ChatAttachmentStaged {
 }
 
 export interface ChatAttachmentFinalized {
-  readonly chatThreadId: ChatThreadId;
+  readonly chatThreadId: ThreadId;
   readonly chatAttachmentId: ChatAttachmentId;
   readonly displayName: string;
   readonly size: number;
@@ -64,7 +64,7 @@ export interface ChatAttachmentFinalized {
 
 export interface ChatAttachmentRecoveryOptions {
   readonly isFinalizedAttachmentReferenced?: (
-    threadId: ChatThreadId,
+    threadId: ThreadId,
     attachmentId: ChatAttachmentId,
   ) => boolean;
 }
@@ -73,7 +73,7 @@ function chatManagedStore(dataDirectory: string): ManagedAttachmentStore {
   return new ManagedAttachmentStore(dataDirectory, {
     scopesDirectory: "threads",
     maxBytes: MAX_CHAT_ATTACHMENT_BYTES,
-    decodeScopeId: (value) => String(decodeChatThreadId(value)),
+    decodeScopeId: (value) => String(decodeThreadId(value)),
     decodeAttachmentId: (value) => String(decodeChatAttachmentId(value)),
     tooLarge: (byteLength) => new ChatAttachmentTooLarge(byteLength),
     empty: () => new ChatAttachmentEmpty(),
@@ -102,7 +102,7 @@ export class ChatAttachmentStore {
   }
 
   async stage(input: {
-    readonly chatThreadId: ChatThreadId;
+    readonly chatThreadId: ThreadId;
     readonly chatAttachmentId: ChatAttachmentId;
     readonly displayName: string;
     readonly bytes: Uint8Array;
@@ -116,7 +116,7 @@ export class ChatAttachmentStore {
       ...(input.signal === undefined ? {} : { signal: input.signal }),
     });
     return {
-      chatThreadId: decodeChatThreadId(staged.scopeId),
+      chatThreadId: decodeThreadId(staged.scopeId),
       chatAttachmentId: decodeChatAttachmentId(staged.attachmentId),
       displayName: staged.displayName,
       size: staged.size,
@@ -135,7 +135,7 @@ export class ChatAttachmentStore {
       stagedAt: staged.stagedAt,
     });
     return {
-      chatThreadId: decodeChatThreadId(finalized.scopeId),
+      chatThreadId: decodeThreadId(finalized.scopeId),
       chatAttachmentId: decodeChatAttachmentId(finalized.attachmentId),
       displayName: finalized.displayName,
       size: finalized.size,
@@ -146,7 +146,7 @@ export class ChatAttachmentStore {
 
   /** Whether the finalized attachment under this id holds exactly these bytes. */
   async holdsSame(input: {
-    readonly chatThreadId: ChatThreadId;
+    readonly chatThreadId: ThreadId;
     readonly chatAttachmentId: ChatAttachmentId;
     readonly displayName: string;
     readonly bytes: Uint8Array;
@@ -172,13 +172,13 @@ export class ChatAttachmentStore {
     });
   }
 
-  remove(threadId: ChatThreadId, attachmentId: ChatAttachmentId): Promise<void> {
+  remove(threadId: ThreadId, attachmentId: ChatAttachmentId): Promise<void> {
     return this.#store.remove(String(threadId), String(attachmentId));
   }
 
   /** The caller supplies finalized references from Chat's authorized projection. */
   claimQueued(
-    threadId: ChatThreadId,
+    threadId: ThreadId,
     ownerId: string,
     references: ReadonlyArray<ChatAttachmentFinalized>,
   ): ManagedAttachmentQueueResult {
@@ -186,7 +186,7 @@ export class ChatAttachmentStore {
   }
 
   restoreQueuedOwnership(
-    threadId: ChatThreadId,
+    threadId: ThreadId,
     ownerId: string,
     references: ReadonlyArray<ChatAttachmentFinalized>,
   ): ManagedAttachmentQueueResult {
@@ -204,12 +204,12 @@ export class ChatAttachmentStore {
     );
   }
 
-  prepareQueued(threadId: ChatThreadId, ownerId: string): Promise<ManagedAttachmentQueueResult> {
+  prepareQueued(threadId: ThreadId, ownerId: string): Promise<ManagedAttachmentQueueResult> {
     return this.#store.verifyQueued(String(threadId), ownerId);
   }
 
   releaseQueued(
-    threadId: ChatThreadId,
+    threadId: ThreadId,
     ownerId: string,
     options: QueuedAttachmentRelease<ChatAttachmentId>,
   ): Promise<ManagedAttachmentQueueResult> {
@@ -225,7 +225,7 @@ export class ChatAttachmentStore {
     );
   }
 
-  isQueued(threadId: ChatThreadId, attachmentId: ChatAttachmentId): boolean {
+  isQueued(threadId: ThreadId, attachmentId: ChatAttachmentId): boolean {
     return this.#store.isQueued(String(threadId), String(attachmentId));
   }
 
@@ -236,7 +236,7 @@ export class ChatAttachmentStore {
         ? {}
         : {
             isFinalizedAttachmentReferenced: (scopeId, attachmentId) =>
-              isReferenced(decodeChatThreadId(scopeId), decodeChatAttachmentId(attachmentId)),
+              isReferenced(decodeThreadId(scopeId), decodeChatAttachmentId(attachmentId)),
           },
     );
   }
@@ -245,7 +245,7 @@ export class ChatAttachmentStore {
     return this.#store.hasTemporaryFiles();
   }
 
-  purgeThread(threadId: ChatThreadId): Promise<void> {
+  purgeThread(threadId: ThreadId): Promise<void> {
     return this.#store.purgeScope(String(threadId));
   }
 }

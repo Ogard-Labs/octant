@@ -22,8 +22,7 @@ export const ImageArtifactId = brandedUuid("ImageArtifactId");
 export type ImageArtifactId = typeof ImageArtifactId.Type;
 /**
  * Opaque thread identity the generated-image store scopes bytes under.
- * Chat, Work, and Code thread ids are all UUIDs; this brand keeps the
- * attachment directory from accepting a path.
+ * A thread or the shared image library supplies a UUID. A path is never a scope.
  */
 export const ImageGenerationScopeId = brandedUuid("ImageGenerationScopeId");
 export type ImageGenerationScopeId = typeof ImageGenerationScopeId.Type;

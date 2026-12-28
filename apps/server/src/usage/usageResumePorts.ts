@@ -12,14 +12,13 @@ import {
   decodeAgentRunId,
   decodeChatAttemptId,
   decodeChatThread,
-  decodeChatThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeChatTurnId,
   decodeCodeOperationId,
   decodeCodeThread,
-  decodeCodeThreadId,
   decodeProviderSessionId,
   decodeWorkThread,
-  decodeWorkThreadId,
   decodeWorkTurnId,
   decodeWorkTurnRequestId,
   UtcTimestamp,
@@ -37,14 +36,12 @@ import {
   type CodeOperationEventFrame,
   type CodeOperationResult,
   type CodeThread,
-  type CodeThreadId,
   type MessageSender,
   type ProviderExecutionPolicy,
   type UsageResumeRecord,
   type UsageResumeSettled,
   type WindowId,
   type WorkThread,
-  type WorkThreadId,
   type WorkTurnLookupResult,
   type WorkTurnState,
 } from "@octant/contracts";
@@ -110,10 +107,10 @@ export interface UsageResumePortDependencies {
   readonly work: {
     /** Whether Work is enabled in the host's shell settings right now. */
     readonly isEnabled: () => boolean;
-    readonly readThread: (threadId: WorkThreadId) => WorkThread | undefined;
-    readonly listTurns: (threadId: WorkThreadId) => ReadonlyArray<WorkTurnState>;
+    readonly readThread: (threadId: ThreadId) => WorkThread | undefined;
+    readonly listTurns: (threadId: ThreadId) => ReadonlyArray<WorkTurnState>;
     /** Whether the thread's session is being compacted, which holds every new turn. */
-    readonly compacting?: (threadId: WorkThreadId) => boolean;
+    readonly compacting?: (threadId: ThreadId) => boolean;
     readonly startFirstTurn: (
       windowId: WindowId,
       input: unknown,
@@ -153,14 +150,14 @@ export interface UsageResumePortDependencies {
     readonly applySettled?: (settled: UsageResumeSettled) => void;
   };
   readonly code: {
-    readonly readThread: (threadId: CodeThreadId) => CodeThread | undefined;
+    readonly readThread: (threadId: ThreadId) => CodeThread | undefined;
     /** Whether the thread's session is being compacted, which holds every new turn. */
-    readonly compacting?: (threadId: CodeThreadId) => boolean;
-    readonly readRuntimeWorks: (threadId: CodeThreadId) => ReadonlyArray<ProjectedCodeRuntimeWork>;
+    readonly compacting?: (threadId: ThreadId) => boolean;
+    readonly readRuntimeWorks: (threadId: ThreadId) => ReadonlyArray<ProjectedCodeRuntimeWork>;
     readonly readOperationContents?: (
       windowId: WindowId,
       input: {
-        readonly threadId: CodeThreadId;
+        readonly threadId: ThreadId;
         readonly items: ReadonlyArray<{
           readonly operationId: CodeOperationEventFrame["operationId"];
           readonly contentId: CodeEvidenceContentId;
@@ -169,7 +166,7 @@ export interface UsageResumePortDependencies {
     ) => Promise<CodeEvidenceBatchResponse> | CodeEvidenceBatchResponse;
     readonly stageEvidence?: (
       windowId: WindowId,
-      threadId: CodeThreadId,
+      threadId: ThreadId,
       text: string,
     ) => Promise<CodeEvidenceReference> | CodeEvidenceReference;
     readonly executeOperation?: (
@@ -229,7 +226,7 @@ export async function resendChatStoppedAttempt(
   },
   context: ChatServiceExecutionContext,
 ): Promise<StoppedTurnResend> {
-  const threadId = decodeChatThreadId(stop.threadId);
+  const threadId = decodeThreadId(stop.threadId);
   if (stop.attemptId === undefined) {
     return refused("The recorded stop names no attempt.");
   }
@@ -256,7 +253,7 @@ export async function resendChatStoppedAttempt(
 function chatPort(deps: UsageResumePortDependencies): UsageResumeModePort {
   return {
     inspect: async (record) => {
-      const threadId = decodeChatThreadId(record.threadId);
+      const threadId = decodeThreadId(record.threadId);
       const thread = deps.chat.readThread(threadId);
       if (thread === undefined || thread.lifecycle !== "active") {
         return invalid("The thread is no longer active.");
@@ -296,7 +293,7 @@ function chatPort(deps: UsageResumePortDependencies): UsageResumeModePort {
         { limitRecovery: true },
       ),
     settleUpdate: (record, outcome, detail, nextVersion) => {
-      const thread = deps.chat.readThread(decodeChatThreadId(record.threadId));
+      const thread = deps.chat.readThread(decodeThreadId(record.threadId));
       if (thread === undefined) return undefined;
       const next = settledThread(thread, outcome);
       return {
@@ -369,8 +366,8 @@ export async function resendWorkStoppedTurn(
   if (!deps.work.isEnabled()) {
     return refused("Folder threads are turned off on this host.");
   }
-  const thread = deps.work.readThread(decodeWorkThreadId(stop.threadId));
-  const turn = deps.work.listTurns(decodeWorkThreadId(stop.threadId)).at(-1);
+  const thread = deps.work.readThread(decodeThreadId(stop.threadId));
+  const turn = deps.work.listTurns(decodeThreadId(stop.threadId)).at(-1);
   if (thread === undefined || turn === undefined || thread.bindingRevisionId === undefined) {
     return refused("The thread's recorded stop is unavailable.");
   }
@@ -424,10 +421,10 @@ export async function resendWorkStoppedTurn(
 
 function workPort(deps: UsageResumePortDependencies): UsageResumeModePort {
   const stoppedTurn = (record: UsageResumeRecord) =>
-    deps.work.listTurns(decodeWorkThreadId(record.threadId)).at(-1);
+    deps.work.listTurns(decodeThreadId(record.threadId)).at(-1);
   return {
     inspect: async (record) => {
-      const threadId = decodeWorkThreadId(record.threadId);
+      const threadId = decodeThreadId(record.threadId);
       const thread = deps.work.readThread(threadId);
       if (thread === undefined || thread.lifecycle !== "active") {
         return invalid("The thread is no longer active.");
@@ -465,7 +462,7 @@ function workPort(deps: UsageResumePortDependencies): UsageResumeModePort {
     dispatch: async (record) =>
       resendWorkStoppedTurn(deps, { threadId: record.threadId, turnId: record.turnId }),
     settleUpdate: (record, outcome, detail, nextVersion) => {
-      const thread = deps.work.readThread(decodeWorkThreadId(record.threadId));
+      const thread = deps.work.readThread(decodeThreadId(record.threadId));
       if (thread === undefined) return undefined;
       const next = settledThread(thread, outcome);
       return {
@@ -554,7 +551,7 @@ function heldCodeTurn(
  */
 function codeResendStaleBecause(
   deps: UsageResumePortDependencies,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   providerInstanceId: string,
   currentTurnIds: ReadonlyArray<string>,
 ): string | undefined {
@@ -579,7 +576,7 @@ export async function resendCodeStoppedTurn(
   stop: { readonly threadId: string; readonly turnId: string },
 ): Promise<StoppedTurnResend> {
   const scopeId = ROUTINE_HOST_SCOPE_ID;
-  const threadId = decodeCodeThreadId(stop.threadId);
+  const threadId = decodeThreadId(stop.threadId);
   const thread = deps.code.readThread(threadId);
   const stopped = readCodeProviderTurnRecordedState(deps.journal, stop.turnId);
   const evidence = stopped?.evidence;
@@ -662,7 +659,7 @@ export async function resendCodeStoppedTurn(
 function codePort(deps: UsageResumePortDependencies): UsageResumeModePort {
   return {
     inspect: async (record) => {
-      const threadId = decodeCodeThreadId(record.threadId);
+      const threadId = decodeThreadId(record.threadId);
       const thread = deps.code.readThread(threadId);
       if (thread === undefined || thread.lifecycle !== "active") {
         return invalid("The thread is no longer active.");
@@ -699,7 +696,7 @@ function codePort(deps: UsageResumePortDependencies): UsageResumeModePort {
     dispatch: async (record) =>
       resendCodeStoppedTurn(deps, { threadId: record.threadId, turnId: record.turnId }),
     settleUpdate: (record, outcome, detail, nextVersion) => {
-      const thread = deps.code.readThread(decodeCodeThreadId(record.threadId));
+      const thread = deps.code.readThread(decodeThreadId(record.threadId));
       if (thread === undefined) return undefined;
       const next = settledThread(thread, outcome);
       return {

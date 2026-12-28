@@ -222,7 +222,7 @@ files. `bun run style:check` enforces the baseline in `scripts/code-style-baseli
   Name an access level with `accessLevelName`, never with a local string.
 - Use `readonly` and `ReadonlyArray<T>` at boundaries and `#private` for class
   state. Keep mutation inside the function that owns the value.
-- Compare branded IDs such as `CodeThreadId` and `WindowId` with
+- Compare branded IDs such as `ThreadId` and `WindowId` with
   `String(a) === String(b)` when cross-type comparison is necessary.
 - Return a discriminated union for expected failures so callers handle refused,
   failed and truncated cases. Throw only for broken invariants.

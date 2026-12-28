@@ -1,7 +1,8 @@
 import {
   deriveAutomationOccurrenceKey,
   decodeAutomationDefinition,
-  decodeChatThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeWorkTurnRequestId,
   type WorkTurnRequestId,
   type WorkTurnState,
@@ -17,7 +18,6 @@ import {
   type AutomationIntegrationEventOccurrence,
   type ChatAttemptOutcome,
   type ChatSubmissionId,
-  type ChatThreadId,
   type CodeConversationTurn,
   type CodeRuntimeWork,
   type CodeThread,
@@ -155,11 +155,11 @@ export interface AutomationSchedulerServiceOptions {
       }
     | undefined;
   /** Only the persisted Chat thread; never starts or recovers a provider call. */
-  readonly readChatThread?: (threadId: ChatThreadId) =>
+  readonly readChatThread?: (threadId: ThreadId) =>
     | {
-        readonly thread: { readonly id: ChatThreadId; readonly projectId?: ProjectId | undefined };
+        readonly thread: { readonly id: ThreadId; readonly projectId?: ProjectId | undefined };
         readonly turns: ReadonlyArray<{
-          readonly threadId: ChatThreadId;
+          readonly threadId: ThreadId;
           readonly submissionId?: ChatSubmissionId | undefined;
           readonly attempts: ReadonlyArray<{ readonly outcome: ChatAttemptOutcome }>;
         }>;
@@ -704,7 +704,7 @@ export class AutomationSchedulerService {
     )
       return;
     const threadId = String(run.threadId);
-    const view = this.#readChatThread?.(decodeChatThreadId(threadId));
+    const view = this.#readChatThread?.(decodeThreadId(threadId));
     if (
       view === undefined ||
       String(view.thread.id) !== threadId ||

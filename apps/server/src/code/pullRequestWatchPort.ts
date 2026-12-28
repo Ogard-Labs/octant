@@ -1,4 +1,4 @@
-import type { CodeProjectPullRequestForgeTarget, CodeThreadId, WindowId } from "@octant/contracts";
+import type { CodeProjectPullRequestForgeTarget, ThreadId, WindowId } from "@octant/contracts";
 
 /**
  * The one capability the Code runtime needs to let a thread watch its own pull
@@ -15,13 +15,13 @@ export interface PullRequestWatchPort {
    */
   watch(input: {
     readonly windowId: WindowId;
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly providerInstanceId: string;
     readonly signal: AbortSignal;
   }): Promise<PullRequestWatchOutcome>;
   /** Stops the thread's own watch; it only takes reach away, so it never asks. */
   unwatch(input: {
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly providerInstanceId: string;
   }): Promise<PullRequestWatchOutcome>;
 }

@@ -3,7 +3,7 @@ import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
-import type { CodeThreadId } from "@octant/contracts/code";
+import type { ThreadId } from "@octant/contracts/thread-id";
 import type {
   CodeLineAttributionQuery,
   CodeLineAttributionRange,
@@ -157,7 +157,7 @@ function gitBlobId(format: History["objectFormat"], bytes: Uint8Array): string {
  */
 export class LineAttribution {
   readonly #directory: string;
-  readonly #histories = new Map<CodeThreadId, History>();
+  readonly #histories = new Map<ThreadId, History>();
   #queued: Promise<unknown> = Promise.resolve();
 
   constructor(directory: string) {
@@ -179,7 +179,7 @@ export class LineAttribution {
     });
   }
 
-  purge(threadId: CodeThreadId): Promise<void> {
+  purge(threadId: ThreadId): Promise<void> {
     return this.#inOrder(() => this.#remove(threadId));
   }
 
@@ -189,11 +189,11 @@ export class LineAttribution {
     return next;
   }
 
-  #repository(threadId: CodeThreadId): string {
+  #repository(threadId: ThreadId): string {
     return join(this.#directory, `${threadId}.git`);
   }
 
-  async #remove(threadId: CodeThreadId): Promise<void> {
+  async #remove(threadId: ThreadId): Promise<void> {
     this.#histories.delete(threadId);
     await rm(this.#repository(threadId), { force: true, recursive: true });
   }

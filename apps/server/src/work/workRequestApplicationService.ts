@@ -5,7 +5,7 @@ import {
   type WorkRequestCommand,
   type WorkRequestCommandResult,
   type WorkRequestList,
-  type WorkThreadId,
+  type ThreadId,
   type ProjectId,
   type WindowId,
 } from "@octant/contracts";
@@ -26,7 +26,7 @@ export interface WorkRequestApplicationProjectsPort {
 export interface WorkRequestApplicationThreadsPort {
   bootstrap(windowId: WindowId): Promise<{
     readonly threads: ReadonlyArray<{
-      readonly id: WorkThreadId;
+      readonly id: ThreadId;
       readonly projectId: ProjectId;
       readonly title: string;
     }>;
@@ -39,7 +39,7 @@ export interface WorkRequestApplicationThreadsPort {
   thread(
     windowId: WindowId,
     threadId: string,
-  ): Promise<{ readonly id: WorkThreadId; readonly projectId: ProjectId }>;
+  ): Promise<{ readonly id: ThreadId; readonly projectId: ProjectId }>;
 }
 
 export class WorkRequestApplicationError extends Error {
@@ -82,7 +82,7 @@ export class WorkRequestApplicationService {
   async list(
     windowId: WindowId,
     projectId: ProjectId,
-    threadId?: WorkThreadId,
+    threadId?: ThreadId,
   ): Promise<WorkRequestList> {
     await this.#assertWorkProjectAccess(windowId, projectId);
     let requests: ReadonlyArray<WorkRequest>;

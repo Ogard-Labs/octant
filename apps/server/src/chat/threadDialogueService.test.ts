@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   THREAD_DIALOGUE_TOOL_NAME,
-  decodeChatThreadId,
+  decodeThreadId,
   decodeMentionableThreadId,
   type ChatThreadView,
   type WindowId,
@@ -9,8 +9,8 @@ import {
 import { ThreadDialogueService } from "./threadDialogueService";
 
 const windowId = "10000000-0000-4000-8000-000000000001" as WindowId;
-const sourceThreadId = decodeChatThreadId("20000000-0000-4000-8000-000000000001");
-const targetChatThreadId = decodeChatThreadId("30000000-0000-4000-8000-000000000001");
+const sourceThreadId = decodeThreadId("20000000-0000-4000-8000-000000000001");
+const targetChatThreadId = decodeThreadId("30000000-0000-4000-8000-000000000001");
 const targetThreadId = decodeMentionableThreadId(String(targetChatThreadId));
 const targetTurnId = "40000000-0000-4000-8000-000000000001";
 

@@ -37,7 +37,8 @@ import {
   decodeUsageResumeRecord,
   decodeCodeThread,
   decodeCodeThreadActivity,
-  decodeCodeThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeCoordinatorDoneWhen,
   decodeCodeWorktreeSourcePreview,
   decodeProjectId,
@@ -51,7 +52,6 @@ import {
   type CodeCheckoutId,
   type CodeCheckoutIdentity,
   type CodeFileReference,
-  type CodeThreadId,
   type CodeEventFrame,
   type EventEnvelope,
   type CodeWorktreeRemoteFacts,
@@ -139,8 +139,8 @@ import { CodeSessionAuthorityStore } from "./codeSessionAuthorityStore";
 
 const ids = {
   window: decodeWindowId("00000000-0000-4000-8000-000000001001"),
-  thread: decodeCodeThreadId("00000000-0000-4000-8000-000000001002"),
-  unauthorizedThread: decodeCodeThreadId("00000000-0000-4000-8000-000000001003"),
+  thread: decodeThreadId("00000000-0000-4000-8000-000000001002"),
+  unauthorizedThread: decodeThreadId("00000000-0000-4000-8000-000000001003"),
   project: decodeProjectId("00000000-0000-4000-8000-000000001004"),
   unauthorizedProject: decodeProjectId("00000000-0000-4000-8000-000000001005"),
   binding: decodeBindingRevisionId("00000000-0000-4000-8000-000000001006"),
@@ -245,7 +245,7 @@ describe("a Code Project's highest level", () => {
         ids.window,
         { kind: "create-code-thread", thread: thread() },
         undefined,
-        { coordinatorThreadId: decodeCodeThreadId(testUuid(9003)) },
+        { coordinatorThreadId: decodeThreadId(testUuid(9003)) },
       ),
     ).resolves.toMatchObject({
       kind: "thread-created",
@@ -326,12 +326,12 @@ describe("a Code Project's highest level", () => {
   it("lowers the Project's own threads above it as recorded changes, keeps their place in lists and drops session grants", async () => {
     const above = thread({ executionPolicy: "full-access" });
     const planning = thread({
-      id: decodeCodeThreadId(testUuid(9001)),
+      id: decodeThreadId(testUuid(9001)),
       executionPolicy: "plan",
       planReturnPolicy: "auto-accept-edits",
     });
     const within = thread({
-      id: decodeCodeThreadId(testUuid(9002)),
+      id: decodeThreadId(testUuid(9002)),
       executionPolicy: "approval-gated",
     });
     const elsewhere = thread({
@@ -388,7 +388,7 @@ describe("a Code Project's highest level", () => {
     expect(open.persistence.journal.append).not.toHaveBeenCalled();
 
     const fixture = serviceFixture({
-      threads: [thread(), thread({ id: decodeCodeThreadId(testUuid(9001)) })],
+      threads: [thread(), thread({ id: decodeThreadId(testUuid(9001)) })],
       project: limited("ask-first"),
     });
     fixture.persistence.journal.append.mockImplementationOnce(() => {
@@ -876,7 +876,7 @@ describe("CodeService reads", () => {
     });
     const threads = Array.from({ length: 1_000 }, (_, index) =>
       thread({
-        id: decodeCodeThreadId(testUuid(10_000 + index)),
+        id: decodeThreadId(testUuid(10_000 + index)),
         checkoutId: index % 3 === 0 ? otherCheckout.id : checkout.id,
         title: `Thread ${index}`,
       }),
@@ -923,7 +923,7 @@ describe("CodeService reads", () => {
 
   it("reads the checkouts of 1,000 listed threads in a constant number of reads", async () => {
     const threads = Array.from({ length: 1_000 }, (_, index) =>
-      thread({ id: decodeCodeThreadId(testUuid(30_000 + index)), title: `Thread ${index}` }),
+      thread({ id: decodeThreadId(testUuid(30_000 + index)), title: `Thread ${index}` }),
     );
     const fixture = serviceFixture({ threads });
 
@@ -943,7 +943,7 @@ describe("CodeService reads", () => {
     const archived = Array.from({ length: 3 }, (_, index) => {
       const activityAt = decodeUtcTimestamp(`2026-01-0${index + 1}T00:00:00.000Z`);
       return thread({
-        id: decodeCodeThreadId(testUuid(20_000 + index)),
+        id: decodeThreadId(testUuid(20_000 + index)),
         lifecycle: "archived",
         title: `Archived ${index}`,
         updatedAt: index === 1 ? renamedAt : activityAt,
@@ -1255,7 +1255,7 @@ describe("CodeService reads", () => {
     const waiting = thread();
     const other = thread({ id: ids.unauthorizedThread, projectId: ids.unauthorizedProject });
     const settled = thread({
-      id: decodeCodeThreadId("00000000-0000-4000-8000-000000001009"),
+      id: decodeThreadId("00000000-0000-4000-8000-000000001009"),
       completedAt: decodeUtcTimestamp(now),
     });
     const liveTurns = new LiveTurnRegistry();
@@ -1432,11 +1432,11 @@ describe("CodeService reads", () => {
   it("rechecks shared and linked Board checkouts without observing other Projects", async () => {
     const primary = thread();
     const linked = thread({
-      id: decodeCodeThreadId(testUuid(31)),
+      id: decodeThreadId(testUuid(31)),
       checkoutId: testUuid(32) as never,
     });
     const sibling = thread({
-      id: decodeCodeThreadId(testUuid(33)),
+      id: decodeThreadId(testUuid(33)),
       coordinator: true,
       linkedCheckouts: [
         { label: "second", checkoutId: linked.checkoutId, repositoryId: linked.repositoryId },
@@ -1656,7 +1656,7 @@ describe("CodeService reads", () => {
   it("re-observes a shared existing checkout only once during restart bootstrap", async () => {
     const waiting = decodeCodeCheckoutIdentity({ ...checkout, availability: "waiting" });
     const secondThread = thread({
-      id: decodeCodeThreadId("00000000-0000-4000-8000-000000001013"),
+      id: decodeThreadId("00000000-0000-4000-8000-000000001013"),
     });
     const fixture = serviceFixture({
       threads: [thread(), secondThread],
@@ -1897,7 +1897,7 @@ describe("CodeService reads", () => {
     const readCodeFileReferencesByContentId = vi.fn(() => candidates);
     const fixture = serviceFixture({ readCodeFileReferencesByContentId });
     const otherProject = decodeProjectId("00000000-0000-4000-8000-000000001099");
-    const otherThread = decodeCodeThreadId("00000000-0000-4000-8000-000000001098");
+    const otherThread = decodeThreadId("00000000-0000-4000-8000-000000001098");
     const otherFile = decodeCodeFileId("00000000-0000-4000-8000-000000001097");
     const bytes = new TextEncoder().encode("shared content");
     const reference = fixture.content.put(bytes);
@@ -3519,7 +3519,7 @@ describe("CodeService commands", () => {
       });
       Object.assign(fixture.persistence, {
         journal,
-        readCodeThread: (id: CodeThreadId) => readCodeThread(connection, id),
+        readCodeThread: (id: ThreadId) => readCodeThread(connection, id),
         readCodeThreadActivity: () => readCodeThreadActivity(connection),
         readCodeThreads: () => readCodeThreads(connection),
         readListedCodeThreads: () => readListedCodeThreads(connection),
@@ -3537,7 +3537,7 @@ describe("CodeService commands", () => {
         coordinator: true,
       });
       const worker = thread({
-        id: decodeCodeThreadId(randomUUID()),
+        id: decodeThreadId(randomUUID()),
         coordinatorThreadId: ids.thread,
         title: "Fix updater retries",
       });
@@ -3569,7 +3569,7 @@ describe("CodeService commands", () => {
         thread: worker,
       });
       const planner = thread({
-        id: decodeCodeThreadId(randomUUID()),
+        id: decodeThreadId(randomUUID()),
         title: "Release planning",
         coordinator: true,
       });
@@ -4517,7 +4517,7 @@ describe("CodeService commands", () => {
   it("reads a worker's later model change as a person's pick unless the host's restart names its own", async () => {
     const worker = () =>
       thread({
-        coordinatorThreadId: decodeCodeThreadId("20000000-0000-4000-8000-0000000000ff"),
+        coordinatorThreadId: decodeThreadId("20000000-0000-4000-8000-0000000000ff"),
         coordinatorChoice: { role: "default", rank: "main" },
       });
     const byPerson = serviceFixture({ threads: [worker()] });
@@ -4558,7 +4558,7 @@ describe("CodeService commands", () => {
   it("records the host's continued-on-fallback reason on the hand-off, and only the host's", async () => {
     const worker = () =>
       thread({
-        coordinatorThreadId: decodeCodeThreadId("20000000-0000-4000-8000-0000000000ff"),
+        coordinatorThreadId: decodeThreadId("20000000-0000-4000-8000-0000000000ff"),
         coordinatorChoice: { role: "default", rank: "main" },
       });
     const reason = "model-a (Work) at usage limit; continued on model-b (Work)";
@@ -4736,7 +4736,7 @@ describe("CodeService commands", () => {
   });
 
   describe("a thread created with a fork origin", () => {
-    const sourceId = decodeCodeThreadId(testUuid(1300));
+    const sourceId = decodeThreadId(testUuid(1300));
     const throughOperationId = testUuid(1301);
     const forked = thread({
       executionPolicy: "approval-gated",
@@ -6188,7 +6188,7 @@ describe("CodeService commands", () => {
   });
 
   it("journals a coordinator's done-when condition, preserves it across bounds changes, clears it, and drops it when stopping", async () => {
-    const workerId = decodeCodeThreadId("00000000-0000-4000-8000-000000000099");
+    const workerId = decodeThreadId("00000000-0000-4000-8000-000000000099");
     const current = thread({ coordinator: true, messageWake: true });
     const worker = thread({ id: workerId, coordinatorThreadId: ids.thread });
     const fixture = serviceFixture({ threads: [current, worker] });
@@ -6387,7 +6387,7 @@ describe("CodeService commands", () => {
 
   it("counts the designated planner toward the Project's four coordinators", async () => {
     const others = [1, 2, 3, 4].map((index) =>
-      thread({ id: decodeCodeThreadId(`20000000-0000-4000-8000-00000000010${String(index)}`) }),
+      thread({ id: decodeThreadId(`20000000-0000-4000-8000-00000000010${String(index)}`) }),
     );
     const [planner, ...rest] = others;
     if (planner === undefined) throw new Error("expected a planner thread");
@@ -6433,7 +6433,7 @@ describe("CodeService commands", () => {
 
   it("refuses to make a worker a coordinator, or a wake-for-coordinator switch on a thread with none", async () => {
     const worker = thread({
-      coordinatorThreadId: decodeCodeThreadId("20000000-0000-4000-8000-0000000000ff"),
+      coordinatorThreadId: decodeThreadId("20000000-0000-4000-8000-0000000000ff"),
     });
     const fixture = serviceFixture({ threads: [worker] });
     await expect(
@@ -6460,7 +6460,7 @@ describe("CodeService commands", () => {
     const fixture = serviceFixture({ threads: [] });
     for (const role of [
       { coordinator: true as const },
-      { coordinatorThreadId: decodeCodeThreadId("20000000-0000-4000-8000-0000000000ff") },
+      { coordinatorThreadId: decodeThreadId("20000000-0000-4000-8000-0000000000ff") },
       { messageWake: true as const },
       { coordinatorBounds: { rounds: 50 } },
       { coordinatorWorkerLevel: "full-access" as const },
@@ -7461,7 +7461,7 @@ describe("CodeService worktree source preview", () => {
 });
 
 describe("CodeService managed thread creation", () => {
-  const managedThreadId = decodeCodeThreadId("00000000-0000-4000-8000-000000001201");
+  const managedThreadId = decodeThreadId("00000000-0000-4000-8000-000000001201");
   const managedCheckoutId = "00000000-0000-4000-8000-000000001202";
   const managedCommand = {
     kind: "create-managed-code-thread",
@@ -7654,7 +7654,7 @@ describe("CodeService managed thread creation", () => {
   });
 
   it("journals the review flow a coordinator's start named on the worker with its lineage, and none on a thread with no coordinator", async () => {
-    const coordinatorThreadId = decodeCodeThreadId("20000000-0000-4000-8000-0000000000ff");
+    const coordinatorThreadId = decodeThreadId("20000000-0000-4000-8000-0000000000ff");
     const createdWith = async (context: Parameters<CodeService["execute"]>[3]) => {
       const fixture = serviceFixture({
         threads: [],
@@ -8390,7 +8390,7 @@ describe("CodeService managed thread creation", () => {
     // the inaccessible Project's checkout as an orphan.
     const inaccessibleCheckoutId = "00000000-0000-4000-8000-000000002001";
     const inaccessibleThread = thread({
-      id: decodeCodeThreadId("00000000-0000-4000-8000-000000002002"),
+      id: decodeThreadId("00000000-0000-4000-8000-000000002002"),
       projectId: ids.unauthorizedProject,
       checkoutId: inaccessibleCheckoutId as never,
     });
@@ -9798,7 +9798,7 @@ describe("desktop default-app target resolution for browsed Code files", () => {
           const target = await decoratedService.resolveDesktopFileTarget?.(
             decodeWindowId(input.windowId),
             {
-              threadId: decodeCodeThreadId(input.threadId),
+              threadId: decodeThreadId(input.threadId),
               checkoutId: decodeCodeCheckoutId(input.checkoutId),
               fileId: decodeCodeFileId(input.fileId),
             },
@@ -10607,7 +10607,7 @@ function serviceFixture(
   const checkoutList = options.allCheckouts ?? [options.checkout ?? checkout];
   const persistence = {
     readCodeSettings: vi.fn(() => undefined),
-    readCodeRuntimeWorksForThreads: vi.fn((threadIds: ReadonlyArray<CodeThreadId>) => {
+    readCodeRuntimeWorksForThreads: vi.fn((threadIds: ReadonlyArray<ThreadId>) => {
       // Answers from the per-thread read, so a test that shapes one shapes both.
       const byThread = new Map<string, ReturnType<CodePersistencePort["readCodeRuntimeWorks"]>>();
       for (const threadId of threadIds) {
@@ -10655,9 +10655,9 @@ function serviceFixture(
     readCodeThreadActivity: vi.fn(
       () => options.activity ?? ([] as ReturnType<CodePersistencePort["readCodeThreadActivity"]>),
     ),
-    readCodeThreadActivityTime: vi.fn((_id: CodeThreadId): UtcTimestamp | undefined => undefined),
+    readCodeThreadActivityTime: vi.fn((_id: ThreadId): UtcTimestamp | undefined => undefined),
     readCodeRuntimeWorks: vi.fn(
-      (_threadId: CodeThreadId) => [] as ReturnType<CodePersistencePort["readCodeRuntimeWorks"]>,
+      (_threadId: ThreadId) => [] as ReturnType<CodePersistencePort["readCodeRuntimeWorks"]>,
     ),
     readCodeCheckout: vi.fn((checkoutId: string) =>
       checkoutList.find((candidate) => String(candidate.id) === checkoutId),
@@ -11343,7 +11343,7 @@ describe("completing and snoozing a Code thread", () => {
   });
 
   it("a done-when on a GitLab merge request is refused with its reason", async () => {
-    const workerId = decodeCodeThreadId("00000000-0000-4000-8000-000000000099");
+    const workerId = decodeThreadId("00000000-0000-4000-8000-000000000099");
     const fixture = serviceFixture({
       threads: [
         thread({ coordinator: true, messageWake: true }),
@@ -12747,7 +12747,7 @@ describe("a Code snooze until checks finish", () => {
       threads: [],
     });
     const { service } = fixture;
-    const read = (id: CodeThreadId) => readCodeThread(connection, id);
+    const read = (id: ThreadId) => readCodeThread(connection, id);
     Object.assign(fixture.persistence, {
       journal,
       readCodeThread: read,
@@ -13097,7 +13097,7 @@ describe("the model a Code thread's agents run on", () => {
     const worker = knownProviderFixture({
       threads: [
         thread({
-          coordinatorThreadId: decodeCodeThreadId("20000000-0000-4000-8000-0000000000ff"),
+          coordinatorThreadId: decodeThreadId("20000000-0000-4000-8000-0000000000ff"),
         }),
       ],
     });
@@ -13159,7 +13159,7 @@ describe("the model a Code thread's agents run on", () => {
         undefined,
         {
           ...person,
-          coordinatorThreadId: decodeCodeThreadId("20000000-0000-4000-8000-0000000000ff"),
+          coordinatorThreadId: decodeThreadId("20000000-0000-4000-8000-0000000000ff"),
         },
       ),
     ).rejects.toMatchObject({ failure: { category: "invalid" } });
@@ -13179,7 +13179,7 @@ describe("the model a Code thread's agents run on", () => {
     const resolvedHead = "a".repeat(40);
     const command = {
       kind: "create-managed-code-thread",
-      threadId: decodeCodeThreadId("00000000-0000-4000-8000-000000001301"),
+      threadId: decodeThreadId("00000000-0000-4000-8000-000000001301"),
       projectId: ids.project,
       bindingRevisionId: ids.binding,
       title: "Managed work",

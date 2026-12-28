@@ -4,13 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProjectId,
   decodeProviderInstanceId,
   decodeProviderModelId,
   decodeSiblingThreadId,
   decodeWindowId,
-  decodeWorkThreadId,
   type CodeThread,
   type Project,
   type WorkThread,
@@ -37,10 +36,10 @@ const windowId = decodeWindowId("10000000-0000-4000-8000-000000000001");
 const projectA = decodeProjectId("20000000-0000-4000-8000-000000000001");
 const projectB = decodeProjectId("20000000-0000-4000-8000-000000000002");
 const projectC = decodeProjectId("20000000-0000-4000-8000-000000000003");
-const threadA = decodeCodeThreadId("30000000-0000-4000-8000-000000000001");
-const threadBCode = decodeCodeThreadId("30000000-0000-4000-8000-000000000002");
-const threadBWork = decodeWorkThreadId("30000000-0000-4000-8000-000000000003");
-const threadC = decodeCodeThreadId("30000000-0000-4000-8000-000000000004");
+const threadA = decodeThreadId("30000000-0000-4000-8000-000000000001");
+const threadBCode = decodeThreadId("30000000-0000-4000-8000-000000000002");
+const threadBWork = decodeThreadId("30000000-0000-4000-8000-000000000003");
+const threadC = decodeThreadId("30000000-0000-4000-8000-000000000004");
 const providerAllowed = decodeProviderInstanceId("40000000-0000-4000-8000-000000000001");
 const providerBlocked = decodeProviderInstanceId("40000000-0000-4000-8000-000000000002");
 const modelId = decodeProviderModelId("gpt-5");

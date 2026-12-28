@@ -1,11 +1,11 @@
 import type { FileMentionClient } from "@octant/client-runtime";
-import type { CodeCheckoutId, CodeThreadId } from "@octant/contracts";
+import type { CodeCheckoutId, ThreadId } from "@octant/contracts";
 import { render, screen, waitFor } from "@testing-library/react";
 import { useEffect } from "react";
 import { describe, expect, it } from "vitest";
 import { useCodePathMentions } from "./CodePathMentionPicker";
 
-const threadId = "00000000-0000-4000-8000-000000000911" as CodeThreadId;
+const threadId = "00000000-0000-4000-8000-000000000911" as ThreadId;
 const checkoutId = "00000000-0000-4000-8000-000000000912" as CodeCheckoutId;
 
 const mentionClient: FileMentionClient = {

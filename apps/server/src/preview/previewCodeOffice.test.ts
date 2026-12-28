@@ -19,7 +19,7 @@ import {
   decodeCodeCheckoutId,
   decodeCodeCheckoutIdentity,
   decodeCodeThread,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodePreviewCodeFileRequest,
   decodePreviewHostId,
   decodeWindowId,
@@ -1054,7 +1054,7 @@ it("refuses changes in the Code pane, thread, checkout, turn and local window", 
     { executionPolicy: "plan" as const },
     { completedAt: now },
     { markedDoneAt: now },
-    { id: decodeCodeThreadId(randomUUID()) },
+    { id: decodeThreadId(randomUUID()) },
     { checkoutId: decodeCodeCheckoutId(randomUUID()) },
   ]) {
     state.thread = decodeCodeThread({ ...code, ...patch });
@@ -1071,7 +1071,7 @@ it("refuses changes in the Code pane, thread, checkout, turn and local window", 
   expect(localWindowId).toBe(windowId);
   for (const authority of [
     remote,
-    { ...request.authority, activeThreadId: decodeCodeThreadId(randomUUID()) },
+    { ...request.authority, activeThreadId: decodeThreadId(randomUUID()) },
   ]) {
     expect(await service.text({ ...request, authority, request: { target, change } })).toEqual({
       kind: "unauthorized",
@@ -1081,7 +1081,7 @@ it("refuses changes in the Code pane, thread, checkout, turn and local window", 
     {
       mode: "code",
       projectId: code.projectId,
-      threadId: decodeCodeThreadId(randomUUID()),
+      threadId: decodeThreadId(randomUUID()),
       checkoutId: code.checkoutId,
     },
     windowId,

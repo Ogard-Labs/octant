@@ -4,7 +4,7 @@ import {
   type WorkCitedFileResult,
   WorkFileListingResult,
   WorkFilePrintedPathResult,
-  type WorkThreadId,
+  type ThreadId,
   decodeHostAnswer,
 } from "@octant/contracts";
 import { bindFetchPort } from "./bindFetchPort";
@@ -16,7 +16,7 @@ export interface WorkFileListingClientOptions {
 }
 
 export interface WorkFileListingQuery {
-  readonly threadId: WorkThreadId;
+  readonly threadId: ThreadId;
   readonly projectId: ProjectId;
   /** Subdirectory relative to the bound folder. Absent lists the folder itself. */
   readonly directory?: string | undefined;
@@ -37,7 +37,7 @@ export interface WorkFileListingClient {
   /** Resolves a path a Work reply cited inside the Project or read-only on the host. */
   openCitedFile?(
     projectId: ProjectId,
-    threadId: WorkThreadId,
+    threadId: ThreadId,
     path: string,
   ): Promise<WorkCitedFileResult>;
   /** Reads staged bytes for a read-only cited host file outside the Project. */

@@ -1,5 +1,6 @@
 import type { CodeClient } from "@octant/client-runtime/code-client";
-import type { CodeCheckoutId, CodeThreadId } from "@octant/contracts/code";
+import type { ThreadId } from "@octant/contracts/thread-id";
+import type { CodeCheckoutId } from "@octant/contracts/code";
 import type { CodeOperationResult } from "@octant/contracts/code-operations";
 import type { CodeDiffProjection } from "./CodeDiffPane";
 
@@ -9,7 +10,7 @@ export const MAX_DIFF_BYTES = 1024 * 1024;
 
 export interface CodeDiffScope {
   readonly checkoutId: CodeCheckoutId;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
 }
 
 export interface CodeDiffReadOptions {

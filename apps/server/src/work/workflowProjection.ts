@@ -1,5 +1,5 @@
 import type { Workflow, WorkflowFrame, WorkflowId } from "@octant/contracts/work-workflows";
-import type { WorkThreadId } from "@octant/contracts/work-threads";
+import type { ThreadId } from "@octant/contracts/thread-id";
 import type { ProjectId } from "@octant/contracts/projects";
 
 /**
@@ -59,7 +59,7 @@ export class WorkflowProjection {
    * Used by the workflow service to decide whether a thread lifecycle change
    * should start a new workflow or transition an existing one.
    */
-  latestForThread(threadId: WorkThreadId): Workflow | undefined {
+  latestForThread(threadId: ThreadId): Workflow | undefined {
     let latest: WorkflowEntry | undefined;
     for (const entry of this.#entriesForThread(threadId)) {
       if (latest === undefined || entry.appliedSequence > latest.appliedSequence) {
@@ -69,7 +69,7 @@ export class WorkflowProjection {
     return latest?.workflow;
   }
 
-  listForThread(threadId: WorkThreadId): ReadonlyArray<Workflow> {
+  listForThread(threadId: ThreadId): ReadonlyArray<Workflow> {
     return [...this.#entriesForThread(threadId)]
       .sort((left, right) => left.appliedSequence - right.appliedSequence)
       .map((entry) => entry.workflow);
@@ -91,7 +91,7 @@ export class WorkflowProjection {
       .map((entry) => entry.workflow);
   }
 
-  hasActiveForThread(projectId: ProjectId, threadId: WorkThreadId): boolean {
+  hasActiveForThread(projectId: ProjectId, threadId: ThreadId): boolean {
     for (const entry of this.#entriesForThread(threadId)) {
       if (
         String(entry.workflow.projectId) === String(projectId) &&
@@ -109,7 +109,7 @@ export class WorkflowProjection {
     return result;
   }
 
-  #entriesForThread(threadId: WorkThreadId): Iterable<WorkflowEntry> {
+  #entriesForThread(threadId: ThreadId): Iterable<WorkflowEntry> {
     return this.#byThread.get(String(threadId))?.values() ?? [];
   }
 }

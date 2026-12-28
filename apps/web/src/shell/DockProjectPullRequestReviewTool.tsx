@@ -29,7 +29,7 @@ import type {
   CodeProjectPullRequestSwitchesView,
   CodeProjectPullRequestView,
   CodePullRequestLineNotesSource,
-  CodeThreadId,
+  ThreadId,
 } from "@octant/contracts";
 import { derivePullRequestStacks } from "@octant/domain/pull-request-stack-policy";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -97,7 +97,7 @@ export interface DockProjectPullRequestReviewToolProps {
     command: CodeProjectPullRequestAutoFixCommand,
   ) => Promise<CodeProjectPullRequestSwitchOutcome>;
   readonly onSendLineNotes?: (
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     message: string,
     source: CodePullRequestLineNotesSource,
   ) => Promise<CodeLineNotesSendResult>;
@@ -878,7 +878,7 @@ function PullRequestReviewTool(props: DockProjectPullRequestReviewToolProps) {
         {...(props.onSendLineNotes === undefined
           ? {}
           : {
-              onSendLineNotes: (threadId: CodeThreadId, message: string) => {
+              onSendLineNotes: (threadId: ThreadId, message: string) => {
                 const send = props.onSendLineNotes;
                 if (send === undefined) {
                   return Promise.resolve({

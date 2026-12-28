@@ -12,7 +12,7 @@ import {
   ConversationInputPolicy,
   MAX_CONVERSATION_INPUT_SELECTIONS,
 } from "./conversationInputs";
-import { CodeThreadId } from "./code";
+import { ThreadId } from "./threadId";
 import { AggregateVersion, UtcTimestamp } from "./events";
 import { OctantMode } from "./modes";
 import { MultiModelRouteDecisionReceipt } from "./multiModelPool";
@@ -878,7 +878,7 @@ export const AgentRunCenterSummary = Schema.Struct({
   parentThreadTitle: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(512)),
   parentRunId: Schema.optional(AgentRunId),
   /** Present for Code child runs that occupy an isolated worktree thread. */
-  childThreadId: Schema.optional(CodeThreadId),
+  childThreadId: Schema.optional(ThreadId),
   mode: OctantMode,
   projectId: Schema.optional(ProjectId),
   role: AgentRunRole,
@@ -967,7 +967,7 @@ export const AgentRunGraphFact = Schema.Struct({
 export type AgentRunGraphFact = typeof AgentRunGraphFact.Type;
 
 export const AgentRunCoordinatorGraphWorker = Schema.Struct({
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   /** The worker's runs, oldest request first. */
   runs: Schema.Array(AgentRunGraphFact).check(
     Schema.isMaxLength(MAX_AGENT_RUN_COORDINATOR_GRAPH_RUNS),
@@ -978,7 +978,7 @@ export const AgentRunCoordinatorGraphWorker = Schema.Struct({
 export type AgentRunCoordinatorGraphWorker = typeof AgentRunCoordinatorGraphWorker.Type;
 
 export const AgentRunCoordinatorGraph = Schema.Struct({
-  coordinatorThreadId: CodeThreadId,
+  coordinatorThreadId: ThreadId,
   /** Only workers with at least one run; a worker without any adds nothing to the picture. */
   workers: Schema.Array(AgentRunCoordinatorGraphWorker).check(
     Schema.isMaxLength(MAX_AGENT_RUN_COORDINATOR_GRAPH_WORKERS),

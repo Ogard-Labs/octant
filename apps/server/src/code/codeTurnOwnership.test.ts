@@ -1,5 +1,5 @@
 import {
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeCodeOperationId,
   decodeCodeCheckoutId,
   decodeProviderSessionId,
@@ -8,8 +8,8 @@ import {
 import { describe, expect, it, vi } from "vitest";
 import { CodeTurnOwnership, turnFoldersOverlap } from "./codeTurnOwnership";
 
-const threadId = decodeCodeThreadId("93000000-0000-4000-8000-000000000001");
-const otherThread = decodeCodeThreadId("93000000-0000-4000-8000-000000000002");
+const threadId = decodeThreadId("93000000-0000-4000-8000-000000000001");
+const otherThread = decodeThreadId("93000000-0000-4000-8000-000000000002");
 const operationId = decodeCodeOperationId("93000000-0000-4000-8000-000000000003");
 const otherOperation = decodeCodeOperationId("93000000-0000-4000-8000-000000000004");
 const command = {

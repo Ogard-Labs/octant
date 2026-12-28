@@ -6,7 +6,7 @@ import type {
   CodeCheckoutId,
   CodeCheckoutIdentity,
   CodeThread,
-  CodeThreadId,
+  ThreadId,
   ProjectId,
   RemoveArchivedWorktreeResult,
 } from "@octant/contracts";
@@ -22,7 +22,7 @@ const MAX_LISTED = 1_000;
 
 export interface ArchivedWorktreesDependencies {
   readonly readCodeThreads: () => ReadonlyArray<CodeThread>;
-  readonly readCodeThread: (threadId: CodeThreadId) => CodeThread | undefined;
+  readonly readCodeThread: (threadId: ThreadId) => CodeThread | undefined;
   readonly readCodeCheckout: (checkoutId: CodeCheckoutId) => CodeCheckoutIdentity | undefined;
   readonly loadReceipt: (receiptId: string) => Promise<ManagedWorktreeReceipt | undefined>;
   /** Loads a multi-repository worktree set for a thread, when present. */
@@ -58,7 +58,7 @@ export interface ArchivedWorktreesDependencies {
    * person. Archiving does not stop one, and its commands still use the
    * worktree, so neither removal touches the folder while it does.
    */
-  readonly turnInProgress: (threadId: CodeThreadId) => boolean;
+  readonly turnInProgress: (threadId: ThreadId) => boolean;
   /**
    * Whether anything else the host tracks (a child run, a debug session, a
    * waiting message or wake-up) may still be working in the thread's folder;
@@ -66,7 +66,7 @@ export interface ArchivedWorktreesDependencies {
    * a shell somewhere in the Project does not count, as before. Absent counts
    * nothing.
    */
-  readonly workGoing?: (threadId: CodeThreadId) => boolean;
+  readonly workGoing?: (threadId: ThreadId) => boolean;
   /**
    * Whether archiving a thread removes its clean, delivered worktree. Absent is
    * on: a person turns it off in Settings › Worktrees (globally or per Project).
@@ -108,7 +108,7 @@ export function createArchivedWorktrees(dependencies: ArchivedWorktreesDependenc
   const waiting = new Map<string, ReturnType<typeof setTimeout>>();
   // A removal on archive goes ahead only while the thread is still archived
   // and idle; a Restore that lands before the receipt is locked stops it.
-  const stillArchivedAndIdle = (threadId: CodeThreadId): boolean =>
+  const stillArchivedAndIdle = (threadId: ThreadId): boolean =>
     dependencies.readCodeThread(threadId)?.lifecycle === "archived" &&
     !dependencies.turnInProgress(threadId) &&
     dependencies.workGoing?.(threadId) !== true;
@@ -185,7 +185,7 @@ export function createArchivedWorktrees(dependencies: ArchivedWorktreesDependenc
       return listed.sort((a, b) => b.sizeBytes - a.sizeBytes);
     },
 
-    async remove(threadId: CodeThreadId): Promise<RemoveArchivedWorktreeResult> {
+    async remove(threadId: ThreadId): Promise<RemoveArchivedWorktreeResult> {
       const thread = dependencies.readCodeThread(threadId);
       if (thread === undefined) return refused("not-found");
       if (thread.lifecycle !== "archived") return refused("not-archived");
@@ -236,7 +236,7 @@ export function createArchivedWorktrees(dependencies: ArchivedWorktreesDependenc
      * The cleanup decides: it removes only a clean worktree whose commit is
      * pushed or merged, and refuses everything else, which then stays listed.
      */
-    async reclaimOnArchive(threadId: CodeThreadId): Promise<void> {
+    async reclaimOnArchive(threadId: ThreadId): Promise<void> {
       const thread = dependencies.readCodeThread(threadId);
       if (thread?.lifecycle !== "archived") return;
       if (dependencies.cleanupOnArchive?.(thread.projectId) === false) return;
@@ -285,7 +285,7 @@ export function createArchivedWorktrees(dependencies: ArchivedWorktreesDependenc
      * so a thread restored meanwhile keeps its worktree as it was. A second
      * Archive of the same thread restarts the wait.
      */
-    reclaimAfterUndoWindow(threadId: CodeThreadId, waitMs = ARCHIVE_UNDO_WINDOW_MS): void {
+    reclaimAfterUndoWindow(threadId: ThreadId, waitMs = ARCHIVE_UNDO_WINDOW_MS): void {
       const key = String(threadId);
       const earlier = waiting.get(key);
       if (earlier !== undefined) clearTimeout(earlier);

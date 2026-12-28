@@ -2,7 +2,7 @@ import type {
   CodeCheckoutId,
   CodeCheckoutIdentity,
   CodeThread,
-  CodeThreadId,
+  ThreadId,
   ProjectId,
 } from "@octant/contracts";
 import type { CodeWorktreeIgnoredFilesPolicy } from "@octant/contracts/code";
@@ -29,15 +29,15 @@ export interface WorktreeReclaimSweepOptions {
   readonly readCheckout: (checkoutId: CodeCheckoutId) => CodeCheckoutIdentity | undefined;
   readonly loadReceipt: (receiptId: string) => Promise<ManagedWorktreeReceipt | undefined>;
   /** Identifies threads owning a multi-repository worktree set, which automatic cleanup refuses. */
-  readonly isWorktreeSetThread?: (threadId: CodeThreadId) => Promise<boolean>;
+  readonly isWorktreeSetThread?: (threadId: ThreadId) => Promise<boolean>;
   /** Epoch milliseconds of the thread's latest journaled activity, when it has any. */
-  readonly lastActivityAt: (threadId: CodeThreadId) => number | undefined;
+  readonly lastActivityAt: (threadId: ThreadId) => number | undefined;
   /**
    * Anything the host tracks may still be working in the thread's folder: a
    * turn, a child run, a debug session, a Project shell, a queued message or a
    * wake-up. Read again after the cleanup begins.
    */
-  readonly threadHasWork: (threadId: CodeThreadId) => boolean;
+  readonly threadHasWork: (threadId: ThreadId) => boolean;
   readonly reclaim: (
     input: Readonly<{
       receiptId: string;
@@ -59,11 +59,11 @@ export interface WorktreeReclaimSweepOptions {
 export type WorktreeReclaimSkipReason = "working" | "refused" | "failed" | "waiting";
 
 export interface WorktreeReclaimSweepSummary {
-  readonly reclaimed: ReadonlyArray<CodeThreadId>;
+  readonly reclaimed: ReadonlyArray<ThreadId>;
   /** Interrupted cleanups the person's choices no longer ask for, returned to working checkouts. */
-  readonly abandoned: ReadonlyArray<CodeThreadId>;
+  readonly abandoned: ReadonlyArray<ThreadId>;
   readonly skipped: ReadonlyArray<{
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly reason: WorktreeReclaimSkipReason;
   }>;
 }
@@ -131,9 +131,9 @@ export class WorktreeReclaimSweep {
 
   /** One pass. Exposed so a test can drive it without the timer. */
   async pass(): Promise<WorktreeReclaimSweepSummary> {
-    const reclaimed: CodeThreadId[] = [];
-    const abandoned: CodeThreadId[] = [];
-    const skipped: Array<{ threadId: CodeThreadId; reason: WorktreeReclaimSkipReason }> = [];
+    const reclaimed: ThreadId[] = [];
+    const abandoned: ThreadId[] = [];
+    const skipped: Array<{ threadId: ThreadId; reason: WorktreeReclaimSkipReason }> = [];
     if (this.#stopped) return { reclaimed, abandoned, skipped };
     if (!this.#chosen() && !this.#mayHavePending) return { reclaimed, abandoned, skipped };
     let unsettled = false;

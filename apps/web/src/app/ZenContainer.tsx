@@ -1,6 +1,5 @@
-import { decodeCodeThreadId } from "@octant/contracts/code";
 import {
-  decodeWorkThreadId,
+  decodeThreadId,
   type CodeOperationId,
   type NavigatorAssistantModelRef,
   type ProjectId,
@@ -283,8 +282,8 @@ export const ZenContainer = memo(function ZenContainer(props: ZenContainerProps)
                             thread: {
                               threadId:
                                 dock.sourceContext.threadKind === "code"
-                                  ? decodeCodeThreadId(String(dock.sourceContext.threadId))
-                                  : decodeWorkThreadId(String(dock.sourceContext.threadId)),
+                                  ? decodeThreadId(String(dock.sourceContext.threadId))
+                                  : decodeThreadId(String(dock.sourceContext.threadId)),
                               mode: dock.sourceContext.threadKind === "code" ? "code" : "work",
                             },
                             width: dock.width,

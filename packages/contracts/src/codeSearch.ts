@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 import { NonEmptyTrimmedString, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { CodeCheckoutId, CodeFileId, CodeRelativePath, CodeThreadId } from "./code";
+import { ThreadId } from "./threadId";
+import { CodeCheckoutId, CodeFileId, CodeRelativePath } from "./code";
 import { UtcTimestamp } from "./events";
 
 /**
@@ -79,7 +80,7 @@ export type CodeSearchMatch = typeof CodeSearchMatch.Type;
  */
 export const CodeSearch = Schema.Struct({
   kind: Schema.Literal("code-search"),
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
   scope: CodeSearchScope,
   query: Schema.String.check(Schema.isMaxLength(MAX_CODE_SEARCH_QUERY_LENGTH)),

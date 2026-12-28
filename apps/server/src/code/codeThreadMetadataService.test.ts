@@ -4,7 +4,7 @@ import {
   decodeCodeThread,
   decodeCodeOperationId,
   decodeCodeOperationResult,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeCodeThreadOperationalMetadataView,
   decodeProjectId,
   type CodeDeliveryOutcomeKind,
@@ -515,8 +515,8 @@ const later = "2026-07-20T23:30:00.000Z";
 const repositoryId = `repo_${"d".repeat(64)}`;
 
 const ids = {
-  thread: decodeCodeThreadId("00000000-0000-4000-8000-000000002001"),
-  other: decodeCodeThreadId("00000000-0000-4000-8000-000000002002"),
+  thread: decodeThreadId("00000000-0000-4000-8000-000000002001"),
+  other: decodeThreadId("00000000-0000-4000-8000-000000002002"),
   project: decodeProjectId("00000000-0000-4000-8000-000000002003"),
   binding: decodeBindingRevisionId("00000000-0000-4000-8000-000000002004"),
   checkout: "00000000-0000-4000-8000-000000002005",

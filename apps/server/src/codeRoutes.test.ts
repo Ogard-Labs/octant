@@ -7,7 +7,7 @@ import {
   decodeCodeCheckoutIdentity,
   decodeCodeEvidenceContentId,
   decodeCodeThread,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeCodeOperationId,
   MAX_CODE_EVIDENCE_BATCH_ITEMS,
   decodeProject,
@@ -35,7 +35,7 @@ import type { CodeRouteService } from "./codeRoutes";
 
 const capability = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000901");
-const threadId = decodeCodeThreadId("00000000-0000-4000-8000-000000000902");
+const threadId = decodeThreadId("00000000-0000-4000-8000-000000000902");
 const operationId = decodeCodeOperationId("00000000-0000-4000-8000-000000000909");
 const checkoutId = "00000000-0000-4000-8000-000000000903";
 const contentId = decodeCodeEvidenceContentId("00000000-0000-4000-8000-000000000904");

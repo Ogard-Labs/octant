@@ -1,6 +1,6 @@
 import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client";
 import {
-  decodeWorkThreadId,
+  decodeThreadId,
   decodeWorkThreadBootstrap,
   decodeProjectId,
   decodeWorkspaceTab,
@@ -15,7 +15,7 @@ import { describe, expect, it, vi } from "vitest";
 import { WorkThreadEnvironment } from "./WorkThreadEnvironment";
 
 const projectId = decodeProjectId("00000000-0000-4000-8000-000000000901");
-const threadId = decodeWorkThreadId("00000000-0000-4000-8000-000000000701");
+const threadId = decodeThreadId("00000000-0000-4000-8000-000000000701");
 const tabId = decodeWorkspaceTabId("30000000-0000-4000-8000-00000000000b");
 
 function workTab(): Extract<WorkspaceTab, { readonly kind: "work-thread" }> {

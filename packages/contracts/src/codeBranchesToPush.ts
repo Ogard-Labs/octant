@@ -1,5 +1,6 @@
 import { Schema } from "effect";
-import { CodeCheckoutId, CodeThreadId } from "./code";
+import { ThreadId } from "./threadId";
+import { CodeCheckoutId } from "./code";
 import { UtcTimestamp } from "./events";
 import { ProjectId } from "./projects";
 import { NonEmptyTrimmedString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
@@ -25,7 +26,7 @@ export const CodeBranchToPush = Schema.Struct({
   branch: branchRefText,
   upstream: branchRefText,
   commitsAhead: Schema.Int.check(Schema.isGreaterThan(0)),
-  threadId: Schema.optional(CodeThreadId),
+  threadId: Schema.optional(ThreadId),
   threadTitle: Schema.optional(NonEmptyTrimmedString),
   observedAt: UtcTimestamp,
 });

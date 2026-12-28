@@ -15,7 +15,7 @@ import {
   type CodeProjectPullRequestSwitchTarget,
   type CodeProjectPullRequestView,
   type CodeThread,
-  type CodeThreadId,
+  type ThreadId,
   type EventActor,
   type PullRequestReviewTarget,
   type WindowId,
@@ -57,7 +57,7 @@ const MAX_PR_TOOL_RESPONSE_BYTES = MAX_PROVIDER_TOOL_RESULT_BYTES - 1_024;
 const PR_READ_FLAGS_HEADROOM_BYTES = 384;
 
 export interface PullRequestExtendedServiceDeps {
-  readonly readThread: (threadId: CodeThreadId) => CodeThread | undefined;
+  readonly readThread: (threadId: ThreadId) => CodeThread | undefined;
   readonly resolveRepository: (
     thread: CodeThread,
   ) => Promise<
@@ -115,7 +115,7 @@ export interface PullRequestExtendedServiceDeps {
   readonly links: PullRequestLinkReader & PullRequestLinkRecorder;
   readonly unlinkFromThread: (
     windowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     target: { readonly owner: string; readonly repository: string; readonly number: number },
   ) => Promise<boolean>;
   readonly guides: () => PullRequestGuideService | undefined;
@@ -125,7 +125,7 @@ export interface PullRequestExtendedServiceDeps {
   };
   readonly watchPullRequest?: (input: {
     readonly windowId: WindowId;
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly providerInstanceId: string;
     readonly signal: AbortSignal;
     readonly target?: CodeProjectPullRequestSwitchTarget;
@@ -133,7 +133,7 @@ export interface PullRequestExtendedServiceDeps {
     readonly until?: PullRequestWatchUntil;
   }) => Promise<PullRequestWatchOutcome>;
   readonly unwatchPullRequest?: (input: {
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly providerInstanceId: string;
     readonly target?: CodeProjectPullRequestSwitchTarget;
     readonly gitlabNumber?: number;
@@ -259,9 +259,7 @@ export function createPullRequestExtendedPort(
   };
 
   /** Whether this thread's Project lives on GitLab; a thread that cannot be read is not. */
-  const onGitlab = async (
-    threadId: CodeThreadId,
-  ): Promise<PullRequestExtendedGitlab | undefined> => {
+  const onGitlab = async (threadId: ThreadId): Promise<PullRequestExtendedGitlab | undefined> => {
     const gitlab = deps.gitlab;
     if (gitlab === undefined) return undefined;
     const thread = deps.readThread(threadId);
@@ -288,7 +286,7 @@ export function createPullRequestExtendedPort(
    * final wake would only tell it what it just did: its watch ends as its own
    * change instead. A failure here leaves the watch to end on its next pass.
    */
-  const endGitlabWatch = (threadId: CodeThreadId) => async (gitlabNumber: number) => {
+  const endGitlabWatch = (threadId: ThreadId) => async (gitlabNumber: number) => {
     const thread = deps.readThread(threadId);
     if (thread)
       await deps

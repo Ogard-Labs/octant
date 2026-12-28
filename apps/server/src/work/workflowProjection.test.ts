@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
-  decodeWorkThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeWorkflowFrame,
   decodeWorkflowId,
   decodeProjectId,
-  type WorkThreadId,
   type WorkflowFrame,
   type WorkflowId,
 } from "@octant/contracts";
@@ -15,8 +15,8 @@ const ids = {
   otherWorkflow: decodeWorkflowId("99999999-9999-4999-8999-999999999999"),
   project: decodeProjectId("22222222-2222-4222-8222-222222222222"),
   otherProject: decodeProjectId("44444444-4444-4444-8444-444444444444"),
-  thread: decodeWorkThreadId("33333333-3333-4333-8333-333333333333"),
-  otherThread: decodeWorkThreadId("66666666-6666-4666-8666-666666666666"),
+  thread: decodeThreadId("33333333-3333-4333-8333-333333333333"),
+  otherThread: decodeThreadId("66666666-6666-4666-8666-666666666666"),
 } as const;
 
 const startedAt = "2026-08-10T08:00:00.000Z";
@@ -53,7 +53,7 @@ function started(
 
 function startedAtFrame(
   workflowId: WorkflowId,
-  relatedThreadId: WorkThreadId,
+  relatedThreadId: ThreadId,
   at: string,
 ): WorkflowFrame {
   return decodeWorkflowFrame({

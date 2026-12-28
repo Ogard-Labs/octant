@@ -1,11 +1,8 @@
 import "../styles/code-line-attribution.css";
 import { useContext, useEffect, useMemo, useState } from "react";
 import type { CodeClient } from "@octant/client-runtime/code-client";
-import {
-  decodeCodeRelativePath,
-  type CodeCheckoutId,
-  type CodeThreadId,
-} from "@octant/contracts/code";
+import type { ThreadId } from "@octant/contracts/thread-id";
+import { decodeCodeRelativePath, type CodeCheckoutId } from "@octant/contracts/code";
 import {
   MAX_CODE_LINE_ATTRIBUTION_LINES,
   type CodeLineAttributionQuery,
@@ -43,7 +40,7 @@ interface Request {
 export function useCodeReviewLineAttribution(input: {
   readonly view: string;
   readonly text: string | undefined;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly checkoutId: CodeCheckoutId;
   readonly read: CodeClient["readLineAttribution"];
   readonly capture: CodeLineAttributionQuery["capture"];

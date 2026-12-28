@@ -21,7 +21,7 @@ import { MAX_ZEN_BACKGROUND_BYTES } from "@octant/contracts/zen";
 import { cycleZenSpace } from "@octant/domain";
 import type { WindowId } from "@octant/contracts/shell";
 import type { CanvasId } from "@octant/contracts/canvas";
-import type { CodeCheckoutId, CodeTerminalId, CodeThreadId } from "@octant/contracts/code";
+import type { CodeCheckoutId, CodeTerminalId } from "@octant/contracts/code";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { ThreadId } from "@octant/contracts/thread-id";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -1089,7 +1089,7 @@ export function useZenController(options: UseZenControllerOptions) {
    */
   const pinTerminal = useCallback(
     async (request: {
-      readonly threadId: CodeThreadId;
+      readonly threadId: ThreadId;
       readonly checkoutId: CodeCheckoutId;
       readonly terminalId: CodeTerminalId;
       readonly title?: string;

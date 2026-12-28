@@ -2,7 +2,8 @@ import type { BrowserAutomationClient } from "@octant/client-runtime/browser-aut
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import type { CodeFileListingClient } from "@octant/client-runtime/code-file-listing-client";
 import type { BrowserCapture, BrowserThreadId } from "@octant/contracts";
-import type { CodeCheckoutId, CodeThreadId } from "@octant/contracts/code";
+import type { ThreadId } from "@octant/contracts/thread-id";
+import type { CodeCheckoutId } from "@octant/contracts/code";
 import type { CodeOperationId, CodeOperationResult } from "@octant/contracts/code-operations";
 import type { WorkspaceTab } from "@octant/contracts/shell";
 import type { CodeDiffProjection } from "../code/CodeDiffPane";
@@ -22,7 +23,7 @@ import { VISUAL_NOW } from "./fixtures";
 const never = (): Promise<never> => new Promise<never>(() => undefined);
 
 export const SURFACE_IDS = {
-  thread: "b0000000-0000-4000-8000-000000000001" as CodeThreadId,
+  thread: "b0000000-0000-4000-8000-000000000001" as ThreadId,
   checkout: "20000000-0000-4000-8000-000000000001" as CodeCheckoutId,
   operation: "70000000-0000-4000-8000-000000000001" as CodeOperationId,
   terminal: "80000000-0000-4000-8000-000000000001",

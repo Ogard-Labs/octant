@@ -1,5 +1,5 @@
 import type { CodeClient } from "@octant/client-runtime/code-client";
-import type { CodeApprovalId, CodeCheckoutId, CodeThreadId } from "@octant/contracts";
+import type { CodeApprovalId, CodeCheckoutId, ThreadId } from "@octant/contracts";
 import type { ProviderExecutionPolicy } from "@octant/contracts/providers";
 import type { ProjectSummary } from "@octant/contracts/projects";
 import { decidesCodeEffectsByApproval, resolveStrict } from "@octant/domain";
@@ -19,7 +19,7 @@ export async function pullCodeBranch(
   client: Pick<CodeClient, "executeOperation">,
   /** The thread, whose own Strict choice comes first. */
   thread: Parameters<typeof resolveStrict>[0]["thread"] & {
-    readonly id: CodeThreadId;
+    readonly id: ThreadId;
     readonly checkoutId: CodeCheckoutId;
     readonly executionPolicy: ProviderExecutionPolicy;
   },

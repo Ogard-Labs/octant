@@ -1,4 +1,4 @@
-import type { CodeMergeStandingSource, CodeThreadId, WindowId } from "@octant/contracts";
+import type { CodeMergeStandingSource, ThreadId, WindowId } from "@octant/contracts";
 import type { GitlabCommentClaim, GitlabMergeClaim } from "./gitlabMergeRequestActions";
 
 export type PullRequestIncludeSection = "body" | "checks" | "threads" | "comments" | "diff";
@@ -82,7 +82,7 @@ export interface CodePullRequestExtendedPort {
   readonly read: (
     input: {
       readonly windowId: WindowId;
-      readonly threadId: CodeThreadId;
+      readonly threadId: ThreadId;
       readonly number?: number;
       readonly include?: ReadonlyArray<PullRequestIncludeSection>;
       readonly includeResolved?: boolean;
@@ -93,7 +93,7 @@ export interface CodePullRequestExtendedPort {
   readonly list: (
     input: {
       readonly windowId: WindowId;
-      readonly threadId: CodeThreadId;
+      readonly threadId: ThreadId;
       readonly state?: PullRequestListState;
       readonly involvement?: PullRequestInvolvement;
       readonly query?: string;
@@ -105,7 +105,7 @@ export interface CodePullRequestExtendedPort {
   readonly review: (
     input: {
       readonly windowId: WindowId;
-      readonly threadId: CodeThreadId;
+      readonly threadId: ThreadId;
       readonly number?: number;
       readonly verdict: PullRequestReviewVerdict;
       readonly body?: string;
@@ -118,7 +118,7 @@ export interface CodePullRequestExtendedPort {
   readonly respondThread: (
     input: {
       readonly windowId: WindowId;
-      readonly threadId: CodeThreadId;
+      readonly threadId: ThreadId;
       readonly number?: number;
       readonly reviewThreadId?: string;
       readonly body?: string;
@@ -136,7 +136,7 @@ export interface CodePullRequestExtendedPort {
   readonly updateExtended: (
     input: {
       readonly windowId: WindowId;
-      readonly threadId: CodeThreadId;
+      readonly threadId: ThreadId;
       readonly number?: number;
       readonly title?: string;
       readonly body?: string;
@@ -153,7 +153,7 @@ export interface CodePullRequestExtendedPort {
   readonly mergeExtended: (
     input: {
       readonly windowId: WindowId;
-      readonly threadId: CodeThreadId;
+      readonly threadId: ThreadId;
       readonly number?: number;
       readonly method: "merge" | "squash" | "rebase" | "fast-forward";
       readonly headSha: string;
@@ -174,7 +174,7 @@ export interface CodePullRequestExtendedPort {
   readonly watchExtended?: (
     input: {
       readonly windowId: WindowId;
-      readonly threadId: CodeThreadId;
+      readonly threadId: ThreadId;
       readonly number?: number;
       readonly until?: PullRequestWatchUntil;
       readonly current?: () => boolean;
@@ -187,7 +187,7 @@ export interface CodePullRequestExtendedPort {
   readonly unwatchExtended?: (
     input: {
       readonly windowId: WindowId;
-      readonly threadId: CodeThreadId;
+      readonly threadId: ThreadId;
       readonly number?: number;
     },
     signal?: AbortSignal,
@@ -196,7 +196,7 @@ export interface CodePullRequestExtendedPort {
   readonly link: (
     input: {
       readonly windowId: WindowId;
-      readonly threadId: CodeThreadId;
+      readonly threadId: ThreadId;
       readonly numbers?: ReadonlyArray<number>;
       readonly urls?: ReadonlyArray<string>;
     },
@@ -206,7 +206,7 @@ export interface CodePullRequestExtendedPort {
   readonly unlink: (
     input: {
       readonly windowId: WindowId;
-      readonly threadId: CodeThreadId;
+      readonly threadId: ThreadId;
       readonly number?: number;
       readonly url?: string;
       readonly states?: ReadonlyArray<PullRequestLinkedState>;
@@ -217,7 +217,7 @@ export interface CodePullRequestExtendedPort {
   readonly listLinked: (
     input: {
       readonly windowId: WindowId;
-      readonly threadId: CodeThreadId;
+      readonly threadId: ThreadId;
       readonly states?: ReadonlyArray<PullRequestLinkedState>;
     },
     signal?: AbortSignal,
@@ -226,7 +226,7 @@ export interface CodePullRequestExtendedPort {
   readonly writeGuides?: (
     input: {
       readonly windowId: WindowId;
-      readonly threadId: CodeThreadId;
+      readonly threadId: ThreadId;
       readonly numbers: ReadonlyArray<number>;
       readonly confirm?: (numbers: ReadonlyArray<number>) => Promise<boolean>;
     },
@@ -236,7 +236,7 @@ export interface CodePullRequestExtendedPort {
   readonly readGuide?: (
     input: {
       readonly windowId: WindowId;
-      readonly threadId: CodeThreadId;
+      readonly threadId: ThreadId;
       readonly number: number;
     },
     signal?: AbortSignal,

@@ -24,7 +24,7 @@ import {
   type CodePlannerThreadCreation,
   type CodePlannerView,
   type CodePlannerWorkProposal,
-  type CodeThreadId,
+  type ThreadId,
   type CoordinatorWorkerChoice,
   type EventActor,
   type ProjectId,
@@ -305,7 +305,7 @@ export class CodePlannerService {
    * authoritative projection on every call — never from the turn that
    * advertised the tool.
    */
-  boardScope(threadId: CodeThreadId): CodePlannerBoardScope {
+  boardScope(threadId: ThreadId): CodePlannerBoardScope {
     const thread = this.#threadFacts(threadId);
     return decideCodePlannerBoardAccess({
       thread,
@@ -317,7 +317,7 @@ export class CodePlannerService {
   }
 
   /** Used only to decide whether a turn advertises the planner's board operation and target. */
-  isPlannerThread(threadId: CodeThreadId): boolean {
+  isPlannerThread(threadId: ThreadId): boolean {
     return this.boardScope(threadId).status === "allowed";
   }
 
@@ -325,7 +325,7 @@ export class CodePlannerService {
    * Records a planner-authored proposal as a pending, journaled item. The
    * proposal executes nothing: it waits for the user's confirm or decline.
    */
-  propose(threadId: CodeThreadId, draftInput: unknown): CodePlannerProposeOutcome {
+  propose(threadId: ThreadId, draftInput: unknown): CodePlannerProposeOutcome {
     let draft: ReturnType<typeof decodeCodePlannerProposalDraft>;
     try {
       draft = decodeCodePlannerProposalDraft(draftInput);
@@ -383,7 +383,7 @@ export class CodePlannerService {
   }
 
   proposeForCoordinator(
-    coordinatorThreadId: CodeThreadId,
+    coordinatorThreadId: ThreadId,
     draftInput: { readonly title: string; readonly intent: string },
     workerOptions?: {
       readonly providerInstanceId?: string;
@@ -570,7 +570,7 @@ export class CodePlannerService {
         }
       >();
       for (const depId of proposedAfter) {
-        const dep = this.#persistence.readCodeThread(depId as CodeThreadId);
+        const dep = this.#persistence.readCodeThread(depId as ThreadId);
         if (
           dep !== undefined &&
           String(dep.coordinatorThreadId) === String(decision.proposal.plannerThreadId) &&
@@ -976,7 +976,7 @@ export class CodePlannerService {
       : { id: project.id, type: project.type, lifecycle: project.lifecycle };
   }
 
-  #threadFacts(threadId: CodeThreadId): CodePlannerThreadFacts | undefined {
+  #threadFacts(threadId: ThreadId): CodePlannerThreadFacts | undefined {
     const thread = this.#persistence.readCodeThread(threadId);
     return thread === undefined
       ? undefined
@@ -1024,7 +1024,7 @@ export class CodePlannerService {
    * A proposal is authored by the planner thread's agent, and the journal
    * should say so; only a resolution is the user's act.
    */
-  #agentActor(threadId: CodeThreadId): EventActor {
+  #agentActor(threadId: ThreadId): EventActor {
     const thread = this.#persistence.readCodeThread(threadId);
     if (thread === undefined) throw this.#unavailable();
     return {
@@ -1101,6 +1101,6 @@ function creationLevel(creation: CodePlannerThreadCreation) {
     : creation.thread.executionPolicy;
 }
 
-function createdThreadId(creation: CodePlannerThreadCreation): CodeThreadId {
+function createdThreadId(creation: CodePlannerThreadCreation): ThreadId {
   return creation.kind === "create-managed-code-thread" ? creation.threadId : creation.thread.id;
 }

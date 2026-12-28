@@ -2,7 +2,7 @@ import type {
   CodeProjectPullRequestRow,
   CodeThreadFollowUp,
   CodeThreadFollowUpView,
-  CodeThreadId,
+  ThreadId,
 } from "@octant/contracts";
 import {
   deriveFailingChecksFollowUpTriggers,
@@ -11,7 +11,7 @@ import {
 import type { CodeFollowUpTriggerObservation } from "./codeFollowUpService";
 
 export interface FailingChecksFollowUpSink {
-  read(threadId: CodeThreadId): CodeThreadFollowUpView;
+  read(threadId: ThreadId): CodeThreadFollowUpView;
   observeTrigger(input: CodeFollowUpTriggerObservation): Promise<CodeThreadFollowUp>;
 }
 

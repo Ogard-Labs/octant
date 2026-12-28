@@ -8,7 +8,7 @@ import {
   decodeWorkTurnStallNoticed,
   decodeWorkTurnState,
   decodeWorkTurnUpdated,
-  type WorkThreadId,
+  type ThreadId,
   type WorkThreadRewound,
   type WorkTurnAccepted,
   type WorkTurnLoopNoticed,
@@ -109,7 +109,7 @@ export class WorkTurnProjection {
       this.#lastSequence.set(threadId, sequence);
   }
 
-  lastSequenceOf(threadId: WorkThreadId): number | undefined {
+  lastSequenceOf(threadId: ThreadId): number | undefined {
     return this.#lastSequence.get(String(threadId));
   }
 
@@ -515,7 +515,7 @@ export class WorkTurnProjection {
   }
 
   /** Whether the thread was rewound since its last kept turn was accepted. */
-  rewoundSinceLatest(threadId: WorkThreadId): boolean {
+  rewoundSinceLatest(threadId: ThreadId): boolean {
     return this.#rewoundSinceLatest.has(String(threadId));
   }
 
@@ -524,14 +524,14 @@ export class WorkTurnProjection {
     return this.#rewinds.get(rewindId);
   }
 
-  latestForThread(threadId: WorkThreadId): WorkTurnState | undefined {
+  latestForThread(threadId: ThreadId): WorkTurnState | undefined {
     const requestId = this.#byThread.get(String(threadId))?.at(-1);
     const turn = requestId === undefined ? undefined : this.#byRequest.get(requestId);
     return turn === undefined ? undefined : snapshotExternalInput(turn);
   }
 
   /** Check the live projection without copying every turn for every sidebar row. */
-  hasChildObservations(threadId: WorkThreadId): boolean {
+  hasChildObservations(threadId: ThreadId): boolean {
     const order = this.#byThread.get(threadId);
     if (order === undefined || this.#withoutChildren.has(order)) return false;
     if (order.some((requestId) => this.#byRequest.get(requestId)?.childObservations !== undefined))
@@ -540,7 +540,7 @@ export class WorkTurnProjection {
     return false;
   }
 
-  listForThread(threadId: WorkThreadId): ReadonlyArray<WorkTurnState> {
+  listForThread(threadId: ThreadId): ReadonlyArray<WorkTurnState> {
     const order = this.#byThread.get(String(threadId)) ?? [];
     return order
       .map((requestId) => this.lookup(requestId))
@@ -689,7 +689,7 @@ function readProjectionState(state: unknown): {
  * nothing of it ever reached the provider.
  */
 export interface WorkTurnCutOffByRestart {
-  readonly threadId: WorkThreadId;
+  readonly threadId: ThreadId;
   readonly requestId: WorkTurnRequestId;
   readonly reachedRuntime: boolean;
   /** The turn's aggregate version before the settlement. */

@@ -3,14 +3,14 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import {
   decodeCodeNativeSessionId,
-  decodeCodeThreadId,
+  decodeThreadId,
   type CodeNativeSessions,
 } from "@octant/contracts";
 import { CodeNativeSession } from "./CodeNativeSession";
 import type { CodeSessionClient } from "./codeSessionClient";
 import { TranscriptDisplayMaskContext } from "../transcript/displayMask";
 
-const threadId = decodeCodeThreadId("22222222-2222-4222-8222-222222222224");
+const threadId = decodeThreadId("22222222-2222-4222-8222-222222222224");
 const sessionId = decodeCodeNativeSessionId("6f1c1a2e-0b5d-4c1e-9a43-5d9e0c7f1b20");
 const clippedTitle = "🚀 ghp_abcdef".padStart(200, "x");
 const clippedBranch = "/ghp_abcdef".padStart(256, "x");

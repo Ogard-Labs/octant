@@ -1,8 +1,8 @@
 import { expect, it } from "vitest";
-import { ChatThreadId, decodeChatThread } from "./chat";
-import { CodeThreadId, decodeCodeThread } from "./code";
+import { ChatThread, decodeChatThread } from "./chat";
+import { CodeThread, decodeCodeThread } from "./code";
 import { decodeThread, decodeThreadId, ThreadId, type Thread } from "./thread";
-import { decodeWorkThread, WorkThreadId } from "./workThreads";
+import { decodeWorkThread, WorkThread } from "./workThreads";
 
 const now = "2026-12-28T09:00:00.000Z";
 const base = {
@@ -43,7 +43,7 @@ const checkout = {
 };
 
 it("gives every route the same branded thread ID", () => {
-  for (const codec of [ChatThreadId, WorkThreadId, CodeThreadId]) expect(codec).toBe(ThreadId);
+  for (const codec of [ChatThread, WorkThread, CodeThread]) expect(codec.fields.id).toBe(ThreadId);
   expect(decodeThreadId(base.id)).toBe(base.id);
   expect(() => decodeThreadId("invalid")).toThrow();
 });

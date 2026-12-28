@@ -1,5 +1,5 @@
 import { createCodeDebugClient } from "@octant/client-runtime/code-debug-client";
-import { decodeCodeThreadId } from "@octant/contracts/code";
+import { decodeThreadId } from "@octant/contracts/thread-id";
 import { useMemo } from "react";
 import { RunDebugPanel } from "../debug/RunDebugPanel";
 import { unavailable } from "./moduleState";
@@ -34,7 +34,7 @@ export default function RunDebugModule(props: RunDebugModuleProps) {
   }, [serverUrl, windowCapability]);
   const threadId = useMemo(() => {
     try {
-      return decodeCodeThreadId(props.subject.threadId);
+      return decodeThreadId(props.subject.threadId);
     } catch {
       return undefined;
     }

@@ -1,4 +1,4 @@
-import { decodeChatThreadId, decodeCodeThreadId, decodeWorkThreadId } from "@octant/contracts";
+import { decodeThreadId } from "@octant/contracts";
 import type { PersistenceService } from "../persistence/persistenceService";
 import type { WorkThreadProjection } from "../work/workThreadProjection";
 import type { WorkspaceWiring } from "./workspace";
@@ -31,15 +31,15 @@ export function createThreadIsListed(deps: {
   return (input: { readonly threadId: string; readonly windowId: string }): boolean => {
     const { threadId } = input;
     if (purged(threadId)) return false;
-    const code = read(() => persistence.readCodeThread(decodeCodeThreadId(threadId)));
+    const code = read(() => persistence.readCodeThread(decodeThreadId(threadId)));
     if (code !== undefined) {
       return code.lifecycle === "active" && projectService.hasActiveProject(code.projectId, "code");
     }
-    const work = read(() => workThreadProjection.read(decodeWorkThreadId(threadId)));
+    const work = read(() => workThreadProjection.read(decodeThreadId(threadId)));
     if (work !== undefined) {
       return work.lifecycle === "active" && projectService.hasActiveProject(work.projectId, "work");
     }
-    const chat = read(() => persistence.readChatThread(decodeChatThreadId(threadId)));
+    const chat = read(() => persistence.readChatThread(decodeThreadId(threadId)));
     if (chat === undefined || chat.lifecycle !== "active" || chat.toolsOff) return false;
     // A Chat in an archived Project keeps its own lifecycle, but the sidebar
     // shows an archived Project's name without its threads.

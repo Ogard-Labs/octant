@@ -5,7 +5,7 @@ import type {
   CodeFileMetadata,
   CodeRelativePath,
   CodeSearchMatch,
-  CodeThreadId,
+  ThreadId,
 } from "@octant/contracts";
 import { decodeCodeProjectFilePath } from "@octant/contracts";
 import type { EditorDraftStore } from "../editor/editorDraftStore";
@@ -26,7 +26,7 @@ interface Replacement {
 export function CodeWorkspaceReplace(props: {
   readonly client: Pick<CodeClient, "openFile" | "content" | "save">;
   readonly drafts: EditorDraftStore;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly checkoutId: CodeCheckoutId;
   readonly query: string;
   readonly matches: ReadonlyArray<CodeSearchMatch>;

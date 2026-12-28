@@ -7,7 +7,7 @@ import {
   type CodeEvidenceReference,
   type CodeOperationId,
   type UtcTimestamp,
-  type CodeThreadId,
+  type ThreadId,
   type CodeCheckoutId,
 } from "@octant/contracts";
 import { parseUnifiedDiff, diffSourceLines } from "@octant/domain";
@@ -26,7 +26,7 @@ const digest = (text: string) => createHash("sha256").update(text).digest("hex")
 export function retainedReviewTarget(
   snapshot: RetainedCodeReview,
   input: {
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly checkoutId: CodeCheckoutId;
     readonly path: string;
     readonly side: "original" | "modified";

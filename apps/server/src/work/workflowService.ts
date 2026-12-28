@@ -2,7 +2,7 @@ import {
   UtcTimestamp,
   decodeWorkflow,
   decodeWorkflowId,
-  type WorkThreadId,
+  type ThreadId,
   type Workflow,
   type WorkflowFrame,
   type WorkflowId,
@@ -30,7 +30,7 @@ export type WorkflowThreadLifecycle = "active" | "archived" | "deleting" | "dele
  */
 export interface WorkflowThreadLifecycleFact {
   readonly projectId: ProjectId;
-  readonly relatedThreadId: WorkThreadId;
+  readonly relatedThreadId: ThreadId;
   readonly label: string;
   readonly lifecycle: WorkflowThreadLifecycle | "completed";
 }
@@ -158,7 +158,7 @@ export class WorkflowService {
     return this.#projection.listByProject(projectId);
   }
 
-  hasActiveForThread(projectId: ProjectId, threadId: WorkThreadId): boolean {
+  hasActiveForThread(projectId: ProjectId, threadId: ThreadId): boolean {
     return this.#projection.hasActiveForThread(projectId, threadId);
   }
 
@@ -172,7 +172,7 @@ export class WorkflowService {
    */
   recordThreadLifecycle(input: {
     readonly projectId: ProjectId;
-    readonly relatedThreadId: WorkThreadId;
+    readonly relatedThreadId: ThreadId;
     readonly label: string;
     readonly lifecycle: WorkflowThreadLifecycle;
   }): void {
@@ -200,7 +200,7 @@ export class WorkflowService {
    * user-confirmed delivery-target signal. Thread archiving is intentionally
    * not such a signal.
    */
-  confirmCompletion(input: { readonly relatedThreadId: WorkThreadId }): void {
+  confirmCompletion(input: { readonly relatedThreadId: ThreadId }): void {
     try {
       const latest = this.#projection.latestForThread(input.relatedThreadId);
       if (latest === undefined || latest.lifecycle !== "active") return;
@@ -212,7 +212,7 @@ export class WorkflowService {
 
   #start(input: {
     readonly projectId: ProjectId;
-    readonly relatedThreadId: WorkThreadId;
+    readonly relatedThreadId: ThreadId;
     readonly label: string;
   }): void {
     const now = decodeTimestamp(this.#clock());

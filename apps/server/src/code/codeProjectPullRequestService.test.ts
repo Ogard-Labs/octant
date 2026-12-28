@@ -4,7 +4,7 @@ import {
   type CodeProjectPullRequestMergeRecorded,
   type CodeProjectPullRequestRow,
 } from "@octant/contracts";
-import { decodeCodeThreadId } from "@octant/contracts/code";
+import { decodeThreadId } from "@octant/contracts/thread-id";
 import type { ActivityDeliveryObserved } from "@octant/contracts/code-home-activity";
 import type { CodeProjectLinkedThreadFact } from "@octant/domain/code-project-pull-request-policy";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -37,7 +37,7 @@ const windowId = decodeWindowId("00000000-0000-4000-8000-000000000901");
 const projectA = decodeProjectId("10000000-0000-4000-8000-000000000001");
 const projectB = decodeProjectId("10000000-0000-4000-8000-000000000002");
 const projectC = decodeProjectId("10000000-0000-4000-8000-000000000003");
-const threadId = decodeCodeThreadId("20000000-0000-4000-8000-000000000001");
+const threadId = decodeThreadId("20000000-0000-4000-8000-000000000001");
 const now = "2026-08-22T08:00:00.000Z";
 
 function codeProject(input: {
@@ -1053,7 +1053,7 @@ describe("CodeProjectPullRequestService", () => {
     expect(
       await service.linkedPullRequests(
         windowId,
-        decodeCodeThreadId("20000000-0000-4000-8000-0000000000ff"),
+        decodeThreadId("20000000-0000-4000-8000-0000000000ff"),
       ),
     ).toEqual([]);
   });
@@ -1310,7 +1310,7 @@ describe("CodeProjectPullRequestService", () => {
     // (thread, pull request) pairs no matter which window rebuilt it, so the
     // thread source is host-wide and both pairs survive A's refresh.
     const windowB = decodeWindowId("00000000-0000-4000-8000-000000000902");
-    const docsThreadId = decodeCodeThreadId("20000000-0000-4000-8000-000000000002");
+    const docsThreadId = decodeThreadId("20000000-0000-4000-8000-000000000002");
     const fixture = serviceFixture({
       projects: [
         codeProject({ id: projectA, name: "Octant", root: "/repos/octant" }),

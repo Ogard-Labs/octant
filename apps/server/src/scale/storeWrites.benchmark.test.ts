@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   decodeCodeOperationId,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeEventActor,
   decodeProviderInstanceId,
   decodeProviderModelId,
@@ -179,7 +179,7 @@ async function streamTurns(persistence: PersistenceService, times: TransactionTi
     .all(STREAMS) as ReadonlyArray<{ readonly thread_id: string }>;
   const streams = threads.map((row) => {
     const operation = {
-      threadId: decodeCodeThreadId(row.thread_id),
+      threadId: decodeThreadId(row.thread_id),
       operationId: decodeCodeOperationId(randomUUID()),
     };
     events.append({

@@ -4,7 +4,7 @@ import {
   decodeCodeReviewFindingId,
   decodeCodeReviewFinding,
   decodeCodeRelativePath,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProjectId,
   decodeWindowId,
 } from "@octant/contracts";
@@ -19,7 +19,7 @@ import {
 const ids = {
   window: decodeWindowId("70000000-0000-4000-8000-000000000001"),
   project: decodeProjectId("70000000-0000-4000-8000-000000000002"),
-  thread: decodeCodeThreadId("70000000-0000-4000-8000-000000000003"),
+  thread: decodeThreadId("70000000-0000-4000-8000-000000000003"),
   checkout: decodeCodeCheckoutId("70000000-0000-4000-8000-000000000004"),
   file: decodeCodeFileId("70000000-0000-4000-8000-000000000005"),
   finding: decodeCodeReviewFindingId("70000000-0000-4000-8000-000000000006"),
@@ -134,7 +134,7 @@ describe("ReviewFindingService", () => {
       undefined,
       {
         id: ids.file,
-        threadId: decodeCodeThreadId("70000000-0000-4000-8000-000000000099"),
+        threadId: decodeThreadId("70000000-0000-4000-8000-000000000099"),
         checkoutId: ids.checkout,
         path: input.path,
         digest,

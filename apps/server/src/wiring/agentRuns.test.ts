@@ -1,12 +1,10 @@
 import {
   decodeAgentRunParentThreadId,
-  decodeChatThreadId,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProjectId,
   decodeWindowId,
   decodeWorkspaceTab,
   decodeWorkspaceTabId,
-  decodeWorkThreadId,
   decodeLayoutNodeId,
   decodePaneId,
   type WindowWorkspace,
@@ -20,8 +18,8 @@ const ids = {
   window: decodeWindowId("00000000-0000-4000-8000-00000000b001"),
   fullDevice: decodeWindowId("00000000-0000-4000-8000-00000000b002"),
   restrictedDevice: decodeWindowId("00000000-0000-4000-8000-00000000b003"),
-  chat: decodeChatThreadId("00000000-0000-4000-8000-00000000b010"),
-  code: decodeCodeThreadId("00000000-0000-4000-8000-00000000b030"),
+  chat: decodeThreadId("00000000-0000-4000-8000-00000000b010"),
+  code: decodeThreadId("00000000-0000-4000-8000-00000000b030"),
   project: decodeProjectId("00000000-0000-4000-8000-00000000b040"),
 };
 
@@ -240,17 +238,17 @@ describe("a Chat or Work turn asking its person through the host's card", () => 
 describe("whether model roles route a thread's helper that names no model", () => {
   const code = {
     ordinary: ids.code,
-    coordinator: decodeCodeThreadId("00000000-0000-4000-8000-00000000b031"),
-    worker: decodeCodeThreadId("00000000-0000-4000-8000-00000000b032"),
-    formerCoordinator: decodeCodeThreadId("00000000-0000-4000-8000-00000000b033"),
-    orphanedWorker: decodeCodeThreadId("00000000-0000-4000-8000-00000000b034"),
+    coordinator: decodeThreadId("00000000-0000-4000-8000-00000000b031"),
+    worker: decodeThreadId("00000000-0000-4000-8000-00000000b032"),
+    formerCoordinator: decodeThreadId("00000000-0000-4000-8000-00000000b033"),
+    orphanedWorker: decodeThreadId("00000000-0000-4000-8000-00000000b034"),
   };
   const work = {
-    ordinary: decodeWorkThreadId("00000000-0000-4000-8000-00000000b050"),
-    coordinator: decodeWorkThreadId("00000000-0000-4000-8000-00000000b051"),
-    worker: decodeWorkThreadId("00000000-0000-4000-8000-00000000b052"),
-    formerCoordinator: decodeWorkThreadId("00000000-0000-4000-8000-00000000b053"),
-    orphanedWorker: decodeWorkThreadId("00000000-0000-4000-8000-00000000b054"),
+    ordinary: decodeThreadId("00000000-0000-4000-8000-00000000b050"),
+    coordinator: decodeThreadId("00000000-0000-4000-8000-00000000b051"),
+    worker: decodeThreadId("00000000-0000-4000-8000-00000000b052"),
+    formerCoordinator: decodeThreadId("00000000-0000-4000-8000-00000000b053"),
+    orphanedWorker: decodeThreadId("00000000-0000-4000-8000-00000000b054"),
   };
   const formerProject = decodeProjectId("00000000-0000-4000-8000-00000000b041");
   // What the host recorded: each worker's lineage, never changed after its

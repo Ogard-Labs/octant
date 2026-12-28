@@ -1,14 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
+import { type ThreadId, decodeThreadId } from "@octant/contracts/thread-id";
 import type {
   AutomationThreadDefinition,
   AutomationThreadRun,
   AutomationRunNowRequestId,
-  WorkThreadId,
   UtcTimestamp,
   WindowId,
 } from "@octant/contracts";
 import { workExternalInputReceipt } from "../work/workExternalInput";
-import { decodeWorkThreadId } from "@octant/contracts/work-threads";
 import { WorkTurnProjection } from "../work/workTurnProjection";
 import {
   AUTOMATION_FOLLOW_UP_TURN_HEADING,
@@ -40,7 +39,7 @@ import {
 } from "./automationTestFixtures";
 
 const scopeId = "00000000-0000-4000-8000-000000000601" as WindowId;
-const threadId = decodeWorkThreadId("aa000000-0000-4000-8000-0000000000d0");
+const threadId = decodeThreadId("aa000000-0000-4000-8000-0000000000d0");
 const now = "2026-08-10T13:00:20.000Z" as UtcTimestamp;
 
 function workRun(): AutomationThreadRun {
@@ -56,7 +55,7 @@ function createThreads(
 ): AutomationWorkRouteService {
   return {
     bootstrap: vi.fn(async () => ({
-      threads: [] as ReadonlyArray<{ readonly id: WorkThreadId }>,
+      threads: [] as ReadonlyArray<{ readonly id: ThreadId }>,
     })),
     execute: vi.fn(async () => ({
       kind: "thread-created",

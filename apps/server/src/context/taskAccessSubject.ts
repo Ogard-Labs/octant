@@ -1,6 +1,5 @@
 import type {
   CodeThread,
-  CodeThreadId,
   CodeSettings,
   ContextSubjectRef,
   Project,
@@ -9,9 +8,8 @@ import type {
   WorkAccess,
   WorkSettings,
   WorkThread,
-  WorkThreadId,
 } from "@octant/contracts";
-import { decodeCodeThreadId, decodeWorkThreadId } from "@octant/contracts";
+import { type ThreadId, decodeThreadId } from "@octant/contracts";
 import {
   defaultPermissionModeFor,
   levelWithinProjectLimit,
@@ -22,8 +20,8 @@ import type { CodeSessionAuthorityStore } from "../code/codeSessionAuthorityStor
 import type { TaskAccessSubjectFacts } from "./taskAccessFacts";
 
 export interface TaskAccessSubjectDependencies {
-  readonly code: (id: CodeThreadId) => CodeThread | undefined;
-  readonly work: (id: WorkThreadId) => WorkThread | undefined;
+  readonly code: (id: ThreadId) => CodeThread | undefined;
+  readonly work: (id: ThreadId) => WorkThread | undefined;
   readonly project: (id: ProjectId) => Project | undefined;
   readonly codeSettings: () =>
     | Pick<CodeSettings, "defaultExecutionPolicy" | "defaultAutoApprove">
@@ -46,7 +44,7 @@ export function createTaskAccessSubjectReader(deps: TaskAccessSubjectDependencie
   return (subject: ContextSubjectRef, windowId: WindowId): TaskAccessSubjectFacts | undefined => {
     const id = String(subject.aggregateId);
     if (subject.aggregateType === "code-thread") {
-      const thread = deps.code(decodeCodeThreadId(id));
+      const thread = deps.code(decodeThreadId(id));
       if (thread === undefined || !deps.canAccessCodeProject(windowId, thread.projectId))
         return undefined;
       const effective = deps.activeCode(deps.session.effectiveThread(windowId, thread));
@@ -87,7 +85,7 @@ export function createTaskAccessSubjectReader(deps: TaskAccessSubjectDependencie
       };
     }
     if (subject.aggregateType !== "work-thread") return undefined;
-    const thread = deps.work(decodeWorkThreadId(id));
+    const thread = deps.work(decodeThreadId(id));
     if (thread === undefined) return undefined;
     const onServer = deps.holdsServerWorkThread?.(thread) === true;
     const local = onServer ? undefined : deps.project(thread.projectId);

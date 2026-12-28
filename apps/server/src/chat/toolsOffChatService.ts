@@ -14,6 +14,7 @@ import {
   decodeProviderSessionId,
   decodeSpendCeilingReservationId,
   decodeThreadId,
+  type ThreadId,
   decodeToolsOffChatCreation,
   decodeToolsOffChatMessage,
   decodeUtcTimestamp,
@@ -21,7 +22,6 @@ import {
   type ChatContentReference,
   type ChatFailure,
   type ChatThread,
-  type ChatThreadId,
   type ChatThreadView,
   type ChatTurn,
 } from "@octant/contracts";
@@ -54,7 +54,7 @@ interface ToolsOffChatOptions extends ToolsOffTransport {
   readonly hostDrain: Pick<HostDrain, "accept">;
   readonly spendCeiling: Pick<SpendCeilingService, "admit" | "settle" | "abandon">;
   /** Only the local person's own create or send. No automation or delegation. */
-  readonly localPersonAuthorized: (threadId: ChatThreadId | undefined) => boolean;
+  readonly localPersonAuthorized: (threadId: ThreadId | undefined) => boolean;
   /** Record even a request that supplied no usage, as unreported. */
   readonly recordUsage: (thread: ChatThread, usage: TurnUsage | undefined) => void;
 }
@@ -322,7 +322,7 @@ export class ToolsOffChatService {
     }
   }
 
-  #activeThread(threadId: ChatThreadId): ChatThread {
+  #activeThread(threadId: ThreadId): ChatThread {
     const thread = this.#options.persistence.readChatThread(threadId);
     if (
       thread?.toolsOff !== true ||
@@ -337,7 +337,7 @@ export class ToolsOffChatService {
     return thread;
   }
 
-  #authorize(threadId: ChatThreadId | undefined): void {
+  #authorize(threadId: ThreadId | undefined): void {
     const { persistence, localPersonAuthorized } = this.#options;
     const status = persistence.status();
     if (

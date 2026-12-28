@@ -3,7 +3,7 @@ import type {
   ProjectId,
   WindowId,
   WorkThread,
-  WorkThreadId,
+  ThreadId,
   WorkTurnState,
 } from "@octant/contracts";
 import type { DecisionHistoryRead } from "./decisionHistory";
@@ -120,7 +120,7 @@ export interface WorkTurnDecisionSources {
   readonly threads: (
     windowId: WindowId,
   ) => Promise<{ readonly threads: ReadonlyArray<WorkThread> }>;
-  readonly turns: (threadId: WorkThreadId) => ReadonlyArray<WorkTurnState>;
+  readonly turns: (threadId: ThreadId) => ReadonlyArray<WorkTurnState>;
 }
 
 /**

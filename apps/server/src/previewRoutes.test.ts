@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProjectId,
   decodeShellBootstrap,
   decodeWindowId,
@@ -30,7 +30,7 @@ import { buildPdfFixture } from "./preview/previewTestFixtures";
 const capability = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000801");
 const projectId = decodeProjectId("00000000-0000-4000-8000-000000000802");
-const codeThreadId = decodeCodeThreadId("00000000-0000-4000-8000-000000000803");
+const codeThreadId = decodeThreadId("00000000-0000-4000-8000-000000000803");
 const hostId = decodePreviewHostId("33333333-3333-4333-8333-333333333333");
 const otherHostId = decodePreviewHostId("44444444-4444-4444-8444-444444444444");
 const targetId = decodePreviewTargetId("11111111-1111-4111-8111-111111111111");
@@ -1011,8 +1011,8 @@ describe("resolvePreviewActiveContext", () => {
   it("uses the active split pane's own Project and admits split-pane Projects without cross-project thread mismatch", () => {
     const projectB = decodeProjectId("00000000-0000-4000-8000-000000000812");
     const projectC = decodeProjectId("00000000-0000-4000-8000-000000000813");
-    const threadInB = decodeCodeThreadId("00000000-0000-4000-8000-000000000814");
-    const otherThreadInB = decodeCodeThreadId("00000000-0000-4000-8000-000000000815");
+    const threadInB = decodeThreadId("00000000-0000-4000-8000-000000000814");
+    const otherThreadInB = decodeThreadId("00000000-0000-4000-8000-000000000815");
     const paneAId = "00000000-0000-4000-8000-000000000908";
     const paneBId = "00000000-0000-4000-8000-000000000918";
 

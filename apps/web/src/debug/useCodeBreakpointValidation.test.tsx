@@ -1,18 +1,18 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { decodeCodeFileOpenResultEnvelope } from "@octant/contracts/code-operations";
+import { decodeThreadId } from "@octant/contracts/thread-id";
 import {
   decodeCodeCheckoutId,
   decodeCodeFileId,
   decodeCodeFileMetadata,
   decodeCodeProjectFilePath,
-  decodeCodeThreadId,
 } from "@octant/contracts/code";
 import { decodeProjectId } from "@octant/contracts/projects";
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import { CodeDebugWindowState, codeDebugThreadKey } from "./codeDebugWindowState";
 import { useCodeBreakpointValidation } from "./useCodeBreakpointValidation";
-const threadId = decodeCodeThreadId("20000000-0000-4000-8000-000000000001");
+const threadId = decodeThreadId("20000000-0000-4000-8000-000000000001");
 const checkoutId = decodeCodeCheckoutId("30000000-0000-4000-8000-000000000001");
 const projectId = decodeProjectId("50000000-0000-4000-8000-000000000001");
 const fileId = decodeCodeFileId("60000000-0000-4000-8000-000000000001");
@@ -133,7 +133,7 @@ describe("authorized saved-file validation lifetime", () => {
   });
   it("refuses late results after a thread switch or exact purge without restoring a session", async () => {
     const f = setup();
-    const nextThread = decodeCodeThreadId("20000000-0000-4000-8000-000000000002");
+    const nextThread = decodeThreadId("20000000-0000-4000-8000-000000000002");
     const view = renderHook(
       ({ thread }) =>
         useCodeBreakpointValidation({

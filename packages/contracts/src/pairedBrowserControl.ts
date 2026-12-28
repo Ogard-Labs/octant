@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { BrowserContextId, BrowserThreadId } from "./browserAutomation";
-import { CodeThreadId } from "./code";
+import { ThreadId } from "./threadId";
 import { UtcTimestamp } from "./events";
 import { HubMemberId, OwnerUnlockPrincipal } from "./hubAndSpokes";
 import { WindowId } from "./shell";
@@ -497,7 +497,7 @@ const LegacyOwnerBrowserTargetVersion = Schema.String.pipe(
 export const LegacyOwnerBrowserAuditRecord = Schema.Struct({
   actingPrincipal: OwnerUnlockPrincipal,
   hostMemberId: HubMemberId,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   contextId: BrowserContextId,
   controlId: LegacyOwnerBrowserControlId,
   targetVersion: LegacyOwnerBrowserTargetVersion,

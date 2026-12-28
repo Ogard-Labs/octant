@@ -1,8 +1,8 @@
 import {
-  decodeCodeThreadId,
+  decodeThreadId,
+  type ThreadId,
   THREAD_RETENTION_EVENT_NAMES,
   type CodeThread,
-  type CodeThreadId,
   type Project,
   type ProjectId,
 } from "@octant/contracts";
@@ -19,7 +19,7 @@ interface CommittedEvent {
 export interface CodeKeptSessionReads {
   readonly keeper: Pick<OutlivingSessions, "stopThreadIfChanged" | "keptKeys">;
   /** The Code thread as committed: the Code projection is applied inside the append. */
-  readonly readThread: (threadId: CodeThreadId) => CodeThread | undefined;
+  readonly readThread: (threadId: ThreadId) => CodeThread | undefined;
   /** The Project as committed: the Project projection is applied inside the append. */
   readonly readProject: (projectId: ProjectId) => Project | undefined;
   /** Resolves effective per-thread extra bound roots (linked worktrees for worktree sets). */
@@ -63,9 +63,9 @@ export async function stopKeptSessionsOfChangedCodeThreads(
     }
   }
   for (const threadId of new Set([...threadIds, ...purged])) {
-    let id: CodeThreadId;
+    let id: ThreadId;
     try {
-      id = decodeCodeThreadId(threadId);
+      id = decodeThreadId(threadId);
     } catch {
       continue;
     }

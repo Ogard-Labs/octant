@@ -4,14 +4,14 @@ import {
   decodeWorkRequestCommandResult,
   decodeWorkRequestFailure,
   decodeWorkRequestList,
-  decodeWorkThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeProjectId,
   type WorkRequestCommand,
   type WorkRequestCommandResult,
   type WorkRequestFailure,
   type WorkRequestList,
   type WorkRequestId,
-  type WorkThreadId,
   type ProjectId,
   type WindowId,
 } from "@octant/contracts";
@@ -36,7 +36,7 @@ export interface WorkRequestRouteService {
   readonly list: (
     authenticatedWindowId: WindowId,
     projectId: ProjectId,
-    threadId?: WorkThreadId,
+    threadId?: ThreadId,
   ) => Promise<WorkRequestList> | WorkRequestList;
   readonly execute: (
     authenticatedWindowId: WindowId,
@@ -192,7 +192,7 @@ export function createWorkRequestRouteHandler(dependencies: WorkRequestRouteDepe
 
 function decodeListParams(url: URL): {
   projectId: ProjectId;
-  threadId: WorkThreadId | undefined;
+  threadId: ThreadId | undefined;
 } {
   const keys = [...url.searchParams.keys()];
   for (const key of keys) {
@@ -213,7 +213,7 @@ function decodeListParams(url: URL): {
   const threadIdRaw = url.searchParams.get("threadId");
   if (threadIdRaw === null) return { projectId, threadId: undefined };
   try {
-    return { projectId, threadId: decodeWorkThreadId(threadIdRaw) };
+    return { projectId, threadId: decodeThreadId(threadIdRaw) };
   } catch {
     throw new WorkRequestRouteRejected("Work request list threadId is invalid.", 400);
   }

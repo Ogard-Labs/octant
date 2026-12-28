@@ -1,7 +1,8 @@
 import { Schema } from "effect";
 import { NonEmptyTrimmedString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { ProjectId } from "./projects";
-import { CodeCheckoutId, CodeProjectFilePath, CodeThreadId } from "./code";
+import { ThreadId } from "./threadId";
+import { CodeCheckoutId, CodeProjectFilePath } from "./code";
 import { UtcTimestamp } from "./events";
 
 const brandedUuid = <B extends string>(brand: Parameters<typeof Schema.brand<B>>[0]) =>
@@ -59,13 +60,13 @@ export const PreviewTarget = Schema.Struct({
   // Optional: for Code targets, the thread whose worktree the opaque ref was
   // minted for. Lets the pure authority policy fail closed across worktrees
   // within the same Code Project; the host still enforces worktree containment.
-  boundCodeThreadId: Schema.optional(CodeThreadId),
+  boundCodeThreadId: Schema.optional(ThreadId),
 });
 export type PreviewTarget = typeof PreviewTarget.Type;
 
 /** A local Files choice. Only its host-minted target can be opened or kept. */
 export const PreviewCodeFileRequest = Schema.Struct({
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
   projectId: ProjectId,
   relativePath: CodeProjectFilePath,

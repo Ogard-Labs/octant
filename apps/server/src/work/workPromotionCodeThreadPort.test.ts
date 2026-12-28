@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeWorkArtifactRef,
   decodeWorkPromotionProposalId,
   decodeProjectId,
@@ -70,7 +70,7 @@ describe("createWorkPromotionCodeThreadPort", () => {
         originArtifactRefs: [decodeWorkArtifactRef("artifact-token-a")],
         authenticatedWindowId: windowId,
       }),
-    ).resolves.toEqual({ codeThreadId: decodeCodeThreadId(String(proposalId)) });
+    ).resolves.toEqual({ codeThreadId: decodeThreadId(String(proposalId)) });
   });
 
   it("still rejects filesystem authority markers in the origin summary", async () => {

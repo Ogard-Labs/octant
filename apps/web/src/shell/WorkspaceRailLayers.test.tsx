@@ -31,9 +31,9 @@ import {
   automationRunFixture,
   automationSummaryFixture,
 } from "@octant/domain/automation-fixtures";
-import { decodeCodeThreadId } from "@octant/contracts/code";
+import { decodeThreadId } from "@octant/contracts/thread-id";
 
-const codeThreadId = decodeCodeThreadId("00000000-0000-4000-8000-000000000805");
+const codeThreadId = decodeThreadId("00000000-0000-4000-8000-000000000805");
 
 function jsonResponse(body: unknown): Response {
   return new Response(JSON.stringify(body), {

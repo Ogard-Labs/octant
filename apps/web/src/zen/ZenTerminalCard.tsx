@@ -4,7 +4,7 @@ import type {
   CodeOperationId,
   CodeOperationResult,
   CodeTerminalId,
-  CodeThreadId,
+  ThreadId,
   ProviderExecutionPolicy,
 } from "@octant/contracts";
 import { useEffect, useState } from "react";
@@ -28,7 +28,7 @@ export interface ZenTerminalCardProps {
    * authorized against this pair by the server, exactly as it is from the
    * workspace tab; the card holds the pair only so it can name it.
    */
-  readonly scope: { readonly checkoutId: CodeCheckoutId; readonly threadId: CodeThreadId };
+  readonly scope: { readonly checkoutId: CodeCheckoutId; readonly threadId: ThreadId };
   readonly terminalId: CodeTerminalId;
   /** The thread's own posture. A pinned shell never reads as more permissive. */
   readonly executionPolicy: ProviderExecutionPolicy;

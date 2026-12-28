@@ -5,7 +5,7 @@ import type {
   CodeLineAttributionQuery,
   CodeLineAttributionResult,
 } from "@octant/contracts/code-operations";
-import type { CodeThreadId } from "@octant/contracts/code";
+import type { ThreadId } from "@octant/contracts/thread-id";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantPopover } from "../ui/base/OctantPopover";
 import { History } from "../ui/icons";
@@ -21,7 +21,7 @@ export type EditorLineAttributionRequest =
 
 export function CodeLineAttributionPopover(props: {
   readonly client: NonNullable<CodeClient["readLineAttribution"]>;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly hoveredLine: MonacoHoveredLine | undefined;
   readonly top: number;
   readonly request: EditorLineAttributionRequest | undefined;

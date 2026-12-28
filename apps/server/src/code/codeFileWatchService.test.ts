@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { CodeCheckoutId, CodeThreadId } from "@octant/contracts";
+import type { CodeCheckoutId, ThreadId } from "@octant/contracts";
 import type { CodeDirectoryPort } from "./codeDirectoryPort";
 import { CodeFileWatchService } from "./codeFileWatchService";
 import type { CodeFileWatchPort } from "./codeFileWatchPort";
@@ -8,7 +8,7 @@ import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const threadId = "11111111-1111-4111-8111-111111111111" as CodeThreadId;
+const threadId = "11111111-1111-4111-8111-111111111111" as ThreadId;
 const checkoutId = "22222222-2222-4222-8222-222222222222" as CodeCheckoutId;
 const rootPath = "/repo";
 

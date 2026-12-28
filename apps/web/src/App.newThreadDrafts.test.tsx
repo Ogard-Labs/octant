@@ -11,7 +11,7 @@ import {
   decodeMentionableThreadId,
   decodeWorkSettingsUpdated,
   decodeWorkThread,
-  decodeWorkThreadId,
+  decodeThreadId,
   type AggregateVersion,
   type WorkThread,
 } from "@octant/contracts";
@@ -2108,8 +2108,8 @@ describe("Work scratch folders and Turn into Project", () => {
   const defaultWorkProjectId = decodeProjectId("00000000-0000-4000-8000-000000000841");
   const scratchProjectId = decodeProjectId("00000000-0000-4000-8000-000000000842");
   const scratchBindingRevisionId = decodeBindingRevisionId("30000000-0000-4000-8000-000000000842");
-  const existingDefaultThreadId = decodeWorkThreadId("00000000-0000-4000-8000-000000000843");
-  const scratchThreadId = decodeWorkThreadId("00000000-0000-4000-8000-000000000844");
+  const existingDefaultThreadId = decodeThreadId("00000000-0000-4000-8000-000000000843");
+  const scratchThreadId = decodeThreadId("00000000-0000-4000-8000-000000000844");
 
   function workUnboundShellBootstrap(): ShellBootstrap {
     const value = bootstrap();
@@ -2142,7 +2142,7 @@ describe("Work scratch folders and Turn into Project", () => {
   }
 
   function makeWorkThread(
-    id: ReturnType<typeof decodeWorkThreadId>,
+    id: ReturnType<typeof decodeThreadId>,
     boundProjectId: ProjectId,
     title: string,
   ): WorkThread {

@@ -1,11 +1,11 @@
 import {
   decodeAgentRunParentThreadId,
-  decodeCodeThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeUtcTimestamp,
   type AgentObservedChild,
   type AgentRun,
   type AgentRunId,
-  type CodeThreadId,
   type EventActor,
   type OctantMode,
   type SideTaskOffer,
@@ -343,9 +343,9 @@ export class ThreadWaitsService {
   }
 
   #readCodePullRequestWaits(threadId: string): ReadonlyArray<CodeThreadPullRequestWait> {
-    let decoded: CodeThreadId;
+    let decoded: ThreadId;
     try {
-      decoded = decodeCodeThreadId(threadId);
+      decoded = decodeThreadId(threadId);
     } catch {
       return [];
     }

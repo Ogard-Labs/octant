@@ -1,4 +1,4 @@
-import { decodeChatThreadId, decodeCodeEvidenceContentId } from "@octant/contracts";
+import { decodeThreadId, decodeCodeEvidenceContentId } from "@octant/contracts";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -12,7 +12,7 @@ vi.mock("../code/MonacoEditorAdapter", () => ({
   ),
 }));
 
-const threadId = decodeChatThreadId("00000000-0000-4000-8000-000000000c01");
+const threadId = decodeThreadId("00000000-0000-4000-8000-000000000c01");
 const mdId = decodeCodeEvidenceContentId("00000000-0000-4000-8000-000000000c02");
 const htmlId = decodeCodeEvidenceContentId("00000000-0000-4000-8000-000000000c03");
 const pngId = decodeCodeEvidenceContentId("00000000-0000-4000-8000-000000000c04");

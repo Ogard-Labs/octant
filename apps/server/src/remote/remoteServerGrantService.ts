@@ -23,7 +23,7 @@ import {
   decodeRemoteServerGrantOpenedPayload,
   decodeRemoteServerGrantResult,
   type CodeThread,
-  type CodeThreadId,
+  type ThreadId,
   type EventActor,
   type RemoteServerGrantCloseReason,
   type RemoteServerGrantId,
@@ -199,7 +199,7 @@ export type RemoteServerGrantOpening =
  * host failing to look, never a verdict on the server.
  */
 export type RemoteThreadServerObservation =
-  | { readonly kind: "held"; readonly threadId: CodeThreadId; readonly port: number }
+  | { readonly kind: "held"; readonly threadId: ThreadId; readonly port: number }
   | {
       readonly kind: "refused";
       readonly reason: RemoteServerGrantPolicyRefusal["reason"];
@@ -214,9 +214,9 @@ export interface RemoteServerGrantServiceOptions {
     signal?: AbortSignal,
   ) => Promise<RemoteServerGrantTarget>;
   /** The remote read rule for a thread: whether this scope can open it. */
-  readonly canOpenThread: (scopeId: WindowId, threadId: CodeThreadId) => Promise<boolean>;
+  readonly canOpenThread: (scopeId: WindowId, threadId: ThreadId) => Promise<boolean>;
   readonly readThread: (
-    threadId: CodeThreadId,
+    threadId: ThreadId,
   ) => Pick<CodeThread, "lifecycle" | "executionPolicy"> | undefined;
   /** Grants a past run of this host journaled as open. */
   readonly readOpenGrants: () => ReadonlyArray<OpenRemoteServerGrantRecord>;
@@ -249,7 +249,7 @@ interface LiveGrant {
   readonly deviceId: string;
   readonly credentialGeneration: number;
   readonly sessionIdDigest: string;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   /** Where the host forwards, and the process that held it when the grant was minted. */
   readonly endpoint: {
     readonly url: string;
@@ -1171,7 +1171,7 @@ export class RemoteServerGrantService {
   /** `unavailable` is the host failing to answer, never a verdict on the thread. */
   async #threadFact(
     scopeId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
   ): Promise<RemoteServerGrantThread | "unavailable"> {
     const thread = this.#options.readThread(threadId);
     // An archived thread holds no grant, since archiving closes one, so it is

@@ -21,7 +21,8 @@ import {
   decodeCodeOperationId,
   decodeCodeRepositoryId,
   decodeCodeThread,
-  decodeCodeThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeProjectId,
   decodeThreadRetentionThreadId,
   decodeWindowId,
@@ -31,7 +32,6 @@ import {
   type CodeCheckoutIdentity,
   type CodeRuntimeWork,
   type CodeThread,
-  type CodeThreadId,
   type Project,
 } from "@octant/contracts";
 import { Schema } from "effect";
@@ -93,7 +93,7 @@ import type {
 } from "./managedWorktreeReceiptStore";
 
 const repositoryId = decodeCodeRepositoryId(`repo_${"a".repeat(64)}`);
-const threadId = decodeCodeThreadId("60000000-0000-4000-8000-000000000010");
+const threadId = decodeThreadId("60000000-0000-4000-8000-000000000010");
 const projectId = decodeProjectId("60000000-0000-4000-8000-000000000011");
 const bindingRevisionId = decodeBindingRevisionId("60000000-0000-4000-8000-000000000012");
 const windowId = decodeWindowId("60000000-0000-4000-8000-000000000013");
@@ -366,7 +366,7 @@ function harness(
   return { codeService, git, receipts, journal, repository };
 }
 
-const sourceThreadId = decodeCodeThreadId("60000000-0000-4000-8000-000000000070");
+const sourceThreadId = decodeThreadId("60000000-0000-4000-8000-000000000070");
 
 /**
  * A source whose conversation through the fork point can be handed over,
@@ -1297,7 +1297,7 @@ describe("a thread confirmed from a marked planner thread's proposal", () => {
         connection: host.connection,
         journal: host.journal,
         readProject: () => project,
-        readCodeThread: (id: CodeThreadId) =>
+        readCodeThread: (id: ThreadId) =>
           String(id) === String(sourceThreadId) ? sourceThread() : undefined,
         // Designation counts the Project's coordinators across its threads.
         readCodeThreads: () => [sourceThread()],
@@ -1423,7 +1423,7 @@ describe("a thread confirmed from a marked planner thread's proposal", () => {
   });
 });
 
-function runningTurn(id: CodeThreadId | string) {
+function runningTurn(id: ThreadId | string) {
   return {
     work: {
       id: `turn-${String(id)}`,
@@ -2411,7 +2411,7 @@ describe("recovering a creation that never bound its thread", () => {
       bindingRevisionId: decodeBindingRevisionId("62000000-0000-4000-8000-000000000012"),
       repositoryId: decodeCodeRepositoryId(made.repositoryId),
       repositoryRoot: made.repository,
-      threadId: decodeCodeThreadId(thread.threadId),
+      threadId: decodeThreadId(thread.threadId),
       checkoutId: decodeCodeCheckoutId(thread.checkoutId),
       branchIntent: createdBranch,
       startPoint: made.head,
@@ -2434,7 +2434,7 @@ describe("recovering a creation that never bound its thread", () => {
       projectId,
       projectMainRoot: made.repository,
       bindingRevisionId: decodeBindingRevisionId("62000000-0000-4000-8000-000000000012"),
-      threadId: decodeCodeThreadId(recoveredThreadId),
+      threadId: decodeThreadId(recoveredThreadId),
       branchIntent: setBranch,
       members: [
         {

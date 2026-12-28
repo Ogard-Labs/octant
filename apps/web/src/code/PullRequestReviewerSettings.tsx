@@ -1,6 +1,6 @@
 import type { PullRequestReviewClient } from "@octant/client-runtime/pull-request-review-client";
 import type {
-  CodeThreadId,
+  ThreadId,
   ProjectId,
   ProviderInstanceId,
   ProviderRegistrySnapshot,
@@ -458,7 +458,7 @@ export function ProjectPullRequestReviewerSection(props: ProjectPullRequestRevie
 
 export interface ThreadPullRequestReviewerSectionProps {
   readonly client: PullRequestReviewClient;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly providerSnapshot?: ProviderRegistrySnapshot | undefined;
   readonly workerProviderInstanceId?: ProviderInstanceId | undefined;
   readonly disabled?: boolean;
@@ -593,7 +593,7 @@ export function ThreadPullRequestReviewerSection(props: ThreadPullRequestReviewe
 export interface PullRequestHandBackSwitchProps {
   readonly client: PullRequestReviewClient;
   readonly target: PullRequestReviewTarget;
-  readonly threadId?: CodeThreadId | undefined;
+  readonly threadId?: ThreadId | undefined;
   readonly disabled?: boolean;
 }
 

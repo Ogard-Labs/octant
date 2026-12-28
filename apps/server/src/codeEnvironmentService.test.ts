@@ -4,7 +4,7 @@ import { join } from "node:path";
 import {
   decodeCodeCheckoutId,
   decodeCodeCheckoutIdentity,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProjectId,
   decodeWindowId,
   type ProjectBootstrap,
@@ -18,7 +18,7 @@ const codeProjectId = decodeProjectId("00000000-0000-4000-8000-000000000802");
 const chatProjectId = decodeProjectId("00000000-0000-4000-8000-000000000803");
 const archivedCodeProjectId = decodeProjectId("00000000-0000-4000-8000-000000000804");
 const missingProjectId = decodeProjectId("00000000-0000-4000-8000-000000000805");
-const codeThreadId = decodeCodeThreadId("00000000-0000-4000-8000-000000000806");
+const codeThreadId = decodeThreadId("00000000-0000-4000-8000-000000000806");
 const codeCheckoutId = decodeCodeCheckoutId("00000000-0000-4000-8000-000000000807");
 const observedAt = "2026-07-16T10:00:00.000Z";
 

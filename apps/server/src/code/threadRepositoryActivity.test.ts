@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { decodeCodeThreadId, decodeWindowId } from "@octant/contracts";
+import { decodeThreadId, decodeWindowId } from "@octant/contracts";
 import { ThreadRepositoryActivity } from "./threadRepositoryActivity";
 
-const thread = decodeCodeThreadId("20000000-0000-4000-8000-000000000001");
+const thread = decodeThreadId("20000000-0000-4000-8000-000000000001");
 const window = decodeWindowId("30000000-0000-4000-8000-000000000001");
 const other = decodeWindowId("30000000-0000-4000-8000-000000000002");
 

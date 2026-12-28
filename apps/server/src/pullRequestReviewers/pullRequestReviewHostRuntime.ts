@@ -18,7 +18,7 @@ import {
   type CodeProjectPullRequestRow,
   type CodeReviewFinding,
   type CodeThread,
-  type CodeThreadId,
+  type ThreadId,
   type EventActor,
   type ProjectId,
   type ProviderInstance,
@@ -157,7 +157,7 @@ export interface CreatePullRequestReviewHostRuntimeOptions {
   ) => Promise<CodeOperationResult>;
   readonly readOperationEvidence: (
     windowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     operationId: CodeOperationCommand["operationId"],
     contentId: string,
   ) => Promise<{ readonly text: string }>;

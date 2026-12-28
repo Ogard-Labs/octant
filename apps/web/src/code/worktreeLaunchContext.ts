@@ -1,12 +1,12 @@
 import { createContext } from "react";
 import type { ProjectTerminalClient } from "@octant/client-runtime/project-terminal-client";
 import type { CodeWorktreeCreationProgress } from "@octant/contracts";
-import type { CodeThreadId } from "@octant/contracts/code";
+import type { ThreadId } from "@octant/contracts/thread-id";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { PreparationTarget } from "../projects/WorktreePreparationDialog";
 
 export interface WorktreeLaunch {
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly composerId: string;
   readonly projectId: ProjectId;
   readonly startFromOrigin: boolean;
@@ -20,10 +20,10 @@ export interface WorktreeLaunch {
 
 export const WorktreeLaunchContext = createContext<
   | {
-      readonly launches: ReadonlyMap<CodeThreadId, WorktreeLaunch>;
+      readonly launches: ReadonlyMap<ThreadId, WorktreeLaunch>;
       readonly client: ProjectTerminalClient;
       readonly onDetails: (target: PreparationTarget) => void;
-      readonly detailsThreadId: CodeThreadId | undefined;
+      readonly detailsThreadId: ThreadId | undefined;
     }
   | undefined
 >(undefined);

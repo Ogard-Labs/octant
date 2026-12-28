@@ -20,14 +20,12 @@ import {
   decodeAgentRunAdmittedContext,
   decodeChatAttempt,
   decodeChatContentId,
-  decodeChatThreadId,
+  decodeThreadId,
   decodeChatTurn,
   decodeCodeConversationTurn,
   decodeCodeEvidenceReference,
   decodeCodeOperationId,
-  decodeCodeThreadId,
   decodeProjectId,
-  decodeWorkThreadId,
   decodeWorkTurnState,
   MAX_AGENT_RUN_ADMITTED_CONTEXT_BLOCKS,
   type CodeConversationPage,
@@ -64,8 +62,8 @@ import {
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const projectId = decodeProjectId(id(1));
-const workThreadId = decodeWorkThreadId(id(2));
-const codeThreadId = decodeCodeThreadId(id(3));
+const workThreadId = decodeThreadId(id(2));
+const codeThreadId = decodeThreadId(id(3));
 const at = "2026-10-03T10:00:00.000Z";
 const workThread = {
   id: workThreadId,
@@ -285,7 +283,7 @@ describe("admitted parent context", () => {
   });
   it("refuses foreign threads, Projects and pages before reading source bodies", () => {
     const input = codeInput();
-    const foreign = decodeCodeThreadId(id(99));
+    const foreign = decodeThreadId(id(99));
     expect(
       admittedParentCodeContext({ ...input, readThread: () => ({ ...codeThread, id: foreign }) }),
     ).toMatchObject({ status: "unavailable", reason: "foreign-thread" });
@@ -706,7 +704,7 @@ describe("a fork's conversation merged back into the thread it was forked from",
 });
 
 describe("a forked thread reading its conversation for a provider switch", () => {
-  const sourceThreadId = decodeCodeThreadId(id(7));
+  const sourceThreadId = decodeThreadId(id(7));
   const sourceThread = { ...codeThread, id: sourceThreadId };
 
   function forkedInput(sourceTurns: ReturnType<typeof codeTurn>[], ownTurns = [codeTurn(21)]) {
@@ -851,7 +849,7 @@ describe("a forked thread reading its conversation for a provider switch", () =>
 });
 
 describe("admitted Chat conversation context", () => {
-  const chatThreadId = decodeChatThreadId(id(7));
+  const chatThreadId = decodeThreadId(id(7));
   const chatThread = {
     id: chatThreadId,
     version: 4 as never,
@@ -1327,8 +1325,8 @@ describe("imported session continuity across fork and provider-switch handoffs",
   });
 
   it("carries inherited imported messages once when a forked Code thread switches providers", () => {
-    const sourceThreadId = decodeCodeThreadId(id(30));
-    const forkThreadId = decodeCodeThreadId(id(31));
+    const sourceThreadId = decodeThreadId(id(30));
+    const forkThreadId = decodeThreadId(id(31));
     const sourceTurn = codeTurn(1);
     const forkTurn = codeTurn(2);
     const result = admittedParentCodeContext({
@@ -1434,10 +1432,10 @@ describe("imported session continuity across fork and provider-switch handoffs",
         projections: new ProjectionRegistry().register(new AggregateHeadsProjection()),
         clock: () => at,
       });
-      const sourceThreadId = decodeWorkThreadId(id(50));
-      const forkThreadId = decodeWorkThreadId(id(51));
-      const foreignProjectThreadId = decodeWorkThreadId(id(52));
-      const nativeThreadId = decodeWorkThreadId(id(53));
+      const sourceThreadId = decodeThreadId(id(50));
+      const forkThreadId = decodeThreadId(id(51));
+      const foreignProjectThreadId = decodeThreadId(id(52));
+      const nativeThreadId = decodeThreadId(id(53));
       const imports = new TerminalSessionImports({
         journal,
         roots: () => ({ claudeProjects: "/nonexistent", codexSessions: "/nonexistent" }),

@@ -1,7 +1,7 @@
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import { decodeAgentRunId } from "@octant/contracts/agent-run";
-import { decodeCodeThreadId } from "@octant/contracts/code";
+import { decodeThreadId } from "@octant/contracts/thread-id";
 import {
   decodeThreadPendingRequest,
   type ThreadPendingRequest,
@@ -35,7 +35,7 @@ import {
  * state the next one in the same file trips over.
  */
 const runId = decodeAgentRunId("30000000-0000-4000-8000-000000000003");
-const lateCodeThreadId = decodeCodeThreadId("00000000-0000-4000-8000-0000000008f1");
+const lateCodeThreadId = decodeThreadId("00000000-0000-4000-8000-0000000008f1");
 const requestedAt = "2026-10-12T09:00:00.000Z";
 const dockWait = { timeout: 5_000 };
 

@@ -1,5 +1,5 @@
 import {
-  decodeChatThreadId,
+  decodeThreadId,
   decodeHostId,
   decodeProviderInstanceId,
   decodeWindowId,
@@ -32,7 +32,7 @@ function memoryFocusZone() {
 }
 
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000001");
-const threadId = decodeChatThreadId("00000000-0000-4000-8000-000000000002");
+const threadId = decodeThreadId("00000000-0000-4000-8000-000000000002");
 const thread = {
   id: threadId,
   title: "Navigator",
@@ -106,7 +106,7 @@ async function boundAssistantFixture() {
   const conversation = thread;
   const otherConversation = {
     ...thread,
-    id: decodeChatThreadId("00000000-0000-4000-8000-000000000034"),
+    id: decodeThreadId("00000000-0000-4000-8000-000000000034"),
   } as ChatThread;
   const spaces = new Map<string, ZenSpace>([
     [String(windowId), createZenSpace(windowId, decodeHostId(LOCAL_HOST_ID))],

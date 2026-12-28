@@ -1,4 +1,4 @@
-import { decodeChatThreadId } from "@octant/contracts/chat";
+import { decodeThreadId } from "@octant/contracts/thread-id";
 import type { OctantMode } from "@octant/contracts/modes";
 
 export function readContinuationLink(
@@ -7,7 +7,7 @@ export function readContinuationLink(
   try {
     const url = new URL(value);
     const mode = url.searchParams.get("continueMode");
-    const threadId = decodeChatThreadId(url.searchParams.get("continueThread"));
+    const threadId = decodeThreadId(url.searchParams.get("continueThread"));
     return mode === "chat" || mode === "work" || mode === "code"
       ? { mode, threadId: String(threadId) }
       : undefined;
@@ -30,7 +30,7 @@ export function continuationLink(
     )
       return undefined;
     url.searchParams.set("continueMode", mode);
-    url.searchParams.set("continueThread", String(decodeChatThreadId(threadId)));
+    url.searchParams.set("continueThread", String(decodeThreadId(threadId)));
     return url.toString();
   } catch {
     return undefined;

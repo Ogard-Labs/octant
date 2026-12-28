@@ -14,7 +14,7 @@ import {
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
 import { createCodeClient } from "@octant/client-runtime/code-client";
-import { decodeCodeThreadId } from "@octant/contracts";
+import { decodeThreadId } from "@octant/contracts";
 import { DEFAULT_FOLDER_ENVIRONMENT } from "@octant/host-runtime";
 import { makePersistenceLive } from "../persistence/persistenceService";
 import {
@@ -160,7 +160,7 @@ it(
           },
         );
         expect(lost).toBe(true);
-        const threadId = decodeCodeThreadId(retry.threadId);
+        const threadId = decodeThreadId(retry.threadId);
         await vi.waitFor(
           async () => {
             const history = await browser.conversationWindow?.(threadId, { limit: 10 });

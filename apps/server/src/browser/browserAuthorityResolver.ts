@@ -7,9 +7,7 @@ import {
   ToolWorktreeId,
   type BrowserThreadId,
   type HostId,
-  type ChatThreadId,
-  type CodeThreadId,
-  type WorkThreadId,
+  decodeThreadId,
   type ToolActionAuthority,
   type WindowId,
 } from "@octant/contracts";
@@ -55,10 +53,7 @@ export class ServerBrowserAuthorityResolver implements BrowserAuthorityResolver 
     mode: ToolActionAuthority["mode"],
   ): ToolActionAuthority | undefined {
     if (mode === "chat") {
-      const thread = readToolEnabledChatThread(
-        this.#options.persistence,
-        threadId as unknown as ChatThreadId,
-      );
+      const thread = readToolEnabledChatThread(this.#options.persistence, decodeThreadId(threadId));
       if (thread === undefined || thread.lifecycle !== "active") return undefined;
       const provider = this.#options.persistence.readProviderInstance(thread.providerInstanceId);
       if (provider?.enabled !== true) return undefined;
@@ -71,7 +66,7 @@ export class ServerBrowserAuthorityResolver implements BrowserAuthorityResolver 
       };
     }
     if (mode === "work") {
-      const thread = this.#options.workThreads.read(threadId as unknown as WorkThreadId);
+      const thread = this.#options.workThreads.read(decodeThreadId(threadId));
       if (thread === undefined || thread.lifecycle !== "active") return undefined;
       const project = this.#options.persistence.readProject(thread.projectId);
       const provider = this.#options.persistence.readProviderInstance(thread.providerInstanceId);
@@ -98,7 +93,7 @@ export class ServerBrowserAuthorityResolver implements BrowserAuthorityResolver 
       };
     }
 
-    const thread = this.#options.persistence.readCodeThread(threadId as unknown as CodeThreadId);
+    const thread = this.#options.persistence.readCodeThread(decodeThreadId(threadId));
     if (thread === undefined || thread.lifecycle !== "active") return undefined;
     const project = this.#options.persistence.readProject(thread.projectId);
     const provider = this.#options.persistence.readProviderInstance(thread.providerInstanceId);

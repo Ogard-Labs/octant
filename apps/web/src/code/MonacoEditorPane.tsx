@@ -14,13 +14,13 @@ import type { MonacoTextSelection } from "./MonacoEditorAdapter";
 import { MonacoDiffAdapter } from "./MonacoDiffAdapter";
 import { WorkspaceViewStateContext } from "../shell/workspaceViewState";
 import type { CodeClient, CodeFileSaveResult } from "@octant/client-runtime/code-client";
+import type { ThreadId } from "@octant/contracts/thread-id";
 import type {
   CodeCheckoutId,
   CodeFileId,
   CodeFileMetadata,
   CodeRelativePath,
   CodeThread,
-  CodeThreadId,
 } from "@octant/contracts/code";
 import type {
   CodeEvidenceReference,
@@ -97,7 +97,7 @@ interface CodeEditorFileFields {
   readonly fileId: CodeFileId;
   readonly language: string;
   readonly path: CodeRelativePath;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
 }
 
 export type CodeEditorFileProjection = CodeEditorFileFields &
@@ -1573,7 +1573,7 @@ function createAttributionHoverStore(): AttributionHoverStore {
 function LiveLineAttributionPopover(props: {
   readonly store: AttributionHoverStore;
   readonly client: NonNullable<CodeClient["readLineAttribution"]>;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly top: number;
   readonly request: EditorLineAttributionRequest | undefined;
   readonly onAsk: (startLine: number, endLine: number, top: number) => void;

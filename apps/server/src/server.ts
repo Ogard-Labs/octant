@@ -41,14 +41,12 @@ import {
   decodeProjectId,
   decodeImageGenerationScopeId,
   decodeWindowId,
-  decodeChatThreadId,
+  decodeThreadId,
   decodeChatTurnId,
   decodeThreadRetentionThreadId,
   decodeWorkTurnRequestId,
-  decodeCodeThreadId,
   decodeCodeRelativePath,
   type ProjectHookThread,
-  decodeWorkThreadId,
   decodeCodeOperationId,
   MAX_CODE_OPERATION_REPLAY_LIMIT,
 } from "@octant/contracts";
@@ -1318,7 +1316,7 @@ export function startOctantServer(
             projectId: thread.projectId,
             title: thread.title,
           })),
-        workTurns: (threadId) => workTurnProjection.listForThread(decodeWorkThreadId(threadId)),
+        workTurns: (threadId) => workTurnProjection.listForThread(decodeThreadId(threadId)),
         codeThreads: () =>
           persistence.readCodeThreads().map((thread) => ({
             id: String(thread.id),
@@ -1326,7 +1324,7 @@ export function startOctantServer(
             title: thread.title,
           })),
         codeSummary: (threadId) => {
-          const summary = codeBoardEventStore.summaryForThread(decodeCodeThreadId(threadId));
+          const summary = codeBoardEventStore.summaryForThread(decodeThreadId(threadId));
           return summary.status === "ok" ? summary.frames : undefined;
         },
       }),
@@ -2301,10 +2299,10 @@ export function startOctantServer(
       isThreadActive: (mode, threadId) => {
         try {
           if (mode === "code") {
-            const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
+            const thread = persistence.readCodeThread(decodeThreadId(threadId));
             return thread?.lifecycle === "active" && thread.completedAt === undefined;
           }
-          const thread = workThreadProjection.read(decodeWorkThreadId(threadId));
+          const thread = workThreadProjection.read(decodeThreadId(threadId));
           return thread?.lifecycle === "active" && thread.completedAt === undefined;
         } catch {
           return false;
@@ -2315,10 +2313,10 @@ export function startOctantServer(
           if (mode === "code") {
             if (liveTurns.read(threadId) !== undefined) return true;
             return codeService instanceof CodeService
-              ? codeService.threadActivity(decodeCodeThreadId(threadId)).executing === true
+              ? codeService.threadActivity(decodeThreadId(threadId)).executing === true
               : false;
           }
-          return workTurnService.isTurnActive(decodeWorkThreadId(threadId));
+          return workTurnService.isTurnActive(decodeThreadId(threadId));
         } catch {
           return false;
         }
@@ -2327,8 +2325,8 @@ export function startOctantServer(
         read: (mode, threadId) => {
           try {
             return mode === "code"
-              ? outlivingCodeSessions.liveTasks(codeSessionKey(decodeCodeThreadId(threadId)))
-              : outlivingWorkSessions.liveTasks(workSessionKey(decodeWorkThreadId(threadId)));
+              ? outlivingCodeSessions.liveTasks(codeSessionKey(decodeThreadId(threadId)))
+              : outlivingWorkSessions.liveTasks(workSessionKey(decodeThreadId(threadId)));
           } catch {
             return undefined;
           }
@@ -2336,10 +2334,8 @@ export function startOctantServer(
         stopAll: async (mode, threadId) => {
           try {
             return mode === "code"
-              ? await outlivingCodeSessions.stopThread(codeSessionKey(decodeCodeThreadId(threadId)))
-              : await outlivingWorkSessions.stopThread(
-                  workSessionKey(decodeWorkThreadId(threadId)),
-                );
+              ? await outlivingCodeSessions.stopThread(codeSessionKey(decodeThreadId(threadId)))
+              : await outlivingWorkSessions.stopThread(workSessionKey(decodeThreadId(threadId)));
           } catch {
             return false;
           }
@@ -2348,11 +2344,11 @@ export function startOctantServer(
           try {
             return mode === "code"
               ? await outlivingCodeSessions.stopTask(
-                  codeSessionKey(decodeCodeThreadId(threadId)),
+                  codeSessionKey(decodeThreadId(threadId)),
                   taskId,
                 )
               : await outlivingWorkSessions.stopTask(
-                  workSessionKey(decodeWorkThreadId(threadId)),
+                  workSessionKey(decodeThreadId(threadId)),
                   taskId,
                 );
           } catch {
@@ -2540,9 +2536,9 @@ export function startOctantServer(
       .sweep(
         keepsThreadRuntimeScratch({
           readThread: {
-            chat: (threadId) => persistence.readChatThread(decodeChatThreadId(threadId)),
-            work: (threadId) => workThreadProjection.read(decodeWorkThreadId(threadId)),
-            code: (threadId) => persistence.readCodeThread(decodeCodeThreadId(threadId)),
+            chat: (threadId) => persistence.readChatThread(decodeThreadId(threadId)),
+            work: (threadId) => workThreadProjection.read(decodeThreadId(threadId)),
+            code: (threadId) => persistence.readCodeThread(decodeThreadId(threadId)),
           },
           leavesNoTrace: (thread) => personMemory.leavesNoTrace(thread),
         }),
@@ -3653,7 +3649,7 @@ export function startOctantServer(
       if (query.mode === "chat") {
         const view = readToolEnabledChatView(
           persistence,
-          decodeChatThreadId(query.threadId),
+          decodeThreadId(query.threadId),
           chatService,
         );
         if (view === undefined) return undefined;
@@ -3693,7 +3689,7 @@ export function startOctantServer(
         };
       }
       if (codeOperationRuntime === undefined) return undefined;
-      const threadId = decodeCodeThreadId(query.threadId);
+      const threadId = decodeThreadId(query.threadId);
       const frames = await codeOperationRuntime.subscribe(
         windowId,
         threadId,
@@ -3750,7 +3746,7 @@ export function startOctantServer(
     function projectHookThread(windowId: WindowId, input: ProjectHookThread) {
       if (!canOpenWorkOrCodeThread(windowId, input.mode, input.threadId)) return undefined;
       if (input.mode === "work") {
-        const thread = workThreadProjection.read(decodeWorkThreadId(input.threadId));
+        const thread = workThreadProjection.read(decodeThreadId(input.threadId));
         const project =
           thread === undefined ? undefined : persistence.readProject(thread.projectId);
         return thread?.lifecycle === "active" &&
@@ -3759,7 +3755,7 @@ export function startOctantServer(
           ? { mode: "work" as const, thread, project }
           : undefined;
       }
-      const thread = persistence.readCodeThread(decodeCodeThreadId(input.threadId));
+      const thread = persistence.readCodeThread(decodeThreadId(input.threadId));
       const project = thread === undefined ? undefined : persistence.readProject(thread.projectId);
       return thread?.lifecycle === "active" &&
         project?.type === "code" &&
@@ -3841,7 +3837,7 @@ export function startOctantServer(
         thread: async (scope, target) => {
           const { mode, threadId, turnId, diff, message } = target;
           if (mode === "chat") {
-            const thread = assertReadableChatThread(persistence, decodeChatThreadId(threadId));
+            const thread = assertReadableChatThread(persistence, decodeThreadId(threadId));
             if (thread.toolsOff === true) return undefined;
             if (turnId !== undefined) {
               const page = readChatThreadWindow(persistence.connection, thread.id, {
@@ -3869,7 +3865,7 @@ export function startOctantServer(
             };
           }
           if (mode === "work") {
-            const thread = await workThreadService.read(scope, decodeWorkThreadId(threadId));
+            const thread = await workThreadService.read(scope, decodeThreadId(threadId));
             if (
               !thread ||
               (turnId !== undefined &&
@@ -3884,7 +3880,7 @@ export function startOctantServer(
               return undefined;
             return { title: thread.title, projectId: thread.projectId };
           }
-          const { thread } = await routeCodeService.read(scope, decodeCodeThreadId(threadId));
+          const { thread } = await routeCodeService.read(scope, decodeThreadId(threadId));
           if (diff && String(thread.checkoutId) !== String(diff.checkoutId)) return undefined;
           if (diff) {
             const checkout = persistence.readCodeCheckout(thread.checkoutId);
@@ -4126,8 +4122,8 @@ export function startOctantServer(
       observeEveryTurnEnd,
       navigatorThreadId: () => navigatorAssistantBindings.read(),
       personalMoveActivity: (threadId) => {
-        const code = persistence.readCodeThread(decodeCodeThreadId(threadId));
-        const work = code ? undefined : workThreadProjection.read(decodeWorkThreadId(threadId));
+        const code = persistence.readCodeThread(decodeThreadId(threadId));
+        const work = code ? undefined : workThreadProjection.read(decodeThreadId(threadId));
         const projectId = code?.projectId ?? work?.projectId;
         const live = code
           ? outlivingCodeSessions.liveTasks(codeSessionKey(code.id))
@@ -4311,11 +4307,11 @@ export function startOctantServer(
     // check reads, plus an ask waiting on the person.
     const scratchThreadWork: ScratchThreadWorkPorts = {
       turn: (threadId) =>
-        workTurnService.isTurnActive(decodeWorkThreadId(threadId)) ||
-        workTurnService.isTurnStarting(decodeWorkThreadId(threadId)),
+        workTurnService.isTurnActive(decodeThreadId(threadId)) ||
+        workTurnService.isTurnStarting(decodeThreadId(threadId)),
       liveTurn: (threadId) => liveTurns.read(threadId) !== undefined,
       waitingAsk: (threadId) => {
-        const thread = workThreadProjection.read(decodeWorkThreadId(threadId));
+        const thread = workThreadProjection.read(decodeThreadId(threadId));
         return (
           thread !== undefined &&
           workRequestService
@@ -4324,7 +4320,7 @@ export function startOctantServer(
         );
       },
       childWork: (threadId) => childWorkGoing(threadId),
-      debugSession: (threadId) => debugService.hasSession(decodeCodeThreadId(threadId)),
+      debugSession: (threadId) => debugService.hasSession(decodeThreadId(threadId)),
       threadTerminal: (threadId) =>
         agentShellCommandRunning(codeOperationRuntime?.terminals, workAgentTerminalId(threadId)),
       projectTerminal: (projectId) => projectTerminals?.hasRunning(projectId) === true,
@@ -4403,8 +4399,7 @@ export function startOctantServer(
       isCoordinatorWorker: (threadId) => {
         try {
           return (
-            persistence.readCodeThread(decodeCodeThreadId(threadId))?.coordinatorThreadId !==
-            undefined
+            persistence.readCodeThread(decodeThreadId(threadId))?.coordinatorThreadId !== undefined
           );
         } catch {
           return false;

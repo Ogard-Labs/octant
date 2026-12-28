@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import { GuidString, NonEmptyTrimmedString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { ChatThreadId } from "./chat";
+import { ThreadId } from "./threadId";
 import { ApprovalOutsideContent } from "./contentProvenance";
 import { UtcTimestamp } from "./events";
 import { ImageInputCapability, ProviderInstanceId, ProviderModelId } from "./providers";
@@ -118,7 +118,7 @@ export type NavigatorAssistantTranscriptMessage = typeof NavigatorAssistantTrans
 export const NavigatorAssistantSnapshot = Schema.Struct({
   status: Schema.Literals(["ready", "unconfigured"]),
   settingsTarget: SettingsDeepLink,
-  threadId: Schema.NullOr(ChatThreadId),
+  threadId: Schema.NullOr(ThreadId),
   transcript: Schema.Array(NavigatorAssistantTranscriptMessage),
   defaultProvider: Schema.NullOr(NavigatorAssistantModelRef),
   imageInput: ImageInputCapability,
@@ -168,7 +168,7 @@ export type NavigatorAssistantFailure = typeof NavigatorAssistantFailure.Type;
  * journal stamps `hostId` on every envelope it commits.
  */
 export const NavigatorAssistantThreadBound = Schema.Struct({
-  threadId: ChatThreadId,
+  threadId: ThreadId,
   boundAt: UtcTimestamp,
 });
 export type NavigatorAssistantThreadBound = typeof NavigatorAssistantThreadBound.Type;
@@ -281,7 +281,7 @@ export type NavigatorProposalAction = typeof NavigatorProposalAction.Type;
 export const NavigatorProposal = Schema.Struct({
   proposalId: NavigatorProposalId,
   /** Navigator's own conversation, where the card is shown. */
-  threadId: ChatThreadId,
+  threadId: ThreadId,
   action: NavigatorProposalAction,
   /** Present when Navigator has read outside content, naming what it read. */
   outsideContent: Schema.optional(ApprovalOutsideContent),

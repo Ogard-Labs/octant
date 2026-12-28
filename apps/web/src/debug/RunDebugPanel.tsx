@@ -5,7 +5,8 @@ import {
 } from "@octant/client-runtime/code-debug-client";
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import type { ProjectId } from "@octant/contracts/projects";
-import type { CodeCheckoutId, CodeRelativePath, CodeThreadId } from "@octant/contracts/code";
+import type { ThreadId } from "@octant/contracts/thread-id";
+import type { CodeCheckoutId, CodeRelativePath } from "@octant/contracts/code";
 import type {
   CodeDebugAdapterAttachMode,
   CodeDebugAdapterSummary,
@@ -83,7 +84,7 @@ export interface RunDebugPanelProps {
   readonly fileClient?: Pick<CodeClient, "openFile" | "content">;
   readonly projectId?: ProjectId;
   readonly client: CodeDebugClient;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly checkoutId: CodeCheckoutId;
   /** Opens a checkout file as a Code file tab: the ordinary file-open path. */
   readonly onOpenFile?: (path: CodeRelativePath) => void;

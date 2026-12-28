@@ -13,7 +13,7 @@ import {
   CODE_PULL_REQUEST_LINK_MERGED_INTO,
   decodeCodeOperationId,
   decodeCodeProjectPullRequestSwitchTarget,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProjectId,
   decodeWindowId,
   type CodeOperationResult,
@@ -48,8 +48,8 @@ import type { ForgePullRequestSwitchObservation } from "./forgePullRequestPorts"
 
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000901");
 const projectId = decodeProjectId("10000000-0000-4000-8000-000000000001");
-const threadA = decodeCodeThreadId("20000000-0000-4000-8000-000000000001");
-const threadB = decodeCodeThreadId("20000000-0000-4000-8000-000000000002");
+const threadA = decodeThreadId("20000000-0000-4000-8000-000000000001");
+const threadB = decodeThreadId("20000000-0000-4000-8000-000000000002");
 const providerInstanceId = "40000000-0000-4000-8000-000000000001";
 const signal = new AbortController().signal;
 

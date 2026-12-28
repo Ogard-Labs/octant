@@ -4,7 +4,7 @@ import {
   decodeLocalServerSnapshot,
   decodeRunningServiceCommandResult,
   decodeRunningServicesSnapshot,
-  type CodeThreadId,
+  type ThreadId,
   type LocalServerCommand,
   type LocalServerCommandResult,
   type LocalServerFailure,
@@ -120,7 +120,7 @@ export const LISTENER_HEALTH_PHASE_DEADLINE_MS = 2_000;
  * principal, not about the thread, so it is supplied per command instead.
  */
 export interface LocalServerScopeBinding {
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly projectId: ProjectId;
   /** Canonical root of the checkout the thread is bound to. */
   readonly currentCheckoutRoot: string;
@@ -146,7 +146,7 @@ export interface LocalServerScope extends LocalServerScopeBinding {
 export interface LocalServerScopeResolver {
   resolve(
     authenticatedWindowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     projectId: ProjectId,
     signal?: AbortSignal,
   ): Promise<LocalServerScopeBinding | undefined>;
@@ -162,7 +162,7 @@ export interface RunningServiceOrigin {
   readonly projectId: ProjectId;
   readonly projectName: string;
   /** Set only for a root that belongs to exactly one thread (its own worktree). */
-  readonly thread?: { readonly threadId: CodeThreadId; readonly title: string };
+  readonly thread?: { readonly threadId: ThreadId; readonly title: string };
   readonly branch?: string;
   /**
    * Posture Stop is judged under. A thread's own worktree carries that thread's
@@ -222,7 +222,7 @@ export type RemoteServerGrantTarget =
       readonly ownership: "octant-owned" | "leftover";
       readonly health: LocalServerHealth;
       /** The thread whose own worktree the server runs in, if any. */
-      readonly threadId?: CodeThreadId;
+      readonly threadId?: ThreadId;
       readonly endpoint: {
         readonly url: string;
         readonly port: number;
@@ -943,7 +943,7 @@ function hostObservationScope(
 
 function grantTarget(
   target: ResolvedListener,
-  threadId: CodeThreadId | undefined,
+  threadId: ThreadId | undefined,
 ): RemoteServerGrantTarget {
   return {
     status: "listed",

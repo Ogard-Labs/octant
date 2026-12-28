@@ -1,4 +1,4 @@
-import type { CodeThreadId } from "@octant/contracts/code";
+import type { ThreadId } from "@octant/contracts/thread-id";
 import type { CodeOperationId } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import type { CodeConversationMessage } from "./codeControllerState";
@@ -9,7 +9,7 @@ import {
   nextEarlierRead,
 } from "./codeConversationWindow";
 
-const source = "10000000-0000-4000-8000-000000000077" as CodeThreadId;
+const source = "10000000-0000-4000-8000-000000000077" as ThreadId;
 const forkPoint = "70000000-0000-4000-8000-000000000009";
 const own = (index: number): CodeConversationMessage => ({
   id: `op-${String(index)}:user`,

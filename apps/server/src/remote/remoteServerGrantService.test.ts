@@ -10,13 +10,13 @@ import {
   REMOTE_SERVER_GRANT_OPENED,
   THREAD_RETENTION_EVENT_NAMES,
   decodeCodeThread,
-  decodeCodeThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeEventActor,
   decodeRemoteServerGrantRequest,
   decodeThreadRetentionThreadId,
   decodeWindowId,
   type CodeThread,
-  type CodeThreadId,
   type RemoteServerGrantResult,
   type RemoteServerGrantSource,
 } from "@octant/contracts";
@@ -39,8 +39,8 @@ const hostActorId = "33333333-3333-4333-8333-333333333333";
 const deviceA = "44444444-4444-4444-8444-444444444444";
 const deviceB = "55555555-5555-4555-8555-555555555555";
 const scopeA = decodeWindowId(deviceA);
-const threadId = decodeCodeThreadId("11111111-1111-4111-8111-111111111111");
-const otherThreadId = decodeCodeThreadId("66666666-6666-4666-8666-666666666666");
+const threadId = decodeThreadId("11111111-1111-4111-8111-111111111111");
+const otherThreadId = decodeThreadId("66666666-6666-4666-8666-666666666666");
 const projectId = "22222222-2222-4222-8222-222222222222";
 const sessionA = "a".repeat(64);
 const sessionB = "b".repeat(64);
@@ -60,7 +60,7 @@ type ListedTarget = Extract<RemoteServerGrantTarget, { readonly status: "listed"
 function listed(
   index: number,
   overrides: Partial<Omit<ListedTarget, "threadId">> & {
-    readonly threadId?: CodeThreadId | "none";
+    readonly threadId?: ThreadId | "none";
   } = {},
 ): RemoteServerGrantTarget {
   const { threadId: thread = threadId, ...rest } = overrides;
@@ -79,7 +79,7 @@ function listed(
   };
 }
 
-function fromLocalServers(index: number, thread: CodeThreadId = threadId) {
+function fromLocalServers(index: number, thread: ThreadId = threadId) {
   return decodeRemoteServerGrantRequest({
     kind: "open-remote-server-grant",
     requestId: randomUUID(),

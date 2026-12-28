@@ -2,6 +2,7 @@
 // running operation's stream and the host read these, so they live apart
 // from `codeOperations.ts`, which the renderer loads at startup.
 import { ApprovalAnswerOffers } from "./approvalAnswers";
+import { ThreadId } from "./threadId";
 import {
   CodeApprovalId,
   CodeAttachmentId,
@@ -9,7 +10,6 @@ import {
   CodeCheckoutId,
   CodeRelativePath,
   CodeTerminalId,
-  CodeThreadId,
   MAX_CODE_TURN_ATTACHMENTS,
 } from "./code";
 import {
@@ -720,7 +720,7 @@ export const CodeOperationEvent = Schema.Union([
 export type CodeOperationEvent = typeof CodeOperationEvent.Type;
 
 export const CodeOperationEventFrame = Schema.Struct({
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   operationId: CodeOperationId,
   cursor: PositiveInt,
   occurredAt: UtcTimestamp,

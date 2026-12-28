@@ -31,7 +31,7 @@ import {
   MAX_COORDINATOR_WORKER_PROMPT_LENGTH,
   MAX_COORDINATOR_WORKER_TITLE_LENGTH,
   UtcTimestamp,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProjectId,
   decodeSiblingThreadId,
   decodeSiblingThreadObserved,
@@ -1691,7 +1691,7 @@ export function createThreadsTools(input: {
     return decision.status === "refused" ? decision.reason : undefined;
   };
   const isPlanner = () =>
-    input.planner?.isPlannerThread(decodeCodeThreadId(String(callerThreadId))) === true;
+    input.planner?.isPlannerThread(decodeThreadId(String(callerThreadId))) === true;
   /** The caller's stored level while it is a coordinator, re-read on every call. */
   const coordinatorLevel = () =>
     input.mode === "code" || input.mode === "work"
@@ -1769,7 +1769,7 @@ export function createThreadsTools(input: {
       const answer = await readPlannerBoard(
         input.planner,
         input.windowId,
-        decodeCodeThreadId(String(callerThreadId)),
+        decodeThreadId(String(callerThreadId)),
       );
       return answer.status === "ok"
         ? { result: answer.result, isError: false }

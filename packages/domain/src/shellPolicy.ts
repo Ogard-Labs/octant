@@ -90,7 +90,7 @@ import { DEFAULT_SIDEBAR_BACKGROUND } from "@octant/contracts/theme";
 import { DEFAULT_AVATAR_ACCENT, DEFAULT_USER_AVATAR } from "@octant/contracts/user-profile";
 import type { OctantMode } from "@octant/contracts/modes";
 import type { ProjectId } from "@octant/contracts/projects";
-import type { ChatThreadId, CodeEnvironmentObservation } from "@octant/contracts";
+import type { ThreadId, CodeEnvironmentObservation } from "@octant/contracts";
 import { browserProfileKey, resolveRememberedBrowserProfileSites } from "./browserProfilePolicy";
 import { trimTrailingSlashes } from "./trimTrailing";
 import { resolveAvailableMode } from "./modePolicy";
@@ -2317,7 +2317,7 @@ function applyOperation(
  * the restored one. Same-id is a no-op so a later Open of the same sidecar can
  * still activate the tab.
  */
-function withSideChatSidecar(tab: WorkspaceTab, sidecarThreadId: ChatThreadId): WorkspaceTab {
+function withSideChatSidecar(tab: WorkspaceTab, sidecarThreadId: ThreadId): WorkspaceTab {
   if (tab.kind !== "side-chat") return tab;
   if (tab.sidecarThreadId !== undefined) {
     if (String(tab.sidecarThreadId) !== String(sidecarThreadId)) {

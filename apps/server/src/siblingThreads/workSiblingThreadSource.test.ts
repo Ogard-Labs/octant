@@ -1,6 +1,6 @@
 import {
   decodeSiblingThreadId,
-  decodeWorkThreadId,
+  decodeThreadId,
   type WindowId,
   type WorkThread,
 } from "@octant/contracts";
@@ -15,7 +15,7 @@ const windowId = "a2000000-0000-4000-8000-0000000000ff" as WindowId;
 
 function workThread(id: string, overrides: Partial<Record<keyof WorkThread, unknown>> = {}) {
   return {
-    id: decodeWorkThreadId(id),
+    id: decodeThreadId(id),
     projectId: projectA,
     title: `Thread ${id.slice(-1)}`,
     lifecycle: "active",

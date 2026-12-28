@@ -14,7 +14,8 @@ import {
 } from "@octant/contracts";
 import { CHECK_WAIT_EVENT, CHECK_WAIT_STREAM, type CheckWaitHost } from "./codeCheckWaits";
 import { INDEFINITE_SNOOZE_UNTIL } from "@octant/domain/thread-completion-policy";
-import { decodeCodeThread, type CodeThread, decodeCodeThreadId } from "@octant/contracts/code";
+import { decodeThreadId } from "@octant/contracts/thread-id";
+import { decodeCodeThread, type CodeThread } from "@octant/contracts/code";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Journal } from "../persistence/journal";
 import { ScriptedTestHarness } from "../scriptedWorkflows/scriptedTestScript.test-support";
@@ -37,8 +38,8 @@ import type {
 } from "./forgePullRequestPorts";
 
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000901");
-const threadId = decodeCodeThreadId("20000000-0000-4000-8000-000000000001");
-const bystanderThreadId = decodeCodeThreadId("20000000-0000-4000-8000-000000000003");
+const threadId = decodeThreadId("20000000-0000-4000-8000-000000000001");
+const bystanderThreadId = decodeThreadId("20000000-0000-4000-8000-000000000003");
 const target = decodeCodeProjectPullRequestSwitchTarget({
   projectId: "10000000-0000-4000-8000-000000000001",
   repositoryOwner: "octant",
@@ -1796,7 +1797,7 @@ describe("a thread watching its own pull request", () => {
   });
 
   it("keeps Auto-fix waiting when another thread's watch on the same pull request loses its link", async () => {
-    const other = decodeCodeThreadId("22222222-2222-4222-8222-2222222222ff");
+    const other = decodeThreadId("22222222-2222-4222-8222-2222222222ff");
     const linked = [String(threadId), String(other)];
     const f = fixture({ linked });
     f.observe(activity());
@@ -1893,7 +1894,7 @@ describe("a thread watching its own pull request", () => {
   });
 
   it("keeps the first of two linked threads asking at once as the watcher, and refuses the second", async () => {
-    const otherThreadId = decodeCodeThreadId("20000000-0000-4000-8000-000000000002");
+    const otherThreadId = decodeThreadId("20000000-0000-4000-8000-000000000002");
     const f = fixture({ linked: [String(threadId), String(otherThreadId)] });
     const reads: Array<(observation: ForgePullRequestSwitchObservation) => void> = [];
     f.forge.observe.mockImplementation(
@@ -3078,7 +3079,7 @@ describe("a person's check snooze on the shared observation pass", () => {
 
   it("rotates the bounded batch across passes", async () => {
     const f = checks();
-    const ids = Array.from({ length: 9 }, () => decodeCodeThreadId(randomUUID()));
+    const ids = Array.from({ length: 9 }, () => decodeThreadId(randomUUID()));
     for (const id of ids) await f.enroll(id);
     f.read.mockClear();
     await f.service.tick(signal);

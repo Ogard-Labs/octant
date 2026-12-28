@@ -1,7 +1,7 @@
 import {
   decodeHostAnswer,
   type CodeCheckoutId,
-  type CodeThreadId,
+  type ThreadId,
   type ProjectId,
 } from "@octant/contracts";
 import {
@@ -20,12 +20,12 @@ export interface ProjectRepositoriesClientOptions {
 export interface ProjectRepositoriesClient {
   list(projectId: ProjectId, signal?: AbortSignal): Promise<ProjectRepositoriesList>;
   listCheckoutSubmodules?(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     checkoutId: CodeCheckoutId,
     signal?: AbortSignal,
   ): Promise<CheckoutSubmodulesView>;
   retryCheckoutSubmodules?(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     checkoutId: CodeCheckoutId,
     signal?: AbortSignal,
   ): Promise<RetryCheckoutSubmodulesResult>;

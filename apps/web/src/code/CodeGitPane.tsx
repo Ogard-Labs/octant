@@ -1,6 +1,7 @@
 import "./code-git-pane.css";
 import type { CodeClient } from "@octant/client-runtime/code-client";
-import type { CodeCheckoutId, CodeGitOperationId, CodeThreadId } from "@octant/contracts/code";
+import type { ThreadId } from "@octant/contracts/thread-id";
+import type { CodeCheckoutId, CodeGitOperationId } from "@octant/contracts/code";
 import type { CodeOperationId, CodeOperationResult } from "@octant/contracts/code-operations";
 import type { CodeApprovalId } from "@octant/contracts/code";
 import type { CheckoutSubmodulesView } from "@octant/contracts/project-repositories";
@@ -96,7 +97,7 @@ export interface CodeGitPaneProps {
   readonly requestApproval?: (
     command: Parameters<CodeClient["executeOperation"]>[0],
   ) => Promise<CodeApprovalId | undefined>;
-  readonly scope: { readonly checkoutId: CodeCheckoutId; readonly threadId: CodeThreadId };
+  readonly scope: { readonly checkoutId: CodeCheckoutId; readonly threadId: ThreadId };
   /**
    * Whether the thread runs under Strict. A pull asks first only under
    * Strict below Full access; absent counts as Strict.

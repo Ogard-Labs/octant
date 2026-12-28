@@ -5,13 +5,11 @@
 
 import {
   UtcTimestamp,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeMentionableThreadId,
   decodeProjectId,
   decodeSiblingThreadId,
-  decodeWorkThreadId,
   type CodeThread,
-  type CodeThreadId,
   type PeerThreadsCapabilitiesResponse,
   type Project,
   type ProjectId,
@@ -23,7 +21,6 @@ import {
   type WindowId,
   type WorkAccess,
   type WorkThread,
-  type WorkThreadId,
 } from "@octant/contracts";
 import type { ActiveWorkRow } from "@octant/contracts/active-work";
 import { crossProjectThreadsOpen, permissionModeOf, workThreadAccessOfMode } from "@octant/domain";
@@ -220,9 +217,9 @@ export function hostSiblingThreadSource(input: HostSiblingThreadSourceInput): Si
   });
 
   const lookupThread = (threadId: SiblingThreadId): SiblingThreadSnapshot | undefined => {
-    const code = host.code.thread(decodeCodeThreadId(String(threadId)));
+    const code = host.code.thread(decodeThreadId(String(threadId)));
     if (code !== undefined) return codeSnapshot(code);
-    const work = host.work.thread(decodeWorkThreadId(String(threadId)));
+    const work = host.work.thread(decodeThreadId(String(threadId)));
     if (work !== undefined) return workSnapshot(work);
     return undefined;
   };
@@ -243,9 +240,9 @@ export function hostSiblingThreadSource(input: HostSiblingThreadSourceInput): Si
         }),
     thread: lookupThread,
     threadLevel: (threadId) => {
-      const code = host.code.thread(decodeCodeThreadId(String(threadId)));
+      const code = host.code.thread(decodeThreadId(String(threadId)));
       if (code !== undefined) return workThreadAccessOfMode(permissionModeOf(code));
-      return host.work.thread(decodeWorkThreadId(String(threadId)))?.access;
+      return host.work.thread(decodeThreadId(String(threadId)))?.access;
     },
     project: (projectId) => {
       const project = host.readProject(projectId);
@@ -291,10 +288,10 @@ export function hostSiblingThreadSource(input: HostSiblingThreadSourceInput): Si
     },
     readTranscript: async (threadId, options) => {
       const id = decodeMentionableThreadId(String(threadId));
-      if (host.code.thread(decodeCodeThreadId(String(threadId))) !== undefined) {
+      if (host.code.thread(decodeThreadId(String(threadId))) !== undefined) {
         return await host.code.mentions.readTranscript(input.windowId, id, options);
       }
-      if (host.work.thread(decodeWorkThreadId(String(threadId))) !== undefined) {
+      if (host.work.thread(decodeThreadId(String(threadId))) !== undefined) {
         return await host.work.mentions.readTranscript(input.windowId, id, options);
       }
       return undefined;
@@ -383,7 +380,7 @@ export function createPeerThreadsHostPort(
       return rows;
     },
     readOpenThread: (projectId, threadId) => {
-      const code = deps.code.thread(decodeCodeThreadId(String(threadId)));
+      const code = deps.code.thread(decodeThreadId(String(threadId)));
       if (code !== undefined) {
         if (
           String(code.projectId) !== String(projectId) ||
@@ -395,7 +392,7 @@ export function createPeerThreadsHostPort(
         const { state } = codeSiblingThreadState(code, deps.code);
         return { title: code.title, state };
       }
-      const work = deps.work.thread(decodeWorkThreadId(String(threadId)));
+      const work = deps.work.thread(decodeThreadId(String(threadId)));
       if (work !== undefined) {
         if (
           String(work.projectId) !== String(projectId) ||
@@ -411,7 +408,7 @@ export function createPeerThreadsHostPort(
       return undefined;
     },
     readSettledThread: (projectId, threadId) => {
-      const code = deps.code.thread(decodeCodeThreadId(String(threadId)));
+      const code = deps.code.thread(decodeThreadId(String(threadId)));
       if (code !== undefined) {
         if (String(code.projectId) !== String(projectId) || code.lifecycle === "archived") {
           return undefined;
@@ -419,7 +416,7 @@ export function createPeerThreadsHostPort(
         const { state } = codeSiblingThreadState(code, deps.code);
         return { title: code.title, state };
       }
-      const work = deps.work.thread(decodeWorkThreadId(String(threadId)));
+      const work = deps.work.thread(decodeThreadId(String(threadId)));
       if (work !== undefined) {
         if (String(work.projectId) !== String(projectId) || work.lifecycle !== "active") {
           return undefined;
@@ -430,8 +427,8 @@ export function createPeerThreadsHostPort(
       return undefined;
     },
     readTranscript: async (projectId, threadId) => {
-      const code = deps.code.thread(decodeCodeThreadId(String(threadId)));
-      const thread = code ?? deps.work.thread(decodeWorkThreadId(String(threadId)));
+      const code = deps.code.thread(decodeThreadId(String(threadId)));
+      const thread = code ?? deps.work.thread(decodeThreadId(String(threadId)));
       if (thread === undefined || String(thread.projectId) !== String(projectId)) return undefined;
       const directory = code === undefined ? deps.work.mentions : deps.code.mentions;
       const entries = await directory.readTranscript(
@@ -441,8 +438,8 @@ export function createPeerThreadsHostPort(
       return deps.canSharePeerTranscript(threadId) ? entries : undefined;
     },
     mayShareText: (projectId, threadId) => {
-      const code = deps.code.thread(decodeCodeThreadId(String(threadId)));
-      const thread = code ?? deps.work.thread(decodeWorkThreadId(String(threadId)));
+      const code = deps.code.thread(decodeThreadId(String(threadId)));
+      const thread = code ?? deps.work.thread(decodeThreadId(String(threadId)));
       return (
         thread !== undefined &&
         String(thread.projectId) === String(projectId) &&
@@ -450,7 +447,7 @@ export function createPeerThreadsHostPort(
       );
     },
     readThreadState: (projectId, threadId): PeerThreadsStateSummary | undefined => {
-      const code = deps.code.thread(decodeCodeThreadId(String(threadId)));
+      const code = deps.code.thread(decodeThreadId(String(threadId)));
       if (code !== undefined) {
         if (String(code.projectId) !== String(projectId) || code.lifecycle === "archived") {
           return undefined;
@@ -471,7 +468,7 @@ export function createPeerThreadsHostPort(
           ...latestCompleted,
         };
       }
-      const work = deps.work.thread(decodeWorkThreadId(String(threadId)));
+      const work = deps.work.thread(decodeThreadId(String(threadId)));
       if (work !== undefined) {
         if (String(work.projectId) !== String(projectId) || work.lifecycle !== "active") {
           return undefined;
@@ -581,4 +578,3 @@ function latestCompletedWorkTurn(turns: ReturnType<WorkSiblingThreadEvidence["tu
 }
 
 export { decodeProjectId };
-export type { CodeThreadId, WorkThreadId };

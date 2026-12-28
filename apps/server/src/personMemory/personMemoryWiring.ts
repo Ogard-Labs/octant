@@ -4,8 +4,7 @@ import {
   type ChatThread,
   type ChatThreadView,
   type ChatTurn,
-  decodeChatThreadId,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProjectId,
   decodeProviderSessionId,
   decodeSpendCeilingReservationId,
@@ -453,7 +452,7 @@ export function createPersonMemorySweep(input: {
       return threads;
     },
     current: (threadId) => {
-      const thread = readToolEnabledChatThread(persistence, decodeChatThreadId(threadId));
+      const thread = readToolEnabledChatThread(persistence, decodeThreadId(threadId));
       return thread === undefined || thread.lifecycle === "deleting"
         ? undefined
         : {
@@ -478,7 +477,7 @@ export function createPersonMemorySweep(input: {
       running: input.turnRunning(threadId),
     }),
     read: (threadId) => {
-      const id = decodeChatThreadId(threadId);
+      const id = decodeThreadId(threadId);
       const thread = listedChat.get(threadId) ?? readToolEnabledChatThread(persistence, id);
       if (thread === undefined) return undefined;
       const view = persistence.readChatThreadView(id);
@@ -544,7 +543,7 @@ export function createPersonMemorySweep(input: {
       return threads;
     },
     current: (threadId) => {
-      const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
+      const thread = persistence.readCodeThread(decodeThreadId(threadId));
       return thread === undefined
         ? undefined
         : {
@@ -563,7 +562,7 @@ export function createPersonMemorySweep(input: {
       running: input.turnRunning(threadId),
     }),
     read: (threadId) => {
-      const decoded = String(decodeCodeThreadId(threadId));
+      const decoded = String(decodeThreadId(threadId));
       const thread =
         listedCode.get(decoded) ??
         persistence.readCodeThreads().find((candidate) => String(candidate.id) === decoded);

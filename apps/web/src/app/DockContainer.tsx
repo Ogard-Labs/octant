@@ -9,16 +9,14 @@ import { TerminalTabCloseContext } from "../code/terminalTabClose";
 import { requestThreadControl } from "../composer/threadControlNavigation";
 import type { CodeReviewFileRequest } from "../code/codeReviewNavigation";
 import type { CitedFile } from "../markdown/citedFile";
-import type { ChatThreadId } from "@octant/contracts/chat";
+import { type ThreadId, decodeThreadId } from "@octant/contracts/thread-id";
 import { decodeBrowserThreadId } from "@octant/contracts/browser-automation";
 import { useBrowserThreadSnapshot } from "../threadActivity/useBrowserThreadSnapshot";
 import { useBrowserSurfaceTabIcons } from "../browser/tabIcons";
 import { useAgentDrivenContexts } from "../browser/useAgentDrivenContexts";
 import {
-  decodeCodeThreadId,
   type CodeCheckoutId,
   type CodeBootstrap,
-  type CodeThreadId,
   type CodeThreadView,
 } from "@octant/contracts/code";
 import type {
@@ -168,7 +166,7 @@ export interface DockContainerProps {
   readonly codeThreadController?: CodeController;
   /** Registry + thread id subscribed here only while a Code dock tool needs the live controller. */
   readonly codeThreadControllers?: CodeThreadControllers;
-  readonly codeThreadId?: CodeThreadId;
+  readonly codeThreadId?: ThreadId;
   /** Settings › Editor & terminal's diff layout, for the Review tool's default. */
   readonly codeDiffLayout?: CodeBootstrap["settings"]["defaultDiffLayout"];
   /** The active Code thread as its controller read it, only while a tool that shows it is open. */
@@ -191,7 +189,7 @@ export interface DockContainerProps {
   readonly dockResolution: RightUtilityDockResolution;
   /** Whether one tool could be shown for the pane, so each tile answers for itself. */
   readonly dockResolveSurface: (surface: RightUtilityDockSurfaceId) => RightUtilityDockResolution;
-  readonly dockSidecarsByThread: ReadonlyMap<ThreadUtilityDockKey, ChatThreadId>;
+  readonly dockSidecarsByThread: ReadonlyMap<ThreadUtilityDockKey, ThreadId>;
   readonly dockTabs: ReturnType<typeof describeUtilityTabs>;
   readonly dockThread?: {
     readonly mode: OctantMode;
@@ -579,7 +577,7 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
             if (dockThread.mode !== "code") return;
             void actions.openCodeSurface({
               kind: "code-file",
-              threadId: decodeCodeThreadId(dockThread.threadId),
+              threadId: decodeThreadId(dockThread.threadId),
               title: relativePath,
               relativePath,
             });
@@ -590,7 +588,7 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
                 onOpenGit: () => {
                   void actions.openCodeSurface({
                     kind: "code-git",
-                    threadId: decodeCodeThreadId(dockThread.threadId),
+                    threadId: decodeThreadId(dockThread.threadId),
                     title: "Git",
                   });
                 },
@@ -875,7 +873,7 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
                   ? {
                       onUnlinkFromThread: () =>
                         actions.unlinkThreadPullRequest(
-                          decodeCodeThreadId(dockThread.threadId),
+                          decodeThreadId(dockThread.threadId),
                           pullRequest,
                         ),
                     }

@@ -9,7 +9,8 @@ import type {
   CodeUnconfirmedStepOutcome,
   ThreadBoardPullRequestIdentity,
 } from "@octant/contracts";
-import type { CodeRuntimeWorkId, CodeThreadId } from "@octant/contracts/code";
+import type { ThreadId } from "@octant/contracts/thread-id";
+import type { CodeRuntimeWorkId } from "@octant/contracts/code";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { ThreadBoardGroup } from "@octant/domain/thread-board-policy";
 import { GitBranch, GitPullRequest, Network, Search, Shield } from "../ui/icons";
@@ -101,7 +102,7 @@ const BOARD_LAYOUTS: ReadonlyArray<{ readonly value: CodeBoardLayout; readonly l
 ];
 
 export interface CodeThreadOpenTarget {
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly projectId: ProjectId;
 }
 
@@ -1213,7 +1214,7 @@ function buildQuery(filters: FilterState): CodeBoardQuery {
     followUp?: FilterState["followUp"];
     pullRequest?: FilterState["pullRequest"];
     checks?: FilterState["checks"];
-    coordinatorThreadId?: CodeThreadId;
+    coordinatorThreadId?: ThreadId;
   } = { version: 1 };
   const text = filters.text.trim();
   if (text !== "") query.text = text;
@@ -1226,7 +1227,7 @@ function buildQuery(filters: FilterState): CodeBoardQuery {
   if (filters.pullRequest !== "any") query.pullRequest = filters.pullRequest;
   if (filters.checks !== "any") query.checks = filters.checks;
   if (filters.coordinatorThreadId !== "") {
-    query.coordinatorThreadId = filters.coordinatorThreadId as CodeThreadId;
+    query.coordinatorThreadId = filters.coordinatorThreadId as ThreadId;
   }
   return query as CodeBoardQuery;
 }

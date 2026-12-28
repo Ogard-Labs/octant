@@ -3,11 +3,11 @@ import {
   MAX_WORK_ATTACHMENT_DISPLAY_NAME_LENGTH,
   MAX_WORK_TURN_ATTACHMENTS,
   decodeWorkAttachmentId,
-  decodeWorkThreadId,
+  decodeThreadId,
+  type ThreadId,
   type WorkAttachmentId,
   type WorkAttachmentMediaType,
   type WorkAttachmentReference,
-  type WorkThreadId,
 } from "@octant/contracts";
 import {
   TurnAttachmentStore,
@@ -39,12 +39,11 @@ export class WorkAttachmentInvalid extends Error {
 }
 
 /**
- * The images a Work thread has staged for its next turn, and the bytes of the
- * ones its turns already sent: the one turn-attachment store, carrying this
- * mode's branded ids and limits.
+ * Staged and sent images share the thread ID. Keep the folder attachment
+ * limits, reference format and on-disk directory.
  */
 export class WorkAttachmentStore extends TurnAttachmentStore<
-  WorkThreadId,
+  ThreadId,
   WorkAttachmentId,
   WorkAttachmentMediaType,
   WorkAttachmentReference
@@ -54,7 +53,7 @@ export class WorkAttachmentStore extends TurnAttachmentStore<
       scopesDirectory: "work-threads",
       maxBytes: MAX_WORK_ATTACHMENT_BYTES,
       maxTurnAttachments: MAX_WORK_TURN_ATTACHMENTS,
-      decodeThreadId: (value) => decodeWorkThreadId(value),
+      decodeThreadId,
       decodeAttachmentId: (value) => decodeWorkAttachmentId(value),
       tooLarge: (byteLength) => new WorkAttachmentTooLarge(byteLength),
       invalid: (message) => new WorkAttachmentInvalid(message),

@@ -3,7 +3,7 @@ import {
   GithubRepositoryName,
   GithubRepositoryOwner,
   decodeCodeReviewFinding,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProjectId,
   decodeProviderInstanceId,
   decodeProviderModelId,
@@ -31,7 +31,7 @@ import {
 
 const NOW = "2026-11-20T12:00:00.000Z";
 const PROJECT_ID = decodeProjectId("20000000-0000-4000-8000-000000000001");
-const THREAD_ID = decodeCodeThreadId("30000000-0000-4000-8000-000000000001");
+const THREAD_ID = decodeThreadId("30000000-0000-4000-8000-000000000001");
 const WORKER_PROVIDER = decodeProviderInstanceId("60000000-0000-4000-8000-000000000001");
 const REVIEWER_PROVIDER = decodeProviderInstanceId("60000000-0000-4000-8000-000000000002");
 const WORKER_MODEL = decodeProviderModelId("claude-sonnet-4-5");

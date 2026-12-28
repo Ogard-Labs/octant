@@ -7,7 +7,7 @@ import {
   decodeCodeTerminalId,
   decodeCodeTestRunId,
   decodeEventActor,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeWindowId,
   type CodeOperationResult,
 } from "@octant/contracts";
@@ -18,7 +18,7 @@ import type { CodeOperationService } from "./codeOperationService";
 import { CodeRuntimeWorkRecorder } from "./codeRuntimeWorkRecorder";
 
 const windowId = decodeWindowId("93000000-0000-4000-8000-000000000001");
-const threadId = decodeCodeThreadId("93000000-0000-4000-8000-000000000002");
+const threadId = decodeThreadId("93000000-0000-4000-8000-000000000002");
 const checkoutId = decodeCodeCheckoutId("93000000-0000-4000-8000-000000000003");
 const operationId = decodeCodeOperationId("93000000-0000-4000-8000-000000000004");
 const terminalId = decodeCodeTerminalId("93000000-0000-4000-8000-000000000005");

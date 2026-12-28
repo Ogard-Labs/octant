@@ -23,7 +23,7 @@ import { noNavigatorProposals } from "./navigator/navigatorConversation.test-fix
 import {
   decodeBindingRevisionId,
   decodeWorkThread,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeCodeCheckoutIdentity,
   decodeCodeEvidenceReference,
   decodeCodePlannerView,
@@ -6235,7 +6235,7 @@ describe("App", () => {
       const codeApi = codes();
       const bootstrap = await codeApi.bootstrap();
       const original = await codeApi.thread(codeThreadId);
-      const otherId = decodeCodeThreadId("00000000-0000-4000-8000-000000000807");
+      const otherId = decodeThreadId("00000000-0000-4000-8000-000000000807");
       const otherThread = { ...original.thread, id: otherId, title: "Another Code thread" };
       vi.mocked(codeApi.bootstrap).mockResolvedValue({
         ...bootstrap,
@@ -6592,7 +6592,7 @@ describe("App", () => {
     expect(screen.queryByRole("button", { name: /Right sidebar/ })).not.toBeInTheDocument();
   });
 
-  const otherCodeThreadId = decodeCodeThreadId("00000000-0000-4000-8000-0000000006a1");
+  const otherCodeThreadId = decodeThreadId("00000000-0000-4000-8000-0000000006a1");
 
   /** The Code host knowing one more thread, which lives in "Other repo". */
   function codesWithOtherProjectThread() {

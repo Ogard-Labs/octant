@@ -3,7 +3,7 @@ import {
   decodeBindingReceiptId,
   type BindingReceiptId,
   type CodeCheckoutId,
-  type CodeThreadId,
+  type ThreadId,
   type WindowId,
 } from "@octant/contracts";
 import { forReceipt, waitForSurvivingGit } from "./boundedGit";
@@ -16,7 +16,7 @@ interface Request {
 
 interface Review {
   readonly windowId: WindowId;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly checkoutId: CodeCheckoutId;
   readonly threadVersion: number;
   readonly selectionVersion: number;
@@ -25,7 +25,7 @@ interface Review {
 
 /** Short-lived host requests only. No session can retain a root. */
 export class ThreadRepositoryActivity {
-  readonly #active = new Map<CodeThreadId, Set<Request>>();
+  readonly #active = new Map<ThreadId, Set<Request>>();
 
   readonly #reviews = new Map<BindingReceiptId, Review & { digest: string; expires: number }>();
 
@@ -54,7 +54,7 @@ export class ThreadRepositoryActivity {
     return review.digest;
   }
 
-  stopping(id: CodeThreadId): boolean {
+  stopping(id: ThreadId): boolean {
     for (const request of this.#active.get(id) ?? []) {
       if (request.controller.signal.aborted) return true;
     }
@@ -62,7 +62,7 @@ export class ThreadRepositoryActivity {
   }
 
   async run<T>(
-    id: CodeThreadId,
+    id: ThreadId,
     windowId: WindowId,
     signal: AbortSignal,
     work: (signal: AbortSignal) => Promise<T>,
@@ -92,7 +92,7 @@ export class ThreadRepositoryActivity {
   }
 
   /** The new selection is durable before aborting. A timeout never reopens access. */
-  async stop(id: CodeThreadId): Promise<void> {
+  async stop(id: ThreadId): Promise<void> {
     for (const [key, review] of this.#reviews)
       if (review.threadId === id) this.#reviews.delete(key);
     const group = this.#active.get(id);

@@ -5,9 +5,7 @@ import type { ArchivedThreadEntry, ArchiveReaders } from "../shell/archivedThrea
 import type { ContextHealth } from "@octant/contracts/context";
 import type { OctantMode } from "@octant/contracts/modes";
 import { decodeProjectId, type ProjectId } from "@octant/contracts/projects";
-import { decodeChatThreadId, type ChatThreadId } from "@octant/contracts/chat";
-import { decodeCodeThreadId, type CodeThreadId } from "@octant/contracts/code";
-import { decodeWorkThreadId } from "@octant/contracts";
+import { decodeThreadId, type ThreadId } from "@octant/contracts";
 import { decodePersonMemoryCommand } from "@octant/contracts/person-memory";
 import {
   isEnvironmentSelected,
@@ -213,8 +211,8 @@ export interface SidebarContainerProps {
     | "wakeChatThread"
     | "wakeCodeThread"
   >;
-  readonly activeChatThreadId?: ChatThreadId;
-  readonly activeCodeThreadId?: CodeThreadId;
+  readonly activeChatThreadId?: ThreadId;
+  readonly activeCodeThreadId?: ThreadId;
   readonly activeMode: OctantMode;
   readonly coordinatorFilter: boolean;
   readonly activeProjectId?: ProjectId;
@@ -581,11 +579,10 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
       ...(handOffCodeThread === undefined ? {} : { onHandOffThread: handOffCodeThread }),
       // Archive is a row change with Undo, as are pin, settle and snooze.
       ...rest.code,
-      onCompleteFollowUp: (threadId) =>
-        void actions.completeCodeFollowUp(decodeCodeThreadId(threadId)),
-      onMarkFollowUp: (threadId) => void actions.markCodeFollowUp(decodeCodeThreadId(threadId)),
-      onMarkThreadRead: (threadId) => actions.markCodeThreadRead(decodeCodeThreadId(threadId)),
-      onMarkThreadUnread: (threadId) => codeReadCursorStore.unmark(decodeCodeThreadId(threadId)),
+      onCompleteFollowUp: (threadId) => void actions.completeCodeFollowUp(decodeThreadId(threadId)),
+      onMarkFollowUp: (threadId) => void actions.markCodeFollowUp(decodeThreadId(threadId)),
+      onMarkThreadRead: (threadId) => actions.markCodeThreadRead(decodeThreadId(threadId)),
+      onMarkThreadUnread: (threadId) => codeReadCursorStore.unmark(decodeThreadId(threadId)),
       onPinInPane: (id) => actions.pinThreadInPane("code", id),
       onAttachAsContext: (threadId) => {
         void deliverComposerThreadDrop({ threadId });
@@ -614,14 +611,14 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
       ...rest.chat,
       onSetAutoSettle: (threadId, autoSettle) =>
         void actions
-          .setChatThreadAutoSettle(decodeChatThreadId(threadId), autoSettle)
+          .setChatThreadAutoSettle(decodeThreadId(threadId), autoSettle)
           .then(noteChatThreadRest(AUTO_SETTLE_ACT)),
       onSetRestartContinuation: (threadId, continueAfterRestart) =>
         void actions
-          .setChatThreadRestartContinuation(decodeChatThreadId(threadId), continueAfterRestart)
+          .setChatThreadRestartContinuation(decodeThreadId(threadId), continueAfterRestart)
           .then(noteChatThreadRest(RESTART_ACT)),
-      onMarkThreadRead: (threadId) => actions.markChatThreadRead(decodeChatThreadId(threadId)),
-      onMarkThreadUnread: (threadId) => chatReadCursorStore.unmark(decodeChatThreadId(threadId)),
+      onMarkThreadRead: (threadId) => actions.markChatThreadRead(decodeThreadId(threadId)),
+      onMarkThreadUnread: (threadId) => chatReadCursorStore.unmark(decodeThreadId(threadId)),
       onPinInPane: (id) => actions.pinThreadInPane("chat", id),
       onAttachAsContext: (threadId) => {
         void deliverComposerThreadDrop({ threadId });
@@ -639,28 +636,28 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
       onSetAutoSettle: (threadId, autoSettle) =>
         void actions.runWorkRestCommand(threadId, AUTO_SETTLE_ACT, (expectedVersion) => ({
           kind: "set-work-thread-auto-settle",
-          threadId: decodeWorkThreadId(threadId),
+          threadId: decodeThreadId(threadId),
           expectedVersion,
           autoSettle,
         })),
       onSetRestartContinuation: (threadId, continueAfterRestart) =>
         void actions.runWorkRestCommand(threadId, RESTART_ACT, (expectedVersion) => ({
           kind: "set-work-thread-restart-continuation",
-          threadId: decodeWorkThreadId(threadId),
+          threadId: decodeThreadId(threadId),
           expectedVersion,
           continueAfterRestart,
         })),
       onSetMessageWake: (threadId, wake) =>
         void actions.runWorkRestCommand(threadId, WAKE_ACT, (expectedVersion) => ({
           kind: "set-work-thread-message-wake",
-          threadId: decodeWorkThreadId(threadId),
+          threadId: decodeThreadId(threadId),
           expectedVersion,
           wake,
         })),
       onSetCoordinatorWake: (threadId, wake) =>
         void actions.runWorkRestCommand(threadId, WAKE_ACT, (expectedVersion) => ({
           kind: "set-work-thread-coordinator-wake",
-          threadId: decodeWorkThreadId(threadId),
+          threadId: decodeThreadId(threadId),
           expectedVersion,
           wake,
         })),

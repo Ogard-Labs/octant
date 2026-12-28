@@ -9,7 +9,7 @@ import {
   SIDE_TASK_BOARD_ALLOWLIST_ENTRY,
   SIDE_TASK_TOOL_NAME,
   decodeCodePlannerProposalDraft,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeSideTaskId,
   decodeSideTaskOffer,
   type OctantMode,
@@ -136,7 +136,7 @@ export function createSideTaskTools(input: {
   const plannerThread = () =>
     input.mode === "code" &&
     input.planner !== undefined &&
-    input.planner.port.isPlannerThread(decodeCodeThreadId(input.threadId));
+    input.planner.port.isPlannerThread(decodeThreadId(input.threadId));
   const board =
     plannerThread() && isToolAllowedByAllowlist(allowlist, SIDE_TASK_BOARD_ALLOWLIST_ENTRY);
   return {
@@ -260,7 +260,7 @@ async function offerToBoard(
   }
   let outcome: Awaited<ReturnType<CodePlannerToolPort["propose"]>>;
   try {
-    outcome = await planner.port.propose(planner.windowId, decodeCodeThreadId(threadId), {
+    outcome = await planner.port.propose(planner.windowId, decodeThreadId(threadId), {
       title: draft.title,
       intent: draft.intent,
       ...(draft.rationale === undefined ? {} : { rationale: draft.rationale }),

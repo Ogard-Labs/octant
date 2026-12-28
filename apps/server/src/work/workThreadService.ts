@@ -16,6 +16,7 @@ import {
   decodeWorkThread,
   decodeWorkThreadBootstrap,
   decodeThreadId,
+  type ThreadId,
   WORK_PROJECT_CONVERSATION_AGGREGATE_TYPE,
   WORK_PROJECT_CONVERSATION_BOUND_EVENT,
   GlobalSequence,
@@ -37,7 +38,6 @@ import {
   type WorkThreadCommand,
   type WorkThreadCommandResult,
   type WorkThreadFailure,
-  type WorkThreadId,
   type Project,
   type BindingRevisionId,
   type ProjectAccessLimit,
@@ -273,21 +273,21 @@ export interface WorkThreadServiceDependencies {
   };
   readonly projection: WorkThreadProjection;
   readonly turnProjection: {
-    readonly listForThread: (threadId: WorkThreadId) => ReadonlyArray<WorkTurnState>;
-    readonly latestForThread?: (threadId: WorkThreadId) => WorkTurnState | undefined;
-    readonly hasChildObservations?: (threadId: WorkThreadId) => boolean;
+    readonly listForThread: (threadId: ThreadId) => ReadonlyArray<WorkTurnState>;
+    readonly latestForThread?: (threadId: ThreadId) => WorkTurnState | undefined;
+    readonly hasChildObservations?: (threadId: ThreadId) => boolean;
     /**
      * The journal position of the thread's latest turn event, which a client
      * compares with how far it has read; absent when the thread has none.
      */
-    readonly lastSequenceOf?: (threadId: WorkThreadId) => number | undefined;
+    readonly lastSequenceOf?: (threadId: ThreadId) => number | undefined;
     /** Takes a fork's carried turns once they are journaled; absent, a fork is refused. */
     readonly apply?: (event: WorkTurnAccepted | WorkTurnUpdated) => void;
     /** Takes what the person sent into a carried turn while it ran. */
     readonly applySteeredMessage?: (record: ThreadMessageSteered) => void;
   };
   /** Whether a thread is marked as having taken in outside content now. */
-  readonly isMarked?: (threadId: WorkThreadId) => boolean;
+  readonly isMarked?: (threadId: ThreadId) => boolean;
   /** The workflow whose run claimed this turn, by name; that run alone continues it. */
   readonly workflowOwnerOfTurn?: (threadId: string, turnId: string) => string | undefined;
   readonly probeProvider?: (
@@ -317,7 +317,7 @@ export interface WorkThreadServiceDependencies {
   readonly onWorkingDirectoryChanged: (scope: {
     readonly mode: "work";
     readonly projectId: ProjectId;
-    readonly threadId: WorkThreadId;
+    readonly threadId: ThreadId;
   }) => Promise<void>;
   /**
    * Live run-state fold used by the Work board. Optional so unit tests that
@@ -325,7 +325,7 @@ export interface WorkThreadServiceDependencies {
    * the bootstrap runtime list empty.
    */
   readonly observeRuntime?: (
-    threadId: WorkThreadId,
+    threadId: ThreadId,
     latestTurn?: WorkTurnState,
     /** Batch reads already have the Project in the listed snapshot. */
     projectId?: ProjectId,
@@ -378,7 +378,7 @@ export interface WorkThreadServiceDependencies {
   /** Starting or running terminal counts keyed by Work thread id, for sidebar rows. */
   readonly runningTerminalCounts?: () => ReadonlyMap<string, number>;
   /** Active designated Work coordinator thread ids, included in bootstrap and navigation. */
-  readonly coordinatorThreadIds?: () => ReadonlyArray<WorkThreadId>;
+  readonly coordinatorThreadIds?: () => ReadonlyArray<ThreadId>;
   /**
    * Whether model roles are set up for helpers, read when a thread's helper
    * choice names them. Absent, none are.
@@ -425,7 +425,7 @@ export interface WorkThreadExecutionContext {
    * Set only by the host's Work coordinator when creating a sibling Work worker
    * thread. No wire command carries it.
    */
-  readonly coordinatorThreadId?: WorkThreadId;
+  readonly coordinatorThreadId?: ThreadId;
   /**
    * Set only by the route, on a command that sets a thread's helper choice,
    * once it resolved the caller as the person: a window on this host or a
@@ -537,7 +537,7 @@ export class WorkThreadService {
 
   /** Called only after the owner route verifies its host/target-bound unlock. */
   changeOwnerAccess(input: {
-    readonly threadId: WorkThreadId;
+    readonly threadId: ThreadId;
     readonly expectedVersion: number;
     readonly access: WorkAccess;
     readonly ownerMemberId: string;
@@ -608,7 +608,7 @@ export class WorkThreadService {
    * who answered, like a change from the level menu.
    */
   changeLevelAtAgentRequest(input: {
-    readonly threadId: WorkThreadId;
+    readonly threadId: ThreadId;
     readonly kind: "enter-plan" | "exit-plan";
     readonly actor: EventActor;
   }):
@@ -839,7 +839,7 @@ export class WorkThreadService {
   }
 
   /** Turns on message wake on a newly designated Work coordinator thread if off. */
-  enableMessageWakeForCoordinator(threadId: WorkThreadId, actor: EventActor): void {
+  enableMessageWakeForCoordinator(threadId: ThreadId, actor: EventActor): void {
     const current = this.#projection.read(threadId);
     if (current === undefined || current.lifecycle !== "active" || current.messageWake === true) {
       return;
@@ -927,7 +927,7 @@ export class WorkThreadService {
   #visibleActivity(
     threads: ReadonlyArray<WorkThread>,
     runtime: ReadonlyArray<WorkThreadNavigationRuntime>,
-  ): ReadonlyArray<{ readonly threadId: WorkThreadId; readonly lastSequence: number }> | undefined {
+  ): ReadonlyArray<{ readonly threadId: ThreadId; readonly lastSequence: number }> | undefined {
     if (this.#turnProjection.lastSequenceOf === undefined) return undefined;
     const activity = [];
     // A turn may advance while bootstrap awaits the rows. Keep each position
@@ -947,7 +947,7 @@ export class WorkThreadService {
 
   #visibleCoordinatorThreadIds(
     threads: ReadonlyArray<WorkThread>,
-  ): ReadonlyArray<WorkThreadId> | undefined {
+  ): ReadonlyArray<ThreadId> | undefined {
     const raw = this.#coordinatorThreadIds?.();
     const conversations = this.#visibleProjectConversationIds(threads) ?? [];
     if ((raw === undefined || raw.length === 0) && conversations.length === 0) return raw;
@@ -959,7 +959,7 @@ export class WorkThreadService {
         .map((thread) => String(thread.id)),
     );
     const merged = new Set<string>();
-    const ids: WorkThreadId[] = [];
+    const ids: ThreadId[] = [];
     for (const id of [...(raw ?? []), ...conversations]) {
       const key = String(id);
       if (!listed.has(key) || merged.has(key)) continue;
@@ -971,8 +971,8 @@ export class WorkThreadService {
 
   #visibleProjectConversationIds(
     threads: ReadonlyArray<WorkThread>,
-  ): ReadonlyArray<WorkThreadId> | undefined {
-    const ids: WorkThreadId[] = [];
+  ): ReadonlyArray<ThreadId> | undefined {
+    const ids: ThreadId[] = [];
     for (const thread of threads) {
       if (thread.lifecycle !== "active" || thread.coordinatorThreadId !== undefined) continue;
       const bound = this.#projection.projectConversationId(thread.projectId);
@@ -991,7 +991,7 @@ export class WorkThreadService {
     );
   }
 
-  #latestTurn(threadId: WorkThreadId): WorkTurnState | undefined {
+  #latestTurn(threadId: ThreadId): WorkTurnState | undefined {
     return this.#turnProjection.latestForThread !== undefined
       ? this.#turnProjection.latestForThread(threadId)
       : this.#turnProjection.listForThread(threadId).at(-1);
@@ -1107,7 +1107,7 @@ export class WorkThreadService {
    */
   async read(
     _authenticatedWindowId: WindowId,
-    threadId: WorkThreadId,
+    threadId: ThreadId,
   ): Promise<WorkThread | undefined> {
     this.#assertReady();
     const thread = this.#projection.read(threadId);
@@ -1128,7 +1128,7 @@ export class WorkThreadService {
    * and threads in archived Projects. Used only by local-owner host export;
    * ordinary window routes still call `read` and `bootstrap`.
    */
-  readForHostExport(threadId: WorkThreadId): WorkThread | undefined {
+  readForHostExport(threadId: ThreadId): WorkThread | undefined {
     this.#assertReady();
     const thread = this.#projection.read(threadId);
     if (thread === undefined || thread.lifecycle === "deleted") return undefined;
@@ -1311,7 +1311,7 @@ export class WorkThreadService {
   }
 
   async settleInactiveThread(
-    threadId: WorkThreadId,
+    threadId: ThreadId,
     input: InactiveSettleInput,
   ): Promise<InactiveSettleOutcome> {
     this.#assertReady();
@@ -1375,7 +1375,7 @@ export class WorkThreadService {
   }
 
   /** The scheduler checked the report, the file observation and outstanding asks. */
-  settleQuietRoutineThread(threadId: WorkThreadId, requestId: string, claimedAt: string): boolean {
+  settleQuietRoutineThread(threadId: ThreadId, requestId: string, claimedAt: string): boolean {
     this.#assertReady();
     const current = this.#projection.read(threadId);
     const turn = this.#latestTurn(threadId);
@@ -2953,7 +2953,7 @@ export class WorkThreadService {
     return reminders;
   }
 
-  idleForMove(threadId: WorkThreadId) {
+  idleForMove(threadId: ThreadId) {
     return (
       !this.#issueContext?.peekFramedForFirstTurn(threadId) &&
       !this.#linearIssueContext?.peekFramedForFirstTurn(threadId) &&
@@ -2965,7 +2965,7 @@ export class WorkThreadService {
     );
   }
 
-  async authorizeMove(windowId: WindowId, threadId: WorkThreadId) {
+  async authorizeMove(windowId: WindowId, threadId: ThreadId) {
     const source = await this.read(windowId, threadId);
     if (!source) throw this.#failure("unauthorized", "Thread is unavailable.");
     await this.#requireAccessibleActiveWorkProject(windowId, source.projectId);
@@ -3110,7 +3110,7 @@ export class WorkThreadService {
    * way an explicit Reopen or Wake would. Journals nothing for a thread that
    * was already in play.
    */
-  noteTurnRequested(threadId: WorkThreadId): void {
+  noteTurnRequested(threadId: ThreadId): void {
     const current = this.#projection.read(threadId);
     if (current === undefined) return;
     if (current.completedAt === undefined && current.snooze === undefined) return;
@@ -3130,17 +3130,17 @@ export class WorkThreadService {
    * A side task's report is about to start a turn here. The thread is not
    * settled any more; a snooze the person set keeps holding.
    */
-  noteReportAdmitted(threadId: WorkThreadId): void {
+  noteReportAdmitted(threadId: ThreadId): void {
     this.#changeRestAsHost(threadId, (thread) => restAfterReport(thread));
   }
 
   /** The turn a side task's report started here failed, so a person's snooze ends. */
-  noteReportTurnFailed(threadId: WorkThreadId): void {
+  noteReportTurnFailed(threadId: ThreadId): void {
     this.#changeRestAsHost(threadId, (thread) => restAfterReportFailure(thread));
   }
 
   #changeRestAsHost(
-    threadId: WorkThreadId,
+    threadId: ThreadId,
     rested: (
       thread: WorkThread,
     ) => Omit<WorkThread, "completedAt" | "snooze"> &
@@ -3173,7 +3173,7 @@ export class WorkThreadService {
    * is recorded on the thread naming both accounts. A failure here never
    * touches the stopped turn, which already says it hit the limit.
    */
-  async handOffAfterUsageLimit(threadId: WorkThreadId): Promise<UsageLimitHandedOff | undefined> {
+  async handOffAfterUsageLimit(threadId: ThreadId): Promise<UsageLimitHandedOff | undefined> {
     const current = this.#projection.read(threadId);
     const handoff = current?.usageLimitHandoff;
     if (current === undefined || handoff === undefined || current.lifecycle !== "active")
@@ -3248,7 +3248,7 @@ export class WorkThreadService {
    * left as it is.
    */
   recordUsageLimitContinuation(
-    threadId: WorkThreadId,
+    threadId: ThreadId,
     stopId: string,
     continuation: ThreadUsageLimitContinuation,
   ): void {
@@ -3278,7 +3278,7 @@ export class WorkThreadService {
    * evidence. Archiving keeps everything; it only leaves the shelves.
    */
   archiveCompletedThread(
-    threadId: WorkThreadId,
+    threadId: ThreadId,
     input: CompletedThreadArchiveInput,
   ): CompletedThreadArchiveOutcome {
     const current = this.#projection.read(threadId);
@@ -3314,7 +3314,7 @@ export class WorkThreadService {
    * board takes when it keeps such a thread visible.
    */
   async #restSignals(
-    threadId: WorkThreadId,
+    threadId: ThreadId,
   ): Promise<{ readonly executing: boolean; readonly awaitingInput: boolean }> {
     if (this.#observeRuntime === undefined) return { executing: false, awaitingInput: false };
     try {
@@ -3780,7 +3780,7 @@ export class WorkThreadService {
   }
 
   #append(
-    threadId: WorkThreadId,
+    threadId: ThreadId,
     expectedVersion: number,
     eventName:
       | "work.thread-created@1"
@@ -3822,7 +3822,7 @@ export class WorkThreadService {
    * land in one append so a replay can never see one without the other.
    */
   #appendBoth(
-    threadId: WorkThreadId,
+    threadId: ThreadId,
     expectedVersion: number,
     events: ReadonlyArray<readonly [string, unknown]>,
     actor: EventActor,

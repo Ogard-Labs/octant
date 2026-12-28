@@ -7,7 +7,8 @@ import {
   decodeCodeCheckoutHead,
   decodeCodeCheckoutIdentity,
   decodeCodeThread,
-  decodeCodeThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeProjectId,
   UtcTimestamp,
   type CodeBoardCard,
@@ -15,7 +16,6 @@ import {
   type CodeDeliveryOutcomeKind,
   type CodeRuntimeWork,
   type CodeThread,
-  type CodeThreadId,
 } from "@octant/contracts";
 import { threadBoardGroup } from "@octant/domain/thread-board-policy";
 import { Schema } from "effect";
@@ -43,12 +43,12 @@ const decodeTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
 const repositoryId = `repo_${"d".repeat(64)}`;
 
 const ids = {
-  done: decodeCodeThreadId("00000000-0000-4000-8000-000000003001"),
-  waiting: decodeCodeThreadId("00000000-0000-4000-8000-000000003002"),
-  executing: decodeCodeThreadId("00000000-0000-4000-8000-000000003003"),
-  ready: decodeCodeThreadId("00000000-0000-4000-8000-000000003004"),
-  archived: decodeCodeThreadId("00000000-0000-4000-8000-000000003005"),
-  completed: decodeCodeThreadId("00000000-0000-4000-8000-000000003006"),
+  done: decodeThreadId("00000000-0000-4000-8000-000000003001"),
+  waiting: decodeThreadId("00000000-0000-4000-8000-000000003002"),
+  executing: decodeThreadId("00000000-0000-4000-8000-000000003003"),
+  ready: decodeThreadId("00000000-0000-4000-8000-000000003004"),
+  archived: decodeThreadId("00000000-0000-4000-8000-000000003005"),
+  completed: decodeThreadId("00000000-0000-4000-8000-000000003006"),
   projectA: decodeProjectId("00000000-0000-4000-8000-0000000030a1"),
   projectB: decodeProjectId("00000000-0000-4000-8000-0000000030a2"),
   binding: decodeBindingRevisionId("00000000-0000-4000-8000-000000003009"),
@@ -231,12 +231,12 @@ describe("CodeThreadBoardService derivation", () => {
     const gate = new Promise<void>((resolve) => {
       release = resolve;
     });
-    const observed: CodeThreadId[] = [];
+    const observed: ThreadId[] = [];
     const board = new CodeThreadBoardService({
       threads: { list: () => visibleThreads },
       metadata: metadataService(),
       runtime: {
-        observe: vi.fn(async (threadId: CodeThreadId) => {
+        observe: vi.fn(async (threadId: ThreadId) => {
           observed.push(threadId);
           await gate;
           return { executing: false, awaitingInput: false, interrupted: false };
@@ -258,7 +258,7 @@ describe("CodeThreadBoardService derivation", () => {
   });
 
   it("spends no runtime observation on a thread the board will not show", async () => {
-    const observed: CodeThreadId[] = [];
+    const observed: ThreadId[] = [];
     const board = new CodeThreadBoardService({
       threads: {
         list: () => [
@@ -269,7 +269,7 @@ describe("CodeThreadBoardService derivation", () => {
       },
       metadata: metadataService(),
       runtime: {
-        observe: vi.fn(async (threadId: CodeThreadId) => {
+        observe: vi.fn(async (threadId: ThreadId) => {
           observed.push(threadId);
           return { executing: false, awaitingInput: false, interrupted: false };
         }),

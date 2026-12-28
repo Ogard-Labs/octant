@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { Effect, Schema } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  decodeChatThreadId,
+  decodeThreadId,
   decodeProjectId,
   decodeStableHostId,
   decodeWindowId,
@@ -194,11 +194,9 @@ describe("wireWorkRequests service offers", () => {
               ) {
                 return false;
               }
-              return (
-                assertReadableChatThread(persistence, decodeChatThreadId(threadId)) !== undefined
-              );
+              return assertReadableChatThread(persistence, decodeThreadId(threadId)) !== undefined;
             }
-            const thread = persistence.readChatThread(decodeChatThreadId(threadId));
+            const thread = persistence.readChatThread(decodeThreadId(threadId));
             const workspace = persistence.readWindowWorkspace(windowId)?.workspace;
             return chatImageScopeAllowedForWindow({
               chatAdmits:

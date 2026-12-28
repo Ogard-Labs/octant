@@ -9,7 +9,7 @@ import {
   type WorkLevelChangeRequest,
   type WorkRequestId,
   type WorkThread,
-  type WorkThreadId,
+  type ThreadId,
   type Questionnaire,
   type ProjectId,
   type ProviderApprovalCall,
@@ -72,7 +72,7 @@ export interface WorkRequestRuntimeOptions {
    * first; the level the approval sets is worked out again when it is answered.
    */
   readonly readThread?: (
-    threadId: WorkThreadId,
+    threadId: ThreadId,
   ) => Pick<WorkThread, "access" | "planReturnAccess"> | undefined;
   /**
    * Octant Shield, read when a provider asks for approval: it answers a Work
@@ -98,7 +98,7 @@ export interface WorkRequestRuntimeOptions {
 export interface WorkRequestSubscriptionInput {
   readonly connection: RequestConnection;
   readonly projectId: ProjectId;
-  readonly threadId: WorkThreadId;
+  readonly threadId: ThreadId;
   readonly providerInstanceId: ProviderInstanceId;
   readonly sessionId: ProviderSessionId;
 }
@@ -137,7 +137,7 @@ export class WorkRequestRuntime {
     string,
     {
       readonly sessionId: string;
-      readonly threadId: WorkThreadId;
+      readonly threadId: ThreadId;
       readonly requestId: string;
       readonly finish: (outcome: PlanApprovalOutcome) => void;
     }
@@ -448,7 +448,7 @@ export class WorkRequestRuntime {
    */
   async askToolPlanApproval(input: {
     readonly projectId: ProjectId;
-    readonly threadId: WorkThreadId;
+    readonly threadId: ThreadId;
     readonly providerInstanceId: ProviderInstanceId;
     readonly sessionId?: ProviderSessionId;
     readonly title: string;

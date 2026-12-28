@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { decodeCodeOperationId, decodeCodeThreadId, decodeEventActor } from "@octant/contracts";
+import { decodeCodeOperationId, decodeThreadId, decodeEventActor } from "@octant/contracts";
 import { CodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 import { AggregateHeadsProjection } from "../persistence/aggregateHeadsProjection";
 import { EventRegistry } from "../persistence/eventRegistry";
@@ -13,7 +13,7 @@ import { openSqlite, runtimeSqliteKind } from "../persistence/sqlitePort";
 import { CODE_OPERATION_EVENT_RECORDED, CodeOperationEventStore } from "./codeOperationEventStore";
 
 const now = "2026-11-06T00:00:00.000Z";
-const threadId = decodeCodeThreadId("89000000-0000-4000-8000-000000000001");
+const threadId = decodeThreadId("89000000-0000-4000-8000-000000000001");
 const operationId = decodeCodeOperationId("89000000-0000-4000-8000-000000000010");
 const actor = decodeEventActor({ kind: "system", actorId: "89000000-0000-4000-8000-000000000020" });
 

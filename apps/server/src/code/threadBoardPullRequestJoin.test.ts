@@ -1,5 +1,5 @@
 import { decodeProjectId, UtcTimestamp } from "@octant/contracts";
-import { decodeCodeThreadId } from "@octant/contracts/code";
+import { decodeThreadId } from "@octant/contracts/thread-id";
 import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 import {
@@ -8,7 +8,7 @@ import {
 } from "./threadBoardPullRequestJoin";
 
 const projectId = decodeProjectId("10000000-0000-4000-8000-000000000001");
-const codeThreadId = decodeCodeThreadId("20000000-0000-4000-8000-000000000001");
+const codeThreadId = decodeThreadId("20000000-0000-4000-8000-000000000001");
 const decodeTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
 
 describe("thread board pull-request join", () => {

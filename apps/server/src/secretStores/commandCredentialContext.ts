@@ -1,9 +1,9 @@
 import {
-  decodeCodeThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeCodeRelativePath,
   decodeWindowId,
   type CodeThread,
-  type CodeThreadId,
   type ProjectId,
   type WindowId,
 } from "@octant/contracts";
@@ -22,7 +22,7 @@ export function commandCredentialContext(options: {
     PersistenceService,
     "readCodeThread" | "readCodeCheckout" | "readProject"
   >;
-  readonly read: (windowId: WindowId, threadId: CodeThreadId) => Promise<CodeThread>;
+  readonly read: (windowId: WindowId, threadId: ThreadId) => Promise<CodeThread>;
   readonly roots: CodeFileRootAuthorityPort;
   readonly session: Pick<CodeSessionAuthorityStore, "effectiveThread">;
   readonly runtime: Pick<CodeOperationRuntime, "threadWithActiveTurnPosture"> | undefined;
@@ -53,7 +53,7 @@ export function commandCredentialContext(options: {
   return async (window, threadId) => {
     try {
       const windowId = decodeWindowId(window);
-      const id = decodeCodeThreadId(threadId);
+      const id = decodeThreadId(threadId);
       if (!options.windowCurrent(windowId)) return undefined;
       const read = await options.read(windowId, id);
       const thread = effective(windowId, read);

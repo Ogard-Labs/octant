@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { decodeCodeThreadId, decodeProjectId, decodeUtcTimestamp } from "@octant/contracts";
+import { decodeThreadId, decodeProjectId, decodeUtcTimestamp } from "@octant/contracts";
 import type { PullRequestObservationDemand } from "../code/codeProjectPullRequestSwitchService";
 import { PullRequestLinkService } from "../code/pullRequestLinkService";
 import {
@@ -691,7 +691,7 @@ describe("a workflow waiting on a pull request", () => {
     const { h } = host();
     const projectId = decodeProjectId(PROJECT_ID);
     const otherProject = decodeProjectId(randomUUID());
-    const thread = decodeCodeThreadId(randomUUID());
+    const thread = decodeThreadId(randomUUID());
     const repository = { host: "git.example.org", owner: "octant", name: "octant" };
     const links = new PullRequestLinkService({ journal: h.host.journal, uuid: randomUUID });
     let archived = false;

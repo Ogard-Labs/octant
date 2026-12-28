@@ -3,8 +3,7 @@ import {
   SIDE_CHAT_LIST_FILES_TOOL_NAME,
   SIDE_CHAT_READ_FILE_TOOL_NAME,
   SIDE_CHAT_SEARCH_FILES_TOOL_NAME,
-  decodeCodeThreadId,
-  decodeWorkThreadId,
+  decodeThreadId,
   type CodeCheckoutId,
 } from "@octant/contracts";
 import { workFilesystemFixture } from "../work/workFilesystemFixture";
@@ -14,8 +13,8 @@ import {
   type SideChatCodeSourceReads,
 } from "./sideChatSourceTools";
 
-const codeThreadId = decodeCodeThreadId("00000000-0000-4000-8000-000000000301");
-const workThreadId = decodeWorkThreadId("00000000-0000-4000-8000-000000000302");
+const codeThreadId = decodeThreadId("00000000-0000-4000-8000-000000000301");
+const workThreadId = decodeThreadId("00000000-0000-4000-8000-000000000302");
 const checkoutId = "00000000-0000-4000-8000-000000000601" as CodeCheckoutId;
 
 function codeReads(text = "line one\nline two\nline three"): SideChatCodeSourceReads {

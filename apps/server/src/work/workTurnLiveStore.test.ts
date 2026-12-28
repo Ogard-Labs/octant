@@ -1,13 +1,13 @@
 import {
   WORK_TURN_CAPABILITIES,
-  decodeWorkThreadId,
+  decodeThreadId,
   decodeWorkTurnRequestId,
   decodeWorkTurnState,
 } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { SETTLED_REPLAY_RETENTION_MS, WorkTurnLiveStore } from "./workTurnLiveStore";
 
-const threadId = decodeWorkThreadId("10000000-0000-4000-8000-000000000101");
+const threadId = decodeThreadId("10000000-0000-4000-8000-000000000101");
 const requestId = decodeWorkTurnRequestId("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
 
 function settledTurn() {

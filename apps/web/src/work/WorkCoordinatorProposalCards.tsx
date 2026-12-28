@@ -2,7 +2,7 @@ import type {
   ProjectId,
   WorkCoordinatorWorkerLevel,
   WorkThread,
-  WorkThreadId,
+  ThreadId,
 } from "@octant/contracts";
 import type { HostId } from "@octant/contracts/host";
 import { accessLevelName } from "@octant/domain/access-level-names";
@@ -34,7 +34,7 @@ export interface WorkCoordinatorProposalCardsProps {
   readonly turnClient?: Pick<WorkTurnClient, "startFirstTurn">;
   readonly hostId?: HostId;
   readonly changeRevision?: number;
-  readonly onOpenThread: (threadId: WorkThreadId, title?: string) => void;
+  readonly onOpenThread: (threadId: ThreadId, title?: string) => void;
   readonly onRefreshThreads?: () => void;
 }
 
@@ -56,7 +56,7 @@ export function WorkCoordinatorProposalCards(props: WorkCoordinatorProposalCards
     Readonly<Record<string, WorkCoordinatorWorkerLevel>>
   >({});
   const [startedWorker, setStartedWorker] = useState<{
-    readonly id: WorkThreadId;
+    readonly id: ThreadId;
     readonly title: string;
   }>();
 

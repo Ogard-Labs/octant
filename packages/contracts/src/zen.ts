@@ -2,10 +2,9 @@ import { Effect, Schema } from "effect";
 import { NonEmptyTrimmedString, NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { AggregateVersion, UtcTimestamp } from "./events";
 import { HostId, WindowId } from "./shell";
-import { ChatThreadId } from "./chat";
+import { ThreadId } from "./threadId";
 import { CanvasId } from "./canvasIdentity";
-import { CodeCheckoutId, CodeTerminalId, CodeThreadId } from "./code";
-import { WorkThreadId } from "./workThreads";
+import { CodeCheckoutId, CodeTerminalId } from "./code";
 
 import { OctantMode } from "./modes";
 import { ProjectId } from "./projects";
@@ -59,7 +58,7 @@ export const ZenSourceContext = Schema.Struct({
   mode: OctantMode,
   projectId: Schema.NullOr(ProjectId),
   threadKind: ZenThreadKind,
-  threadId: Schema.Union([ChatThreadId, WorkThreadId, CodeThreadId]),
+  threadId: ThreadId,
   worktreeId: Schema.optional(NonEmptyTrimmedString),
 }).check(Schema.makeFilter((context) => context.mode === context.threadKind));
 export type ZenSourceContext = typeof ZenSourceContext.Type;
@@ -81,7 +80,7 @@ export const ZenThreadCatalogEntry = Schema.Struct({
   mode: OctantMode,
   projectId: Schema.NullOr(ProjectId),
   projectLabel: NonEmptyTrimmedString,
-  threadId: Schema.Union([ChatThreadId, WorkThreadId, CodeThreadId]),
+  threadId: ThreadId,
   title: NonEmptyTrimmedString,
   status: NonEmptyTrimmedString,
   recentActivityAt: UtcTimestamp,
@@ -487,7 +486,7 @@ const ZenWidgetRecipeDefinition = {
 
 /** Durable, bounded evidence of the exact Navigator (Zen assistant) authority that created a saved recipe. */
 export const ZenWidgetRecipeProvenance = Schema.Struct({
-  assistantThreadId: ChatThreadId,
+  assistantThreadId: ThreadId,
   providerInstanceId: ProviderInstanceId,
   modelId: ProviderModelId.check(Schema.isMaxLength(200)),
   previewId: ZenRecipePreviewId,
@@ -850,7 +849,7 @@ export const DEFAULT_ZEN_APPEARANCE: ZenAppearance = {
 // ── Zen space ────────────────────────────────────────────────────────────────
 
 export const ZenAssistantBinding = Schema.Struct({
-  threadId: ChatThreadId,
+  threadId: ThreadId,
   providerId: NonEmptyTrimmedString,
   modelId: NonEmptyTrimmedString,
 });
@@ -1087,7 +1086,7 @@ export type ZenThreadPinResult = typeof ZenThreadPinResult.Type;
  * caller cannot pin a terminal by describing one.
  */
 export const ZenTerminalPinRequest = Schema.Struct({
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
   terminalId: CodeTerminalId,
   expectedVersion: AggregateVersion,
@@ -1131,7 +1130,7 @@ export type ZenProjectTerminalPinRequest = typeof ZenProjectTerminalPinRequest.T
 export const ZenResearchDockRequest = Schema.Struct({
   thread: Schema.NullOr(
     Schema.Struct({
-      threadId: Schema.Union([WorkThreadId, CodeThreadId]),
+      threadId: ThreadId,
       mode: Schema.Literals(["work", "code"]),
     }),
   ),

@@ -9,6 +9,7 @@ import {
   type ChatClient,
   type ChatRouteCommand,
 } from "@octant/client-runtime/chat-client";
+import type { ThreadId } from "@octant/contracts/thread-id";
 import type {
   ChatBootstrap,
   ChatAttachmentId,
@@ -18,7 +19,6 @@ import type {
   ChatNavigationThread,
   ChatSubmissionId,
   ChatThread,
-  ChatThreadId,
   ChatThreadView,
   ChatThreadWindow,
   ChatTurnId,
@@ -111,7 +111,7 @@ const recentChatThreadsByClient = new WeakMap<ChatClient, Map<string, CachedChat
 // Creation runs in the window controller. The thread tab has its own
 // controller and must recognize the same submission if the answer is lost.
 type PendingTextTurns = Map<
-  ChatThreadId,
+  ThreadId,
   { readonly revision: number; readonly submissionId: ChatSubmissionId }
 >;
 const pendingTextTurnsByClient = new WeakMap<ChatClient, PendingTextTurns>();
@@ -238,7 +238,7 @@ function submissionIntentKey(
 type ChatNavigationRows = ReadonlyArray<ChatNavigationThread>;
 
 export interface ChatControllerOptions {
-  readonly activeThreadId?: ChatThreadId;
+  readonly activeThreadId?: ThreadId;
   readonly client?: ChatClient;
   /** The shell follows navigation even before a surface needs full Chat details. */
   readonly navigationOnly?: boolean;
@@ -262,13 +262,13 @@ const CHAT_LEGACY_READ_CURSOR_STORAGE_KEY = "octant.chat.readCursors.v1";
  * same idea in both modes — and survives a relaunch, so a thread the user read
  * yesterday does not come back unread today.
  */
-export type ChatReadCursorStore = ReadCursorStore<ChatThreadId>;
+export type ChatReadCursorStore = ReadCursorStore<ThreadId>;
 
 export function createChatReadCursorStore(
   storage?: Pick<Storage, "getItem" | "setItem"> | undefined,
   readSync?: ThreadReadSync,
 ): ChatReadCursorStore {
-  return createReadCursorStore<ChatThreadId>({
+  return createReadCursorStore<ThreadId>({
     storageKey: CHAT_READ_CURSOR_STORAGE_KEY,
     legacyStorageKey: CHAT_LEGACY_READ_CURSOR_STORAGE_KEY,
     ...(storage === undefined ? {} : { storage }),
@@ -304,7 +304,7 @@ function withSteeredMessagesFrom(shown: ChatThreadView, read: ChatThreadView): C
   return changed ? { ...shown, turns } : shown;
 }
 
-async function readChatTail(client: ChatClient, threadId: ChatThreadId): Promise<ChatTailRead> {
+async function readChatTail(client: ChatClient, threadId: ThreadId): Promise<ChatTailRead> {
   // A test double or an older client may not carry the window read at all.
   if (typeof client.threadWindow === "function" && !clientsWithoutChatWindow.has(client)) {
     try {
@@ -482,7 +482,7 @@ export function useChatController(options: ChatControllerOptions) {
     setErrorMessage(message);
   }, []);
 
-  const recordSequence = useCallback((threadId: ChatThreadId, sequence: number) => {
+  const recordSequence = useCallback((threadId: ThreadId, sequence: number) => {
     const key = String(threadId);
     setSequenceByThread((current) => {
       const previous = current.get(key) ?? 0;
@@ -493,7 +493,7 @@ export function useChatController(options: ChatControllerOptions) {
     });
   }, []);
 
-  const recordFollowUp = useCallback((threadId: ChatThreadId, open: boolean) => {
+  const recordFollowUp = useCallback((threadId: ThreadId, open: boolean) => {
     const key = String(threadId);
     setFollowUpByThread((current) => {
       if (current.has(key) && current.get(key) === open) return current;
@@ -503,7 +503,7 @@ export function useChatController(options: ChatControllerOptions) {
     });
   }, []);
 
-  const recordUpdatedAt = useCallback((threadId: ChatThreadId, updatedAt: string) => {
+  const recordUpdatedAt = useCallback((threadId: ThreadId, updatedAt: string) => {
     const key = String(threadId);
     setUpdatedAtByThread((current) => {
       if (current.get(key) === updatedAt) return current;
@@ -760,7 +760,7 @@ export function useChatController(options: ChatControllerOptions) {
   );
 
   const acceptToolsOffDraft = useCallback(
-    (threadId: ChatThreadId, id: ChatSubmissionId) => {
+    (threadId: ThreadId, id: ChatSubmissionId) => {
       const pending = pendingToolsOff.get(threadId);
       if (pending?.submissionId !== id) return;
       pendingToolsOff.delete(threadId);
@@ -842,7 +842,7 @@ export function useChatController(options: ChatControllerOptions) {
    * keeps the earlier pages the reader loaded while the two runs still touch.
    */
   const applyTailRead = useCallback(
-    (threadId: ChatThreadId, read: ChatTailRead): ChatThreadView | undefined => {
+    (threadId: ThreadId, read: ChatTailRead): ChatThreadView | undefined => {
       const threadKey = String(threadId);
       if (read.kind === "whole") {
         applyAuthoritativeView(read.view, true);
@@ -903,10 +903,7 @@ export function useChatController(options: ChatControllerOptions) {
   );
 
   const refreshTail = useCallback(
-    async (
-      threadId: ChatThreadId,
-      isCurrent: () => boolean,
-    ): Promise<ChatThreadView | undefined> => {
+    async (threadId: ThreadId, isCurrent: () => boolean): Promise<ChatThreadView | undefined> => {
       const read = await readChatTail(client, threadId);
       if (!isCurrent()) return undefined;
       return applyTailRead(threadId, read);
@@ -922,7 +919,7 @@ export function useChatController(options: ChatControllerOptions) {
    * summary this window holds is what they are declaring seen.
    */
   const markThreadRead = useCallback(
-    (threadId: ChatThreadId) => {
+    (threadId: ThreadId) => {
       readCursorStore.mark(threadId, sequenceByThread.get(String(threadId)) ?? 0);
     },
     [readCursorStore, sequenceByThread],
@@ -976,7 +973,7 @@ export function useChatController(options: ChatControllerOptions) {
   );
 
   const activateThread = useCallback(
-    async (threadId: ChatThreadId) => {
+    async (threadId: ThreadId) => {
       const request = ++threadGeneration.current;
       cancelReplyBeat();
       lastReplyCommit.current = undefined;
@@ -1378,7 +1375,7 @@ export function useChatController(options: ChatControllerOptions) {
 
   // A sidebar command can target another thread, or arrive before its view.
   // The host checks the stored choice even for threads absent from both reads.
-  const assertOrdinaryChat = useCallback((threadId: ChatThreadId) => {
+  const assertOrdinaryChat = useCallback((threadId: ThreadId) => {
     const thread = activeViewRef.current?.thread;
     if (
       (thread?.id === threadId && thread.toolsOff === true) ||
@@ -1923,10 +1920,7 @@ export function useChatController(options: ChatControllerOptions) {
    * The whole thread as the host holds it, for readers that must not stop at
    * the loaded pages: the Markdown export, and the thread's totals.
    */
-  const readWholeThread = useCallback(
-    (threadId: ChatThreadId) => client.thread(threadId),
-    [client],
-  );
+  const readWholeThread = useCallback((threadId: ThreadId) => client.thread(threadId), [client]);
 
   const cachedActiveThread =
     options.activeThreadId === undefined
@@ -1975,7 +1969,7 @@ export function useChatController(options: ChatControllerOptions) {
   // chain (Undo's reopen, then pin) is sent before that render.
   const readThroughCommand = useRef(new Map<string, number>());
   const keepRead = useCallback(
-    async (threadId: ChatThreadId, version: ChatThread["version"]) => {
+    async (threadId: ThreadId, version: ChatThread["version"]) => {
       const after = await client.thread(threadId).catch(() => undefined);
       if (after === undefined || !mounted.current || after.thread.version !== version) return;
       readThroughCommand.current.set(String(threadId), after.lastSequence);
@@ -1998,7 +1992,7 @@ export function useChatController(options: ChatControllerOptions) {
    */
   const restCommand = useCallback(
     async (
-      threadId: ChatThreadId,
+      threadId: ThreadId,
       command: (expectedVersion: ChatThread["version"], thread: ChatThread) => ChatCommand,
     ): Promise<ChatThreadRestOutcome> => {
       const listed = bootstrap?.threads.find(
@@ -2062,7 +2056,7 @@ export function useChatController(options: ChatControllerOptions) {
     [bootstrap, client, execute, foldThread, keepRead, loadBootstrap],
   );
   const completeThread = useCallback(
-    (threadId: ChatThreadId, undoVersion?: ChatThread["version"]) =>
+    (threadId: ThreadId, undoVersion?: ChatThread["version"]) =>
       restCommand(threadId, (expectedVersion) => ({
         kind: "complete-chat-thread",
         threadId,
@@ -2072,7 +2066,7 @@ export function useChatController(options: ChatControllerOptions) {
   );
   const reopenThread = useCallback(
     (
-      threadId: ChatThreadId,
+      threadId: ThreadId,
       options?: { readonly undoesSettle?: true; readonly expectedVersion?: ChatThread["version"] },
     ) =>
       restCommand(threadId, (expectedVersion, thread) => ({
@@ -2087,7 +2081,7 @@ export function useChatController(options: ChatControllerOptions) {
     [restCommand],
   );
   const snoozeThread = useCallback(
-    (threadId: ChatThreadId, until: string) =>
+    (threadId: ThreadId, until: string) =>
       restCommand(threadId, (expectedVersion) => ({
         kind: "snooze-chat-thread",
         threadId,
@@ -2097,7 +2091,7 @@ export function useChatController(options: ChatControllerOptions) {
     [restCommand],
   );
   const wakeThread = useCallback(
-    (threadId: ChatThreadId) =>
+    (threadId: ThreadId) =>
       restCommand(threadId, (expectedVersion) => ({
         kind: "wake-chat-thread",
         threadId,
@@ -2107,7 +2101,7 @@ export function useChatController(options: ChatControllerOptions) {
   );
   /** A sidebar pin from a row, which has nowhere else to show a refusal. */
   const setThreadPin = useCallback(
-    (threadId: ChatThreadId, pinned: boolean, undoVersion?: ChatThread["version"]) =>
+    (threadId: ThreadId, pinned: boolean, undoVersion?: ChatThread["version"]) =>
       restCommand(threadId, (expectedVersion) => ({
         kind: "pin-chat-thread",
         threadId,
@@ -2118,7 +2112,7 @@ export function useChatController(options: ChatControllerOptions) {
   );
   /** Move a thread out of the lists without deleting it; it stays readable from the Archive. */
   const archiveThread = useCallback(
-    (threadId: ChatThreadId) =>
+    (threadId: ThreadId) =>
       restCommand(threadId, (expectedVersion) => ({
         kind: "change-chat-thread-lifecycle",
         threadId,
@@ -2139,7 +2133,7 @@ export function useChatController(options: ChatControllerOptions) {
    * through this command too.
    */
   const restoreThread = useCallback(
-    async (threadId: ChatThreadId): Promise<ChatThreadRestOutcome> => {
+    async (threadId: ThreadId): Promise<ChatThreadRestOutcome> => {
       const current = await client.thread(threadId).catch(() => undefined);
       if (current === undefined) {
         return { status: "refused", message: "This thread could not be read." };
@@ -2194,7 +2188,7 @@ export function useChatController(options: ChatControllerOptions) {
   );
   /** Whether the host may settle the thread on its own, from its row menu. */
   const setThreadAutoSettle = useCallback(
-    (threadId: ChatThreadId, autoSettle: "default" | "never") =>
+    (threadId: ThreadId, autoSettle: "default" | "never") =>
       restCommand(threadId, (expectedVersion) => ({
         kind: "set-chat-thread-auto-settle",
         threadId,
@@ -2205,7 +2199,7 @@ export function useChatController(options: ChatControllerOptions) {
   );
   /** The thread's Continue after restart switch, from its row menu. */
   const setThreadRestartContinuation = useCallback(
-    (threadId: ChatThreadId, continueAfterRestart: boolean) =>
+    (threadId: ThreadId, continueAfterRestart: boolean) =>
       restCommand(threadId, (expectedVersion) => ({
         kind: "set-chat-thread-restart-continuation",
         threadId,
@@ -2221,7 +2215,7 @@ export function useChatController(options: ChatControllerOptions) {
    * do: nothing else reports it.
    */
   const sendBackTurn = useCallback(
-    (threadId: ChatThreadId, prompt: string) =>
+    (threadId: ThreadId, prompt: string) =>
       restCommand(threadId, (expectedVersion) => ({
         kind: "send-chat-turn",
         threadId,
@@ -2514,7 +2508,7 @@ export type ChatController = ReturnType<typeof useChatController>;
 
 export function acceptChatEventFrame(
   frame: ChatEventFrame,
-  expectedThreadId: ChatThreadId,
+  expectedThreadId: ThreadId,
   afterSequence: number,
 ): boolean {
   if (String(frame.threadId) !== String(expectedThreadId)) return false;
@@ -2523,7 +2517,7 @@ export function acceptChatEventFrame(
 
 function openChatEventStream(
   client: ChatClient,
-  threadId: ChatThreadId,
+  threadId: ThreadId,
   afterSequence: number,
   signal: AbortSignal,
 ): AsyncIterator<ChatEventFrame> {

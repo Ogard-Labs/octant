@@ -1,6 +1,7 @@
 import { Schema, Struct } from "effect";
 import { NonNegativeInt, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { CodeCheckoutId, CodeThreadId } from "./code";
+import { ThreadId } from "./threadId";
+import { CodeCheckoutId } from "./code";
 import {
   CodePullRequestReactionContent,
   CodePullRequestReactionGroup,
@@ -124,7 +125,7 @@ export const MAX_CODE_PROJECT_PULL_REQUEST_FAILING_CHECKS = 8;
  */
 export const CodeProjectPullRequestQuery = Schema.Struct({
   version: Schema.Literal(1),
-  threadId: Schema.optional(CodeThreadId),
+  threadId: Schema.optional(ThreadId),
   /**
    * Forges besides GitHub the client can show. The view echoes it only when
    * the host includes them; absent, the view is GitHub's alone, as before.
@@ -1056,7 +1057,7 @@ export type CodeProjectPullRequestWorkThreadCommand =
 export const CodeProjectPullRequestWorkThreadOutcome = Schema.Union([
   Schema.Struct({
     status: Schema.Literal("created"),
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     projectId: ProjectId,
     title: boundedNonEmptyText(512),
     branch: branchName,
@@ -1086,7 +1087,7 @@ export type CodeProjectPullRequestWorkThreadOutcome =
   typeof CodeProjectPullRequestWorkThreadOutcome.Type;
 
 export const CodeProjectPullRequestLinkedThread = Schema.Struct({
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   title: boundedNonEmptyText(512),
   /**
    * Set when the thread is linked only because it read the pull request: it
@@ -1135,7 +1136,7 @@ export type PullRequestBabysitStatus = typeof PullRequestBabysitStatus.Type;
 export const CodeProjectPullRequestRow = Schema.Struct({
   babysit: Schema.optional(
     Schema.Struct({
-      threadId: CodeThreadId,
+      threadId: ThreadId,
       status: PullRequestBabysitStatus,
       checks: Schema.optional(Schema.Literals(["all", "required"])),
       stoppedAt: Schema.optional(UtcTimestamp),

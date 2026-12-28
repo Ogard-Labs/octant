@@ -3,7 +3,7 @@ import type {
   WorkCoordinatorCommand,
   WorkCoordinatorWorkerLevel,
   WorkThread,
-  WorkThreadId,
+  ThreadId,
 } from "@octant/contracts";
 import type { HostId } from "@octant/contracts/host";
 import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client";
@@ -47,7 +47,7 @@ export interface WorkProjectCoordinatorProps {
   readonly navigationRows?: ReadonlyArray<ThreadNavigationItem>;
   readonly providerGroups?: ReadonlyArray<PickerGroup>;
   readonly changeRevision?: number;
-  readonly onOpenThread: (threadId: WorkThreadId, title?: string) => void;
+  readonly onOpenThread: (threadId: ThreadId, title?: string) => void;
   readonly onRefreshThreads?: () => void;
 }
 
@@ -275,7 +275,7 @@ export function WorkProjectCoordinator(props: WorkProjectCoordinatorProps) {
             <CoordinatorWorkerCards
               onOpenWorker={(threadId) => {
                 const worker = projectThreads.find((t) => String(t.id) === threadId);
-                props.onOpenThread(worker?.id ?? (threadId as WorkThreadId), worker?.title);
+                props.onOpenThread(worker?.id ?? (threadId as ThreadId), worker?.title);
               }}
               rows={workerRows}
             />

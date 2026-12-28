@@ -15,7 +15,8 @@
 
 import { Schema } from "effect";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { CodeCheckoutId, CodeThreadId } from "./code";
+import { ThreadId } from "./threadId";
+import { CodeCheckoutId } from "./code";
 import { AggregateVersion, UtcTimestamp } from "./events";
 import { ScaffoldId } from "./scaffolds";
 
@@ -120,7 +121,7 @@ export type WorkspacePresetSkillReport = typeof WorkspacePresetSkillReport.Type;
  */
 export const WorkspacePresetApplyRequest = Schema.Struct({
   presetId: WorkspacePresetId,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
 });
 export type WorkspacePresetApplyRequest = typeof WorkspacePresetApplyRequest.Type;

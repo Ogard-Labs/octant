@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import { AgentRunId } from "./agentRun";
-import { CodeThreadId } from "./code";
+import { ThreadId } from "./threadId";
 import { CodeProjectPullRequestForgeTarget } from "./codeProjectPullRequests";
 import {
   CodeThreadPullRequestWait,
@@ -83,7 +83,7 @@ export const ThreadWaitCommand = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("stop-pull-request-wait"),
     mode: Schema.Literal("code"),
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     wait: Schema.Literals(["watch", "auto-fix"]),
     target: CodeProjectPullRequestForgeTarget,
     since: UtcTimestamp,

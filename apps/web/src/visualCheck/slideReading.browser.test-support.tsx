@@ -1,9 +1,6 @@
 import type { PreviewClient } from "@octant/client-runtime/preview-client";
-import {
-  decodeCodeCheckoutId,
-  decodeCodeRelativePath,
-  decodeCodeThreadId,
-} from "@octant/contracts/code";
+import { decodeThreadId } from "@octant/contracts/thread-id";
+import { decodeCodeCheckoutId, decodeCodeRelativePath } from "@octant/contracts/code";
 import { createRoot } from "react-dom/client";
 import DocumentModule from "../dockModules/DocumentModule";
 import { DocumentComposerContext } from "../preview/documentComposer";
@@ -24,7 +21,7 @@ declare global {
 
 window.showSlideBoxes = (mode) => {
   const base = buildManifest({ kind: "slides", displayName: "Review.pptx", bounds: { slides: 1 } });
-  const threadId = decodeCodeThreadId("20000000-0000-4000-8000-000000000002");
+  const threadId = decodeThreadId("20000000-0000-4000-8000-000000000002");
   const checkoutId =
     mode === "code" ? decodeCodeCheckoutId("30000000-0000-4000-8000-000000000003") : undefined;
   const target = { ...base.target, ...(checkoutId && { boundCodeThreadId: threadId }) };

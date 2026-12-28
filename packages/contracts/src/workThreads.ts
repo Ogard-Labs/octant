@@ -3,7 +3,7 @@ import {
   ThreadWorkspaceFields,
   ThreadLifecycleWithoutCheckout,
 } from "./threadFields";
-import { ThreadId, decodeThreadId } from "./threadId";
+import { ThreadId } from "./threadId";
 import { Effect, Schema } from "effect";
 import { NonEmptyTrimmedString, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { AggregateVersion, GlobalSequence, UtcTimestamp } from "./events";
@@ -39,16 +39,13 @@ import {
 const brandedUuid = <B extends string>(brand: Parameters<typeof Schema.brand<B>>[0]) =>
   Schema.String.pipe(Schema.check(Schema.isGUID()), Schema.brand<B>(brand));
 
-export const WorkThreadId = ThreadId;
-export type WorkThreadId = ThreadId;
-
 /**
  * Where a forked Work thread came from: the source thread and the turn it was
  * forked through. Same brand as the turn request id, declared here because
  * the turn contracts build on this file.
  */
 export const WorkThreadForkOrigin = Schema.Struct({
-  threadId: WorkThreadId,
+  threadId: ThreadId,
   throughRequestId: Schema.String.pipe(
     Schema.check(Schema.isGUID()),
     Schema.brand("WorkTurnRequestId"),
@@ -170,7 +167,7 @@ export const WorkThread = Schema.Struct({
 export type WorkThread = typeof WorkThread.Type;
 
 const WorkThreadCommandFields = {
-  threadId: WorkThreadId,
+  threadId: ThreadId,
   expectedVersion: AggregateVersion,
 } as const;
 
@@ -178,7 +175,7 @@ export const CreateWorkThreadCommand = Schema.Struct({
   kind: Schema.Literal("create-work-thread"),
   /** An explicit initial level, admitted and journaled with creation. */
   access: Schema.optional(WorkAccess),
-  threadId: WorkThreadId,
+  threadId: ThreadId,
   projectId: ProjectId,
   title: NonEmptyTrimmedString,
   providerInstanceId: ProviderInstanceId,
@@ -220,8 +217,8 @@ export type CreateWorkThreadCommand = typeof CreateWorkThreadCommand.Type;
 export const ForkWorkThreadCommand = Schema.Struct({
   kind: Schema.Literal("fork-work-thread"),
   /** The new thread's id. */
-  threadId: WorkThreadId,
-  sourceThreadId: WorkThreadId,
+  threadId: ThreadId,
+  sourceThreadId: ThreadId,
   throughRequestId: Schema.String.pipe(
     Schema.check(Schema.isGUID()),
     Schema.brand("WorkTurnRequestId"),
@@ -443,8 +440,7 @@ export type ChangeWorkThreadAccessCommand = typeof ChangeWorkThreadAccessCommand
 export const ScheduleWorkUsageResumeCommand = Schema.Struct({
   kind: Schema.Literal("schedule-work-usage-resume"),
   ...WorkThreadCommandFields,
-  // Branded inline: importing WorkTurnId would cycle with workTurns.ts, which
-  // already reads WorkThreadId from this module.
+  // Work turns depend on the access schema here, so keep the turn brand inline.
   turnId: brandedUuid("WorkTurnId"),
 });
 export type ScheduleWorkUsageResumeCommand = typeof ScheduleWorkUsageResumeCommand.Type;
@@ -575,7 +571,7 @@ export const WORK_PROJECT_CONVERSATION_BOUND_EVENT = "work.project-conversation-
 
 export const WorkProjectConversationBound = Schema.Struct({
   projectId: ProjectId,
-  threadId: WorkThreadId,
+  threadId: ThreadId,
   boundAt: UtcTimestamp,
 });
 export type WorkProjectConversationBound = typeof WorkProjectConversationBound.Type;
@@ -697,7 +693,7 @@ export type WorkThreadCommandResult = typeof WorkThreadCommandResult.Type;
  * executing is runtime-derived the same way board reasons are.
  */
 export const WorkThreadNavigationRuntime = Schema.Struct({
-  threadId: WorkThreadId,
+  threadId: ThreadId,
   executing: Schema.Boolean,
   /**
    * The agent is waiting on the person: a pending approval or question. Lets
@@ -771,7 +767,7 @@ export type WorkThreadNavigationRuntime = typeof WorkThreadNavigationRuntime.Typ
 
 /** How far a Work thread's own turns have advanced, as a journal position. */
 export const WorkThreadActivity = Schema.Struct({
-  threadId: WorkThreadId,
+  threadId: ThreadId,
   lastSequence: GlobalSequence,
   /**
    * Present only for the host's own person (a local window or a device they
@@ -797,9 +793,9 @@ export const WorkThreadBootstrap = Schema.Struct({
    * Active designated Work coordinator thread ids visible in this bootstrap.
    * Optional so older hosts and clients decode unchanged.
    */
-  coordinatorThreadIds: Schema.optional(Schema.Array(WorkThreadId)),
+  coordinatorThreadIds: Schema.optional(Schema.Array(ThreadId)),
   /** Lasting Work Project conversations visible in this bootstrap. */
-  projectConversationIds: Schema.optional(Schema.Array(WorkThreadId)),
+  projectConversationIds: Schema.optional(Schema.Array(ThreadId)),
   /**
    * One entry per listed thread that has journaled turn activity, filtered by
    * the same access as `threads`. Optional so an older host's payload still
@@ -817,9 +813,9 @@ export const WorkThreadNavigation = Schema.Struct({
   threads: Schema.Array(WorkThread),
   runtime: Schema.Array(WorkThreadNavigationRuntime),
   /** Active designated Work coordinator thread ids visible in this navigation. */
-  coordinatorThreadIds: Schema.optional(Schema.Array(WorkThreadId)),
+  coordinatorThreadIds: Schema.optional(Schema.Array(ThreadId)),
   /** Lasting Work Project conversations visible in this navigation. */
-  projectConversationIds: Schema.optional(Schema.Array(WorkThreadId)),
+  projectConversationIds: Schema.optional(Schema.Array(ThreadId)),
 });
 export type WorkThreadNavigation = typeof WorkThreadNavigation.Type;
 
@@ -844,7 +840,6 @@ export const decodeWorkArchivedThreads = Schema.decodeUnknownSync(
   WorkArchivedThreads,
   STRICT_DECODE_OPTIONS,
 );
-export const decodeWorkThreadId = decodeThreadId;
 export const decodeWorkThread = Schema.decodeUnknownSync(WorkThread, STRICT_DECODE_OPTIONS);
 export const decodeWorkThreadCommand = Schema.decodeUnknownSync(
   WorkThreadCommand,

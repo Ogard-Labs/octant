@@ -4,10 +4,10 @@ import {
   type AppleActionRequest,
   type AppleRpcEnvelope,
   type AppleSimulatorId,
-  type CodeThreadId,
+  type ThreadId,
+  decodeThreadId,
   decodeCodeCheckoutId,
   decodeCodeRelativePath,
-  decodeCodeThreadId,
   LOCAL_TOOL_HOST_ID,
   type WindowId,
 } from "@octant/contracts";
@@ -85,7 +85,7 @@ async function appleRestartContext(
     readonly codeRepository: ManagedWorktreeRepositoryPort;
   },
 ): Promise<AppleExecutionContext | undefined> {
-  const thread = persistence.readCodeThread(decodeCodeThreadId(receipt.threadId));
+  const thread = persistence.readCodeThread(decodeThreadId(receipt.threadId));
   const checkout = persistence.readCodeCheckout(decodeCodeCheckoutId(receipt.checkoutId));
   const project = thread === undefined ? undefined : persistence.readProject(thread.projectId);
   if (
@@ -151,7 +151,7 @@ type DeviceRequestOrigin = "pane" | "agent";
  */
 export interface DeviceApprovalChecks {
   /** Whether the thread's agent may run a device effect of this kind with no card now. */
-  readonly settledForAgent: (windowId: WindowId, threadId: CodeThreadId, kind: string) => boolean;
+  readonly settledForAgent: (windowId: WindowId, threadId: ThreadId, kind: string) => boolean;
   readonly validateAppleApproval: (
     windowId: WindowId,
     request: AppleActionRequest,
@@ -338,7 +338,7 @@ export function wireDevices(deps: DevicesDependencies) {
         windowId: WindowId,
         scope: {
           readonly authority: import("@octant/contracts").ToolActionAuthority;
-          readonly threadId: import("@octant/contracts").CodeThreadId;
+          readonly threadId: import("@octant/contracts").ThreadId;
           readonly checkoutId: import("@octant/contracts").CodeCheckoutId;
         },
       ) => {
@@ -398,7 +398,7 @@ export function wireDevices(deps: DevicesDependencies) {
        */
       const deviceRequestIsSettled = (
         windowId: WindowId,
-        threadId: CodeThreadId,
+        threadId: ThreadId,
         kind: string | undefined,
         origin: DeviceRequestOrigin,
       ): boolean => {
@@ -419,7 +419,7 @@ export function wireDevices(deps: DevicesDependencies) {
         windowId: WindowId,
         scope: {
           readonly authority: import("@octant/contracts").ToolActionAuthority;
-          readonly threadId: import("@octant/contracts").CodeThreadId;
+          readonly threadId: import("@octant/contracts").ThreadId;
           readonly checkoutId: import("@octant/contracts").CodeCheckoutId;
         },
         envelope: AppleRpcEnvelope,
@@ -540,7 +540,7 @@ export function wireDevices(deps: DevicesDependencies) {
         windowId: WindowId,
         scope: {
           readonly authority: import("@octant/contracts").ToolActionAuthority;
-          readonly threadId: import("@octant/contracts").CodeThreadId;
+          readonly threadId: import("@octant/contracts").ThreadId;
           readonly checkoutId: import("@octant/contracts").CodeCheckoutId;
         },
         envelope: AndroidRpcEnvelope,

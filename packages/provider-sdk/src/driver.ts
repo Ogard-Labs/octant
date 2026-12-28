@@ -21,7 +21,7 @@ import type {
   ProviderToolDefinition,
   ShieldDecision,
   TurnUsage,
-  WorkThreadId,
+  ThreadId,
   ProviderToolAnswer,
   ProviderTurnInput,
   ProviderFileReviewRead,
@@ -149,7 +149,7 @@ export interface ProviderAcquireInput {
   /** Context used by the server-owned Work request projection subscriber. */
   readonly workRequest?: {
     readonly projectId: ProjectId;
-    readonly threadId: WorkThreadId;
+    readonly threadId: ThreadId;
     readonly sessionId: ProviderSessionId;
     /**
      * Stops a review that waits on a model when the turn is cancelled. Read

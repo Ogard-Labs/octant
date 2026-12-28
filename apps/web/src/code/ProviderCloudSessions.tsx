@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import type { CodeThreadId } from "@octant/contracts";
+import type { ThreadId } from "@octant/contracts";
 import {
   decodeProviderCloudJobId,
   decodeProviderCloudInputDigest,
@@ -19,7 +19,7 @@ type Ready = Extract<ProviderCloudResponse, { readonly status: "ready" }>;
 
 export function ProviderCloudSessions(props: {
   readonly client: ProviderCloudSessionClient;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
 }) {
   const [view, setView] = useState<Ready>();
   const [busy, setBusy] = useState(true);

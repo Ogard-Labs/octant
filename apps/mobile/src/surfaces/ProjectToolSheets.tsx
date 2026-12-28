@@ -9,7 +9,7 @@ import {
 import {
   decodeCodeTerminalId,
   decodeProjectId,
-  decodeWorkThreadId,
+  decodeThreadId,
   type CodeTerminalId,
   type ProjectBrowserView,
   type ProjectTerminalView,
@@ -190,7 +190,7 @@ export function ProjectTerminalSheet(props: ProjectTerminalSheetProps) {
                 rows: startSize.rows,
                 ...(workThreadId === undefined
                   ? {}
-                  : { workThreadId: decodeWorkThreadId(workThreadId) }),
+                  : { workThreadId: decodeThreadId(workThreadId) }),
               },
         );
         if (startedFor !== generation.current) {

@@ -1,7 +1,7 @@
 import {
   decodeCodeProjectPullRequestDetailView,
   decodeCodeProjectPullRequestSwitchesView,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeUtcTimestamp,
   type CodeProjectPullRequestActionCommand,
   type CodeProjectPullRequestActionContext,
@@ -268,7 +268,7 @@ describe("DockProjectPullRequestReviewTool", () => {
 
   it("turns Merge when ready and Auto-fix on with a click and says why a repository refuses", async () => {
     const user = userEvent.setup();
-    const threadId = decodeCodeThreadId("20000000-0000-4000-8000-000000000001");
+    const threadId = decodeThreadId("20000000-0000-4000-8000-000000000001");
     const linked = decodeCodeProjectPullRequestDetailView({
       ...detailView("Body", "mergeable"),
       linkedThreads: [{ threadId, title: "Fix refresh" }],
@@ -784,7 +784,7 @@ describe("a GitLab merge request in the review", () => {
 
   it("opens the thread linked to a GitLab merge request", async () => {
     const thread = {
-      threadId: decodeCodeThreadId("20000000-0000-4000-8000-000000000001"),
+      threadId: decodeThreadId("20000000-0000-4000-8000-000000000001"),
       title: "Add search",
     };
     const view = { ...gitlabDetail(), linkedThreads: [thread] };
@@ -806,7 +806,7 @@ describe("a GitLab merge request in the review", () => {
     "turns Auto-fix on and off for a linked merge request without merge options on the %s",
     async (layout) => {
       const user = userEvent.setup();
-      const threadId = decodeCodeThreadId("20000000-0000-4000-8000-000000000001");
+      const threadId = decodeThreadId("20000000-0000-4000-8000-000000000001");
       const view = { ...gitlabDetail(), linkedThreads: [{ threadId, title: "Repair pipeline" }] };
       const generatedAt = "2026-08-22T08:00:00.000Z";
       const off = decodeCodeProjectPullRequestSwitchesView({

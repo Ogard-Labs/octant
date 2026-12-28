@@ -1,9 +1,9 @@
 import {
-  decodeCodeThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeMentionableThreadId,
   decodeSiblingThreadId,
   type CodeThread,
-  type CodeThreadId,
   type SiblingThreadState,
   type WindowId,
 } from "@octant/contracts";
@@ -25,10 +25,10 @@ export interface CodeSiblingThreadEvidence {
    * a child run never has one, so neither can be listed or resolved.
    */
   readonly threads: () => ReadonlyArray<CodeThread>;
-  readonly thread: (threadId: CodeThreadId) => CodeThread | undefined;
-  readonly runtimeWorks: (threadId: CodeThreadId) => ReadonlyArray<ProjectedCodeRuntimeWork>;
+  readonly thread: (threadId: ThreadId) => CodeThread | undefined;
+  readonly runtimeWorks: (threadId: ThreadId) => ReadonlyArray<ProjectedCodeRuntimeWork>;
   /** Whether the thread's running turn holds an approval or a question the person has not answered. */
-  readonly turnAwaitsPerson: (threadId: CodeThreadId) => boolean;
+  readonly turnAwaitsPerson: (threadId: ThreadId) => boolean;
   /** Whether the thread's latest finished turn closed by asking the person to decide. */
   readonly decisionPending: (thread: CodeThread) => boolean;
   /** The Code `#thread` mention read, which re-authorizes the window on every page. */
@@ -54,7 +54,7 @@ export function codeSiblingThreadSource(
   });
   return {
     thread: (threadId) => {
-      const thread = evidence.thread(decodeCodeThreadId(String(threadId)));
+      const thread = evidence.thread(decodeThreadId(String(threadId)));
       return thread === undefined ? undefined : snapshot(thread);
     },
     projectThreads: (projectId) =>

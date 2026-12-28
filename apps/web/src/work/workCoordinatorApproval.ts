@@ -1,13 +1,13 @@
 import {
   decodeThreadWorkingDirectory,
-  decodeWorkThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeWorkTurnId,
   decodeWorkTurnRequestId,
   type CreateWorkThreadCommand,
   type ProjectAccessLimit,
   type WorkCoordinatorWorkerLevel,
   type WorkThread,
-  type WorkThreadId,
 } from "@octant/contracts";
 import type { HostId } from "@octant/contracts/host";
 import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client";
@@ -93,7 +93,7 @@ export async function approveWorkCoordinatorProposal(input: {
   readonly turnClient?: Pick<WorkTurnClient, "startFirstTurn">;
   readonly hostId?: HostId;
   readonly storage?: WorkCoordinatorAttemptStorage | undefined;
-  readonly generateThreadId?: () => WorkThreadId;
+  readonly generateThreadId?: () => ThreadId;
 }): Promise<ApproveWorkCoordinatorProposalOutcome> {
   const { entry, coordinatorThread, level, client } = input;
   if (client.executeCoordinatorProposal === undefined) {
@@ -114,7 +114,7 @@ export async function approveWorkCoordinatorProposal(input: {
       message: "This computer is not connected yet. Reconnect and refresh before approving.",
     };
   }
-  const threadId = input.generateThreadId?.() ?? decodeWorkThreadId(globalThis.crypto.randomUUID());
+  const threadId = input.generateThreadId?.() ?? decodeThreadId(globalThis.crypto.randomUUID());
   const storage = input.storage === undefined ? workCoordinatorAttemptStorage() : input.storage;
   const reservation = reserveWorkCoordinatorAttempt(entry, threadId, storage);
   if (reservation.status === "unavailable") {

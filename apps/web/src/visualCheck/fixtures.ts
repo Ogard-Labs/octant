@@ -8,7 +8,7 @@ import type { CodeAttachmentReader } from "../code/CodeAttachmentGallery";
 import {
   decodeAgentRunCenterSummary,
   decodeCodeAttachmentReference,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeLocalUsageHistoryResponse,
   decodeProjectId,
   decodeProjectMemoryView,
@@ -461,7 +461,7 @@ export const ARTIFACT_LISTING = {
 
 // --- Code side panel -------------------------------------------------------
 
-const CODE_THREAD_ID = decodeCodeThreadId("00000000-0000-4000-8000-000000000701");
+const CODE_THREAD_ID = decodeThreadId("00000000-0000-4000-8000-000000000701");
 
 export const CODE_TAB: Extract<WorkspaceTab, { readonly kind: "code-overview" }> =
   decodeWorkspaceTab({

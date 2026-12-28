@@ -1,8 +1,8 @@
 import {
   decodeCodeOperationId,
-  decodeCodeThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeProviderSessionId,
-  decodeWorkThreadId,
   decodeWorkTurnId,
   decodeWorkTurnRequestId,
   type AgentRun,
@@ -11,10 +11,8 @@ import {
   type CodeOperationCommand,
   type CodeOperationResult,
   type CodeThread,
-  type CodeThreadId,
   type WindowId,
   type WorkThread,
-  type WorkThreadId,
   type WorkTurnLookupResult,
 } from "@octant/contracts";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
@@ -70,13 +68,13 @@ const refusalDetail = (error: unknown): string =>
 export function createWorkAgentResultDeliveryPort(
   input: AgentResultDeliveryPortDependencies & {
     readonly isEnabled: () => boolean;
-    readonly readThread: (threadId: WorkThreadId) => WorkThread | undefined;
+    readonly readThread: (threadId: ThreadId) => WorkThread | undefined;
     readonly startFirstTurn: (windowId: WindowId, input: unknown) => Promise<WorkTurnLookupResult>;
   },
 ): AgentResultDeliveryModePort {
   return {
     inspect: async (run) =>
-      input.readThread(decodeWorkThreadId(String(run.parentThreadId))) === undefined
+      input.readThread(decodeThreadId(String(run.parentThreadId))) === undefined
         ? { kind: "invalid", detail: "The parent thread is gone." }
         : { kind: "ready" },
     dispatch: async (runs) => {
@@ -86,7 +84,7 @@ export function createWorkAgentResultDeliveryPort(
       if (!input.isEnabled()) {
         return { kind: "deferred", detail: "Folder threads are turned off on this host." };
       }
-      const thread = input.readThread(decodeWorkThreadId(String(run.parentThreadId)));
+      const thread = input.readThread(decodeThreadId(String(run.parentThreadId)));
       if (thread === undefined || thread.bindingRevisionId === undefined) {
         return { kind: "refused", detail: "The parent thread is gone." };
       }
@@ -148,12 +146,12 @@ export function createWorkAgentResultDeliveryPort(
  */
 export function createCodeAgentResultDeliveryPort(
   input: AgentResultDeliveryPortDependencies & {
-    readonly readThread: (threadId: CodeThreadId) => CodeThread | undefined;
+    readonly readThread: (threadId: ThreadId) => CodeThread | undefined;
     /** Whether the thread's session is being compacted, which holds every new turn. */
-    readonly compacting?: (threadId: CodeThreadId) => boolean;
+    readonly compacting?: (threadId: ThreadId) => boolean;
     readonly stageEvidence?: (
       windowId: WindowId,
-      threadId: CodeThreadId,
+      threadId: ThreadId,
       text: string,
     ) => Promise<CodeEvidenceReference> | CodeEvidenceReference;
     readonly executeOperation?: (
@@ -164,14 +162,14 @@ export function createCodeAgentResultDeliveryPort(
 ): AgentResultDeliveryModePort {
   return {
     inspect: async (run) =>
-      input.readThread(decodeCodeThreadId(String(run.parentThreadId))) === undefined
+      input.readThread(decodeThreadId(String(run.parentThreadId))) === undefined
         ? { kind: "invalid", detail: "The parent thread is gone." }
         : { kind: "ready" },
     dispatch: async (runs) => {
       const run = runs[0];
       if (run === undefined) return { kind: "refused", detail: "No child results were supplied." };
       const delivery = deliveryMark(runs, run);
-      const thread = input.readThread(decodeCodeThreadId(String(run.parentThreadId)));
+      const thread = input.readThread(decodeThreadId(String(run.parentThreadId)));
       if (
         thread === undefined ||
         input.stageEvidence === undefined ||

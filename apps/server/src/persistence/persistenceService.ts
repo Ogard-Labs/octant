@@ -1,5 +1,5 @@
 import { listThreadSnapshots, readThread } from "./threadProjection";
-import type { Thread, ThreadId } from "@octant/contracts/thread";
+import type { Thread } from "@octant/contracts/thread";
 import {
   createHostStartProgressWriter,
   type WindowsHostProfilePaths,
@@ -14,7 +14,7 @@ import type {
   AgentProfileScope,
   ChatAttempt,
   ChatThread,
-  ChatThreadId,
+  ThreadId,
   ChatThreadView,
   OctantMode,
   CodeCheckoutId,
@@ -27,7 +27,6 @@ import type {
   CodeRuntimeWorkId,
   CodeThread,
   CodeThreadActivity,
-  CodeThreadId,
   CodeThreadView,
   MemoryEntry,
   MemoryEntryId,
@@ -294,7 +293,7 @@ export interface PersistenceService {
   readonly readChatSettings: () => ProjectedChatSettings | undefined;
   readonly readThread: (threadId: ThreadId) => Thread | undefined;
   readonly readThreads: (routes: ReadonlyArray<OctantMode>) => ReadonlyArray<Thread>;
-  readonly readChatThread: (threadId: ChatThreadId) => ChatThread | undefined;
+  readonly readChatThread: (threadId: ThreadId) => ChatThread | undefined;
   readonly readChatThreads: () => ReadonlyArray<ChatThread>;
   /** One page of archived threads, newest first; see `readArchivedChatThreads`. */
   readonly readArchivedChatThreads: (
@@ -303,10 +302,10 @@ export interface PersistenceService {
   readonly readChatNavigation: (
     options?: Parameters<typeof readChatNavigation>[1],
   ) => ReturnType<typeof readChatNavigation>;
-  readonly readChatThreadView: (threadId: ChatThreadId) => ChatThreadView | undefined;
+  readonly readChatThreadView: (threadId: ThreadId) => ChatThreadView | undefined;
   /** One page of a thread's active turns; see `readChatThreadWindow`. */
   readonly readChatThreadWindow: (
-    threadId: ChatThreadId,
+    threadId: ThreadId,
     request: { readonly limit: number; readonly anchor: ChatThreadWindowAnchor },
   ) => ChatThreadWindowRead;
   readonly readChatContent: (contentId: string) => ProjectedChatContent | undefined;
@@ -327,7 +326,7 @@ export interface PersistenceService {
   readonly readOpenRemoteServerGrants: () => ReturnType<typeof readOpenRemoteServerGrants>;
   readonly readCodeSettings: () => ProjectedCodeSettings | undefined;
   readonly readThemeSettings: () => ProjectedThemeSettings | undefined;
-  readonly readCodeThread: (threadId: CodeThreadId) => CodeThread | undefined;
+  readonly readCodeThread: (threadId: ThreadId) => CodeThread | undefined;
   /** The modes whose journaled thread answers to this id; see `readThreadIdModes`. */
   readonly readThreadIdModes: (threadId: string) => ReadonlyArray<OctantMode>;
   /** Thread identities for a whole page in one read. */
@@ -352,34 +351,32 @@ export interface PersistenceService {
     order?: "turn",
   ) => ThreadSearchRows;
   /** The thread a Code Project designated as its planner, if any. */
-  readonly readCodePlannerThreadId: (projectId: ProjectId) => CodeThreadId | undefined;
+  readonly readCodePlannerThreadId: (projectId: ProjectId) => ThreadId | undefined;
   readonly readCodeThreadActivity: () => ReadonlyArray<CodeThreadActivity>;
-  readonly readCodeThreadActivityTime: (threadId: CodeThreadId) => UtcTimestamp | undefined;
+  readonly readCodeThreadActivityTime: (threadId: ThreadId) => UtcTimestamp | undefined;
   readonly readCodeCheckout: (checkoutId: CodeCheckoutId) => CodeCheckoutIdentity | undefined;
   readonly readCodeCheckoutAggregateVersion: (checkoutId: CodeCheckoutId) => number;
   readonly readCodeCheckouts: () => ReadonlyArray<CodeCheckoutIdentity>;
   readonly readCodeFileReference: (fileId: CodeFileId) => CodeFileReference | undefined;
-  readonly readCodeFileReferences: (threadId: CodeThreadId) => ReadonlyArray<CodeFileReference>;
+  readonly readCodeFileReferences: (threadId: ThreadId) => ReadonlyArray<CodeFileReference>;
   readonly readCodeFileReferencesByContentId: (
     contentId: string,
   ) => ReturnType<typeof readCodeFileReferencesByContentId>;
   readonly readCodeRuntimeWorkAggregateVersion: (workId: CodeRuntimeWorkId) => number;
   readonly readCodeRuntimeWork: (workId: CodeRuntimeWorkId) => CodeRuntimeWork | undefined;
-  readonly readCodeRuntimeWorks: (
-    threadId: CodeThreadId,
-  ) => ReadonlyArray<ProjectedCodeRuntimeWork>;
+  readonly readCodeRuntimeWorks: (threadId: ThreadId) => ReadonlyArray<ProjectedCodeRuntimeWork>;
   readonly readCodeRuntimeWorksForThreads: (
-    threadIds: ReadonlyArray<CodeThreadId>,
+    threadIds: ReadonlyArray<ThreadId>,
   ) => ReadonlyMap<string, ReadonlyArray<ProjectedCodeRuntimeWork>>;
   readonly readCodeCheckoutsById: (
     checkoutIds: ReadonlyArray<CodeCheckoutId>,
   ) => ReadonlyMap<string, CodeCheckoutIdentity>;
   /** The provider turns this start found the previous host still running. */
   readonly codeTurnsCutOffByRestart: ReadonlyArray<CodeTurnCutOffByRestart>;
-  readonly readCodeThreadsWithUnconfirmedRemoteSteps: () => ReadonlyArray<CodeThreadId>;
+  readonly readCodeThreadsWithUnconfirmedRemoteSteps: () => ReadonlyArray<ThreadId>;
   readonly readCodeReviewFinding: (findingId: CodeReviewFindingId) => CodeReviewFinding | undefined;
-  readonly readCodeReviewFindings: (threadId: CodeThreadId) => ReadonlyArray<CodeReviewFinding>;
-  readonly readCodeThreadView: (threadId: CodeThreadId) => CodeThreadView | undefined;
+  readonly readCodeReviewFindings: (threadId: ThreadId) => ReadonlyArray<CodeReviewFinding>;
+  readonly readCodeThreadView: (threadId: ThreadId) => CodeThreadView | undefined;
   readonly readZenSpace: (spaceId: ZenSpaceId) => ZenSpace | null;
   readonly readZenSpaceByWindowId: (windowId: WindowId) => ZenSpace | null;
   readonly readZenSpaces: () => ReadonlyArray<ZenSpace>;

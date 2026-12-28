@@ -13,7 +13,8 @@ import {
   decodeCodeProviderFileReviewRequest,
 } from "@octant/contracts/code-provider-file-review";
 import { decodeProjectId } from "@octant/contracts/projects";
-import { decodeCodeCommand, decodeCodeThreadId } from "@octant/contracts/code";
+import { decodeThreadId } from "@octant/contracts/thread-id";
+import { decodeCodeCommand } from "@octant/contracts/code";
 import {
   CodeClientFailure,
   CodeClientSnapshotRequiredError,
@@ -1033,7 +1034,7 @@ describe("code client", () => {
       category: "invalid",
     });
     expect(fetch).not.toHaveBeenCalled();
-    await client.noteComposerActivity?.(decodeCodeThreadId(ids.thread));
+    await client.noteComposerActivity?.(decodeThreadId(ids.thread));
     expect(fetch).toHaveBeenCalledWith(
       `${baseUrl}/api/code/composer-activity`,
       expect.objectContaining({ method: "POST", body: JSON.stringify({ threadId: ids.thread }) }),
@@ -2132,7 +2133,7 @@ it("reads local branches with work to push from /api/code/branches-to-push", asy
 
 describe("pending Code check targets", () => {
   const projectId = decodeProjectId(ids.project);
-  const current = { id: decodeCodeThreadId(ids.thread), projectId };
+  const current = { id: decodeThreadId(ids.thread), projectId };
   const headSha = "b".repeat(40);
   const project = {
     projectId,

@@ -20,7 +20,7 @@ import {
 } from "@octant/contracts/previews";
 import type { ProjectId } from "@octant/contracts/projects";
 import type {
-  CodeThreadId,
+  ThreadId,
   OctantMode,
   ShellBootstrap,
   WindowId,
@@ -60,9 +60,9 @@ export interface PreviewRouteDependencies {
   readonly postureResolver?: (
     windowId: WindowId,
     projectId: ProjectId,
-    activeThreadId?: CodeThreadId,
+    activeThreadId?: ThreadId,
   ) => PreviewPosture | Promise<PreviewPosture>;
-  readonly codeThreadResolver?: (threadId: CodeThreadId) =>
+  readonly codeThreadResolver?: (threadId: ThreadId) =>
     | {
         readonly projectId: ProjectId;
         readonly lifecycle: string;
@@ -84,7 +84,7 @@ export interface PreviewRouteDependencies {
 export interface PreviewActiveContext {
   readonly mode: OctantMode;
   readonly projectId: ProjectId | null;
-  readonly activeThreadId?: CodeThreadId;
+  readonly activeThreadId?: ThreadId;
 }
 
 /**
@@ -112,7 +112,7 @@ export function resolvePreviewActiveContext(
     }
     const activeMatchesTarget =
       active.projectId !== null && String(active.projectId) === String(target.projectId);
-    let resolvedThreadId: CodeThreadId | undefined;
+    let resolvedThreadId: ThreadId | undefined;
     if (target.boundCodeThreadId !== undefined) {
       resolvedThreadId = findVisibleCodeThreadInProject(workspace, target.projectId, target);
     } else if (activeMatchesTarget && activePaneThreadId !== undefined) {
@@ -137,8 +137,8 @@ function findVisibleCodeThreadInProject(
   workspace: ShellBootstrap["workspace"],
   targetProjectId: ProjectId,
   target?: Partial<PreviewTarget>,
-): CodeThreadId | undefined {
-  const visit = (layout: WorkspaceLayoutNode): CodeThreadId | undefined => {
+): ThreadId | undefined {
+  const visit = (layout: WorkspaceLayoutNode): ThreadId | undefined => {
     if (layout.kind === "split") {
       return visit(layout.first) ?? visit(layout.second);
     }
@@ -183,7 +183,7 @@ function findVisibleCodeThreadInProject(
 function findActiveCodeThreadId(
   layout: WorkspaceLayoutNode,
   activePaneId: ShellBootstrap["workspace"]["activePaneIds"]["code"],
-): CodeThreadId | undefined {
+): ThreadId | undefined {
   if (layout.kind === "split") {
     return (
       findActiveCodeThreadId(layout.first, activePaneId) ??

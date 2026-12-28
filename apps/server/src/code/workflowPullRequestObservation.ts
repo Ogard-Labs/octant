@@ -1,4 +1,4 @@
-import type { CodeThread, CodeThreadId, ProjectId } from "@octant/contracts";
+import type { CodeThread, ThreadId, ProjectId } from "@octant/contracts";
 import {
   decodeScriptedWorkflowPullRequestPin,
   type ScriptedWorkflowPullRequestPin,
@@ -13,13 +13,13 @@ import type { PullRequestLinkReader } from "./pullRequestLinkService";
 
 type Repository = Omit<ForgePullRequestSwitchRequest, "number">;
 type Target =
-  | { readonly threadId: CodeThreadId }
+  | { readonly threadId: ThreadId }
   | { readonly number: number }
   | { readonly url: string };
 type Refused = { readonly status: "refused"; readonly reason: string };
 
 export interface ScriptedWorkflowPullRequestPort {
-  readonly threadInProject: (threadId: CodeThreadId, projectId: ProjectId) => boolean;
+  readonly threadInProject: (threadId: ThreadId, projectId: ProjectId) => boolean;
   readonly pin: (
     projectId: ProjectId,
     target: Target,
@@ -29,7 +29,7 @@ export interface ScriptedWorkflowPullRequestPort {
   readonly authorize: (
     projectId: ProjectId,
     pin: ScriptedWorkflowPullRequestPin,
-    threadId?: CodeThreadId,
+    threadId?: ThreadId,
   ) => Promise<{ readonly status: "authorized" } | Refused>;
   readonly demand: (demand: PullRequestObservationDemand) => void;
   readonly release: (key: string) => void;
@@ -53,7 +53,7 @@ export function createWorkflowPullRequestObservation(options: {
   readonly supportsPullRequestWait: (host: string) => Promise<boolean>;
   readonly connectionRevoked: (host: string, projectId: ProjectId) => boolean;
   readonly readThread: (
-    threadId: CodeThreadId,
+    threadId: ThreadId,
   ) => Pick<CodeThread, "projectId" | "lifecycle"> | undefined;
   readonly links: Pick<
     PullRequestLinkReader,
@@ -93,7 +93,7 @@ export function createWorkflowPullRequestObservation(options: {
     );
   }
 
-  function threadInProject(threadId: CodeThreadId, projectId: ProjectId): boolean {
+  function threadInProject(threadId: ThreadId, projectId: ProjectId): boolean {
     const thread = options.readThread(threadId);
     return (
       thread !== undefined &&

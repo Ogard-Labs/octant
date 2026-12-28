@@ -3,7 +3,7 @@ import { PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { GithubPullRequestNodeId } from "./pullRequestIdentity";
 import { ChangeRequestForgeId, ForgeHost, ForgeRepositoryPath } from "./forgeIdentity";
 import { ProjectId } from "./projects";
-import { CodeThreadId } from "./code";
+import { ThreadId } from "./threadId";
 import { UtcTimestamp } from "./events";
 
 /**
@@ -97,7 +97,7 @@ export const ThreadWakeupEndedReason = Schema.Literals([
 ]);
 export type ThreadWakeupEndedReason = typeof ThreadWakeupEndedReason.Type;
 
-const isCodeThreadId = Schema.is(CodeThreadId);
+const isThreadId = Schema.is(ThreadId);
 export const ThreadWakeup = Schema.Struct({
   id: ThreadWakeupId,
   mode: ThreadWakeupMode,
@@ -124,7 +124,7 @@ export const ThreadWakeup = Schema.Struct({
 }).check(
   Schema.makeFilter(
     ({ schedule, mode, threadId }) =>
-      !("forge" in schedule) || (mode === "code" && isCodeThreadId(threadId)),
+      !("forge" in schedule) || (mode === "code" && isThreadId(threadId)),
   ),
 );
 export type ThreadWakeup = typeof ThreadWakeup.Type;
@@ -161,7 +161,7 @@ export const ThreadWakeupChangedV2 = Schema.Struct({
   wakeup: Schema.Struct({
     ...ThreadWakeup.fields,
     mode: Schema.Literal("code"),
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     schedule: GitlabMergeWakeupSchedule,
   }),
   change: ThreadWakeupChanged.fields.change,

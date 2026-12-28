@@ -2,11 +2,7 @@ import { mkdtemp, readFile, rm, writeFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  decodeChatThreadId,
-  decodeMentionableThreadId,
-  type SideChatSidecar,
-} from "@octant/contracts";
+import { decodeThreadId, decodeMentionableThreadId, type SideChatSidecar } from "@octant/contracts";
 import { SideChatSidecarStore } from "./sideChatSidecarStore";
 
 /**
@@ -37,7 +33,7 @@ function sidecar(overrides: Partial<SideChatSidecar> = {}): SideChatSidecar {
   return {
     sourceThreadId: decodeMentionableThreadId("00000000-0000-4000-8000-000000000101"),
     sourceMode: "work",
-    sidecarThreadId: decodeChatThreadId("00000000-0000-4000-8000-000000000201"),
+    sidecarThreadId: decodeThreadId("00000000-0000-4000-8000-000000000201"),
     title: "Side Chat about Release notes",
     createdAt: "2026-08-14T10:00:00.000Z" as SideChatSidecar["createdAt"],
     ...overrides,
@@ -105,7 +101,7 @@ describe("SideChatSidecarStore", () => {
     await store.record(sidecar());
 
     const second = await store.record(
-      sidecar({ sidecarThreadId: decodeChatThreadId("00000000-0000-4000-8000-000000000202") }),
+      sidecar({ sidecarThreadId: decodeThreadId("00000000-0000-4000-8000-000000000202") }),
     );
 
     expect(String(second.sidecarThreadId)).toBe("00000000-0000-4000-8000-000000000201");
@@ -115,7 +111,7 @@ describe("SideChatSidecarStore", () => {
   it("keeps every link when two source threads are admitted concurrently", async () => {
     const other = sidecar({
       sourceThreadId: decodeMentionableThreadId("00000000-0000-4000-8000-000000000102"),
-      sidecarThreadId: decodeChatThreadId("00000000-0000-4000-8000-000000000202"),
+      sidecarThreadId: decodeThreadId("00000000-0000-4000-8000-000000000202"),
       createdAt: "2026-08-14T10:00:01.000Z" as SideChatSidecar["createdAt"],
     });
 
@@ -175,7 +171,7 @@ describe("SideChatSidecarStore", () => {
   it("never lets a queued admission republish a link whose own write failed", async () => {
     const other = sidecar({
       sourceThreadId: decodeMentionableThreadId("00000000-0000-4000-8000-000000000102"),
-      sidecarThreadId: decodeChatThreadId("00000000-0000-4000-8000-000000000202"),
+      sidecarThreadId: decodeThreadId("00000000-0000-4000-8000-000000000202"),
       createdAt: "2026-08-14T10:00:01.000Z" as SideChatSidecar["createdAt"],
     });
 
@@ -272,7 +268,7 @@ describe("SideChatSidecarStore", () => {
       reopened.record(
         sidecar({
           sourceThreadId: decodeMentionableThreadId("00000000-0000-4000-8000-000000000102"),
-          sidecarThreadId: decodeChatThreadId("00000000-0000-4000-8000-000000000202"),
+          sidecarThreadId: decodeThreadId("00000000-0000-4000-8000-000000000202"),
         }),
       ),
     ).rejects.toThrow(/registry/i);

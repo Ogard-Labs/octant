@@ -3,7 +3,7 @@ import type {
   CodeOperationCommand,
   CodeOperationId,
   CodeThread,
-  CodeThreadId,
+  ThreadId,
 } from "@octant/contracts";
 import { turnBlocksInPlaceRestore } from "@octant/domain/code-policy";
 import { TurnOwnership } from "../turnOwnership";
@@ -25,7 +25,7 @@ interface OwnedTurn {
  * Journal state, grants, and resource cleanup stay with the runtime.
  */
 export class CodeTurnOwnership<Turn extends OwnedTurn> {
-  readonly #turns: TurnOwnership<CodeThreadId, CodeOperationId, Turn>;
+  readonly #turns: TurnOwnership<ThreadId, CodeOperationId, Turn>;
   readonly #pending = new Map<string, StartCommand[]>();
 
   constructor(active: Map<string, Turn> = new Map()) {
@@ -37,7 +37,7 @@ export class CodeTurnOwnership<Turn extends OwnedTurn> {
   }
 
   /** Compaction and session adoption must wait even during the model probe. */
-  holdAdmission(threadId: CodeThreadId): () => void {
+  holdAdmission(threadId: ThreadId): () => void {
     return this.#turns.admissions.hold(threadId);
   }
 
@@ -73,14 +73,14 @@ export class CodeTurnOwnership<Turn extends OwnedTurn> {
     if (commands.length === 0) this.#pending.delete(command.operationId);
   }
 
-  pending(threadId: CodeThreadId, operationId: CodeOperationId): boolean {
+  pending(threadId: ThreadId, operationId: CodeOperationId): boolean {
     return (
       this.#pending.get(operationId)?.some((command) => command.threadId === threadId) === true
     );
   }
 
   /** Recovery scans many frames for one thread. It must skip pending starts too. */
-  liveInThread(threadId: CodeThreadId, operationId: CodeOperationId): boolean {
+  liveInThread(threadId: ThreadId, operationId: CodeOperationId): boolean {
     return (
       this.#turns.current(threadId, operationId) !== undefined ||
       this.pending(threadId, operationId)
@@ -113,7 +113,7 @@ export class CodeTurnOwnership<Turn extends OwnedTurn> {
 
   /** Only the exact operation's result may launch or abandon its accepted turn.
    * A replay on the same thread can also return a journaled running result. */
-  takeUnlaunched(threadId: CodeThreadId, operationId: CodeOperationId) {
+  takeUnlaunched(threadId: ThreadId, operationId: CodeOperationId) {
     const turn = this.#turns.current(threadId, operationId);
     if (turn?.launch === undefined) return undefined;
     const launch = turn.launch;
@@ -176,7 +176,7 @@ export function checkoutWriters(
     }
   >,
   checkoutRoot: string,
-  exceptThreadId: CodeThreadId,
+  exceptThreadId: ThreadId,
 ): ReadonlyArray<CodeThread> {
   const writers: CodeThread[] = [];
   for (const turn of turns) {

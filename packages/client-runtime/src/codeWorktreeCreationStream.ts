@@ -1,14 +1,14 @@
 import {
   CodeWorktreeCreationFrame,
   decodeHostAnswer,
-  type CodeThreadId,
+  type ThreadId,
   type CodeWorktreeCreationProgress,
 } from "@octant/contracts";
 import { iterateNdjsonLines } from "./ndjsonStream";
 
 export default async function readWorktreeCreation(
   response: Response,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   progress: (progress: CodeWorktreeCreationProgress) => void,
   maxLineBytes: number,
 ) {

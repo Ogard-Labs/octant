@@ -9,7 +9,7 @@ import {
   decodeProviderInstance,
   decodeWindowId,
   decodeWorkSettingsUpdated,
-  decodeWorkThreadId,
+  decodeThreadId,
   decodeUtcTimestamp,
   decodeWorkTurnState,
   type WorkTurnState,
@@ -193,7 +193,7 @@ async function host(db: PersistenceService, root: string, scratch = false) {
     code: { readThread: vi.fn(), conversation: vi.fn(), readEvidence: vi.fn() },
     work: {
       read: async (window, threadId) => {
-        const thread = await service.read(window, decodeWorkThreadId(threadId));
+        const thread = await service.read(window, decodeThreadId(threadId));
         return thread ? { thread, turns } : undefined;
       },
     },
@@ -313,7 +313,7 @@ it("resolves the stored thread before a move and refuses ambiguous or restricted
         reason: "Continue elsewhere",
         fromDevice: true as const,
       });
-      const threadId = decodeWorkThreadId(randomUUID());
+      const threadId = decodeThreadId(randomUUID());
       expect(await inspect(threadId)).toMatchObject({ status: "refused" });
       expect(moves.propose(request(threadId, "chat"))).toBe(false);
       await source.service.execute(source.windowId, {
@@ -409,7 +409,7 @@ it("moves a message another sender wrote as the host stored it, with the frame t
   try {
     await database(join(root, "a"), async (db) => {
       const source = await host(db, join(root, "source"));
-      const threadId = decodeWorkThreadId(randomUUID());
+      const threadId = decodeThreadId(randomUUID());
       const authority = {
         hostId: "local",
         projectId: source.projectId,
@@ -512,7 +512,7 @@ async function moveWork(
       database(join(root, "b"), async (b) => {
         const source = await host(a, join(root, "source"), scratch);
         const target = await host(b, join(root, "target"), scratch);
-        const threadId = decodeWorkThreadId(randomUUID());
+        const threadId = decodeThreadId(randomUUID());
         const authority = {
           hostId: "local",
           projectId: source.projectId,

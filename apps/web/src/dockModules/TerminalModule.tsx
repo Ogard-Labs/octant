@@ -1,4 +1,4 @@
-import { decodeWorkThreadId } from "@octant/contracts";
+import { decodeThreadId } from "@octant/contracts";
 import type { ThreadUtilityDockContentProps } from "../shell/dockModuleContext";
 import { CodeUtilityModule, type CodeUtilityProps } from "./CodeUtilityModule";
 import { unavailable } from "./moduleState";
@@ -27,7 +27,7 @@ export default function TerminalModule(
       client={props.projectTerminalClient}
       projectId={project.id}
       tabId={props.utilityTabId ?? "terminal"}
-      workThreadId={decodeWorkThreadId(props.subject.threadId)}
+      workThreadId={decodeThreadId(props.subject.threadId)}
     />
   );
 }

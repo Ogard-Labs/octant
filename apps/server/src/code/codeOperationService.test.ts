@@ -17,11 +17,11 @@ import {
   decodeProviderSessionId,
   type CodeOperationEventFrame,
   decodeCodeThread,
-  decodeCodeThreadId,
+  decodeThreadId,
+  type ThreadId,
   type AgentRun,
   type CodeTerminalId,
   type CodeThread,
-  type CodeThreadId,
   type CodeCheckoutId,
   type CodeReviewFinding,
   type CodeReviewFindingId,
@@ -60,7 +60,7 @@ import type { ProviderTerminalLaunch } from "../providers/providerTerminal";
 
 const ids = {
   window: "11111111-1111-4111-8111-111111111111" as WindowId,
-  thread: decodeCodeThreadId("22222222-2222-4222-8222-222222222222"),
+  thread: decodeThreadId("22222222-2222-4222-8222-222222222222"),
   checkout: decodeCodeCheckoutId("33333333-3333-4333-8333-333333333333"),
   operation: decodeCodeOperationId("44444444-4444-4444-8444-444444444444"),
   terminal: "55555555-5555-4555-8555-555555555555" as CodeTerminalId,
@@ -233,7 +233,7 @@ describe("CodeOperationService", () => {
     let activeThread = decodeCodeThread({ ...thread(), executionPolicy: "approval-gated" });
     const otherThread = decodeCodeThread({
       ...thread(),
-      id: decodeCodeThreadId("12121212-1212-4212-8212-121212121212"),
+      id: decodeThreadId("12121212-1212-4212-8212-121212121212"),
       checkoutId: decodeCodeCheckoutId("34343434-3434-4434-8434-343434343434"),
       repositoryId: `repo_${"c".repeat(64)}`,
     });
@@ -1754,7 +1754,7 @@ describe("CodeOperationService", () => {
       return {
         thread: decodeCodeThread({
           ...thread(),
-          id: input.threadId ?? decodeCodeThreadId("12121212-1212-4212-8212-121212121212"),
+          id: input.threadId ?? decodeThreadId("12121212-1212-4212-8212-121212121212"),
           projectId: input.projectId ?? writerProject,
           title: input.title ?? "Rewrite the parser",
           executionPolicy: input.posture ?? "approval-gated",
@@ -2079,7 +2079,7 @@ describe("CodeOperationService", () => {
     it("refuses a restore while another Project's restore is overwriting the same folder", async () => {
       const otherRestorer = decodeCodeThread({
         ...thread(),
-        id: decodeCodeThreadId("13131313-1313-4313-8313-131313131313"),
+        id: decodeThreadId("13131313-1313-4313-8313-131313131313"),
         projectId: otherProject,
       });
       const { service, restoreCheckpoint } = restoreFixture([], thread(), [otherRestorer]);
@@ -6256,7 +6256,7 @@ describe("CodeOperationService branch switch", () => {
   it("refuses the switch while another thread writes in the same checkout, naming it", async () => {
     const writer = decodeCodeThread({
       ...thread(),
-      id: decodeCodeThreadId("12121212-1212-4212-8212-121212121212"),
+      id: decodeThreadId("12121212-1212-4212-8212-121212121212"),
       projectId: "66666666-6666-4666-8666-666666666666",
       title: "Rewrite the parser",
     });
@@ -6427,7 +6427,7 @@ describe("CodeOperationService terminal readers", () => {
       summaryForThread: vi.fn(() => ({ status: "ok" as const, frames: [] })),
     };
     const authority = {
-      readThread: vi.fn((_threadId: CodeThreadId): CodeThread | undefined => thread()),
+      readThread: vi.fn((_threadId: ThreadId): CodeThread | undefined => thread()),
       readCheckout: vi.fn((_checkoutId: CodeCheckoutId) =>
         decodeCodeCheckoutIdentity({
           id: ids.checkout,
@@ -6553,7 +6553,7 @@ describe("CodeOperationService terminal readers", () => {
 
   it("ends a thread's shells in a checkout it left and leaves every other shell running", async () => {
     const { authority, service, terminals } = readerFixture();
-    const neighbour = decodeCodeThreadId("12121212-1212-4212-8212-121212121212");
+    const neighbour = decodeThreadId("12121212-1212-4212-8212-121212121212");
     const worktree = decodeCodeCheckoutId("34343434-3434-4434-8434-343434343434");
     const boundTo = new Map<string, CodeCheckoutId>();
     authority.readThread.mockImplementation((threadId) =>
@@ -6575,7 +6575,7 @@ describe("CodeOperationService terminal readers", () => {
     );
     const start = (
       operationId: string,
-      threadId: CodeThreadId,
+      threadId: ThreadId,
       checkoutId: CodeCheckoutId,
       terminalId: string,
     ) =>
@@ -7500,7 +7500,7 @@ describe("CodeOperationService live terminal output", () => {
     await expect(
       service.watchTerminal(ids.window, {
         ...scope,
-        threadId: decodeCodeThreadId("22222222-2222-4222-8222-222222222223"),
+        threadId: decodeThreadId("22222222-2222-4222-8222-222222222223"),
       }),
     ).rejects.toMatchObject({ category: "invalid" });
     await expect(

@@ -6,7 +6,7 @@ import {
   decodeWorkPromotionProposal,
   decodeWorkPromotionProposalId,
   type CodeDeliveryTarget,
-  type CodeThreadId,
+  type ThreadId,
   type WorkArtifactRef,
   type WorkPromotionCommand,
   type WorkPromotionCommandResult,
@@ -67,11 +67,11 @@ export interface WorkPromotionCodeThreadPort {
     readonly permissionPersistence: PermissionPersistence;
     readonly originSummary: string;
     readonly originArtifactRefs: ReadonlyArray<WorkArtifactRef>;
-  }): Promise<{ codeThreadId: CodeThreadId }>;
+  }): Promise<{ codeThreadId: ThreadId }>;
   cancelCodeThread(input: {
     readonly authenticatedWindowId: WindowId;
     readonly proposalId: WorkPromotionProposalId;
-    readonly codeThreadId: CodeThreadId;
+    readonly codeThreadId: ThreadId;
   }): Promise<void>;
 }
 
@@ -322,7 +322,7 @@ export class WorkPromotionService {
       return failure("stale", "The Git branch or remote changed. Reload the project details.");
     }
 
-    let created: { codeThreadId: CodeThreadId };
+    let created: { codeThreadId: ThreadId };
     const authenticatedWindowId = this.#authenticatedWindowId?.();
     if (authenticatedWindowId === undefined) {
       return failure(
@@ -456,7 +456,7 @@ export class WorkPromotionService {
 
   async #cancelThread(
     proposalId: WorkPromotionProposalId,
-    codeThreadId: CodeThreadId,
+    codeThreadId: ThreadId,
     authenticatedWindowId: WindowId,
   ): Promise<void> {
     try {

@@ -2,7 +2,7 @@ import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { decodeCodeThreadId } from "@octant/contracts";
+import { decodeThreadId } from "@octant/contracts";
 import {
   GhPullRequestPort,
   createGhCommandPort,
@@ -20,7 +20,7 @@ afterEach(() => {
 });
 
 const request = {
-  threadId: decodeCodeThreadId("84000000-0000-4000-8000-000000000001"),
+  threadId: decodeThreadId("84000000-0000-4000-8000-000000000001"),
   title: "Delivery notes",
   body: "Verified implementation.",
 } as const;

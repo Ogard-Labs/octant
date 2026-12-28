@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { decodeCodeNativeSessionId, decodeCodeThreadId, decodeWindowId } from "@octant/contracts";
+import { decodeCodeNativeSessionId, decodeThreadId, decodeWindowId } from "@octant/contracts";
 import { bindPrincipalRouteContext } from "../principalRouteContext";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
 import { createCodeSessionRouteHandler } from "./codeSessionRoutes";
 
 const windowId = decodeWindowId("95000000-0000-4000-8000-000000000002");
-const threadId = decodeCodeThreadId("95000000-0000-4000-8000-000000000001");
+const threadId = decodeThreadId("95000000-0000-4000-8000-000000000001");
 const otherThreadId = "95000000-0000-4000-8000-000000000009";
 const capability = `${"C".repeat(42)}A`;
 const authorized = { "x-octant-window-capability": capability };

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { decodeCodeThreadId } from "@octant/contracts";
+import { decodeThreadId } from "@octant/contracts";
 import type {
   Playbook,
   PlaybookPersonCommand,
@@ -266,7 +266,7 @@ export function CoordinatorPlaybooksSheet(props: {
         onPress: () =>
           void props.playbooks.execute({
             kind: "delete-playbook",
-            threadId: decodeCodeThreadId(props.coordinatorThreadId),
+            threadId: decodeThreadId(props.coordinatorThreadId),
             name: playbook.name,
           }),
       },

@@ -1,4 +1,4 @@
-import type { CodeThreadId, WindowId } from "@octant/contracts";
+import type { ThreadId, WindowId } from "@octant/contracts";
 import type {
   PullRequestGuideFailureReason,
   PullRequestGuideView,
@@ -12,13 +12,13 @@ import type {
 export interface PullRequestGuidePort {
   read(input: {
     readonly windowId: WindowId;
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly signal: AbortSignal;
   }): Promise<PullRequestGuideReadOutcome>;
   /** Asks `confirm` after the cheap refusals, then waits for the run to settle. */
   write(input: {
     readonly windowId: WindowId;
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly confirm?: (pullRequest: { readonly number: number }) => Promise<boolean>;
     readonly signal: AbortSignal;
   }): Promise<PullRequestGuideWriteOutcome>;

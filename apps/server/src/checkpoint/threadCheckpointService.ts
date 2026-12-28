@@ -10,10 +10,9 @@ import {
   decodeThreadCheckpoint,
   decodeThreadCheckpointCommand,
   decodeThreadCheckpointId,
-  type ChatThreadId,
+  type ThreadId,
   type ChatTurnId,
   type CodeOperationId,
-  type CodeThreadId,
   type EventActor as EventActorValue,
   type ThreadCheckpoint,
   type ThreadCheckpointCommandResult,
@@ -58,32 +57,29 @@ export type CheckpointRestoreOutcome<Id> =
   | Readonly<{ status: "refused"; reason: ThreadCheckpointRefusalReason }>;
 
 export interface ThreadCheckpointChatPort {
-  readonly facts: (
-    threadId: ChatThreadId,
-    turnId: ChatTurnId,
-  ) => CheckpointChatThreadFacts | undefined;
+  readonly facts: (threadId: ThreadId, turnId: ChatTurnId) => CheckpointChatThreadFacts | undefined;
   /** Branch the conversation through the marked turn into a second thread. */
   readonly branch: (input: {
     readonly authenticatedWindowId: WindowId;
-    readonly threadId: ChatThreadId;
+    readonly threadId: ThreadId;
     readonly turnId: ChatTurnId;
     readonly title: string;
-  }) => Promise<CheckpointRestoreOutcome<ChatThreadId>>;
+  }) => Promise<CheckpointRestoreOutcome<ThreadId>>;
 }
 
 export interface ThreadCheckpointCodePort {
   readonly facts: (
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     operationId: CodeOperationId,
   ) => CheckpointCodeThreadFacts | undefined;
   /** Start a thread on its own managed worktree at the marked revision. */
   readonly restore: (input: {
     readonly authenticatedWindowId: WindowId;
-    readonly sourceThreadId: CodeThreadId;
+    readonly sourceThreadId: ThreadId;
     readonly operationId: CodeOperationId;
     readonly revision: string;
     readonly title: string;
-  }) => Promise<CheckpointRestoreOutcome<CodeThreadId>>;
+  }) => Promise<CheckpointRestoreOutcome<ThreadId>>;
 }
 
 export interface ThreadCheckpointServiceOptions {
@@ -341,9 +337,9 @@ export class ThreadCheckpointService {
 }
 
 type ThreadCheckpointRestoreValue =
-  | Readonly<{ mode: "chat"; threadId: ChatThreadId }>
-  | Readonly<{ mode: "code"; threadId: CodeThreadId }>;
+  | Readonly<{ mode: "chat"; threadId: ThreadId }>
+  | Readonly<{ mode: "code"; threadId: ThreadId }>;
 
 type ThreadCheckpointAnchorLike =
-  | Readonly<{ mode: "chat"; threadId: ChatThreadId; turnId: ChatTurnId }>
-  | Readonly<{ mode: "code"; threadId: CodeThreadId; operationId: CodeOperationId }>;
+  | Readonly<{ mode: "chat"; threadId: ThreadId; turnId: ChatTurnId }>
+  | Readonly<{ mode: "code"; threadId: ThreadId; operationId: CodeOperationId }>;

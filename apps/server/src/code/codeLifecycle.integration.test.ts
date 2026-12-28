@@ -20,7 +20,7 @@ import {
   decodeCodeEvidenceReference,
   decodeCodeOperationId,
   decodeCodeThread,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProviderRuntimeEvent,
   type WindowId,
   type ProviderRuntimeEvent,
@@ -57,7 +57,7 @@ import { RepositoryTestDiscoveryService } from "./repositoryTestDiscoveryService
 const directories: string[] = [];
 const now = "2026-07-21T14:00:00.000Z";
 const windowId = "91000000-0000-4000-8000-000000000001" as WindowId;
-const threadId = decodeCodeThreadId("91000000-0000-4000-8000-000000000002");
+const threadId = decodeThreadId("91000000-0000-4000-8000-000000000002");
 const checkoutId = decodeCodeCheckoutId("91000000-0000-4000-8000-000000000003");
 
 afterEach(() => {
@@ -541,7 +541,7 @@ describe("Rewinding a Code thread on a real checkout", () => {
     write("mine", "before working");
     const head = git("rev-parse", "HEAD");
     const journal = openJournal(join(root, ".git", "events.sqlite3"));
-    const other = decodeCodeThreadId("91000000-0000-4000-8000-000000000090");
+    const other = decodeThreadId("91000000-0000-4000-8000-000000000090");
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const send = vi.fn(() => Effect.void);
     const connection: ProviderConnection = {

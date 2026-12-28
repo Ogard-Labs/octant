@@ -5,10 +5,9 @@ import { prepareThreadLink } from "../thread/threadExport";
 import { VideoClientContext } from "../video/ThreadVideoClips";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { readContinuationLink } from "../continuity/continuationLink";
-import { decodeChatThreadId, decodeCodeThreadId } from "@octant/contracts";
+import { decodeThreadId, type ThreadId } from "@octant/contracts";
 import { ConversationInputClientContext } from "../continuity/ConversationInputs";
-import type { ChatThreadId } from "@octant/contracts/chat";
-import type { CodeCheckoutIdentity, CodeThread, CodeThreadId } from "@octant/contracts/code";
+import type { CodeCheckoutIdentity, CodeThread } from "@octant/contracts/code";
 import type { OctantMode } from "@octant/contracts/modes";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { CanvasThreadReferenceCard } from "@octant/contracts/canvas-cards";
@@ -416,9 +415,9 @@ function RemoteModeSurface(
   };
   const readSync = useRemoteReadSync(common);
   const chatId =
-    props.selected?.mode === "chat" ? decodeChatThreadId(props.selected.threadId) : undefined;
+    props.selected?.mode === "chat" ? decodeThreadId(props.selected.threadId) : undefined;
   const codeId =
-    props.selected?.mode === "code" ? decodeCodeThreadId(props.selected.threadId) : undefined;
+    props.selected?.mode === "code" ? decodeThreadId(props.selected.threadId) : undefined;
   const chatReadCursorStore = useMemo(
     () => createChatReadCursorStore(undefined, readSync),
     [readSync],
@@ -676,7 +675,7 @@ function RemoteChatSurface(
   props: RemoteSurfaceProps & {
     readonly providerSnapshot?: ProviderRegistrySnapshot;
     readonly controller: ReturnType<typeof useChatController>;
-    readonly activeThreadId: ChatThreadId;
+    readonly activeThreadId: ThreadId;
     readonly toolsOff: boolean;
   },
 ) {
@@ -979,8 +978,8 @@ export interface RemoteCodeSurfaceProps extends Omit<RemoteSurfaceProps, "client
    * other computers' threads. A new value opens that thread; the person can
    * still pick another one here.
    */
-  readonly initialThreadId?: CodeThreadId;
-  readonly onActiveThreadChange?: ((threadId: CodeThreadId | undefined) => void) | undefined;
+  readonly initialThreadId?: ThreadId;
+  readonly onActiveThreadChange?: ((threadId: ThreadId | undefined) => void) | undefined;
   /**
    * Counts each time the desktop asks for `initialThreadId`. Picking the same
    * thread again after the person moved to another one here must still open
@@ -1009,13 +1008,12 @@ export interface RemoteCodeSurfaceProps extends Omit<RemoteSurfaceProps, "client
  * shows its host's; a desktop window shows a paired computer's here too.
  */
 export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
-  const [activeThreadId, setActiveThreadId] = useState<CodeThreadId | undefined>(() => {
-    if (props.initialThread?.mode === "code")
-      return decodeCodeThreadId(props.initialThread.threadId);
+  const [activeThreadId, setActiveThreadId] = useState<ThreadId | undefined>(() => {
+    if (props.initialThread?.mode === "code") return decodeThreadId(props.initialThread.threadId);
     if (props.initialThreadId !== undefined) return props.initialThreadId;
     if (props.followsContinuationLink === false) return undefined;
     const link = readContinuationLink(globalThis.location?.href ?? "");
-    return link?.mode === "code" ? decodeCodeThreadId(link.threadId) : undefined;
+    return link?.mode === "code" ? decodeThreadId(link.threadId) : undefined;
   });
   const { initialThreadId, initialThreadRequest, onActiveThreadChange } = props;
   useEffect(() => {
@@ -1025,13 +1023,13 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
   const requestedCode =
     props.initialThread?.mode === "code" ? props.initialThread.threadId : undefined;
   useEffect(() => {
-    if (requestedCode !== undefined) setActiveThreadId(decodeCodeThreadId(requestedCode));
+    if (requestedCode !== undefined) setActiveThreadId(decodeThreadId(requestedCode));
     else if (initialThreadId !== undefined) setActiveThreadId(initialThreadId);
   }, [requestedCode, initialThreadId, initialThreadRequest]);
   const controller = useRemoteCodeController(props, activeThreadId);
   const select = (threadId: string) => {
     props.onNavigate();
-    setActiveThreadId(decodeCodeThreadId(threadId));
+    setActiveThreadId(decodeThreadId(threadId));
   };
   return (
     <RemoteThreadPane
@@ -1071,7 +1069,7 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
 
 function useRemoteCodeController(
   props: RemoteCodeSurfaceProps,
-  activeThreadId: CodeThreadId | undefined,
+  activeThreadId: ThreadId | undefined,
 ) {
   const readSync = useRemoteReadSync(props);
   const codeReadCursorStore = useMemo(
@@ -1133,7 +1131,7 @@ function RemoteCodeStart(
 function RemoteCodeConversation(
   props: RemoteCodeSurfaceProps & {
     readonly controller: ReturnType<typeof useCodeController>;
-    readonly activeThreadId: CodeThreadId;
+    readonly activeThreadId: ThreadId;
   },
 ) {
   const { controller, activeThreadId } = props;
@@ -1234,7 +1232,7 @@ function RemoteCodeConversation(
       ? props.clients.browserAutomation
       : undefined;
   const [localPage, setLocalPage] = useState<{
-    threadId: CodeThreadId;
+    threadId: ThreadId;
     page: ThreadServerPreview;
     key: string;
   }>();
@@ -1281,7 +1279,7 @@ function RemoteCodeConversation(
       />
     );
   const [attributionTurn, setAttributionTurn] = useState<{
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly operationId: CodeOperationId;
   }>();
   const [citedRequest, setCitedRequest] = useState<{ readonly file: CitedFile }>();
@@ -1306,7 +1304,7 @@ function RemoteCodeConversation(
   const attributionReveal = useMemo(
     () => ({
       providers: props.providerGroups,
-      reveal: (threadId: CodeThreadId, operationId: CodeOperationId) => {
+      reveal: (threadId: ThreadId, operationId: CodeOperationId) => {
         if (String(threadId) !== String(activeThreadId)) return;
         chooseTool(undefined, () => setAttributionTurn({ threadId, operationId }));
       },

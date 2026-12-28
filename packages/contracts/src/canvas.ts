@@ -27,9 +27,7 @@ export * from "./canvasBrand";
 export * from "./canvasCardFields";
 export * from "./canvasIdentity";
 import { CanvasDesignBrand, canvasBrandUsesLookFields } from "./canvasBrand";
-import { ChatThreadId } from "./chat";
-import { CodeThreadId } from "./code";
-import { WorkThreadId } from "./workThreads";
+import { ThreadId } from "./threadId";
 import { HostId } from "./host";
 import { ProjectId } from "./projects";
 import { ProviderInstanceId, ProviderModelId } from "./providers";
@@ -746,17 +744,17 @@ export const CanvasProvenance = Schema.Union([
     ...CanvasProvenanceCommon,
     mode: Schema.Literal("chat"),
     projectId: Schema.NullOr(ProjectId),
-    threadId: ChatThreadId,
+    threadId: ThreadId,
   }),
   Schema.Struct({
     ...CanvasProvenanceCommon,
     mode: Schema.Literal("work"),
-    threadId: WorkThreadId,
+    threadId: ThreadId,
   }),
   Schema.Struct({
     ...CanvasProvenanceCommon,
     mode: Schema.Literal("code"),
-    threadId: CodeThreadId,
+    threadId: ThreadId,
   }),
 ]);
 export type CanvasProvenance = typeof CanvasProvenance.Type;

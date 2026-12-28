@@ -6,7 +6,7 @@ import {
   type WorkMutationRequest,
   type ProjectId,
   type WindowId,
-  type WorkThreadId,
+  type ThreadId,
   type WorkThread,
   type WorkArtifactId,
   type ProjectWorkingFolderId,
@@ -45,7 +45,7 @@ export interface WorkMutationRouteDependencies {
   };
   readonly persistence: Pick<PersistenceService, "readProject">;
   /** A Work thread's Project and working directory, for an artifact made for it. */
-  readonly readThread?: (threadId: WorkThreadId) =>
+  readonly readThread?: (threadId: ThreadId) =>
     | {
         readonly projectId: ProjectId;
         readonly workingDirectory?: string | undefined;

@@ -1,7 +1,7 @@
 import "../styles/environment.css";
 import { useState } from "react";
 import type {
-  CodeThreadId,
+  ThreadId,
   ThreadBoardPullRequestIdentity,
   ThreadBoardPullRequestSummaries,
 } from "@octant/contracts";
@@ -46,7 +46,7 @@ export interface EnvironmentThreadPullRequestsProps {
    */
   readonly repositoryHost?: string | undefined;
   /** The Code thread this Environment belongs to, enabling Unlink from thread in row menus. */
-  readonly threadId?: CodeThreadId | undefined;
+  readonly threadId?: ThreadId | undefined;
 }
 
 /**
@@ -292,7 +292,7 @@ function ThreadPullRequestRow(props: {
   readonly onOpenOnGithub: EnvironmentThreadPullRequestsProps["onOpenOnGithub"];
   readonly onOpenExternal: EnvironmentThreadPullRequestsProps["onOpenExternal"];
   readonly repositoryHost: string | undefined;
-  readonly threadId: CodeThreadId | undefined;
+  readonly threadId: ThreadId | undefined;
 }) {
   const pullRequestActions = usePullRequestActions();
   const summary = props.summary;

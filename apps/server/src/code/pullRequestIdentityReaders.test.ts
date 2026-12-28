@@ -18,11 +18,8 @@ import {
   decodeProjectId,
   decodeWindowId,
 } from "@octant/contracts";
-import {
-  decodeCodeCheckoutId,
-  decodeCodeDeliveryTarget,
-  decodeCodeThreadId,
-} from "@octant/contracts/code";
+import { decodeThreadId } from "@octant/contracts/thread-id";
+import { decodeCodeCheckoutId, decodeCodeDeliveryTarget } from "@octant/contracts/code";
 import type { RequiredChecksState } from "@octant/domain/code-pull-request-action-policy";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Journal } from "../persistence/journal";
@@ -55,7 +52,7 @@ import { joinCodeThreadBoardPullRequests } from "./threadBoardPullRequestJoin";
 
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000901");
 const projectId = decodeProjectId("10000000-0000-4000-8000-000000000001");
-const threadId = decodeCodeThreadId("20000000-0000-4000-8000-000000000001");
+const threadId = decodeThreadId("20000000-0000-4000-8000-000000000001");
 const checkoutId = decodeCodeCheckoutId("25000000-0000-4000-8000-000000000001");
 const providerInstanceId = "30000000-0000-4000-8000-000000000001";
 const signal = new AbortController().signal;
@@ -1489,8 +1486,8 @@ describe("pull request readers use the single forge identity owner", () => {
   it("preserves survivor switches and thread owners on cold restart after replaying a journal with legacy duplicate reconciliation", async () => {
     let now = "2026-11-19T10:00:00.000Z";
     const journal = openJournal(() => now);
-    const threadA = decodeCodeThreadId("20000000-0000-4000-8000-000000000101");
-    const threadB = decodeCodeThreadId("20000000-0000-4000-8000-000000000102");
+    const threadA = decodeThreadId("20000000-0000-4000-8000-000000000101");
+    const threadB = decodeThreadId("20000000-0000-4000-8000-000000000102");
 
     const oldTarget42 = decodeCodeProjectPullRequestSwitchTarget({
       projectId,
@@ -1883,8 +1880,8 @@ exit 1
   it("replays recorded turn-off disables onto terminal survivor switch states instead of restoring obsolete stopped or turned-off-by-forge states", async () => {
     let now = "2026-11-19T10:00:00.000Z";
     const journal = openJournal(() => now);
-    const threadA = decodeCodeThreadId("20000000-0000-4000-8000-000000000201");
-    const threadB = decodeCodeThreadId("20000000-0000-4000-8000-000000000202");
+    const threadA = decodeThreadId("20000000-0000-4000-8000-000000000201");
+    const threadB = decodeThreadId("20000000-0000-4000-8000-000000000202");
     const oldTarget = decodeCodeProjectPullRequestSwitchTarget({
       projectId,
       repositoryOwner: "acme",

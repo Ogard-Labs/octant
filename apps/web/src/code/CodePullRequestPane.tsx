@@ -14,11 +14,11 @@ import type {
   CodeProjectPullRequestView,
   ProjectId,
 } from "@octant/contracts";
+import type { ThreadId } from "@octant/contracts/thread-id";
 import type {
   CodeCheckoutId,
   CodeEvidenceContentId,
   CodeGitOperationId,
-  CodeThreadId,
 } from "@octant/contracts/code";
 import type {
   CodeOperationId,
@@ -102,7 +102,7 @@ export interface CodePullRequestPaneProps {
   readonly requestApproval?: (
     command: Parameters<CodeClient["executeOperation"]>[0],
   ) => Promise<CodeApprovalId | undefined>;
-  readonly scope: { readonly checkoutId: CodeCheckoutId; readonly threadId: CodeThreadId };
+  readonly scope: { readonly checkoutId: CodeCheckoutId; readonly threadId: ThreadId };
   readonly review?: CodePullRequestReview;
   readonly onNavigateThread?: () => void;
   readonly onNavigateWorktree?: () => void;
@@ -406,7 +406,7 @@ function EvidenceBlock(props: {
 
 function useEvidenceText(
   client: Pick<CodeClient, "operationContent">,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   operationId: CodeOperationId,
   contentId: CodeEvidenceContentId,
 ): EvidenceState {

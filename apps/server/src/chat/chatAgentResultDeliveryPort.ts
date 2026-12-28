@@ -1,4 +1,4 @@
-import { decodeChatThreadId, type ChatThread } from "@octant/contracts";
+import { decodeThreadId, type ChatThread } from "@octant/contracts";
 
 import { agentResultDeliveryReceipt } from "../agentRun/agentResultDeliveryBatch";
 import type { AgentResultDeliveryModePort } from "../agentRun/agentResultDeliveryService";
@@ -17,12 +17,12 @@ import { ChatServiceError, type ChatService } from "./chatService";
  * commit or the retry cadence tries again.
  */
 export function createChatAgentResultDeliveryPort(input: {
-  readonly readThread: (threadId: ReturnType<typeof decodeChatThreadId>) => ChatThread | undefined;
+  readonly readThread: (threadId: ReturnType<typeof decodeThreadId>) => ChatThread | undefined;
   readonly chat: Pick<ChatService, "read" | "execute">;
 }): AgentResultDeliveryModePort {
   return {
     inspect: async (run) =>
-      input.readThread(decodeChatThreadId(String(run.parentThreadId))) === undefined
+      input.readThread(decodeThreadId(String(run.parentThreadId))) === undefined
         ? { kind: "invalid", detail: "The parent thread is gone." }
         : { kind: "ready" },
     dispatch: async (runs) => {
@@ -37,7 +37,7 @@ export function createChatAgentResultDeliveryPort(input: {
           generation: child.generation ?? 1,
         })),
       };
-      const threadId = decodeChatThreadId(String(run.parentThreadId));
+      const threadId = decodeThreadId(String(run.parentThreadId));
       if (input.readThread(threadId) === undefined) {
         return { kind: "refused", detail: "The parent thread is gone." };
       }

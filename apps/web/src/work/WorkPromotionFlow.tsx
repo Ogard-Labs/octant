@@ -1,6 +1,6 @@
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import type { WorkPromotionProposal, ProjectId } from "@octant/contracts";
-import type { CodeThreadId } from "@octant/contracts/code";
+import type { ThreadId } from "@octant/contracts/thread-id";
 import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts/providers";
 import { useState } from "react";
 import type { WorkPromotionController } from "./useWorkPromotionController";
@@ -23,7 +23,7 @@ export interface WorkPromotionFlowProps {
     readonly label: string;
   }>;
   readonly onOpenLinkedCodeThread?: (
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     title: string,
     projectId: ProjectId,
   ) => void;
@@ -38,7 +38,7 @@ export function WorkPromotionFlow(props: WorkPromotionFlowProps) {
   const [approvedLinks, setApprovedLinks] = useState<
     ReadonlyArray<{
       readonly proposalId: string;
-      readonly threadId: CodeThreadId;
+      readonly threadId: ThreadId;
       readonly title: string;
       readonly projectId: ProjectId;
     }>

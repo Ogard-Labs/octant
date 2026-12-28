@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { link, mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { decodeCodeThreadId } from "@octant/contracts";
+import { decodeThreadId } from "@octant/contracts";
 import { decodeThreadRetentionThreadId } from "@octant/contracts/thread-retention";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { agentRunChildBranchIntent } from "../agentRun/agentRunChildWorktreePort";
@@ -25,7 +25,7 @@ import { ManagedWorktreeService } from "./managedWorktreeService";
 import { ManagedWorktreeSetReceiptStore } from "./managedWorktreeSetReceiptStore";
 import { ManagedWorktreeSetService } from "./managedWorktreeSetService";
 
-const threadId = decodeCodeThreadId("70000000-0000-4000-8000-000000000001");
+const threadId = decodeThreadId("70000000-0000-4000-8000-000000000001");
 const checkoutId = "70000000-0000-4000-8000-000000000002";
 const projectId = "70000000-0000-4000-8000-000000000003";
 const branch = "feature/left-over";

@@ -19,7 +19,7 @@ import {
   LOCAL_HOST_ID,
   ZenError,
   type ChatThread,
-  type ChatThreadId,
+  type ThreadId,
   type WindowId,
 } from "@octant/contracts";
 import { defaultShellSettings } from "@octant/domain";
@@ -395,7 +395,7 @@ export function wireZen(deps: ZenDependencies) {
       callerModelId: thread.modelId,
       fallback: NO_THREADS,
     });
-  const navigatorConversation = (threadId: ChatThreadId) => {
+  const navigatorConversation = (threadId: ThreadId) => {
     try {
       return readToolEnabledChatView(persistence, threadId, chatService)?.thread;
     } catch {

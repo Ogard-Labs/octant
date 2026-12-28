@@ -7,7 +7,7 @@ import {
   type WorkFileListingEntry,
   type WorkFileListingResult,
   type WorkFilePrintedPathResult,
-  type WorkThreadId,
+  type ThreadId,
   type WorkProject,
 } from "@octant/contracts";
 import type { PreviewHostId } from "@octant/contracts/previews";
@@ -36,7 +36,7 @@ function isHiddenName(name: string): boolean {
 }
 
 export interface WorkFileListingRequest {
-  readonly threadId: WorkThreadId;
+  readonly threadId: ThreadId;
   readonly projectId: ProjectId;
   readonly project?: WorkProject;
   /** Canonical host path of the folder this thread's Project is bound to. */

@@ -2,7 +2,7 @@ import {
   type AggregateVersion,
   type UtcTimestamp,
   decodeWorkThread,
-  decodeWorkThreadId,
+  decodeThreadId,
   decodeProjectId,
 } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
@@ -16,8 +16,8 @@ const now = "2026-07-26T20:00:00.000Z" as UtcTimestamp;
 const ids = {
   project: decodeProjectId("71000000-0000-4000-8000-000000000001"),
   otherProject: decodeProjectId("71000000-0000-4000-8000-000000000002"),
-  thread: decodeWorkThreadId("71000000-0000-4000-8000-000000000003"),
-  otherThread: decodeWorkThreadId("71000000-0000-4000-8000-000000000004"),
+  thread: decodeThreadId("71000000-0000-4000-8000-000000000003"),
+  otherThread: decodeThreadId("71000000-0000-4000-8000-000000000004"),
   provider: "71000000-0000-4000-8000-000000000005",
 } as const;
 
@@ -141,7 +141,7 @@ describe("WorkThreadProjection", () => {
           payload: {
             kind: "thread-created",
             thread: thread({
-              id: decodeWorkThreadId(
+              id: decodeThreadId(
                 `71000000-0000-4000-8000-${(index + 10).toString(16).padStart(12, "0")}`,
               ),
             }),

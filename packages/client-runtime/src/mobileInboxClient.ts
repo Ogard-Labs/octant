@@ -4,7 +4,7 @@ import { threadFailureWords } from "./threadFailureWords";
 import {
   type ChatEventFrame,
   type ChatThread,
-  type ChatThreadId,
+  type ThreadId,
   ChatThreadView,
   ChatThreadWindow,
   CodeBoardView,
@@ -1694,7 +1694,7 @@ export async function* subscribeMobileChatEvents(input: {
   try {
     yield* iterateChatEventNdjsonBatches(
       response,
-      input.threadId as ChatThreadId,
+      input.threadId as ThreadId,
       input.afterSequence,
       input.signal,
     );

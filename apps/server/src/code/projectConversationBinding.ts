@@ -1,14 +1,14 @@
 import {
   decodeCodeProjectConversationBound,
   type ProjectId,
-  type CodeThreadId,
+  type ThreadId,
 } from "@octant/contracts";
 import type { Journal } from "../persistence/journal";
 
 export function projectConversationId(
   journal: Pick<Journal, "replayAggregate">,
   projectId: ProjectId,
-): CodeThreadId | undefined {
+): ThreadId | undefined {
   const event = journal.replayAggregate({
     aggregateType: "code-project-conversation",
     aggregateId: projectId,

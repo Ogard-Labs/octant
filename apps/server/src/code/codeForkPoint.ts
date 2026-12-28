@@ -3,7 +3,7 @@ import {
   type CodeCheckpoint,
   type CodeConversationPage,
   type CodeConversationTurn,
-  type CodeThreadId,
+  type ThreadId,
 } from "@octant/contracts";
 import type { ReadCodeConversationInput } from "./codeOperationEventStore";
 
@@ -16,7 +16,7 @@ const MAX_FORK_PAGES = 64;
  */
 export function codeThreadTurns(
   conversation: (input: ReadCodeConversationInput) => CodeConversationPage,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   options: { readonly includeRewound?: boolean } = {},
 ): ReadonlyArray<CodeConversationTurn> | undefined {
   const turns: CodeConversationTurn[] = [];

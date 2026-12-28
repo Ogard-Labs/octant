@@ -12,7 +12,7 @@ import {
   type WorkBoardStatus,
   type WorkBoardView,
   type WorkThread,
-  type WorkThreadId,
+  type ThreadId,
   type WorkTurnState,
 } from "@octant/contracts";
 import { Schema } from "effect";
@@ -69,7 +69,7 @@ export interface WorkBoardRuntimeActivity {
 }
 
 export interface WorkBoardRuntimeSource {
-  observe(threadId: WorkThreadId): WorkBoardRuntimeActivity | Promise<WorkBoardRuntimeActivity>;
+  observe(threadId: ThreadId): WorkBoardRuntimeActivity | Promise<WorkBoardRuntimeActivity>;
 }
 
 export interface WorkBoardEvidence {
@@ -198,7 +198,7 @@ export interface WorkThreadBoardServiceDependencies {
   readonly pullRequests?: WorkBoardPullRequestSource;
   /** Fresh finished-with-proof mark per thread; absent when none exists or stale. Never moves column. */
   readonly finishedReceipts?: {
-    read(threadId: WorkThreadId): ThreadBoardFinishedMark | undefined;
+    read(threadId: ThreadId): ThreadBoardFinishedMark | undefined;
   };
   readonly clock?: () => string;
 }
@@ -260,7 +260,7 @@ export class WorkThreadBoardService {
     });
   }
 
-  async #observeRuntime(threadId: WorkThreadId): Promise<WorkBoardRuntimeActivity> {
+  async #observeRuntime(threadId: ThreadId): Promise<WorkBoardRuntimeActivity> {
     try {
       return await this.#runtime.observe(threadId);
     } catch {

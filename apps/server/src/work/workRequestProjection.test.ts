@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   decodeWorkRequestFrame,
   decodeWorkRequestId,
-  decodeWorkThreadId,
+  decodeThreadId,
   decodeProjectId,
   type WorkRequestFrame,
 } from "@octant/contracts";
@@ -13,8 +13,8 @@ const ids = {
   otherRequest: decodeWorkRequestId("99999999-9999-4999-8999-999999999999"),
   project: decodeProjectId("22222222-2222-4222-8222-222222222222"),
   otherProject: decodeProjectId("66666666-6666-4666-8666-666666666666"),
-  thread: decodeWorkThreadId("33333333-3333-4333-8333-333333333333"),
-  otherThread: decodeWorkThreadId("77777777-7777-4777-8777-777777777777"),
+  thread: decodeThreadId("33333333-3333-4333-8333-333333333333"),
+  otherThread: decodeThreadId("77777777-7777-4777-8777-777777777777"),
   provider: "44444444-4444-4444-8444-444444444444",
 } as const;
 

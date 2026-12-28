@@ -6,7 +6,7 @@ import {
   CodeGitOperationId,
   decodeCodeOperationId,
   decodeCodeOperationResult,
-  decodeCodeThreadId,
+  decodeThreadId,
 } from "@octant/contracts";
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import { CodeSelectedHunks, type CodeSelectedHunksProps } from "./CodeSelectedHunks";
@@ -14,7 +14,7 @@ import { CodeDiffPane } from "./CodeDiffPane";
 import { DiffDisplayMaskContext } from "./diffDisplayMask";
 
 const id = (n: number) => `20000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
-const threadId = decodeCodeThreadId(id(1));
+const threadId = decodeThreadId(id(1));
 const checkoutId = decodeCodeCheckoutId(id(2));
 const patch =
   "diff --git a/file.txt b/file.txt\n--- a/file.txt\n+++ b/file.txt\n@@ -1 +1 @@\n-old value\n+new value\n";
@@ -204,7 +204,7 @@ describe("selected hunks in current Review", () => {
     fireEvent.click(screen.getByRole("button", { name: "Compare unstaged hunks" }));
     const replacement = fixture();
     rendered.rerender(
-      <CodeSelectedHunks {...replacement.props} threadId={decodeCodeThreadId(id(90))} />,
+      <CodeSelectedHunks {...replacement.props} threadId={decodeThreadId(id(90))} />,
     );
     await act(async () => held.resolve(comparison("unstaged")));
     expect(h.operationContent).not.toHaveBeenCalled();

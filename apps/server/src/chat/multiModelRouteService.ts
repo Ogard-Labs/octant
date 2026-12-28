@@ -3,7 +3,7 @@ import {
   CorrelationId,
   EventId,
   UtcTimestamp,
-  type ChatThreadId,
+  type ThreadId,
   type ChatTurnId,
   type ChatTurnRouteDecision,
 } from "@octant/contracts";
@@ -39,7 +39,7 @@ export interface MultiModelRouteServiceOptions {
 }
 
 export interface ResolveTurnRouteInput {
-  readonly threadId: ChatThreadId;
+  readonly threadId: ThreadId;
   readonly turnId: ChatTurnId;
   readonly request: MultiModelRouteSelectionRequest;
   readonly activeHostId: HostId;

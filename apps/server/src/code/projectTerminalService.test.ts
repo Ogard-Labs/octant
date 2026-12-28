@@ -9,7 +9,7 @@ import {
   decodeBindingRevisionId,
   decodeCodeCheckoutId,
   decodeCodeTerminalId,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeLayoutNodeId,
   decodePaneId,
   decodeEventActor,
@@ -1027,7 +1027,7 @@ describe("Project terminals", () => {
           kind: "child-worktree-source",
           projectId,
           thread: {
-            threadId: decodeCodeThreadId("00000000-0000-4000-8000-000000000091"),
+            threadId: decodeThreadId("00000000-0000-4000-8000-000000000091"),
             checkoutId: decodeCodeCheckoutId("00000000-0000-4000-8000-000000000092"),
           },
           action: "capture",

@@ -18,7 +18,7 @@ import {
 import { noNavigatorProposals } from "./navigator/navigatorConversation.test-fixture";
 import {
   decodeWorkThread,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeCodeThreadFollowUpView,
   decodeCodeCheckoutIdentity,
   decodeCodeConversationTurn,
@@ -3377,7 +3377,7 @@ describe("App", () => {
     const initial = codeShellBootstrap();
     const layout = initial.workspace.layouts.code;
     if (layout.kind !== "pane") throw new Error("Expected Code pane");
-    const otherId = decodeCodeThreadId("00000000-0000-4000-8000-000000000817");
+    const otherId = decodeThreadId("00000000-0000-4000-8000-000000000817");
     const original = await codeApi.thread(codeThreadId);
     const other = { ...original.thread, id: otherId, title: "Another Code thread" };
     vi.mocked(codeApi.thread).mockImplementation(async (id) => ({
@@ -3459,7 +3459,7 @@ describe("App", () => {
     const initial = codeShellBootstrap();
     const layout = initial.workspace.layouts.code;
     if (layout.kind !== "pane") throw new Error("Expected Code pane");
-    const otherId = decodeCodeThreadId("00000000-0000-4000-8000-000000000807");
+    const otherId = decodeThreadId("00000000-0000-4000-8000-000000000807");
     const original = await codeApi.thread(codeThreadId);
     const other = { ...original.thread, id: otherId, title: "Another Code thread" };
     vi.mocked(codeApi.thread).mockImplementation(async (id) => ({
@@ -3554,7 +3554,7 @@ describe("App", () => {
     const initial = codeShellBootstrap();
     const layout = initial.workspace.layouts.code;
     if (layout.kind !== "pane") throw new Error("Expected Code pane");
-    const otherId = decodeCodeThreadId("00000000-0000-4000-8000-000000000807");
+    const otherId = decodeThreadId("00000000-0000-4000-8000-000000000807");
     const original = await codeApi.thread(codeThreadId);
     const other = { ...original.thread, id: otherId, title: "Another Code thread" };
     vi.mocked(codeApi.thread).mockImplementation(async (id) => ({

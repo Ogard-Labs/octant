@@ -1,5 +1,5 @@
 import { ThreadFields, ThreadLifecycleWithoutCheckout } from "./threadFields";
-import { ThreadId, decodeThreadId } from "./threadId";
+import { ThreadId } from "./threadId";
 import {
   ConversationInputReceipt,
   ConversationInputPolicy,
@@ -95,8 +95,6 @@ const NonNegativeInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 const PositiveInt = Schema.Int.check(Schema.isGreaterThan(0));
 const ContentDigest = Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/));
 
-export const ChatThreadId = ThreadId;
-export type ChatThreadId = ThreadId;
 export const ChatTurnId = brandedUuid("ChatTurnId");
 export type ChatTurnId = typeof ChatTurnId.Type;
 export const ChatRewindId = brandedUuid("ChatRewindId");
@@ -281,7 +279,7 @@ export type ChatContentBody = typeof ChatContentBody.Type;
 
 export const ChatAttachment = Schema.Struct({
   id: ChatAttachmentId,
-  threadId: ChatThreadId,
+  threadId: ThreadId,
   turnId: Schema.optional(ChatTurnId),
   displayName: NonEmptyTrimmedString,
   mediaType: ChatAttachmentMediaType,
@@ -314,7 +312,7 @@ export type ChatHandoffWarning = typeof ChatHandoffWarning.Type;
 
 export const ChatCitation = Schema.Struct({
   citationId: ChatCitationId,
-  threadId: ChatThreadId,
+  threadId: ThreadId,
   turnId: ChatTurnId,
   attemptId: ChatAttemptId,
   sourceTitle: NonEmptyTrimmedString,
@@ -383,7 +381,7 @@ export type ChatAttemptHandoff = typeof ChatAttemptHandoff.Type;
 export const ChatAttempt = Schema.Struct({
   id: ChatAttemptId,
   turnId: ChatTurnId,
-  threadId: ChatThreadId,
+  threadId: ThreadId,
   providerInstanceId: ProviderInstanceId,
   providerSessionId: ProviderSessionId,
   modelId: ProviderModelId,
@@ -506,7 +504,7 @@ export const ChatTurn = Schema.Struct({
   /** The turn started a clean provider session, with nothing of the thread handed over. */
   freshContext: Schema.optional(Schema.Boolean),
   id: ChatTurnId,
-  threadId: ChatThreadId,
+  threadId: ThreadId,
   /** Stable client submission identity used to reconcile an unknown response. */
   submissionId: Schema.optional(ChatSubmissionId),
   sequence: PositiveInt,
@@ -586,7 +584,7 @@ export type ChatTurn = typeof ChatTurn.Type;
  * being silently dropped.
  */
 export const ChatThreadBranchOrigin = Schema.Struct({
-  threadId: ChatThreadId,
+  threadId: ThreadId,
   turnId: ChatTurnId,
   sourceVersion: AggregateVersion,
   carriedTurnCount: NonNegativeInt,
@@ -696,7 +694,7 @@ export const ChatSettings = Schema.Struct({
 export type ChatSettings = typeof ChatSettings.Type;
 
 const ChatThreadCommandFields = {
-  threadId: ChatThreadId,
+  threadId: ThreadId,
   expectedVersion: AggregateVersion,
 } as const;
 
@@ -728,7 +726,7 @@ export const decodeToolsOffChatMessage = Schema.decodeUnknownSync(
 
 export const CreateChatThreadCommand = Schema.Struct({
   kind: Schema.Literal("create-chat-thread"),
-  threadId: Schema.optional(ChatThreadId),
+  threadId: Schema.optional(ThreadId),
   title: NonEmptyTrimmedString,
   // The authenticated transport owns host identity. Keep this optional for
   // internal callers while browser requests omit client-supplied identity.
@@ -974,7 +972,7 @@ export const BranchChatThreadCommand = Schema.Struct({
   turnId: ChatTurnId,
   title: NonEmptyTrimmedString,
   /** Optional caller-chosen id for the created branch; the server allocates one otherwise. */
-  branchThreadId: Schema.optional(ChatThreadId),
+  branchThreadId: Schema.optional(ThreadId),
 });
 
 export const RetryChatTurnCommand = Schema.Struct({
@@ -1150,7 +1148,7 @@ export const UpdateChatSettingsCommand = Schema.Struct({
 
 export const AddChatWorkItemCommand = Schema.Struct({
   kind: Schema.Literal("add-chat-work-item"),
-  threadId: ChatThreadId,
+  threadId: ThreadId,
   expectedVersion: AggregateVersion,
   itemId: ThreadWorkItemId,
   title: NonEmptyTrimmedString,
@@ -1162,7 +1160,7 @@ export const AddChatWorkItemCommand = Schema.Struct({
 
 export const EditChatWorkItemCommand = Schema.Struct({
   kind: Schema.Literal("edit-chat-work-item"),
-  threadId: ChatThreadId,
+  threadId: ThreadId,
   expectedVersion: AggregateVersion,
   itemId: ThreadWorkItemId,
   title: Schema.optional(NonEmptyTrimmedString),
@@ -1172,28 +1170,28 @@ export const EditChatWorkItemCommand = Schema.Struct({
 
 export const CompleteChatWorkItemCommand = Schema.Struct({
   kind: Schema.Literal("complete-chat-work-item"),
-  threadId: ChatThreadId,
+  threadId: ThreadId,
   expectedVersion: AggregateVersion,
   itemId: ThreadWorkItemId,
 });
 
 export const CancelChatWorkItemCommand = Schema.Struct({
   kind: Schema.Literal("cancel-chat-work-item"),
-  threadId: ChatThreadId,
+  threadId: ThreadId,
   expectedVersion: AggregateVersion,
   itemId: ThreadWorkItemId,
 });
 
 export const ReopenChatWorkItemCommand = Schema.Struct({
   kind: Schema.Literal("reopen-chat-work-item"),
-  threadId: ChatThreadId,
+  threadId: ThreadId,
   expectedVersion: AggregateVersion,
   itemId: ThreadWorkItemId,
 });
 
 export const ReorderChatWorkItemsCommand = Schema.Struct({
   kind: Schema.Literal("reorder-chat-work-items"),
-  threadId: ChatThreadId,
+  threadId: ThreadId,
   expectedVersion: AggregateVersion,
   itemIds: Schema.Array(ThreadWorkItemId).check(
     Schema.makeFilter((ids) => new Set(ids).size === ids.length),
@@ -1202,7 +1200,7 @@ export const ReorderChatWorkItemsCommand = Schema.Struct({
 
 export const OpenChatFollowUpCommand = Schema.Struct({
   kind: Schema.Literal("open-chat-follow-up"),
-  threadId: ChatThreadId,
+  threadId: ThreadId,
   expectedVersion: AggregateVersion,
   reason: NonEmptyTrimmedString,
   origin: Schema.Literals(["manual", "automatic"]),
@@ -1211,7 +1209,7 @@ export const OpenChatFollowUpCommand = Schema.Struct({
 
 export const CompleteChatFollowUpCommand = Schema.Struct({
   kind: Schema.Literal("complete-chat-follow-up"),
-  threadId: ChatThreadId,
+  threadId: ThreadId,
   expectedVersion: AggregateVersion,
   acknowledgedThroughSequence: NonNegativeInt,
 });
@@ -1321,7 +1319,7 @@ export type ThreadWorkItemStatus = typeof ThreadWorkItemStatus.Type;
 
 export const ThreadWorkItem = Schema.Struct({
   id: ThreadWorkItemId,
-  threadId: ChatThreadId,
+  threadId: ThreadId,
   title: NonEmptyTrimmedString,
   detail: Schema.optional(NonEmptyTrimmedString),
   status: ThreadWorkItemStatus,
@@ -1334,7 +1332,7 @@ export const ThreadWorkItem = Schema.Struct({
 export type ThreadWorkItem = typeof ThreadWorkItem.Type;
 
 export const ThreadFollowUp = Schema.Struct({
-  threadId: ChatThreadId,
+  threadId: ThreadId,
   state: Schema.Literals(["open", "completed"]),
   origin: Schema.Literals(["manual", "automatic"]),
   reason: NonEmptyTrimmedString,
@@ -1352,7 +1350,7 @@ export type ThreadFollowUp = typeof ThreadFollowUp.Type;
  * turn's attempts never re-derives or overwrites this receipt.
  */
 export const ChatTurnRouteDecision = Schema.Struct({
-  threadId: ChatThreadId,
+  threadId: ThreadId,
   turnId: ChatTurnId,
   decision: MultiModelRouteDecisionReceipt,
   decidedAt: UtcTimestamp,
@@ -1461,7 +1459,7 @@ export type ChatTranscriptSearchMatchRange = typeof ChatTranscriptSearchMatchRan
  * relative to that clip. Title-only search stays on `/api/chat/search`.
  */
 export const ChatTranscriptSearchHit = Schema.Struct({
-  threadId: ChatThreadId,
+  threadId: ThreadId,
   title: NonEmptyTrimmedString,
   lifecycle: Schema.Literals(["active", "archived"]),
   projectId: Schema.optional(ProjectId),
@@ -1493,11 +1491,11 @@ export type ChatTranscriptSearch = typeof ChatTranscriptSearch.Type;
  * refusing the whole navigation payload.
  */
 export const ChatNavigationThread = Schema.Struct({
-  id: ChatThreadId,
+  id: ThreadId,
   /** Sidebar actions and lineage, without the thread's model or instructions. */
   toolsOff: Schema.optional(Schema.Literal(true)),
   restartContinuationOff: Schema.optional(Schema.Literal(true)),
-  branchedFrom: Schema.optional(Schema.Struct({ threadId: ChatThreadId })),
+  branchedFrom: Schema.optional(Schema.Struct({ threadId: ThreadId })),
   projectId: Schema.optional(ProjectId),
   title: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(512)),
   providerInstanceId: ProviderInstanceId,
@@ -1635,7 +1633,7 @@ export type ChatAttemptUpdated = typeof ChatAttemptUpdated.Type;
  */
 export const ChatAttemptResponseAppended = Schema.Struct({
   kind: Schema.Literal("attempt-response-appended"),
-  threadId: ChatThreadId,
+  threadId: ThreadId,
   turnId: ChatTurnId,
   attemptId: ChatAttemptId,
   responseRef: ChatContentReference,
@@ -1655,7 +1653,7 @@ export type ChatAttemptResponseAppended = typeof ChatAttemptResponseAppended.Typ
  */
 export const ChatAttemptToolStepChanged = Schema.Struct({
   kind: Schema.Literal("attempt-tool-step"),
-  threadId: ChatThreadId,
+  threadId: ThreadId,
   turnId: ChatTurnId,
   attemptId: ChatAttemptId,
   toolStep: Schema.optional(ThreadToolStep),
@@ -1673,7 +1671,7 @@ export type ChatAttemptToolStepChanged = typeof ChatAttemptToolStepChanged.Type;
 
 export const ChatTurnLoopNoticed = Schema.Struct({
   kind: Schema.Literal("turn-loop-noticed"),
-  threadId: ChatThreadId,
+  threadId: ThreadId,
   turnId: ChatTurnId,
   attemptId: ChatAttemptId,
   toolName: TurnLoopNoticeToolName,
@@ -1684,7 +1682,7 @@ export type ChatTurnLoopNoticed = typeof ChatTurnLoopNoticed.Type;
 
 export const ChatTurnLoopStopped = Schema.Struct({
   kind: Schema.Literal("turn-loop-stopped"),
-  threadId: ChatThreadId,
+  threadId: ThreadId,
   turnId: ChatTurnId,
   attemptId: ChatAttemptId,
   toolName: TurnLoopNoticeToolName,
@@ -1695,7 +1693,7 @@ export type ChatTurnLoopStopped = typeof ChatTurnLoopStopped.Type;
 
 export const ChatTurnStallNoticed = Schema.Struct({
   kind: Schema.Literal("turn-stall-noticed"),
-  threadId: ChatThreadId,
+  threadId: ThreadId,
   turnId: ChatTurnId,
   attemptId: ChatAttemptId,
   idleMs: Schema.Int.check(Schema.isGreaterThan(0)),
@@ -1735,14 +1733,14 @@ export type ThreadFollowUpUpdated = typeof ThreadFollowUpUpdated.Type;
 
 export const ChatDeletionRequested = Schema.Struct({
   kind: Schema.Literal("deletion-requested"),
-  threadId: ChatThreadId,
+  threadId: ThreadId,
   requestedAt: UtcTimestamp,
 });
 export type ChatDeletionRequested = typeof ChatDeletionRequested.Type;
 
 export const ChatDeleted = Schema.Struct({
   kind: Schema.Literal("deleted"),
-  threadId: ChatThreadId,
+  threadId: ThreadId,
   deletedAt: UtcTimestamp,
 });
 export type ChatDeleted = typeof ChatDeleted.Type;
@@ -1787,13 +1785,13 @@ export type ChatCommandResult = typeof ChatCommandResult.Type;
  */
 export const ChatCompactionSettled = Schema.Struct({
   kind: Schema.Literal("compaction-settled"),
-  threadId: ChatThreadId,
+  threadId: ThreadId,
   compaction: ContextCompactionSettledRecord,
 });
 export type ChatCompactionSettled = typeof ChatCompactionSettled.Type;
 
 export const ChatEventFrame = Schema.Struct({
-  threadId: ChatThreadId,
+  threadId: ThreadId,
   sequence: GlobalSequence.check(Schema.isGreaterThan(0)),
   /**
    * `compaction-settled` is sent only to subscribers that asked for it,
@@ -1835,7 +1833,6 @@ export const CHAT_EVENT_NAMES = [
   "chat.deleted@1",
 ] as const;
 
-export const decodeChatThreadId = decodeThreadId;
 export const decodeChatSubmissionId = Schema.decodeUnknownSync(
   ChatSubmissionId,
   STRICT_DECODE_OPTIONS,
@@ -2023,7 +2020,7 @@ export const decodeChatDeleted = Schema.decodeUnknownSync(ChatDeleted, STRICT_DE
  * own person when Strict is off and the file is not protected.
  */
 export const ChatCitedFileRequest = Schema.Struct({
-  threadId: ChatThreadId,
+  threadId: ThreadId,
   path: Schema.String.check(
     Schema.isMinLength(1),
     Schema.isMaxLength(MAX_CODE_CITED_FILE_PATH_LENGTH),

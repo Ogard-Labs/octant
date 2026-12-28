@@ -1,4 +1,4 @@
-import { decodeCodeThreadId, type CodeThreadId, type CodePlannerView } from "@octant/contracts";
+import { decodeThreadId, type ThreadId, type CodePlannerView } from "@octant/contracts";
 
 type Review = CodePlannerView["proposals"][number];
 export interface PlannerAttemptStorage {
@@ -6,10 +6,10 @@ export interface PlannerAttemptStorage {
   readonly setItem: (key: string, value: string) => void;
   readonly removeItem: (key: string) => void;
 }
-type Attempt = { readonly threadId: CodeThreadId; readonly expectedVersion: number };
+type Attempt = { readonly threadId: ThreadId; readonly expectedVersion: number };
 export type PlannerAttemptState =
   | { readonly status: "none" }
-  | { readonly status: "blocked"; readonly threadId: CodeThreadId }
+  | { readonly status: "blocked"; readonly threadId: ThreadId }
   | { readonly status: "unavailable" };
 
 export function plannerAttemptStorage(): PlannerAttemptStorage | undefined {
@@ -40,7 +40,7 @@ function stored(
       value.expectedVersion < 0
     )
       return "unavailable";
-    return { threadId: decodeCodeThreadId(value.threadId), expectedVersion: value.expectedVersion };
+    return { threadId: decodeThreadId(value.threadId), expectedVersion: value.expectedVersion };
   } catch {
     return "unavailable";
   }
@@ -85,7 +85,7 @@ export function readPlannerAttempt(
 /** Write and read back before dispatch so remount/reload cannot replace an unknown attempt. */
 export function reservePlannerAttempt(
   review: Review,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   storage = plannerAttemptStorage(),
 ): PlannerAttemptState {
   settlePlannerAttempt(review, storage);

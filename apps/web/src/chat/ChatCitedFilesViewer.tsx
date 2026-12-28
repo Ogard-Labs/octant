@@ -1,7 +1,7 @@
 import { useFileDisplay } from "../privacy/displayMask";
 import "../styles/files-viewer.css";
 import type { ChatClient } from "@octant/client-runtime/chat-client";
-import type { ChatThreadId } from "@octant/contracts/chat";
+import type { ThreadId } from "@octant/contracts/thread-id";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { HostFileView, type HostFileAnswer } from "../code/HostFileView";
@@ -23,7 +23,7 @@ interface HostTab {
 }
 
 export interface ChatCitedFilesViewerProps {
-  readonly threadId: ChatThreadId;
+  readonly threadId: ThreadId;
   readonly chatClient: Pick<ChatClient, "openCitedFile" | "citedFileContent">;
   /** A file a reply cited; a new object asks again. */
   readonly requestedFile?: { readonly file: CitedFile };

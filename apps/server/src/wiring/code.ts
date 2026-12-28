@@ -74,9 +74,9 @@ import {
   decodeCodeCheckoutIdentity,
   decodeCodeFileId,
   decodeCodeRelativePath,
-  decodeCodeThreadId,
+  decodeThreadId,
+  type ThreadId,
   type CodeThread,
-  type CodeThreadId,
   decodeWindowId,
   MAX_CODE_THREAD_LINKED_CHECKOUTS,
   type ProjectId,
@@ -1054,9 +1054,9 @@ export function wireCode(deps: CodeDependencies) {
     // Everything the host tracks that may be working in a thread's folder is
     // wired after this, so until it is the answer is that work is going on.
     let threadWorkCheck:
-      | ((threadId: CodeThreadId, options?: ThreadCleanupWorkOptions) => boolean)
+      | ((threadId: ThreadId, options?: ThreadCleanupWorkOptions) => boolean)
       | undefined;
-    const threadHasWork = (threadId: CodeThreadId, options?: ThreadCleanupWorkOptions): boolean =>
+    const threadHasWork = (threadId: ThreadId, options?: ThreadCleanupWorkOptions): boolean =>
       threadWorkCheck?.(threadId, options) ?? true;
     const lockReceiptsInOrder = <T>(
       receiptIds: ReadonlyArray<string>,
@@ -1666,7 +1666,7 @@ export function wireCode(deps: CodeDependencies) {
         if (event.eventName !== THREAD_RETENTION_EVENT_NAMES.threadPurged) continue;
         const purged = decodeThreadRetentionThreadPurged(event.payload);
         if (purged.mode === "code")
-          void lineAttribution.purge(decodeCodeThreadId(purged.threadId)).catch(() => {});
+          void lineAttribution.purge(decodeThreadId(purged.threadId)).catch(() => {});
       }
     });
     yield* Effect.addFinalizer(() => Effect.sync(unsubscribeLineAttribution));
@@ -2085,7 +2085,7 @@ export function wireCode(deps: CodeDependencies) {
                   ? { status: "signed-out", host: named }
                   : { status: "signed-out" };
               }
-              const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
+              const thread = persistence.readCodeThread(decodeThreadId(threadId));
               return thread === undefined
                 ? { status: "host", host: "github.com" }
                 : await projectPullRequestService.forgeHost(thread.projectId);
@@ -2110,7 +2110,7 @@ export function wireCode(deps: CodeDependencies) {
               mode: "code" as const,
               threads: () => readSettledCodeThreads(persistence.connection),
               archive: (threadId: string, input: CompletedThreadArchiveInput) =>
-                codeService.archiveCompletedThread(decodeCodeThreadId(threadId), input),
+                codeService.archiveCompletedThread(decodeThreadId(threadId), input),
             }
           : undefined;
       // What the Code service lends the host's quiet-thread timer.
@@ -2123,7 +2123,7 @@ export function wireCode(deps: CodeDependencies) {
               lastActivityOf: (threadId: string) =>
                 readCodeThreadActivityTime(persistence.connection, threadId),
               settle: (threadId: string, input: InactiveSettleInput) =>
-                codeService.settleInactiveThread(decodeCodeThreadId(threadId), input),
+                codeService.settleInactiveThread(decodeThreadId(threadId), input),
             }
           : undefined;
       return { codeCompletedThreadSource, codeInactiveThreadSource, codeService };
@@ -2321,7 +2321,7 @@ export function wireCode(deps: CodeDependencies) {
     // comment choice; it is composed after this area and binds here. Until
     // it does, every agent write to GitLab is refused.
     type AgentStanding = (
-      threadId: CodeThreadId,
+      threadId: ThreadId,
       windowId: WindowId,
     ) => Promise<GitlabAgentStanding | undefined>;
     let gitlabAgentStanding: AgentStanding | undefined;
@@ -2449,7 +2449,7 @@ export function wireCode(deps: CodeDependencies) {
     // gh's auth check reads github.com alone, so only github.com's Projects are quieted.
     onGithubPullRequestsUnreadable(() => void projectPullRequestService.revokeGithubDotCom());
     bindPullRequestMergedPredicate(async ({ threadId, branch, head, isCommitIncludedIn }) => {
-      const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
+      const thread = persistence.readCodeThread(decodeThreadId(threadId));
       if (thread === undefined) return false;
       const own = ownPullRequestsFromHistory(codeBoardEventStore.summaryForThread(thread.id));
       const merged = projectPullRequestService.mergedPullRequestRecordsForThread(
@@ -2518,7 +2518,7 @@ export function wireCode(deps: CodeDependencies) {
       archivedWorktreeRoutes,
       worktreeReclaimSweep,
       setThreadWorkCheck: (
-        check: (threadId: CodeThreadId, options?: ThreadCleanupWorkOptions) => boolean,
+        check: (threadId: ThreadId, options?: ThreadCleanupWorkOptions) => boolean,
       ) => {
         threadWorkCheck = check;
       },

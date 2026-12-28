@@ -12,7 +12,7 @@ import {
   decodeAggregateVersion,
   decodeCodeThread,
   decodeCodeOperationId,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeEventActor,
   decodeProviderInstanceId,
   decodeUtcTimestamp,
@@ -508,7 +508,7 @@ function codeHistoryEvents(host: ReturnType<typeof openHost>) {
 function settleCodeTurn(events: CodeOperationEventStore, threadId: string) {
   const operationId = decodeCodeOperationId(randomUUID());
   events.append({
-    threadId: decodeCodeThreadId(threadId),
+    threadId: decodeThreadId(threadId),
     operationId,
     expectedCursor: 0,
     event: { kind: "operation-state", state: "completed" },
@@ -1342,12 +1342,12 @@ describe("a connector with a saved access choice", () => {
     const throughOperationId = settleCodeTurn(events, threadTwo);
     expect(allows()).toBe(true);
     events.append({
-      threadId: decodeCodeThreadId(threadOne),
+      threadId: decodeThreadId(threadOne),
       operationId: decodeCodeOperationId(randomUUID()),
       expectedCursor: 0,
       event: {
         kind: "fork-context-delivered",
-        forkThreadId: decodeCodeThreadId(threadTwo),
+        forkThreadId: decodeThreadId(threadTwo),
         throughOperationId,
         mergeOperationId: decodeCodeOperationId(randomUUID()),
         messages: 1,
@@ -1400,7 +1400,7 @@ describe("a connector with a saved access choice", () => {
             chat: () => undefined,
             code: (id) =>
               String(id) === threadTwo
-                ? { forkedFrom: { threadId: decodeCodeThreadId(threadOne), throughOperationId } }
+                ? { forkedFrom: { threadId: decodeThreadId(threadOne), throughOperationId } }
                 : undefined,
             work: () => undefined,
           },

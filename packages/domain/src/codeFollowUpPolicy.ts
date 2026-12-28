@@ -1,5 +1,5 @@
 import type { CodeProjectPullRequestRow } from "@octant/contracts";
-import type { CodeThreadId } from "@octant/contracts/code";
+import type { ThreadId } from "@octant/contracts/thread-id";
 import type { CodeThreadFollowUp } from "@octant/contracts/code-operations";
 import type { AggregateVersion, UtcTimestamp } from "@octant/contracts/events";
 
@@ -61,7 +61,7 @@ function normalizeReason(reason: string): string {
  * return the current state unchanged, so the marker never silently clears.
  */
 export function evaluateCodeFollowUpTrigger(
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   current: CodeThreadFollowUp | undefined,
   trigger: CodeFollowUpTrigger,
 ): CodeThreadFollowUp {
@@ -153,7 +153,7 @@ export function completeCodeFollowUp(
 export type LinkedPullRequestDefinitiveChecks = "pending" | "passing" | "failing";
 
 export interface FailingChecksFollowUpTrigger {
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly reason: string;
   readonly origin: "automatic";
   /**

@@ -32,7 +32,7 @@ import type {
 import type { ProjectSummary } from "@octant/contracts";
 import type { ProjectTerminalClient } from "@octant/client-runtime/project-terminal-client";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
-import type { ChatThreadId } from "@octant/contracts/chat";
+import type { ThreadId } from "@octant/contracts/thread-id";
 import type { OctantMode } from "@octant/contracts/modes";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { ChatReadCursorStore } from "../chat/useChatController";
@@ -140,7 +140,7 @@ export interface ThreadUtilityDockContentProps {
   readonly workFileListingClient?: WorkFileListingClient;
   /** Opens one listed Work file in the preview surface. */
   readonly onOpenWorkFile?: (request: WorkFileOpenRequest) => void;
-  readonly sidecarThreadId?: ChatThreadId;
+  readonly sidecarThreadId?: ThreadId;
   // A docked Code tool names the reason a checkout is unreadable with the same
   // Project summary and project client the workspace tab uses; resolved by the
   // module against the thread's own Project, never assumed to be the active one.

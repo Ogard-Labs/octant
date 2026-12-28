@@ -1,5 +1,5 @@
+import { decodeThreadId } from "@octant/contracts/thread-id";
 import {
-  decodeChatThreadId,
   decodeThreadWorkItemId,
   type ThreadFollowUp,
   type ThreadWorkItem,
@@ -10,7 +10,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { ThreadWorkShelf } from "./ThreadWorkShelf";
 
-const threadId = decodeChatThreadId("00000000-0000-4000-8000-000000000611");
+const threadId = decodeThreadId("00000000-0000-4000-8000-000000000611");
 const itemId = decodeThreadWorkItemId("00000000-0000-4000-8000-000000000612");
 const completedItemId = decodeThreadWorkItemId("00000000-0000-4000-8000-000000000613");
 const timestamp = "2026-07-20T09:00:00.000Z" as ThreadWorkItem["createdAt"];

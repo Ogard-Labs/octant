@@ -197,7 +197,7 @@ export interface CodeWorkspaceProps {
    * with no focus zone to pin into.
    */
   readonly onPinTerminal?: (request: {
-    readonly threadId: import("@octant/contracts/code").CodeThreadId;
+    readonly threadId: import("@octant/contracts/thread-id").ThreadId;
     readonly checkoutId: import("@octant/contracts/code").CodeCheckoutId;
     readonly terminalId: CodeTerminalId;
   }) => void;
@@ -246,7 +246,7 @@ export interface CodeWorkspaceProps {
    * view. Absent on a surface with no tab of its own.
    */
   readonly onOpenCodeThread?: (
-    threadId: import("@octant/contracts/code").CodeThreadId,
+    threadId: import("@octant/contracts/thread-id").ThreadId,
     title: string,
     projectId: import("@octant/contracts/projects").ProjectId,
   ) => void;

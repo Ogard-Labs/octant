@@ -3,7 +3,7 @@ import { decodeSandboxPolicySelection } from "@octant/contracts/sandbox-policy";
 import {
   decodeCodeCheckoutId,
   decodeCodeRepositoryId,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProviderInstanceId,
   decodeProviderModelId,
   decodeProviderSessionId,
@@ -3473,7 +3473,7 @@ describe("CodeTurnRunner", () => {
 
 function thread(overrides: Partial<CodeThread> = {}): CodeThread {
   return {
-    id: decodeCodeThreadId("87000000-0000-4000-8000-000000000010"),
+    id: decodeThreadId("87000000-0000-4000-8000-000000000010"),
     projectId: "87000000-0000-4000-8000-000000000011" as never,
     bindingRevisionId: "87000000-0000-4000-8000-000000000012" as never,
     repositoryId: decodeCodeRepositoryId(`repo_${"a".repeat(64)}`),

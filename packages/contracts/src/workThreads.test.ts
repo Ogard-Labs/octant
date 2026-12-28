@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
+import { decodeThreadId } from "./threadId";
 import {
   decodeWorkThread,
   decodeWorkThreadBootstrap,
   decodeWorkThreadNavigation,
   decodeWorkThreadCommand,
   decodeWorkThreadCommandResult,
-  decodeWorkThreadId,
 } from "./workThreads";
 import { decodeWorkspaceTab } from "./shell";
 
@@ -31,9 +31,9 @@ const threadFixture = {
 } as const;
 
 describe("work thread contracts", () => {
-  it("brands WorkThreadId and rejects non-uuid values", () => {
-    expect(decodeWorkThreadId(ids.thread)).toBe(ids.thread);
-    expect(() => decodeWorkThreadId("not-a-uuid")).toThrow();
+  it("brands ThreadId and rejects non-uuid values", () => {
+    expect(decodeThreadId(ids.thread)).toBe(ids.thread);
+    expect(() => decodeThreadId("not-a-uuid")).toThrow();
   });
 
   it("accepts Plan as the level Settings › Threads starts new threads at", () => {

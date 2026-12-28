@@ -3,7 +3,7 @@ import { join } from "node:path";
 import {
   decodeSideChatSidecar,
   SideChatSidecar,
-  type ChatThreadId,
+  type ThreadId,
   type MentionableThreadId,
 } from "@octant/contracts";
 import { Schema } from "effect";
@@ -146,7 +146,7 @@ export class SideChatSidecarStore {
    * can never carry the source transcript to a selection the user did not
    * choose for that source.
    */
-  findBySidecarThread(sidecarThreadId: ChatThreadId): SideChatSidecar | undefined {
+  findBySidecarThread(sidecarThreadId: ThreadId): SideChatSidecar | undefined {
     const registered = this.#registeredBySidecarThread(sidecarThreadId);
     return registered === undefined || registered.pendingInheritance ? undefined : registered.link;
   }
@@ -233,7 +233,7 @@ export class SideChatSidecarStore {
   }
 
   /** Forget the link that points at a sidecar Chat thread id. */
-  async forgetSidecarThread(sidecarThreadId: ChatThreadId): Promise<void> {
+  async forgetSidecarThread(sidecarThreadId: ThreadId): Promise<void> {
     await this.hydrate();
     // Unfinished claims included: the thread Chat committed for one is still
     // the thread this link names, so deleting it must clear the claim too.
@@ -255,7 +255,7 @@ export class SideChatSidecarStore {
     );
   }
 
-  #registeredBySidecarThread(sidecarThreadId: ChatThreadId): RegisteredSidecar | undefined {
+  #registeredBySidecarThread(sidecarThreadId: ThreadId): RegisteredSidecar | undefined {
     return [...this.#bySource.values()].find(
       (registered) => String(registered.link.sidecarThreadId) === String(sidecarThreadId),
     );

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { CodeThread, CodeThreadId } from "@octant/contracts/code";
+import type { ThreadId } from "@octant/contracts/thread-id";
+import type { CodeThread } from "@octant/contracts/code";
 import type { CodeApprovalId } from "@octant/contracts";
 import {
   collectThreadAttention as resolveAttention,
@@ -50,7 +51,7 @@ describe("collecting thread attention", () => {
         {
           ...codeBase,
           title: row.title,
-          threadId: "code" as CodeThreadId,
+          threadId: "code" as ThreadId,
           unread: true,
           awaitingInput: true,
         },
@@ -183,7 +184,7 @@ describe("collecting thread attention", () => {
       lifecycle: "active" as const,
       providerInstanceId: "provider-one" as never,
       projectId: "project-1" as CodeThread["projectId"],
-      threadId: "code-a" as CodeThreadId,
+      threadId: "code-a" as ThreadId,
       title: "Fix the parser",
       awaitingInput: true,
     };
@@ -288,7 +289,7 @@ describe("collecting thread attention", () => {
     (lifecycle) => {
       const thread = {
         ...codeBase,
-        threadId: "held" as CodeThreadId,
+        threadId: "held" as ThreadId,
         title: "Held",
         unread: true,
         lifecycle,
@@ -316,35 +317,35 @@ describe("collecting thread attention", () => {
         codeThreads: [
           {
             ...base,
-            threadId: "code-done" as CodeThreadId,
+            threadId: "code-done" as ThreadId,
             title: "Finished",
             unread: true,
-            coordinatorThreadId: "project-chat" as CodeThreadId,
+            coordinatorThreadId: "project-chat" as ThreadId,
           },
           {
             ...base,
-            threadId: "project-chat" as CodeThreadId,
+            threadId: "project-chat" as ThreadId,
             title: "Project",
             unreadProjectReports: true,
             projectConversation: true,
           },
           {
             ...base,
-            threadId: "project-inline" as CodeThreadId,
+            threadId: "project-inline" as ThreadId,
             title: "Project with a direct reply",
             projectConversation: true,
             unread: true,
           },
           {
             ...base,
-            threadId: "code-running" as CodeThreadId,
+            threadId: "code-running" as ThreadId,
             title: "Still running",
             unread: true,
             executing: true,
           },
           {
             ...base,
-            threadId: "code-completed" as CodeThreadId,
+            threadId: "code-completed" as ThreadId,
             title: "Completed",
             unread: true,
             completedAt: "2026-10-01T10:00:00.000Z" as NonNullable<CodeThread["completedAt"]>,
@@ -370,7 +371,7 @@ describe("collecting thread attention", () => {
   });
 
   it("raises a live Code approval with the summary the workspace shows", () => {
-    const threadId = "code-a" as CodeThreadId;
+    const threadId = "code-a" as ThreadId;
     expect(
       collectThreadAttentionSignals({
         chatThreads: [],
@@ -417,8 +418,8 @@ describe("collecting thread attention", () => {
   });
 
   it("raises provider requests from a background Code thread that is not active", () => {
-    const activeThreadId = "code-active" as CodeThreadId;
-    const backgroundThreadId = "code-background" as CodeThreadId;
+    const activeThreadId = "code-active" as ThreadId;
+    const backgroundThreadId = "code-background" as ThreadId;
     expect(
       collectThreadAttentionSignals({
         chatThreads: [],
@@ -509,7 +510,7 @@ describe("collecting thread stops", () => {
           codeThreads: [
             {
               ...codeBase,
-              threadId: "code-a" as CodeThreadId,
+              threadId: "code-a" as ThreadId,
               title: "Code",
               latestTurnFailed: true,
               stopId: "work-1",
@@ -625,7 +626,7 @@ describe("collecting thread stops", () => {
           codeThreads: [
             {
               ...codeBase,
-              threadId: "code-a" as CodeThreadId,
+              threadId: "code-a" as ThreadId,
               title: "Put away",
               latestTurnFailed: true,
               unread: true,
@@ -633,7 +634,7 @@ describe("collecting thread stops", () => {
             },
             {
               ...codeBase,
-              threadId: "code-b" as CodeThreadId,
+              threadId: "code-b" as ThreadId,
               title: "Snoozed",
               latestTurnFailed: true,
               unread: true,
@@ -650,9 +651,7 @@ describe("collecting thread stops", () => {
     const quiet = {
       chatThreads: [{ threadId: "chat-a", title: "Chat", unread: true }],
       workThreads: [{ threadId: "work-a", title: "Work", unread: true }],
-      codeThreads: [
-        { ...codeBase, threadId: "code-a" as CodeThreadId, title: "Code", unread: true },
-      ],
+      codeThreads: [{ ...codeBase, threadId: "code-a" as ThreadId, title: "Code", unread: true }],
     };
     const stopped = {
       chatThreads: quiet.chatThreads.map((row) => ({ ...row, latestTurnFailed: true as const })),

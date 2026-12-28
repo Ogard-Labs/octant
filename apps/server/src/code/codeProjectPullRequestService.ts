@@ -9,6 +9,7 @@ import {
   decideRemotePullRequestMerge,
   type RequiredChecksState,
 } from "@octant/domain/code-pull-request-action-policy";
+import { type ThreadId, decodeThreadId } from "@octant/contracts/thread-id";
 import type {
   CodeProjectPullRequestBackgroundRefreshState,
   CodeProjectPullRequestConnection,
@@ -29,7 +30,6 @@ import type {
   CodeProjectPullRequestStaleReason,
   CodeProjectPullRequestSwitchTarget,
   CodeProjectPullRequestView,
-  CodeThreadId,
   ConnectedGitHubRepository,
   GithubProfileRef,
   CodeProjectPullRequestForge,
@@ -52,7 +52,7 @@ import {
   MAX_PULL_REQUEST_CHECK_RUNS,
   UtcTimestamp as UtcTimestampSchema,
 } from "@octant/contracts";
-import { decodeCodeCheckoutId, decodeCodeThreadId } from "@octant/contracts/code";
+import { decodeCodeCheckoutId } from "@octant/contracts/code";
 import {
   boundActivePullRequestRefresh,
   CODE_PROJECT_PULL_REQUEST_MAX_PULL_REQUESTS,
@@ -878,7 +878,7 @@ export class CodeProjectPullRequestService {
   }
 
   /** A cache-only merge or closure can settle a thread even without a journaled PR. */
-  cachedSettleThreadIds(): ReadonlyArray<CodeThreadId> {
+  cachedSettleThreadIds(): ReadonlyArray<ThreadId> {
     if (this.#githubRevoked || this.#cache === undefined) return [];
     return this.#cache.rows.flatMap((row) =>
       this.#hostByProject.has(row.projectId) && (row.state === "merged" || row.state === "closed")
@@ -1315,7 +1315,7 @@ export class CodeProjectPullRequestService {
    */
   async linkedPullRequests(
     windowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
   ): Promise<ReadonlyArray<CodeProjectPullRequestSwitchTarget>> {
     const snapshot = await this.boardSnapshot(windowId);
     return openRowsForThread(snapshot.rows, threadId).map((row) => ({
@@ -1328,7 +1328,7 @@ export class CodeProjectPullRequestService {
 
   async linkedSwitchTargets(
     windowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
   ): Promise<ReadonlyArray<CodeProjectPullRequestForgeTarget>> {
     const targets = this.#gitlab?.linkedSwitchTargets(threadId);
     if (!targets || !this.#gitlab) return this.linkedPullRequests(windowId, threadId);
@@ -3360,7 +3360,7 @@ export class CodeProjectPullRequestService {
   async #recordActiveRowLink(
     repository: Extract<CodeProjectPullRequestConnection, { kind: "connected" }>,
     row: ForgeActivePullRequestRow,
-    linkedThreads: ReadonlyArray<{ readonly threadId: CodeThreadId; readonly title: string }>,
+    linkedThreads: ReadonlyArray<{ readonly threadId: ThreadId; readonly title: string }>,
     allThreads: ReadonlyArray<CodeProjectLinkedThreadFact>,
     signal: AbortSignal,
   ): Promise<PullRequestLinkRecord | undefined> {
@@ -3411,7 +3411,7 @@ export class CodeProjectPullRequestService {
   async #recordObservedLink(
     repository: Extract<CodeProjectPullRequestConnection, { kind: "connected" }>,
     observed: Extract<ForgePullRequestReviewResult, { status: "observed" }>,
-    linkedThreads: ReadonlyArray<{ readonly threadId: CodeThreadId; readonly title: string }>,
+    linkedThreads: ReadonlyArray<{ readonly threadId: ThreadId; readonly title: string }>,
     allThreads: ReadonlyArray<CodeProjectLinkedThreadFact>,
     signal: AbortSignal,
   ): Promise<PullRequestLinkRecord | undefined> {
@@ -3465,7 +3465,7 @@ export class CodeProjectPullRequestService {
   async #recordObservedDelivery(
     repository: Extract<CodeProjectPullRequestConnection, { kind: "connected" }>,
     observed: Extract<ForgePullRequestReviewResult, { status: "observed" }>,
-    linkedThreads: ReadonlyArray<{ readonly threadId: CodeThreadId; readonly title: string }>,
+    linkedThreads: ReadonlyArray<{ readonly threadId: ThreadId; readonly title: string }>,
     signal: AbortSignal,
   ): Promise<void> {
     if (this.#recordDelivery === undefined) return;
@@ -3702,7 +3702,7 @@ export class CodeProjectPullRequestService {
     const viewedOnly = threadOnlyViewedPullRequest(thread, pullRequest, same);
     const byPerson = threadOpenedPullRequestByPerson(thread, pullRequest, same);
     return {
-      threadId: decodeCodeThreadId(thread.threadId),
+      threadId: decodeThreadId(thread.threadId),
       title: thread.title,
       ...(viewedOnly ? { viewedOnly: true as const } : {}),
       ...(byPerson
@@ -3715,7 +3715,7 @@ export class CodeProjectPullRequestService {
     repository: Extract<CodeProjectPullRequestConnection, { kind: "connected" }>,
     canonicalOwner: string,
     canonicalName: string,
-    linkedThreads: ReadonlyArray<{ readonly threadId: CodeThreadId; readonly title: string }>,
+    linkedThreads: ReadonlyArray<{ readonly threadId: ThreadId; readonly title: string }>,
     allThreads: ReadonlyArray<CodeProjectLinkedThreadFact>,
   ): { readonly owner: string; readonly name: string } | undefined {
     const differs = (owner: string, name: string) =>
@@ -4137,7 +4137,7 @@ function summarizeObservedReviews(
   return reviews.length === 0 ? "none" : "unknown";
 }
 
-function openRowsForThread(rows: ReadonlyArray<CodeProjectPullRequestRow>, threadId: CodeThreadId) {
+function openRowsForThread(rows: ReadonlyArray<CodeProjectPullRequestRow>, threadId: ThreadId) {
   return rows.filter(
     (row) =>
       (row.state === "open" || row.state === "unknown") &&

@@ -8,7 +8,7 @@ import {
   type CodeFileListingEntry,
   type CodeFileListingResult,
   type CodeRelativePath,
-  type CodeThreadId,
+  type ThreadId,
 } from "@octant/contracts";
 import { classifyPathContainment } from "@octant/domain";
 import {
@@ -35,7 +35,7 @@ import { MAX_EDITABLE_CODE_FILE_BYTES } from "./codeFileService";
 const SKIPPED_DIRECTORIES: ReadonlySet<string> = new Set([".git", "node_modules"]);
 
 export interface CodeFileListingRequest {
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly checkoutId: CodeCheckoutId;
   /** Canonical host path of the checkout this thread is bound to. */
   readonly rootPath: string;
@@ -167,7 +167,7 @@ export class CodeFileListingService {
      * depth or entry budget is spent, hiding the files that came after it.
      */
     readonly visited: Set<string>;
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly checkoutId: CodeCheckoutId;
     readonly signal?: AbortSignal;
   }): Promise<boolean> {

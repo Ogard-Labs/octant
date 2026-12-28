@@ -43,7 +43,7 @@ import {
   ProviderInstance,
   decodeAutomationId,
   decodeWindowId,
-  decodeWorkThreadId,
+  decodeThreadId,
   type AutomationThreadRun,
 } from "@octant/contracts";
 import {
@@ -431,7 +431,7 @@ describe("file input reconciliation on the host routine owner", () => {
         execute: async (_scope, raw) => {
           if (typeof raw !== "object" || raw === null || !("threadId" in raw))
             throw new Error("Missing ordinary thread creation");
-          return { kind: "thread-created", thread: { id: decodeWorkThreadId(raw.threadId) } };
+          return { kind: "thread-created", thread: { id: decodeThreadId(raw.threadId) } };
         },
       },
       turns: {

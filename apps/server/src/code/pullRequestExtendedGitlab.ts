@@ -8,7 +8,7 @@
  * agent here, in GitLab results only, so the description every agent reads
  * stays the same.
  */
-import type { CodeThreadId, EventActor, ProjectId, WindowId } from "@octant/contracts";
+import type { ThreadId, EventActor, ProjectId, WindowId } from "@octant/contracts";
 import {
   gitlabRefusalOf,
   type GitlabAgentMerge,
@@ -131,7 +131,7 @@ async function chosenNumber(
   gitlab: PullRequestExtendedGitlab,
   input: {
     readonly windowId: WindowId;
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly number?: number;
   },
   action: "review" | "comment" | "thread-resolve" | "update",

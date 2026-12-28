@@ -5,7 +5,7 @@ import {
   WorkRequestCommandResult,
   WorkRequestFailure,
   WorkRequestList,
-  type WorkThreadId,
+  type ThreadId,
   type ProjectId,
   decodeHostAnswer,
   APPROVAL_ANSWERS_READ,
@@ -18,11 +18,7 @@ export interface WorkRequestClientOptions {
 }
 
 export interface WorkRequestClient {
-  list(
-    projectId: ProjectId,
-    threadId?: WorkThreadId,
-    signal?: AbortSignal,
-  ): Promise<WorkRequestList>;
+  list(projectId: ProjectId, threadId?: ThreadId, signal?: AbortSignal): Promise<WorkRequestList>;
   execute(command: WorkRequestCommand): Promise<WorkRequestCommandResult>;
 }
 

@@ -1,11 +1,11 @@
 import { DockBarTestHost } from "../shell/dockBarHost.test-support";
-import type { CodeCheckoutId, CodeFileListingResult, CodeThreadId } from "@octant/contracts";
+import type { CodeCheckoutId, CodeFileListingResult, ThreadId } from "@octant/contracts";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { CodeFileExplorerPanel } from "./CodeFileExplorerPanel";
 
-const threadId = "00000000-0000-4000-8000-000000000901" as CodeThreadId;
+const threadId = "00000000-0000-4000-8000-000000000901" as ThreadId;
 const checkoutId = "00000000-0000-4000-8000-000000000902" as CodeCheckoutId;
 const fileId = "00000000-0000-4000-8000-000000000903";
 

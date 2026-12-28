@@ -2,11 +2,11 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  decodeChatThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeThreadWorkItemId,
   type AggregateVersion,
   type ChatThread,
-  type ChatThreadId,
   type ThreadWorkItemId,
 } from "@octant/contracts";
 import { afterEach, describe, expect, it } from "vitest";
@@ -55,7 +55,7 @@ function openConnection(): SqliteConnection {
 
 function thread(overrides: Partial<ChatThread> = {}): ChatThread {
   return {
-    id: decodeChatThreadId(ids.thread),
+    id: decodeThreadId(ids.thread),
     title: "Work list thread",
     lifecycle: "active",
     providerInstanceId: ids.provider,
@@ -111,7 +111,7 @@ function fixture(options?: {
       updatedAt: now,
     }),
     readChatSettings: () => undefined,
-    readChatThread: (threadId: ChatThreadId) =>
+    readChatThread: (threadId: ThreadId) =>
       String(threadId) === ids.thread
         ? thread({ lifecycle: options?.lifecycle ?? "active" })
         : undefined,
@@ -161,7 +161,7 @@ describe("ThreadWorkService", () => {
     await expect(
       service.execute({
         kind: "add-chat-work-item",
-        threadId: decodeChatThreadId(ids.thread),
+        threadId: decodeThreadId(ids.thread),
         expectedVersion: 0 as AggregateVersion,
         itemId: itemId("workItemA"),
         title: "Blocked",
@@ -179,7 +179,7 @@ describe("ThreadWorkService", () => {
     "rejects work and follow-up mutations on a %s thread",
     async (lifecycle) => {
       const { service, persistence } = fixture({ lifecycle });
-      const threadId = decodeChatThreadId(ids.thread);
+      const threadId = decodeThreadId(ids.thread);
       const before = persistence.connection
         .prepare("SELECT COUNT(*) AS count FROM event_journal")
         .get() as { readonly count: number };
@@ -214,7 +214,7 @@ describe("ThreadWorkService", () => {
 
   it("persists work items with stable ordering and rejects stale edits", async () => {
     const { service } = fixture();
-    const threadId = decodeChatThreadId(ids.thread);
+    const threadId = decodeThreadId(ids.thread);
 
     await service.execute({
       kind: "add-chat-work-item",
@@ -256,7 +256,7 @@ describe("ThreadWorkService", () => {
 
   it("keeps completed follow-up stable for replayed triggers and reopens on a newer edge", async () => {
     const { service } = fixture();
-    const threadId = decodeChatThreadId(ids.thread);
+    const threadId = decodeThreadId(ids.thread);
 
     await service.observeTrigger(trigger(5, "Blocked on approval", ids.triggerEvent));
     await service.execute({
@@ -346,7 +346,7 @@ describe("ThreadWorkService", () => {
 
   it("attributes observed triggers to system actors and explicit commands to local-user", async () => {
     const { persistence, service } = fixture();
-    const threadId = decodeChatThreadId(ids.thread);
+    const threadId = decodeThreadId(ids.thread);
 
     await service.observeTrigger(trigger(4, "Blocked on approval", ids.triggerEvent));
     await service.execute({
@@ -439,7 +439,7 @@ function trigger(
   sourceEventId: string,
 ): ThreadFollowUpTriggerObservation {
   return {
-    threadId: decodeChatThreadId(ids.thread),
+    threadId: decodeThreadId(ids.thread),
     sourceEventId,
     sourceSequence: sequence,
     reason,

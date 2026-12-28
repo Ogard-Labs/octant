@@ -15,7 +15,7 @@ import {
   ChatCommandResult,
   type ChatEventFrame,
   ChatFailure,
-  type ChatThreadId,
+  type ThreadId,
   ChatThreadView,
   ChatThreadWindow,
   type ChatThreadWindowRequest,
@@ -30,7 +30,7 @@ import { ChatNdjsonFailure, iterateChatEventNdjson } from "./chatNdjsonStream";
 export { MAX_CHAT_NDJSON_LINE_BYTES };
 
 export interface ChatAttachmentUpload {
-  readonly threadId: ChatThreadId;
+  readonly threadId: ThreadId;
   readonly attachmentId: ChatAttachment["id"];
   readonly displayName: string;
   readonly mediaType: string;
@@ -38,7 +38,7 @@ export interface ChatAttachmentUpload {
 }
 
 export interface ChatAttachmentDiscard {
-  readonly threadId: ChatThreadId;
+  readonly threadId: ThreadId;
   readonly attachmentId: ChatAttachment["id"];
 }
 
@@ -68,7 +68,7 @@ export interface ChatClient {
   }): Promise<ChatArchivedThreads>;
   search(query: string): Promise<ReadonlyArray<ChatBootstrap["threads"][number]>>;
   searchTranscript(query: string): Promise<ChatTranscriptSearch>;
-  thread(threadId: ChatThreadId): Promise<ChatThreadView>;
+  thread(threadId: ThreadId): Promise<ChatThreadView>;
   /**
    * One page of the thread's active turns: the newest, or the page before,
    * after, or ending with one turn. A host without the route answers 404,
@@ -76,7 +76,7 @@ export interface ChatClient {
    * `thread`.
    */
   threadWindow(
-    threadId: ChatThreadId,
+    threadId: ThreadId,
     request: ChatThreadWindowRequest,
     signal?: AbortSignal,
   ): Promise<ChatThreadWindow>;
@@ -95,11 +95,11 @@ export interface ChatClient {
    */
   attachmentThumbnail(input: ChatAttachmentDiscard): Promise<Blob>;
   /** Resolves a file path cited in a Chat reply read-only through host policy. */
-  openCitedFile?(threadId: ChatThreadId, path: string): Promise<ChatCitedFileResult>;
+  openCitedFile?(threadId: ThreadId, path: string): Promise<ChatCitedFileResult>;
   /** Reads staged bytes for a read-only cited host file opened from Chat. */
   citedFileContent?(contentId: string): Promise<Uint8Array>;
   subscribe(
-    threadId: ChatThreadId,
+    threadId: ThreadId,
     afterSequence: number,
     signal: AbortSignal,
   ): AsyncIterable<ChatEventFrame>;
@@ -381,7 +381,7 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
 
 async function* parseNdjsonFrames(
   responsePromise: Promise<Response>,
-  threadId: ChatThreadId,
+  threadId: ThreadId,
   afterSequence: number,
   signal: AbortSignal,
 ): AsyncGenerator<ChatEventFrame> {

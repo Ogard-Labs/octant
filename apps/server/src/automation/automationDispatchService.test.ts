@@ -10,7 +10,7 @@ import {
   decodeCodeThread,
   CodeConversationTurn,
   decodeChatSubmissionId,
-  decodeChatThreadId,
+  decodeThreadId,
   ReplayCursor,
   type ChatAttemptOutcome,
   type AutomationThreadDefinition,
@@ -70,7 +70,6 @@ import {
   hydrateWorkTurnProjectionFromJournal,
 } from "../work/workTurnProjection";
 import { createAutomationWorkDispatchPort } from "./automationWorkDispatchPort";
-import { decodeWorkThreadId } from "@octant/contracts";
 import {
   decodeStartWorkThreadTurnCommand,
   decodeWorkTurnRequestId,
@@ -376,7 +375,7 @@ async function persistedWorkRoutine(
         execute: async (_scope, raw) => {
           if (typeof raw !== "object" || raw === null || !("threadId" in raw))
             throw new Error("Missing actual created thread identity");
-          return { kind: "thread-created", thread: { id: decodeWorkThreadId(raw.threadId) } };
+          return { kind: "thread-created", thread: { id: decodeThreadId(raw.threadId) } };
         },
       },
       turns: {
@@ -1666,9 +1665,7 @@ describe("AutomationDispatchService", () => {
         resolveFacts: () => matchingFacts(definition),
         now: () => "2026-08-10T13:00:20.000Z" as UtcTimestamp,
       }).dispatchNow(definition.id, run.id);
-      const threadId = decodeChatThreadId(
-        automationThreadIdForOccurrence(String(run.occurrenceKey)),
-      );
+      const threadId = decodeThreadId(automationThreadIdForOccurrence(String(run.occurrenceKey)));
       const thread = { id: threadId, projectId: definition.projectId };
       type Attempts = ReadonlyArray<{ readonly outcome: ChatAttemptOutcome }>;
       // A turn the person sent into the thread is not the routine's turn.

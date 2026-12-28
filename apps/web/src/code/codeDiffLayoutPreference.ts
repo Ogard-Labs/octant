@@ -1,4 +1,5 @@
-import type { CodeDiffLayout, CodeThreadId } from "@octant/contracts/code";
+import type { ThreadId } from "@octant/contracts/thread-id";
+import type { CodeDiffLayout } from "@octant/contracts/code";
 
 export const CODE_DIFF_LAYOUT_STORAGE_KEY = "octant.code.diff-layout.v1";
 
@@ -7,7 +8,7 @@ export const CODE_DIFF_LAYOUT_STORAGE_KEY = "octant.code.diff-layout.v1";
  * Missing or unreadable storage is the Settings default, not a hard failure.
  */
 export function readCodeDiffLayout(
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   storage: Pick<Storage, "getItem"> | undefined = defaultStorage(),
 ): CodeDiffLayout | undefined {
   const stored = readStoredLayouts(storage);
@@ -17,7 +18,7 @@ export function readCodeDiffLayout(
 }
 
 export function writeCodeDiffLayout(
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   layout: CodeDiffLayout,
   storage: Pick<Storage, "getItem" | "setItem"> | undefined = defaultStorage(),
 ): void {
@@ -38,7 +39,7 @@ export function writeCodeDiffLayout(
  * Storing the default instead would pin the thread to today's default.
  */
 export function clearCodeDiffLayout(
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   storage: Pick<Storage, "getItem" | "setItem"> | undefined = defaultStorage(),
 ): void {
   if (storage === undefined) return;

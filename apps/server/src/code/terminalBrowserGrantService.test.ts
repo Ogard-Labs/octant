@@ -10,7 +10,7 @@ import {
   ReplayCursor,
   decodeBrowserThreadId,
   decodeCodeTerminalId,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeWindowId,
   type BrowserThreadId,
   type CodeThread,
@@ -61,8 +61,8 @@ const hostActor = {
 const windowId = decodeWindowId(ids.window);
 const terminalA = decodeCodeTerminalId(ids.terminalA);
 const terminalB = decodeCodeTerminalId(ids.terminalB);
-const threadA = decodeCodeThreadId(ids.threadA);
-const threadB = decodeCodeThreadId(ids.threadB);
+const threadA = decodeThreadId(ids.threadA);
+const threadB = decodeThreadId(ids.threadB);
 
 const directories: string[] = [];
 const cleanups: Array<() => Promise<void>> = [];
@@ -399,7 +399,7 @@ describe("terminal Browser grant", () => {
     ["a paired device", { caller: "remote-device" as const }, "not-local-window"],
     [
       "an unknown thread, or a Work or Chat one",
-      { threadId: decodeCodeThreadId(ids.otherWindow) },
+      { threadId: decodeThreadId(ids.otherWindow) },
       "not-a-code-thread",
     ],
     [

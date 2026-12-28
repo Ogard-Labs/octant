@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  decodeChatThreadId,
+  decodeThreadId,
   decodeChatTurnId,
   type AggregateVersion,
   type ChatThread,
@@ -50,7 +50,7 @@ function openConnection(): SqliteConnection {
 
 function thread(): ChatThread {
   return {
-    id: decodeChatThreadId(ids.thread),
+    id: decodeThreadId(ids.thread),
     title: "Pooled thread",
     lifecycle: "active",
     providerInstanceId: ids.providerA,
@@ -131,7 +131,7 @@ function baseInput(
   const candidateA = candidate(ids.providerA, "model-a");
   const candidateB = candidate(ids.providerB, "model-b");
   return {
-    threadId: decodeChatThreadId(ids.thread),
+    threadId: decodeThreadId(ids.thread),
     turnId: decodeChatTurnId(turnId),
     request: {
       pool: {

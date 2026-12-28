@@ -1,10 +1,10 @@
-import { decodeCodeThreadId } from "@octant/contracts";
+import { decodeThreadId } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { createCleanedUpWorktrees } from "./cleanedUpWorktrees";
 import type { ManagedWorktreeReceipt } from "./managedWorktreeReceiptStore";
 import type { ManagedWorktreeReclaimResult } from "./managedWorktreeReclaim";
 
-const threadId = decodeCodeThreadId("77000000-0000-4000-8000-000000000001");
+const threadId = decodeThreadId("77000000-0000-4000-8000-000000000001");
 const receiptId = "77000000-0000-4000-8000-000000000002";
 
 function receipt(

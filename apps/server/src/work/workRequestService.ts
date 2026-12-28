@@ -14,7 +14,7 @@ import {
   type WorkRequestFrame,
   type WorkRequestId,
   type WorkRequestRecordInput,
-  type WorkThreadId,
+  type ThreadId,
   type ProjectId,
   type ProviderInstanceId,
   type ProviderSessionId,
@@ -36,13 +36,13 @@ export interface WorkRequestProjectPort {
   /** Returns true only while a Work Project can receive new requests. */
   isActiveWorkProject(projectId: ProjectId): boolean;
   workCanonicalRoot(projectId: ProjectId): string | undefined;
-  threadProjectId(threadId: WorkThreadId): ProjectId | undefined;
-  threadProviderInstanceId(threadId: WorkThreadId): ProviderInstanceId | undefined;
+  threadProjectId(threadId: ThreadId): ProjectId | undefined;
+  threadProviderInstanceId(threadId: ThreadId): ProviderInstanceId | undefined;
   /**
    * The thread's posture now, as `approvalPostureOf` reads it, or undefined
    * when the thread cannot be read.
    */
-  threadApprovalPosture(threadId: WorkThreadId): string | undefined;
+  threadApprovalPosture(threadId: ThreadId): string | undefined;
 }
 
 export interface WorkRequestEventStorePort {
@@ -88,7 +88,7 @@ export interface WorkApprovalKeptForSession {
  */
 export interface WorkRequestDeclineReasonPort {
   record(input: {
-    readonly threadId: WorkThreadId;
+    readonly threadId: ThreadId;
     readonly body: string;
     readonly actor: typeof EventActor.Type;
   }): void;
@@ -140,13 +140,13 @@ export interface WorkRequestProviderSessionPort {
  */
 export interface WorkRequestLevelChangePort {
   change(input: {
-    readonly threadId: WorkThreadId;
+    readonly threadId: ThreadId;
     readonly kind: "enter-plan" | "exit-plan";
     readonly actor: typeof EventActor.Type;
   }): { readonly status: "changed" } | { readonly status: "refused"; readonly message: string };
-  endTurn(threadId: WorkThreadId): void;
+  endTurn(threadId: ThreadId): void;
   /** The running turn entered Plan in place: what it may do is Plan's from now on. */
-  enteredPlanInPlace?(threadId: WorkThreadId): void;
+  enteredPlanInPlace?(threadId: ThreadId): void;
   /**
    * Verifies that any proposed ThreadPlan revision attached to an exit-plan
    * request is still current before the thread leaves Plan.
@@ -891,14 +891,14 @@ export class WorkRequestService {
   }
 
   /** Pending requests for a Project, most recently requested first. */
-  listPending(projectId: ProjectId, threadId?: WorkThreadId): ReadonlyArray<WorkRequest> {
+  listPending(projectId: ProjectId, threadId?: ThreadId): ReadonlyArray<WorkRequest> {
     const pending = this.#projection.listPending(projectId, threadId);
     if (pending.length === 0 || !this.#projects.isActiveWorkProject(projectId)) return [];
     return pending.filter((request) => !this.#providerAuthorityDenied(request));
   }
 
   /** All requests (pending or settled) for one Project-scoped Work thread. */
-  listForThread(projectId: ProjectId, threadId: WorkThreadId): ReadonlyArray<WorkRequest> {
+  listForThread(projectId: ProjectId, threadId: ThreadId): ReadonlyArray<WorkRequest> {
     if (!this.#projects.isActiveWorkProject(projectId)) return [];
     return this.#projection
       .listForThread(projectId, threadId)
@@ -1164,7 +1164,7 @@ export class WorkRequestService {
   }
 
   #findByProviderCallbackId(
-    threadId: WorkThreadId,
+    threadId: ThreadId,
     providerInstanceId: ProviderInstanceId,
     providerSessionId: ProviderSessionId,
     providerCallbackId: string,

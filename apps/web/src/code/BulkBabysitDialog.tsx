@@ -2,7 +2,7 @@ import type { CodeClient } from "@octant/client-runtime";
 import type {
   CodeProjectPullRequestRow,
   CodeProjectPullRequestForgeTarget,
-  CodeThreadId,
+  ThreadId,
 } from "@octant/contracts";
 import { useId, useRef, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -106,7 +106,7 @@ interface StartResult {
 export function BulkBabysitDialog(props: {
   readonly rows: ReadonlyArray<CodeProjectPullRequestRow>;
   readonly client: BabysitClient;
-  readonly threadId?: CodeThreadId;
+  readonly threadId?: ThreadId;
   readonly onClose: () => void;
 }) {
   const titleId = useId();

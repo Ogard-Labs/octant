@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import type { CodeClient } from "@octant/client-runtime/code-client";
-import type { CodeCheckoutId, CodeThreadId } from "@octant/contracts";
+import type { CodeCheckoutId, ThreadId } from "@octant/contracts";
 import { observeCodeBranchState, switchCodeBranch } from "./switchCodeBranch";
 
 const scope = {
   checkoutId: "checkout-1" as CodeCheckoutId,
-  threadId: "thread-1" as CodeThreadId,
+  threadId: "thread-1" as ThreadId,
 };
 
 const request = {

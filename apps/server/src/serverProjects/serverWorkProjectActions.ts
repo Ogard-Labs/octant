@@ -1,5 +1,5 @@
 import { posix } from "node:path";
-import type { ProjectId, WindowId, WorkThreadId } from "@octant/contracts";
+import type { ProjectId, WindowId, ThreadId } from "@octant/contracts";
 import type { WindowReach } from "@octant/domain/shell-policy";
 import type { WorkThread } from "@octant/contracts/work-threads";
 import { workThreadAccessOf } from "@octant/domain";
@@ -11,7 +11,7 @@ import type { ServerWorkActionTask } from "./serverProjectActions";
 /** A person's saved action uses the Work task's real server binding, never a local Project stand-in. */
 export function createServerWorkActionTask(options: {
   readonly store: Pick<ServerProjectStore, "workProject">;
-  readonly readThread: (id: WorkThreadId) => WorkThread | undefined;
+  readonly readThread: (id: ThreadId) => WorkThread | undefined;
   readonly workspace: (id: WindowId) => WindowReach | undefined;
   readonly isWindowLive: (id: WindowId) => boolean;
   readonly isPersonPairedDevice?: (id: WindowId) => boolean;
@@ -19,7 +19,7 @@ export function createServerWorkActionTask(options: {
 }): (
   windowId: WindowId,
   projectId: ProjectId,
-  threadId: WorkThreadId,
+  threadId: ThreadId,
 ) => Promise<ServerWorkActionTask | undefined> {
   const authorityOf = (thread: WorkThread) =>
     JSON.stringify({

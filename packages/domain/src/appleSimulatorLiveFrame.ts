@@ -1,5 +1,5 @@
 import type { AppleBuildEvidence, AppleSimulatorId, AppleSimulatorRecord } from "@octant/contracts";
-import type { CodeCheckoutId, CodeThreadId } from "@octant/contracts";
+import type { CodeCheckoutId, ThreadId } from "@octant/contracts";
 
 export const APPLE_HOST_RESTART_RECONCILIATION_NOTE =
   "Apple action was interrupted by a host restart and reconciled without claiming success.";
@@ -65,9 +65,9 @@ export interface AppleSimulatorLiveFrameInput {
   readonly toolchainAvailable: boolean;
   readonly frameAttach: AppleSimulatorLiveFrameAttach;
   readonly simulators: ReadonlyArray<AppleSimulatorRecord>;
-  readonly boundThreadId: CodeThreadId;
+  readonly boundThreadId: ThreadId;
   readonly boundCheckoutId: CodeCheckoutId;
-  readonly visibleThreadId: CodeThreadId;
+  readonly visibleThreadId: ThreadId;
   readonly visibleCheckoutId: CodeCheckoutId;
   readonly restartReconciled: boolean;
   readonly latestScreenshot?: {

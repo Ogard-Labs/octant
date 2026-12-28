@@ -6,13 +6,11 @@ import { createWorkTurnClient } from "@octant/client-runtime/work-turn-client";
 import type { SeesImagesAvailability } from "@octant/contracts";
 import {
   decodeChatAttachmentId,
-  decodeChatThreadId,
+  decodeThreadId,
   decodeCodeAttachmentId,
   decodeCodeAttachmentMediaType,
-  decodeCodeThreadId,
   decodeWorkAttachmentId,
   decodeWorkAttachmentMediaType,
-  decodeWorkThreadId,
 } from "@octant/contracts";
 import type { OctantMode } from "@octant/contracts/modes";
 import type { PickerGroup } from "@octant/domain";
@@ -110,7 +108,7 @@ export function createCanvasTurnPictures(port: {
     switch (mode) {
       case "chat":
         chat ??= createChatClient(options);
-        return threadModel((await chat.thread(decodeChatThreadId(threadId))).thread);
+        return threadModel((await chat.thread(decodeThreadId(threadId))).thread);
       case "work": {
         workThreads ??= createWorkThreadClient(options);
         if (workThreads.thread === undefined)
@@ -119,7 +117,7 @@ export function createCanvasTurnPictures(port: {
       }
       case "code":
         code ??= createCodeClient(options);
-        return threadModel((await code.thread(decodeCodeThreadId(threadId))).thread);
+        return threadModel((await code.thread(decodeThreadId(threadId))).thread);
     }
   };
   return {
@@ -141,7 +139,7 @@ export function createCanvasTurnPictures(port: {
         case "chat":
           chat ??= createChatClient(options);
           await chat.upload({
-            threadId: decodeChatThreadId(input.threadId),
+            threadId: decodeThreadId(input.threadId),
             attachmentId: decodeChatAttachmentId(attachmentId),
             displayName,
             mediaType: PNG,
@@ -151,7 +149,7 @@ export function createCanvasTurnPictures(port: {
         case "work":
           work ??= createWorkTurnClient(options);
           await work.putAttachment({
-            threadId: decodeWorkThreadId(input.threadId),
+            threadId: decodeThreadId(input.threadId),
             attachmentId: decodeWorkAttachmentId(attachmentId),
             displayName,
             mediaType: decodeWorkAttachmentMediaType(PNG),
@@ -161,7 +159,7 @@ export function createCanvasTurnPictures(port: {
         case "code":
           code ??= createCodeClient(options);
           await code.putAttachment({
-            threadId: decodeCodeThreadId(input.threadId),
+            threadId: decodeThreadId(input.threadId),
             attachmentId: decodeCodeAttachmentId(attachmentId),
             displayName,
             mediaType: decodeCodeAttachmentMediaType(PNG),
@@ -175,21 +173,21 @@ export function createCanvasTurnPictures(port: {
         case "chat":
           chat ??= createChatClient(options);
           await chat.discard({
-            threadId: decodeChatThreadId(input.threadId),
+            threadId: decodeThreadId(input.threadId),
             attachmentId: decodeChatAttachmentId(input.attachmentId),
           });
           return;
         case "work":
           work ??= createWorkTurnClient(options);
           await work.discardAttachment(
-            decodeWorkThreadId(input.threadId),
+            decodeThreadId(input.threadId),
             decodeWorkAttachmentId(input.attachmentId),
           );
           return;
         case "code":
           code ??= createCodeClient(options);
           await code.discardAttachment(
-            decodeCodeThreadId(input.threadId),
+            decodeThreadId(input.threadId),
             decodeCodeAttachmentId(input.attachmentId),
           );
           return;

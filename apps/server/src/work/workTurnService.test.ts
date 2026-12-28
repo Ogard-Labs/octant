@@ -101,7 +101,7 @@ import {
   decodeWorkThreadTranscript,
   decodeWorkTurnAccepted,
   decodeWorkThread,
-  decodeWorkThreadId,
+  decodeThreadId,
   decodeWorkTurnId,
   decodeWorkTurnRequestId,
   decodeProjectId,
@@ -169,7 +169,7 @@ const now = "2026-08-11T12:00:00.000Z" as UtcTimestamp;
 const ids = {
   window: decodeWindowId("72000000-0000-4000-8000-000000000001"),
   project: decodeProjectId("72000000-0000-4000-8000-000000000002"),
-  thread: decodeWorkThreadId("72000000-0000-4000-8000-000000000004"),
+  thread: decodeThreadId("72000000-0000-4000-8000-000000000004"),
   provider: "72000000-0000-4000-8000-000000000005",
   binding: "72000000-0000-4000-8000-000000000008",
   request: decodeWorkTurnRequestId("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
@@ -2268,12 +2268,12 @@ describe("WorkTurnService", () => {
               providerInstanceId: decodeProviderInstanceId(ids.provider),
               modelId: decodeProviderModelId("model-a"),
             }),
-            turnRunning: (threadId) => fixture.service.isTurnActive(decodeWorkThreadId(threadId)),
+            turnRunning: (threadId) => fixture.service.isTurnActive(decodeThreadId(threadId)),
             conversation: (threadId) =>
-              fixture.service.sessionCompactionConversation(decodeWorkThreadId(threadId)),
+              fixture.service.sessionCompactionConversation(decodeThreadId(threadId)),
             scratchRoot: async () => root,
             settled: (threadId, settled) =>
-              fixture.service.compactionSettled(decodeWorkThreadId(threadId), settled),
+              fixture.service.compactionSettled(decodeThreadId(threadId), settled),
           },
         },
         modeEnabled: () => true,
@@ -7083,7 +7083,7 @@ describe("WorkTurnService", () => {
       authority: startCommand().authority as never,
       providerSessionId: ids.session as never,
       carriedFrom: {
-        threadId: decodeWorkThreadId("72000000-0000-4000-8000-000000000044"),
+        threadId: decodeThreadId("72000000-0000-4000-8000-000000000044"),
         requestId: decodeWorkTurnRequestId("44444444-4444-4444-8444-444444444444"),
       },
       prompt: "Draft the source brief",
@@ -7341,7 +7341,7 @@ describe("WorkTurnService", () => {
           dataDirectory: root,
           sourceCurrent: (reference) => reference.source.threadId === String(ids.thread),
           read: (reference) =>
-            store.read(decodeWorkThreadId(reference.source.threadId), {
+            store.read(decodeThreadId(reference.source.threadId), {
               attachmentId: decodeWorkAttachmentId(reference.source.attachmentId),
               byteLength: reference.byteLength,
               digest: reference.digest,
@@ -9810,7 +9810,7 @@ describe("continuing a Work turn a restart cut off", () => {
     const [ownedCut] = before.projection.markInterruptedOnRestart(restartedAt);
     const accepted = before.projection.lookup(ids.request);
     if (ownedCut === undefined || accepted === undefined) throw new Error("Expected a cut turn.");
-    const otherThreadId = decodeWorkThreadId("72000000-0000-4000-8000-000000000014");
+    const otherThreadId = decodeThreadId("72000000-0000-4000-8000-000000000014");
     const otherCut = {
       ...ownedCut,
       threadId: otherThreadId,

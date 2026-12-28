@@ -2,8 +2,8 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CodeClient } from "@octant/client-runtime/code-client";
+import { decodeThreadId } from "@octant/contracts/thread-id";
 import {
-  decodeCodeThreadId,
   decodeCodeCheckoutId,
   decodeCodeFileId,
   decodeCodeProjectFilePath,
@@ -17,7 +17,7 @@ import {
 import { decodeCodeEvidenceReference } from "@octant/contracts/code-operations";
 import { MonacoEditorPane } from "./MonacoEditorPane";
 import type { MonacoAdapterRuntime } from "./MonacoEditorAdapter";
-const threadId = decodeCodeThreadId("20000000-0000-4000-8000-000000000001");
+const threadId = decodeThreadId("20000000-0000-4000-8000-000000000001");
 const checkoutId = decodeCodeCheckoutId("30000000-0000-4000-8000-000000000001");
 const fileId = decodeCodeFileId("60000000-0000-4000-8000-000000000001");
 const path = decodeCodeProjectFilePath("b.ts");
@@ -429,7 +429,7 @@ describe("references in the actual Code editor pane", () => {
             {...props}
             file={{
               ...f.file,
-              threadId: decodeCodeThreadId("20000000-0000-4000-8000-000000000002"),
+              threadId: decodeThreadId("20000000-0000-4000-8000-000000000002"),
             }}
           />,
         );

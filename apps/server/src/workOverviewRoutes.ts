@@ -1,11 +1,11 @@
 import {
   decodeWorkOverviewProjection,
   decodeProjectId,
-  decodeWorkThreadId,
+  decodeThreadId,
+  type ThreadId,
   type WorkOverviewItem,
   type WorkOverviewProjection,
   type WorkRequest,
-  type WorkThreadId,
   type Workflow,
   type ProjectId,
   type WindowId,
@@ -25,7 +25,7 @@ const HEADERS = "content-type, x-octant-window-capability";
 
 export interface WorkOverviewWorkflowSource {
   readonly listByProject: (projectId: ProjectId) => ReadonlyArray<Workflow>;
-  readonly hasActiveForThread?: (projectId: ProjectId, threadId: WorkThreadId) => boolean;
+  readonly hasActiveForThread?: (projectId: ProjectId, threadId: ThreadId) => boolean;
 }
 
 export interface WorkOverviewRequestsPort {
@@ -118,7 +118,7 @@ export function createWorkOverviewRouteHandler(dependencies: WorkOverviewRouteDe
       workflowSource?.hasActiveForThread === undefined
         ? undefined
         : (threadId) =>
-            workflowSource.hasActiveForThread?.(projectId, decodeWorkThreadId(threadId)) ?? false,
+            workflowSource.hasActiveForThread?.(projectId, decodeThreadId(threadId)) ?? false,
       dependencies.requests.listPending(projectId),
     );
     const [status, folder] = await Promise.all([

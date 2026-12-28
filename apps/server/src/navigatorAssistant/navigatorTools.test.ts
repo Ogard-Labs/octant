@@ -3,7 +3,7 @@ import {
   NAVIGATOR_TOOL_NAME,
   decodeNavigatorProposalId,
   type AggregateVersion,
-  type ChatThreadId,
+  type ThreadId,
   type ShellSettings,
   type WindowId,
 } from "@octant/contracts";
@@ -16,7 +16,7 @@ import { createNavigatorTools, type NavigatorThreadTarget } from "./navigatorToo
 
 const windowId = "f0000000-0000-4000-8000-0000000000ff" as WindowId;
 const otherWindow = "f0000000-0000-4000-8000-0000000000aa" as WindowId;
-const navigatorThread = "c0000000-0000-4000-8000-000000000001" as ChatThreadId;
+const navigatorThread = "c0000000-0000-4000-8000-000000000001" as ThreadId;
 const reference = "c0000000-0000-4000-8000-000000000002@a0000000-0000-4000-8000-000000000001";
 const target: NavigatorThreadTarget = {
   threadId: "c0000000-0000-4000-8000-000000000002",

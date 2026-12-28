@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { decodeCodeThreadId, decodeProjectId } from "@octant/contracts";
+import { decodeThreadId, decodeProjectId } from "@octant/contracts";
 import type { LanguageServerHostPlatform } from "@octant/domain";
 import { foldersHoldCoveredFile } from "./codeLanguageCoverage";
 import { CodeLanguageService, type CodeLanguageServerComponent } from "./codeLanguageService";
@@ -76,7 +76,7 @@ describe("Code language reads offered to agents", () => {
     expect(service([]).servesAgentsIn([typed])).toBe(false);
     // Below Full access, a `repo-tooling` server counts only once it runs, and none does here.
     const projectId = decodeProjectId("40000000-0000-4000-8000-000000000001");
-    const threadId = decodeCodeThreadId("20000000-0000-4000-8000-000000000001");
+    const threadId = decodeThreadId("20000000-0000-4000-8000-000000000001");
     const tooling = service([server(["python"], "repo-tooling")]);
     expect(tooling.servesAgentsIn([python])).toBe(false);
     expect(tooling.servesAgentsIn([python], { projectId, posture: "plan", threadId })).toBe(false);
@@ -93,7 +93,7 @@ describe("Code language reads offered to agents", () => {
     const python = checkout({ "pyproject.toml": "", "src/app/main.py": "print(1)\n" });
     const typed = checkout({ "src/index.ts": "export {};\n" });
     const projectId = decodeProjectId("40000000-0000-4000-8000-000000000001");
-    const threadId = decodeCodeThreadId("20000000-0000-4000-8000-000000000001");
+    const threadId = decodeThreadId("20000000-0000-4000-8000-000000000001");
     const tooling = server(["python"], "repo-tooling");
 
     expect(

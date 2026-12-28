@@ -1,9 +1,5 @@
-import type {
-  ChatThreadId,
-  ThreadFollowUp,
-  ThreadWorkCommand,
-  ThreadWorkItem,
-} from "@octant/contracts/chat";
+import type { ThreadId } from "@octant/contracts/thread-id";
+import type { ThreadFollowUp, ThreadWorkCommand, ThreadWorkItem } from "@octant/contracts/chat";
 import type { AggregateVersion, UtcTimestamp } from "@octant/contracts/events";
 
 export type ThreadWorkPolicyRejectionCode =
@@ -33,7 +29,7 @@ function reject(code: ThreadWorkPolicyRejectionCode, message: string): never {
 }
 
 export interface ThreadWorkList {
-  readonly threadId: ChatThreadId;
+  readonly threadId: ThreadId;
   readonly version: AggregateVersion;
   readonly items: ReadonlyArray<ThreadWorkItem>;
 }
@@ -71,7 +67,7 @@ function assertExpectedVersion(list: ThreadWorkList, expectedVersion: AggregateV
   }
 }
 
-function assertThreadMatch(list: ThreadWorkList, threadId: ChatThreadId): void {
+function assertThreadMatch(list: ThreadWorkList, threadId: ThreadId): void {
   if (list.threadId !== threadId) {
     reject("thread-mismatch", "Command threadId does not match work list");
   }
@@ -335,7 +331,7 @@ function normalizeReason(reason: string): string {
 }
 
 export function evaluateFollowUpTrigger(
-  threadId: ChatThreadId,
+  threadId: ThreadId,
   current: ThreadFollowUp | undefined,
   trigger: FollowUpTrigger,
 ): ThreadFollowUp {

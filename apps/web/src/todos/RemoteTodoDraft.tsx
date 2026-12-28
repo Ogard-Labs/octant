@@ -14,7 +14,7 @@ import {
   decodeChatSubmissionId,
   decodeWorkAttachmentId,
   decodeWorkAttachmentMediaType,
-  decodeWorkThreadId,
+  decodeThreadId,
   decodeWorkTurnId,
   decodeWorkTurnRequestId,
   decodeThreadWorkingDirectory,
@@ -343,7 +343,7 @@ export function RemoteTodoDraft(props: {
       } else if (selectedProject?.type === "work") {
         const created = await clients.workThread.execute({
           kind: "create-work-thread",
-          threadId: decodeWorkThreadId(crypto.randomUUID()),
+          threadId: decodeThreadId(crypto.randomUUID()),
           projectId: selectedProject.id,
           bindingRevisionId: selectedProject.bindingRevisionId,
           title: pairedTodoThreadTitle(prompt),

@@ -1,10 +1,9 @@
 import { Schema } from "effect";
 import { PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { AgentProfileId } from "./agentProfile";
-import { CodeThreadId } from "./code";
+import { ThreadId } from "./threadId";
 import { UtcTimestamp } from "./events";
 import { ProjectId } from "./projects";
-import { WorkThreadId } from "./workThreads";
 
 const positiveInteger = PositiveInt;
 const digest = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/));
@@ -360,12 +359,12 @@ export const DelegatingThreadReference = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("code"),
     memberId: HubMemberId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
   }),
   Schema.Struct({
     kind: Schema.Literal("work"),
     memberId: HubMemberId,
-    threadId: WorkThreadId,
+    threadId: ThreadId,
   }),
 ]);
 export type DelegatingThreadReference = typeof DelegatingThreadReference.Type;

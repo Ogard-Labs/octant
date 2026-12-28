@@ -1,4 +1,4 @@
-import { decodeCodeThreadId } from "@octant/contracts/code";
+import { decodeThreadId } from "@octant/contracts/thread-id";
 import type { CodeThreadRestOutcome } from "../code/useCodeController";
 import type { ThreadCoordinatorActions } from "../projects/ThreadRowMenu";
 import { couldNot } from "../shell/windowNotice";
@@ -35,25 +35,25 @@ export function codeThreadCoordinatorActions(
   return {
     onSetCoordinator: (threadId, coordinator, workerLevel) =>
       void actions
-        .setCodeThreadCoordinator(decodeCodeThreadId(threadId), coordinator, workerLevel)
+        .setCodeThreadCoordinator(decodeThreadId(threadId), coordinator, workerLevel)
         .then(noteRefusal(coordinator ? "make the thread a coordinator" : "stop coordinating")),
     onEditCoordinatorBounds: (threadId) =>
-      actions.editCodeThreadCoordinatorBounds(decodeCodeThreadId(threadId)),
+      actions.editCodeThreadCoordinatorBounds(decodeThreadId(threadId)),
     onSetMessageWake: (threadId, wake) =>
       void actions
-        .setCodeThreadMessageWake(decodeCodeThreadId(threadId), wake)
+        .setCodeThreadMessageWake(decodeThreadId(threadId), wake)
         .then(noteRefusal(WAKE_ACT)),
     onSetCoordinatorWake: (threadId, wake) =>
       void actions
-        .setCodeThreadCoordinatorWake(decodeCodeThreadId(threadId), wake)
+        .setCodeThreadCoordinatorWake(decodeThreadId(threadId), wake)
         .then(noteRefusal(WAKE_ACT)),
     onSetAutoSettle: (threadId, autoSettle) =>
       void actions
-        .setCodeThreadAutoSettle(decodeCodeThreadId(threadId), autoSettle)
+        .setCodeThreadAutoSettle(decodeThreadId(threadId), autoSettle)
         .then(noteRefusal(AUTO_SETTLE_ACT)),
     onSetRestartContinuation: (threadId, continueAfterRestart) =>
       void actions
-        .setCodeThreadRestartContinuation(decodeCodeThreadId(threadId), continueAfterRestart)
+        .setCodeThreadRestartContinuation(decodeThreadId(threadId), continueAfterRestart)
         .then(noteRefusal(RESTART_ACT)),
   };
 }

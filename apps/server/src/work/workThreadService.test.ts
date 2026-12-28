@@ -29,7 +29,8 @@ import {
   decodeWorkThread,
   decodeProviderModel,
   decodeWorkThreadBootstrap,
-  decodeWorkThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeToolExtensionId,
   decodeProjectId,
   decodeProviderInstance,
@@ -43,7 +44,6 @@ import {
   ReplayCursor,
   type EventEnvelope,
   type Project,
-  type WorkThreadId,
   type WorkTurnState,
 } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
@@ -171,7 +171,7 @@ const ids = {
   window: decodeWindowId("72000000-0000-4000-8000-000000000001"),
   project: decodeProjectId("72000000-0000-4000-8000-000000000002"),
   chatProject: decodeProjectId("72000000-0000-4000-8000-000000000003"),
-  thread: decodeWorkThreadId("72000000-0000-4000-8000-000000000004"),
+  thread: decodeThreadId("72000000-0000-4000-8000-000000000004"),
   provider: "72000000-0000-4000-8000-000000000005",
   binding: "72000000-0000-4000-8000-000000000008",
 } as const;
@@ -533,7 +533,7 @@ describe("WorkThreadService", () => {
     const marked = decodeToolExtensionId("30000000-0000-4000-8000-000000000009");
     const create = (threadId: string) => ({
       kind: "create-work-thread" as const,
-      threadId: decodeWorkThreadId(threadId),
+      threadId: decodeThreadId(threadId),
       projectId: ids.project,
       title: "Draft brief",
       providerInstanceId: ids.provider,
@@ -564,7 +564,7 @@ describe("WorkThreadService", () => {
         thread: { offeredExtensionIds: [marked] },
       });
       const earlier = fixture.projection.read(
-        decodeWorkThreadId("72000000-0000-4000-8000-0000000000a1"),
+        decodeThreadId("72000000-0000-4000-8000-0000000000a1"),
       );
       expect(earlier?.title).toBe("Draft brief");
       expect(earlier).not.toHaveProperty("offeredExtensionIds");
@@ -593,7 +593,7 @@ describe("WorkThreadService", () => {
       expect(started).toMatchObject({ kind: "thread-created" });
       marks = [];
       expect(
-        fixture.projection.read(decodeWorkThreadId("72000000-0000-4000-8000-0000000000a3"))
+        fixture.projection.read(decodeThreadId("72000000-0000-4000-8000-0000000000a3"))
           ?.offeredExtensionIds,
       ).toEqual([marked]);
     });
@@ -2662,10 +2662,10 @@ describe("WorkThreadService", () => {
     const waitingAt = "2026-11-26T09:50:00.000Z";
     const idleThread = thread();
     const busyThread = thread({
-      id: decodeWorkThreadId("72000000-0000-4000-8000-000000000022"),
+      id: decodeThreadId("72000000-0000-4000-8000-000000000022"),
     });
     const settledThread = thread({
-      id: decodeWorkThreadId("72000000-0000-4000-8000-000000000023"),
+      id: decodeThreadId("72000000-0000-4000-8000-000000000023"),
       completedAt: decodeUtcTimestamp(now),
     });
     const threadsWaitingSince = vi.fn(
@@ -3262,7 +3262,7 @@ function serviceFixture(
     projection.apply({ kind: "thread-created", thread: entry });
   }
   const turnProjection = options.turnProjection ?? {
-    listForThread: vi.fn((threadId: WorkThreadId): ReadonlyArray<WorkTurnState> =>
+    listForThread: vi.fn((threadId: ThreadId): ReadonlyArray<WorkTurnState> =>
       (options.turns ?? []).filter((turn) => String(turn.threadId) === String(threadId)),
     ),
   };
@@ -3501,7 +3501,7 @@ describe("a Work thread in a Project on a server", () => {
   it("checks every server binding when the same Project has both stale and current threads", async () => {
     const made = fixture();
     const current = thread({
-      id: decodeWorkThreadId("72000000-0000-4000-8000-000000000024"),
+      id: decodeThreadId("72000000-0000-4000-8000-000000000024"),
       projectId: serverProject,
       bindingRevisionId: decodeBindingRevisionId(serverBinding),
     });
@@ -3581,7 +3581,7 @@ describe("a Work Project's highest level", () => {
       worker.service.execute(
         ids.window,
         { ...create, access: "full-access" },
-        { coordinatorThreadId: decodeWorkThreadId("72000000-0000-4000-8000-0000000000c1") },
+        { coordinatorThreadId: decodeThreadId("72000000-0000-4000-8000-0000000000c1") },
       ),
     ).resolves.toMatchObject({ kind: "thread-created", thread: { access: "ask-first" } });
 
@@ -3645,9 +3645,9 @@ describe("a Work Project's highest level", () => {
   });
 
   it("lowers the Project's own threads above it as recorded changes and keeps their place in lists", () => {
-    const planning = decodeWorkThreadId("72000000-0000-4000-8000-0000000000b1");
-    const within = decodeWorkThreadId("72000000-0000-4000-8000-0000000000b2");
-    const elsewhere = decodeWorkThreadId("72000000-0000-4000-8000-0000000000b3");
+    const planning = decodeThreadId("72000000-0000-4000-8000-0000000000b1");
+    const within = decodeThreadId("72000000-0000-4000-8000-0000000000b2");
+    const elsewhere = decodeThreadId("72000000-0000-4000-8000-0000000000b3");
     const later = "2026-07-21T08:00:00.000Z";
     const fixture = serviceFixture({
       threads: [
@@ -4913,7 +4913,7 @@ describe("scheduling a Work thread's usage-limit resume", () => {
 });
 
 describe("forking a Work thread from one of its turns", () => {
-  const forkId = decodeWorkThreadId("72000000-0000-4000-8000-000000000040");
+  const forkId = decodeThreadId("72000000-0000-4000-8000-000000000040");
   const first = decodeWorkTurnRequestId("72000000-0000-4000-8000-000000000041");
   const second = decodeWorkTurnRequestId("72000000-0000-4000-8000-000000000042");
 
@@ -5685,7 +5685,7 @@ describe("the model a Work thread's agents run on", () => {
   });
   const create = (helperModel?: unknown) => ({
     kind: "create-work-thread" as const,
-    threadId: decodeWorkThreadId("72000000-0000-4000-8000-0000000000b1"),
+    threadId: decodeThreadId("72000000-0000-4000-8000-0000000000b1"),
     projectId: ids.project,
     title: "Draft brief",
     providerInstanceId: ids.provider,
@@ -5779,7 +5779,7 @@ describe("the model a Work thread's agents run on", () => {
     const worker = serviceFixture({
       threads: [
         thread({
-          coordinatorThreadId: decodeWorkThreadId("72000000-0000-4000-8000-0000000000c1"),
+          coordinatorThreadId: decodeThreadId("72000000-0000-4000-8000-0000000000c1"),
         }),
       ],
     });
@@ -5796,7 +5796,7 @@ describe("the model a Work thread's agents run on", () => {
     await expect(
       starting.service.execute(ids.window, create({ kind: "thread-model" }), {
         ...person,
-        coordinatorThreadId: decodeWorkThreadId("72000000-0000-4000-8000-0000000000c1"),
+        coordinatorThreadId: decodeThreadId("72000000-0000-4000-8000-0000000000c1"),
       }),
     ).rejects.toMatchObject({ failure: { category: "invalid" } });
     expect(starting.persistence.journal.append).not.toHaveBeenCalled();

@@ -2,7 +2,7 @@ import type {
   CodeCheckoutId,
   CodeCheckoutIdentity,
   CodeThread,
-  CodeThreadId,
+  ThreadId,
   ProjectId,
   WindowId,
 } from "@octant/contracts";
@@ -10,7 +10,7 @@ import type { ProjectService } from "../projectService";
 import type { LocalServerScopeBinding, LocalServerScopeResolver } from "./localServerService";
 
 export interface CodeThreadLocalServerSource {
-  readonly readThread: (threadId: CodeThreadId) => CodeThread | undefined;
+  readonly readThread: (threadId: ThreadId) => CodeThread | undefined;
   readonly readCheckout: (checkoutId: CodeCheckoutId) => CodeCheckoutIdentity | undefined;
   /** Canonical root of the checkout this thread is bound to, or undefined. */
   readonly resolveCheckoutRoot: (
@@ -51,7 +51,7 @@ export function createCodeThreadLocalServerScopeResolver(
   return {
     async resolve(
       authenticatedWindowId: WindowId,
-      threadId: CodeThreadId,
+      threadId: ThreadId,
       projectId: ProjectId,
       signal?: AbortSignal,
     ): Promise<LocalServerScopeBinding | undefined> {

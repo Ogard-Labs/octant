@@ -1,4 +1,4 @@
-import type { CodeBoardCard, CodeThreadId, ThreadPlan } from "@octant/contracts";
+import type { CodeBoardCard, ThreadId, ThreadPlan } from "@octant/contracts";
 import type { CodeBoardPlanProgressSource } from "./codeThreadBoardService";
 
 export interface CodeBoardPlanReaderPort {
@@ -14,7 +14,7 @@ export function createCodeBoardPlanProgressSource(
   planService: CodeBoardPlanReaderPort,
 ): CodeBoardPlanProgressSource {
   return {
-    read(threadId: CodeThreadId): CodeBoardCard["planProgress"] {
+    read(threadId: ThreadId): CodeBoardCard["planProgress"] {
       const { plan } = planService.read(String(threadId));
       if (plan === null) return { kind: "none" };
       const steps = plan.steps.filter((step) => step.status !== "dropped");

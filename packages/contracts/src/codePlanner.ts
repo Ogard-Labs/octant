@@ -1,9 +1,9 @@
 import { personDecides } from "./hostAnswer";
 import { NonEmptyTrimmedString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { Schema } from "effect";
+import { ThreadId } from "./threadId";
 import {
   CodeCommandResult,
-  CodeThreadId,
   CreateCodeThreadCommand,
   CreateManagedCodeThreadCommand,
   MAX_CODE_THREAD_TITLE_LENGTH,
@@ -52,7 +52,7 @@ export const CodePlannerDesignation = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("designated"),
     projectId: ProjectId,
-    plannerThreadId: CodeThreadId,
+    plannerThreadId: ThreadId,
     designatedAt: UtcTimestamp,
   }),
   Schema.Struct({
@@ -66,7 +66,7 @@ export type CodePlannerDesignation = typeof CodePlannerDesignation.Type;
 const CodePlannerProposalFields = {
   id: CodePlannerProposalId,
   projectId: ProjectId,
-  plannerThreadId: CodeThreadId,
+  plannerThreadId: ThreadId,
   title: Schema.Trimmed.check(
     Schema.isNonEmpty(),
     Schema.isMaxLength(MAX_CODE_THREAD_TITLE_LENGTH),
@@ -126,7 +126,7 @@ const CodePlannerProposalFields = {
       flow: Schema.optional(ReviewFlowName),
       /** Earlier sibling workers of the same coordinator this start depends on. */
       after: Schema.optional(
-        Schema.Array(CodeThreadId).check(
+        Schema.Array(ThreadId).check(
           Schema.isMinLength(1),
           Schema.isMaxLength(MAX_COORDINATOR_START_AFTER),
         ),
@@ -138,7 +138,7 @@ const CodePlannerProposalFields = {
   /** Host-authored admission; a draft cannot assert that creation did not start. */
   creationAttempt: Schema.optional(
     Schema.Struct({
-      threadId: CodeThreadId,
+      threadId: ThreadId,
       status: Schema.Literals(["creating", "failed"]),
       admittedAt: UtcTimestamp,
       message: Schema.optional(
@@ -163,7 +163,7 @@ export const CodePlannerWorkProposal = Schema.Union([
     ...CodePlannerProposalFields,
     status: Schema.Literal("confirmed"),
     resolvedAt: UtcTimestamp,
-    createdThreadId: CodeThreadId,
+    createdThreadId: ThreadId,
   }),
   Schema.Struct({
     ...CodePlannerProposalFields,
@@ -185,7 +185,7 @@ export const CodePlannerCommand = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("designate-code-planner-thread"),
     projectId: ProjectId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     expectedVersion: AggregateVersion,
   }),
   Schema.Struct({

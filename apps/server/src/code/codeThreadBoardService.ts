@@ -10,7 +10,7 @@ import {
   type CodeNavigation,
   type CodeRuntimeWork,
   type CodeThread,
-  type CodeThreadId,
+  type ThreadId,
   type CodeThreadOperationalMetadata,
   type CodeThreadOperationalMetadataView,
   type ProjectId,
@@ -75,7 +75,7 @@ export interface CodeBoardRuntimeActivity {
 }
 
 export interface CodeBoardRuntimeSource {
-  observe(threadId: CodeThreadId): CodeBoardRuntimeActivity | Promise<CodeBoardRuntimeActivity>;
+  observe(threadId: ThreadId): CodeBoardRuntimeActivity | Promise<CodeBoardRuntimeActivity>;
 }
 
 /**
@@ -231,12 +231,12 @@ export interface CodeBoardPullRequestSource {
  * dropped a step can still read as fully done.
  */
 export interface CodeBoardPlanProgressSource {
-  read(threadId: CodeThreadId): CodeBoardCard["planProgress"];
+  read(threadId: ThreadId): CodeBoardCard["planProgress"];
 }
 
 /** Whether a thread has read outside content, and whether the Watcher flagged any. */
 export interface CodeBoardOutsideContentSource {
-  read(threadId: CodeThreadId): CodeBoardCard["outsideContent"];
+  read(threadId: ThreadId): CodeBoardCard["outsideContent"];
 }
 
 export interface CodeThreadBoardServiceDependencies {
@@ -248,7 +248,7 @@ export interface CodeThreadBoardServiceDependencies {
   readonly outsideContent?: CodeBoardOutsideContentSource;
   /** Fresh finished-with-proof mark per thread; absent when none exists or stale. Never moves column. */
   readonly finishedReceipts?: {
-    read(threadId: CodeThreadId): ThreadBoardFinishedMark | undefined;
+    read(threadId: ThreadId): ThreadBoardFinishedMark | undefined;
   };
   readonly clock?: () => string;
 }
@@ -368,7 +368,7 @@ export class CodeThreadBoardService {
     });
   }
 
-  async #observeRuntime(threadId: CodeThreadId): Promise<CodeBoardRuntimeActivity> {
+  async #observeRuntime(threadId: ThreadId): Promise<CodeBoardRuntimeActivity> {
     try {
       return await this.#runtime.observe(threadId);
     } catch {

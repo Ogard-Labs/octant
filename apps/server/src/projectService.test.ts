@@ -1,6 +1,6 @@
 import { ROUTINE_HOST_SCOPE_ID } from "./routineHostScope";
 import {
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeLeasableDesktopProvider,
   decodeProjectExtraFolder,
   decodeMemoryEntryId,
@@ -290,7 +290,7 @@ describe("a thread started with No project", () => {
     expect(linkedCheckouts).toBeUndefined();
     expect(observeCodeProjectRepository).not.toHaveBeenCalled();
     const thread = {
-      id: decodeCodeThreadId("00000000-0000-4000-8000-000000000901"),
+      id: decodeThreadId("00000000-0000-4000-8000-000000000901"),
       projectId: scratchId,
       bindingRevisionId,
       checkoutId: checkout.id,

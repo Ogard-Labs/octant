@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { IntegrationPullRequestId } from "./integration";
 import { PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { CodeThreadId } from "./code";
+import { ThreadId } from "./threadId";
 import { UtcTimestamp } from "./events";
 import {
   GithubRepositoryName,
@@ -116,7 +116,7 @@ export const CODE_PULL_REQUEST_LINK_MERGED_INTO = "code.pull-request-link-merged
 export const CodePullRequestLinkCreated = Schema.Struct({
   linkId: PullRequestLinkId,
   projectId: ProjectId,
-  threadIds: uniqueArray(CodeThreadId, MAX_CODE_PULL_REQUEST_LINK_THREADS),
+  threadIds: uniqueArray(ThreadId, MAX_CODE_PULL_REQUEST_LINK_THREADS),
   host: GithubRepositoryHost,
   repositoryOwner: GithubRepositoryOwner,
   repositoryName: GithubRepositoryName,
@@ -140,7 +140,7 @@ export type CodePullRequestLinkCreated = typeof CodePullRequestLinkCreated.Type;
 export const CodePullRequestLinkCreatedV2 = Schema.Struct({
   linkId: PullRequestLinkId,
   projectId: ProjectId,
-  threadIds: uniqueArray(CodeThreadId, MAX_CODE_PULL_REQUEST_LINK_THREADS),
+  threadIds: uniqueArray(ThreadId, MAX_CODE_PULL_REQUEST_LINK_THREADS),
   repository: ForgeRepository,
   changeRequest: ChangeRequestIdentity,
   url: Schema.optional(PullRequestUrl),
@@ -157,7 +157,7 @@ export type CodePullRequestLinkCreatedV2 = typeof CodePullRequestLinkCreatedV2.T
  */
 export const CodePullRequestLinkThreadAttached = Schema.Struct({
   linkId: PullRequestLinkId,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
 });
 export type CodePullRequestLinkThreadAttached = typeof CodePullRequestLinkThreadAttached.Type;
 
@@ -221,7 +221,7 @@ export const CodePullRequestLinkMergedInto = Schema.Struct({
   survivingLinkId: PullRequestLinkId,
   pullRequestNodeId: GithubPullRequestNodeId,
   baseRepositoryNodeId: Schema.optional(GithubRepositoryNodeId),
-  movedThreadIds: uniqueArray(CodeThreadId, MAX_CODE_PULL_REQUEST_LINK_THREADS),
+  movedThreadIds: uniqueArray(ThreadId, MAX_CODE_PULL_REQUEST_LINK_THREADS),
   disabledSwitches: uniqueArray(PullRequestSwitchKind, 3),
 }).check(Schema.makeFilter((value) => String(value.linkId) !== String(value.survivingLinkId)));
 export type CodePullRequestLinkMergedInto = typeof CodePullRequestLinkMergedInto.Type;

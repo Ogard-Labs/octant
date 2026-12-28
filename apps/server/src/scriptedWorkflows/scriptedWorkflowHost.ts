@@ -1,8 +1,8 @@
 import {
   decodeCodeOperationId,
-  decodeCodeThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeProjectId,
-  decodeWorkThreadId,
   decodeWorkTurnId,
   decodeWorkTurnRequestId,
   type CodeCheckoutId,
@@ -11,7 +11,6 @@ import {
   type CodeOperationId,
   type CodeOperationResult,
   type CodeThread,
-  type CodeThreadId,
   type HostRestartRecoveryHold,
   type Project,
   type ProviderExecutionPolicy,
@@ -101,14 +100,14 @@ export interface ScriptedWorkflowWorkReceiverDependencies {
     | "restartContinuationReadiness"
   >;
   readonly turnsOnThread: (
-    threadId: ReturnType<typeof decodeWorkThreadId>,
+    threadId: ReturnType<typeof decodeThreadId>,
   ) => ReadonlyArray<WorkTurnState>;
   readonly liftRestartRecovery: (
     threadId: string,
   ) => Promise<
     { readonly kind: "none" | "lifted" } | { readonly kind: "held"; readonly detail: string }
   >;
-  readonly readThread: (threadId: ReturnType<typeof decodeWorkThreadId>) => WorkThread | undefined;
+  readonly readThread: (threadId: ReturnType<typeof decodeThreadId>) => WorkThread | undefined;
   /** The host's record that a purge erased this Work thread. */
   readonly purgeRecorded: (threadId: string) => boolean;
   readonly readProject: (projectId: Project["id"]) => Project | undefined;
@@ -136,7 +135,7 @@ export function createScriptedWorkflowWorkReceiver(
   deps: ScriptedWorkflowWorkReceiverDependencies,
 ): ScriptedWorkflowWorkReceiver {
   const readThread = (threadId: string) => {
-    const id = decoded(decodeWorkThreadId, threadId);
+    const id = decoded(decodeThreadId, threadId);
     return id === undefined ? undefined : deps.readThread(id);
   };
   return {
@@ -154,13 +153,13 @@ export function createScriptedWorkflowWorkReceiver(
       await deps.turns.cancelFirstTurn(ROUTINE_HOST_SCOPE_ID, {
         kind: "cancel-work-turn",
         requestId: decodeWorkTurnRequestId(turn.requestId),
-        threadId: decodeWorkThreadId(turn.threadId),
+        threadId: decodeThreadId(turn.threadId),
         turnId: decodeWorkTurnId(turn.turnId),
       });
     },
     threadPurged: (threadId) => deps.purgeRecorded(threadId) && readThread(threadId) === undefined,
     threadBusy: (threadId) => {
-      const id = decoded(decodeWorkThreadId, threadId);
+      const id = decoded(decodeThreadId, threadId);
       if (id === undefined) return false;
       // A compaction or an adoption refuses a turn only until it ends.
       if (deps.turns.isTurnStarting(id) || deps.turns.holdsThreadForNow(id)) return true;
@@ -185,7 +184,7 @@ export function createScriptedWorkflowWorkReceiver(
       return latest === undefined ? undefined : String(latest);
     },
     turnsOnThread: (threadId) => {
-      const id = decoded(decodeWorkThreadId, threadId);
+      const id = decoded(decodeThreadId, threadId);
       return id === undefined ? [] : deps.turnsOnThread(id);
     },
     prepareContinuation: async (threadId, stoppedRequestId) => {
@@ -374,14 +373,14 @@ export interface ScriptedWorkflowCodeReceiverDependencies {
   /** What a window's first read does after a restart: it revalidates the waiting checkouts. */
   readonly recoverCheckouts: () => Promise<void>;
   readonly journal: Journal;
-  readonly readThread: (threadId: CodeThreadId) => CodeThread | undefined;
+  readonly readThread: (threadId: ThreadId) => CodeThread | undefined;
   readonly readCheckout: (checkoutId: CodeCheckoutId) => CodeCheckoutIdentity | undefined;
-  readonly readRuntimeWorks: (threadId: CodeThreadId) => ReadonlyArray<ProjectedCodeRuntimeWork>;
+  readonly readRuntimeWorks: (threadId: ThreadId) => ReadonlyArray<ProjectedCodeRuntimeWork>;
   readonly threadOnRecord: (threadId: string) => boolean;
   /** The host's record that a purge erased this Code thread. */
   readonly purgeRecorded: (threadId: string) => boolean;
   readonly readEvidence: (reference: CodeEvidenceReference) => string | undefined;
-  readonly replyOf: (threadId: CodeThreadId, operationId: CodeOperationId) => string | undefined;
+  readonly replyOf: (threadId: ThreadId, operationId: CodeOperationId) => string | undefined;
   readonly providerSessionForThread: CodeOperationEventStore["providerSessionForThread"];
   /** Restart continuation's own check for a tool call nobody saw finish. */
   readonly uncertainToolCall: (turn: {
@@ -404,7 +403,7 @@ export function createScriptedWorkflowCodeReceiver(
   deps: ScriptedWorkflowCodeReceiverDependencies,
 ): ScriptedWorkflowCodeReceiver {
   const clock = deps.clock ?? (() => new Date().toISOString());
-  const threadIdOf = (threadId: string) => decoded(decodeCodeThreadId, threadId);
+  const threadIdOf = (threadId: string) => decoded(decodeThreadId, threadId);
   const readThread = (threadId: string) => {
     const id = threadIdOf(threadId);
     return id === undefined ? undefined : deps.readThread(id);
@@ -480,7 +479,7 @@ export function createScriptedWorkflowCodeReceiver(
     },
     recoverUnboundCreation: (threadId) => deps.code.recoverUnboundCreation(threadId),
     stageEvidence: (threadId, prompt) =>
-      deps.code.stageEvidence(ROUTINE_HOST_SCOPE_ID, decodeCodeThreadId(threadId), prompt),
+      deps.code.stageEvidence(ROUTINE_HOST_SCOPE_ID, decodeThreadId(threadId), prompt),
     startTurn: async (command, options) => {
       // A restart leaves every checkout waiting until a window's first read
       // revalidates it. A step's turn opens no window, so its own start would
@@ -505,7 +504,7 @@ export function createScriptedWorkflowCodeReceiver(
       deps.runtime.observeOperation?.(operationId) ?? { status: "read-failed" },
     interruptOperation: (input) =>
       runtimeOnly(deps.runtime.interruptOperation)({
-        threadId: decodeCodeThreadId(input.threadId),
+        threadId: decodeThreadId(input.threadId),
         operationId: decodeCodeOperationId(input.operationId),
       }),
     settleCutOffOperation: async (threadId, operationId) =>

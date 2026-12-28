@@ -9,7 +9,8 @@ import { Schema } from "effect";
 import { ProjectId } from "./projects";
 import { AggregateVersion, UtcTimestamp } from "./events";
 import { MAX_PROVIDER_PLAN_CHARACTERS, ProviderInstanceId, ProviderSessionId } from "./providers";
-import { WorkAccess, WorkThreadId } from "./workThreads";
+import { ThreadId } from "./threadId";
+import { WorkAccess } from "./workThreads";
 import { MAX_QUESTION_OPTIONS, Questionnaire, QuestionnaireResponse } from "./questionnaire";
 
 const brandedUuid = <B extends string>(brand: Parameters<typeof Schema.brand<B>>[0]) =>
@@ -265,7 +266,7 @@ export type WorkRequestDelivery = typeof WorkRequestDelivery.Type;
 export const WorkRequest = Schema.Struct({
   requestId: WorkRequestId,
   projectId: ProjectId,
-  threadId: WorkThreadId,
+  threadId: ThreadId,
   providerInstanceId: ProviderInstanceId,
   providerSessionId: ProviderSessionId,
   providerRequestId: WorkRequestProviderRequestId,
@@ -526,7 +527,7 @@ export type WorkRequestEventName = (typeof WORK_REQUEST_EVENT_NAMES)[number];
 export const WorkRequestRecordInput = Schema.Struct({
   requestId: WorkRequestId,
   projectId: ProjectId,
-  threadId: WorkThreadId,
+  threadId: ThreadId,
   providerInstanceId: ProviderInstanceId,
   providerSessionId: ProviderSessionId,
   /** Private provider callback identity, never exposed through WorkRequest. */

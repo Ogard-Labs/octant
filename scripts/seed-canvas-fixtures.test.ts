@@ -1,7 +1,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { decodeChatThreadId, decodeProjectId } from "@octant/contracts";
+import { decodeThreadId, decodeProjectId } from "@octant/contracts";
 import { validateCanvasDefinition } from "@octant/domain";
 import { Effect } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -50,7 +50,7 @@ describe("seeding Canvas fixtures", () => {
 
     const reopened = await inspect(dataDirectory, (persistence) =>
       outcome.threads.map((seeded) => {
-        const view = persistence.readChatThreadView(decodeChatThreadId(seeded.threadId));
+        const view = persistence.readChatThreadView(decodeThreadId(seeded.threadId));
         const canvases = persistence.canvasProjection.byThread({
           mode: "chat",
           threadId: seeded.threadId,

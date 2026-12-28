@@ -1,6 +1,6 @@
 import {
   decodeCodeBranchToPush,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProjectId,
   type GithubRepositoryRow,
 } from "@octant/contracts";
@@ -421,7 +421,7 @@ describe("Home's sources", () => {
     const closeWorkspaceReaders = vi.fn();
     const selectThread = vi.fn();
     const projectId = decodeProjectId("10000000-0000-4000-8000-000000000031");
-    const threadId = decodeCodeThreadId("20000000-0000-4000-8000-000000000031");
+    const threadId = decodeThreadId("20000000-0000-4000-8000-000000000031");
     const built = renderHook(() =>
       useHomeReadSources({
         ...input(none),

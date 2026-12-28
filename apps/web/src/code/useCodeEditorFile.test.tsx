@@ -1,11 +1,12 @@
 import type { CodeClient, CodeFileOpenResult } from "@octant/client-runtime/code-client";
 import { CodeClientFailure } from "@octant/client-runtime/code-client";
-import type { CodeCheckoutId, CodeRelativePath, CodeThreadId } from "@octant/contracts/code";
+import type { ThreadId } from "@octant/contracts/thread-id";
+import type { CodeCheckoutId, CodeRelativePath } from "@octant/contracts/code";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { useCodeEditorFile } from "./useCodeEditorFile";
 
-const threadId = "00000000-0000-4000-8000-000000000991" as unknown as CodeThreadId;
+const threadId = "00000000-0000-4000-8000-000000000991" as unknown as ThreadId;
 const checkoutId = "00000000-0000-4000-8000-000000000992" as unknown as CodeCheckoutId;
 const filePath = "src/main.ts" as unknown as CodeRelativePath;
 const fileId = "00000000-0000-4000-8000-000000000993";

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type {
   AutomationThreadDefinition,
   AutomationThreadRun,
-  ChatThreadId,
+  ThreadId,
   UtcTimestamp,
 } from "@octant/contracts";
 import { automationFollowUpTurnPrompt } from "@octant/contracts";
@@ -19,7 +19,7 @@ import {
   automationRunForDefinition,
 } from "./automationTestFixtures";
 
-const threadId = "aa000000-0000-4000-8000-0000000000f8" as ChatThreadId;
+const threadId = "aa000000-0000-4000-8000-0000000000f8" as ThreadId;
 const now = "2026-08-10T12:00:00.000Z" as UtcTimestamp;
 const chatAuthority = {
   filesystem: false,
@@ -83,7 +83,7 @@ function chatRun(overrides: Partial<AutomationThreadDefinition> = {}): Automatio
 /** A Chat service holding at most one thread, answering as the real one does. */
 function chatService(options: { readonly existing?: boolean; readonly model?: string } = {}) {
   let thread:
-    | { id: ChatThreadId; version: number; providerInstanceId: string; modelId: string }
+    | { id: ThreadId; version: number; providerInstanceId: string; modelId: string }
     | undefined = options.existing
     ? {
         id: threadId,
@@ -121,7 +121,7 @@ function chatService(options: { readonly existing?: boolean; readonly model?: st
   );
   const service = {
     toolsOff: () => false,
-    read: (id: ChatThreadId) => {
+    read: (id: ThreadId) => {
       if (thread === undefined || id !== thread.id) throw new Error("Chat thread is missing.");
       return { thread, turns: sent } as never;
     },

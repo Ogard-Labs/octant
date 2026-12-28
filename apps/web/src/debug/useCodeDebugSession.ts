@@ -1,5 +1,6 @@
 import type { CodeDebugClient } from "@octant/client-runtime/code-debug-client";
-import type { CodeCheckoutId, CodeThreadId } from "@octant/contracts/code";
+import type { ThreadId } from "@octant/contracts/thread-id";
+import type { CodeCheckoutId } from "@octant/contracts/code";
 import type {
   CodeDebugChildId,
   CodeDebugChildSummary,
@@ -87,7 +88,7 @@ export interface DebugSessionControls {
  */
 export function useCodeDebugSession(input: {
   readonly client: CodeDebugClient;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly checkoutId: CodeCheckoutId;
   readonly sessionId: CodeDebugSessionId;
   /** True when attached to a running process so Stop reports Detach. */

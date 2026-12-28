@@ -3,7 +3,8 @@ import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { useDockBarControls } from "../shell/dockBarControls";
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import { CodeClientFailure } from "@octant/client-runtime/code-client";
-import type { CodeCheckoutId, CodeTerminalId, CodeThreadId } from "@octant/contracts/code";
+import type { ThreadId } from "@octant/contracts/thread-id";
+import type { CodeCheckoutId, CodeTerminalId } from "@octant/contracts/code";
 import type { CodeOperationId, CodeOperationResult } from "@octant/contracts/code-operations";
 import type { ProviderExecutionPolicy } from "@octant/contracts/providers";
 import type {
@@ -134,7 +135,7 @@ export interface CodeTerminalPaneProps {
   readonly onOpeningDrawn?: () => void;
   /** Told whenever the pane switches to a replacement shell (restart or Browser grant). */
   readonly onTerminalIdChange?: (terminalId: CodeTerminalId) => void;
-  readonly scope: { readonly checkoutId: CodeCheckoutId; readonly threadId: CodeThreadId };
+  readonly scope: { readonly checkoutId: CodeCheckoutId; readonly threadId: ThreadId };
   /**
    * The thread's working directory inside its checkout, where the shell starts
    * unless a restart picked an extra folder. A relative path the shell prints

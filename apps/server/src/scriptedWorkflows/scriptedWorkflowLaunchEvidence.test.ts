@@ -6,7 +6,7 @@ import {
   THREAD_EXTERNAL_CONTENT_EVENT_NAMES,
   decodeCodeOperationId,
   decodeCodeOperationResult,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeEventActor,
   decodeHostAnswer,
   decodeProjectId,
@@ -2132,7 +2132,7 @@ describe("Code launch evidence through the real Code runtime", () => {
           clock: () => new Date().toISOString(),
           actor: decodeEventActor({ kind: "system", actorId: randomUUID() }),
         }).append({
-          threadId: decodeCodeThreadId(threadId),
+          threadId: decodeThreadId(threadId),
           operationId: decodeCodeOperationId(operationId),
           expectedCursor: 1,
           event: {

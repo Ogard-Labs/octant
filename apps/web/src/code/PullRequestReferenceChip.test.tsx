@@ -1,6 +1,6 @@
 import { githubPullRequestUrl } from "../threadBoard/githubPullRequestUrl";
 import {
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProjectId,
   type ThreadBoardPullRequestIdentity,
 } from "@octant/contracts";
@@ -18,7 +18,7 @@ import {
 } from "./PullRequestReferenceCatalog";
 
 const projectId = decodeProjectId("00000000-0000-4000-8000-000000000901");
-const threadId = decodeCodeThreadId("00000000-0000-4000-8000-000000000701");
+const threadId = decodeThreadId("00000000-0000-4000-8000-000000000701");
 
 const identity3101: ThreadBoardPullRequestIdentity = {
   projectId,

@@ -30,7 +30,7 @@ import {
   type ProviderInstanceId,
   type UtcTimestamp,
   type UsageResumeThreadState,
-  type WorkThreadId,
+  type ThreadId,
 } from "@octant/contracts";
 import { effectiveAgentRunExecutionTarget, isAgentRunActiveStatus } from "@octant/domain";
 import type { Projection } from "../persistence/projection";
@@ -163,7 +163,7 @@ function summaryRoute(receipt: AgentRun["routingReceipt"]): AgentRunParentSummar
   };
 }
 
-type ParentThreadId = AgentRunParentThreadId | WorkThreadId;
+type ParentThreadId = AgentRunParentThreadId | ThreadId;
 
 /**
  * Rebuildable in-memory AgentRun projection. Replays journaled AgentRun events

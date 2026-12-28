@@ -4,7 +4,8 @@ import {
   threadDraftScope,
 } from "@octant/client-runtime/typed-composer-text";
 import { CodeClientFailure, type CodeClient } from "@octant/client-runtime/code-client";
-import type { CodeBootstrap, CodeThreadId, CodeThreadView } from "@octant/contracts/code";
+import type { ThreadId } from "@octant/contracts/thread-id";
+import type { CodeBootstrap, CodeThreadView } from "@octant/contracts/code";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { useLayoutEffect, useMemo, useRef } from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
@@ -21,7 +22,7 @@ import { ThreadActivityRevisionsContext } from "../polling/ThreadActivityRevisio
 
 function ProviderRequestReader(props: {
   readonly controllers: ReturnType<typeof createCodeThreadControllers>;
-  readonly threadIds: ReadonlyArray<CodeThreadId>;
+  readonly threadIds: ReadonlyArray<ThreadId>;
   readonly onRead: (snapshot: unknown) => void;
 }) {
   const snapshot = useOpenCodeThreadProviderRequests(props.controllers, props.threadIds);
@@ -31,8 +32,8 @@ function ProviderRequestReader(props: {
 
 const now = "2026-08-16T09:00:00.000Z";
 const repositoryId = `repo_${"a".repeat(64)}`;
-const threadA = "10000000-0000-4000-8000-000000000001" as CodeThreadId;
-const threadB = "10000000-0000-4000-8000-000000000002" as CodeThreadId;
+const threadA = "10000000-0000-4000-8000-000000000001" as ThreadId;
+const threadB = "10000000-0000-4000-8000-000000000002" as ThreadId;
 const checkoutA = "40000000-0000-4000-8000-000000000001";
 const checkoutB = "40000000-0000-4000-8000-000000000002";
 
@@ -47,7 +48,7 @@ function checkout(id: string): CodeThreadView["checkout"] {
   };
 }
 
-function thread(id: CodeThreadId, checkoutId: string, title: string): CodeThreadView["thread"] {
+function thread(id: ThreadId, checkoutId: string, title: string): CodeThreadView["thread"] {
   return {
     id,
     projectId: "20000000-0000-4000-8000-000000000001" as never,
@@ -383,7 +384,7 @@ describe("CodeThreadControllerSlots", () => {
       expect(registry.get(threadA)?.turnStatus).toBe("running");
       expect(registry.get(threadB)?.conversationHistory).toBe("loaded");
     });
-    const readsOf = (threadId: CodeThreadId) =>
+    const readsOf = (threadId: ThreadId) =>
       conversationWindow.mock.calls.filter(([id]) => String(id) === String(threadId)).length;
     const idleReads = readsOf(threadB);
 
@@ -445,7 +446,7 @@ describe("CodeThreadControllerSlots", () => {
       expect(registry.get(threadB)?.conversationHistory).toBe("loaded");
     });
     expect(registry.get(threadA)?.turnStatus).toBe("idle");
-    const readsOf = (threadId: CodeThreadId) =>
+    const readsOf = (threadId: ThreadId) =>
       conversationWindow.mock.calls.filter(([id]) => String(id) === String(threadId)).length;
     const idleReadsOfB = readsOf(threadB);
     const idleReadsOfA = readsOf(threadA);
@@ -733,7 +734,7 @@ describe("CodeThreadControllerSlots", () => {
             yield* idleStream(signal);
           })(),
         ),
-        thread: vi.fn(async (threadId: CodeThreadId, signal?: AbortSignal) => ({
+        thread: vi.fn(async (threadId: ThreadId, signal?: AbortSignal) => ({
           ...(await readThread(threadId, signal)),
           lastSequence,
         })),
@@ -999,7 +1000,7 @@ function conversingHost(replies: Map<string, string>, host: "windowed" | "whole"
     });
   };
   const read = codeClient.thread;
-  const turnOf = (threadId: CodeThreadId) => {
+  const turnOf = (threadId: ThreadId) => {
     const evidence = (part: string) => ({
       contentId: String(threadId).replace(/^1/, part),
       digest: "a".repeat(64),
@@ -1018,11 +1019,11 @@ function conversingHost(replies: Map<string, string>, host: "windowed" | "whole"
     };
   };
   Object.assign(codeClient, {
-    thread: vi.fn(async (threadId: CodeThreadId) => {
+    thread: vi.fn(async (threadId: ThreadId) => {
       await open;
       return read(threadId);
     }),
-    conversation: vi.fn(async (threadId: CodeThreadId) => {
+    conversation: vi.fn(async (threadId: ThreadId) => {
       await open;
       return {
         version: 3 as const,
@@ -1035,12 +1036,12 @@ function conversingHost(replies: Map<string, string>, host: "windowed" | "whole"
     ...(host === "whole"
       ? {}
       : {
-          conversationWindow: vi.fn(async (threadId: CodeThreadId) => {
+          conversationWindow: vi.fn(async (threadId: ThreadId) => {
             await open;
             return { version: 1 as const, threadId, turns: [turnOf(threadId)], hasEarlier: false };
           }),
         }),
-    operationContent: vi.fn(async (threadId: CodeThreadId, _operation: unknown, id: unknown) =>
+    operationContent: vi.fn(async (threadId: ThreadId, _operation: unknown, id: unknown) =>
       new TextEncoder().encode(
         String(id).startsWith("5") ? "What is here?" : (replies.get(String(threadId)) ?? ""),
       ),
@@ -1052,7 +1053,7 @@ function conversingHost(replies: Map<string, string>, host: "windowed" | "whole"
 }
 
 interface DrawnFrame {
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly text: string;
   readonly turnStatus: string | undefined;
   readonly requests: number | undefined;
@@ -1061,7 +1062,7 @@ interface DrawnFrame {
 /** One pane, as a workspace draws it: the thread in front, under its own controller. */
 function ThreadPane(props: {
   readonly controllers: ReturnType<typeof createCodeThreadControllers>;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly onFrame?: (frame: DrawnFrame) => void;
 }) {
   const controller = useCodeThreadController(props.controllers, props.threadId);
@@ -1102,7 +1103,7 @@ function ThreadWindow(props: {
   readonly registry: ReturnType<typeof createCodeThreadControllers>;
   readonly readCursorStore: ReturnType<typeof createCodeReadCursorStore>;
   readonly navigationBootstrap: CodeBootstrap;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly onFrame?: (frame: DrawnFrame) => void;
 }) {
   const { threadId } = props;
@@ -1147,7 +1148,7 @@ describe("switching between Code threads the window has loaded", () => {
       registry,
     };
     const view = render(<ThreadWindow {...props} threadId={threadA} />);
-    const show = (threadId: CodeThreadId, change: Partial<typeof props> = {}) =>
+    const show = (threadId: ThreadId, change: Partial<typeof props> = {}) =>
       view.rerender(<ThreadWindow {...props} {...change} threadId={threadId} />);
     await screen.findByText("Reply from the first thread");
     show(threadB);
@@ -1354,7 +1355,7 @@ describe("switching between Code threads the window has loaded", () => {
     const registry = createCodeThreadControllers();
     const ids = Array.from(
       { length: 12 },
-      (_, index) => `10000000-0000-4000-8000-0000000001${String(index + 10)}` as CodeThreadId,
+      (_, index) => `10000000-0000-4000-8000-0000000001${String(index + 10)}` as ThreadId,
     );
     for (const id of ids) {
       registry.publish(id, {

@@ -1,11 +1,9 @@
 import {
   LOCAL_HOST_ID,
-  decodeChatThreadId,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeHostId,
   decodeProjectId,
   decodeWindowId,
-  decodeWorkThreadId,
   type HostId,
   type ProjectId,
   type ZenElementPayload,
@@ -25,9 +23,9 @@ const lead = project("10");
 const onDesk = project("11");
 const elsewhere = project("12");
 const ids = {
-  code: decodeCodeThreadId("00000000-0000-4000-8000-00000000d020"),
-  work: decodeWorkThreadId("00000000-0000-4000-8000-00000000d021"),
-  chat: decodeChatThreadId("00000000-0000-4000-8000-00000000d022"),
+  code: decodeThreadId("00000000-0000-4000-8000-00000000d020"),
+  work: decodeThreadId("00000000-0000-4000-8000-00000000d021"),
+  chat: decodeThreadId("00000000-0000-4000-8000-00000000d022"),
 };
 
 function card(
@@ -141,7 +139,7 @@ describe("what a window shows", () => {
   });
 
   it("counts no thread that is gone or belongs to another computer", () => {
-    const missing = decodeCodeThreadId("00000000-0000-4000-8000-00000000d029");
+    const missing = decodeThreadId("00000000-0000-4000-8000-00000000d029");
     expect(fixture({ space: desk(card("code", missing)) }).admits("code", onDesk)).toBe(false);
     expect(
       fixture({ space: desk(card("code", ids.code)), codeLifecycle: "deleted" }).admits(

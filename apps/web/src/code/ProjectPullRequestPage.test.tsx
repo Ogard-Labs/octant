@@ -4,7 +4,8 @@ import {
   decodeCodeProjectPullRequestDetailView,
   decodeCodeProjectPullRequestSwitchesView,
   decodeCodeProjectPullRequestView,
-  decodeCodeThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeUtcTimestamp,
   type CodeProjectPullRequestActionCommand,
   type CodeProjectPullRequestDetailObserved,
@@ -16,7 +17,6 @@ import {
   type CodeProjectPullRequestStackRebaseOutcome,
   type CodeProjectPullRequestStackMergeOutcome,
   type CodePullRequestLineNotesSource,
-  type CodeThreadId,
 } from "@octant/contracts";
 import { decodeProjectId } from "@octant/contracts/projects";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
@@ -52,12 +52,12 @@ const sampleDiff = [
 ].join("\n");
 
 const linkedThreadOne: CodeProjectPullRequestLinkedThread = {
-  threadId: decodeCodeThreadId("20000000-0000-4000-8000-000000000001"),
+  threadId: decodeThreadId("20000000-0000-4000-8000-000000000001"),
   title: "Fix refresh loop",
 };
 
 const linkedThreadTwo: CodeProjectPullRequestLinkedThread = {
-  threadId: decodeCodeThreadId("20000000-0000-4000-8000-000000000002"),
+  threadId: decodeThreadId("20000000-0000-4000-8000-000000000002"),
   title: "Follow-up polish",
 };
 
@@ -963,11 +963,9 @@ describe("the pull-request reading pane", () => {
       linkedThreads: [linkedThreadOne],
     });
     const onSendLineNotes = vi.fn(
-      async (
-        _threadId: CodeThreadId,
-        _message: string,
-        _source: CodePullRequestLineNotesSource,
-      ) => ({ status: "sent" as const }),
+      async (_threadId: ThreadId, _message: string, _source: CodePullRequestLineNotesSource) => ({
+        status: "sent" as const,
+      }),
     );
     renderPage({
       load: async () => view,
@@ -1413,11 +1411,9 @@ describe("the pull-request reading pane", () => {
       linkedThreads: [linkedThreadOne, linkedThreadTwo],
     });
     const onSendLineNotes = vi.fn(
-      async (
-        _threadId: CodeThreadId,
-        _message: string,
-        _source: CodePullRequestLineNotesSource,
-      ) => ({ status: "sent" as const }),
+      async (_threadId: ThreadId, _message: string, _source: CodePullRequestLineNotesSource) => ({
+        status: "sent" as const,
+      }),
     );
     renderPage({
       load: async () => view,

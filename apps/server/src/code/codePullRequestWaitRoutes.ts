@@ -1,9 +1,4 @@
-import {
-  decodeCodeThreadId,
-  type CodeThreadId,
-  type EventActor,
-  type WindowId,
-} from "@octant/contracts";
+import { decodeThreadId, type ThreadId, type EventActor, type WindowId } from "@octant/contracts";
 import {
   decodeStopCodeThreadPullRequestWait,
   type CodeThreadPullRequestWait,
@@ -23,7 +18,7 @@ const STOP_WAIT_PATH = "/api/code-thread-waits/stop";
 
 /** What the routes need of a thread's pull-request waits; GitHub stays behind it. */
 export interface CodeThreadPullRequestWaitSource {
-  readonly threadWaits: (threadId: CodeThreadId) => ReadonlyArray<CodeThreadPullRequestWait>;
+  readonly threadWaits: (threadId: ThreadId) => ReadonlyArray<CodeThreadPullRequestWait>;
   readonly stopThreadWait: (
     input: Omit<StopCodeThreadPullRequestWait, "kind"> & { readonly actor: EventActor },
   ) => boolean;
@@ -32,7 +27,7 @@ export interface CodeThreadPullRequestWaitSource {
 export interface CodePullRequestWaitRouteDependencies {
   readonly windowAuthorityStore: WindowAuthorityStore;
   /** Whether this window may open the Code thread, judged as reading the thread is. */
-  readonly canOpenThread: (windowId: WindowId, threadId: CodeThreadId) => boolean;
+  readonly canOpenThread: (windowId: WindowId, threadId: ThreadId) => boolean;
   /** A window on this host or the host's own paired device; never an agent or a routine. */
   readonly isPerson: (windowId: WindowId) => boolean;
   readonly waits: CodeThreadPullRequestWaitSource;
@@ -75,10 +70,10 @@ export function createCodePullRequestWaitRouteHandler(deps: CodePullRequestWaitR
       );
     }
     if (read) {
-      let threadId: CodeThreadId;
+      let threadId: ThreadId;
       try {
         if (url.searchParams.size !== 1) throw new Error();
-        threadId = decodeCodeThreadId(url.searchParams.get("threadId"));
+        threadId = decodeThreadId(url.searchParams.get("threadId"));
       } catch {
         return response({ error: "Thread wait target is invalid." }, 400, origin);
       }

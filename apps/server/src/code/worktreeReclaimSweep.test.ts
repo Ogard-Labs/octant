@@ -1,4 +1,4 @@
-import { decodeCodeThreadId } from "@octant/contracts";
+import { decodeThreadId } from "@octant/contracts";
 import type { WorktreeCleanupChoices } from "@octant/domain/code-worktree-cleanup-policy";
 import { describe, expect, it, vi } from "vitest";
 import type { ManagedWorktreeReceipt } from "./managedWorktreeReceiptStore";
@@ -8,12 +8,12 @@ import { WorktreeReclaimSweep, type WorktreeReclaimSweepOptions } from "./worktr
 const now = Date.parse("2026-11-25T12:00:00.000Z");
 const DAY = 86_400_000;
 const ids = {
-  idle: decodeCodeThreadId("78000000-0000-4000-8000-000000000001"),
-  recent: decodeCodeThreadId("78000000-0000-4000-8000-000000000002"),
-  working: decodeCodeThreadId("78000000-0000-4000-8000-000000000003"),
-  plain: decodeCodeThreadId("78000000-0000-4000-8000-000000000004"),
-  archived: decodeCodeThreadId("78000000-0000-4000-8000-000000000005"),
-  broken: decodeCodeThreadId("78000000-0000-4000-8000-000000000006"),
+  idle: decodeThreadId("78000000-0000-4000-8000-000000000001"),
+  recent: decodeThreadId("78000000-0000-4000-8000-000000000002"),
+  working: decodeThreadId("78000000-0000-4000-8000-000000000003"),
+  plain: decodeThreadId("78000000-0000-4000-8000-000000000004"),
+  archived: decodeThreadId("78000000-0000-4000-8000-000000000005"),
+  broken: decodeThreadId("78000000-0000-4000-8000-000000000006"),
 };
 
 function receipt(

@@ -30,7 +30,7 @@ import {
   GithubRepositoryOwner,
   type CodeOperationEventFrame,
   type CodeProjectPullRequestSwitchTarget,
-  type CodeThreadId,
+  type ThreadId,
   type EventActor,
   type GithubPullRequestNodeId,
   type ProjectId,
@@ -89,7 +89,7 @@ export interface PullRequestLinkSwitchReconciler {
   reconcileDuplicateLinks(input: {
     readonly survivingTarget: CodeProjectPullRequestSwitchTarget;
     readonly mergedTarget: CodeProjectPullRequestSwitchTarget;
-    readonly allLinkedThreadIds: ReadonlyArray<CodeThreadId>;
+    readonly allLinkedThreadIds: ReadonlyArray<ThreadId>;
     /**
      * Commits the link-registry backfill and `merged-into` events once any
      * required forge auto-merge cancellation is confirmed and before retiring
@@ -115,7 +115,7 @@ export interface LegacyPullRequestLinkSeed {
   readonly baseBranch?: string;
   readonly headOwner?: string;
   readonly headBranch?: string;
-  readonly threadIds: ReadonlyArray<CodeThreadId>;
+  readonly threadIds: ReadonlyArray<ThreadId>;
   readonly linkedAt: string;
 }
 
@@ -143,7 +143,7 @@ export interface PullRequestLinkObservationInput {
   readonly headBranch?: string;
   readonly pullRequestNodeId?: string;
   readonly baseRepositoryNodeId?: string;
-  readonly threadIds?: ReadonlyArray<CodeThreadId>;
+  readonly threadIds?: ReadonlyArray<ThreadId>;
   /**
    * When true, updates/backfills/merges existing or legacy links only and does
    * not create a new link for an unrelated repository pull request.
@@ -177,7 +177,7 @@ export type PullRequestLinkObservationResult =
 interface GitlabLink {
   readonly forgeId?: string;
   readonly projectId: ProjectId;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly host: string;
   readonly path: string;
   readonly number: number;
@@ -208,7 +208,7 @@ export interface PullRequestLinkLookupQuery {
 export interface PullRequestLinkReader {
   listActive(): ReadonlyArray<PullRequestLinkRecord>;
   listForProject(projectId: ProjectId): ReadonlyArray<PullRequestLinkRecord>;
-  listForThread(threadId: CodeThreadId): ReadonlyArray<PullRequestLinkRecord>;
+  listForThread(threadId: ThreadId): ReadonlyArray<PullRequestLinkRecord>;
   findById(linkId: PullRequestLinkId): PullRequestLinkRecord | undefined;
   resolveCanonical(linkId: PullRequestLinkId): PullRequestLinkRecord | undefined;
   findByForgeId(projectId: ProjectId, pullRequestNodeId: string): PullRequestLinkRecord | undefined;
@@ -632,7 +632,7 @@ export class PullRequestLinkService implements PullRequestLinkOwner {
     return false;
   }
 
-  listForThread(threadId: CodeThreadId): ReadonlyArray<PullRequestLinkRecord> {
+  listForThread(threadId: ThreadId): ReadonlyArray<PullRequestLinkRecord> {
     return [...this.#state.byId.values()].filter(
       (link) =>
         link.status === "active" &&
@@ -945,7 +945,7 @@ export class PullRequestLinkService implements PullRequestLinkOwner {
 
   #attachThreads(
     current: PullRequestLinkRecord,
-    threadIds: ReadonlyArray<CodeThreadId>,
+    threadIds: ReadonlyArray<ThreadId>,
     actor: EventActor,
   ): boolean {
     let threadsAttached = false;
@@ -1249,7 +1249,7 @@ interface NormalizedObservation {
   readonly headBranch?: string;
   readonly pullRequestNodeId?: GithubPullRequestNodeId;
   readonly baseRepositoryNodeId?: GithubRepositoryNodeId;
-  readonly threadIds: ReadonlyArray<CodeThreadId>;
+  readonly threadIds: ReadonlyArray<ThreadId>;
 }
 
 function normalizeObservation(
@@ -1376,8 +1376,8 @@ export function decodePullRequestLinkEnvelopeEvent(
   }
 }
 
-function uniqueThreads(threadIds: ReadonlyArray<CodeThreadId>): ReadonlyArray<CodeThreadId> {
-  const result: CodeThreadId[] = [];
+function uniqueThreads(threadIds: ReadonlyArray<ThreadId>): ReadonlyArray<ThreadId> {
+  const result: ThreadId[] = [];
   const seen = new Set<string>();
   for (const id of threadIds) {
     if (result.length >= MAX_CODE_PULL_REQUEST_LINK_THREADS) break;
@@ -1421,7 +1421,7 @@ export function splitRepositoryName(
 export function collectLegacyPullRequestLinks(input: {
   readonly journal: Pick<Journal, "replayAggregateType">;
   readonly threads: ReadonlyArray<{
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly projectId: ProjectId;
     readonly frames: ReadonlyArray<CodeOperationEventFrame>;
   }>;
@@ -1438,7 +1438,7 @@ export function collectLegacyPullRequestLinks(input: {
       headOwner?: string;
       headBranch?: string;
       linkedAt: string;
-      readonly threadIds: CodeThreadId[];
+      readonly threadIds: ThreadId[];
       readonly seenThreads: Set<string>;
     }
   >();
@@ -1453,7 +1453,7 @@ export function collectLegacyPullRequestLinks(input: {
     readonly headOwner?: string;
     readonly headBranch?: string;
     readonly occurredAt: string;
-    readonly threadId?: CodeThreadId;
+    readonly threadId?: ThreadId;
   }) => {
     const key = pullRequestDisplayLookupKey(
       entry.projectId,

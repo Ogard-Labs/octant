@@ -1,7 +1,8 @@
 import {
   decodeAdoptCodeNativeSession,
   decodeCodeNativeSessionsBefore,
-  decodeCodeThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeImportCodeNativeSession,
   decodeImportFirstRunSessions,
   decodeListFirstRunSessions,
@@ -12,7 +13,6 @@ import {
   type CodeNativeSessions,
   type CodeNativeSessionsBefore,
   type ImportCodeNativeSessionResult,
-  type CodeThreadId,
   type EventActor,
   type FirstRunSessionList,
   type ImportFirstRunSessions,
@@ -47,9 +47,9 @@ const PATHS = new Set([LIVE_TASKS_PATH, STOP_LIVE_TASKS_PATH, ...NATIVE_SESSION_
 export interface CodeSessionRouteDependencies {
   readonly windowAuthorityStore: WindowAuthorityStore;
   /** Whether this window may open the Code thread, judged as reading the thread is. */
-  readonly canOpenThread: (windowId: WindowId, threadId: CodeThreadId) => boolean;
-  readonly liveTasks: (threadId: CodeThreadId) => LiveTasks | undefined;
-  readonly stopLiveTasks: (threadId: CodeThreadId) => Promise<boolean>;
+  readonly canOpenThread: (windowId: WindowId, threadId: ThreadId) => boolean;
+  readonly liveTasks: (threadId: ThreadId) => LiveTasks | undefined;
+  readonly stopLiveTasks: (threadId: ThreadId) => Promise<boolean>;
   /**
    * Whether this caller is the person: a window on this host or the host's
    * own paired device. An agent or the host acting for a routine is not.
@@ -65,19 +65,19 @@ export interface CodeSessionRouteDependencies {
     | {
         readonly list: (
           windowId: WindowId,
-          threadId: CodeThreadId,
+          threadId: ThreadId,
           before?: CodeNativeSessionsBefore,
         ) => Promise<CodeNativeSessions>;
         readonly adopt: (
           windowId: WindowId,
-          threadId: CodeThreadId,
+          threadId: ThreadId,
           nativeSessionId: CodeNativeSessionId,
           actor: EventActor,
         ) => Promise<AdoptCodeNativeSessionResult>;
         /** Absent where the runtime offers no import (Work threads). */
         readonly import?: (
           windowId: WindowId,
-          threadId: CodeThreadId,
+          threadId: ThreadId,
           nativeSessionId: CodeNativeSessionId,
           actor: EventActor,
           before?: CodeNativeSessionsBefore,
@@ -149,10 +149,10 @@ export function createCodeSessionRouteHandler(deps: CodeSessionRouteDependencies
       );
     }
     if (read) {
-      let threadId: CodeThreadId;
+      let threadId: ThreadId;
       try {
         if (url.searchParams.size !== 1) throw new Error();
-        threadId = decodeCodeThreadId(url.searchParams.get("threadId"));
+        threadId = decodeThreadId(url.searchParams.get("threadId"));
       } catch {
         return response({ error: "Live task target is invalid." }, 400, origin);
       }
@@ -174,7 +174,7 @@ export function createCodeSessionRouteHandler(deps: CodeSessionRouteDependencies
     }
     if (url.search !== "")
       return response({ error: "Live task command target is invalid." }, 400, origin);
-    let threadId: CodeThreadId;
+    let threadId: ThreadId;
     try {
       const text = await request.text();
       if (new TextEncoder().encode(text).byteLength > MAX_BODY_BYTES) throw new Error();
@@ -233,14 +233,14 @@ async function nativeSessionResponse(
   if (sessions === undefined)
     return response({ error: "Sessions are not available yet." }, 503, origin);
   if (read) {
-    let threadId: CodeThreadId;
+    let threadId: ThreadId;
     let before: CodeNativeSessionsBefore | undefined;
     try {
       const names = [...url.searchParams.keys()];
       const paged = names.includes("beforeLastModified") || names.includes("beforeSessionId");
       if (names.length !== (paged ? 3 : 1) || new Set(names).size !== names.length)
         throw new Error();
-      threadId = decodeCodeThreadId(url.searchParams.get("threadId"));
+      threadId = decodeThreadId(url.searchParams.get("threadId"));
       if (paged) {
         const lastModified = url.searchParams.get("beforeLastModified") ?? "";
         if (!/^\d{1,16}$/u.test(lastModified)) throw new Error();

@@ -10,7 +10,8 @@
 
 import { Schema } from "effect";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { CodeCheckoutId, CodeThreadId } from "./code";
+import { ThreadId } from "./threadId";
+import { CodeCheckoutId } from "./code";
 import { UtcTimestamp } from "./events";
 
 const encoder = new TextEncoder();
@@ -158,7 +159,7 @@ const ScaffoldOutput = Schema.String.check(
 export const ScaffoldRun = Schema.Struct({
   id: ScaffoldRunId,
   scaffoldId: ScaffoldId,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
   directoryName: ScaffoldDirectoryName,
   /** The command the host composed, recorded so the run can be read back. */

@@ -1,4 +1,4 @@
-import { decodeThreadId } from "@octant/contracts/thread-id";
+import { decodeThreadId, type ThreadId } from "@octant/contracts/thread-id";
 import type { FirstSendAttempt, FirstSendSource } from "./composer/firstSendStore";
 import type { FirstSendIdentity } from "./composer/firstSend";
 import { CodeTurnAttributionRevealContext } from "./code/codeTurnAttributionReveal";
@@ -212,7 +212,6 @@ import {
   decodeChatAttachmentId,
   decodeChatTurnId,
   type ChatAttachmentId,
-  type ChatThreadId,
 } from "@octant/contracts/chat";
 import { LOCAL_HOST_ID, decodeHostId, type HostId } from "@octant/contracts/host";
 import { decodeCanvasCreateRequest } from "@octant/contracts/canvas-cards";
@@ -236,7 +235,6 @@ import {
   decodeCodeRelativePath,
   decodeCodeTestRunId,
   type CodeTerminalId,
-  type CodeThreadId,
 } from "@octant/contracts/code";
 import { decodeCodeOperationId } from "@octant/contracts/code-operations";
 import type { CodeComposerSubmitInput } from "./code/composer/CodeComposerAdapter";
@@ -250,7 +248,6 @@ import {
   decodeWorkTurnRequestId,
   decodeThreadWorkingDirectory,
   type WorkAttachmentId,
-  type WorkThreadId,
   type WorkThread,
   type WorkThreadCommand,
 } from "@octant/contracts";
@@ -1990,7 +1987,7 @@ function LaunchedShell(
     ReadonlyMap<ThreadUtilityDockKey, SimulatorPaneOffers>
   >(new Map());
   const [dockSidecarsByThread, setDockSidecarsByThread] = useState<
-    ReadonlyMap<ThreadUtilityDockKey, ChatThreadId>
+    ReadonlyMap<ThreadUtilityDockKey, ThreadId>
   >(new Map());
   const [previewSidebarWidth, setPreviewSidebarWidth] = useState<number>();
   // Presentation-only: whether the person hid the navigation sidebar. Kept in
@@ -2857,11 +2854,11 @@ function LaunchedShell(
   };
   // The running coordinator whose limits a person is changing, from its row
   // menu or its pane's header menu.
-  const [coordinatorBoundsThreadId, setCoordinatorBoundsThreadId] = useState<CodeThreadId>();
+  const [coordinatorBoundsThreadId, setCoordinatorBoundsThreadId] = useState<ThreadId>();
   const [preparationTarget, setPreparationTarget] = useState<PreparationTarget>();
-  const [worktreeLaunches, setWorktreeLaunches] = useState<
-    ReadonlyMap<CodeThreadId, WorktreeLaunch>
-  >(() => new Map());
+  const [worktreeLaunches, setWorktreeLaunches] = useState<ReadonlyMap<ThreadId, WorktreeLaunch>>(
+    () => new Map(),
+  );
   const worktreeLaunchContext = useMemo(
     () => ({
       launches: worktreeLaunches,
@@ -3672,8 +3669,7 @@ function LaunchedShell(
     [pairedComputerThreads, unavailableRequests],
   );
   const [pairedThreadToOpen, setPairedThreadToOpen] = useState<
-    | { readonly hostId: string; readonly threadId: CodeThreadId; readonly request: number }
-    | undefined
+    { readonly hostId: string; readonly threadId: ThreadId; readonly request: number } | undefined
   >(undefined);
   const [pairedProject, setPairedProject] = useState<
     ({ readonly hostId: HostId } & PairedProjectRequest) | undefined
@@ -3681,7 +3677,7 @@ function LaunchedShell(
   const [openBootstrap, setOpenBootstrap] = useState<OpenRepositoryBootstrap | undefined>(
     undefined,
   );
-  const [pairedActiveThreadId, setPairedActiveThreadId] = useState<CodeThreadId>();
+  const [pairedActiveThreadId, setPairedActiveThreadId] = useState<ThreadId>();
   const pairedThreadToOpenHere =
     pairedThreadToOpen !== undefined && pairedThreadToOpen.hostId === String(createHostId)
       ? pairedThreadToOpen
@@ -5837,7 +5833,7 @@ function LaunchedShell(
   const codeTurnAttributionReveal = useMemo(
     () => ({
       providers: codeProviderGroups,
-      reveal: (threadId: CodeThreadId, operationId: CodeOperationId) => {
+      reveal: (threadId: ThreadId, operationId: CodeOperationId) => {
         const thread = codeController.navigation.find(
           (item) => String(item.threadId) === String(threadId),
         );
@@ -6409,7 +6405,7 @@ function LaunchedShell(
   }
 
   async function openCreatedChatThread(
-    threadId: ChatThreadId,
+    threadId: ThreadId,
     title: string,
     prompt: string,
     projectId?: ProjectId,
@@ -7494,7 +7490,7 @@ function LaunchedShell(
   function openPullRequestAsTab(
     identity: ThreadBoardPullRequestIdentity,
     title?: string,
-    explicitThreadId?: CodeThreadId,
+    explicitThreadId?: ThreadId,
   ): void {
     closeWorkspaceReaders();
     const tabTitle =
@@ -7511,7 +7507,7 @@ function LaunchedShell(
 
   function openPullRequestInBrowser(
     identity: ThreadBoardPullRequestIdentity,
-    explicitThreadId?: CodeThreadId,
+    explicitThreadId?: ThreadId,
   ): void {
     const url = githubPullRequestUrl(
       identity,
@@ -7713,7 +7709,7 @@ function LaunchedShell(
         .map((thread) => [String(thread.threadId), thread.title]),
     );
     const workerLineage = (
-      coordinatorThreadId: CodeThreadId | undefined,
+      coordinatorThreadId: ThreadId | undefined,
     ): Pick<ThreadNavigationItem, "coordinatorThreadId" | "coordinatorTitle"> => {
       if (coordinatorThreadId === undefined) return {};
       const coordinatorTitle = codeCoordinatorTitles.get(String(coordinatorThreadId));
@@ -10355,7 +10351,7 @@ function LaunchedShell(
   // Makes a Canvas from a template the host keeps, beside an open Chat
   // thread; undefined when the host refuses or cannot make one.
   async function createCanvasFromTemplate(
-    threadId: ChatThreadId,
+    threadId: ThreadId,
     projectId: ProjectId | null,
     templateId: string,
     title: string,
@@ -10461,7 +10457,7 @@ function LaunchedShell(
   async function openDesignStudio(): Promise<void> {
     closeWorkspaceReaders();
     // Draws a blank artboard beside a thread that is open and has none.
-    const createDesign = async (threadId: ChatThreadId, projectId: ProjectId | null) => {
+    const createDesign = async (threadId: ThreadId, projectId: ProjectId | null) => {
       const card = await createCanvasFromTemplate(
         threadId,
         projectId,
@@ -10908,7 +10904,7 @@ function LaunchedShell(
   }
 
   async function stageWorkImages(
-    threadId: WorkThreadId,
+    threadId: ThreadId,
     images: ReadonlyArray<File>,
   ): Promise<ReadonlyArray<WorkAttachmentId>> {
     const attachmentIds: WorkAttachmentId[] = [];
@@ -11052,7 +11048,7 @@ function LaunchedShell(
   }
 
   async function stageCodeImages(
-    threadId: import("@octant/contracts").CodeThreadId,
+    threadId: import("@octant/contracts").ThreadId,
     files: ReadonlyArray<File>,
   ) {
     const attachmentIds: import("@octant/contracts").CodeAttachmentId[] = [];
@@ -11115,7 +11111,7 @@ function LaunchedShell(
     }
     setDraftPendingMessage(undefined);
     setRailPlaceholder(undefined);
-    let firstPromptAnnouncedFor: import("@octant/contracts").CodeThreadId | undefined;
+    let firstPromptAnnouncedFor: import("@octant/contracts").ThreadId | undefined;
     let worktreeLaunch: ReturnType<typeof trackWorktreeLaunch> | undefined;
     try {
       const destinationHostId = refuseUnlessCreatableDestination({
@@ -11612,7 +11608,7 @@ function LaunchedShell(
       setDraftPendingMessage(undefined);
       setRailPlaceholder(undefined);
     }
-    let firstPromptAnnouncedFor: import("@octant/contracts").CodeThreadId | undefined;
+    let firstPromptAnnouncedFor: import("@octant/contracts").ThreadId | undefined;
     try {
       if (mode === "chat") {
         const draftSelection = preferredChatSelection;

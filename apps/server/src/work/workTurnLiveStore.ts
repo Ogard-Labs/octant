@@ -5,7 +5,7 @@ import {
   type ThreadToolStep,
   type TurnLoopNotice,
   type TurnStallNotice,
-  type WorkThreadId,
+  type ThreadId,
   type WorkTurnRequestId,
   type WorkTurnState,
   type WorkTurnStreamFrame,
@@ -55,8 +55,8 @@ export const SETTLED_REPLAY_RETENTION_MS = 60_000;
  * explicitly sends the client back through the transcript snapshot.
  */
 export class WorkTurnLiveStore {
-  readonly #threads = new Map<WorkThreadId, ThreadFrames>();
-  readonly #subscribers = new Map<WorkThreadId, Set<Subscriber>>();
+  readonly #threads = new Map<ThreadId, ThreadFrames>();
+  readonly #subscribers = new Map<ThreadId, Set<Subscriber>>();
   readonly #maxFramesPerThread: number;
   #closed = false;
 
@@ -68,11 +68,11 @@ export class WorkTurnLiveStore {
     this.#maxFramesPerThread = maxFramesPerThread;
   }
 
-  head(threadId: WorkThreadId): number {
+  head(threadId: ThreadId): number {
     return (this.#threads.get(threadId)?.nextSequence ?? 1) - 1;
   }
 
-  appendResponse(threadId: WorkThreadId, requestId: WorkTurnRequestId, text: string): void {
+  appendResponse(threadId: ThreadId, requestId: WorkTurnRequestId, text: string): void {
     if (this.#closed || text.length === 0) return;
     const state = this.#state(threadId);
     this.#publish(
@@ -88,7 +88,7 @@ export class WorkTurnLiveStore {
   }
 
   appendRetry(
-    threadId: WorkThreadId,
+    threadId: ThreadId,
     requestId: WorkTurnRequestId,
     notice: {
       readonly attempt: number;
@@ -118,7 +118,7 @@ export class WorkTurnLiveStore {
   }
 
   /** Says once that a retried request was answered; every later call is a no-op. */
-  clearRetry(threadId: WorkThreadId, requestId: WorkTurnRequestId): void {
+  clearRetry(threadId: ThreadId, requestId: WorkTurnRequestId): void {
     if (this.#closed) return;
     const state = this.#state(threadId);
     if (!state.retrying.delete(String(requestId))) return;
@@ -135,7 +135,7 @@ export class WorkTurnLiveStore {
 
   /** Publishes the provider's restated task list whole, so a late subscriber reads current state. */
   appendTasks(
-    threadId: WorkThreadId,
+    threadId: ThreadId,
     requestId: WorkTurnRequestId,
     tasks: ThreadTaskProgressList,
   ): void {
@@ -159,7 +159,7 @@ export class WorkTurnLiveStore {
    * the whole list from the transcript snapshot it is sent back to.
    */
   appendToolStep(
-    threadId: WorkThreadId,
+    threadId: ThreadId,
     requestId: WorkTurnRequestId,
     change: {
       readonly step?: ThreadToolStep;
@@ -185,11 +185,7 @@ export class WorkTurnLiveStore {
     );
   }
 
-  appendLoopNotice(
-    threadId: WorkThreadId,
-    requestId: WorkTurnRequestId,
-    notice: TurnLoopNotice,
-  ): void {
+  appendLoopNotice(threadId: ThreadId, requestId: WorkTurnRequestId, notice: TurnLoopNotice): void {
     if (this.#closed) return;
     const state = this.#state(threadId);
     this.#publish(
@@ -205,7 +201,7 @@ export class WorkTurnLiveStore {
   }
 
   appendStallNotice(
-    threadId: WorkThreadId,
+    threadId: ThreadId,
     requestId: WorkTurnRequestId,
     notice: TurnStallNotice,
   ): void {
@@ -223,7 +219,7 @@ export class WorkTurnLiveStore {
     );
   }
 
-  settle(threadId: WorkThreadId, turn: WorkTurnState): void {
+  settle(threadId: ThreadId, turn: WorkTurnState): void {
     if (this.#closed) return;
     const state = this.#state(threadId);
     state.retrying.delete(String(turn.requestId));
@@ -240,7 +236,7 @@ export class WorkTurnLiveStore {
   }
 
   /** A compaction of the thread's session ended; its receipt or failure rides the feed. */
-  settleCompaction(threadId: WorkThreadId, compaction: ContextCompactionSettledRecord): void {
+  settleCompaction(threadId: ThreadId, compaction: ContextCompactionSettledRecord): void {
     if (this.#closed) return;
     const state = this.#state(threadId);
     this.#publish(
@@ -262,7 +258,7 @@ export class WorkTurnLiveStore {
    * that lost its place, the subscription stays open: no frame is missing, and
    * a host reader waiting for the running turn to settle still has to see it.
    */
-  invalidate(threadId: WorkThreadId): void {
+  invalidate(threadId: ThreadId): void {
     if (this.#closed) return;
     const state = this.#state(threadId);
     this.#publish(
@@ -276,7 +272,7 @@ export class WorkTurnLiveStore {
   }
 
   async *subscribe(input: {
-    readonly threadId: WorkThreadId;
+    readonly threadId: ThreadId;
     readonly afterSequence: number;
     readonly signal: AbortSignal;
   }): AsyncGenerator<WorkTurnStreamFrame> {
@@ -350,7 +346,7 @@ export class WorkTurnLiveStore {
     }
   }
 
-  #state(threadId: WorkThreadId): ThreadFrames {
+  #state(threadId: ThreadId): ThreadFrames {
     const existing = this.#threads.get(threadId);
     if (existing !== undefined) return existing;
     const created: ThreadFrames = {
@@ -363,7 +359,7 @@ export class WorkTurnLiveStore {
     return created;
   }
 
-  #publish(threadId: WorkThreadId, frame: WorkTurnStreamFrame): void {
+  #publish(threadId: ThreadId, frame: WorkTurnStreamFrame): void {
     const state = this.#state(threadId);
     if (state.release !== undefined) {
       clearTimeout(state.release);
@@ -387,7 +383,7 @@ export class WorkTurnLiveStore {
     }
   }
 
-  #scheduleRelease(threadId: WorkThreadId): void {
+  #scheduleRelease(threadId: ThreadId): void {
     const state = this.#threads.get(threadId);
     if (
       this.#closed ||
@@ -407,7 +403,7 @@ export class WorkTurnLiveStore {
     state.release.unref?.();
   }
 
-  #snapshotRequired(threadId: WorkThreadId): WorkTurnStreamFrame {
+  #snapshotRequired(threadId: ThreadId): WorkTurnStreamFrame {
     return decodeWorkTurnStreamFrame({
       kind: "snapshot-required",
       sequence: this.head(threadId),

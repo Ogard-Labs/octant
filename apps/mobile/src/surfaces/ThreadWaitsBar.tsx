@@ -7,7 +7,7 @@ import {
   type ThreadWaitCommand,
   type ThreadWaits,
 } from "@octant/client-runtime";
-import { decodeCodeThreadId, type ThreadWakeupMode } from "@octant/contracts";
+import { decodeThreadId, type ThreadWakeupMode } from "@octant/contracts";
 import { threadBackgroundSummary } from "@octant/domain";
 import { radii, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
@@ -96,7 +96,7 @@ function pullRequestEntry(wait: PullRequestWait, index: number, threadId: string
         command: {
           kind: "stop-pull-request-wait",
           mode: "code",
-          threadId: decodeCodeThreadId(threadId),
+          threadId: decodeThreadId(threadId),
           wait: wait.kind === "watch" ? "watch" : "auto-fix",
           target,
           since: wait.since,

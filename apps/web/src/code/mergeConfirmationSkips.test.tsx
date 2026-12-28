@@ -1,5 +1,5 @@
 import {
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProjectId,
   decodeUtcTimestamp,
   type CodeProjectPullRequestDetailObserved,
@@ -36,7 +36,7 @@ function layer(number: number): CodeProjectPullRequestRow {
     review: "approved",
     linkedThreads: [],
     babysit: {
-      threadId: decodeCodeThreadId("20000000-0000-4000-8000-000000000001"),
+      threadId: decodeThreadId("20000000-0000-4000-8000-000000000001"),
       status: "ready",
       readyHeadSha: String(number).repeat(40),
     },

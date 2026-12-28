@@ -10,7 +10,7 @@ import { UtcTimestamp } from "./events";
 import { PreviewHostId, PreviewOpaqueRef, PreviewTargetId } from "./previews";
 import { ProjectId } from "./projects";
 import { WorkArtifactFormat, WorkArtifactId } from "./workArtifacts";
-import { WorkThreadId } from "./workThreads";
+import { ThreadId } from "./threadId";
 
 /**
  * Bound on one listing response. A Work folder is a person's documents
@@ -92,7 +92,7 @@ export type WorkFileListingEntry = typeof WorkFileListingEntry.Type;
  */
 export const WorkFileListing = Schema.Struct({
   kind: Schema.Literal("work-file-listing"),
-  threadId: WorkThreadId,
+  threadId: ThreadId,
   projectId: ProjectId,
   /** Absent when the listing starts at the bound folder itself. */
   directory: Schema.optional(NonEmptyTrimmedString),

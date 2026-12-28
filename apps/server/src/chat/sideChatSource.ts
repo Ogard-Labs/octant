@@ -2,17 +2,15 @@ import { sideChatTextDigest } from "./sideChatReturn";
 import {
   MAX_SIDE_CHAT_SOURCE_CHANGED_PATHS,
   decodeSideChatSourceReceipt,
-  decodeCodeThreadId,
-  decodeWorkThreadId,
+  decodeThreadId,
+  type ThreadId,
   type CodeEnvironmentObservation,
-  type CodeThreadId,
   type CodeTurnChangedFiles,
   type MentionableThreadId,
   type OctantMode,
   type ProjectId,
   type SideChatSidecar,
   type WindowId,
-  type WorkThreadId,
 } from "@octant/contracts";
 import {
   formatSideChatSourceContext,
@@ -205,7 +203,7 @@ export interface SideChatSourceStatePorts {
   readonly code?: {
     readonly readThread: (
       windowId: WindowId,
-      threadId: CodeThreadId,
+      threadId: ThreadId,
     ) => Promise<{
       readonly projectId: ProjectId;
       readonly workingDirectory?: string | undefined;
@@ -224,7 +222,7 @@ export interface SideChatSourceStatePorts {
     readonly observeCheckout: (
       windowId: WindowId,
       projectId: ProjectId,
-      threadId: CodeThreadId,
+      threadId: ThreadId,
     ) => Promise<{
       readonly observation: CodeEnvironmentObservation;
       readonly changedFiles?: {
@@ -234,7 +232,7 @@ export interface SideChatSourceStatePorts {
     }>;
     readonly conversation: (
       windowId: WindowId,
-      threadId: CodeThreadId,
+      threadId: ThreadId,
       afterCursor: number,
       limit: number,
     ) => Promise<{
@@ -246,7 +244,7 @@ export interface SideChatSourceStatePorts {
   readonly work?: {
     readonly readFolder: (
       windowId: WindowId,
-      threadId: WorkThreadId,
+      threadId: ThreadId,
     ) => Promise<{ readonly projectName: string; readonly workingDirectory?: string } | undefined>;
   };
   readonly subagents?: (parentThreadId: string) => ReadonlyArray<SideChatSubagentSummary>;
@@ -259,7 +257,7 @@ export function createSideChatSourceStateReader(
     const subagents = readSubagents(ports, String(source.threadId));
     if (source.mode === "code" && ports.code !== undefined) {
       const code = ports.code;
-      const threadId = decodeCodeThreadId(String(source.threadId));
+      const threadId = decodeThreadId(String(source.threadId));
       const [thread, changedFiles] = await Promise.all([
         code.readThread(windowId, threadId).catch(() => undefined),
         readChangedFiles(code.conversation, windowId, threadId),
@@ -282,10 +280,7 @@ export function createSideChatSourceStateReader(
     if (source.mode === "work" && ports.work !== undefined) {
       let folder: SideChatWorkFolderState;
       try {
-        const read = await ports.work.readFolder(
-          windowId,
-          decodeWorkThreadId(String(source.threadId)),
-        );
+        const read = await ports.work.readFolder(windowId, decodeThreadId(String(source.threadId)));
         folder =
           read === undefined
             ? { kind: "unavailable" }
@@ -309,7 +304,7 @@ async function readCheckout(
   observe: NonNullable<SideChatSourceStatePorts["code"]>["observeCheckout"],
   windowId: WindowId,
   thread: { readonly projectId: ProjectId; readonly workingDirectory?: string | undefined },
-  threadId: CodeThreadId,
+  threadId: ThreadId,
 ): Promise<{
   readonly checkout: SideChatCheckoutState;
   readonly uncommittedFiles: SideChatUncommittedFilesState;
@@ -357,7 +352,7 @@ async function readCheckout(
 async function readChangedFiles(
   conversation: NonNullable<SideChatSourceStatePorts["code"]>["conversation"],
   windowId: WindowId,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
 ): Promise<SideChatChangedFilesState> {
   const turns = await walkCodeConversation(conversation, windowId, threadId);
   if (turns === undefined) return { kind: "unavailable" };

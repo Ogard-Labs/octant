@@ -2,7 +2,8 @@ import { DiffStat } from "../ui/DiffStat";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { lazy, memo, Suspense, useEffect, useMemo, useState, useRef } from "react";
 import type { GitHistoryClient } from "@octant/client-runtime/git-history-client";
-import type { CodeCheckoutId, CodeThreadId } from "@octant/contracts/code";
+import type { ThreadId } from "@octant/contracts/thread-id";
+import type { CodeCheckoutId } from "@octant/contracts/code";
 import type { GitHistoryDetail } from "@octant/contracts/git-history";
 import { parseUnifiedDiff, type ParsedDiffFile } from "../code/unifiedDiff";
 import { inferDiffLanguage } from "../code/inferDiffLanguage";
@@ -21,7 +22,7 @@ const MonacoDiffAdapter = lazy(() =>
 );
 export function CommitDetail(props: {
   readonly reader: GitHistoryClient;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly checkoutId: CodeCheckoutId;
   readonly oid: string;
   readonly onBack: () => void;

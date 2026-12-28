@@ -11,7 +11,7 @@ import {
   decodeCodeRelativePath,
   decodeCodeRepositoryId,
   decodeCodeThread,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProject,
   decodeProjectId,
   decodeProviderInstanceId,
@@ -80,7 +80,7 @@ const IDS = {
   project: decodeProjectId("10000000-0000-4000-8000-000000000001"),
   revision: decodeBindingRevisionId("10000000-0000-4000-8000-000000000002"),
   window: decodeWindowId("10000000-0000-4000-8000-000000000003"),
-  thread: decodeCodeThreadId("10000000-0000-4000-8000-000000000004"),
+  thread: decodeThreadId("10000000-0000-4000-8000-000000000004"),
   provider: decodeProviderInstanceId("10000000-0000-4000-8000-000000000005"),
   model: decodeProviderModelId("test-model"),
 };

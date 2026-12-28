@@ -6,7 +6,7 @@ import {
   HARNESS_QUESTION_FILES_MEDIA_TYPE,
   decodeChatAttachmentId,
   decodeChatCitedFileResultEnvelope,
-  decodeChatThreadId,
+  decodeThreadId,
   decodeWindowId,
   type ChatEventFrame,
   type HubGrant,
@@ -28,7 +28,7 @@ import type { AttachmentPicture } from "./image/attachmentPicture";
 
 const capability = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000801");
-const threadId = decodeChatThreadId("00000000-0000-4000-8000-000000000802");
+const threadId = decodeThreadId("00000000-0000-4000-8000-000000000802");
 const attachmentId = decodeChatAttachmentId("00000000-0000-4000-8000-000000000803");
 const now = "2026-07-19T12:00:00.000Z";
 
@@ -1641,9 +1641,9 @@ describe("Chat mutations from a hub-introduced device", () => {
   it("holds Chat creates, turns, stops, question answers, moves, settings, and attachments to the Act item", async () => {
     const namedProject = "00000000-0000-4000-8000-000000000811";
     const otherProject = "00000000-0000-4000-8000-000000000812";
-    const namedThreadId = decodeChatThreadId("00000000-0000-4000-8000-000000000813");
-    const otherThreadId = decodeChatThreadId("00000000-0000-4000-8000-000000000814");
-    const unprojectedThreadId = decodeChatThreadId("00000000-0000-4000-8000-000000000815");
+    const namedThreadId = decodeThreadId("00000000-0000-4000-8000-000000000813");
+    const otherThreadId = decodeThreadId("00000000-0000-4000-8000-000000000814");
+    const unprojectedThreadId = decodeThreadId("00000000-0000-4000-8000-000000000815");
     const turnId = "00000000-0000-4000-8000-000000000816";
     const attemptId = "00000000-0000-4000-8000-000000000817";
     const remoteDeviceId = "00000000-0000-4000-8000-000000000818";

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
   decodeBindingRevisionId,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeEventActor,
   decodeProject,
   decodeProjectId,
@@ -170,7 +170,7 @@ describe("CodeProjectPullRequestWorkThreadService", () => {
 
     expect(outcome).toEqual({
       status: "created",
-      threadId: decodeCodeThreadId(threadUuid),
+      threadId: decodeThreadId(threadUuid),
       projectId,
       title: "PR #42: Fix fork edge case",
       branch: "pr/42/main",
@@ -195,7 +195,7 @@ describe("CodeProjectPullRequestWorkThreadService", () => {
         repositoryName: "octant",
         number: 42,
         pullRequestNodeId: "PR_kwDO42",
-        threadIds: [decodeCodeThreadId(threadUuid)],
+        threadIds: [decodeThreadId(threadUuid)],
         actor,
       }),
       expect.any(AbortSignal),

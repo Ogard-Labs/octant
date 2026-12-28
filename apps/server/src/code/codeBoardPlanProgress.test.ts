@@ -1,9 +1,9 @@
-import { decodeCodeThreadId, decodeThreadPlan, type ThreadPlan } from "@octant/contracts";
+import { decodeThreadId, decodeThreadPlan, type ThreadPlan } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import { createCodeBoardPlanProgressSource } from "./codeBoardPlanProgress";
 
 const now = "2026-08-25T10:00:00.000Z";
-const threadId = decodeCodeThreadId("3f200000-0000-4000-8000-000000000002");
+const threadId = decodeThreadId("3f200000-0000-4000-8000-000000000002");
 
 function plan(steps: ReadonlyArray<"pending" | "in-progress" | "done" | "dropped">): ThreadPlan {
   return decodeThreadPlan({

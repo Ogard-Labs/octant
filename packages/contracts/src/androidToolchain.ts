@@ -6,7 +6,8 @@ import {
   PositiveInt,
   STRICT_DECODE_OPTIONS,
 } from "./schemaPrimitives";
-import { CodeCheckoutId, CodeThreadId } from "./code";
+import { ThreadId } from "./threadId";
+import { CodeCheckoutId } from "./code";
 import { DeviceHostCapabilities, DeviceOpenUrl, DeviceOrientation } from "./deviceHost";
 import { CorrelationId, EventActor, UtcTimestamp } from "./events";
 import { ToolActionApproval, ToolActionAuthority, ToolActionId } from "./toolActions";
@@ -102,7 +103,7 @@ export const AndroidEmulatorRequest = Schema.Struct({
   actionId: ToolActionId,
   correlationId: CorrelationId,
   authority: ToolActionAuthority,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
   kind: AndroidEmulatorActionKind,
   emulatorId: AndroidEmulatorId,
@@ -204,7 +205,7 @@ export const AndroidDiscoveryRequest = Schema.Struct({
   actionId: ToolActionId,
   correlationId: CorrelationId,
   authority: ToolActionAuthority,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
 });
 export type AndroidDiscoveryRequest = typeof AndroidDiscoveryRequest.Type;

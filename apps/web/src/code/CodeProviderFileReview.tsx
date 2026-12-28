@@ -1,11 +1,8 @@
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { useEffect, useRef, useState } from "react";
 import type { CodeClient } from "@octant/client-runtime/code-client";
-import {
-  decodeCodeRelativePath,
-  type CodeCheckoutId,
-  type CodeThreadId,
-} from "@octant/contracts/code";
+import type { ThreadId } from "@octant/contracts/thread-id";
+import { decodeCodeRelativePath, type CodeCheckoutId } from "@octant/contracts/code";
 import type { CodeProviderFileReviewRead } from "@octant/contracts/code-provider-file-review";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
@@ -39,7 +36,7 @@ export function CodeProviderFileReview(props: {
   readonly read: Reader;
   readonly decide?: NonNullable<CodeClient["decideProviderFileReview"]>;
   readonly onRevert?: () => void;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly checkoutId: CodeCheckoutId;
   readonly path: string;
   readonly onClose: () => void;

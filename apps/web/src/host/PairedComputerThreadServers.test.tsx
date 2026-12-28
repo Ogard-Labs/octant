@@ -4,12 +4,12 @@ import { Schema } from "effect";
 import { describe, expect, it, vi } from "vitest";
 import type { LocalServerClient } from "@octant/client-runtime";
 import { LocalServerCommandResult } from "@octant/contracts";
-import { decodeCodeThreadId } from "@octant/contracts/code";
+import { decodeThreadId } from "@octant/contracts/thread-id";
 import { decodeProjectId } from "@octant/contracts/projects";
 import { PairedComputerThreadServers } from "./PairedComputerThreadServers";
 
-const THREAD = decodeCodeThreadId("10000000-0000-4000-8000-000000000001");
-const OTHER_THREAD = decodeCodeThreadId("10000000-0000-4000-8000-000000000002");
+const THREAD = decodeThreadId("10000000-0000-4000-8000-000000000001");
+const OTHER_THREAD = decodeThreadId("10000000-0000-4000-8000-000000000002");
 const PROJECT = decodeProjectId("20000000-0000-4000-8000-000000000001");
 const LISTENER = `lsn_${"0".repeat(31)}1`;
 

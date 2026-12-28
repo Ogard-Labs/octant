@@ -1,5 +1,6 @@
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import type { ThreadReadSync } from "../threads/threadReadSync";
+import type { ThreadId } from "@octant/contracts/thread-id";
 import type {
   CodeBootstrap,
   CodeCheckoutIdentity,
@@ -8,7 +9,6 @@ import type {
   CodeEventFrame,
   CodeFailure,
   CodeThread,
-  CodeThreadId,
   CodeThreadView,
 } from "@octant/contracts/code";
 import {
@@ -92,7 +92,7 @@ export interface CodeConversationMessage {
   /** The reply had more parts than the host kept, so `text` ends where they were cut. */
   readonly assistantTruncated?: true;
   readonly operationId?: CodeOperationId;
-  readonly sourceThreadId?: CodeThreadId;
+  readonly sourceThreadId?: ThreadId;
   readonly checkoutId?: CodeConversationTurn["checkoutId"];
   readonly reviewFindingReferences?: CodeConversationTurn["reviewFindingReferences"];
   /** The threads this message mentioned, as the turn's start event recorded them. */
@@ -336,13 +336,13 @@ const CODE_LEGACY_READ_CURSOR_STORAGE_KEY = "octant.code.readCursors.v1";
  * — and survives a relaunch, so a thread the user read yesterday does not come
  * back unread today.
  */
-export type CodeReadCursorStore = ReadCursorStore<CodeThreadId | `project-reports:${CodeThreadId}`>;
+export type CodeReadCursorStore = ReadCursorStore<ThreadId | `project-reports:${ThreadId}`>;
 
 export function createCodeReadCursorStore(
   storage?: Pick<Storage, "getItem" | "setItem"> | undefined,
   readSync?: ThreadReadSync,
 ): CodeReadCursorStore {
-  return createReadCursorStore<CodeThreadId | `project-reports:${CodeThreadId}`>({
+  return createReadCursorStore<ThreadId | `project-reports:${ThreadId}`>({
     storageKey: CODE_READ_CURSOR_STORAGE_KEY,
     legacyStorageKey: CODE_LEGACY_READ_CURSOR_STORAGE_KEY,
     ...(storage === undefined ? {} : { storage }),
@@ -665,7 +665,7 @@ export function withUpdatedThread(
  * already carries; re-opening it cleared and re-read the whole conversation,
  * so every reasoning click flashed the transcript behind the picker.
  */
-export function commandReloadsThread(command: CodeCommand, threadId: CodeThreadId): boolean {
+export function commandReloadsThread(command: CodeCommand, threadId: ThreadId): boolean {
   return (
     "threadId" in command &&
     command.threadId === threadId &&
@@ -684,7 +684,7 @@ export function commandReloadsThread(command: CodeCommand, threadId: CodeThreadI
  */
 export function framePosition(
   frame: CodeEventFrame,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   cursor: number,
 ): "gap" | "covered" | "next" {
   if (frame.threadId !== threadId || Number(frame.sequence) > cursor + 1) return "gap";
@@ -701,7 +701,7 @@ export function isActive(
 
 async function readOperationText(
   client: CodeClient,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   operationId: CodeOperationId,
   contentId: CodeEvidenceContentId,
   signal?: AbortSignal,
@@ -716,7 +716,7 @@ async function readOperationText(
 
 async function projectConversationTurns(
   client: CodeClient,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   turns: ReadonlyArray<CodeConversationTurn>,
   evidence: ReadonlyMap<string, string> | undefined,
   signal: AbortSignal,
@@ -829,7 +829,7 @@ async function projectConversationTurns(
  */
 async function replayConversationSteps(
   client: CodeClient,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   operationId: CodeOperationId,
   steps: ReadonlyArray<CodeConversationStep>,
   from: TurnActivity,
@@ -871,7 +871,7 @@ async function replayConversationSteps(
  */
 export async function readAllCodeTurnSteps(
   client: CodeClient,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   operationId: CodeOperationId,
   base: TurnActivity,
   signal?: AbortSignal,
@@ -973,7 +973,7 @@ export function withSteeredMessages(
 
 async function readConversationEvidence(
   client: CodeClient,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   turns: ReadonlyArray<CodeConversationTurn>,
   signal: AbortSignal,
 ): Promise<ReadonlyMap<string, string> | undefined> {
@@ -998,7 +998,7 @@ async function readConversationEvidence(
 /** The text of each referenced evidence item in bounded batches; nothing when the host has no batch read. */
 async function readEvidenceBatches(
   client: CodeClient,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   items: ReadonlyArray<{
     readonly operationId: CodeOperationId;
     readonly contentId: CodeEvidenceContentId;
@@ -1042,7 +1042,7 @@ async function readEvidenceBatches(
 
 async function readConversationText(
   client: CodeClient,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   operationId: CodeOperationId,
   contentId: CodeEvidenceContentId,
   evidence: ReadonlyMap<string, string> | undefined,

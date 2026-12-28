@@ -11,7 +11,7 @@ import {
   CODE_PULL_REQUEST_LINK_CREATED_V2,
   CODE_PULL_REQUEST_LINK_DISPLAY_UPDATED_V2,
   decodeCodeProjectPullRequestSwitchTarget,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProjectId,
   decodePullRequestLinkId,
   decodeWindowId,
@@ -559,8 +559,8 @@ describe("pull-request identity replay", () => {
           switchA: await query(target(projectP, "acme", "app-renamed", 7)),
           switchB: await query(target(projectP, "acme", "app-renamed", 8)),
           switchD: await query(target(projectQ, "platform", "infra", 3)),
-          threadWaitsT4: switches.threadWaits(decodeCodeThreadId(threadT4)).length,
-          threadWaitsT5: switches.threadWaits(decodeCodeThreadId(threadT5)).length,
+          threadWaitsT4: switches.threadWaits(decodeThreadId(threadT4)).length,
+          threadWaitsT5: switches.threadWaits(decodeThreadId(threadT5)).length,
           keys: [
             pullRequestSwitchKey(target(projectP, "Acme", "App", 7)),
             pullRequestSwitchKey(target(projectQ, "platform", "infra", 3)),
@@ -954,7 +954,7 @@ describe("pull-request identity replay", () => {
             repositoryPath: repository.path,
             number: 12,
           }),
-          watchWaits: switchServiceOver(journal, links).threadWaits(decodeCodeThreadId(threadT5))
+          watchWaits: switchServiceOver(journal, links).threadWaits(decodeThreadId(threadT5))
             .length,
         };
       },

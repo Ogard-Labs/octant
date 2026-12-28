@@ -7,11 +7,7 @@ import { decodeProjectId } from "@octant/contracts/projects";
 import { render, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { decodeHostId, LOCAL_HOST_ID, type HostIdentity } from "@octant/contracts/host";
-import {
-  decodeCodeThreadId,
-  decodeImageGenerationScopeId,
-  decodeVideoJobId,
-} from "@octant/contracts";
+import { decodeThreadId, decodeImageGenerationScopeId, decodeVideoJobId } from "@octant/contracts";
 import { createArchivedWorktreesClient } from "@octant/client-runtime/archived-worktrees-client";
 import { createPairedThreadSecretsClient } from "@octant/client-runtime/paired-thread-secrets-client";
 import { useContext, type ContextType } from "react";
@@ -191,8 +187,8 @@ describe("a paired computer's Code start screen", () => {
   });
 
   it("restores a cleaned-up worktree through the paired computer's session, for the person's own device only", async () => {
-    const threadId = decodeCodeThreadId("a1b2c3d4-0000-4000-8000-000000000001");
-    const staleThreadId = decodeCodeThreadId("a1b2c3d4-0000-4000-8000-000000000002");
+    const threadId = decodeThreadId("a1b2c3d4-0000-4000-8000-000000000001");
+    const staleThreadId = decodeThreadId("a1b2c3d4-0000-4000-8000-000000000002");
     const sent: URL[] = [];
     await surfaceFor(true, sent, ({ method, path, body }) => {
       if (method !== "POST" || path !== "/api/code/cleaned-up-worktrees/restore") return undefined;

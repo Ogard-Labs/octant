@@ -1,7 +1,7 @@
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { Suspense } from "react";
 import { autoReviewFor } from "../code/autoReview";
-import { decodeCodeThreadId, decodeWorkspaceTab, type WorkspaceTab } from "@octant/contracts";
+import { decodeThreadId, decodeWorkspaceTab, type WorkspaceTab } from "@octant/contracts";
 import CodeWorkspaceTab from "../code/CodeWorkspaceTab";
 import { unavailable, loading } from "./moduleState";
 import { addedTerminalId, dockTabIds, workspaceDockTabId } from "./workspaceDockTab";
@@ -29,7 +29,7 @@ export function CodeUtilityModule(
   if (props.subject.mode !== "code")
     return unavailable(props.surface, "Open a thread with a checkout.");
   const controller = props.codeController;
-  const threadId = decodeCodeThreadId(props.subject.threadId);
+  const threadId = decodeThreadId(props.subject.threadId);
   if (
     controller?.activeView === undefined ||
     String(controller.activeView.thread.id) !== String(threadId)
@@ -97,7 +97,7 @@ export function CodeUtilityModule(
 }
 function codeUtilityTab(
   surface: "terminal" | "tests" | "ios-simulator",
-  threadId: ReturnType<typeof decodeCodeThreadId>,
+  threadId: ReturnType<typeof decodeThreadId>,
   appleProjectPath?: string,
   utilityTabId?: string,
 ): Extract<WorkspaceTab, { readonly mode: "code" }> {

@@ -27,10 +27,8 @@ import {
   DEFAULT_WORK_ACCESS,
   decodeBrowserThreadId,
   sameToolActionAuthority,
-  decodeChatThreadId,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProjectId,
-  decodeWorkThreadId,
   type ProviderInstance,
   type WindowId,
 } from "@octant/contracts";
@@ -192,7 +190,7 @@ export function wireContext(deps: ContextDependencies) {
   ): Promise<boolean> => {
     try {
       if (threadKind === "chat-thread") {
-        const thread = assertReadableChatThread(persistence, decodeChatThreadId(threadId));
+        const thread = assertReadableChatThread(persistence, decodeThreadId(threadId));
         if (thread.toolsOff === true) return false;
         // A paired browser has no desktop layout. Read the same thread that its authenticated Chat Open admits.
         if (principal?.kind === "remote-device") {
@@ -223,7 +221,7 @@ export function wireContext(deps: ContextDependencies) {
           (await workThreadService.thread(windowId, threadId).catch(() => undefined)) !== undefined
         );
       }
-      const view = await routeCodeService.read(windowId, decodeCodeThreadId(threadId));
+      const view = await routeCodeService.read(windowId, decodeThreadId(threadId));
       return view !== undefined;
     } catch {
       return false;
@@ -240,11 +238,11 @@ export function wireContext(deps: ContextDependencies) {
     const id = String(threadId);
     let threadKind: "chat-thread" | "work-thread" | "code-thread" | undefined;
     try {
-      if (persistence.readChatThread(decodeChatThreadId(id)) !== undefined) {
+      if (persistence.readChatThread(decodeThreadId(id)) !== undefined) {
         threadKind = "chat-thread";
-      } else if (persistence.readCodeThread(decodeCodeThreadId(id)) !== undefined) {
+      } else if (persistence.readCodeThread(decodeThreadId(id)) !== undefined) {
         threadKind = "code-thread";
-      } else if (workThreadProjection.read(decodeWorkThreadId(id)) !== undefined) {
+      } else if (workThreadProjection.read(decodeThreadId(id)) !== undefined) {
         threadKind = "work-thread";
       }
     } catch {
@@ -293,7 +291,7 @@ export function wireContext(deps: ContextDependencies) {
   // as that turn's admission reads it: the thread's provider, its model or one
   // the provider can carry the session on to, and a cursor to resume from.
   const chatRuntimeSession = (threadId: string) => {
-    const id = decodeChatThreadId(threadId);
+    const id = decodeThreadId(threadId);
     const thread = readToolEnabledChatThread(persistence, id);
     if (thread === undefined) return undefined;
     const attempt = persistence.readChatThreadView(id)?.turns.at(-1)?.attempts.at(-1);
@@ -310,7 +308,7 @@ export function wireContext(deps: ContextDependencies) {
     return { thread, sessionId: attempt.providerSessionId, resumeCursor };
   };
   const workRuntimeSession = (threadId: string) => {
-    const id = decodeWorkThreadId(threadId);
+    const id = decodeThreadId(threadId);
     const thread = workThreadProjection.read(id);
     const latest = workTurnProjection.latestForThread(id);
     const sessionId = latest?.providerSessionId;
@@ -354,7 +352,7 @@ export function wireContext(deps: ContextDependencies) {
     threads: {
       "chat-thread": {
         read: (threadId) => {
-          const thread = readToolEnabledChatThread(persistence, decodeChatThreadId(threadId));
+          const thread = readToolEnabledChatThread(persistence, decodeThreadId(threadId));
           return thread === undefined ||
             thread.lifecycle === "deleting" ||
             thread.lifecycle === "deleted"
@@ -370,15 +368,15 @@ export function wireContext(deps: ContextDependencies) {
               };
         },
         turnRunning: (threadId) =>
-          chatService.isTurnActive(decodeChatThreadId(threadId)) ||
-          chatService.isTurnStarting(decodeChatThreadId(threadId)),
+          chatService.isTurnActive(decodeThreadId(threadId)) ||
+          chatService.isTurnStarting(decodeThreadId(threadId)),
         // The check every Chat turn makes first: the thread must be active.
-        turnRefusal: (threadId) => chatService.turnStandingRefusal(decodeChatThreadId(threadId)),
+        turnRefusal: (threadId) => chatService.turnStandingRefusal(decodeThreadId(threadId)),
         conversation: (threadId) =>
-          chatService.sessionCompactionConversation(decodeChatThreadId(threadId)),
+          chatService.sessionCompactionConversation(decodeThreadId(threadId)),
         conversationForCompaction: (threadId) =>
-          chatService.sessionCompactionConversationWithAttachments(decodeChatThreadId(threadId)),
-        scratchRoot: (threadId) => chatService.scratchRoot(decodeChatThreadId(threadId)),
+          chatService.sessionCompactionConversationWithAttachments(decodeThreadId(threadId)),
+        scratchRoot: (threadId) => chatService.scratchRoot(decodeThreadId(threadId)),
         runtimeSessions: {
           exists: (threadId) => chatRuntimeSession(threadId) !== undefined,
           open: async (threadId) => {
@@ -410,7 +408,7 @@ export function wireContext(deps: ContextDependencies) {
       },
       "work-thread": {
         read: (threadId) => {
-          const thread = workThreadProjection.read(decodeWorkThreadId(threadId));
+          const thread = workThreadProjection.read(decodeThreadId(threadId));
           if (
             thread === undefined ||
             thread.lifecycle === "deleting" ||
@@ -438,22 +436,22 @@ export function wireContext(deps: ContextDependencies) {
         },
         // The decision a Work turn passes for its Project and binding.
         turnRefusal: (threadId) => {
-          const thread = workThreadProjection.read(decodeWorkThreadId(threadId));
+          const thread = workThreadProjection.read(decodeThreadId(threadId));
           return thread === undefined ? undefined : workTurnService.turnStandingRefusal(thread);
         },
         turnRunning: (threadId) =>
-          workTurnService.isTurnActive(decodeWorkThreadId(threadId)) ||
-          workTurnService.isTurnStarting(decodeWorkThreadId(threadId)),
+          workTurnService.isTurnActive(decodeThreadId(threadId)) ||
+          workTurnService.isTurnStarting(decodeThreadId(threadId)),
         conversation: (threadId) =>
-          workTurnService.sessionCompactionConversation(decodeWorkThreadId(threadId)),
+          workTurnService.sessionCompactionConversation(decodeThreadId(threadId)),
         // The Work stream is fed in process; the Chat stream reads the
         // journaled outcome itself.
         settled: (threadId, compaction) =>
-          workTurnService.compactionSettled(decodeWorkThreadId(threadId), compaction),
+          workTurnService.compactionSettled(decodeThreadId(threadId), compaction),
         // A Work turn's provider session starts in the bound root; the
         // tool-free summary request starts there too and gains nothing.
         scratchRoot: async (threadId) => {
-          const thread = workThreadProjection.read(decodeWorkThreadId(threadId));
+          const thread = workThreadProjection.read(decodeThreadId(threadId));
           const project =
             thread === undefined ? undefined : persistence.readProject(thread.projectId);
           if (project === undefined || !("binding" in project)) {
@@ -503,7 +501,7 @@ export function wireContext(deps: ContextDependencies) {
         : {
             "code-thread": {
               read: (threadId) => {
-                const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
+                const thread = persistence.readCodeThread(decodeThreadId(threadId));
                 if (thread === undefined || thread.lifecycle !== "active") return undefined;
                 // A Code turn passes its Project's provider policy, so the
                 // compaction passes the same one.
@@ -525,7 +523,7 @@ export function wireContext(deps: ContextDependencies) {
               // A Code turn's Project access holds only for an active Code
               // Project, the rule its window check applies.
               turnRefusal: (threadId) => {
-                const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
+                const thread = persistence.readCodeThread(decodeThreadId(threadId));
                 return thread !== undefined &&
                   !projectService.hasActiveProject(thread.projectId, "code")
                   ? "project-unavailable"
@@ -538,15 +536,14 @@ export function wireContext(deps: ContextDependencies) {
               },
               // Read only for a limit rule's handover summary; the runtime keeps
               // the session itself.
-              conversation: (threadId) =>
-                codeSessionConversation(decodeCodeThreadId(threadId)) ?? [],
+              conversation: (threadId) => codeSessionConversation(decodeThreadId(threadId)) ?? [],
               // The summary is one tool-free request, so it runs in a private
               // host folder, never in the thread's checkout, removed once it ends.
               scratchRoot: async (threadId) => {
                 const root = join(
                   persistence.dataDirectory,
                   "hand-off-scratch",
-                  String(decodeCodeThreadId(threadId)),
+                  String(decodeThreadId(threadId)),
                 );
                 await mkdir(root, { recursive: true, mode: 0o700 });
                 return root;
@@ -556,7 +553,7 @@ export function wireContext(deps: ContextDependencies) {
                   join(
                     persistence.dataDirectory,
                     "hand-off-scratch",
-                    String(decodeCodeThreadId(threadId)),
+                    String(decodeThreadId(threadId)),
                   ),
                   { recursive: true, force: true },
                 );
@@ -719,9 +716,9 @@ export function wireContext(deps: ContextDependencies) {
     );
   });
   const readBrowserAvailability = (windowId: WindowId, threadId: string) => {
-    const code = persistence.readCodeThread(decodeCodeThreadId(threadId));
-    const work = workThreadProjection.read(decodeWorkThreadId(threadId));
-    const chat = persistence.readChatThread(decodeChatThreadId(threadId));
+    const code = persistence.readCodeThread(decodeThreadId(threadId));
+    const work = workThreadProjection.read(decodeThreadId(threadId));
+    const chat = persistence.readChatThread(decodeThreadId(threadId));
     const thread = code ?? work ?? chat;
     const mode = code !== undefined ? "code" : work !== undefined ? "work" : "chat";
     if (
@@ -785,13 +782,13 @@ export function wireContext(deps: ContextDependencies) {
       const id = String(subject.aggregateId);
       const strict = deps.resolveThreadStrict(id);
       if (subject.aggregateType === "code-thread") {
-        const code = persistence.readCodeThread(decodeCodeThreadId(id));
+        const code = persistence.readCodeThread(decodeThreadId(id));
         if (code === undefined) return false;
         const active = codeOperationRuntime?.threadWithActiveTurnPosture?.(code) ?? code;
         return appToolLevelForThread(persistence, active, strict).projectCodeTrusted === true;
       }
       if (subject.aggregateType === "work-thread") {
-        const work = workThreadProjection.read(decodeWorkThreadId(id));
+        const work = workThreadProjection.read(decodeThreadId(id));
         if (work === undefined) return false;
         const runningAccess = workTurnService.runningTurnAccess(id);
         const active = runningAccess === undefined ? work : { ...work, access: runningAccess };
@@ -821,8 +818,8 @@ export function wireContext(deps: ContextDependencies) {
   const taskProfileThread = (threadId: string, mode: "work" | "code") => {
     const thread =
       mode === "work"
-        ? workThreadProjection.read(decodeWorkThreadId(threadId))
-        : persistence.readCodeThread(decodeCodeThreadId(threadId));
+        ? workThreadProjection.read(decodeThreadId(threadId))
+        : persistence.readCodeThread(decodeThreadId(threadId));
     return thread?.lifecycle === "active" ? thread : undefined;
   };
   const flowTaskFacts = (
@@ -843,8 +840,8 @@ export function wireContext(deps: ContextDependencies) {
     if (
       task.mode === "code"
         ? codeOperationRuntime?.turnInProgress?.(String(task.threadId)) !== false
-        : workTurnService.isTurnStarting(decodeWorkThreadId(String(task.threadId))) ||
-          workTurnService.isTurnActive(decodeWorkThreadId(String(task.threadId)))
+        : workTurnService.isTurnStarting(decodeThreadId(String(task.threadId))) ||
+          workTurnService.isTurnActive(decodeThreadId(String(task.threadId)))
     )
       return undefined;
     // A flow runs between turns (a running turn refused above), so the level
@@ -862,11 +859,11 @@ export function wireContext(deps: ContextDependencies) {
     if (authority === undefined) return undefined;
     const code =
       task.mode === "code"
-        ? persistence.readCodeThread(decodeCodeThreadId(String(task.threadId)))
+        ? persistence.readCodeThread(decodeThreadId(String(task.threadId)))
         : undefined;
     const work =
       task.mode === "work"
-        ? workThreadProjection.read(decodeWorkThreadId(String(task.threadId)))
+        ? workThreadProjection.read(decodeThreadId(String(task.threadId)))
         : undefined;
     if (code !== undefined) {
       const checkout = persistence.readCodeCheckout(code.checkoutId);
@@ -1089,7 +1086,7 @@ export function wireContext(deps: ContextDependencies) {
               {
                 ...common,
                 kind: "change-work-thread-browser-profile",
-                threadId: decodeWorkThreadId(String(command.threadId)),
+                threadId: decodeThreadId(String(command.threadId)),
               },
               { commitBrowserProfile },
             );
@@ -1099,7 +1096,7 @@ export function wireContext(deps: ContextDependencies) {
               {
                 ...common,
                 kind: "change-code-thread-browser-profile",
-                threadId: decodeCodeThreadId(String(command.threadId)),
+                threadId: decodeThreadId(String(command.threadId)),
               },
               undefined,
               { commitBrowserProfile },
@@ -1143,8 +1140,8 @@ export function wireContext(deps: ContextDependencies) {
       threadTitle: (threadId, mode) => {
         try {
           return mode === "work"
-            ? workThreadProjection.read(decodeWorkThreadId(String(threadId)))?.title
-            : persistence.readCodeThread(decodeCodeThreadId(String(threadId)))?.title;
+            ? workThreadProjection.read(decodeThreadId(String(threadId)))?.title
+            : persistence.readCodeThread(decodeThreadId(String(threadId)))?.title;
         } catch {
           return undefined;
         }

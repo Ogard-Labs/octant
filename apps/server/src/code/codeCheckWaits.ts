@@ -4,7 +4,7 @@ import {
   type CodeCheckWaitRecorded,
   type CodeNavigation,
   type CodeThread,
-  type CodeThreadId,
+  type ThreadId,
   type WindowId,
 } from "@octant/contracts";
 import { codeCheckOutcome, INDEFINITE_SNOOZE_UNTIL } from "@octant/domain/thread-completion-policy";
@@ -39,7 +39,7 @@ export async function withinDeadline<T>(signal: AbortSignal, start: () => Promis
 
 export interface CheckWaitHost {
   readonly journal: Pick<Journal, "latestAggregateEvent">;
-  readonly read: (id: CodeThreadId) => CodeThread | undefined;
+  readonly read: (id: ThreadId) => CodeThread | undefined;
   readonly canRead: (windowId: WindowId, thread: CodeThread) => boolean;
   readonly finish: (wait: CodeCheckWaitRecorded, outcome: CheckResult) => void;
   readonly raisedHand: (thread: CodeThread) => boolean;
@@ -92,10 +92,7 @@ export class CodeCheckWaits {
   readonly #forge: Pick<PullRequestSwitchForge, "observe">;
   readonly #gitlab: PullRequestSwitchGitlab | undefined;
   readonly #uuid: () => string;
-  readonly #active = new Map<
-    CodeThreadId,
-    { readonly generation: string; readonly scope: Scope }
-  >();
+  readonly #active = new Map<ThreadId, { readonly generation: string; readonly scope: Scope }>();
 
   constructor(
     host: CheckWaitHost,

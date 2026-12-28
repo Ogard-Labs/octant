@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import {
   decodeNavigatorAssistantThreadBound,
   NAVIGATOR_ASSISTANT_EVENT_NAMES,
-  type ChatThreadId,
+  type ThreadId,
   type EventEnvelope,
   type NavigatorAssistantThreadBound,
 } from "@octant/contracts";
@@ -37,13 +37,13 @@ type JournalPort = Pick<Journal, "append" | "replayAggregateType">;
 /** The one host-owned Navigator conversation binding. */
 export interface NavigatorAssistantBindingStore {
   /** The bound Navigator conversation, or `undefined` before first use. */
-  read(): ChatThreadId | undefined;
+  read(): ThreadId | undefined;
   /**
    * Bind a thread as this host's Navigator conversation. Returns the binding
    * that is now authoritative: an existing binding always wins, so a racing
    * second bind adopts the first conversation instead of replacing it.
    */
-  bind(input: { readonly threadId: ChatThreadId; readonly boundAt: string }): ChatThreadId;
+  bind(input: { readonly threadId: ThreadId; readonly boundAt: string }): ThreadId;
   /**
    * The bound Navigator thread id, for the Chat hidden-thread seam. The
    * Navigator conversation is an ordinary Chat thread that must never appear
@@ -81,7 +81,7 @@ export interface JournalNavigatorAssistantBindingStoreOptions {
 export class JournalNavigatorAssistantBindingStore implements NavigatorAssistantBindingStore {
   readonly #journal: JournalPort;
   readonly #uuid: () => string;
-  #threadId: ChatThreadId | undefined;
+  #threadId: ThreadId | undefined;
 
   constructor(options: JournalNavigatorAssistantBindingStoreOptions) {
     this.#journal = options.journal;
@@ -89,11 +89,11 @@ export class JournalNavigatorAssistantBindingStore implements NavigatorAssistant
     this.#rebuild();
   }
 
-  read(): ChatThreadId | undefined {
+  read(): ThreadId | undefined {
     return this.#threadId;
   }
 
-  bind(input: { readonly threadId: ChatThreadId; readonly boundAt: string }): ChatThreadId {
+  bind(input: { readonly threadId: ThreadId; readonly boundAt: string }): ThreadId {
     if (this.#threadId !== undefined) return this.#threadId;
 
     let payload: NavigatorAssistantThreadBound;

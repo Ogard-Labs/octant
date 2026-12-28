@@ -1,5 +1,6 @@
 import type { GithubClient } from "@octant/client-runtime/github-client";
-import { decodeCodeCheckoutId, decodeCodeThreadId } from "@octant/contracts/code";
+import { decodeThreadId } from "@octant/contracts/thread-id";
+import { decodeCodeCheckoutId } from "@octant/contracts/code";
 import { decodeCodeOperationResult } from "@octant/contracts/code-operations";
 import { decodeGithubCatalogueReadResponse } from "@octant/contracts/github-catalogue";
 import {
@@ -397,7 +398,7 @@ function GitPaneScene() {
         onRefresh={noop}
         scope={{
           checkoutId: decodeCodeCheckoutId(GIT_IDS.checkout),
-          threadId: decodeCodeThreadId(GIT_IDS.thread),
+          threadId: decodeThreadId(GIT_IDS.thread),
         }}
       />
     </section>

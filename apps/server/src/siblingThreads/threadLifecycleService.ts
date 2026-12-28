@@ -10,7 +10,8 @@ import {
   ThreadMessageQueueRequestId,
   ThreadQueueMessageId,
   decodeCodeOperationId,
-  decodeCodeThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeMentionableThreadId,
   decodeProviderSessionId,
   type CodeCommand,
@@ -18,7 +19,6 @@ import {
   type CodeOperationCommand,
   type CodeOperationResult,
   type CodeThread,
-  type CodeThreadId,
   type MessageSender,
   type MessageSenderTextRange,
   type PendingRequest,
@@ -78,7 +78,7 @@ export interface CodeThreadLifecycleDeps {
   readonly outsideCaller?: OutsideCaller;
   readonly uuid: () => string;
   readonly clock: () => string;
-  readonly readThread: (threadId: CodeThreadId) => CodeThread | undefined;
+  readonly readThread: (threadId: ThreadId) => CodeThread | undefined;
   readonly listThreads: () => ReadonlyArray<CodeThread>;
   readonly readProjectRoot: (projectId: CodeThread["projectId"]) => string | undefined;
   readonly readCheckoutPath: (
@@ -95,7 +95,7 @@ export interface CodeThreadLifecycleDeps {
         { readonly path: string; readonly branch?: string; readonly kind?: string } | undefined
       >;
   readonly readCompletedOperations?: (
-    threadId: CodeThreadId,
+    threadId: ThreadId,
   ) => ReadonlyArray<{ readonly operationId: string; readonly status: string }>;
   /** Whether a new worktree in that Project starts from origin, its own setting over the global one. */
   readonly readStartFromOriginDefault?: (projectId: CodeThread["projectId"]) => boolean;
@@ -121,7 +121,7 @@ export interface CodeThreadLifecycleDeps {
   ) => Promise<CodeOperationResult>;
   readonly stagePrompt: (
     windowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     text: string,
   ) => Promise<Extract<CodeOperationCommand, { readonly kind: "start-provider-turn" }>["prompt"]>;
   /**
@@ -129,7 +129,7 @@ export interface CodeThreadLifecycleDeps {
    * the newest `newestTurns`. `undefined` when the thread is too long to walk.
    */
   readonly readTranscript: (
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     view: "messages" | "activity",
     newestTurns?: number,
   ) =>
@@ -152,7 +152,7 @@ export interface CodeThreadLifecycleDeps {
     readonly listForWindow: (windowId: WindowId) => Promise<ReadonlyArray<PendingRequest>>;
     readonly answerQuestion?: (
       windowId: WindowId,
-      threadId: CodeThreadId,
+      threadId: ThreadId,
       requestId: string,
       answers: Readonly<Record<string, unknown>>,
     ) => Promise<{ readonly status: "answered" | "refused"; readonly message?: string }>;
@@ -162,14 +162,14 @@ export interface CodeThreadLifecycleDeps {
     input: RecordExternalContentIngestionInput,
   ) => ExternalContentIngestionResult;
   readonly askApproval?: (
-    callerThreadId: CodeThreadId,
+    callerThreadId: ThreadId,
     summary: string,
     signal?: AbortSignal,
   ) => Promise<"approved" | "denied" | "cancelled" | "expired" | "unavailable">;
-  readonly onUnreadMarked?: (threadId: CodeThreadId) => Promise<void> | void;
+  readonly onUnreadMarked?: (threadId: ThreadId) => Promise<void> | void;
   readonly regenerateTitle?: (
     windowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
   ) => Promise<string | undefined>;
 }
 
@@ -249,10 +249,10 @@ function resolveCodeThread(
   reference: string | undefined,
 ): CodeThread | undefined {
   try {
-    if (reference === undefined) return readThread(decodeCodeThreadId(callerThreadId));
+    if (reference === undefined) return readThread(decodeThreadId(callerThreadId));
     const parsed = parseSiblingThreadReference(reference);
-    if (parsed === undefined) return readThread(decodeCodeThreadId(reference));
-    const target = readThread(decodeCodeThreadId(String(parsed.threadId)));
+    if (parsed === undefined) return readThread(decodeThreadId(reference));
+    const target = readThread(decodeThreadId(String(parsed.threadId)));
     return target !== undefined && String(target.projectId) === String(parsed.projectId)
       ? target
       : undefined;
@@ -516,7 +516,7 @@ export function createCodeThreadLifecyclePort(
         "This action's details are too long to show whole in the approval, and an approval never covers text the person cannot read. Shorten the text (about 1.5 KB together) and ask again.",
       );
     }
-    const answer = await deps.askApproval(decodeCodeThreadId(callerThreadId), trimmed, signal);
+    const answer = await deps.askApproval(decodeThreadId(callerThreadId), trimmed, signal);
     if (answer !== "approved") {
       return fail(
         `action-${answer}`,
@@ -526,7 +526,7 @@ export function createCodeThreadLifecyclePort(
     return undefined;
   };
 
-  const queueScopeOf = (threadId: CodeThreadId): ThreadMessageQueueScope => ({
+  const queueScopeOf = (threadId: ThreadId): ThreadMessageQueueScope => ({
     mode: "code",
     threadId: decodeMentionableThreadId(String(threadId)),
   });
@@ -1163,7 +1163,7 @@ export function createCodeThreadLifecyclePort(
       if (!resolved.ok) return resolved.response;
       const { target } = resolved;
       const resolveCompletedOperationId = (
-        threadId: CodeThreadId,
+        threadId: ThreadId,
         requestedId: string | undefined,
       ): string | undefined => {
         const turns = deps.readCompletedOperations?.(threadId) ?? [];
@@ -1189,7 +1189,7 @@ export function createCodeThreadLifecyclePort(
           signal,
         );
         if (gate !== undefined) return gate;
-        const forkThreadId = decodeCodeThreadId(deps.uuid());
+        const forkThreadId = decodeThreadId(deps.uuid());
         const forkCommand: Extract<CodeCommand, { readonly kind: "fork-code-thread" }> = {
           kind: "fork-code-thread",
           threadId: forkThreadId,
@@ -2090,7 +2090,7 @@ async function launchOneCodeThread(input: {
       };
     }
   }
-  const newThreadId = decodeCodeThreadId(deps.uuid());
+  const newThreadId = decodeThreadId(deps.uuid());
   const now = deps.clock();
   const providerInstanceId = (spec.providerInstanceId ??
     String(caller.providerInstanceId)) as CodeThread["providerInstanceId"];

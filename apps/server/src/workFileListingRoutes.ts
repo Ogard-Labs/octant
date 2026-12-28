@@ -5,14 +5,14 @@ import {
   decodeWorkCitedFileResultEnvelope,
   decodeWorkFileListingResult,
   decodeWorkFilePrintedPathResult,
-  decodeWorkThreadId,
+  decodeThreadId,
+  type ThreadId,
   MAX_CODE_CITED_FILE_PATH_LENGTH,
   type CodeTerminalId,
   type ProjectId,
   type ProjectWorkingFolderId,
   type WorkCitedFileResult,
   type WorkFileListingResult,
-  type WorkThreadId,
   type WindowId,
 } from "@octant/contracts";
 import { constants } from "node:fs/promises";
@@ -57,7 +57,7 @@ export interface WorkFileListingRouteDependencies {
   /** Where a Project terminal the window reaches started, for its relative paths. */
   readonly projectTerminals?: Pick<ProjectTerminalService, "startedIn">;
   /** Reads the Work thread a cited-file request names, to confirm Project ownership and working folder. */
-  readonly readThread?: (threadId: WorkThreadId) =>
+  readonly readThread?: (threadId: ThreadId) =>
     | {
         readonly projectId: ProjectId;
         readonly workingFolderId?: ProjectWorkingFolderId | undefined;
@@ -606,7 +606,7 @@ async function loadAccessibleWorkProject(
 
 function decodeListingParams(url: URL): {
   readonly projectId: ProjectId;
-  readonly threadId: WorkThreadId;
+  readonly threadId: ThreadId;
   readonly directory: string | undefined;
 } {
   for (const key of url.searchParams.keys()) {
@@ -623,10 +623,10 @@ function decodeListingParams(url: URL): {
     );
   }
   let projectId: ProjectId;
-  let threadId: WorkThreadId;
+  let threadId: ThreadId;
   try {
     projectId = decodeProjectId(projectIdRaw);
-    threadId = decodeWorkThreadId(threadIdRaw);
+    threadId = decodeThreadId(threadIdRaw);
   } catch {
     throw new WorkFileListingRouteRejected("Work file listing identity is invalid.", 400);
   }
@@ -665,7 +665,7 @@ function decodePrintedPathParams(url: URL): {
 
 function decodeWorkCitedFileParams(url: URL): {
   readonly projectId: ProjectId;
-  readonly threadId: WorkThreadId;
+  readonly threadId: ThreadId;
   readonly path: string;
 } {
   for (const key of url.searchParams.keys()) {
@@ -689,7 +689,7 @@ function decodeWorkCitedFileParams(url: URL): {
   try {
     return {
       projectId: decodeProjectId(projectIdRaw),
-      threadId: decodeWorkThreadId(threadIdRaw),
+      threadId: decodeThreadId(threadIdRaw),
       path,
     };
   } catch {

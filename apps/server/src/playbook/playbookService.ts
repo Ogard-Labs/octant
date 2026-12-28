@@ -1,7 +1,7 @@
 import type { EventActor, UtcTimestamp } from "@octant/contracts";
 import {
   decodeAgentRunId,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProjectId,
   MAX_PROVIDER_TOOL_RESULT_BYTES,
 } from "@octant/contracts";
@@ -681,7 +681,7 @@ export class PlaybookService {
       {
         kind: "start",
         playbookRunId,
-        threadId: decodeCodeThreadId(threadId),
+        threadId: decodeThreadId(threadId),
         playbook,
         at: this.#at(),
         ...(startedBy === undefined ? {} : { startedBy }),

@@ -3,12 +3,8 @@ import type {
   CodeIntelligenceAnswer,
 } from "@octant/contracts/code-language";
 import type { CodeClient } from "@octant/client-runtime/code-client";
-import type {
-  CodeCheckoutId,
-  CodeFileId,
-  CodeRelativePath,
-  CodeThreadId,
-} from "@octant/contracts/code";
+import type { ThreadId } from "@octant/contracts/thread-id";
+import type { CodeCheckoutId, CodeFileId, CodeRelativePath } from "@octant/contracts/code";
 import type {
   CodeLanguageApprovalScope,
   CodeLanguageDefinitionTarget,
@@ -118,7 +114,7 @@ export interface CodeLanguageServices {
 export interface CodeLanguageServicesOptions {
   readonly client: CodeLanguageClient;
   readonly enabled: boolean;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly checkoutId: CodeCheckoutId;
   readonly path: CodeRelativePath;
   /** The editor's current text, saved or not. */
@@ -508,7 +504,7 @@ export function useCodeLanguageServices(
           ? timedOut
           : undefined;
       const matches = (answer: {
-        readonly threadId: CodeThreadId;
+        readonly threadId: ThreadId;
         readonly checkoutId: CodeCheckoutId;
         readonly fileId: CodeFileId;
       }) =>

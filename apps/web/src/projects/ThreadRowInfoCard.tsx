@@ -1,7 +1,7 @@
 import "../styles/thread-row-info-card.css";
 import {
-  decodeCodeThreadId,
-  type CodeThreadId,
+  decodeThreadId,
+  type ThreadId,
   type ThreadBoardPullRequestSummaries,
 } from "@octant/contracts";
 import { THREAD_STATUS_PRESENTATION } from "@octant/theme/status-presentation";
@@ -243,9 +243,9 @@ function ThreadRowPullRequests(props: {
   const pullRequestActions = usePullRequestActions();
   const openInReview = props.actions.onOpenPullRequest;
   const openOnGithub = props.actions.onOpenPullRequestOnGithub;
-  let codeThreadId: CodeThreadId | undefined;
+  let codeThreadId: ThreadId | undefined;
   try {
-    codeThreadId = decodeCodeThreadId(props.thread.threadId);
+    codeThreadId = decodeThreadId(props.thread.threadId);
   } catch {
     codeThreadId = undefined;
   }

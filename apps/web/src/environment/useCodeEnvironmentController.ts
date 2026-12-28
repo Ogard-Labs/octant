@@ -2,7 +2,7 @@ import { createProjectClient, type ProjectClient } from "@octant/client-runtime/
 import type {
   CodeEnvironmentObservation,
   CodeOperationId,
-  CodeThreadId,
+  ThreadId,
   ProjectSummary,
 } from "@octant/contracts";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -21,7 +21,7 @@ export interface CodeEnvironmentController {
 export interface CodeEnvironmentControllerOptions {
   readonly client?: ProjectClient;
   readonly project?: ProjectSummary | undefined;
-  readonly threadId?: CodeThreadId | undefined;
+  readonly threadId?: ThreadId | undefined;
   /**
    * The thread's most recent turn to have completed, been interrupted, or
    * failed. A new value means a turn may have edited the checkout since it was

@@ -1,7 +1,7 @@
 import type { ChatClient } from "@octant/client-runtime/chat-client";
+import { decodeThreadId } from "@octant/contracts/thread-id";
 import {
   decodeChatBootstrap,
-  decodeChatThreadId,
   decodeChatThreadView,
   type ChatThreadView,
 } from "@octant/contracts/chat";
@@ -14,8 +14,8 @@ import { resolveZenLiveThreadCard } from "./ZenLiveThreadCards";
 
 const now = "2026-07-28T12:00:00.000Z";
 const providerInstanceId = "10000000-0000-4000-8000-000000000001";
-const cardThreadId = decodeChatThreadId("00000000-0000-4000-8000-000000000941");
-const otherThreadId = decodeChatThreadId("00000000-0000-4000-8000-000000000942");
+const cardThreadId = decodeThreadId("00000000-0000-4000-8000-000000000941");
+const otherThreadId = decodeThreadId("00000000-0000-4000-8000-000000000942");
 
 function thread(id: string, title: string) {
   return {

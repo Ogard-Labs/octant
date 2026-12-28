@@ -2,7 +2,7 @@ import {
   MAX_CODE_CONVERSATION_PAGE_SIZE,
   type CodeConversationPage,
   type CodeEvidenceReference,
-  type CodeThreadId,
+  type ThreadId,
 } from "@octant/contracts";
 import type { SessionConversationMessage } from "../context/contextHarnessService";
 import type { ReadCodeConversationInput } from "./codeOperationEventStore";
@@ -26,7 +26,7 @@ const MAX_CODE_SESSION_CONVERSATION_PAGES = 40;
  * conversation. Undefined when the thread is too long, or cannot be read.
  */
 export function readCodeSessionConversation(
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   sources: {
     readonly conversation: (input: ReadCodeConversationInput) => CodeConversationPage;
     readonly readEvidence: (reference: CodeEvidenceReference) => string | undefined;

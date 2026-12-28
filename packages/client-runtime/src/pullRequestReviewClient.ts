@@ -3,7 +3,7 @@ import {
   PullRequestReviewPullRequestView,
   PullRequestReviewThreadView,
   decodeHostAnswer,
-  type CodeThreadId,
+  type ThreadId,
   type ProjectId,
   type PullRequestReviewProjectSettingsCommand,
   type PullRequestReviewPullRequestSettingsCommand,
@@ -36,13 +36,13 @@ export interface PullRequestReviewClient {
     command: PullRequestReviewProjectSettingsCommand,
     signal?: AbortSignal,
   ): Promise<PullRequestReviewProjectView>;
-  queryThread(threadId: CodeThreadId, signal?: AbortSignal): Promise<PullRequestReviewThreadView>;
+  queryThread(threadId: ThreadId, signal?: AbortSignal): Promise<PullRequestReviewThreadView>;
   updateThread(
     command: PullRequestReviewThreadOverrideCommand,
     signal?: AbortSignal,
   ): Promise<PullRequestReviewThreadView>;
   queryPullRequest(
-    input: { readonly target: PullRequestReviewTarget; readonly threadId?: CodeThreadId },
+    input: { readonly target: PullRequestReviewTarget; readonly threadId?: ThreadId },
     signal?: AbortSignal,
   ): Promise<PullRequestReviewPullRequestView>;
   updatePullRequest(

@@ -11,7 +11,7 @@ import {
   decodeThreadWorkingDirectory,
   decodeWorkCoordinatorCommand,
   decodeWorkCoordinatorProposalCommand,
-  decodeWorkThreadId,
+  decodeThreadId,
   LOCAL_HOST_ID,
   ProjectCommandResult,
   type CreateWorkThreadCommand,
@@ -1144,7 +1144,7 @@ export async function designateMobileWorkCoordinator(
   const command = decodeWorkCoordinatorCommand({
     kind: "designate-work-coordinator-thread",
     projectId: decodeProjectId(input.projectId),
-    threadId: decodeWorkThreadId(input.threadId),
+    threadId: decodeThreadId(input.threadId),
     expectedVersion: input.expectedVersion,
     ...(input.workerLevel === undefined ? {} : { workerLevel: input.workerLevel }),
   });
@@ -1194,7 +1194,7 @@ export async function approveMobileWorkCoordinatorProposal(input: {
       message: "This coordinator thread has no active Project folder binding.",
     };
   }
-  const threadId = decodeWorkThreadId((input.uuid ?? (() => globalThis.crypto.randomUUID()))());
+  const threadId = decodeThreadId((input.uuid ?? (() => globalThis.crypto.randomUUID()))());
   const level = mobileWorkCoordinatorProposalLevel(entry);
   const workingDirectory =
     proposal.workerOptions?.workingDirectory ??

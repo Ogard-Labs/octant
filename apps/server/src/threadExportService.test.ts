@@ -5,7 +5,7 @@ import { decodeProjectId } from "@octant/contracts/projects";
 import { buildCanvasPublicShareDocument } from "@octant/domain/canvas-share-policy";
 import {
   decodeWindowId,
-  decodeWorkThreadId,
+  decodeThreadId,
   type WorkThread,
   type WorkTurnState,
 } from "@octant/contracts";
@@ -159,7 +159,7 @@ function workFixture(): {
   readonly turns: ReadonlyArray<WorkTurnState>;
 } {
   const workThread = {
-    id: decodeWorkThreadId(workThreadId),
+    id: decodeThreadId(workThreadId),
     projectId: decodeProjectId(projectId),
     title: "Brief",
     lifecycle: "active",

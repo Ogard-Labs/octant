@@ -1,6 +1,6 @@
 import { createThreadMentionClient, type ThreadMentionClient } from "@octant/client-runtime";
 import type { ChatClient } from "@octant/client-runtime/chat-client";
-import type { ChatThreadId } from "@octant/contracts/chat";
+import type { ThreadId } from "@octant/contracts/thread-id";
 import {
   decodeMentionableThreadId,
   decodeThreadMentionRequestId,
@@ -124,7 +124,7 @@ function SideChatSidecarSurface(props: {
   readonly chatClient: ChatClient;
   readonly chatReadCursorStore: ChatReadCursorStore;
   readonly providerController?: SideChatProviderView;
-  readonly sidecarThreadId: ChatThreadId;
+  readonly sidecarThreadId: ThreadId;
   readonly sidecar: SideChatSidecar;
   /** What this conversation can read of the thread it is about, in one sentence. */
   readonly reach: string;

@@ -10,7 +10,8 @@ import {
   WorkThreadRewindResult,
   decodeWorkAttachmentId,
   decodeWorkAttachmentMediaType,
-  decodeWorkThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeWorkThreadTranscriptWindowRequest,
   decodeWorkTurnRequestId,
   decodeStartWorkThreadTurnCommand,
@@ -18,7 +19,6 @@ import {
   type WorkAttachmentId,
   type WorkAttachmentMediaType,
   WorkAttachmentReference,
-  type WorkThreadId,
   WorkThreadTranscript,
   WorkThreadTranscriptWindow,
   type WorkThreadTranscriptWindowRequest,
@@ -47,18 +47,18 @@ export interface WorkTurnClient extends Partial<ProjectHookClient> {
    * client built without it simply offers no rewind.
    */
   rewindThread?(command: RewindWorkThreadCommand): Promise<WorkThreadRewindResult>;
-  transcript(threadId: WorkThreadId, signal?: AbortSignal): Promise<WorkThreadTranscript>;
+  transcript(threadId: ThreadId, signal?: AbortSignal): Promise<WorkThreadTranscript>;
   /**
    * One page of the thread: the newest turns, or those just before `before`.
    * A host without the route answers 404; the caller then reads `transcript`.
    */
   transcriptWindow(
-    threadId: WorkThreadId,
+    threadId: ThreadId,
     request: WorkThreadTranscriptWindowRequest,
     signal?: AbortSignal,
   ): Promise<WorkThreadTranscriptWindow>;
   subscribe(
-    threadId: WorkThreadId,
+    threadId: ThreadId,
     afterSequence: number,
     signal: AbortSignal,
   ): AsyncGenerator<WorkTurnStreamFrame>;
@@ -68,21 +68,21 @@ export interface WorkTurnClient extends Partial<ProjectHookClient> {
    * bytes is decided here.
    */
   putAttachment(input: {
-    readonly threadId: WorkThreadId;
+    readonly threadId: ThreadId;
     readonly attachmentId: WorkAttachmentId;
     readonly displayName: string;
     readonly mediaType: WorkAttachmentMediaType;
     readonly bytes: Uint8Array;
   }): Promise<WorkAttachmentReference>;
   /** Drop a staged image the composer no longer carries. */
-  discardAttachment(threadId: WorkThreadId, attachmentId: WorkAttachmentId): Promise<void>;
+  discardAttachment(threadId: ThreadId, attachmentId: WorkAttachmentId): Promise<void>;
   /**
    * The host's picture of an image a turn was sent, made from its pixels
    * behind the thread's own check: `small` for a transcript's chip, `large`
    * for the viewer.
    */
   attachmentPicture(
-    threadId: WorkThreadId,
+    threadId: ThreadId,
     reference: WorkAttachmentReference,
     size: "small" | "large",
   ): Promise<Blob>;
@@ -91,7 +91,7 @@ export interface WorkTurnClient extends Partial<ProjectHookClient> {
    * data: the host never names the file's own type, so the caller decides how
    * to show it (text as text) or offers it as a download.
    */
-  attachmentFile(threadId: WorkThreadId, reference: WorkAttachmentReference): Promise<Blob>;
+  attachmentFile(threadId: ThreadId, reference: WorkAttachmentReference): Promise<Blob>;
 }
 
 export class WorkTurnClientFailure extends Error {
@@ -192,7 +192,7 @@ export function createWorkTurnClient(options: WorkTurnClientOptions): WorkTurnCl
     async transcriptWindow(threadId, request, signal) {
       let validated: WorkThreadTranscriptWindowRequest;
       try {
-        decodeWorkThreadId(threadId);
+        decodeThreadId(threadId);
         validated = decodeWorkThreadTranscriptWindowRequest(request);
       } catch {
         throw new WorkTurnClientFailure("Work transcript window request is invalid.", 0);
@@ -210,7 +210,7 @@ export function createWorkTurnClient(options: WorkTurnClientOptions): WorkTurnCl
     },
     subscribe(threadId, afterSequence, signal) {
       try {
-        decodeWorkThreadId(threadId);
+        decodeThreadId(threadId);
         if (!Number.isSafeInteger(afterSequence) || afterSequence < 0) throw new Error("cursor");
       } catch {
         return rejectedWorkStream(new WorkTurnClientFailure("Turn stream is invalid.", 0));
@@ -233,7 +233,7 @@ export function createWorkTurnClient(options: WorkTurnClientOptions): WorkTurnCl
     },
     async putAttachment(input) {
       try {
-        decodeWorkThreadId(input.threadId);
+        decodeThreadId(input.threadId);
         decodeWorkAttachmentId(input.attachmentId);
         decodeWorkAttachmentMediaType(input.mediaType);
       } catch {
@@ -318,7 +318,7 @@ export function createWorkTurnClient(options: WorkTurnClientOptions): WorkTurnCl
     },
     async discardAttachment(threadId, attachmentId) {
       try {
-        decodeWorkThreadId(threadId);
+        decodeThreadId(threadId);
         decodeWorkAttachmentId(attachmentId);
       } catch {
         throw new WorkTurnClientFailure("Work attachment is invalid.", 0);
@@ -348,7 +348,7 @@ export function createWorkTurnClient(options: WorkTurnClientOptions): WorkTurnCl
 
 async function* parseWorkTurnStream(
   responsePromise: Promise<Response>,
-  threadId: WorkThreadId,
+  threadId: ThreadId,
   afterSequence: number,
   signal: AbortSignal,
 ): AsyncGenerator<WorkTurnStreamFrame> {

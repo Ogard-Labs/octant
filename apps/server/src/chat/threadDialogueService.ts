@@ -1,9 +1,9 @@
 import {
   THREAD_DIALOGUE_TOOL_NAME,
-  decodeChatThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeThreadDialogueMessageInput,
   decodeThreadDialogueResult,
-  type ChatThreadId,
   type ChatThreadView,
   type MentionableThreadId,
   type MessageSender,
@@ -23,7 +23,7 @@ export interface ThreadDialogueServiceOptions {
     windowId: WindowId,
     threadIds: ReadonlyArray<MentionableThreadId>,
   ) => Promise<ReadonlyArray<{ readonly threadId: MentionableThreadId; readonly title: string }>>;
-  readonly readChatThread: (threadId: ChatThreadId) => ChatThreadView;
+  readonly readChatThread: (threadId: ThreadId) => ChatThreadView;
   /**
    * Whether a mentioned id names a Chat thread at all. A turn that mentions
    * only Work or Code threads is not offered the ask, because every call would
@@ -68,7 +68,7 @@ export class ThreadDialogueService {
 
   forThread(input: {
     readonly windowId: WindowId;
-    readonly sourceThreadId: ChatThreadId;
+    readonly sourceThreadId: ThreadId;
     readonly sourceTitle: string;
     readonly targetThreadIds: ReadonlyArray<MentionableThreadId>;
     readonly coordinationDepth?: number;
@@ -147,7 +147,7 @@ export class ThreadDialogueService {
           };
         }
         requestedTargetTitle = target.title;
-        const targetThreadId = decodeChatThreadId(String(target.threadId));
+        const targetThreadId = decodeThreadId(String(target.threadId));
         const targetView = this.#options.readChatThread(targetThreadId);
         const prompt = `Message from thread "${input.sourceTitle}":\n\n${request.message}`;
         const result = await this.#options.executeChat(

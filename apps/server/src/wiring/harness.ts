@@ -50,10 +50,9 @@ import { createRuntimeForgeChangeObserver } from "../shield/runtimeForgeChanges"
 import {
   AggregateId,
   type CodeThread,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProjectId,
   decodeNativeHarnessTurnId,
-  decodeWorkThreadId,
   LOCAL_HOST_ID,
   type OctantMode,
   PROMPT_PREDICTION_REQUEST_SHAPE,
@@ -932,7 +931,7 @@ export function wireHarness(deps: HarnessDependencies) {
         providerInstance: (id) => persistence.readProviderInstance(id),
         codeCheckout: (id) => {
           try {
-            const thread = persistence.readCodeThread(decodeCodeThreadId(id));
+            const thread = persistence.readCodeThread(decodeThreadId(id));
             return thread === undefined
               ? undefined
               : persistence.readCodeCheckout(thread.checkoutId);
@@ -1461,7 +1460,7 @@ export function wireHarness(deps: HarnessDependencies) {
           completedAt: thread.completedAt,
         })),
       get: (threadId) => {
-        const thread = workThreadProjection.read(decodeWorkThreadId(threadId));
+        const thread = workThreadProjection.read(decodeThreadId(threadId));
         return thread === undefined
           ? undefined
           : {
@@ -1479,24 +1478,21 @@ export function wireHarness(deps: HarnessDependencies) {
     // accepted to deliver a subagent's result.
     workPersonMessages: (threadId, limit) =>
       workPersonMessages(
-        workTurnProjection.listForThread(decodeWorkThreadId(threadId)),
+        workTurnProjection.listForThread(decodeThreadId(threadId)),
         limit,
         ({ turnId, began }) =>
           personMemory.countsAsPersonWords({ mode: "work", threadId, turnId, began }),
         (turnId) => personMemory.isTurnTyped({ mode: "work", threadId, turnId }),
       ),
     workLastMessageAt: (threadId) =>
-      workLastMessageAt(workTurnProjection.listForThread(decodeWorkThreadId(threadId))),
+      workLastMessageAt(workTurnProjection.listForThread(decodeThreadId(threadId))),
     workLastActivityAt: (threadId) =>
-      newestTurnUpdate(workTurnProjection.listForThread(decodeWorkThreadId(threadId))),
+      newestTurnUpdate(workTurnProjection.listForThread(decodeThreadId(threadId))),
     codePersonMessages: (threadId, limit) =>
       codePersonMessages({
-        turns: codeBoardEventStore.personPromptTurnsForThread(
-          decodeCodeThreadId(threadId),
-          limit * 4,
-        ),
+        turns: codeBoardEventStore.personPromptTurnsForThread(decodeThreadId(threadId), limit * 4),
         steered: codeBoardEventStore.steeredPersonMessagesForThread(
-          decodeCodeThreadId(threadId),
+          decodeThreadId(threadId),
           limit,
         ),
         readPrompt: (prompt) => codeEvidence.read(prompt),
@@ -1507,8 +1503,8 @@ export function wireHarness(deps: HarnessDependencies) {
       }),
     codeLastMessageAt: (threadId) =>
       codeLastMessageAt(
-        codeBoardEventStore.personPromptTurnsForThread(decodeCodeThreadId(threadId), 1),
-        codeBoardEventStore.steeredPersonMessagesForThread(decodeCodeThreadId(threadId), 1),
+        codeBoardEventStore.personPromptTurnsForThread(decodeThreadId(threadId), 1),
+        codeBoardEventStore.steeredPersonMessagesForThread(decodeThreadId(threadId), 1),
       ),
     turnRunning: (threadId) => deps.liveTurns.read(threadId) !== undefined,
     resolveDriver: resolveConfiguredDriver,
@@ -1561,7 +1557,7 @@ export function wireHarness(deps: HarnessDependencies) {
   const windowsHarnessCommandShell =
     windowsHarnessOptions && createNativeHarnessShell(windowsHarnessOptions);
   const projectForge = async (threadId: string) => {
-    const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
+    const thread = persistence.readCodeThread(decodeThreadId(threadId));
     return thread === undefined ? undefined : deps.projectForge(thread.projectId);
   };
   const runtimeForgeChanges = createRuntimeForgeChangeObserver({
@@ -1589,7 +1585,7 @@ export function wireHarness(deps: HarnessDependencies) {
       branches: (threadId) => {
         if (
           projectId === undefined ||
-          persistence.readCodeThread(decodeCodeThreadId(threadId)) !== undefined
+          persistence.readCodeThread(decodeThreadId(threadId)) !== undefined
         )
           return codeThreadBranches(persistence, threadId);
         const project = persistence.readProject(decodeProjectId(projectId));
@@ -1652,7 +1648,7 @@ export function wireHarness(deps: HarnessDependencies) {
           }),
         };
       }
-      const thread = persistence.readCodeThread(decodeCodeThreadId(input.threadId));
+      const thread = persistence.readCodeThread(decodeThreadId(input.threadId));
       if (
         project.type !== "code" ||
         !thread ||
@@ -1979,7 +1975,7 @@ export function codeThreadBranches(
 } {
   let thread: CodeThread | undefined;
   try {
-    thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
+    thread = persistence.readCodeThread(decodeThreadId(threadId));
   } catch {
     return { otherThreadBranches: [], agentsMayMerge: false };
   }

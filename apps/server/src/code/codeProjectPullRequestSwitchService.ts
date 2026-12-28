@@ -50,7 +50,8 @@ import {
   CODE_PROJECT_GITLAB_MERGE_WHEN_READY_AGGREGATE,
   type CodeProjectPullRequestSwitchesView,
   type CodeProjectPullRequestAutoFixPauseReason,
-  type CodeThreadId,
+  type ThreadId,
+  decodeThreadId,
   type CodeThreadFollowUp,
   type CodeThreadPullRequestWait,
   type StopCodeThreadPullRequestWait,
@@ -59,7 +60,6 @@ import {
   type PullRequestBabysitStatus,
   type WindowId,
 } from "@octant/contracts";
-import { decodeCodeThreadId } from "@octant/contracts/code";
 import {
   PULL_REQUEST_HANDOFF_HEADING,
   readyPullRequestNotice,
@@ -168,7 +168,7 @@ export interface PullRequestSwitchAuthority {
   ): ReturnType<PullRequestSwitchAuthority["authorizePullRequest"]>;
   linkedSwitchTargets?(
     windowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
   ): Promise<ReadonlyArray<CodeProjectPullRequestForgeTarget>>;
   /**
    * Whether GitHub access is revoked on this host, everywhere or on the given
@@ -214,7 +214,7 @@ export interface PullRequestSwitchAuthority {
    */
   linkedPullRequests(
     windowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
   ): Promise<ReadonlyArray<CodeProjectPullRequestForgeTarget>>;
 }
 
@@ -278,25 +278,17 @@ export interface PullRequestSwitchForge {
  */
 export interface PullRequestAutoFixThreads {
   inspect(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
   ): { readonly status: "available"; readonly turnActive: boolean } | { readonly status: "gone" };
   /** Records that the thread reads forge text; false when the mark was refused. */
-  markOutsideContent(
-    threadId: CodeThreadId,
-    contentReference: string,
-    sourceLabel: string,
-  ): boolean;
+  markOutsideContent(threadId: ThreadId, contentReference: string, sourceLabel: string): boolean;
   /** Starts one turn carrying the text; true when the thread admitted it. */
-  startTurn(
-    threadId: CodeThreadId,
-    text: string,
-    admissionCurrent: () => boolean,
-  ): Promise<boolean>;
+  startTurn(threadId: ThreadId, text: string, admissionCurrent: () => boolean): Promise<boolean>;
   readFollowUp?(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
   ): Pick<CodeThreadFollowUp, "state" | "origin" | "reason"> | undefined;
   /** Tells the person, on the thread, that Auto-fix or a watch stopped and why. */
-  notifyPerson(threadId: CodeThreadId, reason: string): Promise<void>;
+  notifyPerson(threadId: ThreadId, reason: string): Promise<void>;
 }
 
 /** Connect the switch routes to the same live session facts used to authenticate paired requests. */
@@ -604,7 +596,7 @@ export class CodeProjectPullRequestSwitchService
     return authority ?? { status: "not-authorized" };
   }
 
-  #linkedTargets(windowId: WindowId, threadId: CodeThreadId) {
+  #linkedTargets(windowId: WindowId, threadId: ThreadId) {
     return (
       this.#authority.linkedSwitchTargets?.(windowId, threadId) ??
       this.#authority.linkedPullRequests(windowId, threadId)
@@ -772,7 +764,7 @@ export class CodeProjectPullRequestSwitchService
         }
         this.#recordAutoFix(
           canonicalTarget,
-          decodeCodeThreadId(fold.autoFix.threadId),
+          decodeThreadId(fold.autoFix.threadId),
           { kind: "disabled" },
           actor,
         );
@@ -838,7 +830,7 @@ export class CodeProjectPullRequestSwitchService
    */
   async watch(input: {
     readonly windowId: WindowId;
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly providerInstanceId: string;
     readonly signal: AbortSignal;
     readonly target?: CodeProjectPullRequestForgeTarget;
@@ -948,7 +940,7 @@ export class CodeProjectPullRequestSwitchService
    * needs neither the person nor a window: the thread names its own watch.
    */
   async unwatch(input: {
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly providerInstanceId: string;
     readonly target?: CodeProjectPullRequestForgeTarget;
     readonly gitlabNumber?: number;
@@ -1088,7 +1080,7 @@ export class CodeProjectPullRequestSwitchService
   async #stillLinked(
     input: {
       readonly windowId: WindowId;
-      readonly threadId: CodeThreadId;
+      readonly threadId: ThreadId;
       readonly signal: AbortSignal;
     },
     request: ForgeWriteTarget,
@@ -1109,14 +1101,14 @@ export class CodeProjectPullRequestSwitchService
    * The thread's one linked pull request, for another host service that acts
    * on it on the thread's behalf, such as a review guide.
    */
-  resolveThreadPullRequest(windowId: WindowId, threadId: CodeThreadId) {
+  resolveThreadPullRequest(windowId: WindowId, threadId: ThreadId) {
     return this.#threadPullRequest(windowId, threadId);
   }
 
   /** The thread's one linked pull request, resolved and authorized by the host. */
   async #threadPullRequest(
     windowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     includeGitlab = false,
   ): Promise<
     | {
@@ -1169,7 +1161,7 @@ export class CodeProjectPullRequestSwitchService
    * own view it vouches for nothing, so looking at a thread never restarts a
    * watch a restart left quiet.
    */
-  threadWaits(threadId: CodeThreadId): ReadonlyArray<CodeThreadPullRequestWait> {
+  threadWaits(threadId: ThreadId): ReadonlyArray<CodeThreadPullRequestWait> {
     this.#canonicalizeFolds(holdsThreadWait);
     const limits = this.#limits();
     const waits: CodeThreadPullRequestWait[] = [];
@@ -1265,7 +1257,7 @@ export class CodeProjectPullRequestSwitchService
    * and `since` must name the one the person saw.
    */
   stopThreadWait(input: {
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly wait: StopCodeThreadPullRequestWait["wait"];
     readonly target: CodeProjectPullRequestForgeTarget;
     readonly since: string;
@@ -1292,7 +1284,7 @@ export class CodeProjectPullRequestSwitchService
 
   async #admitWatch(
     windowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     target: CodeProjectPullRequestForgeTarget,
   ): Promise<
     | {
@@ -1355,7 +1347,7 @@ export class CodeProjectPullRequestSwitchService
   }
 
   /** The person is composing in this thread; Auto-fix and a watch hold their wake back. */
-  noteComposerActivity(threadId: CodeThreadId): void {
+  noteComposerActivity(threadId: ThreadId): void {
     this.#typedAt.set(String(threadId), Date.parse(this.#clock()));
   }
 
@@ -1368,7 +1360,7 @@ export class CodeProjectPullRequestSwitchService
   async reconcileDuplicateLinks(input: {
     readonly survivingTarget: CodeProjectPullRequestForgeTarget;
     readonly mergedTarget: CodeProjectPullRequestForgeTarget;
-    readonly allLinkedThreadIds: ReadonlyArray<CodeThreadId>;
+    readonly allLinkedThreadIds: ReadonlyArray<ThreadId>;
     readonly commitMerge?: (disabledSwitches: ReadonlyArray<PullRequestSwitchKind>) => void;
     readonly signal?: AbortSignal;
   }): Promise<PullRequestLinkSwitchReconciliationResult> {
@@ -1496,7 +1488,7 @@ export class CodeProjectPullRequestSwitchService
           eventName: CODE_PROJECT_PULL_REQUEST_AUTO_FIX_RECORDED,
           record: decodeCodeProjectPullRequestAutoFixRecorded({
             target: activeTarget,
-            threadId: decodeCodeThreadId(activeThreadId),
+            threadId: decodeThreadId(activeThreadId),
             change: { kind: "disabled" },
           }),
         });
@@ -1512,7 +1504,7 @@ export class CodeProjectPullRequestSwitchService
         eventName: CODE_PROJECT_PULL_REQUEST_AUTO_FIX_RECORDED,
         record: decodeCodeProjectPullRequestAutoFixRecorded({
           target: mergedResolved.target,
-          threadId: decodeCodeThreadId(merged.autoFix.threadId),
+          threadId: decodeThreadId(merged.autoFix.threadId),
           change: { kind: "disabled" },
         }),
       });
@@ -1531,7 +1523,7 @@ export class CodeProjectPullRequestSwitchService
           eventName: CODE_PROJECT_PULL_REQUEST_WATCH_RECORDED,
           record: decodeCodeProjectPullRequestWatchRecorded({
             target: activeTarget,
-            threadId: decodeCodeThreadId(activeThreadId),
+            threadId: decodeThreadId(activeThreadId),
             change: { kind: "disabled" },
           }),
         });
@@ -1546,7 +1538,7 @@ export class CodeProjectPullRequestSwitchService
         eventName: CODE_PROJECT_PULL_REQUEST_WATCH_RECORDED,
         record: decodeCodeProjectPullRequestWatchRecorded({
           target: mergedResolved.target,
-          threadId: decodeCodeThreadId(merged.watch.threadId),
+          threadId: decodeThreadId(merged.watch.threadId),
           change: { kind: "disabled" },
         }),
       });
@@ -1609,7 +1601,7 @@ export class CodeProjectPullRequestSwitchService
     });
     for (const entry of notices) {
       await this.#threads
-        .notifyPerson(decodeCodeThreadId(entry.threadId), entry.notice)
+        .notifyPerson(decodeThreadId(entry.threadId), entry.notice)
         .catch(() => undefined);
     }
     return { status: "reconciled", disabledSwitches: decision.disabledSwitches };
@@ -1829,7 +1821,7 @@ export class CodeProjectPullRequestSwitchService
               if (current.autoFix.status === "on" && latest.autoFix === current.autoFix)
                 this.#stopAutoFix(
                   queryTarget,
-                  decodeCodeThreadId(current.autoFix.threadId),
+                  decodeThreadId(current.autoFix.threadId),
                   "authority-lost",
                 );
               if (current.watch.status === "on" && latest.watch === current.watch)
@@ -2057,7 +2049,7 @@ export class CodeProjectPullRequestSwitchService
     if (authority?.status === "not-authorized") {
       const current = this.#fold(fold.target);
       if (plainAutoFix && fold.autoFix.status === "on" && current.autoFix === fold.autoFix)
-        this.#stopAutoFix(fold.target, decodeCodeThreadId(fold.autoFix.threadId), "authority-lost");
+        this.#stopAutoFix(fold.target, decodeThreadId(fold.autoFix.threadId), "authority-lost");
       if (fold.watch.status === "on" && current.watch === fold.watch)
         await this.#stopWatch(fold.target, "authority-lost");
       this.#vouchingWindows.delete(key);
@@ -2106,7 +2098,7 @@ export class CodeProjectPullRequestSwitchService
       if (fold.target.forge === "gitlab" && authority?.status === "disconnected")
         this.#gitlabDisconnected.add(key);
       if (hasOwner && authority?.status === "not-authorized") {
-        this.#stopAutoFix(fold.target, decodeCodeThreadId(autoFix.threadId), "authority-lost");
+        this.#stopAutoFix(fold.target, decodeThreadId(autoFix.threadId), "authority-lost");
         return;
       }
       if (
@@ -2151,7 +2143,7 @@ export class CodeProjectPullRequestSwitchService
     const { key, target: canonicalTarget } = this.#resolveIdentity(target);
     const fold = this.#fold(canonicalTarget).autoFix;
     if (fold.status !== "on") return;
-    const threadId = decodeCodeThreadId(fold.threadId);
+    const threadId = decodeThreadId(fold.threadId);
     const deviceCurrent = this.#babysitScopes.get(key)?.deviceCurrent;
     if (fold.babysit && deviceCurrent && !deviceCurrent()) {
       this.#stopAutoFix(canonicalTarget, threadId, "authority-lost");
@@ -2325,7 +2317,7 @@ export class CodeProjectPullRequestSwitchService
   ): Promise<void> {
     const fold = this.#fold(target).watch;
     if (fold.status !== "on" || observation.activity === undefined) return;
-    const threadId = decodeCodeThreadId(fold.threadId);
+    const threadId = decodeThreadId(fold.threadId);
     const thread = this.#threads.inspect(threadId);
     if (thread.status === "gone") {
       await this.#stopWatch(target, "thread-unavailable");
@@ -2429,7 +2421,7 @@ export class CodeProjectPullRequestSwitchService
   ): Promise<void> {
     const fold = this.#fold(target).watch;
     if (fold.status !== "on") return;
-    const threadId = decodeCodeThreadId(fold.threadId);
+    const threadId = decodeThreadId(fold.threadId);
     this.#recordWatch(target, threadId, { kind: "stopped", reason }, systemActor());
     // The person allowed a watch with these bounds; reaching one is news to
     // them, while a merge, a close, or a gone thread already says itself.
@@ -2446,7 +2438,7 @@ export class CodeProjectPullRequestSwitchService
 
   #stopAutoFix(
     target: CodeProjectPullRequestForgeTarget,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     reason: Extract<CodeProjectPullRequestAutoFixRecorded["change"], { kind: "stopped" }>["reason"],
     readyHeadSha?: string,
   ): void {
@@ -2460,7 +2452,7 @@ export class CodeProjectPullRequestSwitchService
     );
   }
 
-  #personTyping(threadId: CodeThreadId): boolean {
+  #personTyping(threadId: ThreadId): boolean {
     const typedAt = this.#typedAt.get(String(threadId));
     return typedAt !== undefined && Date.parse(this.#clock()) - typedAt < TYPING_HOLD_MS;
   }
@@ -2475,7 +2467,7 @@ export class CodeProjectPullRequestSwitchService
   async #recordSwitchObservation(
     target: CodeProjectPullRequestForgeTarget,
     observation: Extract<ForgePullRequestSwitchObservation, { status: "observed" }>,
-    threadIds: ReadonlyArray<CodeThreadId>,
+    threadIds: ReadonlyArray<ThreadId>,
     signal: AbortSignal,
   ): Promise<void> {
     if (this.#pullRequestLinks === undefined) return;
@@ -2858,7 +2850,7 @@ export class CodeProjectPullRequestSwitchService
               occurredAt: envelope.occurredAt,
               record: decodeCodeProjectPullRequestAutoFixRecorded({
                 target: survivingTarget,
-                threadId: decodeCodeThreadId(survivingFold.autoFix.threadId),
+                threadId: decodeThreadId(survivingFold.autoFix.threadId),
                 change: { kind: "disabled" },
               }),
             });
@@ -2869,7 +2861,7 @@ export class CodeProjectPullRequestSwitchService
               occurredAt: envelope.occurredAt,
               record: decodeCodeProjectPullRequestWatchRecorded({
                 target: survivingTarget,
-                threadId: decodeCodeThreadId(survivingFold.watch.threadId),
+                threadId: decodeThreadId(survivingFold.watch.threadId),
                 change: { kind: "disabled" },
               }),
             });
@@ -2985,7 +2977,7 @@ export class CodeProjectPullRequestSwitchService
 
   #recordAutoFix(
     target: CodeProjectPullRequestForgeTarget,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     change: CodeProjectPullRequestAutoFixRecorded["change"],
     actor: EventActor,
   ): void {
@@ -3017,7 +3009,7 @@ export class CodeProjectPullRequestSwitchService
 
   #recordWatch(
     target: CodeProjectPullRequestForgeTarget,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     change: CodeProjectPullRequestWatchRecorded["change"],
     actor: EventActor,
   ): void {
@@ -3161,7 +3153,7 @@ function systemActor(): EventActor {
 
 /** A watch is turned on and off by the thread's agent, and the journal says so. */
 function agentActor(
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   providerInstanceId: string,
   uuid: () => string,
 ): EventActor {

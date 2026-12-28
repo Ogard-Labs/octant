@@ -1,8 +1,5 @@
-import {
-  decodeCodeCheckoutId,
-  decodeCodeThreadId,
-  decodeCodeThreadRepositoryResult,
-} from "@octant/contracts/code";
+import { decodeThreadId } from "@octant/contracts/thread-id";
+import { decodeCodeCheckoutId, decodeCodeThreadRepositoryResult } from "@octant/contracts/code";
 import { decodeAggregateVersion } from "@octant/contracts/events";
 import { decodeBindingRevisionId } from "@octant/contracts/projects";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
@@ -15,7 +12,7 @@ import {
 } from "../code/filesCloseGuard";
 import ThreadRepositoriesDialog, { type RepositoryControls } from "./ThreadRepositoriesDialog";
 
-const threadId = decodeCodeThreadId("00000000-0000-4000-8000-000000000701");
+const threadId = decodeThreadId("00000000-0000-4000-8000-000000000701");
 const first = {
   canonicalRoot: "/projects/client",
   checkoutId: "00000000-0000-4000-8000-000000000702",

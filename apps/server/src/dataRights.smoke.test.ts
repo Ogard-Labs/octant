@@ -13,11 +13,9 @@ import { lstatSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:f
 import { join } from "node:path";
 import {
   decodeChatThread,
-  decodeChatThreadId,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProjectId,
   decodeWindowId,
-  decodeWorkThreadId,
   type WorkThread,
   type WorkTurnState,
 } from "@octant/contracts";
@@ -122,7 +120,7 @@ describe("data-rights smoke: export, purge, re-export on a throwaway host", () =
 
     const workThreads: WorkThread[] = [
       {
-        id: decodeWorkThreadId(threads.work.id),
+        id: decodeThreadId(threads.work.id),
         projectId,
         title: threads.work.marker,
         lifecycle: "active",
@@ -151,7 +149,7 @@ describe("data-rights smoke: export, purge, re-export on a throwaway host", () =
       chat: {
         read: (threadId) => {
           try {
-            return readChatThreadView(connection, decodeChatThreadId(threadId));
+            return readChatThreadView(connection, decodeThreadId(threadId));
           } catch {
             return undefined;
           }
@@ -279,13 +277,11 @@ describe("data-rights smoke: export, purge, re-export on a throwaway host", () =
           threadId: String(threadId),
           managedWorktreeRootPaths: recognizedManagedWorktreeRoots,
           purgeChatAttachments: (id) =>
-            new ChatAttachmentStore(join(store.directory, "chat")).purgeThread(
-              decodeChatThreadId(id),
-            ),
+            new ChatAttachmentStore(join(store.directory, "chat")).purgeThread(decodeThreadId(id)),
           purgeWorkAttachments: (id) =>
-            new WorkAttachmentStore(store.directory).purgeThread(decodeWorkThreadId(id)),
+            new WorkAttachmentStore(store.directory).purgeThread(decodeThreadId(id)),
           purgeCodeAttachments: (id) =>
-            new CodeAttachmentStore(store.directory).purgeThread(decodeCodeThreadId(id)),
+            new CodeAttachmentStore(store.directory).purgeThread(decodeThreadId(id)),
           purgeGeneratedImages: (id) => {
             let scopeId;
             try {

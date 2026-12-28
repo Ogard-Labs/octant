@@ -4,14 +4,14 @@ import {
   decodePreviewTargetId,
 } from "@octant/contracts/previews";
 import { decodeProjectId } from "@octant/contracts/projects";
-import { decodeWorkThreadId } from "@octant/contracts";
+import { decodeThreadId } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import type { WorkArtifactEntry } from "./workArtifactProjection";
 import { workFilesystemFixture, type WorkFilesystemFixture } from "./workFilesystemFixture";
 import { WorkFileListingService } from "./workFileListingService";
 
 const projectId = decodeProjectId("00000000-0000-4000-8000-0000000009a1");
-const threadId = decodeWorkThreadId("00000000-0000-4000-8000-0000000007a1");
+const threadId = decodeThreadId("00000000-0000-4000-8000-0000000007a1");
 const root = "/work";
 
 const encoder = new TextEncoder();

@@ -1,7 +1,7 @@
 import {
   MAX_CHAT_NDJSON_LINE_BYTES,
   ChatEventFrame,
-  type ChatThreadId,
+  type ThreadId,
   decodeHostAnswer,
 } from "@octant/contracts";
 import { iterateNdjsonLineBatches } from "./ndjsonStream";
@@ -22,7 +22,7 @@ export class ChatNdjsonFailure extends Error {
  */
 export async function* iterateChatEventNdjson(
   response: Response,
-  threadId: ChatThreadId,
+  threadId: ThreadId,
   afterSequence: number,
   signal: AbortSignal,
 ): AsyncGenerator<ChatEventFrame> {
@@ -39,7 +39,7 @@ export async function* iterateChatEventNdjson(
 /** The same frames, with those of one arriving chunk together, so a backlog is drawn once. */
 export async function* iterateChatEventNdjsonBatches(
   response: Response,
-  threadId: ChatThreadId,
+  threadId: ThreadId,
   afterSequence: number,
   signal: AbortSignal,
 ): AsyncGenerator<ReadonlyArray<ChatEventFrame>> {

@@ -3,7 +3,8 @@ import {
   threadDraftScope,
 } from "@octant/client-runtime/typed-composer-text";
 import type { CodeClient } from "@octant/client-runtime/code-client";
-import type { CodeBootstrap, CodeThreadId } from "@octant/contracts/code";
+import type { ThreadId } from "@octant/contracts/thread-id";
+import type { CodeBootstrap } from "@octant/contracts/code";
 import type { CodeOperationId } from "@octant/contracts/code-operations";
 import { memo, useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { useThreadActivityRevision } from "../polling/ThreadActivityRevisions";
@@ -47,22 +48,22 @@ function sameCodeProviderRequestsByThreadId(
  * the client; they share no view, no draft, no turn, and no stream.
  */
 export interface CodeThreadControllers {
-  readonly get: (threadId: CodeThreadId) => CodeController | undefined;
+  readonly get: (threadId: ThreadId) => CodeController | undefined;
   /**
    * What a surface bound to this thread may draw now: its running controller,
    * or what a thread the window left recently showed last. A left thread runs
    * nothing and receives nothing, so `get` does not answer one; its surface
    * draws it only until the thread's own slot has mounted again.
    */
-  readonly shown: (threadId: CodeThreadId) => CodeController | undefined;
-  readonly holdAccessNotice: (threadId: CodeThreadId, text: string) => void;
+  readonly shown: (threadId: ThreadId) => CodeController | undefined;
+  readonly holdAccessNotice: (threadId: ThreadId, text: string) => void;
   /** Wakes the listener when any open thread's controller moves. */
   readonly subscribe: (listener: () => void) => () => void;
   /**
    * Wakes the listener only when this thread's controller moves. A surface
    * bound to one thread must not re-read on every other thread's stream delta.
    */
-  readonly subscribeThread: (threadId: CodeThreadId, listener: () => void) => () => void;
+  readonly subscribeThread: (threadId: ThreadId, listener: () => void) => () => void;
 }
 
 export interface CodeThreadControllerRegistry extends CodeThreadControllers {
@@ -75,10 +76,10 @@ export interface CodeThreadControllerRegistry extends CodeThreadControllers {
    * for a moment, then a loading notice, then the message. Queued like a
    * refresh, because React may not have published the controller slot yet.
    */
-  readonly announceFirstPrompt: (threadId: CodeThreadId, prompt: string | undefined) => void;
+  readonly announceFirstPrompt: (threadId: ThreadId, prompt: string | undefined) => void;
   /** Defer restoration until initial controller loading can no longer replace the draft. */
   readonly restoreDraft: (
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     prompt: string,
     refusal?: string,
     /** The person typed it: the claim moves to the draft of the thread that holds it. */
@@ -86,16 +87,13 @@ export interface CodeThreadControllerRegistry extends CodeThreadControllers {
     /** The turn the refused start named, which may tell the refusal in the transcript. */
     refusedTurn?: CodeOperationId,
   ) => void;
-  readonly publish: (threadId: CodeThreadId, controller: CodeController) => void;
+  readonly publish: (threadId: ThreadId, controller: CodeController) => void;
   /** What a recently left thread showed, for its next controller to start from. */
-  readonly kept: (threadId: CodeThreadId) => CodeKeptThread | undefined;
+  readonly kept: (threadId: ThreadId) => CodeKeptThread | undefined;
   /** Lets go of what left threads showed unless the window still lists them on this host. */
-  readonly keepOnly: (
-    client: CodeClient,
-    threadIds: ReadonlyArray<CodeThreadId> | undefined,
-  ) => void;
-  readonly refreshConversation: (threadId: CodeThreadId) => void;
-  readonly release: (threadId: CodeThreadId) => void;
+  readonly keepOnly: (client: CodeClient, threadIds: ReadonlyArray<ThreadId> | undefined) => void;
+  readonly refreshConversation: (threadId: ThreadId) => void;
+  readonly release: (threadId: ThreadId) => void;
 }
 
 /** How many recently left threads keep what they showed, so a long session stays bounded. */
@@ -338,7 +336,7 @@ function sameStringArray(left: ReadonlyArray<string>, right: ReadonlyArray<strin
  */
 export function useCodeThreadShellFacts(
   controllers: CodeThreadControllers | undefined,
-  threadId: CodeThreadId | undefined,
+  threadId: ThreadId | undefined,
 ): ActiveCodeThreadShellFacts | undefined {
   const cachedRef = useRef<ActiveCodeThreadShellFacts | undefined>(undefined);
   const subscribe = useCallback(
@@ -408,7 +406,7 @@ export function useCodeThreadShellFacts(
  */
 export function useCodeThreadController(
   controllers: CodeThreadControllers | undefined,
-  threadId: CodeThreadId | undefined,
+  threadId: ThreadId | undefined,
 ): CodeController | undefined {
   const subscribe = useCallback(
     (listener: () => void) =>
@@ -431,7 +429,7 @@ export function useCodeThreadController(
  */
 export function useOpenCodeThreadProviderRequests(
   controllers: CodeThreadControllers,
-  threadIds: ReadonlyArray<CodeThreadId>,
+  threadIds: ReadonlyArray<ThreadId>,
 ): CodeProviderRequestsByThreadId {
   const cachedSnapshotRef = useRef<CodeProviderRequestsByThreadId>(
     EMPTY_CODE_PROVIDER_REQUESTS_BY_THREAD_ID,
@@ -471,7 +469,7 @@ export function useOpenCodeThreadProviderRequests(
 export interface CodeThreadControllerSlotsProps {
   readonly navigationBootstrap: CodeBootstrap | undefined;
   readonly registry: CodeThreadControllerRegistry;
-  readonly threadIds: ReadonlyArray<CodeThreadId>;
+  readonly threadIds: ReadonlyArray<ThreadId>;
   readonly client: CodeClient;
   readonly readCursorStore: CodeReadCursorStore;
 }
@@ -535,7 +533,7 @@ const CodeThreadControllerSlot = memo(function CodeThreadControllerSlot(props: {
   readonly messageQueueRevision: number | undefined;
   readonly readCursorStore: CodeReadCursorStore;
   readonly registry: CodeThreadControllerRegistry;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
 }) {
   const controller = useCodeController({
     activeThreadId: props.threadId,

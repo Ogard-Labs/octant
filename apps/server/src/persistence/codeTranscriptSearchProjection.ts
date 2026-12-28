@@ -1,11 +1,11 @@
 import {
   decodeCodeOperationId,
-  decodeCodeThreadId,
+  decodeThreadId,
+  type ThreadId,
   MAX_CHAT_TRANSCRIPT_SEARCH_HITS,
   MAX_CODE_CONVERSATION_ASSISTANT_PARTS,
   type CodeEvidenceReference,
   type CodeOperationId,
-  type CodeThreadId,
   type EventEnvelope,
 } from "@octant/contracts";
 import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
@@ -360,7 +360,7 @@ function readEvidence(statements: Statements, reference: CodeEvidenceReference):
 }
 
 export interface CodeTranscriptSearchMatch {
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly operationId: CodeOperationId;
   readonly snippet: string;
   readonly matchRanges: ReadonlyArray<{ readonly start: number; readonly end: number }>;
@@ -421,7 +421,7 @@ export function searchCodeTranscript(
     matches: rows.slice(0, limit).map((row) => {
       const clipped = clipTranscriptSearchSnippet(row.body_text, normalized);
       return {
-        threadId: decodeCodeThreadId(row.thread_id),
+        threadId: decodeThreadId(row.thread_id),
         operationId: decodeCodeOperationId(row.operation_id),
         snippet: clipped.snippet,
         matchRanges: clipped.matchRanges,

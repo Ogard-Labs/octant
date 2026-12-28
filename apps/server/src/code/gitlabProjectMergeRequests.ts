@@ -20,7 +20,7 @@ import type {
   CodeProjectPullRequestForgeTarget,
   CodeProjectPullRequestLinkedThread,
   CodeThread,
-  CodeThreadId,
+  ThreadId,
   CodeProjectPullRequestDetailQuery,
   CodeProjectPullRequestFreshness,
   CodeProjectPullRequestRow,
@@ -201,14 +201,12 @@ type ReconcileGitlabMerges = (
 
 interface GitlabThreadLinks {
   readonly registry: Pick<PullRequestLinkService, "recordGitlabLink" | "listForProject">;
-  readonly readThread: (
-    id: CodeThreadId,
-  ) => Pick<CodeThread, "id" | "projectId" | "title"> | undefined;
+  readonly readThread: (id: ThreadId) => Pick<CodeThread, "id" | "projectId" | "title"> | undefined;
   readonly created: (projectId: ProjectId) => ReadonlyArray<{
     readonly host: string;
     readonly path: string;
     readonly number: number;
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
   }>;
 }
 
@@ -338,7 +336,7 @@ export class GitlabProjectMergeRequests {
 
   /** Resolve the thread from the link registry even when no board is open. */
   linkedSwitchTargets(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
   ): ReadonlyArray<CodeProjectPullRequestForgeTarget> | undefined {
     const links = this.#threadLinks;
     const thread = links?.readThread(threadId);

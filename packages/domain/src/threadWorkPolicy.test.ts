@@ -1,4 +1,5 @@
-import { decodeChatThreadId, type ThreadWorkItem } from "@octant/contracts/chat";
+import { decodeThreadId } from "@octant/contracts/thread-id";
+import { type ThreadWorkItem } from "@octant/contracts/chat";
 import type { AggregateVersion, UtcTimestamp } from "@octant/contracts/events";
 import { describe, expect, it } from "vitest";
 import {
@@ -9,7 +10,7 @@ import {
   type ThreadWorkList,
 } from "./threadWorkPolicy";
 
-const threadId = decodeChatThreadId("11111111-1111-4111-8111-111111111111");
+const threadId = decodeThreadId("11111111-1111-4111-8111-111111111111");
 const now = "2026-07-19T10:00:00.000Z" as UtcTimestamp;
 
 function makeItem(
@@ -39,7 +40,7 @@ function makeList(items: ThreadWorkItem[] = [], version = 0): ThreadWorkList {
 
 describe("thread work list policy", () => {
   it("rejects item mutations addressed to another thread", () => {
-    const otherThreadId = decodeChatThreadId("22222222-2222-4222-8222-222222222222");
+    const otherThreadId = decodeThreadId("22222222-2222-4222-8222-222222222222");
     const item = makeItem(0, "pending");
     const list = makeList([item], 1);
 

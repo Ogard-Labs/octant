@@ -1,8 +1,8 @@
 import { Schema } from "effect";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { CodeCheckoutId, CodeThreadId } from "./code";
+import { ThreadId } from "./threadId";
+import { CodeCheckoutId } from "./code";
 import { ProjectId } from "./projects";
-import { WorkThreadId } from "./workThreads";
 
 const brandedUuid = <B extends string>(brand: Parameters<typeof Schema.brand<B>>[0]) =>
   Schema.String.pipe(Schema.check(Schema.isGUID()), Schema.brand<B>(brand));
@@ -70,12 +70,12 @@ export const MAX_FILE_MENTION_CHARACTERS = 8_000;
 export const FileMentionScope = Schema.Union([
   Schema.Struct({
     mode: Schema.Literal("code"),
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     checkoutId: CodeCheckoutId,
   }),
   Schema.Struct({
     mode: Schema.Literal("work"),
-    threadId: WorkThreadId,
+    threadId: ThreadId,
   }),
 ]);
 export type FileMentionScope = typeof FileMentionScope.Type;

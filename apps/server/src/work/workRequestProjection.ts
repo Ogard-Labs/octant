@@ -3,7 +3,7 @@ import type {
   WorkRequest,
   WorkRequestFrame,
   WorkRequestId,
-  WorkThreadId,
+  ThreadId,
   ProjectId,
 } from "@octant/contracts";
 
@@ -68,7 +68,7 @@ export class WorkRequestProjection {
   }
 
   /** All pending requests for a Project, most recently requested first. */
-  listPending(projectId: ProjectId, threadId?: WorkThreadId): ReadonlyArray<WorkRequest> {
+  listPending(projectId: ProjectId, threadId?: ThreadId): ReadonlyArray<WorkRequest> {
     if (this.#pending.size === 0) return [];
     return [...this.#pending.values()]
       .filter(
@@ -80,7 +80,7 @@ export class WorkRequestProjection {
   }
 
   /** All requests (pending or settled) for one Project-scoped Work thread. */
-  listForThread(projectId: ProjectId, threadId: WorkThreadId): ReadonlyArray<WorkRequest> {
+  listForThread(projectId: ProjectId, threadId: ThreadId): ReadonlyArray<WorkRequest> {
     return [...this.#entries.values()]
       .map((entry) => entry.request)
       .filter(

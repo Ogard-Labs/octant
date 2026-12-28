@@ -1,5 +1,6 @@
 import type { CodeDebugClient } from "@octant/client-runtime/code-debug-client";
-import type { CodeCheckoutId, CodeRelativePath, CodeThreadId } from "@octant/contracts/code";
+import type { ThreadId } from "@octant/contracts/thread-id";
+import type { CodeCheckoutId, CodeRelativePath } from "@octant/contracts/code";
 import type {
   CodeDebugChildId,
   CodeDebugChildSummary,
@@ -52,7 +53,7 @@ import { visibleVariableRows, type VariableTreeRow } from "./variableTree";
 
 export interface DebugSessionViewProps {
   readonly client: CodeDebugClient;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly checkoutId: CodeCheckoutId;
   readonly sessionId: CodeDebugSessionId;
   readonly name: string;

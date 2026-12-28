@@ -21,7 +21,7 @@ import {
   decodeProjectSummary,
   decodeThreadMessageQueueSnapshot,
   decodeWorkThread,
-  decodeWorkThreadId,
+  decodeThreadId,
 } from "@octant/contracts";
 import type { PickerGroup } from "@octant/domain";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -49,7 +49,7 @@ import {
   createComposerThreadDraftStore,
 } from "../composer/composerThreadDraftStore";
 
-const threadId = decodeWorkThreadId("10000000-0000-4000-8000-000000000101");
+const threadId = decodeThreadId("10000000-0000-4000-8000-000000000101");
 const providerId = "80000000-0000-4000-8000-0000000000b1" as never;
 const modelId = "model-one" as never;
 const alternateProviderId = "80000000-0000-4000-8000-0000000000b2" as never;
@@ -2013,7 +2013,7 @@ describe("WorkThreadWorkspace", () => {
   });
 
   it("disables Stop turn for a running turn from another thread", async () => {
-    const otherThreadId = decodeWorkThreadId("10000000-0000-4000-8000-000000000102");
+    const otherThreadId = decodeThreadId("10000000-0000-4000-8000-000000000102");
     const running = workTurn({ status: "running", threadId: otherThreadId });
     const cancelFirstTurn = vi.fn();
     const threadClient = {
@@ -3802,7 +3802,7 @@ describe("WorkThreadWorkspace", () => {
   });
 
   it("aborts obsolete transcript reads when the user switches Work threads", async () => {
-    const nextThreadId = decodeWorkThreadId("10000000-0000-4000-8000-000000000102");
+    const nextThreadId = decodeThreadId("10000000-0000-4000-8000-000000000102");
     let firstSignal: AbortSignal | undefined;
     const transcript = vi.fn((requestedThreadId, signal?: AbortSignal) => {
       if (requestedThreadId === threadId) firstSignal = signal;

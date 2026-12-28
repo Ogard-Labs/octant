@@ -9,7 +9,7 @@ import {
   decodeCodeCheckoutId,
   decodeCodeFileId,
   decodeCodeRuntimeWorkId,
-  decodeCodeThreadId,
+  decodeThreadId,
   USAGE_RESUME_CANCELLED,
   USAGE_RESUME_SCHEDULED,
   USAGE_RESUME_SETTLED,
@@ -112,10 +112,10 @@ describe("CodeProjection", () => {
       appendFixture(journal);
 
       expect(readCodeSettings(connection)?.settings.defaultExecutionPolicy).toBe("approval-gated");
-      expect(readCodeThread(connection, decodeCodeThreadId(ids.thread))?.title).toBe(
+      expect(readCodeThread(connection, decodeThreadId(ids.thread))?.title).toBe(
         "Persistence notes",
       );
-      expect(readCodeThread(connection, decodeCodeThreadId(ids.thread))?.providerHandoff).toEqual({
+      expect(readCodeThread(connection, decodeThreadId(ids.thread))?.providerHandoff).toEqual({
         previousProviderInstanceId: ids.provider,
         previousModelId: "model-a",
         nextProviderInstanceId: ids.provider,
@@ -134,13 +134,13 @@ describe("CodeProjection", () => {
         state: "available",
         version: 1,
       });
-      expect(readCodeFileReferences(connection, decodeCodeThreadId(ids.thread))).toHaveLength(1);
+      expect(readCodeFileReferences(connection, decodeThreadId(ids.thread))).toHaveLength(1);
       expect(readCodeRuntimeWork(connection, decodeCodeRuntimeWorkId(ids.runtime))).toMatchObject({
         id: ids.runtime,
         state: "running",
       });
-      expect(readCodeRuntimeWorks(connection, decodeCodeThreadId(ids.thread))).toHaveLength(1);
-      expect(readCodeThreadView(connection, decodeCodeThreadId(ids.thread))).toMatchObject({
+      expect(readCodeRuntimeWorks(connection, decodeThreadId(ids.thread))).toHaveLength(1);
+      expect(readCodeThreadView(connection, decodeThreadId(ids.thread))).toMatchObject({
         thread: { id: ids.thread },
         checkout: { id: ids.checkout },
         lastSequence: 2,
@@ -286,7 +286,7 @@ describe("CodeProjection", () => {
     const { connection, journal } = openStore();
     try {
       appendFixture(journal);
-      const threadId = decodeCodeThreadId(ids.thread);
+      const threadId = decodeThreadId(ids.thread);
       const versionBefore = readCodeThread(connection, threadId)?.version;
       const updatedAtBefore = readCodeThread(connection, threadId)?.updatedAt;
       expect(readCodeThreadActivity(connection)).toEqual([]);
@@ -619,9 +619,9 @@ describe("reconcileCodeRestart", () => {
           ],
         });
       }
-      const threadId = decodeCodeThreadId(ids.thread);
+      const threadId = decodeThreadId(ids.thread);
       const unknown = Array.from({ length: 1_000 }, (_, index) =>
-        decodeCodeThreadId(`82000000-0000-4000-8000-${String(index).padStart(12, "0")}`),
+        decodeThreadId(`82000000-0000-4000-8000-${String(index).padStart(12, "0")}`),
       );
       const prepared: Array<string> = [];
       const counted = {
@@ -772,7 +772,7 @@ describe("reconcileCodeRestart", () => {
     const { connection, journal } = openStore();
     try {
       appendFixture(journal);
-      const thread = readCodeThread(connection, decodeCodeThreadId(ids.thread));
+      const thread = readCodeThread(connection, decodeThreadId(ids.thread));
       expect(readManagedWorktreeThreads(connection)).toEqual([thread]);
       expect(readSettledCodeThreads(connection)).toEqual([]);
       expect(readCodeThreadsWithIssueHistory(connection)).toEqual([]);
@@ -815,7 +815,7 @@ describe("reconcileCodeRestart", () => {
     try {
       appendFixture(journal);
       cloneThread(connection, 1);
-      const cachedId = decodeCodeThreadId("85000000-0000-4000-8000-000000000001");
+      const cachedId = decodeThreadId("85000000-0000-4000-8000-000000000001");
       appendOperationEvent(journal, 1, "running");
       expect(readPullRequestSettleCandidates(connection, [])).toEqual([]);
       expect(readPullRequestSettleCandidates(connection, [cachedId]).map((row) => row.id)).toEqual([
@@ -851,7 +851,7 @@ describe("reconcileCodeRestart", () => {
             };
           },
         },
-        [cachedId, decodeCodeThreadId(ids.thread)],
+        [cachedId, decodeThreadId(ids.thread)],
       );
       expect(candidates.map((row) => row.id)).toEqual([ids.thread, cachedId]);
       expect(readPullRequestSettleCandidates(connection, []).map((row) => row.id)).toEqual([
@@ -948,7 +948,7 @@ describe("reconcileCodeRestart", () => {
         reconciledAt: "2026-07-21T08:00:00.000Z",
       });
 
-      const works = readCodeRuntimeWorks(connection, decodeCodeThreadId(ids.thread));
+      const works = readCodeRuntimeWorks(connection, decodeThreadId(ids.thread));
       const byId = new Map(works.map((entry) => [String(entry.work.id), entry]));
       // The frozen turn becomes a wait but keeps the time it last moved.
       const frozen = byId.get(ids.runtime);
@@ -1239,8 +1239,8 @@ describe("reconcileCodeRestart", () => {
       });
 
       const read = () => ({
-        worker: readCodeThread(connection, decodeCodeThreadId(workerId)),
-        older: readCodeThread(connection, decodeCodeThreadId(ids.thread)),
+        worker: readCodeThread(connection, decodeThreadId(workerId)),
+        older: readCodeThread(connection, decodeThreadId(ids.thread)),
         settings: readCodeSettings(connection)?.settings,
       });
       const live = read();
@@ -1290,7 +1290,7 @@ describe("decoded Code thread rows kept between list reads", () => {
         uuid: randomUUID,
         clock: () => now,
       });
-      const id = decodeCodeThreadId(ids.thread);
+      const id = decodeThreadId(ids.thread);
       store.summariesForThreads([id]);
       const skips = () => store.withNavigationSummaries((absent) => absent.has(id), activity());
       const text = {
@@ -1515,7 +1515,7 @@ describe("decoded Code thread rows kept between list reads", () => {
       const decodedByFirstRead = kept.decodes;
       expect(first).toHaveLength(3);
 
-      const current = readCodeThread(connection, decodeCodeThreadId(ids.thread));
+      const current = readCodeThread(connection, decodeThreadId(ids.thread));
       if (current === undefined) throw new Error("The fixture thread must exist");
       journal.append({
         aggregate: { aggregateType: "code-thread", aggregateId: ids.thread },

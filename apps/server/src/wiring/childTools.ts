@@ -1,9 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import {
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeUtcTimestamp,
-  decodeWorkThreadId,
   type CodeThread,
   type WindowId,
   type WorkThread,
@@ -121,7 +120,7 @@ export function wireChildTools(deps: ChildToolsDependencies): {
     readThreadExternalContentTaint(persistence.connection, threadId).externalContentIngested;
   const parentThread = (host: AgentRunChildToolHost): CodeThread | undefined => {
     if (host.mode !== "code") return undefined;
-    return persistence.readCodeThread(decodeCodeThreadId(host.parentThreadId));
+    return persistence.readCodeThread(decodeThreadId(host.parentThreadId));
   };
   const codeInput = (host: AgentRunChildToolHost): ChildCodeToolInput => ({
     host,
@@ -176,14 +175,14 @@ export function wireChildTools(deps: ChildToolsDependencies): {
   // A helper acts as its parent thread, which a person may have removed since.
   const readCodeParent = (threadId: string): CodeThread | undefined => {
     try {
-      return persistence.readCodeThread(decodeCodeThreadId(threadId));
+      return persistence.readCodeThread(decodeThreadId(threadId));
     } catch {
       return undefined;
     }
   };
   const readWorkParent = (threadId: string): WorkThread | undefined => {
     try {
-      return deps.workThreadProjection.read(decodeWorkThreadId(threadId));
+      return deps.workThreadProjection.read(decodeThreadId(threadId));
     } catch {
       return undefined;
     }
@@ -328,7 +327,7 @@ export function wireChildTools(deps: ChildToolsDependencies): {
     settledForParent: (windowId, kind) =>
       deps.codeOperationRuntime?.deviceEffectSettled?.(
         windowId,
-        decodeCodeThreadId(host.parentThreadId),
+        decodeThreadId(host.parentThreadId),
         kind,
       ) === true,
   });

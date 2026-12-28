@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import type { CodeCheckoutId, CodeRelativePath, CodeThreadId } from "@octant/contracts";
+import type { CodeCheckoutId, CodeRelativePath, ThreadId } from "@octant/contracts";
 import type { CodeDirectoryPort, CodeDirectoryStat } from "./codeDirectoryPort";
 import { CodeFileListingService } from "./codeFileListingService";
 import { MAX_EDITABLE_CODE_FILE_BYTES } from "./codeFileService";
 
-const threadId = "11111111-1111-4111-8111-111111111111" as CodeThreadId;
+const threadId = "11111111-1111-4111-8111-111111111111" as ThreadId;
 const checkoutId = "22222222-2222-4222-8222-222222222222" as CodeCheckoutId;
 const rootPath = "/repo";
 

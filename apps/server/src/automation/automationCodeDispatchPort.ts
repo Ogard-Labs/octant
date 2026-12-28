@@ -11,7 +11,7 @@ import {
   type CodeEvidenceReference,
   type CodeOperationCommand,
   type CodeOperationResult,
-  type CodeThreadId,
+  type ThreadId,
   type PermissionMode,
   type ProjectId,
   type ProviderExecutionPolicy,
@@ -41,11 +41,11 @@ export interface AutomationCodeRouteService {
     command: unknown,
   ) => Promise<{
     readonly kind: string;
-    readonly thread?: { readonly id: CodeThreadId; readonly checkoutId?: string };
+    readonly thread?: { readonly id: ThreadId; readonly checkoutId?: string };
   }>;
   readonly bootstrap: (windowId: WindowId) => Promise<{
     readonly threads: ReadonlyArray<{
-      readonly id: CodeThreadId;
+      readonly id: ThreadId;
       readonly checkoutId: string;
       readonly executionPolicy: ProviderExecutionPolicy;
     }>;
@@ -158,7 +158,7 @@ async function createManagedThread(
   options: CreateAutomationCodeDispatchPortOptions,
   input: {
     readonly run: AutomationThreadRun;
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly title: string;
     readonly scopeId: WindowId;
   },
@@ -252,7 +252,7 @@ async function createManagedThread(
 function startNamedPlaybook(
   options: CreateAutomationCodeDispatchPortOptions,
   run: AutomationThreadRun,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   executionPolicy: ProviderExecutionPolicy,
 ):
   | { readonly status: "started"; readonly playbookRunId: string; readonly steps: number }
@@ -295,7 +295,7 @@ async function startOrRecover(
   options: CreateAutomationCodeDispatchPortOptions,
   input: {
     readonly run: AutomationThreadRun;
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly firstTurnRequestId: string;
     readonly promptDigest: string;
     readonly scopeId: WindowId;
@@ -482,7 +482,7 @@ function turnAutoApprove(run: AutomationThreadRun): boolean {
 async function resolveThread(
   options: CreateAutomationCodeDispatchPortOptions,
   input: {
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly scopeId: WindowId;
     readonly run: AutomationThreadRun;
   },
@@ -503,7 +503,7 @@ async function resolveThread(
 async function readThreadIfPresent(
   codeService: AutomationCodeRouteService,
   scopeId: WindowId,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
 ): Promise<boolean> {
   try {
     const bootstrap = await codeService.bootstrap(scopeId);

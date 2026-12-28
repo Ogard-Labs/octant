@@ -73,10 +73,8 @@ import {
   decodeProjectId,
   decodeThreadMessageQueueScope,
   type AutomationRun,
-  type CodeThreadId,
-  decodeChatThreadId,
-  decodeCodeThreadId,
-  decodeWorkThreadId,
+  type ThreadId,
+  decodeThreadId,
   decodeWorkTurnRequestId,
   LOCAL_HOST_ID,
   type UtcTimestamp,
@@ -84,7 +82,6 @@ import {
   type WebhookSignatureScheme,
   WEBHOOK_PASTED_SECRET_SCHEMES,
   signatureHeaderDroppedMessage,
-  type WorkThreadId,
   type OctantMode,
   type ProjectId,
   type WorkAccess,
@@ -616,11 +613,7 @@ export function wireAutomation(deps: AutomationDependencies) {
     if (input.mode === "chat") {
       let view;
       try {
-        view = readToolEnabledChatView(
-          persistence,
-          decodeChatThreadId(input.threadId),
-          chatService,
-        );
+        view = readToolEnabledChatView(persistence, decodeThreadId(input.threadId), chatService);
         if (view === undefined) return { kind: "unavailable", reason: "missing" };
       } catch {
         return { kind: "unavailable", reason: "missing" };
@@ -670,7 +663,7 @@ export function wireAutomation(deps: AutomationDependencies) {
       };
     }
     if (input.mode === "work") {
-      const thread = workThreadProjection.read(decodeWorkThreadId(input.threadId));
+      const thread = workThreadProjection.read(decodeThreadId(input.threadId));
       if (thread === undefined) return { kind: "unavailable", reason: "missing" };
       if (thread.lifecycle === "deleting" || thread.lifecycle === "deleted") {
         return { kind: "unavailable", reason: "deleted" };
@@ -721,7 +714,7 @@ export function wireAutomation(deps: AutomationDependencies) {
         ...(latestCompletedTurn === undefined ? {} : { latestCompletedTurn }),
       };
     }
-    const thread = persistence.readCodeThread(decodeCodeThreadId(input.threadId));
+    const thread = persistence.readCodeThread(decodeThreadId(input.threadId));
     if (thread === undefined) return { kind: "unavailable", reason: "missing" };
     if (thread.lifecycle === "archived") {
       return { kind: "unavailable", reason: "archived" };
@@ -916,7 +909,7 @@ export function wireAutomation(deps: AutomationDependencies) {
         return true;
       }
       try {
-        const code = persistence.readCodeThread(decodeCodeThreadId(candidateThreadId));
+        const code = persistence.readCodeThread(decodeThreadId(candidateThreadId));
         return (
           code?.coordinatorThreadId !== undefined &&
           String(code.coordinatorThreadId) === parentThreadId
@@ -1029,7 +1022,7 @@ export function wireAutomation(deps: AutomationDependencies) {
       execute: async (windowId, command) =>
         routeCodeService.execute(windowId, command as never) as Promise<{
           readonly kind: string;
-          readonly thread?: { readonly id: CodeThreadId; readonly checkoutId?: string };
+          readonly thread?: { readonly id: ThreadId; readonly checkoutId?: string };
         }>,
       bootstrap: async (windowId) => {
         const bootstrap = await routeCodeService.bootstrap(windowId);
@@ -1101,7 +1094,7 @@ export function wireAutomation(deps: AutomationDependencies) {
       execute: async (windowId, command) =>
         workThreadServiceWithWorkflows.execute(windowId, command as never) as Promise<{
           readonly kind: string;
-          readonly thread?: { readonly id: WorkThreadId };
+          readonly thread?: { readonly id: ThreadId };
         }>,
       bootstrap: async (windowId) => {
         const bootstrap = await workThreadServiceWithWorkflows.bootstrap(windowId);
@@ -1212,7 +1205,7 @@ export function wireAutomation(deps: AutomationDependencies) {
   }
   function readCodeRoutineTurn(run: AutomationRun) {
     if (run.threadId === undefined) return undefined;
-    const threadId = decodeCodeThreadId(String(run.threadId));
+    const threadId = decodeThreadId(String(run.threadId));
     const thread = persistence.readCodeThread(threadId);
     if (thread === undefined) return undefined;
     const result = codeBoardEventStore.conversationWindow({
@@ -1363,7 +1356,7 @@ export function wireAutomation(deps: AutomationDependencies) {
   }): WorkAccess | undefined => {
     try {
       if (mode === "work") {
-        const thread = workThreadProjection.read(decodeWorkThreadId(threadId));
+        const thread = workThreadProjection.read(decodeThreadId(threadId));
         return thread === undefined ||
           thread.lifecycle === "deleting" ||
           thread.lifecycle === "deleted"
@@ -1371,7 +1364,7 @@ export function wireAutomation(deps: AutomationDependencies) {
           : thread.access;
       }
       if (mode !== "code") return undefined;
-      const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
+      const thread = persistence.readCodeThread(decodeThreadId(threadId));
       return thread === undefined
         ? undefined
         : workAccessOfPermissionMode(permissionModeOf(thread));
@@ -1408,7 +1401,7 @@ export function wireAutomation(deps: AutomationDependencies) {
     readonly threadId: AutomationThreadId;
   }): AutomationFollowUpThreadFacts => {
     if (mode === "chat") {
-      const chatThreadId = decodeChatThreadId(String(threadId));
+      const chatThreadId = decodeThreadId(String(threadId));
       let thread;
       try {
         thread = readToolEnabledChatThread(persistence, chatThreadId);
@@ -1433,7 +1426,7 @@ export function wireAutomation(deps: AutomationDependencies) {
       };
     }
     if (mode === "work") {
-      const thread = workThreadProjection.read(decodeWorkThreadId(String(threadId)));
+      const thread = workThreadProjection.read(decodeThreadId(String(threadId)));
       if (thread === undefined || thread.lifecycle === "deleting" || thread.lifecycle === "deleted")
         return { kind: "missing" };
       return {
@@ -1448,7 +1441,7 @@ export function wireAutomation(deps: AutomationDependencies) {
         modelId: String(thread.modelId),
       };
     }
-    const thread = persistence.readCodeThread(decodeCodeThreadId(String(threadId)));
+    const thread = persistence.readCodeThread(decodeThreadId(String(threadId)));
     if (thread === undefined) return { kind: "missing" };
     return {
       kind: "present",
@@ -1473,7 +1466,7 @@ export function wireAutomation(deps: AutomationDependencies) {
     if (mode !== "code" || !(codeService instanceof CodeService)) return;
     await codeService.recheckUnavailableCheckout(
       ROUTINE_HOST_SCOPE_ID,
-      decodeCodeThreadId(String(threadId)),
+      decodeThreadId(String(threadId)),
     );
   };
 
@@ -1657,7 +1650,7 @@ export function wireAutomation(deps: AutomationDependencies) {
         return { allowed: true };
       }
       const counts = createCoordinatorCountStore(persistence.connection);
-      const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
+      const thread = persistence.readCodeThread(decodeThreadId(threadId));
       const settings = persistence.readShellSettings()?.settings ?? defaultShellSettings();
       const bounds = coordinatorBoundsFor(thread?.coordinatorBounds, {
         wakesPerHour: settings.messageWakesPerHour,
@@ -1760,7 +1753,7 @@ export function wireAutomation(deps: AutomationDependencies) {
       const wakeups = threadWakeups.service?.list(mode, threadId);
       if (!quietRoutineTargetIsClear(facts, turnId, wakeups?.length)) return false;
       if (mode === "work") {
-        const id = decodeWorkThreadId(threadId);
+        const id = decodeThreadId(threadId);
         if (deps.workRequestService === undefined) return false;
         const activity = deps.observeWorkThreadRuntime?.(id);
         if (activity === undefined || activity.executing || activity.awaitingInput) return false;
@@ -1770,7 +1763,7 @@ export function wireAutomation(deps: AutomationDependencies) {
           run.claimedAt,
         );
       }
-      const id = decodeCodeThreadId(threadId);
+      const id = decodeThreadId(threadId);
       const operationId = automationCodeOperationId(run);
       const latest = latestProviderTurn(persistence.readCodeRuntimeWorks(id));
       if (
@@ -1882,7 +1875,7 @@ export function wireAutomation(deps: AutomationDependencies) {
             (thread) => thread.toolsOff !== true,
           ),
         archive: (threadId: string, input: CompletedThreadArchiveInput) =>
-          chatService.archiveCompletedThread(decodeChatThreadId(threadId), input),
+          chatService.archiveCompletedThread(decodeThreadId(threadId), input),
       },
       {
         mode: "work" as const,
@@ -1894,7 +1887,7 @@ export function wireAutomation(deps: AutomationDependencies) {
                 workThreadProjection.projectConversationId(thread.projectId) !== thread.id,
             ),
         archive: (threadId: string, input: CompletedThreadArchiveInput) =>
-          workThreadService.archiveCompletedThread(decodeWorkThreadId(threadId), input),
+          workThreadService.archiveCompletedThread(decodeThreadId(threadId), input),
       },
     ].flatMap((source) => (source === undefined ? [] : [source])),
     archiveAfterDays: () =>
@@ -1922,11 +1915,11 @@ export function wireAutomation(deps: AutomationDependencies) {
         .some((definition) => routineHoldsThread(definition, threadId)),
     hasPendingDecision: (mode, threadId) => {
       if (mode === "code") {
-        const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
+        const thread = persistence.readCodeThread(decodeThreadId(threadId));
         return thread !== undefined && deps.codeTurnDecisions?.forThread(thread) !== undefined;
       }
       if (mode === "work") {
-        const id = decodeWorkThreadId(threadId);
+        const id = decodeThreadId(threadId);
         const thread = workThreadProjection.read(id);
         return (
           thread !== undefined &&
@@ -1950,7 +1943,7 @@ export function wireAutomation(deps: AutomationDependencies) {
           readChatThreadActivityTime(persistence.connection, threadId),
         held: quietThreadHeld("chat"),
         settle: (threadId: string, input: InactiveSettleInput) =>
-          chatService.settleInactiveThread(decodeChatThreadId(threadId), input),
+          chatService.settleInactiveThread(decodeThreadId(threadId), input),
       },
       {
         mode: "work" as const,
@@ -1970,10 +1963,10 @@ export function wireAutomation(deps: AutomationDependencies) {
           return latest;
         },
         lastActivityOf: (threadId: string) =>
-          workTurnProjection.latestForThread(decodeWorkThreadId(threadId))?.updatedAt,
+          workTurnProjection.latestForThread(decodeThreadId(threadId))?.updatedAt,
         held: quietThreadHeld("work"),
         settle: (threadId: string, input: InactiveSettleInput) =>
-          workThreadService.settleInactiveThread(decodeWorkThreadId(threadId), input),
+          workThreadService.settleInactiveThread(decodeThreadId(threadId), input),
       },
     ].flatMap((source) => (source === undefined ? [] : [source])),
     afterDays: () => effectiveInactiveSettleDays(persistence.readShellSettings()?.settings),
@@ -2376,7 +2369,7 @@ export function wireAutomation(deps: AutomationDependencies) {
           if (mode === "chat") {
             let thread;
             try {
-              thread = readToolEnabledChatThread(persistence, decodeChatThreadId(threadId));
+              thread = readToolEnabledChatThread(persistence, decodeThreadId(threadId));
             } catch {
               return undefined;
             }
@@ -2390,7 +2383,7 @@ export function wireAutomation(deps: AutomationDependencies) {
                 };
           }
           if (mode === "work") {
-            const thread = workThreadProjection.read(decodeWorkThreadId(threadId));
+            const thread = workThreadProjection.read(decodeThreadId(threadId));
             return thread === undefined
               ? undefined
               : {
@@ -2400,7 +2393,7 @@ export function wireAutomation(deps: AutomationDependencies) {
                   modelId: String(thread.modelId),
                 };
           }
-          const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
+          const thread = persistence.readCodeThread(decodeThreadId(threadId));
           // A routine in a server Project runs in the Project's own folder
           // there, whichever worktree the proposing thread works in.
           const serverProject =

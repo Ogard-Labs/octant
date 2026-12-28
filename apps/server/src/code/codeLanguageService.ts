@@ -27,7 +27,7 @@ import type {
   CodeLanguageServerPresetId,
   CodeRelativePath,
   CodeThread,
-  CodeThreadId,
+  ThreadId,
   DiagnosticLanguageServers,
   ProjectId,
   WindowId,
@@ -237,7 +237,7 @@ export interface CodeLanguageServerComponent {
 }
 
 export interface CodeLanguageAuthority {
-  readonly readThread: (threadId: CodeThreadId) => CodeThread | undefined;
+  readonly readThread: (threadId: ThreadId) => CodeThread | undefined;
   readonly readThreads: () => ReadonlyArray<CodeThread>;
   readonly readCheckout: (checkoutId: CodeCheckoutId) => CodeCheckoutIdentity | undefined;
   /**
@@ -298,20 +298,20 @@ export interface CodeLanguageApprovals {
 export type CodeLanguageAgentRead =
   | {
       readonly kind: "diagnostics";
-      readonly threadId: CodeThreadId;
+      readonly threadId: ThreadId;
       readonly checkoutId: CodeCheckoutId;
       readonly path: CodeRelativePath;
     }
   | {
       readonly kind: "definition";
-      readonly threadId: CodeThreadId;
+      readonly threadId: ThreadId;
       readonly checkoutId: CodeCheckoutId;
       readonly path: CodeRelativePath;
       readonly position: CodeLanguagePosition;
     }
   | {
       readonly kind: "references";
-      readonly threadId: CodeThreadId;
+      readonly threadId: ThreadId;
       readonly checkoutId: CodeCheckoutId;
       readonly path: CodeRelativePath;
       readonly position: CodeLanguagePosition;
@@ -361,7 +361,7 @@ export interface CodeLanguageServiceOptions {
    * Project rules are suspended while any active thread that can write its
    * folder has; absent, or a read that throws, counts as tainted.
    */
-  readonly threadTainted?: (threadId: CodeThreadId) => boolean;
+  readonly threadTainted?: (threadId: ThreadId) => boolean;
   /** The `language-server` components effective in Code right now. */
   readonly components: () => ReadonlyArray<CodeLanguageServerComponent>;
   /**
@@ -384,7 +384,7 @@ export interface CodeLanguageServiceOptions {
    * a thread outside Strict and is refused under it. Absent, or a read that
    * throws, counts as Strict.
    */
-  readonly threadStrict?: (threadId: CodeThreadId) => boolean;
+  readonly threadStrict?: (threadId: ThreadId) => boolean;
   /** Parent directory of every server's private cache. */
   readonly cacheRoot: string;
   /** Confines every path, and reads the saved file an agent's read names. */
@@ -392,7 +392,7 @@ export interface CodeLanguageServiceOptions {
   /** Feeds `workspace/didChangeWatchedFiles` to servers that register for it. */
   readonly watcher?: {
     readonly watch: (request: {
-      readonly threadId: CodeThreadId;
+      readonly threadId: ThreadId;
       readonly checkoutId: CodeCheckoutId;
       readonly rootPath: string;
       readonly signal?: AbortSignal;
@@ -438,7 +438,7 @@ interface ServerRecord {
   /** Whether the root is an extra folder: it has no checkout to watch, and its own server. */
   readonly extraFolder: boolean;
   /** A thread on the checkout, to label the file watch the server is fed from. */
-  readonly watchThreadId: CodeThreadId;
+  readonly watchThreadId: ThreadId;
   state: ServerState;
   generation: number;
   starting: Promise<StartOutcome> | undefined;
@@ -463,7 +463,7 @@ interface ServerRecord {
    */
   readonly fullAccessScopes: Map<
     string,
-    { readonly scopeId: WindowId; readonly threadId: CodeThreadId }
+    { readonly scopeId: WindowId; readonly threadId: ThreadId }
   >;
   crashTimes: number[];
   lastActivity: number;
@@ -472,7 +472,7 @@ interface ServerRecord {
 interface DocumentReference {
   readonly serverKey: string;
   readonly uri: string;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly checkoutId: CodeCheckoutId;
 }
 
@@ -492,13 +492,13 @@ type Served =
 export class CodeLanguageService {
   readonly #authority: CodeLanguageAuthority;
   readonly #approvals: CodeLanguageApprovals | undefined;
-  readonly #threadTainted: (threadId: CodeThreadId) => boolean;
+  readonly #threadTainted: (threadId: ThreadId) => boolean;
   readonly #components: () => ReadonlyArray<CodeLanguageServerComponent>;
   readonly #turnedOffComponents: () => ReadonlyArray<CodeLanguageServerComponent>;
   readonly #usesProjectToolchain: (projectId: ProjectId) => boolean;
   readonly #processes: CodeLanguageServiceOptions["processes"];
   readonly #platform: LanguageServerHostPlatform;
-  readonly #threadStrict: (threadId: CodeThreadId) => boolean;
+  readonly #threadStrict: (threadId: ThreadId) => boolean;
   readonly #cacheRoot: string;
   readonly #files: CodeTestSourcePort;
   readonly #watcher: CodeLanguageServiceOptions["watcher"];
@@ -1308,7 +1308,7 @@ export class CodeLanguageService {
       readonly projectId: ProjectId;
       readonly posture: ProviderExecutionPolicy;
       /** The turn's thread, whose Strict value decides on Windows. */
-      readonly threadId?: CodeThreadId;
+      readonly threadId?: ThreadId;
     },
   ): boolean {
     const windowsOutsideStrict =
@@ -1509,7 +1509,7 @@ export class CodeLanguageService {
           readonly includeDeclaration: boolean;
         },
     scope: {
-      readonly threadId: CodeThreadId;
+      readonly threadId: ThreadId;
       readonly checkoutId: CodeCheckoutId;
       readonly fileId: CodeFileId;
     },
@@ -1613,7 +1613,7 @@ export class CodeLanguageService {
     document: OpenDocument,
     request: { readonly position: CodeLanguagePosition; readonly includeDeclaration: boolean },
     scope: {
-      readonly threadId: CodeThreadId;
+      readonly threadId: ThreadId;
       readonly checkoutId: CodeCheckoutId;
       readonly fileId: CodeFileId;
     },
@@ -1779,7 +1779,7 @@ export class CodeLanguageService {
 
   #authorize(
     caller: CodeLanguageCaller,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     checkoutId: CodeCheckoutId,
   ): Authorized {
     if (caller.isCurrent?.() === false) return { status: "refused", reason: "no-reach" };
@@ -2066,7 +2066,7 @@ export class CodeLanguageService {
   }
 
   /** A thread's resolved Strict value; a read that throws counts as Strict. */
-  #strictOf(threadId: CodeThreadId): boolean {
+  #strictOf(threadId: ThreadId): boolean {
     try {
       return this.#threadStrict(threadId);
     } catch {
@@ -2223,7 +2223,7 @@ export class CodeLanguageService {
     );
   }
 
-  #threadTaintedSafely(threadId: CodeThreadId): boolean {
+  #threadTaintedSafely(threadId: ThreadId): boolean {
     try {
       return this.#threadTainted(threadId);
     } catch {
@@ -2496,7 +2496,7 @@ export class CodeLanguageService {
   }
 
   #documentReference(request: {
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly checkoutId: CodeCheckoutId;
     readonly fileId: CodeFileId;
   }): DocumentReference | undefined {

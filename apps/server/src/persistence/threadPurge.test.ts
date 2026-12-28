@@ -20,13 +20,11 @@ import { join } from "node:path";
 import {
   decodeBrowserThreadId,
   decodeChatThread,
-  decodeChatThreadId,
+  decodeThreadId,
   decodeCodeCheckoutId,
-  decodeCodeThreadId,
   decodeEventActor,
   decodeImageGenerationScopeId,
   decodeProjectId,
-  decodeWorkThreadId,
   ReplayCursor,
 } from "@octant/contracts";
 import { decodeHostExportUsageRow } from "@octant/contracts";
@@ -1853,9 +1851,9 @@ function openHarness(
         threadId: String(threadId),
         managedWorktreeRootPaths: recognizedManagedWorktreeRoots,
         ...(whileReceiptIdle === undefined ? {} : { whileReceiptIdle }),
-        purgeChatAttachments: (id) => chatAttachments.purgeThread(decodeChatThreadId(id)),
-        purgeWorkAttachments: (id) => workAttachments.purgeThread(decodeWorkThreadId(id)),
-        purgeCodeAttachments: (id) => codeAttachments.purgeThread(decodeCodeThreadId(id)),
+        purgeChatAttachments: (id) => chatAttachments.purgeThread(decodeThreadId(id)),
+        purgeWorkAttachments: (id) => workAttachments.purgeThread(decodeThreadId(id)),
+        purgeCodeAttachments: (id) => codeAttachments.purgeThread(decodeThreadId(id)),
         purgeGeneratedImages: async (id) => {
           try {
             await images.purgeScope(decodeImageGenerationScopeId(id));

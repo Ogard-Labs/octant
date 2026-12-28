@@ -17,7 +17,8 @@ import {
   decodeCodeConversationTurnStepsRequest,
   decodeCodeConversationWindowRequest,
   decodeCodeOperationId,
-  decodeCodeThreadId,
+  decodeThreadId,
+  type ThreadId,
   type CodeAttachmentReference,
   type CodeCheckoutId,
   type CodeCheckpoint,
@@ -38,7 +39,6 @@ import {
   type CodeOperationId,
   type CodeTurnReviewCapture,
   type CodeThreadActivity,
-  type CodeThreadId,
   type ProviderContextBreakdown,
   type ProviderInstanceId,
   type ProviderResumeCursor,
@@ -162,7 +162,7 @@ export type CodeOperationEventAuthor = "host" | { readonly actor: typeof EventAc
 export type CodeStopRequester = "person" | "another";
 
 export interface AppendCodeOperationEventInput {
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly operationId: CodeOperationId;
   readonly expectedCursor: number;
   readonly event: CodeOperationEvent;
@@ -186,7 +186,7 @@ export interface AppendCodeOperationEventInput {
 const REMEMBERED_OPERATION_STARTERS = 512;
 
 export interface ReplayCodeOperationEventsInput {
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly operationId: CodeOperationId;
   readonly afterCursor: number;
   readonly limit: number;
@@ -201,7 +201,7 @@ const ANCHOR_PAGE_SIZE = 500;
 const MAX_ANCHOR_PAGES = 20;
 
 export interface ReadCodeConversationInput {
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly afterCursor: number;
   readonly limit: number;
   /**
@@ -228,7 +228,7 @@ export interface ReadCodeConversationInput {
 }
 
 export interface ReadCodeConversationWindowInput {
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly limit: number;
   readonly before?: CodeOperationId;
   readonly through?: CodeOperationId;
@@ -239,7 +239,7 @@ export interface ReadCodeConversationWindowInput {
 }
 
 export interface ReadCodeTurnStepsInput {
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly operationId: CodeOperationId;
   /** The count of steps the caller already holds. */
   readonly after: number;
@@ -526,7 +526,7 @@ export class CodeOperationEventStore {
   readonly #summaries: RememberedHistories;
   #navigationRead: { summaries?: ReadonlyMap<string, ThreadSummaryRead> } | undefined;
   readonly #removedTurns = new Map<
-    CodeThreadId,
+    ThreadId,
     { readonly sequence: number; readonly ids: ReadonlySet<string> }
   >();
   /** Compact metadata for a few open turn comparisons, never their streamed text. */
@@ -627,7 +627,7 @@ export class CodeOperationEventStore {
     let correlationId: typeof CorrelationId.Type;
     try {
       const operationId = decodeCodeOperationId(input.operationId);
-      const threadId = decodeCodeThreadId(input.threadId);
+      const threadId = decodeThreadId(input.threadId);
       expectedVersion = decodeAggregateVersion(input.expectedCursor);
       aggregateId = decodeAggregateId(operationId);
       eventId = decodeEventId(this.#uuid());
@@ -711,10 +711,10 @@ export class CodeOperationEventStore {
   }
 
   replay(input: ReplayCodeOperationEventsInput): CodeOperationEventReplay {
-    let threadId: CodeThreadId;
+    let threadId: ThreadId;
     let operationId: CodeOperationId;
     try {
-      threadId = decodeCodeThreadId(input.threadId);
+      threadId = decodeThreadId(input.threadId);
       operationId = decodeCodeOperationId(input.operationId);
       if (
         !Number.isSafeInteger(input.afterCursor) ||
@@ -849,7 +849,7 @@ export class CodeOperationEventStore {
    * thread holds more of those records than one read returns, or a record
    * does not decode, because a partial map would place a turn wrongly.
    */
-  providerConversationsOfTurns(threadId: CodeThreadId): ReadonlyMap<string, string> | undefined {
+  providerConversationsOfTurns(threadId: ThreadId): ReadonlyMap<string, string> | undefined {
     try {
       const envelopes = this.#journal.latestThreadEvents({
         aggregateType: "code-operation",
@@ -883,7 +883,7 @@ export class CodeOperationEventStore {
    * back with a text handoff instead.
    */
   nativeTurnAnchor(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     operationId: CodeOperationId,
   ):
     | {
@@ -953,7 +953,7 @@ export class CodeOperationEventStore {
    * record does not decode.
    */
   adoptedNativeSession(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
   ): Extract<CodeOperationEvent, { readonly kind: "native-session-adopted" }> | undefined {
     try {
       const envelope = this.#journal.latestThreadEvents({
@@ -985,7 +985,7 @@ export class CodeOperationEventStore {
    * not decode.
    */
   latestProviderSession(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
   ): Extract<CodeOperationEvent, { readonly kind: "provider-session-ready" }> | undefined {
     try {
       const envelope = this.#journal.latestThreadEvents({
@@ -1019,7 +1019,7 @@ export class CodeOperationEventStore {
    * record does not decode.
    */
   latestWindowOccupancy(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     sessionId: ProviderSessionId,
   ):
     | { readonly tokens: number; readonly observedAt: string; readonly contextWindow?: number }
@@ -1076,7 +1076,7 @@ export class CodeOperationEventStore {
    * never. A merge is refused while too many wait, so the waiting ones always
    * fit.
    */
-  forkContextMerges(threadId: CodeThreadId):
+  forkContextMerges(threadId: ThreadId):
     | {
         readonly merges: ReadonlyArray<{
           readonly operationId: CodeOperationId;
@@ -1132,7 +1132,7 @@ export class CodeOperationEventStore {
    * thread names, so another thread's image is never reached by id.
    */
   turnAttachmentOfThread(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     attachmentId: string,
   ): CodeAttachmentReference | undefined {
     try {
@@ -1158,7 +1158,7 @@ export class CodeOperationEventStore {
     return undefined;
   }
 
-  latestPersonTurnAttachments(threadId: CodeThreadId): ReadonlyArray<CodeAttachmentReference> {
+  latestPersonTurnAttachments(threadId: ThreadId): ReadonlyArray<CodeAttachmentReference> {
     try {
       for (const envelope of this.#journal.latestThreadEvents({
         aggregateType: "code-operation",
@@ -1189,7 +1189,7 @@ export class CodeOperationEventStore {
    * out. Empty when the journal cannot be read.
    */
   personPromptsForThread(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     limit: number,
   ): ReadonlyArray<
     Extract<CodeOperationEvent, { readonly kind: "conversation-turn-started" }>["prompt"]
@@ -1224,7 +1224,7 @@ export class CodeOperationEventStore {
    * it began, oldest first, so the reader can tell which turns the person typed.
    */
   personPromptTurnsForThread(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     limit: number,
   ): ReadonlyArray<{
     readonly operationId: string;
@@ -1270,7 +1270,7 @@ export class CodeOperationEventStore {
    * be read.
    */
   steeredPersonMessagesForThread(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     limit: number,
   ): ReadonlyArray<{ readonly messageId: string; readonly at: string; readonly body: string }> {
     try {
@@ -1293,7 +1293,7 @@ export class CodeOperationEventStore {
    * subagent's result has none. Empty when the journal cannot be read.
    */
   turnPersonMessages(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     operationId: string,
   ): ReadonlyArray<{
     readonly markId: string;
@@ -1343,7 +1343,7 @@ export class CodeOperationEventStore {
   }
 
   providerSessionForThread(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     operationId: CodeOperationId,
   ):
     | {
@@ -1454,9 +1454,9 @@ export class CodeOperationEventStore {
    * `conversation-turn-started` row alone, so a thread too long for
    * {@link historyForThread} still finds the turn a restart cut off.
    */
-  latestTurnOperation(threadIdInput: CodeThreadId): CodeOperationId | undefined {
+  latestTurnOperation(threadIdInput: ThreadId): CodeOperationId | undefined {
     try {
-      const threadId = decodeCodeThreadId(threadIdInput);
+      const threadId = decodeThreadId(threadIdInput);
       const [envelope] = this.#journal.latestThreadEvents({
         aggregateType: "code-operation",
         threadId: String(threadId),
@@ -1483,7 +1483,7 @@ export class CodeOperationEventStore {
    * or invalid frame forces `rebuild-required` so the board never fabricates a
    * Done status from a truncated history.
    */
-  historyForThread(threadIdInput: CodeThreadId):
+  historyForThread(threadIdInput: ThreadId):
     | {
         readonly status: "ok";
         readonly frames: ReadonlyArray<typeof CodeOperationEventFrame.Type>;
@@ -1491,9 +1491,9 @@ export class CodeOperationEventStore {
     | {
         readonly status: "rebuild-required";
       } {
-    let threadId: CodeThreadId;
+    let threadId: ThreadId;
     try {
-      threadId = decodeCodeThreadId(threadIdInput);
+      threadId = decodeThreadId(threadIdInput);
     } catch {
       return { status: "rebuild-required" };
     }
@@ -1541,10 +1541,10 @@ export class CodeOperationEventStore {
    * the rows after it, so a periodic read decodes what the thread did since the
    * last one, and it is refused exactly where {@link historyForThread} is.
    */
-  summaryForThread(threadIdInput: CodeThreadId): ThreadSummaryRead {
-    let threadId: CodeThreadId;
+  summaryForThread(threadIdInput: ThreadId): ThreadSummaryRead {
+    let threadId: ThreadId;
     try {
-      threadId = decodeCodeThreadId(threadIdInput);
+      threadId = decodeThreadId(threadIdInput);
     } catch {
       return { status: "rebuild-required" };
     }
@@ -1565,10 +1565,10 @@ export class CodeOperationEventStore {
    * against their full heads, sharing them only within this synchronous read.
    */
   withNavigationSummaries<T>(
-    read: (withoutChildOrIssueEvents: ReadonlySet<CodeThreadId>) => T,
+    read: (withoutChildOrIssueEvents: ReadonlySet<ThreadId>) => T,
     activity: ReadonlyArray<CodeThreadActivity> = [],
   ): T {
-    const withoutChildOrIssueEvents = new Set<CodeThreadId>();
+    const withoutChildOrIssueEvents = new Set<ThreadId>();
     for (const row of activity) {
       const summary = this.#summaries.byThread.get(String(row.threadId));
       if (
@@ -1593,7 +1593,7 @@ export class CodeOperationEventStore {
    * to derive a delivery status, turn evidence or activity for the full board.
    */
   threadListPullRequestHistories(
-    threadIds: ReadonlyArray<CodeThreadId>,
+    threadIds: ReadonlyArray<ThreadId>,
     activity: ReadonlyArray<CodeThreadActivity>,
   ): ReadonlyMap<string, ThreadSummaryRead> {
     const histories = new Map<string, ThreadSummaryRead>();
@@ -1621,19 +1621,17 @@ export class CodeOperationEventStore {
    * The heads of all of them are read in one statement, so a list read pays a
    * statement only for the threads whose history changed since the last read.
    */
-  summariesForThreads(
-    threadIds: ReadonlyArray<CodeThreadId>,
-  ): ReadonlyMap<string, ThreadSummaryRead> {
+  summariesForThreads(threadIds: ReadonlyArray<ThreadId>): ReadonlyMap<string, ThreadSummaryRead> {
     const shared = this.#navigationRead?.summaries;
     if (shared !== undefined && shared.size === threadIds.length) {
       const keys = shared.keys();
       if (threadIds.every((id) => id === keys.next().value)) return shared;
     }
     const summaries = new Map<string, ThreadSummaryRead>();
-    const decoded: CodeThreadId[] = [];
+    const decoded: ThreadId[] = [];
     for (const threadIdInput of threadIds) {
       try {
-        decoded.push(decodeCodeThreadId(threadIdInput));
+        decoded.push(decodeThreadId(threadIdInput));
       } catch {
         summaries.set(String(threadIdInput), { status: "rebuild-required" });
       }
@@ -1651,7 +1649,7 @@ export class CodeOperationEventStore {
   }
 
   #summaryAt(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     head: { readonly eventCount: number; readonly lastSequence: number },
   ): ThreadSummaryRead {
     const key = String(threadId);
@@ -1704,7 +1702,7 @@ export class CodeOperationEventStore {
   }
 
   #readHistory(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     from: RememberedHistory | undefined,
   ): ({ readonly status: "ok" } & RememberedHistory) | { readonly status: "rebuild-required" } {
     const frames: Array<typeof CodeOperationEventFrame.Type> = [...(from?.frames ?? [])];
@@ -1765,7 +1763,7 @@ export class CodeOperationEventStore {
    * record that removed turns; a refused rewind journals no such result.
    */
   #rewinds(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     limit: number,
   ): ReadonlyArray<{ readonly sequence: number; readonly fromOperationId: CodeOperationId }> {
     const rewinds: Array<{ readonly sequence: number; readonly fromOperationId: CodeOperationId }> =
@@ -1804,7 +1802,7 @@ export class CodeOperationEventStore {
    * it: that session still holds the removed turns, so the next turn neither
    * resumes it nor copies it to another account.
    */
-  #rewoundAfterSession(threadId: CodeThreadId): boolean {
+  #rewoundAfterSession(threadId: ThreadId): boolean {
     const rewind = this.#rewinds(threadId, 1)[0];
     if (rewind === undefined) return false;
     const session = this.#journal.latestThreadEvents({
@@ -1822,7 +1820,7 @@ export class CodeOperationEventStore {
    * that rewind was journaled. Turns sent after a rewind are the thread's own
    * again, so a later rewind is the only thing that removes them.
    */
-  #rewoundTurns(threadId: CodeThreadId): (startSequence: number) => boolean {
+  #rewoundTurns(threadId: ThreadId): (startSequence: number) => boolean {
     const ranges = this.#rewinds(threadId, Number.MAX_SAFE_INTEGER).flatMap((rewind) => {
       const start = this.#journal.firstAggregateEvent({
         aggregateType: "code-operation",
@@ -1841,7 +1839,7 @@ export class CodeOperationEventStore {
    * as the transcript, without loading replies. A later turn cannot be in the
    * removed set until another conversation rewind commits.
    */
-  rewoundTurnIds(threadId: CodeThreadId): ReadonlySet<string> {
+  rewoundTurnIds(threadId: ThreadId): ReadonlySet<string> {
     const latest = this.#rewinds(threadId, 1)[0];
     if (latest === undefined) return new Set();
     const cached = this.#removedTurns.get(threadId);
@@ -1868,9 +1866,9 @@ export class CodeOperationEventStore {
   }
 
   conversation(input: ReadCodeConversationInput): CodeConversationPage {
-    let threadId: CodeThreadId;
+    let threadId: ThreadId;
     try {
-      threadId = decodeCodeThreadId(input.threadId);
+      threadId = decodeThreadId(input.threadId);
       if (
         !Number.isSafeInteger(input.afterCursor) ||
         input.afterCursor < 0 ||
@@ -2044,7 +2042,7 @@ export class CodeOperationEventStore {
   }
 
   /** The final captures of turns the conversation can still reveal, in turn order. */
-  finalReviewCaptures(threadId: CodeThreadId, checkoutId: CodeCheckoutId) {
+  finalReviewCaptures(threadId: ThreadId, checkoutId: CodeCheckoutId) {
     const history = this.historyForThread(threadId);
     if (history.status !== "ok") return [];
     const turns = new Map<
@@ -2092,7 +2090,7 @@ export class CodeOperationEventStore {
 
   /** Incremental capture/status metadata; passive refresh does not repeatedly decode a long turn. */
   reviewSource(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     operationId: CodeOperationId,
   ):
     | Pick<
@@ -2216,11 +2214,11 @@ export class CodeOperationEventStore {
    * steps are the ones kept, as at the live turn.
    */
   turnSteps(input: ReadCodeTurnStepsInput): CodeTurnStepsRead {
-    let threadId: CodeThreadId;
+    let threadId: ThreadId;
     let operationId: CodeOperationId;
     let request: CodeConversationTurnStepsRequest;
     try {
-      threadId = decodeCodeThreadId(input.threadId);
+      threadId = decodeThreadId(input.threadId);
       operationId = decodeCodeOperationId(input.operationId);
       request = decodeCodeConversationTurnStepsRequest({
         after: input.after,
@@ -2262,10 +2260,10 @@ export class CodeOperationEventStore {
   }
 
   conversationWindow(input: ReadCodeConversationWindowInput): CodeConversationWindowRead {
-    let threadId: CodeThreadId;
+    let threadId: ThreadId;
     let request: CodeConversationWindowRequest;
     try {
-      threadId = decodeCodeThreadId(input.threadId);
+      threadId = decodeThreadId(input.threadId);
       request = decodeCodeConversationWindowRequest({
         limit: input.limit,
         ...(input.before === undefined ? {} : { before: input.before }),
@@ -2433,7 +2431,7 @@ export class CodeOperationEventStore {
    * started.
    */
   #earlierUsage(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     firstStart: number,
     decode: (envelope: EventEnvelope) => typeof CodeOperationEventFrame.Type | undefined,
   ): CodeConversationUsageTotals | undefined {
@@ -2469,7 +2467,7 @@ export class CodeOperationEventStore {
    * already folded names its provider; any other is read from its start.
    */
   #currentLimits(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     currentProviderInstanceId: string,
     starts: ReadonlyArray<{ readonly builder: CodeConversationBuilder }>,
     decode: (envelope: EventEnvelope) => typeof CodeOperationEventFrame.Type | undefined,
@@ -2532,7 +2530,7 @@ export class CodeOperationEventStore {
    * forward page.
    */
   #newestRestoreUndo(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     decode: (envelope: EventEnvelope) => typeof CodeOperationEventFrame.Type | undefined,
     checkoutId: CodeCheckoutId | undefined,
   ): CodeConversationPage["restoreUndo"] {
@@ -2575,7 +2573,7 @@ export class CodeOperationEventStore {
    * count, since their checkpoints are still where they ran.
    */
   restorePointRecorded(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     checkoutId: CodeCheckoutId,
     checkpoint: CodeCheckpoint,
   ): boolean {
@@ -2641,7 +2639,7 @@ export class CodeOperationEventStore {
 
   /** A decoder of the thread's own frames that refuses past the scan bound. */
   #boundedDecode(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
   ): (envelope: EventEnvelope) => typeof CodeOperationEventFrame.Type | undefined {
     let decoded = 0;
     return (envelope) => {
@@ -2658,7 +2656,7 @@ export class CodeOperationEventStore {
 
   /** Where each of the thread's turns ran, rewound ones included, newest first. */
   #turnCheckouts(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     decode: (envelope: EventEnvelope) => typeof CodeOperationEventFrame.Type | undefined,
   ): ReadonlyArray<CodeCheckoutId | undefined> {
     const checkouts: Array<CodeCheckoutId | undefined> = [];
@@ -2963,7 +2961,7 @@ function finishTurn({
  */
 function ownFrame(
   envelope: EventEnvelope,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
 ): typeof CodeOperationEventFrame.Type | undefined {
   if (envelope.eventName !== CODE_OPERATION_EVENT_RECORDED || envelope.eventVersion !== 1) {
     return undefined;

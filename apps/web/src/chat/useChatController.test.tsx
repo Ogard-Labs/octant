@@ -2,6 +2,7 @@ import * as stashStorage from "../composer/composerStashStore";
 import { appendComposerQuote } from "../composer/composerQuote";
 import { observeResultQuoteSend, sentResultQuotes } from "../composer/resultQuoteDraft";
 import { ChatClientFailure, type ChatClient } from "@octant/client-runtime/chat-client";
+import { decodeThreadId, type ThreadId } from "@octant/contracts/thread-id";
 import {
   MAX_CHAT_NAVIGATION_THREADS,
   decodeChatAttachmentId,
@@ -9,12 +10,11 @@ import {
   decodeChatNavigation,
   decodeChatCommandResult,
   decodeChatEventFrame,
-  decodeChatThreadId,
   decodeChatThreadView,
   decodeChatTurn,
   type ChatSubmissionId,
 } from "@octant/contracts/chat";
-import type { ChatEventFrame, ChatThreadId, ChatThreadView } from "@octant/contracts";
+import type { ChatEventFrame, ChatThreadView } from "@octant/contracts";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { decodeSideChatDraftReturnReference, decodeUtcTimestamp } from "@octant/contracts";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -27,8 +27,8 @@ import { createComposerThreadDraftStore } from "../composer/composerThreadDraftS
 import type { ThreadReadSync } from "../threads/threadReadSync";
 
 const capability = "A".repeat(43);
-const threadId = decodeChatThreadId("00000000-0000-4000-8000-000000000802");
-const otherThreadId = decodeChatThreadId("00000000-0000-4000-8000-000000000803");
+const threadId = decodeThreadId("00000000-0000-4000-8000-000000000802");
+const otherThreadId = decodeThreadId("00000000-0000-4000-8000-000000000803");
 const now = "2026-07-19T12:00:00.000Z";
 
 function deferred<T>() {
@@ -335,7 +335,7 @@ describe("Chat in the shared sidebar", () => {
   it("keeps older Chats when the newest page may be incomplete", async () => {
     const page = Array.from({ length: MAX_CHAT_NAVIGATION_THREADS }, (_, i) => ({
       ...row,
-      id: decodeChatThreadId(`82100000-0000-4000-8000-${String(i).padStart(12, "0")}`),
+      id: decodeThreadId(`82100000-0000-4000-8000-${String(i).padStart(12, "0")}`),
     }));
     const client = shell(async () => decodeChatNavigation({ threads: page }));
     vi.mocked(client.bootstrap).mockResolvedValue({
@@ -734,7 +734,7 @@ describe("useChatController", () => {
       value: "hidden",
     });
     try {
-      const threadRead = vi.fn(async (requestedThreadId: ChatThreadId) =>
+      const threadRead = vi.fn(async (requestedThreadId: ThreadId) =>
         decodeChatThreadView({
           ...threadView(1),
           thread:
@@ -860,7 +860,7 @@ describe("useChatController", () => {
         readSync,
       }),
     );
-    const row = (id: ChatThreadId) =>
+    const row = (id: ThreadId) =>
       result.current.navigation.find((thread) => String(thread.threadId) === String(id));
 
     await waitFor(() => expect(row(threadId)?.unread).toBe(true));
@@ -3955,7 +3955,7 @@ describe("useChatController streaming", () => {
       const sendNewDelta = deferred<void>();
       const holdNewStream = deferred<void>();
       const subscribe = vi.fn(async function* (
-        tid: ChatThreadId,
+        tid: ThreadId,
         _cursor: number,
         signal: AbortSignal,
       ) {
@@ -3997,7 +3997,7 @@ describe("useChatController streaming", () => {
       });
 
       const { result, rerender, unmount } = renderHook(
-        ({ activeId }: { readonly activeId: ChatThreadId }) =>
+        ({ activeId }: { readonly activeId: ThreadId }) =>
           useChatController({
             activeThreadId: activeId,
             client,
@@ -4087,7 +4087,7 @@ describe("useChatController thread windows", () => {
       });
     const threadWindow = vi.fn(
       async (
-        _threadId: ChatThreadId,
+        _threadId: ThreadId,
         request: Parameters<ChatClient["threadWindow"]>[1],
       ): Promise<Awaited<ReturnType<ChatClient["threadWindow"]>>> => {
         const ids = active.map((entry) => entry.turn.id);
@@ -4284,7 +4284,7 @@ describe("useChatController thread windows", () => {
     const host = windowHost(100);
     const held = deferred<void>();
     const threadWindow = vi.fn(
-      async (id: ChatThreadId, request: Parameters<ChatClient["threadWindow"]>[1]) => {
+      async (id: ThreadId, request: Parameters<ChatClient["threadWindow"]>[1]) => {
         if (request.through === turnIdAt(5)) await held.promise;
         return host.threadWindow(id, request);
       },
@@ -4307,7 +4307,7 @@ describe("useChatController thread windows", () => {
     const host = windowHost(100);
     const held = deferred<void>();
     const threadWindow = vi.fn(
-      async (id: ChatThreadId, request: Parameters<ChatClient["threadWindow"]>[1]) => {
+      async (id: ThreadId, request: Parameters<ChatClient["threadWindow"]>[1]) => {
         if (request.through === turnIdAt(5)) await held.promise;
         return host.threadWindow(id, request);
       },

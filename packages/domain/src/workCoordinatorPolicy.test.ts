@@ -3,7 +3,7 @@ import {
   decodeProjectId,
   decodeUtcTimestamp,
   decodeWorkCoordinatorProposalId,
-  decodeWorkThreadId,
+  decodeThreadId,
   type WorkCoordinatorDesignation,
   type WorkCoordinatorProposal,
 } from "@octant/contracts";
@@ -20,9 +20,9 @@ import {
 
 const projectA = decodeProjectId("a1000000-0000-4000-8000-000000000001");
 const projectB = decodeProjectId("a1000000-0000-4000-8000-000000000002");
-const threadA = decodeWorkThreadId("b1000000-0000-4000-8000-000000000001");
-const threadB = decodeWorkThreadId("b1000000-0000-4000-8000-000000000002");
-const workerThread = decodeWorkThreadId("b1000000-0000-4000-8000-000000000003");
+const threadA = decodeThreadId("b1000000-0000-4000-8000-000000000001");
+const threadB = decodeThreadId("b1000000-0000-4000-8000-000000000002");
+const workerThread = decodeThreadId("b1000000-0000-4000-8000-000000000003");
 const proposalId = decodeWorkCoordinatorProposalId("c1000000-0000-4000-8000-000000000001");
 const now = decodeUtcTimestamp("2026-12-11T12:00:00.000Z");
 

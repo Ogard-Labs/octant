@@ -4,7 +4,7 @@ import {
   decodeWorkCoordinatorProposalId,
   decodeWorkThread,
   decodeWorkThreadCommandResult,
-  decodeWorkThreadId,
+  decodeThreadId,
   decodeProjectId,
   type WorkCoordinatorView,
   type WorkThreadCommand,
@@ -16,7 +16,7 @@ import {
 } from "./workThreadClient";
 
 const projectId = decodeProjectId("21000000-0000-4000-8000-000000000001");
-const threadId = decodeWorkThreadId("21000000-0000-4000-8000-000000000002");
+const threadId = decodeThreadId("21000000-0000-4000-8000-000000000002");
 const baseUrl = "http://127.0.0.1:4317";
 const capability = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const now = "2026-07-26T21:00:00.000Z";

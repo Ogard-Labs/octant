@@ -7,7 +7,7 @@ import {
   CodeCheckoutId,
   decodeBindingRevisionId,
   decodeCodeRepositoryId,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProjectId,
   decodeWindowId,
 } from "@octant/contracts";
@@ -72,7 +72,7 @@ describe("managed worktree Node ports", () => {
     expect(observed.status).toBe("available");
     if (observed.status !== "available") throw new Error("repository fixture unavailable");
     const repositoryId = decodeCodeRepositoryId(observed.repositoryId);
-    const threadId = decodeCodeThreadId("80000000-0000-4000-8000-000000000001");
+    const threadId = decodeThreadId("80000000-0000-4000-8000-000000000001");
     const checkoutId = decodeCheckoutId("80000000-0000-4000-8000-000000000002");
     const service = new ManagedWorktreeService({
       grants: new ManagedRootGrantStore(() => "80000000-0000-4000-8000-000000000003"),
@@ -188,7 +188,7 @@ describe("managed worktree Node ports", () => {
       const observed = await ports.repository.observe(fixture.repository, signal);
       if (observed.status !== "available") throw new Error("repository fixture unavailable");
       const repositoryId = decodeCodeRepositoryId(observed.repositoryId);
-      const threadId = decodeCodeThreadId("81000000-0000-4000-8000-000000000001");
+      const threadId = decodeThreadId("81000000-0000-4000-8000-000000000001");
       const checkoutId = deriveManagedWorktreeCheckoutId({ repositoryId, threadId });
       const receipts = new ManagedWorktreeReceiptStore({
         dataDirectory: fixture.data,
@@ -1007,7 +1007,7 @@ describe("managed worktree Node ports", () => {
     const observed = await ports.repository.observe(fixture.repository, signal);
     if (observed.status !== "available") throw new Error("expected available repository");
     const receipts = new ManagedWorktreeReceiptStore({ dataDirectory: fixture.data });
-    const threadId = decodeCodeThreadId("82000000-0000-4000-8000-000000000001");
+    const threadId = decodeThreadId("82000000-0000-4000-8000-000000000001");
     const repositoryId = decodeCodeRepositoryId(observed.repositoryId);
     const checkoutId = deriveManagedWorktreeCheckoutId({ repositoryId, threadId });
     const authority = {
@@ -1111,10 +1111,10 @@ describe("managed worktree Node ports", () => {
     const insidePlan = await service.planCreation(
       {
         ...input,
-        threadId: decodeCodeThreadId("82000000-0000-4000-8000-000000000099"),
+        threadId: decodeThreadId("82000000-0000-4000-8000-000000000099"),
         checkoutId: deriveManagedWorktreeCheckoutId({
           repositoryId,
-          threadId: decodeCodeThreadId("82000000-0000-4000-8000-000000000099"),
+          threadId: decodeThreadId("82000000-0000-4000-8000-000000000099"),
         }),
         branchIntent: "feature/inside-repo",
       },

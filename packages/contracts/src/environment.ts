@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 import { NonEmptyTrimmedString, NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { CodeCheckoutId, CodeThreadId } from "./code";
+import { ThreadId } from "./threadId";
+import { CodeCheckoutId } from "./code";
 import { AggregateVersion, UtcTimestamp } from "./events";
 import { ProjectId } from "./projects";
 import { ThreadWorkingDirectory, ApprovedWorkingFolder } from "./workingDirectory";
@@ -14,7 +15,7 @@ const BaseFields = {
   projectId: ProjectId,
   projectName: NonEmptyTrimmedString,
   observedAt: UtcTimestamp,
-  threadId: Schema.optional(CodeThreadId),
+  threadId: Schema.optional(ThreadId),
   checkoutId: Schema.optional(CodeCheckoutId),
   workingDirectory: Schema.optional(ThreadWorkingDirectory),
   workingFolder: Schema.optional(ApprovedWorkingFolder),

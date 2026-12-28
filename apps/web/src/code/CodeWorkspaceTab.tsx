@@ -87,7 +87,7 @@ export default function CodeWorkspaceTab(props: {
    * view. Absent on a surface with no tab of its own.
    */
   readonly onOpenCodeThread?: (
-    threadId: import("@octant/contracts/code").CodeThreadId,
+    threadId: import("@octant/contracts/thread-id").ThreadId,
     title: string,
     projectId: import("@octant/contracts/projects").ProjectId,
   ) => void;

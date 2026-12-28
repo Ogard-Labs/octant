@@ -8,7 +8,7 @@ import {
   ThreadFollowUpCommand as ThreadFollowUpCommandSchema,
   ThreadWorkCommand as ThreadWorkCommandSchema,
   type ChatFailure,
-  type ChatThreadId,
+  type ThreadId,
   type ThreadFollowUp,
   type ThreadFollowUpUpdated,
   type ThreadWorkUpdated,
@@ -51,7 +51,7 @@ type ThreadFollowUpCommand = ReturnType<typeof decodeThreadFollowUpCommand>;
 export type ThreadWorkCommandResult = ThreadWorkUpdated | ThreadFollowUpUpdated;
 
 export interface ThreadFollowUpTriggerObservation {
-  readonly threadId: ChatThreadId;
+  readonly threadId: ThreadId;
   readonly sourceEventId: string;
   readonly sourceSequence: number;
   readonly reason: string;
@@ -84,7 +84,7 @@ export class ThreadWorkService {
     this.#clock = options.clock;
   }
 
-  read(threadId: ChatThreadId): ProjectedThreadWorkState {
+  read(threadId: ThreadId): ProjectedThreadWorkState {
     this.#assertReadableThread(threadId);
     return readThreadWorkState(this.#persistence.connection, threadId);
   }
@@ -236,7 +236,7 @@ export class ThreadWorkService {
   }
 
   #appendFollowUp(
-    threadId: ChatThreadId,
+    threadId: ThreadId,
     expectedVersion: AggregateVersion,
     followUp: ThreadFollowUp,
     options?: { readonly causationId?: string; readonly actorKind?: "local-user" | "system" },
@@ -274,7 +274,7 @@ export class ThreadWorkService {
     });
   }
 
-  #requireWorkItem(threadId: ChatThreadId, itemId: ThreadWorkList["items"][number]["id"]) {
+  #requireWorkItem(threadId: ThreadId, itemId: ThreadWorkList["items"][number]["id"]) {
     const item = readThreadWorkList(this.#persistence.connection, threadId).items.find(
       (candidate) => String(candidate.id) === String(itemId),
     );
@@ -287,7 +287,7 @@ export class ThreadWorkService {
     return item;
   }
 
-  #requireFollowUpProjection(threadId: ChatThreadId): ThreadFollowUp {
+  #requireFollowUpProjection(threadId: ThreadId): ThreadFollowUp {
     const followUp = readThreadFollowUp(this.#persistence.connection, threadId);
     if (followUp === undefined) {
       throw new ThreadWorkServiceError({
@@ -298,10 +298,7 @@ export class ThreadWorkService {
     return followUp;
   }
 
-  #requireOpenFollowUp(
-    followUp: ThreadFollowUp | undefined,
-    threadId: ChatThreadId,
-  ): ThreadFollowUp {
+  #requireOpenFollowUp(followUp: ThreadFollowUp | undefined, threadId: ThreadId): ThreadFollowUp {
     if (followUp === undefined || followUp.threadId !== threadId || followUp.state !== "open") {
       throw new ThreadWorkServiceError({
         category: "invalid",
@@ -318,7 +315,7 @@ export class ThreadWorkService {
   #pendingEvent(
     eventName: string,
     payload: unknown,
-    threadId: ChatThreadId,
+    threadId: ThreadId,
     causationId?: string,
     actorKind: "local-user" | "system" = "local-user",
   ) {
@@ -334,7 +331,7 @@ export class ThreadWorkService {
     };
   }
 
-  #assertReadableThread(threadId: ChatThreadId): void {
+  #assertReadableThread(threadId: ThreadId): void {
     const thread = this.#persistence.readChatThread(threadId);
     if (thread === undefined || thread.lifecycle === "deleted") {
       throw new ThreadWorkServiceError({
@@ -350,7 +347,7 @@ export class ThreadWorkService {
     }
   }
 
-  #assertMutableThread(threadId: ChatThreadId): void {
+  #assertMutableThread(threadId: ThreadId): void {
     this.#assertReadableThread(threadId);
     const thread = this.#persistence.readChatThread(threadId);
     if (thread?.toolsOff === true) {

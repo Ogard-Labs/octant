@@ -81,7 +81,8 @@ import {
   decodeWorkTurnCancelResult,
   decodeWorkTurnFailure,
   decodeWorkTurnLookupResult,
-  decodeWorkThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeWorkTurnRequestId,
   type ThreadMessageSteered,
   decodeWorkTurnState,
@@ -104,7 +105,6 @@ import {
   type WorkAccess,
   type ComputerUseDestinationSelection,
   type WorkThread,
-  type WorkThreadId,
   type WorkThreadTranscript,
   type WorkThreadTranscriptWindow,
   type WorkThreadTranscriptWindowRequest,
@@ -548,8 +548,8 @@ export interface WorkTurnServiceDependencies {
     readonly bootstrap: (windowId: WindowId) => Promise<{
       readonly threads: ReadonlyArray<WorkThread>;
     }>;
-    readonly read: (windowId: WindowId, threadId: WorkThreadId) => Promise<WorkThread | undefined>;
-    readonly readForHostExport?: (threadId: WorkThreadId) => WorkThread | undefined;
+    readonly read: (windowId: WindowId, threadId: ThreadId) => Promise<WorkThread | undefined>;
+    readonly readForHostExport?: (threadId: ThreadId) => WorkThread | undefined;
   };
   readonly projects: {
     readonly bootstrap: (windowId: WindowId) => Promise<{
@@ -586,22 +586,20 @@ export interface WorkTurnServiceDependencies {
    * The earlier conversation the thread's adoption imported, as journaled;
    * undefined for a thread adopted before Octant imported any.
    */
-  readonly readImportedSessionHistory?: (
-    threadId: WorkThreadId,
-  ) => ImportedSessionHistory | undefined;
+  readonly readImportedSessionHistory?: (threadId: ThreadId) => ImportedSessionHistory | undefined;
   /**
    * Reads imported session messages (terminal session or adopted native
    * session, including across same-Project fork ancestors) so host-managed
    * follow-ups, forks, and switches do not lose imported conversation history.
    */
   readonly readImportedConversationHistory?: (
-    threadId: WorkThreadId,
+    threadId: ThreadId,
   ) => ImportedConversationHistory | undefined;
   /**
    * Stops the thread's session the host kept past its last turn, and every
    * background task in it. Absent, no Work session is kept.
    */
-  readonly stopKeptSession?: (threadId: WorkThreadId) => Promise<boolean>;
+  readonly stopKeptSession?: (threadId: ThreadId) => Promise<boolean>;
   /**
    * The background tasks a restart cut off on a thread, named once in its
    * next admitted turn's instructions. Absent, no turn carries the note.
@@ -657,7 +655,7 @@ export interface WorkTurnServiceDependencies {
    * them, or refuses with the reason. Absent, such a turn is refused as before.
    */
   readonly describeImages?: (input: {
-    readonly threadId: WorkThreadId;
+    readonly threadId: ThreadId;
     readonly projectId: ProjectId;
     readonly providerInstanceId: WorkThread["providerInstanceId"];
     readonly modelId: WorkThread["modelId"];
@@ -699,7 +697,7 @@ export interface WorkTurnServiceDependencies {
    * withdraw the provider's own reviewer under Strict when taint is present.
    * Absent fails closed so delegation is not enabled under Strict.
    */
-  readonly readThreadExternalContentTaint?: (threadId: WorkThreadId) => {
+  readonly readThreadExternalContentTaint?: (threadId: ThreadId) => {
     readonly externalContentIngested: boolean;
   };
   /** Journals the pushes and pull-request changes a runtime's own shell starts. */
@@ -748,25 +746,25 @@ export interface WorkTurnServiceDependencies {
    * spoken to. A throw refuses the turn: a thread left completed or snoozed
    * while its turn ran would be a half-applied state.
    */
-  readonly onTurnRequested?: (threadId: WorkThreadId) => void;
+  readonly onTurnRequested?: (threadId: ThreadId) => void;
   /**
    * A side task's report or a remote helper's result was admitted and its
    * turn is about to be journaled. Not the person asking for a turn, so it
    * ends a settle but no snooze.
    */
-  readonly onReportAdmitted?: (threadId: WorkThreadId) => void;
+  readonly onReportAdmitted?: (threadId: ThreadId) => void;
   /**
    * A person stopped the thread's running turn. Fires once the turn is
    * recorded as cancelled, never for a turn that had already ended. A throw is
    * ignored: the stop has happened and must not report as failed.
    */
-  readonly onTurnCancelled?: (threadId: WorkThreadId) => void;
+  readonly onTurnCancelled?: (threadId: ThreadId) => void;
   /**
    * The thread's turn just stopped on its account's usage limit, as the
    * provider itself reported it. Fires after the stop is journaled. A
    * rejection is ignored: the stop has happened and stays recorded.
    */
-  readonly onUsageLimitStop?: (threadId: WorkThreadId) => Promise<void>;
+  readonly onUsageLimitStop?: (threadId: ThreadId) => Promise<void>;
   /**
    * The person approved the plan the thread's turn handed over, and the thread
    * left Plan. Fires once that turn has ended, so the host can start the turn
@@ -776,7 +774,7 @@ export interface WorkTurnServiceDependencies {
    * has happened and the person's next message carries the plan out. Never
    * fires for a Strict thread, or one whose Strict cannot be resolved.
    */
-  readonly onPlanApproved?: (threadId: WorkThreadId) => Promise<void>;
+  readonly onPlanApproved?: (threadId: ThreadId) => Promise<void>;
   readonly spendCeiling?: {
     readonly admit: SpendCeilingService["admit"];
     readonly settle: SpendCeilingService["settle"];
@@ -897,7 +895,7 @@ export interface WorkTurnServiceDependencies {
   readonly resolveFileMentionContext?: (input: {
     readonly fileMentionPaths: ReadonlyArray<string>;
     readonly windowId: WindowId;
-    readonly threadId: WorkThreadId;
+    readonly threadId: ThreadId;
   }) => Promise<ReadonlyArray<ProviderContextBlock>>;
   readonly takeIssueContextFramed?: (threadId: string) => FramedExternalContent | undefined;
   readonly peekIssueContextFramed?: (threadId: string) => FramedExternalContent | undefined;
@@ -992,7 +990,7 @@ interface WorkTurnOwner {
 export class WorkTurnService {
   readonly #moveHeld: WorkTurnServiceDependencies["moveHeld"];
   readonly #admitPrompt: WorkTurnServiceDependencies["admitPrompt"];
-  readonly #turns = new TurnOwnership<WorkThreadId, WorkTurnRequestId, WorkTurnOwner>();
+  readonly #turns = new TurnOwnership<ThreadId, WorkTurnRequestId, WorkTurnOwner>();
   /**
    * Threads taking up a provider session begun outside Octant. A turn
    * admitted meanwhile would start a session of its own and the adopted one
@@ -1346,7 +1344,7 @@ export class WorkTurnService {
   /** The limit rule's summary for the thread, if one is waiting for a move. */
   #handoverSummary(
     aggregateType: "work-thread",
-    threadId: WorkThreadId,
+    threadId: ThreadId,
   ): { readonly content: string; readonly completedAt: string } | undefined {
     try {
       return this.#contextHarness?.handoverSummary(
@@ -1624,7 +1622,7 @@ export class WorkTurnService {
    * prompt again. The person asked for the retry and did not write the words,
    * so the new turn names the same sender.
    */
-  #stoppedTurnSender(threadId: WorkThreadId, prompt: string): MessageSender | undefined {
+  #stoppedTurnSender(threadId: ThreadId, prompt: string): MessageSender | undefined {
     const stopped = this.#projection.listForThread(threadId).at(-1);
     return stopped?.sender === undefined ||
       stopped.failure?.usageLimit === undefined ||
@@ -1736,7 +1734,7 @@ export class WorkTurnService {
     return owed;
   }
 
-  busyForMove(threadId: WorkThreadId) {
+  busyForMove(threadId: ThreadId) {
     return (
       this.isTurnStarting(threadId) ||
       this.isTurnActive(threadId) ||
@@ -1748,12 +1746,12 @@ export class WorkTurnService {
   }
 
   /** Live host ownership for queue dispatch, independent of journaled waits. */
-  turnUnderWay(threadId: WorkThreadId): boolean {
+  turnUnderWay(threadId: ThreadId): boolean {
     return this.#turns.turnUnderWay(threadId);
   }
 
   /** Whether a turn on this thread is being prepared and not yet accepted. */
-  isTurnStarting(threadId: WorkThreadId): boolean {
+  isTurnStarting(threadId: ThreadId): boolean {
     return this.#turns.admissions.has(threadId);
   }
 
@@ -1762,7 +1760,7 @@ export class WorkTurnService {
    * refuses a new turn as `stale` until it ends, as a changed binding does
    * for good, so a caller that waits and retries tells the two apart here.
    */
-  holdsThreadForNow(threadId: WorkThreadId): boolean {
+  holdsThreadForNow(threadId: ThreadId): boolean {
     return (
       this.#adoptingThreads.has(String(threadId)) ||
       this.#contextHarness?.compactionRunning(
@@ -1778,7 +1776,7 @@ export class WorkTurnService {
    * never write the same native history, and the next turn must resume what
    * the compaction left. Answers false while a turn is starting or running.
    */
-  async releaseSessionForCompaction(threadId: WorkThreadId): Promise<boolean> {
+  async releaseSessionForCompaction(threadId: ThreadId): Promise<boolean> {
     if (this.isTurnActive(threadId) || this.isTurnStarting(threadId)) return false;
     await this.#stopKeptSession?.(threadId);
     return !(this.isTurnActive(threadId) || this.isTurnStarting(threadId));
@@ -1791,7 +1789,7 @@ export class WorkTurnService {
    */
   async nativeSessions(
     authenticatedWindowId: WindowId,
-    threadId: WorkThreadId,
+    threadId: ThreadId,
   ): Promise<WorkNativeSessions> {
     const target = await this.#adoptionTarget(authenticatedWindowId, threadId);
     if (target.status === "refused")
@@ -1841,7 +1839,7 @@ export class WorkTurnService {
    */
   async adoptNativeSession(
     authenticatedWindowId: WindowId,
-    threadId: WorkThreadId,
+    threadId: ThreadId,
     nativeSessionId: ProviderNativeSessionId,
     actor?: EventActor,
   ): Promise<AdoptWorkNativeSessionResult> {
@@ -1954,7 +1952,7 @@ export class WorkTurnService {
     }
   }
 
-  #adoptedWithHistory(threadId: WorkThreadId, nativeSessionId: ProviderNativeSessionId) {
+  #adoptedWithHistory(threadId: ThreadId, nativeSessionId: ProviderNativeSessionId) {
     const history = this.#readImportedSessionHistory?.(threadId);
     return { nativeSessionId, ...(history === undefined ? {} : { history }) };
   }
@@ -1991,7 +1989,7 @@ export class WorkTurnService {
    */
   async #adoptionTarget(
     authenticatedWindowId: WindowId,
-    threadId: WorkThreadId,
+    threadId: ThreadId,
   ): Promise<
     | {
         readonly status: "ready";
@@ -3743,7 +3741,7 @@ export class WorkTurnService {
 
   async transcript(
     authenticatedWindowId: WindowId,
-    threadId: WorkThreadId,
+    threadId: ThreadId,
   ): Promise<WorkThreadTranscript> {
     this.#assertReady();
     const thread = await this.#threads.read(authenticatedWindowId, threadId);
@@ -3767,7 +3765,7 @@ export class WorkTurnService {
    */
   async transcriptWindow(
     authenticatedWindowId: WindowId,
-    threadId: WorkThreadId,
+    threadId: ThreadId,
     request: WorkThreadTranscriptWindowRequest,
   ): Promise<WorkThreadTranscriptWindow> {
     this.#assertReady();
@@ -3818,7 +3816,7 @@ export class WorkTurnService {
    */
   async turns(
     authenticatedWindowId: WindowId,
-    threadId: WorkThreadId,
+    threadId: ThreadId,
   ): Promise<ReadonlyArray<WorkTurnState>> {
     this.#assertReady();
     const thread = await this.#threads.read(authenticatedWindowId, threadId);
@@ -3833,7 +3831,7 @@ export class WorkTurnService {
    * local-owner host export only (including archived threads and threads in
    * archived Projects). Ordinary routes still call `transcript` or `turns`.
    */
-  turnsForHostExport(threadId: WorkThreadId): ReadonlyArray<WorkTurnState> | undefined {
+  turnsForHostExport(threadId: ThreadId): ReadonlyArray<WorkTurnState> | undefined {
     this.#assertReady();
     const thread = this.#threads.readForHostExport?.(threadId);
     if (thread === undefined) return undefined;
@@ -3842,7 +3840,7 @@ export class WorkTurnService {
 
   async *subscribe(
     authenticatedWindowId: WindowId,
-    threadId: WorkThreadId,
+    threadId: ThreadId,
     afterSequence: number,
     signal: AbortSignal,
   ): AsyncGenerator<WorkTurnStreamFrame> {
@@ -3872,7 +3870,7 @@ export class WorkTurnService {
    * A compaction of the thread's session ended. The thread's live feed carries
    * its receipt, or its failure, so a window waiting on it need not poll.
    */
-  compactionSettled(threadId: WorkThreadId, compaction: ContextCompactionSettledRecord): void {
+  compactionSettled(threadId: ThreadId, compaction: ContextCompactionSettledRecord): void {
     this.#liveUpdates.settleCompaction(threadId, compaction);
   }
 
@@ -3883,11 +3881,11 @@ export class WorkTurnService {
    */
   showSteeredMessage(record: ThreadMessageSteered): void {
     this.#projection.applySteeredMessage(record);
-    this.#liveUpdates.invalidate(decodeWorkThreadId(String(record.threadId)));
+    this.#liveUpdates.invalidate(decodeThreadId(String(record.threadId)));
   }
 
   /** The live feed cursor for a thread; subscribe from here to read from now. */
-  liveCursor(threadId: WorkThreadId): number {
+  liveCursor(threadId: ThreadId): number {
     return this.#liveUpdates.head(threadId);
   }
 
@@ -3904,7 +3902,7 @@ export class WorkTurnService {
   }
 
   /** The thread's turns as a reader gets them: live progress added, senders named. */
-  #readableTurns(threadId: WorkThreadId, from = 0): ReadonlyArray<WorkTurnState> {
+  #readableTurns(threadId: ThreadId, from = 0): ReadonlyArray<WorkTurnState> {
     const withSender = this.#senderReader(threadId);
     return this.#projection
       .listForThread(threadId)
@@ -3913,7 +3911,7 @@ export class WorkTurnService {
   }
 
   /** Names who sent a follow-up turn journaled before a turn kept its sender. */
-  #senderReader(threadId: WorkThreadId): (turn: WorkTurnState) => WorkTurnState {
+  #senderReader(threadId: ThreadId): (turn: WorkTurnState) => WorkTurnState {
     const older = this.#olderFollowUpSenders?.(String(threadId));
     return (turn) => {
       if (older === undefined || turn.sender !== undefined) return turn;
@@ -3971,7 +3969,7 @@ export class WorkTurnService {
    * level applies from the next turn and never inside the one that asked.
    * The turn is recorded as stopped, keeping the reply it gave.
    */
-  endTurnForLevelChange(threadId: WorkThreadId): void {
+  endTurnForLevelChange(threadId: ThreadId): void {
     const running = this.#runningAccess.get(String(threadId));
     if (running === undefined) return;
     // A turn that ran in Plan ends here only because the person approved
@@ -3985,7 +3983,7 @@ export class WorkTurnService {
    * now holds it to Plan, so every check that reads the running turn's level
    * reads Plan too. Narrowing only; nothing widens a running turn.
    */
-  enteredPlanInPlace(threadId: WorkThreadId): void {
+  enteredPlanInPlace(threadId: ThreadId): void {
     const running = this.#runningAccess.get(String(threadId));
     if (running === undefined) return;
     const { fullAccessSandbox: _sandbox, ...rest } = running;
@@ -4832,7 +4830,7 @@ export class WorkTurnService {
     this.#spendCeiling?.settle({ reservationId });
   }
 
-  #issueContextContribution(threadId: WorkThreadId): ReadonlyArray<WorkTurnContextContribution> {
+  #issueContextContribution(threadId: ThreadId): ReadonlyArray<WorkTurnContextContribution> {
     const framed =
       this.#peekIssueContextFramed?.(String(threadId)) ??
       this.#takeIssueContextFramed?.(String(threadId));
@@ -4866,7 +4864,7 @@ export class WorkTurnService {
    */
   async #projectBriefContributions(
     project: Extract<Project, { readonly type: "work" }>,
-    threadId: WorkThreadId,
+    threadId: ThreadId,
     opensTask: boolean,
   ): Promise<ReadonlyArray<WorkTurnContextContribution>> {
     const files = this.#projectStatusFiles;
@@ -4937,7 +4935,7 @@ export class WorkTurnService {
    */
   async #designSystemContributions(
     project: Extract<Project, { readonly type: "work" }>,
-    threadId: WorkThreadId,
+    threadId: ThreadId,
   ): Promise<ReadonlyArray<WorkTurnContextContribution>> {
     const files = this.#designSystemFiles;
     const folders = designSystemFolders(project);
@@ -5018,7 +5016,7 @@ export class WorkTurnService {
    * keeps every original message either way.
    */
   #priorTranscriptContributions(
-    threadId: WorkThreadId,
+    threadId: ThreadId,
     includeImported = false,
   ): ReadonlyArray<WorkTurnContextContribution> {
     const imported = includeImported
@@ -5074,7 +5072,7 @@ export class WorkTurnService {
    * in it, each under a source of its own, so a summary or a rebuilt context
    * never loses a correction the turn acted on.
    */
-  sessionCompactionConversation(threadId: WorkThreadId): ReadonlyArray<SessionConversationMessage> {
+  sessionCompactionConversation(threadId: ThreadId): ReadonlyArray<SessionConversationMessage> {
     return this.#projection.listForThread(threadId).flatMap((turn) => {
       // The words Sees images wrote for the turn's images were part of what
       // the person's message said to the model, so a rebuilt history and a
@@ -5118,7 +5116,7 @@ export class WorkTurnService {
   }
 
   /** Whether a turn on this thread is accepted, running, or waiting on the person. */
-  isTurnActive(threadId: WorkThreadId): boolean {
+  isTurnActive(threadId: ThreadId): boolean {
     if (this.#turns.active.has(threadId) || this.#runningAccess.has(threadId)) return true;
     // A waiting turn keeps its historical status when a later one takes
     // over. Only a wait on the latest turn still holds the thread.
@@ -5130,7 +5128,7 @@ export class WorkTurnService {
   }
 
   async #sideChatReturnContributions(
-    threadId: WorkThreadId,
+    threadId: ThreadId,
     references: ReadonlyArray<import("@octant/contracts").SideChatDraftReturnReference> | undefined,
     windowId: WindowId,
   ): Promise<ReadonlyArray<WorkTurnContextContribution>> {
@@ -5162,7 +5160,7 @@ export class WorkTurnService {
   }
 
   async #threadMentionContributions(
-    readerThreadId: WorkThreadId,
+    readerThreadId: ThreadId,
     threadMentionIds: ReadonlyArray<MentionableThreadId> | undefined,
     windowId: WindowId,
     observeConnectorSource: (source: ConnectorHistoryHandoffSource) => void,
@@ -5202,7 +5200,7 @@ export class WorkTurnService {
   async #fileMentionContributions(
     fileMentionPaths: ReadonlyArray<string> | undefined,
     windowId: WindowId,
-    threadId: WorkThreadId,
+    threadId: ThreadId,
   ): Promise<ReadonlyArray<WorkTurnContextContribution>> {
     if (fileMentionPaths === undefined || fileMentionPaths.length === 0) return [];
     const unreadable = (): ReadonlyArray<WorkTurnContextContribution> =>
@@ -5451,7 +5449,7 @@ export class WorkTurnService {
   async stageAttachment(
     authenticatedWindowId: WindowId,
     input: {
-      readonly threadId: WorkThreadId;
+      readonly threadId: ThreadId;
       readonly attachmentId: WorkAttachmentId;
       readonly displayName: string;
       readonly mediaType: WorkAttachmentMediaType;
@@ -5476,7 +5474,7 @@ export class WorkTurnService {
 
   async discardAttachment(
     authenticatedWindowId: WindowId,
-    threadId: WorkThreadId,
+    threadId: ThreadId,
     attachmentId: WorkAttachmentId,
   ): Promise<void> {
     const attachments = await this.#authorizeAttachment(authenticatedWindowId, threadId);
@@ -5496,7 +5494,7 @@ export class WorkTurnService {
    */
   async readAttachment(
     authenticatedWindowId: WindowId,
-    threadId: WorkThreadId,
+    threadId: ThreadId,
     reference: Pick<WorkAttachmentReference, "attachmentId" | "byteLength" | "digest">,
   ): Promise<Uint8Array> {
     const attachments = await this.#authorizeAttachment(authenticatedWindowId, threadId);
@@ -5509,7 +5507,7 @@ export class WorkTurnService {
 
   async #authorizeAttachment(
     authenticatedWindowId: WindowId,
-    threadId: WorkThreadId,
+    threadId: ThreadId,
   ): Promise<WorkAttachmentStore> {
     this.#assertReady();
     const thread = await this.#threads.read(authenticatedWindowId, threadId);
@@ -5523,7 +5521,7 @@ export class WorkTurnService {
   }
 
   #startingAttachments(
-    threadId: WorkThreadId,
+    threadId: ThreadId,
     attachmentIds: ReadonlyArray<WorkAttachmentId> | undefined,
   ):
     | { readonly status: "ok"; readonly attachments: ReadonlyArray<WorkAttachmentReference> }
@@ -5538,7 +5536,7 @@ export class WorkTurnService {
   }
 
   async #attachmentInputs(
-    threadId: WorkThreadId,
+    threadId: ThreadId,
     references: ReadonlyArray<WorkAttachmentReference>,
   ): Promise<ReadonlyArray<ProviderAttachmentInput> | undefined> {
     if (references.length === 0) return [];
@@ -5566,7 +5564,7 @@ export class WorkTurnService {
    * under its own name after its bytes are checked against the journal.
    */
   async #attachedFilePaths(
-    threadId: WorkThreadId,
+    threadId: ThreadId,
     references: ReadonlyArray<WorkAttachmentReference>,
   ): Promise<ReadonlyArray<AttachedFileByPath> | undefined> {
     if (this.#attachments === undefined) return undefined;
@@ -5595,7 +5593,7 @@ export class WorkTurnService {
 
   async #assertThreadAccess(
     windowId: WindowId,
-    threadId: WorkThreadId,
+    threadId: ThreadId,
     projectId: ProjectId,
   ): Promise<void> {
     const thread = await this.#threads.read(windowId, threadId);
@@ -5860,7 +5858,7 @@ function sessionTermsOption(
  */
 function importedWorkTranscriptContributions(
   imported: ImportedConversationHistory,
-  threadId: WorkThreadId,
+  threadId: ThreadId,
 ): ReadonlyArray<WorkTurnContextContribution> {
   const maxMessages = MAX_AGENT_RUN_ADMITTED_CONTEXT_BLOCKS - 1;
   const nonEmpty = imported.messages

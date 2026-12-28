@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   AutomationBindingReceipt,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeEventActor,
   decodeProjectId,
   decodeUtcTimestamp,
@@ -392,7 +392,7 @@ withWorker("the weekday workflow recipe", () => {
             number: PIN.number,
             url: URL,
             pullRequestNodeId: "PR_7",
-            threadIds: [decodeCodeThreadId(thread)],
+            threadIds: [decodeThreadId(thread)],
           });
           return { kind: "text", text: URL };
         }
@@ -565,9 +565,9 @@ withWorker("the weekday workflow recipe", () => {
         expect(fix?.workflowLinkedThreadId).toBe(expectedThread);
         expect(publish?.workflowLinkedThreadId).toBe(expectedThread);
         expect(pin).toHaveBeenCalledExactlyOnceWith(projectId, {
-          threadId: decodeCodeThreadId(expectedThread),
+          threadId: decodeThreadId(expectedThread),
         });
-        expect(links.listForThread(decodeCodeThreadId(expectedThread))).toMatchObject([
+        expect(links.listForThread(decodeThreadId(expectedThread))).toMatchObject([
           { number: PIN.number, url: URL },
         ]);
       }

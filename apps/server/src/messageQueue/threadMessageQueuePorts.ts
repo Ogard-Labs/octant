@@ -1,11 +1,10 @@
 import { readToolEnabledChatThread, readToolEnabledChatView } from "../chat/chatToolAuthority";
 import { createHash } from "node:crypto";
 import {
-  decodeChatThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeCodeOperationCommand,
   type CodeOperationEventFrame,
-  decodeCodeThreadId,
-  decodeWorkThreadId,
   type CodeCheckoutIdentity,
   type CodeThread,
   type MessageSender,
@@ -16,7 +15,6 @@ import {
   type ThreadQueueMessageId,
   type WindowId,
   type WorkThread,
-  type WorkThreadId,
   type WorkTurnLookupResult,
   type WorkTurnState,
 } from "@octant/contracts";
@@ -60,8 +58,8 @@ export interface ThreadMessageQueuePortDependencies {
     readonly execute: (command: unknown, context?: ChatServiceExecutionContext) => Promise<unknown>;
   };
   readonly work: {
-    readonly readThread: (id: WorkThreadId) => WorkThread | undefined;
-    readonly listTurns: (id: WorkThreadId) => ReadonlyArray<WorkTurnState>;
+    readonly readThread: (id: ThreadId) => WorkThread | undefined;
+    readonly listTurns: (id: ThreadId) => ReadonlyArray<WorkTurnState>;
     readonly startFirstTurn: (
       windowId: WindowId,
       command: unknown,
@@ -263,7 +261,7 @@ function readFacts(
   windowId: WindowId,
 ) {
   if (scope.mode === "chat") {
-    const id = decodeChatThreadId(scope.threadId);
+    const id = decodeThreadId(scope.threadId);
     const thread = readToolEnabledChatThread(deps.persistence, id);
     if (thread === undefined) return undefined;
     const turn = activeChatTurns(deps.persistence.readChatThreadView(id)?.turns ?? []).at(-1);
@@ -290,7 +288,7 @@ function readFacts(
     };
   }
   if (scope.mode === "work") {
-    const id = decodeWorkThreadId(scope.threadId);
+    const id = decodeThreadId(scope.threadId);
     const thread = deps.work.readThread(id);
     if (thread === undefined) return undefined;
     const turn = deps.work.listTurns(id).at(-1);
@@ -315,7 +313,7 @@ function readFacts(
       markedDone: thread.completionConfirmed === true,
     };
   }
-  const id = decodeCodeThreadId(scope.threadId);
+  const id = decodeThreadId(scope.threadId);
   const stored = deps.persistence.readCodeThread(id);
   if (stored === undefined) return undefined;
   const thread = deps.effectiveCodeThread?.(windowId, stored) ?? stored;
@@ -426,7 +424,7 @@ export function createThreadMessageQueuePort(
     codeOperationId,
   }) => {
     if (scope.mode === "chat") {
-      const view = readToolEnabledChatView(deps.persistence, decodeChatThreadId(scope.threadId));
+      const view = readToolEnabledChatView(deps.persistence, decodeThreadId(scope.threadId));
       if (view === undefined) return { status: "unknown" };
       const turn = view.turns.find(
         (candidate) => String(candidate.submissionId) === String(messageId),
@@ -438,7 +436,7 @@ export function createThreadMessageQueuePort(
       return settledAs(attempt?.outcome ?? "queued");
     }
     if (scope.mode === "work") {
-      const id = decodeWorkThreadId(scope.threadId);
+      const id = decodeThreadId(scope.threadId);
       const workThread = deps.work.readThread(id);
       if (workThread === undefined) return { status: "unknown" };
       const turns = deps.work.listTurns(id);
@@ -455,7 +453,7 @@ export function createThreadMessageQueuePort(
         return { status: "failed", ordinaryFailure: true };
       return settledAs(workOutcome(turn));
     }
-    const id = decodeCodeThreadId(scope.threadId);
+    const id = decodeThreadId(scope.threadId);
     const operationId = codeOperationId ?? messageId;
     const codeThread = deps.persistence.readCodeThread(id);
     if (codeThread === undefined) return { status: "unknown" };
@@ -564,7 +562,7 @@ export function createThreadMessageQueuePort(
       ) {
         return inspected;
       }
-      const thread = deps.persistence.readCodeThread(decodeCodeThreadId(input.scope.threadId));
+      const thread = deps.persistence.readCodeThread(decodeThreadId(input.scope.threadId));
       const checkout =
         thread === undefined ? undefined : deps.persistence.readCodeCheckout(thread.checkoutId);
       const standing = checkout === undefined ? undefined : await deps.cleanedUpWorktree(checkout);
@@ -581,7 +579,7 @@ export function createThreadMessageQueuePort(
     retain: (input) => {
       if (
         input.scope.mode === "chat" &&
-        readToolEnabledChatThread(deps.persistence, decodeChatThreadId(input.scope.threadId)) ===
+        readToolEnabledChatThread(deps.persistence, decodeThreadId(input.scope.threadId)) ===
           undefined
       )
         return { status: "refused", reason: "not-found" };
@@ -629,7 +627,7 @@ export function createThreadMessageQueuePort(
         const ownTail =
           input.scope.mode === "chat"
             ? deps.persistence
-                .readChatThreadView(decodeChatThreadId(input.scope.threadId))
+                .readChatThreadView(decodeThreadId(input.scope.threadId))
                 ?.turns.find((turn) => String(turn.submissionId) === String(input.messageId))
                 ?.attempts.at(-1)?.id
             : input.scope.mode === "code"
@@ -646,7 +644,7 @@ export function createThreadMessageQueuePort(
         const typed = input.payload.typedByPerson === true ? { typedByPerson: true as const } : {};
         const sentBy = input.sender === undefined ? {} : { sender: input.sender };
         if (input.scope.mode === "chat") {
-          const { thread } = deps.chat.read(decodeChatThreadId(input.scope.threadId));
+          const { thread } = deps.chat.read(decodeThreadId(input.scope.threadId));
           return await new Promise((resolve) => {
             deps.chat
               .execute(
@@ -685,7 +683,7 @@ export function createThreadMessageQueuePort(
           });
         }
         if (input.scope.mode === "work") {
-          const thread = deps.work.readThread(decodeWorkThreadId(input.scope.threadId));
+          const thread = deps.work.readThread(decodeThreadId(input.scope.threadId));
           if (thread?.bindingRevisionId === undefined)
             return { status: "refused", reason: "thread-unavailable" };
           const result = await deps.work.startFirstTurn(
@@ -715,7 +713,7 @@ export function createThreadMessageQueuePort(
             ? { status: "accepted" }
             : { status: "refused", reason: "admission-refused" };
         }
-        const thread = deps.persistence.readCodeThread(decodeCodeThreadId(input.scope.threadId));
+        const thread = deps.persistence.readCodeThread(decodeThreadId(input.scope.threadId));
         if (
           thread === undefined ||
           deps.code.stageEvidence === undefined ||

@@ -2,7 +2,7 @@ import {
   CodeCheckoutId,
   decodeBindingRevisionId,
   decodeCodeRepositoryId,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProjectAction,
   decodeProjectId,
   decodeWindowId,
@@ -32,7 +32,7 @@ import {
 const decodeCheckoutId = Schema.decodeUnknownSync(CodeCheckoutId);
 const repositoryId = decodeCodeRepositoryId(`repo_${"a".repeat(64)}`);
 const otherRepositoryId = decodeCodeRepositoryId(`repo_${"b".repeat(64)}`);
-const threadId = decodeCodeThreadId("60000000-0000-4000-8000-000000000001");
+const threadId = decodeThreadId("60000000-0000-4000-8000-000000000001");
 const checkoutId = decodeCheckoutId("60000000-0000-4000-8000-000000000002");
 const windowId = decodeWindowId("60000000-0000-4000-8000-000000000003");
 const projectId = decodeProjectId("60000000-0000-4000-8000-000000000004");

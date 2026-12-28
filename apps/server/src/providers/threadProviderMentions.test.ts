@@ -6,12 +6,11 @@ import { Effect } from "effect";
 import {
   decodeBindingRevisionId,
   decodeCodeCheckoutId,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProjectId,
   decodeProviderInstanceId,
   decodeThreadWorkingDirectory,
   decodeWindowId,
-  decodeWorkThreadId,
   decodeWorktreeReceiptId,
   type CodeThread,
   type ProviderMention,
@@ -28,8 +27,8 @@ import {
 
 const windowId = decodeWindowId("80000000-0000-4000-8000-000000000001");
 const projectId = decodeProjectId("80000000-0000-4000-8000-000000000002");
-const codeThreadId = decodeCodeThreadId("80000000-0000-4000-8000-000000000003");
-const workThreadId = decodeWorkThreadId("80000000-0000-4000-8000-000000000004");
+const codeThreadId = decodeThreadId("80000000-0000-4000-8000-000000000003");
+const workThreadId = decodeThreadId("80000000-0000-4000-8000-000000000004");
 const checkoutId = decodeCodeCheckoutId("80000000-0000-4000-8000-000000000005");
 const instanceId = decodeProviderInstanceId("80000000-0000-4000-8000-000000000006");
 const revisionId = decodeBindingRevisionId("80000000-0000-4000-8000-000000000007");

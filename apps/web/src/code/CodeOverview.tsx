@@ -6,7 +6,7 @@ import "../styles/code-overview.css";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { defaultPermissionModeFor } from "@octant/domain/guardrail-policy";
 import type { CodeBoardCard, CodeBoardView } from "@octant/contracts";
-import type { CodeThreadId } from "@octant/contracts/code";
+import type { ThreadId } from "@octant/contracts/thread-id";
 import type { HostIdentity } from "@octant/contracts/host";
 import type { CodeNewThreadWorkspace, ProjectId } from "@octant/contracts/projects";
 import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts/providers";
@@ -54,11 +54,11 @@ export type CodeOverviewProps =
       readonly controller: CodeController;
       readonly onOpenReview?: () => void;
       readonly onOpenSurface?: (kind: CodeOverviewSurfaceKind) => void;
-      readonly threadId: CodeThreadId;
+      readonly threadId: ThreadId;
     }
   | {
       readonly controller: CodeController;
-      readonly onOpenThread: (threadId: CodeThreadId) => void;
+      readonly onOpenThread: (threadId: ThreadId) => void;
       readonly onPinThread?: ((threadId: string, pinned: boolean) => void) | undefined;
       readonly projectId: ProjectId;
       readonly projectName?: string;
@@ -411,7 +411,7 @@ function ProjectCodeOverview(props: Extract<CodeOverviewProps, { readonly projec
       cards={cards}
       navigationThreads={navigationThreads}
       onRenameThread={(threadId, title) =>
-        void props.controller.renameThread(threadId as CodeThreadId, title)
+        void props.controller.renameThread(threadId as ThreadId, title)
       }
       {...(props.onPinThread === undefined ? {} : { onPinThread: props.onPinThread })}
       onOpenThread={props.onOpenThread}
@@ -507,7 +507,7 @@ function CodeProjectSessions(props: {
   readonly navigationThreads: CodeController["navigation"];
   readonly onRenameThread?: (threadId: string, title: string) => void;
   readonly onPinThread?: (threadId: string, pinned: boolean) => void;
-  readonly onOpenThread: (threadId: CodeThreadId) => void;
+  readonly onOpenThread: (threadId: ThreadId) => void;
   readonly onRetry: () => void;
   readonly onNewThread?: () => void;
   readonly showQuickStart?: boolean;
@@ -581,7 +581,7 @@ function CodeProjectSessions(props: {
           {rows.map((row) => (
             <li key={row.threadId}>
               <CodeProjectThreadRow
-                onOpen={() => props.onOpenThread(row.threadId as CodeThreadId)}
+                onOpen={() => props.onOpenThread(row.threadId as ThreadId)}
                 {...(props.onRenameThread === undefined
                   ? {}
                   : { onRename: (title: string) => props.onRenameThread?.(row.threadId, title) })}

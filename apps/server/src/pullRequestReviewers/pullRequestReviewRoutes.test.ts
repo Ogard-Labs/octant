@@ -12,7 +12,7 @@ import {
   decodeCodeCheckoutId,
   decodeCodeRepositoryId,
   decodeCodeThread,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProjectId,
   decodeProviderInstanceId,
   decodeProviderModelId,
@@ -39,7 +39,7 @@ import {
 
 const NOW = "2026-11-20T12:00:00.000Z";
 const PROJECT_ID = decodeProjectId("20000000-0000-4000-8000-000000000001");
-const THREAD_ID = decodeCodeThreadId("30000000-0000-4000-8000-000000000001");
+const THREAD_ID = decodeThreadId("30000000-0000-4000-8000-000000000001");
 const CHECKOUT_ID = decodeCodeCheckoutId("40000000-0000-4000-8000-000000000001");
 const REPO_ID = decodeCodeRepositoryId(`repo_${"5".repeat(64)}`);
 const PROVIDER_ID = decodeProviderInstanceId("60000000-0000-4000-8000-000000000002");

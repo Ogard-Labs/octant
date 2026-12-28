@@ -4,7 +4,8 @@ import {
   decodeWorkAttachmentId,
   decodeWorkAttachmentMediaType,
   decodeWorkAttachmentReference,
-  decodeWorkThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeWorkThreadTranscript,
   decodeWorkThreadTranscriptWindow,
   decodeWorkThreadTranscriptWindowRequest,
@@ -18,7 +19,6 @@ import {
   type WorkAttachmentId,
   type WorkAttachmentMediaType,
   type WorkAttachmentReference,
-  type WorkThreadId,
   type WorkThreadTranscript,
   type WorkThreadTranscriptWindow,
   type WorkThreadTranscriptWindowRequest,
@@ -74,25 +74,22 @@ export interface WorkTurnRouteService {
   ) => Promise<WorkTurnLookupResult>;
   readonly cancelFirstTurn: (windowId: WindowId, command: unknown) => Promise<WorkTurnCancelResult>;
   readonly rewindThread: (windowId: WindowId, command: unknown) => Promise<WorkThreadRewindResult>;
-  readonly transcript: (
-    windowId: WindowId,
-    threadId: WorkThreadId,
-  ) => Promise<WorkThreadTranscript>;
+  readonly transcript: (windowId: WindowId, threadId: ThreadId) => Promise<WorkThreadTranscript>;
   readonly transcriptWindow: (
     windowId: WindowId,
-    threadId: WorkThreadId,
+    threadId: ThreadId,
     request: WorkThreadTranscriptWindowRequest,
   ) => Promise<WorkThreadTranscriptWindow>;
   readonly subscribe: (
     windowId: WindowId,
-    threadId: WorkThreadId,
+    threadId: ThreadId,
     afterSequence: number,
     signal: AbortSignal,
   ) => AsyncIterable<WorkTurnStreamFrame>;
   readonly stageAttachment?: (
     windowId: WindowId,
     input: {
-      readonly threadId: WorkThreadId;
+      readonly threadId: ThreadId;
       readonly attachmentId: WorkAttachmentId;
       readonly displayName: string;
       readonly mediaType: WorkAttachmentMediaType;
@@ -102,12 +99,12 @@ export interface WorkTurnRouteService {
   ) => Promise<WorkAttachmentReference>;
   readonly discardAttachment?: (
     windowId: WindowId,
-    threadId: WorkThreadId,
+    threadId: ThreadId,
     attachmentId: WorkAttachmentId,
   ) => Promise<void>;
   readonly readAttachment?: (
     windowId: WindowId,
-    threadId: WorkThreadId,
+    threadId: ThreadId,
     reference: {
       readonly attachmentId: WorkAttachmentId;
       readonly byteLength: number;
@@ -127,7 +124,7 @@ export interface WorkTurnRouteDependencies {
   /** The member's Act item for its hub, which bounds where a device only the hub introduced may send, rewind, attach to, or Stop a Work turn. */
   readonly hubActScope?: () => HubActScopePort | undefined;
   /** The Project a Work thread belongs to; undefined for a thread this host does not hold. */
-  readonly threadProjectId?: (threadId: WorkThreadId) => string | undefined;
+  readonly threadProjectId?: (threadId: ThreadId) => string | undefined;
 }
 
 export function createWorkTurnRouteHandler(dependencies: WorkTurnRouteDependencies) {
@@ -138,7 +135,7 @@ export function createWorkTurnRouteHandler(dependencies: WorkTurnRouteDependenci
 
   const hubActTurnRefusal = (
     request: Request,
-    threadId: WorkThreadId | undefined,
+    threadId: ThreadId | undefined,
     action: "turn" | "stop",
     origin: string | null,
   ): Response | undefined => {
@@ -385,7 +382,7 @@ export function createWorkTurnRouteHandler(dependencies: WorkTurnRouteDependenci
         if (url.search !== "") {
           throw new WorkTurnRouteRejected("Work turn request is invalid.", 400);
         }
-        const threadId = decodeWorkThreadId(decodeURIComponent(transcriptMatch![1]!));
+        const threadId = decodeThreadId(decodeURIComponent(transcriptMatch![1]!));
         return jsonResponse(
           decodeWorkThreadTranscript(
             await dependencies.service.transcript(authenticatedWindowId, threadId),
@@ -400,7 +397,7 @@ export function createWorkTurnRouteHandler(dependencies: WorkTurnRouteDependenci
         if (encodedThreadId === undefined) {
           throw new WorkTurnRouteRejected("Work transcript window path is invalid.", 400);
         }
-        const threadId = decodeWorkThreadId(decodeURIComponent(encodedThreadId));
+        const threadId = decodeThreadId(decodeURIComponent(encodedThreadId));
         const windowRequest = readTranscriptWindowRequest(url);
         return jsonResponse(
           decodeWorkThreadTranscriptWindow(
@@ -420,7 +417,7 @@ export function createWorkTurnRouteHandler(dependencies: WorkTurnRouteDependenci
         if (encodedThreadId === undefined) {
           throw new WorkTurnRouteRejected("Work turn stream path is invalid.", 400);
         }
-        const threadId = decodeWorkThreadId(decodeURIComponent(encodedThreadId));
+        const threadId = decodeThreadId(decodeURIComponent(encodedThreadId));
         const afterSequence = Number(url.searchParams.get("afterSequence"));
         if (
           !url.searchParams.has("afterSequence") ||
@@ -451,9 +448,9 @@ export function createWorkTurnRouteHandler(dependencies: WorkTurnRouteDependenci
       }
       if (isRewind) {
         if (boundPrincipalIsHubIntroduced(request)) {
-          let threadId: WorkThreadId | undefined;
+          let threadId: ThreadId | undefined;
           try {
-            threadId = isRecord(value) ? decodeWorkThreadId(value["threadId"]) : undefined;
+            threadId = isRecord(value) ? decodeThreadId(value["threadId"]) : undefined;
           } catch {
             threadId = undefined;
           }
@@ -474,7 +471,7 @@ export function createWorkTurnRouteHandler(dependencies: WorkTurnRouteDependenci
         // thread names no Project, so it is refused while this host is in a
         // hub; the service decodes and judges it as before otherwise.
         if (boundPrincipalIsHubIntroduced(request)) {
-          let threadId: WorkThreadId | undefined;
+          let threadId: ThreadId | undefined;
           try {
             threadId = decodeCancelWorkTurnCommand(value).threadId;
           } catch {
@@ -492,9 +489,9 @@ export function createWorkTurnRouteHandler(dependencies: WorkTurnRouteDependenci
         );
       }
       if (boundPrincipalIsHubIntroduced(request)) {
-        let threadId: WorkThreadId | undefined;
+        let threadId: ThreadId | undefined;
         try {
-          threadId = isRecord(value) ? decodeWorkThreadId(value["threadId"]) : undefined;
+          threadId = isRecord(value) ? decodeThreadId(value["threadId"]) : undefined;
         } catch {
           threadId = undefined;
         }
@@ -761,7 +758,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function readAttachmentUpload(request: Request): {
-  readonly threadId: WorkThreadId;
+  readonly threadId: ThreadId;
   readonly attachmentId: WorkAttachmentId;
   readonly displayName: string;
   readonly mediaType: WorkAttachmentMediaType;
@@ -787,7 +784,7 @@ function readAttachmentUpload(request: Request): {
   }
   try {
     return {
-      threadId: decodeWorkThreadId(threadHeader),
+      threadId: decodeThreadId(threadHeader),
       attachmentId: decodeWorkAttachmentId(attachmentHeader),
       displayName,
       mediaType: decodeWorkAttachmentMediaType(mediaType),
@@ -798,7 +795,7 @@ function readAttachmentUpload(request: Request): {
 }
 
 function readAttachmentIdentity(url: URL): {
-  readonly threadId: WorkThreadId;
+  readonly threadId: ThreadId;
   readonly attachmentId: WorkAttachmentId;
   readonly mediaType: WorkAttachmentMediaType;
   readonly byteLength: number;
@@ -846,7 +843,7 @@ const ATTACHMENT_FILE_HEADERS: Readonly<Record<string, string>> = {
 };
 
 function readAttachmentFileReference(url: URL): {
-  readonly threadId: WorkThreadId;
+  readonly threadId: ThreadId;
   readonly attachmentId: WorkAttachmentId;
   readonly byteLength: number;
   readonly digest: string;
@@ -867,12 +864,12 @@ function readAttachmentFileReference(url: URL): {
 }
 
 function readAttachmentTarget(url: URL): {
-  readonly threadId: WorkThreadId;
+  readonly threadId: ThreadId;
   readonly attachmentId: WorkAttachmentId;
 } {
   try {
     return {
-      threadId: decodeWorkThreadId(url.searchParams.get("thread") ?? ""),
+      threadId: decodeThreadId(url.searchParams.get("thread") ?? ""),
       attachmentId: decodeWorkAttachmentId(url.searchParams.get("attachment") ?? ""),
     };
   } catch {

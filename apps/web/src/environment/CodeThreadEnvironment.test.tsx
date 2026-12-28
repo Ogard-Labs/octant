@@ -7,7 +7,7 @@ import {
   decodeCodeEnvironmentObservation,
   decodeCodeProjectPullRequestView,
   decodeCodeOperationId,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeCodeThreadRepositoryResult,
   decodeProjectId,
   decodeProjectWorkingFolderId,
@@ -40,7 +40,7 @@ import type { AutomationClient } from "@octant/client-runtime";
 
 const codeProjectId = decodeProjectId("00000000-0000-4000-8000-000000000901");
 const tabId = decodeWorkspaceTabId("30000000-0000-4000-8000-00000000000a");
-const codeThreadId = decodeCodeThreadId("00000000-0000-4000-8000-000000000701");
+const codeThreadId = decodeThreadId("00000000-0000-4000-8000-000000000701");
 
 function codeTab(): Extract<WorkspaceTab, { readonly kind: "code-overview" }> {
   return decodeWorkspaceTab({

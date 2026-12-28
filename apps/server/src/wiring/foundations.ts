@@ -4,8 +4,8 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { keepUncleanStopCrashRecord } from "@octant/host-runtime";
 import {
-  decodeCodeThreadId,
-  type CodeThreadId,
+  decodeThreadId,
+  type ThreadId,
   LOCAL_HOST_ID,
   type ProviderInstance,
   type ProviderModel,
@@ -65,7 +65,7 @@ import {
   createStrictResolver,
   type StrictReads,
 } from "../strictResolution";
-import type { ProjectId, WorkThreadId } from "@octant/contracts";
+import type { ProjectId } from "@octant/contracts";
 import type { ThreadWakeupHolder } from "../wakeups/threadWakeupService";
 import type { UsageLimitHandoffContinuationHolder } from "../usage/usageLimitHandoffContinuation";
 
@@ -279,7 +279,7 @@ export function wireFoundations(deps: FoundationsDependencies) {
   // thread through one selector, so both carry the same bounds, attribution,
   // taint and omissions.
   const selectCodeConversation = (
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     selection: Pick<
       AdmittedParentCodeContextInput,
       "purpose" | "excludeOperationId" | "throughOperationId" | "afterOperationId" | "inherited"
@@ -304,7 +304,7 @@ export function wireFoundations(deps: FoundationsDependencies) {
           threadId: String(id),
           mode: "code",
           readThread: (candidateId) => {
-            const candidate = persistence.readCodeThread(decodeCodeThreadId(candidateId));
+            const candidate = persistence.readCodeThread(decodeThreadId(candidateId));
             return candidate === undefined
               ? undefined
               : {
@@ -340,7 +340,7 @@ export function wireFoundations(deps: FoundationsDependencies) {
 
   // A Code thread's whole public conversation, for what the host summarizes
   // on the thread's behalf (a compaction rule's handover).
-  const codeSessionConversation = (threadId: CodeThreadId) =>
+  const codeSessionConversation = (threadId: ThreadId) =>
     readCodeSessionConversation(threadId, {
       conversation: (input) => codeBoardEventStore.conversation(input),
       readEvidence: (reference) => codeEvidence.read(reference),
@@ -360,8 +360,8 @@ export function wireFoundations(deps: FoundationsDependencies) {
   };
   // The one reading of Strict every gate uses, decided per launch and call.
   const strictReads = {
-    codeThread: (threadId) => persistence.readCodeThread(threadId as CodeThreadId),
-    workThread: (threadId) => workThreadProjection.read(threadId as WorkThreadId),
+    codeThread: (threadId) => persistence.readCodeThread(threadId as ThreadId),
+    workThread: (threadId) => workThreadProjection.read(threadId as ThreadId),
     project: (projectId) => {
       const project = persistence.readProject(projectId as ProjectId);
       return project?.type === "chat" ? undefined : project;

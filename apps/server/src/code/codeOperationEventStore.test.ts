@@ -13,7 +13,7 @@ import {
   decodeProviderRuntimeEvent,
   decodeCodeOperationId,
   decodeCodeThreadActivity,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProviderInstanceId,
   decodeCodeNativeSessionId,
   decodeProviderModelId,
@@ -57,8 +57,8 @@ import {
 } from "./codeOperationEventStore";
 
 const now = "2026-07-21T12:00:00.000Z";
-const threadId = decodeCodeThreadId("89000000-0000-4000-8000-000000000001");
-const otherThreadId = decodeCodeThreadId("89000000-0000-4000-8000-000000000002");
+const threadId = decodeThreadId("89000000-0000-4000-8000-000000000001");
+const otherThreadId = decodeThreadId("89000000-0000-4000-8000-000000000002");
 const operationId = decodeCodeOperationId("89000000-0000-4000-8000-000000000010");
 const otherOperationId = decodeCodeOperationId("89000000-0000-4000-8000-000000000011");
 const actor = {

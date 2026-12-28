@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { CodeCheckoutId, CodeRelativePath, CodeThreadId } from "@octant/contracts";
+import type { CodeCheckoutId, CodeRelativePath, ThreadId } from "@octant/contracts";
 import {
   createCodeFileListingClient,
   CodeFileListingClientFailure,
@@ -7,7 +7,7 @@ import {
 } from "./codeFileListingClient";
 
 const capability = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
-const threadId = "00000000-0000-4000-8000-000000000903" as CodeThreadId;
+const threadId = "00000000-0000-4000-8000-000000000903" as ThreadId;
 const checkoutId = "00000000-0000-4000-8000-000000000902" as CodeCheckoutId;
 
 const listedResult = {

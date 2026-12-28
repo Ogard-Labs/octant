@@ -1,8 +1,8 @@
+import { decodeThreadId } from "@octant/contracts/thread-id";
 import {
   decodeChatAttempt,
   decodeChatContentBody,
   decodeChatEventFrame,
-  decodeChatThreadId,
   decodeChatThreadView,
   type ChatAttempt,
   type ChatContentBody,
@@ -12,7 +12,7 @@ import {
 import { describe, expect, it } from "vitest";
 import { applyChatAttemptFrame } from "./chatStreamFrames";
 
-const threadId = decodeChatThreadId("00000000-0000-4000-8000-000000000802");
+const threadId = decodeThreadId("00000000-0000-4000-8000-000000000802");
 const now = "2026-07-19T12:00:00.000Z";
 const turnId = "00000000-0000-4000-8000-000000000901";
 

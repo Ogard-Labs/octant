@@ -3,9 +3,9 @@ import {
   CodeDebugClientFailure,
   type CodeDebugClient,
 } from "@octant/client-runtime/code-debug-client";
+import { decodeThreadId } from "@octant/contracts/thread-id";
 import {
   decodeCodeCheckoutId,
-  decodeCodeThreadId,
   decodeCodeFileId,
   decodeCodeFileMetadata,
 } from "@octant/contracts/code";
@@ -25,7 +25,7 @@ import { describe, expect, it, vi } from "vitest";
 import { codeDebugThreadKey, CodeDebugWindowState } from "./codeDebugWindowState";
 import { RunDebugPanel } from "./RunDebugPanel";
 
-const threadId = decodeCodeThreadId("20000000-0000-4000-8000-000000000001");
+const threadId = decodeThreadId("20000000-0000-4000-8000-000000000001");
 const checkoutId = decodeCodeCheckoutId("30000000-0000-4000-8000-000000000001");
 const sessionId = "80000000-0000-4000-8000-000000000001";
 const adapter = "10000000-0000-4000-8000-000000000001/adapter";

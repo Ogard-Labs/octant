@@ -2,7 +2,8 @@ import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import type { GitHistoryReader } from "@octant/plugin-host/ports/git-history";
-import type { CodeCheckoutId, CodeThreadId } from "@octant/contracts/code";
+import type { ThreadId } from "@octant/contracts/thread-id";
+import type { CodeCheckoutId } from "@octant/contracts/code";
 import type { GitHistoryPage, GitHistoryQuery } from "@octant/contracts/git-history";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { RefreshCw, Search, X } from "../ui/icons";
@@ -23,7 +24,7 @@ const EMPTY_COMMITS: GitHistoryPage["commits"] = [];
 
 export interface GitHistoryPanelProps {
   readonly reader: GitHistoryReader;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly checkoutId: CodeCheckoutId;
 }
 

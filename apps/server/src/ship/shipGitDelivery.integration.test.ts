@@ -7,7 +7,7 @@ import {
   decodeAggregateVersion,
   decodeCodeCheckoutId,
   decodeCodeOperationId,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProjectId,
   decodeWindowId,
   GIT_HOST_CREDENTIAL_REFERENCE,
@@ -38,7 +38,7 @@ import { createShipRouteHandler } from "./shipRoutes";
 import { ShipService } from "./shipService";
 
 const PROJECT_ID = decodeProjectId("00000000-0000-4000-8000-000000001001");
-const THREAD_ID = decodeCodeThreadId("00000000-0000-4000-8000-000000001002");
+const THREAD_ID = decodeThreadId("00000000-0000-4000-8000-000000001002");
 const CHECKOUT_ID = decodeCodeCheckoutId("00000000-0000-4000-8000-000000001003");
 const WINDOW_ONE = decodeWindowId("00000000-0000-4000-8000-000000001004");
 const WINDOW_TWO = decodeWindowId("00000000-0000-4000-8000-000000001005");

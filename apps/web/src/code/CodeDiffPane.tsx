@@ -8,13 +8,13 @@ import { CodeProviderFileReview } from "./CodeProviderFileReview";
 import type { CodeReviewLineSelection } from "./CodeLocalReview";
 import type { CodeReviewPathRequest } from "./codeReviewNavigation";
 import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { ThreadId } from "@octant/contracts/thread-id";
 import type {
   CodeApprovalId,
   CodeCheckoutId,
   CodeDiffLayout,
   CodeGitOperationId,
   CodeRelativePath,
-  CodeThreadId,
 } from "@octant/contracts/code";
 import type {
   CodeEvidenceReference,
@@ -73,7 +73,7 @@ export type CodeDiffProjection =
   | {
       readonly state: "turn";
       readonly checkoutId: CodeCheckoutId;
-      readonly threadId: CodeThreadId;
+      readonly threadId: ThreadId;
       readonly operationId: CodeOperationId;
       readonly capture: CodeTurnReviewCapture;
       readonly text: string;
@@ -81,13 +81,13 @@ export type CodeDiffProjection =
   | {
       readonly state: "available";
       readonly checkoutId: CodeCheckoutId;
-      readonly threadId: CodeThreadId;
+      readonly threadId: ThreadId;
       readonly observation: GitObservation;
     }
   | {
       readonly state: "run";
       readonly checkoutId: CodeCheckoutId;
-      readonly threadId: CodeThreadId;
+      readonly threadId: ThreadId;
       readonly run: RunReviewed;
     }
   | { readonly state: "loading" }

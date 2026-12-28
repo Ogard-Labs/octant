@@ -4,14 +4,12 @@ import { join } from "node:path";
 import {
   decodeChatAttachment,
   decodeChatAttachmentId,
-  decodeChatThreadId,
+  decodeThreadId,
   decodeCodeAttachmentId,
-  decodeCodeThreadId,
   decodeThreadMessageQueuePayload,
   decodeThreadMessageQueueScope,
   decodeThreadQueueMessageId,
   decodeWorkAttachmentId,
-  decodeWorkThreadId,
   type ChatAttachment,
 } from "@octant/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -92,7 +90,7 @@ async function staged(
     mode === "chat"
       ? await current.chatStore.finalize(
           await current.chatStore.stage({
-            chatThreadId: decodeChatThreadId(thread),
+            chatThreadId: decodeThreadId(thread),
             chatAttachmentId: decodeChatAttachmentId(attachment),
             displayName: "queued.txt",
             bytes,
@@ -100,14 +98,14 @@ async function staged(
         )
       : mode === "code"
         ? await current.codeStore.stage({
-            threadId: decodeCodeThreadId(thread),
+            threadId: decodeThreadId(thread),
             attachmentId: decodeCodeAttachmentId(attachment),
             displayName: "queued.png",
             mediaType: "image/png",
             bytes,
           })
         : await current.workStore.stage({
-            threadId: decodeWorkThreadId(thread),
+            threadId: decodeThreadId(thread),
             attachmentId: decodeWorkAttachmentId(attachment),
             displayName: "queued.png",
             mediaType: "image/png",
@@ -148,19 +146,18 @@ async function staged(
 
 function pinned(current: ReturnType<typeof stores>, mode: Mode): boolean {
   return mode === "chat"
-    ? current.chatStore.isQueued(decodeChatThreadId(thread), decodeChatAttachmentId(attachment))
+    ? current.chatStore.isQueued(decodeThreadId(thread), decodeChatAttachmentId(attachment))
     : mode === "code"
-      ? current.codeStore.isQueued(decodeCodeThreadId(thread), decodeCodeAttachmentId(attachment))
-      : current.workStore.isQueued(decodeWorkThreadId(thread), decodeWorkAttachmentId(attachment));
+      ? current.codeStore.isQueued(decodeThreadId(thread), decodeCodeAttachmentId(attachment))
+      : current.workStore.isQueued(decodeThreadId(thread), decodeWorkAttachmentId(attachment));
 }
 
 async function discard(current: ReturnType<typeof stores>, mode: Mode) {
   if (mode === "chat")
-    await current.chatStore.remove(decodeChatThreadId(thread), decodeChatAttachmentId(attachment));
+    await current.chatStore.remove(decodeThreadId(thread), decodeChatAttachmentId(attachment));
   else if (mode === "code")
-    await current.codeStore.discard(decodeCodeThreadId(thread), decodeCodeAttachmentId(attachment));
-  else
-    await current.workStore.discard(decodeWorkThreadId(thread), decodeWorkAttachmentId(attachment));
+    await current.codeStore.discard(decodeThreadId(thread), decodeCodeAttachmentId(attachment));
+  else await current.workStore.discard(decodeThreadId(thread), decodeWorkAttachmentId(attachment));
 }
 
 describe.each(modes)("queued %s attachments", (mode) => {
@@ -299,13 +296,13 @@ it("keeps removed Chat metadata cleanup retryable across restart without deletin
   let cleanupStore: ChatAttachmentStore | undefined;
   const discardChatAttachment = vi.fn(async () => {
     if (cleanupStore === undefined) throw new Error("Expected active Chat store.");
-    expect(
-      cleanupStore.isQueued(decodeChatThreadId(thread), decodeChatAttachmentId(attachment)),
-    ).toBe(false);
+    expect(cleanupStore.isQueued(decodeThreadId(thread), decodeChatAttachmentId(attachment))).toBe(
+      false,
+    );
     await expect(access(initial.bytesPath)).resolves.toBeUndefined();
     if (refuse) throw new Error("Chat journal unavailable");
     chatMetadata = chatMetadata.map((ref) => decodeChatAttachment({ ...ref, status: "purged" }));
-    await cleanupStore.remove(decodeChatThreadId(thread), decodeChatAttachmentId(attachment));
+    await cleanupStore.remove(decodeThreadId(thread), decodeChatAttachmentId(attachment));
   });
   const initial = await staged("chat", { discardChatAttachment });
   cleanupStore = initial.chatStore;
@@ -313,7 +310,7 @@ it("keeps removed Chat metadata cleanup retryable across restart without deletin
     status: "refused",
   });
   expect(discardChatAttachment).toHaveBeenCalledExactlyOnceWith(
-    decodeChatThreadId(thread),
+    decodeThreadId(thread),
     decodeChatAttachmentId(attachment),
   );
   expect(chatMetadata[0]?.status).toBe("finalized");

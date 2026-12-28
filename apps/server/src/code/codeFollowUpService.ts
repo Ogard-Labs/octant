@@ -11,7 +11,7 @@ import {
   type CodeThreadFollowUp,
   type CodeThreadFollowUpUpdated,
   type CodeThreadFollowUpView,
-  type CodeThreadId,
+  type ThreadId,
 } from "@octant/contracts";
 import {
   CodeFollowUpPolicyRejected,
@@ -50,7 +50,7 @@ const FOLLOW_UP_EVENT = "code.follow-up-updated@1";
  * `sourceSequence` is the monotonic sequence used for edge-based evaluation.
  */
 export interface CodeFollowUpTriggerObservation {
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly sourceEventId: string;
   readonly sourceSequence: number;
   readonly reason: string;
@@ -95,7 +95,7 @@ export class CodeFollowUpService {
     this.#clock = options.clock;
   }
 
-  read(threadId: CodeThreadId): CodeThreadFollowUpView {
+  read(threadId: ThreadId): CodeThreadFollowUpView {
     this.#assertReadableThread(threadId);
     const followUp = this.#readFollowUp(threadId);
     return {
@@ -106,7 +106,7 @@ export class CodeFollowUpService {
   }
 
   /** The board already holds the listed threads and needs no command versions. */
-  openForListedThreads(threadIds: ReadonlyArray<CodeThreadId>): ReadonlySet<string> {
+  openForListedThreads(threadIds: ReadonlyArray<ThreadId>): ReadonlySet<string> {
     return readOpenCodeFollowUpThreadIds(this.#persistence.connection, threadIds);
   }
 
@@ -194,7 +194,7 @@ export class CodeFollowUpService {
   }
 
   #append(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     expectedVersion: AggregateVersion,
     followUp: CodeThreadFollowUp,
     options?: { readonly causationId?: string; readonly actorKind?: "local-user" | "system" },
@@ -229,22 +229,22 @@ export class CodeFollowUpService {
     return (completedAt === undefined ? rest : { ...rest, completedAt }) as CodeThreadFollowUp;
   }
 
-  #readFollowUp(threadId: CodeThreadId): CodeThreadFollowUp | undefined {
+  #readFollowUp(threadId: ThreadId): CodeThreadFollowUp | undefined {
     return readCodeThreadFollowUp(this.#persistence.connection, threadId);
   }
 
-  #version(threadId: CodeThreadId): AggregateVersion {
+  #version(threadId: ThreadId): AggregateVersion {
     return readCodeFollowUpAggregateVersion(
       this.#persistence.connection,
       threadId,
     ) as AggregateVersion;
   }
 
-  #alreadyProcessed(threadId: CodeThreadId, sourceEventId: string): boolean {
+  #alreadyProcessed(threadId: ThreadId, sourceEventId: string): boolean {
     return hasProcessedCodeFollowUpTrigger(this.#persistence.connection, threadId, sourceEventId);
   }
 
-  #requireFollowUp(threadId: CodeThreadId): CodeThreadFollowUp {
+  #requireFollowUp(threadId: ThreadId): CodeThreadFollowUp {
     const followUp = this.#readFollowUp(threadId);
     if (followUp === undefined) {
       throw new CodeFollowUpServiceError(
@@ -257,10 +257,7 @@ export class CodeFollowUpService {
     return followUp;
   }
 
-  #requireOpen(
-    followUp: CodeThreadFollowUp | undefined,
-    threadId: CodeThreadId,
-  ): CodeThreadFollowUp {
+  #requireOpen(followUp: CodeThreadFollowUp | undefined, threadId: ThreadId): CodeThreadFollowUp {
     if (followUp === undefined || followUp.threadId !== threadId || followUp.state !== "open") {
       throw new CodeFollowUpServiceError(
         decodeCodeFailure({ category: "invalid", message: "Thread follow-up is not open." }),
@@ -273,7 +270,7 @@ export class CodeFollowUpService {
     return current !== undefined && JSON.stringify(current) === JSON.stringify(next);
   }
 
-  #assertReadableThread(threadId: CodeThreadId): void {
+  #assertReadableThread(threadId: ThreadId): void {
     const thread = this.#persistence.readCodeThread(threadId);
     if (thread === undefined) {
       throw new CodeFollowUpServiceError(
@@ -282,7 +279,7 @@ export class CodeFollowUpService {
     }
   }
 
-  #assertMutableThread(threadId: CodeThreadId): void {
+  #assertMutableThread(threadId: ThreadId): void {
     const thread = this.#persistence.readCodeThread(threadId);
     if (thread === undefined) {
       throw new CodeFollowUpServiceError(

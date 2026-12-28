@@ -3,10 +3,10 @@ import { NavigatorFollowedThreads } from "./navigatorFollowedThreads";
 import { NavigatorOpenRequests } from "./navigatorOpenRequests";
 import { NavigatorProposalService } from "./navigatorProposalService";
 import {
-  decodeChatThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeNavigatorAssistantModelRef,
   LOCAL_HOST_ID,
-  type ChatThreadId,
   type NavigatorAssistantSettings,
   type WindowId,
 } from "@octant/contracts";
@@ -20,7 +20,7 @@ import {
 } from "./navigatorAssistantService";
 
 const capability = { "x-octant-window-capability": "C".repeat(43) };
-const threadId = decodeChatThreadId("9e000000-0000-4000-8000-0000000000cc");
+const threadId = decodeThreadId("9e000000-0000-4000-8000-0000000000cc");
 const configured = decodeNavigatorAssistantModelRef({
   providerInstanceId: "9e000000-0000-4000-8000-0000000000b1",
   modelId: "model-a",
@@ -39,7 +39,7 @@ function authStore(): WindowAuthorityStore {
 }
 
 function bindingStore(): NavigatorAssistantBindingStore {
-  let bound: ReturnType<typeof decodeChatThreadId> | undefined;
+  let bound: ReturnType<typeof decodeThreadId> | undefined;
   return {
     read: () => bound,
     bind: ({ threadId: next }) => (bound ??= next),
@@ -48,7 +48,7 @@ function bindingStore(): NavigatorAssistantBindingStore {
 }
 
 function chatPort(): NavigatorAssistantChatPort {
-  let created: ChatThreadId | undefined;
+  let created: ThreadId | undefined;
   let version = 1;
   let providerInstanceId = configured.providerInstanceId;
   let modelId = configured.modelId;

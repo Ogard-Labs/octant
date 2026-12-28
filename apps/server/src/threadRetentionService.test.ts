@@ -7,7 +7,7 @@ import {
   decodeCanvasId,
   decodeCanvasVersion,
   decodeChatThread,
-  decodeChatThreadId,
+  decodeThreadId,
   decodeProject,
   decodeProjectId,
 } from "@octant/contracts";
@@ -226,7 +226,7 @@ describe("ThreadRetentionService", () => {
     const window = { kind: "duration-days", days: 7 } as const;
     // An earlier host could already have saved a window for the private conversation.
     service.setWindow({ scope, window }, "local-window");
-    navigator.bind({ threadId: decodeChatThreadId(ids.thread), boundAt: now });
+    navigator.bind({ threadId: decodeThreadId(ids.thread), boundAt: now });
     expect(service.readState().windows).toEqual([]);
     const refused = { kind: "refused", reason: "unknown-thread" };
     const head = journal.headSequence();
@@ -243,7 +243,7 @@ describe("ThreadRetentionService", () => {
     expect(forgottenPresentation).toEqual([`chat:${ids.other}`]);
     const reopened = new JournalNavigatorAssistantBindingStore({ journal });
     expect(reopened.read()).toBe(ids.thread);
-    expect(readChatThread(connection, decodeChatThreadId(ids.thread))?.title).toBe("Navigator");
+    expect(readChatThread(connection, decodeThreadId(ids.thread))?.title).toBe("Navigator");
   });
 
   it("refuses a remote principal and a purge without confirmation", async () => {
@@ -289,7 +289,7 @@ describe("ThreadRetentionService", () => {
       operation: "purge-threads",
       purged: [{ mode: "chat", threadId: ids.thread }],
     });
-    expect(readChatThread(connection, decodeChatThreadId(ids.thread))).toBeUndefined();
+    expect(readChatThread(connection, decodeThreadId(ids.thread))).toBeUndefined();
     expect(readChatThreads(connection).map((thread) => String(thread.id))).toEqual([ids.other]);
     expect(
       (
@@ -310,8 +310,8 @@ describe("ThreadRetentionService", () => {
     const chat = runtime.projections.get("chat");
     if (chat === undefined) throw new Error("chat projection must be registered");
     rebuildProjection({ connection, journal, projection: chat, clock: () => now });
-    expect(readChatThread(connection, decodeChatThreadId(ids.thread))).toBeUndefined();
-    expect(readChatThread(connection, decodeChatThreadId(ids.other))?.title).toBe("Keep this one");
+    expect(readChatThread(connection, decodeThreadId(ids.thread))).toBeUndefined();
+    expect(readChatThread(connection, decodeThreadId(ids.other))?.title).toBe("Keep this one");
   });
 
   it("erases a Project's memory and Canvases completely on a Project-scoped purge", async () => {

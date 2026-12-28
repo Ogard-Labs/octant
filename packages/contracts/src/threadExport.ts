@@ -29,10 +29,8 @@ export const ThreadExportFormat = Schema.Literal(THREAD_EXPORT_FORMAT);
 export type ThreadExportFormat = typeof ThreadExportFormat.Type;
 
 /**
- * Opaque thread identity. Chat, Work, and Code each brand their own id; the
- * export names the mode beside a UUID so it does not have to re-brand three
- * ways. Path separators and schemes are refused so a host path cannot ride
- * this field.
+ * The export pairs a UUID with its journal route to disambiguate older
+ * histories. Reject path separators and schemes at the import boundary.
  */
 export const ThreadExportId = Schema.String.check(
   Schema.isGUID(),

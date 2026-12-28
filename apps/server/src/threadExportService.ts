@@ -1,5 +1,5 @@
 import type { ChatThreadView } from "@octant/contracts/chat";
-import { decodeCodeThreadId, type CodeThreadId } from "@octant/contracts/code";
+import { decodeThreadId, type ThreadId } from "@octant/contracts/thread-id";
 import {
   MAX_CODE_CONVERSATION_PAGE_SIZE,
   type CodeConversationPage,
@@ -168,13 +168,13 @@ export interface ThreadExportCodePort {
   >;
   readonly conversation: (
     windowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     afterCursor: number,
     limit: number,
   ) => Promise<CodeConversationPage>;
   readonly readEvidence: (
     windowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     operationId: CodeOperationId,
     contentId: string,
   ) => Promise<{ readonly bytes: Uint8Array }>;
@@ -201,12 +201,12 @@ export interface ThreadExportHostCodePort {
     | undefined
   >;
   readonly conversation: (
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     afterCursor: number,
     limit: number,
   ) => Promise<CodeConversationPage>;
   readonly readEvidence: (
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     operationId: CodeOperationId,
     contentId: string,
   ) => Promise<{ readonly bytes: Uint8Array }>;
@@ -369,7 +369,7 @@ export class ThreadExportService {
 
   // Keep the references local and take them from the same pages as the
   // reviewed text. They must never become part of an ordinary export.
-  async codeForMove(windowId: WindowId, threadId: CodeThreadId) {
+  async codeForMove(windowId: WindowId, threadId: ThreadId) {
     const turns: Array<CodeConversationPage["turns"][number]> = [];
     const source = await this.#assembleCode(
       windowId,
@@ -667,7 +667,7 @@ export class ThreadExportService {
     if (access.kind === "refuse" || thread === undefined) return undefined;
     const conversation = await this.#readCodeConversation(
       windowId,
-      decodeCodeThreadId(threadId),
+      decodeThreadId(threadId),
       hostCode,
       write,
       changes,
@@ -715,7 +715,7 @@ export class ThreadExportService {
 
   async #readCodeConversation(
     windowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     hostCode: ThreadExportHostCodePort | undefined,
     write: WriteMessage,
     changes?: string[],
@@ -839,7 +839,7 @@ export class ThreadExportService {
 
   async #readEvidenceText(
     windowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     operationId: CodeOperationId,
     contentIds: ReadonlyArray<string>,
     decoder: TextDecoder,

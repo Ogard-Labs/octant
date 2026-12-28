@@ -1,4 +1,4 @@
-import type { CodeThreadId } from "@octant/contracts/code";
+import type { ThreadId } from "@octant/contracts/thread-id";
 import { useContext, useEffect, useMemo, useState } from "react";
 import { pendingRequestKey } from "../pendingRequests/pendingRequests";
 import {
@@ -26,7 +26,7 @@ export function WorkerEscalationCards(props: {
   /** What the thread's own turn asks, handed in so this loads without the thread's controllers. */
   readonly asked: CodeController["providerRequests"] | undefined;
   readonly source: CoordinatorWorkerRequestSource;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
 }) {
   const connectionLost = useContext(ThreadConnectionLostContext);
   const now = useMinuteTick().getTime();

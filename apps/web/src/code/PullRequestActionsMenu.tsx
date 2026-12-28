@@ -1,4 +1,4 @@
-import type { CodeThreadId, OctantMode, ThreadBoardPullRequestIdentity } from "@octant/contracts";
+import type { ThreadId, OctantMode, ThreadBoardPullRequestIdentity } from "@octant/contracts";
 import {
   cloneElement,
   createContext,
@@ -44,14 +44,10 @@ export type PullRequestIdentity = ThreadBoardPullRequestIdentity & {
 export interface PullRequestActions {
   readonly activeMode: OctantMode;
   readonly openInSidePanel: (identity: PullRequestIdentity, title?: string) => void;
-  readonly openAsTab: (
-    identity: PullRequestIdentity,
-    title?: string,
-    threadId?: CodeThreadId,
-  ) => void;
+  readonly openAsTab: (identity: PullRequestIdentity, title?: string, threadId?: ThreadId) => void;
   /** Absent in Chat, where Octant's Browser surface does not exist. */
   readonly openInBrowser?:
-    | ((identity: PullRequestIdentity, threadId?: CodeThreadId) => void)
+    | ((identity: PullRequestIdentity, threadId?: ThreadId) => void)
     | undefined;
   readonly openInSystemBrowser: (identity: PullRequestIdentity) => void;
   readonly copyLink: (identity: PullRequestIdentity) => void;
@@ -61,7 +57,7 @@ export interface PullRequestActions {
    */
   readonly addressOf: (identity: PullRequestIdentity) => string | undefined;
   readonly unlinkFromThread?:
-    | ((threadId: CodeThreadId, identity: PullRequestIdentity) => Promise<CodeThreadRestOutcome>)
+    | ((threadId: ThreadId, identity: PullRequestIdentity) => Promise<CodeThreadRestOutcome>)
     | undefined;
 }
 
@@ -82,7 +78,7 @@ export interface PullRequestMenuItemSpec {
 export interface PullRequestMenuTarget {
   readonly pullRequest: PullRequestIdentity;
   readonly title?: string | undefined;
-  readonly threadId?: CodeThreadId | undefined;
+  readonly threadId?: ThreadId | undefined;
   readonly linkedToThread?: boolean | undefined;
   /** Omits Open in side panel when the menu already sits on the side-panel page. */
   readonly omitOpenInSidePanel?: boolean | undefined;

@@ -1,5 +1,5 @@
 import type { ProjectTerminalClient } from "@octant/client-runtime/project-terminal-client";
-import type { WorkThreadId } from "@octant/contracts";
+import type { ThreadId } from "@octant/contracts";
 import { decodeCodeTerminalId, type CodeTerminalId } from "@octant/contracts/code";
 import type { ProjectId } from "@octant/contracts/projects";
 import { Suspense, useContext, useEffect, useState } from "react";
@@ -31,7 +31,7 @@ export function WorkProjectTerminal(props: {
   readonly client: ProjectTerminalClient;
   readonly projectId: ProjectId;
   readonly tabId: string;
-  readonly workThreadId: WorkThreadId;
+  readonly workThreadId: ThreadId;
 }) {
   const { client, projectId, tabId, workThreadId } = props;
   const closeTab = useContext(TerminalTabCloseContext);

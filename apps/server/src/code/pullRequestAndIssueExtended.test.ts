@@ -5,7 +5,7 @@ import {
   decodeAggregateVersion,
   decodeCodeCheckoutId,
   decodeCodeProjectPullRequestMergeRecorded,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProjectId,
   decodeProviderInstanceId,
   decodeWindowId,
@@ -38,7 +38,7 @@ const windowId = decodeWindowId("10000000-0000-4000-8000-000000000001");
 
 function makeThread(overrides: Partial<CodeThread> = {}): CodeThread {
   return {
-    id: decodeCodeThreadId("20000000-0000-4000-8000-000000000001"),
+    id: decodeThreadId("20000000-0000-4000-8000-000000000001"),
     projectId: decodeProjectId("30000000-0000-4000-8000-000000000001"),
     checkoutId: decodeCodeCheckoutId("40000000-0000-4000-8000-000000000001"),
     repositoryId: "repo-1" as CodeThread["repositoryId"],

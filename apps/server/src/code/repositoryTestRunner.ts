@@ -8,7 +8,7 @@ import {
   type CodeRepositoryTestDefinition,
   type CodeRepositoryTestOutput,
   type CodeRepositoryTestRun,
-  type CodeThreadId,
+  type ThreadId,
   type ProviderExecutionPolicy,
 } from "@octant/contracts";
 import { realpath as nodeRealpath } from "node:fs/promises";
@@ -56,7 +56,7 @@ export interface RepositoryTestRunInput {
   readonly runId?: string;
   readonly signal?: AbortSignal;
   readonly definition: CodeRepositoryTestDefinition;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly checkoutId: CodeCheckoutId;
   readonly checkoutRevision: string;
   readonly executionPolicy: ProviderExecutionPolicy;

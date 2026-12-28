@@ -7,12 +7,13 @@ import type {
   WorkspacePreset,
   WorkspacePresetSkillReport,
 } from "@octant/contracts/workspace-presets";
-import type { CodeCheckoutId, CodeThreadId } from "@octant/contracts/code";
+import type { ThreadId } from "@octant/contracts/thread-id";
+import type { CodeCheckoutId } from "@octant/contracts/code";
 import { useCallback, useEffect, useState } from "react";
 
 export interface WorkspacePresetsOptions {
   readonly enabled?: boolean;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly checkoutId?: CodeCheckoutId;
   readonly serverUrl?: string;
   readonly windowCapability?: string;

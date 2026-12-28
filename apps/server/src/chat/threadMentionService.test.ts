@@ -9,14 +9,12 @@ import {
   decodeProjectId,
   EventActor,
   THREAD_EXTERNAL_CONTENT_AGGREGATE,
-  decodeChatThreadId,
-  decodeCodeThreadId,
-  decodeWorkThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeMentionableThreadId,
   decodeWindowId,
   MAX_SIDE_CHAT_SOURCE_TRANSCRIPT_CHARACTERS,
   MAX_SIDE_CHAT_SOURCE_TRANSCRIPT_ENTRIES,
-  type ChatThreadId,
   type MentionableThreadId,
   type ThreadMentionTranscriptEntry,
   type UtcTimestamp,
@@ -104,7 +102,7 @@ function sideChatThreads(
   return {
     minted,
     ensure: vi.fn(
-      async ({ threadId, title }: { readonly threadId: ChatThreadId; readonly title: string }) => {
+      async ({ threadId, title }: { readonly threadId: ThreadId; readonly title: string }) => {
         if (minted.has(String(threadId))) return false;
         minted.set(String(threadId), title);
         if (options.failAfterMint) throw new Error("chat down");
@@ -126,7 +124,7 @@ function chatCommandSurface(): {
     { readonly version: number; providerInstanceId?: string; modelId?: string }
   >;
   readonly execute: (command: unknown) => Promise<unknown>;
-  readonly read: (threadId: ChatThreadId) => unknown;
+  readonly read: (threadId: ThreadId) => unknown;
 } {
   const threads = new Map<
     string,
@@ -163,7 +161,7 @@ function chatCommandSurface(): {
       }
       throw new Error(`unexpected command ${command.kind}`);
     },
-    read: (threadId: ChatThreadId) => {
+    read: (threadId: ThreadId) => {
       const existing = threads.get(String(threadId));
       return existing === undefined ? undefined : { thread: { id: String(threadId), ...existing } };
     },
@@ -256,7 +254,7 @@ describe("ThreadMentionService search", () => {
     await sidecars.record({
       sourceThreadId: chatThreadId,
       sourceMode: "chat",
-      sidecarThreadId: decodeChatThreadId("00000000-0000-4000-8000-000000000201"),
+      sidecarThreadId: decodeThreadId("00000000-0000-4000-8000-000000000201"),
       title: "Side Chat about Release notes",
       createdAt: "2026-08-14T10:00:00.000Z" as UtcTimestamp,
     });
@@ -276,7 +274,7 @@ describe("ThreadMentionService search", () => {
   });
 
   it("never lists a sidecar as itself mentionable", async () => {
-    const sidecarThreadId = decodeChatThreadId("00000000-0000-4000-8000-000000000201");
+    const sidecarThreadId = decodeThreadId("00000000-0000-4000-8000-000000000201");
     await sidecars.record({
       sourceThreadId: chatThreadId,
       sourceMode: "chat",
@@ -692,7 +690,7 @@ describe("ThreadMentionService Side Chat source", () => {
   });
 
   it("never offers a Side Chat as a thread another Chat may message", async () => {
-    const sidecarThreadId = decodeChatThreadId("00000000-0000-4000-8000-000000000201");
+    const sidecarThreadId = decodeThreadId("00000000-0000-4000-8000-000000000201");
     const sidecarMentionable = decodeMentionableThreadId(String(sidecarThreadId));
     await sidecars.record({
       sourceThreadId: workThreadId,
@@ -838,7 +836,7 @@ describe("ThreadMentionService side chat", () => {
     // no turn on the created thread can carry the source transcript.
     expect(sidecars.find(chatThreadId)).toBeUndefined();
     expect(
-      sidecars.findBySidecarThread(decodeChatThreadId("00000000-0000-4000-8000-000000000401")),
+      sidecars.findBySidecarThread(decodeThreadId("00000000-0000-4000-8000-000000000401")),
     ).toBeUndefined();
     // The claim still hides the thread it named, so the failed open leaves no
     // orphaned "Side Chat about …" row in Recents either.
@@ -1015,7 +1013,7 @@ describe("ThreadMentionService side chat", () => {
 });
 
 describe("createChatThreadMentionDirectory", () => {
-  const threadId = decodeChatThreadId("00000000-0000-4000-8000-000000000101");
+  const threadId = decodeThreadId("00000000-0000-4000-8000-000000000101");
 
   function chatView() {
     return {
@@ -1078,7 +1076,7 @@ describe("createChatThreadMentionDirectory", () => {
             modelId: "gpt-5" as never,
           },
           {
-            id: decodeChatThreadId("00000000-0000-4000-8000-000000000102"),
+            id: decodeThreadId("00000000-0000-4000-8000-000000000102"),
             title: "Archived",
             lifecycle: "archived",
             updatedAt: "2026-08-14T10:00:00.000Z" as UtcTimestamp,
@@ -1266,7 +1264,7 @@ describe("createChatThreadMentionDirectory", () => {
 });
 
 describe("createChatSideChatThreadFactory", () => {
-  const claimedThreadId = decodeChatThreadId("00000000-0000-4000-8000-000000000201");
+  const claimedThreadId = decodeThreadId("00000000-0000-4000-8000-000000000201");
 
   it("creates the claimed Chat thread and hands it the inherited selection", async () => {
     const execute = vi
@@ -1330,8 +1328,8 @@ describe("createChatSideChatThreadFactory", () => {
 });
 
 describe("createWorkThreadMentionDirectory", () => {
-  const openable = decodeWorkThreadId("00000000-0000-4000-8000-000000000301");
-  const archivedThreadId = decodeWorkThreadId("00000000-0000-4000-8000-000000000302");
+  const openable = decodeThreadId("00000000-0000-4000-8000-000000000301");
+  const archivedThreadId = decodeThreadId("00000000-0000-4000-8000-000000000302");
 
   function workThread(overrides: Record<string, unknown> = {}) {
     return {
@@ -1470,8 +1468,8 @@ describe("createWorkThreadMentionDirectory", () => {
 });
 
 describe("createCodeThreadMentionDirectory", () => {
-  const openable = decodeCodeThreadId("00000000-0000-4000-8000-000000000401");
-  const archivedThreadId = decodeCodeThreadId("00000000-0000-4000-8000-000000000402");
+  const openable = decodeThreadId("00000000-0000-4000-8000-000000000401");
+  const archivedThreadId = decodeThreadId("00000000-0000-4000-8000-000000000402");
   const operationId = "00000000-0000-4000-8000-000000000411" as never;
 
   function codeThread(overrides: Record<string, unknown> = {}) {
@@ -1723,7 +1721,7 @@ it("captures actual Work turn versions and authorized Code evidence hashes at th
   ]);
   expect(readEvidence).toHaveBeenCalledWith(
     windowId,
-    decodeCodeThreadId(String(chatThreadId)),
+    decodeThreadId(String(chatThreadId)),
     turnId,
     answerId,
   );

@@ -1,4 +1,4 @@
-import { decodeHostAnswer, type CodeThreadId, type ThreadWakeupMode } from "@octant/contracts";
+import { decodeHostAnswer, type ThreadId, type ThreadWakeupMode } from "@octant/contracts";
 import type { CodeThreadPullRequestWait } from "@octant/contracts/code-project-pull-request-switches";
 import type {
   ThreadWaitCommand,
@@ -8,8 +8,8 @@ import type {
 
 /** Reads and stops the pull requests a Code thread waits on between turns. */
 export interface ThreadWaitClient {
-  readonly waits: (threadId: CodeThreadId) => Promise<ReadonlyArray<CodeThreadPullRequestWait>>;
-  readonly stop: (threadId: CodeThreadId, wait: CodeThreadPullRequestWait) => Promise<boolean>;
+  readonly waits: (threadId: ThreadId) => Promise<ReadonlyArray<CodeThreadPullRequestWait>>;
+  readonly stop: (threadId: ThreadId, wait: CodeThreadPullRequestWait) => Promise<boolean>;
 }
 
 /** Reads and acts on everything an idle Work or Code thread waits on. */
@@ -110,7 +110,7 @@ export function createUnifiedThreadWaitsClient(options: {
       call(`/api/thread-wakeups?${wakeupQuery}`, { headers, cache: "no-store" }).then(async (res) =>
         res.ok ? decodeHostAnswer(ThreadWakeupList)(await res.json()).wakeups : [],
       ),
-      mode === "code" ? legacyPullRequests.waits(threadId as CodeThreadId) : Promise.resolve([]),
+      mode === "code" ? legacyPullRequests.waits(threadId as ThreadId) : Promise.resolve([]),
     ]);
     const live = liveRes.status === "fulfilled" ? liveRes.value : undefined;
     return {

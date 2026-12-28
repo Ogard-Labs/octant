@@ -1,4 +1,4 @@
-import { decodeCodeThreadId, decodeProjectId, decodeProviderInstanceId } from "@octant/contracts";
+import { decodeThreadId, decodeProjectId, decodeProviderInstanceId } from "@octant/contracts";
 import { decodeThreadPendingRequest, decodeWaitingAsk } from "@octant/contracts/pending-requests";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
@@ -39,7 +39,7 @@ it("jumps to a local Browser approval while Code still reports a running turn", 
     workThreads: [],
     codeThreads: [
       {
-        threadId: decodeCodeThreadId(ask.threadId),
+        threadId: decodeThreadId(ask.threadId),
         title: ask.threadTitle,
         projectId: decodeProjectId(pendingIds.project),
         executionPolicy: "approval-gated",

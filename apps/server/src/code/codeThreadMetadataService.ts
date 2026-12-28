@@ -11,7 +11,7 @@ import {
   type CodeThreadCheckState,
   type CodeThreadChangedFileState,
   type CodeThreadChildAgentSummary,
-  type CodeThreadId,
+  type ThreadId,
   type CodeThreadLinkedPullRequest,
   type ThreadGitlabForgeReference,
   type CodeThreadMetadataRecovery,
@@ -47,7 +47,7 @@ export type CodeThreadOperationHistory =
   | { readonly status: "rebuild-required" };
 
 export interface CodeThreadOperationHistorySource {
-  read(threadId: CodeThreadId): CodeThreadOperationHistory | Promise<CodeThreadOperationHistory>;
+  read(threadId: ThreadId): CodeThreadOperationHistory | Promise<CodeThreadOperationHistory>;
 }
 
 /**
@@ -72,7 +72,7 @@ export type CodeGitWorktreeObservation =
 
 export interface CodeGitWorktreeSource {
   observe(input: {
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly checkoutId: CodeCheckoutId;
     readonly deliveryTarget: CodeDeliveryTarget;
   }): CodeGitWorktreeObservation | Promise<CodeGitWorktreeObservation>;
@@ -101,7 +101,7 @@ export type CodeGithubMetadataObservation =
 
 export interface CodeGithubMetadataSource {
   observe(input: {
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly deliveryTarget: CodeDeliveryTarget;
   }): CodeGithubMetadataObservation | Promise<CodeGithubMetadataObservation>;
 }
@@ -191,7 +191,7 @@ export class CodeThreadMetadataService {
    * Read the already batched history synchronously, without a promise chain
    * per card or a live Git or forge observation.
    */
-  threadListFields(thread: CodeThread, read: (id: CodeThreadId) => CodeThreadOperationHistory) {
+  threadListFields(thread: CodeThread, read: (id: ThreadId) => CodeThreadOperationHistory) {
     let history: CodeThreadOperationHistory;
     try {
       history = read(thread.id);
@@ -212,7 +212,7 @@ export class CodeThreadMetadataService {
    */
   coordinatorEvidence(
     thread: CodeThread,
-    read: (id: CodeThreadId) => CodeThreadOperationHistory,
+    read: (id: ThreadId) => CodeThreadOperationHistory,
   ):
     | {
         readonly pullRequest?: {
@@ -343,7 +343,7 @@ export class CodeThreadMetadataService {
     });
   }
 
-  async #readHistory(threadId: CodeThreadId): Promise<CodeThreadOperationHistory> {
+  async #readHistory(threadId: ThreadId): Promise<CodeThreadOperationHistory> {
     try {
       return await this.#history.read(threadId);
     } catch {

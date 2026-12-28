@@ -2,13 +2,13 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  decodeCodeThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeCodeThread,
   decodeCodePlannerProposalOutcome,
   decodeProjectId,
   type CodePlannerThreadCreation,
   type CodeThread,
-  type CodeThreadId,
   type Project,
   type ProjectId,
   type WindowId,
@@ -84,7 +84,7 @@ function fixture(options?: FixtureOptions): {
     lifecycle: options?.projectLifecycle ?? "active",
   } as unknown as Project;
   const thread = {
-    id: decodeCodeThreadId(ids.thread),
+    id: decodeThreadId(ids.thread),
     projectId: decodeProjectId(options?.threadProjectId ?? ids.project),
     lifecycle: options?.threadLifecycle ?? "active",
     providerInstanceId: ids.provider,
@@ -96,7 +96,7 @@ function fixture(options?: FixtureOptions): {
     journal,
     readProject: (projectId: ProjectId) =>
       String(projectId) === ids.project ? project : undefined,
-    readCodeThread: (threadId: CodeThreadId) => createdThreads.get(String(threadId)),
+    readCodeThread: (threadId: ThreadId) => createdThreads.get(String(threadId)),
     readCodeThreads: () => [...createdThreads.values()],
   } as unknown as PersistenceService;
   const created: Array<CodePlannerThreadCreation> = [];
@@ -131,7 +131,7 @@ function fixture(options?: FixtureOptions): {
 }
 
 const projectId = decodeProjectId(ids.project);
-const threadId = decodeCodeThreadId(ids.thread);
+const threadId = decodeThreadId(ids.thread);
 const windowId = ids.window as WindowId;
 
 function designate(service: CodePlannerService) {
@@ -217,7 +217,7 @@ describe("planner designation", () => {
     for (let index = 0; index < 4; index += 1) {
       const id = `20000000-0000-4000-8000-0000000001${String(index).padStart(2, "0")}`;
       createdThreads.set(id, {
-        id: decodeCodeThreadId(id),
+        id: decodeThreadId(id),
         projectId,
         lifecycle: "active",
         coordinator: true,
@@ -277,7 +277,7 @@ describe("planner board access", () => {
   it("refuses the board to a thread that is not the designated planner", async () => {
     const { service } = fixture();
     await designate(service);
-    const scope = service.boardScope(decodeCodeThreadId(ids.otherThread));
+    const scope = service.boardScope(decodeThreadId(ids.otherThread));
     expect(scope).toMatchObject({ status: "refused" });
   });
 });
@@ -742,7 +742,7 @@ describe("planner work proposals", () => {
         pending = response;
         return response;
       },
-      thread: async (id: CodeThreadId) => {
+      thread: async (id: ThreadId) => {
         readIds.push(String(id));
         const found = world.persistence.readCodeThread(id);
         if (found === undefined) throw new Error("HTTP404: submitted task is not present yet");
@@ -1097,9 +1097,9 @@ describe("planner work proposals", () => {
     const depId = "20000000-0000-4000-8000-000000000055";
     const depBranch = "octant/prereq-worker";
     const prereq = {
-      id: decodeCodeThreadId(depId),
+      id: decodeThreadId(depId),
       projectId: decodeProjectId(ids.project),
-      coordinatorThreadId: decodeCodeThreadId(ids.thread),
+      coordinatorThreadId: decodeThreadId(ids.thread),
       lifecycle: "active",
       deliveryTarget: {
         branchIntent: depBranch,

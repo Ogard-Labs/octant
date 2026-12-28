@@ -18,7 +18,8 @@ import { createPersonMemoryAccess } from "../personMemory/personMemoryAccess";
 import { videoOfferDecisionRules } from "../video/videoOfferDecisionRules";
 import {
   DEFAULT_THREAD_TOOL_STEPS_PER_TURN,
-  decodeChatThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeEventActor,
   decodeSideTaskReportOwed,
   type MessageSender,
@@ -117,7 +118,6 @@ import {
   type AggregateVersion,
   type CapacityReservationId,
   type ChatSettings,
-  type ChatThreadId,
   type ChatTurnId,
   type ContextInspectorSnapshot,
   type ContextSummaryId,
@@ -246,7 +246,7 @@ const now = "2026-07-19T22:10:00.000Z";
  */
 async function finishParkedTurn(
   service: { execute: ChatService["execute"]; read: ChatService["read"] },
-  threadId: ChatThreadId,
+  threadId: ThreadId,
 ): Promise<void> {
   const window = decodeWindowId("84000000-0000-4000-8000-0000000000ff");
   await until(() => {
@@ -377,7 +377,7 @@ function openFixture(options?: {
   readonly accountSessionCarrier?: ChatServiceOptions["accountSessionCarrier"];
   readonly connectorHistory?: ChatServiceOptions["connectorHistory"];
   readonly onUsageLimitHandedOff?: ChatServiceOptions["onUsageLimitHandedOff"];
-  readonly beforeAttachmentPurge?: (threadId: ChatThreadId) => Promise<void>;
+  readonly beforeAttachmentPurge?: (threadId: ThreadId) => Promise<void>;
   readonly nativeConversation?: boolean;
   readonly toolCatalogContinuation?: ProviderDriver["toolCatalogContinuation"];
   /** The provider keeps durable sessions the host can always rebuild, as Octant Harness does. */
@@ -411,7 +411,7 @@ function openFixture(options?: {
   /** How long a Stop on a shared-process provider waits for the runtime to confirm it. */
   readonly stopConfirmationMs?: number;
   readonly hiddenThreadIds?: () => ReadonlySet<string>;
-  readonly navigatorThreadId?: () => ChatThreadId | undefined;
+  readonly navigatorThreadId?: () => ThreadId | undefined;
   readonly octantInstructionBlocks?: ChatServiceOptions["octantInstructionBlocks"];
   readonly personMemoryBlock?: ChatServiceOptions["personMemoryBlock"];
   readonly markTurnTyped?: ChatServiceOptions["markTurnTyped"];
@@ -420,7 +420,7 @@ function openFixture(options?: {
   readonly awaitsHarnessApproval?: (threadId: string) => boolean;
   readonly resolveSideChatReturns?: import("./sideChatReturn").SideChatReturnResolver;
   readonly resolveSideChatSourceContext?: (input: {
-    readonly sidecarThreadId: ChatThreadId;
+    readonly sidecarThreadId: ThreadId;
     readonly windowId?: WindowId;
   }) => Promise<import("./chatService").SideChatSourceContext | undefined>;
   readonly resolveThreadMentionContext?: (input: {
@@ -647,7 +647,7 @@ function openFixture(options?: {
         : { agentEligibleModels: options.agentEligibleDefaults }),
     }),
     readChatSettings: () => readChatSettings(connection),
-    readChatThread: (threadId: ChatThreadId) => readChatThreadView(connection, threadId)?.thread,
+    readChatThread: (threadId: ThreadId) => readChatThreadView(connection, threadId)?.thread,
     readChatThreads: () => {
       const rows = connection
         .prepare(
@@ -660,9 +660,9 @@ function openFixture(options?: {
       readChatNavigation(connection, options),
     readArchivedChatThreads: (options: Parameters<typeof readArchivedChatThreads>[1]) =>
       readArchivedChatThreads(connection, options),
-    readChatThreadView: (threadId: ChatThreadId) => readChatThreadView(connection, threadId),
+    readChatThreadView: (threadId: ThreadId) => readChatThreadView(connection, threadId),
     readChatThreadWindow: (
-      threadId: ChatThreadId,
+      threadId: ThreadId,
       request: Parameters<PersistenceService["readChatThreadWindow"]>[1],
     ) => readChatThreadWindow(connection, threadId, request),
     readChatContent: (contentId: string) => readChatContent(connection, contentId),
@@ -1871,8 +1871,7 @@ describe("ChatService", () => {
         narrate: narrationDecision,
       },
       authorizeScope: async (_scope, kind, id) =>
-        kind === "chat-thread" &&
-        service.read(decodeChatThreadId(id)).thread.lifecycle === "active",
+        kind === "chat-thread" && service.read(decodeThreadId(id)).thread.lifecycle === "active",
       listImageProfiles: () => listEligibleImageProfiles([profile]),
       windowAuthorityStore,
       now: Date.now,
@@ -2275,7 +2274,7 @@ describe("ChatService", () => {
 
   it("honors a pre-admitted thread id for linked Chat creation", async () => {
     const { service } = openFixture();
-    const threadId = "84000000-0000-4000-8000-000000000099" as ChatThreadId;
+    const threadId = "84000000-0000-4000-8000-000000000099" as ThreadId;
 
     const created = await service.execute({
       kind: "create-chat-thread",
@@ -2426,7 +2425,7 @@ describe("ChatService", () => {
     const newest = await archive("Newest");
     hidden.add(String(await archive("Side Chat about Newest")));
 
-    const pin = (threadId: ChatThreadId, pinned: boolean) =>
+    const pin = (threadId: ThreadId, pinned: boolean) =>
       service.execute({
         kind: "pin-chat-thread",
         threadId,
@@ -2540,7 +2539,7 @@ describe("ChatService", () => {
   it("caps transcript search from visible matches after excluding hidden sidecars", async () => {
     const hidden = new Set<string>();
     const { service } = openFixture({ hiddenThreadIds: () => hidden });
-    const visibleThreadIds: ChatThreadId[] = [];
+    const visibleThreadIds: ThreadId[] = [];
     for (let index = 0; index < 55; index += 1) {
       const created = await service.execute({
         kind: "create-chat-thread",
@@ -4554,7 +4553,7 @@ describe("ChatService", () => {
 
       await expect(fixture.service.execute(branchCommand)).rejects.toThrow();
       vi.mocked(journal.append).mockRestore();
-      expect(() => fixture.service.read(decodeChatThreadId(branchThreadId))).toThrow();
+      expect(() => fixture.service.read(decodeThreadId(branchThreadId))).toThrow();
 
       const branched = await fixture.service.execute(branchCommand);
       if (branched.kind !== "thread-created") throw new Error("Expected thread-created result.");
@@ -8642,7 +8641,7 @@ describe("ChatService", () => {
 
   it("releases queued attachment ownership before deleting the thread without holding admission", async () => {
     let waitingAdmission: Promise<void> | undefined;
-    const beforeAttachmentPurge = vi.fn(async (threadId: ChatThreadId) => {
+    const beforeAttachmentPurge = vi.fn(async (threadId: ThreadId) => {
       expect(persistence.readChatThread(threadId)?.lifecycle).toBe("deleting");
       expect(attachmentStore.isQueued(threadId, decodeChatAttachmentId(ids.attachment))).toBe(true);
       if (waitingAdmission === undefined) throw new Error("Expected a send waiting on admission.");
@@ -12718,7 +12717,7 @@ describe("ChatService", () => {
         modelId: "model-a",
       });
       removed = true;
-      const branchThreadId = "84000000-0000-4000-8000-0000000000b3" as ChatThreadId;
+      const branchThreadId = "84000000-0000-4000-8000-0000000000b3" as ThreadId;
 
       // The branch's next turn runs on the thread's own, working provider and
       // plans its history again from the journal, so the gone provider's
@@ -12835,7 +12834,7 @@ describe("ChatService", () => {
         prompt: "Only question",
       });
       if (sent.kind !== "turn-created") throw new Error("Expected turn-created result.");
-      const branchThreadId = "84000000-0000-4000-8000-0000000000b1" as ChatThreadId;
+      const branchThreadId = "84000000-0000-4000-8000-0000000000b1" as ThreadId;
 
       await expect(
         service.execute({
@@ -13572,7 +13571,7 @@ describe("completing and snoozing a Chat thread", () => {
   });
 
   it("keeps Navigator out of automatic settling and archiving after binding", async () => {
-    let bound: ChatThreadId | undefined;
+    let bound: ThreadId | undefined;
     const { service, persistence } = openFixture({ navigatorThreadId: () => bound });
     const thread = await createThread(service);
     bound = thread.id;
@@ -13625,7 +13624,7 @@ describe("pinning a Chat thread to the sidebar", () => {
     return created.thread;
   }
 
-  const setPin = (service: ChatService, threadId: ChatThreadId, pinned: boolean) =>
+  const setPin = (service: ChatService, threadId: ThreadId, pinned: boolean) =>
     service.execute({
       kind: "pin-chat-thread",
       threadId,
@@ -13635,7 +13634,7 @@ describe("pinning a Chat thread to the sidebar", () => {
 
   const navigationRow = (
     connection: Parameters<typeof readChatNavigation>[0],
-    threadId: ChatThreadId,
+    threadId: ThreadId,
   ) => readChatNavigation(connection).find((row) => row.id === threadId);
 
   it("pins a thread, shows the pin on its navigation row, and erases it on unpin rather than storing a false", async () => {
@@ -13762,7 +13761,7 @@ describe("pinning a Chat thread to the sidebar", () => {
     await expect(
       service.execute({
         kind: "pin-chat-thread",
-        threadId: decodeChatThreadId("84000000-0000-4000-8000-0000000000ee"),
+        threadId: decodeThreadId("84000000-0000-4000-8000-0000000000ee"),
         expectedVersion: 1,
         pinned: true,
       }),
@@ -15341,7 +15340,7 @@ describe("a Chat thread made from a thread marked with outside content", () => {
     return { sourceId: created.thread.id, turnId: sent.turn.id };
   }
 
-  function markThread(fixture: ReturnType<typeof openFixture>, threadId: ChatThreadId) {
+  function markThread(fixture: ReturnType<typeof openFixture>, threadId: ThreadId) {
     return fixture.ingestions.record({
       threadId,
       provenance: { origin: "tool-result", sourceLabel: "web-fetch" },
@@ -15373,7 +15372,7 @@ describe("a Chat thread made from a thread marked with outside content", () => {
   async function branch(
     fixture: ReturnType<typeof openFixture>,
     source: Awaited<ReturnType<typeof sourceWithTurn>>,
-    branchThreadId: ChatThreadId,
+    branchThreadId: ThreadId,
   ) {
     return fixture.service.execute({
       kind: "branch-chat-thread",
@@ -15385,7 +15384,7 @@ describe("a Chat thread made from a thread marked with outside content", () => {
     });
   }
 
-  const branchThreadId = "84000000-0000-4000-8000-0000000000c1" as ChatThreadId;
+  const branchThreadId = "84000000-0000-4000-8000-0000000000c1" as ThreadId;
 
   it("marks a branch before the branch exists, naming the thread and turn it came from", async () => {
     const fixture = openFixture();
@@ -15549,7 +15548,7 @@ describe("a Chat thread made from a thread marked with outside content", () => {
   describe("a follow-up suggested on a marked thread", () => {
     const followUpThreadId = "84000000-0000-4000-8000-0000000000c2";
 
-    function followUp(fixture: ReturnType<typeof openFixture>, sourceId: ChatThreadId) {
+    function followUp(fixture: ReturnType<typeof openFixture>, sourceId: ThreadId) {
       return createFollowUp(
         {
           chat: fixture.service,
@@ -15694,7 +15693,7 @@ describe("handing a Chat conversation to a new provider session", () => {
 
   async function moveTo(
     fixture: ReturnType<typeof openFixture>,
-    threadId: ChatThreadId,
+    threadId: ThreadId,
     providerInstanceId: string,
   ) {
     await fixture.service.execute({
@@ -15708,7 +15707,7 @@ describe("handing a Chat conversation to a new provider session", () => {
 
   const sendFollowUp = (
     fixture: ReturnType<typeof openFixture>,
-    threadId: ChatThreadId,
+    threadId: ThreadId,
     prompt = "Continue",
   ) =>
     fixture.service.execute({
@@ -15718,7 +15717,7 @@ describe("handing a Chat conversation to a new provider session", () => {
       prompt,
     });
 
-  const lastAttempt = (fixture: ReturnType<typeof openFixture>, threadId: ChatThreadId) =>
+  const lastAttempt = (fixture: ReturnType<typeof openFixture>, threadId: ThreadId) =>
     fixture.service.read(threadId).turns.at(-1)?.attempts.at(-1);
 
   it("sends a follow-up without the host-run Canvas when the saved session's tools lack it, rather than failing for a handoff no one can choose", async () => {
@@ -15826,7 +15825,7 @@ describe("handing a Chat conversation to a new provider session", () => {
             supports: () => supports,
             read: (reference) =>
               store.read({
-                chatThreadId: decodeChatThreadId(reference.source.threadId),
+                chatThreadId: decodeThreadId(reference.source.threadId),
                 chatAttachmentId: decodeChatAttachmentId(reference.source.attachmentId),
                 displayName: reference.displayName,
                 size: reference.byteLength,
@@ -15868,7 +15867,7 @@ describe("handing a Chat conversation to a new provider session", () => {
           supports: () => true,
           read: (reference) =>
             store.read({
-              chatThreadId: decodeChatThreadId(reference.source.threadId),
+              chatThreadId: decodeThreadId(reference.source.threadId),
               chatAttachmentId: decodeChatAttachmentId(reference.source.attachmentId),
               displayName: reference.displayName,
               size: reference.byteLength,
@@ -16077,7 +16076,7 @@ describe("handing a Chat conversation to a new provider session", () => {
       }),
     ).toMatchObject({ kind: "recorded" });
     await sendFollowUp(fixture, sourceId, "Follow up on the connector result");
-    const branchAt = async (threadId: ChatThreadId, position: number) => {
+    const branchAt = async (threadId: ThreadId, position: number) => {
       const view = fixture.service.read(threadId);
       const turn = view.turns[position];
       if (turn === undefined) throw new Error("Expected a source turn");
@@ -16279,7 +16278,7 @@ describe("handing a Chat conversation to a new provider session", () => {
     const person = decodeEventActor({ kind: "local-user", actorId: ids.actor });
     const moveAccount = (
       fixture: ReturnType<typeof openFixture>,
-      threadId: ChatThreadId,
+      threadId: ThreadId,
       context?: Parameters<typeof fixture.service.execute>[1],
     ) =>
       fixture.service.execute(
@@ -16447,7 +16446,7 @@ describe("handing a Chat conversation to a new provider session", () => {
 
     const setHandoff = (
       fixture: ReturnType<typeof openFixture>,
-      threadId: ChatThreadId,
+      threadId: ThreadId,
       providerInstanceId: string | undefined,
       continuesTurn?: boolean,
     ) =>
@@ -16857,7 +16856,7 @@ describe("handing a Chat conversation to a new provider session", () => {
       resolveSideChatSourceContext: (input) =>
         resolveSideChatSourceContext(
           {
-            findSidecar: (id) => sidecars.findBySidecarThread(decodeChatThreadId(id)),
+            findSidecar: (id) => sidecars.findBySidecarThread(decodeThreadId(id)),
             resolveSource: (window, id) => mentions.resolveSideChatSource(window, id),
             readState: async () => ({}),
             marks: {
@@ -17087,7 +17086,7 @@ describe("handing a Chat conversation to a new provider session", () => {
   });
 
   describe("branching a conversation that a provider keeps in its own session", () => {
-    const branchThreadId = "84000000-0000-4000-8000-0000000000d1" as ChatThreadId;
+    const branchThreadId = "84000000-0000-4000-8000-0000000000d1" as ThreadId;
 
     async function twoTurns(fixture: ReturnType<typeof openFixture>) {
       const threadId = await answeredThread(fixture);
@@ -17099,7 +17098,7 @@ describe("handing a Chat conversation to a new provider session", () => {
 
     const branchAt = (
       fixture: ReturnType<typeof openFixture>,
-      source: { readonly threadId: ChatThreadId; readonly firstTurnId: ChatTurnId },
+      source: { readonly threadId: ThreadId; readonly firstTurnId: ChatTurnId },
     ) =>
       fixture.service.execute({
         kind: "branch-chat-thread",
@@ -17285,7 +17284,7 @@ describe("person-returned Side Chat admission", () => {
       resolveSideChatSourceContext: (input) =>
         resolveSideChatSourceContext(
           {
-            findSidecar: (id) => registry.findBySidecarThread(id as ChatThreadId),
+            findSidecar: (id) => registry.findBySidecarThread(id as ThreadId),
             resolveSource: (window, id) => mentions.resolveSideChatSource(window, id),
             readState: async () => ({}),
             readSourceVersion: async (window, id) =>
@@ -17685,7 +17684,7 @@ describe("continuing a Chat answer a restart cut off", () => {
     // Recovery admits a background turn; let it release its files before
     // afterEach removes the fixture, including tests that only assert admission.
     for (const continued of recovery.continued) {
-      await until(() => !fixture.service.isTurnActive(decodeChatThreadId(continued.threadId)));
+      await until(() => !fixture.service.isTurnActive(decodeThreadId(continued.threadId)));
     }
     return { cutOff, recovery, releaseQueue };
   }
@@ -18498,7 +18497,7 @@ describe("moving a personal conversation", () => {
         status: "available",
       });
       await laptop.stop();
-      const id = decodeChatThreadId(done.destinationThreadId);
+      const id = decodeThreadId(done.destinationThreadId);
       const { service, fakeDriver } = box.local;
       const next = {
         kind: "send-chat-turn",
@@ -18631,7 +18630,7 @@ describe("moving a personal conversation", () => {
     expect(JSON.stringify(reviewed)).not.toContain("Quoted evidence.");
     const result = await command(await confirm());
     if (result.status !== "complete") throw Error(JSON.stringify(result));
-    const id = decodeChatThreadId(result.destinationThreadId);
+    const id = decodeThreadId(result.destinationThreadId);
     const copy = box.service.read(id);
     const citation = copy.citations[0];
     if (!citation?.snippetRef) throw Error("Missing copied snippet.");
@@ -18661,7 +18660,7 @@ describe("moving a personal conversation", () => {
     });
     if (returned.status !== "complete") throw Error(JSON.stringify(returned));
     expect(
-      laptop.service.read(decodeChatThreadId(returned.destinationThreadId)).citations,
+      laptop.service.read(decodeThreadId(returned.destinationThreadId)).citations,
     ).toMatchObject([{ sourceUrl: url }]);
   });
 
@@ -18672,7 +18671,7 @@ describe("moving a personal conversation", () => {
     if (!attempt) throw Error("Missing test attempt");
     const imported = await box.service.importMovedThread({
       moveId: "91110000-0000-4000-8000-000000000001",
-      threadId: decodeChatThreadId("92220000-0000-4000-8000-000000000001"),
+      threadId: decodeThreadId("92220000-0000-4000-8000-000000000001"),
       title: "Notes",
       externalContentIngested: true,
       turns: [
@@ -18690,7 +18689,7 @@ describe("moving a personal conversation", () => {
     if (review.status !== "preview") throw Error("Missing research preview");
     const moved = await back({ kind: "confirm", ...target, review: review.review });
     if (moved.status !== "complete") throw Error(JSON.stringify(moved));
-    const arrived = laptop.service.read(decodeChatThreadId(moved.destinationThreadId)).turns[0]
+    const arrived = laptop.service.read(decodeThreadId(moved.destinationThreadId)).turns[0]
       ?.attempts[0];
     expect(arrived?.responseRefs).toHaveLength(1);
     if (!arrived?.researchRef) throw Error("Missing research");
@@ -18739,7 +18738,7 @@ describe("moving a personal conversation", () => {
     access.concurrentActivation = true;
     const result = await command(await confirm());
     if (result.status !== "complete") throw Error(JSON.stringify(result));
-    const id = decodeChatThreadId(result.destinationThreadId);
+    const id = decodeThreadId(result.destinationThreadId);
     const view = box.service.read(id);
     expect(view.attachments).toHaveLength(1);
     const copy = view.attachments[0];
@@ -18758,7 +18757,7 @@ describe("moving a personal conversation", () => {
       review: review.review,
     });
     if (returned.status !== "complete") throw Error(JSON.stringify(returned));
-    const arrived = decodeChatThreadId(returned.destinationThreadId);
+    const arrived = decodeThreadId(returned.destinationThreadId);
     const saved = laptop.service.read(arrived).attachments[0];
     if (!saved) throw Error("Missing returned attachment.");
     expect(Buffer.from(await laptop.service.readAttachment(arrived, saved.id))).toEqual(bytes);
@@ -18805,7 +18804,7 @@ describe("moving a personal conversation", () => {
     expect(box.persistence.readChatThreads()).toHaveLength(0);
     const result = await command(await confirm());
     if (result.status !== "complete") throw Error(JSON.stringify(result));
-    const id = decodeChatThreadId(result.destinationThreadId);
+    const id = decodeThreadId(result.destinationThreadId);
     const copy = box.service.read(id).turns[1]?.attachmentIds[0];
     if (!copy) throw Error("Missing image");
     expect(Buffer.from(await box.service.readAttachment(id, copy))).toEqual(png);
@@ -18990,7 +18989,7 @@ describe("moving a personal conversation", () => {
     if (receipt.status !== "complete") throw new Error(JSON.stringify(receipt));
     expect(await back(inspect)).toMatchObject({ status: "complete" });
     await expect(send()).rejects.toThrow(/moved|moving/i);
-    const local = decodeChatThreadId(receipt.destinationThreadId);
+    const local = decodeThreadId(receipt.destinationThreadId);
     const view = laptop.service.read(local);
     expect(view.contents.some((entry) => entry.body === "Summarize our work")).toBe(true);
     await laptop.service.execute(
@@ -19023,7 +19022,7 @@ describe("moving a personal conversation", () => {
     const receipt = await command(request);
     if (receipt.status !== "complete" || !receipt.nextChat)
       throw new Error("Missing turn receipt.");
-    const id = decodeChatThreadId(receipt.destinationThreadId);
+    const id = decodeThreadId(receipt.destinationThreadId);
     expect(box.service.read(id).thread.version).toBe(receipt.nextChat.expectedVersion);
     expect(box.fakeDriver.sentTurns).toHaveLength(0);
     for (const duplicate of [
@@ -19074,7 +19073,7 @@ describe("moving a personal conversation", () => {
     expect(result.nextChat).toBeUndefined();
     expect(await command({ kind: "retry", threadId })).toEqual(result);
     expect(box.persistence.readChatThreads()).toHaveLength(1);
-    const moved = box.service.read(decodeChatThreadId(result.destinationThreadId));
+    const moved = box.service.read(decodeThreadId(result.destinationThreadId));
     const original = laptop.service.read(threadId);
     expect(
       laptop.service.settleInactiveThread(threadId, {
@@ -19140,7 +19139,7 @@ describe("moving a personal conversation", () => {
     expect(await command({ kind: "retry", threadId })).toEqual(result);
     await expect(send()).rejects.toThrow(/moved|moving/i);
     expect(box.persistence.readChatThreads()).toHaveLength(1);
-    const id = decodeChatThreadId(result.destinationThreadId);
+    const id = decodeThreadId(result.destinationThreadId);
     const view = box.service.read(id);
     const [copy] = view.attachments;
     if (!copy) throw Error("The moved attachment was lost");
@@ -19229,7 +19228,7 @@ describe("the model a Chat thread's agents run on", () => {
   /** A change from the person unless `from` names another caller, absent included. */
   const setChoice = (
     service: ChatService,
-    threadId: ChatThreadId,
+    threadId: ThreadId,
     helperModel: ChatThread["helperModel"],
     options: {
       readonly from?: Parameters<ChatService["execute"]>[1];

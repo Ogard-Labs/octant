@@ -1,10 +1,10 @@
 import {
-  decodeCodeThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeUtcTimestamp,
   type CodeProjectPullRequestDetailQuery,
   type CodeProjectPullRequestWorkThreadCommand,
   type CodeProjectPullRequestWorkThreadOutcome,
-  type CodeThreadId,
   type CreateManagedCodeThreadCommand,
   type EventActor,
   type PermissionPersistence,
@@ -88,7 +88,7 @@ export interface PullRequestWorkThreadServiceDeps {
     actor: EventActor | undefined,
     signal: AbortSignal,
   ) => Promise<
-    | Readonly<{ status: "created"; threadId: CodeThreadId }>
+    | Readonly<{ status: "created"; threadId: ThreadId }>
     | Readonly<{
         status: "failed";
         reason: "branch-collision" | "worktree-failed" | "failed";
@@ -345,7 +345,7 @@ export class CodeProjectPullRequestWorkThreadService {
       };
     }
 
-    const threadId = decodeCodeThreadId(this.#deps.uuid());
+    const threadId = decodeThreadId(this.#deps.uuid());
     const shortId = String(threadId).replace(/-/g, "").slice(0, 8);
 
     const fetched = await this.#deps.git.fetchPullRequestHead(

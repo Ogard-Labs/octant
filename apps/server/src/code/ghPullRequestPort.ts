@@ -10,7 +10,7 @@ import {
   type CodeProjectPullRequestMergeMethod,
   type CodePullRequestReactionContent,
   type CodePullRequestReactionGroup,
-  type CodeThreadId,
+  type ThreadId,
   type PullRequestCheckCounts,
   type PullRequestCheckItem,
   type PullRequestMerging,
@@ -157,7 +157,7 @@ const PR_VIEW_FIELDS = [
 export class GhPullRequestPort implements ForgePullRequestPort {
   readonly #command: GhCommandPort;
   readonly #resolveTarget: (
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     checkoutId?: CodeCheckoutId,
   ) => Promise<ForgeDeliveryTarget | undefined>;
   readonly #environment: NodeJS.ProcessEnv;
@@ -165,7 +165,7 @@ export class GhPullRequestPort implements ForgePullRequestPort {
   constructor(options: {
     readonly command: GhCommandPort;
     readonly resolveTarget: (
-      threadId: CodeThreadId,
+      threadId: ThreadId,
       checkoutId?: CodeCheckoutId,
     ) => Promise<ForgeDeliveryTarget | undefined>;
     readonly inheritedEnvironment?: NodeJS.ProcessEnv;
@@ -342,7 +342,7 @@ export class GhPullRequestPort implements ForgePullRequestPort {
    * and reopening act on what this returns.
    */
   async locate(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     state: "open" | "closed",
     signal: AbortSignal,
     checkoutId?: CodeCheckoutId,
@@ -426,7 +426,7 @@ export class GhPullRequestPort implements ForgePullRequestPort {
    */
   async observeReview(
     request: {
-      readonly threadId: CodeThreadId;
+      readonly threadId: ThreadId;
       readonly checkoutId?: CodeCheckoutId;
       readonly maxDiffBytes: number;
     },

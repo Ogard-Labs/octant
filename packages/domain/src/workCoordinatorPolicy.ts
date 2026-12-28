@@ -12,7 +12,7 @@ import {
   type WorkCoordinatorProposal,
   type WorkCoordinatorStartInput,
   type WorkCoordinatorWorkerLevel,
-  type WorkThreadId,
+  type ThreadId,
 } from "@octant/contracts";
 import { coordinatorBoundsFor } from "./coordinatorPolicy";
 import { workAccessWithin } from "./guardrailPolicy";
@@ -35,10 +35,10 @@ export interface WorkCoordinatorProjectFacts {
 }
 
 export interface WorkCoordinatorThreadFacts {
-  readonly id: WorkThreadId;
+  readonly id: ThreadId;
   readonly projectId: ProjectId;
   readonly lifecycle: "active" | "archived" | "deleting" | "deleted";
-  readonly coordinatorThreadId?: WorkThreadId | undefined;
+  readonly coordinatorThreadId?: ThreadId | undefined;
 }
 
 export interface WorkCoordinatorRefusal<Reason extends string> {

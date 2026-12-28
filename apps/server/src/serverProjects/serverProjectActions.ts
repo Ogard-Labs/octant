@@ -3,12 +3,11 @@ import { posix } from "node:path";
 import { Schema } from "effect";
 import {
   AggregateVersion,
-  type CodeThreadId,
+  type ThreadId,
   type CodeCheckoutId,
   type ProjectId,
   type ProviderExecutionPolicy,
   type WindowId,
-  type WorkThreadId,
 } from "@octant/contracts";
 import type { ServerProject } from "@octant/contracts/server-projects";
 import type { ShieldServer } from "@octant/contracts/shield-servers";
@@ -57,7 +56,7 @@ status=$?; [ "$status" -eq 255 ] && status=254
 exit "$status"`;
 
 export interface ServerActionTask {
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly checkoutId: CodeCheckoutId;
   readonly root: string;
   readonly executionPolicy: ProviderExecutionPolicy;
@@ -65,7 +64,7 @@ export interface ServerActionTask {
   readonly current: () => boolean;
 }
 export interface ServerWorkActionTask {
-  readonly workThreadId: WorkThreadId;
+  readonly workThreadId: ThreadId;
   readonly root: string;
   readonly executionPolicy: ProviderExecutionPolicy;
   readonly authorityRevision: string;
@@ -83,7 +82,7 @@ export function createServerProjectActions(options: {
   readonly workTask?: (
     windowId: WindowId,
     projectId: ProjectId,
-    threadId: WorkThreadId,
+    threadId: ThreadId,
   ) => Promise<ServerWorkActionTask | undefined>;
 }): Pick<ProjectTerminalServiceOptions, "placeServerAction" | "suggestServerActions"> {
   const serverRevision = (project: ServerProject, server: ShieldServer) =>

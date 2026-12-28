@@ -1,6 +1,4 @@
-import { decodeUtcTimestamp, decodeWorkThreadId, type AggregateVersion } from "@octant/contracts";
-import { decodeChatThreadId } from "@octant/contracts/chat";
-import { decodeCodeThreadId } from "@octant/contracts/code";
+import { decodeUtcTimestamp, decodeThreadId, type AggregateVersion } from "@octant/contracts";
 import { reopenMayMarkSettleUndo } from "@octant/domain/thread-completion-policy";
 import type { OctantMode } from "@octant/contracts/modes";
 import { couldNot } from "../shell/windowNotice";
@@ -123,7 +121,7 @@ function senders(actions: ThreadRestShellActions) {
     change: RestStep,
     version?: AggregateVersion,
   ): Promise<RestOutcome> => {
-    const id = decodeCodeThreadId(threadId);
+    const id = decodeThreadId(threadId);
     switch (change.kind) {
       case "pin":
       case "unpin":
@@ -170,7 +168,7 @@ function senders(actions: ThreadRestShellActions) {
     change: RestStep,
     version?: AggregateVersion,
   ): Promise<RestOutcome> => {
-    const id = decodeChatThreadId(threadId);
+    const id = decodeThreadId(threadId);
     switch (change.kind) {
       case "pin":
       case "unpin":
@@ -210,7 +208,7 @@ function senders(actions: ThreadRestShellActions) {
     change: RestStep,
     version?: AggregateVersion,
   ): Promise<RestOutcome> => {
-    const workThreadId = decodeWorkThreadId(threadId);
+    const workThreadId = decodeThreadId(threadId);
     switch (change.kind) {
       case "pin":
       case "unpin":

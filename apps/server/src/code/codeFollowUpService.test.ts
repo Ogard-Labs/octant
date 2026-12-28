@@ -2,10 +2,10 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  decodeCodeThreadId,
+  decodeThreadId,
+  type ThreadId,
   type AggregateVersion,
   type CodeThread,
-  type CodeThreadId,
 } from "@octant/contracts";
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -57,7 +57,7 @@ function fixture(options?: { readonly lifecycle?: CodeThread["lifecycle"] }): {
     clock: () => now,
   });
   const codeThread = {
-    id: decodeCodeThreadId(ids.thread),
+    id: decodeThreadId(ids.thread),
     lifecycle: options?.lifecycle ?? "active",
     title: "Follow-up thread",
   } as unknown as CodeThread;
@@ -65,7 +65,7 @@ function fixture(options?: { readonly lifecycle?: CodeThread["lifecycle"] }): {
     connection,
     journal,
     projections: runtime.projections,
-    readCodeThread: (threadId: CodeThreadId) =>
+    readCodeThread: (threadId: ThreadId) =>
       String(threadId) === ids.thread ? codeThread : undefined,
     status: () => ({ state: "current", integrity: "ok" }),
   } as unknown as PersistenceService;
@@ -79,7 +79,7 @@ function fixture(options?: { readonly lifecycle?: CodeThread["lifecycle"] }): {
   };
 }
 
-const threadId = decodeCodeThreadId(ids.thread);
+const threadId = decodeThreadId(ids.thread);
 
 describe("CodeFollowUpService", () => {
   it("opens follow-up manually and reads it back durably", async () => {
@@ -95,7 +95,7 @@ describe("CodeFollowUpService", () => {
     expect(result.followUp.state).toBe("open");
     expect(result.followUp.origin).toBe("manual");
     expect(service.openForListedThreads([threadId])).toEqual(new Set([threadId]));
-    expect(service.openForListedThreads([decodeCodeThreadId(ids.triggerEvent)])).toEqual(new Set());
+    expect(service.openForListedThreads([decodeThreadId(ids.triggerEvent)])).toEqual(new Set());
 
     const view = service.read(threadId);
     expect(view.followUpVersion).toBe(1);
@@ -220,7 +220,7 @@ describe("CodeFollowUpService", () => {
     ).rejects.toMatchObject({ failure: { category: "invalid" } });
 
     const missing = fixture().service;
-    const other = decodeCodeThreadId("20000000-0000-4000-8000-0000000000ff");
+    const other = decodeThreadId("20000000-0000-4000-8000-0000000000ff");
     await expect(
       missing.execute({
         kind: "open-code-follow-up",

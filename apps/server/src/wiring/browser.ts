@@ -25,9 +25,9 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import {
   decodeAggregateVersion,
-  decodeCodeThreadId,
+  decodeThreadId,
+  type ThreadId,
   LOCAL_HOST_ID,
-  type CodeThreadId,
   type EventActor,
   type ProjectId,
   type RememberedBrowserTransfer,
@@ -35,7 +35,6 @@ import {
   type StoredBrowserProfile,
   sameToolActionAuthority,
   type WindowId,
-  type WorkThreadId,
 } from "@octant/contracts";
 import { Effect } from "effect";
 import { createHostPersonScopes, createPersonProjectReach } from "../hostPersonScope";
@@ -120,7 +119,7 @@ import {
 } from "../browser/browserSessionGrantJournal";
 import type { TerminalBrowserGrantId, ProviderExecutionPolicy } from "@octant/contracts";
 import type { BrowserSessionGrantee } from "@octant/contracts/browser-session-grants";
-import { decodeAgentRunId, decodeWorkThreadId, type AgentRun } from "@octant/contracts";
+import { decodeAgentRunId, type AgentRun } from "@octant/contracts";
 
 export type BrowserDependencies = Pick<ServerStart, "options" | "persistence"> &
   Pick<
@@ -536,8 +535,8 @@ export function wireBrowser(deps: BrowserDependencies) {
       strict: ({ threadId, projectId }) => {
         if (
           threadId !== undefined &&
-          (persistence.readCodeThread(threadId as CodeThreadId) !== undefined ||
-            workThreadProjection.read(threadId as WorkThreadId) !== undefined)
+          (persistence.readCodeThread(threadId as ThreadId) !== undefined ||
+            workThreadProjection.read(threadId as ThreadId) !== undefined)
         ) {
           return resolveThreadStrict(threadId);
         }
@@ -632,9 +631,7 @@ export function wireBrowser(deps: BrowserDependencies) {
           codeExecution:
             definition?.mode === "code"
               ? (() => {
-                  const thread = persistence.readCodeThread(
-                    decodeCodeThreadId(String(input.threadId)),
-                  );
+                  const thread = persistence.readCodeThread(decodeThreadId(String(input.threadId)));
                   return {
                     thread,
                     checkout:
@@ -806,8 +803,8 @@ export function wireBrowser(deps: BrowserDependencies) {
     const offeredPageIds = pageSessions.settleAtStart((page) => {
       const thread =
         page.mode === "work"
-          ? workThreadProjection.read(decodeWorkThreadId(page.threadId))
-          : persistence.readCodeThread(decodeCodeThreadId(page.threadId));
+          ? workThreadProjection.read(decodeThreadId(page.threadId))
+          : persistence.readCodeThread(decodeThreadId(page.threadId));
       return thread === undefined || thread.lifecycle !== "active";
     });
     onThreadArchived((threadId) => {
@@ -830,12 +827,12 @@ export function wireBrowser(deps: BrowserDependencies) {
         if (mode === "work") {
           // Below Full access the tool asks the one-use permission before it
           // dispatches; the service admits that only with its live answer.
-          const work = workThreadProjection.read(decodeWorkThreadId(String(threadId)));
+          const work = workThreadProjection.read(decodeThreadId(String(threadId)));
           return work?.lifecycle === "active"
             ? workThreadAccessOf(work.access).executionPolicy
             : undefined;
         }
-        const thread = persistence.readCodeThread(decodeCodeThreadId(String(threadId)));
+        const thread = persistence.readCodeThread(decodeThreadId(String(threadId)));
         return thread?.lifecycle === "active"
           ? codeSessionAuthority.effectiveThread(windowId, thread).executionPolicy
           : undefined;
@@ -866,7 +863,7 @@ export function wireBrowser(deps: BrowserDependencies) {
         const key = String(threadId);
         if (deps.hasUnattendedHostTurn?.(key) === true) return true;
         try {
-          const thread = persistence.readCodeThread(decodeCodeThreadId(key));
+          const thread = persistence.readCodeThread(decodeThreadId(key));
           return thread === undefined || !isCoordinatorHostTurn(windowId, thread);
         } catch {
           return true;

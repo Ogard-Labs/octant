@@ -4,7 +4,7 @@ import type { CodeClient } from "@octant/client-runtime/code-client";
 import type { CodeOperationResult } from "@octant/contracts/code-operations";
 import {
   decodeCodeTurnReviewCapture,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeCodeOperationId,
 } from "@octant/contracts";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -457,7 +457,7 @@ describe("CodeDiffPane", () => {
       return {
         state: "turn",
         checkoutId: capture.checkoutId,
-        threadId: decodeCodeThreadId(ids.thread),
+        threadId: decodeThreadId(ids.thread),
         operationId: decodeCodeOperationId(ids.operation),
         capture,
         text,

@@ -1,11 +1,11 @@
 import type {
   WindowId,
   WorkAccess,
-  WorkThreadId,
+  ThreadId,
   WorkTurnLookupResult,
   WorkTurnStreamFrame,
 } from "@octant/contracts";
-import { decodeWorkTurnRequestId } from "@octant/contracts";
+import { decodeThreadId, decodeWorkTurnRequestId } from "@octant/contracts";
 import type { GoalLoopRoundOutcome } from "./goalLoopService";
 import type { WorkTurnUsageStore } from "../work/workTurnUsageStore";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
@@ -22,12 +22,12 @@ export interface GoalLoopWorkTurnPort {
   ) => Promise<WorkTurnLookupResult>;
   readonly subscribe: (
     windowId: WindowId,
-    threadId: WorkThreadId,
+    threadId: ThreadId,
     afterSequence: number,
     signal: AbortSignal,
   ) => AsyncGenerator<WorkTurnStreamFrame>;
   /** The live feed cursor for a thread, so the runner subscribes from now. */
-  readonly liveCursor: (threadId: WorkThreadId) => number;
+  readonly liveCursor: (threadId: ThreadId) => number;
 }
 
 /** Everything the runner needs to build the one turn a round is. */
@@ -97,10 +97,11 @@ export function createGoalLoopWorkRoundRunner(
       // Subscribe before the turn starts: a subscription created after the
       // provider's first event would see a frame gap and be sent home with a
       // snapshot-required instead of the settlement this runner waits for.
+      const threadId = decodeThreadId(input.threadId);
       const frames = options.turns.subscribe(
         scopeId,
-        input.threadId as never as WorkThreadId,
-        options.turns.liveCursor(input.threadId as never as WorkThreadId),
+        threadId,
+        options.turns.liveCursor(threadId),
         controller.signal,
       );
       // A round runs under the loop's effective authority. The thread's

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import {
   WORK_TURN_CAPABILITIES,
   decodeProjectId,
-  decodeWorkThreadId,
+  decodeThreadId,
   decodeWorkTurnRequestId,
   type CommittedAppend,
 } from "@octant/contracts";
@@ -249,7 +249,7 @@ function rebuild(rows: ReadonlyArray<Row>): WorkTurnProjection {
 
 /** Everything the projection answers, read through its public surface. */
 function reads(projection: WorkTurnProjection) {
-  const threadIds = Object.values(threads).map((threadId) => decodeWorkThreadId(threadId));
+  const threadIds = Object.values(threads).map((threadId) => decodeThreadId(threadId));
   return {
     turns: Object.values(requests).map((request) =>
       projection.lookup(decodeWorkTurnRequestId(request)),
@@ -365,7 +365,7 @@ describe("Work turns from a full compatibility scan", () => {
         replay: replayOf(journalRows),
       }),
     ).toBe("snapshot-required");
-    expect(projection.latestForThread(decodeWorkThreadId(threads.a))).toBeUndefined();
+    expect(projection.latestForThread(decodeThreadId(threads.a))).toBeUndefined();
   });
 });
 

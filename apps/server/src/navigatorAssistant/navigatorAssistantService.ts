@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
 import {
-  decodeChatThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeNavigatorAssistantCommand,
   decodeNavigatorAssistantSnapshot,
   type AggregateVersion,
-  type ChatThreadId,
   type HostId,
   type NavigatorAssistantCommandResult,
   type NavigatorAssistantModelRef,
@@ -28,7 +28,7 @@ export const NAVIGATOR_ASSISTANT_THREAD_TITLE = "Navigator";
 
 /** The thread facts Navigator needs from Chat; a subset of `ChatThreadView`. */
 export interface NavigatorAssistantThreadFacts {
-  readonly threadId: ChatThreadId;
+  readonly threadId: ThreadId;
   readonly version: AggregateVersion;
   readonly lifecycle: string;
   readonly providerInstanceId: ProviderInstanceId;
@@ -51,14 +51,14 @@ export interface NavigatorAssistantChatPort {
    * committed to Chat, and so a claim whose thread was never created can be
    * finished later at exactly that id.
    */
-  create(input: { readonly threadId: ChatThreadId; readonly title: string }): Promise<void>;
-  read(threadId: ChatThreadId): NavigatorAssistantThreadFacts | undefined;
+  create(input: { readonly threadId: ThreadId; readonly title: string }): Promise<void>;
+  read(threadId: ThreadId): NavigatorAssistantThreadFacts | undefined;
   restore(input: {
-    readonly threadId: ChatThreadId;
+    readonly threadId: ThreadId;
     readonly expectedVersion: AggregateVersion;
   }): Promise<void>;
   selectModel(input: {
-    readonly threadId: ChatThreadId;
+    readonly threadId: ThreadId;
     readonly expectedVersion: AggregateVersion;
     readonly providerInstanceId: ProviderInstanceId;
     readonly modelId: ProviderModelId;
@@ -150,7 +150,7 @@ export class NavigatorAssistantService {
    * do not both run the create for the same claimed id and turn a benign
    * duplicate into a reported failure.
    */
-  readonly #creating = new Map<string, Promise<ChatThreadId>>();
+  readonly #creating = new Map<string, Promise<ThreadId>>();
   /**
    * Serializes the full open-and-pin sequence on this host.
    *
@@ -213,7 +213,7 @@ export class NavigatorAssistantService {
    * assistant — so this stays off the polling path that {@link snapshot}
    * deliberately keeps free of thread creation.
    */
-  async ensureConversation(): Promise<ChatThreadId> {
+  async ensureConversation(): Promise<ThreadId> {
     return (await this.#ensureConversation()).threadId;
   }
 
@@ -291,7 +291,7 @@ export class NavigatorAssistantService {
 
   // Earlier hosts could auto-archive the bound conversation. Only an explicit
   // open restores it, through Chat's versioned command, never a snapshot poll.
-  async #restoreConversation(thread: NavigatorAssistantThreadFacts): Promise<ChatThreadId> {
+  async #restoreConversation(thread: NavigatorAssistantThreadFacts): Promise<ThreadId> {
     try {
       await this.#deps.chat.restore({ threadId: thread.threadId, expectedVersion: thread.version });
     } catch {
@@ -319,7 +319,7 @@ export class NavigatorAssistantService {
    * never left pointing at a thread that cannot be created, because the id is
    * re-creatable until it succeeds.
    */
-  async #openConversation(): Promise<ChatThreadId> {
+  async #openConversation(): Promise<ThreadId> {
     const claimed = this.#claimConversation();
     if (this.#deps.chat.read(claimed) !== undefined) return claimed;
     try {
@@ -341,12 +341,12 @@ export class NavigatorAssistantService {
   }
 
   /** The durably claimed conversation id; an existing claim always wins. */
-  #claimConversation(): ChatThreadId {
+  #claimConversation(): ThreadId {
     const existing = this.#deps.bindings.read();
     if (existing !== undefined) return existing;
     try {
       return this.#deps.bindings.bind({
-        threadId: decodeChatThreadId(this.#uuid()),
+        threadId: decodeThreadId(this.#uuid()),
         boundAt: this.#clock(),
       });
     } catch {
@@ -397,7 +397,7 @@ export class NavigatorAssistantService {
     return repinned;
   }
 
-  #readActiveThread(threadId: ChatThreadId): NavigatorAssistantThreadFacts {
+  #readActiveThread(threadId: ThreadId): NavigatorAssistantThreadFacts {
     return this.#requireActive(this.#deps.chat.read(threadId));
   }
 

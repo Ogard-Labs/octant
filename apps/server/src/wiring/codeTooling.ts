@@ -17,16 +17,14 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import {
   decodeBrowserThreadId,
-  decodeChatThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeCodeCheckoutId,
   decodeCodeFileId,
   decodeCodeTerminalId,
-  decodeCodeThreadId,
   type CodeCheckoutId,
   type CodeThread,
-  type CodeThreadId,
   decodeProjectId,
-  decodeWorkThreadId,
   decodeWindowId,
   type UtcTimestamp,
   type WindowId,
@@ -302,7 +300,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
   });
   // A Code child run is read by its own id, in its own worktree, at its own
   // level; it has no extra folders, and its parent's Strict value holds for it.
-  const codeOrChildThread = (id: CodeThreadId) =>
+  const codeOrChildThread = (id: ThreadId) =>
     persistence.readCodeThread(id) ?? childCodeThreads.readThread(id);
   const codeOrChildCheckout = (id: CodeCheckoutId) =>
     persistence.readCodeCheckout(id) ?? childCodeThreads.readCheckout(id);
@@ -1177,7 +1175,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
         )
           return false;
         if (mode === "code") {
-          const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
+          const thread = persistence.readCodeThread(decodeThreadId(threadId));
           if (thread === undefined) return false;
           return (
             String(thread.projectId) === projectId &&
@@ -1185,7 +1183,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
           );
         }
         if (mode === "work") {
-          const thread = workThreadProjection.read(decodeWorkThreadId(threadId));
+          const thread = workThreadProjection.read(decodeThreadId(threadId));
           if (thread === undefined) return false;
           return (
             String(thread.projectId) === projectId &&
@@ -1196,7 +1194,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
               }))
           );
         }
-        const thread = persistence.readChatThread(decodeChatThreadId(threadId));
+        const thread = persistence.readChatThread(decodeThreadId(threadId));
         if (
           thread === undefined ||
           thread.lifecycle === "deleting" ||
@@ -1260,7 +1258,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
     });
     const resolveSubmoduleCheckout = async (
       windowId: WindowId,
-      threadId: CodeThreadId,
+      threadId: ThreadId,
       checkoutId: CodeCheckoutId,
       signal: AbortSignal,
     ) => {
@@ -1471,7 +1469,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
     const desktopPreviews = createDesktopPreviewService({
       lease: deps.desktopLeases.previewTarget,
       revision: (caller) => {
-        const thread = persistence.readCodeThread(decodeCodeThreadId(caller.owner.threadId));
+        const thread = persistence.readCodeThread(decodeThreadId(caller.owner.threadId));
         return thread === undefined
           ? undefined
           : JSON.stringify([
@@ -1483,7 +1481,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
             ]);
       },
       observe: async (caller, port) => {
-        const threadId = decodeCodeThreadId(caller.owner.threadId);
+        const threadId = decodeThreadId(caller.owner.threadId);
         const thread = persistence.readCodeThread(threadId);
         if (thread === undefined || caller.scopeId === undefined) return { status: "not-listed" };
         const windowId = decodeWindowId(caller.scopeId);
@@ -1604,7 +1602,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
             : persistence.readCodeSettings()?.settings.externalEditor;
         if (input.defaultApplication !== true && editor === undefined) return undefined;
         const windowId = decodeWindowId(input.windowId);
-        const threadId = decodeCodeThreadId(input.threadId);
+        const threadId = decodeThreadId(input.threadId);
         const checkoutId = decodeCodeCheckoutId(input.checkoutId);
         const fileId = decodeCodeFileId(input.fileId);
         try {
@@ -1678,7 +1676,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
       desktopBridgeSecret: options.desktopBridgeSecret,
       windowAuthorityStore,
       resolve: async (input) => {
-        const thread = persistence.readCodeThread(decodeCodeThreadId(input.threadId));
+        const thread = persistence.readCodeThread(decodeThreadId(input.threadId));
         if (thread === undefined) return undefined;
         const checkoutRoot = await codeThreadCheckoutRoot(decodeWindowId(input.windowId), thread);
         return checkoutRoot === undefined ? undefined : { checkoutRoot };
@@ -1718,7 +1716,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
             boundFolders: [project.binding.canonicalRoot, ...projectExtraFolderRoots(project)],
           });
         }
-        const thread = persistence.readCodeThread(decodeCodeThreadId(input.threadId));
+        const thread = persistence.readCodeThread(decodeThreadId(input.threadId));
         if (
           thread === undefined ||
           serverProjectStore.project(String(thread.projectId)) !== undefined

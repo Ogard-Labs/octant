@@ -1,7 +1,7 @@
+import { decodeThreadId } from "@octant/contracts/thread-id";
 import {
   decodeChatAttempt,
   decodeChatThread,
-  decodeChatThreadId,
   decodeChatTurnId,
   decodeChatAttemptId,
   decodeChatContentId,
@@ -44,7 +44,7 @@ import {
 } from "./chatPolicy";
 
 const ids = {
-  thread: decodeChatThreadId("11111111-1111-4111-8111-111111111111"),
+  thread: decodeThreadId("11111111-1111-4111-8111-111111111111"),
   turn: decodeChatTurnId("22222222-2222-4222-8222-222222222222"),
   attempt: decodeChatAttemptId("33333333-3333-4333-8333-333333333333"),
   newAttempt: decodeChatAttemptId("44444444-4444-4444-8444-444444444444"),

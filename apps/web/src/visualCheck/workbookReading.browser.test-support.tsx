@@ -1,9 +1,6 @@
 import type { PreviewClient } from "@octant/client-runtime/preview-client";
-import {
-  decodeCodeCheckoutId,
-  decodeCodeRelativePath,
-  decodeCodeThreadId,
-} from "@octant/contracts/code";
+import { decodeThreadId } from "@octant/contracts/thread-id";
+import { decodeCodeCheckoutId, decodeCodeRelativePath } from "@octant/contracts/code";
 import { decodePreviewSourceVersion } from "@octant/contracts/previews";
 import { decodeWorkspaceTabId } from "@octant/contracts/shell";
 import { createRoot } from "react-dom/client";
@@ -84,7 +81,7 @@ window.showWorkbook = (mode, dock = mode === "work") => {
     displayName: "Costs.xlsx",
     bounds: { worksheets: 2, rows: 600, columns: 26 },
   });
-  const threadId = decodeCodeThreadId("20000000-0000-4000-8000-000000000002");
+  const threadId = decodeThreadId("20000000-0000-4000-8000-000000000002");
   const target = { ...base.target, ...(mode === "code" ? { boundCodeThreadId: threadId } : {}) };
   const checkoutId =
     mode === "code" ? decodeCodeCheckoutId("30000000-0000-4000-8000-000000000003") : undefined;

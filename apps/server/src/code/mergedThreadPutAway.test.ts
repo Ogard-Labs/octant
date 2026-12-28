@@ -1,6 +1,6 @@
 import type {
   CodeThread,
-  CodeThreadId,
+  ThreadId,
   CodeThreadLinkedPullRequest,
   CodeThreadOperationalMetadataView,
 } from "@octant/contracts";
@@ -30,7 +30,7 @@ const merged: CodeThreadLinkedPullRequest = {
 
 function codeThread(id: string, extra: Partial<CodeThread> = {}): CodeThread {
   return {
-    id: id as CodeThreadId,
+    id: id as ThreadId,
     projectId: "project-1",
     lifecycle: "active",
     ...extra,
@@ -58,7 +58,7 @@ function fixture(options: {
 }) {
   const putAway = vi.fn(
     (
-      _threadId: CodeThreadId,
+      _threadId: ThreadId,
       _merges: ReadonlyArray<MergedPullRequest>,
       _same: (left: MergedPullRequest, right: MergedPullRequest) => boolean,
     ): MergedThreadPutAwayOutcome => ({ status: "put-away" }),

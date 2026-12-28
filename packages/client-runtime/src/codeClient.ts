@@ -43,7 +43,8 @@ import {
   decodeCodeProjectFilePath,
   decodeCodeAttachmentId,
   decodeCodeAttachmentMediaType,
-  decodeCodeThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeCodeConversationTurnStepsRequest,
   decodeCodeConversationWindowRequest,
   type CodeAttachmentId,
@@ -115,7 +116,6 @@ import {
   type CodeRelativePath,
   CodeRepositoryTestListing,
   CodeRepositoryTestStatus,
-  type CodeThreadId,
   type CodeThreadView,
   CodeThreadViewCleanup,
   MAX_CODE_OPERATION_EVIDENCE_BYTES,
@@ -202,7 +202,7 @@ export type CodeFileSaveResult = CodeFileSavePublicResult;
 export type CodeFileOpenResult = CodeFileOpenPublicResult;
 
 export interface CodeFileSave {
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly checkoutId: CodeCheckoutId;
   readonly path: CodeRelativePath;
   readonly expectedIdentity: CodeFileIdentity;
@@ -280,7 +280,7 @@ export interface CodeClient extends Partial<ProjectHookClient> {
   }): Promise<CodeArchivedThreads>;
   /** Message search over the Code threads the host lists for this window. */
   searchTranscript(query: string): Promise<CodeTranscriptSearch>;
-  thread(threadId: CodeThreadId, signal?: AbortSignal): Promise<CodeThreadView>;
+  thread(threadId: ThreadId, signal?: AbortSignal): Promise<CodeThreadView>;
   execute(
     command: CodeCommand,
     signal?: AbortSignal,
@@ -303,7 +303,7 @@ export interface CodeClient extends Partial<ProjectHookClient> {
     signal: AbortSignal,
   ): AsyncIterable<CodeTerminalLiveFrame>;
   conversation(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     afterCursor: number,
     limit: number,
     signal?: AbortSignal,
@@ -315,7 +315,7 @@ export interface CodeClient extends Partial<ProjectHookClient> {
    * An anchor the thread no longer holds answers `stale` (409).
    */
   conversationWindow?(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     request: CodeConversationWindowRequest,
     signal?: AbortSignal,
   ): Promise<CodeConversationWindow>;
@@ -325,7 +325,7 @@ export interface CodeClient extends Partial<ProjectHookClient> {
    * `unsupported` failure; the turn then keeps the steps it was read with.
    */
   turnSteps?(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     operationId: CodeOperationId,
     request: CodeConversationTurnStepsRequest,
     signal?: AbortSignal,
@@ -376,7 +376,7 @@ export interface CodeClient extends Partial<ProjectHookClient> {
     command: CodeProjectPullRequestAutoFixCommand,
   ): Promise<CodeProjectPullRequestSwitchOutcome>;
   /** Tells the host the person is composing in a Code thread, so Auto-fix holds back. */
-  noteComposerActivity?(threadId: CodeThreadId): Promise<void>;
+  noteComposerActivity?(threadId: ThreadId): Promise<void>;
   /**
    * The authorized Code Home activity view: one initial read with totals and
    * the first page, or a later page of the snapshot that read froze.
@@ -391,7 +391,7 @@ export interface CodeClient extends Partial<ProjectHookClient> {
    * non-local client composites can report unavailability honestly.
    */
   readBranchesToPush?(signal?: AbortSignal): Promise<CodeBranchesToPushView>;
-  readFollowUp(threadId: CodeThreadId): Promise<CodeThreadFollowUpView>;
+  readFollowUp(threadId: ThreadId): Promise<CodeThreadFollowUpView>;
   executeFollowUp(command: CodeFollowUpCommand): Promise<CodeThreadFollowUpUpdated>;
   /**
    * A Code Project's planner designation and its pending work proposals.
@@ -405,29 +405,29 @@ export interface CodeClient extends Partial<ProjectHookClient> {
   executePlanner?(command: CodePlannerCommand): Promise<CodePlannerCommandOutcome>;
   /** Confirm (creating through the ordinary path) or decline one proposal. */
   executePlannerProposal?(command: CodePlannerProposalCommand): Promise<CodePlannerProposalOutcome>;
-  putEvidence(threadId: CodeThreadId, text: string): Promise<CodeEvidenceReference>;
+  putEvidence(threadId: ThreadId, text: string): Promise<CodeEvidenceReference>;
   /**
    * Hand the host one image for a thread's next turn. The host answers with
    * the reference a `start-provider-turn` names by id; nothing about the
    * bytes is decided here.
    */
   putAttachment(input: {
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly attachmentId: CodeAttachmentId;
     readonly displayName: string;
     readonly mediaType: CodeAttachmentMediaType;
     readonly bytes: Uint8Array;
   }): Promise<CodeAttachmentReference>;
   /** Drop a staged image the composer no longer carries. */
-  discardAttachment(threadId: CodeThreadId, attachmentId: CodeAttachmentId): Promise<void>;
+  discardAttachment(threadId: ThreadId, attachmentId: CodeAttachmentId): Promise<void>;
   /** The bytes of an image a turn sent, verified against its journalled digest. */
   attachment(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     reference: CodeAttachmentReference,
   ): Promise<{ readonly bytes: Uint8Array; readonly mediaType: CodeAttachmentMediaType }>;
   content(contentId: CodeEvidenceContentId): Promise<Uint8Array>;
   operationContent(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     operationId: CodeOperationId,
     contentId: CodeEvidenceContentId,
     signal?: AbortSignal,
@@ -443,7 +443,7 @@ export interface CodeClient extends Partial<ProjectHookClient> {
    * is fetched separately through `content`.
    */
   openFile(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     checkoutId: CodeCheckoutId,
     relativePath: CodeRelativePath,
   ): Promise<CodeFileOpenResult>;
@@ -454,7 +454,7 @@ export interface CodeClient extends Partial<ProjectHookClient> {
    * Optional because only the Code thread surfaces carry it.
    */
   openCitedFile?(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     checkoutId: CodeCheckoutId,
     path: string,
   ): Promise<CodeCitedFileResult>;
@@ -465,10 +465,7 @@ export interface CodeClient extends Partial<ProjectHookClient> {
    * `CodeClient` composite the app builds: a caller that does not have it
    * renders no test definitions rather than inventing any.
    */
-  listTests?(
-    threadId: CodeThreadId,
-    checkoutId: CodeCheckoutId,
-  ): Promise<CodeRepositoryTestListing>;
+  listTests?(threadId: ThreadId, checkoutId: CodeCheckoutId): Promise<CodeRepositoryTestListing>;
   /**
    * The newest repository test result the host still holds for a checkout.
    *
@@ -476,7 +473,7 @@ export interface CodeClient extends Partial<ProjectHookClient> {
    * result rather than inventing one.
    */
   readTestStatus?(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     checkoutId: CodeCheckoutId,
     signal?: AbortSignal,
   ): Promise<CodeRepositoryTestStatus>;
@@ -504,12 +501,12 @@ export interface CodeClient extends Partial<ProjectHookClient> {
    */
   approveLanguageServer?(request: CodeLanguageApprovalRequest): Promise<CodeLanguageApprovalResult>;
   subscribe(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     afterSequence: number,
     signal: AbortSignal,
   ): AsyncIterable<CodeEventFrame>;
   subscribeOperation(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     operationId: CodeOperationId,
     afterCursor: number,
     signal: AbortSignal,
@@ -532,11 +529,11 @@ export class CodeClientFailure extends Error {
 export class CodeClientSnapshotRequiredError extends Error {
   readonly code = "snapshot-required";
   readonly reload = true;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly afterSequence: number;
   readonly receivedSequence: number;
 
-  constructor(threadId: CodeThreadId, afterSequence: number, receivedSequence: number) {
+  constructor(threadId: ThreadId, afterSequence: number, receivedSequence: number) {
     super("Some updates are missing. Reload the thread.");
     this.name = "CodeClientSnapshotRequiredError";
     this.threadId = threadId;
@@ -1098,9 +1095,9 @@ export function createCodeClient(options: CodeClientOptions): CodeClient {
       );
     },
     async noteComposerActivity(threadId) {
-      let validated: { readonly threadId: CodeThreadId };
+      let validated: { readonly threadId: ThreadId };
       try {
-        validated = { threadId: decodeCodeThreadId(threadId) };
+        validated = { threadId: decodeThreadId(threadId) };
       } catch {
         throw invalidProjectPullRequestSwitch();
       }
@@ -1143,7 +1140,7 @@ export function createCodeClient(options: CodeClientOptions): CodeClient {
     },
     readFollowUp(threadId) {
       try {
-        decodeCodeThreadId(threadId);
+        decodeThreadId(threadId);
       } catch {
         throw invalidCommand();
       }
@@ -1233,7 +1230,7 @@ export function createCodeClient(options: CodeClientOptions): CodeClient {
     },
     async conversation(threadId, afterCursor, limit, signal) {
       try {
-        decodeCodeThreadId(threadId);
+        decodeThreadId(threadId);
         if (
           !Number.isSafeInteger(afterCursor) ||
           afterCursor < 0 ||
@@ -1264,7 +1261,7 @@ export function createCodeClient(options: CodeClientOptions): CodeClient {
     async conversationWindow(threadId, windowRequest, signal) {
       let validated: CodeConversationWindowRequest;
       try {
-        decodeCodeThreadId(threadId);
+        decodeThreadId(threadId);
         validated = decodeCodeConversationWindowRequest(windowRequest);
       } catch {
         throw invalidCommand();
@@ -1315,7 +1312,7 @@ export function createCodeClient(options: CodeClientOptions): CodeClient {
     async turnSteps(threadId, operationId, stepsRequest, signal) {
       let validated: CodeConversationTurnStepsRequest;
       try {
-        decodeCodeThreadId(threadId);
+        decodeThreadId(threadId);
         decodeCodeOperationId(operationId);
         validated = decodeCodeConversationTurnStepsRequest(stepsRequest);
       } catch {
@@ -1362,7 +1359,7 @@ export function createCodeClient(options: CodeClientOptions): CodeClient {
     },
     async putEvidence(threadId, text) {
       try {
-        decodeCodeThreadId(threadId);
+        decodeThreadId(threadId);
       } catch {
         throw invalidCommand();
       }
@@ -1388,7 +1385,7 @@ export function createCodeClient(options: CodeClientOptions): CodeClient {
     },
     async putAttachment(input) {
       try {
-        decodeCodeThreadId(input.threadId);
+        decodeThreadId(input.threadId);
         decodeCodeAttachmentId(input.attachmentId);
         decodeCodeAttachmentMediaType(input.mediaType);
       } catch {
@@ -1447,7 +1444,7 @@ export function createCodeClient(options: CodeClientOptions): CodeClient {
     },
     async operationContent(threadId, operationId, contentId, signal) {
       try {
-        decodeCodeThreadId(threadId);
+        decodeThreadId(threadId);
         decodeCodeOperationId(operationId);
         decodeCodeEvidenceContentId(contentId);
       } catch {
@@ -1584,7 +1581,7 @@ export function createCodeClient(options: CodeClientOptions): CodeClient {
     },
     async openFile(threadId, checkoutId, relativePath) {
       try {
-        decodeCodeThreadId(threadId);
+        decodeThreadId(threadId);
         decodeCodeCheckoutId(checkoutId);
         decodeCodeProjectFilePath(relativePath);
       } catch {
@@ -1603,7 +1600,7 @@ export function createCodeClient(options: CodeClientOptions): CodeClient {
     },
     async openCitedFile(threadId, checkoutId, path) {
       try {
-        decodeCodeThreadId(threadId);
+        decodeThreadId(threadId);
         decodeCodeCheckoutId(checkoutId);
       } catch {
         throw invalidCommand();
@@ -1624,7 +1621,7 @@ export function createCodeClient(options: CodeClientOptions): CodeClient {
     },
     listTests(threadId, checkoutId) {
       try {
-        decodeCodeThreadId(threadId);
+        decodeThreadId(threadId);
         decodeCodeCheckoutId(checkoutId);
       } catch {
         throw invalidCommand();
@@ -1697,7 +1694,7 @@ export function createCodeClient(options: CodeClientOptions): CodeClient {
     },
     readTestStatus(threadId, checkoutId, signal) {
       try {
-        decodeCodeThreadId(threadId);
+        decodeThreadId(threadId);
         decodeCodeCheckoutId(checkoutId);
       } catch {
         throw invalidCommand();
@@ -1729,7 +1726,7 @@ export function createCodeClient(options: CodeClientOptions): CodeClient {
     },
     subscribeOperation(threadId, operationId, afterCursor, signal) {
       try {
-        decodeCodeThreadId(threadId);
+        decodeThreadId(threadId);
         decodeCodeOperationId(operationId);
       } catch {
         return rejectedOperationReplay(invalidCursor());
@@ -1774,7 +1771,7 @@ const utf8Encoder = new TextEncoder();
 
 async function* parseNdjsonFrames(
   responsePromise: Promise<Response>,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   afterSequence: number,
   signal: AbortSignal,
 ): AsyncGenerator<CodeEventFrame> {
@@ -1801,7 +1798,7 @@ async function* parseNdjsonFrames(
 
 async function* parseOperationNdjsonFrames(
   responsePromise: Promise<Response>,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   operationId: CodeOperationId,
   afterCursor: number,
   signal: AbortSignal,
@@ -1910,11 +1907,7 @@ function rejectedFrames<T>(error: Error): AsyncIterable<T> {
   };
 }
 
-function decodeReplayLine(
-  line: string,
-  threadId: CodeThreadId,
-  lastSequence: number,
-): CodeEventFrame {
+function decodeReplayLine(line: string, threadId: ThreadId, lastSequence: number): CodeEventFrame {
   let frame: CodeEventFrame;
   try {
     frame = decodeHostAnswer(CodeEventFrame)(JSON.parse(line));
@@ -2026,7 +2019,7 @@ async function rejectFailure(response: Response): Promise<never> {
 
 function validSave(input: CodeFileSave): Uint8Array | undefined {
   try {
-    decodeCodeThreadId(input.threadId);
+    decodeThreadId(input.threadId);
     decodeCodeCheckoutId(input.checkoutId);
     decodeCodeProjectFilePath(input.path);
   } catch {

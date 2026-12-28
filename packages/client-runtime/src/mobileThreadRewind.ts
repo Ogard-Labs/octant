@@ -1,7 +1,6 @@
 import {
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeHostAnswer,
-  decodeWorkThreadId,
   decodeWorkTurnRequestId,
   ChatCommandResult,
   CodeCommandResult,
@@ -308,7 +307,7 @@ export async function forkMobileWorkThread(input: {
     path: "/api/work/threads/commands",
     body: {
       kind: "fork-work-thread",
-      threadId: decodeWorkThreadId(globalThis.crypto.randomUUID()),
+      threadId: decodeThreadId(globalThis.crypto.randomUUID()),
       sourceThreadId: input.thread.id,
       throughRequestId: input.throughRequestId,
       title: mobileForkTitle(input.thread.title, "fork"),
@@ -436,7 +435,7 @@ export async function forkMobileCodeThread(input: {
     path: "/api/code/commands",
     body: {
       kind: "fork-code-thread",
-      threadId: decodeCodeThreadId(globalThis.crypto.randomUUID()),
+      threadId: decodeThreadId(globalThis.crypto.randomUUID()),
       sourceThreadId: input.sourceThreadId,
       throughOperationId: input.throughOperationId,
       title: mobileForkTitle(input.sourceTitle, "fork"),

@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 import { NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { CodeCheckoutId, CodeTestRunId, CodeThreadId } from "./code";
+import { ThreadId } from "./threadId";
+import { CodeCheckoutId, CodeTestRunId } from "./code";
 import { UtcTimestamp } from "./events";
 import { ProviderExecutionPolicy } from "./providers";
 
@@ -127,7 +128,7 @@ export type CodeRepositoryTestDefinitionFile = typeof CodeRepositoryTestDefiniti
  */
 export const CodeRepositoryTestListing = Schema.Struct({
   kind: Schema.Literal("code-repository-test-listing"),
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
   definitions: Schema.Array(CodeRepositoryTestDefinition),
   observedAt: UtcTimestamp,
@@ -166,7 +167,7 @@ export type CodeRepositoryTestConcern = typeof CodeRepositoryTestConcern.Type;
 export const CodeRepositoryTestRun = Schema.Struct({
   id: CodeTestRunId,
   definition: CodeRepositoryTestDefinition,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
   checkoutRevision: GitObjectId,
   executionPolicy: ProviderExecutionPolicy,

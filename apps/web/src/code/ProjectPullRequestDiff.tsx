@@ -1,7 +1,7 @@
 import {
-  decodeCodeThreadId,
+  decodeThreadId,
+  type ThreadId,
   type CodeProjectPullRequestLinkedThread,
-  type CodeThreadId,
 } from "@octant/contracts";
 import { useMemo, useState } from "react";
 import { useDiffDisplay } from "./diffDisplayMask";
@@ -41,7 +41,7 @@ export interface PullRequestDiffWithNotesProps {
   readonly diffTruncated: boolean;
   readonly linkedThreads: ReadonlyArray<CodeProjectPullRequestLinkedThread>;
   readonly onSendLineNotes?: (
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     message: string,
   ) => Promise<CodeLineNotesSendResult>;
   /**
@@ -76,7 +76,7 @@ export interface PullRequestDiffWithNotesProps {
 export function PullRequestDiffWithNotes(props: PullRequestDiffWithNotesProps) {
   const display = useDiffDisplay();
   const [noteAnchor, setNoteAnchor] = useState<CodeLineNoteAnchor>();
-  const [chosenThreadId, setChosenThreadId] = useState<CodeThreadId>();
+  const [chosenThreadId, setChosenThreadId] = useState<ThreadId>();
   const files = useMemo(
     () => (props.diff.length === 0 ? [] : parseUnifiedDiff(props.diff)),
     [props.diff],
@@ -173,7 +173,7 @@ export function PullRequestDiffWithNotes(props: PullRequestDiffWithNotesProps) {
                   <OctantSelectField
                     aria-label="Send notes to thread"
                     className="code-line-notes__thread-select"
-                    onValueChange={(value) => setChosenThreadId(decodeCodeThreadId(value))}
+                    onValueChange={(value) => setChosenThreadId(decodeThreadId(value))}
                     options={props.linkedThreads.map((thread) => ({
                       id: String(thread.threadId),
                       label: thread.title,

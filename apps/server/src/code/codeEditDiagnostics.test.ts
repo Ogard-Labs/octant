@@ -12,7 +12,7 @@ import {
   decodeCodeFileId,
   decodeCodeRelativePath,
   decodeCodeThread,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeToolActionAuthority,
   decodeWindowId,
   type ProviderExecutionPolicy,
@@ -43,7 +43,7 @@ import {
 import { createCodeEditDiagnostics } from "./codeEditDiagnostics";
 
 const windowId = decodeWindowId("10000000-0000-4000-8000-000000000001");
-const threadId = decodeCodeThreadId("20000000-0000-4000-8000-000000000001");
+const threadId = decodeThreadId("20000000-0000-4000-8000-000000000001");
 const checkoutId = decodeCodeCheckoutId("30000000-0000-4000-8000-000000000001");
 const fileId = decodeCodeFileId("50000000-0000-4000-8000-000000000001");
 

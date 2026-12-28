@@ -2,7 +2,7 @@ import { createFileMentionClient, type FileMentionClient } from "@octant/client-
 import {
   decodeFileMentionRequestId,
   type FileMentionScope,
-  type WorkThreadId,
+  type ThreadId,
 } from "@octant/contracts";
 import { reconcileFileMentionPaths } from "@octant/domain";
 import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
@@ -18,7 +18,7 @@ import type { ComposerInputElement } from "../composer/ComposerInput";
 
 export interface WorkFileMentionsOptions {
   readonly client?: FileMentionClient;
-  readonly threadId?: WorkThreadId;
+  readonly threadId?: ThreadId;
   readonly draft: string;
   readonly onDraftChange: (draft: string, caretIndex: number) => void;
   readonly textarea: () => ComposerInputElement | null;

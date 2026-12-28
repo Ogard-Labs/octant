@@ -1,5 +1,5 @@
 import { ThreadFields, ThreadWorkspaceFields } from "./threadFields";
-import { ThreadId, decodeThreadId } from "./threadId";
+import { ThreadId } from "./threadId";
 import { CodeToolchainSettings } from "./codeToolchain";
 import { ConversationInputPolicy } from "./conversationInputs";
 import {
@@ -71,8 +71,6 @@ const brandedString = <B extends string>(brand: Parameters<typeof Schema.brand<B
   Schema.Trimmed.pipe(Schema.check(Schema.isNonEmpty()), Schema.brand<B>(brand));
 const PositiveInt = Schema.Int.check(Schema.isGreaterThan(0));
 
-export const CodeThreadId = ThreadId;
-export type CodeThreadId = ThreadId;
 /** A person's check snooze names the exact head shown when they chose it. */
 export const CodeCheckTarget = Schema.Struct({
   projectId: ProjectId,
@@ -104,7 +102,7 @@ export type CodeCheckWait = typeof CodeCheckWait.Type;
 
 /** Private companion to the ordinary Code snooze. Owned and purged by threadId. */
 export const CodeCheckWaitRecorded = Schema.Struct({
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   requestId: ChangeRequestForgeId,
   ...checkWaitFields,
 });
@@ -141,7 +139,7 @@ export type CoordinatorDoneWhenPullRequest = typeof CoordinatorDoneWhenPullReque
 
 export const CoordinatorDoneWhenThread = Schema.Struct({
   kind: Schema.Literal("thread-done"),
-  threadId: CodeThreadId,
+  threadId: ThreadId,
 });
 export type CoordinatorDoneWhenThread = typeof CoordinatorDoneWhenThread.Type;
 
@@ -396,7 +394,7 @@ export type CodeThreadLifecycle = typeof CodeThreadLifecycle.Type;
  * threads, not the other way round; every comparison against it is by string.
  */
 export const CodeThreadForkOrigin = Schema.Struct({
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   throughOperationId: GuidString,
 });
 export type CodeThreadForkOrigin = typeof CodeThreadForkOrigin.Type;
@@ -1027,7 +1025,7 @@ export const CodeWorktreeSourceProvenance = Schema.Struct({
 export type CodeWorktreeSourceProvenance = typeof CodeWorktreeSourceProvenance.Type;
 
 const CodeThreadCommandFields = {
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   expectedVersion: AggregateVersion,
 } as const;
 
@@ -1071,7 +1069,7 @@ export type ManagedCodeThreadRepositorySelection = typeof ManagedCodeThreadRepos
 
 export const CreateManagedCodeThreadCommand = Schema.Struct({
   kind: Schema.Literal("create-managed-code-thread"),
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   projectId: ProjectId,
   bindingRevisionId: BindingRevisionId,
   workingFolderId: Schema.optional(ProjectWorkingFolderId),
@@ -1169,8 +1167,8 @@ export type CreateCodeThreadCommand = typeof CreateCodeThreadCommand.Type;
  */
 export const ForkCodeThreadCommand = Schema.Struct({
   kind: Schema.Literal("fork-code-thread"),
-  threadId: CodeThreadId,
-  sourceThreadId: CodeThreadId,
+  threadId: ThreadId,
+  sourceThreadId: ThreadId,
   throughOperationId: GuidString,
   title: NonEmptyTrimmedString,
 });
@@ -1187,14 +1185,14 @@ export const MergeCodeForkContextCommand = Schema.Struct({
   kind: Schema.Literal("merge-code-fork-context"),
   contextInputPolicy: Schema.optional(ConversationInputPolicy),
   /** The fork. */
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   throughOperationId: GuidString,
 });
 export type MergeCodeForkContextCommand = typeof MergeCodeForkContextCommand.Type;
 
 export const CodeProjectConversationBound = Schema.Struct({
   projectId: ProjectId,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
 });
 export const decodeCodeProjectConversationBound = Schema.decodeUnknownSync(
   CodeProjectConversationBound,
@@ -1232,7 +1230,7 @@ export type CodeSelectedRepository = typeof CodeSelectedRepository.Type;
 
 /** Host-only snapshot on the thread's own repository selection stream. */
 export const CodeThreadRepositoriesSelected = Schema.Struct({
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   threadVersion: AggregateVersion,
   projectId: ProjectId,
   bindingRevisionId: BindingRevisionId,
@@ -1600,12 +1598,12 @@ export const CodeCommand = Schema.Union([
    */
   Schema.Struct({
     kind: Schema.Literal("link-code-thread-issue"),
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     reference: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(256)),
   }),
   Schema.Struct({
     kind: Schema.Literal("unlink-code-thread-issue"),
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     issue: LinkedIssueRef,
   }),
   Schema.Struct({
@@ -1814,7 +1812,7 @@ export const CodeFileSaveResultEnvelope = Schema.Struct({
 export type CodeFileSaveResultEnvelope = typeof CodeFileSaveResultEnvelope.Type;
 
 const RepositoryResponseFields = {
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   selectionVersion: AggregateVersion,
 } as const;
 
@@ -1894,7 +1892,7 @@ export type CodeFileLifecycle = typeof CodeFileLifecycle.Type;
 
 export const CodeFileReference = Schema.Struct({
   id: CodeFileId,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
   relativePath: Schema.optional(CodeProjectFilePath),
   contentId: Schema.optional(CodeEvidenceContentId),
@@ -1975,7 +1973,7 @@ export type CodeRuntimeRemoteStep = typeof CodeRuntimeRemoteStep.Type;
 
 const CodeRuntimeWorkFields = {
   id: CodeRuntimeWorkId,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   kind: CodeRuntimeWorkKind,
   state: CodeRuntimeWorkState,
   updatedAt: UtcTimestamp,
@@ -2083,7 +2081,7 @@ export const CodePublicEvent = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("thread-updated"), thread: CodeThread }),
   Schema.Struct({
     kind: Schema.Literal("thread-lifecycle-changed"),
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     lifecycle: Schema.Literals(["active", "archived"]),
     version: AggregateVersion,
   }),
@@ -2266,7 +2264,7 @@ export type CodeThreadWorktreeMoveOutcome = typeof CodeThreadWorktreeMoveOutcome
 
 export const CodeThreadMovedToWorktreeResult = Schema.Struct({
   kind: Schema.Literal("thread-moved-to-worktree"),
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   outcome: CodeThreadWorktreeMoveOutcome,
 });
 export type CodeThreadMovedToWorktreeResult = typeof CodeThreadMovedToWorktreeResult.Type;
@@ -2281,7 +2279,7 @@ export type CodeThreadMovedToWorktreeResult = typeof CodeThreadMovedToWorktreeRe
 export const CODE_THREAD_MOVED_TO_WORKTREE = "code.thread-moved-to-worktree@1";
 export const CodeThreadMovedToWorktree = Schema.Struct({
   kind: Schema.Literal("thread-moved-to-worktree"),
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   fromCheckoutId: CodeCheckoutId,
   toCheckoutId: CodeCheckoutId,
   branch: NonEmptyTrimmedString,
@@ -2323,7 +2321,7 @@ export type CodeThreadIssueLinkRefusal = typeof CodeThreadIssueLinkRefusal.Type;
 
 export const CodeThreadIssueLinksResult = Schema.Struct({
   kind: Schema.Literal("thread-issue-links"),
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   outcome: Schema.Union([
     Schema.Struct({
       status: Schema.Literals(["linked", "unlinked", "unchanged"]),
@@ -2346,7 +2344,7 @@ export type CodeThreadIssueLinksResult = typeof CodeThreadIssueLinksResult.Type;
  */
 export const CodeThreadCheckoutRebound = Schema.Struct({
   kind: Schema.Literal("thread-checkout-rebind"),
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   outcome: CodeThreadCheckoutRebindOutcome,
 });
 export type CodeThreadCheckoutRebound = typeof CodeThreadCheckoutRebound.Type;
@@ -2373,7 +2371,7 @@ export type CodeForkMergeBackRefusal = typeof CodeForkMergeBackRefusal.Type;
 export const CodeForkMergeBackOutcome = Schema.Union([
   Schema.Struct({
     status: Schema.Literal("merged"),
-    sourceThreadId: CodeThreadId,
+    sourceThreadId: ThreadId,
     /** Conversation messages merged, not counting the summary. */
     messages: Schema.Int.check(Schema.isGreaterThan(0)),
   }),
@@ -2387,7 +2385,7 @@ export type CodeForkMergeBackOutcome = typeof CodeForkMergeBackOutcome.Type;
 
 export const CodeForkContextMerged = Schema.Struct({
   kind: Schema.Literal("fork-context-merge"),
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   outcome: CodeForkMergeBackOutcome,
 });
 export type CodeForkContextMerged = typeof CodeForkContextMerged.Type;
@@ -2400,7 +2398,7 @@ export const CodeProjectReportEvidence = Schema.Struct({
 export type CodeProjectReportEvidence = typeof CodeProjectReportEvidence.Type;
 
 export const CodeProjectReport = Schema.Struct({
-  workerId: CodeThreadId,
+  workerId: ThreadId,
   operationId: CodeRuntimeWorkId,
   sequence: GlobalSequence,
   title: Schema.String,
@@ -2491,7 +2489,7 @@ export type CodeThreadView = typeof CodeThreadView.Type;
 export const CodeThreadActivity = Schema.Struct({
   projectReportCount: Schema.optional(NonNegativeInt),
   projectReportSequence: Schema.optional(GlobalSequence),
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   lastSequence: GlobalSequence,
   /**
    * When the thread's last turn last moved: the message that started it, what
@@ -2529,7 +2527,7 @@ export const CodeNavigationRuntime = Schema.Struct({
   /** Only a supporting host reports these to its own person's window. */
   checkWaitSupported: Schema.optional(Schema.Literal(true)),
   checkWait: Schema.optional(CodeCheckWait),
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   executing: Schema.Boolean,
   /**
    * The thread's running turn is parked on the person: an approval or a
@@ -2606,7 +2604,7 @@ export type CodeNavigationRuntime = typeof CodeNavigationRuntime.Type;
  * designation on every read, so it is not a field of the journaled thread;
  * an older host omits it, and a reader treats an absent list as no planner.
  */
-const CodePlannerThreadIds = Schema.optional(Schema.Array(CodeThreadId));
+const CodePlannerThreadIds = Schema.optional(Schema.Array(ThreadId));
 
 export const CodeBootstrap = Schema.Struct({
   settings: CodeSettings,
@@ -2635,7 +2633,7 @@ export const CodeBootstrap = Schema.Struct({
     Schema.withDecodingDefaultType(Effect.sync(() => [])),
   ),
   plannerThreadIds: CodePlannerThreadIds,
-  projectConversationIds: Schema.optional(Schema.Array(CodeThreadId)),
+  projectConversationIds: Schema.optional(Schema.Array(ThreadId)),
 });
 export type CodeBootstrap = typeof CodeBootstrap.Type;
 
@@ -2655,7 +2653,7 @@ export const CodeNavigation = Schema.Struct({
     Schema.withDecodingDefaultType(Effect.sync(() => [])),
   ),
   plannerThreadIds: CodePlannerThreadIds,
-  projectConversationIds: Schema.optional(Schema.Array(CodeThreadId)),
+  projectConversationIds: Schema.optional(Schema.Array(ThreadId)),
 });
 export type CodeNavigation = typeof CodeNavigation.Type;
 
@@ -2675,7 +2673,7 @@ export const CodeArchivedThreads = Schema.Struct({
 export type CodeArchivedThreads = typeof CodeArchivedThreads.Type;
 
 export const CodeEventFrame = Schema.Struct({
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   sequence: GlobalSequence.check(Schema.isGreaterThan(0)),
   event: CodePublicEvent,
 });
@@ -2685,7 +2683,6 @@ export const decodeCodeRepositoryId = Schema.decodeUnknownSync(
   CodeRepositoryId,
   STRICT_DECODE_OPTIONS,
 );
-export const decodeCodeThreadId = decodeThreadId;
 export const decodeCodeCheckoutId = Schema.decodeUnknownSync(CodeCheckoutId, STRICT_DECODE_OPTIONS);
 export const decodeWorktreeReceiptId = Schema.decodeUnknownSync(
   WorktreeReceiptId,

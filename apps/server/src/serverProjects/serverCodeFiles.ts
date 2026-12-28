@@ -7,11 +7,11 @@ import {
   type CodeFileListingEntry,
   type CodeFileListingResult,
 } from "@octant/contracts";
+import type { ThreadId } from "@octant/contracts/thread-id";
 import {
   decodeCodeRelativePath,
   type CodeCheckoutId,
   type CodeRelativePath,
-  type CodeThreadId,
 } from "@octant/contracts/code";
 import { classifyPathContainment } from "@octant/domain";
 import type { CodeConfinedFileRead } from "../code/codeConfinedFileRead";
@@ -97,7 +97,7 @@ export class ServerCodeFiles {
   }
 
   async list(request: {
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly checkoutId: CodeCheckoutId;
     readonly directory?: CodeRelativePath | undefined;
     readonly rootOnly?: boolean | undefined;

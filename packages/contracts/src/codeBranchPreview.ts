@@ -1,18 +1,13 @@
 import { Schema } from "effect";
-import {
-  CodeCheckoutId,
-  CodeDigest,
-  CodeRelativePath,
-  CodeRepositoryId,
-  CodeThreadId,
-} from "./code";
+import { ThreadId } from "./threadId";
+import { CodeCheckoutId, CodeDigest, CodeRelativePath, CodeRepositoryId } from "./code";
 import { boundedNonEmptyText, GitBranchName, GitObjectId } from "./codeOperations";
 import { BindingRevisionId, ProjectId } from "./projects";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 
 /** Ordered local branch choices. Only the host resolves refs, roots and commit IDs. */
 const BranchChoice = Schema.Struct({
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
   branch: GitBranchName,
 });
@@ -74,7 +69,7 @@ export type CodeBranchConflictQuery = typeof CodeBranchConflictQuery.Type;
 export const CodeBranchConflicts = Schema.Array(
   Schema.Struct({
     baseBranch: GitBranchName,
-    threads: Schema.Tuple([CodeThreadId, CodeThreadId]),
+    threads: Schema.Tuple([ThreadId, ThreadId]),
     paths: Schema.Array(CodeRelativePath).check(Schema.isMaxLength(5)),
   }),
 ).check(Schema.isMaxLength(3));

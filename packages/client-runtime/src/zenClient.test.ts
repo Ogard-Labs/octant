@@ -1,8 +1,7 @@
 import {
   LOCAL_HOST_ID,
-  decodeChatThreadId,
+  decodeThreadId,
   decodeCodeCheckoutId,
-  decodeCodeThreadId,
   decodeProjectId,
   decodeProviderInstanceId,
   decodeWindowId,
@@ -16,7 +15,7 @@ import {
 import { describe, expect, it, vi } from "vitest";
 import { createZenClient } from "./zenClient";
 
-const threadId = decodeChatThreadId("00000000-0000-4000-8000-000000000001");
+const threadId = decodeThreadId("00000000-0000-4000-8000-000000000001");
 const catalogRef = decodeZenThreadCatalogRef(`chat:${threadId}`);
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000002");
 const projectId = decodeProjectId("00000000-0000-4000-8000-000000000003");
@@ -308,7 +307,7 @@ describe("ZenClient thread catalog", () => {
 
     await expect(
       client.pinTerminal({
-        threadId: decodeCodeThreadId("00000000-0000-4000-8000-000000000021"),
+        threadId: decodeThreadId("00000000-0000-4000-8000-000000000021"),
         checkoutId: decodeCodeCheckoutId("00000000-0000-4000-8000-000000000022"),
         terminalId: "00000000-0000-4000-8000-000000000023" as never,
         expectedVersion: 3 as AggregateVersion,

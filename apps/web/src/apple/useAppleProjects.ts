@@ -1,4 +1,4 @@
-import type { CodeCheckoutId, CodeCheckoutIdentity, CodeThreadId } from "@octant/contracts";
+import type { CodeCheckoutId, CodeCheckoutIdentity, ThreadId } from "@octant/contracts";
 import { decodeAppleProjectPath } from "@octant/contracts/apple-toolchain";
 import type { CodeFileListingClient } from "@octant/client-runtime";
 import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
@@ -24,7 +24,7 @@ export interface UseAppleProjectsOptions {
   /** A page over the workspace keeps the thread mounted but hides its tools. */
   readonly covered?: boolean;
   readonly client?: CodeFileListingClient;
-  readonly threadId?: CodeThreadId | undefined;
+  readonly threadId?: ThreadId | undefined;
   readonly checkoutId?: CodeCheckoutId | undefined;
   /**
    * The checkout's availability as the thread view reports it, used to retry

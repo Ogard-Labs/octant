@@ -7,7 +7,7 @@ import type {
   AppleToolchainDiscovery,
   ToolActionAuthority,
 } from "@octant/contracts";
-import type { CodeCheckoutId, CodeThreadId, ProviderExecutionPolicy } from "@octant/contracts";
+import type { CodeCheckoutId, ThreadId, ProviderExecutionPolicy } from "@octant/contracts";
 import { sameToolActionAuthority } from "@octant/contracts";
 import { decidesCodeEffectsByApproval } from "./codePolicy";
 
@@ -17,7 +17,7 @@ export type AppleToolchainPolicyDecision =
 
 export interface AppleExecutionScope {
   readonly authority: ToolActionAuthority;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly checkoutId: CodeCheckoutId;
   readonly executionPolicy: ProviderExecutionPolicy;
   readonly approvalValid: boolean;

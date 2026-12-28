@@ -4,7 +4,7 @@ import {
   decodeSiblingThreadId,
   type CodeRuntimeWork,
   type CodeThread,
-  type CodeThreadId,
+  type ThreadId,
   type WindowId,
 } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
@@ -50,7 +50,7 @@ function codeThread(id: string, overrides: Record<string, unknown> = {}): CodeTh
 
 let workCounter = 0;
 function work(
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   kind: CodeRuntimeWork["kind"],
   state: CodeRuntimeWork["state"],
   updatedAt: string,

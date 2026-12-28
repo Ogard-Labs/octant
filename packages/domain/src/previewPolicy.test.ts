@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { UtcTimestamp } from "@octant/contracts/events";
 import { decodeProjectId } from "@octant/contracts/projects";
-import { decodeCodeThreadId } from "@octant/contracts/code";
+import { decodeThreadId } from "@octant/contracts/thread-id";
 import {
   decodeContentSha256,
   decodePreviewHostId,
@@ -73,8 +73,8 @@ const ids = {
   otherProject: decodeProjectId("33333333-3333-4333-8333-333333333333"),
   host: decodePreviewHostId("44444444-4444-4444-8444-444444444444"),
   otherHost: decodePreviewHostId("66666666-6666-4666-8666-666666666666"),
-  codeThread: decodeCodeThreadId("77777777-7777-4777-8777-777777777777"),
-  otherThread: decodeCodeThreadId("88888888-8888-4888-8888-888888888888"),
+  codeThread: decodeThreadId("77777777-7777-4777-8777-777777777777"),
+  otherThread: decodeThreadId("88888888-8888-4888-8888-888888888888"),
 } as const;
 
 const observedAt = "2026-07-22T08:00:00.000Z" as UtcTimestamp;

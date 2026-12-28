@@ -16,7 +16,7 @@ import {
   type CodeOperationEventFrame,
   type CodeOperationId,
   type CodeThread,
-  type CodeThreadId,
+  type ThreadId,
   type ProviderContextBlock,
   type WindowId,
 } from "@octant/contracts";
@@ -57,14 +57,14 @@ export type CodeForkMergeBackReader = (input: {
 export interface CodeForkMergeBackPorts {
   readonly conversationInputTransfer?: Pick<ConversationInputTransfer, "prepare">;
   readonly read: CodeForkMergeBackReader | undefined;
-  readonly readThread: (threadId: CodeThreadId) => CodeThread | undefined;
+  readonly readThread: (threadId: ThreadId) => CodeThread | undefined;
   readonly canAccessProject: (
     windowId: WindowId,
     projectId: CodeThread["projectId"],
   ) => Promise<boolean> | boolean;
   /** The fork's own turns, to check the named one finished. */
   readonly forkTurns: (
-    threadId: CodeThreadId,
+    threadId: ThreadId,
   ) => ReadonlyArray<Pick<CodeConversationTurn, "operationId" | "status">> | undefined;
   readonly events: Pick<CodeOperationEventStore, "append" | "forkContextMerges">;
   readonly putEvidence: (content: string) => CodeEvidenceReference;
@@ -105,7 +105,7 @@ export async function mergeForkConversation(
   ports: CodeForkMergeBackPorts,
   input: {
     readonly windowId: WindowId;
-    readonly forkThreadId: CodeThreadId;
+    readonly forkThreadId: ThreadId;
     readonly throughOperationId: string;
     readonly contextInputPolicy?: ConversationInputPolicy;
   },
@@ -299,7 +299,7 @@ export async function forkMergeDelivery(
       | undefined;
   },
   input: {
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     /** This turn's own frames, oldest first. */
     readonly frames: ReadonlyArray<CodeOperationEventFrame>;
   },

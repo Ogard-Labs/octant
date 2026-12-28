@@ -3,7 +3,7 @@ import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { CodeLiveTask, CodeNativeSession } from "./codeSessions";
 import { ImportedSessionHistory } from "./importedSessionHistory";
 import { ProviderNativeSessionId } from "./providerNativeSession";
-import { WorkThreadId } from "./workThreads";
+import { ThreadId } from "./threadId";
 
 /**
  * The background tasks a Work thread's provider session still runs after the
@@ -12,7 +12,7 @@ import { WorkThreadId } from "./workThreads";
  * and a restart ends them.
  */
 export const WorkLiveTasks = Schema.Struct({
-  threadId: WorkThreadId,
+  threadId: ThreadId,
   tasks: Schema.Array(CodeLiveTask).check(Schema.isMaxLength(64)),
   /** A turn holds the session now: the person's, or one the runtime started. */
   turnRunning: Schema.Boolean,
@@ -22,7 +22,7 @@ export type WorkLiveTasks = typeof WorkLiveTasks.Type;
 /** The person stops a Work thread's live tasks, and the session that runs them. */
 export const StopWorkLiveTasks = Schema.Struct({
   kind: Schema.Literal("stop-work-live-tasks"),
-  threadId: WorkThreadId,
+  threadId: ThreadId,
 });
 export type StopWorkLiveTasks = typeof StopWorkLiveTasks.Type;
 export const decodeStopWorkLiveTasks = Schema.decodeUnknownSync(
@@ -44,7 +44,7 @@ export type StopWorkLiveTasksResult = typeof StopWorkLiveTasksResult.Type;
  * empty once the thread has a turn or a session of its own.
  */
 export const WorkNativeSessions = Schema.Struct({
-  threadId: WorkThreadId,
+  threadId: ThreadId,
   adopted: Schema.optional(
     Schema.Struct({
       nativeSessionId: ProviderNativeSessionId,
@@ -65,7 +65,7 @@ export type WorkNativeSessions = typeof WorkNativeSessions.Type;
  */
 export const AdoptWorkNativeSession = Schema.Struct({
   kind: Schema.Literal("adopt-work-native-session"),
-  threadId: WorkThreadId,
+  threadId: ThreadId,
   nativeSessionId: ProviderNativeSessionId,
 });
 export type AdoptWorkNativeSession = typeof AdoptWorkNativeSession.Type;
@@ -77,7 +77,7 @@ export const decodeAdoptWorkNativeSession = Schema.decodeUnknownSync(
 export const AdoptWorkNativeSessionResult = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("work-native-session-adopted"),
-    threadId: WorkThreadId,
+    threadId: ThreadId,
     nativeSessionId: ProviderNativeSessionId,
   }),
   Schema.Struct({

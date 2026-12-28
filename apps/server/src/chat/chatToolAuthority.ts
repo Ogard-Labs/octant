@@ -1,4 +1,4 @@
-import type { ChatThread, ChatThreadId, ChatThreadView } from "@octant/contracts";
+import type { ChatThread, ThreadId, ChatThreadView } from "@octant/contracts";
 import type { ChatService } from "./chatService";
 import type { PersistenceService } from "../persistence/persistenceService";
 
@@ -9,7 +9,7 @@ import type { PersistenceService } from "../persistence/persistenceService";
  */
 export function readToolEnabledChatThread(
   persistence: Pick<PersistenceService, "readChatThread">,
-  threadId: ChatThreadId,
+  threadId: ThreadId,
 ): ChatThread | undefined {
   const thread = persistence.readChatThread(threadId);
   return thread?.toolsOff === true ? undefined : thread;
@@ -17,7 +17,7 @@ export function readToolEnabledChatThread(
 
 export function readToolEnabledChatView(
   persistence: Pick<PersistenceService, "readChatThread" | "readChatThreadView">,
-  threadId: ChatThreadId,
+  threadId: ThreadId,
   service?: Pick<ChatService, "read">,
 ): ChatThreadView | undefined {
   if (readToolEnabledChatThread(persistence, threadId) === undefined) return undefined;

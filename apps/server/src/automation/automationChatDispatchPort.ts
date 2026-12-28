@@ -4,7 +4,7 @@ import {
   automationThreadFinishedTurnPrompt,
   type AggregateVersion,
   type AutomationThreadRun,
-  type ChatThreadId,
+  type ThreadId,
   type MessageSender,
   type ProviderInstanceId,
   type ProviderModelId,
@@ -24,10 +24,10 @@ import { automationThreadTitle } from "./automationDispatchService";
 /** What the adapter needs of the Chat service: the ordinary read and command path. */
 export interface AutomationChatService {
   /** A restricted id is occupied. Never recover it or try to create its replacement. */
-  readonly toolsOff: (threadId: ChatThreadId) => boolean;
-  readonly read: (threadId: ChatThreadId) => {
+  readonly toolsOff: (threadId: ThreadId) => boolean;
+  readonly read: (threadId: ThreadId) => {
     readonly thread: {
-      readonly id: ChatThreadId;
+      readonly id: ThreadId;
       readonly version: AggregateVersion;
       readonly providerInstanceId: ProviderInstanceId;
       readonly modelId: ProviderModelId;
@@ -80,7 +80,7 @@ async function createChatThread(
   options: CreateAutomationChatDispatchPortOptions,
   input: {
     readonly run: AutomationThreadRun;
-    readonly threadId: ChatThreadId;
+    readonly threadId: ThreadId;
     readonly title: string;
   },
 ): Promise<AutomationThreadCreationOutcome> {
@@ -133,7 +133,7 @@ async function startOrRecover(
   options: CreateAutomationChatDispatchPortOptions,
   input: {
     readonly run: AutomationThreadRun;
-    readonly threadId: ChatThreadId;
+    readonly threadId: ThreadId;
     readonly windowId?: WindowId;
   },
 ): Promise<AutomationFirstTurnLaunchOutcome> {
@@ -227,10 +227,7 @@ type ChatThreadFacts = ReturnType<AutomationChatService["read"]>["thread"] & {
   readonly turns: ReadonlyArray<unknown>;
 };
 
-function readThread(
-  chat: AutomationChatService,
-  threadId: ChatThreadId,
-): ChatThreadFacts | undefined {
+function readThread(chat: AutomationChatService, threadId: ThreadId): ChatThreadFacts | undefined {
   try {
     if (chat.toolsOff(threadId)) return undefined;
     const view = chat.read(threadId);

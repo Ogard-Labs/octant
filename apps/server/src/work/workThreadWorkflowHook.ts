@@ -1,4 +1,4 @@
-import type { WorkThreadCommandResult, WorkThreadId, ProjectId, WindowId } from "@octant/contracts";
+import type { WorkThreadCommandResult, ThreadId, ProjectId, WindowId } from "@octant/contracts";
 import type { WorkThreadRouteService } from "../workThreadRoutes";
 import type { WorkflowThreadLifecycle } from "./workflowService";
 import type { WorkThreadExecutionContext } from "./workThreadService";
@@ -6,11 +6,11 @@ import type { WorkThreadExecutionContext } from "./workThreadService";
 export interface WorkThreadWorkflowPort {
   recordThreadLifecycle(input: {
     readonly projectId: ProjectId;
-    readonly relatedThreadId: WorkThreadId;
+    readonly relatedThreadId: ThreadId;
     readonly label: string;
     readonly lifecycle: WorkflowThreadLifecycle;
   }): void;
-  confirmCompletion?(input: { readonly relatedThreadId: WorkThreadId }): void;
+  confirmCompletion?(input: { readonly relatedThreadId: ThreadId }): void;
 }
 
 export interface WorkThreadWorkflowHookDependencies {

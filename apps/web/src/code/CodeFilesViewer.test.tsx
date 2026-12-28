@@ -6,7 +6,7 @@ import type {
   CodeCheckoutId,
   CodeFileId,
   CodeFileListingResult,
-  CodeThreadId,
+  ThreadId,
 } from "@octant/contracts";
 import { useState, type ReactNode } from "react";
 import { RightUtilityDockSurface } from "../shell/RightUtilityDockSurface";
@@ -30,7 +30,7 @@ vi.mock("./useCodeEditorFile", () => ({
   editorLanguageFor: () => "plaintext",
   useCodeEditorFile: (options: {
     readonly relativePath?: string;
-    readonly threadId?: CodeThreadId;
+    readonly threadId?: ThreadId;
     readonly checkoutId?: CodeCheckoutId;
   }) => ({
     file: {
@@ -99,7 +99,7 @@ vi.mock("./MonacoEditorAdapter", () => ({
   ),
 }));
 
-const threadId = "00000000-0000-4000-8000-000000000911" as CodeThreadId;
+const threadId = "00000000-0000-4000-8000-000000000911" as ThreadId;
 const checkoutId = "00000000-0000-4000-8000-000000000912" as CodeCheckoutId;
 const scope = filesCloseScope(undefined, String(threadId));
 

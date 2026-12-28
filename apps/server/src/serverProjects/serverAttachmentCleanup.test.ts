@@ -13,7 +13,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   decodeCodeThread,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProviderInstanceId,
   decodeProviderModelId,
   decodeThreadRetentionThreadId,
@@ -160,7 +160,7 @@ function appendServerCodeThread(
 ): CodeThread {
   const derived = serverCodeCheckout(project);
   const thread = decodeCodeThread({
-    id: decodeCodeThreadId(threadId),
+    id: decodeThreadId(threadId),
     projectId: project.id,
     bindingRevisionId: derived.bindingRevisionId,
     repositoryId: derived.checkout.repositoryId,

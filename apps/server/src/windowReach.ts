@@ -1,10 +1,4 @@
-import type {
-  ChatThreadId,
-  CodeThreadId,
-  WindowId,
-  WorkThreadId,
-  ZenSpace,
-} from "@octant/contracts";
+import type { ThreadId, WindowId, ZenSpace } from "@octant/contracts";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { zenDeskThreads } from "@octant/domain";
 import {
@@ -87,17 +81,13 @@ export function createWindowReachReader(sources: WindowReachSources): WindowReac
   };
 }
 
-function readThread(
-  sources: WindowReachSources,
-  mode: DeskThread["mode"],
-  threadId: ChatThreadId | WorkThreadId | CodeThreadId,
-) {
+function readThread(sources: WindowReachSources, mode: DeskThread["mode"], threadId: ThreadId) {
   switch (mode) {
     case "chat":
-      return sources.persistence.readChatThread(threadId as ChatThreadId);
+      return sources.persistence.readChatThread(threadId);
     case "work":
-      return sources.workThreads.read(threadId as WorkThreadId);
+      return sources.workThreads.read(threadId);
     case "code":
-      return sources.persistence.readCodeThread(threadId as CodeThreadId);
+      return sources.persistence.readCodeThread(threadId);
   }
 }

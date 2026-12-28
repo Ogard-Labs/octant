@@ -1,10 +1,10 @@
 import { CodeFileListingClientFailure } from "@octant/client-runtime";
-import type { CodeCheckoutId, CodeFileChangeNotice, CodeThreadId } from "@octant/contracts";
+import type { CodeCheckoutId, CodeFileChangeNotice, ThreadId } from "@octant/contracts";
 import { renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { noticeTouches, useCodeFileChangeWatch } from "./useCodeFileChangeWatch";
 
-const threadId = "00000000-0000-4000-8000-000000000903" as CodeThreadId;
+const threadId = "00000000-0000-4000-8000-000000000903" as ThreadId;
 const checkoutId = "00000000-0000-4000-8000-000000000902" as unknown as CodeCheckoutId;
 
 /** A watch that ends the same way every time it is opened. */

@@ -25,7 +25,7 @@ import type { KeepNewThreadDraftResult } from "../composer/newThreadDrafts";
 import type { WindowNotice } from "../shell/windowNotice";
 import type { ThreadSearchHit } from "../shell/threadSearchViewModel";
 import type { searchThreadsInScope, TranscriptSearchAnswer } from "../shell/useTranscriptSearch";
-import type { ChatThreadId } from "@octant/contracts/chat";
+import type { ThreadId } from "@octant/contracts/thread-id";
 import type { HostId } from "@octant/contracts/host";
 import type { OctantMode } from "@octant/contracts/modes";
 import type { ProjectId, ProjectSummary } from "@octant/contracts/projects";
@@ -383,7 +383,7 @@ export type ShellActions = {
   readonly setCodeIssueUpdates: ProjectController["setCodeIssueUpdates"];
   readonly setCodePullRequestsOpen: Dispatch<SetStateAction<boolean>>;
   readonly setDockSidecarsByThread: Dispatch<
-    SetStateAction<ReadonlyMap<ThreadUtilityDockKey, ChatThreadId>>
+    SetStateAction<ReadonlyMap<ThreadUtilityDockKey, ThreadId>>
   >;
   readonly setDockStatesByThread: ThreadUtilityPresentation["setDockStatesByThread"];
   readonly setDraftError: Dispatch<SetStateAction<string | undefined>>;

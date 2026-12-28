@@ -3,7 +3,7 @@ import { AUTOMATION_FOLLOW_UP_TURN_HEADING } from "@octant/contracts";
 import type {
   AutomationThreadDefinition,
   AutomationThreadRun,
-  CodeThreadId,
+  ThreadId,
   PermissionMode,
   UtcTimestamp,
   WindowId,
@@ -17,7 +17,7 @@ import {
   automationRunForDefinition,
 } from "./automationTestFixtures";
 
-const threadId = "aa000000-0000-4000-8000-0000000000f9" as CodeThreadId;
+const threadId = "aa000000-0000-4000-8000-0000000000f9" as ThreadId;
 const scopeId = "automation-host-scope" as WindowId;
 const authority = {
   filesystem: true,

@@ -1,6 +1,7 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { Schema } from "effect";
 import type { ProviderSessionId } from "./providers";
+import { decodeThreadId } from "./threadId";
 import {
   CHAT_EVENT_NAMES,
   CHAT_ATTACHMENT_MEDIA_TYPES,
@@ -33,7 +34,6 @@ import {
   MAX_CHAT_TRANSCRIPT_SEARCH_HITS,
   MAX_CHAT_TRANSCRIPT_SEARCH_QUERY_LENGTH,
   MAX_CHAT_TRANSCRIPT_SEARCH_SNIPPET_LENGTH,
-  decodeChatThreadId,
   decodeToolsOffChatCreation,
   decodeToolsOffChatMessage,
 } from "./chat";
@@ -1481,7 +1481,7 @@ describe("Chat thread windows", () => {
 });
 
 describe("Chat thread rest commands", () => {
-  const threadId = decodeChatThreadId("00000000-0000-4000-8000-0000000000aa");
+  const threadId = decodeThreadId("00000000-0000-4000-8000-0000000000aa");
 
   it("decodes complete, reopen, snooze, and wake, and refuses a snooze with no wake time", () => {
     for (const kind of [

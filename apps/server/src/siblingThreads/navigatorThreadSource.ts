@@ -1,7 +1,7 @@
 import {
   decodeSiblingThreadId,
   type ChatThread,
-  type ChatThreadId,
+  type ThreadId,
   type WindowId,
 } from "@octant/contracts";
 import { decideSiblingThreadTarget, parseSiblingThreadReference } from "@octant/domain";
@@ -66,12 +66,12 @@ export function navigatorThreadSource(input: {
  */
 export function navigatorThreadTools(deps: {
   /** The host's one Navigator conversation, once it exists. */
-  readonly navigatorThreadId: () => ChatThreadId | undefined;
+  readonly navigatorThreadId: () => ThreadId | undefined;
   /** Whether a person sent this turn from a local window or a device they paired in full. */
   readonly personTurn: (windowId: WindowId) => boolean;
   /** The host's wider view of open Work and Code threads for this window and model. */
   readonly reach: (windowId: WindowId, thread: ChatThread) => SiblingThreadSource;
-  readonly conversation: (threadId: ChatThreadId) => ChatThread | undefined;
+  readonly conversation: (threadId: ThreadId) => ChatThread | undefined;
   readonly service: Pick<SiblingThreadsService, "answer">;
   readonly connectorHistory: ConnectorHistoryPolicy;
   readonly strict: (threadId: string) => boolean;
@@ -118,7 +118,7 @@ export function navigatorThreadTools(deps: {
  */
 export function resolveNavigatorThread(input: {
   readonly source: SiblingThreadSource;
-  readonly conversationId: ChatThreadId;
+  readonly conversationId: ThreadId;
   readonly reference: string;
 }): (SiblingThreadSnapshot & { readonly mode: "work" | "code" }) | undefined {
   const named = parseSiblingThreadReference(input.reference);

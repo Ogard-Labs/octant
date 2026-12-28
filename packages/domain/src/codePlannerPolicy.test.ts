@@ -2,7 +2,7 @@ import {
   MAX_PENDING_CODE_PLANNER_PROPOSALS,
   decodeCodePlannerDesignation,
   decodeCodePlannerWorkProposal,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProjectId,
 } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
@@ -16,8 +16,8 @@ import {
 
 const projectId = decodeProjectId("10000000-0000-4000-8000-000000000001");
 const otherProjectId = decodeProjectId("10000000-0000-4000-8000-000000000002");
-const threadId = decodeCodeThreadId("20000000-0000-4000-8000-000000000001");
-const otherThreadId = decodeCodeThreadId("20000000-0000-4000-8000-000000000002");
+const threadId = decodeThreadId("20000000-0000-4000-8000-000000000001");
+const otherThreadId = decodeThreadId("20000000-0000-4000-8000-000000000002");
 
 const codeProject = { id: projectId, type: "code", lifecycle: "active" } as const;
 const thread = { id: threadId, projectId, lifecycle: "active" } as const;

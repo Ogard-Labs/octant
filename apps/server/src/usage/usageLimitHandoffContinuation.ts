@@ -9,9 +9,7 @@
  */
 import { activeChatTurns } from "@octant/domain/chat-policy";
 import {
-  decodeChatThreadId,
-  decodeCodeThreadId,
-  decodeWorkThreadId,
+  decodeThreadId,
   type ThreadUsageLimitContinuation,
   type UtcTimestamp,
 } from "@octant/contracts";
@@ -130,7 +128,7 @@ export class UsageLimitHandoffContinuation {
         : undefined;
     const replaced = notContinued("A newer message took the thread's next turn.");
     if (stop.mode === "chat") {
-      const threadId = decodeChatThreadId(stop.threadId);
+      const threadId = decodeThreadId(stop.threadId);
       const thread = deps.chat.readThread(threadId);
       if (thread === undefined || thread.lifecycle !== "active") {
         return notContinued("The thread is no longer active.");
@@ -141,7 +139,7 @@ export class UsageLimitHandoffContinuation {
       return String(tail?.attempts.at(-1)?.id) === stop.stopId ? undefined : replaced;
     }
     if (stop.mode === "work") {
-      const threadId = decodeWorkThreadId(stop.threadId);
+      const threadId = decodeThreadId(stop.threadId);
       const thread = deps.work.readThread(threadId);
       if (thread === undefined || thread.lifecycle !== "active") {
         return notContinued("The thread is no longer active.");
@@ -153,7 +151,7 @@ export class UsageLimitHandoffContinuation {
         ? undefined
         : replaced;
     }
-    const threadId = decodeCodeThreadId(stop.threadId);
+    const threadId = decodeThreadId(stop.threadId);
     const thread = deps.code.readThread(threadId);
     if (thread === undefined || thread.lifecycle !== "active") {
       return notContinued("The thread is no longer active.");

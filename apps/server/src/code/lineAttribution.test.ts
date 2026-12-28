@@ -3,18 +3,15 @@ import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import {
-  decodeCodeCheckoutId,
-  decodeCodeRelativePath,
-  decodeCodeThreadId,
-} from "@octant/contracts/code";
+import { decodeThreadId } from "@octant/contracts/thread-id";
+import { decodeCodeCheckoutId, decodeCodeRelativePath } from "@octant/contracts/code";
 import {
   decodeCodeOperationId,
   type CodeLineAttributionQuery,
 } from "@octant/contracts/code-operations";
 import { LineAttribution, type AttributionCapture } from "./lineAttribution";
 
-const threadId = decodeCodeThreadId("e80d1373-7032-45f5-9e10-3a9a15544100");
+const threadId = decodeThreadId("e80d1373-7032-45f5-9e10-3a9a15544100");
 const checkoutId = decodeCodeCheckoutId("e80d1373-7032-45f5-9e10-3a9a15544101");
 const path = decodeCodeRelativePath("code.txt");
 const at = "2026-12-02T12:00:00.000Z" as AttributionCapture["at"];

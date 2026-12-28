@@ -6,7 +6,7 @@ import {
   decodeAggregateVersion,
   decodeToolActionAuthority,
   decodeAutomationThreadDefinition,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeWorktreeReceiptId,
 } from "@octant/contracts";
 import {
@@ -242,7 +242,7 @@ it("uses the dispatched Code thread's own managed checkout without broadening re
     threadId,
   });
   const thread = {
-    id: decodeCodeThreadId(String(threadId)),
+    id: decodeThreadId(String(threadId)),
     projectId: definition.projectId,
     bindingRevisionId: binding.bindingRevisionId,
     repositoryId: binding.repositoryId,

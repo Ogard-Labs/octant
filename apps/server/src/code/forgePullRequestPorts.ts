@@ -14,7 +14,7 @@ import type {
   CodeProjectPullRequestMergeMethod,
   CodeProjectPullRequestMergeWait,
   CodePullRequestReactionGroup,
-  CodeThreadId,
+  ThreadId,
   ProjectId,
   PullRequestBabysitRules,
   PullRequestBabysitStatus,
@@ -37,7 +37,7 @@ export interface ForgeRepository {
 }
 
 export interface ForgePullRequestRequest {
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly checkoutId?: CodeCheckoutId;
   readonly title: string;
   readonly body: string;
@@ -57,7 +57,7 @@ export interface ForgePullRequestRequest {
 }
 
 export interface ForgePullRequestUpdate {
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly checkoutId?: CodeCheckoutId;
   readonly title?: string;
   readonly body?: string;

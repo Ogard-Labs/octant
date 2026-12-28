@@ -1,8 +1,8 @@
 import { Schema } from "effect";
-import { CodeCheckoutId, CodeThreadId } from "./code";
+import { ThreadId } from "./threadId";
+import { CodeCheckoutId } from "./code";
 import { ProjectId } from "./projects";
 import { GuidString, NonEmptyTrimmedString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { WorkThreadId } from "./workThreads";
 
 // The caller names the visible thread. Account, access, grant generation and
 // provider identity must all come from the host, including for a copy.
@@ -10,12 +10,12 @@ export const CloudDocumentContext = Schema.Union([
   Schema.Struct({
     mode: Schema.Literal("work"),
     projectId: ProjectId,
-    threadId: WorkThreadId,
+    threadId: ThreadId,
   }),
   Schema.Struct({
     mode: Schema.Literal("code"),
     projectId: ProjectId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     checkoutId: CodeCheckoutId,
   }),
 ]);

@@ -22,7 +22,7 @@ import {
 
 import {
   decodeCodeProjectPullRequestSwitchTarget,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeWindowId,
 } from "@octant/contracts";
 import { MonotonicRemoteClock } from "./remote/monotonicRemoteClock";
@@ -283,7 +283,7 @@ describe("RemoteRequestProofService", () => {
           projections: runtime.projections,
           clock,
         });
-        const threadId = decodeCodeThreadId("20000000-0000-4000-8000-000000000001");
+        const threadId = decodeThreadId("20000000-0000-4000-8000-000000000001");
         const githubTarget = decodeCodeProjectPullRequestSwitchTarget({
           projectId: "10000000-0000-4000-8000-000000000001",
           repositoryOwner: "octant",

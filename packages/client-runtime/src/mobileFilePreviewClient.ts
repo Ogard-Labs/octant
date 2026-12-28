@@ -1,10 +1,8 @@
 import {
   CodeFileOpenResultEnvelope,
-  decodeChatThreadId,
+  decodeThreadId,
   decodeCodeCheckoutId,
-  decodeCodeThreadId,
   decodeProjectId,
-  decodeWorkThreadId,
   ImageGenerationJobsResponse,
   type ChatCitedFileResult,
   type CodeCitedFileResult,
@@ -194,7 +192,7 @@ export async function loadMobileCitedFilePreview(input: {
   let result: CodeCitedFileResult | undefined;
   try {
     result = await code.openCitedFile?.(
-      decodeCodeThreadId(input.threadId),
+      decodeThreadId(input.threadId),
       decodeCodeCheckoutId(input.checkoutId),
       input.path,
     );
@@ -275,7 +273,7 @@ export async function loadMobileWorkCitedFilePreview(input: {
   try {
     result = await workFiles.openCitedFile(
       decodeProjectId(input.projectId),
-      decodeWorkThreadId(input.threadId),
+      decodeThreadId(input.threadId),
       input.path,
     );
   } catch (cause) {
@@ -336,7 +334,7 @@ export async function loadMobileChatCitedFilePreview(input: {
   }
   let result: ChatCitedFileResult;
   try {
-    result = await chat.openCitedFile(decodeChatThreadId(input.threadId), input.path);
+    result = await chat.openCitedFile(decodeThreadId(input.threadId), input.path);
   } catch (cause) {
     return citedFileFailure(cause);
   }

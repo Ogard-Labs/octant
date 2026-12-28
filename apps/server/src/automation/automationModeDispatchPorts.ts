@@ -3,9 +3,7 @@ import type {
   AutomationFirstTurnRequestId,
   AutomationThreadRun,
   AutomationThreadId,
-  ChatThreadId,
-  CodeThreadId,
-  WorkThreadId,
+  ThreadId,
   UtcTimestamp,
   WindowId,
 } from "@octant/contracts";
@@ -56,14 +54,14 @@ export type AutomationFirstTurnLaunchOutcome =
 export interface AutomationCodeDispatchPort {
   readonly createApprovalGatedThread: (input: {
     readonly run: AutomationThreadRun;
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly title: string;
     /** The routine host scope; a routine never acts through a window. */
     readonly scopeId: WindowId;
   }) => Promise<AutomationThreadCreationOutcome>;
   readonly startOrRecoverFirstTurn: (input: {
     readonly run: AutomationThreadRun;
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly firstTurnRequestId: AutomationFirstTurnRequestId;
     readonly promptDigest: AutomationDigest;
     /** The routine host scope; a routine never acts through a window. */
@@ -80,14 +78,14 @@ export interface AutomationWorkDispatchPort {
   readonly unavailableReason: string | undefined;
   readonly createThread: (input: {
     readonly run: AutomationThreadRun;
-    readonly threadId: WorkThreadId;
+    readonly threadId: ThreadId;
     readonly title: string;
     /** The routine host scope; a routine never acts through a window. */
     readonly scopeId: WindowId;
   }) => Promise<AutomationThreadCreationOutcome>;
   readonly startOrRecoverFirstTurn: (input: {
     readonly run: AutomationThreadRun;
-    readonly threadId: WorkThreadId;
+    readonly threadId: ThreadId;
     readonly firstTurnRequestId: AutomationFirstTurnRequestId;
     readonly promptDigest: AutomationDigest;
     /** The routine host scope; a routine never acts through a window. */
@@ -108,12 +106,12 @@ export interface AutomationWorkDispatchPort {
 export interface AutomationChatDispatchPort {
   readonly createThread: (input: {
     readonly run: AutomationThreadRun;
-    readonly threadId: ChatThreadId;
+    readonly threadId: ThreadId;
     readonly title: string;
   }) => Promise<AutomationThreadCreationOutcome>;
   readonly startOrRecoverFirstTurn: (input: {
     readonly run: AutomationThreadRun;
-    readonly threadId: ChatThreadId;
+    readonly threadId: ThreadId;
     readonly firstTurnRequestId: AutomationFirstTurnRequestId;
     readonly promptDigest: AutomationDigest;
     /** Present when a person explicitly confirmed or started this run. */

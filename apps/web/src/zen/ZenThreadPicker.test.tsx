@@ -1,6 +1,6 @@
 import {
   LOCAL_HOST_ID,
-  decodeChatThreadId,
+  decodeThreadId,
   decodeProjectId,
   decodeProviderInstanceId,
   decodeZenThreadCatalogEntry,
@@ -11,7 +11,7 @@ import { describe, expect, it, vi } from "vitest";
 import { HostPlatformContext } from "../platform";
 import { ZenThreadPicker } from "./ZenThreadPicker";
 
-const threadId = decodeChatThreadId("00000000-0000-4000-8000-000000000001");
+const threadId = decodeThreadId("00000000-0000-4000-8000-000000000001");
 const catalogRef = decodeZenThreadCatalogRef(`chat:${threadId}`);
 const entry = decodeZenThreadCatalogEntry({
   catalogRef,
@@ -91,7 +91,7 @@ describe("ZenThreadPicker", () => {
           {
             ...entry,
             catalogRef: decodeZenThreadCatalogRef(
-              `chat:${decodeChatThreadId("00000000-0000-4000-8000-000000000009")}`,
+              `chat:${decodeThreadId("00000000-0000-4000-8000-000000000009")}`,
             ),
             title: "Old plan",
             status: "archived",

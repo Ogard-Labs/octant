@@ -19,7 +19,7 @@ import {
   decodeUtcTimestamp,
   type CodeOperationId,
   type CodeThread,
-  type CodeThreadId,
+  type ThreadId,
   type HostRestartRecovery,
   type HostRestartRecoveryHold,
 } from "@octant/contracts";
@@ -150,8 +150,8 @@ export interface CodeRestartContinuationPorts {
    * crashed or the system restarted (personQuit.ts).
    */
   readonly quitByPerson: boolean;
-  readonly readThread: (threadId: CodeThreadId) => CodeThread | undefined;
-  readonly runtimeWorks: (threadId: CodeThreadId) => ReadonlyArray<ProjectedCodeRuntimeWork>;
+  readonly readThread: (threadId: ThreadId) => CodeThread | undefined;
+  readonly runtimeWorks: (threadId: ThreadId) => ReadonlyArray<ProjectedCodeRuntimeWork>;
   /** Settings › Threads › Continue after restart. */
   readonly enabled: () => boolean;
   /**
@@ -177,7 +177,7 @@ export interface CodeRestartContinuationPorts {
    * restart put it in, when it has one; `held` names what blocks it.
    */
   readonly liftHarnessRecovery: (
-    threadId: CodeThreadId,
+    threadId: ThreadId,
   ) => Promise<
     { readonly kind: "none" | "lifted" } | { readonly kind: "held"; readonly detail: string }
   >;
@@ -185,7 +185,7 @@ export interface CodeRestartContinuationPorts {
    * Settles the thread's cut-off turns as interrupted, with the restart as
    * their reason, leaving out every turn a host caller owns.
    */
-  readonly settleCutOffTurns: (threadId: CodeThreadId) => void;
+  readonly settleCutOffTurns: (threadId: ThreadId) => void;
   /**
    * Whether a host caller other than Code (a workflow run) owns the cut-off
    * turn. Only that owner continues it. Absent on a host with no such owner,
@@ -197,7 +197,7 @@ export interface CodeRestartContinuationPorts {
   }) => CodeOperationOwnership;
   /** Settles one owned cut-off turn by its id, leaving the thread's other turns alone. */
   readonly settleCutOffOperation?: (
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     operationId: string,
   ) => Promise<CodeCutOffOperationSettlement>;
   /**
@@ -212,7 +212,7 @@ export interface CodeRestartContinuationPorts {
     { readonly kind: "dispatched" } | { readonly kind: "refused"; readonly detail: string }
   >;
   /** Lets the thread's queued messages follow the continuation. */
-  readonly releaseQueue: (threadId: CodeThreadId) => Promise<void>;
+  readonly releaseQueue: (threadId: ThreadId) => Promise<void>;
   readonly clock: () => string;
 }
 
@@ -405,7 +405,7 @@ function restartHold(
  */
 function priorContinuationsCutOff(
   ports: Pick<CodeRestartContinuationPorts, "attempts">,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   operationId: string,
 ): number {
   const last = ports.attempts.read(String(threadId));

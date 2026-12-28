@@ -5,10 +5,8 @@ import { randomUUID } from "node:crypto";
 import { hostDefaultFolder } from "../defaultFolder";
 import { join } from "node:path";
 import {
-  decodeChatThreadId,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProjectId,
-  decodeWorkThreadId,
   LOCAL_HOST_ID,
   ReplayCursor,
   type ProjectId,
@@ -410,7 +408,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
     const threadPlanLookup: GoalThreadLookup = {
       readWorkThread: (threadId) => {
         try {
-          const thread = workThreadProjection.read(decodeWorkThreadId(threadId));
+          const thread = workThreadProjection.read(decodeThreadId(threadId));
           return thread === undefined
             ? undefined
             : { projectId: String(thread.projectId), lifecycle: thread.lifecycle };
@@ -420,7 +418,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
       },
       readCodeThread: (threadId) => {
         try {
-          const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
+          const thread = persistence.readCodeThread(decodeThreadId(threadId));
           return thread === undefined
             ? undefined
             : { projectId: String(thread.projectId), lifecycle: thread.lifecycle };
@@ -537,7 +535,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
       readCodeThread: (threadId) => {
         let thread;
         try {
-          thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
+          thread = persistence.readCodeThread(decodeThreadId(threadId));
         } catch {
           return undefined;
         }
@@ -650,12 +648,12 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
     }) {
       const threadId = String(scopeId);
       if (threadKind === "chat-thread") {
-        return persistence.readChatThread(decodeChatThreadId(threadId))?.projectId;
+        return persistence.readChatThread(decodeThreadId(threadId))?.projectId;
       }
       if (threadKind === "work-thread") {
-        return workThreadProjection.read(decodeWorkThreadId(threadId))?.projectId;
+        return workThreadProjection.read(decodeThreadId(threadId))?.projectId;
       }
-      return persistence.readCodeThread(decodeCodeThreadId(threadId))?.projectId;
+      return persistence.readCodeThread(decodeThreadId(threadId))?.projectId;
     }
     const keptVideoChoices = createKeptImageGenerationChoices({
       media: "video",

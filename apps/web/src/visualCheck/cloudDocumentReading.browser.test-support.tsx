@@ -1,5 +1,6 @@
 import type { CloudDocumentEdit } from "@octant/contracts/cloud-documents";
-import { decodeCodeCheckoutId, decodeCodeThreadId } from "@octant/contracts/code";
+import { decodeThreadId } from "@octant/contracts/thread-id";
+import { decodeCodeCheckoutId } from "@octant/contracts/code";
 import { decodeProjectId } from "@octant/contracts/projects";
 import { createRoot } from "react-dom/client";
 import type { CloudDocuments } from "../cloudDocuments/cloudDocuments";
@@ -94,7 +95,7 @@ window.showCloudDocument = (mode, title, content, conflict) => {
         subject={{
           mode,
           projectId: decodeProjectId("10000000-0000-4000-8000-000000000001"),
-          threadId: decodeCodeThreadId("20000000-0000-4000-8000-000000000002"),
+          threadId: decodeThreadId("20000000-0000-4000-8000-000000000002"),
           ...(mode === "code"
             ? { checkoutId: decodeCodeCheckoutId("20000000-0000-4000-8000-000000000004") }
             : {}),

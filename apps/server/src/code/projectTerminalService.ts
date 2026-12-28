@@ -21,7 +21,7 @@ import {
   type BoundProject,
   type CodeTerminalId,
   type ProjectAction,
-  type CodeThreadId,
+  type ThreadId,
   type CodeCheckoutId,
   type ProviderExecutionPolicy,
   type ProjectActionSuggestion,
@@ -36,7 +36,6 @@ import {
   type ProjectTerminalRefusalReason,
   type ProjectTerminalResult,
   type WindowId,
-  type WorkThreadId,
 } from "@octant/contracts";
 import { providerHoldsLevelWithoutSandbox } from "@octant/domain/guardrail-policy";
 import { turnHoldsSandboxPolicy } from "../process/sandboxRuntimePolicy";
@@ -160,13 +159,13 @@ export interface ProjectTerminalServiceOptions {
   readonly resolveActionWorkThread?: (
     windowId: WindowId,
     projectId: ProjectId,
-    threadId: import("@octant/contracts").WorkThreadId,
+    threadId: import("@octant/contracts").ThreadId,
   ) => Promise<ActionCheckout | undefined>;
   readonly resolveActionCheckout?: (
     windowId: WindowId,
     projectId: ProjectId,
     thread: {
-      readonly threadId: CodeThreadId;
+      readonly threadId: ThreadId;
       readonly checkoutId: CodeCheckoutId;
       readonly head?: string | undefined;
     },
@@ -212,7 +211,7 @@ export interface ProjectTerminalServiceOptions {
    * none: a start that asks for one is then refused and starts nothing.
    */
   readonly providerTerminal?: (input: {
-    readonly workThreadId: WorkThreadId;
+    readonly workThreadId: ThreadId;
     readonly shell: string;
     readonly strict: boolean;
     /** The program starts under, or a turn of the task holds, a chosen sandbox policy. */

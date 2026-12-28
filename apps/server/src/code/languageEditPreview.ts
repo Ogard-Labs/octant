@@ -5,7 +5,7 @@ import { Schema } from "effect";
 import {
   CodeDigest,
   decodeCodeProjectFilePath,
-  type CodeThreadId,
+  type ThreadId,
   type CodeCheckoutId,
 } from "@octant/contracts";
 import { CodeLanguageRange, type CodeLanguageEditFile } from "@octant/contracts/code-language";
@@ -30,7 +30,7 @@ export async function languageEditPreview(input: {
   readonly result: unknown;
   readonly root: string;
   readonly extraFolder?: boolean;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly checkoutId: CodeCheckoutId;
   readonly port: CodeTestSourcePort;
   readonly openText: (uri: string) => string | undefined;

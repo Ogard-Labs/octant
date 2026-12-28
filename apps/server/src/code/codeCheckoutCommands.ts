@@ -6,7 +6,7 @@ import {
   type CodeOperationResult,
   type CodeRuntimeWork,
   type CodeThread,
-  type CodeThreadId,
+  type ThreadId,
   type WindowId,
 } from "@octant/contracts";
 import { hostSandboxRefusal } from "@octant/domain/guardrail-policy";
@@ -35,7 +35,7 @@ interface CheckoutCommandOptions {
   readonly platform: NodeJS.Platform | undefined;
   readonly readAccess: (
     windowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
   ) =>
     | {
         readonly access: Pick<CodeThread, "executionPolicy" | "fullAccessSandbox" | "strict">;
@@ -43,7 +43,7 @@ interface CheckoutCommandOptions {
       }
     | undefined;
   readonly readRuntimeWorks: (
-    threadId: CodeThreadId,
+    threadId: ThreadId,
   ) => ReadonlyArray<{ readonly work: CodeRuntimeWork }>;
   readonly runtimeWork: Pick<
     CodeRuntimeWorkRecorder,

@@ -1,8 +1,4 @@
-import {
-  decodeCodeThreadId,
-  type CodeThread,
-  type CodeOperationEventFrame,
-} from "@octant/contracts";
+import { decodeThreadId, type CodeThread, type CodeOperationEventFrame } from "@octant/contracts";
 import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 import { describe, expect, it, vi } from "vitest";
 import { CodeOperationService, type CodeOperationServiceOptions } from "./codeOperationService";
@@ -88,7 +84,7 @@ function harness(
   } = {},
 ) {
   let activeThread = thread;
-  const otherThread = { ...thread, id: decodeCodeThreadId("60000000-0000-4000-8000-000000000099") };
+  const otherThread = { ...thread, id: decodeThreadId("60000000-0000-4000-8000-000000000099") };
   const frames: CodeOperationEventFrame[] = [];
   const mergeRun = vi.fn(async () => ({ status: "applied" as const, oid: "c".repeat(40) }));
   const base = options.base ?? { status: "observed" as const, branch: "main", clean: true };

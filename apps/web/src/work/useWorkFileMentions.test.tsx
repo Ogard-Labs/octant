@@ -2,10 +2,10 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it } from "vitest";
 import type { FileMentionClient } from "@octant/client-runtime";
-import type { WorkThreadId } from "@octant/contracts";
+import type { ThreadId } from "@octant/contracts";
 import { useWorkFileMentions } from "./useWorkFileMentions";
 
-const threadId = "10000000-0000-4000-8000-000000000101" as WorkThreadId;
+const threadId = "10000000-0000-4000-8000-000000000101" as ThreadId;
 const fileMentionClient: FileMentionClient = {
   complete: async () => [],
   resolve: async () => ({ mentions: [], unavailable: [] }),

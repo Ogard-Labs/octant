@@ -1,6 +1,6 @@
 import {
   decodeCodeAttachmentId,
-  decodeCodeThreadId,
+  decodeThreadId,
   type CodeAttachmentReference,
 } from "@octant/contracts";
 import { render, screen, waitFor, within } from "@testing-library/react";
@@ -10,7 +10,7 @@ import { CodeAttachmentGallery } from "./CodeAttachmentGallery";
 
 afterEach(() => vi.restoreAllMocks());
 
-const threadId = decodeCodeThreadId("40000000-0000-4000-8000-0000000000a1");
+const threadId = decodeThreadId("40000000-0000-4000-8000-0000000000a1");
 
 function reference(id: string, displayName: string, mediaType: string): CodeAttachmentReference {
   return {

@@ -9,7 +9,7 @@ import {
   decodeCodeOperationId,
   decodeCodeRelativePath,
   decodeCodeThread,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProjectId,
   decodeProviderInstanceId,
   decodeProviderModelId,
@@ -49,7 +49,7 @@ import {
 const NOW = "2026-11-26T12:00:00.000Z";
 const WINDOW_ID = decodeWindowId("10000000-0000-4000-8000-000000000001");
 const PROJECT_ID = decodeProjectId("20000000-0000-4000-8000-000000000001");
-const THREAD_ID = decodeCodeThreadId("30000000-0000-4000-8000-000000000001");
+const THREAD_ID = decodeThreadId("30000000-0000-4000-8000-000000000001");
 const HEAD_1 = "a".repeat(40);
 const HEAD_2 = "b".repeat(40);
 const ROUTE: PullRequestReviewRoute = {

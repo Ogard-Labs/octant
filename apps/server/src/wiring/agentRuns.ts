@@ -42,15 +42,13 @@ import {
   type HelperQuestionRequest,
   type AgentRunParentThreadId,
   type ChatThreadView,
-  type CodeThreadId,
-  decodeChatThreadId,
-  decodeCodeThreadId,
+  type ThreadId,
+  decodeThreadId,
   decodeMultiModelRoutingVendorId,
   decodeProjectId,
   decodeProviderInstanceId,
   type ProviderInstanceId,
   decodeWindowId,
-  decodeWorkThreadId,
   decodeUtcTimestamp,
   effectiveAgentRunConcurrency,
   agentRunWorkingTimeLimitMinutes,
@@ -435,13 +433,11 @@ function resolveAgentRunCenterContext(input: {
   readonly mode: OctantMode;
   readonly requestId: AgentRun["requestId"];
   readonly workspaceReceipt: AgentRun["workspaceReceipt"];
-}): { readonly parentThreadTitle: string; readonly childThreadId?: CodeThreadId } {
+}): { readonly parentThreadTitle: string; readonly childThreadId?: ThreadId } {
   const threadId = String(input.parentThreadId);
   const title = resolveAgentRunParentThreadTitle(input);
   const thread =
-    input.mode === "code"
-      ? input.persistence.readCodeThread(decodeCodeThreadId(threadId))
-      : undefined;
+    input.mode === "code" ? input.persistence.readCodeThread(decodeThreadId(threadId)) : undefined;
   const childThreadId =
     thread !== undefined &&
     input.workspaceReceipt.kind === "code-worktree" &&
@@ -473,10 +469,10 @@ export function resolveHarnessThreadFacts(input: {
   try {
     const thread =
       input.mode === "chat"
-        ? readToolEnabledChatThread(input.persistence, decodeChatThreadId(input.threadId))
+        ? readToolEnabledChatThread(input.persistence, decodeThreadId(input.threadId))
         : input.mode === "work"
-          ? input.workThreadProjection.read(decodeWorkThreadId(input.threadId))
-          : input.persistence.readCodeThread(decodeCodeThreadId(input.threadId));
+          ? input.workThreadProjection.read(decodeThreadId(input.threadId))
+          : input.persistence.readCodeThread(decodeThreadId(input.threadId));
     if (thread === undefined) return undefined;
     return {
       title: thread.title,
@@ -497,7 +493,7 @@ export function resolveAgentRunParentThreadTitle(input: {
   const threadId = String(input.parentThreadId);
   if (input.mode === "chat") {
     try {
-      return readToolEnabledChatThread(input.persistence, decodeChatThreadId(threadId))?.title;
+      return readToolEnabledChatThread(input.persistence, decodeThreadId(threadId))?.title;
     } catch {
       return undefined;
     }
@@ -510,7 +506,7 @@ export function resolveAgentRunParentThreadTitle(input: {
     }
   }
   try {
-    return input.persistence.readCodeThread(decodeCodeThreadId(threadId))?.title;
+    return input.persistence.readCodeThread(decodeThreadId(threadId))?.title;
   } catch {
     return undefined;
   }
@@ -660,7 +656,7 @@ export function helpersFollowModelRoles(input: {
         case "chat":
           return false;
         case "work": {
-          const thread = input.workThreadProjection.read(decodeWorkThreadId(input.threadId));
+          const thread = input.workThreadProjection.read(decodeThreadId(input.threadId));
           if (thread === undefined) return false;
           return (
             thread.coordinatorThreadId !== undefined ||
@@ -674,7 +670,7 @@ export function helpersFollowModelRoles(input: {
         }
         case "code":
           return (
-            input.persistence.readCodeThread(decodeCodeThreadId(input.threadId))
+            input.persistence.readCodeThread(decodeThreadId(input.threadId))
               ?.coordinatorThreadId !== undefined ||
             input.isCodeCoordinator?.(input.threadId) === true
           );
@@ -713,11 +709,11 @@ export function unnamedHelperModelOf(
     try {
       switch (input.mode) {
         case "chat":
-          return input.persistence.readChatThread(decodeChatThreadId(input.threadId))?.helperModel;
+          return input.persistence.readChatThread(decodeThreadId(input.threadId))?.helperModel;
         case "work":
-          return input.workThreadProjection.read(decodeWorkThreadId(input.threadId))?.helperModel;
+          return input.workThreadProjection.read(decodeThreadId(input.threadId))?.helperModel;
         case "code":
-          return input.persistence.readCodeThread(decodeCodeThreadId(input.threadId))?.helperModel;
+          return input.persistence.readCodeThread(decodeThreadId(input.threadId))?.helperModel;
       }
     } catch {
       return undefined;
@@ -740,7 +736,7 @@ async function resolveAgentRunParentCheckout(
   parentThreadId: string,
 ): Promise<{ readonly checkoutRoot: string } | Record<string, never>> {
   try {
-    const thread = persistence.readCodeThread(decodeCodeThreadId(parentThreadId));
+    const thread = persistence.readCodeThread(decodeThreadId(parentThreadId));
     const project = thread === undefined ? undefined : persistence.readProject(thread.projectId);
     if (thread === undefined || project?.type !== "code") return {};
     const checkout = persistence.readCodeCheckout(thread.checkoutId);
@@ -779,7 +775,7 @@ async function resolveAgentRunPrepareCode(
 > {
   if (parent.mode !== "code") return {};
   try {
-    const thread = persistence.readCodeThread(decodeCodeThreadId(parent.threadId));
+    const thread = persistence.readCodeThread(decodeThreadId(parent.threadId));
     const project = thread === undefined ? undefined : persistence.readProject(thread.projectId);
     if (thread === undefined || project?.type !== "code") return {};
     const checkout = persistence.readCodeCheckout(thread.checkoutId);
@@ -1010,7 +1006,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
       // Octant-managed helpers live apart from the provider's own child
       // events, which only a Code thread's history keeps. The whole history:
       // its summary drops the ends of turns a later completion supersedes.
-      const history = codeBoardEventStore.historyForThread(decodeCodeThreadId(parentThreadId));
+      const history = codeBoardEventStore.historyForThread(decodeThreadId(parentThreadId));
       return history.status === "ok"
         ? runningProviderChild(history.frames, hostStartedAt)
         : undefined;
@@ -1215,13 +1211,13 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
         ) === true;
       switch (mode) {
         case "chat": {
-          const thread = readToolEnabledChatThread(persistence, decodeChatThreadId(id));
+          const thread = readToolEnabledChatThread(persistence, decodeThreadId(id));
           return thread?.lifecycle === "active"
             ? { toolConstraints: [], inPlan: false, carriesTools: carries(thread) }
             : undefined;
         }
         case "work": {
-          const thread = workThreadProjection.read(decodeWorkThreadId(id));
+          const thread = workThreadProjection.read(decodeThreadId(id));
           if (thread?.lifecycle !== "active") return undefined;
           const strict = resolveThreadStrict(id);
           // Before a turn starts its live grant has no running level to
@@ -1250,7 +1246,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
           };
         }
         case "code": {
-          const thread = persistence.readCodeThread(decodeCodeThreadId(id));
+          const thread = persistence.readCodeThread(decodeThreadId(id));
           if (thread?.lifecycle !== "active") return undefined;
           const strict = resolveThreadStrict(id);
           if (forComposer && strict && process.platform === "win32") return undefined;
@@ -1354,7 +1350,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
   const boundCodeProject = (run: AgentRun) => {
     const workspace = run.workspaceReceipt;
     if (workspace.kind !== "code-worktree") return undefined;
-    const thread = persistence.readCodeThread(decodeCodeThreadId(String(run.parentThreadId)));
+    const thread = persistence.readCodeThread(decodeThreadId(String(run.parentThreadId)));
     const project = thread && persistence.readProject(thread.projectId);
     if (
       thread?.lifecycle !== "active" ||
@@ -1409,7 +1405,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
       reviewCapture: createAgentRunReviewCapture(),
       outsideContentMarks: runtimeOutsideContentMarks,
       canCaptureReview: (run) => {
-        const thread = persistence.readCodeThread(decodeCodeThreadId(String(run.parentThreadId)));
+        const thread = persistence.readCodeThread(decodeThreadId(String(run.parentThreadId)));
         return thread?.lifecycle === "active" && thread.executionPolicy !== "plan";
       },
       capacityScheduler,
@@ -1835,7 +1831,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
         try {
           if (mode === "chat") {
             const selected = admittedChatConversationContext({
-              threadId: decodeChatThreadId(String(parentThreadId)),
+              threadId: decodeThreadId(String(parentThreadId)),
               purpose: "child-delegation",
               externalContentIngested: readThreadExternalContentTaint(
                 persistence.connection,
@@ -1853,12 +1849,12 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
           const selection =
             mode === "work"
               ? admittedParentWorkContext({
-                  threadId: decodeWorkThreadId(String(parentThreadId)),
+                  threadId: decodeThreadId(String(parentThreadId)),
                   externalContentIngested,
                   readThread: (id) => workThreadProjection.read(id),
                   readTurns: (id) => workTurnProjection.listForThread(id),
                 })
-              : selectCodeConversation(decodeCodeThreadId(String(parentThreadId)));
+              : selectCodeConversation(decodeThreadId(String(parentThreadId)));
           return selection.status === "available" ? selection : { unavailable: selection.reason };
         } catch {
           return undefined;
@@ -2270,7 +2266,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     const stoppable = stoppableByLiveTurn(String(parentThreadId));
     const steering = steeringByLiveTurn(String(parentThreadId));
     if (route === "chat") {
-      const view = readToolEnabledChatView(persistence, decodeChatThreadId(String(parentThreadId)));
+      const view = readToolEnabledChatView(persistence, decodeThreadId(String(parentThreadId)));
       return observedChildren({
         parentThreadId,
         stoppable,
@@ -2288,7 +2284,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
       });
     }
     if (route === "work") {
-      const turns = workTurnProjection.listForThread(decodeWorkThreadId(parentThreadId));
+      const turns = workTurnProjection.listForThread(decodeThreadId(parentThreadId));
       return observedChildren({
         parentThreadId,
         stoppable,
@@ -2330,7 +2326,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     const routes = persistence.readThreadRoutes(parentThreadIds);
     const codeOnly = parentThreadIds.filter((id) => routes.get(id) === "code");
     const histories = codeBoardEventStore.summariesForThreads(
-      codeOnly.map((id) => decodeCodeThreadId(String(id))),
+      codeOnly.map((id) => decodeThreadId(String(id))),
     );
     return new Map(
       parentThreadIds.map((id) => [
@@ -2340,7 +2336,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
           routes.get(id),
           () =>
             histories.get(String(id)) ??
-            codeBoardEventStore.summaryForThread(decodeCodeThreadId(String(id))),
+            codeBoardEventStore.summaryForThread(decodeThreadId(String(id))),
         ).observations,
       ]),
     );
@@ -2352,7 +2348,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     readObservations: ({ parentThreadId }) => {
       const thread = readAgentThread(persistence, parentThreadId);
       return observationsOfParent(parentThreadId, thread ? threadRoute(thread) : undefined, () =>
-        codeBoardEventStore.summaryForThread(decodeCodeThreadId(String(parentThreadId))),
+        codeBoardEventStore.summaryForThread(decodeThreadId(String(parentThreadId))),
       );
     },
     // A retried or resumed helper is judged at its own level, never above

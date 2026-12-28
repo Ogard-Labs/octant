@@ -1,5 +1,6 @@
 import type { CodeClient } from "@octant/client-runtime/code-client";
-import type { CodeCheckoutId, CodeRelativePath, CodeThreadId } from "@octant/contracts/code";
+import type { ThreadId } from "@octant/contracts/thread-id";
+import type { CodeCheckoutId, CodeRelativePath } from "@octant/contracts/code";
 import type { ProjectId } from "@octant/contracts/projects";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
@@ -17,7 +18,7 @@ const MAX_VALIDATION_BYTES = 5 * 1024 * 1024;
 /** Reads only selected saved files through the existing authorized Code routes. */
 async function readLocation(
   client: FileClient,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
   projectId: ProjectId,
   path: CodeRelativePath,
@@ -90,7 +91,7 @@ export function useCodeBreakpointValidation(options: {
   readonly client?: FileClient;
   readonly store: CodeDebugWindowState;
   readonly threadKey: string;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly checkoutId: CodeCheckoutId;
   readonly projectId?: ProjectId;
   readonly enabled: boolean;

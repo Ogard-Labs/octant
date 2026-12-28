@@ -1,11 +1,11 @@
 import {
   decodeMentionableThreadId,
   decodeSiblingThreadId,
-  decodeWorkThreadId,
+  decodeThreadId,
+  type ThreadId,
   type SiblingThreadState,
   type WindowId,
   type WorkThread,
-  type WorkThreadId,
 } from "@octant/contracts";
 import type { ThreadMentionDirectory } from "../chat/threadMentionService";
 import type { WorkBoardRuntimeActivity } from "../work/workThreadBoardService";
@@ -19,11 +19,11 @@ import type { SiblingThreadSnapshot, SiblingThreadSource } from "./siblingThread
 export interface WorkSiblingThreadEvidence {
   /** Every projected Work thread; a deleted one is closed and never listed. */
   readonly threads: () => ReadonlyArray<WorkThread>;
-  readonly thread: (threadId: WorkThreadId) => WorkThread | undefined;
+  readonly thread: (threadId: ThreadId) => WorkThread | undefined;
   /** The activity the Work board files the thread by. */
-  readonly activity: (threadId: WorkThreadId) => WorkBoardRuntimeActivity;
+  readonly activity: (threadId: ThreadId) => WorkBoardRuntimeActivity;
   /** When each of the thread's turns last changed. */
-  readonly turnUpdates: (threadId: WorkThreadId) => ReadonlyArray<{ readonly updatedAt: string }>;
+  readonly turnUpdates: (threadId: ThreadId) => ReadonlyArray<{ readonly updatedAt: string }>;
   /** The Work `#thread` mention read, which re-authorizes the window on every call. */
   readonly mentions: Pick<ThreadMentionDirectory, "readTranscript">;
 }
@@ -52,7 +52,7 @@ export function workSiblingThreadSource(
   });
   return {
     thread: (threadId) => {
-      const thread = evidence.thread(decodeWorkThreadId(String(threadId)));
+      const thread = evidence.thread(decodeThreadId(String(threadId)));
       return thread === undefined ? undefined : snapshot(thread);
     },
     projectThreads: (projectId) =>

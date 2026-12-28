@@ -9,7 +9,7 @@ import {
   decodeShellSettings,
   type AggregateVersion,
   type ApprovalOutsideContent,
-  type ChatThreadId,
+  type ThreadId,
   type MessageSender,
   type NavigatorProposalAction,
   type ProviderToolDefinition,
@@ -73,7 +73,7 @@ type NewThreadOutcome =
 export interface NavigatorToolsInput {
   readonly windowId: WindowId;
   /** Navigator's own conversation, where the card is shown. */
-  readonly threadId: ChatThreadId;
+  readonly threadId: ThreadId;
   readonly proposals: Pick<NavigatorProposalService, "propose">;
   /**
    * The thread a reference from `octant_threads` names, or `undefined` unless

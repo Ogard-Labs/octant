@@ -15,7 +15,8 @@ import {
   decodeWindowId,
   decodeWorkCoordinatorProposalId,
   decodeWorkThread,
-  decodeWorkThreadId,
+  decodeThreadId,
+  type ThreadId,
   type CreateWorkThreadCommand,
   type MessageSender,
   type Project,
@@ -24,7 +25,6 @@ import {
   type WorkAccess,
   type WorkSettings,
   type WorkThread,
-  type WorkThreadId,
 } from "@octant/contracts";
 import { Schema } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -49,10 +49,10 @@ const ids = {
   project: decodeProjectId("10000000-0000-4000-8000-000000000001"),
   otherProject: decodeProjectId("10000000-0000-4000-8000-000000000002"),
   codeProject: decodeProjectId("10000000-0000-4000-8000-000000000003"),
-  coordinator: decodeWorkThreadId("20000000-0000-4000-8000-000000000001"),
-  sibling: decodeWorkThreadId("20000000-0000-4000-8000-000000000002"),
-  otherProjectThread: decodeWorkThreadId("20000000-0000-4000-8000-000000000003"),
-  workerSubmitted: decodeWorkThreadId("20000000-0000-4000-8000-000000000010"),
+  coordinator: decodeThreadId("20000000-0000-4000-8000-000000000001"),
+  sibling: decodeThreadId("20000000-0000-4000-8000-000000000002"),
+  otherProjectThread: decodeThreadId("20000000-0000-4000-8000-000000000003"),
+  workerSubmitted: decodeThreadId("20000000-0000-4000-8000-000000000010"),
   provider: decodeProviderInstanceId("50000000-0000-4000-8000-000000000001"),
   model: decodeProviderModelId("model-a"),
   window: decodeWindowId("60000000-0000-4000-8000-000000000001"),
@@ -105,13 +105,13 @@ function makeProject(
 }
 
 function makeThread(
-  id: WorkThreadId,
+  id: ThreadId,
   overrides: Partial<{
     readonly projectId: ProjectId;
     readonly title: string;
     readonly lifecycle: WorkThread["lifecycle"];
     readonly access: WorkAccess;
-    readonly coordinatorThreadId: WorkThreadId;
+    readonly coordinatorThreadId: ThreadId;
     readonly completedAt: string;
     readonly strict: boolean;
   }> = {},
@@ -194,12 +194,12 @@ function harness(
     readonly context: WorkThreadExecutionContext;
   }> = [];
   const startedTurns: Array<{
-    readonly threadId: WorkThreadId;
+    readonly threadId: ThreadId;
     readonly prompt: string;
     readonly sender: MessageSender;
   }> = [];
   const latestTurns = new Map<string, string>();
-  const wakeEnabledFor: Array<WorkThreadId> = [];
+  const wakeEnabledFor: Array<ThreadId> = [];
   const threadStates = new Map<string, "working" | "waiting-for-person" | "idle">();
 
   const settings: WorkSettings = {
@@ -542,7 +542,7 @@ describe("WorkCoordinatorService", () => {
       expectedVersion: decodeAggregateVersion(Number(entry.proposalVersion) + 2),
       creation: {
         kind: "create-work-thread",
-        threadId: decodeWorkThreadId("20000000-0000-4000-8000-000000000011"),
+        threadId: decodeThreadId("20000000-0000-4000-8000-000000000011"),
         hostId: ids.host,
         projectId: ids.project,
         title: "Summarize interviews",
@@ -738,7 +738,7 @@ describe("WorkCoordinatorService", () => {
 
   it("rechecks the next Work worker before notifying after an asynchronous wake", async () => {
     const worker = makeThread(ids.workerSubmitted, { coordinatorThreadId: ids.coordinator });
-    const seen: WorkThreadId[] = [];
+    const seen: ThreadId[] = [];
     const h = harness({
       latestTurn: () => ({ id: "failed", failed: true }),
       onWorkerNotice: async (notice) => {
@@ -814,7 +814,7 @@ describe("WorkCoordinatorService", () => {
     const h = harness({ coordinatorAccess: "full-access" });
     await h.designateCoordinator();
 
-    const makeTools = (threadId: WorkThreadId) =>
+    const makeTools = (threadId: ThreadId) =>
       createThreadsTools({
         mode: "work",
         windowId: ids.window,
@@ -950,7 +950,7 @@ describe("WorkCoordinatorService", () => {
       expectedVersion: second.proposalVersion,
       creation: {
         kind: "create-work-thread",
-        threadId: decodeWorkThreadId("20000000-0000-4000-8000-000000000099"),
+        threadId: decodeThreadId("20000000-0000-4000-8000-000000000099"),
         hostId: ids.host,
         projectId: ids.project,
         title: "Second audit",
@@ -965,7 +965,7 @@ describe("WorkCoordinatorService", () => {
   });
 
   it("recognizes a bound Work Project conversation as an active coordinator without consuming designation", async () => {
-    const notices: Array<{ coordinatorThreadId: WorkThreadId; workerThreadId: WorkThreadId }> = [];
+    const notices: Array<{ coordinatorThreadId: ThreadId; workerThreadId: ThreadId }> = [];
     const h = harness({ coordinatorAccess: "ask-first" });
     const service = new WorkCoordinatorService({
       ...h.options,
@@ -1009,7 +1009,7 @@ describe("WorkCoordinatorService", () => {
     expect(proposed.result).toMatchObject({ status: "proposed" });
 
     // Sweeps workers of the lasting Project conversation even with no manual designation.
-    const workerId = decodeWorkThreadId("20000000-0000-4000-8000-000000000077");
+    const workerId = decodeThreadId("20000000-0000-4000-8000-000000000077");
     h.threads.set(
       String(workerId),
       makeThread(workerId, {
@@ -1025,7 +1025,7 @@ describe("WorkCoordinatorService", () => {
   });
 
   it("does not inherit a manually designated coordinator's fixed workerLevel on the Project conversation", async () => {
-    const manualCoordId = decodeWorkThreadId("20000000-0000-4000-8000-000000000088");
+    const manualCoordId = decodeThreadId("20000000-0000-4000-8000-000000000088");
     const h = harness({
       coordinatorAccess: "full-access",
       settings: { coordinatorStarting: "start-without-asking" },

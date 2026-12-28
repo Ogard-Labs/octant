@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import { NonEmptyTrimmedString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { CodeThreadId } from "./code";
+import { ThreadId } from "./threadId";
 import { UtcTimestamp } from "./events";
 import { ProjectId } from "./projects";
 
@@ -174,7 +174,7 @@ export type LocalServerListener = typeof LocalServerListener.Type;
  * renderer-side sort so remote clients see the same grouping.
  */
 export const LocalServerSnapshot = Schema.Struct({
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   projectId: ProjectId,
   currentCheckout: Schema.Array(LocalServerListener),
   other: Schema.Array(LocalServerListener),
@@ -197,7 +197,7 @@ export type LocalServerStopConfirmation = typeof LocalServerStopConfirmation.Typ
 
 const CommandFields = {
   requestId: LocalServerRequestId,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   projectId: ProjectId,
 } as const;
 
@@ -317,7 +317,7 @@ export const RunningService = Schema.Struct({
   projectId: ProjectId,
   projectName: NonEmptyTrimmedString,
   /** The thread whose own worktree the server runs in, when that is knowable. */
-  thread: Schema.optional(Schema.Struct({ threadId: CodeThreadId, title: NonEmptyTrimmedString })),
+  thread: Schema.optional(Schema.Struct({ threadId: ThreadId, title: NonEmptyTrimmedString })),
   branch: Schema.optional(NonEmptyTrimmedString),
 });
 export type RunningService = typeof RunningService.Type;

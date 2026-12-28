@@ -8,7 +8,7 @@ import { ThreadBoardReason, ThreadBoardStatus } from "./threadBoard";
 import { ThreadBoardPullRequestSummaries } from "./threadBoardPullRequests";
 import { UtcTimestamp } from "./events";
 import { ThreadWorkingDirectory } from "./workingDirectory";
-import { WorkThreadId } from "./workThreads";
+import { ThreadId } from "./threadId";
 
 const encoder = new TextEncoder();
 const boundedText = (maximumBytes: number) =>
@@ -147,7 +147,7 @@ export type WorkBoardRecovery = typeof WorkBoardRecovery.Type;
  * influences `status`. Client-specific unread is omitted.
  */
 export const WorkBoardCard = Schema.Struct({
-  threadId: WorkThreadId,
+  threadId: ThreadId,
   projectId: ProjectId,
   title: boundedNonEmptyText(512),
   status: WorkBoardStatus,

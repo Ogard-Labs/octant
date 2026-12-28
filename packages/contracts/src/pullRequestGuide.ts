@@ -13,7 +13,8 @@
 
 import { Schema } from "effect";
 import { GuidString, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { CodeRelativePath, CodeThreadId } from "./code";
+import { ThreadId } from "./threadId";
+import { CodeRelativePath } from "./code";
 import { UtcTimestamp } from "./events";
 import { ProviderInstanceId, ProviderModelId } from "./providers";
 import { GithubRepositoryName, GithubRepositoryOwner } from "./githubCatalogue";
@@ -92,7 +93,7 @@ export type PullRequestGuideStop = typeof PullRequestGuideStop.Type;
 
 export const PullRequestGuideRequester = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("person") }),
-  Schema.Struct({ kind: Schema.Literal("agent"), threadId: CodeThreadId }),
+  Schema.Struct({ kind: Schema.Literal("agent"), threadId: ThreadId }),
 ]);
 export type PullRequestGuideRequester = typeof PullRequestGuideRequester.Type;
 

@@ -48,7 +48,8 @@ import { ThreadTaskProgressList } from "./threadTasks";
 import { ThreadToolStep, ThreadToolStepList } from "./threadToolStepList";
 import { ThreadWindowBoundsFields } from "./threadWindow";
 import { DescribedTurnImages } from "./imageDescription";
-import { WorkAccess, WorkThreadId } from "./workThreads";
+import { ThreadId } from "./threadId";
+import { WorkAccess } from "./workThreads";
 import { StrictKeptProtections } from "./strictNotice";
 import {
   TurnLoopNotice,
@@ -291,7 +292,7 @@ export type WorkTurnHandoff = typeof WorkTurnHandoff.Type;
  * source, never in the fork, so no session it names is the fork's to resume.
  */
 export const WorkTurnCarriedFrom = Schema.Struct({
-  threadId: WorkThreadId,
+  threadId: ThreadId,
   requestId: WorkTurnRequestId,
 });
 export type WorkTurnCarriedFrom = typeof WorkTurnCarriedFrom.Type;
@@ -310,7 +311,7 @@ export const WorkTurnState = Schema.Struct({
   externalInput: Schema.optional(WorkExternalInputReceipt),
   inputReceipt: Schema.optional(ConversationInputReceipt),
   requestId: WorkTurnRequestId,
-  threadId: WorkThreadId,
+  threadId: ThreadId,
   turnId: WorkTurnId,
   projectId: ProjectId,
   authority: WorkTurnAuthority,
@@ -415,7 +416,7 @@ export const StartWorkThreadTurnCommand = Schema.Struct({
    */
   freshContext: Schema.optional(Schema.Boolean),
   requestId: WorkTurnRequestId,
-  threadId: WorkThreadId,
+  threadId: ThreadId,
   turnId: WorkTurnId,
   prompt: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(200_000)),
   /**
@@ -477,7 +478,7 @@ export type StartWorkThreadTurnCommand = typeof StartWorkThreadTurnCommand.Type;
 export const CancelWorkTurnCommand = Schema.Struct({
   kind: Schema.Literals(["cancel-work-turn", "force-stop-work-turn"]),
   requestId: WorkTurnRequestId,
-  threadId: WorkThreadId,
+  threadId: ThreadId,
   turnId: WorkTurnId,
 });
 export type CancelWorkTurnCommand = typeof CancelWorkTurnCommand.Type;
@@ -490,7 +491,7 @@ export const WorkTurnLookupResult = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("ambiguous"),
     requestId: WorkTurnRequestId,
-    threadId: WorkThreadId,
+    threadId: ThreadId,
     turnId: WorkTurnId,
     prompt: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(200_000)),
     capabilities: WorkTurnCapabilityFacts,
@@ -509,7 +510,7 @@ export type WorkTurnLookupResult = typeof WorkTurnLookupResult.Type;
 export const WorkTurnCancelResult = Schema.Struct({
   kind: Schema.Literals(["turn-cancelled", "turn-already-terminal", "stop-requested"]),
   requestId: WorkTurnRequestId,
-  threadId: WorkThreadId,
+  threadId: ThreadId,
   turnId: WorkTurnId,
   status: WorkTurnLifecycleStatus,
 });
@@ -528,7 +529,7 @@ export const MAX_WORK_TRANSCRIPT_TURNS = 64;
  * the window is authorized to read.
  */
 export const WorkThreadTranscript = Schema.Struct({
-  threadId: WorkThreadId,
+  threadId: ThreadId,
   turns: Schema.Array(WorkTurnState).check(Schema.isMaxLength(MAX_WORK_TRANSCRIPT_TURNS)),
   liveCursor: Schema.Int.pipe(
     Schema.check(Schema.isGreaterThanOrEqualTo(0)),
@@ -547,7 +548,7 @@ export type WorkThreadTranscript = typeof WorkThreadTranscript.Type;
  */
 export const WorkThreadTranscriptWindow = Schema.Struct({
   version: Schema.Literal(1),
-  threadId: WorkThreadId,
+  threadId: ThreadId,
   turns: Schema.Array(WorkTurnState).check(Schema.isMaxLength(MAX_WORK_TRANSCRIPT_TURNS)),
   liveCursor: NonNegativeInt,
   ...ThreadWindowBoundsFields,
@@ -573,21 +574,21 @@ export const WorkTurnStreamFrame = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("response-delta"),
     sequence: PositiveInt,
-    threadId: WorkThreadId,
+    threadId: ThreadId,
     requestId: WorkTurnRequestId,
     text: boundedText(MAX_WORK_TURN_RESPONSE_BYTES),
   }),
   Schema.Struct({
     kind: Schema.Literal("turn-tasks"),
     sequence: PositiveInt,
-    threadId: WorkThreadId,
+    threadId: ThreadId,
     requestId: WorkTurnRequestId,
     tasks: ThreadTaskProgressList,
   }),
   Schema.Struct({
     kind: Schema.Literal("turn-tools"),
     sequence: PositiveInt,
-    threadId: WorkThreadId,
+    threadId: ThreadId,
     requestId: WorkTurnRequestId,
     toolSteps: ThreadToolStepList,
     toolStepsTruncated: Schema.Boolean,
@@ -596,7 +597,7 @@ export const WorkTurnStreamFrame = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("turn-tool-step"),
     sequence: PositiveInt,
-    threadId: WorkThreadId,
+    threadId: ThreadId,
     requestId: WorkTurnRequestId,
     toolStep: Schema.optional(ThreadToolStep),
     toolStepsTruncated: Schema.Boolean,
@@ -607,52 +608,52 @@ export const WorkTurnStreamFrame = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("turn-settled"),
     sequence: PositiveInt,
-    threadId: WorkThreadId,
+    threadId: ThreadId,
     turn: WorkTurnState,
   }),
   Schema.Struct({
     ...HarnessRetryEventFields,
     sequence: PositiveInt,
-    threadId: WorkThreadId,
+    threadId: ThreadId,
     requestId: WorkTurnRequestId,
   }).check(Schema.makeFilter((frame) => frame.attempt <= frame.maxAttempts)),
   Schema.Struct({
     kind: Schema.Literal("provider-retry-cleared"),
     sequence: PositiveInt,
-    threadId: WorkThreadId,
+    threadId: ThreadId,
     requestId: WorkTurnRequestId,
   }),
   Schema.Struct({
     kind: Schema.Literal("compaction-settled"),
     sequence: PositiveInt,
-    threadId: WorkThreadId,
+    threadId: ThreadId,
     compaction: ContextCompactionSettledRecord,
   }),
   Schema.Struct({
     kind: Schema.Literal("turn-loop-noticed"),
     sequence: PositiveInt,
-    threadId: WorkThreadId,
+    threadId: ThreadId,
     requestId: WorkTurnRequestId,
     notice: TurnLoopNotice,
   }),
   Schema.Struct({
     kind: Schema.Literal("turn-loop-stopped"),
     sequence: PositiveInt,
-    threadId: WorkThreadId,
+    threadId: ThreadId,
     requestId: WorkTurnRequestId,
     notice: TurnLoopNotice,
   }),
   Schema.Struct({
     kind: Schema.Literal("turn-stall-noticed"),
     sequence: PositiveInt,
-    threadId: WorkThreadId,
+    threadId: ThreadId,
     requestId: WorkTurnRequestId,
     notice: TurnStallNotice,
   }),
   Schema.Struct({
     kind: Schema.Literal("snapshot-required"),
     sequence: NonNegativeInt,
-    threadId: WorkThreadId,
+    threadId: ThreadId,
   }),
 ]);
 export type WorkTurnStreamFrame = typeof WorkTurnStreamFrame.Type;
@@ -664,7 +665,7 @@ export const WorkTurnAccepted = Schema.Struct({
   toolCatalogHandoff: Schema.optional(Schema.Boolean),
   freshContext: Schema.optional(Schema.Boolean),
   requestId: WorkTurnRequestId,
-  threadId: WorkThreadId,
+  threadId: ThreadId,
   turnId: WorkTurnId,
   projectId: ProjectId,
   authority: WorkTurnAuthority,
@@ -715,7 +716,7 @@ export const WorkTurnUpdated = Schema.Struct({
   carried: Schema.optional(Schema.Literal(true)),
   kind: Schema.Literal("turn-updated"),
   requestId: WorkTurnRequestId,
-  threadId: WorkThreadId,
+  threadId: ThreadId,
   turnId: WorkTurnId,
   status: Schema.Literals(["running", "completed", "cancelled", "failed", "waiting"]),
   response: Schema.optional(boundedText(MAX_WORK_TURN_RESPONSE_BYTES)),
@@ -743,7 +744,7 @@ export type WorkTurnUpdated = typeof WorkTurnUpdated.Type;
 export const RewindWorkThreadCommand = Schema.Struct({
   kind: Schema.Literal("rewind-work-thread"),
   rewindId: WorkTurnRequestId,
-  threadId: WorkThreadId,
+  threadId: ThreadId,
   /** The first turn the rewind removes; every later turn goes with it. */
   fromRequestId: WorkTurnRequestId,
 });
@@ -760,7 +761,7 @@ export const MAX_WORK_REWOUND_TURNS = 10_000;
 export const WorkThreadRewound = Schema.Struct({
   kind: Schema.Literal("thread-rewound"),
   rewindId: WorkTurnRequestId,
-  threadId: WorkThreadId,
+  threadId: ThreadId,
   fromRequestId: WorkTurnRequestId,
   removedRequestIds: Schema.NonEmptyArray(WorkTurnRequestId).check(
     Schema.isMaxLength(MAX_WORK_REWOUND_TURNS),
@@ -772,7 +773,7 @@ export type WorkThreadRewound = typeof WorkThreadRewound.Type;
 /** What a rewind did; the first removed turn's prompt goes back to the composer. */
 export const WorkThreadRewindResult = Schema.Struct({
   kind: Schema.Literal("thread-rewound"),
-  threadId: WorkThreadId,
+  threadId: ThreadId,
   fromRequestId: WorkTurnRequestId,
   removedTurns: PositiveInt,
   prompt: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(200_000)),
@@ -782,7 +783,7 @@ export type WorkThreadRewindResult = typeof WorkThreadRewindResult.Type;
 export const WorkTurnLoopNoticed = Schema.Struct({
   kind: Schema.Literal("turn-loop-noticed"),
   requestId: WorkTurnRequestId,
-  threadId: WorkThreadId,
+  threadId: ThreadId,
   turnId: WorkTurnId,
   toolName: TurnLoopNoticeToolName,
   count: TurnLoopNoticeCount,
@@ -793,7 +794,7 @@ export type WorkTurnLoopNoticed = typeof WorkTurnLoopNoticed.Type;
 export const WorkTurnLoopStopped = Schema.Struct({
   kind: Schema.Literal("turn-loop-stopped"),
   requestId: WorkTurnRequestId,
-  threadId: WorkThreadId,
+  threadId: ThreadId,
   turnId: WorkTurnId,
   toolName: TurnLoopNoticeToolName,
   count: TurnLoopNoticeCount,
@@ -804,7 +805,7 @@ export type WorkTurnLoopStopped = typeof WorkTurnLoopStopped.Type;
 export const WorkTurnStallNoticed = Schema.Struct({
   kind: Schema.Literal("turn-stall-noticed"),
   requestId: WorkTurnRequestId,
-  threadId: WorkThreadId,
+  threadId: ThreadId,
   turnId: WorkTurnId,
   idleMs: PositiveInt,
   occurredAt: UtcTimestamp,

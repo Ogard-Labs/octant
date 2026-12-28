@@ -2,7 +2,7 @@ import type {
   CodePlannerDesignation,
   CodePlannerDesignationRefusalReason,
   CodePlannerWorkProposal,
-  CodeThreadId,
+  ThreadId,
   CodeThreadLifecycle,
   ProjectId,
   ProjectLifecycle,
@@ -31,7 +31,7 @@ export interface CodePlannerProjectFacts {
 }
 
 export interface CodePlannerThreadFacts {
-  readonly id: CodeThreadId;
+  readonly id: ThreadId;
   readonly projectId: ProjectId;
   readonly lifecycle: CodeThreadLifecycle;
 }

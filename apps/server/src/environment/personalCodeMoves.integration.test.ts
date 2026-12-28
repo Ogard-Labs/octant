@@ -21,7 +21,7 @@ import {
   decodeCodeOperationId,
   decodeCodeRepositoryTestStatus,
   decodeCodeSettings,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeEventActor,
   decodeHostId,
   decodeProjectId,
@@ -122,7 +122,7 @@ function transcript(
     canvases: { byThread: () => [] },
     code: {
       readThread: async (windowId, id) => {
-        const { thread, lastSequence } = await service.read(windowId, decodeCodeThreadId(id));
+        const { thread, lastSequence } = await service.read(windowId, decodeThreadId(id));
         const { forkedFrom, ...rest } = thread;
         return { ...rest, threadId: id, lastSequence, ...(forkedFrom && { forkedFrom }) };
       },
@@ -535,7 +535,7 @@ it.each([
             permissionVersion: (id: string) =>
               right.direct.permissionVersion(id) + (grantReplaced ? 1 : 0),
           });
-          const threadId = decodeCodeThreadId(randomUUID());
+          const threadId = decodeThreadId(randomUUID());
           const created = await source.service.execute(source.windowId, {
             kind: "create-managed-code-thread",
             threadId,
@@ -746,7 +746,7 @@ it.each([
             const result = await offline.command(resume, actor, () => true, target.windowId);
             expect(result).toMatchObject({ status: "checkpoint-started", mode: "code" });
             if (result.status !== "checkpoint-started") throw Error("Missing destination");
-            const id = decodeCodeThreadId(result.threadId);
+            const id = decodeThreadId(result.threadId);
             const restored = target.folder((await target.service.read(target.windowId, id)).thread);
             if (beforeMove) expect(await destinationWork()).toEqual(beforeMove);
             expect(await readFile(join(restored, "notes draft.md"), "utf8")).toBe("Tracked edit.");
@@ -1001,7 +1001,7 @@ it.each([
                 items: [],
               });
               expect(targetDb.readCodeThreads()).toHaveLength(1);
-              const id = decodeCodeThreadId(continued.threadId);
+              const id = decodeThreadId(continued.threadId);
               const { thread } = await target.service.read(target.windowId, id);
               expect(thread).toMatchObject({
                 projectId: target.projectId,
@@ -1151,7 +1151,7 @@ it.each([
             if (completed.status !== "complete") throw new Error("Missing receipt");
             expect(network.dialled.at(-1)).toBe("192.168.0.2");
             network.stop(left.address);
-            const id = decodeCodeThreadId(completed.destinationThreadId);
+            const id = decodeThreadId(completed.destinationThreadId);
             const { thread } = await target.service.read(target.windowId, id);
             const folder = target.folder(thread);
             expect(await git("-C", folder, "ls-files", "--others", "--exclude-standard")).toBe(
@@ -1226,7 +1226,7 @@ it.each([
             ).toBeGreaterThanOrEqual(offsets.length);
             dials.mockRestore();
             network.stop(left.address);
-            const id = decodeCodeThreadId(completed.destinationThreadId);
+            const id = decodeThreadId(completed.destinationThreadId);
             const { thread } = await target.service.read(target.windowId, id);
             const folder = target.folder(thread);
             expect(
@@ -1493,7 +1493,7 @@ it.each([
           expect(await run(confirm)).not.toHaveProperty("nextCode");
           expect(await run({ kind: "inspect", threadId })).not.toHaveProperty("nextCode");
           expect(await run({ kind: "retry", threadId })).toEqual(result);
-          const id = decodeCodeThreadId(result.destinationThreadId);
+          const id = decodeThreadId(result.destinationThreadId);
           const workspace = defaultWindowWorkspace(target.windowId);
           const received = {
             persistence: targetDb,
@@ -1687,7 +1687,7 @@ it.each([
             expect(returnSummary.mock.calls[0]?.[0].prompt.split("--- transcript ---")[1]).toBe(
               `\n\nuser:\n${prompt}\n\nassistant:\n${answer}\n\nuser:\n${next.prompt}\n\nassistant:\n${next.answer}`,
             );
-            const again = decodeCodeThreadId(returned.destinationThreadId);
+            const again = decodeThreadId(returned.destinationThreadId);
             const current = await source.service.read(source.windowId, again);
             const restored = source.folder(current.thread);
             expect(restored).not.toBe(checkoutRoot);

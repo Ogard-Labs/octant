@@ -1,11 +1,11 @@
 import { Schema } from "effect";
 import { GuidString, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { CodeThreadId } from "./code";
+import { ThreadId } from "./threadId";
 import { UtcTimestamp } from "./events";
 import { HubMemberId, HubMemberRole } from "./hubAndSpokes";
 import { ProjectId } from "./projects";
 import { PermissionPersistence, ProviderExecutionPolicy } from "./providers";
-import { WorkAccess, WorkThreadId } from "./workThreads";
+import { WorkAccess } from "./workThreads";
 
 const digest = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/));
 const base64Url = (maxLength: number) =>
@@ -294,11 +294,11 @@ export const decodeOwnerAdministrationSession = Schema.decodeUnknownSync(
  */
 const CodeOwnerPostureSubject = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("project"), projectId: ProjectId }),
-  Schema.Struct({ kind: Schema.Literal("code-thread"), threadId: CodeThreadId }),
+  Schema.Struct({ kind: Schema.Literal("code-thread"), threadId: ThreadId }),
 ]);
 const WorkOwnerPostureSubject = Schema.Struct({
   kind: Schema.Literal("work-thread"),
-  threadId: WorkThreadId,
+  threadId: ThreadId,
 });
 export const OwnerPostureSubject = Schema.Union([CodeOwnerPostureSubject, WorkOwnerPostureSubject]);
 export type OwnerPostureSubject = typeof OwnerPostureSubject.Type;
@@ -366,7 +366,7 @@ export const decodeOwnerPostureChangeRequest = Schema.decodeUnknownSync(
  * against an earlier reading is refused.
  */
 export const OwnerThreadWake = Schema.Struct({
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   messageWake: Schema.Boolean,
   coordinatorWake: Schema.optional(Schema.Boolean),
   version: digest,
@@ -378,7 +378,7 @@ export const decodeOwnerThreadWake = Schema.decodeUnknownSync(
 );
 
 export const OwnerThreadWakeReadRequest = Schema.Struct({
-  threadId: CodeThreadId,
+  threadId: ThreadId,
 });
 export type OwnerThreadWakeReadRequest = typeof OwnerThreadWakeReadRequest.Type;
 export const decodeOwnerThreadWakeReadRequest = Schema.decodeUnknownSync(
@@ -395,7 +395,7 @@ export const OwnerThreadWakeSwitch = Schema.Literals(["message-wake", "coordinat
 export type OwnerThreadWakeSwitch = typeof OwnerThreadWakeSwitch.Type;
 
 export const OwnerThreadWakeChangeRequest = Schema.Struct({
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   expectedVersion: digest,
   switch: OwnerThreadWakeSwitch,
   wake: Schema.Boolean,

@@ -46,7 +46,7 @@ export interface ProducePreviewManifestInput {
   readonly record: PreviewTargetRecord;
   readonly budget: PreviewBudget;
   readonly confinedRead?: Buffer | { readonly oversized: number };
-  readonly boundCodeThreadId?: import("@octant/contracts").CodeThreadId;
+  readonly boundCodeThreadId?: import("@octant/contracts").ThreadId;
 }
 
 const decodeTimestamp = Schema.decodeUnknownSync(UtcTimestamp);

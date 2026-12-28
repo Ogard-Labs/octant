@@ -20,12 +20,12 @@ import type {
 } from "../code/codeReviewNavigation";
 import type { CodeFileListingClient } from "@octant/client-runtime";
 import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { ThreadId } from "@octant/contracts/thread-id";
 import type {
   CodeApprovalId,
   CodeBootstrap,
   CodeCheckoutId,
   CodeRelativePath,
-  CodeThreadId,
   CodeThreadView,
 } from "@octant/contracts/code";
 import { threadReachesCheckout } from "@octant/domain";
@@ -56,7 +56,7 @@ export interface DockReviewToolProps {
   readonly view?: CodeThreadView;
   /** Settings › Editor & terminal's diff layout, the default while the thread has no stored choice. */
   readonly defaultDiffLayout?: CodeBootstrap["settings"]["defaultDiffLayout"];
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly checkoutId?: CodeCheckoutId;
   readonly hostBridge?: OctantHostBridge;
   /**
@@ -249,7 +249,7 @@ function BoundReview(props: {
   readonly checkoutId: CodeCheckoutId;
   readonly client: CodeClient;
   readonly defaultDiffLayout?: CodeBootstrap["settings"]["defaultDiffLayout"];
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly view: CodeThreadView;
   readonly hostBridge?: OctantHostBridge;
   readonly requestApproval?: CodeGitApprovalRequest;

@@ -126,7 +126,7 @@ import {
   type CodeThread,
   type CodeRuntimeRemoteStep,
   type CodeRuntimeWork,
-  type CodeThreadId,
+  type ThreadId,
   type AgentRun,
   type AgentRunId,
   type MentionableThreadId,
@@ -472,7 +472,7 @@ export const CODE_OPERATION_READ_WAIT_MS = 5_000;
 
 export interface CodeOperationEventPort {
   readonly reviewSource?: (
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     operationId: CodeOperationId,
   ) =>
     | Pick<
@@ -481,7 +481,7 @@ export interface CodeOperationEventPort {
       >
     | undefined;
   readonly append: (input: {
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly operationId: CodeOperationId;
     readonly expectedCursor: number;
     readonly event: CodeOperationEvent;
@@ -493,7 +493,7 @@ export interface CodeOperationEventPort {
    */
   readonly actingFor?: (operationId: CodeOperationId, actor: EventActor | undefined) => () => void;
   readonly replay: (input: {
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly operationId: CodeOperationId;
     readonly afterCursor: number;
     readonly limit: number;
@@ -518,14 +518,14 @@ export interface CodeOperationEventPort {
    * `conversation-turn-started` row alone, so a thread too long for
    * `historyForThread` still finds the turn a restart cut off.
    */
-  readonly latestTurnOperation?: (threadId: CodeThreadId) => CodeOperationId | undefined;
+  readonly latestTurnOperation?: (threadId: ThreadId) => CodeOperationId | undefined;
   /**
    * Every operation result this thread has journaled, in journal order. A host
    * that cannot read the whole stream answers `rebuild-required`, and the
    * callers that project a single newest result fail closed rather than
    * reporting a truncated history as the whole one.
    */
-  readonly historyForThread: (threadId: CodeThreadId) =>
+  readonly historyForThread: (threadId: ThreadId) =>
     | {
         readonly status: "ok";
         readonly frames: ReadonlyArray<CodeOperationEventFrame>;
@@ -536,7 +536,7 @@ export interface CodeOperationEventPort {
    * (`summarizeThreadHistory`), refused exactly where `historyForThread` is.
    * The newest repository test result is one of those facts.
    */
-  readonly summaryForThread: (threadId: CodeThreadId) =>
+  readonly summaryForThread: (threadId: ThreadId) =>
     | {
         readonly status: "ok";
         readonly frames: ReadonlyArray<CodeOperationEventFrame>;
@@ -1296,7 +1296,7 @@ export type CodeOperationPullRequestReview =
 export interface CodeOperationReviewFindingPort {
   readonly list?: (
     windowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
   ) => Promise<ReadonlyArray<CodeReviewFinding>>;
   readonly create: (
     windowId: WindowId,
@@ -1308,7 +1308,7 @@ export interface CodeOperationReviewFindingPort {
     windowId: WindowId,
     input: {
       readonly findingId: string;
-      readonly threadId: CodeThreadId;
+      readonly threadId: ThreadId;
       readonly checkoutId: CodeCheckoutId;
       readonly expectedVersion: number;
       readonly state: CodeReviewFinding["state"];
@@ -1520,7 +1520,7 @@ export interface CodeOperationTurnPort {
    */
   readonly threadsWritingIn?: (
     checkoutRoot: string,
-    exceptThreadId: CodeThreadId,
+    exceptThreadId: ThreadId,
   ) => ReadonlyArray<CodeThread>;
   /**
    * Whether any turn, Plan included, is live in this checkout root. A port
@@ -1532,7 +1532,7 @@ export interface CodeOperationTurnPort {
 
 /** One approval or question a running turn is parked on, as its stream journaled it. */
 export type CodeTurnPendingRequest = {
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly checkoutId: CodeCheckoutId;
   readonly requestedAt: UtcTimestamp;
 } & (
@@ -1647,7 +1647,7 @@ export interface CodeOperationExecuteOptions {
   readonly admissionCurrent?: () => boolean;
   /** Host-owned input preparation, only for a fresh start after checkout authority resolves. */
   readonly prepareTurnInput?: (input: {
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly checkoutRoot: string;
     readonly current: () => boolean;
     readonly signal: AbortSignal;
@@ -1691,7 +1691,7 @@ export type CodeRoutineRun = AutomationRunReference & { readonly autoApprove?: t
 
 export interface CodeOperationServiceOptions {
   /** How the thread's newest turn stands while it waits, with who sent it. */
-  readonly stoppedTurn?: (threadId: CodeThreadId) => CodeProviderTurnRecordedState | undefined;
+  readonly stoppedTurn?: (threadId: ThreadId) => CodeProviderTurnRecordedState | undefined;
   /**
    * The host's check of a turn's words before the turn is admitted: a
    * leading artifact command becomes the request it stands for, or is
@@ -1710,7 +1710,7 @@ export interface CodeOperationServiceOptions {
    */
   readonly continueImportedThread?: (
     windowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
   ) => Promise<ImportedThreadContinuation>;
   /** Records that the person typed a turn's message, once the turn's start is journaled. */
   readonly markTurnTyped?: (input: {
@@ -1999,7 +1999,7 @@ export interface CodeOperationServiceOptions {
    * cannot read the journal, which refuses every in-place restore.
    */
   readonly restorePointRecorded?: (input: {
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly checkoutId: CodeCheckoutIdentity["id"];
     readonly checkpoint: CodeCheckpoint;
   }) => "recorded" | "unrecorded" | "unreadable";
@@ -2009,7 +2009,7 @@ export interface CodeOperationServiceOptions {
    * ran. Absent on a host that cannot rewind, which refuses a rewind.
    */
   readonly conversationTurns?: (
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     options?: { readonly includeRewound?: boolean },
   ) => ReadonlyArray<CodeConversationTurn> | undefined;
   /**
@@ -2051,7 +2051,7 @@ export interface CodeOperationServiceOptions {
   readonly resolveFileMentionContext?: (input: {
     readonly fileMentionPaths: ReadonlyArray<string>;
     readonly windowId: WindowId;
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly checkoutId: CodeThread["checkoutId"];
   }) => Promise<ReadonlyArray<ProviderContextBlock>>;
   /**
@@ -2122,7 +2122,7 @@ export interface CodeOperationServiceOptions {
    * turn is about to be journaled.
    * A refused retry never gets here, so it leaves the parent's rest alone.
    */
-  readonly onSideTaskReportAdmitted?: (threadId: CodeThreadId) => void;
+  readonly onSideTaskReportAdmitted?: (threadId: ThreadId) => void;
   /**
    * The requests a coordinator's worker escalated, which its person answers
    * as they answer a turn's own question. No turn waits on one, so the answer
@@ -2130,10 +2130,10 @@ export interface CodeOperationServiceOptions {
    */
   readonly workerRequests?: {
     /** Whether this id names a request the thread raised, answered or not. */
-    readonly names: (threadId: CodeThreadId, requestId: string) => boolean;
+    readonly names: (threadId: ThreadId, requestId: string) => boolean;
     readonly answer: (input: {
       readonly windowId: WindowId;
-      readonly threadId: CodeThreadId;
+      readonly threadId: ThreadId;
       readonly requestId: string;
       readonly answer: string;
     }) => Promise<
@@ -3472,7 +3472,7 @@ export class CodeOperationService {
     return turn;
   }
 
-  #turnInThread(threadId: CodeThreadId): boolean {
+  #turnInThread(threadId: ThreadId): boolean {
     if (this.#options.turns.holdsTurn?.(threadId) === true) return true;
     for (const turn of this.#startingTurns) if (turn.thread.id === threadId) return true;
     return false;
@@ -3544,7 +3544,7 @@ export class CodeOperationService {
    * can sit after the first 256 frames of a long turn.
    */
   #unfinishedSettlementCursor(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     operationId: CodeOperationId,
     result: CodeOperationResult,
     first: {
@@ -3577,7 +3577,7 @@ export class CodeOperationService {
    * reopened client does not follow a running result forever.
    */
   #interruptUnfinishedSettlement(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     operationId: CodeOperationId,
     expectedCursor: number,
   ): CodeOperationResult {
@@ -3688,7 +3688,7 @@ export class CodeOperationService {
    * snapshot throws, as every operation read here does.
    */
   async interruptOperation(input: {
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly operationId: CodeOperationId;
   }): Promise<"interrupted" | "not-found" | "ended"> {
     for (const starting of this.#startingTurns) {
@@ -3746,7 +3746,7 @@ export class CodeOperationService {
   async readTerminal(
     windowId: WindowId,
     input: {
-      readonly threadId: CodeThreadId;
+      readonly threadId: ThreadId;
       readonly checkoutId: CodeCheckoutIdentity["id"];
       readonly terminalId: CodeTerminalId;
     },
@@ -3759,7 +3759,7 @@ export class CodeOperationService {
   async readAgentCommand(
     windowId: WindowId,
     input: {
-      readonly threadId: CodeThreadId;
+      readonly threadId: ThreadId;
       readonly checkoutId: CodeCheckoutIdentity["id"];
       readonly terminalId: CodeTerminalId;
     },
@@ -3776,7 +3776,7 @@ export class CodeOperationService {
   async noteAgentCommand(
     windowId: WindowId,
     input: {
-      readonly threadId: CodeThreadId;
+      readonly threadId: ThreadId;
       readonly checkoutId: CodeCheckoutIdentity["id"];
       readonly terminalId: CodeTerminalId;
     },
@@ -3789,7 +3789,7 @@ export class CodeOperationService {
   async noteAgentInterrupt(
     windowId: WindowId,
     input: {
-      readonly threadId: CodeThreadId;
+      readonly threadId: ThreadId;
       readonly checkoutId: CodeCheckoutIdentity["id"];
       readonly terminalId: CodeTerminalId;
     },
@@ -3801,7 +3801,7 @@ export class CodeOperationService {
   async interruptTerminal(
     windowId: WindowId,
     input: {
-      readonly threadId: CodeThreadId;
+      readonly threadId: ThreadId;
       readonly checkoutId: CodeCheckoutIdentity["id"];
       readonly terminalId: CodeTerminalId;
     },
@@ -3818,7 +3818,7 @@ export class CodeOperationService {
    * folder looking busy. A shell still starting is ended once it has started.
    */
   async endThreadTerminalsIn(left: {
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly checkoutId: CodeCheckoutId;
   }): Promise<void> {
     const leftBehind = [...this.#terminalOwners].filter(
@@ -3843,7 +3843,7 @@ export class CodeOperationService {
   async terminateTerminal(
     windowId: WindowId,
     input: {
-      readonly threadId: CodeThreadId;
+      readonly threadId: ThreadId;
       readonly checkoutId: CodeCheckoutIdentity["id"];
       readonly terminalId: CodeTerminalId;
     },
@@ -4123,7 +4123,7 @@ export class CodeOperationService {
   async #requireOwnedTerminal(
     windowId: WindowId,
     input: {
-      readonly threadId: CodeThreadId;
+      readonly threadId: ThreadId;
       readonly checkoutId: CodeCheckoutIdentity["id"];
       readonly terminalId: CodeTerminalId;
     },
@@ -4256,7 +4256,7 @@ export class CodeOperationService {
     return pending;
   }
 
-  #historyThread(threadId: CodeThreadId) {
+  #historyThread(threadId: ThreadId) {
     const { authority } = this.#options;
     return (authority.readHistoryThread ?? authority.readThread)(threadId);
   }
@@ -4273,7 +4273,7 @@ export class CodeOperationService {
    */
   async subscribe(
     windowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     operationId: CodeOperationId,
     afterCursor: number,
     limit: number,
@@ -4324,7 +4324,7 @@ export class CodeOperationService {
    */
   async readRepositoryTestStatus(
     windowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     checkoutId: CodeCheckoutId,
   ): Promise<CodeRepositoryTestStatus> {
     const thread = this.#options.authority.readThread(threadId);
@@ -4375,7 +4375,7 @@ export class CodeOperationService {
 
   async #reviewFindings(
     windowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
   ): Promise<ReadonlyArray<CodeReviewFinding>> {
     const list = this.#options.reviewFindings.list;
     if (list === undefined) throw new CodeOperationServiceError("unavailable");
@@ -4384,7 +4384,7 @@ export class CodeOperationService {
 
   async #retainedReview(
     windowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     checkoutId: CodeCheckoutId,
     reviewOperationId: CodeOperationId,
     captureCursor?: number,
@@ -4481,7 +4481,7 @@ export class CodeOperationService {
   async resolveReviewTarget(
     windowId: WindowId,
     input: {
-      threadId: CodeThreadId;
+      threadId: ThreadId;
       checkoutId: CodeCheckoutId;
       reviewOperationId: CodeOperationId;
       captureCursor?: number | undefined;
@@ -4520,7 +4520,7 @@ export class CodeOperationService {
   async retainPullRequestDiff(
     windowId: WindowId,
     input: {
-      readonly threadId: CodeThreadId;
+      readonly threadId: ThreadId;
       readonly checkoutId: CodeCheckoutId;
       readonly operationId: CodeOperationId;
       readonly gitOperationId: CodeGitOperationId;
@@ -4579,7 +4579,7 @@ export class CodeOperationService {
   }
 
   #latestTurnCapture(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     operationId: CodeOperationId,
   ): CodeTurnReviewCapture | undefined {
     if (this.#options.events.reviewSource !== undefined)
@@ -4605,7 +4605,7 @@ export class CodeOperationService {
   #reviewAssessmentReader(
     checkoutRoot: string,
     git: CodeOperationGitPort | undefined,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
   ) {
     let observation: ReturnType<CodeOperationGitPort["observe"]> | undefined;
     const assessments = new Map<string, Promise<ReviewAnchorAssessment>>();
@@ -4644,7 +4644,7 @@ export class CodeOperationService {
     checkoutRoot: string,
     git: CodeOperationGitPort | undefined,
     readObservation?: () => ReturnType<CodeOperationGitPort["observe"]>,
-    threadId?: CodeThreadId,
+    threadId?: ThreadId,
     readCapture?: () => CodeTurnReviewCapture | undefined,
   ): Promise<ReviewAnchorAssessment> {
     try {
@@ -4877,7 +4877,7 @@ export class CodeOperationService {
   }
 
   #reviewEvidenceScope(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     frame: CodeOperationEventFrame,
   ): CodeCheckoutId | false | undefined {
     // Live thread reads check move ownership. Only scoped evidence needs that lookup.
@@ -4908,7 +4908,7 @@ export class CodeOperationService {
 
   async #revalidateReviewEvidence(
     windowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     checkoutId: CodeCheckoutId,
     admissionCurrent?: () => boolean,
   ): Promise<void> {
@@ -4925,7 +4925,7 @@ export class CodeOperationService {
   }
 
   #hunkEvidenceScope(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     operationId: CodeOperationId,
     frame: CodeOperationEventFrame,
   ): CodeCheckoutId | false | undefined {
@@ -4942,7 +4942,7 @@ export class CodeOperationService {
 
   #requireHunkEvidenceCurrent(
     windowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     checkoutId: CodeCheckoutId,
     admissionCurrent?: () => boolean,
   ): void {
@@ -5051,7 +5051,7 @@ export class CodeOperationService {
 
   async readEvidence(
     windowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     operationId: CodeOperationId,
     contentId: CodeEvidenceReference["contentId"],
     admissionCurrent?: () => boolean,
@@ -5096,7 +5096,7 @@ export class CodeOperationService {
    * host export; ordinary routes still call `readEvidence`.
    */
   async readEvidenceForHostExport(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     operationId: CodeOperationId,
     contentId: CodeEvidenceReference["contentId"],
   ): Promise<{ readonly reference: CodeEvidenceReference; readonly text: string }> {
@@ -5125,7 +5125,7 @@ export class CodeOperationService {
 
   async readEvidenceBatch(
     windowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     items: ReadonlyArray<{
       readonly operationId: CodeOperationId;
       readonly contentId: CodeEvidenceContentId;
@@ -5275,7 +5275,7 @@ export class CodeOperationService {
    * new turn names the same sender.
    */
   #stoppedTurnSentAgain(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     prompt: CodeEvidenceReference,
   ): { readonly sender?: MessageSender | undefined } | undefined {
     const stopped = this.#options.stoppedTurn?.(threadId);
@@ -5285,7 +5285,7 @@ export class CodeOperationService {
   }
 
   #replay(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     operationId: CodeOperationId,
     afterCursor: number,
     limit: number,
@@ -6833,7 +6833,7 @@ export class CodeOperationService {
     try {
       if (content !== undefined) {
         this.#options.events.append({
-          threadId: owner.threadId as CodeThreadId,
+          threadId: owner.threadId as ThreadId,
           operationId: reader.operationId,
           expectedCursor: reader.nextCursor,
           event: {
@@ -6850,7 +6850,7 @@ export class CodeOperationService {
         emission.snapshot.exitCode !== reader.lastExitCode
       ) {
         this.#options.events.append({
-          threadId: owner.threadId as CodeThreadId,
+          threadId: owner.threadId as ThreadId,
           operationId: reader.operationId,
           expectedCursor: reader.nextCursor,
           event: {
@@ -7116,7 +7116,7 @@ export class CodeOperationService {
    */
   async settleUnconfirmedSteps(
     scopeId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     stepSignal: () => AbortSignal,
   ): Promise<CodeUnconfirmedStepSettlement> {
     const key = String(threadId);
@@ -7140,7 +7140,7 @@ export class CodeOperationService {
 
   async #settleUnconfirmedSteps(
     scopeId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     stepSignal: () => AbortSignal,
   ): Promise<CodeUnconfirmedStepSettlement> {
     const thread = this.#options.authority.readThread(threadId);
@@ -7651,7 +7651,7 @@ export class CodeOperationService {
    * A starting turn's thread carries its clamped posture, so a Plan turn
    * holds nothing back.
    */
-  #threadsWritingIn(checkoutRoot: string, exceptThreadId: CodeThreadId): ReadonlyArray<CodeThread> {
+  #threadsWritingIn(checkoutRoot: string, exceptThreadId: ThreadId): ReadonlyArray<CodeThread> {
     const starting = checkoutWriters(this.#startingTurns, checkoutRoot, exceptThreadId);
     return [
       ...(this.#options.turns.threadsWritingIn?.(checkoutRoot, exceptThreadId) ?? []),
@@ -9618,7 +9618,7 @@ export class CodeOperationService {
    * staging budget: the images now belong to this turn.
    */
   #startingAttachments(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     attachmentIds: ReadonlyArray<CodeAttachmentId> | undefined,
   ):
     | { readonly status: "ok"; readonly attachments: ReadonlyArray<CodeAttachmentReference> }
@@ -9639,7 +9639,7 @@ export class CodeOperationService {
    * under its own name after its bytes are checked against the journal.
    */
   async #attachedFilePaths(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     references: ReadonlyArray<CodeAttachmentReference>,
   ): Promise<ReadonlyArray<AttachedFileByPath> | undefined> {
     const attachments = this.#options.attachments;
@@ -9668,7 +9668,7 @@ export class CodeOperationService {
    * the digests recorded with them.
    */
   async #attachmentInputs(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     references: ReadonlyArray<CodeAttachmentReference>,
   ): Promise<ReadonlyArray<ProviderAttachmentInput> | undefined> {
     if (references.length === 0) return [];
@@ -9739,7 +9739,7 @@ export class CodeOperationService {
    * costs only the turn that named it.
    */
   async #resolveThreadMentions(
-    readerThreadId: CodeThreadId,
+    readerThreadId: ThreadId,
     threadMentionIds: ReadonlyArray<MentionableThreadId> | undefined,
     windowId: WindowId,
     observeConnectorSource: (source: ConnectorHistoryHandoffSource) => void,

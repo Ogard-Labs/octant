@@ -6,7 +6,7 @@ import {
   type CodeCheckoutId,
   type CodeProjectPullRequestReviewLineComment,
   type CodePullRequestReactionContent,
-  type CodeThreadId,
+  type ThreadId,
 } from "@octant/contracts";
 import type { CodeOperationPullRequestPort } from "./codeOperationService";
 import {
@@ -1390,7 +1390,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export function createGhPullRequestPort(options: {
   readonly command: GhCommandPort;
   readonly resolveTarget: (
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     checkoutId?: CodeCheckoutId,
   ) => Promise<ForgeDeliveryTarget | undefined>;
   readonly inheritedEnvironment?: NodeJS.ProcessEnv;

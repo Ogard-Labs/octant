@@ -1,8 +1,8 @@
 import { ChildWorktreeSnapshotId, ChildWorktreeSourceReview } from "./childWorktreeSources";
 import { NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { Schema } from "effect";
-import { WorkThreadId } from "./workThreads";
-import { CodeTerminalId, CodeThreadId, CodeCheckoutId, WorktreeReceiptId } from "./code";
+import { ThreadId } from "./threadId";
+import { CodeTerminalId, CodeCheckoutId, WorktreeReceiptId } from "./code";
 import {
   CodeOperationId,
   MAX_CODE_OPERATION_TERMINAL_INPUT_BYTES,
@@ -83,7 +83,7 @@ export type ProjectTerminalPosture = typeof ProjectTerminalPosture.Type;
  * shell.
  */
 const ActionThread = Schema.Struct({
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
   head: Schema.optional(Schema.String.check(Schema.isPattern(/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/))),
 });
@@ -93,7 +93,7 @@ const ActionRun = Schema.Struct({
   folder: Schema.String.check(Schema.isMaxLength(4608)),
   branch: Schema.optional(Schema.String.check(Schema.isMaxLength(256))),
   thread: Schema.optional(ActionThread),
-  workThreadId: Schema.optional(WorkThreadId),
+  workThreadId: Schema.optional(ThreadId),
   server: Schema.optional(
     Schema.Struct({
       serverId: AggregateId,
@@ -134,7 +134,7 @@ export const WORKTREE_PREPARATION_UPDATED = "code.worktree-preparation-updated@1
 export const WorktreePreparationUpdated = Schema.Struct({
   kind: Schema.Literal("worktree-preparation-updated"),
   receiptId: WorktreeReceiptId,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
   preparation: WorktreePreparation,
   updatedAt: UtcTimestamp,
@@ -168,7 +168,7 @@ export const ProjectTerminalCommand = Schema.Union([
     actionId: ProjectActionId,
     ...Folder,
     thread: Schema.optional(ActionThread),
-    workThreadId: Schema.optional(WorkThreadId),
+    workThreadId: Schema.optional(ThreadId),
   }),
   Schema.Struct({
     kind: Schema.Literal("start-action"),
@@ -177,7 +177,7 @@ export const ProjectTerminalCommand = Schema.Union([
     ...Folder,
     actionId: ProjectActionId,
     thread: Schema.optional(ActionThread),
-    workThreadId: Schema.optional(WorkThreadId),
+    workThreadId: Schema.optional(ThreadId),
     projectVersion: Schema.optional(AggregateVersion),
     placementRevision: Schema.optional(
       Schema.String.check(Schema.isPattern(/^sha256:[a-f0-9]{64}$/)),
@@ -185,7 +185,7 @@ export const ProjectTerminalCommand = Schema.Union([
   }),
   Schema.Struct({
     kind: Schema.Literal("start"),
-    workThreadId: Schema.optional(WorkThreadId),
+    workThreadId: Schema.optional(ThreadId),
     ...Target,
     ...TerminalGeometry,
     ...Folder,

@@ -5,7 +5,8 @@ import {
   PositiveInt,
   STRICT_DECODE_OPTIONS,
 } from "./schemaPrimitives";
-import { CodeCheckoutId, CodeFileId, CodeProjectFilePath, CodeThreadId, CodeDigest } from "./code";
+import { ThreadId } from "./threadId";
+import { CodeCheckoutId, CodeFileId, CodeProjectFilePath, CodeDigest } from "./code";
 import { ProjectId } from "./projects";
 import type { ProviderToolDefinition } from "./providers";
 
@@ -30,7 +31,7 @@ export const MAX_CODE_LANGUAGE_REFERENCES = 1_000;
 export const MAX_CODE_LANGUAGE_REFERENCE_FILES = 64;
 const MAX_POSITION = 2_147_483_647;
 
-const scope = { threadId: CodeThreadId, checkoutId: CodeCheckoutId, fileId: CodeFileId };
+const scope = { threadId: ThreadId, checkoutId: CodeCheckoutId, fileId: CodeFileId };
 
 /** Zero-based line and UTF-16 character offset, as the editor counts them. */
 export const CodeLanguagePosition = Schema.Struct({
@@ -333,7 +334,7 @@ const documentText = Schema.String.check(
 export const CodeLanguageDocumentRequest = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("open"),
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     checkoutId: CodeCheckoutId,
     path: CodeProjectFilePath,
     text: documentText,
@@ -460,7 +461,7 @@ export type CodeLanguageApprovalScope = typeof CodeLanguageApprovalScope.Type;
  * confines the path and picks the server from it, never from the request.
  */
 export const CodeLanguageApprovalRequest = Schema.Struct({
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
   path: CodeProjectFilePath,
   scope: CodeLanguageApprovalScope,
@@ -470,7 +471,7 @@ export type CodeLanguageApprovalRequest = typeof CodeLanguageApprovalRequest.Typ
 export const CodeLanguageApprovalResult = Schema.Union([
   Schema.Struct({
     status: Schema.Literal("approved"),
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     checkoutId: CodeCheckoutId,
     scope: CodeLanguageApprovalScope,
   }),

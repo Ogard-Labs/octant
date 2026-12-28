@@ -27,7 +27,8 @@ import {
   type TerminalSessionImportRequest,
   type TerminalSessionSummary,
 } from "@octant/contracts";
-import { decodeWorkThreadId, type WorkThread } from "@octant/contracts/work-threads";
+import { decodeThreadId } from "@octant/contracts/thread-id";
+import { type WorkThread } from "@octant/contracts/work-threads";
 import { resolveWorktreeSettingsForProject } from "@octant/domain/code-worktree-cleanup-policy";
 import { promptForNameSuggestion } from "@octant/domain/code-worktree-naming";
 import {
@@ -315,7 +316,7 @@ async function startInWorkProject(
   const title = selectedSession?.title.trim() || prompt;
   const created = await work.threadClient.execute({
     kind: "create-work-thread",
-    threadId: decodeWorkThreadId(globalThis.crypto.randomUUID()),
+    threadId: decodeThreadId(globalThis.crypto.randomUUID()),
     projectId: project.id,
     title: title.length > 60 ? `${title.slice(0, 57)}…` : title,
     providerInstanceId: model.providerInstanceId,

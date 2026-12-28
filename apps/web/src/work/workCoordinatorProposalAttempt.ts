@@ -1,4 +1,4 @@
-import { decodeWorkThreadId, type WorkCoordinatorView, type WorkThreadId } from "@octant/contracts";
+import { decodeThreadId, type ThreadId, type WorkCoordinatorView } from "@octant/contracts";
 
 export type WorkCoordinatorProposalEntry = WorkCoordinatorView["proposals"][number];
 
@@ -8,11 +8,11 @@ export interface WorkCoordinatorAttemptStorage {
   readonly removeItem: (key: string) => void;
 }
 
-type Attempt = { readonly threadId: WorkThreadId; readonly expectedVersion: number };
+type Attempt = { readonly threadId: ThreadId; readonly expectedVersion: number };
 
 export type WorkCoordinatorAttemptState =
   | { readonly status: "none" }
-  | { readonly status: "blocked"; readonly threadId: WorkThreadId }
+  | { readonly status: "blocked"; readonly threadId: ThreadId }
   | { readonly status: "unavailable" };
 
 export function workCoordinatorAttemptStorage(): WorkCoordinatorAttemptStorage | undefined {
@@ -47,7 +47,7 @@ function readStored(
       return "unavailable";
     }
     return {
-      threadId: decodeWorkThreadId(value.threadId),
+      threadId: decodeThreadId(value.threadId),
       expectedVersion: value.expectedVersion,
     };
   } catch {
@@ -99,7 +99,7 @@ export function readWorkCoordinatorAttempt(
 /** Write and read back before dispatch so reload cannot replace an unresolved attempt. */
 export function reserveWorkCoordinatorAttempt(
   entry: WorkCoordinatorProposalEntry,
-  threadId: WorkThreadId,
+  threadId: ThreadId,
   storage = workCoordinatorAttemptStorage(),
 ): WorkCoordinatorAttemptState {
   settleWorkCoordinatorAttempt(entry, storage);

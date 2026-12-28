@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProjectId,
   type UtcTimestamp,
   type WindowId,
@@ -235,7 +235,7 @@ export function wireShip(deps: ShipDependenciesWiring) {
     }): boolean => {
       let thread;
       try {
-        thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
+        thread = persistence.readCodeThread(decodeThreadId(threadId));
       } catch {
         return false;
       }

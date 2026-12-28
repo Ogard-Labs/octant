@@ -5,7 +5,8 @@ import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { ToolUnavailable, toolCannotOpen } from "./ToolUnavailable";
 import { PaneBar } from "./PaneBar";
 import type { CodeClient } from "@octant/client-runtime/code-client";
-import type { CodeCheckoutId, CodeRelativePath, CodeThreadId } from "@octant/contracts/code";
+import type { ThreadId } from "@octant/contracts/thread-id";
+import type { CodeCheckoutId, CodeRelativePath } from "@octant/contracts/code";
 import { decodeCodeRelativePath } from "@octant/contracts/code";
 import { useEffect, useState } from "react";
 import { useCodeFileChangeWatch, noticeTouches } from "../code/useCodeFileChangeWatch";
@@ -15,7 +16,7 @@ import { useFileDisplay } from "../privacy/displayMask";
 
 export interface DockDocumentToolProps {
   readonly client: Pick<CodeClient, "openFile" | "content">;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly checkoutId?: CodeCheckoutId;
   /** Checkout-relative path of the document the thread wrote. */
   readonly path: string;

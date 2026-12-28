@@ -1,5 +1,5 @@
 import {
-  decodeWorkThreadId,
+  decodeThreadId,
   decodeProjectId,
   decodeWorkspaceOperation,
   decodeWindowId,
@@ -43,7 +43,6 @@ import {
   decodeChatNavigation,
   decodeChatCommandResult,
   decodeChatThread,
-  decodeChatThreadId,
   decodeChatThreadView,
   type ChatThread,
 } from "@octant/contracts/chat";
@@ -51,7 +50,6 @@ import {
   decodeCodeThreadActivity,
   decodeCodeProjectReport,
   decodeCodeThread,
-  decodeCodeThreadId,
 } from "@octant/contracts/code";
 
 /**
@@ -80,12 +78,12 @@ export const projectWindowCapability = "C".repeat(43);
 export const bindingReceipt = `${"R".repeat(42)}A`;
 export const projectId = decodeProjectId("00000000-0000-4000-8000-000000000801");
 export const otherProjectId = decodeProjectId("00000000-0000-4000-8000-000000000802");
-export const oldChatThreadId = decodeChatThreadId("00000000-0000-4000-8000-000000000803");
-export const createdChatThreadId = decodeChatThreadId("00000000-0000-4000-8000-000000000804");
-export const archivedChatThreadId = decodeChatThreadId("00000000-0000-4000-8000-000000000805");
-export const codeThreadId = decodeCodeThreadId("00000000-0000-4000-8000-000000000805");
+export const oldChatThreadId = decodeThreadId("00000000-0000-4000-8000-000000000803");
+export const createdChatThreadId = decodeThreadId("00000000-0000-4000-8000-000000000804");
+export const archivedChatThreadId = decodeThreadId("00000000-0000-4000-8000-000000000805");
+export const codeThreadId = decodeThreadId("00000000-0000-4000-8000-000000000805");
 export const workProjectId = decodeProjectId("00000000-0000-4000-8000-000000000806");
-export const workThreadId = decodeWorkThreadId("00000000-0000-4000-8000-000000000807");
+export const workThreadId = decodeThreadId("00000000-0000-4000-8000-000000000807");
 export const styles = [
   readFileSync(resolve(process.cwd(), "src/styles.css"), "utf8").replace(
     '@import "./styles/shell.css";',

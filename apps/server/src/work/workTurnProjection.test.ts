@@ -1,6 +1,6 @@
 import {
   WORK_TURN_CAPABILITIES,
-  decodeWorkThreadId,
+  decodeThreadId,
   decodeWorkTurnAccepted,
   decodeWorkTurnRequestId,
   decodeWorkTurnUpdated,
@@ -374,7 +374,7 @@ describe("a Work turn's steered child results and messages", () => {
       status: "failed",
       version: 2,
     });
-    expect(projection.lastSequenceOf(decodeWorkThreadId(ids.thread))).toBe(9);
+    expect(projection.lastSequenceOf(decodeThreadId(ids.thread))).toBe(9);
   });
 
   it("marks a turn a restart cut off with a restart cause that says whether it reached its provider", () => {
@@ -572,7 +572,7 @@ describe("a Work turn's steered child results and messages", () => {
       expect(actual).toStrictEqual(expected);
       expect(JSON.stringify(actual)).toBe(JSON.stringify(expected));
     }
-    const thread = decodeWorkThreadId(ids.thread);
+    const thread = decodeThreadId(ids.thread);
     expect(replayed.listForThread(thread)).toStrictEqual(live.listForThread(thread));
     expect(replayed.rewoundSinceLatest(thread)).toBe(true);
   });

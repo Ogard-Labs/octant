@@ -15,7 +15,7 @@ import type {
   CodeProjectFilePath,
   CodeRelativePath,
   CodeThread,
-  CodeThreadId,
+  ThreadId,
   ProjectId,
   WindowId,
 } from "@octant/contracts";
@@ -156,7 +156,7 @@ const MAX_CHILD_CONFIGURATION_BYTES = 8 * 1024;
 const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(["127.0.0.1", "localhost", "::1"]);
 
 export interface CodeDebugAuthority {
-  readonly readThread: (threadId: CodeThreadId) => CodeThread | undefined;
+  readonly readThread: (threadId: ThreadId) => CodeThread | undefined;
   readonly readCheckout: (checkoutId: CodeCheckoutId) => CodeCheckoutIdentity | undefined;
   /** A local window's Project binding. */
   readonly canAccessProject: (scopeId: WindowId, projectId: ProjectId) => boolean;
@@ -240,7 +240,7 @@ export interface CodeDebugServiceOptions {
    * for a thread outside Strict and is refused under it. Absent, or a read
    * that throws, counts as Strict.
    */
-  readonly threadStrict?: (threadId: CodeThreadId) => boolean;
+  readonly threadStrict?: (threadId: ThreadId) => boolean;
   /** Parent of every session's state folder. */
   readonly stateRoot: string;
   readonly uuid: () => string;
@@ -298,7 +298,7 @@ interface SessionRecord extends DebugTarget {
   readonly sandboxSessionId?: string;
   readonly sessionId: CodeDebugSessionId;
   readonly projectId: ProjectId;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly checkoutId: CodeCheckoutId;
   readonly configurationDigest: CodeDebugConfigurationDigest;
   /** The configuration's name, which a listing shows for the running session. */
@@ -355,7 +355,7 @@ export class CodeDebugService {
   readonly #attachInspector: DebugAttachTargetInspector;
   readonly #records: CodeDebugServiceOptions["records"];
   readonly #platform: DebugSessionHostPlatform;
-  readonly #threadStrict: (threadId: CodeThreadId) => boolean;
+  readonly #threadStrict: (threadId: ThreadId) => boolean;
   readonly #stateRoot: string;
   readonly #uuid: () => string;
   readonly #files: CodeTestSourcePort;
@@ -483,7 +483,7 @@ export class CodeDebugService {
    * Linux with unconfined attach launch support and at least one effective
    * adapter declaring an `attach` body.
    */
-  offersAttach(_threadId: CodeThreadId): boolean {
+  offersAttach(_threadId: ThreadId): boolean {
     return (
       (this.#platform === "macos" || this.#platform === "linux") &&
       this.#processes.launchAttach !== undefined &&
@@ -497,7 +497,7 @@ export class CodeDebugService {
    * adapter effective in Code. The agent's tool is offered only where this
    * holds.
    */
-  offersSessions(threadId: CodeThreadId): boolean {
+  offersSessions(threadId: ThreadId): boolean {
     const platformRuns =
       this.#platform === "macos" ||
       this.#platform === "linux" ||
@@ -506,7 +506,7 @@ export class CodeDebugService {
   }
 
   /** A thread's resolved Strict value; a read that throws counts as Strict. */
-  #strictOf(threadId: CodeThreadId): boolean {
+  #strictOf(threadId: ThreadId): boolean {
     try {
       return this.#threadStrict(threadId);
     } catch {
@@ -515,7 +515,7 @@ export class CodeDebugService {
   }
 
   /** Whether any session of the thread is starting, running or ending; the host's own bookkeeping, for no caller. */
-  hasSession(threadId: CodeThreadId): boolean {
+  hasSession(threadId: ThreadId): boolean {
     return (
       (this.#launching.get(String(threadId)) ?? 0) > 0 ||
       [...this.#sessions.values()].some((record) => sameThread(record, threadId))
@@ -525,7 +525,7 @@ export class CodeDebugService {
   /** The thread's one running session, for a caller that may reach the thread. */
   threadSession(
     caller: CodeDebugCaller,
-    scope: { readonly threadId: CodeThreadId; readonly checkoutId: CodeCheckoutId },
+    scope: { readonly threadId: ThreadId; readonly checkoutId: CodeCheckoutId },
   ): CodeDebugThreadSession {
     if (caller.principal !== "agent" && !actsAsHostPerson(caller.principal))
       return refused("local-host-required");
@@ -1289,7 +1289,7 @@ export class CodeDebugService {
    * ends (its end record, its egress summary, its proposals) lands after the
    * purge and outlives it.
    */
-  async endThread(threadId: CodeThreadId): Promise<void> {
+  async endThread(threadId: ThreadId): Promise<void> {
     await Promise.all(
       [...this.#sessions.values()]
         .filter((record) => sameThread(record, threadId))
@@ -1341,11 +1341,7 @@ export class CodeDebugService {
     }
   }
 
-  #authorize(
-    caller: CodeDebugCaller,
-    threadId: CodeThreadId,
-    checkoutId: CodeCheckoutId,
-  ): Authorized {
+  #authorize(caller: CodeDebugCaller, threadId: ThreadId, checkoutId: CodeCheckoutId): Authorized {
     const thread = this.#authority.readThread(threadId);
     // A thread the caller cannot reach reads the same as one that does not
     // exist, so a refusal never says which threads are on this host.
@@ -1370,7 +1366,7 @@ export class CodeDebugService {
   }
 
   /** The thread's session that is running and not already ending. */
-  #runningFor(threadId: CodeThreadId): SessionRecord | undefined {
+  #runningFor(threadId: ThreadId): SessionRecord | undefined {
     return [...this.#sessions.values()].find(
       (record) =>
         sameThread(record, threadId) &&
@@ -2349,7 +2345,7 @@ function newRecord(input: {
   readonly sandboxSessionId?: string;
   readonly sessionId: CodeDebugSessionId;
   readonly projectId: ProjectId;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly checkoutId: CodeCheckoutId;
   readonly configurationDigest: CodeDebugConfigurationDigest;
   /** The configuration's name, which a listing shows for the running session. */
@@ -2712,7 +2708,7 @@ function mergeNumberSets(
   return merged;
 }
 
-function sameThread(record: SessionRecord, threadId: CodeThreadId): boolean {
+function sameThread(record: SessionRecord, threadId: ThreadId): boolean {
   return String(record.threadId) === String(threadId);
 }
 

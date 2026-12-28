@@ -8,8 +8,9 @@ import {
 } from "./schemaPrimitives";
 import { Schema } from "effect";
 import { AgentRunId, AgentRunParentThreadId, AgentRunRole } from "./agentRun";
-import { AnswerChatTurnQuestionCommand, ChatAttemptQuestion, ChatThreadId } from "./chat";
-import { CodeApprovalId, CodeCheckoutId, CodeThreadId } from "./code";
+import { ThreadId } from "./threadId";
+import { AnswerChatTurnQuestionCommand, ChatAttemptQuestion } from "./chat";
+import { CodeApprovalId, CodeCheckoutId } from "./code";
 import {
   CodeApprovalSummaryText,
   CodeOperationId,
@@ -36,7 +37,6 @@ import {
   ScriptedWorkflowRunId,
   ScriptedWorkflowStepName,
 } from "./scriptedWorkflowAsk";
-import { WorkThreadId } from "./workThreads";
 import { WorkTurnAuthority, WorkTurnId } from "./workTurns";
 
 /**
@@ -179,14 +179,14 @@ const WorkPendingRequestFields = {
   ...PendingRequestFields,
   mode: Schema.Literal("work"),
   projectId: ProjectId,
-  threadId: WorkThreadId,
+  threadId: ThreadId,
   text: WorkRequestSanitizedText,
   answer: WorkPendingRequestAnswer,
 } as const;
 
 /** `answer-provider-approval` takes these beside its fresh operation id and decision. */
 export const CodePendingApprovalAnswer = Schema.Struct({
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
   approvalId: CodeApprovalId,
 });
@@ -194,7 +194,7 @@ export type CodePendingApprovalAnswer = typeof CodePendingApprovalAnswer.Type;
 
 /** `answer-provider-input` takes these beside its fresh operation id and response evidence. */
 export const CodePendingQuestionAnswer = Schema.Struct({
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
   requestId: CodeProviderRequestId,
 });
@@ -204,7 +204,7 @@ const CodePendingRequestFields = {
   ...PendingRequestFields,
   mode: Schema.Literal("code"),
   projectId: ProjectId,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
 } as const;
 
 /**
@@ -213,7 +213,7 @@ const CodePendingRequestFields = {
  * asked, so the same decision keeps one identity across reads.
  */
 export const CodePendingDecisionAnswer = Schema.Struct({
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
   operationId: CodeOperationId,
 });
@@ -226,7 +226,7 @@ export type CodePendingDecisionAnswer = typeof CodePendingDecisionAnswer.Type;
  * `turnId` names the turn that asked.
  */
 export const WorkPendingDecisionAnswer = Schema.Struct({
-  threadId: WorkThreadId,
+  threadId: ThreadId,
   turnId: WorkTurnId,
   authority: WorkTurnAuthority,
 });
@@ -365,7 +365,7 @@ const LeadQuestionFields = {
   mode: Schema.Literal("work"),
   kind: Schema.Literal("lead-question"),
   projectId: ProjectId,
-  threadId: WorkThreadId,
+  threadId: ThreadId,
   text: WorkRequestSanitizedText,
   /** The whole set when the lead asked several things at once, so the row can count them. */
   questionnaire: Schema.optional(WorkQuestionnaire),
@@ -472,7 +472,7 @@ export const PendingRequest = Schema.Union([
     kind: Schema.Literal("decision"),
     historical: Schema.optional(Schema.Boolean),
     projectId: ProjectId,
-    threadId: WorkThreadId,
+    threadId: ThreadId,
     text: TurnDecisionAskText,
     why: Schema.optional(TurnDecisionWhyText),
     urgent: Schema.optional(Schema.Boolean),
@@ -534,7 +534,7 @@ export const PendingRequest = Schema.Union([
     kind: Schema.Literal("question"),
     /** Absent for a Chat thread filed under no Project. */
     projectId: Schema.optional(ProjectId),
-    threadId: ChatThreadId,
+    threadId: ThreadId,
     text: ChatAttemptQuestion.fields.prompt,
     attachmentKinds: ChatAttemptQuestion.fields.attachmentKinds,
     imageMediaTypes: ChatAttemptQuestion.fields.imageMediaTypes,

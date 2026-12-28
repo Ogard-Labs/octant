@@ -5,7 +5,7 @@ import type {
   CodePlannerThreadCreation,
   CodePlannerView,
   CodeThread,
-  CodeThreadId,
+  ThreadId,
 } from "@octant/contracts";
 import {
   finishPlannerAttempt,
@@ -41,7 +41,7 @@ export async function createPlannerProposalTask(
     readonly executePlannerProposal?: (
       command: CodePlannerProposalCommand,
     ) => Promise<CodePlannerProposalOutcome>;
-    readonly thread: (threadId: CodeThreadId) => Promise<{ readonly thread: CodeThread }>;
+    readonly thread: (threadId: ThreadId) => Promise<{ readonly thread: CodeThread }>;
   },
   review: PlannerProposalReview,
   creation: CodePlannerThreadCreation,

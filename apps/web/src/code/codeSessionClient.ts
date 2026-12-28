@@ -9,7 +9,7 @@ import {
   type CodeNativeSession,
   type CodeNativeSessionId,
   type CodeNativeSessionsBefore,
-  type CodeThreadId,
+  type ThreadId,
   type ImportedSessionHistory,
 } from "@octant/contracts";
 
@@ -56,18 +56,18 @@ export interface ThreadSessionClient<Id extends string> {
  * running, and starts an empty thread from a session begun outside Octant.
  */
 export interface CodeSessionClient {
-  readonly liveTasks: (threadId: CodeThreadId) => Promise<CodeLiveTasks>;
-  readonly stopLiveTasks: (threadId: CodeThreadId) => Promise<StopCodeLiveTasksResult>;
+  readonly liveTasks: (threadId: ThreadId) => Promise<CodeLiveTasks>;
+  readonly stopLiveTasks: (threadId: ThreadId) => Promise<StopCodeLiveTasksResult>;
   readonly nativeSessions?: (
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     before?: CodeNativeSessionsBefore,
   ) => Promise<CodeNativeSessions>;
   readonly adoptNativeSession?: (
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     nativeSessionId: CodeNativeSessionId,
   ) => Promise<AdoptCodeNativeSessionResult>;
   readonly importNativeSession?: (
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     nativeSessionId: CodeNativeSessionId,
     before?: CodeNativeSessionsBefore,
   ) => Promise<ImportCodeNativeSessionResult>;

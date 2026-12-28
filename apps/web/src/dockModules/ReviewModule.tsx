@@ -2,7 +2,7 @@ import { OctantEmpty } from "../ui/base/OctantEmpty";
 import type { ThreadUtilityDockContentProps } from "../shell/dockModuleContext";
 import { unavailable } from "./moduleState";
 import { ReviewWorkspace } from "../gitHistory/ReviewWorkspace";
-import { decodeCodeThreadId } from "@octant/contracts";
+import { decodeThreadId } from "@octant/contracts";
 import { Suspense } from "react";
 import type { CodeLineNotesSendResult } from "../code/CodeLineNotes";
 import type { CodeController } from "../code/useCodeController";
@@ -80,7 +80,7 @@ export default function ReviewModule(props: Props) {
   if (props.subject.mode !== "code") {
     return unavailable("review", "Open a thread with a checkout.");
   }
-  const threadId = decodeCodeThreadId(props.subject.threadId);
+  const threadId = decodeThreadId(props.subject.threadId);
   const controller = props.codeController;
   // Line notes go out as an ordinary follow-up through the thread's own
   // controller, so the host applies the same mode and access checks as the

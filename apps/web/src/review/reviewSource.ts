@@ -5,9 +5,7 @@ import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client
 import type { WorkTurnClient } from "@octant/client-runtime/work-turn-client";
 import {
   MAX_CODE_CONVERSATION_PAGE_SIZE,
-  decodeChatThreadId,
-  decodeCodeThreadId,
-  decodeWorkThreadId,
+  decodeThreadId,
   type CodeBoardCard,
   type CodeCheckoutId,
   type CodeConversationTurn,
@@ -149,7 +147,7 @@ const conversationWindowSupport = new WeakMap<CodeClient, Promise<boolean>>();
 /** The newest turn from a one-turn window, or `unsupported` on a host with no window route. */
 async function readNewestWindowTurn(
   client: CodeClient & Required<Pick<CodeClient, "conversationWindow">>,
-  threadId: ReturnType<typeof decodeCodeThreadId>,
+  threadId: ReturnType<typeof decodeThreadId>,
   signal: AbortSignal,
 ): Promise<{ readonly turn: CodeConversationTurn | undefined } | "unsupported"> {
   const known = conversationWindowSupport.get(client);
@@ -190,7 +188,7 @@ async function readNewestWindowTurn(
  */
 async function readLastCodeTurn(
   client: CodeClient,
-  threadId: ReturnType<typeof decodeCodeThreadId>,
+  threadId: ReturnType<typeof decodeThreadId>,
   signal: AbortSignal,
 ): Promise<CodeConversationTurn | undefined> {
   if (typeof client.conversationWindow === "function") {
@@ -223,7 +221,7 @@ async function readCodeReply(
   entry: ReviewEntry,
   signal: AbortSignal,
 ): Promise<ReviewReply | undefined> {
-  const threadId = decodeCodeThreadId(entry.threadId);
+  const threadId = decodeThreadId(entry.threadId);
   const turn = await readLastCodeTurn(client, threadId, signal);
   if (turn === undefined) return undefined;
   const evidence = await readConversationEvidence(client, threadId, [turn], signal);
@@ -251,7 +249,7 @@ async function readChatReply(
   client: Pick<ChatClient, "thread">,
   entry: ReviewEntry,
 ): Promise<ReviewReply | undefined> {
-  const view = await client.thread(decodeChatThreadId(entry.threadId));
+  const view = await client.thread(decodeThreadId(entry.threadId));
   const contentById = new Map(view.contents.map((content) => [String(content.contentId), content]));
   const attempt = activeChatTurns(view.turns).at(-1)?.attempts.at(-1);
   if (attempt === undefined) return undefined;
@@ -275,7 +273,7 @@ async function readWorkReply(
   entry: ReviewEntry,
   signal: AbortSignal,
 ): Promise<ReviewReply | undefined> {
-  const transcript = await client.transcript(decodeWorkThreadId(entry.threadId), signal);
+  const transcript = await client.transcript(decodeThreadId(entry.threadId), signal);
   const turn = transcript.turns.at(-1);
   if (turn === undefined) return undefined;
   return {
@@ -314,7 +312,7 @@ export function createReviewSource(clients: ReviewSourceClients): ReviewSource {
         ...[...codeIds]
           .filter((threadId) => !turnEndedAt.has(threadId))
           .map(async (threadId) => {
-            const turn = await readLastCodeTurn(clients.code, decodeCodeThreadId(threadId), signal);
+            const turn = await readLastCodeTurn(clients.code, decodeThreadId(threadId), signal);
             if (turn !== undefined) turnEndedAt.set(threadId, String(turn.updatedAt));
           }),
       ]);
@@ -352,7 +350,7 @@ export function createReviewSource(clients: ReviewSourceClients): ReviewSource {
       if (entry.mode !== "code" || facts?.checkoutId === undefined) return undefined;
       const read = clients.code.readTestStatus?.bind(clients.code);
       if (read === undefined) return undefined;
-      const status = await read(decodeCodeThreadId(entry.threadId), facts.checkoutId);
+      const status = await read(decodeThreadId(entry.threadId), facts.checkoutId);
       const result = status.result;
       if (result === undefined) return undefined;
       if (result.state === "running") return { verdict: "running" };
@@ -365,7 +363,7 @@ export function createReviewSource(clients: ReviewSourceClients): ReviewSource {
     },
     async loadDiff(entry, facts, signal) {
       if (entry.mode !== "code" || facts?.checkoutId === undefined) return undefined;
-      const threadId = decodeCodeThreadId(entry.threadId);
+      const threadId = decodeThreadId(entry.threadId);
       const projection = await observeCodeThreadDiff(clients.code, nextUuid, {
         checkoutId: facts.checkoutId,
         threadId,

@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 import { NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { CodeCheckoutId, CodeThreadId } from "./code";
+import { ThreadId } from "./threadId";
+import { CodeCheckoutId } from "./code";
 
 export const MAX_GIT_HISTORY_PAGE = 100;
 export const MAX_GIT_HISTORY_DIFF_BYTES = 1024 * 1024;
@@ -22,7 +23,7 @@ const revision = text(512).check(
       ),
   ),
 );
-const scope = { threadId: CodeThreadId, checkoutId: CodeCheckoutId };
+const scope = { threadId: ThreadId, checkoutId: CodeCheckoutId };
 
 export const GitHistoryCursor = Schema.Struct({
   tips: Schema.Array(GitHistoryOid).check(Schema.isMinLength(1), Schema.isMaxLength(128)),

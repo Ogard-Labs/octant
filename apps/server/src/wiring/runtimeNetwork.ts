@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdirSync, realpathSync } from "node:fs";
 import { basename, dirname, join, sep } from "node:path";
-import { decodeCodeThreadId, decodeProjectId } from "@octant/contracts";
+import { decodeThreadId, decodeProjectId } from "@octant/contracts";
 import type { ExternalLinkedWorktreeStore } from "../code/externalLinkedWorktreeStore";
 import { managedWorktreeHostScope } from "../code/managedWorktreeHostScope";
 import type { ToolEgressRules } from "../harness/nativeHarnessEgressRules";
@@ -113,7 +113,7 @@ export function resolveRuntimeProject(
   const container = basename(dirname(dirname(folder)));
   if (managedWorktreeHostScope().recognized.some((names) => names.folderName === container)) {
     try {
-      const thread = persistence.readCodeThread(decodeCodeThreadId(basename(folder)));
+      const thread = persistence.readCodeThread(decodeThreadId(basename(folder)));
       if (thread !== undefined) return String(thread.projectId);
     } catch {
       // Not a thread id: fall through to the bound folders.

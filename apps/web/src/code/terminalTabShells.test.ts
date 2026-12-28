@@ -1,5 +1,6 @@
 import type { CodeClient } from "@octant/client-runtime/code-client";
-import { CodeCheckoutId, CodeTerminalId, CodeThreadId } from "@octant/contracts/code";
+import { ThreadId } from "@octant/contracts/thread-id";
+import { CodeCheckoutId, CodeTerminalId } from "@octant/contracts/code";
 import { Schema } from "effect";
 import { describe, expect, it, vi } from "vitest";
 import { readTerminalSplits, writeTerminalSplits } from "./terminalSplits";
@@ -14,7 +15,7 @@ import {
 
 const terminalId = Schema.decodeUnknownSync(CodeTerminalId);
 const checkoutId = Schema.decodeUnknownSync(CodeCheckoutId);
-const threadId = Schema.decodeUnknownSync(CodeThreadId)("30000000-0000-4000-8000-000000000001");
+const threadId = Schema.decodeUnknownSync(ThreadId)("30000000-0000-4000-8000-000000000001");
 const threadCheckout = checkoutId("40000000-0000-4000-8000-000000000002");
 
 type Command = Parameters<CodeClient["executeOperation"]>[0];

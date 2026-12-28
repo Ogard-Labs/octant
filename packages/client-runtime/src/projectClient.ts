@@ -2,7 +2,7 @@ import {
   type AggregateVersion,
   type BoundProject,
   CodeEnvironmentObservation,
-  type CodeThreadId,
+  type ThreadId,
   type HostId,
   type ImportProviderFoldersRequest,
   ImportProviderFoldersResult,
@@ -77,7 +77,7 @@ export interface ProjectClient {
   ): Promise<CodeEnvironmentObservation>;
   environmentForThread(
     projectId: ProjectId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     signal?: AbortSignal,
     fresh?: boolean,
   ): Promise<CodeEnvironmentObservation>;

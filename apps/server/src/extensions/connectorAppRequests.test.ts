@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   decodeCodeCheckoutId,
   decodeCodeRepositoryId,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProviderInstanceId,
   decodeProviderModelId,
   decodeProviderSessionId,
@@ -869,7 +869,7 @@ function codeTurn(send: ProviderConnection["send"]) {
   };
   return {
     thread: {
-      id: decodeCodeThreadId(threadId),
+      id: decodeThreadId(threadId),
       projectId: "87000000-0000-4000-8000-000000000011",
       bindingRevisionId: "87000000-0000-4000-8000-000000000012",
       repositoryId: decodeCodeRepositoryId(`repo_${"a".repeat(64)}`),

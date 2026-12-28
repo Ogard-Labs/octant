@@ -1,5 +1,5 @@
 import type {
-  CodeThreadId,
+  ThreadId,
   ThreadBoardPullRequestChecksSummary,
   ThreadBoardPullRequestIdentity,
   ThreadBoardPullRequestState,
@@ -23,7 +23,7 @@ export interface PullRequestChipProps {
   /** Full pull request identity, enabling the shared right-click and keyboard context menu. */
   readonly pullRequest?: ThreadBoardPullRequestIdentity;
   readonly title?: string;
-  readonly threadId?: CodeThreadId;
+  readonly threadId?: ThreadId;
   readonly linkedToThread?: boolean;
   /** Stops contextmenu from opening an outer surface menu (such as the pane header). */
   readonly stopContextMenuPropagation?: boolean;

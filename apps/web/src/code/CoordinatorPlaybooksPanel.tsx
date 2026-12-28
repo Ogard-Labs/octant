@@ -3,7 +3,7 @@ import {
   PlaybookClientFailure,
   type PlaybookClient,
 } from "@octant/client-runtime/playbook-client";
-import { decodeCodeThreadId } from "@octant/contracts";
+import { decodeThreadId } from "@octant/contracts";
 import { playbookStepAttemptsAllowed } from "@octant/domain/playbook-policy";
 import {
   NEEDS_YOU_PRESENTATION,
@@ -234,7 +234,7 @@ export default function CoordinatorPlaybooksPanel(props: CoordinatorPlaybooksPan
                           command: {
                             kind: "delete-playbook",
                             // The pane names its own coordinator thread.
-                            threadId: decodeCodeThreadId(coordinatorThreadId),
+                            threadId: decodeThreadId(coordinatorThreadId),
                             name: playbook.name,
                           },
                         })

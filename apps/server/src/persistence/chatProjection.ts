@@ -27,7 +27,8 @@ import {
   decodeChatThread,
   decodeChatNavigationThread,
   decodeChatThreadCreated,
-  decodeChatThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeChatThreadRewound,
   decodeChatThreadUpdated,
   decodeChatThreadView,
@@ -51,7 +52,6 @@ import {
   type ChatSettings,
   type ChatNavigationThread,
   type ChatThread,
-  type ChatThreadId,
   type ChatThreadView,
   type ChatThreadWindow,
   type ChatTurnId,
@@ -949,7 +949,7 @@ export function readChatSettings(connection: SqliteConnection): ProjectedChatSet
 
 export function readChatThread(
   connection: SqliteConnection,
-  threadId: ChatThreadId,
+  threadId: ThreadId,
 ): ChatThread | undefined {
   return readRawThread(connection, threadId);
 }
@@ -962,7 +962,7 @@ export function readChatThread(
  */
 export function readChatThreadIdsWithRunningAttempts(
   connection: SqliteConnection,
-): ReadonlyArray<ChatThreadId> {
+): ReadonlyArray<ThreadId> {
   const rows = connection
     .prepare(`
       SELECT t.thread_id
@@ -975,7 +975,7 @@ export function readChatThreadIdsWithRunningAttempts(
       ORDER BY t.updated_at DESC, t.thread_id ASC
     `)
     .all() as ReadonlyArray<{ readonly thread_id: string }>;
-  return rows.map((row) => decodeChatThreadId(row.thread_id));
+  return rows.map((row) => decodeThreadId(row.thread_id));
 }
 
 /**
@@ -1332,7 +1332,7 @@ function readChatLimitedFact(
 
 function* readStoredChatTurns(
   connection: SqliteConnection,
-  threadId: ChatThreadId,
+  threadId: ThreadId,
 ): Iterable<ChatTurn> {
   const turnRows = connection
     .prepare(`
@@ -1357,7 +1357,7 @@ function* readStoredChatTurns(
  */
 export function readChatTurnAttachmentIds(
   connection: SqliteConnection,
-  threadId: ChatThreadId,
+  threadId: ThreadId,
 ): ReadonlySet<ChatAttachmentId> {
   const ids = new Set<ChatAttachmentId>();
   for (const turn of readStoredChatTurns(connection, threadId)) {
@@ -1368,7 +1368,7 @@ export function readChatTurnAttachmentIds(
 
 export function readChatThreadView(
   connection: SqliteConnection,
-  threadId: ChatThreadId,
+  threadId: ThreadId,
 ): ChatThreadView | undefined {
   const thread = readRawThread(connection, threadId);
   if (thread === undefined) return undefined;
@@ -1427,7 +1427,7 @@ export type ChatThreadWindowRead =
  */
 export function readChatThreadWindow(
   connection: SqliteConnection,
-  threadId: ChatThreadId,
+  threadId: ThreadId,
   request: { readonly limit: number; readonly anchor: ChatThreadWindowAnchor },
 ): ChatThreadWindowRead {
   const thread = readRawThread(connection, threadId);
@@ -1522,7 +1522,7 @@ interface ChatTurnWindowPiece {
 
 function readChatTurnWindowPiece(
   connection: SqliteConnection,
-  threadId: ChatThreadId,
+  threadId: ThreadId,
   turnId: string,
 ): ChatTurnWindowPiece {
   const row = connection
@@ -1566,7 +1566,7 @@ function readChatTurnWindowPiece(
 
 function readChatAttachmentsWithoutTurn(
   connection: SqliteConnection,
-  threadId: ChatThreadId,
+  threadId: ThreadId,
 ): ReadonlyArray<ReturnType<typeof decodeChatAttachment>> {
   return readChatProjectionRows(
     connection,
@@ -1657,7 +1657,7 @@ function readChatThreadViewHead(connection: SqliteConnection, thread: ChatThread
 
 function readChatAttachments(
   connection: SqliteConnection,
-  threadId: ChatThreadId,
+  threadId: ThreadId,
 ): ReadonlyArray<ReturnType<typeof decodeChatAttachment>> {
   const rows = connection
     .prepare(`
@@ -1678,7 +1678,7 @@ function readChatAttachments(
 
 function readChatCitations(
   connection: SqliteConnection,
-  threadId: ChatThreadId,
+  threadId: ThreadId,
 ): ReadonlyArray<ReturnType<typeof decodeChatCitation>> {
   const rows = connection
     .prepare(`
@@ -1699,7 +1699,7 @@ function readChatCitations(
 
 function readChatContentBodies(
   connection: SqliteConnection,
-  threadId: ChatThreadId,
+  threadId: ThreadId,
   turns: ReadonlyArray<ReturnType<typeof decodeChatTurn>>,
   citations: ReadonlyArray<ReturnType<typeof decodeChatCitation>>,
 ): ReadonlyArray<ReturnType<typeof decodeChatContentBody>> {
@@ -1768,7 +1768,7 @@ export function readChatContent(
   if (row === undefined) return undefined;
   return {
     contentId: row.content_id,
-    threadId: decodeChatThreadId(row.thread_id),
+    threadId: decodeThreadId(row.thread_id),
     role: row.content_role,
     body: row.body_text,
     digest: row.digest,
@@ -1944,7 +1944,7 @@ export interface ProjectedThreadWorkState {
 
 export function readThreadWorkList(
   connection: SqliteConnection,
-  threadId: ChatThreadId,
+  threadId: ThreadId,
 ): ThreadWorkList {
   const rows = connection
     .prepare(`
@@ -1971,7 +1971,7 @@ export function readThreadWorkList(
 
 export function readThreadFollowUp(
   connection: SqliteConnection,
-  threadId: ChatThreadId,
+  threadId: ThreadId,
 ): ThreadFollowUp | undefined {
   const row = connection
     .prepare(`
@@ -1989,7 +1989,7 @@ export function readThreadFollowUp(
 
 export function readThreadWorkState(
   connection: SqliteConnection,
-  threadId: ChatThreadId,
+  threadId: ThreadId,
 ): ProjectedThreadWorkState {
   return {
     workList: readThreadWorkList(connection, threadId),
@@ -2000,7 +2000,7 @@ export function readThreadWorkState(
 
 export function hasProcessedFollowUpTrigger(
   connection: SqliteConnection,
-  threadId: ChatThreadId,
+  threadId: ThreadId,
   sourceEventId: string,
 ): boolean {
   const row = connection
@@ -2034,7 +2034,7 @@ export function readChatTurnRouteDecision(
 
 export function readChatTurnRouteDecisions(
   connection: SqliteConnection,
-  threadId: ChatThreadId,
+  threadId: ThreadId,
 ): ReadonlyArray<ChatTurnRouteDecision> {
   const rows = connection
     .prepare(`
@@ -2084,7 +2084,7 @@ export function readPendingChatPurges(
     readonly last_sequence: number;
   }>;
   return rows.map((row) => ({
-    threadId: decodeChatThreadId(row.thread_id),
+    threadId: decodeThreadId(row.thread_id),
     requestedAt: row.requested_at,
     lastSequence: row.last_sequence,
   }));

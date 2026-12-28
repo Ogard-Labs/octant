@@ -4,8 +4,7 @@
 // Project, as the host's own scope with nobody to ask.
 
 import {
-  decodeCodeThreadId,
-  decodeWorkThreadId,
+  decodeThreadId,
   type CodeThread,
   type ProjectId,
   type SiblingThreadId,
@@ -75,13 +74,13 @@ export function createPeerThreadActionsHost(
     let code: CodeThread | undefined;
     let work: WorkThread | undefined;
     try {
-      code = deps.readCodeThread(String(decodeCodeThreadId(id)));
+      code = deps.readCodeThread(String(decodeThreadId(id)));
     } catch {
       code = undefined;
     }
     if (code === undefined) {
       try {
-        work = deps.readWorkThread(String(decodeWorkThreadId(id)));
+        work = deps.readWorkThread(String(decodeThreadId(id)));
       } catch {
         work = undefined;
       }

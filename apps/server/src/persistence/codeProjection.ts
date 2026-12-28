@@ -45,7 +45,7 @@ import {
   type CodeReviewFindingId,
   type CodeReviewFinding,
   type CodeThread,
-  type CodeThreadId,
+  type ThreadId,
   type CodeThreadView,
   type EventEnvelope,
   type ProjectId,
@@ -414,7 +414,7 @@ export function countPendingCodePlannerProposals(
  */
 function upsertThreadActivity(
   connection: SqliteConnection,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   globalSequence: number,
   turnAt: string | null,
 ): void {
@@ -463,7 +463,7 @@ function upsertFollowUp(
 
 export function readCodeThreadFollowUp(
   connection: SqliteConnection,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
 ): CodeThreadFollowUp | undefined {
   const row = connection
     .prepare(
@@ -480,7 +480,7 @@ export function readCodeThreadFollowUp(
 /** Read open follow-ups together so board attention can exclude optional Auto-fix offers. */
 export function readOpenCodeFollowUpThreadIds(
   connection: SqliteConnection,
-  threadIds: ReadonlyArray<CodeThreadId>,
+  threadIds: ReadonlyArray<ThreadId>,
 ): ReadonlySet<string> {
   if (threadIds.length === 0) return new Set();
   const rows = connection
@@ -505,7 +505,7 @@ export function readOpenCodeFollowUpThreadIds(
 
 export function readCodeFollowUpAggregateVersion(
   connection: SqliteConnection,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
 ): number {
   const row = connection
     .prepare(
@@ -519,7 +519,7 @@ export function readCodeFollowUpAggregateVersion(
 
 export function hasProcessedCodeFollowUpTrigger(
   connection: SqliteConnection,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   sourceEventId: string,
 ): boolean {
   const row = connection
@@ -742,7 +742,7 @@ export function codeProjectHasThreadHistory(
 
 export function readCodeThread(
   connection: SqliteConnection,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
 ): CodeThread | undefined {
   const thread = readThreadSnapshot(connection, threadId, "code");
   return thread && hasThreadCheckout(thread) ? thread : undefined;
@@ -807,7 +807,7 @@ export function readCodeThreadsWithIssueHistory(
 
 export function readPullRequestSettleCandidates(
   connection: SqliteConnection,
-  cachedThreadIds: ReadonlyArray<CodeThreadId>,
+  cachedThreadIds: ReadonlyArray<ThreadId>,
 ): ReadonlyArray<CodeThread> {
   // Keep both sources used by MergedThreadPutAway: refresh rows and journaled
   // observations (cachedGithubObservationFromHistory). Unary + removes TEXT
@@ -999,7 +999,7 @@ export function readCodeFileReference(
 
 export function readCodeFileReferences(
   connection: SqliteConnection,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
 ): ReadonlyArray<CodeFileReference> {
   return (
     connection
@@ -1088,7 +1088,7 @@ export interface ProjectedCodeRuntimeWork {
  */
 export function readCodeRuntimeWorks(
   connection: SqliteConnection,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
 ): ReadonlyArray<ProjectedCodeRuntimeWork> {
   return (
     connection
@@ -1112,7 +1112,7 @@ export function readCodeRuntimeWorks(
  */
 export function readCodeRuntimeWorksForThreads(
   connection: SqliteConnection,
-  threadIds: ReadonlyArray<CodeThreadId>,
+  threadIds: ReadonlyArray<ThreadId>,
 ): ReadonlyMap<string, ReadonlyArray<ProjectedCodeRuntimeWork>> {
   const byThread = new Map<string, Array<ProjectedCodeRuntimeWork>>();
   for (const id of threadIds) byThread.set(String(id), []);
@@ -1141,14 +1141,14 @@ export function readCodeRuntimeWorksForThreads(
  */
 export function readCodeThreadsWithUnconfirmedRemoteSteps(
   connection: SqliteConnection,
-): ReadonlyArray<CodeThreadId> {
+): ReadonlyArray<ThreadId> {
   const rows = connection
     .prepare(
       `SELECT * FROM code_runtime_projection WHERE state = 'ambiguous'
        ORDER BY COALESCE(first_sequence, last_sequence) ASC, runtime_work_id ASC`,
     )
     .all() as ReadonlyArray<CodeRuntimeProjectionRow>;
-  const threads = new Map<string, CodeThreadId>();
+  const threads = new Map<string, ThreadId>();
   for (const row of rows) {
     const work = decodeRuntimeRow(row);
     if (work.remoteStep !== undefined) threads.set(String(work.threadId), work.threadId);
@@ -1168,7 +1168,7 @@ export function readCodeReviewFinding(
 
 export function readCodeReviewFindings(
   connection: SqliteConnection,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
 ): ReadonlyArray<CodeReviewFinding> {
   return (
     connection
@@ -1181,7 +1181,7 @@ export function readCodeReviewFindings(
 
 export function readCodeThreadView(
   connection: SqliteConnection,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
 ): CodeThreadView | undefined {
   const thread = readCodeThread(connection, threadId);
   if (thread === undefined) return undefined;
@@ -1262,7 +1262,7 @@ function unsettledOperationHead(
  * one, or is waiting on something else, such as a usage limit.
  */
 export interface CodeTurnCutOffByRestart {
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly operationId: string;
 }
 

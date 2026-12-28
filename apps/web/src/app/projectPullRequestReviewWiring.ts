@@ -7,7 +7,7 @@ import type {
   CodeProjectPullRequestMergeMethod,
   CodeProjectPullRequestMergeOutcome,
   CodePullRequestLineNotesSource,
-  CodeThreadId,
+  ThreadId,
   ThreadBoardPullRequestIdentity,
 } from "@octant/contracts";
 import { decodeCodeOperationId } from "@octant/contracts/code-operations";
@@ -35,7 +35,7 @@ export function pullRequestDescriptionDraft(
 export function projectPullRequestReviewActions(input: {
   readonly codeClient: CodeClient;
   readonly onSendLineNotes: (
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     message: string,
     source: CodePullRequestLineNotesSource,
   ) => Promise<CodeLineNotesSendResult>;

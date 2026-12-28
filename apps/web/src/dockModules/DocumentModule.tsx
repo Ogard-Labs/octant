@@ -3,7 +3,7 @@ import type { ThreadUtilityDockContentProps } from "../shell/dockModuleContext";
 import { useFileDisplay } from "../privacy/displayMask";
 import { unavailable } from "./moduleState";
 import { DockDocumentTool } from "../shell/DockDocumentTool";
-import { decodeCodeThreadId } from "@octant/contracts";
+import { decodeThreadId } from "@octant/contracts";
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { PreviewManifest } from "@octant/contracts/previews";
 import { DocumentComposerContext } from "../preview/documentComposer";
@@ -185,7 +185,7 @@ function LocalDocumentView(props: ViewProps) {
       onOpenFile={props.onOpenFile}
       path={props.writtenDocumentPath}
       {...(props.serverUrl === undefined ? {} : { serverUrl: props.serverUrl })}
-      threadId={decodeCodeThreadId(props.subject.threadId)}
+      threadId={decodeThreadId(props.subject.threadId)}
       {...(props.windowCapability === undefined
         ? {}
         : { windowCapability: props.windowCapability })}

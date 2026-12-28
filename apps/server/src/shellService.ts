@@ -7,7 +7,8 @@ import {
   CorrelationId,
   type AppReleaseRing,
   type WorkThread,
-  type WorkThreadId,
+  type ThreadId,
+  decodeThreadId,
   EventId,
   LOCAL_HOST_ID,
   type MovedThreadReference,
@@ -134,7 +135,7 @@ function isServerProjectFor(
 export interface ShellServiceOptions {
   readonly persistence: PersistenceService;
   readonly serverCodeProjects?: ServerCodeProjectBindings;
-  readonly readWorkThread?: (threadId: WorkThreadId) => WorkThread | undefined;
+  readonly readWorkThread?: (threadId: ThreadId) => WorkThread | undefined;
   readonly uuid: () => string;
   readonly clock: () => string;
   /** The user's home directory; the default folder must live inside it. */
@@ -1524,7 +1525,7 @@ function resolveTabContext(
     };
   }
   if (tab.kind === "browser" && tab.mode === "work" && tab.threadId !== undefined) {
-    const thread = readWorkThread?.(tab.threadId as never);
+    const thread = readWorkThread?.(decodeThreadId(tab.threadId));
     if (thread === undefined) return undefined;
     const project = persistence.readProject(thread.projectId);
     if (project === undefined || project.lifecycle !== "active" || project.type !== "work") {
@@ -1551,10 +1552,8 @@ function resolveTabContext(
     };
   }
   if ("threadId" in tab && tab.threadId !== undefined && tab.mode === "code") {
-    // Browser tabs carry the provider-neutral BrowserThreadId brand while the
-    // persisted owner keeps its mode-specific brand. The UUID is the same
-    // server-issued thread identity; rebrand only after the mode check above.
-    const thread = persistence.readCodeThread(tab.threadId as never);
+    // Browser tabs carry a separate ID brand. Resolve them only after checking the route.
+    const thread = persistence.readCodeThread(decodeThreadId(tab.threadId));
     if (thread === undefined) return undefined;
     const project = persistence.readProject(thread.projectId);
     // A server thread opens its own view and its terminal, which is a login

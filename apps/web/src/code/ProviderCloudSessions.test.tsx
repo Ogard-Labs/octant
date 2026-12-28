@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { webcrypto } from "node:crypto";
-import { decodeCodeThreadId } from "@octant/contracts";
+import { decodeThreadId } from "@octant/contracts";
 import {
   decodeProviderCloudResponse,
   type ProviderCloudResponse,
@@ -10,8 +10,8 @@ import {
 import type { ProviderCloudSessionClient } from "@octant/client-runtime/provider-cloud-session-client";
 import { ProviderCloudSessions } from "./ProviderCloudSessions";
 
-const threadId = decodeCodeThreadId("a7550000-0000-4000-8000-000000000001");
-const otherThreadId = decodeCodeThreadId("a7550000-0000-4000-8000-000000000002");
+const threadId = decodeThreadId("a7550000-0000-4000-8000-000000000001");
+const otherThreadId = decodeThreadId("a7550000-0000-4000-8000-000000000002");
 const profiles = [
   {
     instanceId: "a7550000-0000-4000-8000-000000000003",

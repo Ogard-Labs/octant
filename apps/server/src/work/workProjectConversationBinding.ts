@@ -3,7 +3,7 @@ import {
   WORK_PROJECT_CONVERSATION_BOUND_EVENT,
   decodeWorkProjectConversationBound,
   type ProjectId,
-  type WorkThreadId,
+  type ThreadId,
 } from "@octant/contracts";
 import type { Journal } from "../persistence/journal";
 
@@ -14,7 +14,7 @@ import type { Journal } from "../persistence/journal";
 export function workProjectConversationId(
   journal: { readonly replayAggregate?: Journal["replayAggregate"] },
   projectId: ProjectId,
-): WorkThreadId | undefined {
+): ThreadId | undefined {
   if (journal.replayAggregate === undefined) return undefined;
   const event = journal.replayAggregate({
     aggregateType: WORK_PROJECT_CONVERSATION_AGGREGATE_TYPE,

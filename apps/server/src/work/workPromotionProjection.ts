@@ -3,12 +3,12 @@ import type {
   WorkPromotionProposalId,
   WorkPromotionFrame,
 } from "@octant/contracts/work-promotion";
-import type { CodeThreadId } from "@octant/contracts/code";
+import type { ThreadId } from "@octant/contracts/thread-id";
 
 export interface WorkPromotionEntry {
   readonly proposalId: WorkPromotionProposalId;
   readonly proposal: WorkPromotionProposal;
-  readonly linkedCodeThreadId?: CodeThreadId;
+  readonly linkedCodeThreadId?: ThreadId;
 }
 
 /**

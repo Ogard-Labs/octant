@@ -1,5 +1,5 @@
 import type { PreviewClient } from "@octant/client-runtime/preview-client";
-import { decodeCodeThreadId } from "@octant/contracts/code";
+import { decodeThreadId } from "@octant/contracts/thread-id";
 import { decodeWorkspaceTabId } from "@octant/contracts/shell";
 import { createRoot } from "react-dom/client";
 import DocumentModule from "../dockModules/DocumentModule";
@@ -23,7 +23,7 @@ declare global {
 
 window.showWordLists = (mode) => {
   const { manifest, chunks } = wordListPreview();
-  const threadId = decodeCodeThreadId("20000000-0000-4000-8000-000000000002");
+  const threadId = decodeThreadId("20000000-0000-4000-8000-000000000002");
   const target = {
     ...manifest.target,
     ...(mode === "code" ? { boundCodeThreadId: threadId } : {}),

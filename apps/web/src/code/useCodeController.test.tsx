@@ -13,11 +13,11 @@ import {
   decodeUtcTimestamp,
   type CodeOperationCommand,
 } from "@octant/contracts";
+import type { ThreadId } from "@octant/contracts/thread-id";
 import type {
   CodeBootstrap,
   CodeCommand,
   CodeCommandResult,
-  CodeThreadId,
   CodeThreadView,
 } from "@octant/contracts/code";
 import type {
@@ -55,7 +55,7 @@ const ids = {
   checkout: "40000000-0000-4000-8000-000000000001",
   project: decodeProjectId("20000000-0000-4000-8000-000000000001"),
   provider: "50000000-0000-4000-8000-000000000001",
-  thread: "10000000-0000-4000-8000-000000000001" as CodeThreadId,
+  thread: "10000000-0000-4000-8000-000000000001" as ThreadId,
 } as const;
 const repositoryId = `repo_${"a".repeat(64)}`;
 
@@ -876,7 +876,7 @@ describe("useCodeController", () => {
   });
 
   it("clears the previous active view while a different thread is loading", async () => {
-    const nextThreadId = "10000000-0000-4000-8000-000000000002" as CodeThreadId;
+    const nextThreadId = "10000000-0000-4000-8000-000000000002" as ThreadId;
     const nextView = deferred<CodeThreadView>();
     const client = fakeClient({
       thread: vi.fn((threadId) =>
@@ -905,7 +905,7 @@ describe("useCodeController", () => {
   });
 
   it("aborts obsolete snapshot reads when the user switches threads", async () => {
-    const nextThreadId = "10000000-0000-4000-8000-000000000002" as CodeThreadId;
+    const nextThreadId = "10000000-0000-4000-8000-000000000002" as ThreadId;
     const firstView = deferred<CodeThreadView>();
     let firstSignal: AbortSignal | undefined;
     const client = fakeClient({
@@ -956,7 +956,7 @@ describe("useCodeController", () => {
   });
 
   it("keeps one draft per thread while the user moves between them", async () => {
-    const nextThreadId = "10000000-0000-4000-8000-000000000002" as CodeThreadId;
+    const nextThreadId = "10000000-0000-4000-8000-000000000002" as ThreadId;
     const client = fakeClient({
       thread: vi.fn(async (threadId) =>
         threadId === ids.thread ? view(1) : { ...view(1), thread: { ...thread(1), id: threadId } },
@@ -1792,7 +1792,7 @@ describe("useCodeController", () => {
       readonly failure: { readonly category: "unavailable"; readonly message: string };
     }>();
     const interrupted = deferred<void>();
-    const switchedThreadId = "10000000-0000-4000-8000-000000000002" as CodeThreadId;
+    const switchedThreadId = "10000000-0000-4000-8000-000000000002" as ThreadId;
     async function* frames() {
       yield {
         threadId: ids.thread,
@@ -1833,7 +1833,7 @@ describe("useCodeController", () => {
           client,
           reconnectDelayMs: 60_000,
         }),
-      { initialProps: { activeThreadId: ids.thread as CodeThreadId } },
+      { initialProps: { activeThreadId: ids.thread as ThreadId } },
     );
     await waitFor(() => expect(result.current.activeView?.thread.id).toBe(ids.thread));
 
@@ -2567,7 +2567,7 @@ describe("useCodeController", () => {
           client,
           reconnectDelayMs: 60_000,
         }),
-      { initialProps: { activeThreadId: ids.thread as CodeThreadId | undefined } },
+      { initialProps: { activeThreadId: ids.thread as ThreadId | undefined } },
     );
     await waitFor(() => expect(result.current.activeView?.thread.id).toBe(ids.thread));
 
@@ -2916,7 +2916,7 @@ describe("useCodeController", () => {
           client,
           reconnectDelayMs: 60_000,
         }),
-      { initialProps: { activeThreadId: undefined as CodeThreadId | undefined } },
+      { initialProps: { activeThreadId: undefined as ThreadId | undefined } },
     );
     await waitFor(() => expect(result.current.status).toBe("ready"));
 
@@ -3484,7 +3484,7 @@ describe("useCodeController", () => {
         { operationId, contentId: replyId, text: "tests failed" },
       ],
     }));
-    const parentId = "10000000-0000-4000-8000-000000000099" as CodeThreadId;
+    const parentId = "10000000-0000-4000-8000-000000000099" as ThreadId;
     const sourceConversation = conversation;
     const refresh = deferred<void>();
     async function* refreshStream(signal: AbortSignal) {
@@ -3554,7 +3554,7 @@ describe("useCodeController", () => {
 
   it("shows a fork's source history once when reading the fork again fails on a host read whole", async () => {
     const operationId = "70000000-0000-4000-8000-000000000010";
-    const parentId = "10000000-0000-4000-8000-000000000099" as CodeThreadId;
+    const parentId = "10000000-0000-4000-8000-000000000099" as ThreadId;
     const forkConversation = vi.fn(async (threadId: unknown) => ({
       version: 3 as const,
       threadId,
@@ -3808,7 +3808,7 @@ describe("useCodeController", () => {
     });
     act(() => {
       result.current.noteRestoreUndo(elsewhere, {
-        threadId: "10000000-0000-4000-8000-000000000002" as CodeThreadId,
+        threadId: "10000000-0000-4000-8000-000000000002" as ThreadId,
         checkoutId: replacement as never,
       });
     });
@@ -3835,7 +3835,7 @@ describe("useCodeController", () => {
       })) as never,
     } as never);
     const { result, rerender, unmount } = renderHook(
-      ({ threadId }: { threadId: CodeThreadId }) =>
+      ({ threadId }: { threadId: ThreadId }) =>
         useCodeController({ activeThreadId: threadId, client, reconnectDelayMs: 60_000 }),
       { initialProps: { threadId: ids.thread } },
     );
@@ -3856,14 +3856,14 @@ describe("useCodeController", () => {
 
     // A restore point is never offered on another thread's checkout.
     vi.mocked(client.conversation).mockImplementation(() => new Promise(() => undefined));
-    rerender({ threadId: "10000000-0000-4000-8000-000000000002" as CodeThreadId });
+    rerender({ threadId: "10000000-0000-4000-8000-000000000002" as ThreadId });
     expect(result.current.restoreUndo).toBeUndefined();
     unmount();
   });
 
   it("keeps a fork's whole transcript when a later page of reading it again fails on a host read whole", async () => {
     const operationId = "70000000-0000-4000-8000-000000000010";
-    const parentId = "10000000-0000-4000-8000-000000000099" as CodeThreadId;
+    const parentId = "10000000-0000-4000-8000-000000000099" as ThreadId;
     const ownPage = (cursor: number) => ({
       version: 3 as const,
       threadId: ids.thread,
@@ -3956,7 +3956,7 @@ describe("useCodeController", () => {
         { operationId, contentId: replyId, text: "tests failed" },
       ],
     }));
-    const parentId = "10000000-0000-4000-8000-000000000099" as CodeThreadId;
+    const parentId = "10000000-0000-4000-8000-000000000099" as ThreadId;
     const client = fakeClient({
       thread: vi.fn(async (threadId) =>
         threadId === parentId
@@ -5456,7 +5456,7 @@ describe("useCodeController", () => {
   });
 
   it("names a restored tab's archived thread from its own read and keeps it while the list leaves archived threads out", async () => {
-    const archivedId = "81000000-0000-4000-8000-0000000000a1" as CodeThreadId;
+    const archivedId = "81000000-0000-4000-8000-0000000000a1" as ThreadId;
     const archived = {
       ...thread(1),
       id: archivedId,
@@ -5485,7 +5485,7 @@ describe("useCodeController", () => {
   });
 
   it("asks again for a restored tab's thread after a dropped connection, but not after the host refuses it", async () => {
-    const archivedId = "81000000-0000-4000-8000-0000000000a2" as CodeThreadId;
+    const archivedId = "81000000-0000-4000-8000-0000000000a2" as ThreadId;
     const archived = {
       ...thread(1),
       id: archivedId,
@@ -5952,7 +5952,7 @@ describe("useCodeController", () => {
         }),
       {
         initialProps: {
-          activeThreadId: ids.thread as CodeThreadId | undefined,
+          activeThreadId: ids.thread as ThreadId | undefined,
           // No timed refresh while the thread is open, so the finished turn's
           // sequence reaches the list only after the user has moved on.
           navigationRefreshMs: 60_000,
@@ -6722,7 +6722,7 @@ describe("useCodeController conversation window", () => {
   });
 
   it("shows a new fork's inherited turns at open and continues into its source at the fork point", async () => {
-    const sourceId = "10000000-0000-4000-8000-000000000077" as CodeThreadId;
+    const sourceId = "10000000-0000-4000-8000-000000000077" as ThreadId;
     const source = turnsOf("source", 50);
     const forkPoint = source[29];
     if (forkPoint === undefined) throw new Error("fixture");
@@ -6770,7 +6770,7 @@ describe("useCodeController conversation window", () => {
   it.each(["a new fork", "a fork the window comes back to"])(
     "shows the inherited turns of %s once it reads again after its first read failed",
     async (opening) => {
-      const sourceId = "10000000-0000-4000-8000-000000000077" as CodeThreadId;
+      const sourceId = "10000000-0000-4000-8000-000000000077" as ThreadId;
       const source = turnsOf("source", 50);
       const forkPoint = source[29];
       if (forkPoint === undefined) throw new Error("fixture");
@@ -6826,7 +6826,7 @@ describe("useCodeController conversation window", () => {
   );
 
   it("shows a new fork's inherited turns when a rename reads it after its first read failed", async () => {
-    const sourceId = "10000000-0000-4000-8000-000000000077" as CodeThreadId;
+    const sourceId = "10000000-0000-4000-8000-000000000077" as ThreadId;
     const source = turnsOf("source", 50);
     const forkPoint = source[29];
     if (forkPoint === undefined) throw new Error("fixture");
@@ -6842,7 +6842,7 @@ describe("useCodeController conversation window", () => {
     const readThread = host.client.thread;
     const client = fakeClient({
       ...host.client,
-      thread: vi.fn(async (threadId: CodeThreadId, signal?: AbortSignal) => ({
+      thread: vi.fn(async (threadId: ThreadId, signal?: AbortSignal) => ({
         ...(await readThread(threadId, signal)),
         lastSequence: lastSequence as never,
       })),
@@ -6927,14 +6927,14 @@ function windowedHost(
     {
       readonly turns: Array<CodeConversationPage["turns"][number]>;
       readonly forkedFrom?: {
-        readonly threadId: CodeThreadId;
+        readonly threadId: ThreadId;
         readonly throughOperationId: string;
       };
     }
   >,
 ) {
   const conversationWindow = vi.fn(
-    async (threadId: CodeThreadId, request: CodeConversationWindowRequest) => {
+    async (threadId: ThreadId, request: CodeConversationWindowRequest) => {
       const stored = threads[String(threadId)];
       if (stored === undefined) throw new Error("unknown thread");
       const all = stored.turns;
@@ -6964,7 +6964,7 @@ function windowedHost(
   );
   const client = {
     conversationWindow,
-    thread: vi.fn(async (threadId: CodeThreadId) => {
+    thread: vi.fn(async (threadId: ThreadId) => {
       const stored = threads[String(threadId)];
       return {
         ...view(1),
@@ -7492,12 +7492,12 @@ describe("useCodeController moveThread choices", () => {
       executeOperation: executeOperation as never,
     });
     const { result, rerender } = renderHook(
-      ({ activeThreadId }: { activeThreadId: CodeThreadId | undefined }) =>
+      ({ activeThreadId }: { activeThreadId: ThreadId | undefined }) =>
         useCodeController({
           ...(activeThreadId === undefined ? {} : { activeThreadId }),
           client,
         }),
-      { initialProps: { activeThreadId: ids.thread as CodeThreadId | undefined } },
+      { initialProps: { activeThreadId: ids.thread as ThreadId | undefined } },
     );
     await waitFor(() => expect(result.current.activeView?.thread.id).toBe(ids.thread));
     act(() => result.current.setPendingDraft("keep my draft"));

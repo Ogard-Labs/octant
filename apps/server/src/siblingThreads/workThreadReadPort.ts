@@ -1,9 +1,9 @@
 import {
-  decodeWorkThreadId,
+  decodeThreadId,
+  type ThreadId,
   type ThreadToolCallRecord,
   type WindowId,
   type WorkThread,
-  type WorkThreadId,
   type WorkTurnState,
 } from "@octant/contracts";
 import { parseSiblingThreadReference } from "@octant/domain";
@@ -14,18 +14,15 @@ import { pageTranscript, transcriptEntries, type TranscriptPageEntry } from "./t
 export interface WorkThreadReadDeps {
   /** Every projected Work thread. */
   readonly listThreads: () => ReadonlyArray<WorkThread>;
-  readonly readThread: (threadId: WorkThreadId) => WorkThread | undefined;
+  readonly readThread: (threadId: ThreadId) => WorkThread | undefined;
   /**
    * Every turn of the thread, oldest first. It re-checks that the window may
    * open the thread and throws when it may not.
    */
-  readonly turns: (
-    windowId: WindowId,
-    threadId: WorkThreadId,
-  ) => Promise<ReadonlyArray<WorkTurnState>>;
+  readonly turns: (windowId: WindowId, threadId: ThreadId) => Promise<ReadonlyArray<WorkTurnState>>;
   /** What each tool call of one turn was given and returned, where the host kept it. */
   readonly toolCallRecords?: (
-    threadId: WorkThreadId,
+    threadId: ThreadId,
     requestId: string,
   ) => ReadonlyArray<ThreadToolCallRecord>;
 }
@@ -49,7 +46,7 @@ const NOT_FOUND: ThreadLifecycleToolOutcome = {
 export function createWorkThreadReadPort(deps: WorkThreadReadDeps): ThreadReadToolPort {
   const read = (id: string): WorkThread | undefined => {
     try {
-      return deps.readThread(decodeWorkThreadId(id));
+      return deps.readThread(decodeThreadId(id));
     } catch {
       return undefined;
     }

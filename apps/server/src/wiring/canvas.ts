@@ -17,8 +17,7 @@ import {
   decodeAgentRunId,
   decodeBrowserThreadId,
   decodeCanvasId,
-  decodeChatThreadId,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProjectId,
   type EventActor,
   LOCAL_HOST_ID,
@@ -309,7 +308,7 @@ export function wireCanvas(deps: CanvasDependencies) {
   const chatThreadHoldsCanvas = (threadId: string): boolean => {
     let thread;
     try {
-      thread = readToolEnabledChatThread(persistence, decodeChatThreadId(threadId));
+      thread = readToolEnabledChatThread(persistence, decodeThreadId(threadId));
     } catch {
       return false;
     }
@@ -979,7 +978,7 @@ export function wireCanvas(deps: CanvasDependencies) {
       threadMayOwnCanvas: (threadId) => {
         let thread;
         try {
-          thread = readToolEnabledChatThread(persistence, decodeChatThreadId(threadId));
+          thread = readToolEnabledChatThread(persistence, decodeThreadId(threadId));
         } catch {
           return false;
         }
@@ -1148,7 +1147,7 @@ export function wireCanvas(deps: CanvasDependencies) {
               },
               readCodeThread: (threadId) => {
                 try {
-                  return persistence.readCodeThread(decodeCodeThreadId(threadId));
+                  return persistence.readCodeThread(decodeThreadId(threadId));
                 } catch {
                   return undefined;
                 }
@@ -1558,7 +1557,7 @@ export function wireCanvas(deps: CanvasDependencies) {
       },
       readChatProjectId: (threadId) => {
         try {
-          const thread = readToolEnabledChatThread(persistence, decodeChatThreadId(threadId));
+          const thread = readToolEnabledChatThread(persistence, decodeThreadId(threadId));
           return thread?.projectId === undefined ? undefined : String(thread.projectId);
         } catch {
           return undefined;

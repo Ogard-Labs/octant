@@ -17,9 +17,8 @@ import { AgentRunId, AgentRunParentThreadId } from "./agentRun";
 import { CanvasContextElementTarget } from "./canvasContext";
 import { isExportCredentialFreeText } from "./canvasExportText";
 import { CanvasVersionId } from "./canvasIdentity";
-import { ChatThreadId } from "./chat";
-import { CodeProjectFilePath, CodeTerminalId, CodeTestRunId, CodeThreadId } from "./code";
-import { WorkThreadId } from "./workThreads";
+import { ThreadId } from "./threadId";
+import { CodeProjectFilePath, CodeTerminalId, CodeTestRunId } from "./code";
 import {
   BrowserContextId,
   BrowserRecordingFrameRate,
@@ -2074,7 +2073,7 @@ const ProjectWorkspaceTab = Schema.Struct({
 const ChatThreadWorkspaceTab = Schema.Struct({
   kind: Schema.Literal("chat-thread"),
   id: WorkspaceTabId,
-  threadId: ChatThreadId,
+  threadId: ThreadId,
   mode: Schema.Literal("chat"),
   title: NonEmptyTrimmedString,
 });
@@ -2082,7 +2081,7 @@ const ChatThreadWorkspaceTab = Schema.Struct({
 const WorkThreadWorkspaceTab = Schema.Struct({
   kind: Schema.Literal("work-thread"),
   id: WorkspaceTabId,
-  threadId: WorkThreadId,
+  threadId: ThreadId,
   mode: Schema.Literal("work"),
   title: NonEmptyTrimmedString,
   hostId: Schema.optional(HostId),
@@ -2090,7 +2089,7 @@ const WorkThreadWorkspaceTab = Schema.Struct({
 
 const CodeWorkspaceTabFields = {
   id: WorkspaceTabId,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   mode: Schema.Literal("code"),
   title: NonEmptyTrimmedString,
   hostId: Schema.optional(HostId),
@@ -2141,7 +2140,7 @@ const CodeGitWorkspaceTab = codeThreadSurface("code-git");
 const CodePrWorkspaceTab = Schema.Struct({
   kind: Schema.Literal("code-pr"),
   id: WorkspaceTabId,
-  threadId: Schema.optional(CodeThreadId),
+  threadId: Schema.optional(ThreadId),
   mode: Schema.Literal("code"),
   title: NonEmptyTrimmedString,
   hostId: Schema.optional(HostId),
@@ -2204,7 +2203,7 @@ const SideChatWorkspaceTab = Schema.Struct({
   mode: OctantMode,
   title: NonEmptyTrimmedString,
   sourceThreadId: MentionableThreadId,
-  sidecarThreadId: Schema.optional(ChatThreadId),
+  sidecarThreadId: Schema.optional(ThreadId),
 });
 
 /**
@@ -2232,7 +2231,7 @@ const PreviewWorkspaceTab = Schema.Struct({
   opaqueRef: PreviewOpaqueRef,
   displayName: PreviewDisplayName,
   viewerState: Schema.optional(PreviewViewerState),
-  boundCodeThreadId: Schema.optional(CodeThreadId),
+  boundCodeThreadId: Schema.optional(ThreadId),
 });
 
 // A Canvas tab names the Project the Canvas belongs to, or `null` for a Chat
@@ -2482,7 +2481,7 @@ export const WorkspaceOperation = Schema.Union([
     kind: Schema.Literal("set-side-chat-sidecar"),
     ...ModeOperationFields,
     paneId: PaneId,
-    sidecarThreadId: ChatThreadId,
+    sidecarThreadId: ThreadId,
   }),
 ]);
 export type WorkspaceOperation = typeof WorkspaceOperation.Type;

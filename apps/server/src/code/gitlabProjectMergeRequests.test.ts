@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   decodeProjectId,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeWindowId,
   type CodeProjectPullRequestView,
 } from "@octant/contracts";
@@ -321,8 +321,8 @@ describe("GitLab merge requests on the Pull requests views", () => {
         clock,
       });
       const registry = new PullRequestLinkService({ journal, uuid: randomUUID, clock });
-      const threadId = decodeCodeThreadId("20000000-0000-4000-8000-000000000001");
-      const other = decodeCodeThreadId("20000000-0000-4000-8000-000000000002");
+      const threadId = decodeThreadId("20000000-0000-4000-8000-000000000001");
+      const other = decodeThreadId("20000000-0000-4000-8000-000000000002");
       const reference = forgeReferencesFromToolCall({
         toolName: "Bash",
         command: "glab mr create --fill",

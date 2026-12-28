@@ -1,5 +1,5 @@
 import type { PreviewClient } from "@octant/client-runtime/preview-client";
-import { decodeCodeThreadId } from "@octant/contracts/code";
+import { decodeThreadId } from "@octant/contracts/thread-id";
 import { decodePreviewSourceVersion } from "@octant/contracts/previews";
 import { decodeWorkspaceTabId } from "@octant/contracts/shell";
 import { createRoot } from "react-dom/client";
@@ -26,7 +26,7 @@ const bytes = pdfFixture();
 const original = await version(bytes);
 // A trailing newline changes the digest without changing the selected passage.
 const revised = await version(new Uint8Array([...bytes, 10]));
-const threadId = decodeCodeThreadId("20000000-0000-4000-8000-000000000002");
+const threadId = decodeThreadId("20000000-0000-4000-8000-000000000002");
 const host = document.createElement("div");
 host.className = "visual-check";
 host.dataset.pdfProbe = "";

@@ -12,7 +12,7 @@ import {
   type CodeSearchMatch,
   type CodeSearchResult,
   type CodeSearchScope,
-  type CodeThreadId,
+  type ThreadId,
 } from "@octant/contracts";
 import { classifyPathContainment } from "@octant/domain";
 import {
@@ -40,7 +40,7 @@ const SKIPPED_DIRECTORIES: ReadonlySet<string> = new Set([".git", "node_modules"
 const MAX_NAMES_PER_DIRECTORY = 4_000;
 
 export interface CodeSearchRequest {
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly checkoutId: CodeCheckoutId;
   /** Canonical host path of the checkout this thread is bound to. */
   readonly rootPath: string;
@@ -433,7 +433,7 @@ interface SearchState {
   entriesExamined: number;
   truncated: boolean;
   readonly visited: Set<string>;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly checkoutId: CodeCheckoutId;
   readonly signal?: AbortSignal;
 }

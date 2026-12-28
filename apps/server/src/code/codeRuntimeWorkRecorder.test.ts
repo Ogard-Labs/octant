@@ -16,7 +16,7 @@ import {
   EventActor,
   decodeCodeOperationCommand,
   decodeCodeOperationId,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeCodeTerminalId,
   decodeCodeCheckoutId,
   decodeCodeRuntimeWorkId,
@@ -29,7 +29,7 @@ import {
   codeRuntimeWorkStarted,
 } from "./codeRuntimeWorkRecorder";
 
-const threadId = decodeCodeThreadId("90000000-0000-4000-8000-000000000001");
+const threadId = decodeThreadId("90000000-0000-4000-8000-000000000001");
 const actor = Schema.decodeUnknownSync(EventActor)({
   kind: "system",
   actorId: "90000000-0000-4000-8000-000000000002",

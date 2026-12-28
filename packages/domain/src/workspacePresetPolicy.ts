@@ -3,7 +3,7 @@ import type {
   WorkspacePresetPane,
   WorkspacePresetSkillReport,
 } from "@octant/contracts/workspace-presets";
-import type { CodeThreadId } from "@octant/contracts/code";
+import type { ThreadId } from "@octant/contracts/thread-id";
 import type { MentionableThreadId } from "@octant/contracts";
 import type {
   LayoutNodeId,
@@ -15,7 +15,7 @@ import type {
 } from "@octant/contracts/shell";
 
 export interface WorkspacePresetThread {
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   /**
    * The same thread under the identity Side Chat addresses it by. Supplied
    * rather than derived: one thread has one identity, and a policy that
@@ -166,7 +166,7 @@ export function reportWorkspacePresetSkills(
  */
 export function findWorkspacePresetTarget(
   layout: WorkspaceLayoutNode,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
 ): { readonly paneId: PaneId; readonly title: string } | undefined {
   if (layout.kind === "pane") {
     const surface = layout.surface;

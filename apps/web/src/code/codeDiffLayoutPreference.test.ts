@@ -1,4 +1,4 @@
-import { decodeCodeThreadId } from "@octant/contracts/code";
+import { decodeThreadId } from "@octant/contracts/thread-id";
 import { describe, expect, it } from "vitest";
 import {
   CODE_DIFF_LAYOUT_STORAGE_KEY,
@@ -7,8 +7,8 @@ import {
   writeCodeDiffLayout,
 } from "./codeDiffLayoutPreference";
 
-const threadA = decodeCodeThreadId("80000000-0000-4000-8000-0000000000a1");
-const threadB = decodeCodeThreadId("80000000-0000-4000-8000-0000000000a2");
+const threadA = decodeThreadId("80000000-0000-4000-8000-0000000000a1");
+const threadB = decodeThreadId("80000000-0000-4000-8000-0000000000a2");
 
 describe("codeDiffLayoutPreference", () => {
   it("remembers each thread's layout and leaves the other alone", () => {

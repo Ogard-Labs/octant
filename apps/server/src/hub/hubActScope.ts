@@ -1,10 +1,4 @@
-import {
-  decodeCodeThreadId,
-  decodeWorkThreadId,
-  type CodeThreadId,
-  type ProjectId,
-  type WorkThreadId,
-} from "@octant/contracts";
+import { decodeThreadId, type ThreadId, type ProjectId } from "@octant/contracts";
 import {
   decideHubIntroducedAct,
   decideHubOwnAct,
@@ -127,18 +121,14 @@ export function hubActRefusal(
  * thread, and for an id that names no thread here.
  */
 export function codeOrWorkThreadProjectId(sources: {
-  readonly readCodeThread: (
-    threadId: CodeThreadId,
-  ) => { readonly projectId: ProjectId } | undefined;
-  readonly readWorkThread: (
-    threadId: WorkThreadId,
-  ) => { readonly projectId: ProjectId } | undefined;
+  readonly readCodeThread: (threadId: ThreadId) => { readonly projectId: ProjectId } | undefined;
+  readonly readWorkThread: (threadId: ThreadId) => { readonly projectId: ProjectId } | undefined;
 }): (threadId: string) => string | undefined {
   return (threadId) => {
     try {
       const projectId =
-        sources.readCodeThread(decodeCodeThreadId(threadId))?.projectId ??
-        sources.readWorkThread(decodeWorkThreadId(threadId))?.projectId;
+        sources.readCodeThread(decodeThreadId(threadId))?.projectId ??
+        sources.readWorkThread(decodeThreadId(threadId))?.projectId;
       return projectId === undefined ? undefined : String(projectId);
     } catch {
       return undefined;

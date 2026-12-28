@@ -1,9 +1,9 @@
 import {
   decodeCodeRelativePath,
-  decodeCodeThreadId,
+  decodeThreadId,
+  type ThreadId,
   type CodeCheckoutIdentity,
   type CodeThread,
-  type CodeThreadId,
   type WindowId,
 } from "@octant/contracts";
 import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
@@ -16,7 +16,7 @@ const REVIEW_LOOKBACK_LIMIT = 32;
 const PROBE_PATH = decodeCodeRelativePath("README.md");
 
 export interface ShipCheckoutObserverOptions {
-  readonly readCodeThread: (threadId: CodeThreadId) => CodeThread | undefined;
+  readonly readCodeThread: (threadId: ThreadId) => CodeThread | undefined;
   readonly readCodeCheckout: (
     checkoutId: CodeThread["checkoutId"],
   ) => CodeCheckoutIdentity | undefined;
@@ -37,9 +37,9 @@ export interface ShipCheckoutObserverOptions {
  */
 export function createShipCheckoutObserver(options: ShipCheckoutObserverOptions) {
   return async (threadId: string, windowId?: WindowId): Promise<ShipCheckoutFacts | undefined> => {
-    let parsedThreadId: CodeThreadId;
+    let parsedThreadId: ThreadId;
     try {
-      parsedThreadId = decodeCodeThreadId(threadId);
+      parsedThreadId = decodeThreadId(threadId);
     } catch {
       return undefined;
     }
@@ -97,7 +97,7 @@ export function createShipCheckoutObserver(options: ShipCheckoutObserverOptions)
  */
 export function readLatestReviewedRevision(
   journal: Pick<Journal, "latestThreadResults">,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeThread["checkoutId"],
 ): string | undefined {
   const envelopes = journal.latestThreadResults({

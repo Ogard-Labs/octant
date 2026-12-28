@@ -23,7 +23,8 @@ import {
   decodeProviderInstance,
   decodeRelayAddress,
 } from "@octant/contracts";
-import { MAX_CODE_ATTACHMENT_BYTES, decodeCodeThreadId } from "@octant/contracts/code";
+import { decodeThreadId } from "@octant/contracts/thread-id";
+import { MAX_CODE_ATTACHMENT_BYTES } from "@octant/contracts/code";
 import { decodeHostId } from "@octant/contracts/host";
 import { decodeProjectId } from "@octant/contracts/projects";
 import {
@@ -1560,7 +1561,7 @@ describe("reaching a paired computer when away", () => {
   it("carries paired secret cards, usage limits, worktree restore, thread-retention reads, and coordinator proposals", async () => {
     const pins = pinsWith([ORIGIN]);
     const projectId = decodeProjectId("a1b2c3d4-0000-4000-8000-000000000010");
-    const threadId = decodeCodeThreadId("a1b2c3d4-0000-4000-8000-000000000011");
+    const threadId = decodeThreadId("a1b2c3d4-0000-4000-8000-000000000011");
     const proposalId = decodeCodePlannerProposalId("a1b2c3d4-0000-4000-8000-000000000012");
     const hostId = decodeHostId("a1b2c3d4-0000-4000-8000-000000000013");
     const instanceId = "a1b2c3d4-0000-4000-8000-000000000014";

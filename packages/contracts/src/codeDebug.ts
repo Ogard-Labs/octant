@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 import { GuidString, NonNegativeInt, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { CodeCheckoutId, CodeProjectFilePath, CodeThreadId } from "./code";
+import { ThreadId } from "./threadId";
+import { CodeCheckoutId, CodeProjectFilePath } from "./code";
 import {
   ExtensionComponentId,
   ExtensionContentDigest,
@@ -348,7 +349,7 @@ export type CodeDebugConfigurationApproved = typeof CodeDebugConfigurationApprov
 export const CodeDebugSessionStarted = Schema.Struct({
   sessionId: CodeDebugSessionId,
   projectId: ProjectId,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
   configurationDigest: CodeDebugConfigurationDigest,
   network: Schema.Literals(["proxied", "allow"]),
@@ -366,7 +367,7 @@ export type CodeDebugSessionStarted = typeof CodeDebugSessionStarted.Type;
 export const CodeDebugSessionEnded = Schema.Struct({
   sessionId: CodeDebugSessionId,
   projectId: ProjectId,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   configurationDigest: CodeDebugConfigurationDigest,
   endReason: CodeDebugSessionEndReason,
   /** How many child processes the session attached over its life, as a count only. */
@@ -378,7 +379,7 @@ export const CodeDebugSessionEnded = Schema.Struct({
 });
 export type CodeDebugSessionEnded = typeof CodeDebugSessionEnded.Type;
 
-const threadScope = { threadId: CodeThreadId, checkoutId: CodeCheckoutId };
+const threadScope = { threadId: ThreadId, checkoutId: CodeCheckoutId };
 
 /**
  * What the Run and debug panel lists: the effective adapters, the

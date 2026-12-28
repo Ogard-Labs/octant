@@ -1,10 +1,7 @@
 import type { ChatClient } from "@octant/client-runtime/chat-client";
 import type { NavigatorAssistantSnapshot } from "@octant/contracts";
-import {
-  decodeChatBootstrap,
-  decodeChatThreadId,
-  decodeChatThreadView,
-} from "@octant/contracts/chat";
+import { decodeThreadId } from "@octant/contracts/thread-id";
+import { decodeChatBootstrap, decodeChatThreadView } from "@octant/contracts/chat";
 import type { ProviderRegistrySnapshot } from "@octant/contracts/providers";
 import { buildModelPickerGroups } from "@octant/domain";
 import { vi } from "vitest";
@@ -13,7 +10,7 @@ import type { NavigatorConversationClients } from "./NavigatorPanel";
 
 const now = "2026-08-15T08:00:00.000Z";
 export const NAVIGATOR_PROVIDER_ID = "10000000-0000-4000-8000-000000000001";
-export const NAVIGATOR_THREAD_ID = decodeChatThreadId("00000000-0000-4000-8000-00000000b002");
+export const NAVIGATOR_THREAD_ID = decodeThreadId("00000000-0000-4000-8000-00000000b002");
 
 /** A ready Navigator, on Model A, whose conversation the host has already opened. */
 export function navigatorSnapshot(

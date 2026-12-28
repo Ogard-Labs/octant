@@ -49,7 +49,7 @@ import {
   MAX_BROWSER_TABS_PER_CONTEXT,
 } from "@octant/contracts/browser-automation";
 import type { ToolActionRequest } from "@octant/contracts/tool-actions";
-import { decodeCodeThreadId } from "@octant/contracts/code";
+import { decodeThreadId } from "@octant/contracts/thread-id";
 import type { LocalServerOpenTarget, LocalServerSnapshot } from "@octant/contracts";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { WorkspaceTab } from "@octant/contracts/shell";
@@ -838,7 +838,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   const codeThreadId = useMemo(
     () =>
       props.tab.mode === "code" && props.tab.threadId !== undefined
-        ? decodeCodeThreadId(String(props.tab.threadId))
+        ? decodeThreadId(String(props.tab.threadId))
         : undefined,
     [props.tab.mode, props.tab.threadId],
   );

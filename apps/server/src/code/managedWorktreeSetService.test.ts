@@ -21,7 +21,7 @@ import {
   decodeCodeRelativePath,
   decodeCodeRepositoryId,
   decodeCodeThread,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProject,
   decodeProjectAction,
   decodeProjectId,
@@ -83,8 +83,8 @@ afterEach(() => {
 const windowId = decodeWindowId("90000000-0000-4000-8000-000000000001");
 const projectId = decodeProjectId("90000000-0000-4000-8000-000000000002");
 const bindingRevisionId = decodeBindingRevisionId("90000000-0000-4000-8000-000000000003");
-const threadId = decodeCodeThreadId("90000000-0000-4000-8000-000000000004");
-const otherThreadId = decodeCodeThreadId("90000000-0000-4000-8000-000000000005");
+const threadId = decodeThreadId("90000000-0000-4000-8000-000000000004");
+const otherThreadId = decodeThreadId("90000000-0000-4000-8000-000000000005");
 const providerInstanceId = decodeProviderInstanceId("90000000-0000-4000-8000-000000000006");
 const checkoutA = decodeCodeCheckoutId("90000000-0000-4000-8000-000000000010");
 const checkoutB = decodeCodeCheckoutId("90000000-0000-4000-8000-000000000011");

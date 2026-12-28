@@ -3,9 +3,8 @@ import { GuidString, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitiv
 import { AgentRunAuthority } from "./agentRun";
 import { CanvasPresentation, CanvasSourceManifest } from "./canvasCardFields";
 import { CanvasId, CanvasLibraryTemplateId, CanvasVersionId } from "./canvasIdentity";
-import { ChatThreadId } from "./chat";
-import { CodeCheckoutId, CodeRepositoryId, CodeThreadId } from "./code";
-import { WorkThreadId } from "./workThreads";
+import { ThreadId } from "./threadId";
+import { CodeCheckoutId, CodeRepositoryId } from "./code";
 import { ActorId, UtcTimestamp } from "./events";
 import { HostId } from "./host";
 import { OctantMode } from "./modes";
@@ -47,9 +46,8 @@ export type CanvasCreateReceiptId = typeof CanvasCreateReceiptId.Type;
 export const CanvasCardId = brandedUuid("CanvasCardId");
 export type CanvasCardId = typeof CanvasCardId.Type;
 
-// A Canvas originates in exactly one mode/thread/Project, so the origin
-// thread identity is a union of the mode-specific thread IDs.
-export const CanvasOriginThreadId = Schema.Union([ChatThreadId, WorkThreadId, CodeThreadId]);
+// The origin names one thread. Its Project and workspace determine the scope.
+export const CanvasOriginThreadId = ThreadId;
 export type CanvasOriginThreadId = typeof CanvasOriginThreadId.Type;
 
 export const CanvasIntentKind = Schema.Literals(["blank", "template", "prompt"]);

@@ -5,7 +5,7 @@ import {
   decodeWorkFileListingResult,
   type WorkFileListingEntry,
   type WorkFileListingResult,
-  type WorkThreadId,
+  type ThreadId,
   type WindowId,
   type ProjectId,
 } from "@octant/contracts";
@@ -21,7 +21,7 @@ export interface ServerWorkFileListing {
   readonly list: (input: {
     readonly windowId: WindowId;
     readonly projectId: ProjectId;
-    readonly threadId: WorkThreadId;
+    readonly threadId: ThreadId;
     readonly directory?: string | undefined;
     readonly signal: AbortSignal;
     readonly current: () => boolean;
@@ -33,7 +33,7 @@ export function createServerWorkFileListing(options: {
   readonly store: Pick<ServerProjectStore, "project" | "workProject" | "addressOf">;
   readonly connection: Pick<ServerConnection, "run">;
   readonly thread: (
-    id: WorkThreadId,
+    id: ThreadId,
   ) => Pick<WorkThread, "id" | "projectId" | "bindingRevisionId" | "lifecycle"> | undefined;
   readonly canOpen: (windowId: WindowId, threadId: string) => Promise<boolean>;
   readonly clock: () => string;

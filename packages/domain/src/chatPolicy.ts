@@ -1,3 +1,4 @@
+import type { ThreadId } from "@octant/contracts/thread-id";
 import {
   decodeChatAttempt,
   decodeChatThread,
@@ -11,7 +12,6 @@ import {
   type ChatResearchRouting,
   type ChatThread,
   type ChatThreadBranchOrigin,
-  type ChatThreadId,
   type ChatTurn,
   type ChatTurnId,
 } from "@octant/contracts/chat";
@@ -96,7 +96,7 @@ function normalizeInstructions(instructions: string): string {
 }
 
 export interface CreateChatThreadInput {
-  readonly id: ChatThreadId;
+  readonly id: ThreadId;
   readonly title: string;
   readonly projectId?: ProjectId;
   readonly providerInstanceId: ProviderInstanceId;

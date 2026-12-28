@@ -1,12 +1,12 @@
 import {
   decodeCanvasId,
   decodeThreadId,
+  type ThreadId,
   decodeHostId,
   decodeProjectId,
   decodeSideChatSidecar,
   decodeWindowId,
   decodeWorkspaceTabId,
-  type CodeThreadId,
   type ShellBootstrap,
   type ShellCommand,
   type ShellCommandResult,
@@ -163,7 +163,7 @@ function panes(layout: WorkspaceLayoutNode): Array<PaneNode> {
  * the production drag source; the workspace deduplicates by surface identity,
  * never by object or tab id.
  */
-function mintedCodeThreadSurface(threadId: CodeThreadId, title: string): WorkspaceTab {
+function mintedCodeThreadSurface(threadId: ThreadId, title: string): WorkspaceTab {
   return {
     kind: "code-overview",
     id: decodeWorkspaceTabId(crypto.randomUUID()),

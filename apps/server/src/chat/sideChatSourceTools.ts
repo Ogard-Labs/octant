@@ -12,10 +12,9 @@ import {
   type CodeRelativePath,
   type CodeSearchResult,
   type CodeSearchScope,
-  type CodeThreadId,
+  type ThreadId,
   type ProviderToolDefinition,
   type WorkFileListingResult,
-  type WorkThreadId,
 } from "@octant/contracts";
 import { canonicalizeWorkRelativePath, WorkConfinementRejected } from "@octant/domain";
 import type { CodeConfinedFileRead } from "../code/codeConfinedFileRead";
@@ -39,16 +38,16 @@ export interface SideChatCodeSourceReads {
    * file as unreadable.
    */
   readonly checkoutOf: (
-    threadId: CodeThreadId,
+    threadId: ThreadId,
   ) => Promise<{ readonly checkoutId: CodeCheckoutId; readonly availability: string }>;
   readonly listFiles: (input: {
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly checkoutId: CodeCheckoutId;
     readonly directory?: CodeRelativePath;
     readonly signal?: AbortSignal;
   }) => Promise<CodeFileListingResult>;
   readonly searchFiles: (input: {
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly checkoutId: CodeCheckoutId;
     readonly scope: CodeSearchScope;
     readonly query: string;
@@ -61,7 +60,7 @@ export interface SideChatCodeSourceReads {
    * had just returned.
    */
   readonly readFile: (input: {
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly checkoutId: CodeCheckoutId;
     readonly relativePath: CodeRelativePath;
     readonly maximumBytes: number;
@@ -74,12 +73,12 @@ export interface SideChatCodeSourceReads {
  */
 export interface SideChatWorkSourceReads {
   readonly listFiles: (input: {
-    readonly threadId: WorkThreadId;
+    readonly threadId: ThreadId;
     readonly directory?: string;
     readonly signal?: AbortSignal;
   }) => Promise<WorkFileListingResult>;
   readonly readFile: (input: {
-    readonly threadId: WorkThreadId;
+    readonly threadId: ThreadId;
     readonly relativePath: string;
   }) => Promise<SideChatWorkFileRead>;
 }
@@ -91,12 +90,12 @@ export type SideChatWorkFileRead =
 export type SideChatFileSource =
   | {
       readonly mode: "code";
-      readonly threadId: CodeThreadId;
+      readonly threadId: ThreadId;
       readonly reads: SideChatCodeSourceReads;
     }
   | {
       readonly mode: "work";
-      readonly threadId: WorkThreadId;
+      readonly threadId: ThreadId;
       readonly reads: SideChatWorkSourceReads;
     };
 
@@ -432,7 +431,7 @@ function textWindow(
  */
 export function createSideChatWorkFileReader(input: {
   readonly filesystem: WorkFilesystemPort;
-  readonly resolveRoot: (threadId: WorkThreadId) => Promise<string | undefined>;
+  readonly resolveRoot: (threadId: ThreadId) => Promise<string | undefined>;
   readonly maximumBytes: number;
 }): SideChatWorkSourceReads["readFile"] {
   return async ({ threadId, relativePath }) => {

@@ -1,14 +1,14 @@
 import {
   decodeAdoptWorkNativeSession,
   decodeStopWorkLiveTasks,
-  decodeWorkThreadId,
+  decodeThreadId,
+  type ThreadId,
   type AdoptWorkNativeSessionResult,
   type EventActor,
   type ProviderNativeSessionId,
   type WindowId,
   type WorkLiveTasks,
   type WorkNativeSessions,
-  type WorkThreadId,
 } from "@octant/contracts";
 import { allowedOrigin, headers, response } from "../code/codeSessionRoutes";
 import { eventActorForPrincipal } from "../principalEventActor";
@@ -35,21 +35,18 @@ export interface WorkSessionRouteDependencies {
    * Whether this window may read and stop the thread's live tasks: a window
    * on this host holding the thread's Project, as for a Code thread's.
    */
-  readonly canOpenThread: (windowId: WindowId, threadId: WorkThreadId) => boolean;
-  readonly liveTasks: (threadId: WorkThreadId) => LiveTasks | undefined;
-  readonly stopLiveTasks: (threadId: WorkThreadId) => Promise<boolean>;
+  readonly canOpenThread: (windowId: WindowId, threadId: ThreadId) => boolean;
+  readonly liveTasks: (threadId: ThreadId) => LiveTasks | undefined;
+  readonly stopLiveTasks: (threadId: ThreadId) => Promise<boolean>;
   /**
    * Whether this caller is the person: a window on this host or the host's
    * own paired device. An agent or the host acting for a routine is not.
    */
   readonly isPerson: (windowId: WindowId) => boolean;
-  readonly nativeSessions: (
-    windowId: WindowId,
-    threadId: WorkThreadId,
-  ) => Promise<WorkNativeSessions>;
+  readonly nativeSessions: (windowId: WindowId, threadId: ThreadId) => Promise<WorkNativeSessions>;
   readonly adoptNativeSession: (
     windowId: WindowId,
-    threadId: WorkThreadId,
+    threadId: ThreadId,
     nativeSessionId: ProviderNativeSessionId,
     actor: EventActor,
   ) => Promise<AdoptWorkNativeSessionResult>;
@@ -102,10 +99,10 @@ export function createWorkSessionRouteHandler(deps: WorkSessionRouteDependencies
     if ((readSessions || adopt) && !deps.isPerson(windowId))
       return response({ error: "Only the person can start a thread from a session." }, 403, origin);
     if (readTasks || readSessions) {
-      let threadId: WorkThreadId;
+      let threadId: ThreadId;
       try {
         if (url.searchParams.size !== 1) throw new Error();
-        threadId = decodeWorkThreadId(url.searchParams.get("threadId"));
+        threadId = decodeThreadId(url.searchParams.get("threadId"));
       } catch {
         return response({ error: "Session target is invalid." }, 400, origin);
       }
@@ -138,7 +135,7 @@ export function createWorkSessionRouteHandler(deps: WorkSessionRouteDependencies
       return response({ error: "Session command is invalid." }, 400, origin);
     }
     if (stopTasks) {
-      let threadId: WorkThreadId;
+      let threadId: ThreadId;
       try {
         threadId = decodeStopWorkLiveTasks(JSON.parse(text)).threadId;
       } catch {

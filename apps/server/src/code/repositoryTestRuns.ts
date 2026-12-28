@@ -1,4 +1,4 @@
-import type { CodeCheckoutId, CodeRepositoryTestRun, CodeThreadId } from "@octant/contracts";
+import type { CodeCheckoutId, CodeRepositoryTestRun, ThreadId } from "@octant/contracts";
 import type {
   CodeOperationRepositoryTestPort,
   CodeOperationServerTestPort,
@@ -38,7 +38,7 @@ export class RepositoryTestRuns {
   readonly #active = new Map<
     string,
     {
-      readonly threadId: CodeThreadId;
+      readonly threadId: ThreadId;
       readonly checkoutId: CodeCheckoutId;
       readonly controller: AbortController;
       finished: boolean;
@@ -158,7 +158,7 @@ export class RepositoryTestRuns {
 
   cancel(input: {
     readonly testRunId: string;
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly checkoutId: CodeCheckoutId;
   }): boolean {
     const active = this.#active.get(input.testRunId);

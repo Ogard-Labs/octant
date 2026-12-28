@@ -8,9 +8,8 @@ import {
 import {
   decodeCodeCheckoutId,
   decodeCodeTerminalId,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProjectId,
-  decodeWorkThreadId,
   type CodeTerminalId,
   type ProjectAction,
   type ProjectTerminalResult,
@@ -122,12 +121,12 @@ export function ProjectActionsSheet(props: ProjectActionsSheetProps) {
     codeThread !== undefined
       ? {
           thread: {
-            threadId: decodeCodeThreadId(codeThread.threadId),
+            threadId: decodeThreadId(codeThread.threadId),
             checkoutId: decodeCodeCheckoutId(codeThread.checkoutId),
           },
         }
       : workThreadId !== undefined
-        ? { workThreadId: decodeWorkThreadId(workThreadId) }
+        ? { workThreadId: decodeThreadId(workThreadId) }
         : {};
 
   const handleSelectAction = async (action: ProjectAction) => {
@@ -177,7 +176,7 @@ export function ProjectActionsSheet(props: ProjectActionsSheetProps) {
         columns: PHONE_COLUMNS,
         rows: PHONE_ROWS,
         ...(preview.action.thread === undefined ? {} : { thread: preview.action.thread }),
-        ...(workThreadId === undefined ? {} : { workThreadId: decodeWorkThreadId(workThreadId) }),
+        ...(workThreadId === undefined ? {} : { workThreadId: decodeThreadId(workThreadId) }),
         projectVersion: preview.projectVersion,
         ...(preview.action.server === undefined
           ? {}

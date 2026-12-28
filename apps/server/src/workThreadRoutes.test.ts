@@ -1,7 +1,7 @@
 import { AGENT_ACCESS_ORIGIN } from "./clientPrincipal";
 import {
   decodeWorkThread,
-  decodeWorkThreadId,
+  decodeThreadId,
   decodeProjectId,
   decodeWindowId,
 } from "@octant/contracts";
@@ -17,12 +17,12 @@ import { WindowAuthorityStore } from "./windowAuthorityStore";
 const capability = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const windowId = decodeWindowId("73000000-0000-4000-8000-000000000001");
 const projectId = decodeProjectId("73000000-0000-4000-8000-000000000002");
-const threadId = decodeWorkThreadId("73000000-0000-4000-8000-000000000003");
+const threadId = decodeThreadId("73000000-0000-4000-8000-000000000003");
 const now = "2026-07-26T22:00:00.000Z";
 
 describe("Work thread routes", () => {
   it("returns only a changed live step, then reports a thread leaving navigation", async () => {
-    const other = { ...thread(), id: decodeWorkThreadId("73000000-0000-4000-8000-000000000005") };
+    const other = { ...thread(), id: decodeThreadId("73000000-0000-4000-8000-000000000005") };
     let tool = "Read";
     let present = true;
     const route = routeFixture({

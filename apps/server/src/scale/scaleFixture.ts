@@ -1,15 +1,13 @@
 import { createHash } from "node:crypto";
 import {
   decodeCodeOperationId,
-  decodeCodeThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeEventActor,
   decodeProviderInstanceId,
   decodeProviderModelId,
   decodeProviderSessionId,
-  decodeWorkThreadId,
   type CodeOperationId,
-  type CodeThreadId,
-  type WorkThreadId,
 } from "@octant/contracts";
 import { CodeEvidenceStore } from "../code/codeEvidenceStore";
 import { CodeOperationEventStore } from "../code/codeOperationEventStore";
@@ -53,11 +51,11 @@ export interface ScaleFixtureSummary {
   /** A live Code turn: its thread and open operation. */
   readonly liveCode: { readonly threadId: string; readonly operationId: string };
   readonly liveCodeTurns: ReadonlyArray<{
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly operationId: CodeOperationId;
     readonly cursor: number;
   }>;
-  readonly liveWorkThreadIds: ReadonlyArray<WorkThreadId>;
+  readonly liveWorkThreadIds: ReadonlyArray<ThreadId>;
   /** A Code thread with a full transcript. */
   readonly sampledCode: { readonly threadId: string; readonly turns: number };
 }
@@ -247,7 +245,7 @@ export function seedScaleStore(
     `${kind} ${index + 1}, step ${turn + 1}. ${"Compare the recorded result with the expected state and list the outstanding questions. ".repeat(3 + (turn % 5)).trim()}`;
 
   let archived = 0;
-  const liveWorkThreadIds: WorkThreadId[] = [];
+  const liveWorkThreadIds: ThreadId[] = [];
   const liveCodeTurns: Array<ScaleFixtureSummary["liveCodeTurns"][number]> = [];
   let sampledCode: ScaleFixtureSummary["sampledCode"] | undefined;
   const firstThreadIds: { work?: string; code?: string; chat?: string } = {};
@@ -333,7 +331,7 @@ export function seedScaleStore(
   });
 
   inBatches(options.threadsPerMode, (index) => {
-    const id = decodeWorkThreadId(uuid());
+    const id = decodeThreadId(uuid());
     firstThreadIds.work ??= String(id);
     const projectId = workProjects[index % workProjects.length] ?? "";
     if (isArchived(index)) archived += 1;
@@ -406,7 +404,7 @@ export function seedScaleStore(
   });
 
   inBatches(options.threadsPerMode, (index) => {
-    const id = decodeCodeThreadId(uuid());
+    const id = decodeThreadId(uuid());
     firstThreadIds.code ??= String(id);
     const projectId = codeProjects[index % codeProjects.length] ?? "";
     if (isArchived(index)) archived += 1;

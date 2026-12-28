@@ -1,5 +1,5 @@
 import { decodeAggregateVersion } from "@octant/contracts";
-import { decodeCodeThreadId } from "@octant/contracts/code";
+import { decodeThreadId } from "@octant/contracts/thread-id";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CodeThreadNavigationItem } from "../code/useCodeController";
 import type { ThreadNavigationItem } from "../shell/navigationModel";
@@ -15,7 +15,7 @@ const accepted = { status: "ok", version: decodeAggregateVersion(4) } as const;
 
 const codeRow = (row: Partial<CodeThreadNavigationItem> = {}) =>
   ({
-    threadId: decodeCodeThreadId(CODE),
+    threadId: decodeThreadId(CODE),
     title: "Fix the parser",
     ...row,
   }) as CodeThreadNavigationItem;
@@ -62,7 +62,7 @@ describe("Settle on a page that lists finished threads", () => {
     ["is settled", { completedAt: "2026-07-22T10:00:00.000Z" as never }],
     ["carries an old Done mark", { markedDone: true }],
     ["is a coordinator", { coordinator: true }],
-    ["is a coordinator's worker", { coordinatorThreadId: decodeCodeThreadId(OTHER) }],
+    ["is a coordinator's worker", { coordinatorThreadId: decodeThreadId(OTHER) }],
   ])("is not offered on a Code thread that %s", (_state, row) => {
     const settle = listedThreadSettle(unsent, [codeRow(row)], []);
     expect(settle({ mode: "code", threadId: CODE })).toBeUndefined();

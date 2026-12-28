@@ -1,6 +1,6 @@
 import type { ChatClient } from "@octant/client-runtime/chat-client";
 import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-client";
-import { decodeChatThreadId } from "@octant/contracts/chat";
+import { decodeThreadId } from "@octant/contracts/thread-id";
 import { useEffect, useState } from "react";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
 import { samePollingData } from "../polling/samePollingData";
@@ -35,7 +35,7 @@ export function useThreadAnswers(
     let inFlight = false;
     const load = async () => {
       if (mode === "chat" && chatClient !== undefined)
-        return chatAnswers(await chatClient.thread(decodeChatThreadId(threadId)));
+        return chatAnswers(await chatClient.thread(decodeThreadId(threadId)));
       const session = await nativeHarnessClient?.session(threadId);
       return session === undefined || session === null ? NO_ANSWERS : sessionAnswers(session);
     };

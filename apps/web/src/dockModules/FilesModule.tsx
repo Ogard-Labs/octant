@@ -8,7 +8,7 @@ import { WorkFilesPanel } from "../work/WorkFilesPanel";
 import { CodeFileExplorerPanel } from "../code/CodeFileExplorerPanel";
 import { CodeFilesViewer } from "../code/CodeFilesViewer";
 import { filesCloseScope } from "../code/filesCloseGuard";
-import { decodeChatThreadId, decodeCodeThreadId, decodeWorkThreadId } from "@octant/contracts";
+import { decodeThreadId } from "@octant/contracts";
 import { Suspense } from "react";
 import { serverCodeProjectFor, useServerCodeProjects } from "../projects/serverProjectEntries";
 
@@ -42,7 +42,7 @@ export default function FilesModule(props: Props) {
         {...(props.requestedCitedFile === undefined
           ? {}
           : { requestedFile: props.requestedCitedFile })}
-        threadId={decodeChatThreadId(props.subject.threadId)}
+        threadId={decodeThreadId(props.subject.threadId)}
       />
     );
   }
@@ -65,7 +65,7 @@ export default function FilesModule(props: Props) {
           ? {}
           : { requestedFile: props.requestedCitedFile })}
         {...(props.serverUrl === undefined ? {} : { serverUrl: props.serverUrl })}
-        threadId={decodeWorkThreadId(props.subject.threadId)}
+        threadId={decodeThreadId(props.subject.threadId)}
         {...(props.windowCapability === undefined
           ? {}
           : { windowCapability: props.windowCapability })}
@@ -79,7 +79,7 @@ export default function FilesModule(props: Props) {
     ...(props.subject.checkoutId === undefined ? {} : { checkoutId: props.subject.checkoutId }),
     ...(props.projectExtraFolders === undefined ? {} : { extraFolders: props.projectExtraFolders }),
     ...(props.serverUrl === undefined ? {} : { serverUrl: props.serverUrl }),
-    threadId: decodeCodeThreadId(props.subject.threadId),
+    threadId: decodeThreadId(props.subject.threadId),
     ...(props.windowCapability === undefined ? {} : { windowCapability: props.windowCapability }),
   };
   // A file opens in this tool, beside the thread. Without the thread's
@@ -139,7 +139,7 @@ export default function FilesModule(props: Props) {
           : { extraFolders: props.projectExtraFolders })}
         onOpenFile={(entry) => props.onOpenFile(entry.path)}
         {...(props.serverUrl === undefined ? {} : { serverUrl: props.serverUrl })}
-        threadId={decodeCodeThreadId(props.subject.threadId)}
+        threadId={decodeThreadId(props.subject.threadId)}
         {...(props.windowCapability === undefined
           ? {}
           : { windowCapability: props.windowCapability })}

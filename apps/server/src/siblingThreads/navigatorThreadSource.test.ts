@@ -1,9 +1,9 @@
-import type { ChatThread, ChatThreadId, WindowId } from "@octant/contracts";
+import type { ChatThread, ThreadId, WindowId } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import { navigatorThreadTools } from "./navigatorThreadSource";
 import type { SiblingThreadSource } from "./siblingThreadTools";
 
-const navigatorId = "c0000000-0000-4000-8000-000000000001" as ChatThreadId;
+const navigatorId = "c0000000-0000-4000-8000-000000000001" as ThreadId;
 const windowId = "f0000000-0000-4000-8000-0000000000ff" as WindowId;
 const nothing: SiblingThreadSource = {
   thread: () => undefined,

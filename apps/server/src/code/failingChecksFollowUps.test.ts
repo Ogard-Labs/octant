@@ -4,12 +4,12 @@ import {
   type CodeProjectPullRequestRow,
   type CodeThreadFollowUp,
 } from "@octant/contracts";
-import { decodeCodeThreadId } from "@octant/contracts/code";
+import { decodeThreadId } from "@octant/contracts/thread-id";
 import { describe, expect, it } from "vitest";
 import type { CodeFollowUpTriggerObservation } from "./codeFollowUpService";
 import { FailingChecksFollowUps, type FailingChecksFollowUpSink } from "./failingChecksFollowUps";
 
-const threadId = decodeCodeThreadId("20000000-0000-4000-8000-000000000001");
+const threadId = decodeThreadId("20000000-0000-4000-8000-000000000001");
 const now = "2026-08-22T08:00:00.000Z";
 
 function snapshotRow(overrides: Record<string, unknown> = {}): CodeProjectPullRequestRow {

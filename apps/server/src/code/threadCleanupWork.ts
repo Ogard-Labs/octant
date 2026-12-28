@@ -1,4 +1,4 @@
-import type { CodeThreadId, ProjectId } from "@octant/contracts";
+import type { ThreadId, ProjectId } from "@octant/contracts";
 
 /**
  * What the host itself tracks that may still be working in a thread's folder.
@@ -6,15 +6,15 @@ import type { CodeThreadId, ProjectId } from "@octant/contracts";
  */
 export interface ThreadCleanupWorkPorts {
   /** The thread's project, or undefined when the thread is gone. */
-  readonly projectOf: (threadId: CodeThreadId) => ProjectId | undefined;
+  readonly projectOf: (threadId: ThreadId) => ProjectId | undefined;
   /** A turn is being prepared, running, or waiting on the person. */
-  readonly turnInProgress: (threadId: CodeThreadId) => boolean;
+  readonly turnInProgress: (threadId: ThreadId) => boolean;
   /** A turn is live in the registry the move of a thread asks. */
-  readonly liveTurn: (threadId: CodeThreadId) => boolean;
+  readonly liveTurn: (threadId: ThreadId) => boolean;
   /** A child run still going here, or one handed to another member and not yet reported back. */
-  readonly childWorkGoing: (threadId: CodeThreadId) => boolean;
+  readonly childWorkGoing: (threadId: ThreadId) => boolean;
   /** A debug session the host started for the thread. */
-  readonly debugSession: (threadId: CodeThreadId) => boolean;
+  readonly debugSession: (threadId: ThreadId) => boolean;
   /**
    * A shell or dev server the host runs for the project. A terminal records
    * its Project and where it started, and it can move between the Project's
@@ -22,11 +22,11 @@ export interface ThreadCleanupWorkPorts {
    */
   readonly projectTerminalRunning: (projectId: ProjectId) => boolean;
   /** A terminal of the thread, in the Code workspace or an agent's, is starting or running. */
-  readonly threadTerminalRunning: (threadId: CodeThreadId) => boolean;
+  readonly threadTerminalRunning: (threadId: ThreadId) => boolean;
   /** A message waits in the thread's queue. */
-  readonly queuedMessage: (threadId: CodeThreadId) => boolean;
+  readonly queuedMessage: (threadId: ThreadId) => boolean;
   /** Wake-ups waiting for the thread; undefined when the service is not running. */
-  readonly pendingWakeups: (threadId: CodeThreadId) => number | undefined;
+  readonly pendingWakeups: (threadId: ThreadId) => number | undefined;
 }
 
 export interface ThreadCleanupWorkOptions {
@@ -46,7 +46,7 @@ export interface ThreadCleanupWorkOptions {
  */
 export function threadHasWork(
   ports: ThreadCleanupWorkPorts,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   options: ThreadCleanupWorkOptions = {},
 ): boolean {
   try {

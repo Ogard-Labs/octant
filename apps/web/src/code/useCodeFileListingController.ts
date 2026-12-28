@@ -5,7 +5,7 @@ import type {
   CodeFileListing,
   CodeFileListingEntry,
   CodeRelativePath,
-  CodeThreadId,
+  ThreadId,
 } from "@octant/contracts";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { failureMessage } from "../lib/failureMessage";
@@ -27,7 +27,7 @@ export interface CodeFileListingController {
 
 export interface CodeFileListingControllerOptions {
   readonly client?: CodeFileListingClient;
-  readonly threadId?: CodeThreadId | undefined;
+  readonly threadId?: ThreadId | undefined;
   readonly checkoutId?: CodeCheckoutId | undefined;
   readonly directory?: CodeRelativePath | undefined;
   readonly enabled: boolean;

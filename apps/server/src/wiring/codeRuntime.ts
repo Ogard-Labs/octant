@@ -73,9 +73,9 @@ import {
   PLAN_APPROVED_TURN_PROMPT,
   RUNTIME_STARTED_TURN_PROMPT,
   decodeCodeRelativePath,
-  decodeCodeThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeThreadMessageQueueScope,
-  type CodeThreadId,
   decodeContextSubjectRef,
   decodeImageGenerationScopeId,
   decodeThreadWorkingDirectory,
@@ -959,7 +959,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
   };
   return Effect.gen(function* () {
     const readCodeTranscript = (
-      targetThreadId: CodeThreadId,
+      targetThreadId: ThreadId,
       view: "messages" | "activity",
       newestTurns?: number,
     ) => {
@@ -1030,7 +1030,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     };
     const continueWorkerOnFallback: {
       current?: (
-        threadId: CodeThreadId,
+        threadId: ThreadId,
         availability: "usage-limit" | "down" | undefined,
         stopped: CodeStoppedTurn,
       ) => Promise<unknown>;
@@ -1065,7 +1065,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       currentTerms: async (key) => {
         if (!key.startsWith("code:")) return undefined;
         try {
-          const thread = persistence.readCodeThread(decodeCodeThreadId(key.slice("code:".length)));
+          const thread = persistence.readCodeThread(decodeThreadId(key.slice("code:".length)));
           if (thread === undefined) return undefined;
           const extraFolders = await deps.resolveThreadExtraFolders(thread);
           return codeSessionTerms(thread, persistence.readProject(thread.projectId), extraFolders);
@@ -1076,7 +1076,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       launchCredentials: (key, posture) => {
         let driverKind: string | undefined;
         try {
-          const thread = persistence.readCodeThread(decodeCodeThreadId(key.slice("code:".length)));
+          const thread = persistence.readCodeThread(decodeThreadId(key.slice("code:".length)));
           driverKind =
             thread === undefined
               ? undefined
@@ -1678,7 +1678,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
           ) {
             // An archive or completion ends the grants a thread holds at once;
             // the next call would find it too, but the record should not wait.
-            const thread = persistence.readCodeThread(decodeCodeThreadId(event.aggregateId));
+            const thread = persistence.readCodeThread(decodeThreadId(event.aggregateId));
             if (thread?.lifecycle !== "active") {
               grants.threadSettled(event.aggregateId, "thread-archived");
             } else if (thread.completedAt !== undefined) {
@@ -2210,14 +2210,14 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         admitPrompt: createComposerPromptAdmission({
           canvases: persistence.canvasProjection,
           threadProjectId: composerThreadProjectId({
-            code: (threadId) => persistence.readCodeThread(decodeCodeThreadId(threadId)),
+            code: (threadId) => persistence.readCodeThread(decodeThreadId(threadId)),
           }),
         }),
         // Only Nightly's own host imports from Octant. The service exists only
         // after this runtime does, so it is read lazily.
         ...(managedWorktreeHostScope().continuesImportedThreads
           ? {
-              continueImportedThread: async (windowId: WindowId, threadId: CodeThreadId) => {
+              continueImportedThread: async (windowId: WindowId, threadId: ThreadId) => {
                 const service = builtCodeService;
                 return service instanceof CodeService
                   ? service.continueImportedThread(windowId, threadId)
@@ -3895,7 +3895,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
                 persistence.connection,
                 projectPullRequestService.cachedSettleThreadIds(),
               ),
-            readThread: (threadId) => persistence.readCodeThread(decodeCodeThreadId(threadId)),
+            readThread: (threadId) => persistence.readCodeThread(decodeThreadId(threadId)),
             projectExists: (projectId) => persistence.readProject(projectId) !== undefined,
             metadata: codeThreadMetadataService,
             cachedMerges: (thread) =>
@@ -3955,7 +3955,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             writes: linkedIssues.writes,
             linked: (threadId) => linkedIssues.store.list(threadId),
             threads: () => readCodeThreadsWithIssueHistory(persistence.connection),
-            readThread: (threadId) => persistence.readCodeThread(decodeCodeThreadId(threadId)),
+            readThread: (threadId) => persistence.readCodeThread(decodeThreadId(threadId)),
             keepCurrent: (projectId) => {
               const project = persistence.readProject(projectId);
               return project?.type === "code" && project.keepLinkedIssuesCurrent === true;
@@ -4002,7 +4002,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
                   };
             },
             offer: async (threadId, ref, line) => {
-              const previous = codeFollowUpService.read(decodeCodeThreadId(threadId)).followUp;
+              const previous = codeFollowUpService.read(decodeThreadId(threadId)).followUp;
               const lines =
                 previous?.state === "open" && previous.origin === "automatic"
                   ? previous.reason.split("\n")
@@ -4018,7 +4018,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
      * open: replacing it would drop the reminder they set before they did it.
      */
     async function tellLinkedThread(threadId: string, key: string, line: string): Promise<boolean> {
-      const id = decodeCodeThreadId(threadId);
+      const id = decodeThreadId(threadId);
       const previous = codeFollowUpService.read(id).followUp;
       // Said once is enough, even after the person dismissed it.
       if (previous?.reason.split("\n").includes(line) === true) return true;
@@ -4192,7 +4192,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         const settings = persistence.readShellSettings()?.settings ?? defaultShellSettings();
         return { wakesPerHour: settings.messageWakesPerHour, rounds: settings.messageWakeRounds };
       },
-      readThread: (threadId) => persistence.readCodeThread(decodeCodeThreadId(threadId)),
+      readThread: (threadId) => persistence.readCodeThread(decodeThreadId(threadId)),
       readThreads: persistence.readCodeCoordinatorThreads,
       readProjectThreads: (projectId) =>
         persistence
@@ -4275,12 +4275,12 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       readSettings: () => persistence.readCodeSettings()?.settings,
       readReviewFlows: () => reviewFlows.document(),
       isDesignatedPlanner: (threadId) =>
-        codePlannerService.isPlannerThread(decodeCodeThreadId(threadId)),
+        codePlannerService.isPlannerThread(decodeThreadId(threadId)),
       isMarked: (threadId) =>
         readThreadExternalContentTaint(persistence.connection, threadId).externalContentIngested,
       isStrict: (threadId) => resolveThreadStrict(threadId),
       threadActivity: (threadId) => {
-        const id = decodeCodeThreadId(threadId);
+        const id = decodeThreadId(threadId);
         const works = persistence.readCodeRuntimeWorks(id);
         const latestTurn = latestProviderTurn(works);
         const latest = latestTurn?.work;
@@ -4407,7 +4407,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         return moved.kind === "thread-updated" ? "moved" : "refused";
       },
       firstTurnFailedBeforeWork: (workerId, operationId) => {
-        const threadId = decodeCodeThreadId(workerId);
+        const threadId = decodeThreadId(workerId);
         const works = persistence.readCodeRuntimeWorks(threadId);
         // Any other work (a file, a terminal, a test) is work done; earlier
         // provider turns are the first requests the host already moved past.
@@ -4728,7 +4728,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       | { readonly status: "busy" }
       | { readonly status: "refused"; readonly message: string }
     > => {
-      const id = decodeCodeThreadId(threadId);
+      const id = decodeThreadId(threadId);
       const thread = persistence.readCodeThread(id);
       if (
         thread === undefined ||
@@ -4804,7 +4804,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     const codeThreadWakeupPort: ThreadWakeupModePort = {
       threadOpen: (threadId) => {
         try {
-          const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
+          const thread = persistence.readCodeThread(decodeThreadId(threadId));
           return thread !== undefined && thread.lifecycle !== "archived";
         } catch {
           return false;
@@ -4842,10 +4842,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     onPullRequestSnapshotRefreshed((rows) => {
       void failingChecksFollowUps.observe(rows);
     });
-    const boardHistories = (
-      ids: ReadonlyArray<CodeThreadId>,
-      scope: "board" | "phone" = "board",
-    ) => {
+    const boardHistories = (ids: ReadonlyArray<ThreadId>, scope: "board" | "phone" = "board") => {
       try {
         return scope === "phone"
           ? codeBoardEventStore.threadListPullRequestHistories(
@@ -5428,7 +5425,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
           entries.map(({ thread }) => thread.id),
           "phone",
         );
-        const read = (id: CodeThreadId) =>
+        const read = (id: ThreadId) =>
           histories?.get(id) ?? codeBoardEventStore.summaryForThread(id);
         return threadListBoardCards(
           entries,
@@ -5516,7 +5513,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     };
     // A Code thread's live tasks and pull-request waits are read and stopped by
     // a window, or the host person's own paired device, that can open the thread.
-    const canOpenCodeThread = (windowId: WindowId, threadId: CodeThreadId): boolean => {
+    const canOpenCodeThread = (windowId: WindowId, threadId: ThreadId): boolean => {
       const device = deps.isPairedDeviceScope(windowId);
       if (device && deps.isRestrictedDeviceScope(windowId)) return false;
       try {
@@ -5545,7 +5542,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     const codePullRequestWaitPort = {
       // A settled or archived thread waits on nothing, even while its watch
       // has not yet read it as gone; stopping one stays open to the person.
-      threadWaits: (threadId: CodeThreadId) => {
+      threadWaits: (threadId: ThreadId) => {
         const thread = persistence.readCodeThread(threadId);
         return thread?.lifecycle === "active" && thread.completedAt === undefined
           ? pullRequestSwitchService.threadWaits(threadId)
@@ -5837,7 +5834,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       // the host's quiet-thread timer: the cache shows an open pull request
       // the thread delivers.
       codeThreadKeptForOpenPullRequest: (threadId: string): boolean => {
-        const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
+        const thread = persistence.readCodeThread(decodeThreadId(threadId));
         return (
           thread !== undefined &&
           effectiveThreadSettleRules(
@@ -5848,7 +5845,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         );
       },
       codeOperationRuntime,
-      isCodeThreadFollowUpOpen: (threadId: CodeThreadId) =>
+      isCodeThreadFollowUpOpen: (threadId: ThreadId) =>
         followUpAwaitsPerson(codeFollowUpService.read(threadId).followUp),
       codeService,
       activeWorkProjects,

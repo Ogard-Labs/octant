@@ -1,7 +1,7 @@
 import { SideChatDraftPrepared } from "./sideChatReturn";
 import { GuidString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { Schema } from "effect";
-import { ChatThreadId } from "./chat";
+import { ThreadId } from "./threadId";
 import { UtcTimestamp } from "./events";
 import { OctantMode } from "./modes";
 import { MAX_THREAD_MENTIONS_PER_TURN, MentionableThreadId } from "./threadMentionIdentity";
@@ -48,7 +48,7 @@ export const ThreadMentionCandidate = Schema.Struct({
   title: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(400)),
   placement: ThreadMentionPlacement,
   updatedAt: UtcTimestamp,
-  sideChatThreadId: Schema.optional(ChatThreadId),
+  sideChatThreadId: Schema.optional(ThreadId),
 });
 export type ThreadMentionCandidate = typeof ThreadMentionCandidate.Type;
 
@@ -131,7 +131,7 @@ export type UnavailableThreadMention = typeof UnavailableThreadMention.Type;
 export const SideChatSidecar = Schema.Struct({
   sourceThreadId: MentionableThreadId,
   sourceMode: OctantMode,
-  sidecarThreadId: ChatThreadId,
+  sidecarThreadId: ThreadId,
   title: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(400)),
   createdAt: UtcTimestamp,
 });

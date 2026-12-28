@@ -12,7 +12,7 @@ import {
   type CodePlannerWorkProposal,
   type CodeSettings,
   type CodeThread,
-  type CodeThreadId,
+  type ThreadId,
   type CoordinatorBounds,
   type CoordinatorDoneWhen,
   type CoordinatorStartInput,
@@ -196,7 +196,7 @@ export interface CoordinatorServicePorts {
     command: CodeCommand,
     executionContext: {
       readonly inheritedMark?: InheritedExternalContentMark;
-      readonly coordinatorThreadId?: CodeThreadId;
+      readonly coordinatorThreadId?: ThreadId;
       /** How the host chose the worker's model; journaled on its record. */
       readonly coordinatorChoice?: CoordinatorWorkerChoice;
       /** The review flow the start named; journaled on the worker's record. */
@@ -243,7 +243,7 @@ export interface CoordinatorServicePorts {
    * `sender` is who the turn's row names; it grants the turn nothing.
    */
   readonly startHostTurn: (
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     prompt: string,
     sender: MessageSender,
   ) => Promise<
@@ -252,7 +252,7 @@ export interface CoordinatorServicePorts {
   >;
   /** Records a Propose for approval start as a planner proposal from this coordinator. */
   readonly propose: (
-    coordinatorThreadId: CodeThreadId,
+    coordinatorThreadId: ThreadId,
     draft: { readonly title: string; readonly intent: string },
     workerOptions: {
       readonly providerInstanceId?: string;
@@ -2633,7 +2633,7 @@ export class CoordinatorService {
     sourceBranchOverride?: string,
   ): Promise<ToolAnswer> {
     const hop = this.#hopFrom(String(caller.id));
-    let workerId: CodeThreadId;
+    let workerId: ThreadId;
     try {
       const prepared = await this.#ports.executeCode(
         windowId,
@@ -3107,7 +3107,7 @@ export class CoordinatorService {
   }
 
   async #startWakeTurn(
-    recipientId: CodeThreadId,
+    recipientId: ThreadId,
     wakeId: string,
     senderId: string,
     hop: number,

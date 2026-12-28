@@ -1,8 +1,8 @@
-import { decodeCodeThreadId, type CodeConversationPage } from "@octant/contracts";
+import { decodeThreadId, type CodeConversationPage } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import { readCodeSessionConversation } from "./codeSessionConversation";
 
-const threadId = decodeCodeThreadId("11111111-1111-4111-8111-111111111111");
+const threadId = decodeThreadId("11111111-1111-4111-8111-111111111111");
 const evidence = (contentId: string) => ({ contentId, digest: "d", byteLength: 1 }) as never;
 
 function turn(index: number, status: string, assistant: ReadonlyArray<string>) {

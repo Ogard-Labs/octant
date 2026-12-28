@@ -38,9 +38,10 @@ import {
   type ZenFocusZoneResult,
   normalizeZenReferenceUrl,
 } from "@octant/contracts/zen";
-import type { ChatThread, ChatThreadId, ChatThreadView } from "@octant/contracts/chat";
+import type { ThreadId } from "@octant/contracts/thread-id";
+import type { ChatThread, ChatThreadView } from "@octant/contracts/chat";
 import type { CanvasId } from "@octant/contracts/canvas";
-import type { CodeCheckoutId, CodeTerminalId, CodeThreadId } from "@octant/contracts/code";
+import type { CodeCheckoutId, CodeTerminalId } from "@octant/contracts/code";
 import type { WindowId, HostId } from "@octant/contracts/shell";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { AggregateVersion, UtcTimestamp } from "@octant/contracts/events";
@@ -91,7 +92,7 @@ export interface ZenCodeTerminalPort {
   readonly read: (
     windowId: WindowId,
     request: {
-      readonly threadId: CodeThreadId;
+      readonly threadId: ThreadId;
       readonly checkoutId: CodeCheckoutId;
       readonly terminalId: CodeTerminalId;
     },
@@ -190,7 +191,7 @@ export interface ZenAssistantChatPort {
    * would propose it are pinned to another.
    */
   readonly create: (windowId: WindowId) => Promise<ChatThread>;
-  readonly read: (threadId: ChatThreadId) => ChatThreadView | undefined;
+  readonly read: (threadId: ThreadId) => ChatThreadView | undefined;
 }
 
 export class ZenService {
@@ -899,7 +900,7 @@ export class ZenService {
    * window, or one no Zen assistant was ever opened on, is not this window's
    * assistant surface and gets nothing.
    */
-  isAssistantThread(windowId: WindowId, threadId: ChatThreadId): boolean {
+  isAssistantThread(windowId: WindowId, threadId: ThreadId): boolean {
     const space = this.#activeSpace(windowId);
     return (
       space !== null &&

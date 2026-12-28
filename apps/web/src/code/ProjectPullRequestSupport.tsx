@@ -14,7 +14,7 @@ import {
   type CodeProjectPullRequestMergeOutcome,
   type CodeProjectPullRequestSwitchOutcome,
   type CodeProjectPullRequestSwitchesView,
-  type CodeThreadId,
+  type ThreadId,
   type PullRequestCheckCounts,
   type PullRequestReviewTarget,
 } from "@octant/contracts";
@@ -69,7 +69,7 @@ export function PullRequestSwitches(props: {
   ) => Promise<CodeProjectPullRequestSwitchOutcome | OwnerUnlockNotGiven>;
   readonly onAutoFix?: (
     enabled: boolean,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
   ) => Promise<CodeProjectPullRequestSwitchOutcome | OwnerUnlockNotGiven>;
   readonly pullRequestReviewClient?: PullRequestReviewClient;
   readonly pullRequestTarget?: PullRequestReviewTarget;

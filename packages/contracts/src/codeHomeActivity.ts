@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import { NonEmptyTrimmedString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { CodeThreadId } from "./code";
+import { ThreadId } from "./threadId";
 import { UtcTimestamp } from "./events";
 import { GithubRepositoryName, GithubRepositoryOwner } from "./githubCatalogue";
 import { GithubRepositoryHost } from "./githubOnboarding";
@@ -46,7 +46,7 @@ export const CODE_HOME_DELIVERY_OBSERVED = "code.home-delivery-observed@1";
 
 const linkedThread = {
   projectId: ProjectId,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   /**
    * The GitHub host the merge or closure was witnessed on, when it is not
    * github.com. Facts journaled before Enterprise hosts name none and are
@@ -185,7 +185,7 @@ export const ActivityRecord = Schema.Union([
     /** The repository's GitHub host when it is not github.com. */
     host: Schema.optional(GithubRepositoryHost),
     /** The linked thread that witnessed it; absent on forge-resolved rows. */
-    threadId: Schema.optional(CodeThreadId),
+    threadId: Schema.optional(ThreadId),
     projectId: Schema.optional(ProjectId),
   }),
   Schema.Struct({
@@ -201,7 +201,7 @@ export const ActivityRecord = Schema.Union([
     /** The repository's GitHub host when it is not github.com. */
     host: Schema.optional(GithubRepositoryHost),
     /** The linked thread that witnessed it; absent on forge-resolved rows. */
-    threadId: Schema.optional(CodeThreadId),
+    threadId: Schema.optional(ThreadId),
     projectId: Schema.optional(ProjectId),
   }),
   Schema.Struct({

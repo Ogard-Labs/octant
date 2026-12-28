@@ -4,7 +4,7 @@ import {
   type CodeCheckoutId,
   type CodeFileChangeNotice,
   type CodeRelativePath,
-  type CodeThreadId,
+  type ThreadId,
 } from "@octant/contracts";
 import { CheckoutUnreadable } from "./CheckoutUnreadable";
 import type { CodeFileListingClient } from "@octant/client-runtime";
@@ -26,7 +26,7 @@ import { OctantAlert } from "../ui/base/OctantAlert";
 export const MAX_LIVE_EXTRA_FOLDER_WATCHES = 16;
 
 export interface CodeFileExplorerPanelProps {
-  readonly threadId?: CodeThreadId | undefined;
+  readonly threadId?: ThreadId | undefined;
   readonly checkoutId?: CodeCheckoutId | undefined;
   readonly directory?: CodeRelativePath | undefined;
   /** The Project's extra folders, by absolute path, each listed below the checkout. */

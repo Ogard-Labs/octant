@@ -12,7 +12,7 @@ import {
   automationThreadFinishedTargetReference,
   automationThreadFinishedTurnPrompt,
   type AutomationThreadRun,
-  type WorkThreadId,
+  type ThreadId,
   type UtcTimestamp,
   type WindowId,
 } from "@octant/contracts";
@@ -40,11 +40,11 @@ export interface AutomationWorkRouteService {
     command: unknown,
   ) => Promise<{
     readonly kind: string;
-    readonly thread?: { readonly id: WorkThreadId };
+    readonly thread?: { readonly id: ThreadId };
   }>;
   readonly bootstrap: (windowId: WindowId) => Promise<{
     readonly threads: ReadonlyArray<{
-      readonly id: WorkThreadId;
+      readonly id: ThreadId;
       readonly workingDirectory?: string | undefined;
     }>;
   }>;
@@ -82,7 +82,7 @@ export interface CreateAutomationWorkDispatchPortOptions {
   ) => Promise<(() => boolean) | undefined>;
   readonly markFileInput?: (input: {
     readonly run: AutomationThreadRun;
-    readonly threadId: WorkThreadId;
+    readonly threadId: ThreadId;
     readonly contentReference: string;
   }) => boolean;
   /**
@@ -123,7 +123,7 @@ async function createWorkThread(
   options: CreateAutomationWorkDispatchPortOptions,
   input: {
     readonly run: AutomationThreadRun;
-    readonly threadId: WorkThreadId;
+    readonly threadId: ThreadId;
     readonly title: string;
     readonly scopeId: WindowId;
   },
@@ -192,7 +192,7 @@ async function startOrRecover(
   options: CreateAutomationWorkDispatchPortOptions,
   input: {
     readonly run: AutomationThreadRun;
-    readonly threadId: WorkThreadId;
+    readonly threadId: ThreadId;
     readonly firstTurnRequestId: string;
     readonly promptDigest: string;
     readonly scopeId: WindowId;
@@ -469,7 +469,7 @@ async function prepareFileAdmission(
 async function readThreadIfPresent(
   threads: AutomationWorkRouteService,
   scopeId: WindowId,
-  threadId: WorkThreadId,
+  threadId: ThreadId,
 ): Promise<boolean> {
   try {
     const bootstrap = await threads.bootstrap(scopeId);
@@ -482,7 +482,7 @@ async function readThreadIfPresent(
 async function readThreadWorkingDirectory(
   threads: AutomationWorkRouteService,
   scopeId: WindowId,
-  threadId: WorkThreadId,
+  threadId: ThreadId,
 ): Promise<string | undefined> {
   try {
     const bootstrap = await threads.bootstrap(scopeId);

@@ -9,7 +9,7 @@ import type {
 import type { ProjectId } from "@octant/contracts/projects";
 import { ProjectMark } from "../projects/ProjectMark";
 import { ListedThreadActivityContext, useThreadAgeAt } from "../projects/threadRowShortAge";
-import type { WorkThreadId } from "@octant/contracts/work-threads";
+import type { ThreadId } from "@octant/contracts/thread-id";
 import type { ThreadBoardGroup } from "@octant/domain/thread-board-policy";
 import { Folder, Search } from "../ui/icons";
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -78,7 +78,7 @@ import { ThreadBoardPullRequestSummaries } from "../threadBoard/ThreadBoardPullR
 const GROUPING_STORAGE_KEY = "octant.work.board.grouping";
 
 export interface WorkThreadOpenTarget {
-  readonly threadId: WorkThreadId;
+  readonly threadId: ThreadId;
   readonly projectId: ProjectId;
 }
 

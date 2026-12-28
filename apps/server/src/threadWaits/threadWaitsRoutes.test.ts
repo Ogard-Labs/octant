@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   decodeAgentRunId,
   decodeAgentRunParentThreadId,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeSideTaskOffer,
   decodeThreadWakeup,
   decodeThreadWakeupId,
@@ -25,7 +25,7 @@ import { createThreadWaitsRouteHandler } from "./threadWaitsRoutes";
 import { ThreadWaitsService } from "./threadWaitsService";
 
 const windowId = decodeWindowId("95000000-0000-4000-8000-000000000002");
-const codeThreadId = decodeCodeThreadId("95000000-0000-4000-8000-000000000001");
+const codeThreadId = decodeThreadId("95000000-0000-4000-8000-000000000001");
 const workThreadId = "95000000-0000-4000-8000-000000000011";
 const otherThreadId = "95000000-0000-4000-8000-000000000009";
 const wakeupId = decodeThreadWakeupId("95000000-0000-4000-8000-000000000021");

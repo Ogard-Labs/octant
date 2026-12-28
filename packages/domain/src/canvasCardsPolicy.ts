@@ -80,10 +80,7 @@ function assertOriginThreadValid(request: CanvasCreateRequest): void {
   try {
     decodeCanvasOriginThreadId(request.originThreadId);
   } catch {
-    reject(
-      "origin-thread-mismatch",
-      "Artifact origin thread is not a valid mode-specific thread identity.",
-    );
+    reject("origin-thread-mismatch", "The artifact’s origin thread ID is invalid.");
   }
 }
 

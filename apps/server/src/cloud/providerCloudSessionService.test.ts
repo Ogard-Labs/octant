@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeEventActor,
   decodeProjectId,
   decodeProviderInstance,
@@ -22,7 +22,7 @@ import { supportsOpenAiCloudSessions } from "../providers/openAiCloudSessions";
 import type { CloudSessionObservation } from "@octant/provider-sdk/cloud-sessions";
 
 const id = (last: number) => `a7550000-0000-4000-8000-${String(last).padStart(12, "0")}`;
-const threadId = decodeCodeThreadId(id(3));
+const threadId = decodeThreadId(id(3));
 const windowId = decodeWindowId(id(4));
 const now = "2026-11-04T12:00:00.000Z";
 const text = "Explain a synthetic pure function.";

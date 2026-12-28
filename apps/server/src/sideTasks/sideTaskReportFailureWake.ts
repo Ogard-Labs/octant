@@ -13,12 +13,10 @@
 import {
   decodeChatAttemptUpdated,
   decodeWorkTurnUpdated,
-  type ChatThreadId,
+  type ThreadId,
   type CodeOperationId,
-  type CodeThreadId,
   type EventEnvelope,
   type ThreadDeliveryMark,
-  type WorkThreadId,
   type WorkTurnRequestId,
 } from "@octant/contracts";
 import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
@@ -27,12 +25,12 @@ type ReadMark = ThreadDeliveryMark | undefined;
 
 export interface SideTaskReportFailureWakePorts {
   /** The delivery mark of the named turn, as its mode journaled it. */
-  readonly chatTurnMark: (threadId: ChatThreadId, turnId: string) => ReadMark;
+  readonly chatTurnMark: (threadId: ThreadId, turnId: string) => ReadMark;
   readonly workTurnMark: (requestId: WorkTurnRequestId) => ReadMark;
-  readonly codeTurnMark: (threadId: CodeThreadId, operationId: CodeOperationId) => ReadMark;
-  readonly wakeChat: (threadId: ChatThreadId) => void;
-  readonly wakeWork: (threadId: WorkThreadId) => void;
-  readonly wakeCode: (threadId: CodeThreadId) => void;
+  readonly codeTurnMark: (threadId: ThreadId, operationId: CodeOperationId) => ReadMark;
+  readonly wakeChat: (threadId: ThreadId) => void;
+  readonly wakeWork: (threadId: ThreadId) => void;
+  readonly wakeCode: (threadId: ThreadId) => void;
   readonly onError?: (message: string, error: unknown) => void;
 }
 

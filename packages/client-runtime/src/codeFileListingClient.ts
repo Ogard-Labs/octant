@@ -6,7 +6,7 @@ import {
   CodeSearchResult,
   type CodeSearchScope,
   type CodeRelativePath,
-  type CodeThreadId,
+  type ThreadId,
   decodeHostAnswer,
 } from "@octant/contracts";
 import { bindFetchPort } from "./bindFetchPort";
@@ -20,7 +20,7 @@ export interface CodeFileListingClientOptions {
 }
 
 export interface CodeFileListingQuery {
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly checkoutId: CodeCheckoutId;
   /** Subdirectory relative to the checkout root. Absent lists the root. */
   readonly directory?: CodeRelativePath | undefined;
@@ -29,14 +29,14 @@ export interface CodeFileListingQuery {
 }
 
 export interface CodeSearchRequestQuery {
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly checkoutId: CodeCheckoutId;
   readonly scope: CodeSearchScope;
   readonly query: string;
 }
 
 export interface CodeFileWatchQuery {
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly checkoutId: CodeCheckoutId;
   /** One of the Project's extra folders, by absolute path, in place of the checkout. */
   readonly folder?: string | undefined;

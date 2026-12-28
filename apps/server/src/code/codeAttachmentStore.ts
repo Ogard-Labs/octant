@@ -3,11 +3,11 @@ import {
   MAX_CODE_ATTACHMENT_DISPLAY_NAME_LENGTH,
   MAX_CODE_TURN_ATTACHMENTS,
   decodeCodeAttachmentId,
-  decodeCodeThreadId,
+  decodeThreadId,
+  type ThreadId,
   type CodeAttachmentId,
   type CodeAttachmentMediaType,
   type CodeAttachmentReference,
-  type CodeThreadId,
 } from "@octant/contracts";
 import {
   TurnAttachmentStore,
@@ -39,12 +39,11 @@ export class CodeAttachmentInvalid extends Error {
 }
 
 /**
- * The images a Code thread has staged for its next turn, and the bytes of the
- * ones its turns already sent: the one turn-attachment store, carrying this
- * mode's branded ids and limits.
+ * Staged and sent images share the thread ID. Keep the checkout attachment
+ * limits, reference format and on-disk directory.
  */
 export class CodeAttachmentStore extends TurnAttachmentStore<
-  CodeThreadId,
+  ThreadId,
   CodeAttachmentId,
   CodeAttachmentMediaType,
   CodeAttachmentReference
@@ -54,7 +53,7 @@ export class CodeAttachmentStore extends TurnAttachmentStore<
       scopesDirectory: "code-threads",
       maxBytes: MAX_CODE_ATTACHMENT_BYTES,
       maxTurnAttachments: MAX_CODE_TURN_ATTACHMENTS,
-      decodeThreadId: (value) => decodeCodeThreadId(value),
+      decodeThreadId,
       decodeAttachmentId: (value) => decodeCodeAttachmentId(value),
       tooLarge: (byteLength) => new CodeAttachmentTooLarge(byteLength),
       invalid: (message) => new CodeAttachmentInvalid(message),

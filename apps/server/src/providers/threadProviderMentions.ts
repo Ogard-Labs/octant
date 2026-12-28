@@ -1,13 +1,12 @@
 import { lstat } from "node:fs/promises";
 import { Effect } from "effect";
 import {
-  decodeCodeThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeThreadWorkingDirectory,
-  decodeWorkThreadId,
   type CodeCheckoutId,
   type CodeCheckoutIdentity,
   type CodeThread,
-  type CodeThreadId,
   type Project,
   type ProjectId,
   type ProviderInstance,
@@ -19,7 +18,6 @@ import {
   type ThreadWorkingDirectory,
   type WindowId,
   type WorkThread,
-  type WorkThreadId,
   type WorktreeReceiptId,
 } from "@octant/contracts";
 import { isProviderAllowedByProjectPolicy } from "@octant/domain";
@@ -125,9 +123,9 @@ export interface ThreadProviderMentionsSources {
     projectId: ProjectId,
     mode: "work" | "code",
   ) => Promise<boolean> | boolean;
-  readonly readCodeThread: (threadId: CodeThreadId) => CodeThread | undefined;
+  readonly readCodeThread: (threadId: ThreadId) => CodeThread | undefined;
   readonly readCodeCheckout: (checkoutId: CodeCheckoutId) => CodeCheckoutIdentity | undefined;
-  readonly readWorkThread: (threadId: WorkThreadId) => WorkThread | undefined;
+  readonly readWorkThread: (threadId: ThreadId) => WorkThread | undefined;
   readonly readProject: (projectId: ProjectId) => Project | undefined;
   readonly readProviderInstance: (id: ProviderInstanceId) => ProviderInstance | undefined;
   readonly readThreadNativeSetup?: (threadId: string) => "on" | "off" | undefined;
@@ -234,7 +232,7 @@ export async function readThreadProviderMentions(
       executionPolicy,
     });
   } else if (request.mode === "code") {
-    const thread = sources.readCodeThread(decodeCodeThreadId(request.threadId));
+    const thread = sources.readCodeThread(decodeThreadId(request.threadId));
     if (thread === undefined || thread.lifecycle === "archived") {
       return { status: "ok", mentions: [] };
     }
@@ -304,7 +302,7 @@ export async function readThreadProviderMentions(
       executionPolicy: thread.executionPolicy,
     });
   } else {
-    const thread = sources.readWorkThread(decodeWorkThreadId(request.threadId));
+    const thread = sources.readWorkThread(decodeThreadId(request.threadId));
     if (thread === undefined || thread.lifecycle !== "active") {
       return { status: "ok", mentions: [] };
     }

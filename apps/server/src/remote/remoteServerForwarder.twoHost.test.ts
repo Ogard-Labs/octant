@@ -30,7 +30,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   decodeEventActor,
   decodeWindowId,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeLocalServerPort,
   decodeRemoteServerGrantId,
   type CodeThread,
@@ -93,7 +93,7 @@ const nowIso = new Date(nowMs).toISOString();
 const HOSTNAME = "192.168.1.20";
 const PORT = 9443;
 const ORIGIN = `https://${HOSTNAME}:${PORT}`;
-const threadId = decodeCodeThreadId("77777777-7777-4777-8777-777777777777");
+const threadId = decodeThreadId("77777777-7777-4777-8777-777777777777");
 const OWNED = `lsn_${"0".repeat(31)}1`;
 const NOT_OWNED = `lsn_${"0".repeat(31)}2`;
 

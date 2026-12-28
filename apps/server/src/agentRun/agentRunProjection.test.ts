@@ -4,7 +4,7 @@ import {
   decodeAgentRunId,
   decodeAgentRunParentThreadId,
   decodeAgentRunRequestId,
-  decodeWorkThreadId,
+  decodeThreadId,
   type EventEnvelope,
   type AgentRun,
   type AgentRunLifecycleStatus,
@@ -154,7 +154,7 @@ function withStatus(
 describe("AgentRunProjection", () => {
   it("keeps queued and working children separate from waits on their own Work parent", () => {
     const projection = new AgentRunProjection();
-    const parent = decodeWorkThreadId(ids.thread);
+    const parent = decodeThreadId(ids.thread);
     const queued = baseRun();
     const projectId = "77777777-7777-4777-8777-777777777777";
     const run = decodeAgentRun({

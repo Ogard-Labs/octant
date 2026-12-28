@@ -1,5 +1,4 @@
-import { decodeChatThreadId, type ChatThreadId } from "@octant/contracts/chat";
-import { decodeCodeThreadId, type CodeThreadId } from "@octant/contracts/code";
+import { decodeThreadId, type ThreadId } from "@octant/contracts/thread-id";
 import type { ProjectId } from "@octant/contracts/projects";
 import type {
   PaneId,
@@ -54,12 +53,12 @@ export function workspaceSurfaceTitle(
 export function activeChatThreadTabId(
   layout: WorkspaceLayoutNode,
   activePaneId: PaneId,
-): ChatThreadId | undefined {
+): ThreadId | undefined {
   const surface = findWorkspacePane(layout, activePaneId)?.surface;
   if (surface?.kind === "agent-run" && surface.mode === "chat") {
     // A subagent's pane belongs to the thread that started it, so the dock
     // and its tools stay on that thread while the subagent is in front.
-    return decodeChatThreadId(String(surface.parentThreadId));
+    return decodeThreadId(String(surface.parentThreadId));
   }
   return surface?.kind === "chat-thread" ? surface.threadId : undefined;
 }
@@ -91,13 +90,13 @@ export function activeDraftTabKey(
 export function activeCodeThreadTabId(
   layout: WorkspaceLayoutNode,
   activePaneId: PaneId,
-): CodeThreadId | undefined {
+): ThreadId | undefined {
   const surface = findWorkspacePane(layout, activePaneId)?.surface;
   const focused = localCodeThreadTabId(surface);
   if (focused !== undefined) return focused;
   if (surface?.kind === "agent-run" && surface.mode === "code") {
     // The subagent's own parent, not whichever Code thread is first in view.
-    return decodeCodeThreadId(String(surface.parentThreadId));
+    return decodeThreadId(String(surface.parentThreadId));
   }
   switch (surface?.kind) {
     case "browser":
@@ -117,8 +116,8 @@ export function activeCodeThreadTabId(
  * and workbench are several views of one conversation, and giving each its own
  * controller would open the same thread's stream several times over.
  */
-export function openLocalCodeThreadIds(layout: WorkspaceLayoutNode): ReadonlyArray<CodeThreadId> {
-  const open: CodeThreadId[] = [];
+export function openLocalCodeThreadIds(layout: WorkspaceLayoutNode): ReadonlyArray<ThreadId> {
+  const open: ThreadId[] = [];
   collect(layout);
   return open;
 
@@ -135,7 +134,7 @@ export function openLocalCodeThreadIds(layout: WorkspaceLayoutNode): ReadonlyArr
   }
 }
 
-function openCodeTabThreadId(surface: WorkspaceTab): CodeThreadId | undefined {
+function openCodeTabThreadId(surface: WorkspaceTab): ThreadId | undefined {
   const local = localCodeThreadTabId(surface);
   if (local !== undefined) return local;
   // An Apple workbench surface is bound to a Code thread like the others. The
@@ -146,7 +145,7 @@ function openCodeTabThreadId(surface: WorkspaceTab): CodeThreadId | undefined {
   return surface.threadId;
 }
 
-function localCodeThreadTabId(surface: WorkspaceTab | undefined): CodeThreadId | undefined {
+function localCodeThreadTabId(surface: WorkspaceTab | undefined): ThreadId | undefined {
   if (surface !== undefined && "hostId" in surface && surface.hostId !== undefined)
     return undefined;
   switch (surface?.kind) {
@@ -163,7 +162,7 @@ function localCodeThreadTabId(surface: WorkspaceTab | undefined): CodeThreadId |
   }
 }
 
-function visibleLocalCodeThreadTabId(layout: WorkspaceLayoutNode): CodeThreadId | undefined {
+function visibleLocalCodeThreadTabId(layout: WorkspaceLayoutNode): ThreadId | undefined {
   if (layout.kind === "pane") {
     return localCodeThreadTabId(layout.surface);
   }

@@ -1,6 +1,6 @@
 import { access, lstat, mkdir, readdir, realpath, rm, unlink } from "node:fs/promises";
 import { isAbsolute, join, relative, sep } from "node:path";
-import { decodeChatThreadId, type ChatThreadId } from "@octant/contracts";
+import { decodeThreadId, type ThreadId } from "@octant/contracts";
 
 const SCRATCH_DIR = "scratch";
 
@@ -21,15 +21,15 @@ export class ChatScratchStore {
     this.root = join(dataDirectory, SCRATCH_DIR);
   }
 
-  private getThreadDir(threadId: ChatThreadId): string {
+  private getThreadDir(threadId: ThreadId): string {
     return join(this.root, threadId);
   }
 
   async acquire(
-    threadId: ChatThreadId,
+    threadId: ThreadId,
     options?: { readonly preserveContents: boolean },
   ): Promise<string> {
-    const chatThreadId = decodeChatThreadId(threadId);
+    const chatThreadId = decodeThreadId(threadId);
     await mkdir(this.root, { recursive: true, mode: 0o700 });
     await assertPlainDirectory(this.root);
     const threadDir = this.getThreadDir(chatThreadId);
@@ -39,8 +39,8 @@ export class ChatScratchStore {
     return threadDir;
   }
 
-  async purge(threadId: ChatThreadId): Promise<void> {
-    const chatThreadId = decodeChatThreadId(threadId);
+  async purge(threadId: ThreadId): Promise<void> {
+    const chatThreadId = decodeThreadId(threadId);
     const threadDir = this.getThreadDir(chatThreadId);
     try {
       await access(threadDir);

@@ -1,8 +1,7 @@
 import { lstat } from "node:fs/promises";
 import { join } from "node:path";
 import {
-  decodeCodeThreadId,
-  decodeWorkThreadId,
+  decodeThreadId,
   type CodeThread,
   type Project,
   type ProjectId,
@@ -40,8 +39,8 @@ export async function readThreadProjectCode(
 ): Promise<ThreadProjectCode> {
   const thread =
     input.mode === "work"
-      ? sources.readWorkThread(decodeWorkThreadId(input.threadId))
-      : sources.readCodeThread(decodeCodeThreadId(input.threadId));
+      ? sources.readWorkThread(decodeThreadId(input.threadId))
+      : sources.readCodeThread(decodeThreadId(input.threadId));
   if (thread === undefined) return { status: "none" };
   const project = sources.readProject(thread.projectId);
   if (project === undefined || project.type === "chat") return { status: "none" };

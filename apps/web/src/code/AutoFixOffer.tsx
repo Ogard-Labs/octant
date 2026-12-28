@@ -4,7 +4,7 @@ import { CodeClientFailure } from "@octant/client-runtime/code-client";
 import {
   CODE_PROJECT_PULL_REQUEST_AUTO_FIX_MAX_ATTEMPTS,
   type CodeProjectPullRequestSwitchTarget,
-  type CodeThreadId,
+  type ThreadId,
 } from "@octant/contracts";
 import { preventPermissionEnter } from "../ui/base/AskAnswer";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -24,7 +24,7 @@ export function AutoFixOffer({
 }: {
   readonly client: AutoFixOfferClient;
   readonly target: CodeProjectPullRequestSwitchTarget;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly mayStartAutoFix: boolean;
   readonly onAnswered: () => Promise<boolean>;
 }) {

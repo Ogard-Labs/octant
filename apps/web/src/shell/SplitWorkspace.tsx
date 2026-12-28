@@ -22,8 +22,8 @@ import type {
   WorkspaceTab,
 } from "@octant/contracts/shell";
 import {
-  decodeCodeThreadId,
-  type CodeThreadId,
+  decodeThreadId,
+  type ThreadId,
   type ThreadBoardPullRequestIdentity,
   type ThreadBoardPullRequestSummary,
 } from "@octant/contracts";
@@ -824,7 +824,7 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
       // this handle empty and the pane with nothing to drag it by.
       <GripVertical aria-hidden="true" size={16} />
     ) : null;
-  let codePaneThreadId: CodeThreadId | undefined;
+  let codePaneThreadId: ThreadId | undefined;
   if (
     "mode" in surface &&
     surface.mode === "code" &&
@@ -832,7 +832,7 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
     surface.threadId !== undefined
   ) {
     try {
-      codePaneThreadId = decodeCodeThreadId(String(surface.threadId));
+      codePaneThreadId = decodeThreadId(String(surface.threadId));
     } catch {
       codePaneThreadId = undefined;
     }

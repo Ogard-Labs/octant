@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { CodeCheckoutId, CodeRelativePath, CodeThreadId } from "./code";
+import { ThreadId } from "./threadId";
+import { CodeCheckoutId, CodeRelativePath } from "./code";
 import {
   ProviderFileReviewDecision,
   ProviderFileReviewRefusalReason,
@@ -8,7 +9,7 @@ import {
   ProviderFileReviewSnapshot,
 } from "./providerFileReview";
 
-const scope = { threadId: CodeThreadId, checkoutId: CodeCheckoutId };
+const scope = { threadId: ThreadId, checkoutId: CodeCheckoutId };
 export const CodeProviderFileReviewRequest = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("availability"), ...scope }),
   Schema.Struct({

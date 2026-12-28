@@ -21,7 +21,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   REMOTE_SERVER_GRANT_CLOSED,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeEventActor,
   decodeRemotePortForwardResult,
   decodeRemoteServerGrantResult,
@@ -99,7 +99,7 @@ const HOSTNAME = "192.168.1.20";
 const PORT = 9443;
 const ORIGIN = `https://${HOSTNAME}:${PORT}`;
 const HOST_HEADER = `${HOSTNAME}:${PORT}`;
-const threadId = decodeCodeThreadId("77777777-7777-4777-8777-777777777777");
+const threadId = decodeThreadId("77777777-7777-4777-8777-777777777777");
 const projectId = "88888888-8888-4888-8888-888888888888";
 const PROXY_COOKIE = "__Secure-octant-server-proxy-session";
 const PRODUCT_COOKIE = "__Secure-octant-remote-session";

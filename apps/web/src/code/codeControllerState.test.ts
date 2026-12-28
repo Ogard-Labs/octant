@@ -4,7 +4,7 @@ import type {
   CodeCommand,
   CodeOperationEvent,
   CodeOperationResult,
-  CodeThreadId,
+  ThreadId,
   ProviderInstanceId,
   ProviderModelId,
 } from "@octant/contracts";
@@ -23,7 +23,7 @@ import {
 import { applyActivityEvent } from "./transcriptActivity";
 import { EMPTY_TURN_ACTIVITY } from "../transcript/turnActivity";
 
-const threadId = "00000000-0000-4000-8000-000000000001" as CodeThreadId;
+const threadId = "00000000-0000-4000-8000-000000000001" as ThreadId;
 const expectedVersion = 1 as AggregateVersion;
 
 describe("commandReloadsThread", () => {

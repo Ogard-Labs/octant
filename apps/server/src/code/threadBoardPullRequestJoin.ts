@@ -1,7 +1,7 @@
 import type {
   CodeProjectPullRequestFreshness,
   CodeProjectPullRequestRow,
-  CodeThreadId,
+  ThreadId,
   ThreadBoardPullRequestSummaries,
 } from "@octant/contracts";
 import {
@@ -17,7 +17,7 @@ export interface ThreadBoardPullRequestSnapshot {
 }
 
 export function joinCodeThreadBoardPullRequests(input: {
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly snapshot: ThreadBoardPullRequestSnapshot;
 }): ThreadBoardPullRequestSummaries {
   const matches = matchPullRequestRowsToCodeThread({
@@ -37,7 +37,7 @@ export function joinCodeThreadBoardPullRequests(input: {
  * thread's navigation entry, which lists every pull request it worked on.
  */
 export function joinCodeThreadNavigationPullRequests(input: {
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly snapshot: ThreadBoardPullRequestSnapshot;
 }): ThreadBoardPullRequestSummaries {
   const matches = matchPullRequestRowsToCodeThread({

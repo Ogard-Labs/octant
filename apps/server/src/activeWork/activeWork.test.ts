@@ -6,9 +6,8 @@ import {
   type ProductSurfaceSettings,
 } from "@octant/contracts";
 import { MAX_ACTIVE_WORK_ROWS, type ActiveWork } from "@octant/contracts/active-work";
-import { decodeChatThreadId } from "@octant/contracts/chat";
-import { decodeCodeThreadId, type CodeNavigationRuntime } from "@octant/contracts/code";
-import { decodeWorkThreadId } from "@octant/contracts/work-threads";
+import { decodeThreadId } from "@octant/contracts/thread-id";
+import { type CodeNavigationRuntime } from "@octant/contracts/code";
 import type { DeviceId, RemoteSessionId, StableHostId } from "@octant/contracts/remote-access";
 import { defaultShellSettings } from "@octant/domain";
 import { deriveThreadBoardStatus } from "@octant/domain/thread-board-policy";
@@ -129,7 +128,7 @@ describe("an active-work row", () => {
       const row = activeWorkRow(
         codeActiveWork({
           card: {
-            threadId: decodeCodeThreadId(id("21")),
+            threadId: decodeThreadId(id("21")),
             title: "Fix the parser",
             status: board.status,
             statusReason: board.reason,
@@ -145,7 +144,7 @@ describe("an active-work row", () => {
 
   it("names the Project, repository, branch, worktree and linked work, and no outside title", () => {
     const runtime = {
-      threadId: decodeCodeThreadId(id("21")),
+      threadId: decodeThreadId(id("21")),
       executing: false,
       checkoutChip: { checkoutKind: "managed-worktree", label: "feature/parser" },
       threadPullRequests: {
@@ -180,7 +179,7 @@ describe("an active-work row", () => {
     const row = activeWorkRow(
       codeActiveWork({
         card: {
-          threadId: decodeCodeThreadId(id("21")),
+          threadId: decodeThreadId(id("21")),
           title: "Fix the parser",
           status: "ready",
           statusReason: "idle-unmet-delivery",
@@ -217,7 +216,7 @@ describe("an active-work row", () => {
     const row = activeWorkRow(
       codeActiveWork({
         card: {
-          threadId: decodeCodeThreadId(id("21")),
+          threadId: decodeThreadId(id("21")),
           title: "Fix the parser",
           status: "ready",
           statusReason: "idle-unmet-delivery",
@@ -241,7 +240,7 @@ describe("an active-work row", () => {
 
   it("is made for a Chat thread only while it runs or waits on the person", () => {
     const chat = {
-      id: decodeChatThreadId(id("31")),
+      id: decodeThreadId(id("31")),
       title: "Plan",
       updatedAt: decodeUtc(at),
     };
@@ -265,18 +264,18 @@ describe("an active-work row", () => {
       lastMeaningfulActivityAt: null,
     } as const;
     const code = codeActiveWork({
-      card: { ...card, threadId: decodeCodeThreadId(id("21")) },
+      card: { ...card, threadId: decodeThreadId(id("21")) },
       updatedAt: stamped,
       quietUpdate,
       coordinator: false,
     });
     const work = workActiveWork({
-      card: { ...card, threadId: decodeWorkThreadId(id("22")) },
+      card: { ...card, threadId: decodeThreadId(id("22")) },
       updatedAt: stamped,
       quietUpdate,
     });
     const chat = chatActiveWork({
-      id: decodeChatThreadId(id("31")),
+      id: decodeThreadId(id("31")),
       title: "Plan",
       executing: false,
       awaitingInput: true,
@@ -285,7 +284,7 @@ describe("an active-work row", () => {
     });
     expect([code.updatedAt, work.updatedAt, chat?.updatedAt]).toEqual([at, at, at]);
     const moved = codeActiveWork({
-      card: { ...card, threadId: decodeCodeThreadId(id("21")) },
+      card: { ...card, threadId: decodeThreadId(id("21")) },
       updatedAt: decodeUtc("2026-11-25T13:00:00.000Z"),
       quietUpdate,
       coordinator: false,

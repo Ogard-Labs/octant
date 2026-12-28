@@ -1,4 +1,5 @@
-import type { CodeThread, CodeThreadId } from "@octant/contracts/code";
+import type { ThreadId } from "@octant/contracts/thread-id";
+import type { CodeThread } from "@octant/contracts/code";
 import {
   decodeCodeOperationId,
   type CodeConversationTurn,
@@ -20,7 +21,7 @@ export const MAX_CODE_FORK_LINEAGE = 32;
 
 /** Where the inherited history of a fork goes on: one source thread's page anchor. */
 export interface CodeInheritedCursor {
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly anchor: { readonly through: CodeOperationId } | { readonly before: CodeOperationId };
   /** Threads already read on the way here, the open thread first. */
   readonly lineage: ReadonlyArray<string>;

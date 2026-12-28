@@ -1,6 +1,7 @@
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import type { CodeDebugClient } from "@octant/client-runtime/code-debug-client";
-import { decodeCodeCheckoutId, decodeCodeThreadId } from "@octant/contracts/code";
+import { decodeThreadId } from "@octant/contracts/thread-id";
+import { decodeCodeCheckoutId } from "@octant/contracts/code";
 import {
   decodeCodeDebugConfiguration,
   decodeCodeDebugConfigurationsResult,
@@ -24,7 +25,7 @@ import { VISUAL_NOW } from "./fixtures";
 
 const noop = (): void => undefined;
 const id = (n: number) => `00000000-0000-4000-8000-0000000007${String(n).padStart(2, "0")}`;
-const THREAD = decodeCodeThreadId(id(1));
+const THREAD = decodeThreadId(id(1));
 const CHECKOUT = decodeCodeCheckoutId(id(2));
 
 /** Three tools beside each other, each in the box the side panel gives it. */

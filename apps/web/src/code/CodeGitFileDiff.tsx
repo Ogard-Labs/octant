@@ -1,5 +1,5 @@
 import type { CodeClient } from "@octant/client-runtime/code-client";
-import type { CodeThreadId } from "@octant/contracts/code";
+import type { ThreadId } from "@octant/contracts/thread-id";
 import type { CodeEvidenceReference, CodeOperationId } from "@octant/contracts/code-operations";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -23,7 +23,7 @@ type Content =
 /** Reads the diff an observation names once, for its lines and every row's counts. */
 export function useGitDiff(props: {
   readonly read: CodeClient["operationContent"] | undefined;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly operationId: CodeOperationId;
   readonly evidence: CodeEvidenceReference;
 }): GitDiffReading {

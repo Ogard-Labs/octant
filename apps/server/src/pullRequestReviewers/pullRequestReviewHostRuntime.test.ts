@@ -14,7 +14,7 @@ import {
   decodeCodeRelativePath,
   decodeCodeRepositoryId,
   decodeCodeThread,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProjectId,
   decodeProviderInstance,
   decodeProviderInstanceId,
@@ -57,7 +57,7 @@ import {
 
 const WINDOW_ID = decodeWindowId("11000000-0000-4000-8000-000000000001");
 const PROJECT_ID = decodeProjectId("22000000-0000-4000-8000-000000000001");
-const THREAD_ID = decodeCodeThreadId("33000000-0000-4000-8000-000000000001");
+const THREAD_ID = decodeThreadId("33000000-0000-4000-8000-000000000001");
 const CHECKOUT_ID = decodeCodeCheckoutId("44000000-0000-4000-8000-000000000001");
 const REPO_ID = decodeCodeRepositoryId(`repo_${"a".repeat(64)}`);
 const WORKER_PROVIDER_ID = decodeProviderInstanceId("55000000-0000-4000-8000-000000000001");

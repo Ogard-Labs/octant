@@ -1,7 +1,7 @@
 import type { ThreadMentionClient } from "@octant/client-runtime";
 import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client";
 import type { WorkTurnClient } from "@octant/client-runtime/work-turn-client";
-import { decodeWorkThreadId } from "@octant/contracts";
+import { decodeThreadId } from "@octant/contracts";
 import type { ProjectId } from "@octant/contracts/projects";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -104,7 +104,7 @@ const composers: ReadonlyArray<readonly [string, string, () => ReactElement]> = 
         // A thread that can start a turn, so its prompt takes typing.
         turnClient={turnClient}
         threadClient={threadClient}
-        threadId={decodeWorkThreadId("10000000-0000-4000-8000-000000000101")}
+        threadId={decodeThreadId("10000000-0000-4000-8000-000000000101")}
         threadMentionClient={mentionClient}
         title="Draft brief"
       />

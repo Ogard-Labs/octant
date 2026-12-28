@@ -2,8 +2,7 @@ import type { ChatClient } from "@octant/client-runtime/chat-client";
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import { findWorkThread, type WorkThreadClient } from "@octant/client-runtime/work-thread-client";
 import type { WorkTurnClient } from "@octant/client-runtime/work-turn-client";
-import { decodeChatThreadId } from "@octant/contracts/chat";
-import { decodeCodeThreadId } from "@octant/contracts/code";
+import { decodeThreadId } from "@octant/contracts/thread-id";
 import { decodeCodeOperationId } from "@octant/contracts/code-operations";
 import { decodeWorkTurnRequestId } from "@octant/contracts";
 import type { ComposerStashLocation } from "./composerStashDraft";
@@ -106,7 +105,7 @@ export async function checkFirstSend(
     };
     switch (receipt.mode) {
       case "chat": {
-        const view = await clients.chat?.thread(decodeChatThreadId(threadId));
+        const view = await clients.chat?.thread(decodeThreadId(threadId));
         if (view === undefined || view.thread.toolsOff === true) return unknown;
         if (
           phase === "sending" &&
@@ -139,7 +138,7 @@ export async function checkFirstSend(
         return existing(thread, thread.bindingRevisionId);
       }
       case "code": {
-        const id = decodeCodeThreadId(threadId);
+        const id = decodeThreadId(threadId);
         const { thread, checkout } = await clients.code.thread(id);
         if (thread.id !== id || thread.checkoutId !== checkout.id) return unknown;
         if (phase === "sending") {

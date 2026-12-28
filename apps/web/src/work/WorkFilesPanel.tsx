@@ -11,7 +11,7 @@ import type {
   ProjectId,
   WorkArtifactFormat,
   WorkFileListingEntry,
-  WorkThreadId,
+  ThreadId,
 } from "@octant/contracts";
 import type { WorkFileListingClient } from "@octant/client-runtime";
 import { createWorkFileListingClient } from "@octant/client-runtime/work-file-listing-client";
@@ -54,7 +54,7 @@ const HOST_TAB_PREFIX = "host:";
 export interface WorkFilesPanelProps {
   /** A server folder has metadata only; it never supplies local preview actions. */
   readonly serverLocation?: string;
-  readonly threadId: WorkThreadId;
+  readonly threadId: ThreadId;
   readonly projectId?: ProjectId | undefined;
   /** Injected in tests; otherwise built from the server URL and capability. */
   readonly client?: WorkFileListingClient;

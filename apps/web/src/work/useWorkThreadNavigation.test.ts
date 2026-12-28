@@ -1,4 +1,4 @@
-import { decodeWorkThread, decodeWorkThreadBootstrap, decodeWorkThreadId } from "@octant/contracts";
+import { decodeWorkThread, decodeWorkThreadBootstrap, decodeThreadId } from "@octant/contracts";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { buildReviewEntries } from "../review/reviewModel";
@@ -14,7 +14,7 @@ function memoryStorage(): Pick<Storage, "getItem" | "setItem"> {
   };
 }
 
-const threadId = decodeWorkThreadId("10000000-0000-4000-8000-000000000101");
+const threadId = decodeThreadId("10000000-0000-4000-8000-000000000101");
 
 function workThread() {
   return decodeWorkThread({
@@ -35,7 +35,7 @@ describe("buildWorkThreadNavigation", () => {
     const active = workThread();
     const archived = {
       ...active,
-      id: decodeWorkThreadId("10000000-0000-4000-8000-000000000102"),
+      id: decodeThreadId("10000000-0000-4000-8000-000000000102"),
       lifecycle: "archived" as const,
     };
 
@@ -460,7 +460,7 @@ describe("a Work thread stopped on a usage limit", () => {
 });
 
 describe("Work threads' read state", () => {
-  const otherId = decodeWorkThreadId("10000000-0000-4000-8000-000000000102");
+  const otherId = decodeThreadId("10000000-0000-4000-8000-000000000102");
   const reading = (position: number | undefined) => ({
     threads: [workThread()],
     runtime: [

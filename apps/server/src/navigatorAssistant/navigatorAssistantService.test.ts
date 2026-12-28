@@ -1,9 +1,9 @@
 import {
-  decodeChatThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeNavigatorAssistantModelRef,
   decodeWindowId,
   LOCAL_HOST_ID,
-  type ChatThreadId,
   type ImageInputCapability,
   type NavigatorAssistantModelRef,
   type NavigatorAssistantSettings,
@@ -19,7 +19,7 @@ import {
 } from "./navigatorAssistantService";
 
 const windowId = decodeWindowId("11111111-1111-4111-8111-111111111111");
-const createdThreadId = decodeChatThreadId("9e000000-0000-4000-8000-0000000000aa");
+const createdThreadId = decodeThreadId("9e000000-0000-4000-8000-0000000000aa");
 const TRANSCRIPT_TIME = "2026-08-15T09:00:00.000Z" as UtcTimestamp;
 
 const configured = decodeNavigatorAssistantModelRef({
@@ -36,7 +36,7 @@ const newerModel = decodeNavigatorAssistantModelRef({
 });
 
 /** In-memory stand-in for the journaled binding, with the same adopt-the-winner rule. */
-function bindingStore(initial?: ChatThreadId): NavigatorAssistantBindingStore {
+function bindingStore(initial?: ThreadId): NavigatorAssistantBindingStore {
   let bound = initial;
   return {
     read: () => bound,

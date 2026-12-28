@@ -6,7 +6,8 @@ import { AggregateVersion, UtcTimestamp } from "./events";
 import { ProjectId } from "./projects";
 import { ProviderInstanceId, ProviderModelId, ProviderModelOptionValues } from "./providers";
 import { ProjectWorkingFolderId, ThreadWorkingDirectory } from "./workingDirectory";
-import { CreateWorkThreadCommand, WorkThreadCommandResult, WorkThreadId } from "./workThreads";
+import { ThreadId } from "./threadId";
+import { CreateWorkThreadCommand, WorkThreadCommandResult } from "./workThreads";
 
 export const WorkCoordinatorProposalId = Schema.String.pipe(
   Schema.check(Schema.isGUID()),
@@ -46,7 +47,7 @@ export const WorkCoordinatorDesignation = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("designated"),
     projectId: ProjectId,
-    coordinatorThreadId: WorkThreadId,
+    coordinatorThreadId: ThreadId,
     designatedAt: UtcTimestamp,
     /** Optional fixed level chosen by the person when designating the coordinator. */
     workerLevel: Schema.optional(WorkCoordinatorWorkerLevel),
@@ -72,7 +73,7 @@ export type WorkCoordinatorWorkerOptions = typeof WorkCoordinatorWorkerOptions.T
 const WorkCoordinatorProposalFields = {
   id: WorkCoordinatorProposalId,
   projectId: ProjectId,
-  coordinatorThreadId: WorkThreadId,
+  coordinatorThreadId: ThreadId,
   title: Schema.Trimmed.check(
     Schema.isNonEmpty(),
     Schema.isMaxLength(MAX_WORK_COORDINATOR_WORKER_TITLE_LENGTH),
@@ -92,7 +93,7 @@ const WorkCoordinatorProposalFields = {
   /** Host-authored admission; a draft cannot assert that creation did not start. */
   creationAttempt: Schema.optional(
     Schema.Struct({
-      threadId: WorkThreadId,
+      threadId: ThreadId,
       status: Schema.Literals(["creating", "failed"]),
       admittedAt: UtcTimestamp,
       message: Schema.optional(
@@ -117,7 +118,7 @@ export const WorkCoordinatorProposal = Schema.Union([
     ...WorkCoordinatorProposalFields,
     status: Schema.Literal("confirmed"),
     resolvedAt: UtcTimestamp,
-    createdThreadId: WorkThreadId,
+    createdThreadId: ThreadId,
   }),
   Schema.Struct({
     ...WorkCoordinatorProposalFields,
@@ -155,7 +156,7 @@ export const WorkCoordinatorCommand = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("designate-work-coordinator-thread"),
     projectId: ProjectId,
-    threadId: WorkThreadId,
+    threadId: ThreadId,
     expectedVersion: AggregateVersion,
     workerLevel: Schema.optional(WorkCoordinatorWorkerLevel),
   }),

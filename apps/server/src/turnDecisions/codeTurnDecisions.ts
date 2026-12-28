@@ -4,7 +4,7 @@ import {
   type CodeOperationEventFrame,
   type CodeOperationId,
   type CodeThread,
-  type CodeThreadId,
+  type ThreadId,
   type PendingRequest,
   type TurnDecisionAskedBy,
   type WindowId,
@@ -26,15 +26,15 @@ export interface CodeTurnDecisionSources {
    * decision is offered only where its answer could land.
    */
   readonly admitsTurn: (windowId: WindowId, thread: CodeThread) => Promise<boolean>;
-  readonly rewoundTurnIds?: (threadId: CodeThreadId) => ReadonlySet<string>;
-  readonly runtimeWorks: (threadId: CodeThreadId) => ReadonlyArray<ProjectedCodeRuntimeWork>;
+  readonly rewoundTurnIds?: (threadId: ThreadId) => ReadonlySet<string>;
+  readonly runtimeWorks: (threadId: ThreadId) => ReadonlyArray<ProjectedCodeRuntimeWork>;
   /**
    * One page of an operation's journaled frames after `afterCursor`, at most
    * {@link MAX_CODE_OPERATION_REPLAY_LIMIT} long; undefined when it cannot be
    * replayed whole.
    */
   readonly replay: (input: {
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly operationId: CodeOperationId;
     readonly afterCursor: number;
   }) => ReadonlyArray<CodeOperationEventFrame> | undefined;
@@ -170,7 +170,7 @@ export class CodeTurnDecisions {
   }
 
   #activeWorks(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     works: ReadonlyArray<ProjectedCodeRuntimeWork>,
   ): ReadonlyArray<ProjectedCodeRuntimeWork> {
     // Only a completed provider turn can raise an ask. Avoid a journal lookup
@@ -184,12 +184,12 @@ export class CodeTurnDecisions {
   }
 
   /** The turn's reply as its transcript shows it, or undefined when it cannot be replayed whole. */
-  replyOf(threadId: CodeThreadId, operationId: CodeOperationId): string | undefined {
+  replyOf(threadId: ThreadId, operationId: CodeOperationId): string | undefined {
     return this.#read(threadId, operationId)?.reply;
   }
 
   #decisionOf(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     operationId: CodeOperationId,
   ):
     | { readonly decision: TurnDecision; readonly askedBy: TurnDecisionAskedBy | undefined }
@@ -211,7 +211,7 @@ export class CodeTurnDecisions {
   }
 
   #read(
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     operationId: CodeOperationId,
     purpose: "latest" | "history" | "prompt" = "latest",
   ):

@@ -16,11 +16,9 @@ import type { CodeEnvironmentObservation } from "@octant/contracts";
 import {
   decodeCodeEnvironmentObservation,
   decodeNavigatorAssistantModelRef,
-  decodeWorkThreadId,
+  decodeThreadId,
 } from "@octant/contracts";
 import { decodeProjectId } from "@octant/contracts/projects";
-import { decodeChatThreadId } from "@octant/contracts/chat";
-import { decodeCodeThreadId } from "@octant/contracts/code";
 import { describe, expect, it } from "vitest";
 import {
   MAX_LAYOUT_DEPTH,
@@ -69,8 +67,8 @@ const ids = {
   nodeC: decodeLayoutNodeId("00000000-0000-4000-8000-000000000303"),
   paneC: decodePaneId("00000000-0000-4000-8000-000000000203"),
   project: decodeProjectId("00000000-0000-4000-8000-000000000501"),
-  thread: decodeChatThreadId("00000000-0000-4000-8000-000000000601"),
-  codeThread: decodeCodeThreadId("00000000-0000-4000-8000-000000000602"),
+  thread: decodeThreadId("00000000-0000-4000-8000-000000000601"),
+  codeThread: decodeThreadId("00000000-0000-4000-8000-000000000602"),
 };
 
 const welcomeSurface = (id = ids.tabA, mode: "chat" | "work" | "code" = "code") =>
@@ -1354,7 +1352,7 @@ describe("workspace context validation", () => {
 });
 
 describe("set-side-chat-sidecar", () => {
-  const sidecarThreadId = decodeChatThreadId("00000000-0000-4000-8000-000000000201");
+  const sidecarThreadId = decodeThreadId("00000000-0000-4000-8000-000000000201");
   const sourceThreadId = "00000000-0000-4000-8000-000000000101";
 
   function workspaceWithSideChat(sidecar?: string) {
@@ -1539,8 +1537,8 @@ describe("workspace context resolution", () => {
         code: { host, mode: "code", projectId: otherProject, boundRoot: "/home/other" },
       },
     };
-    const departedId = decodeCodeThreadId("00000000-0000-4000-8000-000000000601");
-    const missingId = decodeCodeThreadId("00000000-0000-4000-8000-000000000602");
+    const departedId = decodeThreadId("00000000-0000-4000-8000-000000000601");
+    const missingId = decodeThreadId("00000000-0000-4000-8000-000000000602");
     const surface = (threadId: typeof departedId) =>
       decodeWorkspaceTab({
         kind: "code-overview",
@@ -1732,7 +1730,7 @@ describe("workspace context resolution", () => {
     const targetSurface = decodeWorkspaceTab({
       kind: "chat-thread",
       id: ids.tabC,
-      threadId: decodeChatThreadId("00000000-0000-4000-8000-000000000611"),
+      threadId: decodeThreadId("00000000-0000-4000-8000-000000000611"),
       mode: "chat",
       title: "Unfiled thread",
     });
@@ -1775,7 +1773,7 @@ describe("workspace context resolution", () => {
         kind: mode === "work" ? "work-thread" : "code-overview",
         id: mode === "work" ? ids.tabB : ids.tabC,
         ...(mode === "work"
-          ? { threadId: decodeWorkThreadId("00000000-0000-4000-8000-000000000603") }
+          ? { threadId: decodeThreadId("00000000-0000-4000-8000-000000000603") }
           : { threadId: ids.codeThread }),
         mode,
         title: `${mode} thread`,
@@ -2120,7 +2118,7 @@ describe("workspace context resolution", () => {
           : {
               kind: "work-thread",
               id: ids.tabA,
-              threadId: decodeWorkThreadId("00000000-0000-4000-8000-000000000603"),
+              threadId: decodeThreadId("00000000-0000-4000-8000-000000000603"),
               mode,
               title: "Quarterly brief",
               hostId: base.contextByMode.work.host,
@@ -2701,7 +2699,7 @@ describe("panes of several Projects in one window", () => {
     decodeWorkspaceTab({
       kind: "code-overview",
       id: tab,
-      threadId: decodeCodeThreadId(id),
+      threadId: decodeThreadId(id),
       mode: "code",
       title: `Thread ${id.slice(-3)}`,
     });

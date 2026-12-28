@@ -54,7 +54,7 @@ import {
   type WorkTurnFailure,
   type Project,
   type WorkThread,
-  type WorkThreadId,
+  type ThreadId,
   MAX_THREAD_TASKS_PER_TURN,
   restateThreadTaskList,
   upsertThreadTaskProgress,
@@ -300,7 +300,7 @@ export interface WorkTurnRuntimeOptions {
 }
 
 /** The key a Work thread's kept provider session is held under. */
-export function workSessionKey(threadId: WorkThreadId): string {
+export function workSessionKey(threadId: ThreadId): string {
   return `work:${String(threadId)}`;
 }
 
