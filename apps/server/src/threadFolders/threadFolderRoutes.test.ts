@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   decodeWindowId,
   type ThreadWithCheckout,
@@ -129,6 +129,30 @@ function createRouteFixture(enabled = true) {
 }
 
 describe("thread folder routes", () => {
+  it("rejects an unsupported thread filter before reading groups or proposals", async () => {
+    const fixture = createRouteFixture();
+    try {
+      const groups = vi.spyOn(fixture.service, "readState");
+      const proposals = vi.spyOn(fixture.service, "listProposals");
+      for (const path of ["/api/thread-folders", "/api/thread-folders/proposals"]) {
+        const response = await fixture.handler(
+          new Request(`http://127.0.0.1:4123${path}?mode=unknown`, {
+            headers: fixture.authedHeaders,
+          }),
+        );
+        expect(response?.status).toBe(400);
+        expect(await response?.json()).toEqual({
+          category: "invalid",
+          message: "This thread filter isn't supported.",
+        });
+      }
+      expect(groups).not.toHaveBeenCalled();
+      expect(proposals).not.toHaveBeenCalled();
+    } finally {
+      fixture.close();
+    }
+  });
+
   it("refuses unauthorized requests, non-loopback hosts, disallowed origins, and disabled feature state", async () => {
     const fixture = createRouteFixture(false);
     try {

@@ -2159,7 +2159,10 @@ export const builtinThreadFoldersToolPlugin: PlatformToolPluginDefinition = {
         if (requestedMode !== undefined && !isThreadRoute(requestedMode)) {
           return {
             isError: true,
-            result: { status: "invalid", message: "mode must be chat, work, or code." },
+            result: {
+              status: "invalid",
+              message: "Choose a supported thread filter or omit mode to use the default.",
+            },
           };
         }
         const mode: ThreadRoute = requestedMode ?? threadFolders.defaultMode ?? port.turn.mode;

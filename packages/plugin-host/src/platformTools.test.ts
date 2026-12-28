@@ -1275,6 +1275,22 @@ describe("public plan-proposal platform tool seam", () => {
     expect(isReservedBuiltinPlatformToolName(ORGANIZE_THREADS_TOOL_NAME)).toBe(true);
     expect(isReservedBuiltinPlatformToolName(FILE_THREADS_TOOL_NAME)).toBe(true);
 
+    for (const name of [ORGANIZE_THREADS_TOOL_NAME, FILE_THREADS_TOOL_NAME]) {
+      const invalid = await builtinSet.execute({
+        name,
+        inputJson: JSON.stringify({ mode: "unknown" }),
+      });
+      expect(invalid).toMatchObject({
+        isError: true,
+        result: {
+          status: "invalid",
+          message: "Choose a supported thread filter or omit mode to use the default.",
+        },
+      });
+    }
+    expect(readOpenThreads).not.toHaveBeenCalled();
+    expect(createProposal).not.toHaveBeenCalled();
+
     const listed = await builtinSet.execute({ name: ORGANIZE_THREADS_TOOL_NAME, inputJson: "{}" });
     expect(listed.isError).toBeUndefined();
     expect(listed.result).toMatchObject({ status: "ok", mode: "code" });
