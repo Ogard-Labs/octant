@@ -31,6 +31,12 @@ const DESCRIPTION: Readonly<Record<AgentRunSelectableCreationPosture, string>> =
   off: "A thread does all the work itself. Agents it has already started stay visible.",
 };
 
+// Until a person has set the switch, a thread with Strict on keeps the limit.
+const STRICT_KEEPS_LIMIT =
+  "With Strict on, the row above still counts until you turn this off and on again.";
+const SILENT_PROVIDER =
+  "If its provider stops answering, the agent keeps its place until you cancel it.";
+
 /**
  * Settings › Orchestration › Agents: whether the thread's agent may
  * start helper agents, as the server-authoritative Off / Automatic posture. Reads
@@ -169,7 +175,7 @@ export function AgentRunSettingsPanel(props: {
           </SettingRow>
           <SettingRow
             description="How many agents one thread may have working at the same time."
-            more="Agents waiting for something don't count."
+            more="An agent waiting for room or for another agent does not count. One waiting for your answer does."
             label="At once in one thread"
             scope="app"
             settingId="subagent-concurrency-per-thread"
@@ -206,7 +212,7 @@ export function AgentRunSettingsPanel(props: {
               DEFAULT_AGENT_RUN_WORKING_TIME_MINUTES
             }
             defaultValue={String(DEFAULT_AGENT_RUN_WORKING_TIME_MINUTES)}
-            description="Stops an agent that has worked this long on one try."
+            description="Stops an agent after this long on one try, unless the row below lifts it."
             more="Time spent waiting for you does not count. A change applies from the next try."
             scope="app"
             settingId="subagent-working-minutes"
@@ -226,7 +232,11 @@ export function AgentRunSettingsPanel(props: {
           <SettingRow
             label="No time limit at Full access"
             description="Lets an agent at Full access work for as long as it needs."
-            more="If its provider stops answering, the agent keeps its place until you cancel it."
+            more={
+              settings?.noWorkingTimeLimitAtFullAccess === undefined
+                ? `${STRICT_KEEPS_LIMIT} ${SILENT_PROVIDER}`
+                : SILENT_PROVIDER
+            }
             scope="app"
             settingId="subagent-no-limit-full-access"
           >

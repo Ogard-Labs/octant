@@ -179,8 +179,15 @@ describe("AgentRunSettingsPanel", () => {
     expect(screen.getByRole("spinbutton", { name: "Working minutes per attempt" })).toHaveValue(
       120,
     );
+    expect(
+      screen.getByText("Stops an agent after this long on one try, unless the row below lifts it."),
+    ).toBeInTheDocument();
     const lift = () => screen.getByRole("switch", { name: "No time limit at Full access" });
     expect(lift()).toBeChecked();
+    // On by default, but a thread with Strict on counts only a choice the person made.
+    const strict =
+      /With Strict on, the row above still counts until you turn this off and on again/;
+    expect(screen.getByText(strict)).toBeInTheDocument();
 
     await user.click(lift());
 
@@ -190,6 +197,7 @@ describe("AgentRunSettingsPanel", () => {
       expectedVersion: 1,
     });
     await waitFor(() => expect(lift()).not.toBeChecked());
+    expect(screen.queryByText(strict)).toBeNull();
   });
 
   it("waits 30 minutes for a full provider until a person changes the wait", async () => {
