@@ -3810,7 +3810,11 @@ both themes. The host frames it to what it draws: figures grow until the picture
 is filled, one that holds only figures stands in its middle, and it leaves out
 the artifact's title, since the card names the artifact right under it. A phone
 screen drawn at a page's size was a stamp in the corner of an empty sheet
-(2026-12-28). A Canvas that wears a look is pictured in that look. In dark,
+(2026-12-28). No words in it run into others or past what they belong to: a label
+is cut to the room it has, a figure whose labels share the width grows only as
+far as they keep that room, and a calendar's days stay square. Grown to fill the
+card, a sequence's names and messages lay over each other (2026-12-28). A Canvas
+that wears a look is pictured in that look. In dark,
 whether the app or the system chose it, the picture is dimmed to 78% brightness,
 so an artifact's white page is never the brightest thing on the page, and its
 drawing keeps its own colours (an inset dark well read as a second frame only

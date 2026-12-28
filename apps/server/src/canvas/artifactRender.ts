@@ -24,6 +24,8 @@ import {
 import { layoutCanvasTreemap } from "@octant/domain/canvas-treemap-layout";
 import {
   HEATMAP_COLUMN_LABEL_GUTTER,
+  HEATMAP_DAY_GAP,
+  HEATMAP_DAY_SIZE,
   HEATMAP_ROW_LABEL_GUTTER,
   layoutCanvasHeatmapCalendar,
   layoutCanvasHeatmapMatrix,
@@ -65,6 +67,8 @@ export const ARTIFACT_THUMBNAIL_SIZE = { width: 320, height: 200 } as const;
 export const ARTIFACT_SIDECAR_SIZE = { width: 640, height: 900 } as const;
 const PADDING = 12;
 const ROW_GAP = 8;
+/** The room a label keeps between itself and the next thing on its line. */
+const LABEL_GAP = 5;
 /** The room a page's own title takes over the first block. */
 const TITLE_BAND = 26;
 
@@ -192,21 +196,73 @@ const DASHBOARD_ZOOM = 1.5;
 const PROSE_ZOOM = 1.5;
 /** Drawn at its own size, a figure this close to filling the card is left as it is. */
 const LEAST_ZOOM = 1.1;
+/** The least a figure whose labels share the width still grows, so they are read at 9px. */
+const LABELS_ZOOM = 1.3;
+/** What a label may ask of that width before it is cut: about eighteen letters. */
+const LABEL_ROOM = 72;
 
 /** The largest a card draws a figure, and nothing for prose. */
 function figureZoom(item: PreviewItem): number | undefined {
+  const width = ARTIFACT_THUMBNAIL_SIZE.width - PADDING * 2;
   if (item.kind === "block") {
     // The options of a wide comparison need the whole width for their names.
     if (item.block.kind === "comparison-matrix" && item.block.options.length > 3) return 1;
-    return FIGURE_ZOOM[item.block.kind];
+    // A calendar draws no words, so the days of a few weeks can stand large.
+    if (item.block.kind === "heatmap" && item.block.layout === "calendar") return 4;
+    const most = FIGURE_ZOOM[item.block.kind];
+    const labels = labelsWidth(item.block);
+    return most === undefined || labels === undefined
+      ? most
+      : Math.min(most, Math.max(LABELS_ZOOM, width / labels));
   }
   if (item.kind === "flow") return 1;
-  const width = ARTIFACT_THUMBNAIL_SIZE.width - PADDING * 2;
   const columns = Math.min(item.columns, dashboardColumns(width));
   return Math.min(
     DASHBOARD_ZOOM,
     width / (columns * (DASHBOARD_MIN_COLUMN + DASHBOARD_GAP) - DASHBOARD_GAP),
   );
+}
+
+/** The width a figure needs for the labels it sets side by side, long ones cut. */
+function labelsWidth(block: CanvasBlock): number | undefined {
+  const across = (columns: number, gap: number, widths: ReadonlyArray<number>) =>
+    columns * (Math.min(LABEL_ROOM, Math.max(0, ...widths)) + gap);
+  switch (block.kind) {
+    case "sequence": {
+      const { actors, messages } = drawnSequence(block);
+      return across(actors.length, LABEL_GAP, [
+        ...actors.map((actor) => wordsWidth(actor.label, 7, 600)),
+        ...messages.map((message) => wordsWidth(message.label, 7)),
+      ]);
+    }
+    case "state": {
+      const states = drawnStates(block);
+      return across(
+        states.length,
+        STATE_GAP,
+        states.map((state) => wordsWidth(state.label, 7)),
+      );
+    }
+    case "er": {
+      const entities = drawnEntities(block);
+      return across(
+        entities.length,
+        ENTITY_GAP,
+        entities.map((entity) => wordsWidth(entity.label, 7)),
+      );
+    }
+    case "mindmap":
+      return (
+        MINDMAP_BRANCH_X +
+        across(
+          1,
+          8,
+          drawnMindmap(block).branches.map((branch) => wordsWidth(branch.label, 7)),
+        )
+      );
+    default:
+      return undefined;
+  }
 }
 
 /**
@@ -381,7 +437,7 @@ function drawBlock(
   switch (block.kind) {
     case "heading":
       return {
-        markup: text(PADDING, y + 9, clamp(block.text, 38), 11, palette.ink, 600),
+        markup: text(PADDING, y + 9, fitted(block.text, width, 11, 600), 11, palette.ink, 600),
         height: 12,
       };
     case "rich-text":
@@ -391,7 +447,7 @@ function drawBlock(
       return {
         markup:
           `<rect x="${String(PADDING)}" y="${String(y)}" width="${String(width)}" height="20" rx="3" fill="none" stroke="${palette.muted}" stroke-width="1"/>` +
-          text(PADDING + 6, y + 13, clamp(block.text, titleLength(canvasWidth)), 8, palette.ink),
+          text(PADDING + 6, y + 13, fitted(block.text, width - 12, 8), 8, palette.ink),
         height: 20,
       };
     case "metric":
@@ -399,8 +455,8 @@ function drawBlock(
     case "status":
       return {
         markup:
-          text(PADDING, y + 8, clamp(block.label, 20), 8, palette.muted) +
-          text(PADDING, y + 20, clamp(String(block.value), 14), 13, palette.ink, 600),
+          text(PADDING, y + 8, fitted(block.label, width, 8), 8, palette.muted) +
+          reading(String(block.value), y + 20, width, palette).markup,
         height: 22,
       };
     case "progress":
@@ -421,21 +477,21 @@ function drawBlock(
     case "diagram":
       return diagram(block, y, width, palette);
     case "sequence":
-      return { markup: sequence(block, y, width, palette), height: 64 };
+      return sequence(block, y, width, palette);
     case "state":
-      return { markup: stateMachine(block, y, width, palette), height: 64 };
+      return { markup: stateMachine(block, y, width, palette), height: 34 };
     case "er":
-      return { markup: erThumbnail(block, y, width, palette), height: 60 };
+      return erThumbnail(block, y, width, palette);
     case "swimlane":
-      return { markup: swimlaneThumbnail(block, y, width, palette), height: 56 };
+      return swimlaneThumbnail(block, y, width, palette);
     case "mindmap":
-      return { markup: mindmapThumbnail(block, y, width, palette), height: 54 };
+      return mindmapThumbnail(block, y, width, palette);
     case "mockup":
       return { markup: mockupFrame(block, y, width, palette), height: 48 };
     case "treemap":
       return { markup: treemap(block, y, width, palette), height: CHART_HEIGHT };
     case "heatmap":
-      return { markup: heatmap(block, y, width, palette), height: CHART_HEIGHT };
+      return heatmap(block, y, width, palette);
     case "design":
       return { markup: designFrames(block, y, width, palette), height: 48 };
     case "bar-list":
@@ -1031,7 +1087,7 @@ function diagram(
   const scale = Math.min(1, width / layout.width, maxHeight / layout.height);
   return {
     markup: drawCanvasDiagramLayout(layout, palette, {
-      x: PADDING,
+      x: PADDING + (width - layout.width * scale) / 2,
       y,
       scale,
       label: (value) => value,
@@ -1177,61 +1233,105 @@ export function drawCanvasDiagramLayout(
   return parts.join("");
 }
 
+type SequenceBlock = Extract<CanvasBlock, { readonly kind: "sequence" }>;
+
+/**
+ * What a picture draws of a sequence: its first actors, and the first messages
+ * between them. One to an actor it does not draw is left out, as the board
+ * leaves out one with an end missing.
+ */
+function drawnSequence(block: SequenceBlock) {
+  const actors = block.participants.slice(0, 4);
+  const place = new Map(actors.map((actor, index) => [String(actor.participantId), index]));
+  const messages = block.messages
+    .flatMap(({ label, ...message }) => {
+      const from = place.get(String(message.from));
+      const to = place.get(String(message.to));
+      return from === undefined || to === undefined ? [] : [{ label, from, to }];
+    })
+    .slice(0, 5);
+  return { actors, messages };
+}
+
+/**
+ * A sequence as the board draws it: each name stands over its own lifeline,
+ * and each message between the two lifelines it joins. Words are cut to the
+ * room they have there.
+ */
 function sequence(
-  block: Extract<CanvasBlock, { readonly kind: "sequence" }>,
+  block: SequenceBlock,
   y: number,
   width: number,
   palette: ArtifactThumbnailPalette,
-): string {
-  const participants = block.participants.slice(0, 4);
-  if (participants.length === 0) return lines(y, 2, width, palette);
-  const slot = width / participants.length;
-  const lifelines = participants
-    .map((_participant, index) => {
-      const x = Math.round(PADDING + slot * index + slot / 2);
-      return `<line x1="${String(x)}" y1="${String(y)}" x2="${String(x)}" y2="${String(y + 52)}" stroke="${palette.muted}" stroke-width="1" stroke-dasharray="2 2"/>`;
-    })
-    .join("");
-  const arrows = block.messages.slice(0, 3).map((message, index) => {
-    const from = participants.findIndex(
-      (participant) => String(participant.participantId) === String(message.from),
-    );
-    const to = participants.findIndex(
-      (participant) => String(participant.participantId) === String(message.to),
-    );
-    const fromX = Math.round(PADDING + slot * Math.max(from, 0) + slot / 2);
-    const toX = Math.round(PADDING + slot * Math.max(to, 0) + slot / 2);
-    const lineY = y + 14 + index * 14;
+): DrawnBlock {
+  const { actors, messages } = drawnSequence(block);
+  if (actors.length === 0) return { markup: lines(y, 2, width, palette), height: 20 };
+  const slot = width / actors.length;
+  const height = 17 + Math.max(1, messages.length) * 18;
+  const lifeline = (index: number) => round(PADDING + slot * (index + 0.5));
+  const names = actors.map((actor, index) => {
+    const x = lifeline(index);
     return (
-      `<line x1="${String(fromX)}" y1="${String(lineY)}" x2="${String(toX)}" y2="${String(lineY)}" stroke="${palette.accent}" stroke-width="1.2"/>` +
-      text(Math.min(fromX, toX) + 4, lineY - 2, clamp(message.label, 18), 7, palette.ink)
+      `<line x1="${String(x)}" y1="${String(y + 12)}" x2="${String(x)}" y2="${String(y + height)}" stroke="${palette.muted}" stroke-width="1" stroke-dasharray="2 2"/>` +
+      text(x, y + 7, fitted(actor.label, slot - LABEL_GAP, 7, 600), 7, palette.ink, 600, "middle")
     );
   });
-  const names = participants
-    .map((participant, index) =>
-      text(
-        Math.round(PADDING + slot * index),
-        y + 8,
-        clamp(participant.label, 10),
-        7,
-        palette.ink,
-        600,
-      ),
-    )
-    .join("");
-  return lifelines + arrows.join("") + names;
+  const arrows = messages.map(({ label, from, to }, index) => {
+    const lineY = y + 29 + index * 18;
+    const start = lifeline(from);
+    if (from === to) {
+      // A message to oneself bends back. The last actor's has its room before it.
+      const side = from > 0 && from === actors.length - 1 ? -1 : 1;
+      const room = (actors.length === 1 ? slot / 2 : slot) - LABEL_GAP * 2;
+      return (
+        `<path d="M${String(start)} ${String(lineY - 5)}h${String(side * 6)}v5h${String(side * -6)}" fill="none" stroke="${palette.accent}" stroke-width="1.2"/>` +
+        text(
+          start + side * 9,
+          lineY,
+          fitted(label, room, 7),
+          7,
+          palette.ink,
+          400,
+          side < 0 ? "end" : "start",
+        )
+      );
+    }
+    const end = lifeline(to);
+    const middle = round((start + end) / 2);
+    const words = fitted(label, Math.abs(end - start) - LABEL_GAP, 7);
+    // The lifeline a message passes stops behind its words.
+    const ground = round(wordsWidth(words, 7) + 2);
+    return (
+      `<line x1="${String(start)}" y1="${String(lineY)}" x2="${String(end)}" y2="${String(lineY)}" stroke="${palette.accent}" stroke-width="1.2"/>` +
+      (Math.abs(to - from) < 2
+        ? ""
+        : `<rect x="${String(round(middle - ground / 2))}" y="${String(lineY - 9)}" width="${String(ground)}" height="8" fill="${palette.background}"/>`) +
+      text(middle, lineY - 3, words, 7, palette.ink, 400, "middle")
+    );
+  });
+  return { markup: [...names, ...arrows].join(""), height };
+}
+
+type StateBlock = Extract<CanvasBlock, { readonly kind: "state" }>;
+
+const STATE_GAP = 10;
+
+/** The states a picture draws: the first that stand in no other state. */
+function drawnStates(block: StateBlock) {
+  return block.states.filter((state) => state.parentId === undefined).slice(0, 4);
 }
 
 function stateMachine(
-  block: Extract<CanvasBlock, { readonly kind: "state" }>,
+  block: StateBlock,
   y: number,
   width: number,
   palette: ArtifactThumbnailPalette,
 ): string {
-  const states = block.states.filter((state) => state.parentId === undefined).slice(0, 4);
+  const states = drawnStates(block);
   if (states.length === 0) return lines(y, 2, width, palette);
-  const slot = width / states.length;
-  const boxWidth = Math.max(24, Math.round(slot - 10));
+  const slot = (width + STATE_GAP) / states.length;
+  const boxWidth = Math.max(24, Math.round(slot - STATE_GAP));
+  const isMark = (index: number) => states[index]?.role !== undefined;
   const boxes = states
     .map((state, index) => {
       const x = Math.round(PADDING + index * slot);
@@ -1239,18 +1339,28 @@ function stateMachine(
         state.role === "initial" || state.role === "final"
           ? `<circle cx="${String(x + 8)}" cy="${String(y + 10)}" r="5" fill="${state.role === "initial" ? palette.accent : "none"}" stroke="${palette.accent}" stroke-width="1.2"/>`
           : `<rect x="${String(x)}" y="${String(y)}" width="${String(boxWidth)}" height="18" rx="3" fill="none" stroke="${palette.accent}" stroke-width="0.8"/>`;
-      return mark + text(x, y + 32, clamp(state.label, 12), 7, palette.ink);
+      return mark + text(x, y + 32, fitted(state.label, boxWidth, 7), 7, palette.ink);
     })
     .join("");
   const arrows = block.transitions.slice(0, 3).map((transition, index) => {
     const from = states.findIndex((state) => String(state.stateId) === String(transition.source));
     const to = states.findIndex((state) => String(state.stateId) === String(transition.target));
     if (from < 0 || to < 0) return "";
-    const fromX = Math.round(PADDING + from * slot + boxWidth);
-    const toX = Math.round(PADDING + to * slot);
+    // A round mark is narrower than a box: its line starts and ends at its edge.
+    const fromX = Math.round(PADDING + from * slot + (isMark(from) ? 13 : boxWidth));
+    const toX = Math.round(PADDING + to * slot + (isMark(to) ? 3 : 0));
     return `<line x1="${String(fromX)}" y1="${String(y + 9)}" x2="${String(toX)}" y2="${String(y + 9 + index)}" stroke="${palette.muted}" stroke-width="1"/>`;
   });
   return arrows.join("") + boxes;
+}
+
+type ErBlock = Extract<CanvasBlock, { readonly kind: "er" }>;
+
+const ENTITY_GAP = 12;
+
+/** The entities a picture draws. */
+function drawnEntities(block: ErBlock) {
+  return block.entities.slice(0, 3);
 }
 
 /**
@@ -1258,19 +1368,20 @@ function stateMachine(
  * one connector between the first two, so the picture reads as a data model.
  */
 function erThumbnail(
-  block: Extract<CanvasBlock, { readonly kind: "er" }>,
+  block: ErBlock,
   y: number,
   width: number,
   palette: ArtifactThumbnailPalette,
-): string {
-  const entities = block.entities.slice(0, 3);
-  if (entities.length === 0) return lines(y, 2, width, palette);
-  const slot = width / entities.length;
-  const boxWidth = Math.max(40, Math.round(slot - 12));
+): DrawnBlock {
+  const entities = drawnEntities(block);
+  if (entities.length === 0) return { markup: lines(y, 2, width, palette), height: 20 };
+  const slot = (width + ENTITY_GAP) / entities.length;
+  const boxWidth = Math.max(40, Math.round(slot - ENTITY_GAP));
+  const drawnRows = (entity: (typeof entities)[number]) => Math.min(entity.attributes.length, 3);
   const boxes = entities
     .map((entity, index) => {
       const x = Math.round(PADDING + index * slot);
-      const rows = Math.min(entity.attributes.length, 3);
+      const rows = drawnRows(entity);
       const height = 14 + rows * 8;
       const header = `<rect x="${String(x)}" y="${String(y)}" width="${String(boxWidth)}" height="12" rx="2" fill="${palette.accent}" opacity="0.35"/>`;
       const frame = `<rect x="${String(x)}" y="${String(y)}" width="${String(boxWidth)}" height="${String(height)}" rx="3" fill="none" stroke="${palette.accent}" stroke-width="0.8"/>`;
@@ -1283,100 +1394,131 @@ function erThumbnail(
         header +
         frame +
         attrLines +
-        text(x, y + height + 9, clamp(entity.label, 14), 7, palette.ink)
+        text(x, y + height + 9, fitted(entity.label, boxWidth, 7), 7, palette.ink)
       );
     })
     .join("");
   const connector =
     entities.length > 1
-      ? `<line x1="${String(PADDING + boxWidth)}" y1="${String(y + 12)}" x2="${String(PADDING + slot)}" y2="${String(y + 12)}" stroke="${palette.muted}" stroke-width="1"/>`
+      ? `<line x1="${String(PADDING + boxWidth)}" y1="${String(y + 12)}" x2="${String(round(PADDING + slot))}" y2="${String(y + 12)}" stroke="${palette.muted}" stroke-width="1"/>`
       : "";
-  return connector + boxes;
+  return {
+    markup: connector + boxes,
+    height: 14 + Math.max(...entities.map(drawnRows)) * 8 + 11,
+  };
 }
 
 /**
  * A lane thumbnail: stacked bands with a header column and the lane's first
  * step, so the picture reads as a process handed between owners. The lane and
- * its step are named, clamped, because the bundle's Markdown points readers at
- * this picture.
+ * its step are named, cut to their room, because the bundle's Markdown points
+ * readers at this picture.
  */
 function swimlaneThumbnail(
   block: Extract<CanvasBlock, { readonly kind: "swimlane" }>,
   y: number,
   width: number,
   palette: ArtifactThumbnailPalette,
-): string {
-  const lanes = block.lanes.slice(0, 3);
-  if (lanes.length === 0) return lines(y, 2, width, palette);
+): DrawnBlock {
+  const lanes = block.lanes.slice(0, 3).map((lane) => ({
+    name: lane.label,
+    step: block.steps.find((entry) => String(entry.laneId) === String(lane.laneId))?.label ?? "",
+  }));
   const laneHeight = 16;
-  // A lane's name keeps its room where the picture is drawn narrow.
-  const headerWidth = Math.max(Math.round(width * 0.22), 48);
-  return lanes
+  // The names and the steps set the width of their columns, each to a limit.
+  const names = Math.max(...lanes.map((lane) => wordsWidth(lane.name, 7, 600)));
+  const steps = Math.max(...lanes.map((lane) => wordsWidth(lane.step, 6)));
+  const headerWidth = round(Math.min(width * 0.4, Math.max(width * 0.22, names + 4 + LABEL_GAP)));
+  const stepWidth = round(
+    Math.min(width - headerWidth - 16, Math.max(width * 0.3, steps + 3 + LABEL_GAP)),
+  );
+  const markup = lanes
     .map((lane, index) => {
       const top = y + index * laneHeight;
       const band = `<rect x="${String(PADDING)}" y="${String(top)}" width="${String(width)}" height="${String(laneHeight - 3)}" rx="2" fill="none" stroke="${palette.muted}" opacity="0.7"/>`;
       const divider = `<line x1="${String(PADDING + headerWidth)}" y1="${String(top)}" x2="${String(PADDING + headerWidth)}" y2="${String(top + laneHeight - 3)}" stroke="${palette.muted}" opacity="0.7"/>`;
-      const name = text(PADDING + 4, top + 10, clamp(lane.label, 12), 7, palette.ink, 600);
-      const stepWidth = Math.round(width * 0.3);
+      const name = text(
+        PADDING + 4,
+        top + 10,
+        fitted(lane.name, headerWidth - 4 - LABEL_GAP, 7, 600),
+        7,
+        palette.ink,
+        600,
+      );
       const step = `<rect x="${String(PADDING + headerWidth + 8)}" y="${String(top + 2)}" width="${String(stepWidth)}" height="9" rx="2" fill="${palette.accent}" opacity="0.5"/>`;
-      const firstStep = block.steps.find((entry) => String(entry.laneId) === String(lane.laneId));
-      const stepName =
-        firstStep === undefined
-          ? ""
-          : text(
-              PADDING + headerWidth + 11,
-              top + 9,
-              clamp(firstStep.label, Math.max(4, Math.floor((stepWidth - 6) / 4))),
-              6,
-              palette.ink,
-            );
+      const stepName = text(
+        PADDING + headerWidth + 11,
+        top + 9,
+        fitted(lane.step, stepWidth - 3 - LABEL_GAP, 6),
+        6,
+        palette.ink,
+      );
       return band + divider + name + step + stepName;
     })
     .join("");
+  return { markup, height: lanes.length * laneHeight - 3 };
+}
+
+type MindmapBlock = Extract<CanvasBlock, { readonly kind: "mindmap" }>;
+
+const MINDMAP_ROOT_WIDTH = 70;
+const MINDMAP_BRANCH_X = 90;
+
+/** The root topic a picture draws, and its first branches. */
+function drawnMindmap(block: MindmapBlock) {
+  const root = block.nodes.find((node) => node.parentId === undefined);
+  const branches = block.nodes
+    .filter((node) => root !== undefined && String(node.parentId) === String(root.nodeId))
+    .slice(0, 3);
+  return { root, branches };
 }
 
 /**
  * A mind map thumbnail: a root box with up to three branches to the right, so
  * the picture reads as one topic and its children. Each box carries its topic,
- * clamped, because the bundle's Markdown points readers at this picture.
+ * cut to its room, because the bundle's Markdown points readers at this picture.
  */
 function mindmapThumbnail(
-  block: Extract<CanvasBlock, { readonly kind: "mindmap" }>,
+  block: MindmapBlock,
   y: number,
   width: number,
   palette: ArtifactThumbnailPalette,
-): string {
-  const root = block.nodes.find((node) => node.parentId === undefined);
-  if (root === undefined) return lines(y, 2, width, palette);
-  const children = block.nodes
-    .filter((node) => String(node.parentId) === String(root.nodeId))
-    .slice(0, 3);
-  const rootX = PADDING;
-  const rootY = y + 18;
-  const rootBox = `<rect x="${String(rootX)}" y="${String(rootY)}" width="70" height="16" rx="3" fill="${palette.accent}" opacity="0.45"/>`;
-  const childX = PADDING + 90;
-  const links = children
+): DrawnBlock {
+  const { root, branches } = drawnMindmap(block);
+  if (root === undefined) return { markup: lines(y, 2, width, palette), height: 20 };
+  const height = Math.max(16, branches.length * 16 - 4);
+  const rootY = y + height / 2 - 8;
+  const rootBox = `<rect x="${String(PADDING)}" y="${String(rootY)}" width="${String(MINDMAP_ROOT_WIDTH)}" height="16" rx="3" fill="${palette.accent}" opacity="0.45"/>`;
+  const branchX = PADDING + MINDMAP_BRANCH_X;
+  const links = branches
     .map(
-      (_child, index) =>
-        `<line x1="${String(rootX + 70)}" y1="${String(rootY + 8)}" x2="${String(childX)}" y2="${String(y + 6 + index * 16)}" stroke="${palette.muted}" stroke-width="1"/>`,
+      (_branch, index) =>
+        `<line x1="${String(PADDING + MINDMAP_ROOT_WIDTH)}" y1="${String(rootY + 8)}" x2="${String(branchX)}" y2="${String(y + 6 + index * 16)}" stroke="${palette.muted}" stroke-width="1"/>`,
     )
     .join("");
-  const childWidth = Math.min(120, width - childX);
-  const childBoxes = children
+  const branchWidth = round(Math.max(8, Math.min(120, width - MINDMAP_BRANCH_X)));
+  const branchBoxes = branches
     .map(
-      (child, index) =>
-        `<rect x="${String(childX)}" y="${String(y + index * 16)}" width="${String(childWidth)}" height="12" rx="2" fill="none" stroke="${palette.accent}" stroke-width="1"/>` +
+      (branch, index) =>
+        `<rect x="${String(branchX)}" y="${String(y + index * 16)}" width="${String(branchWidth)}" height="12" rx="2" fill="none" stroke="${palette.accent}" stroke-width="1"/>` +
         text(
-          childX + 4,
+          branchX + 4,
           y + index * 16 + 9,
-          clamp(child.label, Math.max(4, Math.floor((childWidth - 8) / 4))),
+          fitted(branch.label, branchWidth - 8, 7),
           7,
           palette.ink,
         ),
     )
     .join("");
-  const rootLabel = text(rootX + 4, rootY + 11, clamp(root.label, 15), 7, palette.ink, 600);
-  return links + rootBox + rootLabel + childBoxes;
+  const rootLabel = text(
+    PADDING + 4,
+    rootY + 11,
+    fitted(root.label, MINDMAP_ROOT_WIDTH - 8, 7, 600),
+    7,
+    palette.ink,
+    600,
+  );
+  return { markup: links + rootBox + rootLabel + branchBoxes, height };
 }
 
 /**
@@ -1518,7 +1660,7 @@ function heatmap(
   y: number,
   width: number,
   palette: ArtifactThumbnailPalette,
-): string {
+): DrawnBlock {
   if (block.layout === "matrix") {
     // The cells take the whole band: a picture draws no row or column names, so
     // the room the layout keeps for them is laid out past its edge.
@@ -1526,7 +1668,7 @@ function heatmap(
       width: width + HEATMAP_ROW_LABEL_GUTTER,
       height: CHART_HEIGHT + HEATMAP_COLUMN_LABEL_GUTTER,
     });
-    return layout.cells
+    const markup = layout.cells
       .map((cell) =>
         heatCell(
           PADDING + cell.x - HEATMAP_ROW_LABEL_GUTTER,
@@ -1540,17 +1682,28 @@ function heatmap(
         ),
       )
       .join("");
+    return { markup, height: CHART_HEIGHT };
   }
+  // A calendar's days stay square and evenly spaced, so they stand in the middle:
+  // as few or as many weeks as there are, with no room kept for the names of
+  // days. A page has room for them at the size the screen gives them.
   const layout = layoutCanvasHeatmapCalendar(block, { weekStartsOn: 1 });
-  const scaleX = width / Math.max(1, layout.width);
-  const scaleY = CHART_HEIGHT / Math.max(1, layout.height);
-  return layout.days
+  const room = width / layout.weeks;
+  const across = Math.min(
+    width > ARTIFACT_THUMBNAIL_SIZE.width ? HEATMAP_DAY_SIZE + HEATMAP_DAY_GAP : 6,
+    room < 1 ? room : Math.floor(room),
+  );
+  const down = Math.max(6, across);
+  const left = PADDING + (width - layout.weeks * across) / 2;
+  // Of each step, about four parts are the day and one is the gap after it.
+  const box = (step: number) => Math.min(step, step * 0.8 + 1);
+  const markup = layout.days
     .map((day) =>
       heatCell(
-        PADDING + day.x * scaleX,
-        y + day.y * scaleY,
-        day.width * scaleX,
-        day.height * scaleY,
+        left + day.week * across,
+        y + day.weekday * down,
+        box(across),
+        box(down),
         day.value,
         layout.domain.min,
         layout.domain.max,
@@ -1558,6 +1711,7 @@ function heatmap(
       ),
     )
     .join("");
+  return { markup, height: 7 * down - 1 };
 }
 
 function heatCell(
@@ -1572,14 +1726,30 @@ function heatCell(
 ): string {
   const left = String(round(x));
   const top = String(round(y));
-  const boxWidth = String(Math.max(1, round(width - 1)));
-  const boxHeight = String(Math.max(1, round(height - 1)));
+  const boxWidth = Math.max(1, round(width - 1));
+  const boxHeight = Math.max(1, round(height - 1));
+  const box = `<rect x="${left}" y="${top}" width="${String(boxWidth)}" height="${String(boxHeight)}"`;
   if (value === undefined) {
-    return `<rect x="${left}" y="${top}" width="${boxWidth}" height="${boxHeight}" fill="none" stroke="${palette.muted}" stroke-dasharray="2 2"/>`;
+    // A small cell is drawn larger on the card, and its dashes with it.
+    const dashes =
+      Math.min(boxWidth, boxHeight) < 8
+        ? `stroke-width="0.5" stroke-dasharray="1 1"`
+        : `stroke-dasharray="2 2"`;
+    return `${box} fill="none" stroke="${palette.muted}" ${dashes}/>`;
   }
   const span = max - min;
   const ratio = span > 0 ? (value - min) / span : 0.5;
-  return `<rect x="${left}" y="${top}" width="${boxWidth}" height="${boxHeight}" fill="${palette.accent}" opacity="${opacityFor(0.2 + 0.65 * clampUnit(ratio))}"/>`;
+  return `${box} fill="${palette.accent}" opacity="${opacityFor(0.2 + 0.65 * clampUnit(ratio))}"/>`;
+}
+
+/** What a metric or a status says, set smaller where its room is short before it is cut. */
+function reading(value: string, y: number, width: number, palette: ArtifactThumbnailPalette) {
+  const size = wordsWidth(value, 13, 600) <= width ? 13 : 10;
+  const words = fitted(value, width, size, 600);
+  return {
+    markup: text(PADDING, y, words, size, palette.ink, 600),
+    width: wordsWidth(words, size, 600),
+  };
 }
 
 /**
@@ -1593,16 +1763,19 @@ function metric(
   width: number,
   palette: ArtifactThumbnailPalette,
 ): string {
+  const value = reading(String(block.value), y + 20, width, palette);
   const parts = [
-    text(PADDING, y + 8, clamp(block.label, 20), 8, palette.muted),
-    text(PADDING, y + 20, clamp(String(block.value), 14), 13, palette.ink, 600),
+    text(PADDING, y + 8, fitted(block.label, width, 8), 8, palette.muted),
+    value.markup,
   ];
   if (block.caption !== undefined) {
-    parts.push(text(PADDING, y + 28, clamp(block.caption, titleLength(width)), 7, palette.muted));
+    parts.push(text(PADDING, y + 28, fitted(block.caption, width, 7), 7, palette.muted));
   }
   const spark = block.sparkline;
-  if (spark !== undefined && spark.length >= 2) {
-    const sparkWidth = Math.min(80, Math.max(24, Math.round(width / 3)));
+  const sparkWidth = Math.min(80, Math.max(24, Math.round(width / 3)));
+  // The number comes first: a line that would run into it is left out.
+  const beside = value.width + LABEL_GAP + sparkWidth <= width;
+  if (spark !== undefined && spark.length >= 2 && beside) {
     parts.push(sparkline(spark, PADDING + width - sparkWidth, y + 9, sparkWidth, 11, palette));
   }
   return parts.join("");
@@ -1656,7 +1829,10 @@ function barList(
 ): string {
   const layout = layoutCanvasBarList(block, { limit: BAR_LIST_DEFAULT_VISIBLE_ROWS });
   const labelWidth = Math.round(width * 0.46);
-  const valueWidth = Math.round(width * 0.18);
+  const values = layout.rows.map((row) =>
+    wordsWidth(formatCanvasNumber(row.value, block.format), 7),
+  );
+  const valueWidth = Math.round(Math.min(width * 0.36, Math.max(width * 0.18, ...values)));
   const barX = PADDING + labelWidth + 4;
   const barWidth = Math.max(8, width - labelWidth - valueWidth - 12);
   return layout.rows
@@ -1664,17 +1840,11 @@ function barList(
       const top = y + index * BAR_LIST_ROW_HEIGHT;
       const filled = Math.max(1, Math.round(barWidth * row.fraction));
       const bar = `<rect x="${String(round(barX))}" y="${String(round(top + (BAR_LIST_ROW_HEIGHT - BAR_LIST_BAR_HEIGHT) / 2))}" width="${String(filled)}" height="${String(BAR_LIST_BAR_HEIGHT)}" rx="${String(CHART_BAR_RADIUS)}" fill="${palette.accent}" opacity="${opacityFor(0.3 + 0.6 * row.fraction)}"/>`;
-      const label = text(
-        PADDING,
-        top + 7,
-        clamp(row.label, Math.max(6, Math.floor(labelWidth / 5))),
-        7,
-        palette.ink,
-      );
+      const label = text(PADDING, top + 7, fitted(row.label, labelWidth, 7), 7, palette.ink);
       const value = text(
         round(PADDING + width - valueWidth),
         top + 7,
-        clamp(formatCanvasNumber(row.value, block.format), 12),
+        fitted(formatCanvasNumber(row.value, block.format), valueWidth, 7),
         7,
         palette.muted,
       );
@@ -1736,7 +1906,7 @@ function comparisonMatrix(
       text(
         round(columnX(index) + 3),
         y + 7,
-        clamp(option.label, Math.max(3, Math.floor(column / 5))),
+        fitted(option.label, column - LABEL_GAP, 7, 600),
         7,
         palette.ink,
         600,
@@ -1746,13 +1916,7 @@ function comparisonMatrix(
   rows.forEach((row, rowIndex) => {
     const top = y + (rowIndex + 1) * MATRIX_ROW_HEIGHT;
     parts.push(
-      text(
-        PADDING,
-        top + 7,
-        clamp(row.label, Math.max(6, Math.floor(labelWidth / 5))),
-        7,
-        palette.ink,
-      ),
+      text(PADDING, top + 7, fitted(row.label, labelWidth - LABEL_GAP, 7), 7, palette.ink),
     );
     columnIndexes
       .flatMap((optionIndex) => row.cells[optionIndex] ?? [])
@@ -1967,9 +2131,61 @@ function text(
   size: number,
   fill: string,
   weight = 400,
+  anchor: "start" | "middle" | "end" = "start",
 ): string {
   if (value.length === 0) return "";
-  return `<text x="${String(x)}" y="${String(y)}" font-size="${String(size)}" font-weight="${String(weight)}" fill="${fill}">${escapeXml(value)}</text>`;
+  const from = anchor === "start" ? "" : ` text-anchor="${anchor}"`;
+  return `<text x="${String(x)}" y="${String(y)}" font-size="${String(size)}" font-weight="${String(weight)}" fill="${fill}"${from}>${escapeXml(value)}</text>`;
+}
+
+/** How wide letters are in the interface face, as a share of their size. */
+const LETTER_WIDTHS: ReadonlyMap<string, number> = new Map(
+  (
+    [
+      [" ijlI|", 0.3],
+      [".,:;'’!/", 0.34],
+      ["frt()[]", 0.42],
+      ["1-", 0.5],
+      ["acksvxyzJTY7?", 0.58],
+      ["ehnouEFLV", 0.62],
+      ["bdgpq02345689PS", 0.67],
+      ["ABKRXZ", 0.71],
+      ["CDU&", 0.76],
+      ["wGHNOQ", 0.8],
+      ["mMW@%…—→", 0.95],
+    ] as const
+  ).flatMap(([letters, width]) => [...letters].map((letter) => [letter, width] as const)),
+);
+
+/**
+ * About how wide words are drawn, and rather a little over than under. The host
+ * cannot measure them, and letters differ enough to matter: five capitals can
+ * need the room of eight small letters, and a letter of a wide script stands on
+ * a whole square.
+ */
+function wordsWidth(value: string, size: number, weight = 400): number {
+  let ems = 0;
+  for (const letter of value) {
+    ems +=
+      LETTER_WIDTHS.get(letter) ??
+      (letter >= "\u2e80" ? 0.99 : /\p{Lu}/u.test(letter) ? 0.76 : 0.66);
+  }
+  // Small bold letters are set wider; large ones are not.
+  return ems * size * (weight > 400 && size < 10 ? 1.05 : 1);
+}
+
+/** Words on one line, cut to the room they have, so none runs into what stands beside it. */
+function fitted(value: string, room: number, size: number, weight = 400): string {
+  const words = value.replace(/\s+/g, " ").trim();
+  // Places are rounded, so half a unit over still fits.
+  const fits = (line: string) => wordsWidth(line, size, weight) <= room + 0.5;
+  if (fits(words)) return words;
+  let kept = "";
+  for (const letter of words) {
+    if (!fits(`${kept}${letter}…`)) break;
+    kept += letter;
+  }
+  return `${kept.trimEnd()}…`;
 }
 
 function clamp(value: string, maximum: number): string {
