@@ -73,7 +73,7 @@ describe("a helper's question steered into its parent's running turn", () => {
       events: [
         {
           eventId: uuid() as never,
-          eventName: "work.turn-accepted@1",
+          eventName: "thread.folder.turn-accepted@1",
           eventVersion: 1,
           correlationId: uuid() as never,
           actor: { kind: "system", actorId: ids.actor },

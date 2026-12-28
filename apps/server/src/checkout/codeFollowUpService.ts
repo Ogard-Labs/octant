@@ -41,7 +41,7 @@ const decodeCorrelationId = Schema.decodeUnknownSync(CorrelationId);
 const decodeEventId = Schema.decodeUnknownSync(EventId);
 const decodeTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
 
-const FOLLOW_UP_EVENT = "code.follow-up-updated@1";
+const FOLLOW_UP_EVENT = "thread.checkout.follow-up-updated@1";
 
 /**
  * An edge-derived automatic follow-up trigger observed from the live Code

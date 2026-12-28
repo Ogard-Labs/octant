@@ -98,7 +98,7 @@ export async function startStreamingTurns({
         events: [
           {
             eventId: randomUUID(),
-            eventName: "work.turn-accepted@1",
+            eventName: "thread.folder.turn-accepted@1",
             eventVersion: 1,
             correlationId: randomUUID(),
             actor,

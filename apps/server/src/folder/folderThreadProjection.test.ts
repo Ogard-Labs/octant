@@ -326,7 +326,7 @@ describe("Folder thread list refreshes", () => {
               {
                 globalSequence: 1,
                 aggregateType: "work-project-conversation",
-                eventName: "work.project-conversation-bound@1",
+                eventName: "folder.project-conversation-bound@1",
                 eventVersion: 1,
                 payload: {
                   projectId: ids.project,

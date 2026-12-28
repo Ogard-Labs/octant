@@ -483,7 +483,7 @@ export function damageIsProjectionOnly(verification: DatabaseVerification): bool
 export function rebuildAll(input: RebuildInput): RebuildResult {
   // The folder turn projection lives in memory and rebuilds at each start; a
   // full rebuild drops its snapshot so that start replays the journal whole.
-  input.connection.prepare("DELETE FROM work_turn_projection_snapshot").run();
+  input.connection.prepare("DELETE FROM folder_turn_projection_snapshot").run();
   const ordered = orderByDependencies(input.projections.all());
   const authoritative = ordered.filter((projection) => projection.derived !== true);
   rebuildProjections({

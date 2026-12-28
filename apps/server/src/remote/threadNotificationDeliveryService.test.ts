@@ -186,7 +186,7 @@ type Shape<T> =
 
 const facts = {
   folderlessQuestion: (requestId: string, questionIndex?: number) =>
-    committed("chat.attempt-updated@1", {
+    committed("thread.text.attempt-updated@1", {
       kind: "attempt-updated",
       attempt: {
         id: "a0000000-0000-4000-8000-000000000001",
@@ -202,7 +202,7 @@ const facts = {
     attemptId = "a0000000-0000-4000-8000-000000000001",
     threadId = folderlessThread,
   ) =>
-    committed("chat.attempt-updated@1", {
+    committed("thread.text.attempt-updated@1", {
       kind: "attempt-updated",
       attempt: { id: attemptId, threadId, outcome: "completed" },
     } satisfies Shape<FolderlessAttemptUpdated>),
@@ -216,14 +216,14 @@ const facts = {
       folderlessThread,
     ),
   workFailed: () =>
-    committed("work.turn-updated@1", {
+    committed("thread.folder.turn-updated@1", {
       kind: "turn-updated",
       threadId: folderThread,
       turnId: "f0000000-0000-4000-8000-000000000001",
       status: "failed",
     } satisfies Shape<FolderTurnUpdated>),
   workCarried: () =>
-    committed("work.turn-updated@1", {
+    committed("thread.folder.turn-updated@1", {
       kind: "turn-updated",
       carried: true,
       threadId: folderThread,
@@ -231,7 +231,7 @@ const facts = {
       status: "completed",
     } satisfies Shape<FolderTurnUpdated>),
   workApproval: () =>
-    committed("work.request-recorded@1", {
+    committed("thread.folder.request-recorded@1", {
       kind: "requested",
       request: {
         requestId: "f1000000-0000-4000-8000-000000000001",
@@ -240,7 +240,7 @@ const facts = {
       },
     } satisfies Shape<WorkRequestFrame>),
   codeWaiting: () =>
-    committed("code.runtime-work-updated@1", {
+    committed("thread.checkout.runtime-work-updated@1", {
       kind: "runtime-work-updated",
       work: {
         id: "e1000000-0000-4000-8000-000000000001",
@@ -250,7 +250,7 @@ const facts = {
       },
     } satisfies Shape<CheckoutRuntimeWorkUpdated>),
   codeApproval: (approvalId = "e2000000-0000-4000-8000-000000000001") =>
-    committed("code.operation-event-recorded@1", {
+    committed("thread.checkout.operation-event-recorded@1", {
       threadId: checkoutThread,
       operationId: "e1000000-0000-4000-8000-000000000001",
       cursor: 4,
@@ -261,7 +261,7 @@ const facts = {
     operationId = "e1000000-0000-4000-8000-000000000001",
     cursor = 5,
   ) =>
-    committed("code.operation-event-recorded@1", {
+    committed("thread.checkout.operation-event-recorded@1", {
       threadId: checkoutThread,
       operationId,
       cursor,
@@ -832,7 +832,7 @@ describe("ordinary-thread notifications", () => {
     });
     register(phone);
     service.onCommittedAppend(
-      committed("work.turn-updated@1", {
+      committed("thread.folder.turn-updated@1", {
         kind: "turn-updated",
         threadId: folderThread,
         turnId,
@@ -897,7 +897,7 @@ describe("ordinary-thread notifications", () => {
       now,
     );
     const result = (verdict: string) =>
-      committed("code.operation-event-recorded@1", {
+      committed("thread.checkout.operation-event-recorded@1", {
         threadId: checkoutThread,
         event: {
           kind: "operation-result",

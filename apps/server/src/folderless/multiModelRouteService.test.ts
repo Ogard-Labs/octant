@@ -162,7 +162,7 @@ describe("MultiModelRouteService", () => {
     const persisted = service.readDecision(decision.turnId);
     expect(persisted).toEqual(decision);
     const row = persistence.connection
-      .prepare("SELECT thread_id FROM chat_turn_route_projection WHERE turn_id = ?")
+      .prepare("SELECT thread_id FROM text_turn_route_projection WHERE turn_id = ?")
       .get(ids.turn) as { readonly thread_id: string } | undefined;
     expect(row?.thread_id).toBe(ids.thread);
   });

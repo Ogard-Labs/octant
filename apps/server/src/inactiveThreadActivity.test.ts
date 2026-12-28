@@ -12,11 +12,11 @@ function database() {
   connection.exec(`
     CREATE TABLE event_journal (global_sequence INTEGER PRIMARY KEY, occurred_at TEXT NOT NULL);
     CREATE TABLE checkout_activity_projection (thread_id TEXT PRIMARY KEY, last_sequence INTEGER NOT NULL, last_turn_at TEXT);
-    CREATE TABLE chat_attempt_projection (attempt_id TEXT PRIMARY KEY, thread_id TEXT NOT NULL, last_sequence INTEGER NOT NULL);
+    CREATE TABLE text_attempt_projection (attempt_id TEXT PRIMARY KEY, thread_id TEXT NOT NULL, last_sequence INTEGER NOT NULL);
     INSERT INTO event_journal VALUES (1, '2026-09-01T10:00:00.000Z'), (2, '2026-09-05T10:00:00.000Z'), (3, '2026-09-09T10:00:00.000Z');
     INSERT INTO checkout_activity_projection VALUES
       ('code-a', 3, '2026-09-05T10:00:00.000Z'), ('code-b', 3, '2026-09-09T10:00:00.000Z'), ('code-looked-at', 3, NULL);
-    INSERT INTO chat_attempt_projection VALUES ('one', 'chat-a', 1), ('two', 'chat-a', 3), ('three', 'chat-b', 2);
+    INSERT INTO text_attempt_projection VALUES ('one', 'chat-a', 1), ('two', 'chat-a', 3), ('three', 'chat-b', 2);
   `);
   return connection;
 }

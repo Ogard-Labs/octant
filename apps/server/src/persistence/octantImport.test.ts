@@ -222,7 +222,7 @@ function setChatModel(store: Store, model: string): void {
     version,
     updatedAt: now,
   } as FolderlessSettings;
-  append(store, "chat-settings", FOLDERLESS_SETTINGS_AGGREGATE_ID, "chat.settings-updated@1", {
+  append(store, "text-settings", FOLDERLESS_SETTINGS_AGGREGATE_ID, "text.settings-updated@1", {
     kind: "settings-updated",
     settings,
   });
@@ -636,7 +636,7 @@ describe("importing Octant's data into Nightly", () => {
     const body = "What Octant's thread said.";
     octant.connection
       .prepare(
-        `INSERT INTO chat_content_store (content_id, thread_id, content_role, body_text, digest, byte_length)
+        `INSERT INTO text_content_store (content_id, thread_id, content_role, body_text, digest, byte_length)
          VALUES (?, ?, 'user', ?, ?, ?)`,
       )
       .run(
@@ -656,7 +656,7 @@ describe("importing Octant's data into Nightly", () => {
     const store = openStore(paths.nightly);
     try {
       const rows = store.connection
-        .prepare("SELECT content_id, thread_id, body_text FROM chat_content_store")
+        .prepare("SELECT content_id, thread_id, body_text FROM text_content_store")
         .all() as ReadonlyArray<{
         readonly content_id: string;
         readonly thread_id: string;
@@ -1167,7 +1167,7 @@ describe("importing Octant's data into Nightly", () => {
     let octant = openStore(paths.octant);
     const checkoutId = "0c7a0000-0000-4000-8000-000000000701";
     const observe = (store: Store, availability: "available" | "waiting") =>
-      append(store, "code-checkout", checkoutId, "code.checkout-observed@1", {
+      append(store, "code-checkout", checkoutId, "checkout.observed@1", {
         kind: "checkout-observed",
         checkout: {
           id: checkoutId,
@@ -1275,7 +1275,7 @@ describe("importing Octant's data into Nightly", () => {
         events: [
           {
             eventId: randomUUID(),
-            eventName: "chat.turn-created@1",
+            eventName: "thread.text.turn-created@1",
             eventVersion: 1,
             correlationId: randomUUID(),
             actor,
@@ -1324,7 +1324,7 @@ describe("importing Octant's data into Nightly", () => {
       },
     );
     const requestId = "0c7a0000-0000-4000-8000-000000000a11";
-    append(octant, "work-turn", requestId, "work.turn-accepted@1", {
+    append(octant, "work-turn", requestId, "thread.folder.turn-accepted@1", {
       kind: "turn-accepted",
       requestId,
       threadId: "0c7a0000-0000-4000-8000-000000000a12",

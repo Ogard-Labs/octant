@@ -8,7 +8,7 @@ import type { SqliteConnection } from "./sqlitePort";
 const OFF_BY_DEFAULT_SINCE = Date.parse("2026-12-08T11:24:29.000Z");
 
 const CHECKOUT_SETTINGS = {
-  aggregateType: "code-settings",
+  aggregateType: "checkout-settings",
   aggregateId: String(CHECKOUT_SETTINGS_AGGREGATE_ID),
 } as const;
 
@@ -40,7 +40,7 @@ export function releaseInheritedGitRequirement(input: {
     events: [
       {
         eventId: randomUUID(),
-        eventName: "code.settings-updated@1",
+        eventName: "checkout.settings-updated@1",
         eventVersion: 1,
         correlationId: randomUUID(),
         actor: { kind: "system", actorId: "00000000-0000-4000-8000-000000000021" },

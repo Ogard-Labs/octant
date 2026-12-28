@@ -25,7 +25,10 @@ export function codeReplyBurstOf(
   event: EventEnvelope,
   writesFor: ReadonlySet<string>,
 ): CodeReplyBurst | "writes-nothing" | undefined {
-  if (event.eventName !== "code.operation-event-recorded@1" || event.eventVersion !== 1) {
+  if (
+    event.eventName !== "thread.checkout.operation-event-recorded@1" ||
+    event.eventVersion !== 1
+  ) {
     return undefined;
   }
   let frame: ReturnType<typeof decodeCodeOperationEventFrame>;
@@ -84,7 +87,7 @@ export function readBurstTexts(
   const rows = connection
     .prepare(`
       SELECT content_id, body_text, digest, byte_length
-      FROM code_evidence_content_store
+      FROM checkout_evidence_content_store
       WHERE content_id IN (SELECT value FROM json_each(?))
     `)
     .all(JSON.stringify([...new Set(bursts.map((burst) => String(burst.content.contentId)))]));

@@ -640,8 +640,8 @@ async function moveWork(
               aggregate: { aggregateType: "work-turn", aggregateId: requestId },
               expectedVersion: 0,
               events: [
-                event("work.turn-accepted@1", { ...accepted, kind: "turn-accepted" }),
-                event("work.turn-updated@1", {
+                event("thread.folder.turn-accepted@1", { ...accepted, kind: "turn-accepted" }),
+                event("thread.folder.turn-updated@1", {
                   kind: "turn-updated",
                   threadId,
                   requestId,
@@ -810,7 +810,7 @@ async function moveWork(
             expect(moveHead(b.journal, INCOMING_MOVE, move.moveId)?.record.phase).toBe("cancelled");
             expect(
               b.connection
-                .prepare("SELECT count(*) AS n FROM chat_content_store WHERE thread_id=?")
+                .prepare("SELECT count(*) AS n FROM text_content_store WHERE thread_id=?")
                 .get(staged.destinationThreadId),
             ).toEqual({ n: 0 });
             expect(
@@ -921,7 +921,7 @@ async function moveWork(
             return;
           }
           const count = () =>
-            b.connection.prepare("SELECT count(*) AS n FROM chat_content_store").get();
+            b.connection.prepare("SELECT count(*) AS n FROM text_content_store").get();
           const start = Date.now();
           const keep = async (id: string, index: number, revision = move.revision) =>
             destination.receive(source.id, {
@@ -1317,7 +1317,7 @@ async function moveWork(
           expect(receipt).toMatchObject({ status: "pending", canCancel: true });
           const count = (db: PersistenceService) =>
             db.connection
-              .prepare("SELECT content_id FROM chat_content_store WHERE content_role='move-note'")
+              .prepare("SELECT content_id FROM text_content_store WHERE content_role='move-note'")
               .all().length;
           expect([count(a), count(b)]).toEqual([1, 1]);
           const restarted = sender();

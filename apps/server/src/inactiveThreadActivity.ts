@@ -66,7 +66,7 @@ export function readFolderlessThreadActivityTimes(connection: Reader): ReadonlyM
   return times(
     connection,
     `SELECT attempt.thread_id AS thread_id, MAX(journal.occurred_at) AS occurred_at
-       FROM chat_attempt_projection AS attempt
+       FROM text_attempt_projection AS attempt
        JOIN event_journal AS journal ON journal.global_sequence = attempt.last_sequence
       GROUP BY attempt.thread_id`,
   );
@@ -80,7 +80,7 @@ export function readFolderlessThreadActivityTime(
   return time(
     connection,
     `SELECT MAX(journal.occurred_at) AS occurred_at
-       FROM chat_attempt_projection AS attempt
+       FROM text_attempt_projection AS attempt
        JOIN event_journal AS journal ON journal.global_sequence = attempt.last_sequence
       WHERE attempt.thread_id = ?`,
     threadId,

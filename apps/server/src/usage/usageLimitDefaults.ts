@@ -155,7 +155,7 @@ export interface UsageLimitDefaultsOptions {
 /** The usage-limit stop an event journals, if it journals one. */
 export function usageLimitStopOf(event: EventEnvelope): UsageLimitStop | undefined {
   switch (event.eventName) {
-    case "chat.attempt-updated@1": {
+    case "thread.text.attempt-updated@1": {
       const { attempt } = decodeFolderlessAttemptUpdated(event.payload);
       if (attempt.outcome !== "waiting" || attempt.usageLimit === undefined) return undefined;
       return {
@@ -166,7 +166,7 @@ export function usageLimitStopOf(event: EventEnvelope): UsageLimitStop | undefin
         usageLimit: attempt.usageLimit,
       };
     }
-    case "work.turn-updated@1": {
+    case "thread.folder.turn-updated@1": {
       const updated = decodeFolderTurnUpdated(event.payload);
       if (updated.status !== "waiting" || updated.failure?.usageLimit === undefined) {
         return undefined;
@@ -178,7 +178,7 @@ export function usageLimitStopOf(event: EventEnvelope): UsageLimitStop | undefin
         usageLimit: updated.failure.usageLimit,
       };
     }
-    case "code.operation-event-recorded@1": {
+    case "thread.checkout.operation-event-recorded@1": {
       const frame = decodeCodeOperationEventFrame(event.payload);
       // A running turn that stops journals an `operation-state`; a start that
       // stopped before running answers with a result.

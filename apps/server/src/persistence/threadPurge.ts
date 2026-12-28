@@ -877,12 +877,12 @@ function purgeDerivedContent(
   if (mode === THREAD_ROUTE.checkout) {
     const contentIds = connection
       .prepare(
-        `SELECT content_id FROM code_file_projection WHERE thread_id = ? AND content_id IS NOT NULL`,
+        `SELECT content_id FROM checkout_file_projection WHERE thread_id = ? AND content_id IS NOT NULL`,
       )
       .all(threadId) as ReadonlyArray<{ readonly content_id: string }>;
     for (const row of contentIds) {
       connection
-        .prepare(`DELETE FROM code_evidence_content_store WHERE content_id = ?`)
+        .prepare(`DELETE FROM checkout_evidence_content_store WHERE content_id = ?`)
         .run(row.content_id);
     }
   }

@@ -92,16 +92,19 @@ export type PullRequestSwitchKind = typeof PullRequestSwitchKind.Type;
 /** Aggregate type for every linked pull-request identity journal stream. */
 export const CODE_PULL_REQUEST_LINK_AGGREGATE = "code-pull-request-link";
 
-export const CODE_PULL_REQUEST_LINK_CREATED = "code.pull-request-link-created@1";
+export const CODE_PULL_REQUEST_LINK_CREATED = "checkout.pull-request-link-created@1";
 /** A link whose repository `@1` cannot hold, such as a nested GitLab path. */
-export const CODE_PULL_REQUEST_LINK_CREATED_V2 = "code.pull-request-link-created@2";
-export const CODE_PULL_REQUEST_LINK_THREAD_ATTACHED = "code.pull-request-link-thread-attached@1";
+export const CODE_PULL_REQUEST_LINK_CREATED_V2 = "checkout.pull-request-link-created@2";
+export const CODE_PULL_REQUEST_LINK_THREAD_ATTACHED =
+  "checkout.pull-request-link-thread-attached@1";
 export const CODE_PULL_REQUEST_LINK_FORGE_IDS_BACKFILLED =
-  "code.pull-request-link-forge-ids-backfilled@1";
-export const CODE_PULL_REQUEST_LINK_DISPLAY_UPDATED = "code.pull-request-link-display-updated@1";
+  "checkout.pull-request-link-forge-ids-backfilled@1";
+export const CODE_PULL_REQUEST_LINK_DISPLAY_UPDATED =
+  "checkout.pull-request-link-display-updated@1";
 /** A display update whose path `@1` cannot hold. A link never changes forge or host. */
-export const CODE_PULL_REQUEST_LINK_DISPLAY_UPDATED_V2 = "code.pull-request-link-display-updated@2";
-export const CODE_PULL_REQUEST_LINK_MERGED_INTO = "code.pull-request-link-merged-into@1";
+export const CODE_PULL_REQUEST_LINK_DISPLAY_UPDATED_V2 =
+  "checkout.pull-request-link-display-updated@2";
+export const CODE_PULL_REQUEST_LINK_MERGED_INTO = "checkout.pull-request-link-merged-into@1";
 
 /**
  * First journal record of a linked pull request on github.com or a GitHub

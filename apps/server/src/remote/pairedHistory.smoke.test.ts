@@ -116,7 +116,7 @@ function seedChat(persistence: PersistenceService) {
           aggregate,
           expectedVersion: sequence,
           events: [
-            pending("chat.turn-created@1", {
+            pending("thread.text.turn-created@1", {
               kind: "turn-created",
               turn: {
                 id: randomUUID(),
@@ -252,7 +252,7 @@ function seedProjectHistory(persistence: PersistenceService, total: number) {
     const response = projectReply(sequence);
     const requestId = randomUUID();
     const turnId = randomUUID();
-    append("work-turn", requestId, 0, "work.turn-accepted@1", {
+    append("work-turn", requestId, 0, "thread.folder.turn-accepted@1", {
       kind: "turn-accepted",
       requestId,
       threadId: work,
@@ -280,7 +280,7 @@ function seedProjectHistory(persistence: PersistenceService, total: number) {
       },
       acceptedAt: now,
     });
-    append("work-turn", requestId, 1, "work.turn-updated@1", {
+    append("work-turn", requestId, 1, "thread.folder.turn-updated@1", {
       kind: "turn-updated",
       requestId,
       threadId: work,

@@ -803,7 +803,7 @@ describe("Project terminals", () => {
     ]);
     expect(events()).toEqual([
       {
-        name: "code.project-terminal-started@1",
+        name: "checkout.project-terminal-started@1",
         payload: expect.objectContaining({
           projectId: ids.project,
           terminalId: ids.terminal,
@@ -987,8 +987,8 @@ describe("Project terminals", () => {
       expect(refusal(stolen)).toBe("unauthorized");
       expect(terminals.writes).toEqual(["ls\r"]);
       expect(actors(journal)).toEqual([
-        { name: "code.project-terminal-started@1", actor: deviceActor },
-        { name: "code.project-terminal-ended@1", actor: deviceActor },
+        { name: "checkout.project-terminal-started@1", actor: deviceActor },
+        { name: "checkout.project-terminal-ended@1", actor: deviceActor },
       ]);
     });
 
@@ -1081,8 +1081,8 @@ describe("Project terminals", () => {
       await service.settleAuthorities();
       expect(terminals.terminated).toEqual([ids.terminal]);
       expect(actors(journal)).toEqual([
-        { name: "code.project-terminal-started@1", actor: deviceActor },
-        { name: "code.project-terminal-ended@1", actor: deviceActor },
+        { name: "checkout.project-terminal-started@1", actor: deviceActor },
+        { name: "checkout.project-terminal-ended@1", actor: deviceActor },
       ]);
     });
 
@@ -1099,7 +1099,9 @@ describe("Project terminals", () => {
         await vi.advanceTimersByTimeAsync(60 * 60_000);
 
         expect(terminals.terminated).toEqual([]);
-        expect(events().map((event) => event.name)).toEqual(["code.project-terminal-started@1"]);
+        expect(events().map((event) => event.name)).toEqual([
+          "checkout.project-terminal-started@1",
+        ]);
         expect(
           await service.execute(deviceScope, "local-window", {
             kind: "read-output",
@@ -1161,7 +1163,7 @@ describe("Project terminals", () => {
         await vi.advanceTimersByTimeAsync(90_000);
         expect(terminals.terminated).toEqual([ids.terminal]);
         expect(journaled(journal).at(-1)).toMatchObject({
-          name: "code.project-terminal-ended@1",
+          name: "checkout.project-terminal-ended@1",
           payload: { reason: "transport-lost" },
         });
       } finally {
@@ -1184,11 +1186,11 @@ describe("Project terminals", () => {
 
         expect(terminals.terminated).toEqual([ids.terminal]);
         expect(journaled(journal).at(-1)).toMatchObject({
-          name: "code.project-terminal-ended@1",
+          name: "checkout.project-terminal-ended@1",
           payload: { reason: "authority-revoked" },
         });
         expect(actors(journal).at(-1)).toEqual({
-          name: "code.project-terminal-ended@1",
+          name: "checkout.project-terminal-ended@1",
           actor: deviceActor,
         });
       } finally {
@@ -1395,8 +1397,8 @@ describe("Project terminals", () => {
       expect(started).toMatchObject({ kind: "project-terminal", terminal: { state: "running" } });
       ok.terminals.exit(ids.terminal, 0);
       expect(actors(ok.journal)).toEqual([
-        { name: "code.project-terminal-started@1", actor: deviceActor },
-        { name: "code.project-terminal-ended@1", actor: deviceActor },
+        { name: "checkout.project-terminal-started@1", actor: deviceActor },
+        { name: "checkout.project-terminal-ended@1", actor: deviceActor },
       ]);
 
       const failed = harness({
@@ -1422,8 +1424,8 @@ describe("Project terminals", () => {
       );
       expect(refusal(refusedStart)).toBe("unavailable");
       expect(actors(failed.journal)).toEqual([
-        { name: "code.project-terminal-started@1", actor: deviceActor },
-        { name: "code.project-terminal-ended@1", actor: deviceActor },
+        { name: "checkout.project-terminal-started@1", actor: deviceActor },
+        { name: "checkout.project-terminal-ended@1", actor: deviceActor },
       ]);
     });
 
@@ -1831,10 +1833,10 @@ describe("Project terminals", () => {
     terminals.exit(ids.terminal, 0);
     await service.execute(windowId, "local-window", { kind: "stop", projectId, terminalId });
 
-    const ended = events().filter((event) => event.name === "code.project-terminal-ended@1");
+    const ended = events().filter((event) => event.name === "checkout.project-terminal-ended@1");
     expect(ended).toEqual([
       {
-        name: "code.project-terminal-ended@1",
+        name: "checkout.project-terminal-ended@1",
         payload: expect.objectContaining({ reason: "exited", exitCode: 0 }),
       },
     ]);
@@ -2095,7 +2097,7 @@ describe("a Project's running shells across the person's windows and devices", (
     expect(refusal(watching)).toBe("authority-revoked");
     expect(terminals.terminated).toEqual([ids.terminal]);
     expect(events().at(-1)).toMatchObject({
-      name: "code.project-terminal-ended@1",
+      name: "checkout.project-terminal-ended@1",
       payload: { reason: "authority-revoked" },
     });
     expect(await service.execute(browser, "local-window", listRunning, browserActor)).toMatchObject(
@@ -2312,7 +2314,7 @@ describe("a server Project's terminal", () => {
     expect(launch?.launcher).toBeUndefined();
     expect(events()).toEqual([
       {
-        name: "code.project-terminal-started@1",
+        name: "checkout.project-terminal-started@1",
         payload: expect.objectContaining({
           projectId: ids.project,
           bindingRevisionId: serverRevision,
@@ -2915,7 +2917,7 @@ describe("provider terminal with a folder grant", () => {
         decodeProjectTerminalCommand({ ...start(), folderThreadId }),
       );
       expect(f.events()[0]).toMatchObject({
-        name: "code.project-terminal-started@1",
+        name: "checkout.project-terminal-started@1",
         payload: { kind: "project-terminal-started", program: "provider" },
       });
       expect(plain.events()[0]?.payload).not.toHaveProperty("program");

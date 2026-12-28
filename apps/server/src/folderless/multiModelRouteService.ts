@@ -126,7 +126,7 @@ export class MultiModelRouteService {
         events: [
           {
             eventId: decodeEventId(this.#uuid()),
-            eventName: "chat.turn-route-decided@1",
+            eventName: "thread.text.turn-route-decided@1",
             eventVersion: 1,
             correlationId: decodeCorrelationId(this.#uuid()),
             actor: { kind: "system" as const, actorId: decodeActorId(OCTANT_LOCAL_ACTOR_ID) },

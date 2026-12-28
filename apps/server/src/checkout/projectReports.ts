@@ -41,8 +41,8 @@ const reportSource = `
   JOIN thread_projection AS owner
     ON owner.stream = 'thread.checkout' AND owner.thread_id = json_extract(worker.thread_json, '$.coordinatorThreadId')
     AND owner.project_id = worker.project_id
-  JOIN code_runtime_projection turn ON turn.thread_id = worker.thread_id
-  LEFT JOIN code_transcript_search_projection reply
+  JOIN checkout_runtime_projection turn ON turn.thread_id = worker.thread_id
+  LEFT JOIN checkout_transcript_search_projection reply
     ON reply.thread_id = worker.thread_id AND reply.operation_id = turn.runtime_work_id
     AND reply.content_role = 'assistant'
   LEFT JOIN receipts rec ON rec.workerId = worker.thread_id AND rec.operationId = turn.runtime_work_id

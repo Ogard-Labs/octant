@@ -1053,7 +1053,7 @@ describe("owner posture routes with the production Code and Project services", (
                 }),
               );
             seed("project", id, "project.created@1", { project });
-            seed("code-checkout", checkoutId, "code.checkout-observed@1", {
+            seed("code-checkout", checkoutId, "checkout.observed@1", {
               kind: "checkout-observed",
               checkout,
             });
@@ -1242,7 +1242,7 @@ describe("owner posture routes with the production Code and Project services", (
             seed(
               "code-checkout",
               checkoutId,
-              "code.checkout-observed@1",
+              "checkout.observed@1",
               {
                 kind: "checkout-observed",
                 checkout: {

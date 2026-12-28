@@ -397,7 +397,7 @@ export function mergeOctantSnapshot(input: {
   // that described Nightly's journal before the merge.
   connection.exec("DELETE FROM main.journal_verification_watermark");
   // The merged journal holds folder turns the saved Work projection never saw.
-  connection.exec("DELETE FROM main.work_turn_projection_snapshot");
+  connection.exec("DELETE FROM main.folder_turn_projection_snapshot");
   const kept = [...held.values()].filter(
     (entry) => !SELF_OBSERVED_AGGREGATE_TYPES.has(entry.aggregateType),
   );
@@ -663,7 +663,7 @@ function copyContent(
       )
       .run();
     const statements = [
-      `INSERT OR IGNORE INTO main.chat_content_store SELECT * FROM octant.chat_content_store
+      `INSERT OR IGNORE INTO main.text_content_store SELECT * FROM octant.text_content_store
        WHERE thread_id IN (SELECT id FROM temp.octant_import_thread)`,
       `INSERT OR IGNORE INTO main.thread_tool_call_record_store
        SELECT * FROM octant.thread_tool_call_record_store
@@ -683,10 +683,10 @@ function copyContent(
       `INSERT OR IGNORE INTO main.agent_run_content_store SELECT * FROM octant.agent_run_content_store
        WHERE subject_id IN (SELECT id FROM temp.octant_import_aggregate)
           OR run_id IN (SELECT id FROM temp.octant_import_aggregate)`,
-      `INSERT OR IGNORE INTO main.code_evidence_content_store
-       SELECT * FROM octant.code_evidence_content_store
+      `INSERT OR IGNORE INTO main.checkout_evidence_content_store
+       SELECT * FROM octant.checkout_evidence_content_store
        WHERE content_id IN (
-         SELECT content_id FROM octant.code_file_projection
+         SELECT content_id FROM octant.checkout_file_projection
          WHERE content_id IS NOT NULL
            AND thread_id IN (SELECT id FROM temp.octant_import_thread))`,
       `INSERT OR IGNORE INTO main.usage_reasoning_outside_output

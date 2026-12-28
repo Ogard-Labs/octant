@@ -830,7 +830,7 @@ describe("a secret a Chat or Code reply is still writing", () => {
 function codeRows(rows: () => ReadonlyArray<Record<string, unknown>>) {
   return {
     prepare: (sql: string) => ({
-      all: () => (sql.includes("FROM code_transcript_search_projection") ? rows() : []),
+      all: () => (sql.includes("FROM checkout_transcript_search_projection") ? rows() : []),
     }),
   } as never;
 }

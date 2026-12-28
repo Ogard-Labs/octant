@@ -946,7 +946,7 @@ describe("durable ordinary thread queue", () => {
       events: [
         {
           eventId: randomUUID(),
-          eventName: "chat.deleted@1",
+          eventName: "thread.text.deleted@1",
           eventVersion: 1,
           correlationId: randomUUID(),
           actor,
@@ -1639,7 +1639,7 @@ describe("scoped queue wakes", () => {
       mode: "chat" as const,
       events: (first: ThreadMessageQueueScope) => [
         {
-          eventName: "chat.attempt-updated@1",
+          eventName: "thread.text.attempt-updated@1",
           payload: { attempt: { outcome: "completed", threadId: first.threadId } },
         },
       ],
@@ -1649,7 +1649,7 @@ describe("scoped queue wakes", () => {
       mode: "chat" as const,
       events: (first: ThreadMessageQueueScope) => [
         {
-          eventName: "chat.attempt-updated@1",
+          eventName: "thread.text.attempt-updated@1",
           payload: { attempt: { outcome: "cancelled", threadId: first.threadId } },
         },
       ],
@@ -1659,7 +1659,7 @@ describe("scoped queue wakes", () => {
       mode: "work" as const,
       events: (first: ThreadMessageQueueScope) => [
         {
-          eventName: "work.turn-updated@1",
+          eventName: "thread.folder.turn-updated@1",
           payload: { status: "completed", threadId: first.threadId },
         },
       ],
@@ -1669,7 +1669,7 @@ describe("scoped queue wakes", () => {
       mode: "code" as const,
       events: (first: ThreadMessageQueueScope) => [
         {
-          eventName: "code.runtime-work-updated@1",
+          eventName: "thread.checkout.runtime-work-updated@1",
           payload: { work: { state: "completed", threadId: first.threadId } },
         },
       ],
@@ -1705,15 +1705,15 @@ describe("scoped queue wakes", () => {
     await f.service.onCommittedAppend(
       appendWith([
         {
-          eventName: "chat.attempt-response-appended@1",
+          eventName: "thread.text.attempt-response-appended@1",
           payload: { attempt: { threadId: scope.threadId }, delta: "text" },
         },
         {
-          eventName: "work.turn-updated@1",
+          eventName: "thread.folder.turn-updated@1",
           payload: { status: "running", threadId: randomUUID() },
         },
         {
-          eventName: "code.operation-event-recorded@1",
+          eventName: "thread.checkout.operation-event-recorded@1",
           payload: { threadId: randomUUID(), event: { kind: "assistant-text" } },
         },
       ]),

@@ -165,7 +165,7 @@ class ReplayableRunCaseAccumulator {
     }
 
     if (envelope.aggregateType === THREAD_PROTOCOL.folderTurn) {
-      if (envelope.eventName === "work.turn-accepted@1") {
+      if (envelope.eventName === "thread.folder.turn-accepted@1") {
         const payload = asRecord(envelope.payload);
         const threadId = readStringField(payload, "threadId");
         const turnId = readStringField(payload, "turnId");
@@ -225,7 +225,7 @@ class ReplayableRunCaseAccumulator {
 
     if (
       envelope.aggregateType === THREAD_PROTOCOL.checkoutOperation &&
-      envelope.eventName === "code.operation-event-recorded@1"
+      envelope.eventName === "thread.checkout.operation-event-recorded@1"
     ) {
       const frame = asRecord(envelope.payload);
       const threadId = readStringField(frame, "threadId");
@@ -700,7 +700,7 @@ function createSqliteCodeEvidenceReader(connection: SqliteConnection): CodeEvide
     try {
       statement ??= connection.prepare(
         `SELECT body_text, digest, byte_length
-         FROM code_evidence_content_store
+         FROM checkout_evidence_content_store
          WHERE content_id = ?`,
       );
       const row = statement.get(reference.contentId) as
@@ -733,7 +733,7 @@ function loadReadOnlyCodeEvidenceMap(
       const inClause = batch.map((id) => `'${id}'`).join(", ");
       const rows = connection.all(
         `SELECT content_id, body_text, digest, byte_length
-         FROM code_evidence_content_store
+         FROM checkout_evidence_content_store
          WHERE content_id IN (${inClause})`,
       ) as ReadonlyArray<RawCodeEvidenceRow>;
       for (const row of rows) {
@@ -741,7 +741,7 @@ function loadReadOnlyCodeEvidenceMap(
       }
     }
   } catch {
-    // Older or minimal test databases may not have code_evidence_content_store.
+    // Older or minimal test databases may not have checkout_evidence_content_store.
   }
   return map;
 }

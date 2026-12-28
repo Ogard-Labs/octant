@@ -167,7 +167,7 @@ export class MachineChangeFeed {
     let workSettingsChanged = false;
     let wakeTextWaiters = false;
     for (const event of input.events) {
-      if (event.aggregateType === "work-settings") workSettingsChanged = true;
+      if (event.aggregateType === "folder-settings") workSettingsChanged = true;
       const mode = this.#onlyModeChanged(event);
       const changes = (topic: MachineChangeTopic) =>
         mode === undefined || !topic.endsWith("-navigation") || topic === `${mode}-navigation`;
@@ -286,7 +286,7 @@ export class MachineChangeFeed {
     readonly eventName?: string;
   }): boolean {
     return (
-      event.eventName === "chat.deleted@1" ||
+      event.eventName === "thread.text.deleted@1" ||
       event.eventName === THREAD_RETENTION_EVENT_NAMES.threadPurged
     );
   }
@@ -578,17 +578,21 @@ function topicsForEvent(event: {
   // Only folder and checkout threads close a turn with a decision.
   if (aggregateType === "decision-review")
     return [THREAD_NAVIGATION_TOPIC.folder, THREAD_NAVIGATION_TOPIC.checkout];
-  if (aggregateType === "thread.text" || aggregateType.startsWith("chat-")) {
+  if (aggregateType === "thread.text" || aggregateType.startsWith("text-")) {
     return isFolderlessThreadStreamDeltaEvent(event) ? [] : [THREAD_NAVIGATION_TOPIC.text];
   }
-  // A compaction of a Chat session ends on the thread's context ledger, and
-  // its outcome rides the thread's held stream, which wakes on Chat changes.
+  // Compaction of a text session ends on the thread's context ledger, and
+  // its outcome rides the thread's held stream, which wakes on changes to text threads.
   if (aggregateType === "context-ledger") {
     return compactionOutcomeSubjectType(event) === "thread.text"
       ? [THREAD_NAVIGATION_TOPIC.text]
       : [];
   }
-  if (aggregateType === "thread.folder" || aggregateType.startsWith("work-"))
+  if (
+    aggregateType === "thread.folder" ||
+    aggregateType === "folder-settings" ||
+    aggregateType.startsWith("work-")
+  )
     return [THREAD_NAVIGATION_TOPIC.folder];
   if (aggregateType === THREAD_PROTOCOL.checkoutOperation) {
     const kind = codeOperationEventKind(event.payload);
@@ -598,7 +602,7 @@ function topicsForEvent(event: {
   }
   if (
     aggregateType === "thread.checkout" ||
-    aggregateType === "checkout-repositories" ||
+    aggregateType.startsWith("checkout-") ||
     aggregateType.startsWith("code-")
   )
     return [THREAD_NAVIGATION_TOPIC.checkout];
@@ -665,9 +669,9 @@ function compactionOutcomeSubjectType(event: {
 }
 
 const FOLDERLESS_STREAM_DELTA_EVENT_NAMES = new Set([
-  "chat.attempt-response-appended@1",
-  "chat.attempt-tool-step@1",
-  "chat.citation-recorded@1",
+  "thread.text.attempt-response-appended@1",
+  "thread.text.attempt-tool-step@1",
+  "thread.text.citation-recorded@1",
 ]);
 
 function isFolderlessThreadStreamDeltaEvent(event: {
@@ -675,7 +679,7 @@ function isFolderlessThreadStreamDeltaEvent(event: {
   readonly eventName?: string;
 }): boolean {
   return (
-    (event.aggregateType === "thread.text" || event.aggregateType.startsWith("chat-")) &&
+    (event.aggregateType === "thread.text" || event.aggregateType.startsWith("text-")) &&
     event.eventName !== undefined &&
     FOLDERLESS_STREAM_DELTA_EVENT_NAMES.has(event.eventName)
   );

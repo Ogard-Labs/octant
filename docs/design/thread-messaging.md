@@ -11,7 +11,7 @@ from that thread's row menu, uses this same path: the mention search, given
 the thread's id, returns that thread only when this window can Open it, so
 where its title would rank does not matter, and the renderer does not read the
 transcript to attach the chip. A turn records the ids its message mentioned
-(`threadMentionIds` on the Chat turn, on Work's `work.turn-accepted@1` and on
+(`threadMentionIds` on the Chat turn, on Work's `thread.folder.turn-accepted@1` and on
 Code's `conversation-turn-started`; absent when it mentioned none), so a reader
 can show which thread a `#[Title]` in the message names (maintainer decision,
 2026-11-25). They are presentation alone: no title, transcript or authority of

@@ -219,7 +219,7 @@ function ok(request: WorkRequest): WorkRequestServiceResult {
  * thread-scoped pending-approval/user-input requests observed from a
  * provider's normalized runtime events, and settles them through resolution,
  * cancellation, interruption, or expiry. Every transition is journaled as a
- * versioned `work.request-recorded@1` event and applied to the rebuildable
+ * versioned `thread.folder.request-recorded@1` event and applied to the rebuildable
  * projection; optimistic concurrency on `expectedVersion` rejects stale
  * commands, and every settle transition is idempotent so a retry, reconnect,
  * or restart never errors on an already-settled request. `record` is

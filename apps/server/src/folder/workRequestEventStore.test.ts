@@ -101,7 +101,11 @@ function resolvedFrame(version = 2): WorkRequestFrame {
 
 function createStore(): WorkRequestEventStore {
   const connection = openConnection();
-  const registry = new EventRegistry().register("work.request-recorded@1", 1, Schema.Unknown);
+  const registry = new EventRegistry().register(
+    "thread.folder.request-recorded@1",
+    1,
+    Schema.Unknown,
+  );
   const projections = new ProjectionRegistry().register(new AggregateHeadsProjection());
   const journal = new Journal({ connection, registry, projections, clock: () => now });
   return new WorkRequestEventStore({ journal, uuid: createUuid() });
@@ -296,7 +300,7 @@ describe("WorkRequestEventStore", () => {
                 aggregateType: cursor.aggregateType,
                 aggregateId: String(ids.request),
                 aggregateVersion: 1,
-                eventName: "work.request-recorded@1",
+                eventName: "thread.folder.request-recorded@1",
                 eventVersion: 1,
                 payload: requestedFrame(1),
               },
@@ -329,7 +333,7 @@ describe("WorkRequestEventStore", () => {
                 aggregateType: "work-request",
                 aggregateId: String(ids.otherRequest),
                 aggregateVersion: 1,
-                eventName: "work.request-recorded@1",
+                eventName: "thread.folder.request-recorded@1",
                 eventVersion: 1,
                 payload: requestedFrame(1, ids.request),
               },

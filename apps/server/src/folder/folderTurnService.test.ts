@@ -826,7 +826,7 @@ describe("FolderTurnService", () => {
     await fixture.waitForIdle();
     const accepted = requests
       .flatMap((request) => request.events)
-      .find((event) => event.eventName === "work.turn-accepted@1");
+      .find((event) => event.eventName === "thread.folder.turn-accepted@1");
     if (accepted === undefined) throw new Error("Expected accepted journal evidence");
     const decoded = decodeFolderTurnAccepted(JSON.parse(JSON.stringify(accepted.payload)));
     expect(decoded.externalInput).toEqual(folderExternalInputReceipt(data));
@@ -974,7 +974,7 @@ describe("FolderTurnService", () => {
     expect(
       requests
         .flatMap((request) => request.events)
-        .some((event) => event.eventName === "work.turn-accepted@1"),
+        .some((event) => event.eventName === "thread.folder.turn-accepted@1"),
     ).toBe(false);
   });
 
@@ -1028,7 +1028,7 @@ describe("FolderTurnService", () => {
           request: Parameters<FolderTurnServiceDependencies["persistence"]["journal"]["append"]>[0],
         ) => {
           const accepted = request.events.find(
-            (event) => event.eventName === "work.turn-accepted@1",
+            (event) => event.eventName === "thread.folder.turn-accepted@1",
           );
           if (accepted === undefined) throw new Error("Expected only the attempted acceptance");
           const decoded = decodeFolderTurnAccepted(accepted.payload);
@@ -1604,7 +1604,7 @@ describe("FolderTurnService", () => {
       await fixture.waitForIdle();
       const accepted = requests
         .flatMap((request) => request.events)
-        .find((event) => event.eventName === "work.turn-accepted@1");
+        .find((event) => event.eventName === "thread.folder.turn-accepted@1");
       expect((accepted?.payload as { readonly access?: string } | undefined)?.access).toBe(
         recorded,
       );
@@ -1841,7 +1841,7 @@ describe("FolderTurnService", () => {
       expect.objectContaining({
         events: [
           expect.objectContaining({
-            eventName: "work.turn-accepted@1",
+            eventName: "thread.folder.turn-accepted@1",
             actor: expect.objectContaining({ kind: "system" }),
           }),
         ],
@@ -7223,7 +7223,7 @@ describe("FolderTurnService", () => {
     const restored = new FolderTurnProjection();
     for (const [request] of fixture.persistence.journal.append.mock.calls) {
       for (const event of request.events) {
-        if (event.eventName === "work.turn-accepted@1")
+        if (event.eventName === "thread.folder.turn-accepted@1")
           restored.apply(decodeFolderTurnAccepted(event.payload));
       }
     }
@@ -7316,7 +7316,8 @@ describe("FolderTurnService", () => {
       fixture.persistence.journal.append.mock.calls
         .flatMap(([request]) => request.events)
         .filter(
-          (event: { readonly eventName: string }) => event.eventName === "work.turn-accepted@1",
+          (event: { readonly eventName: string }) =>
+            event.eventName === "thread.folder.turn-accepted@1",
         )
         .map((event: { readonly payload: unknown }) => event.payload as Record<string, unknown>);
 
@@ -10088,7 +10089,7 @@ describe("continuing a folder turn a restart cut off", () => {
 });
 
 describe("loop stops on a folder thread", () => {
-  it("journals work.turn-loop-stopped@1 under Strict and lets the thread accept the next message straight away", async () => {
+  it("journals thread.folder.turn-loop-stopped@1 under Strict and lets the thread accept the next message straight away", async () => {
     let call = 0;
     const fixture = serviceFixture({
       turnRuntime: {
@@ -10117,7 +10118,7 @@ describe("loop stops on a folder thread", () => {
         (e) => e.eventName,
       ),
     );
-    expect(appendedNames).toContain("work.turn-loop-stopped@1");
+    expect(appendedNames).toContain("thread.folder.turn-loop-stopped@1");
 
     const turnsAfterStop = fixture.projection.listForThread(ids.thread);
     expect(turnsAfterStop[0]).toMatchObject({

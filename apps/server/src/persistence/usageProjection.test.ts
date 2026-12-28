@@ -1,9 +1,14 @@
+import { SpendCeilingProjection } from "./spendCeilingProjection";
+import { ContextProjection } from "./contextProjection";
+import { AggregateHeadsProjection } from "./aggregateHeadsProjection";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  CodeUsageProjection,
+  UsageProjection,
   readUsageRecord,
   queryUsageRecords,
   readAllUsageRecords,
@@ -17,7 +22,7 @@ import { aggregateUsage } from "./usageAggregation";
 import { recordsToCsv, recordsToJson, SENSITIVE_EXPORT_FIELDS } from "./usageExport";
 import { Journal } from "./journal";
 import { applyMigrations, MIGRATIONS } from "./migrations";
-import { catchUpProjection, rebuildProjection } from "./projection";
+import { ProjectionRegistry, catchUpProjection, rebuildProjection } from "./projection";
 import { createPhase1RuntimeRegistries } from "./runtimeRegistry";
 import { USAGE_PROJECTION_SCHEMA_VERSION } from "./usagePersistenceSchema";
 import { openSqlite, type SqliteConnection } from "./sqlitePort";
@@ -49,14 +54,21 @@ afterEach(() => {
 });
 
 /**
- * A store from before the upgrade that drops the Full access column. Today's
- * views write the turns such a test puts in it, so the store also takes the
- * later migrations the journal and checkout views require. The upgrade then
- * applies the rest.
+ * Seed the old Full access column using the modern journal envelope. Only
+ * project usage while composing this fixture, as the checkout projection
+ * still has the historical table names. Upgrade in the original order.
  */
 const BEFORE_FULL_ACCESS_COLUMN_DROPPED = MIGRATIONS.filter(
-  (migration) => migration.version <= 110 || [142, 149, 150].includes(migration.version),
+  (migration) => migration.version <= 150 && migration.version !== 111,
 );
+
+function upgradeUsageFixture(connection: SqliteConnection) {
+  // Migration 111 recognizes precisely the name used when these reports
+  // were written. Migration 151 then upgrades those same journal rows.
+  connection.exec(`UPDATE event_journal SET event_name = 'code.operation-event-recorded@1'
+    WHERE event_name = 'thread.checkout.operation-event-recorded@1'`);
+  applyMigrations(connection, MIGRATIONS, () => now);
+}
 
 function openDatabase(migrations: typeof MIGRATIONS = MIGRATIONS): {
   connection: SqliteConnection;
@@ -71,7 +83,15 @@ function openDatabase(migrations: typeof MIGRATIONS = MIGRATIONS): {
   const journal = new Journal({
     connection,
     registry: runtime.events,
-    projections: runtime.projections,
+    projections:
+      migrations === BEFORE_FULL_ACCESS_COLUMN_DROPPED
+        ? new ProjectionRegistry()
+            .register(new AggregateHeadsProjection())
+            .register(new ContextProjection())
+            .register(new UsageProjection())
+            .register(new SpendCeilingProjection())
+            .register(new CodeUsageProjection())
+        : runtime.projections,
     clock: () => now,
   });
   return { connection, journal };
@@ -266,7 +286,7 @@ describe("UsageProjection", () => {
       aggregate: { aggregateType: "code-operation", aggregateId: ids.usage },
       expectedVersion: 0,
       events: events.map((event, index) =>
-        pending("code.operation-event-recorded@1", {
+        pending("thread.checkout.operation-event-recorded@1", {
           threadId: ids.aggregate,
           operationId: ids.usage,
           cursor: index + 1,
@@ -338,7 +358,7 @@ describe("UsageProjection", () => {
       aggregate: { aggregateType: "code-operation", aggregateId: ids.usage },
       expectedVersion: 0,
       events: events.map((event, index) =>
-        pending("code.operation-event-recorded@1", {
+        pending("thread.checkout.operation-event-recorded@1", {
           threadId: ids.aggregate,
           operationId: ids.usage,
           cursor: index + 1,
@@ -359,7 +379,7 @@ describe("UsageProjection", () => {
       aggregate: { aggregateType: "code-operation", aggregateId: ids.usage },
       expectedVersion: events.length,
       events: [
-        pending("code.operation-event-recorded@1", {
+        pending("thread.checkout.operation-event-recorded@1", {
           threadId: ids.aggregate,
           operationId: ids.usage,
           cursor: events.length + 1,
@@ -404,7 +424,7 @@ describe("UsageProjection", () => {
       aggregate: { aggregateType: "code-operation", aggregateId: ids.usage },
       expectedVersion: 0,
       events: events.map((event, index) =>
-        pending("code.operation-event-recorded@1", {
+        pending("thread.checkout.operation-event-recorded@1", {
           threadId: ids.aggregate,
           operationId: ids.usage,
           cursor: index + 1,
@@ -432,7 +452,7 @@ describe("UsageProjection", () => {
       aggregate: { aggregateType: "code-operation", aggregateId: ids.usage },
       expectedVersion: events.length,
       events: [
-        pending("code.operation-event-recorded@1", {
+        pending("thread.checkout.operation-event-recorded@1", {
           threadId: ids.aggregate,
           operationId: ids.usage,
           cursor: events.length + 1,
@@ -467,7 +487,7 @@ describe("UsageProjection", () => {
           usage,
           { kind: "operation-state", state: "completed" },
         ].map((event, index) =>
-          pending("code.operation-event-recorded@1", {
+          pending("thread.checkout.operation-event-recorded@1", {
             threadId: ids.aggregate,
             operationId,
             cursor: index + 1,
@@ -513,7 +533,7 @@ describe("UsageProjection", () => {
         aggregate: { aggregateType: "code-operation", aggregateId: operationId },
         expectedVersion: 0,
         events: events.map((event, index) =>
-          pending("code.operation-event-recorded@1", {
+          pending("thread.checkout.operation-event-recorded@1", {
             threadId: ids.aggregate,
             operationId,
             cursor: index + 1,
@@ -601,7 +621,7 @@ describe("UsageProjection", () => {
           { kind: "usage", inputTokens: 30, outputTokens: 6 },
           { kind: "operation-state", state: "completed" },
         ].map((event, index) =>
-          pending("code.operation-event-recorded@1", {
+          pending("thread.checkout.operation-event-recorded@1", {
             threadId: ids.aggregate,
             operationId,
             cursor: index + 1,
@@ -623,7 +643,7 @@ describe("UsageProjection", () => {
       )
       .run(ids.usage2);
 
-    applyMigrations(connection, MIGRATIONS, () => now);
+    upgradeUsageFixture(connection);
 
     const columns = connection
       .prepare("PRAGMA table_info(usage_record_projection)")
@@ -675,7 +695,7 @@ describe("UsageProjection", () => {
           },
           { kind: "operation-state", state: "completed" },
         ].map((event, index) =>
-          pending("code.operation-event-recorded@1", {
+          pending("thread.checkout.operation-event-recorded@1", {
             threadId: ids.aggregate,
             operationId,
             cursor: index + 1,
@@ -695,7 +715,7 @@ describe("UsageProjection", () => {
     // A turn that recorded no level, which the earlier rule read as below Full access.
     level.run(null, ids.usage3);
 
-    applyMigrations(connection, MIGRATIONS, () => now);
+    upgradeUsageFixture(connection);
 
     const kept = () =>
       connection
@@ -715,7 +735,7 @@ describe("UsageProjection", () => {
   it("keeps a guarded checkout turn still open at the upgrade out of a lifetime ceiling once restart recovery settles it", () => {
     const { connection, journal } = openDatabase(BEFORE_FULL_ACCESS_COLUMN_DROPPED);
     const event = (operationId: string, cursor: number, body: Record<string, unknown>) =>
-      pending("code.operation-event-recorded@1", {
+      pending("thread.checkout.operation-event-recorded@1", {
         threadId: ids.aggregate,
         operationId,
         cursor,
@@ -749,7 +769,7 @@ describe("UsageProjection", () => {
     openTurn(ids.usage, "approval-gated");
     openTurn(ids.usage2, "full-access");
 
-    applyMigrations(connection, MIGRATIONS, () => now);
+    upgradeUsageFixture(connection);
     for (const operationId of [ids.usage, ids.usage2])
       journal.append({
         aggregate: { aggregateType: "code-operation", aggregateId: operationId },
@@ -819,7 +839,7 @@ describe("UsageProjection", () => {
     row.run(ids.usage2, ids.aggregate, openCode, null, now);
     row.run(ids.usage3, ids.aggregate, ids.provider, 3, now);
 
-    applyMigrations(connection, MIGRATIONS, () => now);
+    upgradeUsageFixture(connection);
 
     expect(
       connection.prepare("SELECT reconciliation_id FROM usage_reasoning_outside_output").all(),

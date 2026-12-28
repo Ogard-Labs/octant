@@ -161,7 +161,7 @@ class FakeSourcePort implements WorkResearchSourcePort {
 
 function createFixture(): StoreFixture {
   const connection = openConnection();
-  const registry = new EventRegistry().register("work.research-recorded@1", 1, Schema.Unknown);
+  const registry = new EventRegistry().register("folder.research-recorded@1", 1, Schema.Unknown);
   const projections = new ProjectionRegistry().register(new AggregateHeadsProjection());
   const journal = new Journal({ connection, registry, projections, clock: () => now });
   let counter = 0;
@@ -640,7 +640,7 @@ describe("WorkResearchService", () => {
 
     // Simulate restart: fresh projection + event store over the same journal.
     const restartedProjection = new WorkResearchProjection();
-    const registry = new EventRegistry().register("work.research-recorded@1", 1, Schema.Unknown);
+    const registry = new EventRegistry().register("folder.research-recorded@1", 1, Schema.Unknown);
     const projections = new ProjectionRegistry().register(new AggregateHeadsProjection());
     const journal = new Journal({
       connection: fixture.connection,

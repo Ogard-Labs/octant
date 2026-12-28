@@ -164,7 +164,7 @@ export class SideTaskReportDeliveryService {
       }
       return;
     }
-    if (event.eventName === "chat.deleted@1") {
+    if (event.eventName === "thread.text.deleted@1") {
       this.#refuseDeletedChild(event.aggregateId);
     }
     this.#watchParent(event);
@@ -372,7 +372,7 @@ export function parentThreadsACommitMayFree(
 ): ReadonlyArray<string> {
   if (
     event.aggregateType === THREAD_PROTOCOL.checkoutOperation &&
-    event.eventName === "code.operation-event-recorded@1"
+    event.eventName === "thread.checkout.operation-event-recorded@1"
   ) {
     try {
       return [String(decodeCodeOperationEventFrame(event.payload).threadId)];
@@ -383,7 +383,7 @@ export function parentThreadsACommitMayFree(
   }
   if (
     event.aggregateType === THREAD_PROTOCOL.folderTurn &&
-    event.eventName === "work.turn-updated@1"
+    event.eventName === "thread.folder.turn-updated@1"
   ) {
     try {
       const turn = decodeFolderTurnUpdated(event.payload);

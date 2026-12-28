@@ -541,7 +541,7 @@ function settleFolderTurn(
     },
     expectedVersion: decodeAggregateVersion(0),
     events: [
-      pending("work.turn-accepted@1", {
+      pending("thread.folder.turn-accepted@1", {
         kind: "turn-accepted",
         requestId,
         threadId,
@@ -570,7 +570,7 @@ function settleFolderTurn(
         },
         acceptedAt: now,
       }),
-      pending("work.turn-updated@1", {
+      pending("thread.folder.turn-updated@1", {
         kind: "turn-updated",
         requestId,
         threadId,

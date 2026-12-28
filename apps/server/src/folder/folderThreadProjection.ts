@@ -299,13 +299,13 @@ export function hydrateFolderSettingsFromJournal(input: {
   try {
     const status = hydrateJournalProjection({
       replay: input.replay,
-      aggregateType: "work-settings",
+      aggregateType: "folder-settings",
       ...(input.maxScan === undefined ? {} : { maxScan: input.maxScan }),
       apply: (envelope) => {
         if (
-          (envelope.aggregateType !== undefined && envelope.aggregateType !== "work-settings") ||
+          (envelope.aggregateType !== undefined && envelope.aggregateType !== "folder-settings") ||
           envelope.eventVersion !== 1 ||
-          envelope.eventName !== "work.settings-updated@1"
+          envelope.eventName !== "folder.settings-updated@1"
         ) {
           return;
         }

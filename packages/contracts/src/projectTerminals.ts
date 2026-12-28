@@ -41,8 +41,8 @@ export const MAX_PROJECT_TERMINAL_OUTPUT_CHARACTERS = 64 * 1024;
 export const MAX_PROJECT_TERMINAL_REPLAY_CHARACTERS = 8 * 1024 * 1024;
 
 export const PROJECT_TERMINAL_EVENT_NAMES = {
-  started: "code.project-terminal-started@1",
-  ended: "code.project-terminal-ended@1",
+  started: "checkout.project-terminal-started@1",
+  ended: "checkout.project-terminal-ended@1",
 } as const;
 
 const TerminalGeometry = {
@@ -130,7 +130,7 @@ export const decodeWorktreePreparation = Schema.decodeUnknownSync(
   WorktreePreparation,
   STRICT_DECODE_OPTIONS,
 );
-export const WORKTREE_PREPARATION_UPDATED = "code.worktree-preparation-updated@1";
+export const WORKTREE_PREPARATION_UPDATED = "checkout.worktree-preparation-updated@1";
 export const WorktreePreparationUpdated = Schema.Struct({
   kind: Schema.Literal("worktree-preparation-updated"),
   receiptId: WorktreeReceiptId,

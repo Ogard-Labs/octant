@@ -46,8 +46,8 @@ const LABEL_SCHEMA = {
   additionalProperties: false,
 };
 const SPEND_CEILING_AGGREGATE = "spend-ceiling";
-const ACCEPTED = "work.turn-accepted@1";
-const TURN_UPDATED = "work.turn-updated@1";
+const ACCEPTED = "thread.folder.turn-accepted@1";
+const TURN_UPDATED = "thread.folder.turn-updated@1";
 const CLAIMED = "scripted-workflow-run-launch-claimed@1";
 const LINKED = "scripted-workflow-thread-link-recorded@1";
 const LAUNCH_ACCEPTED = "scripted-workflow-run-launch-accepted@1";
@@ -731,8 +731,8 @@ describe("named restart cases through the real Work runtime", () => {
 // ---------------------------------------------------------------------------
 // The same life on the real Code runtime
 
-const CODE_OPERATION_EVENT = "code.operation-event-recorded@1";
-const CODE_CHECKOUT_OBSERVED = "code.checkout-observed@1";
+const CODE_OPERATION_EVENT = "thread.checkout.operation-event-recorded@1";
+const CODE_CHECKOUT_OBSERVED = "checkout.observed@1";
 const CHECKOUT_THREAD_CREATED = "thread.created@1";
 const codeEvent = (kind: string) => `"event":{"kind":"${kind}"`;
 const CODE_STARTED = codeEvent("conversation-turn-started");
@@ -1185,7 +1185,7 @@ describe("restarts around a workflow's checkout turn, restart continuation and t
   function continuationAttempt(host: RealWorkflowHost, threadId: string): unknown {
     return host.boot.persistence.connection
       .prepare(
-        "SELECT operation_id, attempts FROM code_restart_continuation_store WHERE thread_id = ?",
+        "SELECT operation_id, attempts FROM checkout_restart_continuation_store WHERE thread_id = ?",
       )
       .get(threadId);
   }

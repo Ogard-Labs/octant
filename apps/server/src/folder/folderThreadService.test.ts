@@ -929,7 +929,7 @@ describe("FolderThreadService", () => {
     expect(fixture.persistence.journal.append).toHaveBeenCalledWith(
       expect.objectContaining({
         aggregate: {
-          aggregateType: "work-settings",
+          aggregateType: "folder-settings",
           aggregateId: "00000000-0000-4000-8000-000000000030",
         },
         expectedVersion: 0,
@@ -1357,7 +1357,7 @@ describe("FolderThreadService", () => {
     await paired.service.execute(ids.window, raiseDefault, { actor: device });
     await paired.service.execute(ids.window, raise, { actor: device });
     expect(actorsOf(paired)).toEqual([
-      ["work.settings-updated@1", device],
+      ["folder.settings-updated@1", device],
       ["guardrail.level-lowered@1", device],
       ["thread.updated@1", device],
       ["guardrail.level-lowered@1", device],

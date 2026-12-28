@@ -124,7 +124,7 @@ function newestSessionId(
                              json_extract(payload_json, '$.turn.attempts[0].providerSessionId')) AS session
              FROM event_journal
              WHERE stream = 'thread.text' AND aggregate_id = ?
-               AND event_name IN ('chat.turn-created@1', 'chat.attempt-updated@1')
+               AND event_name IN ('thread.text.turn-created@1', 'thread.text.attempt-updated@1')
              ORDER BY global_sequence DESC LIMIT 1`,
           )
           .get(scope.threadId)
@@ -135,7 +135,7 @@ function newestSessionId(
                FROM event_journal
                WHERE stream = 'work-turn'
                  AND CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.threadId') END = ?
-                 AND event_name = 'work.turn-accepted@1'
+                 AND event_name = 'thread.folder.turn-accepted@1'
                ORDER BY global_sequence DESC LIMIT 1`,
             )
             .get(scope.threadId)

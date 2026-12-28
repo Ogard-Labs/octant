@@ -263,7 +263,7 @@ function settleFolderlessAttempts(
         streamHead(connection, "thread.text", String(thread.id)),
         [
           {
-            eventName: "chat.attempt-updated@1",
+            eventName: "thread.text.attempt-updated@1",
             payload: { kind: "attempt-updated", attempt: interrupted },
           },
         ],
@@ -289,7 +289,7 @@ function settleFolderTurns(journal: Journal, append: Append, clock: () => string
   let settled = 0;
   for (const turn of turns.markInterruptedOnRestart(clock())) {
     settled += append(THREAD_PROTOCOL.folderTurn, String(turn.requestId), turn.journaledVersion, [
-      { eventName: "work.turn-updated@1", payload: turn.settlement },
+      { eventName: "thread.folder.turn-updated@1", payload: turn.settlement },
     ]);
   }
   return settled;

@@ -411,7 +411,7 @@ async function persistedWorkRoutine(
             events: [
               {
                 eventId: nextUuid(),
-                eventName: "work.turn-accepted@1",
+                eventName: "thread.folder.turn-accepted@1",
                 eventVersion: 1,
                 correlationId: nextUuid(),
                 actor,
@@ -420,7 +420,7 @@ async function persistedWorkRoutine(
               },
               {
                 eventId: nextUuid(),
-                eventName: "work.turn-updated@1",
+                eventName: "thread.folder.turn-updated@1",
                 eventVersion: 1,
                 correlationId: nextUuid(),
                 actor,

@@ -89,7 +89,7 @@ describe("ReviewFindingService", () => {
         expectedVersion: 0,
         events: [
           expect.objectContaining({
-            eventName: "code.review-finding-updated@1",
+            eventName: "thread.checkout.review-finding-updated@1",
             payload: expect.objectContaining({
               kind: "review-finding-updated",
               finding: expect.objectContaining({ id: ids.finding, state: "open", version: 1 }),

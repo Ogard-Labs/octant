@@ -75,7 +75,7 @@ export function createCheckoutThreadRestartContinuationAttempts(
     read: (threadId) => {
       const row = connection
         .prepare(
-          "SELECT operation_id, attempts FROM code_restart_continuation_store WHERE thread_id = ?",
+          "SELECT operation_id, attempts FROM checkout_restart_continuation_store WHERE thread_id = ?",
         )
         .get(threadId);
       return typeof row === "object" &&
@@ -90,7 +90,7 @@ export function createCheckoutThreadRestartContinuationAttempts(
     record: (threadId, attempt) => {
       connection
         .prepare(
-          `INSERT INTO code_restart_continuation_store (thread_id, operation_id, attempts)
+          `INSERT INTO checkout_restart_continuation_store (thread_id, operation_id, attempts)
            VALUES (?, ?, ?)
            ON CONFLICT(thread_id) DO UPDATE SET
              operation_id = excluded.operation_id, attempts = excluded.attempts`,

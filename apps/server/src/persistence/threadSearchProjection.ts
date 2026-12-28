@@ -198,13 +198,13 @@ export class ThreadSearchProjection implements Projection {
         else index.setTitle(mode, thread.id, thread.title);
         return;
       }
-      case "chat.deleted@1":
+      case "thread.text.deleted@1":
         index.removeThread(
           THREAD_ROUTE.text,
           String(decodeFolderlessThreadDeleted(event.payload).threadId),
         );
         return;
-      case "chat.turn-created@1": {
+      case "thread.text.turn-created@1": {
         const turn = decodeFolderlessTurnCreated(event.payload).turn;
         const threadId = String(turn.threadId);
         const turnId = String(turn.id);
@@ -225,7 +225,7 @@ export class ThreadSearchProjection implements Projection {
         if (turn.supersedes !== undefined) index.dropInactiveFolderlessTurns(threadId);
         return;
       }
-      case "chat.attempt-updated@1": {
+      case "thread.text.attempt-updated@1": {
         const attempt = decodeFolderlessAttemptUpdated(event.payload).attempt;
         const threadId = String(attempt.threadId);
         const turnId = String(attempt.turnId);
@@ -240,7 +240,7 @@ export class ThreadSearchProjection implements Projection {
         index.putFolderlessToolSteps(at, attempt.toolSteps ?? []);
         return;
       }
-      case "chat.attempt-response-appended@1": {
+      case "thread.text.attempt-response-appended@1": {
         const appended = decodeFolderlessAttemptResponseAppended(event.payload);
         const turnId = String(appended.turnId);
         index.addFolderlessReply(
@@ -254,7 +254,7 @@ export class ThreadSearchProjection implements Projection {
         );
         return;
       }
-      case "chat.attempt-tool-step@1": {
+      case "thread.text.attempt-tool-step@1": {
         const changed = decodeFolderlessAttemptToolStepChanged(event.payload);
         if (changed.toolStep === undefined) return;
         const turnId = String(changed.turnId);
@@ -269,7 +269,7 @@ export class ThreadSearchProjection implements Projection {
         );
         return;
       }
-      case "chat.attachment-updated@1": {
+      case "thread.text.attachment-updated@1": {
         // An attachment is part of the person's message: its file name joins
         // the turn's prompt document, so "the budget spreadsheet" finds the
         // turn that sent budget.pdf. Its bytes live in files outside the
@@ -296,7 +296,7 @@ export class ThreadSearchProjection implements Projection {
         index.dropInactiveFolderlessTurns(String(rewound.thread.id));
         return;
       }
-      case "work.turn-accepted@1": {
+      case "thread.folder.turn-accepted@1": {
         const accepted = decodeFolderTurnAccepted(event.payload);
         index.putPart(
           {
@@ -312,7 +312,7 @@ export class ThreadSearchProjection implements Projection {
         );
         return;
       }
-      case "work.turn-updated@1": {
+      case "thread.folder.turn-updated@1": {
         const updated = decodeFolderTurnUpdated(event.payload);
         const threadId = index.threadOfTurn(THREAD_ROUTE.folder, String(updated.requestId));
         // An update for a turn the index never saw accepted (a rewound or
@@ -410,7 +410,7 @@ export class ThreadSearchProjection implements Projection {
         }
         return;
       }
-      case "code.operation-event-recorded@1":
+      case "thread.checkout.operation-event-recorded@1":
         applyCodeFrame(connection, statements, index, event);
         return;
       case NATIVE_SESSION_HISTORY_IMPORTED_EVENT: {
@@ -1031,7 +1031,7 @@ function toolStepText(step: ThreadToolStep): string {
 function readCodeEvidence(connection: SqliteConnection, reference: CodeEvidenceReference): string {
   const row = connection
     .prepare(
-      `SELECT body_text, digest, byte_length FROM code_evidence_content_store WHERE content_id = ?`,
+      `SELECT body_text, digest, byte_length FROM checkout_evidence_content_store WHERE content_id = ?`,
     )
     .get(reference.contentId) as
     | { readonly body_text: string; readonly digest: string; readonly byte_length: number }

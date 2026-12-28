@@ -19,7 +19,7 @@ import {
 } from "@octant/contracts";
 import type { Journal } from "../persistence/journal";
 
-export const CHECKOUT_RUNTIME_WORK_UPDATED = "code.runtime-work-updated@1";
+export const CHECKOUT_RUNTIME_WORK_UPDATED = "thread.checkout.runtime-work-updated@1";
 
 type JournalPort = {
   readonly append: (...args: Parameters<Journal["append"]>) => unknown;
@@ -68,7 +68,7 @@ export interface CheckoutRuntimeWorkPlan {
 }
 
 /**
- * Appends one `code.runtime-work-updated@1` record per unit of runtime work, so
+ * Appends one `thread.checkout.runtime-work-updated@1` record per unit of runtime work, so
  * the Code board can tell what a thread is doing and what it owes the person
  * looking at it.
  *
@@ -275,8 +275,8 @@ export class CheckoutRuntimeWorkRecorder {
  *
  * The `file` and `review` kinds are deliberately never started here. A file
  * write already has a durable record with a `saving` lifecycle and its own
- * restart reconciliation (`code.file-reference-updated@1`), and a review
- * finding has `code.review-finding-updated@1`; a second record would report the
+ * restart reconciliation (`thread.checkout.file-reference-updated@1`), and a review
+ * finding has `thread.checkout.review-finding-updated@1`; a second record would report the
  * same unfinished work twice and let one of the two waits clear while the
  * other did not.
  */

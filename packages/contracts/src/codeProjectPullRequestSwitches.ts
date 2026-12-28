@@ -351,18 +351,18 @@ export const decodeThreadPullRequestWaits = Schema.decodeUnknownSync(
 export const decodeStopThreadPullRequestWait = threadCommandDecoder(StopThreadPullRequestWait);
 
 export const CODE_PROJECT_PULL_REQUEST_MERGE_WHEN_READY_RECORDED =
-  "code.project-pull-request-merge-when-ready-recorded@1";
+  "checkout.project-pull-request-merge-when-ready-recorded@1";
 export const CODE_PROJECT_PULL_REQUEST_AUTO_FIX_RECORDED =
-  "code.project-pull-request-auto-fix-recorded@1";
+  "checkout.project-pull-request-auto-fix-recorded@1";
 export const CODE_PROJECT_PULL_REQUEST_WATCH_RECORDED =
-  "code.project-pull-request-watch-recorded@1";
+  "checkout.project-pull-request-watch-recorded@1";
 /** `@2` of each switch record: written only when the target does not fit `@1`. */
 export const CODE_PROJECT_PULL_REQUEST_MERGE_WHEN_READY_RECORDED_V2 =
-  "code.project-pull-request-merge-when-ready-recorded@2";
+  "checkout.project-pull-request-merge-when-ready-recorded@2";
 export const CODE_PROJECT_PULL_REQUEST_AUTO_FIX_RECORDED_V2 =
-  "code.project-pull-request-auto-fix-recorded@2";
+  "checkout.project-pull-request-auto-fix-recorded@2";
 export const CODE_PROJECT_PULL_REQUEST_WATCH_RECORDED_V2 =
-  "code.project-pull-request-watch-recorded@2";
+  "checkout.project-pull-request-watch-recorded@2";
 /**
  * Every GitHub switch and watch event shares this aggregate type. GitLab's
  * `@2` events live on their own aggregate below, so the GitHub fold

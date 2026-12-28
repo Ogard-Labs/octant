@@ -94,7 +94,7 @@ describe("Code message search", () => {
       store.turn(ids.thread, operation(2), "Second", ["Finished entirely"]);
       store.turn(ids.thread, operation(3), "Third", ["Parked mid"]);
       const record = store.connection.prepare(`
-        INSERT INTO code_runtime_projection (
+        INSERT INTO checkout_runtime_projection (
           runtime_work_id, thread_id, work_kind, state, schema_version, work_json,
           aggregate_version, updated_at, last_sequence
         ) VALUES (?, ?, 'provider-turn', ?, 1, '{}', 1, ?, 1)
@@ -250,12 +250,12 @@ describe("Code message search", () => {
       const rows = () => [
         store.connection
           .prepare(
-            "SELECT * FROM code_transcript_search_projection ORDER BY operation_id, content_role",
+            "SELECT * FROM checkout_transcript_search_projection ORDER BY operation_id, content_role",
           )
           .all(),
         store.connection
           .prepare(
-            "SELECT * FROM code_transcript_reply_part_projection ORDER BY operation_id, sequence",
+            "SELECT * FROM checkout_transcript_reply_part_projection ORDER BY operation_id, sequence",
           )
           .all(),
       ];
@@ -296,12 +296,12 @@ describe("Code message search", () => {
       const rows = () => [
         store.connection
           .prepare(
-            "SELECT * FROM code_transcript_search_projection ORDER BY operation_id, content_role",
+            "SELECT * FROM checkout_transcript_search_projection ORDER BY operation_id, content_role",
           )
           .all(),
         store.connection
           .prepare(
-            "SELECT * FROM code_transcript_reply_part_projection ORDER BY operation_id, sequence",
+            "SELECT * FROM checkout_transcript_reply_part_projection ORDER BY operation_id, sequence",
           )
           .all(),
       ];
@@ -385,7 +385,7 @@ describe("Code message search", () => {
       store.burst(ids.otherThread, operation(1), 1, "The build is green");
       store.connection
         .prepare(`
-          INSERT INTO code_runtime_projection (
+          INSERT INTO checkout_runtime_projection (
             runtime_work_id, thread_id, work_kind, state, schema_version, work_json,
             aggregate_version, updated_at, last_sequence
           ) VALUES (?, ?, 'provider-turn', 'completed', 1, '{}', 1, ?, 1)
@@ -427,12 +427,12 @@ describe("Code message search", () => {
       expect(measured.result.matches).toHaveLength(1);
       const runs = (pattern: RegExp) =>
         [...measured.runs].reduce((sum, [sql, times]) => sum + (pattern.test(sql) ? times : 0), 0);
-      expect(runs(/INSERT INTO code_transcript_reply_part_projection/)).toBe(1);
-      expect(runs(/UPDATE code_transcript_search_projection/)).toBe(1);
+      expect(runs(/INSERT INTO checkout_transcript_reply_part_projection/)).toBe(1);
+      expect(runs(/UPDATE checkout_transcript_search_projection/)).toBe(1);
       expect(runs(/INSERT INTO thread_search_document/)).toBe(1);
       // The evidence, the turn's row, and the index's own reads, once per view.
-      expect(runs(/FROM code_evidence_content_store/)).toBe(2);
-      expect(runs(/FROM code_transcript_search_projection/)).toBeLessThanOrEqual(2);
+      expect(runs(/FROM checkout_evidence_content_store/)).toBe(2);
+      expect(runs(/FROM checkout_transcript_search_projection/)).toBeLessThanOrEqual(2);
       expect(runs(/FROM thread_search_document/)).toBeLessThanOrEqual(4);
     } finally {
       store.connection.close();
@@ -444,7 +444,7 @@ describe("Code message search", () => {
 function pendingReplyParts(store: ReturnType<typeof openStore>): number {
   return (
     store.connection
-      .prepare("SELECT count(*) AS count FROM code_transcript_reply_part_projection")
+      .prepare("SELECT count(*) AS count FROM checkout_transcript_reply_part_projection")
       .get() as { readonly count: number }
   ).count;
 }
@@ -502,7 +502,7 @@ function openStore(wrap: (connection: SqliteConnection) => SqliteConnection = (o
     append(
       { aggregateType: "code-operation", aggregateId: operationId },
       cursor - 1,
-      "code.operation-event-recorded@1",
+      "thread.checkout.operation-event-recorded@1",
       { threadId, operationId, cursor, occurredAt: now, event },
     );
   return {

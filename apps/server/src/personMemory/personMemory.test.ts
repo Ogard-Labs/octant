@@ -112,7 +112,7 @@ function harness(threads: FakeThread[]) {
     connection,
     registry: registerPersonMemoryEvents(new EventRegistry())
       .register(THREAD_RETENTION_EVENT_NAMES.threadPurged, 1, ThreadRetentionThreadPurged)
-      .register("chat.deleted@1", 1, FolderlessThreadDeleted)
+      .register("thread.text.deleted@1", 1, FolderlessThreadDeleted)
       .register("hub-and-spokes.delegation-recorded@1", 1, RetiredEventPayload),
     projections,
     clock: () => START,
@@ -942,7 +942,7 @@ describe("what person memory does not learn back", () => {
       events: [
         {
           eventId: crypto.randomUUID(),
-          eventName: "chat.deleted@1",
+          eventName: "thread.text.deleted@1",
           eventVersion: 1,
           correlationId: crypto.randomUUID(),
           actor,

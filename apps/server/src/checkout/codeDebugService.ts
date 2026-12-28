@@ -2328,7 +2328,7 @@ export class CodeDebugService {
 const AUTHORITY_AGGREGATES: ReadonlySet<string> = new Set([
   "thread.checkout",
   "code-checkout",
-  "code-settings",
+  "checkout-settings",
   EXTENSION_AGGREGATE_TYPE,
   CODE_DEBUG_CONFIGURATION_AGGREGATE,
 ]);

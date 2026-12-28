@@ -61,7 +61,7 @@ const rows = [
   {
     globalSequence: 1,
     aggregateType: "work-turn",
-    eventName: "work.turn-accepted@1",
+    eventName: "thread.folder.turn-accepted@1",
     eventVersion: 1,
     payload: {
       kind: "turn-accepted",
@@ -102,7 +102,7 @@ const rows = [
   {
     globalSequence: 3,
     aggregateType: "work-turn",
-    eventName: "work.turn-updated@1",
+    eventName: "thread.folder.turn-updated@1",
     eventVersion: 1,
     payload: {
       kind: "turn-updated",
@@ -232,7 +232,7 @@ describe("a folder turn's steered child results and messages", () => {
       {
         globalSequence: 2,
         aggregateType: "work-turn",
-        eventName: "work.turn-loop-noticed@1",
+        eventName: "thread.folder.turn-loop-noticed@1",
         eventVersion: 1,
         payload: {
           kind: "turn-loop-noticed",
@@ -247,7 +247,7 @@ describe("a folder turn's steered child results and messages", () => {
       {
         globalSequence: 3,
         aggregateType: "work-turn",
-        eventName: "work.turn-stall-noticed@1",
+        eventName: "thread.folder.turn-stall-noticed@1",
         eventVersion: 1,
         payload: {
           kind: "turn-stall-noticed",
@@ -261,7 +261,7 @@ describe("a folder turn's steered child results and messages", () => {
       {
         globalSequence: 4,
         aggregateType: "work-turn",
-        eventName: "work.turn-loop-stopped@1",
+        eventName: "thread.folder.turn-loop-stopped@1",
         eventVersion: 1,
         payload: {
           kind: "turn-loop-stopped",
@@ -276,7 +276,7 @@ describe("a folder turn's steered child results and messages", () => {
       {
         globalSequence: 5,
         aggregateType: "work-turn",
-        eventName: "work.turn-updated@1",
+        eventName: "thread.folder.turn-updated@1",
         eventVersion: 1,
         payload: {
           kind: "turn-updated",
@@ -476,22 +476,22 @@ describe("a folder turn's steered child results and messages", () => {
       payload,
     });
     const journal = [
-      turnEvent(1, "work.turn-accepted@1", accepted.payload, 1),
+      turnEvent(1, "thread.folder.turn-accepted@1", accepted.payload, 1),
       turnEvent(
         2,
-        "work.turn-loop-noticed@1",
+        "thread.folder.turn-loop-noticed@1",
         { kind: "turn-loop-noticed", ...first, toolName: "octant_read", count: 6, occurredAt: now },
         2,
       ),
       turnEvent(
         3,
-        "work.turn-stall-noticed@1",
+        "thread.folder.turn-stall-noticed@1",
         { kind: "turn-stall-noticed", ...first, idleMs: 1_800_000, occurredAt: now },
         3,
       ),
       turnEvent(
         4,
-        "work.turn-updated@1",
+        "thread.folder.turn-updated@1",
         {
           kind: "turn-updated",
           ...first,
@@ -508,7 +508,7 @@ describe("a folder turn's steered child results and messages", () => {
       ),
       turnEvent(
         5,
-        "work.turn-updated@1",
+        "thread.folder.turn-updated@1",
         {
           kind: "turn-updated",
           ...first,
@@ -520,14 +520,14 @@ describe("a folder turn's steered child results and messages", () => {
         5,
       ),
       // The second turn's events carry no aggregate version, so each one counts up from the last.
-      turnEvent(6, "work.turn-accepted@1", {
+      turnEvent(6, "thread.folder.turn-accepted@1", {
         ...accepted.payload,
         requestId: second.request,
         turnId: second.turn,
         prompt: "Try again",
         acceptedAt: "2026-08-11T12:03:00.000Z",
       }),
-      turnEvent(7, "work.turn-updated@1", {
+      turnEvent(7, "thread.folder.turn-updated@1", {
         kind: "turn-updated",
         requestId: second.request,
         threadId: ids.thread,

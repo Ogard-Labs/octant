@@ -293,32 +293,37 @@ describe("one thread projection", () => {
     ];
     let live: SqliteConnection | undefined;
     try {
-      // Interrupt the actual rewrite after the tables and references have changed.
-      const interrupted = MIGRATIONS.map((step) =>
-        step.version === 150
-          ? { ...step, sql: step.sql + " INSERT INTO deliberate_failure VALUES (1);" }
-          : step,
-      );
-      expect(() => migrateStoreWithBackup({ ...options, migrations: interrupted })).toThrow(
-        expect.objectContaining({ restored: true, fromVersion: 149 }),
-      );
-      live = openSqlite(databasePath);
-      expect(journalMetadata(live)).toEqual(original);
-      expect(
-        live.prepare("SELECT aggregate_type FROM event_journal ORDER BY global_sequence").all(),
-      ).toEqual(inputs.map(([aggregate_type]) => ({ aggregate_type })));
-      expect(live.prepare("SELECT workspace_json FROM window_workspace_projection").get()).toEqual({
-        workspace_json: JSON.stringify(layout),
-      });
-      live.close();
-      live = undefined;
+      // A failure after either rewrite restores the original store, even
+      // after the first rewrite has already committed.
+      for (const failedVersion of [150, 151]) {
+        const interrupted = MIGRATIONS.map((step) =>
+          step.version === failedVersion
+            ? { ...step, sql: step.sql + " INSERT INTO deliberate_failure VALUES (1);" }
+            : step,
+        );
+        expect(() => migrateStoreWithBackup({ ...options, migrations: interrupted })).toThrow(
+          expect.objectContaining({ restored: true, fromVersion: 149 }),
+        );
+        live = openSqlite(databasePath);
+        expect(journalMetadata(live)).toEqual(original);
+        expect(
+          live.prepare("SELECT aggregate_type FROM event_journal ORDER BY global_sequence").all(),
+        ).toEqual(inputs.map(([aggregate_type]) => ({ aggregate_type })));
+        expect(
+          live.prepare("SELECT workspace_json FROM window_workspace_projection").get(),
+        ).toEqual({
+          workspace_json: JSON.stringify(layout),
+        });
+        live.close();
+        live = undefined;
+      }
 
       const startup = migrateStoreWithBackup(options);
       live = startup.connection;
       expect(startup).toMatchObject({
         outcome: "upgraded",
         backupProtected: true,
-        status: { appliedVersions: [150] },
+        status: { appliedVersions: [150, 151] },
       });
       expect(journalMetadata(live)).toEqual(original);
       expect(
@@ -537,7 +542,7 @@ describe("one thread projection", () => {
       expect(db.pragma("defer_foreign_keys", { simple: true })).toBe(0);
       expect(() =>
         db
-          .prepare("INSERT INTO chat_turn_projection VALUES (?, ?, 1, 1, '{}', 1, ?, 2)")
+          .prepare("INSERT INTO text_turn_projection VALUES (?, ?, 1, 1, '{}', 1, ?, 2)")
           .run(randomUUID(), otherId, now),
       ).toThrow();
       const journal = journalFor(db);
@@ -556,7 +561,7 @@ describe("one thread projection", () => {
         deliveryTarget: { ...legacyTarget, outcomeKind: "local-implementation" },
       });
       expect(readThread(db, otherId)).toEqual({ ...folder, access: "ask-first" });
-      expect(db.prepare("SELECT thread_id FROM chat_turn_projection").all()).toEqual([
+      expect(db.prepare("SELECT thread_id FROM text_turn_projection").all()).toEqual([
         { thread_id: id },
       ]);
       expect(db.prepare("SELECT * FROM event_journal").all()).toEqual([

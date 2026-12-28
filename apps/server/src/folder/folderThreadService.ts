@@ -1501,14 +1501,14 @@ export class FolderThreadService {
         this.#inUnit(() => {
           this.#persistence.journal.append({
             aggregate: {
-              aggregateType: "work-settings",
+              aggregateType: "folder-settings",
               aggregateId: FOLDER_SETTINGS_AGGREGATE_ID,
             },
             expectedVersion: command.expectedVersion,
             events: [
               {
                 eventId: decodeEventId(this.#uuid()),
-                eventName: "work.settings-updated@1",
+                eventName: "folder.settings-updated@1",
                 eventVersion: 1,
                 correlationId: decodeCorrelationId(this.#uuid()),
                 actor,
@@ -3682,8 +3682,13 @@ export class FolderThreadService {
     const journalFork = () => {
       this.#append(fork.id, 0, "thread.created@1", { kind: "thread-created", thread: fork }, actor);
       for (const copy of copies) {
-        this.#appendTurn(copy.accepted.requestId, 0, "work.turn-accepted@1", copy.accepted);
-        this.#appendTurn(copy.accepted.requestId, 1, "work.turn-updated@1", copy.updated);
+        this.#appendTurn(
+          copy.accepted.requestId,
+          0,
+          "thread.folder.turn-accepted@1",
+          copy.accepted,
+        );
+        this.#appendTurn(copy.accepted.requestId, 1, "thread.folder.turn-updated@1", copy.updated);
       }
       // Journaled beside its turn, not in it, so each is copied as a record of
       // the fork's own turn; without them the fork forgets what the person
@@ -3727,7 +3732,7 @@ export class FolderThreadService {
   #appendTurn(
     requestId: FolderTurnAccepted["requestId"],
     expectedVersion: number,
-    eventName: "work.turn-accepted@1" | "work.turn-updated@1",
+    eventName: "thread.folder.turn-accepted@1" | "thread.folder.turn-updated@1",
     payload: FolderTurnAccepted | FolderTurnUpdated,
   ): void {
     this.#persistence.journal.append({

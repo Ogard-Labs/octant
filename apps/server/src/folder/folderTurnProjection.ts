@@ -732,7 +732,7 @@ export function settleFolderTurnsCutOffByRestart(input: {
         events: [
           {
             eventId: input.uuid(),
-            eventName: "work.turn-updated@1",
+            eventName: "thread.folder.turn-updated@1",
             eventVersion: 1,
             correlationId: input.uuid(),
             actor: { kind: "system", actorId: input.actorId },
@@ -777,7 +777,7 @@ export function journalFolderTurnRestartSettlements(
         events: [
           {
             eventId: input.uuid(),
-            eventName: "work.turn-updated@1",
+            eventName: "thread.folder.turn-updated@1",
             eventVersion: 1,
             correlationId: input.uuid(),
             actor: { kind: "system", actorId: input.actorId },
@@ -814,15 +814,15 @@ function applyFolderTurnEnvelope(
   if (typeof threadId === "string") {
     projection.noteActivity(threadId, event.globalSequence);
   }
-  if (event.eventName === "work.turn-accepted@1") {
+  if (event.eventName === "thread.folder.turn-accepted@1") {
     projection.applyJournaled(event.payload as FolderTurnAccepted, aggregateVersion);
-  } else if (event.eventName === "work.turn-updated@1") {
+  } else if (event.eventName === "thread.folder.turn-updated@1") {
     projection.applyJournaled(event.payload as FolderTurnUpdated, aggregateVersion);
-  } else if (event.eventName === "work.turn-loop-noticed@1") {
+  } else if (event.eventName === "thread.folder.turn-loop-noticed@1") {
     projection.applyJournaled(event.payload as FolderTurnLoopNoticed, aggregateVersion);
-  } else if (event.eventName === "work.turn-loop-stopped@1") {
+  } else if (event.eventName === "thread.folder.turn-loop-stopped@1") {
     projection.applyJournaled(event.payload as FolderTurnLoopStopped, aggregateVersion);
-  } else if (event.eventName === "work.turn-stall-noticed@1") {
+  } else if (event.eventName === "thread.folder.turn-stall-noticed@1") {
     projection.applyJournaled(event.payload as FolderTurnStallNoticed, aggregateVersion);
   } else if (event.eventName === "thread.folder-rewound@1") {
     projection.applyJournaled(event.payload as FolderThreadRewound, aggregateVersion);

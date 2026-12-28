@@ -157,7 +157,7 @@ function setup(
   const record = (thread: string, state = "completed", occurredAt = time) => {
     append(
       thread,
-      "code.runtime-work-updated@1",
+      "thread.checkout.runtime-work-updated@1",
       {
         work: {
           kind: "provider-turn",
@@ -173,7 +173,7 @@ function setup(
   const recordChat = (attempt: Record<string, unknown>) => {
     append(
       threadId,
-      "chat.attempt-updated@1",
+      "thread.text.attempt-updated@1",
       { attempt: { threadId, ...attempt } },
       time,
       "thread.text",
@@ -536,13 +536,13 @@ describe("Octant MCP Events: stopped turns, settled asks and pull request wakes"
   const folderTurn = (host: ReturnType<typeof setup>, status: string, carried?: true) =>
     host.append(
       threadId,
-      "work.turn-updated@1",
+      "thread.folder.turn-updated@1",
       { threadId, turnId: "work-turn-" + status, status, ...(carried ? { carried } : {}) },
       time,
       "thread.folder",
     );
   const operation = (host: ReturnType<typeof setup>, thread: string, event: unknown) =>
-    host.append(thread, "code.operation-event-recorded@1", { threadId: thread, event });
+    host.append(thread, "thread.checkout.operation-event-recorded@1", { threadId: thread, event });
   const watchWoke = (
     host: ReturnType<typeof setup>,
     thread: string,
@@ -550,7 +550,7 @@ describe("Octant MCP Events: stopped turns, settled asks and pull request wakes"
   ) =>
     host.append(
       thread,
-      "code.project-pull-request-watch-recorded@1",
+      "checkout.project-pull-request-watch-recorded@1",
       {
         target: {
           projectId: "20000000-0000-4000-8000-000000000001",
@@ -681,8 +681,8 @@ describe("Octant MCP Events: stopped turns, settled asks and pull request wakes"
     const host = setup();
     const events = await pollAll(host, { name: "thread.input_resolved" }, () => {
       const request = { requestId: "work-request", threadId, detail: { kind: "approval" } };
-      host.append(threadId, "work.request-recorded@1", { kind: "requested", request });
-      host.append(threadId, "work.request-recorded@1", { kind: "resolved", request });
+      host.append(threadId, "thread.folder.request-recorded@1", { kind: "requested", request });
+      host.append(threadId, "thread.folder.request-recorded@1", { kind: "resolved", request });
       operation(host, threadId, {
         kind: "approval-answered",
         approvalId: "code-approval",

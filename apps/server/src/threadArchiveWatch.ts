@@ -23,7 +23,7 @@ export function threadLeftTheLists(lifecycle: string): boolean {
 export function threadsArchivedBy(append: CommittedAppend): ReadonlyArray<string> {
   const threadIds = new Set<string>();
   for (const event of append.events) {
-    if (event.eventName === "chat.deleted@1") {
+    if (event.eventName === "thread.text.deleted@1") {
       const deleted = event.payload as { readonly threadId?: unknown };
       if (typeof deleted.threadId === "string") threadIds.add(deleted.threadId);
       continue;
@@ -54,7 +54,7 @@ export function threadsFinishedBy(append: CommittedAppend): ReadonlyArray<Aggreg
     const aggregateType = String(event.aggregateType);
     if (aggregateType !== "thread.text" && aggregateType !== "thread.folder") continue;
     const ended =
-      event.eventName === "chat.deleted@1" ||
+      event.eventName === "thread.text.deleted@1" ||
       event.eventName === "thread.completion-confirmed@1" ||
       (event.eventName === "thread.updated@1" &&
         threadLeftTheLists(

@@ -2156,7 +2156,7 @@ export class CheckoutThreadService {
         "code-checkout",
         prepared.checkout.id,
         this.#persistence.readCodeCheckoutAggregateVersion(prepared.checkout.id),
-        "code.checkout-observed@1",
+        "checkout.observed@1",
         { kind: "checkout-observed", checkout: prepared.checkout },
       );
     return prepared;
@@ -2216,7 +2216,7 @@ export class CheckoutThreadService {
             "code-checkout",
             recovered.id,
             this.#persistence.readCodeCheckoutAggregateVersion(recovered.id),
-            "code.checkout-observed@1",
+            "checkout.observed@1",
             { kind: "checkout-observed", checkout: recovered },
           );
         }
@@ -2387,7 +2387,7 @@ export class CheckoutThreadService {
             "code-checkout",
             recovered.id,
             this.#persistence.readCodeCheckoutAggregateVersion(recovered.id),
-            "code.checkout-observed@1",
+            "checkout.observed@1",
             { kind: "checkout-observed", checkout: recovered },
           );
         }
@@ -2415,7 +2415,7 @@ export class CheckoutThreadService {
                 "code-checkout",
                 observedLinked.id,
                 this.#persistence.readCodeCheckoutAggregateVersion(observedLinked.id),
-                "code.checkout-observed@1",
+                "checkout.observed@1",
                 { kind: "checkout-observed", checkout: observedLinked },
               );
             }
@@ -2466,7 +2466,7 @@ export class CheckoutThreadService {
           "code-checkout",
           checkout.id,
           this.#persistence.readCodeCheckoutAggregateVersion(checkout.id),
-          "code.checkout-removed@1",
+          "checkout.removed@1",
           { kind: "checkout-removed", checkoutId: checkout.id },
         );
       } catch {
@@ -3585,7 +3585,7 @@ export class CheckoutThreadService {
           "code-checkout",
           checkout.id,
           this.#persistence.readCodeCheckoutAggregateVersion(checkout.id),
-          "code.checkout-observed@1",
+          "checkout.observed@1",
           { kind: "checkout-observed", checkout },
         );
       }
@@ -4693,7 +4693,7 @@ export class CheckoutThreadService {
       "code-checkout",
       checkout.id,
       this.#persistence.readCodeCheckoutAggregateVersion(checkout.id),
-      "code.checkout-observed@1",
+      "checkout.observed@1",
       { kind: "checkout-observed", checkout },
     );
   }
@@ -5024,10 +5024,10 @@ export class CheckoutThreadService {
     });
     this.#inUnit(() => {
       this.#append(
-        "code-settings",
+        "checkout-settings",
         CHECKOUT_SETTINGS_AGGREGATE_ID,
         command.expectedVersion,
-        "code.settings-updated@1",
+        "checkout.settings-updated@1",
         { kind: "settings-updated", settings },
         actor,
       );
@@ -5343,7 +5343,7 @@ export class CheckoutThreadService {
             "code-checkout",
             observedCheckout.id,
             this.#persistence.readCodeCheckoutAggregateVersion(observedCheckout.id),
-            "code.checkout-observed@1",
+            "checkout.observed@1",
             { kind: "checkout-observed", checkout: observedCheckout },
           );
           journaledCheckouts.push(observedCheckout);
@@ -5391,7 +5391,7 @@ export class CheckoutThreadService {
               "code-checkout",
               orphan.id,
               this.#persistence.readCodeCheckoutAggregateVersion(orphan.id),
-              "code.checkout-removed@1",
+              "checkout.removed@1",
               { kind: "checkout-removed", checkoutId: orphan.id },
             );
           } catch {
@@ -5667,7 +5667,7 @@ export class CheckoutThreadService {
           "code-project-conversation",
           projectId,
           0,
-          "code.project-conversation-bound@1",
+          "checkout.project-conversation-bound@1",
           { projectId, threadId: owned.id },
           "system",
         );
@@ -6191,7 +6191,7 @@ export class CheckoutThreadService {
       "code-checkout",
       observed.id,
       this.#persistence.readCodeCheckoutAggregateVersion(observed.id),
-      "code.checkout-observed@1",
+      "checkout.observed@1",
       { kind: "checkout-observed", checkout: observed },
     );
   }
@@ -7752,7 +7752,7 @@ export class CheckoutThreadService {
         "code-file",
         root.fileId,
         expectedFileVersion,
-        "code.file-reference-updated@1",
+        "thread.checkout.file-reference-updated@1",
         { kind: "file-reference-updated", file: saving },
         actor,
       );
@@ -7814,7 +7814,7 @@ export class CheckoutThreadService {
         "code-file",
         root.fileId,
         saving.version,
-        "code.file-reference-updated@1",
+        "thread.checkout.file-reference-updated@1",
         { kind: "file-reference-updated", file: terminal },
         actor,
       );
@@ -7947,7 +7947,7 @@ export class CheckoutThreadService {
         "code-checkout",
         landed.id,
         this.#persistence.readCodeCheckoutAggregateVersion(landed.id),
-        "code.checkout-observed@1",
+        "checkout.observed@1",
         { kind: "checkout-observed", checkout: landed },
       );
     }
@@ -8545,7 +8545,7 @@ export class CheckoutThreadService {
           "code-checkout",
           moved.id,
           this.#persistence.readCodeCheckoutAggregateVersion(moved.id),
-          "code.checkout-observed@1",
+          "checkout.observed@1",
           { kind: "checkout-observed", checkout: moved },
         );
         this.#appendBoth(
@@ -8774,7 +8774,7 @@ export class CheckoutThreadService {
           "code-checkout",
           continued.id,
           this.#persistence.readCodeCheckoutAggregateVersion(continued.id),
-          "code.checkout-observed@1",
+          "checkout.observed@1",
           { kind: "checkout-observed", checkout: continued },
         );
         this.#appendBoth("thread.checkout", current.id, latest.version, [

@@ -3341,8 +3341,8 @@ know.
 Each thread surface shows the agent's restated plan as a live "N of M tasks
 completed" panel while any task is open or the turn is still writing: Code from its journaled
 operation events, Chat from `FolderlessAttempt.tasks` carried on
-`chat.attempt-updated@1`, and Work from `FolderTurnState.tasks` journaled on
-`work.turn-updated@1` with a live `turn-tasks` stream frame. The panel is a
+`thread.text.attempt-updated@1`, and Work from `FolderTurnState.tasks` journaled on
+`thread.folder.turn-updated@1` with a live `turn-tasks` stream frame. The panel is a
 projection of journaled state, never a renderer-owned plan; per-step detail
 stays in the transcript's activity rows.
 
@@ -3411,14 +3411,14 @@ and the transcript says the reply was cut short instead of showing it whole.
   outcome, forget their oldest settled entries past 4,096
   (`AnsweredRequests` in `apps/server/src/providers/turnBudget.ts`).
 - **A step is journaled and streamed as a change.** Chat journals each tool
-  event as `chat.attempt-tool-step@1`, carrying the one step that changed
+  event as `thread.text.attempt-tool-step@1`, carrying the one step that changed
   (none when the list only became truncated) and the attempt's `updatedAt`;
   the projection puts it on the attempt by its tool call id, and every whole
-  `chat.attempt-updated@1` journaled afterwards carries the list. The frame
+  `thread.text.attempt-updated@1` journaled afterwards carries the list. The frame
   goes to a subscriber that asks with `toolSteps=1`; any other subscriber
   receives the whole attempt read back from the projection, as for an
   appended delta. Work journals the list once, with the settled
-  `work.turn-updated@1`, and its live feed sends a `turn-tool-step` frame for
+  `thread.folder.turn-updated@1`, and its live feed sends a `turn-tool-step` frame for
   the one step that changed; a view that joins late or falls behind reads the
   whole list from the transcript snapshot. The `turn-tools` frame, which
   restated the list, is no longer sent and stays in the contract so a client

@@ -472,24 +472,24 @@ const FOLDERLESS_STREAM_AGGREGATE_TYPES = [
 ] as const;
 
 const FOLDERLESS_EVENT_NAMES = new Set([
-  "chat.settings-updated@1",
+  "text.settings-updated@1",
   "thread.created@1",
   "thread.updated@1",
   "thread.transcript-rewound@1",
-  "chat.turn-created@1",
-  "chat.attempt-updated@1",
-  "chat.attempt-response-appended@1",
-  "chat.attempt-tool-step@1",
-  "chat.turn-loop-noticed@1",
-  "chat.turn-loop-stopped@1",
-  "chat.turn-stall-noticed@1",
-  "chat.turn-route-decided@1",
-  "chat.attachment-updated@1",
-  "chat.citation-recorded@1",
+  "thread.text.turn-created@1",
+  "thread.text.attempt-updated@1",
+  "thread.text.attempt-response-appended@1",
+  "thread.text.attempt-tool-step@1",
+  "thread.text.turn-loop-noticed@1",
+  "thread.text.turn-loop-stopped@1",
+  "thread.text.turn-stall-noticed@1",
+  "thread.text.turn-route-decided@1",
+  "thread.text.attachment-updated@1",
+  "thread.text.citation-recorded@1",
   "thread.work-updated@1",
   "thread.follow-up-updated@1",
-  "chat.deletion-requested@1",
-  "chat.deleted@1",
+  "thread.text.deletion-requested@1",
+  "thread.text.deleted@1",
 ]);
 
 /** The context-ledger events that end a compaction of a text thread's session. */
@@ -546,7 +546,8 @@ function appendedEnvelopeSuperseded(
       }
     | undefined,
 ): boolean {
-  if (next === undefined || next.eventName !== "chat.attempt-response-appended@1") return false;
+  if (next === undefined || next.eventName !== "thread.text.attempt-response-appended@1")
+    return false;
   try {
     return (
       String(decodeFolderlessAttemptResponseAppended(envelope.payload).attemptId) ===
@@ -2384,7 +2385,7 @@ export class FolderlessThreadService {
       rows = this.#persistence.connection
         .prepare(
           `SELECT DISTINCT a.thread_id
-           FROM chat_attempt_projection AS a
+           FROM text_attempt_projection AS a
            INNER JOIN thread_projection AS t
              ON t.stream = 'thread.text' AND t.thread_id = a.thread_id
            WHERE t.lifecycle = 'active'
@@ -2689,7 +2690,7 @@ export class FolderlessThreadService {
     }
     const existing = this.#persistence.connection
       .prepare(
-        "SELECT thread_id, attachment_json FROM chat_attachment_projection WHERE attachment_id = ?",
+        "SELECT thread_id, attachment_json FROM text_attachment_projection WHERE attachment_id = ?",
       )
       .get(String(input.attachmentId)) as
       | { readonly thread_id: string; readonly attachment_json: string }
@@ -2740,7 +2741,7 @@ export class FolderlessThreadService {
         aggregate: { aggregateType: "thread.text", aggregateId: threadId },
         expectedVersion: version,
         events: [
-          this.#pending("chat.attachment-updated@1", {
+          this.#pending("thread.text.attachment-updated@1", {
             kind: "attachment-updated",
             attachment,
           }),
@@ -2768,7 +2769,7 @@ export class FolderlessThreadService {
   ): Promise<{ readonly bytes: Uint8Array; readonly metadata: FolderlessAttachment }> {
     assertOrdinaryFolderless(assertReadableThreadWithoutFolder(this.#persistence, threadId));
     const row = this.#persistence.connection
-      .prepare("SELECT attachment_json FROM chat_attachment_projection WHERE attachment_id = ?")
+      .prepare("SELECT attachment_json FROM text_attachment_projection WHERE attachment_id = ?")
       .get(attachmentId) as { readonly attachment_json: string } | undefined;
     if (row === undefined) {
       throw new FolderlessThreadServiceError({
@@ -2811,7 +2812,7 @@ export class FolderlessThreadService {
         });
       }
       const row = this.#persistence.connection
-        .prepare("SELECT attachment_json FROM chat_attachment_projection WHERE attachment_id = ?")
+        .prepare("SELECT attachment_json FROM text_attachment_projection WHERE attachment_id = ?")
         .get(String(attachmentId)) as { readonly attachment_json: string } | undefined;
       if (row === undefined) {
         throw new FolderlessThreadServiceError({
@@ -2846,7 +2847,7 @@ export class FolderlessThreadService {
         aggregate: { aggregateType: "thread.text", aggregateId: threadId },
         expectedVersion: version,
         events: [
-          this.#pending("chat.attachment-updated@1", {
+          this.#pending("thread.text.attachment-updated@1", {
             kind: "attachment-updated",
             attachment: purged,
           }),
@@ -2907,7 +2908,7 @@ export class FolderlessThreadService {
         // for every delta it journaled.
         if (
           options?.appended !== true &&
-          envelope.eventName === "chat.attempt-response-appended@1" &&
+          envelope.eventName === "thread.text.attempt-response-appended@1" &&
           appendedEnvelopeSuperseded(envelope, events[index + 1])
         ) {
           continue;
@@ -2969,7 +2970,7 @@ export class FolderlessThreadService {
       aggregate: { aggregateType: "thread.text", aggregateId: threadId },
       expectedVersion: version,
       events: [
-        this.#pending("chat.deleted@1", {
+        this.#pending("thread.text.deleted@1", {
           kind: "deleted",
           threadId,
           deletedAt,
@@ -3074,7 +3075,10 @@ export class FolderlessThreadService {
             threadId,
           ),
           events: [
-            this.#pending("chat.attempt-updated@1", { kind: "attempt-updated", attempt: settled }),
+            this.#pending("thread.text.attempt-updated@1", {
+              kind: "attempt-updated",
+              attempt: settled,
+            }),
           ],
         });
       }
@@ -3127,7 +3131,7 @@ export class FolderlessThreadService {
           aggregate: { aggregateType: "thread.text", aggregateId: thread.id },
           expectedVersion: version,
           events: [
-            this.#pending("chat.attempt-updated@1", {
+            this.#pending("thread.text.attempt-updated@1", {
               kind: "attempt-updated",
               attempt: interrupted,
             }),
@@ -3183,7 +3187,7 @@ export class FolderlessThreadService {
 
   async recoverManagedAttachments(): Promise<void> {
     const rows = this.#persistence.connection
-      .prepare("SELECT attachment_json FROM chat_attachment_projection")
+      .prepare("SELECT attachment_json FROM text_attachment_projection")
       .all() as ReadonlyArray<{ readonly attachment_json: string }>;
     const attachments = rows.map((row) =>
       decodeFolderlessAttachment(JSON.parse(row.attachment_json)),
@@ -3242,7 +3246,7 @@ export class FolderlessThreadService {
         aggregate: { aggregateType: "thread.text", aggregateId: first.threadId },
         expectedVersion: version,
         events: grouped.map((attachment) =>
-          this.#pending("chat.attachment-updated@1", {
+          this.#pending("thread.text.attachment-updated@1", {
             kind: "attachment-updated",
             attachment: decodeFolderlessAttachment({ ...attachment, status: "purged" }),
           }),
@@ -3620,13 +3624,13 @@ export class FolderlessThreadService {
       } satisfies FolderlessSettings;
       this.#persistence.journal.append({
         aggregate: {
-          aggregateType: "chat-settings",
+          aggregateType: "text-settings",
           aggregateId: FOLDERLESS_SETTINGS_AGGREGATE_ID,
         },
         expectedVersion: command.expectedVersion,
         events: [
           this.#pending(
-            "chat.settings-updated@1",
+            "text.settings-updated@1",
             { kind: "settings-updated", settings },
             actor === undefined ? undefined : { actor },
           ),
@@ -4128,7 +4132,7 @@ export class FolderlessThreadService {
             );
       const routing = await this.#computeTurnRouting(thread, turnId);
       if (routing !== undefined && routing.decision.decision.kind === "waiting") {
-        // Durably recorded as the actionable Waiting reason (chat-turn-route
+        // Durably recorded as the actionable Waiting reason (text-turn-route
         // aggregate) before any text turn/attempt is created, so no
         // eligible route still produces a durable actionable Waiting reason.
         // A Waiting parent route never produces a turn.
@@ -4254,15 +4258,15 @@ export class FolderlessThreadService {
               ...(supersededWaitingAttempt === undefined
                 ? []
                 : [
-                    this.#pending("chat.attempt-updated@1", {
+                    this.#pending("thread.text.attempt-updated@1", {
                       kind: "attempt-updated",
                       attempt: supersededWaitingAttempt,
                     }),
                   ]),
-              this.#pending("chat.turn-created@1", { kind: "turn-created", turn }),
+              this.#pending("thread.text.turn-created@1", { kind: "turn-created", turn }),
               ...(routing !== undefined && routing.decision.decision.kind === "selected"
                 ? [
-                    this.#pending("chat.turn-route-decided@1", {
+                    this.#pending("thread.text.turn-route-decided@1", {
                       kind: "turn-route-decided",
                       decision: routing.decision,
                     }),
@@ -4481,14 +4485,14 @@ export class FolderlessThreadService {
                 { actorKind: "system" },
               ),
               this.#pending(
-                "chat.turn-created@1",
+                "thread.text.turn-created@1",
                 { kind: "turn-created", turn },
                 { actorKind: "system" },
               ),
               ...(routing !== undefined && routing.decision.decision.kind === "selected"
                 ? [
                     this.#pending(
-                      "chat.turn-route-decided@1",
+                      "thread.text.turn-route-decided@1",
                       {
                         kind: "turn-route-decided",
                         decision: routing.decision,
@@ -4755,14 +4759,14 @@ export class FolderlessThreadService {
                 { actorKind: "system" },
               ),
               this.#pending(
-                "chat.turn-created@1",
+                "thread.text.turn-created@1",
                 { kind: "turn-created", turn },
                 { actorKind: "system" },
               ),
               ...(routing !== undefined && routing.decision.decision.kind === "selected"
                 ? [
                     this.#pending(
-                      "chat.turn-route-decided@1",
+                      "thread.text.turn-route-decided@1",
                       {
                         kind: "turn-route-decided",
                         decision: routing.decision,
@@ -5151,7 +5155,7 @@ export class FolderlessThreadService {
             events: [
               this.#pending("thread.created@1", { kind: "thread-created", thread: branch }),
               ...branchTurns.map((turn) =>
-                this.#pending("chat.turn-created@1", { kind: "turn-created", turn }),
+                this.#pending("thread.text.turn-created@1", { kind: "turn-created", turn }),
               ),
               this.#pending("thread.updated@1", { kind: "thread-updated", thread: settled }),
             ],
@@ -5346,16 +5350,16 @@ export class FolderlessThreadService {
               events: [
                 this.#pending("thread.created@1", { kind: "thread-created", thread: created }),
                 ...turns.map((turn) =>
-                  this.#pending("chat.turn-created@1", { kind: "turn-created", turn }),
+                  this.#pending("thread.text.turn-created@1", { kind: "turn-created", turn }),
                 ),
                 ...citations.map((citation) =>
-                  this.#pending("chat.citation-recorded@1", {
+                  this.#pending("thread.text.citation-recorded@1", {
                     kind: "citation-recorded",
                     citation,
                   }),
                 ),
                 ...attachments.map((attachment) =>
-                  this.#pending("chat.attachment-updated@1", {
+                  this.#pending("thread.text.attachment-updated@1", {
                     kind: "attachment-updated",
                     attachment,
                   }),
@@ -5749,7 +5753,7 @@ export class FolderlessThreadService {
                 kind: "thread-updated",
                 thread: updatedThread,
               }),
-              this.#pending("chat.attempt-updated@1", {
+              this.#pending("thread.text.attempt-updated@1", {
                 kind: "attempt-updated",
                 attempt: nextAttempt,
               }),
@@ -6164,7 +6168,7 @@ export class FolderlessThreadService {
                 kind: "thread-updated",
                 thread: updatedThread,
               }),
-              this.#pending("chat.attempt-updated@1", {
+              this.#pending("thread.text.attempt-updated@1", {
                 kind: "attempt-updated",
                 attempt: nextAttempt,
               }),
@@ -6228,7 +6232,7 @@ export class FolderlessThreadService {
             threadId,
           ),
           events: [
-            this.#pending("chat.attempt-updated@1", {
+            this.#pending("thread.text.attempt-updated@1", {
               kind: "attempt-updated",
               attempt: unconfirmed,
             }),
@@ -6301,7 +6305,10 @@ export class FolderlessThreadService {
       aggregate: { aggregateType: "thread.text", aggregateId: thread.id },
       expectedVersion: version,
       events: [
-        this.#pending("chat.attempt-updated@1", { kind: "attempt-updated", attempt: cancelled }),
+        this.#pending("thread.text.attempt-updated@1", {
+          kind: "attempt-updated",
+          attempt: cancelled,
+        }),
       ],
     });
     return { kind: "attempt-updated", attempt: cancelled };
@@ -6371,7 +6378,10 @@ export class FolderlessThreadService {
           thread.id,
         ),
         events: [
-          this.#pending("chat.attempt-updated@1", { kind: "attempt-updated", attempt: cancelled }),
+          this.#pending("thread.text.attempt-updated@1", {
+            kind: "attempt-updated",
+            attempt: cancelled,
+          }),
         ],
       });
       return { kind: "attempt-updated", attempt: cancelled };
@@ -6544,7 +6554,7 @@ export class FolderlessThreadService {
               thread.id,
             ),
             events: [
-              this.#pending("chat.attempt-updated@1", {
+              this.#pending("thread.text.attempt-updated@1", {
                 kind: "attempt-updated",
                 attempt: settled,
               }),
@@ -6657,17 +6667,17 @@ export class FolderlessThreadService {
                   kind: "thread-updated",
                   thread: updatedThread,
                 }),
-                this.#pending("chat.attempt-updated@1", {
+                this.#pending("thread.text.attempt-updated@1", {
                   kind: "attempt-updated",
                   attempt: settledAttempt,
                 }),
-                this.#pending("chat.turn-created@1", {
+                this.#pending("thread.text.turn-created@1", {
                   kind: "turn-created",
                   turn: continuationTurn,
                 }),
                 ...(routing !== undefined && routing.decision.decision.kind === "selected"
                   ? [
-                      this.#pending("chat.turn-route-decided@1", {
+                      this.#pending("thread.text.turn-route-decided@1", {
                         kind: "turn-route-decided",
                         decision: routing.decision,
                       }),
@@ -6739,7 +6749,7 @@ export class FolderlessThreadService {
       expectedVersion: command.expectedVersion,
       events: [
         this.#pending("thread.updated@1", { kind: "thread-updated", thread: deleting }),
-        this.#pending("chat.deletion-requested@1", {
+        this.#pending("thread.text.deletion-requested@1", {
           kind: "deletion-requested",
           threadId: thread.id,
           requestedAt: timestamp,
@@ -8267,7 +8277,7 @@ export class FolderlessThreadService {
     const attachments: ProviderAttachmentInput[] = [];
     for (const attachmentId of attachmentIds) {
       const row = this.#persistence.connection
-        .prepare("SELECT attachment_json FROM chat_attachment_projection WHERE attachment_id = ?")
+        .prepare("SELECT attachment_json FROM text_attachment_projection WHERE attachment_id = ?")
         .get(attachmentId) as { readonly attachment_json: string } | undefined;
       if (row === undefined) {
         throw new FolderlessThreadServiceError({
@@ -9165,7 +9175,7 @@ export class FolderlessThreadService {
     let appendedBatchStartedAtMs: number | undefined;
     let appendedBatchTimer: ReturnType<typeof setTimeout> | undefined;
     const appendedEvent = (attempt: FolderlessAttempt, responseRef: FolderlessContentReference) =>
-      this.#pending("chat.attempt-response-appended@1", {
+      this.#pending("thread.text.attempt-response-appended@1", {
         kind: "attempt-response-appended",
         threadId: attempt.threadId,
         turnId: attempt.turnId,
@@ -9238,7 +9248,7 @@ export class FolderlessThreadService {
           events: [
             ...batchedEvents,
             this.#pending(
-              "chat.attempt-updated@1",
+              "thread.text.attempt-updated@1",
               { kind: "attempt-updated", attempt },
               terminalFailure === undefined
                 ? undefined
@@ -9292,7 +9302,7 @@ export class FolderlessThreadService {
           input.thread.id,
         ),
         events: [
-          this.#pending("chat.attempt-tool-step@1", {
+          this.#pending("thread.text.attempt-tool-step@1", {
             kind: "attempt-tool-step",
             threadId: attempt.threadId,
             turnId: attempt.turnId,
@@ -9312,8 +9322,8 @@ export class FolderlessThreadService {
       journalAppendedBatch();
       const eventName =
         notice.kind === "turn-loop-stopped"
-          ? ("chat.turn-loop-stopped@1" as const)
-          : ("chat.turn-loop-noticed@1" as const);
+          ? ("thread.text.turn-loop-stopped@1" as const)
+          : ("thread.text.turn-loop-noticed@1" as const);
       this.#persistence.journal.append({
         aggregate: { aggregateType: "thread.text", aggregateId: input.thread.id },
         expectedVersion: readAggregateVersion(
@@ -9344,7 +9354,7 @@ export class FolderlessThreadService {
           input.thread.id,
         ),
         events: [
-          this.#pending("chat.turn-stall-noticed@1", {
+          this.#pending("thread.text.turn-stall-noticed@1", {
             kind: "turn-stall-noticed",
             threadId: attempt.threadId,
             turnId: attempt.turnId,
@@ -9651,7 +9661,7 @@ export class FolderlessThreadService {
                         aggregate: { aggregateType: "thread.text", aggregateId: input.thread.id },
                         expectedVersion: version,
                         events: [
-                          this.#pending("chat.citation-recorded@1", {
+                          this.#pending("thread.text.citation-recorded@1", {
                             kind: "citation-recorded",
                             citation,
                           }),

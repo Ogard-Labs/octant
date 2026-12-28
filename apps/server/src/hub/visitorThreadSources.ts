@@ -282,15 +282,15 @@ function readCode(
           ELSE ${checkoutTranscriptText("search", "body_text")} END AS body_text,
         work.state AS turn_state, json_extract(started.payload_json, '$.event.sender') AS sender,
         json_type(started.payload_json, '$.event.delivery') AS delivery
-      FROM code_transcript_search_projection AS search
-      LEFT JOIN code_runtime_projection AS work
+      FROM checkout_transcript_search_projection AS search
+      LEFT JOIN checkout_runtime_projection AS work
         ON work.runtime_work_id = search.operation_id
         AND work.thread_id = search.thread_id
         AND work.work_kind = 'provider-turn'
       LEFT JOIN event_journal AS started
         ON started.global_sequence = search.start_sequence
         AND search.content_role = 'user'
-      LEFT JOIN code_evidence_content_store AS prompt
+      LEFT JOIN checkout_evidence_content_store AS prompt
         ON prompt.content_id = json_extract(started.payload_json, '$.event.prompt.contentId')
         AND prompt.digest = json_extract(started.payload_json, '$.event.prompt.digest')
       WHERE search.thread_id = ? AND search.rewound = 0

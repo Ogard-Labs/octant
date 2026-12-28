@@ -50,7 +50,7 @@ function openJournal() {
     recorded: () =>
       journal
         .replay({ afterSequence: 0 as never, limit: 1000 })
-        .filter((event) => event.eventName === "code.project-pull-request-action-recorded@1"),
+        .filter((event) => event.eventName === "checkout.project-pull-request-action-recorded@1"),
     close: () => {
       connection.close();
       rmSync(directory, { recursive: true, force: true });
@@ -391,7 +391,7 @@ describe("project pull-request actions", () => {
       );
       const all = store.journal.replay({ afterSequence: 0 as never, limit: 1000 });
       expect(all.map((event) => event.eventName)).toEqual([
-        "code.project-pull-request-action-recorded@1",
+        "checkout.project-pull-request-action-recorded@1",
       ]);
       // Key order included: a journal written before the GitLab fork reads the same.
       expect(JSON.stringify(all[0]?.payload)).toBe(

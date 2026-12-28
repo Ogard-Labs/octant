@@ -695,12 +695,12 @@ function openFixture(options?: {
 
   if (!options?.reopenDirectory && options?.seedSettings !== false) {
     journal.append({
-      aggregate: { aggregateType: "chat-settings", aggregateId: FOLDERLESS_SETTINGS_AGGREGATE_ID },
+      aggregate: { aggregateType: "text-settings", aggregateId: FOLDERLESS_SETTINGS_AGGREGATE_ID },
       expectedVersion: 0,
       events: [
         {
           eventId: crypto.randomUUID(),
-          eventName: "chat.settings-updated@1",
+          eventName: "text.settings-updated@1",
           eventVersion: 1,
           correlationId: ids.correlation,
           actor: { kind: "system", actorId: ids.actor },
@@ -3016,7 +3016,7 @@ describe("FolderlessThreadService", () => {
     expect(
       countRows(
         persistence.connection,
-        "SELECT COUNT(*) AS count FROM chat_content_store WHERE thread_id = ? AND content_role = 'user'",
+        "SELECT COUNT(*) AS count FROM text_content_store WHERE thread_id = ? AND content_role = 'user'",
         String(created.thread.id),
       ),
     ).toBe(0);
@@ -3548,7 +3548,7 @@ describe("FolderlessThreadService", () => {
     );
     const beforeContent = countRows(
       persistence.connection,
-      "SELECT COUNT(*) AS count FROM chat_content_store WHERE thread_id = ?",
+      "SELECT COUNT(*) AS count FROM text_content_store WHERE thread_id = ?",
       String(created.thread.id),
     );
 
@@ -3569,7 +3569,7 @@ describe("FolderlessThreadService", () => {
     expect(
       countRows(
         persistence.connection,
-        "SELECT COUNT(*) AS count FROM chat_content_store WHERE thread_id = ?",
+        "SELECT COUNT(*) AS count FROM text_content_store WHERE thread_id = ?",
         String(created.thread.id),
       ),
     ).toBe(beforeContent);
@@ -3835,7 +3835,7 @@ describe("FolderlessThreadService", () => {
     persistence.connection.exec(`
       CREATE TRIGGER fail_chat_turn_insert
       BEFORE INSERT ON event_journal
-      WHEN NEW.event_name = 'chat.turn-created@1'
+      WHEN NEW.event_name = 'thread.text.turn-created@1'
       BEGIN
         SELECT RAISE(ABORT, 'fixture turn failure');
       END;
@@ -3852,7 +3852,7 @@ describe("FolderlessThreadService", () => {
     expect(
       countRows(
         persistence.connection,
-        "SELECT COUNT(*) AS count FROM chat_content_store WHERE thread_id = ?",
+        "SELECT COUNT(*) AS count FROM text_content_store WHERE thread_id = ?",
         String(created.thread.id),
       ),
     ).toBe(0);
@@ -3870,7 +3870,7 @@ describe("FolderlessThreadService", () => {
     persistence.connection.exec(`
       CREATE TRIGGER fail_chat_attachment_insert
       BEFORE INSERT ON event_journal
-      WHEN NEW.event_name = 'chat.attachment-updated@1'
+      WHEN NEW.event_name = 'thread.text.attachment-updated@1'
       BEGIN
         SELECT RAISE(ABORT, 'fixture attachment failure');
       END;
@@ -3921,7 +3921,7 @@ describe("FolderlessThreadService", () => {
     persistence.connection.exec(`
       CREATE TRIGGER fail_chat_attempt_insert
       BEFORE INSERT ON event_journal
-      WHEN NEW.event_name = 'chat.attempt-updated@1'
+      WHEN NEW.event_name = 'thread.text.attempt-updated@1'
       BEGIN
         SELECT RAISE(ABORT, 'fixture attempt failure');
       END;
@@ -3938,7 +3938,7 @@ describe("FolderlessThreadService", () => {
     expect(
       countRows(
         persistence.connection,
-        "SELECT COUNT(*) AS count FROM chat_content_store WHERE thread_id = ? AND content_role = 'assistant'",
+        "SELECT COUNT(*) AS count FROM text_content_store WHERE thread_id = ? AND content_role = 'assistant'",
         String(created.thread.id),
       ),
     ).toBe(0);
@@ -3981,7 +3981,7 @@ describe("FolderlessThreadService", () => {
     persistence.connection.exec(`
       CREATE TRIGGER fail_chat_citation_insert
       BEFORE INSERT ON event_journal
-      WHEN NEW.event_name = 'chat.citation-recorded@1'
+      WHEN NEW.event_name = 'thread.text.citation-recorded@1'
       BEGIN
         SELECT RAISE(ABORT, 'fixture citation failure');
       END;
@@ -3996,7 +3996,7 @@ describe("FolderlessThreadService", () => {
     expect(
       countRows(
         persistence.connection,
-        "SELECT COUNT(*) AS count FROM chat_content_store WHERE thread_id = ? AND content_role = 'snippet'",
+        "SELECT COUNT(*) AS count FROM text_content_store WHERE thread_id = ? AND content_role = 'snippet'",
         String(created.thread.id),
       ),
     ).toBe(0);
@@ -7529,14 +7529,14 @@ describe("FolderlessThreadService", () => {
       .run(JSON.stringify(template.thread));
     connection
       .prepare(`
-        INSERT INTO chat_turn_projection
+        INSERT INTO text_turn_projection
           (turn_id, thread_id, sequence, schema_version, turn_json, aggregate_version, created_at, last_sequence)
         VALUES ('turn-old', ?, 1, 1, '{}', 1, ?, 1)
       `)
       .run(oldest, now);
     connection
       .prepare(`
-        INSERT INTO chat_attempt_projection
+        INSERT INTO text_attempt_projection
           (attempt_id, turn_id, thread_id, schema_version, attempt_json, aggregate_version, last_sequence)
         VALUES ('attempt-old', 'turn-old', ?, 1, '{"outcome":"streaming"}', 1, 1)
       `)
@@ -8526,7 +8526,7 @@ describe("FolderlessThreadService", () => {
     const attempt = service.read(created.thread.id).turns[0]!.attempts[0]!;
     expect(attempt.citationIds).toHaveLength(1);
     const row = persistence.connection
-      .prepare("SELECT citation_json FROM chat_citation_projection WHERE thread_id = ?")
+      .prepare("SELECT citation_json FROM text_citation_projection WHERE thread_id = ?")
       .get(created.thread.id) as { readonly citation_json: string } | undefined;
     expect(row).toBeDefined();
     const citation = JSON.parse(row!.citation_json) as {
@@ -8731,7 +8731,8 @@ describe("FolderlessThreadService", () => {
     ).toEqual({ status: "ok" });
     const expectedVersion = service.read(created.thread.id).thread.version;
     const unsubscribe = persistence.journal.subscribeCommitted((append) => {
-      if (!append.events.some((event) => event.eventName === "chat.deletion-requested@1")) return;
+      if (!append.events.some((event) => event.eventName === "thread.text.deletion-requested@1"))
+        return;
       waitingAdmission = expect(
         service.execute({
           kind: THREAD_COMMAND.text.sendTurn,
@@ -8834,7 +8835,7 @@ describe("FolderlessThreadService", () => {
     expect(
       countRows(
         persistence.connection,
-        "SELECT COUNT(*) AS count FROM chat_content_store WHERE thread_id = ?",
+        "SELECT COUNT(*) AS count FROM text_content_store WHERE thread_id = ?",
         String(threadId),
       ),
     ).toBeGreaterThan(0);
@@ -8874,14 +8875,14 @@ describe("FolderlessThreadService", () => {
     expect(
       countRows(
         persistence.connection,
-        "SELECT COUNT(*) AS count FROM chat_content_store WHERE thread_id = ?",
+        "SELECT COUNT(*) AS count FROM text_content_store WHERE thread_id = ?",
         String(threadId),
       ),
     ).toBe(0);
     expect(
       countRows(
         persistence.connection,
-        "SELECT COUNT(*) AS count FROM chat_turn_projection WHERE thread_id = ?",
+        "SELECT COUNT(*) AS count FROM text_turn_projection WHERE thread_id = ?",
         String(threadId),
       ),
     ).toBe(0);
@@ -9723,7 +9724,7 @@ describe("FolderlessThreadService", () => {
       .replay({ afterSequence: 0 as never, limit: 256 })
       .filter((event) => String(event.correlationId) === String(failedAttempt.id));
     const failedAttemptEvent = failureEvents.find(
-      (event) => event.eventName === "chat.attempt-updated@1",
+      (event) => event.eventName === "thread.text.attempt-updated@1",
     );
     const supportIncident = failureEvents.find(
       (event) => event.eventName === "diagnostics.failure-incident-recorded@2",
@@ -9806,7 +9807,7 @@ describe("FolderlessThreadService", () => {
       .replay({ afterSequence: 0 as never, limit: 256 })
       .filter((event) => String(event.correlationId) === String(attempt.id));
     expect(failureEvents.map((event) => event.eventName)).toEqual([
-      "chat.attempt-updated@1",
+      "thread.text.attempt-updated@1",
       "diagnostics.failure-incident-recorded@2",
     ]);
   });
@@ -9850,7 +9851,7 @@ describe("FolderlessThreadService", () => {
     const failedAttempt = turn.attempts[0]!;
     expect(failedAttempt.outcome).toBe("failed");
     persistence.connection
-      .prepare("DELETE FROM chat_content_store WHERE content_id = ?")
+      .prepare("DELETE FROM text_content_store WHERE content_id = ?")
       .run(String(turn.userMessageRef.contentId));
 
     await expect(
@@ -9863,7 +9864,7 @@ describe("FolderlessThreadService", () => {
       }),
     ).rejects.toMatchObject({ failure: { category: "unavailable" } });
     const turnRow = persistence.connection
-      .prepare("SELECT turn_json FROM chat_turn_projection WHERE turn_id = ?")
+      .prepare("SELECT turn_json FROM text_turn_projection WHERE turn_id = ?")
       .get(String(turn.id)) as { readonly turn_json: string };
     expect(JSON.parse(turnRow.turn_json).attempts).toHaveLength(1);
   });
@@ -9912,7 +9913,7 @@ describe("FolderlessThreadService", () => {
     expect(attempt.outcome).not.toBe("completed");
     expect(attempt.responseRefs).toHaveLength(0);
     expect(
-      countRows(persistence.connection, "SELECT COUNT(*) AS count FROM chat_content_store"),
+      countRows(persistence.connection, "SELECT COUNT(*) AS count FROM text_content_store"),
     ).toBe(1);
   });
 
@@ -12940,7 +12941,7 @@ function seedLeftoverStreamingAttempt(
   };
   persistence.connection
     .prepare(`
-      INSERT INTO chat_content_store (
+      INSERT INTO text_content_store (
         content_id, thread_id, content_role, body_text, digest, byte_length
       ) VALUES (?, ?, ?, ?, ?, ?)
     `)
@@ -12958,7 +12959,7 @@ function seedLeftoverStreamingAttempt(
     events: [
       {
         eventId: crypto.randomUUID(),
-        eventName: "chat.turn-created@1",
+        eventName: "thread.text.turn-created@1",
         eventVersion: 1,
         correlationId: crypto.randomUUID(),
         actor: { kind: "system", actorId: ids.actor },
@@ -12985,7 +12986,7 @@ function isAttemptUpdateFor(input: unknown, threadId: ThreadId): boolean {
         typeof event === "object" &&
         event !== null &&
         "eventName" in event &&
-        event.eventName === "chat.attempt-updated@1",
+        event.eventName === "thread.text.attempt-updated@1",
     )
   );
 }
@@ -13098,7 +13099,7 @@ describe("FolderlessThreadService provider session recovery", () => {
     };
     persistence.connection
       .prepare(`
-        INSERT INTO chat_content_store (
+        INSERT INTO text_content_store (
           content_id, thread_id, content_role, body_text, digest, byte_length
         ) VALUES (?, ?, ?, ?, ?, ?)
       `)
@@ -13116,7 +13117,7 @@ describe("FolderlessThreadService provider session recovery", () => {
       events: [
         {
           eventId: crypto.randomUUID(),
-          eventName: "chat.turn-created@1",
+          eventName: "thread.text.turn-created@1",
           eventVersion: 1,
           correlationId: crypto.randomUUID(),
           actor: { kind: "system", actorId: ids.actor },
@@ -13193,7 +13194,7 @@ describe("FolderlessThreadService provider session recovery", () => {
     };
     persistence.connection
       .prepare(`
-        INSERT INTO chat_content_store (
+        INSERT INTO text_content_store (
           content_id, thread_id, content_role, body_text, digest, byte_length
         ) VALUES (?, ?, ?, ?, ?, ?)
       `)
@@ -13211,7 +13212,7 @@ describe("FolderlessThreadService provider session recovery", () => {
       events: [
         {
           eventId: crypto.randomUUID(),
-          eventName: "chat.turn-created@1",
+          eventName: "thread.text.turn-created@1",
           eventVersion: 1,
           correlationId: crypto.randomUUID(),
           actor: { kind: "system", actorId: ids.actor },
@@ -13268,7 +13269,7 @@ describe("FolderlessThreadService provider session recovery", () => {
     };
     persistence.connection
       .prepare(`
-        INSERT INTO chat_content_store (
+        INSERT INTO text_content_store (
           content_id, thread_id, content_role, body_text, digest, byte_length
         ) VALUES (?, ?, ?, ?, ?, ?)
       `)
@@ -13286,7 +13287,7 @@ describe("FolderlessThreadService provider session recovery", () => {
       events: [
         {
           eventId: crypto.randomUUID(),
-          eventName: "chat.turn-created@1",
+          eventName: "thread.text.turn-created@1",
           eventVersion: 1,
           correlationId: crypto.randomUUID(),
           actor: { kind: "system", actorId: ids.actor },
@@ -13310,7 +13311,7 @@ describe("FolderlessThreadService provider session recovery", () => {
             typeof event === "object" &&
             event !== null &&
             "eventName" in event &&
-            event.eventName === "chat.attempt-updated@1",
+            event.eventName === "thread.text.attempt-updated@1",
         )
       ) {
         failedOnce = true;
@@ -14090,7 +14091,7 @@ function appendedCommits(append: {
     .map(([request]) => request as { events?: ReadonlyArray<{ eventName: string }> })
     .filter((request) =>
       (request.events ?? []).some(
-        (event) => event.eventName === "chat.attempt-response-appended@1",
+        (event) => event.eventName === "thread.text.attempt-response-appended@1",
       ),
     );
 }
@@ -14115,7 +14116,7 @@ describe("FolderlessThreadService streamed delta batches", () => {
     if (fail) {
       persistence.connection.exec(`
         CREATE TRIGGER refuse_timed_write BEFORE INSERT ON event_journal
-        WHEN NEW.event_name = 'chat.attempt-response-appended@1'
+        WHEN NEW.event_name = 'thread.text.attempt-response-appended@1'
         BEGIN SELECT RAISE(ABORT, 'fixture write failure'); END;
       `);
     }
@@ -14167,13 +14168,15 @@ describe("FolderlessThreadService streamed delta batches", () => {
     const commits = appendedCommits(append);
     expect(commits).toHaveLength(1);
     expect(
-      commits[0]?.events?.filter((event) => event.eventName === "chat.attempt-response-appended@1"),
+      commits[0]?.events?.filter(
+        (event) => event.eventName === "thread.text.attempt-response-appended@1",
+      ),
     ).toHaveLength(deltas.length - 1);
     // The batch journals ahead of the attempt's own event in the same commit,
     // so the projection sees each reference appended before a whole attempt
     // carries it.
     const names = commits[0]?.events?.map((event) => event.eventName);
-    expect(names?.at(-1)).toBe("chat.attempt-updated@1");
+    expect(names?.at(-1)).toBe("thread.text.attempt-updated@1");
     const attempt = service.read(created.thread.id).turns[0]?.attempts[0];
     expect(attempt?.responseRefs).toHaveLength(deltas.length);
     expect(attempt?.outcome).toBe("completed");
@@ -14211,7 +14214,7 @@ describe("FolderlessThreadService streamed delta batches", () => {
     expect(
       commits
         .flatMap((commit) => commit.events ?? [])
-        .filter((event) => event.eventName === "chat.attempt-response-appended@1"),
+        .filter((event) => event.eventName === "thread.text.attempt-response-appended@1"),
     ).toHaveLength(deltas.length - 1);
     const attempt = service.read(created.thread.id).turns[0]?.attempts[0];
     expect(attempt?.responseRefs).toHaveLength(deltas.length);
@@ -14346,7 +14349,9 @@ describe("FolderlessThreadService tool steps", () => {
         (request as { events?: ReadonlyArray<{ eventName: string; payload: unknown }> }).events ??
         [],
     );
-    const steps = journaled.filter((event) => event.eventName === "chat.attempt-tool-step@1");
+    const steps = journaled.filter(
+      (event) => event.eventName === "thread.text.attempt-tool-step@1",
+    );
     expect(
       steps.map((event) => (event.payload as { toolStep?: { state: string } }).toolStep?.state),
     ).toEqual(["started", "completed"]);
@@ -14782,7 +14787,7 @@ describe("agent result delivery", () => {
         connection.exec(`
           CREATE TRIGGER fail_deleted_lifecycle_event
           BEFORE INSERT ON event_journal
-          WHEN NEW.event_name = 'chat.deleted@1'
+          WHEN NEW.event_name = 'thread.text.deleted@1'
           BEGIN SELECT RAISE(ABORT, 'deterministic purge interruption'); END;
         `);
       }
@@ -16823,7 +16828,7 @@ describe("handing a folderless conversation to a new provider session", () => {
       events: [
         {
           eventId: crypto.randomUUID(),
-          eventName: "chat.attempt-updated@1",
+          eventName: "thread.text.attempt-updated@1",
           eventVersion: 1,
           correlationId: crypto.randomUUID(),
           actor: { kind: "local-user", actorId: ids.actor },
@@ -17240,7 +17245,7 @@ describe("handing a folderless conversation to a new provider session", () => {
         events: [
           {
             eventId: crypto.randomUUID(),
-            eventName: "chat.attempt-updated@1",
+            eventName: "thread.text.attempt-updated@1",
             eventVersion: 1,
             correlationId: crypto.randomUUID(),
             actor: { kind: "local-user", actorId: ids.actor },
@@ -17711,7 +17716,7 @@ describe("continuing a Chat answer a restart cut off", () => {
     const sha = createHash("sha256").update(body).digest("hex");
     fixture.persistence.connection
       .prepare(
-        `INSERT INTO chat_content_store (
+        `INSERT INTO text_content_store (
           content_id, thread_id, content_role, body_text, digest, byte_length
         ) VALUES (?, ?, ?, ?, ?, ?)`,
       )
@@ -17722,7 +17727,7 @@ describe("continuing a Chat answer a restart cut off", () => {
       events: [
         {
           eventId: crypto.randomUUID(),
-          eventName: "chat.turn-created@1",
+          eventName: "thread.text.turn-created@1",
           eventVersion: 1,
           correlationId: crypto.randomUUID(),
           actor: { kind: "system", actorId: ids.actor },

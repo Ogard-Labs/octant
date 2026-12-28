@@ -282,7 +282,7 @@ export class CodeUsageProjection implements Projection {
   }
 
   apply(connection: SqliteConnection, event: EventEnvelope): void {
-    if (event.eventName !== "code.operation-event-recorded@1") return;
+    if (event.eventName !== "thread.checkout.operation-event-recorded@1") return;
     assertProjection(
       event.eventVersion === 1 && event.aggregateType === THREAD_PROTOCOL.checkoutOperation,
     );
@@ -298,7 +298,7 @@ export class CodeUsageProjection implements Projection {
       .prepare(`
       SELECT payload_json, global_sequence FROM event_journal
       WHERE stream = 'code-operation' AND aggregate_id = ?
-        AND event_name = 'code.operation-event-recorded@1' AND global_sequence < ?
+        AND event_name = 'thread.checkout.operation-event-recorded@1' AND global_sequence < ?
         AND json_extract(payload_json, '$.event.kind') = 'conversation-turn-started'
       ORDER BY global_sequence DESC LIMIT 1
     `)
@@ -410,7 +410,7 @@ function providerSessionReady(
       .prepare(`
       SELECT 1 AS present FROM event_journal
       WHERE stream = 'code-operation' AND aggregate_id = ?
-        AND event_name = 'code.operation-event-recorded@1'
+        AND event_name = 'thread.checkout.operation-event-recorded@1'
         AND global_sequence > ? AND global_sequence < ?
         AND json_extract(payload_json, '$.event.kind') = 'provider-session-ready'
       LIMIT 1

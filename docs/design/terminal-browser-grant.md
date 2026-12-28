@@ -267,7 +267,7 @@ It ends when:
 ## Persistence
 
 Issue and end are journaled on a `terminal-browser-grant` aggregate
-(`code.terminal-browser-grant-issued@1`, `code.terminal-browser-grant-revoked@1`):
+(`checkout.terminal-browser-grant-issued@1`, `checkout.terminal-browser-grant-revoked@1`):
 ids, thread, terminal, window, time, and reason. Issue and a person's switch-off
 are the `local-user` actor; every other end is the host's `system` actor. The
 token and the endpoint address are never journaled, logged, or returned in a

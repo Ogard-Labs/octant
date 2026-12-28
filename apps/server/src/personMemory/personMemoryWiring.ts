@@ -467,7 +467,7 @@ export function createPersonMemorySweep(input: {
         latestEventAt(persistence.connection, {
           aggregateType: "thread.text",
           aggregateId: threadId,
-          eventName: "chat.turn-created@1",
+          eventName: "thread.text.turn-created@1",
         }),
         readNewestThreadMessagesSteered(persistence.journal, threadId, 1),
       ),

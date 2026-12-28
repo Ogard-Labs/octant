@@ -308,12 +308,12 @@ export const CODE_DEBUG_CONFIGURATION_AGGREGATE = "code-debug-configuration";
 export const CODE_DEBUG_SESSION_AGGREGATE = "code-debug-session";
 export const CODE_DEBUG_EGRESS_AGGREGATE = "code-debug-egress";
 export const CODE_DEBUG_EVENT_NAMES = {
-  configurationApproved: "code.debug-configuration-approved@1",
-  sessionStarted: "code.debug-session-started@1",
-  sessionEnded: "code.debug-session-ended@1",
-  egressLaunchStarted: "code.debug-egress-launch-started@1",
-  egressDecisionsRecorded: "code.debug-egress-decisions-recorded@1",
-  egressLaunchSummarized: "code.debug-egress-launch-summarized@1",
+  configurationApproved: "checkout.debug-configuration-approved@1",
+  sessionStarted: "checkout.debug-session-started@1",
+  sessionEnded: "checkout.debug-session-ended@1",
+  egressLaunchStarted: "checkout.debug-egress-launch-started@1",
+  egressDecisionsRecorded: "checkout.debug-egress-decisions-recorded@1",
+  egressLaunchSummarized: "checkout.debug-egress-launch-summarized@1",
 } as const;
 
 /** One adapter in one reviewed package state: what a confirmation covers. */

@@ -133,14 +133,14 @@ describe("seeding Canvas fixtures", () => {
     await inspect(dataDirectory, (persistence) =>
       persistence.journal.append({
         aggregate: {
-          aggregateType: "chat-settings",
+          aggregateType: "text-settings",
           aggregateId: FOLDERLESS_SETTINGS_AGGREGATE_ID,
         },
         expectedVersion: 0,
         events: [
           {
             eventId: crypto.randomUUID(),
-            eventName: "chat.settings-updated@1",
+            eventName: "text.settings-updated@1",
             eventVersion: 1,
             correlationId: crypto.randomUUID(),
             actor: { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },

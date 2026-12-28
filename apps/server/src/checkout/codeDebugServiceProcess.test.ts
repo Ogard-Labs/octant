@@ -1106,7 +1106,7 @@ describe("a debug session's child processes", () => {
     expect(log.indexOf("child 1 disconnected")).toBeLessThan(log.indexOf("session disconnected"));
     const ended = test.journal.sessions().at(-1);
     expect(ended).toMatchObject({
-      eventName: "code.debug-session-ended@1",
+      eventName: "checkout.debug-session-ended@1",
       payload: { endReason: "stopped", childSessions: 1 },
     });
     // Nothing of the child is journaled: no name, no value, no output.
@@ -1314,8 +1314,8 @@ describe("a debug session under confinement", () => {
       // aggregate and proposed on the thread's Network access list.
       expect(test.journal.egress().map((event) => event.eventName)).toEqual(
         expect.arrayContaining([
-          "code.debug-egress-launch-started@1",
-          "code.debug-egress-launch-summarized@1",
+          "checkout.debug-egress-launch-started@1",
+          "checkout.debug-egress-launch-summarized@1",
         ]),
       );
       expect(JSON.stringify(test.journal.egress())).toContain("example.com");
@@ -1326,8 +1326,8 @@ describe("a debug session under confinement", () => {
           .map((event) => event.payload),
       ).toEqual([expect.objectContaining({ host: "example.com", port: 443 })]);
       expect(test.journal.sessions().map((event) => event.eventName)).toEqual([
-        "code.debug-session-started@1",
-        "code.debug-session-ended@1",
+        "checkout.debug-session-started@1",
+        "checkout.debug-session-ended@1",
       ]);
       // No value the program held, and none of its output, is journaled.
       const everything = JSON.stringify(test.journal.all());
@@ -1786,8 +1786,8 @@ describe("the agent's debug tool", () => {
       })
       .map((event) => [String(event.eventName), event.actor.kind]);
     expect(actors).toEqual([
-      ["code.debug-session-started@1", "agent"],
-      ["code.debug-session-ended@1", "agent"],
+      ["checkout.debug-session-started@1", "agent"],
+      ["checkout.debug-session-ended@1", "agent"],
     ]);
     // Nothing the session showed was journaled.
     const everything = JSON.stringify(test.journal.all());
@@ -2128,8 +2128,8 @@ describe("the agent's debug tool", () => {
       expect(cleanupDisposed).toBe(cleanupRegistered);
       // Started was journaled before launch and cleanly paired with host-shutdown on close.
       expect(test.journal.sessions().map((entry) => entry.eventName)).toEqual([
-        "code.debug-session-started@1",
-        "code.debug-session-ended@1",
+        "checkout.debug-session-started@1",
+        "checkout.debug-session-ended@1",
       ]);
       expect(test.journal.sessions().at(-1)?.payload).toMatchObject({
         endReason: "host-shutdown",
@@ -2560,8 +2560,8 @@ describe("attaching to a running process", () => {
 
     const sessionEvents = test.journal.sessions();
     expect(sessionEvents.map((event) => event.eventName)).toEqual([
-      "code.debug-session-started@1",
-      "code.debug-session-ended@1",
+      "checkout.debug-session-started@1",
+      "checkout.debug-session-ended@1",
     ]);
     expect(sessionEvents[0]?.payload).toMatchObject({
       sessionId: attached.sessionId,

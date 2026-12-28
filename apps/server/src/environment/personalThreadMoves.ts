@@ -1340,7 +1340,7 @@ export class PersonalThreadMoves {
   #dropCheckpoint(head: Head) {
     const { contentId, noteContentId, destinationThreadId, move } = head.record;
     this.#options.persistence.connection
-      .prepare("DELETE FROM chat_content_store WHERE thread_id=? AND content_id IN (?,?)")
+      .prepare("DELETE FROM text_content_store WHERE thread_id=? AND content_id IN (?,?)")
       .run(destinationThreadId, contentId, noteContentId ?? null);
     this.#record(false, head, { phase: "cancelled", move }, remoteActor);
   }
@@ -1499,7 +1499,7 @@ export class PersonalThreadMoves {
       );
       const items = [];
       const readTitle = connection.prepare(
-        "SELECT json_extract(body_text,'$.title') AS title FROM chat_content_store WHERE thread_id=? AND content_id=?",
+        "SELECT json_extract(body_text,'$.title') AS title FROM text_content_store WHERE thread_id=? AND content_id=?",
       );
       for (const { record, version } of heads) {
         const { move } = record;
@@ -2061,7 +2061,7 @@ export class PersonalThreadMoves {
             if (head?.record.note)
               this.#options.persistence.connection
                 .prepare(
-                  "DELETE FROM chat_content_store WHERE content_id=? AND thread_id=? AND content_role='move-note'",
+                  "DELETE FROM text_content_store WHERE content_id=? AND thread_id=? AND content_role='move-note'",
                 )
                 .run(head.record.note.contentId, threadId);
             this.#record(true, head, { phase: "cancelled", move }, actor);
@@ -2395,7 +2395,7 @@ export class PersonalThreadMoves {
       const discard = () => {
         if (prior?.contentId)
           connection
-            .prepare("DELETE FROM chat_content_store WHERE content_id=? AND thread_id=?")
+            .prepare("DELETE FROM text_content_store WHERE content_id=? AND thread_id=?")
             .run(prior.contentId, prior.destinationThreadId);
       };
       if (request.kind === "cancel") {
@@ -2408,7 +2408,7 @@ export class PersonalThreadMoves {
             if (prior?.noteContentId)
               connection
                 .prepare(
-                  "DELETE FROM chat_content_store WHERE content_id=? AND thread_id=? AND content_role='move-note'",
+                  "DELETE FROM text_content_store WHERE content_id=? AND thread_id=? AND content_role='move-note'",
                 )
                 .run(prior.noteContentId, prior.destinationThreadId);
             this.#record(false, head, { phase: "cancelled", move }, remoteActor);
@@ -2605,7 +2605,7 @@ export class PersonalThreadMoves {
     const receipt = { destinationThreadId, moveId, digest: move.digest };
     const discard = () =>
       connection
-        .prepare("DELETE FROM chat_content_store WHERE content_id=? AND thread_id=?")
+        .prepare("DELETE FROM text_content_store WHERE content_id=? AND thread_id=?")
         .run(prior.contentId, destinationThreadId);
     const content = readFolderlessContent(connection, prior.contentId);
     if (

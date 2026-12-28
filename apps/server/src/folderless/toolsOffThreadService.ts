@@ -234,7 +234,7 @@ export class ToolsOffThreadService {
                   updatedAt: createdAt,
                 },
               }),
-              this.#event("chat.turn-created@1", {
+              this.#event("thread.text.turn-created@1", {
                 kind: "turn-created",
                 turn: { ...turn, attempts: [attempt] },
               }),
@@ -320,7 +320,10 @@ export class ToolsOffThreadService {
           aggregate,
           expectedVersion: version + 2,
           events: [
-            this.#event("chat.attempt-updated@1", { kind: "attempt-updated", attempt: settled }),
+            this.#event("thread.text.attempt-updated@1", {
+              kind: "attempt-updated",
+              attempt: settled,
+            }),
           ],
         },
         {
@@ -497,7 +500,7 @@ export class ToolsOffThreadService {
       hostId: LOCAL_HOST_ID,
       correlationId: uuid(),
       actor: {
-        kind: eventName === "chat.attempt-updated@1" ? "system" : "local-user",
+        kind: eventName === "thread.text.attempt-updated@1" ? "system" : "local-user",
         actorId: OCTANT_LOCAL_ACTOR_ID,
       },
       occurredAt: clock(),

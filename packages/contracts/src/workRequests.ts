@@ -443,7 +443,7 @@ export type WorkRequestList = typeof WorkRequestList.Type;
 
 /**
  * Journalable Work request frame. The server appends one frame per request
- * transition as a versioned `work.request-recorded@1` event; the aggregate
+ * transition as a versioned `thread.folder.request-recorded@1` event; the aggregate
  * is the request and the aggregate version is the request's `version`,
  * backing optimistic concurrency on `expectedVersion`. Each frame kind must
  * carry a request whose `status` matches the frame kind, so a malformed or
@@ -515,7 +515,7 @@ export const WorkRequestFrame = Schema.Union([
 ]);
 export type WorkRequestFrame = typeof WorkRequestFrame.Type;
 
-export const WORK_REQUEST_EVENT_NAMES = ["work.request-recorded@1"] as const;
+export const WORK_REQUEST_EVENT_NAMES = ["thread.folder.request-recorded@1"] as const;
 export type WorkRequestEventName = (typeof WORK_REQUEST_EVENT_NAMES)[number];
 
 /**
@@ -578,7 +578,7 @@ export function decodeWorkRequestEventPayload(
   payload: unknown,
 ): unknown {
   switch (eventName) {
-    case "work.request-recorded@1":
+    case "thread.folder.request-recorded@1":
       return decodeWorkRequestFrame(payload);
     default:
       throw new Error("Unknown Work request persistence event");

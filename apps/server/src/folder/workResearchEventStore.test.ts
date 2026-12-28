@@ -79,7 +79,7 @@ function briefCreatedFrame(
 
 function createStore(): WorkResearchEventStore {
   const connection = openConnection();
-  const registry = new EventRegistry().register("work.research-recorded@1", 1, Schema.Unknown);
+  const registry = new EventRegistry().register("folder.research-recorded@1", 1, Schema.Unknown);
   const projections = new ProjectionRegistry().register(new AggregateHeadsProjection());
   const journal = new Journal({ connection, registry, projections, clock: () => now });
   let counter = 0;
@@ -158,7 +158,7 @@ describe("WorkResearchEventStore", () => {
           aggregateType: "work-turn",
           aggregateId: ids.project,
           aggregateVersion: 1,
-          eventName: "work.turn-accepted@1",
+          eventName: "thread.folder.turn-accepted@1",
           eventVersion: 1,
           payload: {},
         }));
@@ -173,7 +173,7 @@ describe("WorkResearchEventStore", () => {
                 aggregateType: "work-research",
                 aggregateId: String(ids.brief),
                 aggregateVersion: 1,
-                eventName: "work.research-recorded@1",
+                eventName: "folder.research-recorded@1",
                 eventVersion: 1,
                 payload: briefCreatedFrame(1),
               },

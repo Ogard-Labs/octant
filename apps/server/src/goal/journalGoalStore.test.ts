@@ -193,7 +193,7 @@ function pass(service: GoalService, criterionId: string, turnId?: string) {
 
 function save(journal: Journal, threadId: string, state: string) {
   const id = randomUUID();
-  return append(journal, "code-file", id, "code.file-reference-updated@1", {
+  return append(journal, "code-file", id, "thread.checkout.file-reference-updated@1", {
     kind: "file-reference-updated",
     file: {
       id,
@@ -348,7 +348,7 @@ describe("JournalGoalStore", () => {
     });
     await pass(service, "c1", randomUUID());
     await pass(service, "c3", turnId);
-    append(journal, "code-operation", turnId, "code.operation-event-recorded@1", {
+    append(journal, "code-operation", turnId, "thread.checkout.operation-event-recorded@1", {
       threadId: ids.thread,
       operationId: turnId,
       cursor: 1,

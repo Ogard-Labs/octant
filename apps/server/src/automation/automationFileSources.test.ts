@@ -471,7 +471,9 @@ describe("file input reconciliation on the host routine owner", () => {
             events: [accepted, completed].map((payload) => ({
               eventId: randomUUID(),
               eventName:
-                payload.kind === "turn-accepted" ? "work.turn-accepted@1" : "work.turn-updated@1",
+                payload.kind === "turn-accepted"
+                  ? "thread.folder.turn-accepted@1"
+                  : "thread.folder.turn-updated@1",
               eventVersion: 1,
               correlationId: randomUUID(),
               actor: Schema.decodeUnknownSync(EventActor)({

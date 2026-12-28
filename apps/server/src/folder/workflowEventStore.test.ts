@@ -99,7 +99,7 @@ interface JournalLike {
 
 function createJournal(): JournalLike {
   const connection = openConnection();
-  const registry = new EventRegistry().register("work.workflow-recorded@1", 1, Schema.Unknown);
+  const registry = new EventRegistry().register("folder.workflow-recorded@1", 1, Schema.Unknown);
   const projections = new ProjectionRegistry().register(new AggregateHeadsProjection());
   return new Journal({
     connection,
@@ -203,7 +203,7 @@ describe("WorkflowEventStore", () => {
       events: [
         {
           eventId: uuid(),
-          eventName: "work.workflow-recorded@1",
+          eventName: "folder.workflow-recorded@1",
           eventVersion: 1,
           correlationId: uuid(),
           actor: { kind: "local-user", actorId: ids.actor },
@@ -227,7 +227,7 @@ describe("WorkflowEventStore", () => {
       events: [
         {
           eventId: uuid(),
-          eventName: "work.workflow-recorded@1",
+          eventName: "folder.workflow-recorded@1",
           eventVersion: 1,
           correlationId: uuid(),
           actor: { kind: "local-user", actorId: ids.actor },
@@ -242,7 +242,7 @@ describe("WorkflowEventStore", () => {
       events: [
         {
           eventId: uuid(),
-          eventName: "work.workflow-recorded@1",
+          eventName: "folder.workflow-recorded@1",
           eventVersion: 1,
           correlationId: uuid(),
           actor: { kind: "local-user", actorId: ids.actor },
@@ -280,7 +280,7 @@ describe("WorkflowEventStore", () => {
       events: [
         {
           eventId: uuid(),
-          eventName: "work.workflow-recorded@1",
+          eventName: "folder.workflow-recorded@1",
           eventVersion: 1,
           correlationId: uuid(),
           actor: { kind: "local-user", actorId: ids.actor },
@@ -305,7 +305,7 @@ describe("WorkflowEventStore", () => {
       events: [
         {
           eventId: uuid(),
-          eventName: "work.workflow-recorded@1",
+          eventName: "folder.workflow-recorded@1",
           eventVersion: 1,
           correlationId: uuid(),
           actor: { kind: "local-user", actorId: ids.actor },
@@ -320,7 +320,7 @@ describe("WorkflowEventStore", () => {
       events: [
         {
           eventId: uuid(),
-          eventName: "work.workflow-recorded@1",
+          eventName: "folder.workflow-recorded@1",
           eventVersion: 1,
           correlationId: uuid(),
           actor: { kind: "local-user", actorId: ids.actor },
@@ -348,7 +348,7 @@ describe("WorkflowEventStore", () => {
       events: [
         {
           eventId: uuid(),
-          eventName: "work.workflow-recorded@1",
+          eventName: "folder.workflow-recorded@1",
           eventVersion: 1,
           correlationId: uuid(),
           actor: { kind: "local-user", actorId: ids.actor },
@@ -363,7 +363,7 @@ describe("WorkflowEventStore", () => {
       events: [
         {
           eventId: uuid(),
-          eventName: "work.workflow-recorded@1",
+          eventName: "folder.workflow-recorded@1",
           eventVersion: 1,
           correlationId: uuid(),
           actor: { kind: "local-user", actorId: ids.actor },
@@ -378,7 +378,7 @@ describe("WorkflowEventStore", () => {
       events: [
         {
           eventId: uuid(),
-          eventName: "work.workflow-recorded@1",
+          eventName: "folder.workflow-recorded@1",
           eventVersion: 1,
           correlationId: uuid(),
           actor: { kind: "local-user", actorId: ids.actor },

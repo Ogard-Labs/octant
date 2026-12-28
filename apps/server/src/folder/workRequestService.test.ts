@@ -822,7 +822,11 @@ describe("WorkRequestService.resolve", () => {
       applyMigrations(connection, MIGRATIONS, () => clockNow);
       const journal = new Journal({
         connection,
-        registry: new EventRegistry().register("work.request-recorded@1", 1, Schema.Unknown),
+        registry: new EventRegistry().register(
+          "thread.folder.request-recorded@1",
+          1,
+          Schema.Unknown,
+        ),
         projections: new ProjectionRegistry().register(new AggregateHeadsProjection()),
         clock: () => clockNow,
       });

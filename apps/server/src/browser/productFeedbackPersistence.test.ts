@@ -165,7 +165,7 @@ describe("pointed-at feedback's actual crop, taint and note transaction", () => 
           before,
         );
         expect(
-          connection.prepare("SELECT COUNT(*) AS count FROM code_evidence_content_store").get(),
+          connection.prepare("SELECT COUNT(*) AS count FROM checkout_evidence_content_store").get(),
         ).toMatchObject({ count: 1 });
         expect(evidence.read(existing)).toBe(existingImage);
         expect(readProductFeedbackNote(connection, noteId)).toBeUndefined();
@@ -198,7 +198,7 @@ describe("pointed-at feedback's actual crop, taint and note transaction", () => 
             note: { comment: "Keep my comment", crop: { digest: expect.any(String) } },
           });
         expect(
-          connection.prepare("SELECT COUNT(*) AS count FROM code_evidence_content_store").get(),
+          connection.prepare("SELECT COUNT(*) AS count FROM checkout_evidence_content_store").get(),
         ).toMatchObject({ count: 2 });
         const stored = readProductFeedbackNote(connection, noteId);
         expect(stored?.crop).toBeDefined();

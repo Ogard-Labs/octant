@@ -484,12 +484,12 @@ journal and sends it only to a subscriber that asks with `compaction=1`, as
 `contents=1` is asked for, because a client that decodes frames strictly would
 refuse an event it does not know; a Work thread's turn stream carries it as a
 frame of its own. On that same stream, an attempt's first streamed delta
-journals `chat.attempt-updated@1` (outcome `streaming`, the first response
-reference) and every later delta journals `chat.attempt-response-appended@1`
+journals `thread.text.attempt-updated@1` (outcome `streaming`, the first response
+reference) and every later delta journals `thread.text.attempt-response-appended@1`
 carrying only the reference it appended and the attempt's `updatedAt`, so
 journal bytes per reply are linear in its length. Deltas inside a short burst
 share one journal commit, folded ahead of any full attempt update in the same
-transaction, so the store commits per burst rather than per token. A tool event journals `chat.attempt-tool-step@1` the same way
+transaction, so the store commits per burst rather than per token. A tool event journals `thread.text.attempt-tool-step@1` the same way
 ([Tool calls in Chat and Work](thread-view.md#tool-calls-in-chat-and-work)). The appended frame goes only
 to a subscriber that asks with `appended=1`; every other subscriber still
 receives each delta as a full `attempt-updated` frame read back from the
@@ -1370,7 +1370,7 @@ The selection runs before the turn is journaled, and the host checks that what
 it returned is this thread's, in this thread's Project (a Chat outside any
 Project has none). The record is journaled with the turn, before the provider
 is sent anything: on the Chat attempt (`handoff`, with the attempt's
-`attempt-updated` events) and on Work's `work.turn-accepted@1`. It holds the
+`attempt-updated` events) and on Work's `thread.folder.turn-accepted@1`. It holds the
 reason, the previous provider and model (a switch), the number of messages
 carried, the omission counts, whether the thread had taken in outside content,
 and fixed `nativeSessionTransferred` and `hiddenReasoningTransferred` values of

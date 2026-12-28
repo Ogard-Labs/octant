@@ -41,7 +41,7 @@ export const ChildWorktreeSourceReview = Schema.Struct({
   preview: Schema.optional(ChildWorktreeSnapshot),
 });
 export type ChildWorktreeSourceReview = typeof ChildWorktreeSourceReview.Type;
-export const CHILD_WORKTREE_SOURCE_UPDATED = "code.child-worktree-source-updated@1";
+export const CHILD_WORKTREE_SOURCE_UPDATED = "checkout.child-worktree-source-updated@1";
 export const ChildWorktreeSourceUpdated = Schema.Struct({
   kind: Schema.Literal("child-worktree-source-updated"),
   threadId: ThreadId,
@@ -56,7 +56,7 @@ export const decodeChildWorktreeSourceUpdated = Schema.decodeUnknownSync(
   ChildWorktreeSourceUpdated,
   STRICT_DECODE_OPTIONS,
 );
-export const CHILD_WORKTREE_SEED_UPDATED = "code.child-worktree-seed-updated@1";
+export const CHILD_WORKTREE_SEED_UPDATED = "checkout.child-worktree-seed-updated@1";
 export const ChildWorktreeSeedUpdated = Schema.Struct({
   kind: Schema.Literal("child-worktree-seed-updated"),
   receiptId: WorktreeReceiptId,

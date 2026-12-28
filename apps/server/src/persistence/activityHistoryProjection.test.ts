@@ -370,14 +370,14 @@ describe("ActivityHistoryProjection", () => {
         journal,
         "code-operation",
         ids.operation,
-        "code.operation-event-recorded@1",
+        "thread.checkout.operation-event-recorded@1",
         turnStarted(ids.checkoutThread, ids.operation, 1),
       );
       append(
         journal,
         "code-operation",
         ids.operation,
-        "code.operation-event-recorded@1",
+        "thread.checkout.operation-event-recorded@1",
         opFrame(ids.checkoutThread, ids.operation, 2, {
           kind: "operation-state",
           state: "completed",
@@ -387,14 +387,14 @@ describe("ActivityHistoryProjection", () => {
         journal,
         "code-operation",
         ids.operationTwo,
-        "code.operation-event-recorded@1",
+        "thread.checkout.operation-event-recorded@1",
         turnStarted(ids.checkoutThread, ids.operationTwo, 3),
       );
       append(
         journal,
         "code-operation",
         ids.operationTwo,
-        "code.operation-event-recorded@1",
+        "thread.checkout.operation-event-recorded@1",
         opFrame(ids.checkoutThread, ids.operationTwo, 4, {
           kind: "operation-result",
           result: { kind: "provider-turn-state", operationId: ids.operationTwo, state: "failed" },
@@ -404,7 +404,7 @@ describe("ActivityHistoryProjection", () => {
         journal,
         "code-operation",
         ids.operationThree,
-        "code.operation-event-recorded@1",
+        "thread.checkout.operation-event-recorded@1",
         opFrame(ids.checkoutThread, ids.operationThree, 5, {
           kind: "operation-state",
           state: "completed",
@@ -432,7 +432,7 @@ describe("ActivityHistoryProjection", () => {
         "thread.created@1",
         folderlessThreadPayload(),
       );
-      append(journal, "thread.text", ids.folderlessThread, "chat.turn-created@1", {
+      append(journal, "thread.text", ids.folderlessThread, "thread.text.turn-created@1", {
         kind: "turn-created",
         turn: {
           id: ids.turn,
@@ -448,7 +448,7 @@ describe("ActivityHistoryProjection", () => {
         journal,
         "thread.text",
         ids.folderlessThread,
-        "chat.attempt-updated@1",
+        "thread.text.attempt-updated@1",
         folderlessAttempt({ outcome: "streaming" }),
       );
       expect(runFacts(connection)).toHaveLength(0);
@@ -456,7 +456,7 @@ describe("ActivityHistoryProjection", () => {
         journal,
         "thread.text",
         ids.folderlessThread,
-        "chat.attempt-updated@1",
+        "thread.text.attempt-updated@1",
         folderlessAttempt({ outcome: "completed", updatedAt: later }),
       );
       const facts = runFacts(connection);
@@ -482,7 +482,7 @@ describe("ActivityHistoryProjection", () => {
         "thread.created@1",
         folderlessThreadPayload(),
       );
-      append(journal, "work-turn", ids.request, "work.turn-updated@1", {
+      append(journal, "work-turn", ids.request, "thread.folder.turn-updated@1", {
         kind: "turn-updated",
         requestId: ids.request,
         threadId: ids.checkoutThread,
@@ -566,7 +566,7 @@ describe("ActivityHistoryProjection", () => {
           updatedAt: earlier,
         },
       });
-      append(journal, "work-turn", workRequestId, "work.turn-updated@1", {
+      append(journal, "work-turn", workRequestId, "thread.folder.turn-updated@1", {
         kind: "turn-updated",
         requestId: workRequestId,
         threadId: folderThreadId,
@@ -630,14 +630,14 @@ describe("ActivityHistoryProjection", () => {
         journal,
         "code-operation",
         ids.operation,
-        "code.operation-event-recorded@1",
+        "thread.checkout.operation-event-recorded@1",
         turnStarted(ids.checkoutThread, ids.operation, 1),
       );
       append(
         journal,
         "code-operation",
         ids.operation,
-        "code.operation-event-recorded@1",
+        "thread.checkout.operation-event-recorded@1",
         opFrame(ids.checkoutThread, ids.operation, 2, {
           kind: "conversation-turn-stop-requested",
         }),
@@ -646,7 +646,7 @@ describe("ActivityHistoryProjection", () => {
         journal,
         "code-operation",
         ids.operation,
-        "code.operation-event-recorded@1",
+        "thread.checkout.operation-event-recorded@1",
         opFrame(ids.checkoutThread, ids.operation, 3, {
           kind: "operation-state",
           state: "interrupted",
@@ -678,14 +678,14 @@ describe("ActivityHistoryProjection", () => {
         journal,
         "code-operation",
         ids.operation,
-        "code.operation-event-recorded@1",
+        "thread.checkout.operation-event-recorded@1",
         turnStarted(ids.checkoutThread, ids.operation, 1),
       );
       append(
         journal,
         "code-operation",
         ids.operation,
-        "code.operation-event-recorded@1",
+        "thread.checkout.operation-event-recorded@1",
         opFrame(ids.checkoutThread, ids.operation, 2, {
           kind: "operation-state",
           state: "interrupted",
@@ -695,14 +695,14 @@ describe("ActivityHistoryProjection", () => {
         journal,
         "code-operation",
         ids.operationTwo,
-        "code.operation-event-recorded@1",
+        "thread.checkout.operation-event-recorded@1",
         turnStarted(ids.checkoutThread, ids.operationTwo, 3),
       );
       append(
         journal,
         "code-operation",
         ids.operationTwo,
-        "code.operation-event-recorded@1",
+        "thread.checkout.operation-event-recorded@1",
         opFrame(ids.checkoutThread, ids.operationTwo, 4, {
           kind: "conversation-turn-stop-requested",
         }),
@@ -711,7 +711,7 @@ describe("ActivityHistoryProjection", () => {
         journal,
         "code-operation",
         ids.operationTwo,
-        "code.operation-event-recorded@1",
+        "thread.checkout.operation-event-recorded@1",
         opFrame(ids.checkoutThread, ids.operationTwo, 5, {
           kind: "operation-state",
           state: "completed",
@@ -743,14 +743,14 @@ describe("ActivityHistoryProjection", () => {
         journal,
         "code-operation",
         ids.operation,
-        "code.operation-event-recorded@1",
+        "thread.checkout.operation-event-recorded@1",
         turnStarted(ids.checkoutThread, ids.operation, 1),
       );
       append(
         journal,
         "code-operation",
         ids.operation,
-        "code.operation-event-recorded@1",
+        "thread.checkout.operation-event-recorded@1",
         opFrame(ids.checkoutThread, ids.operation, 2, {
           kind: "conversation-turn-stop-requested",
         }),
@@ -759,7 +759,7 @@ describe("ActivityHistoryProjection", () => {
         journal,
         "code-operation",
         ids.operation,
-        "code.operation-event-recorded@1",
+        "thread.checkout.operation-event-recorded@1",
         opFrame(ids.checkoutThread, ids.operation, 3, {
           kind: "operation-result",
           result: {
@@ -773,14 +773,14 @@ describe("ActivityHistoryProjection", () => {
         journal,
         "code-operation",
         ids.operationTwo,
-        "code.operation-event-recorded@1",
+        "thread.checkout.operation-event-recorded@1",
         turnStarted(ids.checkoutThread, ids.operationTwo, 4),
       );
       append(
         journal,
         "code-operation",
         ids.operationTwo,
-        "code.operation-event-recorded@1",
+        "thread.checkout.operation-event-recorded@1",
         opFrame(ids.checkoutThread, ids.operationTwo, 5, {
           kind: "operation-result",
           result: {

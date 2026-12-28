@@ -1154,7 +1154,7 @@ export class ThreadMessageQueueService {
       if (event.eventVersion !== 1) continue;
       if (
         event.aggregateType === "thread-message-queue" ||
-        event.eventName === "chat.deleted@1" ||
+        event.eventName === "thread.text.deleted@1" ||
         event.eventName === THREAD_RETENTION_EVENT_NAMES.threadPurged
       ) {
         this.#store.invalidateScopes();
@@ -1162,12 +1162,12 @@ export class ThreadMessageQueueService {
       const wakeScope = queueScopeForEvent(event);
       if (wakeScope !== undefined) changed.set(queueId(wakeScope), wakeScope);
       if (
-        event.eventName !== "chat.deleted@1" &&
+        event.eventName !== "thread.text.deleted@1" &&
         event.eventName !== THREAD_RETENTION_EVENT_NAMES.threadPurged
       )
         continue;
       const deleted =
-        event.eventName === "chat.deleted@1"
+        event.eventName === "thread.text.deleted@1"
           ? {
               mode: THREAD_ROUTE.text,
               threadId: decodeFolderlessThreadDeleted(event.payload).threadId,
@@ -1349,9 +1349,9 @@ function queueScopeForEvent(
     }
     case "thread.transcript-rewound@1":
       return scope(THREAD_ROUTE.text, eventField(eventField(payload, "thread"), "id"));
-    case "chat.turn-created@1":
+    case "thread.text.turn-created@1":
       return scope(THREAD_ROUTE.text, eventField(eventField(payload, "turn"), "threadId"));
-    case "chat.attempt-updated@1": {
+    case "thread.text.attempt-updated@1": {
       const attempt = eventField(payload, "attempt");
       const outcome = eventField(attempt, "outcome");
       return outcome === "completed" ||
@@ -1363,9 +1363,9 @@ function queueScopeForEvent(
     }
     case "thread.completion-confirmed@1":
       return scope(THREAD_ROUTE.folder, eventField(eventField(payload, "thread"), "id"));
-    case "work.turn-accepted@1":
+    case "thread.folder.turn-accepted@1":
       return scope(THREAD_ROUTE.folder, eventField(payload, "threadId"));
-    case "work.turn-updated@1": {
+    case "thread.folder.turn-updated@1": {
       const status = eventField(payload, "status");
       // A fork's carried copy of a source turn is not a turn that settled here.
       if (eventField(payload, "carried") === true) return undefined;
@@ -1373,7 +1373,7 @@ function queueScopeForEvent(
         ? scope(THREAD_ROUTE.folder, eventField(payload, "threadId"))
         : undefined;
     }
-    case "code.runtime-work-updated@1": {
+    case "thread.checkout.runtime-work-updated@1": {
       const work = eventField(payload, "work");
       const state = eventField(work, "state");
       return state === "completed" ||
@@ -1383,7 +1383,7 @@ function queueScopeForEvent(
         ? scope(THREAD_ROUTE.checkout, eventField(work, "threadId"))
         : undefined;
     }
-    case "code.operation-event-recorded@1": {
+    case "thread.checkout.operation-event-recorded@1": {
       const frame = eventField(payload, "event");
       const kind = eventField(frame, "kind");
       const state = eventField(frame, "state");

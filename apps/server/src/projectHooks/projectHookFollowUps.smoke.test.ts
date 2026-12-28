@@ -341,7 +341,7 @@ it("starts two host follow-up turns for observed Work file changes and reports t
                 afterSequence: 0,
                 limit: 100,
               })
-              .filter((event) => event.eventName === "work.turn-accepted@1");
+              .filter((event) => event.eventName === "thread.folder.turn-accepted@1");
             expect(admissions.map((event) => event.actor.kind)).toEqual([
               "local-user",
               "system",

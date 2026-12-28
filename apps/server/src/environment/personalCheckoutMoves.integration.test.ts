@@ -1535,7 +1535,7 @@ it.each([
           expect(await git("-C", target.folder(thread), "rev-parse", "HEAD")).toBe(tip);
           if (withCommits) {
             const retained = targetDb.connection
-              .prepare("SELECT body_text FROM chat_content_store WHERE thread_id = ?")
+              .prepare("SELECT body_text FROM text_content_store WHERE thread_id = ?")
               .all(id);
             expect(retained).toHaveLength(2);
             expect(JSON.stringify(retained)).not.toContain("Revise the chapter");

@@ -132,6 +132,13 @@ verifies a backup before changing the store. Migration 149 consolidates
 snapshots and preserves transcript keys. Migration 150 converts the journal,
 heads, snapshots, workspace panes, terminal actions, visibility settings,
 usage and spending references together. It removes the temporary views.
+[Migration 151](../../apps/server/src/persistence/threadRecordMigration.ts)
+renames the transcript, evidence, settings and recovery tables and the
+known journal events for each binding. It carries over the settings and
+routing stream keys in the journal, heads and import history. SQLite keeps
+the existing indexes on large tables to avoid rebuilding them during startup.
+An unknown event stays unknown for the journal check. Rewriting or removing
+a folder turn still invalidates the saved turn snapshot.
 Existing IDs, versions, order, checkout bindings and event authors survive.
 Missing folder access and delivery outcomes receive only the defaults their
 original readers used. A projection checkpoint catches up folder snapshots
@@ -187,7 +194,7 @@ restart outside the event journal. Only a current grant can use the row.
 The owner rebuilds its private mapping from local routines on restart.
 
 The host records a Code Project's lasting conversation with
-`code.project-conversation-bound@1` on the Project-keyed
+`checkout.project-conversation-bound@1` on the Project-keyed
 `code-project-conversation` aggregate. Its first append and the Code thread
 creation commit atomically. Window access to the Project guards resolution.
 [Coordinator threads](coordinator-threads.md#project-owned-conversation)
@@ -294,9 +301,9 @@ flowchart LR
   its commit kept Stop waiting 1.4 s.
   Projecting a streamed Chat delta costs the same however long the reply
   already is: the Chat projection stores each appended reference as its own
-  row (`chat_streamed_response_projection`) instead of rewriting the attempt
+  row (`text_streamed_response_projection`) instead of rewriting the attempt
   row and its turn JSON, reads fold those rows onto the attempt in journal
-  order, and the next whole `chat.attempt-updated@1`, which carries every
+  order, and the next whole `thread.text.attempt-updated@1`, which carries every
   reference streamed before it, replaces them. A replayed delta that a later
   whole attempt already carries adds nothing, so rebuild and replay give the
   same reply. Rationale: rewriting both rows per delta made 2,000 deltas take
@@ -339,7 +346,7 @@ flowchart LR
   (`MAX_FOLDER_TURN_RESPONSE_BYTES`; 64 KiB until the maintainer decision of
   2026-11-14) with the same marker, counted as it arrives and frozen once
   truncated. Work journals the reply once, with the settled
-  `work.turn-updated@1`, and a settled turn too heavy for one stream frame
+  `thread.folder.turn-updated@1`, and a settled turn too heavy for one stream frame
   is read from the transcript snapshot (`snapshot-required`). An append that
   fails on a full disk (`SQLITE_FULL`) commits nothing and carries
   `reason: "disk-full"`, and every service that reports a failed write says
@@ -566,7 +573,7 @@ flowchart LR
   - Work requests and the uncapped stores read all of their own rows.
 - **Work turns catch up from a snapshot.** The Work turn projection lives in
   memory, and replaying every Work turn row grew with every thread (11,362
-  rows on a 6,000-thread store). The `work_turn_projection_snapshot` row holds
+  rows on a 6,000-thread store). The `folder_turn_projection_snapshot` row holds
   its whole state (turns with the steered messages, results and questions
   folded into them, each thread's turn order, rewinds, the rewound-since-latest
   set and each thread's last journal position) as of a journal sequence, under
@@ -1161,7 +1168,7 @@ flowchart LR
   with the `interrupted` category, so the header reads Interrupted, the Board
   keeps the thread under Waiting with the interrupted reason, and the thread
   takes its next message. The start journals that settlement as a system
-  `work.turn-updated@1`, so the next start reads the turn as settled and does
+  `thread.folder.turn-updated@1`, so the next start reads the turn as settled and does
   not count it as cut off again; a stream that moved on in between is left
   for the next start, and rebuilding reads the same either way. A turn waiting
   on a provider usage limit keeps waiting for the reset. An approval the lead

@@ -1,7 +1,7 @@
 import type { SqliteConnection } from "./sqlitePort";
 
 /**
- * Startup compaction of superseded `code.checkout-observed@1` events.
+ * Startup compaction of superseded `checkout.observed@1` events.
  *
  * A reconnect loop once journaled an observation for every poll of an unchanged
  * worktree, growing one aggregate to ~21k payload-identical events. The write
@@ -15,7 +15,7 @@ import type { SqliteConnection } from "./sqlitePort";
  * Removed rows are deleted and the survivors' `aggregate_version` is renumbered
  * contiguously from 1 in the same transaction, because the store verifier
  * treats a per-aggregate version gap as corruption. `aggregate_heads` and
- * `code_checkout_projection` move to the renumbered head atomically with the
+ * `checkout_projection` move to the renumbered head atomically with the
  * journal. Global sequences are never rewritten: a superseded row always
  * precedes a retained row of the same aggregate, so the journal head and every
  * projection checkpoint stay valid.
@@ -25,7 +25,7 @@ export interface CheckoutObservationCompactionReport {
   readonly eventsRemoved: number;
 }
 
-const OBSERVED_EVENT = "code.checkout-observed@1";
+const OBSERVED_EVENT = "checkout.observed@1";
 const CHECKOUT_AGGREGATE = "code-checkout";
 
 interface CheckoutEventRow {
@@ -175,7 +175,7 @@ function compactAggregate(
     .run(headVersion, CHECKOUT_AGGREGATE, aggregateId);
   if (projectionVersion !== undefined) {
     connection
-      .prepare("UPDATE code_checkout_projection SET aggregate_version = ? WHERE checkout_id = ?")
+      .prepare("UPDATE checkout_projection SET aggregate_version = ? WHERE checkout_id = ?")
       .run(headVersion, aggregateId);
   }
   return redundant.length;
@@ -231,7 +231,7 @@ function checkoutProjectionVersion(
   aggregateId: string,
 ): number | undefined {
   const row = connection
-    .prepare("SELECT aggregate_version FROM code_checkout_projection WHERE checkout_id = ?")
+    .prepare("SELECT aggregate_version FROM checkout_projection WHERE checkout_id = ?")
     .get(aggregateId) as { readonly aggregate_version: number } | undefined;
   return row?.aggregate_version;
 }

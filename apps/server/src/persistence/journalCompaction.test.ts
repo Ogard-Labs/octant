@@ -80,7 +80,7 @@ function appendObserved(
     events: [
       {
         eventId,
-        eventName: "code.checkout-observed@1",
+        eventName: "checkout.observed@1",
         eventVersion: 1,
         correlationId: `82000000-0000-4000-8000-${String(500 + eventCounter).padStart(12, "0")}`,
         ...(input.causationId === undefined ? {} : { causationId: input.causationId }),
@@ -175,7 +175,7 @@ describe("compactSupersededCheckoutObservations", () => {
 
       // The surviving stream keeps the last observation of each run, keeps its
       // global sequences, and is renumbered contiguously from 1.
-      const rows = journalRows(connection).filter((row) => row.event_name.startsWith("code."));
+      const rows = journalRows(connection).filter((row) => row.event_name.startsWith("checkout."));
       expect(
         rows
           .filter((row) => row.global_sequence <= 6)

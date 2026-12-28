@@ -8,7 +8,7 @@ import type {
 } from "@octant/contracts";
 
 export const CHECKOUT_PROJECTION_SCHEMA_VERSION = 1;
-export const CHECKOUT_SETTINGS_KEY = "code-settings";
+export const CHECKOUT_SETTINGS_KEY = "checkout-settings";
 
 export interface ProjectedCheckoutSettings {
   readonly settings: CheckoutSettings;

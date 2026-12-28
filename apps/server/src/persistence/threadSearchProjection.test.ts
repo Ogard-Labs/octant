@@ -573,8 +573,8 @@ describe("search across modes", () => {
         [
           "SELECT * FROM thread_search_document ORDER BY doc_key",
           "SELECT * FROM thread_search_part ORDER BY 1, 2",
-          "SELECT * FROM code_transcript_search_projection ORDER BY operation_id, content_role",
-          "SELECT * FROM code_transcript_reply_part_projection ORDER BY operation_id, sequence",
+          "SELECT * FROM checkout_transcript_search_projection ORDER BY operation_id, content_role",
+          "SELECT * FROM checkout_transcript_reply_part_projection ORDER BY operation_id, sequence",
         ].map((sql) => store.connection.prepare(sql).all());
       const batched = rows();
       for (const name of ["thread-search", "code-transcript-search"]) {
@@ -724,7 +724,7 @@ function openStore() {
     append(
       { aggregateType: "code-operation", aggregateId: operationId },
       cursor - 1,
-      "code.operation-event-recorded@1",
+      "thread.checkout.operation-event-recorded@1",
       { threadId, operationId, cursor, occurredAt: now, event },
     );
   return {
@@ -916,7 +916,7 @@ function openStore() {
           events: [
             {
               eventId: `84000000-0000-4000-8000-${String(eventIndex).padStart(12, "0")}`,
-              eventName: "chat.turn-created@1",
+              eventName: "thread.text.turn-created@1",
               eventVersion: 1,
               correlationId: ids.correlation,
               actor: { kind: "system", actorId: ids.actor },
@@ -954,7 +954,7 @@ function openStore() {
       append(
         { aggregateType: "thread.text", aggregateId: threadId },
         expectedVersion,
-        "chat.deleted@1",
+        "thread.text.deleted@1",
         {
           kind: "deleted",
           threadId,
@@ -1004,46 +1004,56 @@ function openStore() {
       prompt: string,
       update: { readonly response?: string; readonly wroteFiles?: ReadonlyArray<string> },
     ) {
-      append({ aggregateType: "work-turn", aggregateId: requestId }, 0, "work.turn-accepted@1", {
-        kind: "turn-accepted",
-        requestId,
-        threadId,
-        turnId,
-        projectId: ids.project,
-        authority: {
-          hostId: "local",
+      append(
+        { aggregateType: "work-turn", aggregateId: requestId },
+        0,
+        "thread.folder.turn-accepted@1",
+        {
+          kind: "turn-accepted",
+          requestId,
+          threadId,
+          turnId,
           projectId: ids.project,
-          bindingRevisionId: ids.binding,
-          workingDirectory: ".",
-          confinementPosture: "project-root-confined",
-          providerInstanceId: ids.provider,
-          modelId: "model-a",
+          authority: {
+            hostId: "local",
+            projectId: ids.project,
+            bindingRevisionId: ids.binding,
+            workingDirectory: ".",
+            confinementPosture: "project-root-confined",
+            providerInstanceId: ids.provider,
+            modelId: "model-a",
+          },
+          providerSessionId: ids.session,
+          prompt,
+          capabilities: {
+            workspace: "project-backed",
+            confinement: "project-root-confined",
+            shell: "denied",
+            git: "denied",
+            worktree: "denied",
+            pullRequest: "denied",
+            code: "denied",
+          },
+          acceptedAt: now,
         },
-        providerSessionId: ids.session,
-        prompt,
-        capabilities: {
-          workspace: "project-backed",
-          confinement: "project-root-confined",
-          shell: "denied",
-          git: "denied",
-          worktree: "denied",
-          pullRequest: "denied",
-          code: "denied",
+      );
+      append(
+        { aggregateType: "work-turn", aggregateId: requestId },
+        1,
+        "thread.folder.turn-updated@1",
+        {
+          kind: "turn-updated",
+          requestId,
+          threadId,
+          turnId,
+          status: "completed",
+          ...(update.response === undefined ? {} : { response: update.response }),
+          ...(update.wroteFiles === undefined
+            ? {}
+            : { wroteFiles: { paths: update.wroteFiles, truncated: false } }),
+          updatedAt: now,
         },
-        acceptedAt: now,
-      });
-      append({ aggregateType: "work-turn", aggregateId: requestId }, 1, "work.turn-updated@1", {
-        kind: "turn-updated",
-        requestId,
-        threadId,
-        turnId,
-        status: "completed",
-        ...(update.response === undefined ? {} : { response: update.response }),
-        ...(update.wroteFiles === undefined
-          ? {}
-          : { wroteFiles: { paths: update.wroteFiles, truncated: false } }),
-        updatedAt: now,
-      });
+      );
     },
   };
 }

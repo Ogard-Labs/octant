@@ -1,7 +1,7 @@
 import type { ThreadId } from "@octant/contracts";
 
 export const FOLDERLESS_PROJECTION_SCHEMA_VERSION = 1;
-export const FOLDERLESS_SETTINGS_KEY = "chat-settings";
+export const FOLDERLESS_SETTINGS_KEY = "text-settings";
 
 export type FolderlessContentRole = "user" | "assistant" | "research" | "snippet" | "move-note";
 export type FolderlessPurgeState = "pending" | "completed";

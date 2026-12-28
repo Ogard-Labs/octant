@@ -260,7 +260,7 @@ export class ReviewFindingService {
       events: [
         {
           eventId: decodeEventId(this.#uuid()),
-          eventName: "code.review-finding-updated@1",
+          eventName: "thread.checkout.review-finding-updated@1",
           eventVersion: 1,
           correlationId: decodeCorrelationId(this.#uuid()),
           actor: actor ?? { kind: "local-user", actorId: decodeActorId(OCTANT_LOCAL_ACTOR_ID) },

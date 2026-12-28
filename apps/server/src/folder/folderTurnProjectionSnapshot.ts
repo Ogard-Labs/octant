@@ -50,7 +50,7 @@ export function readFolderTurnSnapshot(
   try {
     const row = connection
       .prepare(
-        "SELECT fingerprint, through_sequence, schema_version, state_json FROM work_turn_projection_snapshot WHERE fingerprint = ?",
+        "SELECT fingerprint, through_sequence, schema_version, state_json FROM folder_turn_projection_snapshot WHERE fingerprint = ?",
       )
       .get(fingerprint) as
       | {
@@ -85,7 +85,7 @@ export function writeFolderTurnSnapshot(
   const stateJson = JSON.stringify(input.projection.snapshotState());
   connection
     .prepare(`
-      INSERT INTO work_turn_projection_snapshot
+      INSERT INTO folder_turn_projection_snapshot
         (singleton, fingerprint, through_sequence, schema_version, state_json, written_at)
       VALUES (1, ?, ?, ?, ?, ?)
       ON CONFLICT (singleton) DO UPDATE SET
@@ -105,7 +105,7 @@ export function writeFolderTurnSnapshot(
 }
 
 export function clearFolderTurnSnapshot(connection: SqliteConnection): void {
-  connection.prepare("DELETE FROM work_turn_projection_snapshot").run();
+  connection.prepare("DELETE FROM folder_turn_projection_snapshot").run();
 }
 
 /** How many journal rows the projection is built from, through the (type, sequence) index. */

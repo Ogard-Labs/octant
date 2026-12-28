@@ -1004,7 +1004,7 @@ export class PersonMemoryStore {
       if (event.eventName === THREAD_RETENTION_EVENT_NAMES.threadPurged) {
         const purged = decodeThreadRetentionThreadPurged(event.payload);
         thread = { mode: purged.mode, threadId: String(purged.threadId) };
-      } else if (event.eventName === "chat.deleted@1") {
+      } else if (event.eventName === "thread.text.deleted@1") {
         thread = {
           mode: THREAD_ROUTE.text,
           threadId: String(decodeFolderlessThreadDeleted(event.payload).threadId),

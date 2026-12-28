@@ -14,7 +14,7 @@ import { Schema } from "effect";
 import type { Journal } from "../persistence/journal";
 import { ConcurrencyConflict } from "../persistence/journalErrors";
 
-export const WORK_RESEARCH_RECORDED = "work.research-recorded@1";
+export const WORK_RESEARCH_RECORDED = "folder.research-recorded@1";
 export const MAX_WORK_RESEARCH_REPLAY_LIMIT = 256;
 const JOURNAL_REPLAY_BATCH_SIZE = 1_000;
 const MAX_JOURNAL_SCAN_EVENTS = 100_000;
@@ -78,7 +78,7 @@ export type WorkResearchReplayAll =
 
 /**
  * Server-authoritative Work research event store. Appends one
- * `work.research-recorded@1` event per successful brief transition; the
+ * `folder.research-recorded@1` event per successful brief transition; the
  * aggregate is the brief and the aggregate version is the brief `version`,
  * backing optimistic concurrency on `expectedVersion`. Replay rebuilds the
  * research frames for a brief idempotently so projections can reconstruct

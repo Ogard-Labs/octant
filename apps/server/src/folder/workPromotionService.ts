@@ -142,7 +142,7 @@ function mapEventStoreFailure(
  * linked checkout thread through the ordinary authoritative flow with an
  * approval-gated execution policy. Dismiss and expire are the user and system
  * terminal transitions. Every transition is journaled as a versioned
- * `work.promotion-recorded@1` event and applied to the rebuildable
+ * `folder.promotion-recorded@1` event and applied to the rebuildable
  * projection; optimistic concurrency on `expectedVersion` rejects stale
  * commands. The selected context is validated for authority leakage against
  * the canonical Work root before any proposal is journaled.

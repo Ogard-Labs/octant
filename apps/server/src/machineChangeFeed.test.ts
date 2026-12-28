@@ -41,7 +41,7 @@ describe("MachineChangeFeed", () => {
       },
     });
     feed.publishCommitted({
-      events: [{ aggregateType: "work-settings" }, { aggregateType: "thread.folder" }],
+      events: [{ aggregateType: "folder-settings" }, { aggregateType: "thread.folder" }],
     });
     await expect(stream.next()).resolves.toMatchObject({
       value: { sequence: 2, topics: ["work-navigation"], workSettingsChanged: true },
@@ -648,7 +648,7 @@ describe("MachineChangeFeed", () => {
     const stream = feed.subscribe({ afterSequence: 0, signal: controller.signal });
 
     feed.publishCommitted({
-      events: [{ aggregateType: "thread.text", eventName: "chat.deleted@1" }],
+      events: [{ aggregateType: "thread.text", eventName: "thread.text.deleted@1" }],
     });
     feed.publishCommitted({
       events: [
@@ -920,8 +920,8 @@ describe("MachineChangeFeed", () => {
 
     feed.publishCommitted({
       events: [
-        { aggregateType: "thread.text", eventName: "chat.attempt-response-appended@1" },
-        { aggregateType: "thread.text", eventName: "chat.attempt-tool-step@1" },
+        { aggregateType: "thread.text", eventName: "thread.text.attempt-response-appended@1" },
+        { aggregateType: "thread.text", eventName: "thread.text.attempt-tool-step@1" },
       ],
     });
 

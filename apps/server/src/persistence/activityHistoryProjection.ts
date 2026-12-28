@@ -77,7 +77,7 @@ export function readActivityFacts(
   const rows = connection
     .prepare(
       `SELECT identity, occurred_at, thread_id, project_id, metadata_json
-       FROM code_home_activity_fact
+       FROM checkout_home_activity_fact
        WHERE kind = ?
          AND (? IS NULL OR occurred_at >= ?)
          AND occurred_at < ?
@@ -142,9 +142,9 @@ export class ActivityHistoryProjection implements Projection {
 
   reset(connection: SqliteConnection): void {
     connection.exec(`
-      DELETE FROM code_home_activity_fact;
-      DELETE FROM code_home_activity_run;
-      DELETE FROM code_home_activity_thread;
+      DELETE FROM checkout_home_activity_fact;
+      DELETE FROM checkout_home_activity_run;
+      DELETE FROM checkout_home_activity_thread;
     `);
   }
 
@@ -162,16 +162,16 @@ export class ActivityHistoryProjection implements Projection {
         this.#threadSeen(connection, threadRoute(thread), thread.id, thread.projectId ?? null);
         return;
       }
-      case "code.operation-event-recorded@1": {
+      case "thread.checkout.operation-event-recorded@1": {
         const kind = codeOperationFrameKind(event.payload);
         if (kind === undefined || !CODE_HISTORY_FRAME_KINDS.has(kind)) return;
         this.#codeOperation(connection, decodeCodeOperationEventFrame(event.payload));
         return;
       }
-      case "chat.attempt-updated@1":
+      case "thread.text.attempt-updated@1":
         this.#folderlessAttempt(connection, decodeFolderlessAttemptUpdated(event.payload).attempt);
         return;
-      case "work.turn-updated@1":
+      case "thread.folder.turn-updated@1":
         this.#folderTurn(connection, decodeFolderTurnUpdated(event.payload));
         return;
       case "agent.run-requested@1":
@@ -197,7 +197,7 @@ export class ActivityHistoryProjection implements Projection {
   ): void {
     connection
       .prepare(
-        `INSERT INTO code_home_activity_thread (mode, thread_id, project_id)
+        `INSERT INTO checkout_home_activity_thread (mode, thread_id, project_id)
          VALUES (?, ?, ?)
          ON CONFLICT (mode, thread_id) DO UPDATE SET project_id = excluded.project_id`,
       )
@@ -210,7 +210,9 @@ export class ActivityHistoryProjection implements Projection {
     threadId: string,
   ): string | null | undefined {
     const row = connection
-      .prepare("SELECT project_id FROM code_home_activity_thread WHERE mode = ? AND thread_id = ?")
+      .prepare(
+        "SELECT project_id FROM checkout_home_activity_thread WHERE mode = ? AND thread_id = ?",
+      )
       .get(mode, threadId) as { readonly project_id: string | null } | undefined;
     return row?.project_id;
   }
@@ -437,14 +439,14 @@ export class ActivityHistoryProjection implements Projection {
 
   #run(connection: SqliteConnection, source: ActivityRunSource, runId: string): RunRow | undefined {
     return connection
-      .prepare("SELECT * FROM code_home_activity_run WHERE source = ? AND run_id = ?")
+      .prepare("SELECT * FROM checkout_home_activity_run WHERE source = ? AND run_id = ?")
       .get(source, runId) as RunRow | undefined;
   }
 
   #saveRun(connection: SqliteConnection, row: RunRow): void {
     connection
       .prepare(
-        `INSERT INTO code_home_activity_run
+        `INSERT INTO checkout_home_activity_run
            (source, run_id, execution, thread_id, project_id, mode, terminal_finish, terminal_at, stop_requested)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (source, run_id) DO UPDATE SET
@@ -501,7 +503,7 @@ export class ActivityHistoryProjection implements Projection {
     if (state.terminal_at === null || state.thread_id === null) return;
     connection
       .prepare(
-        `DELETE FROM code_home_activity_fact
+        `DELETE FROM checkout_home_activity_fact
          WHERE kind = 'runs' AND identity = ? AND occurred_at = ? AND thread_id = ?`,
       )
       .run(`${state.source}:${state.run_id}`, state.terminal_at, state.thread_id);
@@ -520,7 +522,7 @@ export class ActivityHistoryProjection implements Projection {
   ): void {
     connection
       .prepare(
-        `INSERT OR IGNORE INTO code_home_activity_fact
+        `INSERT OR IGNORE INTO checkout_home_activity_fact
            (kind, identity, occurred_at, thread_id, project_id, metadata_json)
          VALUES (?, ?, ?, ?, ?, ?)`,
       )

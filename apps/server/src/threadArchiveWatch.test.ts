@@ -37,7 +37,7 @@ describe("the threads a committed append archived", () => {
             payload: { kind: "thread-updated", thread: { id: threadId, lifecycle: "deleting" } },
           },
           {
-            eventName: "chat.deleted@1",
+            eventName: "thread.text.deleted@1",
             payload: { kind: "deleted", threadId: otherThreadId },
           },
         ),
@@ -79,7 +79,7 @@ describe("the text and folder threads a committed append finished", () => {
           {
             aggregateType: "thread.text",
             aggregateId: threadId,
-            eventName: "chat.deleted@1",
+            eventName: "thread.text.deleted@1",
             payload: { kind: "deleted", threadId },
           },
           {

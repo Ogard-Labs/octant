@@ -81,11 +81,11 @@ export const CHECKOUT_SETTINGS_AGGREGATE_ID = decodeAggregateId(
 
 const codeEventNames = new Set<string>([
   ...CODE_EVENT_NAMES,
-  "code.review-finding-updated@1",
-  "code.follow-up-updated@1",
-  "code.operation-event-recorded@1",
-  "code.planner-designation-updated@1",
-  "code.planner-proposal-updated@1",
+  "thread.checkout.review-finding-updated@1",
+  "thread.checkout.follow-up-updated@1",
+  "thread.checkout.operation-event-recorded@1",
+  "checkout.planner-designation-updated@1",
+  "checkout.planner-proposal-updated@1",
 ]);
 
 export const CODE_FOLLOW_UP_AGGREGATE_TYPE = "checkout-follow-up";
@@ -99,16 +99,16 @@ export class CheckoutThreadProjection implements Projection {
 
   reset(connection: SqliteConnection): void {
     connection.exec(`
-      DELETE FROM code_planner_proposal_projection;
-      DELETE FROM code_planner_projection;
+      DELETE FROM checkout_planner_proposal_projection;
+      DELETE FROM checkout_planner_projection;
       DELETE FROM checkout_activity_projection;
       DELETE FROM checkout_follow_up_projection;
-      DELETE FROM code_review_projection;
-      DELETE FROM code_runtime_projection;
-      DELETE FROM code_file_projection;
-      DELETE FROM code_checkout_projection;
+      DELETE FROM checkout_review_projection;
+      DELETE FROM checkout_runtime_projection;
+      DELETE FROM checkout_file_projection;
+      DELETE FROM checkout_projection;
       DELETE FROM thread_projection WHERE stream = 'thread.checkout';
-      DELETE FROM code_settings_projection;
+      DELETE FROM checkout_settings_projection;
     `);
   }
 
@@ -117,9 +117,9 @@ export class CheckoutThreadProjection implements Projection {
     assertEnvelope(event.eventVersion === 1);
 
     switch (event.eventName) {
-      case "code.settings-updated@1": {
+      case "checkout.settings-updated@1": {
         assertEnvelope(
-          event.aggregateType === "code-settings" &&
+          event.aggregateType === "checkout-settings" &&
             String(event.aggregateId) === String(CHECKOUT_SETTINGS_AGGREGATE_ID),
         );
         const settings = decodeProjection(
@@ -128,7 +128,7 @@ export class CheckoutThreadProjection implements Projection {
         assertEnvelope(settings.version === event.aggregateVersion);
         connection
           .prepare(`
-            INSERT INTO code_settings_projection (
+            INSERT INTO checkout_settings_projection (
               projection_key, schema_version, settings_json, aggregate_version, last_sequence
             ) VALUES (?, ?, ?, ?, ?)
             ON CONFLICT (projection_key) DO UPDATE SET
@@ -136,7 +136,7 @@ export class CheckoutThreadProjection implements Projection {
               settings_json = excluded.settings_json,
               aggregate_version = excluded.aggregate_version,
               last_sequence = excluded.last_sequence
-            WHERE excluded.aggregate_version > code_settings_projection.aggregate_version
+            WHERE excluded.aggregate_version > checkout_settings_projection.aggregate_version
           `)
           .run(
             CHECKOUT_SETTINGS_KEY,
@@ -165,21 +165,21 @@ export class CheckoutThreadProjection implements Projection {
         projectThread(connection, thread, event);
         return;
       }
-      case "code.checkout-observed@1": {
+      case "checkout.observed@1": {
         assertEnvelope(event.aggregateType === "code-checkout");
         const checkout = decodeProjection(() => decodeCodeCheckoutObserved(event.payload).checkout);
         assertEnvelope(String(checkout.id) === String(event.aggregateId));
         upsertCheckout(connection, checkout, event);
         return;
       }
-      case "code.checkout-removed@1": {
+      case "checkout.removed@1": {
         assertEnvelope(event.aggregateType === "code-checkout");
         const removed = decodeProjection(() => decodeCodeCheckoutRemoved(event.payload));
         assertEnvelope(String(removed.checkoutId) === String(event.aggregateId));
         deleteCheckout(connection, removed.checkoutId, event);
         return;
       }
-      case "code.file-reference-updated@1": {
+      case "thread.checkout.file-reference-updated@1": {
         assertEnvelope(event.aggregateType === "code-file");
         const file = decodeProjection(() => decodeCodeFileReferenceUpdated(event.payload).file);
         assertEnvelope(
@@ -188,14 +188,14 @@ export class CheckoutThreadProjection implements Projection {
         upsertFile(connection, file, event);
         return;
       }
-      case "code.runtime-work-updated@1": {
+      case "thread.checkout.runtime-work-updated@1": {
         assertEnvelope(event.aggregateType === THREAD_PROTOCOL.checkoutRuntime);
         const work = decodeProjection(() => decodeCodeRuntimeWorkUpdated(event.payload).work);
         assertEnvelope(String(work.id) === String(event.aggregateId));
         upsertRuntimeWork(connection, work, event);
         return;
       }
-      case "code.review-finding-updated@1": {
+      case "thread.checkout.review-finding-updated@1": {
         assertEnvelope(event.aggregateType === "code-review-finding");
         const finding = decodeProjection(
           () => decodeCodeReviewFindingUpdated(event.payload).finding,
@@ -207,7 +207,7 @@ export class CheckoutThreadProjection implements Projection {
         upsertReviewFinding(connection, finding, event);
         return;
       }
-      case "code.operation-event-recorded@1": {
+      case "thread.checkout.operation-event-recorded@1": {
         assertEnvelope(event.aggregateType === CODE_OPERATION_AGGREGATE_TYPE);
         const frame = decodeProjection(() => decodeCodeOperationEventFrame(event.payload));
         assertEnvelope(String(frame.operationId) === String(event.aggregateId));
@@ -224,7 +224,7 @@ export class CheckoutThreadProjection implements Projection {
         );
         return;
       }
-      case "code.follow-up-updated@1": {
+      case "thread.checkout.follow-up-updated@1": {
         assertEnvelope(event.aggregateType === CODE_FOLLOW_UP_AGGREGATE_TYPE);
         const followUp = decodeProjection(
           () => decodePersistedCheckoutThreadFollowUpUpdated(event.payload).followUp,
@@ -233,7 +233,7 @@ export class CheckoutThreadProjection implements Projection {
         upsertFollowUp(connection, followUp, event);
         return;
       }
-      case "code.planner-designation-updated@1": {
+      case "checkout.planner-designation-updated@1": {
         assertEnvelope(event.aggregateType === CODE_PLANNER_AGGREGATE_TYPE);
         const designation = decodeProjection(
           () => decodeCodePlannerDesignationUpdated(event.payload).designation,
@@ -242,7 +242,7 @@ export class CheckoutThreadProjection implements Projection {
         upsertPlannerDesignation(connection, designation, event);
         return;
       }
-      case "code.planner-proposal-updated@1": {
+      case "checkout.planner-proposal-updated@1": {
         assertEnvelope(event.aggregateType === CODE_PLANNER_PROPOSAL_AGGREGATE_TYPE);
         const proposal = decodeProjection(
           () => decodeCodePlannerProposalUpdated(event.payload).proposal,
@@ -261,7 +261,7 @@ function upsertPlannerDesignation(
 ): void {
   connection
     .prepare(`
-      INSERT INTO code_planner_projection (
+      INSERT INTO checkout_planner_projection (
         project_id, planner_thread_id, schema_version, designation_json,
         aggregate_version, last_sequence
       ) VALUES (?, ?, ?, ?, ?, ?)
@@ -271,7 +271,7 @@ function upsertPlannerDesignation(
         designation_json = excluded.designation_json,
         aggregate_version = excluded.aggregate_version,
         last_sequence = excluded.last_sequence
-      WHERE excluded.aggregate_version >= code_planner_projection.aggregate_version
+      WHERE excluded.aggregate_version >= checkout_planner_projection.aggregate_version
     `)
     .run(
       designation.projectId,
@@ -290,7 +290,7 @@ function upsertPlannerProposal(
 ): void {
   connection
     .prepare(`
-      INSERT INTO code_planner_proposal_projection (
+      INSERT INTO checkout_planner_proposal_projection (
         proposal_id, project_id, status, schema_version, proposal_json,
         aggregate_version, last_sequence
       ) VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -301,7 +301,7 @@ function upsertPlannerProposal(
         proposal_json = excluded.proposal_json,
         aggregate_version = excluded.aggregate_version,
         last_sequence = excluded.last_sequence
-      WHERE excluded.aggregate_version >= code_planner_proposal_projection.aggregate_version
+      WHERE excluded.aggregate_version >= checkout_planner_proposal_projection.aggregate_version
     `)
     .run(
       proposal.id,
@@ -320,7 +320,7 @@ export function readCodePlannerDesignation(
 ): CodePlannerDesignation | undefined {
   const row = connection
     .prepare(
-      "SELECT schema_version, designation_json FROM code_planner_projection WHERE project_id = ?",
+      "SELECT schema_version, designation_json FROM checkout_planner_projection WHERE project_id = ?",
     )
     .get(projectId) as
     | { readonly schema_version: number; readonly designation_json: string }
@@ -353,7 +353,7 @@ export function readCodePlannerProposal(
 ): ProjectedCodePlannerProposal | undefined {
   const row = connection
     .prepare(
-      "SELECT schema_version, proposal_json, aggregate_version FROM code_planner_proposal_projection WHERE proposal_id = ?",
+      "SELECT schema_version, proposal_json, aggregate_version FROM checkout_planner_proposal_projection WHERE proposal_id = ?",
     )
     .get(proposalId) as
     | {
@@ -379,7 +379,7 @@ export function readCodePlannerProposals(
     connection
       .prepare(
         `SELECT schema_version, proposal_json, aggregate_version
-         FROM code_planner_proposal_projection
+         FROM checkout_planner_proposal_projection
          WHERE project_id = ?
          ORDER BY last_sequence DESC, proposal_id ASC`,
       )
@@ -403,7 +403,7 @@ export function countPendingCodePlannerProposals(
 ): number {
   const row = connection
     .prepare(
-      "SELECT COUNT(*) AS pending FROM code_planner_proposal_projection WHERE project_id = ? AND status = 'pending'",
+      "SELECT COUNT(*) AS pending FROM checkout_planner_proposal_projection WHERE project_id = ? AND status = 'pending'",
     )
     .get(projectId) as { readonly pending: number } | undefined;
   return row?.pending ?? 0;
@@ -545,7 +545,7 @@ function upsertReviewFinding(
 ): void {
   connection
     .prepare(`
-      INSERT INTO code_review_projection (
+      INSERT INTO checkout_review_projection (
         finding_id, thread_id, checkout_id, file_id, severity, state,
         schema_version, finding_json, aggregate_version, updated_at, last_sequence
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -560,7 +560,7 @@ function upsertReviewFinding(
         aggregate_version = excluded.aggregate_version,
         updated_at = excluded.updated_at,
         last_sequence = excluded.last_sequence
-      WHERE excluded.aggregate_version > code_review_projection.aggregate_version
+      WHERE excluded.aggregate_version > checkout_review_projection.aggregate_version
     `)
     .run(
       finding.id,
@@ -584,7 +584,7 @@ function upsertCheckout(
 ): void {
   connection
     .prepare(`
-      INSERT INTO code_checkout_projection (
+      INSERT INTO checkout_projection (
         checkout_id, repository_id, availability, schema_version,
         checkout_json, aggregate_version, observed_at, last_sequence
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -596,7 +596,7 @@ function upsertCheckout(
         aggregate_version = excluded.aggregate_version,
         observed_at = excluded.observed_at,
         last_sequence = excluded.last_sequence
-      WHERE excluded.aggregate_version > code_checkout_projection.aggregate_version
+      WHERE excluded.aggregate_version > checkout_projection.aggregate_version
     `)
     .run(
       checkout.id,
@@ -615,7 +615,7 @@ function deleteCheckout(
   checkoutId: CodeCheckoutId,
   _event: EventEnvelope,
 ): void {
-  connection.prepare("DELETE FROM code_checkout_projection WHERE checkout_id = ?").run(checkoutId);
+  connection.prepare("DELETE FROM checkout_projection WHERE checkout_id = ?").run(checkoutId);
 }
 
 function upsertFile(
@@ -625,7 +625,7 @@ function upsertFile(
 ): void {
   connection
     .prepare(`
-      INSERT INTO code_file_projection (
+      INSERT INTO checkout_file_projection (
         file_id, thread_id, checkout_id, content_id, digest, byte_length,
         state, schema_version, file_json, aggregate_version, updated_at, last_sequence
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -641,7 +641,7 @@ function upsertFile(
         aggregate_version = excluded.aggregate_version,
         updated_at = excluded.updated_at,
         last_sequence = excluded.last_sequence
-      WHERE excluded.aggregate_version > code_file_projection.aggregate_version
+      WHERE excluded.aggregate_version > checkout_file_projection.aggregate_version
     `)
     .run(
       file.id,
@@ -667,7 +667,7 @@ function upsertRuntimeWork(
   const evidence = "evidenceContentId" in work ? work : undefined;
   connection
     .prepare(`
-      INSERT INTO code_runtime_projection (
+      INSERT INTO checkout_runtime_projection (
         runtime_work_id, thread_id, work_kind, state, evidence_content_id,
         digest, byte_length, schema_version, work_json, aggregate_version,
         updated_at, last_sequence, first_sequence
@@ -690,7 +690,7 @@ function upsertRuntimeWork(
         aggregate_version = excluded.aggregate_version,
         updated_at = excluded.updated_at,
         last_sequence = excluded.last_sequence
-      WHERE excluded.aggregate_version > code_runtime_projection.aggregate_version
+      WHERE excluded.aggregate_version > checkout_runtime_projection.aggregate_version
     `)
     .run(
       work.id,
@@ -713,7 +713,7 @@ export function readCheckoutSettings(
   connection: SqliteConnection,
 ): ProjectedCheckoutSettings | undefined {
   const row = connection
-    .prepare("SELECT * FROM code_settings_projection WHERE projection_key = ?")
+    .prepare("SELECT * FROM checkout_settings_projection WHERE projection_key = ?")
     .get(CHECKOUT_SETTINGS_KEY) as CheckoutSettingsProjectionRow | undefined;
   if (row === undefined) return undefined;
   assertCheckoutThreadProjectionSchema(row.schema_version);
@@ -765,7 +765,7 @@ export function readCodeCoordinatorThreads(
     `json_extract(t.thread_json, '$.coordinatorThreadId') IS NOT NULL
        OR (t.lifecycle != 'archived' AND (
          json_extract(t.thread_json, '$.coordinator') = 1
-         OR t.thread_id IN (SELECT planner_thread_id FROM code_planner_projection)
+         OR t.thread_id IN (SELECT planner_thread_id FROM checkout_planner_projection)
        ))`,
     [],
   );
@@ -792,7 +792,7 @@ export function readManagedWorktreeThreads(
   return readCheckoutThreadRows(
     connection,
     `t.checkout_id IN (
-       SELECT checkout_id FROM code_checkout_projection
+       SELECT checkout_id FROM checkout_projection
        WHERE json_extract(checkout_json, '$.kind') = 'managed-worktree'
      )`,
     [],
@@ -955,7 +955,7 @@ export function readCodeCheckout(
   checkoutId: CodeCheckoutId,
 ): CodeCheckoutIdentity | undefined {
   const row = connection
-    .prepare("SELECT * FROM code_checkout_projection WHERE checkout_id = ?")
+    .prepare("SELECT * FROM checkout_projection WHERE checkout_id = ?")
     .get(checkoutId) as CodeCheckoutProjectionRow | undefined;
   return row === undefined ? undefined : decodeCheckoutRow(row);
 }
@@ -969,7 +969,7 @@ export function readCodeCheckoutsById(
   if (checkoutIds.length === 0) return byId;
   const rows = connection
     .prepare(
-      "SELECT * FROM code_checkout_projection WHERE checkout_id IN (SELECT value FROM json_each(?))",
+      "SELECT * FROM checkout_projection WHERE checkout_id IN (SELECT value FROM json_each(?))",
     )
     .all(JSON.stringify([...new Set(checkoutIds)])) as ReadonlyArray<CodeCheckoutProjectionRow>;
   for (const row of rows) byId.set(row.checkout_id, decodeCheckoutRow(row));
@@ -981,7 +981,7 @@ export function readCodeCheckoutAggregateVersion(
   checkoutId: CodeCheckoutId,
 ): number {
   const row = connection
-    .prepare("SELECT aggregate_version FROM code_checkout_projection WHERE checkout_id = ?")
+    .prepare("SELECT aggregate_version FROM checkout_projection WHERE checkout_id = ?")
     .get(checkoutId) as { readonly aggregate_version: number } | undefined;
   return row?.aggregate_version ?? 0;
 }
@@ -991,7 +991,7 @@ export function readCodeCheckouts(
 ): ReadonlyArray<CodeCheckoutIdentity> {
   return (
     connection
-      .prepare("SELECT * FROM code_checkout_projection ORDER BY observed_at DESC, checkout_id ASC")
+      .prepare("SELECT * FROM checkout_projection ORDER BY observed_at DESC, checkout_id ASC")
       .all() as ReadonlyArray<CodeCheckoutProjectionRow>
   ).map(decodeCheckoutRow);
 }
@@ -1001,7 +1001,7 @@ export function readCodeFileReference(
   fileId: CodeFileId,
 ): CodeFileReference | undefined {
   const row = connection
-    .prepare("SELECT * FROM code_file_projection WHERE file_id = ?")
+    .prepare("SELECT * FROM checkout_file_projection WHERE file_id = ?")
     .get(fileId) as CodeFileProjectionRow | undefined;
   return row === undefined ? undefined : decodeFileRow(row);
 }
@@ -1012,7 +1012,7 @@ export function readCodeFileReferences(
 ): ReadonlyArray<CodeFileReference> {
   return (
     connection
-      .prepare("SELECT * FROM code_file_projection WHERE thread_id = ? ORDER BY file_id ASC")
+      .prepare("SELECT * FROM checkout_file_projection WHERE thread_id = ? ORDER BY file_id ASC")
       .all(threadId) as ReadonlyArray<CodeFileProjectionRow>
   ).map(decodeFileRow);
 }
@@ -1039,7 +1039,7 @@ export function readCodeFileReferencesByContentId(
     connection
       .prepare(`
         SELECT f.*, t.project_id AS thread_project_id, t.schema_version AS thread_schema_version
-        FROM code_file_projection f
+        FROM checkout_file_projection f
         JOIN thread_projection AS t ON t.stream = 'thread.checkout' AND t.thread_id = f.thread_id
         WHERE f.content_id = ?
         ORDER BY t.updated_at DESC, t.thread_id ASC, f.file_id ASC
@@ -1059,7 +1059,7 @@ export function readCheckoutRuntimeWorkAggregateVersion(
   workId: CheckoutRuntimeWorkId,
 ): number {
   const row = connection
-    .prepare("SELECT aggregate_version FROM code_runtime_projection WHERE runtime_work_id = ?")
+    .prepare("SELECT aggregate_version FROM checkout_runtime_projection WHERE runtime_work_id = ?")
     .get(workId) as { readonly aggregate_version: number } | undefined;
   return row?.aggregate_version ?? 0;
 }
@@ -1069,7 +1069,7 @@ export function readCheckoutRuntimeWork(
   workId: CheckoutRuntimeWorkId,
 ): CheckoutRuntimeWork | undefined {
   const row = connection
-    .prepare("SELECT * FROM code_runtime_projection WHERE runtime_work_id = ?")
+    .prepare("SELECT * FROM checkout_runtime_projection WHERE runtime_work_id = ?")
     .get(workId) as CheckoutRuntimeProjectionRow | undefined;
   return row === undefined ? undefined : decodeRuntimeRow(row);
 }
@@ -1102,7 +1102,7 @@ export function readCheckoutRuntimeWorks(
   return (
     connection
       .prepare(
-        `SELECT * FROM code_runtime_projection WHERE thread_id = ?
+        `SELECT * FROM checkout_runtime_projection WHERE thread_id = ?
          ORDER BY COALESCE(first_sequence, last_sequence) ASC, runtime_work_id ASC`,
       )
       .all(threadId) as ReadonlyArray<CheckoutRuntimeProjectionRow>
@@ -1131,7 +1131,7 @@ export function readCheckoutRuntimeWorksForThreads(
   const rows = connection
     .prepare(
       `SELECT work.* FROM json_each(?) AS thread
-       CROSS JOIN code_runtime_projection AS work ON work.thread_id = thread.value
+       CROSS JOIN checkout_runtime_projection AS work ON work.thread_id = thread.value
        ORDER BY COALESCE(first_sequence, last_sequence) ASC, runtime_work_id ASC`,
     )
     .all(JSON.stringify([...byThread.keys()])) as ReadonlyArray<CheckoutRuntimeProjectionRow>;
@@ -1153,7 +1153,7 @@ export function readCheckoutThreadsWithUnconfirmedRemoteSteps(
 ): ReadonlyArray<ThreadId> {
   const rows = connection
     .prepare(
-      `SELECT * FROM code_runtime_projection WHERE state = 'ambiguous'
+      `SELECT * FROM checkout_runtime_projection WHERE state = 'ambiguous'
        ORDER BY COALESCE(first_sequence, last_sequence) ASC, runtime_work_id ASC`,
     )
     .all() as ReadonlyArray<CheckoutRuntimeProjectionRow>;
@@ -1170,7 +1170,7 @@ export function readCodeReviewFinding(
   findingId: CodeReviewFindingId,
 ): CodeReviewFinding | undefined {
   const row = connection
-    .prepare("SELECT * FROM code_review_projection WHERE finding_id = ?")
+    .prepare("SELECT * FROM checkout_review_projection WHERE finding_id = ?")
     .get(findingId) as CodeReviewProjectionRow | undefined;
   return row === undefined ? undefined : decodeReviewFindingRow(row);
 }
@@ -1182,7 +1182,7 @@ export function readCodeReviewFindings(
   return (
     connection
       .prepare(
-        "SELECT * FROM code_review_projection WHERE thread_id = ? ORDER BY updated_at DESC, finding_id ASC",
+        "SELECT * FROM checkout_review_projection WHERE thread_id = ? ORDER BY updated_at DESC, finding_id ASC",
       )
       .all(threadId) as ReadonlyArray<CodeReviewProjectionRow>
   ).map(decodeReviewFindingRow);
@@ -1285,7 +1285,7 @@ export function reconcileCheckoutThreadRestart(input: {
   const uuid = input.uuid ?? randomUUID;
   const correlationId = uuid();
   const checkoutRows = input.connection
-    .prepare("SELECT * FROM code_checkout_projection WHERE availability = 'available'")
+    .prepare("SELECT * FROM checkout_projection WHERE availability = 'available'")
     .all() as ReadonlyArray<CodeCheckoutProjectionRow>;
   for (const row of checkoutRows) {
     const checkout = decodeCheckoutRow(row);
@@ -1300,7 +1300,7 @@ export function reconcileCheckoutThreadRestart(input: {
       events: [
         {
           eventId: uuid(),
-          eventName: "code.checkout-observed@1",
+          eventName: "checkout.observed@1",
           eventVersion: 1,
           correlationId,
           actor: {
@@ -1319,7 +1319,7 @@ export function reconcileCheckoutThreadRestart(input: {
   // waits below, which would otherwise keep it waiting.
   const remoteTurns = input.connection
     .prepare(
-      "SELECT * FROM code_runtime_projection WHERE work_kind = 'provider-turn' AND state IN ('running', 'waiting')",
+      "SELECT * FROM checkout_runtime_projection WHERE work_kind = 'provider-turn' AND state IN ('running', 'waiting')",
     )
     .all() as ReadonlyArray<CheckoutRuntimeProjectionRow>;
   for (const row of remoteTurns) {
@@ -1334,7 +1334,7 @@ export function reconcileCheckoutThreadRestart(input: {
       events: [
         {
           eventId: uuid(),
-          eventName: "code.runtime-work-updated@1",
+          eventName: "thread.checkout.runtime-work-updated@1",
           eventVersion: 1,
           correlationId,
           actor: system,
@@ -1354,7 +1354,7 @@ export function reconcileCheckoutThreadRestart(input: {
       events: [
         {
           eventId: uuid(),
-          eventName: "code.operation-event-recorded@1",
+          eventName: "thread.checkout.operation-event-recorded@1",
           eventVersion: 1,
           correlationId,
           actor: system,
@@ -1381,7 +1381,7 @@ export function reconcileCheckoutThreadRestart(input: {
   // `interrupted` would invent a conclusion and let an unresolved Git push,
   // delivery, or review read as Ready.
   const runtimeRows = input.connection
-    .prepare("SELECT * FROM code_runtime_projection WHERE state = 'running'")
+    .prepare("SELECT * FROM checkout_runtime_projection WHERE state = 'running'")
     .all() as ReadonlyArray<CheckoutRuntimeProjectionRow>;
   for (const row of runtimeRows) {
     const work = decodeRuntimeRow(row);
@@ -1416,7 +1416,7 @@ export function reconcileCheckoutThreadRestart(input: {
       events: [
         {
           eventId: uuid(),
-          eventName: "code.runtime-work-updated@1",
+          eventName: "thread.checkout.runtime-work-updated@1",
           eventVersion: 1,
           correlationId,
           actor: {
@@ -1435,7 +1435,7 @@ export function reconcileCheckoutThreadRestart(input: {
   // waits; never replace native session events or invent a completed outcome.
   const providerWaits = input.connection
     .prepare(
-      "SELECT * FROM code_runtime_projection WHERE work_kind = 'provider-turn' AND state = 'waiting'",
+      "SELECT * FROM checkout_runtime_projection WHERE work_kind = 'provider-turn' AND state = 'waiting'",
     )
     .all() as ReadonlyArray<CheckoutRuntimeProjectionRow>;
   for (const row of providerWaits) {
@@ -1484,7 +1484,7 @@ export function reconcileCheckoutThreadRestart(input: {
       events: [
         {
           eventId: uuid(),
-          eventName: "code.operation-event-recorded@1",
+          eventName: "thread.checkout.operation-event-recorded@1",
           eventVersion: 1,
           correlationId,
           actor: { kind: "system", actorId: "00000000-0000-4000-8000-000000000021" },
@@ -1502,7 +1502,7 @@ export function reconcileCheckoutThreadRestart(input: {
   }
 
   const fileRows = input.connection
-    .prepare("SELECT * FROM code_file_projection WHERE state = 'saving'")
+    .prepare("SELECT * FROM checkout_file_projection WHERE state = 'saving'")
     .all() as ReadonlyArray<CodeFileProjectionRow>;
   for (const row of fileRows) {
     const file = decodeFileRow(row);
@@ -1518,7 +1518,7 @@ export function reconcileCheckoutThreadRestart(input: {
       events: [
         {
           eventId: uuid(),
-          eventName: "code.file-reference-updated@1",
+          eventName: "thread.checkout.file-reference-updated@1",
           eventVersion: 1,
           correlationId,
           actor: {

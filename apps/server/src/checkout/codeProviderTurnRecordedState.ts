@@ -48,7 +48,7 @@ export function readCodeProviderTurnRecordedState(
     });
     for (const committed of page) {
       afterVersion = committed.aggregateVersion;
-      if (committed.eventName !== "code.operation-event-recorded@1") continue;
+      if (committed.eventName !== "thread.checkout.operation-event-recorded@1") continue;
       const { event } = decodeCodeOperationEventFrame(committed.payload);
       if (event.kind === "conversation-turn-started") {
         prompt = event.prompt;

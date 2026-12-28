@@ -89,10 +89,10 @@ function openTestJournal() {
     .register("project.renamed@1", 1, Schema.Unknown)
     .register("thread.created@1", 1, Schema.Unknown)
     .register("thread.updated@1", 1, Schema.Unknown)
-    .register("work.turn-accepted@1", 1, Schema.Unknown)
-    .register("work.turn-updated@1", 1, Schema.Unknown)
+    .register("thread.folder.turn-accepted@1", 1, Schema.Unknown)
+    .register("thread.folder.turn-updated@1", 1, Schema.Unknown)
     .register("thread.folder-rewound@1", 1, Schema.Unknown)
-    .register("code.operation-event-recorded@1", 1, Schema.Unknown)
+    .register("thread.checkout.operation-event-recorded@1", 1, Schema.Unknown)
     .register(TOOL_EFFECT_EVENT_NAMES.intended, 1, Schema.Unknown)
     .register(TOOL_EFFECT_EVENT_NAMES.settled, 1, Schema.Unknown);
 
@@ -161,7 +161,7 @@ function insertCodeEvidence(
   const byteLength = Buffer.byteLength(bodyText, "utf8");
   connection
     .prepare(
-      `INSERT INTO code_evidence_content_store (content_id, body_text, digest, byte_length, created_at)
+      `INSERT INTO checkout_evidence_content_store (content_id, body_text, digest, byte_length, created_at)
        VALUES (?, ?, ?, ?, ?)`,
     )
     .run(contentId, bodyText, digest, byteLength, "2026-11-19T12:00:00.000Z");
@@ -257,7 +257,7 @@ describe("replayable run case journal projection", () => {
         aggregateType: "work-turn",
         aggregateId: randomUUID(),
         expectedVersion: 0,
-        eventName: "work.turn-accepted@1",
+        eventName: "thread.folder.turn-accepted@1",
         payload: {
           kind: "turn-accepted",
           requestId: randomUUID(),
@@ -275,7 +275,7 @@ describe("replayable run case journal projection", () => {
         aggregateType: "work-turn",
         aggregateId: randomUUID(),
         expectedVersion: 0,
-        eventName: "work.turn-accepted@1",
+        eventName: "thread.folder.turn-accepted@1",
         payload: {
           kind: "turn-accepted",
           requestId: randomUUID(),
@@ -300,7 +300,7 @@ describe("replayable run case journal projection", () => {
       });
       receipts.record(workReceipt);
 
-      // Checkout thread whose initial prompt lives in code_evidence_content_store.
+      // Checkout thread whose initial prompt lives in checkout_evidence_content_store.
       const checkoutThreadId = randomUUID();
       const codeOp1 = randomUUID();
       const codeOp2 = randomUUID();
@@ -331,7 +331,7 @@ describe("replayable run case journal projection", () => {
         aggregateType: "code-operation",
         aggregateId: codeOp1,
         expectedVersion: 0,
-        eventName: "code.operation-event-recorded@1",
+        eventName: "thread.checkout.operation-event-recorded@1",
         payload: {
           operationId: codeOp1,
           threadId: checkoutThreadId,
@@ -347,7 +347,7 @@ describe("replayable run case journal projection", () => {
         aggregateType: "code-operation",
         aggregateId: codeOp2,
         expectedVersion: 0,
-        eventName: "code.operation-event-recorded@1",
+        eventName: "thread.checkout.operation-event-recorded@1",
         payload: {
           operationId: codeOp2,
           threadId: checkoutThreadId,
@@ -435,7 +435,7 @@ describe("replayable run case journal projection", () => {
           aggregateType: "work-turn",
           aggregateId: randomUUID(),
           expectedVersion: 0,
-          eventName: "work.turn-accepted@1",
+          eventName: "thread.folder.turn-accepted@1",
           payload: {
             kind: "turn-accepted",
             requestId: randomUUID(),
@@ -524,7 +524,7 @@ describe("replayable run case journal projection", () => {
           aggregateType: "work-turn",
           aggregateId: randomUUID(),
           expectedVersion: 0,
-          eventName: "work.turn-accepted@1",
+          eventName: "thread.folder.turn-accepted@1",
           payload: {
             kind: "turn-accepted",
             requestId: randomUUID(),
@@ -580,7 +580,7 @@ describe("replayable run case journal projection", () => {
           aggregateType: "work-turn",
           aggregateId: randomUUID(),
           expectedVersion: 0,
-          eventName: "work.turn-accepted@1",
+          eventName: "thread.folder.turn-accepted@1",
           payload: {
             kind: "turn-accepted",
             requestId: randomUUID(),
@@ -647,7 +647,7 @@ describe("replayable run case journal projection", () => {
         aggregateType: "work-turn",
         aggregateId: randomUUID(),
         expectedVersion: 0,
-        eventName: "work.turn-accepted@1",
+        eventName: "thread.folder.turn-accepted@1",
         payload: {
           kind: "turn-accepted",
           requestId: randomUUID(),
@@ -721,7 +721,7 @@ describe("replayable run case journal projection", () => {
         aggregateType: "work-turn",
         aggregateId: workReq1,
         expectedVersion: 0,
-        eventName: "work.turn-accepted@1",
+        eventName: "thread.folder.turn-accepted@1",
         payload: {
           kind: "turn-accepted",
           requestId: workReq1,
@@ -760,7 +760,7 @@ describe("replayable run case journal projection", () => {
         aggregateType: "work-turn",
         aggregateId: randomUUID(),
         expectedVersion: 0,
-        eventName: "work.turn-accepted@1",
+        eventName: "thread.folder.turn-accepted@1",
         payload: {
           kind: "turn-accepted",
           requestId: randomUUID(),
@@ -803,7 +803,7 @@ describe("replayable run case journal projection", () => {
         aggregateType: "code-operation",
         aggregateId: codeOp1,
         expectedVersion: 0,
-        eventName: "code.operation-event-recorded@1",
+        eventName: "thread.checkout.operation-event-recorded@1",
         payload: {
           operationId: codeOp1,
           threadId: checkoutThreadId,
@@ -828,7 +828,7 @@ describe("replayable run case journal projection", () => {
         aggregateType: "code-operation",
         aggregateId: codeOpRewind,
         expectedVersion: 0,
-        eventName: "code.operation-event-recorded@1",
+        eventName: "thread.checkout.operation-event-recorded@1",
         payload: {
           operationId: codeOpRewind,
           threadId: checkoutThreadId,
@@ -846,7 +846,7 @@ describe("replayable run case journal projection", () => {
         aggregateType: "code-operation",
         aggregateId: codeOp2,
         expectedVersion: 0,
-        eventName: "code.operation-event-recorded@1",
+        eventName: "thread.checkout.operation-event-recorded@1",
         payload: {
           operationId: codeOp2,
           threadId: checkoutThreadId,

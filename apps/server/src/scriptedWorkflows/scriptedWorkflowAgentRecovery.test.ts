@@ -203,7 +203,7 @@ function rows(host: RealWorkflowHost, sql: string, ...args: ReadonlyArray<string
 function continuationAttempts(host: RealWorkflowHost, threadId: string) {
   return rows(
     host,
-    "SELECT thread_id, operation_id, attempts FROM code_restart_continuation_store WHERE thread_id = ?",
+    "SELECT thread_id, operation_id, attempts FROM checkout_restart_continuation_store WHERE thread_id = ?",
     threadId,
   );
 }
@@ -272,7 +272,7 @@ function usageLimited(
     events: [
       {
         eventId: randomUUID(),
-        eventName: "work.turn-updated@1",
+        eventName: "thread.folder.turn-updated@1",
         eventVersion: 1,
         correlationId: randomUUID(),
         actor: SYSTEM_ACTOR,
@@ -304,7 +304,7 @@ function cutOffBeforeProvider(persistence: PersistenceService, step: Step): void
     events: [
       {
         eventId: randomUUID(),
-        eventName: "work.turn-updated@1",
+        eventName: "thread.folder.turn-updated@1",
         eventVersion: 1,
         correlationId: randomUUID(),
         actor: SYSTEM_ACTOR,
@@ -858,7 +858,7 @@ describe.each([
         )[0]?.sequence;
       const settledBefore = sequenceOf(
         step.requestId,
-        "work.turn-updated@1",
+        "thread.folder.turn-updated@1",
         '%"cause":"restart"%',
       );
       const endedAfter = sequenceOf(
@@ -1319,7 +1319,7 @@ function appendCodeOperationEvent(
     events: [
       {
         eventId: randomUUID(),
-        eventName: "code.operation-event-recorded@1",
+        eventName: "thread.checkout.operation-event-recorded@1",
         eventVersion: 1,
         correlationId: randomUUID(),
         actor: SYSTEM_ACTOR,
@@ -1367,7 +1367,7 @@ function codeEndsAsking(persistence: PersistenceService, step: CodeStep, request
 function checkoutContinuationAttempts(host: RealWorkflowHost) {
   return rows(
     host,
-    "SELECT thread_id, operation_id, attempts FROM code_restart_continuation_store",
+    "SELECT thread_id, operation_id, attempts FROM checkout_restart_continuation_store",
   );
 }
 

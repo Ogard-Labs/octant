@@ -87,7 +87,7 @@ it("admits a local Work or Code connection from the active pane and contacts onl
             const thread = mode === "work" ? work : code;
             append("project", owner.id, "project.created@1", { project: owner });
             if (mode === "code")
-              append("code-checkout", checkout.id, "code.checkout-observed@1", {
+              append("code-checkout", checkout.id, "checkout.observed@1", {
                 kind: "checkout-observed",
                 checkout,
               });

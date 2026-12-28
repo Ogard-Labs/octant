@@ -786,11 +786,13 @@ describe("createPhase1RuntimeRegistries", () => {
     const canonical = { kind: "follow-up-updated", followUp } as const;
     const legacy = { kind: "code-follow-up-updated", followUp } as const;
 
-    expect(registry.decode("code.follow-up-updated@1", 1, canonical)).toEqual(canonical);
-    expect(() => registry.decode("code.follow-up-updated@1", 1, legacy)).toThrow(
+    expect(registry.decode("thread.checkout.follow-up-updated@1", 1, canonical)).toEqual(canonical);
+    expect(() => registry.decode("thread.checkout.follow-up-updated@1", 1, legacy)).toThrow(
       EventPayloadInvalid,
     );
-    expect(registry.decodePersisted("code.follow-up-updated@1", 1, legacy)).toEqual(legacy);
+    expect(registry.decodePersisted("thread.checkout.follow-up-updated@1", 1, legacy)).toEqual(
+      legacy,
+    );
   });
 
   it.each(["work", "chat"] as const)(
@@ -858,7 +860,7 @@ describe("createPhase1RuntimeRegistries", () => {
       thread: { ...thread, access: "ask-first" },
     });
     expect(
-      registry.decode("work.settings-updated@1", 1, {
+      registry.decode("folder.settings-updated@1", 1, {
         kind: "settings-updated",
         settings: { defaultAccess: "auto-accept-edits", version: 1, updatedAt: now },
       }),
@@ -897,10 +899,10 @@ describe("createPhase1RuntimeRegistries", () => {
       },
     } as const;
 
-    expect(registry.decode("work.workflow-recorded@1", 1, frame)).toEqual(frame);
-    expect(() => registry.decode("work.workflow-recorded@1", 1, { ...frame, extra: true })).toThrow(
-      EventPayloadInvalid,
-    );
+    expect(registry.decode("folder.workflow-recorded@1", 1, frame)).toEqual(frame);
+    expect(() =>
+      registry.decode("folder.workflow-recorded@1", 1, { ...frame, extra: true }),
+    ).toThrow(EventPayloadInvalid);
   });
 
   it("registers the Work turn-accepted and turn-updated event schemas", () => {
@@ -936,9 +938,9 @@ describe("createPhase1RuntimeRegistries", () => {
       acceptedAt: now,
     } as const;
 
-    expect(registry.decode("work.turn-accepted@1", 1, accepted)).toEqual(accepted);
+    expect(registry.decode("thread.folder.turn-accepted@1", 1, accepted)).toEqual(accepted);
     expect(
-      registry.decode("work.turn-updated@1", 1, {
+      registry.decode("thread.folder.turn-updated@1", 1, {
         kind: "turn-updated",
         requestId: accepted.requestId,
         threadId: accepted.threadId,
@@ -948,9 +950,9 @@ describe("createPhase1RuntimeRegistries", () => {
         updatedAt: now,
       }),
     ).toMatchObject({ status: "completed" });
-    expect(() => registry.decode("work.turn-accepted@1", 1, { ...accepted, shell: true })).toThrow(
-      EventPayloadInvalid,
-    );
+    expect(() =>
+      registry.decode("thread.folder.turn-accepted@1", 1, { ...accepted, shell: true }),
+    ).toThrow(EventPayloadInvalid);
   });
 
   it("registers the Work request-recorded event schema", () => {
@@ -973,12 +975,14 @@ describe("createPhase1RuntimeRegistries", () => {
       version: 1,
     } as const;
 
-    expect(registry.decode("work.request-recorded@1", 1, { kind: "requested", request })).toEqual({
+    expect(
+      registry.decode("thread.folder.request-recorded@1", 1, { kind: "requested", request }),
+    ).toEqual({
       kind: "requested",
       request,
     });
     expect(() =>
-      registry.decode("work.request-recorded@1", 1, {
+      registry.decode("thread.folder.request-recorded@1", 1, {
         kind: "requested",
         request,
         secret: "private bytes",

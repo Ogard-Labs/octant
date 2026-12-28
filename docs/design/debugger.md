@@ -135,7 +135,7 @@ format nobody has).
   the adapter, the program, its
   arguments, its working folder, each environment entry, and, for an imported
   one, the ignored fields. Confirming appends
-  `code.debug-configuration-approved@1` on the Project's
+  `checkout.debug-configuration-approved@1` on the Project's
   `code-debug-configuration` aggregate, in the `shell-commands` approval class,
   scoped to one checkout or to the Project. It covers one configuration digest
   and one adapter package state (extension, component, package digest,
@@ -427,8 +427,8 @@ process is built
 - **Journaled:** the configuration approval (its configuration, because it is
   the record of what the person allowed to run, so the confirmation card says
   the arguments and environment values are kept in this Project's record), and
-  session lifecycle as `code.debug-session-started@1` and
-  `code.debug-session-ended@1` on a `code-debug-session` aggregate, naming the
+  session lifecycle as `checkout.debug-session-started@1` and
+  `checkout.debug-session-ended@1` on a `code-debug-session` aggregate, naming the
   Project, thread, configuration digest, and end reason. A start or a Stop
   the thread's agent caused through its tool names that agent as its actor,
   not the person. A thread purge removes
@@ -551,7 +551,7 @@ the addendum left a choice open.
   refused as `unsupported-platform` on macOS. The declaration has no other
   field that says so; an adapter that needs the task port without declaring
   it is refused by Seatbelt itself, which grants no task-port rights.
-- **Confirming.** `code.debug-configuration-approved@1` holds the approval id,
+- **Confirming.** `checkout.debug-configuration-approved@1` holds the approval id,
   Project, `shell-commands` class, digest, the configuration, the adapter's
   package state, and the scope. Every check a start makes runs first with the
   confirmation taken as given, so Plan refuses and nothing is recorded for a
@@ -791,7 +791,7 @@ under the rules below.
   every matching listener belongs to a single eligible process owned by the
   current user, and never when it is a port Octant itself listens on.
 - **Everything else is a session's.** One session per thread and four per
-  host, the journaled start (`code.debug-session-started@1` naming
+  host, the journaled start (`checkout.debug-session-started@1` naming
   `attach: { pid, program, port? }` with the person or agent as actor) and
   end, the bounds, redaction, the outside-content mark, the local-window
   `/api/code/debug/attach` route, the Run and debug panel's Attach control and
@@ -999,7 +999,7 @@ The rule:
   is not answered further: an adapter whose child waits for its debugger
   (debugpy's does) leaves that child waiting until the session ends. Every end of the parent ends its
   children first; a child's end never ends the parent. The parent's
-  `code.debug-session-ended@1` record adds how many children were attached,
+  `checkout.debug-session-ended@1` record adds how many children were attached,
   as a count only.
 - **Authority and data.** As the parent: a local window or a device the host's own person paired (DB7), and no agent (DB8 is not built yet), and nothing from a child
   journaled or exported. The panel

@@ -1041,13 +1041,13 @@ describe("Code persistence contracts", () => {
 
   it("exports the complete deterministic Code journal registry", () => {
     expect(codeContracts.CODE_EVENT_NAMES).toEqual([
-      "code.settings-updated@1",
+      "checkout.settings-updated@1",
       "thread.created@1",
       "thread.updated@1",
-      "code.checkout-observed@1",
-      "code.checkout-removed@1",
-      "code.file-reference-updated@1",
-      "code.runtime-work-updated@1",
+      "checkout.observed@1",
+      "checkout.removed@1",
+      "thread.checkout.file-reference-updated@1",
+      "thread.checkout.runtime-work-updated@1",
     ]);
   });
 
@@ -1059,7 +1059,7 @@ describe("Code persistence contracts", () => {
     if (decode === undefined) return;
 
     expect(
-      decode("code.settings-updated@1", {
+      decode("checkout.settings-updated@1", {
         kind: "settings-updated",
         settings: {
           defaultExecutionPolicy: "approval-gated",
@@ -1077,18 +1077,18 @@ describe("Code persistence contracts", () => {
       kind: "thread-updated",
       thread,
     });
-    expect(decode("code.checkout-observed@1", { kind: "checkout-observed", checkout })).toEqual({
+    expect(decode("checkout.observed@1", { kind: "checkout-observed", checkout })).toEqual({
       kind: "checkout-observed",
       checkout,
     });
     expect(
-      decode("code.file-reference-updated@1", {
+      decode("thread.checkout.file-reference-updated@1", {
         kind: "file-reference-updated",
         file,
       }),
     ).toEqual({ kind: "file-reference-updated", file });
     expect(
-      decode("code.runtime-work-updated@1", {
+      decode("thread.checkout.runtime-work-updated@1", {
         kind: "runtime-work-updated",
         work: runtimeWork,
       }),
@@ -1096,15 +1096,15 @@ describe("Code persistence contracts", () => {
 
     for (const [eventName, payload] of [
       [
-        "code.checkout-observed@1",
+        "checkout.observed@1",
         { kind: "checkout-observed", checkout: { ...checkout, canonicalPath: "/private/repo" } },
       ],
       [
-        "code.file-reference-updated@1",
+        "thread.checkout.file-reference-updated@1",
         { kind: "file-reference-updated", file: { ...file, body: "private bytes" } },
       ],
       [
-        "code.runtime-work-updated@1",
+        "thread.checkout.runtime-work-updated@1",
         { kind: "runtime-work-updated", work: { ...runtimeWork, rawOutput: "private bytes" } },
       ],
     ] as const) {
@@ -1112,19 +1112,19 @@ describe("Code persistence contracts", () => {
     }
     expect(() => decode("code.future-event@1", {})).toThrow();
     expect(() =>
-      decode("code.file-reference-updated@1", {
+      decode("thread.checkout.file-reference-updated@1", {
         kind: "file-reference-updated",
         file: { ...file, version: undefined },
       }),
     ).toThrow();
     expect(() =>
-      decode("code.runtime-work-updated@1", {
+      decode("thread.checkout.runtime-work-updated@1", {
         kind: "runtime-work-updated",
         work: { ...runtimeWork, digest: "e".repeat(64) },
       }),
     ).toThrow();
     expect(
-      decode("code.file-reference-updated@1", {
+      decode("thread.checkout.file-reference-updated@1", {
         kind: "file-reference-updated",
         file: { ...file, state: "failed", version: 2 },
       }),
@@ -1186,12 +1186,12 @@ describe("Code persistence contracts", () => {
       expect(decode(eventName, { kind, thread })).toEqual({ kind, thread });
     }
     const saved = { kind: "settings-updated", settings };
-    expect(decode("code.settings-updated@1", saved)).toMatchObject(saved);
-    expect(decode("code.settings-updated@1", saved)).not.toHaveProperty(
+    expect(decode("checkout.settings-updated@1", saved)).toMatchObject(saved);
+    expect(decode("checkout.settings-updated@1", saved)).not.toHaveProperty(
       "settings.reviewFlowsByProject",
     );
     expect(
-      decode("code.settings-updated@1", {
+      decode("checkout.settings-updated@1", {
         kind: "settings-updated",
         settings: { ...settings, reviewFlowsByProject },
       }),

@@ -15,7 +15,7 @@ export function projectConversationId(
     afterVersion: 0,
     limit: 1,
   })[0];
-  if (event?.eventName !== "code.project-conversation-bound@1") return undefined;
+  if (event?.eventName !== "checkout.project-conversation-bound@1") return undefined;
   const binding = decodeCodeProjectConversationBound(event.payload);
   if (binding.projectId !== projectId)
     throw new Error("The conversation binding names a different Project.");

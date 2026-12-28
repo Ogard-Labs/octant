@@ -281,7 +281,7 @@ describe.skipIf(!canRunThrowawaySshd)("saved actions on a throwaway server", () 
       endedReasons: () =>
         sqlite
           .prepare(
-            "SELECT json_extract(payload_json, '$.reason') AS reason FROM event_journal WHERE event_name = 'code.project-terminal-ended@1'",
+            "SELECT json_extract(payload_json, '$.reason') AS reason FROM event_journal WHERE event_name = 'checkout.project-terminal-ended@1'",
           )
           .all(),
       changeFolderThreadAccess: () => {

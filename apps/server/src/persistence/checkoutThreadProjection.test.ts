@@ -153,13 +153,13 @@ describe("CheckoutThreadProjection", () => {
       });
 
       const persisted = JSON.stringify({
-        settings: connection.prepare("SELECT * FROM code_settings_projection").all(),
+        settings: connection.prepare("SELECT * FROM checkout_settings_projection").all(),
         threads: connection
           .prepare("SELECT * FROM thread_projection WHERE stream = 'thread.checkout'")
           .all(),
-        checkouts: connection.prepare("SELECT * FROM code_checkout_projection").all(),
-        files: connection.prepare("SELECT * FROM code_file_projection").all(),
-        runtime: connection.prepare("SELECT * FROM code_runtime_projection").all(),
+        checkouts: connection.prepare("SELECT * FROM checkout_projection").all(),
+        files: connection.prepare("SELECT * FROM checkout_file_projection").all(),
+        runtime: connection.prepare("SELECT * FROM checkout_runtime_projection").all(),
       });
       expect(persisted).not.toContain("/private/");
       expect(persisted).not.toContain("private bytes");
@@ -186,12 +186,15 @@ describe("CheckoutThreadProjection", () => {
         cloneEnvFilesProjectIds: [ids.project],
       };
       journal.append({
-        aggregate: { aggregateType: "code-settings", aggregateId: CHECKOUT_SETTINGS_AGGREGATE_ID },
+        aggregate: {
+          aggregateType: "checkout-settings",
+          aggregateId: CHECKOUT_SETTINGS_AGGREGATE_ID,
+        },
         expectedVersion: 1,
         events: [
           {
             eventId: "81000000-0000-4000-8000-000000000107",
-            eventName: "code.settings-updated@1",
+            eventName: "checkout.settings-updated@1",
             eventVersion: 1,
             correlationId: ids.correlation,
             actor: { kind: "system", actorId: ids.actor },
@@ -237,7 +240,7 @@ describe("CheckoutThreadProjection", () => {
         events: [
           {
             eventId: "81000000-0000-4000-8000-000000000110",
-            eventName: "code.checkout-removed@1",
+            eventName: "checkout.removed@1",
             eventVersion: 1,
             correlationId: ids.correlation,
             actor: { kind: "system", actorId: ids.actor },
@@ -268,7 +271,7 @@ describe("CheckoutThreadProjection", () => {
         events: [
           {
             eventId: "81000000-0000-4000-8000-000000000012",
-            eventName: "code.file-reference-updated@1",
+            eventName: "thread.checkout.file-reference-updated@1",
             eventVersion: 1,
             correlationId: ids.correlation,
             actor: { kind: "system", actorId: ids.actor },
@@ -407,7 +410,7 @@ describe("CheckoutThreadProjection", () => {
     try {
       appendFixture(journal);
       connection
-        .prepare("UPDATE code_file_projection SET schema_version = 2 WHERE file_id = ?")
+        .prepare("UPDATE checkout_file_projection SET schema_version = 2 WHERE file_id = ?")
         .run(ids.file);
 
       expect(() => readCodeFileReference(connection, decodeCodeFileId(ids.file))).toThrow(
@@ -447,7 +450,7 @@ describe("reconcileCheckoutThreadRestart", () => {
           events: [
             {
               eventId: "8100000c-0000-4000-8000-000000000001",
-              eventName: "code.operation-event-recorded@1",
+              eventName: "thread.checkout.operation-event-recorded@1",
               eventVersion: 1,
               correlationId: ids.correlation,
               actor: { kind: "system", actorId: ids.actor },
@@ -476,7 +479,7 @@ describe("reconcileCheckoutThreadRestart", () => {
           events: [
             {
               eventId: "8100000c-0000-4000-8000-000000000002",
-              eventName: "code.operation-event-recorded@1",
+              eventName: "thread.checkout.operation-event-recorded@1",
               eventVersion: 1,
               correlationId: ids.correlation,
               actor: { kind: "system", actorId: ids.actor },
@@ -529,7 +532,7 @@ describe("reconcileCheckoutThreadRestart", () => {
             events: [
               {
                 eventId: "8100000d-0000-4000-8000-000000000001",
-                eventName: "code.runtime-work-updated@1",
+                eventName: "thread.checkout.runtime-work-updated@1",
                 eventVersion: 1,
                 correlationId: ids.correlation,
                 actor: { kind: "system", actorId: ids.actor },
@@ -555,7 +558,7 @@ describe("reconcileCheckoutThreadRestart", () => {
           events: [
             {
               eventId: "8100000d-0000-4000-8000-000000000002",
-              eventName: "code.operation-event-recorded@1",
+              eventName: "thread.checkout.operation-event-recorded@1",
               eventVersion: 1,
               correlationId: ids.correlation,
               actor: { kind: "system", actorId: ids.actor },
@@ -618,7 +621,7 @@ describe("reconcileCheckoutThreadRestart", () => {
           events: [
             {
               eventId: crypto.randomUUID(),
-              eventName: "code.runtime-work-updated@1",
+              eventName: "thread.checkout.runtime-work-updated@1",
               eventVersion: 1,
               correlationId: ids.correlation,
               actor: { kind: "system" as const, actorId: ids.actor },
@@ -812,7 +815,7 @@ describe("reconcileCheckoutThreadRestart", () => {
       expect(readSettledThreadsWithCheckout(connection)).toEqual([]);
       expect(readManagedWorktreeThreads(connection).map((row) => row.id)).toEqual([ids.thread]);
       connection.exec(`
-        UPDATE code_checkout_projection SET checkout_json = json_remove(
+        UPDATE checkout_projection SET checkout_json = json_remove(
           json_set(checkout_json, '$.kind', 'existing-worktree'), '$.ownershipReceiptId'
         );
       `);
@@ -932,7 +935,7 @@ describe("reconcileCheckoutThreadRestart", () => {
           events: [
             {
               eventId: `8100000a-0000-4000-8000-0000000001${id.slice(-2)}`,
-              eventName: "code.runtime-work-updated@1",
+              eventName: "thread.checkout.runtime-work-updated@1",
               eventVersion: 1,
               correlationId: ids.correlation,
               actor: { kind: "system" as const, actorId: ids.actor },
@@ -980,7 +983,7 @@ describe("reconcileCheckoutThreadRestart", () => {
       ]);
       const lastSequences = connection
         .prepare(
-          "SELECT runtime_work_id, last_sequence FROM code_runtime_projection WHERE runtime_work_id IN (?, ?)",
+          "SELECT runtime_work_id, last_sequence FROM checkout_runtime_projection WHERE runtime_work_id IN (?, ?)",
         )
         .all(ids.runtime, ids.runtimeNewer) as ReadonlyArray<{
         readonly runtime_work_id: string;
@@ -1056,7 +1059,7 @@ describe("reconcileCheckoutThreadRestart", () => {
           {
             ...common,
             eventId: "81000000-0000-4000-8000-000000000992",
-            eventName: "code.file-reference-updated@1",
+            eventName: "thread.checkout.file-reference-updated@1",
             eventVersion: 1,
             payload: {
               kind: "file-reference-updated",
@@ -1091,7 +1094,7 @@ describe("reconcileCheckoutThreadRestart", () => {
           `
             EXPLAIN QUERY PLAN
             SELECT f.*, t.project_id AS thread_project_id, t.schema_version AS thread_schema_version
-            FROM code_file_projection f
+            FROM checkout_file_projection f
             JOIN (SELECT * FROM thread_projection WHERE stream = 'thread.checkout') t ON t.thread_id = f.thread_id
             WHERE f.content_id = ?
           `,
@@ -1235,12 +1238,15 @@ describe("reconcileCheckoutThreadRestart", () => {
         reviewFlowsByProject: { [ids.project]: "off" },
       };
       journal.append({
-        aggregate: { aggregateType: "code-settings", aggregateId: CHECKOUT_SETTINGS_AGGREGATE_ID },
+        aggregate: {
+          aggregateType: "checkout-settings",
+          aggregateId: CHECKOUT_SETTINGS_AGGREGATE_ID,
+        },
         expectedVersion: 1,
         events: [
           {
             eventId: "81000000-0000-4000-8000-000000000303",
-            eventName: "code.settings-updated@1",
+            eventName: "checkout.settings-updated@1",
             eventVersion: 1,
             correlationId: ids.correlation,
             actor: person,
@@ -1269,7 +1275,7 @@ describe("reconcileCheckoutThreadRestart", () => {
       // The choice is journaled with the principal who made it.
       expect(
         journal.latestAggregateEvent({
-          aggregateType: "code-settings",
+          aggregateType: "checkout-settings",
           aggregateId: CHECKOUT_SETTINGS_AGGREGATE_ID,
         })?.actor,
       ).toEqual(person);
@@ -1620,7 +1626,7 @@ function designatePlanner(journal: Journal, plannerThreadId: string): void {
     events: [
       {
         eventId: randomUUID(),
-        eventName: "code.planner-designation-updated@1",
+        eventName: "checkout.planner-designation-updated@1",
         eventVersion: 1,
         correlationId: ids.correlation,
         actor: { kind: "system", actorId: ids.actor },
@@ -1711,9 +1717,12 @@ function appendFixture(journal: Journal, options: { readonly remote?: boolean } 
 
   for (const input of [
     {
-      aggregate: { aggregateType: "code-settings", aggregateId: CHECKOUT_SETTINGS_AGGREGATE_ID },
+      aggregate: {
+        aggregateType: "checkout-settings",
+        aggregateId: CHECKOUT_SETTINGS_AGGREGATE_ID,
+      },
       eventId: "81000000-0000-4000-8000-000000000101",
-      eventName: "code.settings-updated@1",
+      eventName: "checkout.settings-updated@1",
       payload: {
         kind: "settings-updated",
         settings: {
@@ -1752,13 +1761,13 @@ function appendFixture(journal: Journal, options: { readonly remote?: boolean } 
     {
       aggregate: { aggregateType: "code-checkout", aggregateId: ids.checkout },
       eventId: "81000000-0000-4000-8000-000000000104",
-      eventName: "code.checkout-observed@1",
+      eventName: "checkout.observed@1",
       payload: { kind: "checkout-observed", checkout },
     },
     {
       aggregate: { aggregateType: "code-file", aggregateId: ids.file },
       eventId: "81000000-0000-4000-8000-000000000105",
-      eventName: "code.file-reference-updated@1",
+      eventName: "thread.checkout.file-reference-updated@1",
       payload: {
         kind: "file-reference-updated",
         file: {
@@ -1777,7 +1786,7 @@ function appendFixture(journal: Journal, options: { readonly remote?: boolean } 
     {
       aggregate: { aggregateType: "code-runtime", aggregateId: ids.runtime },
       eventId: "81000000-0000-4000-8000-000000000106",
-      eventName: "code.runtime-work-updated@1",
+      eventName: "thread.checkout.runtime-work-updated@1",
       payload: {
         kind: "runtime-work-updated",
         work: {
@@ -1824,7 +1833,7 @@ function appendOperationEvent(
     events: [
       {
         eventId: `8100000b-0000-4000-8000-${String(cursor).padStart(12, "0")}`,
-        eventName: "code.operation-event-recorded@1",
+        eventName: "thread.checkout.operation-event-recorded@1",
         eventVersion: 1,
         correlationId: ids.correlation,
         actor: { kind: "system", actorId: ids.actor },
@@ -1890,13 +1899,13 @@ function lastTurnAtOf(connection: ReturnType<typeof openSqlite>): string | null 
 
 function projectedRows(connection: ReturnType<typeof openSqlite>) {
   return {
-    settings: connection.prepare("SELECT * FROM code_settings_projection").all(),
+    settings: connection.prepare("SELECT * FROM checkout_settings_projection").all(),
     threads: connection
       .prepare("SELECT * FROM thread_projection WHERE stream = 'thread.checkout'")
       .all(),
-    checkouts: connection.prepare("SELECT * FROM code_checkout_projection").all(),
-    files: connection.prepare("SELECT * FROM code_file_projection").all(),
-    runtime: connection.prepare("SELECT * FROM code_runtime_projection").all(),
+    checkouts: connection.prepare("SELECT * FROM checkout_projection").all(),
+    files: connection.prepare("SELECT * FROM checkout_file_projection").all(),
+    runtime: connection.prepare("SELECT * FROM checkout_runtime_projection").all(),
     activity: connection.prepare("SELECT * FROM checkout_activity_projection").all(),
   };
 }

@@ -257,7 +257,7 @@ function seededFolderlessThread(connection: SqliteConnection) {
   store.append({
     aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
     expectedVersion: 1,
-    events: [pending("chat.turn-created@1", { kind: "turn-created", turn: turn() })],
+    events: [pending("thread.text.turn-created@1", { kind: "turn-created", turn: turn() })],
   });
   return store;
 }
@@ -384,7 +384,7 @@ describe("UsageResumeService", () => {
       aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 3,
       events: [
-        pending("chat.turn-created@1", {
+        pending("thread.text.turn-created@1", {
           kind: "turn-created",
           turn: turn({ id: ids.turn2, sequence: 2 }),
         }),
@@ -414,7 +414,7 @@ describe("UsageResumeService", () => {
       aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 3,
       events: [
-        pending("chat.attempt-updated@1", {
+        pending("thread.text.attempt-updated@1", {
           kind: "attempt-updated",
           attempt: (({ usageLimit: _dropped, ...rest }) => rest)(attempt({ outcome: "cancelled" })),
         }),
@@ -444,7 +444,7 @@ describe("UsageResumeService", () => {
       aggregate: { aggregateType: "code-operation", aggregateId: ids.operation },
       expectedVersion: 0,
       events: [
-        pending("code.operation-event-recorded@1", {
+        pending("thread.checkout.operation-event-recorded@1", {
           threadId: ids.thread,
           operationId: ids.operation,
           cursor: 1,
@@ -484,7 +484,7 @@ describe("UsageResumeService", () => {
       aggregate: { aggregateType: "thread.folder", aggregateId: ids.thread },
       expectedVersion: 1,
       events: [
-        pending("work.turn-accepted@1", {
+        pending("thread.folder.turn-accepted@1", {
           kind: "turn-accepted",
           requestId: ids.request,
           threadId: ids.thread,

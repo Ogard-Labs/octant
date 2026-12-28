@@ -47,18 +47,18 @@ export class CodeEvidenceStore {
     // Prepared once: a streamed reply stores evidence many times a second.
     this.#findByDigest = this.#connection.prepare(
       `SELECT content_id, body_text, byte_length
-         FROM code_evidence_content_store
+         FROM checkout_evidence_content_store
          WHERE digest = ?
          LIMIT 1`,
     );
     this.#insert = this.#connection.prepare(
-      `INSERT INTO code_evidence_content_store
+      `INSERT INTO checkout_evidence_content_store
           (content_id, body_text, digest, byte_length, created_at)
          VALUES (?, ?, ?, ?, ?)`,
     );
     this.#findById = this.#connection.prepare(
       `SELECT body_text, digest, byte_length
-         FROM code_evidence_content_store
+         FROM checkout_evidence_content_store
          WHERE content_id = ?`,
     );
     this.reconcileCapacity();
@@ -69,7 +69,7 @@ export class CodeEvidenceStore {
     const capacity = this.#connection
       .prepare(
         `SELECT COUNT(*) AS entry_count, COALESCE(SUM(byte_length), 0) AS stored_bytes
-         FROM code_evidence_content_store`,
+         FROM checkout_evidence_content_store`,
       )
       .get() as { readonly entry_count: number; readonly stored_bytes: number };
     this.#entryCount = capacity.entry_count;

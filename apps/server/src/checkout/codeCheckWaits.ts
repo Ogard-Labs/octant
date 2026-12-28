@@ -17,7 +17,7 @@ import type {
 import type { ForgePullRequestSwitchObservation } from "./forgePullRequestPorts";
 
 export const CHECK_WAIT_STREAM = "code-check-wait";
-export const CHECK_WAIT_EVENT = "code.check-wait-recorded@1";
+export const CHECK_WAIT_EVENT = "thread.checkout.check-wait-recorded@1";
 const CHECK_READ_MS = 15_000;
 const MAX_CHECK_WAITS_PER_PASS = 8;
 export type CheckResult = Exclude<CodeCheckWaitRecorded["outcome"], "waiting">;

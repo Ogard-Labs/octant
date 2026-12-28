@@ -82,7 +82,7 @@ describe("applyMigrations", () => {
       const before = connection.prepare("SELECT * FROM event_journal").all();
 
       expect(applyMigrations(connection, MIGRATIONS, clock)).toEqual({
-        currentVersion: 150,
+        currentVersion: 151,
         appliedVersions: [
           24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45,
           46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67,
@@ -90,7 +90,7 @@ describe("applyMigrations", () => {
           90, 91, 92, 93, 94, 95, 96, 97, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110,
           111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128,
           129, 130, 131, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147,
-          148, 149, 150,
+          148, 149, 150, 151,
         ],
       });
       expect(connection.prepare("SELECT * FROM event_journal").all()).toEqual(
@@ -184,7 +184,7 @@ describe("applyMigrations", () => {
 
     try {
       expect(applyMigrations(connection, MIGRATIONS, clock)).toEqual({
-        currentVersion: 150,
+        currentVersion: 151,
         appliedVersions: [
           1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25,
           26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47,
@@ -193,7 +193,7 @@ describe("applyMigrations", () => {
           92, 93, 94, 95, 96, 97, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111,
           112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129,
           130, 131, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148,
-          149, 150,
+          149, 150, 151,
         ],
       });
 
@@ -215,33 +215,22 @@ describe("applyMigrations", () => {
         "binding_receipt_store",
         "browser_page_projection",
         "bundled_plugin_switch_projection",
-        "chat_attachment_projection",
-        "chat_attempt_projection",
-        "chat_citation_projection",
-        "chat_content_store",
-        "chat_purge_projection",
-        "chat_search_projection",
-        "chat_settings_projection",
-        "chat_streamed_response_projection",
-        "chat_transcript_search_projection",
-        "chat_turn_projection",
-        "chat_turn_route_projection",
         "checkout_activity_projection",
+        "checkout_evidence_content_store",
+        "checkout_file_projection",
         "checkout_follow_up_projection",
-        "code_checkout_projection",
-        "code_evidence_content_store",
-        "code_file_projection",
-        "code_home_activity_fact",
-        "code_home_activity_run",
-        "code_home_activity_thread",
-        "code_planner_projection",
-        "code_planner_proposal_projection",
-        "code_restart_continuation_store",
-        "code_review_projection",
-        "code_runtime_projection",
-        "code_settings_projection",
-        "code_transcript_reply_part_projection",
-        "code_transcript_search_projection",
+        "checkout_home_activity_fact",
+        "checkout_home_activity_run",
+        "checkout_home_activity_thread",
+        "checkout_planner_projection",
+        "checkout_planner_proposal_projection",
+        "checkout_projection",
+        "checkout_restart_continuation_store",
+        "checkout_review_projection",
+        "checkout_runtime_projection",
+        "checkout_settings_projection",
+        "checkout_transcript_reply_part_projection",
+        "checkout_transcript_search_projection",
         "context_capacity_projection",
         "context_manifest_projection",
         "context_override_projection",
@@ -261,6 +250,7 @@ describe("applyMigrations", () => {
         "extension_package_projection",
         "extension_project_pin_projection",
         "extension_tool_grant_projection",
+        "folder_turn_projection_snapshot",
         "host_identity_projection",
         "host_memory_limits_projection",
         "journal_verification_watermark",
@@ -291,6 +281,17 @@ describe("applyMigrations", () => {
         "shell_settings_projection",
         "spend_ceiling_projection",
         "spend_turn_projection",
+        "text_attachment_projection",
+        "text_attempt_projection",
+        "text_citation_projection",
+        "text_content_store",
+        "text_purge_projection",
+        "text_search_projection",
+        "text_settings_projection",
+        "text_streamed_response_projection",
+        "text_transcript_search_projection",
+        "text_turn_projection",
+        "text_turn_route_projection",
         "theme_settings_projection",
         "thread_background_task_store",
         "thread_checkpoint_projection",
@@ -330,7 +331,6 @@ describe("applyMigrations", () => {
         "validation_evidence_projection",
         "web_search_settings_projection",
         "window_workspace_projection",
-        "work_turn_projection_snapshot",
         "zen_space_projection",
       ]);
 
@@ -400,20 +400,20 @@ describe("applyMigrations", () => {
         "context_usage_provider_observed_idx",
       ]);
 
-      const chatTables = connection
+      const textTables = connection
         .prepare(
-          "SELECT name, sql FROM sqlite_master WHERE type = 'table' AND name LIKE 'chat_%' ORDER BY name",
+          "SELECT name, sql FROM sqlite_master WHERE type = 'table' AND name LIKE 'text_%' ORDER BY name",
         )
         .all() as ReadonlyArray<{ readonly name: string; readonly sql: string }>;
-      expect(chatTables.length).toBeGreaterThanOrEqual(9);
-      expect(chatTables.every(({ sql }) => sql.endsWith(") STRICT"))).toBe(true);
+      expect(textTables.length).toBeGreaterThanOrEqual(9);
+      expect(textTables.every(({ sql }) => sql.endsWith(") STRICT"))).toBe(true);
 
-      const chatIndexes = connection
+      const textIndexes = connection
         .prepare(
           "SELECT name FROM sqlite_master WHERE type = 'index' AND (name LIKE 'chat_%' OR name LIKE 'thread_%') ORDER BY name",
         )
         .all() as ReadonlyArray<{ readonly name: string }>;
-      expect(chatIndexes.map(({ name }) => name)).toEqual([
+      expect(textIndexes.map(({ name }) => name)).toEqual([
         "chat_attachment_projection_thread_turn_idx",
         "chat_attachment_thread_idx",
         "chat_attempt_thread_idx",
@@ -444,17 +444,17 @@ describe("applyMigrations", () => {
         .prepare("PRAGMA foreign_key_list(event_journal)")
         .all() as ReadonlyArray<unknown>;
       expect(journalForeignKeys).toEqual([]);
-      expect(connection.prepare("PRAGMA foreign_key_list(chat_content_store)").all()).toEqual([]);
+      expect(connection.prepare("PRAGMA foreign_key_list(text_content_store)").all()).toEqual([]);
       for (const table of [
         "checkout_activity_projection",
         "checkout_follow_up_projection",
-        "code_checkout_projection",
-        "code_file_projection",
-        "code_runtime_projection",
-        "code_review_projection",
-        "code_settings_projection",
+        "checkout_projection",
+        "checkout_file_projection",
+        "checkout_runtime_projection",
+        "checkout_review_projection",
+        "checkout_settings_projection",
         "thread_projection",
-        "code_transcript_search_projection",
+        "checkout_transcript_search_projection",
       ]) {
         expect(connection.prepare(`PRAGMA foreign_key_list(${table})`).all()).toEqual([]);
       }
@@ -564,7 +564,7 @@ describe("applyMigrations", () => {
         .run("existing-provider");
 
       expect(applyMigrations(connection, MIGRATIONS, clock)).toEqual({
-        currentVersion: 150,
+        currentVersion: 151,
         appliedVersions: [
           5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28,
           29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50,
@@ -572,7 +572,7 @@ describe("applyMigrations", () => {
           73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94,
           95, 96, 97, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114,
           115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 133,
-          134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150,
+          134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151,
         ],
       });
       expect(
@@ -610,7 +610,7 @@ describe("applyMigrations", () => {
         .run("kimi-provider");
 
       expect(applyMigrations(connection, MIGRATIONS, clock)).toEqual({
-        currentVersion: 150,
+        currentVersion: 151,
         appliedVersions: [
           11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32,
           33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54,
@@ -618,7 +618,7 @@ describe("applyMigrations", () => {
           77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 99,
           100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117,
           118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 133, 134, 135, 136,
-          137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150,
+          137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151,
         ],
       });
       expect(
@@ -665,7 +665,7 @@ describe("applyMigrations", () => {
         .run("anthropic-provider");
 
       expect(applyMigrations(connection, MIGRATIONS, clock)).toEqual({
-        currentVersion: 150,
+        currentVersion: 151,
         appliedVersions: [
           13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34,
           35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56,
@@ -673,7 +673,7 @@ describe("applyMigrations", () => {
           79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 99, 100, 101,
           102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119,
           120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 133, 134, 135, 136, 137, 138,
-          139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150,
+          139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151,
         ],
       });
       expect(
@@ -711,14 +711,14 @@ describe("applyMigrations", () => {
         .run("foundry-provider");
 
       expect(applyMigrations(connection, MIGRATIONS, clock)).toEqual({
-        currentVersion: 150,
+        currentVersion: 151,
         appliedVersions: [
           45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66,
           67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88,
           89, 90, 91, 92, 93, 94, 95, 96, 97, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109,
           110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127,
           128, 129, 130, 131, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146,
-          147, 148, 149, 150,
+          147, 148, 149, 150, 151,
         ],
       });
       expect(
@@ -756,13 +756,13 @@ describe("applyMigrations", () => {
         .run("grok-provider");
 
       expect(applyMigrations(connection, MIGRATIONS, clock)).toEqual({
-        currentVersion: 150,
+        currentVersion: 151,
         appliedVersions: [
           56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77,
           78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 99, 100,
           101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118,
           119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 133, 134, 135, 136, 137,
-          138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150,
+          138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151,
         ],
       });
       expect(() =>
@@ -802,13 +802,13 @@ describe("applyMigrations", () => {
         .run("glm-provider");
 
       expect(applyMigrations(connection, MIGRATIONS, clock)).toEqual({
-        currentVersion: 150,
+        currentVersion: 151,
         appliedVersions: [
           57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78,
           79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 99, 100, 101,
           102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119,
           120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 133, 134, 135, 136, 137, 138,
-          139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150,
+          139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151,
         ],
       });
       expect(() =>
@@ -860,13 +860,13 @@ describe("applyMigrations", () => {
       const before = connection.prepare("SELECT * FROM event_journal").all();
 
       expect(applyMigrations(connection, MIGRATIONS, clock)).toEqual({
-        currentVersion: 150,
+        currentVersion: 151,
         appliedVersions: [
           58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79,
           80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 99, 100, 101, 102,
           103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120,
           121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 133, 134, 135, 136, 137, 138, 139,
-          140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150,
+          140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151,
         ],
       });
       expect(connection.prepare("SELECT * FROM event_journal").all()).toEqual(
@@ -927,13 +927,13 @@ describe("applyMigrations", () => {
       expect(() => insertImage.run("openai-image-provider", "openai-image")).toThrow();
 
       expect(applyMigrations(connection, MIGRATIONS, clock)).toEqual({
-        currentVersion: 150,
+        currentVersion: 151,
         appliedVersions: [
           64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85,
           86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 99, 100, 101, 102, 103, 104, 105, 106,
           107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124,
           125, 126, 127, 128, 129, 130, 131, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143,
-          144, 145, 146, 147, 148, 149, 150,
+          144, 145, 146, 147, 148, 149, 150, 151,
         ],
       });
       const insertImageAfter = connection.prepare(`
@@ -1032,7 +1032,7 @@ describe("applyMigrations", () => {
       const providerBefore = connection.prepare("SELECT * FROM provider_instance_projection").all();
 
       expect(applyMigrations(connection, MIGRATIONS, clock)).toEqual({
-        currentVersion: 150,
+        currentVersion: 151,
         appliedVersions: [
           6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28,
           29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50,
@@ -1040,7 +1040,7 @@ describe("applyMigrations", () => {
           73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94,
           95, 96, 97, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114,
           115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 133,
-          134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150,
+          134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151,
         ],
       });
       expect(connection.prepare("SELECT * FROM event_journal").all()).toEqual(
@@ -1076,12 +1076,12 @@ describe("applyMigrations", () => {
       expect(() => insertDriver("probe-provider", "probe-agent")).toThrow();
 
       expect(applyMigrations(connection, MIGRATIONS, clock)).toEqual({
-        currentVersion: 150,
+        currentVersion: 151,
         appliedVersions: [
           85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 99, 100, 101, 102, 103, 104, 105, 106,
           107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124,
           125, 126, 127, 128, 129, 130, 131, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143,
-          144, 145, 146, 147, 148, 149, 150,
+          144, 145, 146, 147, 148, 149, 150, 151,
         ],
       });
       expect(
@@ -1119,12 +1119,12 @@ describe("applyMigrations", () => {
         .run();
 
       expect(applyMigrations(connection, MIGRATIONS, clock)).toEqual({
-        currentVersion: 150,
+        currentVersion: 151,
         appliedVersions: [
           90, 91, 92, 93, 94, 95, 96, 97, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110,
           111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128,
           129, 130, 131, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147,
-          148, 149, 150,
+          148, 149, 150, 151,
         ],
       });
       expect(
@@ -1190,20 +1190,23 @@ describe("applyMigrations", () => {
         MIGRATIONS.filter(({ version }) => version <= 145),
         clock,
       );
-      const insert = (role: string) =>
+      const insert = (
+        role: string,
+        table: "chat_content_store" | "text_content_store" = "chat_content_store",
+      ) =>
         db
-          .prepare("INSERT INTO chat_content_store VALUES (?, 'thread', ?, 'text', ?, 4)")
+          .prepare(`INSERT INTO ${table} VALUES (?, 'thread', ?, 'text', ?, 4)`)
           .run(role, role, "a".repeat(64));
       insert("user");
       expect(() => insert("move-note")).toThrow();
       expect(applyMigrations(db, MIGRATIONS, clock).appliedVersions).toEqual([
-        146, 147, 148, 149, 150,
+        146, 147, 148, 149, 150, 151,
       ]);
-      insert("move-note");
+      insert("move-note", "text_content_store");
       expect(
         db
           .prepare(
-            "SELECT content_role FROM chat_content_store INDEXED BY chat_content_thread_idx WHERE thread_id = 'thread' ORDER BY content_role",
+            "SELECT content_role FROM text_content_store INDEXED BY chat_content_thread_idx WHERE thread_id = 'thread' ORDER BY content_role",
           )
           .all(),
       ).toEqual([{ content_role: "move-note" }, { content_role: "user" }]);
@@ -1226,7 +1229,9 @@ describe("applyMigrations", () => {
           doc_key, mode, thread_id, turn_key, anchor_id, field, stream_key, start_sequence, body
         ) VALUES ('card', 'code', 'thread', 'canvas:one', 'one', 'canvas', 'card', 2, 'Forecast')
       `);
-      expect(applyMigrations(db, MIGRATIONS, clock).appliedVersions).toEqual([147, 148, 149, 150]);
+      expect(applyMigrations(db, MIGRATIONS, clock).appliedVersions).toEqual([
+        147, 148, 149, 150, 151,
+      ]);
       expect(
         db
           .prepare(`
@@ -1250,7 +1255,7 @@ describe("applyMigrations", () => {
       const before = connection.prepare("SELECT * FROM schema_migrations").all();
 
       expect(applyMigrations(connection, MIGRATIONS, () => "2099-01-01T00:00:00.000Z")).toEqual({
-        currentVersion: 150,
+        currentVersion: 151,
         appliedVersions: [],
       });
       expect(connection.prepare("SELECT * FROM schema_migrations").all()).toEqual(before);
@@ -1336,7 +1341,7 @@ describe("applyMigrations", () => {
       const projectBefore = connection.prepare("SELECT * FROM project_projection").all();
 
       expect(applyMigrations(connection, MIGRATIONS, clock)).toEqual({
-        currentVersion: 150,
+        currentVersion: 151,
         appliedVersions: [
           8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30,
           31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52,
@@ -1344,7 +1349,7 @@ describe("applyMigrations", () => {
           75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96,
           97, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115,
           116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 133, 134,
-          135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150,
+          135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151,
         ],
       });
       expect(connection.prepare("SELECT * FROM event_journal").all()).toEqual(
@@ -1359,21 +1364,21 @@ describe("applyMigrations", () => {
       expect(
         connection
           .prepare(
-            "SELECT name FROM sqlite_master WHERE type = 'table' AND (name LIKE 'code_%_projection' OR name LIKE 'checkout_%_projection') ORDER BY name",
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND (name = 'checkout_projection' OR name LIKE 'checkout_%_projection') ORDER BY name",
           )
           .all(),
       ).toEqual([
         { name: "checkout_activity_projection" },
+        { name: "checkout_file_projection" },
         { name: "checkout_follow_up_projection" },
-        { name: "code_checkout_projection" },
-        { name: "code_file_projection" },
-        { name: "code_planner_projection" },
-        { name: "code_planner_proposal_projection" },
-        { name: "code_review_projection" },
-        { name: "code_runtime_projection" },
-        { name: "code_settings_projection" },
-        { name: "code_transcript_reply_part_projection" },
-        { name: "code_transcript_search_projection" },
+        { name: "checkout_planner_projection" },
+        { name: "checkout_planner_proposal_projection" },
+        { name: "checkout_projection" },
+        { name: "checkout_review_projection" },
+        { name: "checkout_runtime_projection" },
+        { name: "checkout_settings_projection" },
+        { name: "checkout_transcript_reply_part_projection" },
+        { name: "checkout_transcript_search_projection" },
       ]);
     } finally {
       connection.close();
@@ -1690,12 +1695,13 @@ it("preserves child content and its purge index when adding generation evidence"
       .prepare("SELECT * FROM agent_run_content_store ORDER BY content_id")
       .all();
     expect(applyMigrations(connection, MIGRATIONS, clock)).toEqual({
-      currentVersion: 150,
+      currentVersion: 151,
       appliedVersions: [
         71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93,
         94, 95, 96, 97, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113,
         114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131,
         133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150,
+        151,
       ],
     });
     expect(
@@ -1751,7 +1757,7 @@ it("drops transcript search rows for turns an edit superseded", () => {
     applyMigrations(connection, MIGRATIONS, clock);
     expect(
       connection
-        .prepare("SELECT turn_id FROM chat_transcript_search_projection ORDER BY turn_id")
+        .prepare("SELECT turn_id FROM text_transcript_search_projection ORDER BY turn_id")
         .all(),
     ).toEqual([{ turn_id: "turn-3" }, { turn_id: "turn-4" }]);
     expect(

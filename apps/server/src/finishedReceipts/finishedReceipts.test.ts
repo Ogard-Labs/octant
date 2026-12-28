@@ -81,13 +81,13 @@ function openTestJournal() {
   const registry = registerFinishedReceiptEvents(new EventRegistry())
     .register("project.created@1", 1, Schema.Unknown)
     .register("project.binding-relinked@1", 1, Schema.Unknown)
-    .register("code.operation-event-recorded@1", 1, Schema.Unknown)
-    .register("code.file-reference-updated@1", 1, Schema.Unknown)
+    .register("thread.checkout.operation-event-recorded@1", 1, Schema.Unknown)
+    .register("thread.checkout.file-reference-updated@1", 1, Schema.Unknown)
     .register("thread.created@1", 1, Schema.Unknown)
     .register("thread.updated@1", 1, Schema.Unknown)
-    .register("work.turn-accepted@1", 1, Schema.Unknown)
-    .register("work.turn-updated@1", 1, Schema.Unknown)
-    .register("work.artifact-mutation-recorded@1", 1, Schema.Unknown)
+    .register("thread.folder.turn-accepted@1", 1, Schema.Unknown)
+    .register("thread.folder.turn-updated@1", 1, Schema.Unknown)
+    .register("folder.artifact-mutation-recorded@1", 1, Schema.Unknown)
     .register(TOOL_EFFECT_EVENT_NAMES.intended, 1, Schema.Unknown)
     .register(TOOL_EFFECT_EVENT_NAMES.settled, 1, Schema.Unknown);
   const journal = new Journal({
@@ -897,7 +897,7 @@ describe("octant_report_finished tool and receipt store", () => {
         events: [
           {
             eventId: decodeEventId(randomUUID()),
-            eventName: "code.operation-event-recorded@1",
+            eventName: "thread.checkout.operation-event-recorded@1",
             eventVersion: 1,
             correlationId: decodeCorrelationId(randomUUID()),
             actor: ACTOR,
@@ -926,7 +926,7 @@ describe("octant_report_finished tool and receipt store", () => {
         events: [
           {
             eventId: decodeEventId(randomUUID()),
-            eventName: "code.operation-event-recorded@1",
+            eventName: "thread.checkout.operation-event-recorded@1",
             eventVersion: 1,
             correlationId: decodeCorrelationId(randomUUID()),
             actor: ACTOR,
@@ -1054,7 +1054,7 @@ describe("octant_report_finished tool and receipt store", () => {
         events: [
           {
             eventId: decodeEventId(randomUUID()),
-            eventName: "code.operation-event-recorded@1",
+            eventName: "thread.checkout.operation-event-recorded@1",
             eventVersion: 1,
             correlationId: decodeCorrelationId(randomUUID()),
             actor: ACTOR,
@@ -1086,7 +1086,7 @@ describe("octant_report_finished tool and receipt store", () => {
         events: [
           {
             eventId: decodeEventId(randomUUID()),
-            eventName: "code.operation-event-recorded@1",
+            eventName: "thread.checkout.operation-event-recorded@1",
             eventVersion: 1,
             correlationId: decodeCorrelationId(randomUUID()),
             actor: ACTOR,
@@ -1129,7 +1129,7 @@ describe("octant_report_finished tool and receipt store", () => {
         events: [
           {
             eventId: decodeEventId(randomUUID()),
-            eventName: "code.operation-event-recorded@1",
+            eventName: "thread.checkout.operation-event-recorded@1",
             eventVersion: 1,
             correlationId: decodeCorrelationId(randomUUID()),
             actor: ACTOR,
@@ -1210,7 +1210,7 @@ describe("octant_report_finished tool and receipt store", () => {
           events: [
             {
               eventId: decodeEventId(randomUUID()),
-              eventName: "code.file-reference-updated@1",
+              eventName: "thread.checkout.file-reference-updated@1",
               eventVersion: 1,
               correlationId: decodeCorrelationId(randomUUID()),
               actor: ACTOR,
@@ -1385,7 +1385,7 @@ describe("octant_report_finished tool and receipt store", () => {
         events: [
           {
             eventId: decodeEventId(randomUUID()),
-            eventName: "work.turn-updated@1",
+            eventName: "thread.folder.turn-updated@1",
             eventVersion: 1,
             correlationId: decodeCorrelationId(randomUUID()),
             actor: ACTOR,
@@ -1629,7 +1629,7 @@ describe("octant_report_finished tool and receipt store", () => {
         events: [
           {
             eventId: decodeEventId(randomUUID()),
-            eventName: "work.artifact-mutation-recorded@1",
+            eventName: "folder.artifact-mutation-recorded@1",
             eventVersion: 1,
             correlationId: decodeCorrelationId(randomUUID()),
             actor: ACTOR,
@@ -1666,7 +1666,7 @@ describe("octant_report_finished tool and receipt store", () => {
         events: [
           {
             eventId: decodeEventId(randomUUID()),
-            eventName: "work.artifact-mutation-recorded@1",
+            eventName: "folder.artifact-mutation-recorded@1",
             eventVersion: 1,
             correlationId: decodeCorrelationId(randomUUID()),
             actor: ACTOR,
@@ -1705,7 +1705,7 @@ describe("octant_report_finished tool and receipt store", () => {
         events: [
           {
             eventId: decodeEventId(randomUUID()),
-            eventName: "work.artifact-mutation-recorded@1",
+            eventName: "folder.artifact-mutation-recorded@1",
             eventVersion: 1,
             correlationId: decodeCorrelationId(randomUUID()),
             actor: ACTOR,
@@ -1737,7 +1737,7 @@ describe("octant_report_finished tool and receipt store", () => {
         events: [
           {
             eventId: decodeEventId(randomUUID()),
-            eventName: "work.artifact-mutation-recorded@1",
+            eventName: "folder.artifact-mutation-recorded@1",
             eventVersion: 1,
             correlationId: decodeCorrelationId(randomUUID()),
             actor: ACTOR,
@@ -1905,7 +1905,7 @@ describe("octant_report_finished tool and receipt store", () => {
         events: [
           {
             eventId: decodeEventId(randomUUID()),
-            eventName: "work.turn-updated@1",
+            eventName: "thread.folder.turn-updated@1",
             eventVersion: 1,
             correlationId: decodeCorrelationId(randomUUID()),
             actor: ACTOR,
@@ -1939,7 +1939,7 @@ describe("octant_report_finished tool and receipt store", () => {
         events: [
           {
             eventId: decodeEventId(randomUUID()),
-            eventName: "work.turn-updated@1",
+            eventName: "thread.folder.turn-updated@1",
             eventVersion: 1,
             correlationId: decodeCorrelationId(randomUUID()),
             actor: ACTOR,

@@ -558,7 +558,7 @@ export type WorkResearchSuccessTransition = typeof WorkResearchSuccessTransition
 
 /**
  * Journalable Work research frame. The server appends one frame per
- * successful transition as a versioned `work.research-recorded@1` event; the
+ * successful transition as a versioned `folder.research-recorded@1` event; the
  * aggregate is the brief and the aggregate version is the brief `version`,
  * backing optimistic concurrency on `expectedVersion`. Replay rebuilds the
  * frame stream for a brief idempotently so projections can reconstruct brief
@@ -581,7 +581,7 @@ export const WorkResearchFrame = Schema.Struct({
 );
 export type WorkResearchFrame = typeof WorkResearchFrame.Type;
 
-export const WORK_RESEARCH_EVENT_NAMES = ["work.research-recorded@1"] as const;
+export const WORK_RESEARCH_EVENT_NAMES = ["folder.research-recorded@1"] as const;
 export type WorkResearchEventName = (typeof WORK_RESEARCH_EVENT_NAMES)[number];
 
 export const decodeWorkResearchBriefId = Schema.decodeUnknownSync(
@@ -640,7 +640,7 @@ export function decodeWorkResearchEventPayload(
   payload: unknown,
 ): unknown {
   switch (eventName) {
-    case "work.research-recorded@1":
+    case "folder.research-recorded@1":
       return decodeWorkResearchFrame(payload);
     default:
       throw new Error("Unknown Work research persistence event");

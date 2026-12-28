@@ -58,7 +58,7 @@ export type Workflow = typeof Workflow.Type;
 
 /**
  * Journalable Work workflow frame. The server appends one frame per
- * workflow transition as a versioned `work.workflow-recorded@1` event; the
+ * workflow transition as a versioned `folder.workflow-recorded@1` event; the
  * aggregate is the workflow and the aggregate version is the workflow's own
  * `version`, backing optimistic concurrency and idempotent replay. Each
  * variant's `kind` must agree with the carried workflow's `lifecycle` so a
@@ -85,7 +85,7 @@ export const WorkflowFrame = Schema.Union([
 ]);
 export type WorkflowFrame = typeof WorkflowFrame.Type;
 
-export const WORK_WORKFLOW_EVENT_NAMES = ["work.workflow-recorded@1"] as const;
+export const WORK_WORKFLOW_EVENT_NAMES = ["folder.workflow-recorded@1"] as const;
 export type WorkflowEventName = (typeof WORK_WORKFLOW_EVENT_NAMES)[number];
 
 export const decodeWorkflowId = Schema.decodeUnknownSync(WorkflowId, STRICT_DECODE_OPTIONS);
@@ -97,7 +97,7 @@ export function decodeWorkflowEventPayload(
   payload: unknown,
 ): unknown {
   switch (eventName) {
-    case "work.workflow-recorded@1":
+    case "folder.workflow-recorded@1":
       return decodeWorkflowFrame(payload);
     default:
       throw new Error("Unknown Work workflow persistence event");

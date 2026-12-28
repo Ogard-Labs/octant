@@ -303,7 +303,7 @@ describe("ThreadRetentionService", () => {
     expect(
       (
         connection
-          .prepare("SELECT COUNT(*) AS count FROM chat_content_store WHERE thread_id = ?")
+          .prepare("SELECT COUNT(*) AS count FROM text_content_store WHERE thread_id = ?")
           .get(ids.thread) as { readonly count: number }
       ).count,
     ).toBe(0);

@@ -1,3 +1,4 @@
+import { THREAD_RECORD_MIGRATION_SQL } from "./threadRecordMigration";
 import { THREAD_MESSAGE_QUEUE_SQL } from "../messageQueue/threadMessageQueuePersistence";
 import { createHash } from "node:crypto";
 import {
@@ -3542,6 +3543,11 @@ CREATE INDEX validation_evidence_authority_idx
     version: 150,
     name: "upgrade_saved_threads",
     sql: THREAD_STORAGE_MIGRATION_SQL,
+  },
+  {
+    version: 151,
+    name: "name_thread_records_by_binding",
+    sql: THREAD_RECORD_MIGRATION_SQL,
   },
 ];
 

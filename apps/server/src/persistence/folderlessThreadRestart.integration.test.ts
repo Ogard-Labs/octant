@@ -87,7 +87,7 @@ describe("chat persistence restart", () => {
         events: [
           {
             eventId: "83000000-0000-4000-8000-000000000099",
-            eventName: "chat.turn-created@1",
+            eventName: "thread.text.turn-created@1",
             eventVersion: 1,
             correlationId: ids.correlation,
             actor: { kind: "system", actorId: ids.actor },
@@ -130,7 +130,7 @@ describe("chat persistence restart", () => {
       events: [
         {
           eventId: "83000000-0000-4000-8000-000000000101",
-          eventName: "chat.deletion-requested@1",
+          eventName: "thread.text.deletion-requested@1",
           eventVersion: 1,
           correlationId: ids.correlation,
           actor: { kind: "system", actorId: ids.actor },

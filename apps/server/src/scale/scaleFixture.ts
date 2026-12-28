@@ -182,7 +182,7 @@ export function seedScaleStore(
             "code-checkout",
             checkoutId,
             0,
-            "code.checkout-observed@1",
+            "checkout.observed@1",
             {
               kind: "checkout-observed",
               checkout: {
@@ -303,7 +303,7 @@ export function seedScaleStore(
           events: [
             {
               eventId: uuid(),
-              eventName: "chat.turn-created@1",
+              eventName: "thread.text.turn-created@1",
               eventVersion: 1,
               correlationId: uuid(),
               actor,
@@ -354,7 +354,7 @@ export function seedScaleStore(
         THREAD_PROTOCOL.folderTurn,
         requestId,
         0,
-        "work.turn-accepted@1",
+        "thread.folder.turn-accepted@1",
         {
           kind: "turn-accepted",
           requestId,
@@ -390,7 +390,7 @@ export function seedScaleStore(
         THREAD_PROTOCOL.folderTurn,
         requestId,
         1,
-        "work.turn-updated@1",
+        "thread.folder.turn-updated@1",
         {
           kind: "turn-updated",
           requestId,

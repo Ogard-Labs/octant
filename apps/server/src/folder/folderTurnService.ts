@@ -3253,7 +3253,7 @@ export class FolderTurnService {
         this.#append(
           command.requestId,
           0,
-          "work.turn-accepted@1",
+          "thread.folder.turn-accepted@1",
           {
             kind: "turn-accepted",
             ...(command.toolCatalogHandoff === undefined
@@ -4387,7 +4387,7 @@ export class FolderTurnService {
                 }
                 const latest = this.#projection.lookup(input.command.requestId);
                 if (latest === undefined) throw new Error("Turn is unavailable.");
-                this.#append(latest.requestId, latest.version, "work.turn-updated@1", {
+                this.#append(latest.requestId, latest.version, "thread.folder.turn-updated@1", {
                   kind: "turn-updated",
                   requestId: latest.requestId,
                   threadId: latest.threadId,
@@ -4474,7 +4474,7 @@ export class FolderTurnService {
             this.#append(
               latest.requestId,
               latest.version,
-              "work.turn-loop-noticed@1",
+              "thread.folder.turn-loop-noticed@1",
               {
                 kind: "turn-loop-noticed",
                 requestId: latest.requestId,
@@ -4498,7 +4498,7 @@ export class FolderTurnService {
             this.#append(
               latest.requestId,
               latest.version,
-              "work.turn-loop-stopped@1",
+              "thread.folder.turn-loop-stopped@1",
               {
                 kind: "turn-loop-stopped",
                 requestId: latest.requestId,
@@ -4522,7 +4522,7 @@ export class FolderTurnService {
             this.#append(
               latest.requestId,
               latest.version,
-              "work.turn-stall-noticed@1",
+              "thread.folder.turn-stall-noticed@1",
               {
                 kind: "turn-stall-noticed",
                 requestId: latest.requestId,
@@ -5351,7 +5351,7 @@ export class FolderTurnService {
       this.#append(
         latest.requestId,
         latest.version,
-        "work.turn-updated@1",
+        "thread.folder.turn-updated@1",
         {
           kind: "turn-updated",
           requestId: latest.requestId,
@@ -5393,11 +5393,11 @@ export class FolderTurnService {
     requestId: FolderTurnRequestId,
     expectedVersion: number,
     eventName:
-      | "work.turn-accepted@1"
-      | "work.turn-updated@1"
-      | "work.turn-loop-noticed@1"
-      | "work.turn-loop-stopped@1"
-      | "work.turn-stall-noticed@1"
+      | "thread.folder.turn-accepted@1"
+      | "thread.folder.turn-updated@1"
+      | "thread.folder.turn-loop-noticed@1"
+      | "thread.folder.turn-loop-stopped@1"
+      | "thread.folder.turn-stall-noticed@1"
       | "thread.folder-rewound@1",
     payload: unknown,
     // A person's turn is theirs; a turn the host starts on its own (a routine,

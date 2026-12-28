@@ -203,7 +203,7 @@ function unsupported(
  * Server-authoritative Work research service. Validates each command
  * against the pure provenance policy, enforces source-policy budgets,
  * retrieves sources read-only through the source port, journals each
- * successful transition as a versioned `work.research-recorded@1` event,
+ * successful transition as a versioned `folder.research-recorded@1` event,
  * applies it to the projection, and returns a sanitized typed result (no
  * host path, no credential, no authority token). Cancellation via
  * `AbortSignal` fails closed as `interrupted` without partial state. Revoked

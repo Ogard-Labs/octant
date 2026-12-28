@@ -291,12 +291,12 @@ function seedSettings(persistence: PersistenceService): void {
     updatedAt: now,
   } as FolderlessSettings;
   persistence.journal.append({
-    aggregate: { aggregateType: "chat-settings", aggregateId: FOLDERLESS_SETTINGS_AGGREGATE_ID },
+    aggregate: { aggregateType: "text-settings", aggregateId: FOLDERLESS_SETTINGS_AGGREGATE_ID },
     expectedVersion: 0,
     events: [
       {
         eventId: ids.settingsEvent,
-        eventName: "chat.settings-updated@1",
+        eventName: "text.settings-updated@1",
         eventVersion: 1,
         correlationId: ids.correlation,
         actor: { kind: "system", actorId: ids.actor },
@@ -1368,7 +1368,7 @@ describe("Chat lifecycle integration", () => {
     fixture.persistence.connection.exec(`
       CREATE TRIGGER fail_deleted_lifecycle_event
       BEFORE INSERT ON event_journal
-      WHEN NEW.event_name = 'chat.deleted@1'
+      WHEN NEW.event_name = 'thread.text.deleted@1'
       BEGIN
         SELECT RAISE(ABORT, 'deterministic purge interruption');
       END;

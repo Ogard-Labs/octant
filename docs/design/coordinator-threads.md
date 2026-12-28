@@ -57,7 +57,7 @@ backing Code thread carries checkout and delivery defaults for the workers it
 starts. The Project owns its lifecycle. Workers assigned from a detached
 Project checkout start at the commit recorded when the conversation opened.
 Work Projects support the same lasting Project conversation binding
-(`work-project-conversation` / `work.project-conversation-bound@1`, opened via
+(`work-project-conversation` / `folder.project-conversation-bound@1`, opened via
 `open-work-project-conversation`) without consuming a Project's manual Work
 coordinator designation. Settled worker turns supply reports linked to the
 worker, including blockers and decisions. A completed turn uses its recorded

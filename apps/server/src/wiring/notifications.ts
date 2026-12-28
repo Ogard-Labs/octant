@@ -338,7 +338,7 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
     ) => {
       const nowIso = new Date().toISOString();
       switch (event.eventName) {
-        case "work.request-recorded@1": {
+        case "thread.folder.request-recorded@1": {
           const kind = stringField(event.payload, "kind");
           const request = recordField(event.payload, "request");
           const threadId = stringField(request, "threadId");
@@ -362,7 +362,7 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
           }
           return;
         }
-        case "work.turn-updated@1": {
+        case "thread.folder.turn-updated@1": {
           if (recordField(event.payload, "carried") === true) return;
           const threadId = stringField(event.payload, "threadId");
           const status = stringField(event.payload, "status");
@@ -376,7 +376,7 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
           }
           return;
         }
-        case "code.operation-event-recorded@1": {
+        case "thread.checkout.operation-event-recorded@1": {
           const threadId = stringField(event.payload, "threadId");
           const frame = recordField(event.payload, "event");
           const kind = stringField(frame, "kind");
@@ -450,7 +450,7 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
           }
           return;
         }
-        case "code.runtime-work-updated@1": {
+        case "thread.checkout.runtime-work-updated@1": {
           const work = recordField(event.payload, "work");
           if (stringField(work, "kind") !== "provider-turn") return;
           const threadId = stringField(work, "threadId");
@@ -497,7 +497,7 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
           if (id !== undefined) clearPendingAsk(event.aggregateId, `harness:${id}`);
           return;
         }
-        case "chat.attempt-updated@1": {
+        case "thread.text.attempt-updated@1": {
           const attempt = recordField(event.payload, "attempt");
           const threadId = stringField(attempt, "threadId");
           const attemptId = stringField(attempt, "id");

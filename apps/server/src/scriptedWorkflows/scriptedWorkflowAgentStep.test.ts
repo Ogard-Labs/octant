@@ -370,7 +370,7 @@ describe("workflow agent steps through the real Work runtime", () => {
 
       expect(host.engine.host.work.readThread(threadId)?.access).toBe(level);
       const accepted = journalOfTurn(host, requestId)[0];
-      expect(accepted?.eventName).toBe("work.turn-accepted@1");
+      expect(accepted?.eventName).toBe("thread.folder.turn-accepted@1");
       expect(accepted?.actor.kind).toBe("system");
     }
     expect(host.provider.errors).toEqual([]);
@@ -621,7 +621,7 @@ describe("workflow agent steps through the real Work runtime", () => {
     const accepted = claims.map(
       (claim) =>
         journalOfTurn(host, requestIdOf(claim)).filter(
-          (event) => event.eventName === "work.turn-accepted@1",
+          (event) => event.eventName === "thread.folder.turn-accepted@1",
         ).length,
     );
     expect(accepted).toEqual([1, 1]);

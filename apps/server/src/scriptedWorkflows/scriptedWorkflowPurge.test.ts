@@ -668,7 +668,7 @@ function usageLimited(persistence: PersistenceService, step: OpenStep, limit: Pr
     events: [
       {
         eventId: randomUUID(),
-        eventName: "work.turn-updated@1",
+        eventName: "thread.folder.turn-updated@1",
         eventVersion: 1,
         correlationId: randomUUID(),
         actor: SYSTEM_ACTOR,

@@ -66,8 +66,8 @@ const decodeEventActorProviderInstanceId = Schema.decodeUnknownSync(EventActorPr
 const decodeEventActorThreadId = Schema.decodeUnknownSync(EventActorThreadId);
 const decodeAggregateVersion = Schema.decodeUnknownSync(AggregateVersion);
 
-const DESIGNATION_EVENT = "code.planner-designation-updated@1";
-const PROPOSAL_EVENT = "code.planner-proposal-updated@1";
+const DESIGNATION_EVENT = "checkout.planner-designation-updated@1";
+const PROPOSAL_EVENT = "checkout.planner-proposal-updated@1";
 
 /** What the planner tool receives when it asks to read the board. */
 export type CodePlannerBoardScope =

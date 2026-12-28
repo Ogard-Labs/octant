@@ -19048,7 +19048,7 @@ function runtimeFixture(options: {
       .register("thread.personal-move@1", 1, PersonalMoveRecord)
       .register(CODE_OPERATION_EVENT_RECORDED, 1, CodeOperationEventFrame)
       .register(CHECKOUT_RUNTIME_WORK_UPDATED, 1, CheckoutRuntimeWorkUpdated)
-      .register("code.review-finding-updated@1", 1, CodeReviewFindingUpdated)
+      .register("thread.checkout.review-finding-updated@1", 1, CodeReviewFindingUpdated)
       .register("feedback.note-captured@1", 1, ProductFeedbackCaptured)
       .register("feedback.note-delivered@1", 1, ProductFeedbackDelivered)
       .register(NATIVE_SESSION_HISTORY_IMPORTED_EVENT, 1, NativeSessionHistoryImported)
@@ -19711,7 +19711,7 @@ function runtimeFixture(options: {
         events: [
           {
             eventId: crypto.randomUUID(),
-            eventName: "code.runtime-work-updated@1",
+            eventName: "thread.checkout.runtime-work-updated@1",
             eventVersion: 1,
             correlationId: crypto.randomUUID(),
             actor: { kind: "system", actorId: "90000000-0000-4000-8000-0000000000ff" },
@@ -26189,7 +26189,7 @@ it("retains the last readable preview when bounded evidence storage is full, inc
     });
     expect(evidence.read(first.preview.capture.diff)).toBe(patch);
     expect(
-      connection.prepare("SELECT COUNT(*) AS count FROM code_evidence_content_store").get(),
+      connection.prepare("SELECT COUNT(*) AS count FROM checkout_evidence_content_store").get(),
     ).toEqual({ count: 1 });
   } finally {
     await f.runtime.close();

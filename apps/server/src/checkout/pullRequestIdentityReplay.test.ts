@@ -209,7 +209,7 @@ const historicalRows: ReadonlyArray<HistoricalRow> = [
   {
     aggregateType: CODE_PULL_REQUEST_LINK_AGGREGATE,
     aggregateId: linkA,
-    eventName: "code.pull-request-link-created@1",
+    eventName: "checkout.pull-request-link-created@1",
     payload: {
       linkId: linkA,
       projectId: projectP,
@@ -230,7 +230,7 @@ const historicalRows: ReadonlyArray<HistoricalRow> = [
   {
     aggregateType: SWITCHES,
     aggregateId: "e0000000-0000-4000-8000-000000000001",
-    eventName: "code.project-pull-request-merge-when-ready-recorded@1",
+    eventName: "checkout.project-pull-request-merge-when-ready-recorded@1",
     payload: {
       target: { projectId: projectP, repositoryOwner: "Acme", repositoryName: "App", number: 7 },
       change: { kind: "enabled", method: "squash", headSha: "a".repeat(40) },
@@ -239,13 +239,13 @@ const historicalRows: ReadonlyArray<HistoricalRow> = [
   {
     aggregateType: CODE_PULL_REQUEST_LINK_AGGREGATE,
     aggregateId: linkA,
-    eventName: "code.pull-request-link-thread-attached@1",
+    eventName: "checkout.pull-request-link-thread-attached@1",
     payload: { linkId: linkA, threadId: threadT2 },
   },
   {
     aggregateType: CODE_PULL_REQUEST_LINK_AGGREGATE,
     aggregateId: linkA,
-    eventName: "code.pull-request-link-display-updated@1",
+    eventName: "checkout.pull-request-link-display-updated@1",
     payload: {
       linkId: linkA,
       repositoryOwner: "acme",
@@ -258,7 +258,7 @@ const historicalRows: ReadonlyArray<HistoricalRow> = [
   {
     aggregateType: CODE_PULL_REQUEST_LINK_AGGREGATE,
     aggregateId: linkB,
-    eventName: "code.pull-request-link-created@1",
+    eventName: "checkout.pull-request-link-created@1",
     payload: {
       linkId: linkB,
       projectId: projectP,
@@ -273,7 +273,7 @@ const historicalRows: ReadonlyArray<HistoricalRow> = [
   {
     aggregateType: SWITCHES,
     aggregateId: "e0000000-0000-4000-8000-000000000002",
-    eventName: "code.project-pull-request-auto-fix-recorded@1",
+    eventName: "checkout.project-pull-request-auto-fix-recorded@1",
     payload: {
       target: {
         projectId: projectP,
@@ -288,14 +288,14 @@ const historicalRows: ReadonlyArray<HistoricalRow> = [
   {
     aggregateType: CODE_PULL_REQUEST_LINK_AGGREGATE,
     aggregateId: linkB,
-    eventName: "code.pull-request-link-forge-ids-backfilled@1",
+    eventName: "checkout.pull-request-link-forge-ids-backfilled@1",
     payload: { linkId: linkB, pullRequestNodeId: "PR_kwDOB8", baseRepositoryNodeId: "R_kgDOApp" },
   },
   // A duplicate of link A, made later and merged into it.
   {
     aggregateType: CODE_PULL_REQUEST_LINK_AGGREGATE,
     aggregateId: linkC,
-    eventName: "code.pull-request-link-created@1",
+    eventName: "checkout.pull-request-link-created@1",
     payload: {
       linkId: linkC,
       projectId: projectP,
@@ -310,7 +310,7 @@ const historicalRows: ReadonlyArray<HistoricalRow> = [
   {
     aggregateType: SWITCHES,
     aggregateId: "e0000000-0000-4000-8000-000000000003",
-    eventName: "code.project-pull-request-watch-recorded@1",
+    eventName: "checkout.project-pull-request-watch-recorded@1",
     payload: {
       target: {
         projectId: projectP,
@@ -325,7 +325,7 @@ const historicalRows: ReadonlyArray<HistoricalRow> = [
   {
     aggregateType: CODE_PULL_REQUEST_LINK_AGGREGATE,
     aggregateId: linkC,
-    eventName: "code.pull-request-link-merged-into@1",
+    eventName: "checkout.pull-request-link-merged-into@1",
     payload: {
       linkId: linkC,
       survivingLinkId: linkA,
@@ -338,7 +338,7 @@ const historicalRows: ReadonlyArray<HistoricalRow> = [
   {
     aggregateType: SWITCHES,
     aggregateId: "e0000000-0000-4000-8000-000000000004",
-    eventName: "code.project-pull-request-watch-recorded@1",
+    eventName: "checkout.project-pull-request-watch-recorded@1",
     actorKind: "system",
     payload: {
       target: {
@@ -355,7 +355,7 @@ const historicalRows: ReadonlyArray<HistoricalRow> = [
   {
     aggregateType: CODE_PULL_REQUEST_LINK_AGGREGATE,
     aggregateId: linkD,
-    eventName: "code.pull-request-link-created@1",
+    eventName: "checkout.pull-request-link-created@1",
     payload: {
       linkId: linkD,
       projectId: projectQ,
@@ -373,7 +373,7 @@ const historicalRows: ReadonlyArray<HistoricalRow> = [
   {
     aggregateType: SWITCHES,
     aggregateId: "e0000000-0000-4000-8000-000000000005",
-    eventName: "code.project-pull-request-watch-recorded@1",
+    eventName: "checkout.project-pull-request-watch-recorded@1",
     payload: {
       target: {
         projectId: projectQ,
@@ -389,7 +389,7 @@ const historicalRows: ReadonlyArray<HistoricalRow> = [
   {
     aggregateType: "code-project-pull-request-merge",
     aggregateId: "f0000000-0000-4000-8000-000000000001",
-    eventName: "code.project-pull-request-merge-recorded@1",
+    eventName: "checkout.project-pull-request-merge-recorded@1",
     payload: {
       projectId: projectP,
       repositoryOwner: "acme",
@@ -403,7 +403,7 @@ const historicalRows: ReadonlyArray<HistoricalRow> = [
   {
     aggregateType: "code-project-pull-request-merge",
     aggregateId: "f0000000-0000-4000-8000-000000000002",
-    eventName: "code.project-pull-request-merge-recorded@1",
+    eventName: "checkout.project-pull-request-merge-recorded@1",
     payload: {
       projectId: projectQ,
       repositoryHost: "ghe.example.com:8443",
@@ -419,7 +419,7 @@ const historicalRows: ReadonlyArray<HistoricalRow> = [
   {
     aggregateType: "code-project-pull-request-action",
     aggregateId: "f0000000-0000-4000-8000-000000000003",
-    eventName: "code.project-pull-request-action-recorded@1",
+    eventName: "checkout.project-pull-request-action-recorded@1",
     payload: {
       projectId: projectP,
       repositoryOwner: "acme",
@@ -433,7 +433,7 @@ const historicalRows: ReadonlyArray<HistoricalRow> = [
   {
     aggregateType: "code-project-pull-request-action",
     aggregateId: "f0000000-0000-4000-8000-000000000004",
-    eventName: "code.project-pull-request-action-recorded@1",
+    eventName: "checkout.project-pull-request-action-recorded@1",
     payload: {
       projectId: projectQ,
       repositoryHost: "ghe.example.com:8443",
@@ -448,7 +448,7 @@ const historicalRows: ReadonlyArray<HistoricalRow> = [
   {
     aggregateType: "code-project-pull-request-stack-rebase",
     aggregateId: "f0000000-0000-4000-8000-000000000005",
-    eventName: "code.project-pull-request-stack-rebase-recorded@1",
+    eventName: "checkout.project-pull-request-stack-rebase-recorded@1",
     payload: {
       projectId: projectP,
       repositoryOwner: "acme",

@@ -269,7 +269,7 @@ describe("usage-limit defaults", () => {
     const limit = { kind: "exhausted", resetsAt: AHEAD } as const;
     const envelope = (event: Record<string, unknown>) =>
       ({
-        eventName: "code.operation-event-recorded@1",
+        eventName: "thread.checkout.operation-event-recorded@1",
         payload: {
           threadId: THREAD,
           operationId: TURN,
@@ -294,7 +294,7 @@ describe("usage-limit defaults", () => {
   it("reads a waiting usage-limited folder turn update as a stop, and nothing else", () => {
     const envelope = (status: string, usageLimit?: ProviderUsageLimit) =>
       ({
-        eventName: "work.turn-updated@1",
+        eventName: "thread.folder.turn-updated@1",
         payload: {
           kind: "turn-updated",
           requestId: "40000000-0000-4000-8000-000000000003",

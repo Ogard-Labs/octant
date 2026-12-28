@@ -822,11 +822,11 @@ export const FolderTurnStallNoticed = Schema.Struct({
 export type FolderTurnStallNoticed = typeof FolderTurnStallNoticed.Type;
 
 export const FOLDER_TURN_EVENT_NAMES = [
-  "work.turn-accepted@1",
-  "work.turn-updated@1",
-  "work.turn-loop-noticed@1",
-  "work.turn-loop-stopped@1",
-  "work.turn-stall-noticed@1",
+  "thread.folder.turn-accepted@1",
+  "thread.folder.turn-updated@1",
+  "thread.folder.turn-loop-noticed@1",
+  "thread.folder.turn-loop-stopped@1",
+  "thread.folder.turn-stall-noticed@1",
   "thread.folder-rewound@1",
 ] as const;
 export type FolderTurnEventName = (typeof FOLDER_TURN_EVENT_NAMES)[number];

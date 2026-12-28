@@ -14,7 +14,7 @@ import { Schema } from "effect";
 import type { Journal } from "../persistence/journal";
 import { ConcurrencyConflict } from "../persistence/journalErrors";
 
-export const WORK_ARTIFACT_MUTATION_RECORDED = "work.artifact-mutation-recorded@1";
+export const WORK_ARTIFACT_MUTATION_RECORDED = "folder.artifact-mutation-recorded@1";
 export const MAX_WORK_REPLAY_LIMIT = 256;
 const JOURNAL_REPLAY_BATCH_SIZE = 1_000;
 const MAX_JOURNAL_SCAN_EVENTS = 10_000;
@@ -75,7 +75,7 @@ export type WorkMutationReplay =
 
 /**
  * Server-authoritative Work mutation event store. Appends one
- * `work.artifact-mutation-recorded@1` event per successful mutation; the
+ * `folder.artifact-mutation-recorded@1` event per successful mutation; the
  * aggregate is the artifact and the aggregate version is the per-artifact
  * version sequence, backing optimistic concurrency on `expectedSequence`.
  * Replay rebuilds the mutation frames for an artifact idempotently so

@@ -17,8 +17,8 @@ export {
  * into that terminal inherits them; nothing else on the machine receives them.
  */
 export const TERMINAL_BROWSER_GRANT_EVENT_NAMES = {
-  issued: "code.terminal-browser-grant-issued@1",
-  revoked: "code.terminal-browser-grant-revoked@1",
+  issued: "checkout.terminal-browser-grant-issued@1",
+  revoked: "checkout.terminal-browser-grant-revoked@1",
 } as const;
 
 export const TerminalBrowserGrantId = Schema.String.pipe(

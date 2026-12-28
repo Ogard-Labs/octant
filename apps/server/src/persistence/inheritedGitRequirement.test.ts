@@ -11,7 +11,7 @@ import { makePersistenceLive, Persistence, type PersistenceService } from "./per
 import { openSqlite } from "./sqlitePort";
 
 const settingsAggregate = {
-  aggregateType: "code-settings",
+  aggregateType: "checkout-settings",
   aggregateId: String(CHECKOUT_SETTINGS_AGGREGATE_ID),
 };
 const whileOnByDefault = "2026-11-20T09:00:00.000Z";
@@ -58,7 +58,7 @@ function save(store: PersistenceService, occurredAt: string, requireGitRepositor
     events: [
       {
         eventId: randomUUID(),
-        eventName: "code.settings-updated@1",
+        eventName: "checkout.settings-updated@1",
         eventVersion: 1,
         correlationId: randomUUID(),
         actor: { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },
@@ -165,7 +165,7 @@ describe("a Git requirement stored while it was on by default", () => {
       .prepare(
         `UPDATE event_journal
          SET payload_json = json_remove(payload_json, '$.settings.requireGitRepository')
-         WHERE stream = 'code-settings' AND aggregate_version = 1`,
+         WHERE stream = 'checkout-settings' AND aggregate_version = 1`,
       )
       .run();
     stored.close();

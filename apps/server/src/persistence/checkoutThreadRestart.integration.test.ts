@@ -96,7 +96,7 @@ describe("Code persistence restart", () => {
       events: [
         {
           eventId: "84000000-0000-4000-8000-000000000103",
-          eventName: "code.file-reference-updated@1",
+          eventName: "thread.checkout.file-reference-updated@1",
           eventVersion: 1,
           correlationId: ids.correlation,
           actor: { kind: "system", actorId: ids.actor },
@@ -210,7 +210,7 @@ describe("Code persistence restart", () => {
       .prepare(`
         SELECT aggregate_id, aggregate_version, payload_json
         FROM event_journal
-        WHERE event_name = 'code.checkout-observed@1'
+        WHERE event_name = 'checkout.observed@1'
         ORDER BY global_sequence
       `)
       .all() as ReadonlyArray<{
@@ -267,7 +267,7 @@ describe("Code persistence restart", () => {
           event_id, stream, aggregate_id, aggregate_version, event_name,
           event_version, correlation_id, causation_id, actor_kind, actor_id,
           occurred_at, payload_json
-        ) VALUES (?, 'code-runtime', ?, 1, 'code.runtime-work-updated@1', 2, ?, NULL, 'system', ?, ?, ?)
+        ) VALUES (?, 'code-runtime', ?, 1, 'thread.checkout.runtime-work-updated@1', 2, ?, NULL, 'system', ?, ?, ?)
       `)
       .run(
         "84000000-0000-4000-8000-000000000104",
@@ -371,7 +371,7 @@ function appendCheckout(
     events: [
       {
         eventId: input.eventId,
-        eventName: "code.checkout-observed@1",
+        eventName: "checkout.observed@1",
         eventVersion: 1,
         correlationId: ids.correlation,
         actor: { kind: "system", actorId: ids.actor },
@@ -407,7 +407,7 @@ function appendRuntime(
     events: [
       {
         eventId: `84000000-0000-4000-8000-000000000${eventSuffix}`,
-        eventName: "code.runtime-work-updated@1",
+        eventName: "thread.checkout.runtime-work-updated@1",
         eventVersion: 1,
         correlationId: ids.correlation,
         actor: { kind: "system", actorId: ids.actor },

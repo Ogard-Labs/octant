@@ -222,7 +222,7 @@ export type WorkPromotionList = typeof WorkPromotionList.Type;
 
 /**
  * Journalable Work promotion frame. The server appends one frame per
- * promotion transition as a versioned `work.promotion-recorded@1` event;
+ * promotion transition as a versioned `folder.promotion-recorded@1` event;
  * the aggregate is the proposal and the aggregate version is the proposal
  * `version`, backing optimistic concurrency on `expectedVersion`. The frame
  * carries the sanitized proposal snapshot (no host path, no credential, no
@@ -259,7 +259,7 @@ export const WorkPromotionFrame = Schema.Union([
 ]);
 export type WorkPromotionFrame = typeof WorkPromotionFrame.Type;
 
-export const WORK_PROMOTION_EVENT_NAMES = ["work.promotion-recorded@1"] as const;
+export const WORK_PROMOTION_EVENT_NAMES = ["folder.promotion-recorded@1"] as const;
 export type WorkPromotionEventName = (typeof WORK_PROMOTION_EVENT_NAMES)[number];
 
 export const decodeWorkPromotionProposalId = Schema.decodeUnknownSync(
@@ -300,7 +300,7 @@ export function decodeWorkPromotionEventPayload(
   payload: unknown,
 ): unknown {
   switch (eventName) {
-    case "work.promotion-recorded@1":
+    case "folder.promotion-recorded@1":
       return decodeWorkPromotionFrame(payload);
     default:
       throw new Error("Unknown Work promotion persistence event");

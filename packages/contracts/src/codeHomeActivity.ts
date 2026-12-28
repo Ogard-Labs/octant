@@ -48,7 +48,7 @@ export const ActivityRunSource = Schema.Literals([
 ]);
 export type ActivityRunSource = typeof ActivityRunSource.Type;
 
-export const CODE_HOME_DELIVERY_OBSERVED = "code.home-delivery-observed@1";
+export const CODE_HOME_DELIVERY_OBSERVED = "checkout.home-delivery-observed@1";
 
 const linkedThread = {
   projectId: ProjectId,

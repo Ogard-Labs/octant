@@ -638,7 +638,7 @@ describe("planner work proposals", () => {
             event !== null &&
             "eventName" in event &&
             "payload" in event &&
-            event.eventName === "code.planner-proposal-updated@1" &&
+            event.eventName === "checkout.planner-proposal-updated@1" &&
             JSON.stringify(event.payload).includes('"status":"confirmed"'),
         )
       )

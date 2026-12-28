@@ -1185,24 +1185,24 @@ describe("chat contracts", () => {
 
   it("publishes the versioned chat event vocabulary", () => {
     expect(FOLDERLESS_EVENT_NAMES).toEqual([
-      "chat.settings-updated@1",
+      "text.settings-updated@1",
       "thread.created@1",
       "thread.updated@1",
       "thread.transcript-rewound@1",
-      "chat.turn-created@1",
-      "chat.attempt-updated@1",
-      "chat.attempt-response-appended@1",
-      "chat.attempt-tool-step@1",
-      "chat.turn-loop-noticed@1",
-      "chat.turn-loop-stopped@1",
-      "chat.turn-stall-noticed@1",
-      "chat.turn-route-decided@1",
-      "chat.attachment-updated@1",
-      "chat.citation-recorded@1",
+      "thread.text.turn-created@1",
+      "thread.text.attempt-updated@1",
+      "thread.text.attempt-response-appended@1",
+      "thread.text.attempt-tool-step@1",
+      "thread.text.turn-loop-noticed@1",
+      "thread.text.turn-loop-stopped@1",
+      "thread.text.turn-stall-noticed@1",
+      "thread.text.turn-route-decided@1",
+      "thread.text.attachment-updated@1",
+      "thread.text.citation-recorded@1",
       "thread.work-updated@1",
       "thread.follow-up-updated@1",
-      "chat.deletion-requested@1",
-      "chat.deleted@1",
+      "thread.text.deletion-requested@1",
+      "thread.text.deleted@1",
     ]);
   });
 

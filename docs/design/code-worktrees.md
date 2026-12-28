@@ -643,7 +643,7 @@ still has) and deletes the branch it made while that branch still points at
 its start and no worktree holds it, so a retry under the same name is not
 refused as a collision. Only after the
 worktree holds the changes does it journal, in one unit, the new checkout's
-`code.checkout-observed@1` and, on the thread's aggregate,
+`checkout.observed@1` and, on the thread's aggregate,
 `thread.moved-to-worktree@1` (the checkout it left, the new one, the
 branch, the captured head and trees) followed by `thread.updated@1` with
 the new checkout and branch. Any earlier failure removes the new worktree and

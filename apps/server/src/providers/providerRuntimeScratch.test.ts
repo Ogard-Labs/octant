@@ -197,7 +197,7 @@ describe.skipIf(process.platform === "win32")("thread runtime scratch", () => {
     writeFileSync(join(root, "beside.txt"), "beside");
 
     journal.emit(append("thread.updated@1", { thread: { id: archived, lifecycle: "archived" } }));
-    journal.emit(append("chat.deleted@1", { threadId: deleted }));
+    journal.emit(append("thread.text.deleted@1", { threadId: deleted }));
     journal.emit(
       append(PERSON_MEMORY_THREAD_UNTRACED, {
         threadId: marked,

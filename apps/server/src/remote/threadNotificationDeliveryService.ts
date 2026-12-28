@@ -266,7 +266,7 @@ const WatchWake = Schema.Struct({
 });
 
 function failedCheck(event: CommittedFact): ThreadNotificationFact | undefined {
-  if (event.eventName === "code.operation-event-recorded@1") {
+  if (event.eventName === "thread.checkout.operation-event-recorded@1") {
     const frame = read(TestResult, event.payload);
     const result = frame?.event.result;
     if (
@@ -283,8 +283,8 @@ function failedCheck(event: CommittedFact): ThreadNotificationFact | undefined {
     }
   }
   if (
-    event.eventName === "code.project-pull-request-watch-recorded@1" ||
-    event.eventName === "code.project-pull-request-watch-recorded@2"
+    event.eventName === "checkout.project-pull-request-watch-recorded@1" ||
+    event.eventName === "checkout.project-pull-request-watch-recorded@2"
   ) {
     const wake = read(WatchWake, event.payload);
     if (wake?.change.signals.some((signal) => signal.kind === "checks-failed")) {
@@ -359,7 +359,7 @@ function fact(
 /** The notification a committed event calls for, if any. */
 export function threadNotificationFactOf(event: CommittedFact): ThreadNotificationFact | undefined {
   switch (event.eventName) {
-    case "chat.attempt-updated@1": {
+    case "thread.text.attempt-updated@1": {
       const attempt = read(FolderlessAttemptUpdated, event.payload)?.attempt;
       if (attempt === undefined) return undefined;
       const kind = lifecycleKind(attempt.outcome);
@@ -378,13 +378,13 @@ export function threadNotificationFactOf(event: CommittedFact): ThreadNotificati
             }),
       };
     }
-    case "work.turn-updated@1": {
+    case "thread.folder.turn-updated@1": {
       const turn = read(FolderTurnUpdated, event.payload);
       // A fork's copy of a source turn finished nowhere; nobody is owed a push.
       if (turn === undefined || turn.carried === true) return undefined;
       return fact(turn.threadId, lifecycleKind(turn.status), turn.turnId);
     }
-    case "work.request-recorded@1": {
+    case "thread.folder.request-recorded@1": {
       const frame = read(WorkRequestRecorded, event.payload);
       if (frame === undefined || frame.kind !== "requested") return undefined;
       const kind =
@@ -400,12 +400,12 @@ export function threadNotificationFactOf(event: CommittedFact): ThreadNotificati
         kind === "approval-needed" ? "approval" : "question",
       );
     }
-    case "code.runtime-work-updated@1": {
+    case "thread.checkout.runtime-work-updated@1": {
       const work = read(CheckoutRuntimeWorkUpdated, event.payload)?.work;
       if (work === undefined || work.kind !== "provider-turn") return undefined;
       return fact(work.threadId, lifecycleKind(work.state), work.id);
     }
-    case "code.operation-event-recorded@1": {
+    case "thread.checkout.operation-event-recorded@1": {
       const frame = read(CodeOperationEventRecorded, event.payload);
       if (frame === undefined) return undefined;
       if (frame.event.kind === "input-requested") {

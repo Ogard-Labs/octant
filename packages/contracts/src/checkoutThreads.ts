@@ -2064,13 +2064,13 @@ export const CheckoutRuntimeWorkUpdated = Schema.Struct({
 export type CheckoutRuntimeWorkUpdated = typeof CheckoutRuntimeWorkUpdated.Type;
 
 export const CODE_EVENT_SCHEMAS = {
-  "code.settings-updated@1": CheckoutSettingsUpdated,
+  "checkout.settings-updated@1": CheckoutSettingsUpdated,
   "thread.created@1": CheckoutThreadCreated,
   "thread.updated@1": CheckoutThreadUpdated,
-  "code.checkout-observed@1": CodeCheckoutObserved,
-  "code.checkout-removed@1": CodeCheckoutRemoved,
-  "code.file-reference-updated@1": CodeFileReferenceUpdated,
-  "code.runtime-work-updated@1": CheckoutRuntimeWorkUpdated,
+  "checkout.observed@1": CodeCheckoutObserved,
+  "checkout.removed@1": CodeCheckoutRemoved,
+  "thread.checkout.file-reference-updated@1": CodeFileReferenceUpdated,
+  "thread.checkout.runtime-work-updated@1": CheckoutRuntimeWorkUpdated,
 } as const;
 
 export type CheckoutThreadPersistenceEventName = keyof typeof CODE_EVENT_SCHEMAS;
@@ -2923,7 +2923,7 @@ export function decodeCheckoutThreadPersistenceEventPayload(
   payload: unknown,
 ): unknown {
   switch (eventName) {
-    case "code.settings-updated@1":
+    case "checkout.settings-updated@1":
       return decodeCheckoutSettingsUpdated(payload);
     case "thread.created@1":
       // Replay must tolerate pre-outcome journals: decode through the
@@ -2931,13 +2931,13 @@ export function decodeCheckoutThreadPersistenceEventPayload(
       return decodePersistedCheckoutThreadCreated(payload);
     case "thread.updated@1":
       return decodePersistedCheckoutThreadUpdated(payload);
-    case "code.checkout-observed@1":
+    case "checkout.observed@1":
       return decodeCodeCheckoutObserved(payload);
-    case "code.checkout-removed@1":
+    case "checkout.removed@1":
       return decodeCodeCheckoutRemoved(payload);
-    case "code.file-reference-updated@1":
+    case "thread.checkout.file-reference-updated@1":
       return decodeCodeFileReferenceUpdated(payload);
-    case "code.runtime-work-updated@1":
+    case "thread.checkout.runtime-work-updated@1":
       return decodeCodeRuntimeWorkUpdated(payload);
     default:
       throw new Error("Unknown Code persistence event");

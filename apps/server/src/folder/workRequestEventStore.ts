@@ -15,7 +15,7 @@ import { Schema } from "effect";
 import type { Journal } from "../persistence/journal";
 import { ConcurrencyConflict } from "../persistence/journalErrors";
 
-export const WORK_REQUEST_RECORDED = "work.request-recorded@1";
+export const WORK_REQUEST_RECORDED = "thread.folder.request-recorded@1";
 export const MAX_WORK_REQUEST_REPLAY_LIMIT = 256;
 const JOURNAL_REPLAY_BATCH_SIZE = 1_000;
 const MAX_JOURNAL_SCAN_EVENTS = 100_000;
@@ -87,7 +87,7 @@ export type WorkRequestReplayAll =
 
 /**
  * Server-authoritative Work request event store. Appends one
- * `work.request-recorded@1` event per request transition; the aggregate is
+ * `thread.folder.request-recorded@1` event per request transition; the aggregate is
  * the request and the aggregate version is the request `version`, backing
  * optimistic concurrency on `expectedVersion`. Replay rebuilds the request
  * frames for a request idempotently so the projection can reconstruct

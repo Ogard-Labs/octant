@@ -198,7 +198,7 @@
 ## Data lifecycle
 
 - **Code check snoozes.** The host writes an indefinite Code snooze and
-  `code.check-wait-recorded@1` in one journal transaction. The snooze's
+  `thread.checkout.check-wait-recorded@1` in one journal transaction. The snooze's
   optional `checkWaitGeneration` is a fresh identifier for that choice,
   even for two choices at the same clock time. It selects the
   `code-check-wait` aggregate. Its payload holds only generation, owning
@@ -310,7 +310,7 @@
   refused that, below) is never purged: a thread-scoped purge refuses it as
   `invalid`, and a Project- or host-scoped purge passes over it. The one self-applying
   exception is startup journal compaction, which removes a
-  `code.checkout-observed@1` event only when the next event of the same
+  `checkout.observed@1` event only when the next event of the same
   checkout observes the identical state; it preserves every answer a
   projection, rebuild, subscription, or export can give and reports how many
   events it removed. It runs in one transaction per store, renumbers each

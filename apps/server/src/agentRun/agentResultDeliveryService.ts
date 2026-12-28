@@ -183,7 +183,7 @@ export class AgentResultDeliveryService {
     const candidates: ReadonlyArray<readonly [ThreadStream, string]> = (() => {
       if (
         event.aggregateType === THREAD_PROTOCOL.checkoutOperation &&
-        event.eventName === "code.operation-event-recorded@1"
+        event.eventName === "thread.checkout.operation-event-recorded@1"
       ) {
         try {
           const frame = decodeCodeOperationEventFrame(event.payload);

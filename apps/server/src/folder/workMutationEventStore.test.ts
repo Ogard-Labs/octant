@@ -91,7 +91,7 @@ function createdFrame(sequence: number): WorkArtifactMutationFrame {
 function createStore(): WorkMutationEventStore {
   const connection = openConnection();
   const registry = new EventRegistry().register(
-    "work.artifact-mutation-recorded@1",
+    "folder.artifact-mutation-recorded@1",
     1,
     Schema.Unknown,
   );

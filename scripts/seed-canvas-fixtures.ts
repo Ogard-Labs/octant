@@ -551,12 +551,12 @@ async function seedInto(input: {
       updatedAt: clock(),
     });
     persistence.journal.append({
-      aggregate: { aggregateType: "chat-settings", aggregateId: FOLDERLESS_SETTINGS_AGGREGATE_ID },
+      aggregate: { aggregateType: "text-settings", aggregateId: FOLDERLESS_SETTINGS_AGGREGATE_ID },
       expectedVersion: currentVersion,
       events: [
         {
           eventId: uuid(),
-          eventName: "chat.settings-updated@1",
+          eventName: "text.settings-updated@1",
           eventVersion: 1,
           correlationId: uuid(),
           actor: { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },

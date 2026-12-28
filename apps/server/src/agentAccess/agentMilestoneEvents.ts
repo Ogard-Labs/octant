@@ -507,7 +507,7 @@ function resolved(threadId: string, requestId: string, kind: "question" | "appro
 /** A stopped turn and the asks that stopped waiting, from the rows that record them. */
 function stoppedAndResolvedOf(row: EventEnvelope, earlier: EarlierRows): ReadonlyArray<Fact> {
   switch (row.eventName) {
-    case "chat.attempt-updated@1": {
+    case "thread.text.attempt-updated@1": {
       const attempt = read(FolderlessAttempt, row.payload)?.attempt;
       if (attempt === undefined) return [];
       const facts: Array<Fact> = (attempt.answeredQuestions ?? []).map((question) =>
@@ -531,14 +531,14 @@ function stoppedAndResolvedOf(row: EventEnvelope, earlier: EarlierRows): Readonl
       }
       return facts;
     }
-    case "work.turn-updated@1": {
+    case "thread.folder.turn-updated@1": {
       const turn = read(FolderTurn, row.payload);
       // A fork's copy of a source turn stopped nowhere.
       return turn === undefined || turn.carried === true || turn.status !== "cancelled"
         ? []
         : [stopped(turn.threadId, turn.turnId, "cancelled")];
     }
-    case "work.request-recorded@1": {
+    case "thread.folder.request-recorded@1": {
       const frame = read(WorkRequest, row.payload);
       if (
         frame === undefined ||
@@ -556,13 +556,13 @@ function stoppedAndResolvedOf(row: EventEnvelope, earlier: EarlierRows): Readonl
           ]
         : [];
     }
-    case "code.runtime-work-updated@1": {
+    case "thread.checkout.runtime-work-updated@1": {
       const work = read(CheckoutRuntimeWork, row.payload)?.work;
       return work === undefined || work.kind !== "provider-turn" || work.state !== "interrupted"
         ? []
         : [stopped(work.threadId, work.id, "interrupted")];
     }
-    case "code.operation-event-recorded@1": {
+    case "thread.checkout.operation-event-recorded@1": {
       const frame = read(CodeOperation, row.payload);
       if (frame === undefined) return [];
       return frame.event.kind === "input-settled"
@@ -602,7 +602,7 @@ function questionLeftOpen(
 ): string | undefined {
   for (let index = rows.length - 1; index >= 0; index -= 1) {
     const row = rows[index];
-    if (row?.eventName !== "chat.attempt-updated@1") continue;
+    if (row?.eventName !== "thread.text.attempt-updated@1") continue;
     const attempt = read(FolderlessAttempt, row.payload)?.attempt;
     if (attempt?.id === attemptId) return attempt.pendingQuestion?.requestId;
   }
@@ -611,7 +611,7 @@ function questionLeftOpen(
 
 /** A pull request watch's wake, or a wake-up that waited for a merge. */
 function wakeOf(row: EventEnvelope): ReadonlyArray<Fact> {
-  if (row.eventName === "code.project-pull-request-watch-recorded@1") {
+  if (row.eventName === "checkout.project-pull-request-watch-recorded@1") {
     const watch = read(WatchWoke, row.payload);
     if (watch === undefined) return [];
     const repository = `${watch.target.repositoryOwner}/${watch.target.repositoryName}`;

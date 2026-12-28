@@ -237,7 +237,7 @@ describe("FolderlessThreadProjection at scale", () => {
     connection
       .prepare(`
       WITH RECURSIVE rows(n) AS (SELECT ? UNION ALL SELECT n + 1 FROM rows WHERE n < ?)
-      INSERT INTO chat_turn_projection
+      INSERT INTO text_turn_projection
         (turn_id, thread_id, sequence, schema_version, turn_json, aggregate_version, created_at, last_sequence)
       SELECT 'turn-' || n, '82100000-0000-4000-8000-' || printf('%012d', n), 1, 1, '{}', 1, ?, n FROM rows
     `)
@@ -245,7 +245,7 @@ describe("FolderlessThreadProjection at scale", () => {
     connection
       .prepare(`
       WITH RECURSIVE rows(n) AS (SELECT ? UNION ALL SELECT n + 1 FROM rows WHERE n < ?)
-      INSERT INTO chat_attempt_projection
+      INSERT INTO text_attempt_projection
         (attempt_id, turn_id, thread_id, schema_version, attempt_json, aggregate_version, last_sequence)
       SELECT 'attempt-' || n, 'turn-' || n, '82100000-0000-4000-8000-' || printf('%012d', n), 1,
         '{"outcome":"completed"}', 1, n FROM rows
@@ -422,14 +422,14 @@ describe("FolderlessThreadProjection", () => {
     }
     connection
       .prepare(`
-      INSERT INTO chat_turn_projection
+      INSERT INTO text_turn_projection
         (turn_id, thread_id, sequence, schema_version, turn_json, aggregate_version, created_at, last_sequence)
       VALUES (?, ?, 1, 1, '{}', 1, ?, 3)
     `)
       .run(ids.turn, ids.threadB, now);
     connection.exec(`
       WITH RECURSIVE rows(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM rows WHERE n < 20000)
-      INSERT INTO chat_attempt_projection
+      INSERT INTO text_attempt_projection
         (attempt_id, turn_id, thread_id, schema_version, attempt_json, aggregate_version, last_sequence)
       SELECT 'archived-' || n, '${ids.turn}', '${ids.threadB}', 1,
         '{"outcome":"completed"}', 1, n + 3 FROM rows
@@ -452,14 +452,14 @@ describe("FolderlessThreadProjection", () => {
     // A metadata read must not visit the archived rows, irrespective of their count.
     // Check access paths rather than a machine-dependent wall-clock threshold.
     const historicalTables = [
-      "chat_turn_projection",
-      "chat_attempt_projection",
-      "chat_attachment_projection",
-      "chat_citation_projection",
+      "text_turn_projection",
+      "text_attempt_projection",
+      "text_attachment_projection",
+      "text_citation_projection",
       "thread_work_item_projection",
       "thread_follow_up_projection",
-      "chat_purge_projection",
-      "chat_turn_route_projection",
+      "text_purge_projection",
+      "text_turn_route_projection",
     ];
     for (const table of historicalTables) {
       expect(JSON.stringify(plan)).not.toMatch(new RegExp(`SCAN ${table}\\b`));
@@ -467,14 +467,14 @@ describe("FolderlessThreadProjection", () => {
     }
     connection
       .prepare(`
-      INSERT INTO chat_turn_projection
+      INSERT INTO text_turn_projection
         (turn_id, thread_id, sequence, schema_version, turn_json, aggregate_version, created_at, last_sequence)
       VALUES ('active-turn', ?, 1, 1, '{}', 1, ?, 30000)
     `)
       .run(ids.thread, now);
     connection
       .prepare(`
-      INSERT INTO chat_attempt_projection
+      INSERT INTO text_attempt_projection
         (attempt_id, turn_id, thread_id, schema_version, attempt_json, aggregate_version, last_sequence)
       VALUES ('active-attempt', 'active-turn', ?, 1, '{"outcome":"streaming"}', 1, 30001)
     `)
@@ -482,7 +482,7 @@ describe("FolderlessThreadProjection", () => {
     expect(readFolderlessThreadNavigation(connection)).toEqual([
       expect.objectContaining({ id: ids.thread, lastSequence: 30001, executing: true }),
     ]);
-    connection.exec(`UPDATE chat_attempt_projection
+    connection.exec(`UPDATE text_attempt_projection
       SET attempt_json = '{"outcome":"waiting"}', last_sequence = 30002
       WHERE attempt_id = 'active-attempt'`);
     expect(readFolderlessThreadNavigation(connection)).toEqual([
@@ -499,10 +499,10 @@ describe("FolderlessThreadProjection", () => {
     const contentDigest = digest(body);
 
     store.append({
-      aggregate: { aggregateType: "chat-settings", aggregateId: FOLDERLESS_SETTINGS_AGGREGATE_ID },
+      aggregate: { aggregateType: "text-settings", aggregateId: FOLDERLESS_SETTINGS_AGGREGATE_ID },
       expectedVersion: 0,
       events: [
-        pending("chat.settings-updated@1", {
+        pending("text.settings-updated@1", {
           kind: "settings-updated",
           settings: settings(),
         }),
@@ -523,7 +523,7 @@ describe("FolderlessThreadProjection", () => {
         aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
         expectedVersion: 1,
         events: [
-          pending("chat.turn-created@1", {
+          pending("thread.text.turn-created@1", {
             kind: "turn-created",
             turn: {
               id: ids.turn,
@@ -623,7 +623,7 @@ describe("FolderlessThreadProjection", () => {
       )
       .run(ids.thread);
     connection
-      .prepare("UPDATE chat_turn_projection SET schema_version = 2 WHERE turn_id = ?")
+      .prepare("UPDATE text_turn_projection SET schema_version = 2 WHERE turn_id = ?")
       .run(ids.turn);
     expect(() => readFolderlessThreadView(connection, decodeThreadId(ids.thread))).toThrow(
       "unsupported Chat projection schema version",
@@ -649,7 +649,7 @@ describe("FolderlessThreadProjection", () => {
         aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
         expectedVersion: 1,
         events: [
-          pending("chat.turn-created@1", {
+          pending("thread.text.turn-created@1", {
             kind: "turn-created",
             turn: {
               id: ids.turn,
@@ -687,7 +687,7 @@ describe("FolderlessThreadProjection", () => {
       aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 2,
       events: [
-        pending("chat.deletion-requested@1", {
+        pending("thread.text.deletion-requested@1", {
           kind: "deletion-requested",
           threadId: ids.thread,
           requestedAt: now,
@@ -697,7 +697,7 @@ describe("FolderlessThreadProjection", () => {
     connection
       .prepare(
         `
-          INSERT INTO chat_turn_route_projection (
+          INSERT INTO text_turn_route_projection (
             turn_id, thread_id, schema_version, decision_json, aggregate_version, decided_at, last_sequence
           ) VALUES (?, ?, ?, ?, ?, ?, ?)
         `,
@@ -719,7 +719,7 @@ describe("FolderlessThreadProjection", () => {
       aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 3,
       events: [
-        pending("chat.deleted@1", {
+        pending("thread.text.deleted@1", {
           kind: "deleted",
           threadId: ids.thread,
           deletedAt: "2026-07-19T12:05:00.000Z",
@@ -730,7 +730,7 @@ describe("FolderlessThreadProjection", () => {
     expect(readFolderlessContent(connection, ids.content)).toBeUndefined();
     expect(
       connection
-        .prepare("SELECT COUNT(*) AS count FROM chat_turn_route_projection WHERE thread_id = ?")
+        .prepare("SELECT COUNT(*) AS count FROM text_turn_route_projection WHERE thread_id = ?")
         .get(ids.thread),
     ).toEqual({ count: 0 });
     expect(readThreadsWithoutFolder(connection)).toHaveLength(0);
@@ -741,7 +741,7 @@ describe("FolderlessThreadProjection", () => {
     expect(
       connection
         .prepare(
-          "SELECT state, requested_at, completed_at FROM chat_purge_projection WHERE thread_id = ?",
+          "SELECT state, requested_at, completed_at FROM text_purge_projection WHERE thread_id = ?",
         )
         .get(ids.thread),
     ).toEqual({
@@ -758,13 +758,13 @@ describe("FolderlessThreadProjection", () => {
     expect(readFolderlessContent(connection, ids.content)).toBeUndefined();
     expect(
       connection
-        .prepare("SELECT COUNT(*) AS count FROM chat_turn_route_projection WHERE thread_id = ?")
+        .prepare("SELECT COUNT(*) AS count FROM text_turn_route_projection WHERE thread_id = ?")
         .get(ids.thread),
     ).toEqual({ count: 0 });
     connection.close();
   });
 
-  it("purges chat_turn_route_projection rows when a thread is deleted", () => {
+  it("purges text_turn_route_projection rows when a thread is deleted", () => {
     const connection = openConnection();
     const store = journal(connection);
 
@@ -777,7 +777,7 @@ describe("FolderlessThreadProjection", () => {
     connection
       .prepare(
         `
-          INSERT INTO chat_turn_route_projection (
+          INSERT INTO text_turn_route_projection (
             turn_id, thread_id, schema_version, decision_json, aggregate_version, decided_at, last_sequence
           ) VALUES (?, ?, ?, ?, ?, ?, ?)
         `,
@@ -809,7 +809,7 @@ describe("FolderlessThreadProjection", () => {
     const routeCount = () =>
       (
         connection
-          .prepare("SELECT COUNT(*) AS count FROM chat_turn_route_projection WHERE thread_id = ?")
+          .prepare("SELECT COUNT(*) AS count FROM text_turn_route_projection WHERE thread_id = ?")
           .get(ids.thread) as { readonly count: number }
       ).count;
     expect(routeCount()).toBe(1);
@@ -872,7 +872,7 @@ describe("FolderlessThreadProjection", () => {
         aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
         expectedVersion: 1,
         events: [
-          pending("chat.turn-created@1", {
+          pending("thread.text.turn-created@1", {
             kind: "turn-created",
             turn: {
               id: ids.turn,
@@ -909,7 +909,7 @@ describe("FolderlessThreadProjection", () => {
       aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 2,
       events: [
-        pending("chat.attempt-updated@1", {
+        pending("thread.text.attempt-updated@1", {
           kind: "attempt-updated",
           attempt: { ...attempt, outcome: "completed" },
         }),
@@ -974,7 +974,7 @@ describe("FolderlessThreadProjection", () => {
         aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
         expectedVersion: 1,
         events: [
-          pending("chat.turn-created@1", {
+          pending("thread.text.turn-created@1", {
             kind: "turn-created",
             turn: {
               id: ids.turn,
@@ -1011,7 +1011,7 @@ describe("FolderlessThreadProjection", () => {
       aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 2,
       events: [
-        pending("chat.attempt-updated@1", {
+        pending("thread.text.attempt-updated@1", {
           kind: "attempt-updated",
           attempt: { ...attempt, outcome: "completed" },
         }),
@@ -1045,7 +1045,7 @@ describe("FolderlessThreadProjection", () => {
           aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
           expectedVersion: 1,
           events: [
-            pending("chat.turn-created@1", {
+            pending("thread.text.turn-created@1", {
               kind: "turn-created",
               turn: {
                 id: ids.turn,
@@ -1155,7 +1155,7 @@ describe("FolderlessThreadProjection", () => {
         aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
         expectedVersion: 1,
         events: [
-          pending("chat.turn-created@1", {
+          pending("thread.text.turn-created@1", {
             kind: "turn-created",
             turn: {
               id: ids.turn,
@@ -1205,7 +1205,7 @@ describe("FolderlessThreadProjection", () => {
       aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 2,
       events: [
-        pending("chat.attempt-updated@1", {
+        pending("thread.text.attempt-updated@1", {
           kind: "attempt-updated",
           attempt: {
             id: ids.retryAttempt,
@@ -1269,7 +1269,7 @@ describe("FolderlessThreadProjection", () => {
         aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
         expectedVersion: 1,
         events: [
-          pending("chat.turn-created@1", {
+          pending("thread.text.turn-created@1", {
             kind: "turn-created",
             turn: {
               id: ids.turn,
@@ -1315,7 +1315,7 @@ describe("FolderlessThreadProjection", () => {
           aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
           expectedVersion: 2 + index,
           events: [
-            pending("chat.attempt-updated@1", {
+            pending("thread.text.attempt-updated@1", {
               kind: "attempt-updated",
               attempt: { ...attempt, outcome: "streaming" },
             }),
@@ -1348,7 +1348,7 @@ describe("FolderlessThreadProjection", () => {
     expect(
       connection
         .prepare(
-          "SELECT COUNT(*) AS count FROM chat_transcript_search_projection WHERE turn_id = ?",
+          "SELECT COUNT(*) AS count FROM text_transcript_search_projection WHERE turn_id = ?",
         )
         .get(ids.turn),
     ).toEqual({ count: 4 });
@@ -1375,7 +1375,7 @@ describe("FolderlessThreadProjection", () => {
         aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
         expectedVersion: 2 + deltas.length,
         events: [
-          pending("chat.attempt-updated@1", {
+          pending("thread.text.attempt-updated@1", {
             kind: "attempt-updated",
             attempt: {
               ...attempt,
@@ -1472,7 +1472,7 @@ describe("FolderlessThreadProjection", () => {
 
     // An attachment's file name joins its turn's prompt; a purged one leaves it.
     const attachment = (status: "finalized" | "purged") =>
-      pending("chat.attachment-updated@1", {
+      pending("thread.text.attachment-updated@1", {
         kind: "attachment-updated",
         attachment: {
           id: "82000000-0000-4000-8000-000000000070",
@@ -1507,7 +1507,7 @@ describe("FolderlessThreadProjection", () => {
       aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 6 + deltas.length,
       events: [
-        pending("chat.deleted@1", { kind: "deleted", threadId: ids.thread, deletedAt: now }),
+        pending("thread.text.deleted@1", { kind: "deleted", threadId: ids.thread, deletedAt: now }),
       ],
     });
     flushDerivedViews(connection);
@@ -1552,7 +1552,7 @@ describe("FolderlessThreadProjection", () => {
         aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
         expectedVersion: 1,
         events: [
-          pending("chat.turn-created@1", {
+          pending("thread.text.turn-created@1", {
             kind: "turn-created",
             turn: {
               id: ids.turn,
@@ -1588,7 +1588,7 @@ describe("FolderlessThreadProjection", () => {
         aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
         expectedVersion: 2,
         events: [
-          pending("chat.attempt-updated@1", {
+          pending("thread.text.attempt-updated@1", {
             kind: "attempt-updated",
             attempt: {
               ...queuedAttempt,
@@ -1619,7 +1619,7 @@ describe("FolderlessThreadProjection", () => {
           aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
           expectedVersion: 3 + index,
           events: [
-            pending("chat.attempt-response-appended@1", {
+            pending("thread.text.attempt-response-appended@1", {
               kind: "attempt-response-appended",
               threadId: ids.thread,
               turnId: ids.turn,
@@ -1658,7 +1658,7 @@ describe("FolderlessThreadProjection", () => {
     expect(
       connection
         .prepare(
-          "SELECT COUNT(*) AS count FROM chat_transcript_search_projection WHERE turn_id = ?",
+          "SELECT COUNT(*) AS count FROM text_transcript_search_projection WHERE turn_id = ?",
         )
         .get(ids.turn),
     ).toEqual({ count: 4 });
@@ -1728,7 +1728,7 @@ describe("FolderlessThreadProjection", () => {
         aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
         expectedVersion: 1,
         events: [
-          pending("chat.turn-created@1", {
+          pending("thread.text.turn-created@1", {
             kind: "turn-created",
             turn: {
               id: ids.turn,
@@ -1768,7 +1768,7 @@ describe("FolderlessThreadProjection", () => {
           aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
           expectedVersion: 1 + index,
           events: [
-            pending("chat.attempt-response-appended@1", {
+            pending("thread.text.attempt-response-appended@1", {
               kind: "attempt-response-appended",
               threadId: ids.thread,
               turnId: ids.turn,
@@ -1799,7 +1799,7 @@ describe("FolderlessThreadProjection", () => {
       aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 2 + deltaCount,
       events: [
-        pending("chat.attempt-updated@1", {
+        pending("thread.text.attempt-updated@1", {
           kind: "attempt-updated",
           attempt: { ...attempt, outcome: "completed", responseRefs: streamedIds.map(reference) },
         }),
@@ -1833,7 +1833,7 @@ describe("FolderlessThreadProjection", () => {
         aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
         expectedVersion: 1,
         events: [
-          pending("chat.turn-created@1", {
+          pending("thread.text.turn-created@1", {
             kind: "turn-created",
             turn: {
               id: ids.turn,
@@ -1879,7 +1879,7 @@ describe("FolderlessThreadProjection", () => {
       aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 2,
       events: [
-        pending("chat.attempt-updated@1", {
+        pending("thread.text.attempt-updated@1", {
           kind: "attempt-updated",
           attempt: {
             id: ids.attempt,
@@ -1898,7 +1898,7 @@ describe("FolderlessThreadProjection", () => {
         }),
       ],
     });
-    const appended = pending("chat.attempt-response-appended@1", {
+    const appended = pending("thread.text.attempt-response-appended@1", {
       kind: "attempt-response-appended",
       threadId: ids.thread,
       turnId: ids.turn,
@@ -1931,7 +1931,7 @@ describe("FolderlessThreadProjection", () => {
         aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
         expectedVersion: aggregateVersion,
         events: [
-          pending("chat.attempt-tool-step@1", {
+          pending("thread.text.attempt-tool-step@1", {
             kind: "attempt-tool-step",
             threadId: ids.thread,
             turnId: ids.turn,
@@ -1949,7 +1949,7 @@ describe("FolderlessThreadProjection", () => {
       aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 6,
       events: [
-        pending("chat.attempt-tool-step@1", {
+        pending("thread.text.attempt-tool-step@1", {
           kind: "attempt-tool-step",
           threadId: ids.thread,
           turnId: ids.turn,
@@ -1964,7 +1964,7 @@ describe("FolderlessThreadProjection", () => {
       aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 7,
       events: [
-        pending("chat.attempt-updated@1", {
+        pending("thread.text.attempt-updated@1", {
           kind: "attempt-updated",
           attempt: {
             id: ids.attempt,
@@ -1990,8 +1990,8 @@ describe("FolderlessThreadProjection", () => {
       .replay({ afterSequence: 0, limit: 100 } as never)
       .filter(
         (entry) =>
-          entry.eventName === "chat.attempt-response-appended@1" ||
-          entry.eventName === "chat.attempt-tool-step@1",
+          entry.eventName === "thread.text.attempt-response-appended@1" ||
+          entry.eventName === "thread.text.attempt-tool-step@1",
       );
     // Applied twice, as a replay over a projection that is already ahead does.
     for (const envelope of [...envelopes, ...envelopes]) projection.apply(connection, envelope);
@@ -2003,7 +2003,7 @@ describe("FolderlessThreadProjection", () => {
 
     const snapshot = store
       .replay({ afterSequence: 0, limit: 100 } as never)
-      .filter((entry) => entry.eventName === "chat.attempt-updated@1")
+      .filter((entry) => entry.eventName === "thread.text.attempt-updated@1")
       .at(-1);
     if (snapshot === undefined) throw new Error("expected the attempt snapshot event");
     projection.apply(connection, snapshot);
@@ -2039,7 +2039,7 @@ describe("FolderlessThreadProjection", () => {
         aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
         expectedVersion: 1,
         events: [
-          pending("chat.turn-created@1", {
+          pending("thread.text.turn-created@1", {
             kind: "turn-created",
             turn: {
               id: ids.turn,
@@ -2085,7 +2085,7 @@ describe("FolderlessThreadProjection", () => {
       aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 2,
       events: [
-        pending("chat.turn-loop-noticed@1", {
+        pending("thread.text.turn-loop-noticed@1", {
           kind: "turn-loop-noticed",
           threadId: ids.thread,
           turnId: ids.turn,
@@ -2100,7 +2100,7 @@ describe("FolderlessThreadProjection", () => {
       aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 3,
       events: [
-        pending("chat.turn-stall-noticed@1", {
+        pending("thread.text.turn-stall-noticed@1", {
           kind: "turn-stall-noticed",
           threadId: ids.thread,
           turnId: ids.turn,
@@ -2114,7 +2114,7 @@ describe("FolderlessThreadProjection", () => {
       aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 4,
       events: [
-        pending("chat.turn-loop-stopped@1", {
+        pending("thread.text.turn-loop-stopped@1", {
           kind: "turn-loop-stopped",
           threadId: ids.thread,
           turnId: ids.turn,
@@ -2167,7 +2167,7 @@ describe("FolderlessThreadProjection", () => {
         aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
         expectedVersion: 1,
         events: [
-          pending("chat.turn-created@1", {
+          pending("thread.text.turn-created@1", {
             kind: "turn-created",
             turn: {
               id: ids.turn,
@@ -2213,7 +2213,7 @@ describe("FolderlessThreadProjection", () => {
       aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
       expectedVersion: 2,
       events: [
-        pending("chat.attempt-updated@1", {
+        pending("thread.text.attempt-updated@1", {
           kind: "attempt-updated",
           attempt: {
             id: ids.attempt,
@@ -2232,7 +2232,7 @@ describe("FolderlessThreadProjection", () => {
         }),
       ],
     });
-    const appended = pending("chat.attempt-response-appended@1", {
+    const appended = pending("thread.text.attempt-response-appended@1", {
       kind: "attempt-response-appended",
       threadId: ids.thread,
       turnId: ids.turn,
@@ -2262,7 +2262,7 @@ describe("FolderlessThreadProjection", () => {
 
     const envelope = store
       .replay({ afterSequence: 0, limit: 100 } as never)
-      .find((entry) => entry.eventName === "chat.attempt-response-appended@1");
+      .find((entry) => entry.eventName === "thread.text.attempt-response-appended@1");
     if (envelope === undefined) throw new Error("appended event must be journaled");
     projection.apply(connection, envelope);
 
@@ -2549,7 +2549,7 @@ describe("FolderlessThreadProjection", () => {
             aggregate: { aggregateType: "thread.text", aggregateId: ids.thread },
             expectedVersion: index + 1,
             events: [
-              pending("chat.turn-created@1", {
+              pending("thread.text.turn-created@1", {
                 kind: "turn-created",
                 turn: {
                   id: turnId(index),
@@ -2671,7 +2671,7 @@ describe("FolderlessThreadProjection", () => {
       });
       connection
         .prepare(
-          "UPDATE chat_turn_projection SET turn_json = json_set(turn_json, '$.rewound', json(?)) WHERE turn_id = ?",
+          "UPDATE text_turn_projection SET turn_json = json_set(turn_json, '$.rewound', json(?)) WHERE turn_id = ?",
         )
         .run(
           JSON.stringify({ rewindId: "86000000-0000-4000-8000-000000000001", rewoundAt: now }),
@@ -2696,22 +2696,22 @@ describe("FolderlessThreadProjection", () => {
         const turn = JSON.parse(
           (
             failedLast
-              .prepare("SELECT turn_json FROM chat_turn_projection WHERE turn_id = ?")
+              .prepare("SELECT turn_json FROM text_turn_projection WHERE turn_id = ?")
               .get(turnId(2)) as { readonly turn_json: string }
           ).turn_json,
         ) as { attempts: Array<Record<string, unknown>> };
         const retry = { ...turn.attempts[0], id, outcome };
         failedLast
           .prepare(
-            "UPDATE chat_turn_projection SET turn_json = json_insert(turn_json, '$.attempts[#]', json(?)) WHERE turn_id = ?",
+            "UPDATE text_turn_projection SET turn_json = json_insert(turn_json, '$.attempts[#]', json(?)) WHERE turn_id = ?",
           )
           .run(JSON.stringify(retry), turnId(2));
         failedLast
           .prepare(
-            `INSERT INTO chat_attempt_projection
+            `INSERT INTO text_attempt_projection
                (attempt_id, turn_id, thread_id, schema_version, attempt_json, aggregate_version, last_sequence)
              SELECT ?, turn_id, thread_id, schema_version, json(?), aggregate_version, last_sequence
-             FROM chat_attempt_projection WHERE attempt_id = ?`,
+             FROM text_attempt_projection WHERE attempt_id = ?`,
           )
           .run(id, JSON.stringify(retry), "85000000-0000-4000-8000-000000000002");
       };
@@ -2738,7 +2738,7 @@ describe("FolderlessThreadProjection", () => {
       });
       editedAway
         .prepare(
-          "UPDATE chat_turn_projection SET turn_json = json_set(turn_json, '$.rewound', json(?)) WHERE turn_id = ?",
+          "UPDATE text_turn_projection SET turn_json = json_set(turn_json, '$.rewound', json(?)) WHERE turn_id = ?",
         )
         .run(
           JSON.stringify({ rewindId: "86000000-0000-4000-8000-000000000002", rewoundAt: now }),
@@ -2758,7 +2758,7 @@ describe("FolderlessThreadProjection", () => {
       });
       twoFailed
         .prepare(
-          "UPDATE chat_turn_projection SET turn_json = json_set(turn_json, '$.rewound', json(?)) WHERE turn_id = ?",
+          "UPDATE text_turn_projection SET turn_json = json_set(turn_json, '$.rewound', json(?)) WHERE turn_id = ?",
         )
         .run(
           JSON.stringify({ rewindId: "86000000-0000-4000-8000-000000000003", rewoundAt: now }),
@@ -2805,7 +2805,7 @@ describe("FolderlessThreadProjection", () => {
       // Remove the earlier bodies: a read that touched them would fail.
       for (let index = 0; index < 7; index += 1) {
         connection
-          .prepare("DELETE FROM chat_content_store WHERE content_id IN (?, ?)")
+          .prepare("DELETE FROM text_content_store WHERE content_id IN (?, ?)")
           .run(contentId(index, "user"), contentId(index, "assistant"));
       }
       expect(() => readFolderlessThreadView(connection, threadId)).toThrow();
@@ -2909,7 +2909,7 @@ describe("FolderlessThreadProjection", () => {
       const insertAttachment = (id: string, turn: number | undefined) =>
         connection
           .prepare(
-            `INSERT INTO chat_attachment_projection (
+            `INSERT INTO text_attachment_projection (
                attachment_id, thread_id, turn_id, schema_version, attachment_json,
                aggregate_version, last_sequence
              ) VALUES (?, ?, ?, 1, ?, 1, 1)`,
@@ -2935,7 +2935,7 @@ describe("FolderlessThreadProjection", () => {
       const citationId = "87000000-0000-4000-8000-000000000001";
       connection
         .prepare(
-          `INSERT INTO chat_citation_projection (
+          `INSERT INTO text_citation_projection (
              citation_id, thread_id, turn_id, attempt_id, schema_version, citation_json,
              aggregate_version, last_sequence
            ) VALUES (?, ?, ?, ?, 1, ?, 1, 1)`,
@@ -2964,7 +2964,7 @@ describe("FolderlessThreadProjection", () => {
       const insertDecision = (decisionTurnId: string) =>
         connection
           .prepare(
-            `INSERT INTO chat_turn_route_projection (
+            `INSERT INTO text_turn_route_projection (
                turn_id, thread_id, schema_version, decision_json, aggregate_version,
                decided_at, last_sequence
              ) VALUES (?, ?, 1, ?, 1, ?, 1)`,

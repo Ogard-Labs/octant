@@ -160,11 +160,11 @@ export class ThreadMessageQueueProjection implements Projection {
     if (event.eventVersion !== 1) return;
     if (
       event.eventName === THREAD_RETENTION_EVENT_NAMES.threadPurged ||
-      event.eventName === "chat.deleted@1"
+      event.eventName === "thread.text.deleted@1"
     ) {
       activeScopesByConnection.delete(connection);
       const p =
-        event.eventName === "chat.deleted@1"
+        event.eventName === "thread.text.deleted@1"
           ? {
               mode: THREAD_ROUTE.text,
               threadId: decodeFolderlessThreadDeleted(event.payload).threadId,
@@ -233,7 +233,7 @@ export function isQueuePurged(
   return (
     (scope.mode === THREAD_ROUTE.text &&
       connection
-        .prepare("SELECT 1 FROM chat_purge_projection WHERE thread_id=? AND state='completed'")
+        .prepare("SELECT 1 FROM text_purge_projection WHERE thread_id=? AND state='completed'")
         .get(scope.threadId) !== undefined) ||
     connection
       .prepare("SELECT 1 FROM thread_message_queue_deleted WHERE queue_id=?")

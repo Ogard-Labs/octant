@@ -573,7 +573,7 @@ export type SetFolderThreadCoordinatorWakeCommand =
 
 /** Durable aggregate holding one active folder Project's lasting conversation binding. */
 export const FOLDER_PROJECT_CONVERSATION_AGGREGATE_TYPE = "work-project-conversation";
-export const FOLDER_PROJECT_CONVERSATION_BOUND_EVENT = "work.project-conversation-bound@1";
+export const FOLDER_PROJECT_CONVERSATION_BOUND_EVENT = "folder.project-conversation-bound@1";
 
 export const FolderProjectConversationBound = Schema.Struct({
   projectId: ProjectId,

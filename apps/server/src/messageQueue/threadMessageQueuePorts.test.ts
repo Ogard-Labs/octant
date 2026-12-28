@@ -331,14 +331,14 @@ describe("queued turn admission", () => {
       };
       persistence.journal.append({
         aggregate: {
-          aggregateType: "chat-settings",
+          aggregateType: "text-settings",
           aggregateId: FOLDERLESS_SETTINGS_AGGREGATE_ID,
         },
         expectedVersion: 0,
         events: [
           {
             eventId: randomUUID(),
-            eventName: "chat.settings-updated@1",
+            eventName: "text.settings-updated@1",
             eventVersion: 1,
             correlationId: randomUUID(),
             actor: { kind: "system", actorId: windowId },
@@ -720,7 +720,7 @@ describe("queued turn admission", () => {
             aggregateType: "code-operation",
             aggregateId: codeOperationId,
             aggregateVersion: sequence,
-            eventName: "code.operation-event-recorded@1",
+            eventName: "thread.checkout.operation-event-recorded@1",
             eventVersion: 1,
             hostId: "local",
             correlationId: messageId,
@@ -1444,7 +1444,7 @@ describe("a checkout turn parked because its saved session could not be resumed"
       aggregateType: "code-operation",
       aggregateId: operationId,
       aggregateVersion: sequence,
-      eventName: "code.operation-event-recorded@1",
+      eventName: "thread.checkout.operation-event-recorded@1",
       eventVersion: 1,
       hostId: "local",
       correlationId: operationId,

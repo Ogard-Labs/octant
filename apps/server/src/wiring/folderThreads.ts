@@ -3840,7 +3840,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
             .prepare(`
           SELECT 1 FROM event_journal AS event,
             json_each(event.payload_json, '$.event.attachments') AS attachment
-          WHERE event.event_name = 'code.operation-event-recorded@1'
+          WHERE event.event_name = 'thread.checkout.operation-event-recorded@1'
             AND json_extract(event.payload_json, '$.threadId') = ?
             AND json_extract(event.payload_json, '$.event.kind') = 'conversation-turn-started'
             AND json_extract(attachment.value, '$.attachmentId') = ? LIMIT 1

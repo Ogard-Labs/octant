@@ -342,7 +342,7 @@ function heldFolderTurnLevel(
       afterVersion: 0,
       limit: 1,
     })
-    .find((event) => event.eventName === "work.turn-accepted@1");
+    .find((event) => event.eventName === "thread.folder.turn-accepted@1");
   const payload = accepted?.payload;
   if (typeof payload !== "object" || payload === null || !("access" in payload)) return undefined;
   const access = decodeFolderThreadAccess(payload.access);
@@ -531,7 +531,7 @@ function heldCheckoutTurn(
     limit: 256,
   });
   for (const committed of first) {
-    if (committed.eventName !== "code.operation-event-recorded@1") continue;
+    if (committed.eventName !== "thread.checkout.operation-event-recorded@1") continue;
     const frame = decodeCodeOperationEventFrame(committed.payload);
     if (frame.event.kind !== "conversation-turn-started") continue;
     if (frame.event.autoApprove === undefined) return undefined;

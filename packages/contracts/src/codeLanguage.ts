@@ -495,10 +495,10 @@ export type CodeLanguageApprovalResult = typeof CodeLanguageApprovalResult.Type;
 export const CODE_LANGUAGE_SERVER_APPROVAL_AGGREGATE = "code-language-server-approval";
 export const CODE_LANGUAGE_SERVER_EGRESS_AGGREGATE = "code-language-server-egress";
 export const CODE_LANGUAGE_SERVER_EVENT_NAMES = {
-  approvalGranted: "code.language-server-approval-granted@1",
-  egressLaunchStarted: "code.language-server-egress-launch-started@1",
-  egressDecisionsRecorded: "code.language-server-egress-decisions-recorded@1",
-  egressLaunchSummarized: "code.language-server-egress-launch-summarized@1",
+  approvalGranted: "checkout.language-server-approval-granted@1",
+  egressLaunchStarted: "checkout.language-server-egress-launch-started@1",
+  egressDecisionsRecorded: "checkout.language-server-egress-decisions-recorded@1",
+  egressLaunchSummarized: "checkout.language-server-egress-launch-summarized@1",
 } as const;
 
 /**

@@ -616,7 +616,7 @@ describe("CheckoutThreadService reads", () => {
       expect.objectContaining({
         aggregate: { aggregateType: "code-checkout", aggregateId: ids.checkout },
         expectedVersion: 0,
-        events: [expect.objectContaining({ eventName: "code.checkout-observed@1" })],
+        events: [expect.objectContaining({ eventName: "checkout.observed@1" })],
       }),
     );
     expect(result.checkouts).toContainEqual(checkout);
@@ -668,7 +668,7 @@ describe("CheckoutThreadService reads", () => {
 
     expect(fixture.persistence.journal.append).toHaveBeenCalledWith(
       expect.objectContaining({
-        events: [expect.objectContaining({ eventName: "code.checkout-observed@1" })],
+        events: [expect.objectContaining({ eventName: "checkout.observed@1" })],
       }),
     );
     expect(result.checkouts).toContainEqual(
@@ -692,7 +692,7 @@ describe("CheckoutThreadService reads", () => {
     });
     expect(fixture.persistence.journal.append).toHaveBeenCalledWith(
       expect.objectContaining({
-        events: [expect.objectContaining({ eventName: "code.checkout-observed@1" })],
+        events: [expect.objectContaining({ eventName: "checkout.observed@1" })],
       }),
     );
   });
@@ -778,7 +778,7 @@ describe("CheckoutThreadService reads", () => {
       expect.objectContaining({
         events: [
           expect.objectContaining({
-            eventName: "code.checkout-observed@1",
+            eventName: "checkout.observed@1",
             payload: expect.objectContaining({
               checkout: expect.objectContaining({ id: ids.checkout, availability: "available" }),
             }),
@@ -1704,7 +1704,7 @@ describe("CheckoutThreadService reads", () => {
         expectedVersion: 0,
         events: [
           expect.objectContaining({
-            eventName: "code.checkout-observed@1",
+            eventName: "checkout.observed@1",
             payload: {
               kind: "checkout-observed",
               checkout: expect.objectContaining({
@@ -3386,7 +3386,7 @@ describe("CheckoutThreadService commands", () => {
       expect.objectContaining({
         aggregate: { aggregateType: "code-project-conversation", aggregateId: ids.project },
         expectedVersion: 0,
-        events: [expect.objectContaining({ eventName: "code.project-conversation-bound@1" })],
+        events: [expect.objectContaining({ eventName: "checkout.project-conversation-bound@1" })],
       }),
     );
 
@@ -3604,7 +3604,7 @@ describe("CheckoutThreadService commands", () => {
         kind: "thread-created",
         thread: planner,
       });
-      append("code-planner", ids.project, 0, "code.planner-designation-updated@1", {
+      append("code-planner", ids.project, 0, "checkout.planner-designation-updated@1", {
         kind: "planner-designation-updated",
         designation: {
           kind: "designated",
@@ -3613,7 +3613,7 @@ describe("CheckoutThreadService commands", () => {
           designatedAt: now,
         },
       });
-      append("code-planner-proposal", operationId, 0, "code.planner-proposal-updated@1", {
+      append("code-planner-proposal", operationId, 0, "checkout.planner-proposal-updated@1", {
         kind: "planner-proposal-updated",
         proposal: {
           id: operationId,
@@ -3644,7 +3644,7 @@ describe("CheckoutThreadService commands", () => {
         [],
       );
       const observe = (version: number, state: string) =>
-        append("code-runtime", operationId, version, "code.runtime-work-updated@1", {
+        append("code-runtime", operationId, version, "thread.checkout.runtime-work-updated@1", {
           kind: "runtime-work-updated",
           work: {
             id: operationId,
@@ -3677,7 +3677,7 @@ describe("CheckoutThreadService commands", () => {
       // row, so the row still carries the time that turn moved it.
       const conversationTurn = randomUUID();
       const turnedAt = "2026-07-21T08:00:00.000Z";
-      append("code-operation", conversationTurn, 0, "code.operation-event-recorded@1", {
+      append("code-operation", conversationTurn, 0, "thread.checkout.operation-event-recorded@1", {
         threadId: first.thread.id,
         operationId: conversationTurn,
         cursor: 1,
@@ -3720,12 +3720,12 @@ describe("CheckoutThreadService commands", () => {
       const conclusion = "Blocked until the Windows signing key is available.";
       const body = "Ran the updater checks. ".repeat(45) + conclusion;
       host.connection
-        .prepare(`INSERT INTO code_transcript_search_projection
+        .prepare(`INSERT INTO checkout_transcript_search_projection
         (operation_id,content_role,thread_id,start_sequence,part_count,rewound,body_text,search_text,last_sequence)
         VALUES (?,'assistant',?,1,1,0,'','',1)`)
         .run(operationId, worker.id);
       host.connection
-        .prepare(`INSERT INTO code_transcript_reply_part_projection
+        .prepare(`INSERT INTO checkout_transcript_reply_part_projection
         (operation_id,sequence,thread_id,body_text,search_text) VALUES (?,1,?,?,?)`)
         .run(operationId, worker.id, body, body.toLowerCase());
       expect(await report()).toMatchObject({
@@ -3751,7 +3751,7 @@ describe("CheckoutThreadService commands", () => {
       });
       for (let index = 0; index < 26; index += 1) {
         const id = randomUUID();
-        append("code-runtime", id, 0, "code.runtime-work-updated@1", {
+        append("code-runtime", id, 0, "thread.checkout.runtime-work-updated@1", {
           kind: "runtime-work-updated",
           work: { id, threadId: worker.id, kind: "provider-turn", state: "failed", updatedAt: now },
         });
@@ -3786,7 +3786,9 @@ describe("CheckoutThreadService commands", () => {
         projectReportCount: 27,
       });
       host.connection
-        .prepare("UPDATE code_transcript_search_projection SET rewound = 1 WHERE operation_id = ?")
+        .prepare(
+          "UPDATE checkout_transcript_search_projection SET rewound = 1 WHERE operation_id = ?",
+        )
         .run(operationId);
       expect(await conversationActivity()).toMatchObject({
         projectReportSequence: newestSequence,
@@ -3897,7 +3899,7 @@ describe("CheckoutThreadService commands", () => {
         expectedVersion: 0,
         events: [
           expect.objectContaining({
-            eventName: "code.checkout-observed@1",
+            eventName: "checkout.observed@1",
             payload: { kind: "checkout-observed", checkout },
           }),
         ],
@@ -3978,11 +3980,11 @@ describe("CheckoutThreadService commands", () => {
     expect(fixture.persistence.journal.append).toHaveBeenCalledWith(
       expect.objectContaining({
         aggregate: {
-          aggregateType: "code-settings",
+          aggregateType: "checkout-settings",
           aggregateId: "00000000-0000-4000-8000-000000000020",
         },
         expectedVersion: 0,
-        events: [expect.objectContaining({ eventName: "code.settings-updated@1" })],
+        events: [expect.objectContaining({ eventName: "checkout.settings-updated@1" })],
       }),
     );
   });
@@ -4353,7 +4355,7 @@ describe("CheckoutThreadService commands", () => {
       await fixture.service.execute(ids.window, command, undefined, context);
       return fixture.persistence.journal.append.mock.calls
         .flatMap(([request]) => request.events)
-        .find((event: { eventName: string }) => event.eventName === "code.settings-updated@1");
+        .find((event: { eventName: string }) => event.eventName === "checkout.settings-updated@1");
     };
     expect(await actorOf()).toMatchObject({
       actor: { kind: "local-user" },
@@ -5846,7 +5848,7 @@ describe("CheckoutThreadService commands", () => {
       expect(await changesBy({ actor: device })).toEqual([
         ["thread.updated@1", device],
         ["guardrail.level-lowered@1", device],
-        ["code.settings-updated@1", device],
+        ["checkout.settings-updated@1", device],
         ["guardrail.level-lowered@1", device],
       ]);
       expect((await changesBy()).map(([, actor]) => actor)).toEqual(
@@ -6802,7 +6804,7 @@ describe("CheckoutThreadService commands", () => {
         query.aggregateType === "code-project-conversation"
           ? [
               {
-                eventName: "code.project-conversation-bound@1",
+                eventName: "checkout.project-conversation-bound@1",
                 payload: { projectId: ids.project, threadId: ids.thread },
               },
             ]
@@ -7778,7 +7780,7 @@ describe("CheckoutThreadService managed thread creation", () => {
     const appended = fixture.persistence.journal.append.mock.calls.map(
       (call) => (call[0] as { events: { eventName: string }[] }).events[0]!.eventName,
     );
-    expect(appended).toEqual(["code.checkout-observed@1", "thread.created@1"]);
+    expect(appended).toEqual(["checkout.observed@1", "thread.created@1"]);
   });
 
   it("journals the review flow a coordinator's start named on the worker with its lineage, and none on a thread with no coordinator", async () => {
@@ -8423,11 +8425,7 @@ describe("CheckoutThreadService managed thread creation", () => {
     type AppendArg = { events: { eventName: string }[] };
     const calls = fixture.persistence.journal.append.mock.calls as unknown as AppendArg[][];
     const appended = calls.map((call) => call[0]!.events[0]!.eventName);
-    expect(appended).toEqual([
-      "code.checkout-observed@1",
-      "thread.created@1",
-      "code.checkout-removed@1",
-    ]);
+    expect(appended).toEqual(["checkout.observed@1", "thread.created@1", "checkout.removed@1"]);
   });
 
   it("D2: reports waiting (not interrupted) when compensation append also fails, preserving cleanup-pending honestly", async () => {
@@ -8457,11 +8455,7 @@ describe("CheckoutThreadService managed thread creation", () => {
     type AppendArg = { events: { eventName: string }[] };
     const calls = fixture.persistence.journal.append.mock.calls as unknown as AppendArg[][];
     const appended = calls.map((call) => call[0]!.events[0]!.eventName);
-    expect(appended).toEqual([
-      "code.checkout-observed@1",
-      "thread.created@1",
-      "code.checkout-removed@1",
-    ]);
+    expect(appended).toEqual(["checkout.observed@1", "thread.created@1", "checkout.removed@1"]);
   });
 
   it("D2: restart/bootstrap recovery compensates orphan available checkouts with no corresponding thread", async () => {
@@ -8496,7 +8490,7 @@ describe("CheckoutThreadService managed thread creation", () => {
     const appended = calls.map((call) => call[0]!.events[0]);
     expect(appended).toContainEqual(
       expect.objectContaining({
-        eventName: "code.checkout-removed@1",
+        eventName: "checkout.removed@1",
         payload: expect.objectContaining({
           kind: "checkout-removed",
           checkoutId: managedCheckoutId,
@@ -8546,7 +8540,7 @@ describe("CheckoutThreadService managed thread creation", () => {
     const calls = fixture.persistence.journal.append.mock.calls as unknown as AppendArg[][];
     const removed = calls
       .map((call) => call[0]!.events[0]!)
-      .filter((event) => event.eventName === "code.checkout-removed@1");
+      .filter((event) => event.eventName === "checkout.removed@1");
     expect(removed).not.toContainEqual(
       expect.objectContaining({
         payload: expect.objectContaining({ checkoutId: inaccessibleCheckoutId }),
@@ -8581,7 +8575,7 @@ describe("CheckoutThreadService managed thread creation", () => {
     const calls = fixture.persistence.journal.append.mock.calls as unknown as AppendArg[][];
     const removed = calls
       .map((call) => call[0]!.events[0]!)
-      .filter((event) => event.eventName === "code.checkout-removed@1");
+      .filter((event) => event.eventName === "checkout.removed@1");
     expect(removed).toEqual([]);
   });
 
@@ -8622,10 +8616,10 @@ describe("CheckoutThreadService managed thread creation", () => {
     const calls = fixture.persistence.journal.append.mock.calls as unknown as AppendArg[][];
     const removed = calls
       .map((call) => call[0]!.events[0]!)
-      .filter((event) => event.eventName === "code.checkout-removed@1");
+      .filter((event) => event.eventName === "checkout.removed@1");
     expect(removed).toEqual([
       expect.objectContaining({
-        eventName: "code.checkout-removed@1",
+        eventName: "checkout.removed@1",
         payload: expect.objectContaining({
           kind: "checkout-removed",
           checkoutId: managedCheckoutId,
@@ -8971,7 +8965,7 @@ describe("moving a checkout thread to another Project", () => {
         (call[0] as { events: Array<{ eventName: string; actor: { kind: string } }> }).events[0]!,
     );
     expect(events.map((event) => event.eventName)).toEqual([
-      "code.checkout-observed@1",
+      "checkout.observed@1",
       "thread.updated@1",
     ]);
     expect(events.every((event) => event.actor.kind === "local-user")).toBe(true);
@@ -8992,7 +8986,7 @@ describe("moving a checkout thread to another Project", () => {
           (call[0] as { events: ReadonlyArray<{ eventName: string; payload: unknown }> }).events[0],
       ),
     ).toMatchObject([
-      { eventName: "code.checkout-observed@1" },
+      { eventName: "checkout.observed@1" },
       { eventName: "thread.updated@1" },
       {
         eventName: "guardrail.level-changed@1",
@@ -12117,7 +12111,7 @@ describe("scheduling a checkout thread's usage-limit resume", () => {
         },
       },
     ].map((event, index) => ({
-      ...eventEnvelope(index + 1, "code.operation-event-recorded@1", {
+      ...eventEnvelope(index + 1, "thread.checkout.operation-event-recorded@1", {
         threadId: ids.thread,
         operationId,
         cursor: index + 1,
@@ -12129,7 +12123,7 @@ describe("scheduling a checkout thread's usage-limit resume", () => {
     }));
 
   const waitingLimitEnvelope = (usageLimit: Record<string, unknown> = {}) => ({
-    ...eventEnvelope(1, "code.operation-event-recorded@1", {
+    ...eventEnvelope(1, "thread.checkout.operation-event-recorded@1", {
       threadId: ids.thread,
       operationId,
       cursor: 1,
@@ -12332,7 +12326,7 @@ describe("scheduling a checkout thread's usage-limit resume", () => {
     // A live stop writes no result carrying evidence: the start's `running`
     // result, then the state the turn stopped in.
     const started = {
-      ...eventEnvelope(1, "code.operation-event-recorded@1", {
+      ...eventEnvelope(1, "thread.checkout.operation-event-recorded@1", {
         threadId: ids.thread,
         operationId,
         cursor: 1,
@@ -12634,7 +12628,7 @@ describe("moving a checkout thread to another account", () => {
     ]);
     fixture.persistence.journal.replayAggregate.mockReturnValue([
       {
-        ...eventEnvelope(1, "code.operation-event-recorded@1", {
+        ...eventEnvelope(1, "thread.checkout.operation-event-recorded@1", {
           threadId: ids.thread,
           operationId,
           cursor: 1,

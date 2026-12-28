@@ -25,8 +25,8 @@ export const WORK_COORDINATOR_AGGREGATE_TYPE = "work-coordinator";
 export const WORK_COORDINATOR_PROPOSAL_AGGREGATE_TYPE = "work-coordinator-proposal";
 
 export const WORK_COORDINATOR_EVENT_NAMES = {
-  designationUpdated: "work.coordinator-designation-updated@1",
-  proposalUpdated: "work.coordinator-proposal-updated@1",
+  designationUpdated: "folder.coordinator-designation-updated@1",
+  proposalUpdated: "folder.coordinator-proposal-updated@1",
 } as const;
 
 /** Work guardrail levels a Work coordinator worker may start at (never Plan). */

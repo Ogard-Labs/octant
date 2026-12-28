@@ -416,14 +416,14 @@ export class ThreadFinishedReceiptStore {
     }
 
     if (envelope.aggregateType === THREAD_PROTOCOL.folderTurn && envelope.eventVersion === 1) {
-      if (envelope.eventName === "work.turn-accepted@1") {
+      if (envelope.eventName === "thread.folder.turn-accepted@1") {
         const extracted = extractFolderTurnAcceptedFolder(envelope.payload);
         if (extracted !== undefined) {
           this.#folderThreadFolders.set(extracted.threadId, extracted.scope);
         }
         return;
       }
-      if (envelope.eventName === "work.turn-updated@1") {
+      if (envelope.eventName === "thread.folder.turn-updated@1") {
         const classified = classifyFolderTurnUpdated(envelope.payload);
         if (classified !== undefined) {
           this.#recordWorkFolderFileChange(classified.threadId, {
@@ -445,7 +445,7 @@ export class ThreadFinishedReceiptStore {
 
     if (
       envelope.aggregateType === "work-artifact" &&
-      envelope.eventName === "work.artifact-mutation-recorded@1" &&
+      envelope.eventName === "folder.artifact-mutation-recorded@1" &&
       envelope.eventVersion === 1
     ) {
       const mutation = classifyWorkArtifactMutation(envelope.payload, this.#workArtifactFolders);
@@ -481,13 +481,13 @@ export class ThreadFileChanges {
     if (envelope.eventVersion !== 1) return undefined;
     if (
       envelope.aggregateType === THREAD_PROTOCOL.checkoutOperation &&
-      envelope.eventName === "code.operation-event-recorded@1"
+      envelope.eventName === "thread.checkout.operation-event-recorded@1"
     ) {
       return classifyCodeOperationEvent(envelope.payload);
     }
     if (
       envelope.aggregateType === "code-file" &&
-      envelope.eventName === "code.file-reference-updated@1"
+      envelope.eventName === "thread.checkout.file-reference-updated@1"
     ) {
       return classifyCodeFileReferenceUpdated(envelope.payload);
     }
@@ -575,7 +575,7 @@ function classifyCodeOperationEvent(
 }
 
 /**
- * Classify `code.file-reference-updated@1` journal events from `CheckoutThreadService.saveFile`.
+ * Classify `thread.checkout.file-reference-updated@1` journal events from `CheckoutThreadService.saveFile`.
  * Only terminal `state === "completed"` means bytes landed in the checkout;
  * `"saving"`, `"available"`, `"read-only"`, `"conflict"`, `"failed"`,
  * `"interrupted"`, `"deleted"`, and `"rescan-required"` do not mark a receipt stale.
@@ -652,7 +652,7 @@ type ClassifiedWorkArtifactMutation =
   | { readonly kind: "project-wide"; readonly projectId: string };
 
 /**
- * Resolve the affected Work folder scope for `work.artifact-mutation-recorded@1`.
+ * Resolve the affected Work folder scope for `folder.artifact-mutation-recorded@1`.
  * `created` and `revised` outcomes carry `outcome.artifact` and populate
  * `artifactFolders`; `exported` and `deleted` outcomes omit `outcome.artifact`
  * and reuse the retained artifact folder (also propagating it to in-app

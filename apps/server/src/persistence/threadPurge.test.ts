@@ -184,7 +184,7 @@ describe("thread purge sweep", () => {
         "code-check-wait",
         uuidFor(threadId, "wait"),
         { threadId, generation: uuidFor(threadId, "wait"), outcome: "waiting" },
-        "code.check-wait-recorded@1",
+        "thread.checkout.check-wait-recorded@1",
       );
       insertEvent(
         harness.connection,
@@ -198,7 +198,7 @@ describe("thread purge sweep", () => {
         "code-file",
         uuidFor(threadId, "file"),
         { kind: "file-reference-updated", file: { threadId } },
-        "code.file-reference-updated@1",
+        "thread.checkout.file-reference-updated@1",
       );
     }
     await purgeThread(harness, "code", threads.code.id);
@@ -2580,7 +2580,7 @@ function formatHit(hit: TraceHit): string {
 
 function readControl(connection: SqliteConnection): string | undefined {
   const row = connection
-    .prepare("SELECT body_text FROM chat_content_store WHERE thread_id = ?")
+    .prepare("SELECT body_text FROM text_content_store WHERE thread_id = ?")
     .get(controlThreadId) as { readonly body_text: string } | undefined;
   return row?.body_text;
 }

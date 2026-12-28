@@ -355,7 +355,7 @@ describe("SideTaskReportDeliveryService", () => {
           {
             aggregateType: "work-turn",
             aggregateId: "00000000-0000-4000-8000-0000000000f1",
-            eventName: "work.turn-updated@1",
+            eventName: "thread.folder.turn-updated@1",
             payload: {
               kind: "turn-updated",
               requestId: "00000000-0000-4000-8000-0000000000f1",
@@ -421,7 +421,7 @@ describe("SideTaskReportDeliveryService", () => {
         {
           aggregateType: "thread.text",
           aggregateId: sibling,
-          eventName: "chat.deleted@1",
+          eventName: "thread.text.deleted@1",
           payload: { kind: "deleted", threadId: sibling, deletedAt: now },
         },
       ],

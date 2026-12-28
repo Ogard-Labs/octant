@@ -5265,7 +5265,7 @@ whole, so any save before then, first run's included, stored it as on without
 anyone choosing it. The host turns such a stored value off once, at start. It
 treats the value as inherited only when the journal never recorded the setting
 off and first recorded it on before that date.
-The correction is an ordinary `code.settings-updated@1` event from the system
+The correction is an ordinary `checkout.settings-updated@1` event from the system
 actor. A person who turns the setting on afterwards keeps it, as does one who had
 turned it off and on again. A first save made after that date by a build that
 still had the old default looks like a choice, so it stays on.
@@ -5879,8 +5879,8 @@ only, with no telemetry and no copy kept by the shell.
   asking, the Project, and the binding revision are checked before every
   command, and a shell that cannot be picked up answers only the window or
   device session that opened it. Its lifecycle is journaled on its own
-  `project-terminal` aggregate (`code.project-terminal-started@1`,
-  `code.project-terminal-ended@1`); its output stays in the host's bounded
+  `project-terminal` aggregate (`checkout.project-terminal-started@1`,
+  `checkout.project-terminal-ended@1`); its output stays in the host's bounded
   in-memory transcript and is never journaled, because it belongs to no
   thread's record. Archiving the Project or relinking its root ends every one of
   its terminals as `authority-revoked` at once, and a command that finds the
@@ -5902,7 +5902,7 @@ only, with no telemetry and no copy kept by the shell.
   its managed home;
   [Provider runtimes](runtime-acp.md#the-home-an-acp-agent-runs-on)),
   with its host sign-in folder's variables, and no API key. A Work task's start journals `program: "provider"` on
-  `code.project-terminal-started@1` (optional; absent is a shell), and a Zen
+  `checkout.project-terminal-started@1` (optional; absent is a shell), and a Zen
   card pinned for it records the same, with the program's name, from the
   host's answer. A Work task's runs
   by the same rule below in mode `work`, at the task's own level rather than

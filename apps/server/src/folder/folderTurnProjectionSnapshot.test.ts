@@ -113,8 +113,12 @@ function fixtureJournal(): ReadonlyArray<Row> {
     payload,
   });
   const rows: ReadonlyArray<Omit<Row, "globalSequence">> = [
-    turn(1, "work.turn-accepted@1", accepted(threads.a, requests.a1, "Review the plan", now)),
-    turn(2, "work.turn-loop-noticed@1", {
+    turn(
+      1,
+      "thread.folder.turn-accepted@1",
+      accepted(threads.a, requests.a1, "Review the plan", now),
+    ),
+    turn(2, "thread.folder.turn-loop-noticed@1", {
       kind: "turn-loop-noticed",
       ...turnKeys(threads.a, requests.a1),
       toolName: "octant_read",
@@ -134,15 +138,23 @@ function fixtureJournal(): ReadonlyArray<Row> {
       body: "A delegated subagent has finished.",
       steeredAt: now,
     }),
-    turn(3, "work.turn-updated@1", {
+    turn(3, "thread.folder.turn-updated@1", {
       kind: "turn-updated",
       ...turnKeys(threads.a, requests.a1),
       status: "completed",
       response: "The plan holds.",
       updatedAt: now,
     }),
-    turn(1, "work.turn-accepted@1", accepted(threads.b, requests.b1, "Draft the notes", now)),
-    turn(1, "work.turn-accepted@1", accepted(threads.a, requests.a2, "Try another way", now)),
+    turn(
+      1,
+      "thread.folder.turn-accepted@1",
+      accepted(threads.b, requests.b1, "Draft the notes", now),
+    ),
+    turn(
+      1,
+      "thread.folder.turn-accepted@1",
+      accepted(threads.a, requests.a2, "Try another way", now),
+    ),
     steering(THREAD_MESSAGE_STEERING_AGGREGATE_TYPE, THREAD_MESSAGE_STEERED, {
       kind: "thread-message-steered",
       mode: "work",
@@ -160,7 +172,7 @@ function fixtureJournal(): ReadonlyArray<Row> {
       requestId: id("5"),
       steeredAt: now,
     }),
-    turn(2, "work.turn-updated@1", {
+    turn(2, "thread.folder.turn-updated@1", {
       kind: "turn-updated",
       ...turnKeys(threads.a, requests.a2),
       status: "running",
@@ -170,7 +182,7 @@ function fixtureJournal(): ReadonlyArray<Row> {
       ],
       updatedAt: now,
     }),
-    turn(2, "work.turn-stall-noticed@1", {
+    turn(2, "thread.folder.turn-stall-noticed@1", {
       kind: "turn-stall-noticed",
       ...turnKeys(threads.b, requests.b1),
       idleMs: 1_800_000,
@@ -184,7 +196,7 @@ function fixtureJournal(): ReadonlyArray<Row> {
       removedRequestIds: [requests.a2],
       rewoundAt: later,
     }),
-    turn(1, "work.turn-accepted@1", accepted(threads.a, requests.a3, "Start over", later)),
+    turn(1, "thread.folder.turn-accepted@1", accepted(threads.a, requests.a3, "Start over", later)),
     steering(AGENT_RESULT_STEERING_AGGREGATE_TYPE, AGENT_RESULT_STEERED, {
       kind: "agent-result-steered",
       threadId: threads.a,
@@ -198,7 +210,7 @@ function fixtureJournal(): ReadonlyArray<Row> {
       body: "The second run has finished.",
       steeredAt: later,
     }),
-    turn(2, "work.turn-updated@1", {
+    turn(2, "thread.folder.turn-updated@1", {
       kind: "turn-updated",
       ...turnKeys(threads.a, requests.a3),
       status: "failed",
@@ -394,7 +406,7 @@ describe("the folder turn snapshot", () => {
     it("when it was taken above the journal head", () => {
       const connection = storeWithSnapshotAt(through);
       connection
-        .prepare("UPDATE work_turn_projection_snapshot SET through_sequence = ?")
+        .prepare("UPDATE folder_turn_projection_snapshot SET through_sequence = ?")
         .run(head + 1);
       expectFullRebuild(connection);
     });
@@ -402,7 +414,7 @@ describe("the folder turn snapshot", () => {
     it("when its encoding is another version", () => {
       const connection = storeWithSnapshotAt(through);
       connection
-        .prepare("UPDATE work_turn_projection_snapshot SET schema_version = ?")
+        .prepare("UPDATE folder_turn_projection_snapshot SET schema_version = ?")
         .run(FOLDER_TURN_SNAPSHOT_SCHEMA_VERSION + 1);
       expectFullRebuild(connection);
     });
@@ -419,7 +431,9 @@ describe("the folder turn snapshot", () => {
         }),
       ]) {
         const connection = storeWithSnapshotAt(through);
-        connection.prepare("UPDATE work_turn_projection_snapshot SET state_json = ?").run(corrupt);
+        connection
+          .prepare("UPDATE folder_turn_projection_snapshot SET state_json = ?")
+          .run(corrupt);
         expectFullRebuild(connection);
       }
     });

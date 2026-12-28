@@ -225,7 +225,7 @@ export function hydrateWorkArtifactProjectionFromJournal(input: {
     apply: (envelope) => {
       if (
         (envelope.aggregateType !== undefined && envelope.aggregateType !== "work-artifact") ||
-        envelope.eventName !== "work.artifact-mutation-recorded@1" ||
+        envelope.eventName !== "folder.artifact-mutation-recorded@1" ||
         envelope.eventVersion !== 1
       ) {
         return;

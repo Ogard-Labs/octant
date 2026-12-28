@@ -79,7 +79,7 @@ import {
   type RecordedRestorePoint,
 } from "./codeRestorePoint";
 
-export const CODE_OPERATION_EVENT_RECORDED = "code.operation-event-recorded@1";
+export const CODE_OPERATION_EVENT_RECORDED = "thread.checkout.operation-event-recorded@1";
 export const MAX_CODE_OPERATION_REPLAY_LIMIT = 256;
 
 const JOURNAL_REPLAY_BATCH_SIZE = 1_000;

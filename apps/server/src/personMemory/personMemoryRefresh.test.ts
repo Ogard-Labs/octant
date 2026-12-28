@@ -105,7 +105,7 @@ function fixture() {
       );
   };
   const folderlessTurn = (at: string, session: string, resumed: boolean) =>
-    insert("thread.text", THREAD, "chat.turn-created@1", at, {
+    insert("thread.text", THREAD, "thread.text.turn-created@1", at, {
       kind: "turn-created",
       turn: {
         threadId: THREAD,
@@ -260,16 +260,22 @@ describe("when a long-lived thread sees newer entries", () => {
     const f = fixture();
     f.learn("2026-11-01T11:00:00.000Z", "I prefer short answers.");
     const folderTurn = (at: string, session: string) =>
-      f.insert("work-turn", crypto.randomUUID(), "work.turn-accepted@1", at, {
+      f.insert("work-turn", crypto.randomUUID(), "thread.folder.turn-accepted@1", at, {
         kind: "turn-accepted",
         threadId: THREAD,
         providerSessionId: session,
       });
     const codeReady = (at: string, session: string) =>
-      f.insert("code-operation", crypto.randomUUID(), "code.operation-event-recorded@1", at, {
-        threadId: THREAD,
-        event: { kind: "provider-session-ready", sessionId: session },
-      });
+      f.insert(
+        "code-operation",
+        crypto.randomUUID(),
+        "thread.checkout.operation-event-recorded@1",
+        at,
+        {
+          threadId: THREAD,
+          event: { kind: "provider-session-ready", sessionId: session },
+        },
+      );
     const harnessCompacted = (session: string, at: string) =>
       f.insert(
         "native-harness-transcript",
@@ -342,7 +348,7 @@ describe("when a long-lived thread sees newer entries", () => {
     // The retry adds an attempt on a new session to the turn the thread has.
     f.setNow("2026-11-01T12:00:00.000Z");
     const retried = f.access.blockFor(f.scope({ startsFreshSession: true }));
-    f.insert("thread.text", THREAD, "chat.attempt-updated@1", "2026-11-01T12:00:01.000Z", {
+    f.insert("thread.text", THREAD, "thread.text.attempt-updated@1", "2026-11-01T12:00:01.000Z", {
       kind: "attempt-updated",
       attempt: { providerSessionId: "session-b" },
     });
@@ -515,14 +521,14 @@ describe("when a thread was last active", () => {
   it("reads the end of the newest turn, not only when the last message began, through one indexed row", () => {
     const f = fixture();
     f.folderlessTurn("2026-11-01T10:30:00.000Z", "session-a", false);
-    f.insert("thread.text", THREAD, "chat.attempt-updated@1", "2026-11-01T11:00:00.000Z", {
+    f.insert("thread.text", THREAD, "thread.text.attempt-updated@1", "2026-11-01T11:00:00.000Z", {
       kind: "attempt-updated",
       attempt: { providerSessionId: "session-a" },
     });
     f.insert(
       "code-operation",
       crypto.randomUUID(),
-      "code.operation-event-recorded@1",
+      "thread.checkout.operation-event-recorded@1",
       "2026-11-01T10:40:00.000Z",
       {
         threadId: THREAD,
@@ -532,7 +538,7 @@ describe("when a thread was last active", () => {
     f.insert(
       "code-operation",
       crypto.randomUUID(),
-      "code.operation-event-recorded@1",
+      "thread.checkout.operation-event-recorded@1",
       "2026-11-01T10:50:00.000Z",
       {
         threadId: "bbbbbbbb-0000-4000-8000-000000000002",
@@ -544,7 +550,7 @@ describe("when a thread was last active", () => {
       latestEventAt(f.connection, {
         aggregateType: "thread.text",
         aggregateId: THREAD,
-        eventName: "chat.turn-created@1",
+        eventName: "thread.text.turn-created@1",
       }),
     ).toBe("2026-11-01T10:30:00.000Z");
     expect(latestEventAt(f.connection, { aggregateType: "thread.text", aggregateId: THREAD })).toBe(
@@ -561,10 +567,16 @@ describe("when a thread was last active", () => {
   it("does not count a terminal's output or state change as a checkout thread's activity", () => {
     const f = fixture();
     const record = (at: string, kind: string) =>
-      f.insert("code-operation", crypto.randomUUID(), "code.operation-event-recorded@1", at, {
-        threadId: THREAD,
-        event: { kind },
-      });
+      f.insert(
+        "code-operation",
+        crypto.randomUUID(),
+        "thread.checkout.operation-event-recorded@1",
+        at,
+        {
+          threadId: THREAD,
+          event: { kind },
+        },
+      );
     record("2026-11-01T10:40:00.000Z", "turn-finished");
     // A dev server left running in the thread's terminal writes after the turn ended.
     record("2026-11-01T11:30:00.000Z", "terminal-output");

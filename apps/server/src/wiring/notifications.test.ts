@@ -46,7 +46,7 @@ function workRequestEvents(
   };
   let version = 0;
   return (kind: WorkRequestFrame["kind"], fields: Partial<WorkRequest> = {}) => ({
-    eventName: "work.request-recorded@1",
+    eventName: "thread.folder.request-recorded@1",
     aggregateId: requestId,
     payload: decodeWorkRequestFrame({
       kind,
@@ -199,7 +199,7 @@ describe("wireThreadNotifications live-status precedence", () => {
 
             let cursor = 0;
             const codeEvent = (event: unknown) => ({
-              eventName: "code.operation-event-recorded@1",
+              eventName: "thread.checkout.operation-event-recorded@1",
               aggregateId: "turn",
               payload: { threadId: checkoutThreadId, operationId: "turn", cursor: ++cursor, event },
             });
@@ -358,12 +358,12 @@ describe("wireThreadNotifications live-status precedence", () => {
                   payload: { id: "child-question", source: { runId: "child" } },
                 },
                 {
-                  eventName: "work.turn-updated@1",
+                  eventName: "thread.folder.turn-updated@1",
                   aggregateId: "work-parent",
                   payload: { threadId: folderThreadId, turnId: "work-parent", status: "completed" },
                 },
                 {
-                  eventName: "code.runtime-work-updated@1",
+                  eventName: "thread.checkout.runtime-work-updated@1",
                   aggregateId: checkoutThreadId,
                   payload: {
                     work: {
@@ -605,7 +605,7 @@ it.each(["answered", "undelivered"])(
               threadNotifications.onCommittedAppend({
                 events: [
                   {
-                    eventName: "code.operation-event-recorded@1",
+                    eventName: "thread.checkout.operation-event-recorded@1",
                     aggregateId: operationId,
                     payload: { threadId, operationId, cursor, event },
                   },
@@ -758,7 +758,7 @@ describe("a worker's request for a decision", () => {
   it("does not announce the worker as finished while its request waits", async () => {
     await withPhone(async ({ hold, commit, advance, sent }) => {
       const turnEnded = (id: string) =>
-        commit("code.runtime-work-updated@1", {
+        commit("thread.checkout.runtime-work-updated@1", {
           kind: "runtime-work-updated",
           work: { id, threadId: worker, kind: "provider-turn", state: "completed" },
         });
@@ -874,12 +874,12 @@ it("releases only unanswered requests outside the open native conversation", asy
           let cursor = 0;
           const operation = (event: unknown, operationId = "turn") =>
             commit(
-              "code.operation-event-recorded@1",
+              "thread.checkout.operation-event-recorded@1",
               { threadId: code, operationId, cursor: ++cursor, event },
               operationId,
             );
           const question = (requestId: string) => {
-            commit("chat.attempt-updated@1", {
+            commit("thread.text.attempt-updated@1", {
               attempt: {
                 threadId: chat,
                 id: "attempt",
@@ -910,7 +910,7 @@ it("releases only unanswered requests outside the open native conversation", asy
           yield* advance(1_000);
           expect(sent).toEqual([]);
 
-          commit("work.request-recorded@1", { kind: "requested", request });
+          commit("thread.folder.request-recorded@1", { kind: "requested", request });
           operation({ kind: "approval-requested", approvalId: "approval-1" });
           operation({ kind: "input-requested", requestId: "reused" });
           commit("native-harness-approval-asked@1", { id: "harness-1" });
@@ -923,12 +923,12 @@ it("releases only unanswered requests outside the open native conversation", asy
           expect(sent).toEqual([]);
 
           pending = false;
-          commit("work.request-recorded@1", { kind: "resolved", request });
+          commit("thread.folder.request-recorded@1", { kind: "resolved", request });
           operation({ kind: "owner-approval-settled", approvalId: "approval-1" });
           operation({ kind: "input-settled", ask: "question", requestId: "reused" });
           operation({ kind: "input-requested", requestId: "reused" });
           operation({ kind: "input-settled", ask: "question", requestId: "reused" }, "old-turn");
-          commit("code.runtime-work-updated@1", {
+          commit("thread.checkout.runtime-work-updated@1", {
             work: { id: "old-turn", threadId: code, kind: "provider-turn", state: "interrupted" },
           });
           // A refused answer has its own operation, separate from the turn.
@@ -979,7 +979,7 @@ it("releases only unanswered requests outside the open native conversation", asy
             { questionId: "cancelled", status: "cancelled" },
             work,
           );
-          commit("chat.attempt-updated@1", {
+          commit("thread.text.attempt-updated@1", {
             attempt: { threadId: chat, id: "attempt", outcome: "cancelled" },
           });
           yield* advance(1_000);

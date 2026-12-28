@@ -716,7 +716,7 @@ describe("managed checkout thread creation (composer submit -> worktree -> threa
     const appended = journal.append.mock.calls.map(
       (call) => (call[0] as { events: { eventName: string }[] }).events[0]!.eventName,
     );
-    expect(appended).toEqual(["code.checkout-observed@1", "thread.created@1"]);
+    expect(appended).toEqual(["checkout.observed@1", "thread.created@1"]);
     // The receipt transitioned to ready only after HEAD confirmation.
     expect(receipts.transition).toHaveBeenCalledWith(
       "60000000-0000-4000-8000-000000000020",

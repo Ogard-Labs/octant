@@ -1209,7 +1209,7 @@ describe("Journal", () => {
           beforeEvents(innerConnection) {
             innerConnection
               .prepare(
-                "INSERT INTO chat_content_store (content_id, thread_id, content_role, body_text, digest, byte_length) VALUES (?, ?, ?, ?, ?, ?)",
+                "INSERT INTO text_content_store (content_id, thread_id, content_role, body_text, digest, byte_length) VALUES (?, ?, ?, ?, ?, ?)",
               )
               .run(
                 contentId,
@@ -1227,7 +1227,7 @@ describe("Journal", () => {
     expect(String(new JournalWriteFailed({ operation: "append" }))).not.toContain(
       "fixture failure",
     );
-    expect(rowCount(connection, "chat_content_store")).toBe(0);
+    expect(rowCount(connection, "text_content_store")).toBe(0);
     expect(rowCount(connection, "event_journal")).toBe(1);
     connection.close();
   });

@@ -498,7 +498,7 @@ describe("a folder thread at rest, read from its journal", () => {
     ].map((payload, index) => ({
       globalSequence: index + 1,
       aggregateType: "work-turn",
-      eventName: index === 0 ? "work.turn-accepted@1" : "work.turn-updated@1",
+      eventName: index === 0 ? "thread.folder.turn-accepted@1" : "thread.folder.turn-updated@1",
       eventVersion: 1,
       payload,
     }));

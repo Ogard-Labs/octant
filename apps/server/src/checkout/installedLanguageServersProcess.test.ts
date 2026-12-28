@@ -572,7 +572,7 @@ describe("a language server that runs the repository's tooling", () => {
     });
     expect(test.journal.approvals()).toMatchObject([
       {
-        eventName: "code.language-server-approval-granted@1",
+        eventName: "checkout.language-server-approval-granted@1",
         payload: {
           projectId: test.thread.projectId,
           approvalClass: "shell-commands",
@@ -882,12 +882,12 @@ describe("an approved language server that runs the repository's tooling, under 
       const records = test.journal.egress();
       expect(records.map((record) => record.eventName)).toEqual(
         expect.arrayContaining([
-          "code.language-server-egress-launch-started@1",
-          "code.language-server-egress-launch-summarized@1",
+          "checkout.language-server-egress-launch-started@1",
+          "checkout.language-server-egress-launch-summarized@1",
         ]),
       );
       const summary = records.find(
-        (record) => record.eventName === "code.language-server-egress-launch-summarized@1",
+        (record) => record.eventName === "checkout.language-server-egress-launch-summarized@1",
       );
       expect(summary?.payload).toMatchObject({
         launch: { threadId: test.thread.id, projectId: test.thread.projectId },

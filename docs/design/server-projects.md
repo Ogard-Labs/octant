@@ -903,7 +903,7 @@ Project's connection, under the same levels, approvals, and journal.
   makes nothing anywhere.
 - **Its identity.** The thread's checkout is a `remote-root` like the
   Project's, with an id that is a digest of the Project and the thread under
-  a label of its own, journaled as `code.checkout-observed@1` before the
+  a label of its own, journaled as `checkout.observed@1` before the
   thread. The thread's file tools, commands, terminals, and Git act in the
   worktree's folder; the folder is derived again from the Project and thread
   on each use, never read back from a record, and a thread holding another

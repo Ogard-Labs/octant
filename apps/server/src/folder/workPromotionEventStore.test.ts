@@ -97,7 +97,7 @@ function approvedFrame(version = 2): WorkPromotionFrame {
 }
 
 function createStore(connection: SqliteConnection = openConnection()): WorkPromotionEventStore {
-  const registry = new EventRegistry().register("work.promotion-recorded@1", 1, Schema.Unknown);
+  const registry = new EventRegistry().register("folder.promotion-recorded@1", 1, Schema.Unknown);
   const projections = new ProjectionRegistry().register(new AggregateHeadsProjection());
   const journal = new Journal({
     connection,
@@ -276,7 +276,7 @@ describe("WorkPromotionEventStore", () => {
           aggregateType: "work-promotion",
           aggregateId: ids.proposal,
           aggregateVersion: 1,
-          eventName: "work.promotion-recorded@1",
+          eventName: "folder.promotion-recorded@1",
           eventVersion: 1,
           payload: frame,
         })),

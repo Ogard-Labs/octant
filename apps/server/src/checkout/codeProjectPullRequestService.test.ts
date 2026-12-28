@@ -479,7 +479,9 @@ describe("CodeProjectPullRequestService", () => {
         recorded: () =>
           journal
             .replay({ afterSequence: 0 as never, limit: 1000 })
-            .filter((event) => event.eventName === "code.project-pull-request-merge-recorded@1"),
+            .filter(
+              (event) => event.eventName === "checkout.project-pull-request-merge-recorded@1",
+            ),
         close: () => {
           connection.close();
           rmSync(directory, { recursive: true, force: true });

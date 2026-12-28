@@ -390,7 +390,7 @@ export const CodeProjectPullRequestMergeOutcome = Schema.Union([
 export type CodeProjectPullRequestMergeOutcome = typeof CodeProjectPullRequestMergeOutcome.Type;
 
 export const CODE_PROJECT_PULL_REQUEST_MERGE_RECORDED =
-  "code.project-pull-request-merge-recorded@1";
+  "checkout.project-pull-request-merge-recorded@1";
 
 /**
  * Journal record of one merge attempt that reached the server merge path:
@@ -439,7 +439,7 @@ export const decodeCodeProjectPullRequestMergeRecorded = Schema.decodeUnknownSyn
  */
 
 export const CODE_PROJECT_PULL_REQUEST_MERGE_RECORDED_V2 =
-  "code.project-pull-request-merge-recorded@2";
+  "checkout.project-pull-request-merge-recorded@2";
 /**
  * Who allowed a merge or auto-merge: the person in their own window, the
  * person answering the agent's ask for that one act, the Project's Agents may
@@ -648,7 +648,7 @@ export type CodeProjectPullRequestStackRebaseOutcome =
   typeof CodeProjectPullRequestStackRebaseOutcome.Type;
 
 export const CODE_PROJECT_PULL_REQUEST_STACK_REBASE_RECORDED =
-  "code.project-pull-request-stack-rebase-recorded@1";
+  "checkout.project-pull-request-stack-rebase-recorded@1";
 
 /**
  * Journal record of one stack rebase that reached the host: every layer it
@@ -706,7 +706,7 @@ export type CodeProjectPullRequestStackRebaseRecorded =
   typeof CodeProjectPullRequestStackRebaseRecorded.Type;
 
 export const CODE_PROJECT_PULL_REQUEST_STACK_REBASE_RECORDED_V2 =
-  "code.project-pull-request-stack-rebase-recorded@2";
+  "checkout.project-pull-request-stack-rebase-recorded@2";
 /** `@2` of {@link CodeProjectPullRequestStackRebaseRecorded}. */
 export const CodeProjectPullRequestStackRebaseRecordedV2 = Schema.Struct({
   ...CodeProjectPullRequestStackRebaseRecorded.mapFields(
@@ -971,7 +971,7 @@ export const CodeProjectPullRequestActionContext = Schema.Union([
 export type CodeProjectPullRequestActionContext = typeof CodeProjectPullRequestActionContext.Type;
 
 export const CODE_PROJECT_PULL_REQUEST_ACTION_RECORDED =
-  "code.project-pull-request-action-recorded@1";
+  "checkout.project-pull-request-action-recorded@1";
 
 /**
  * Journal record of one pull-request action that reached the server. The
@@ -1030,7 +1030,7 @@ export const CodeProjectPullRequestActionRecorded = Schema.Struct({
 export type CodeProjectPullRequestActionRecorded = typeof CodeProjectPullRequestActionRecorded.Type;
 
 export const CODE_PROJECT_PULL_REQUEST_ACTION_RECORDED_V2 =
-  "code.project-pull-request-action-recorded@2";
+  "checkout.project-pull-request-action-recorded@2";
 /** `@2` of {@link CodeProjectPullRequestActionRecorded}. */
 export const CodeProjectPullRequestActionRecordedV2 = Schema.Struct({
   ...CodeProjectPullRequestActionRecorded.mapFields(

@@ -94,7 +94,7 @@ behind its own approval and confinement rules.
   holds the protocol; `debugSessionResults.ts` turns answers into contracts;
   `debugSessionRecords.ts` journals each session's start and end; and
   `codeDebugService.ts` authorizes every request and ends sessions (including
-  immediately on `code-settings` changes). The local-only routes are
+  immediately on `checkout-settings` changes). The local-only routes are
   `POST /api/code/debug/configurations`, `/approvals`, `/start`, `/attach`,
   `/session`, and read-only `GET /api/code/toolchains`. The rules are under
   [Debugger session rules](debugger.md#debugger-session-rules).
@@ -517,7 +517,7 @@ design left a choice open.
 - **The switch.** Settings › Editor & terminal › Language services is the bundled
   component's own desired switch on the activation ladder, not a second gate.
   It is stored as `bundledLanguageServer` in the Code settings, so changing it
-  is the existing journaled `code.settings-updated@1` event; there is no new
+  is the existing journaled `checkout.settings-updated@1` event; there is no new
   event. A store without the value reads as on (D2). Off, the component
   contributes nothing, the host drains its running servers at once (the
   settings event runs the stop check), and a file only it would read is
@@ -684,7 +684,7 @@ classes.
   launch decision with the approval granted, so Plan refuses
   (`plan-read-only`) and nothing is recorded for a server the thread could
   not start.
-- **Journal first.** An approval is `code.language-server-approval-granted@1`
+- **Journal first.** An approval is `checkout.language-server-approval-granted@1`
   on the Project's `code-language-server-approval` aggregate, in the
   `shell-commands` approval class, scoped to one checkout or to the Project.
   One that cannot be appended answers `not-recorded` and is not in force. A
@@ -782,7 +782,7 @@ classes.
   no network or an open one.
 - **Audit.** Each start is journaled the way a `proxied` command's launch is,
   with the same payloads and limits, under
-  `code.language-server-egress-launch-started@1`,
+  `checkout.language-server-egress-launch-started@1`,
   `-decisions-recorded@1`, and `-launch-summarized@1` on a
   `code-language-server-egress` aggregate of its own. The launch names the
   Project and the thread whose read started the server. A server's bytes

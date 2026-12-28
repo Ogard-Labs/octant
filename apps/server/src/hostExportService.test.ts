@@ -909,7 +909,7 @@ describe("live GET /api/host-control/export across multiple and archived Project
           events: [
             {
               eventId: randomUUID(),
-              eventName: "code.checkout-observed@1",
+              eventName: "checkout.observed@1",
               eventVersion: 1,
               correlationId: randomUUID(),
               actor,
@@ -1107,7 +1107,7 @@ describe("live GET /api/host-control/export across multiple and archived Project
         events: [
           {
             eventId: randomUUID(),
-            eventName: "work.turn-accepted@1",
+            eventName: "thread.folder.turn-accepted@1",
             eventVersion: 1,
             correlationId: randomUUID(),
             actor,
@@ -1143,7 +1143,7 @@ describe("live GET /api/host-control/export across multiple and archived Project
           },
           {
             eventId: randomUUID(),
-            eventName: "work.turn-updated@1",
+            eventName: "thread.folder.turn-updated@1",
             eventVersion: 1,
             correlationId: randomUUID(),
             actor,

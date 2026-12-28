@@ -240,7 +240,7 @@ describe("webhook triggers through the hub", () => {
             events: [
               {
                 eventId: randomUUID(),
-                eventName: "work.turn-accepted@1",
+                eventName: "thread.folder.turn-accepted@1",
                 eventVersion: 1,
                 correlationId: randomUUID(),
                 actor,
@@ -249,7 +249,7 @@ describe("webhook triggers through the hub", () => {
               },
               {
                 eventId: randomUUID(),
-                eventName: "work.turn-updated@1",
+                eventName: "thread.folder.turn-updated@1",
                 eventVersion: 1,
                 correlationId: randomUUID(),
                 actor,

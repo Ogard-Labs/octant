@@ -255,8 +255,8 @@ function fixture(
   };
 }
 
-const MERGE_WHEN_READY = "code.project-pull-request-merge-when-ready-recorded@1";
-const AUTO_FIX = "code.project-pull-request-auto-fix-recorded@1";
+const MERGE_WHEN_READY = "checkout.project-pull-request-merge-when-ready-recorded@1";
+const AUTO_FIX = "checkout.project-pull-request-auto-fix-recorded@1";
 
 describe("Babysit from a checkout thread", () => {
   it("revalidates a paired owner's session on a headless host and stops on revocation", async () => {
@@ -1254,7 +1254,7 @@ describe("Auto-fix", () => {
 });
 
 describe("a thread watching its own pull request", () => {
-  const WATCH = "code.project-pull-request-watch-recorded@1";
+  const WATCH = "checkout.project-pull-request-watch-recorded@1";
   const providerInstanceId = "60000000-0000-4000-8000-000000000001";
 
   function activity(
@@ -2894,7 +2894,7 @@ describe("a person's check snooze on the shared observation pass", () => {
         expect(f.threads.startTurn).not.toHaveBeenCalled();
         expect(f.forge.rerunCi).not.toHaveBeenCalled();
         expect(f.forge.enableAutoMerge).not.toHaveBeenCalled();
-        expect(f.recorded("code.project-pull-request-watch-recorded@1")).toEqual([]);
+        expect(f.recorded("checkout.project-pull-request-watch-recorded@1")).toEqual([]);
       },
     );
 

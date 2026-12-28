@@ -253,7 +253,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
               afterSequence: cursor.afterSequence,
               limit: cursor.limit,
             }),
-            aggregateType: cursor.aggregateType ?? "work-settings",
+            aggregateType: cursor.aggregateType ?? "folder-settings",
           }),
         projection: folderThreadProjection,
       }),

@@ -119,7 +119,7 @@ const decodeThreadFollowUp = Schema.decodeUnknownSync(ThreadFollowUpSchema);
  * Keyed by turnId (not threadId) since it decides once for that
  * turn's entire lifetime, independent of the thread's own version.
  */
-export const FOLDERLESS_TURN_ROUTE_AGGREGATE_TYPE = "chat-turn-route";
+export const FOLDERLESS_TURN_ROUTE_AGGREGATE_TYPE = "text-turn-route";
 
 export const FOLDERLESS_SETTINGS_AGGREGATE_ID = decodeAggregateId(
   "00000000-0000-4000-8000-000000000010",
@@ -131,24 +131,24 @@ export interface ProjectedFolderlessSettings {
 }
 
 const folderlessThreadEventNames = new Set([
-  "chat.settings-updated@1",
+  "text.settings-updated@1",
   "thread.created@1",
   "thread.updated@1",
   "thread.transcript-rewound@1",
-  "chat.turn-created@1",
-  "chat.attempt-updated@1",
-  "chat.attempt-response-appended@1",
-  "chat.attempt-tool-step@1",
-  "chat.turn-loop-noticed@1",
-  "chat.turn-loop-stopped@1",
-  "chat.turn-stall-noticed@1",
-  "chat.turn-route-decided@1",
-  "chat.attachment-updated@1",
-  "chat.citation-recorded@1",
+  "thread.text.turn-created@1",
+  "thread.text.attempt-updated@1",
+  "thread.text.attempt-response-appended@1",
+  "thread.text.attempt-tool-step@1",
+  "thread.text.turn-loop-noticed@1",
+  "thread.text.turn-loop-stopped@1",
+  "thread.text.turn-stall-noticed@1",
+  "thread.text.turn-route-decided@1",
+  "thread.text.attachment-updated@1",
+  "thread.text.citation-recorded@1",
   "thread.work-updated@1",
   "thread.follow-up-updated@1",
-  "chat.deletion-requested@1",
-  "chat.deleted@1",
+  "thread.text.deletion-requested@1",
+  "thread.text.deleted@1",
   AGENT_RESULT_STEERED,
   HELPER_QUESTION_STEERED,
   THREAD_MESSAGE_STEERED,
@@ -160,19 +160,19 @@ export class FolderlessThreadProjection implements Projection {
 
   reset(connection: SqliteConnection): void {
     connection.exec(`
-      DELETE FROM chat_purge_projection;
+      DELETE FROM text_purge_projection;
       DELETE FROM thread_follow_up_projection;
       DELETE FROM thread_work_item_projection;
-      DELETE FROM chat_transcript_search_projection;
-      DELETE FROM chat_search_projection;
-      DELETE FROM chat_citation_projection;
-      DELETE FROM chat_attachment_projection;
-      DELETE FROM chat_turn_route_projection;
-      DELETE FROM chat_streamed_response_projection;
-      DELETE FROM chat_attempt_projection;
-      DELETE FROM chat_turn_projection;
+      DELETE FROM text_transcript_search_projection;
+      DELETE FROM text_search_projection;
+      DELETE FROM text_citation_projection;
+      DELETE FROM text_attachment_projection;
+      DELETE FROM text_turn_route_projection;
+      DELETE FROM text_streamed_response_projection;
+      DELETE FROM text_attempt_projection;
+      DELETE FROM text_turn_projection;
       DELETE FROM thread_projection WHERE stream = 'thread.text';
-      DELETE FROM chat_settings_projection;
+      DELETE FROM text_settings_projection;
     `);
   }
 
@@ -181,7 +181,7 @@ export class FolderlessThreadProjection implements Projection {
     assertEnvelope(event.eventVersion === 1);
 
     switch (event.eventName) {
-      case "chat.settings-updated@1":
+      case "text.settings-updated@1":
         this.#applySettings(connection, event);
         return;
       case "thread.created@1":
@@ -195,34 +195,34 @@ export class FolderlessThreadProjection implements Projection {
       case "thread.transcript-rewound@1":
         this.#applyThreadRewound(connection, event);
         return;
-      case "chat.turn-created@1":
+      case "thread.text.turn-created@1":
         this.#applyTurnCreated(connection, event);
         return;
-      case "chat.attempt-updated@1":
+      case "thread.text.attempt-updated@1":
         this.#applyAttemptUpdated(connection, event);
         return;
-      case "chat.attempt-response-appended@1":
+      case "thread.text.attempt-response-appended@1":
         this.#applyAttemptResponseAppended(connection, event);
         return;
-      case "chat.attempt-tool-step@1":
+      case "thread.text.attempt-tool-step@1":
         this.#applyAttemptToolStep(connection, event);
         return;
-      case "chat.turn-loop-noticed@1":
+      case "thread.text.turn-loop-noticed@1":
         this.#applyTurnLoopNotice(connection, event, "noticed");
         return;
-      case "chat.turn-loop-stopped@1":
+      case "thread.text.turn-loop-stopped@1":
         this.#applyTurnLoopNotice(connection, event, "stopped");
         return;
-      case "chat.turn-stall-noticed@1":
+      case "thread.text.turn-stall-noticed@1":
         this.#applyTurnStallNotice(connection, event);
         return;
-      case "chat.turn-route-decided@1":
+      case "thread.text.turn-route-decided@1":
         this.#applyTurnRouteDecided(connection, event);
         return;
-      case "chat.attachment-updated@1":
+      case "thread.text.attachment-updated@1":
         this.#applyAttachmentUpdated(connection, event);
         return;
-      case "chat.citation-recorded@1":
+      case "thread.text.citation-recorded@1":
         this.#applyCitationRecorded(connection, event);
         return;
       case "thread.work-updated@1":
@@ -231,10 +231,10 @@ export class FolderlessThreadProjection implements Projection {
       case "thread.follow-up-updated@1":
         this.#applyFollowUpUpdated(connection, event);
         return;
-      case "chat.deletion-requested@1":
+      case "thread.text.deletion-requested@1":
         this.#applyDeletionRequested(connection, event);
         return;
-      case "chat.deleted@1":
+      case "thread.text.deleted@1":
         this.#applyDeleted(connection, event);
         return;
       case AGENT_RESULT_STEERED:
@@ -260,7 +260,7 @@ export class FolderlessThreadProjection implements Projection {
     const record = agentResultSteeredFrom(event);
     if (record === undefined) return;
     const row = connection
-      .prepare("SELECT turn_json FROM chat_turn_projection WHERE turn_id = ? AND thread_id = ?")
+      .prepare("SELECT turn_json FROM text_turn_projection WHERE turn_id = ? AND thread_id = ?")
       .get(record.turnKey, String(record.threadId)) as { readonly turn_json: string } | undefined;
     if (row === undefined) return;
     const turn = decodeFolderlessTurn(JSON.parse(row.turn_json));
@@ -268,7 +268,7 @@ export class FolderlessThreadProjection implements Projection {
     if (steeredResults === turn.steeredResults) return;
     connection
       .prepare(
-        "UPDATE chat_turn_projection SET turn_json = ?, last_sequence = ? WHERE turn_id = ? AND thread_id = ?",
+        "UPDATE text_turn_projection SET turn_json = ?, last_sequence = ? WHERE turn_id = ? AND thread_id = ?",
       )
       .run(
         JSON.stringify({ ...turn, steeredResults }),
@@ -284,7 +284,7 @@ export class FolderlessThreadProjection implements Projection {
     const record = helperQuestionSteeredFrom(event);
     if (record === undefined) return;
     const row = connection
-      .prepare("SELECT turn_json FROM chat_turn_projection WHERE turn_id = ? AND thread_id = ?")
+      .prepare("SELECT turn_json FROM text_turn_projection WHERE turn_id = ? AND thread_id = ?")
       .get(record.turnKey, String(record.threadId)) as { readonly turn_json: string } | undefined;
     if (row === undefined) return;
     const turn = decodeFolderlessTurn(JSON.parse(row.turn_json));
@@ -292,7 +292,7 @@ export class FolderlessThreadProjection implements Projection {
     if (steeredQuestions === turn.steeredQuestions) return;
     connection
       .prepare(
-        "UPDATE chat_turn_projection SET turn_json = ?, last_sequence = ? WHERE turn_id = ? AND thread_id = ?",
+        "UPDATE text_turn_projection SET turn_json = ?, last_sequence = ? WHERE turn_id = ? AND thread_id = ?",
       )
       .run(
         JSON.stringify({ ...turn, steeredQuestions }),
@@ -311,7 +311,7 @@ export class FolderlessThreadProjection implements Projection {
     const record = threadMessageSteeredFrom(event);
     if (record === undefined || record.mode !== THREAD_ROUTE.text) return;
     const row = connection
-      .prepare("SELECT turn_json FROM chat_turn_projection WHERE turn_id = ? AND thread_id = ?")
+      .prepare("SELECT turn_json FROM text_turn_projection WHERE turn_id = ? AND thread_id = ?")
       .get(record.turnKey, String(record.threadId)) as { readonly turn_json: string } | undefined;
     if (row === undefined) return;
     const turn = decodeFolderlessTurn(JSON.parse(row.turn_json));
@@ -319,7 +319,7 @@ export class FolderlessThreadProjection implements Projection {
     if (steeredMessages === turn.steeredMessages) return;
     connection
       .prepare(
-        "UPDATE chat_turn_projection SET turn_json = ?, last_sequence = ? WHERE turn_id = ? AND thread_id = ?",
+        "UPDATE text_turn_projection SET turn_json = ?, last_sequence = ? WHERE turn_id = ? AND thread_id = ?",
       )
       .run(
         JSON.stringify({ ...turn, steeredMessages }),
@@ -331,7 +331,7 @@ export class FolderlessThreadProjection implements Projection {
 
   #applySettings(connection: SqliteConnection, event: EventEnvelope): void {
     assertEnvelope(
-      event.aggregateType === "chat-settings" &&
+      event.aggregateType === "text-settings" &&
         event.aggregateId === FOLDERLESS_SETTINGS_AGGREGATE_ID,
     );
     const settings = decodeProjection(
@@ -400,7 +400,7 @@ export class FolderlessThreadProjection implements Projection {
     const marker = { rewindId: rewound.rewindId, rewoundAt: rewound.rewoundAt };
     for (const turnId of rewound.removedTurnIds) {
       const row = connection
-        .prepare("SELECT turn_json FROM chat_turn_projection WHERE turn_id = ? AND thread_id = ?")
+        .prepare("SELECT turn_json FROM text_turn_projection WHERE turn_id = ? AND thread_id = ?")
         .get(turnId, rewound.thread.id) as { readonly turn_json: string } | undefined;
       assertEnvelope(row !== undefined);
       const turn = decodeFolderlessTurn(JSON.parse(row.turn_json));
@@ -467,7 +467,7 @@ export class FolderlessThreadProjection implements Projection {
     // rows that held them until now are folded in.
     connection
       .prepare(
-        "DELETE FROM chat_streamed_response_projection WHERE attempt_id = ? AND last_sequence < ?",
+        "DELETE FROM text_streamed_response_projection WHERE attempt_id = ? AND last_sequence < ?",
       )
       .run(String(attempt.id), event.globalSequence);
   }
@@ -492,8 +492,8 @@ export class FolderlessThreadProjection implements Projection {
         SELECT attempt.turn_id, attempt.thread_id, attempt.last_sequence,
                turn.sequence AS turn_sequence,
                json_type(turn.turn_json, '$.rewound') IS NOT NULL AS rewound
-        FROM chat_attempt_projection AS attempt
-        INNER JOIN chat_turn_projection AS turn ON turn.turn_id = attempt.turn_id
+        FROM text_attempt_projection AS attempt
+        INNER JOIN text_turn_projection AS turn ON turn.turn_id = attempt.turn_id
         WHERE attempt.attempt_id = ?
       `)
       .get(String(appended.attemptId)) as
@@ -515,7 +515,7 @@ export class FolderlessThreadProjection implements Projection {
     if (owner.last_sequence >= event.globalSequence) return;
     const inserted = connection
       .prepare(`
-        INSERT OR IGNORE INTO chat_streamed_response_projection (
+        INSERT OR IGNORE INTO text_streamed_response_projection (
           attempt_id, thread_id, content_id, response_ref_json, updated_at, last_sequence
         ) VALUES (?, ?, ?, ?, ?, ?)
       `)
@@ -557,7 +557,7 @@ export class FolderlessThreadProjection implements Projection {
     assertEnvelope(String(changed.threadId) === String(event.aggregateId));
     const row = connection
       .prepare(
-        "SELECT attempt_json, last_sequence FROM chat_attempt_projection WHERE attempt_id = ?",
+        "SELECT attempt_json, last_sequence FROM text_attempt_projection WHERE attempt_id = ?",
       )
       .get(String(changed.attemptId)) as
       | { readonly attempt_json: string; readonly last_sequence: number }
@@ -608,7 +608,7 @@ export class FolderlessThreadProjection implements Projection {
     assertEnvelope(String(recorded.threadId) === String(event.aggregateId));
     const row = connection
       .prepare(
-        "SELECT attempt_json, last_sequence FROM chat_attempt_projection WHERE attempt_id = ?",
+        "SELECT attempt_json, last_sequence FROM text_attempt_projection WHERE attempt_id = ?",
       )
       .get(String(recorded.attemptId)) as
       | { readonly attempt_json: string; readonly last_sequence: number }
@@ -642,7 +642,7 @@ export class FolderlessThreadProjection implements Projection {
     assertEnvelope(String(recorded.threadId) === String(event.aggregateId));
     const row = connection
       .prepare(
-        "SELECT attempt_json, last_sequence FROM chat_attempt_projection WHERE attempt_id = ?",
+        "SELECT attempt_json, last_sequence FROM text_attempt_projection WHERE attempt_id = ?",
       )
       .get(String(recorded.attemptId)) as
       | { readonly attempt_json: string; readonly last_sequence: number }
@@ -702,7 +702,7 @@ export class FolderlessThreadProjection implements Projection {
       event.globalSequence,
     );
     const turnRow = connection
-      .prepare("SELECT turn_json FROM chat_turn_projection WHERE turn_id = ?")
+      .prepare("SELECT turn_json FROM text_turn_projection WHERE turn_id = ?")
       .get(attempt.turnId) as { readonly turn_json: string } | undefined;
     if (turnRow === undefined) return undefined;
     const turn = decodeFolderlessTurn(JSON.parse(turnRow.turn_json));
@@ -731,7 +731,7 @@ export class FolderlessThreadProjection implements Projection {
       () => decodeFolderlessTurnRouteDecided(event.payload).decision,
     );
     // A waiting decision owns its per-turn aggregate because no parent turn
-    // exists.  A selected decision is appended with chat.turn-created in the
+    // exists.  A selected decision is appended with thread.text.turn-created in the
     // parent thread aggregate so the executable turn and its immutable route
     // receipt are one transaction.
     assertEnvelope(
@@ -898,7 +898,7 @@ export function writeFolderlessContent(
 ): void {
   connection
     .prepare(`
-      INSERT INTO chat_content_store (
+      INSERT INTO text_content_store (
         content_id, thread_id, content_role, body_text, digest, byte_length
       ) VALUES (?, ?, ?, ?, ?, ?)
     `)
@@ -906,7 +906,7 @@ export function writeFolderlessContent(
 }
 
 export function purgeThreadContent(connection: SqliteConnection, threadId: string): void {
-  connection.prepare("DELETE FROM chat_content_store WHERE thread_id = ?").run(threadId);
+  connection.prepare("DELETE FROM text_content_store WHERE thread_id = ?").run(threadId);
   const subject = decodeContextSubjectRef({
     aggregateType: "thread.text",
     aggregateId: threadId,
@@ -921,20 +921,20 @@ export function purgeThreadContent(connection: SqliteConnection, threadId: strin
   purgeThreadToolCallRecords(connection, THREAD_ROUTE.text, threadId);
   // And the apps its connector calls named, with their pages.
   purgeThreadConnectorApps(connection, THREAD_ROUTE.text, threadId);
-  connection.prepare("DELETE FROM chat_attachment_projection WHERE thread_id = ?").run(threadId);
-  connection.prepare("DELETE FROM chat_citation_projection WHERE thread_id = ?").run(threadId);
+  connection.prepare("DELETE FROM text_attachment_projection WHERE thread_id = ?").run(threadId);
+  connection.prepare("DELETE FROM text_citation_projection WHERE thread_id = ?").run(threadId);
   connection
-    .prepare("DELETE FROM chat_transcript_search_projection WHERE thread_id = ?")
+    .prepare("DELETE FROM text_transcript_search_projection WHERE thread_id = ?")
     .run(threadId);
-  connection.prepare("DELETE FROM chat_search_projection WHERE thread_id = ?").run(threadId);
+  connection.prepare("DELETE FROM text_search_projection WHERE thread_id = ?").run(threadId);
   connection.prepare("DELETE FROM thread_work_item_projection WHERE thread_id = ?").run(threadId);
   connection.prepare("DELETE FROM thread_follow_up_projection WHERE thread_id = ?").run(threadId);
   connection
-    .prepare("DELETE FROM chat_streamed_response_projection WHERE thread_id = ?")
+    .prepare("DELETE FROM text_streamed_response_projection WHERE thread_id = ?")
     .run(threadId);
-  connection.prepare("DELETE FROM chat_attempt_projection WHERE thread_id = ?").run(threadId);
-  connection.prepare("DELETE FROM chat_turn_projection WHERE thread_id = ?").run(threadId);
-  connection.prepare("DELETE FROM chat_turn_route_projection WHERE thread_id = ?").run(threadId);
+  connection.prepare("DELETE FROM text_attempt_projection WHERE thread_id = ?").run(threadId);
+  connection.prepare("DELETE FROM text_turn_projection WHERE thread_id = ?").run(threadId);
+  connection.prepare("DELETE FROM text_turn_route_projection WHERE thread_id = ?").run(threadId);
 }
 
 export function readFolderlessSettings(
@@ -943,7 +943,7 @@ export function readFolderlessSettings(
   const row = connection
     .prepare(`
       SELECT schema_version, settings_json, aggregate_version
-      FROM chat_settings_projection
+      FROM text_settings_projection
       WHERE projection_key = ?
     `)
     .get(FOLDERLESS_SETTINGS_KEY) as
@@ -983,7 +983,7 @@ export function readFolderlessThreadIdsWithRunningAttempts(
       FROM thread_projection AS t
       WHERE t.stream = 'thread.text' AND t.lifecycle != 'deleted'
         AND t.thread_id IN (
-          SELECT thread_id FROM chat_attempt_projection
+          SELECT thread_id FROM text_attempt_projection
           WHERE json_extract(attempt_json, '$.outcome') IN ('queued', 'streaming')
         )
       ORDER BY t.updated_at DESC, t.thread_id ASC
@@ -1156,7 +1156,7 @@ export function readFolderlessThreadNavigation(
   if (options.executingOnly === true) {
     where.push({
       sql: `EXISTS (
-        SELECT 1 FROM chat_attempt_projection
+        SELECT 1 FROM text_attempt_projection
         WHERE thread_id = thread.thread_id
           AND json_extract(attempt_json, '$.outcome') IN ('queued', 'streaming')
       )`,
@@ -1175,34 +1175,34 @@ export function readFolderlessThreadNavigation(
              thread.stream, thread.checkout_id, thread.lifecycle, thread.project_id, thread.updated_at,
              (SELECT max(last_sequence) FROM (
                SELECT thread.last_sequence AS last_sequence
-               UNION ALL SELECT last_sequence FROM chat_turn_projection
+               UNION ALL SELECT last_sequence FROM text_turn_projection
                  WHERE thread_id = thread.thread_id
-               UNION ALL SELECT last_sequence FROM chat_attempt_projection
+               UNION ALL SELECT last_sequence FROM text_attempt_projection
                  WHERE thread_id = thread.thread_id
-               UNION ALL SELECT last_sequence FROM chat_streamed_response_projection
+               UNION ALL SELECT last_sequence FROM text_streamed_response_projection
                  WHERE thread_id = thread.thread_id
-               UNION ALL SELECT last_sequence FROM chat_attachment_projection
+               UNION ALL SELECT last_sequence FROM text_attachment_projection
                  WHERE thread_id = thread.thread_id
-               UNION ALL SELECT last_sequence FROM chat_citation_projection
+               UNION ALL SELECT last_sequence FROM text_citation_projection
                  WHERE thread_id = thread.thread_id
                UNION ALL SELECT last_sequence FROM thread_work_item_projection
                  WHERE thread_id = thread.thread_id
                UNION ALL SELECT last_sequence FROM thread_follow_up_projection
                  WHERE thread_id = thread.thread_id
-               UNION ALL SELECT last_sequence FROM chat_purge_projection
+               UNION ALL SELECT last_sequence FROM text_purge_projection
                  WHERE thread_id = thread.thread_id
-               UNION ALL SELECT last_sequence FROM chat_turn_route_projection
+               UNION ALL SELECT last_sequence FROM text_turn_route_projection
                  WHERE thread_id = thread.thread_id
              )) AS last_sequence,
              coalesce(follow_up.state = 'open', 0) AS follow_up_open,
              EXISTS (
-               SELECT 1 FROM chat_attempt_projection
+               SELECT 1 FROM text_attempt_projection
                WHERE thread_id = thread.thread_id
                  AND json_extract(attempt_json, '$.outcome') IN ('queued', 'streaming')
              ) AS executing,
              EXISTS (
-               SELECT 1 FROM chat_attempt_projection AS attempt
-               INNER JOIN chat_turn_projection AS stopped
+               SELECT 1 FROM text_attempt_projection AS attempt
+               INNER JOIN text_turn_projection AS stopped
                  ON stopped.turn_id = attempt.turn_id
                WHERE attempt.thread_id = thread.thread_id
                  AND json_extract(attempt.attempt_json, '$.outcome') = 'waiting'
@@ -1212,12 +1212,12 @@ export function readFolderlessThreadNavigation(
                  -- No later turn has passed it. A rewound edit can leave an
                  -- unrewound turn superseded, so then the turn order decides.
                  AND NOT EXISTS (
-                   SELECT 1 FROM chat_turn_projection AS later
+                   SELECT 1 FROM text_turn_projection AS later
                    WHERE later.thread_id = thread.thread_id
                      AND later.sequence > stopped.sequence
                      AND json_type(later.turn_json, '$.rewound') IS NULL
                      AND NOT EXISTS (
-                       SELECT 1 FROM chat_turn_projection AS edit
+                       SELECT 1 FROM text_turn_projection AS edit
                        WHERE edit.thread_id = thread.thread_id
                          AND edit.sequence > later.sequence
                          AND json_type(edit.turn_json, '$.rewound') IS NOT NULL
@@ -1226,8 +1226,8 @@ export function readFolderlessThreadNavigation(
                  )
              ) AS limit_waiting,
              (
-               SELECT attempt.attempt_id FROM chat_attempt_projection AS attempt
-               INNER JOIN chat_turn_projection AS stopped
+               SELECT attempt.attempt_id FROM text_attempt_projection AS attempt
+               INNER JOIN text_turn_projection AS stopped
                  ON stopped.turn_id = attempt.turn_id
                WHERE attempt.thread_id = thread.thread_id
                  AND json_extract(attempt.attempt_json, '$.outcome') = 'failed'
@@ -1240,7 +1240,7 @@ export function readFolderlessThreadNavigation(
                  -- edit was rewound afterwards: the conversation no longer
                  -- holds the failed turn.
                  AND NOT EXISTS (
-                   SELECT 1 FROM chat_turn_projection AS edit
+                   SELECT 1 FROM text_turn_projection AS edit
                    WHERE edit.thread_id = thread.thread_id
                      AND edit.sequence > stopped.sequence
                      AND json_extract(edit.turn_json, '$.supersedes') = stopped.turn_id
@@ -1249,12 +1249,12 @@ export function readFolderlessThreadNavigation(
                  -- this attempt and no later turn has passed it.
                  AND json_extract(stopped.turn_json, '$.attempts[#-1].id') = attempt.attempt_id
                  AND NOT EXISTS (
-                   SELECT 1 FROM chat_turn_projection AS later
+                   SELECT 1 FROM text_turn_projection AS later
                    WHERE later.thread_id = thread.thread_id
                      AND later.sequence > stopped.sequence
                      AND json_type(later.turn_json, '$.rewound') IS NULL
                      AND NOT EXISTS (
-                       SELECT 1 FROM chat_turn_projection AS edit
+                       SELECT 1 FROM text_turn_projection AS edit
                        WHERE edit.thread_id = thread.thread_id
                          AND edit.sequence > later.sequence
                          AND json_type(edit.turn_json, '$.rewound') IS NOT NULL
@@ -1332,7 +1332,7 @@ function readFolderlessThreadLimitedFact(
   const row = connection
     .prepare(`
       SELECT schema_version, turn_json
-      FROM chat_turn_projection
+      FROM text_turn_projection
       WHERE turn_id = ?
     `)
     .get(turnId) as { readonly schema_version: number; readonly turn_json: string } | undefined;
@@ -1358,7 +1358,7 @@ function* readStoredFolderlessTurns(
   const turnRows = connection
     .prepare(`
       SELECT schema_version, turn_json
-      FROM chat_turn_projection
+      FROM text_turn_projection
       WHERE thread_id = ?
       ORDER BY sequence ASC
     `)
@@ -1549,7 +1549,7 @@ function readFolderlessTurnWindowPiece(
   const row = connection
     .prepare(`
       SELECT schema_version, turn_json
-      FROM chat_turn_projection
+      FROM text_turn_projection
       WHERE thread_id = ? AND turn_id = ?
     `)
     .get(threadId, turnId) as
@@ -1561,7 +1561,7 @@ function readFolderlessTurnWindowPiece(
   const attachments = readFolderlessThreadProjectionRows(
     connection,
     `SELECT schema_version, attachment_json AS json
-     FROM chat_attachment_projection
+     FROM text_attachment_projection
      WHERE thread_id = ? AND turn_id = ?`,
     [threadId, turnId],
     decodeFolderlessAttachment,
@@ -1569,7 +1569,7 @@ function readFolderlessTurnWindowPiece(
   const citations = readFolderlessThreadProjectionRows(
     connection,
     `SELECT schema_version, citation_json AS json
-     FROM chat_citation_projection
+     FROM text_citation_projection
      WHERE thread_id = ? AND turn_id = ?`,
     [threadId, turnId],
     decodeFolderlessCitation,
@@ -1592,7 +1592,7 @@ function readFolderlessAttachmentsWithoutTurn(
   return readFolderlessThreadProjectionRows(
     connection,
     `SELECT schema_version, attachment_json AS json
-     FROM chat_attachment_projection
+     FROM text_attachment_projection
      WHERE thread_id = ? AND turn_id IS NULL`,
     [threadId],
     decodeFolderlessAttachment,
@@ -1633,23 +1633,23 @@ function readFolderlessThreadViewHead(connection: SqliteConnection, thread: Thre
       FROM (
         SELECT last_sequence FROM thread_projection WHERE stream = 'thread.text' AND thread_id = ?
         UNION ALL
-        SELECT last_sequence FROM chat_turn_projection WHERE thread_id = ?
+        SELECT last_sequence FROM text_turn_projection WHERE thread_id = ?
         UNION ALL
-        SELECT last_sequence FROM chat_attempt_projection WHERE thread_id = ?
+        SELECT last_sequence FROM text_attempt_projection WHERE thread_id = ?
         UNION ALL
-        SELECT last_sequence FROM chat_streamed_response_projection WHERE thread_id = ?
+        SELECT last_sequence FROM text_streamed_response_projection WHERE thread_id = ?
         UNION ALL
-        SELECT last_sequence FROM chat_turn_route_projection WHERE thread_id = ?
+        SELECT last_sequence FROM text_turn_route_projection WHERE thread_id = ?
         UNION ALL
-        SELECT last_sequence FROM chat_attachment_projection WHERE thread_id = ?
+        SELECT last_sequence FROM text_attachment_projection WHERE thread_id = ?
         UNION ALL
-        SELECT last_sequence FROM chat_citation_projection WHERE thread_id = ?
+        SELECT last_sequence FROM text_citation_projection WHERE thread_id = ?
         UNION ALL
         SELECT last_sequence FROM thread_work_item_projection WHERE thread_id = ?
         UNION ALL
         SELECT last_sequence FROM thread_follow_up_projection WHERE thread_id = ?
         UNION ALL
-        SELECT last_sequence FROM chat_purge_projection WHERE thread_id = ?
+        SELECT last_sequence FROM text_purge_projection WHERE thread_id = ?
       )
     `)
     .get(
@@ -1683,7 +1683,7 @@ function readFolderlessAttachments(
   const rows = connection
     .prepare(`
       SELECT schema_version, attachment_json
-      FROM chat_attachment_projection
+      FROM text_attachment_projection
       WHERE thread_id = ?
       ORDER BY attachment_id ASC
     `)
@@ -1704,7 +1704,7 @@ function readFolderlessCitations(
   const rows = connection
     .prepare(`
       SELECT schema_version, citation_json
-      FROM chat_citation_projection
+      FROM text_citation_projection
       WHERE thread_id = ?
       ORDER BY citation_id ASC
     `)
@@ -1773,7 +1773,7 @@ export function readFolderlessContent(
   const row = connection
     .prepare(`
       SELECT content_id, thread_id, content_role, body_text, digest, byte_length
-      FROM chat_content_store
+      FROM text_content_store
       WHERE content_id = ?
     `)
     .get(contentId) as
@@ -1803,7 +1803,7 @@ export function readFolderlessAttempt(
   attemptId: string,
 ): FolderlessAttempt | undefined {
   const row = connection
-    .prepare("SELECT attempt_json FROM chat_attempt_projection WHERE attempt_id = ?")
+    .prepare("SELECT attempt_json FROM text_attempt_projection WHERE attempt_id = ?")
     .get(attemptId) as { readonly attempt_json: string } | undefined;
   if (row === undefined) return undefined;
   const attempt = decodeProjection(() => decodeFolderlessAttempt(JSON.parse(row.attempt_json)));
@@ -1821,7 +1821,7 @@ function attemptWithStreamedResponses(
   const rows = connection
     .prepare(`
       SELECT response_ref_json, updated_at
-      FROM chat_streamed_response_projection
+      FROM text_streamed_response_projection
       WHERE attempt_id = ?
       ORDER BY last_sequence ASC
     `)
@@ -1861,7 +1861,7 @@ export function searchFolderlessThreads(
   const rows = connection
     .prepare(`
       SELECT thread.schema_version, thread.thread_json
-      FROM chat_search_projection AS search
+      FROM text_search_projection AS search
       INNER JOIN thread_projection AS thread
         ON thread.stream = 'thread.text' AND thread.thread_id = search.thread_id
       WHERE search.search_text LIKE '%' || ? || '%'
@@ -1915,10 +1915,10 @@ export function searchFolderlessTranscript(
         thread.schema_version AS thread_schema_version,
         thread.thread_json AS thread_json,
         content.body_text AS body_text
-      FROM chat_transcript_search_projection AS search
+      FROM text_transcript_search_projection AS search
       INNER JOIN thread_projection AS thread
         ON thread.stream = 'thread.text' AND thread.thread_id = search.thread_id
-      INNER JOIN chat_content_store AS content
+      INNER JOIN text_content_store AS content
         ON content.content_id = search.content_id
       WHERE search.search_text LIKE '%' || ? || '%' ESCAPE '\\'
         AND thread.lifecycle IN ('active', 'archived')
@@ -2044,7 +2044,7 @@ export function readFolderlessTurnRouteDecision(
   const row = connection
     .prepare(`
       SELECT schema_version, decision_json
-      FROM chat_turn_route_projection
+      FROM text_turn_route_projection
       WHERE turn_id = ?
     `)
     .get(turnId) as { readonly schema_version: number; readonly decision_json: string } | undefined;
@@ -2060,7 +2060,7 @@ export function readFolderlessTurnRouteDecisions(
   const rows = connection
     .prepare(`
       SELECT schema_version, decision_json
-      FROM chat_turn_route_projection
+      FROM text_turn_route_projection
       WHERE thread_id = ?
       ORDER BY decided_at ASC, turn_id ASC
     `)
@@ -2095,7 +2095,7 @@ export function readPendingFolderlessPurges(
   const rows = connection
     .prepare(`
       SELECT thread_id, requested_at, last_sequence
-      FROM chat_purge_projection
+      FROM text_purge_projection
       WHERE state = 'pending'
       ORDER BY requested_at ASC, thread_id ASC
     `)
@@ -2149,7 +2149,7 @@ export function readActiveFolderlessTurnIds(
 export const FOLDERLESS_TURN_ORDER_SQL = `
       SELECT turn_id, json_extract(turn_json, '$.supersedes') AS supersedes,
         json_type(turn_json, '$.rewound') IS NOT NULL AS rewound
-      FROM chat_turn_projection
+      FROM text_turn_projection
       WHERE thread_id = ?
       ORDER BY sequence ASC
     `;
@@ -2186,8 +2186,8 @@ function isTurnReplacedByEdit(
     connection
       .prepare(`
         SELECT 1
-        FROM chat_turn_projection AS edit
-        INNER JOIN chat_turn_projection AS revised
+        FROM text_turn_projection AS edit
+        INNER JOIN text_turn_projection AS revised
           ON revised.thread_id = edit.thread_id
           AND revised.turn_id = json_extract(edit.turn_json, '$.supersedes')
         WHERE edit.thread_id = ?
@@ -2207,10 +2207,10 @@ function isTurnReplacedByEdit(
 function dropInactiveTranscriptSearch(connection: SqliteConnection, threadId: string): void {
   const active = new Set(readTurnIds(connection, threadId).active);
   const indexed = connection
-    .prepare("SELECT DISTINCT turn_id FROM chat_transcript_search_projection WHERE thread_id = ?")
+    .prepare("SELECT DISTINCT turn_id FROM text_transcript_search_projection WHERE thread_id = ?")
     .all(threadId) as ReadonlyArray<{ readonly turn_id: string }>;
   const remove = connection.prepare(
-    "DELETE FROM chat_transcript_search_projection WHERE thread_id = ? AND turn_id = ?",
+    "DELETE FROM text_transcript_search_projection WHERE thread_id = ? AND turn_id = ?",
   );
   for (const row of indexed) {
     if (!active.has(row.turn_id)) remove.run(threadId, row.turn_id);
@@ -2259,7 +2259,7 @@ function readIndexedAttemptContentIds(
   attemptId: string,
 ): ReadonlySet<string> {
   const row = connection
-    .prepare("SELECT attempt_json FROM chat_attempt_projection WHERE attempt_id = ?")
+    .prepare("SELECT attempt_json FROM text_attempt_projection WHERE attempt_id = ?")
     .get(attemptId) as { readonly attempt_json: string } | undefined;
   if (row === undefined) return new Set();
   const previous = JSON.parse(row.attempt_json) as {
@@ -2270,7 +2270,7 @@ function readIndexedAttemptContentIds(
   if (previous.researchRef !== undefined) ids.add(previous.researchRef.contentId);
   // Each streamed delta indexed its own body when it applied.
   const streamed = connection
-    .prepare("SELECT content_id FROM chat_streamed_response_projection WHERE attempt_id = ?")
+    .prepare("SELECT content_id FROM text_streamed_response_projection WHERE attempt_id = ?")
     .all(attemptId) as ReadonlyArray<{ readonly content_id: string }>;
   for (const row of streamed) ids.add(row.content_id);
   return ids;
@@ -2340,20 +2340,20 @@ function assertEnvelope(condition: boolean): asserts condition {
 
 function upsertSettings(connection: SqliteConnection): SqliteStatement {
   return connection.prepare(`
-    INSERT INTO chat_settings_projection (
+    INSERT INTO text_settings_projection (
       projection_key, schema_version, settings_json, aggregate_version
     ) VALUES (?, ?, ?, ?)
     ON CONFLICT (projection_key) DO UPDATE SET
       schema_version = excluded.schema_version,
       settings_json = excluded.settings_json,
       aggregate_version = excluded.aggregate_version
-    WHERE excluded.aggregate_version >= chat_settings_projection.aggregate_version
+    WHERE excluded.aggregate_version >= text_settings_projection.aggregate_version
   `);
 }
 
 function upsertTurn(connection: SqliteConnection): SqliteStatement {
   return connection.prepare(`
-    INSERT INTO chat_turn_projection (
+    INSERT INTO text_turn_projection (
       turn_id, thread_id, sequence, schema_version, turn_json,
       aggregate_version, created_at, last_sequence
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -2365,13 +2365,13 @@ function upsertTurn(connection: SqliteConnection): SqliteStatement {
       aggregate_version = excluded.aggregate_version,
       created_at = excluded.created_at,
       last_sequence = excluded.last_sequence
-    WHERE excluded.aggregate_version >= chat_turn_projection.aggregate_version
+    WHERE excluded.aggregate_version >= text_turn_projection.aggregate_version
   `);
 }
 
 function upsertAttempt(connection: SqliteConnection): SqliteStatement {
   return connection.prepare(`
-    INSERT INTO chat_attempt_projection (
+    INSERT INTO text_attempt_projection (
       attempt_id, turn_id, thread_id, schema_version, attempt_json,
       aggregate_version, last_sequence
     ) VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -2382,13 +2382,13 @@ function upsertAttempt(connection: SqliteConnection): SqliteStatement {
       attempt_json = excluded.attempt_json,
       aggregate_version = excluded.aggregate_version,
       last_sequence = excluded.last_sequence
-    WHERE excluded.aggregate_version >= chat_attempt_projection.aggregate_version
+    WHERE excluded.aggregate_version >= text_attempt_projection.aggregate_version
   `);
 }
 
 function upsertAttachment(connection: SqliteConnection): SqliteStatement {
   return connection.prepare(`
-    INSERT INTO chat_attachment_projection (
+    INSERT INTO text_attachment_projection (
       attachment_id, thread_id, turn_id, schema_version, attachment_json,
       aggregate_version, last_sequence
     ) VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -2399,13 +2399,13 @@ function upsertAttachment(connection: SqliteConnection): SqliteStatement {
       attachment_json = excluded.attachment_json,
       aggregate_version = excluded.aggregate_version,
       last_sequence = excluded.last_sequence
-    WHERE excluded.aggregate_version >= chat_attachment_projection.aggregate_version
+    WHERE excluded.aggregate_version >= text_attachment_projection.aggregate_version
   `);
 }
 
 function upsertCitation(connection: SqliteConnection): SqliteStatement {
   return connection.prepare(`
-    INSERT INTO chat_citation_projection (
+    INSERT INTO text_citation_projection (
       citation_id, thread_id, turn_id, attempt_id, schema_version, citation_json,
       aggregate_version, last_sequence
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -2417,13 +2417,13 @@ function upsertCitation(connection: SqliteConnection): SqliteStatement {
       citation_json = excluded.citation_json,
       aggregate_version = excluded.aggregate_version,
       last_sequence = excluded.last_sequence
-    WHERE excluded.aggregate_version >= chat_citation_projection.aggregate_version
+    WHERE excluded.aggregate_version >= text_citation_projection.aggregate_version
   `);
 }
 
 function upsertSearch(connection: SqliteConnection): SqliteStatement {
   return connection.prepare(`
-    INSERT INTO chat_search_projection (
+    INSERT INTO text_search_projection (
       thread_id, schema_version, search_text, updated_at, last_sequence
     ) VALUES (?, ?, ?, ?, ?)
     ON CONFLICT (thread_id) DO UPDATE SET
@@ -2431,13 +2431,13 @@ function upsertSearch(connection: SqliteConnection): SqliteStatement {
       search_text = excluded.search_text,
       updated_at = excluded.updated_at,
       last_sequence = excluded.last_sequence
-    WHERE excluded.last_sequence >= chat_search_projection.last_sequence
+    WHERE excluded.last_sequence >= text_search_projection.last_sequence
   `);
 }
 
 function upsertTranscriptSearch(connection: SqliteConnection): SqliteStatement {
   return connection.prepare(`
-    INSERT INTO chat_transcript_search_projection (
+    INSERT INTO text_transcript_search_projection (
       content_id, turn_id, thread_id, content_role, schema_version,
       search_text, updated_at, last_sequence
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -2449,7 +2449,7 @@ function upsertTranscriptSearch(connection: SqliteConnection): SqliteStatement {
       search_text = excluded.search_text,
       updated_at = excluded.updated_at,
       last_sequence = excluded.last_sequence
-    WHERE excluded.last_sequence >= chat_transcript_search_projection.last_sequence
+    WHERE excluded.last_sequence >= text_transcript_search_projection.last_sequence
   `);
 }
 
@@ -2486,7 +2486,7 @@ function upsertFollowUp(connection: SqliteConnection): SqliteStatement {
 
 function upsertTurnRouteDecision(connection: SqliteConnection): SqliteStatement {
   return connection.prepare(`
-    INSERT INTO chat_turn_route_projection (
+    INSERT INTO text_turn_route_projection (
       turn_id, thread_id, schema_version, decision_json,
       aggregate_version, decided_at, last_sequence
     ) VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -2496,20 +2496,20 @@ function upsertTurnRouteDecision(connection: SqliteConnection): SqliteStatement 
       aggregate_version = excluded.aggregate_version,
       decided_at = excluded.decided_at,
       last_sequence = excluded.last_sequence
-    WHERE excluded.aggregate_version >= chat_turn_route_projection.aggregate_version
+    WHERE excluded.aggregate_version >= text_turn_route_projection.aggregate_version
   `);
 }
 
 function upsertPurge(connection: SqliteConnection): SqliteStatement {
   return connection.prepare(`
-    INSERT INTO chat_purge_projection (
+    INSERT INTO text_purge_projection (
       thread_id, state, requested_at, completed_at, last_sequence
     ) VALUES (?, ?, ?, ?, ?)
     ON CONFLICT (thread_id) DO UPDATE SET
       state = excluded.state,
-      requested_at = chat_purge_projection.requested_at,
+      requested_at = text_purge_projection.requested_at,
       completed_at = excluded.completed_at,
       last_sequence = excluded.last_sequence
-    WHERE excluded.last_sequence >= chat_purge_projection.last_sequence
+    WHERE excluded.last_sequence >= text_purge_projection.last_sequence
   `);
 }

@@ -31,11 +31,11 @@ describe("CodeEvidenceStore", () => {
     const duplicate = store.put("four", { truncated: true });
     expect(duplicate).toEqual({ ...first, truncated: true });
     expect(
-      connection.prepare("SELECT COUNT(*) AS count FROM code_evidence_content_store").get(),
+      connection.prepare("SELECT COUNT(*) AS count FROM checkout_evidence_content_store").get(),
     ).toEqual({ count: 1 });
     expect(() => store.put("xx")).toThrow(CodeEvidenceCapacityExceeded);
     expect(
-      connection.prepare("SELECT COUNT(*) AS count FROM code_evidence_content_store").get(),
+      connection.prepare("SELECT COUNT(*) AS count FROM checkout_evidence_content_store").get(),
     ).toEqual({ count: 1 });
     connection.close();
   });
@@ -78,7 +78,7 @@ describe("CodeEvidenceStore", () => {
     expect(reopened.read(reference)).toBe("A durable provider reply.");
 
     reopenedConnection
-      .prepare("UPDATE code_evidence_content_store SET body_text = ? WHERE content_id = ?")
+      .prepare("UPDATE checkout_evidence_content_store SET body_text = ? WHERE content_id = ?")
       .run("tampered", reference.contentId);
     expect(reopened.read(reference)).toBeUndefined();
     reopenedConnection.close();

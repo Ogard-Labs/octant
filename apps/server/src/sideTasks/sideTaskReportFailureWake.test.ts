@@ -23,7 +23,7 @@ const managed = {
 } as unknown as ThreadDeliveryMark;
 
 const chat = (outcome: string) => ({
-  eventName: "chat.attempt-updated@1",
+  eventName: "thread.text.attempt-updated@1",
   payload: {
     kind: "attempt-updated",
     attempt: {
@@ -44,7 +44,7 @@ const chat = (outcome: string) => ({
 });
 // A report turn's start, which the wake reads before the attempt runs.
 const chatReportCreated = {
-  eventName: "chat.turn-created@1",
+  eventName: "thread.text.turn-created@1",
   payload: {
     kind: "turn-created",
     turn: {
@@ -57,7 +57,7 @@ const chatReportCreated = {
 const codeReportStarted = () =>
   code({ kind: "conversation-turn-started", delivery: { kind: "side-task-report" } });
 const work = (status: string, extra: object = {}) => ({
-  eventName: "work.turn-updated@1",
+  eventName: "thread.folder.turn-updated@1",
   payload: {
     kind: "turn-updated",
     requestId: turn,
@@ -72,7 +72,7 @@ const work = (status: string, extra: object = {}) => ({
   },
 });
 const code = (event: object) => ({
-  eventName: "code.operation-event-recorded@1",
+  eventName: "thread.checkout.operation-event-recorded@1",
   payload: { threadId: thread, operationId: turn, cursor: 9, occurredAt: now, event },
 });
 const failedResult = {
@@ -86,8 +86,8 @@ const failedResult = {
 
 function started(event: object): object {
   const { eventName } = event as { readonly eventName: string };
-  if (eventName === "chat.attempt-updated@1") return chatReportCreated;
-  if (eventName === "code.operation-event-recorded@1") return codeReportStarted();
+  if (eventName === "thread.text.attempt-updated@1") return chatReportCreated;
+  if (eventName === "thread.checkout.operation-event-recorded@1") return codeReportStarted();
   return work("running");
 }
 

@@ -560,7 +560,7 @@ describe("Tools off direct APIs", () => {
       const unsubscribe = persistence.journal.subscribeCommitted(({ events }) => {
         if (
           reason === "revocation" &&
-          events.some((event) => event.eventName === "chat.turn-created@1")
+          events.some((event) => event.eventName === "thread.text.turn-created@1")
         )
           localPersonAuthorized.mockReturnValue(false);
       });
@@ -864,7 +864,7 @@ describe("Tools off host commands", () => {
     const abandon = vi.spyOn(spend, "abandon");
     const release = vi.spyOn(capacityScheduler, "releaseUnstarted");
     const unsubscribe = persistence.journal.subscribeCommitted(({ events }) => {
-      if (events.some((event) => event.eventName === "chat.turn-created@1")) revoke();
+      if (events.some((event) => event.eventName === "thread.text.turn-created@1")) revoke();
     });
     expect((await send(message(thread)))?.status).toBe(403);
     unsubscribe();
@@ -881,7 +881,7 @@ describe("Tools off host commands", () => {
     const release = vi.spyOn(capacityScheduler, "releaseUnstarted");
     const start = vi.spyOn(capacityScheduler, "markRunning");
     const unsubscribe = persistence.journal.subscribeCommitted(({ events }) => {
-      if (!events.some((event) => event.eventName === "chat.turn-created@1")) return;
+      if (!events.some((event) => event.eventName === "thread.text.turn-created@1")) return;
       spend.execute("local-window", {
         kind: "set-spend-ceiling",
         scope: { kind: "thread", threadType: "thread.text", threadId: thread.id },

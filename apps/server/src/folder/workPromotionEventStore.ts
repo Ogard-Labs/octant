@@ -15,7 +15,7 @@ import type { Journal } from "../persistence/journal";
 import { replayAggregateTypesInOrder } from "../persistence/journalHydration";
 import { ConcurrencyConflict } from "../persistence/journalErrors";
 
-export const WORK_PROMOTION_RECORDED = "work.promotion-recorded@1";
+export const WORK_PROMOTION_RECORDED = "folder.promotion-recorded@1";
 export const MAX_WORK_PROMOTION_REPLAY_LIMIT = 256;
 const JOURNAL_REPLAY_BATCH_SIZE = 1_000;
 const MAX_JOURNAL_SCAN_EVENTS = 100_000;
@@ -79,7 +79,7 @@ export type WorkPromotionReplayAll =
 
 /**
  * Server-authoritative Work promotion event store. Appends one
- * `work.promotion-recorded@1` event per promotion transition; the aggregate
+ * `folder.promotion-recorded@1` event per promotion transition; the aggregate
  * is the proposal and the aggregate version is the proposal `version`, backing
  * optimistic concurrency on `expectedVersion`. Replay rebuilds the promotion
  * frames for a proposal idempotently so projections can reconstruct proposal

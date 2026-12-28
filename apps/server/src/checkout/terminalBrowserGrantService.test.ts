@@ -396,7 +396,7 @@ describe("terminal Browser grant", () => {
     expect(new URL(url).hostname).toBe("127.0.0.1");
     expect(token.length).toBeGreaterThan(20);
     expect(fixture.grantEvents().map((event) => event.eventName)).toEqual([
-      "code.terminal-browser-grant-issued@1",
+      "checkout.terminal-browser-grant-issued@1",
     ]);
   });
 
@@ -719,8 +719,8 @@ describe("terminal Browser grant", () => {
         fixture.service.resolveReference(opening.credentialReferences[1]?.reference ?? ""),
       ).toBeUndefined();
       expect(fixture.grantEvents().map((event) => [event.eventName, event.actor.kind])).toEqual([
-        ["code.terminal-browser-grant-issued@1", "local-user"],
-        ["code.terminal-browser-grant-revoked@1", "local-user"],
+        ["checkout.terminal-browser-grant-issued@1", "local-user"],
+        ["checkout.terminal-browser-grant-revoked@1", "local-user"],
       ]);
       expect(
         await fixture.service.switchOff({ windowId, threadId: threadA, terminalId: terminalA }),
@@ -1326,8 +1326,8 @@ it("journals grant issuance and switch-off under the paired device actor when pr
   const events = fixture.journal.replay(decodeReplayCursor({ afterSequence: 0, limit: 100 }));
   const grantEvents = events.filter(
     (entry) =>
-      entry.eventName === "code.terminal-browser-grant-issued@1" ||
-      entry.eventName === "code.terminal-browser-grant-revoked@1",
+      entry.eventName === "checkout.terminal-browser-grant-issued@1" ||
+      entry.eventName === "checkout.terminal-browser-grant-revoked@1",
   );
   expect(grantEvents).toHaveLength(2);
   for (const event of grantEvents) {

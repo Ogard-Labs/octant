@@ -254,7 +254,7 @@ export class UsageResumeService {
           }
           break;
         }
-        case "chat.turn-created@1": {
+        case "thread.text.turn-created@1": {
           const pending = this.#pending.get(pendingKey("thread.text", event.aggregateId));
           if (pending === undefined) break;
           const { turn } = decodeFolderlessTurnCreated(event.payload);
@@ -263,7 +263,7 @@ export class UsageResumeService {
           }
           break;
         }
-        case "chat.attempt-updated@1": {
+        case "thread.text.attempt-updated@1": {
           const pending = this.#pending.get(pendingKey("thread.text", event.aggregateId));
           if (pending === undefined) break;
           const { attempt } = decodeFolderlessAttemptUpdated(event.payload);
@@ -280,7 +280,7 @@ export class UsageResumeService {
           }
           break;
         }
-        case "work.turn-accepted@1": {
+        case "thread.folder.turn-accepted@1": {
           const pending = this.#pending.get(pendingKey("thread.folder", event.aggregateId));
           if (pending === undefined) break;
           const accepted = decodeFolderTurnAccepted(event.payload);
@@ -289,7 +289,7 @@ export class UsageResumeService {
           }
           break;
         }
-        case "work.turn-updated@1": {
+        case "thread.folder.turn-updated@1": {
           const pending = this.#pending.get(pendingKey("thread.folder", event.aggregateId));
           if (pending === undefined) break;
           const updated = decodeFolderTurnUpdated(event.payload);
@@ -322,7 +322,7 @@ export class UsageResumeService {
           }
           break;
         }
-        case "code.operation-event-recorded@1": {
+        case "thread.checkout.operation-event-recorded@1": {
           // Provider turns journal on their own `code-operation` aggregate;
           // the frame names the thread so a new turn on a scheduled thread
           // still supersedes the recorded stop.

@@ -29,7 +29,7 @@ import {
   normalizeSearchText,
 } from "./transcriptSearchText";
 
-const CODE_OPERATION_EVENT_RECORDED = "code.operation-event-recorded@1";
+const CODE_OPERATION_EVENT_RECORDED = "thread.checkout.operation-event-recorded@1";
 /** Frames this view writes rows for besides reply bursts. */
 const WRITES_FOR: ReadonlySet<string> = new Set(["conversation-turn-started", "operation-result"]);
 
@@ -51,7 +51,7 @@ interface Statements {
  *
  * The text itself lives in the evidence store, one row per streamed burst, so
  * a word can straddle two rows. The reply keeps one row per burst too, in
- * `code_transcript_reply_part_projection`, up to the parts the conversation
+ * `checkout_transcript_reply_part_projection`, up to the parts the conversation
  * shows; every reader joins them in arrival order (`checkoutTranscriptText`),
  * which is what lets a search match across a burst boundary. Keeping the
  * reply joined in its turn row made each burst rewrite the whole reply, so
@@ -77,8 +77,8 @@ export class CheckoutTranscriptSearchProjection implements Projection {
 
   reset(connection: SqliteConnection): void {
     connection.exec(`
-      DELETE FROM code_transcript_reply_part_projection;
-      DELETE FROM code_transcript_search_projection;
+      DELETE FROM checkout_transcript_reply_part_projection;
+      DELETE FROM checkout_transcript_search_projection;
     `);
   }
 
@@ -226,7 +226,7 @@ export class CheckoutTranscriptSearchProjection implements Projection {
     if (parts.length === 0) return;
     insertRowsInOrder(
       connection,
-      "code_transcript_reply_part_projection (operation_id, sequence, thread_id, body_text, search_text)",
+      "checkout_transcript_reply_part_projection (operation_id, sequence, thread_id, body_text, search_text)",
       5,
       parts,
     );
@@ -245,11 +245,11 @@ export class CheckoutTranscriptSearchProjection implements Projection {
     const statements: Statements = {
       evidence: connection.prepare(`
         SELECT body_text, digest, byte_length
-        FROM code_evidence_content_store
+        FROM checkout_evidence_content_store
         WHERE content_id = ?
       `),
       startTurn: connection.prepare(`
-        INSERT INTO code_transcript_search_projection (
+        INSERT INTO checkout_transcript_search_projection (
           operation_id, content_role, thread_id, start_sequence, part_count, rewound,
           body_text, search_text, last_sequence
         ) VALUES (?, ?, ?, ?, 0, 0, ?, ?, ?)
@@ -257,12 +257,12 @@ export class CheckoutTranscriptSearchProjection implements Projection {
       `),
       // `last_sequence < ?` keeps a replayed event from adding its text twice.
       insertReplyPart: connection.prepare(`
-        INSERT INTO code_transcript_reply_part_projection (
+        INSERT INTO checkout_transcript_reply_part_projection (
           operation_id, sequence, thread_id, body_text, search_text
         )
         SELECT ?, ?, ?, ?, ?
         WHERE EXISTS (
-          SELECT 1 FROM code_transcript_search_projection
+          SELECT 1 FROM checkout_transcript_search_projection
           WHERE operation_id = ?
             AND content_role = 'assistant'
             AND thread_id = ?
@@ -271,7 +271,7 @@ export class CheckoutTranscriptSearchProjection implements Projection {
         )
       `),
       countReplyPart: connection.prepare(`
-        UPDATE code_transcript_search_projection
+        UPDATE checkout_transcript_search_projection
         SET part_count = part_count + 1,
             last_sequence = ?
         WHERE operation_id = ?
@@ -282,12 +282,12 @@ export class CheckoutTranscriptSearchProjection implements Projection {
       `),
       replyTurns: connection.prepare(`
         SELECT operation_id, thread_id, part_count, last_sequence
-        FROM code_transcript_search_projection
+        FROM checkout_transcript_search_projection
         WHERE content_role = 'assistant'
           AND operation_id IN (SELECT value FROM json_each(?))
       `),
       countReplyParts: connection.prepare(`
-        UPDATE code_transcript_search_projection
+        UPDATE checkout_transcript_search_projection
         SET part_count = json_extract(turn.value, '$[1]'),
             last_sequence = json_extract(turn.value, '$[2]')
         FROM json_each(?) AS turn
@@ -296,7 +296,7 @@ export class CheckoutTranscriptSearchProjection implements Projection {
       `),
       // What the person sent into the running turn, on a line of its own.
       appendSteered: connection.prepare(`
-        UPDATE code_transcript_search_projection
+        UPDATE checkout_transcript_search_projection
         SET body_text = body_text || char(10) || ?,
             search_text = search_text || char(10) || ?,
             last_sequence = ?
@@ -306,11 +306,11 @@ export class CheckoutTranscriptSearchProjection implements Projection {
           AND last_sequence < ?
       `),
       rewind: connection.prepare(`
-        UPDATE code_transcript_search_projection
+        UPDATE checkout_transcript_search_projection
         SET rewound = 1
         WHERE thread_id = ?
           AND start_sequence >= (
-            SELECT start_sequence FROM code_transcript_search_projection
+            SELECT start_sequence FROM checkout_transcript_search_projection
             WHERE operation_id = ? AND content_role = 'user' AND thread_id = ?
           )
           AND start_sequence < ?
@@ -324,7 +324,7 @@ export class CheckoutTranscriptSearchProjection implements Projection {
 /**
  * SQL for a turn row's whole text: the prompt row's own text, or the reply's
  * burst rows joined in arrival order. `column` is `body_text` or
- * `search_text`; `alias` names a `code_transcript_search_projection` row and
+ * `search_text`; `alias` names a `checkout_transcript_search_projection` row and
  * may be the null side of an outer join, which yields null.
  *
  * The parts are joined by a window over the whole reply, not by
@@ -339,7 +339,7 @@ export function checkoutTranscriptText(alias: string, column: "body_text" | "sea
       SELECT group_concat(part.${column}, '') OVER (
         ORDER BY part.sequence ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
       )
-      FROM code_transcript_reply_part_projection AS part
+      FROM checkout_transcript_reply_part_projection AS part
       WHERE part.operation_id = ${alias}.operation_id
       LIMIT 1
     ), '')
@@ -394,7 +394,7 @@ export function searchCheckoutTranscript(
     .prepare(`
       SELECT search.thread_id, search.operation_id,
         ${checkoutTranscriptText("search", "body_text")} AS body_text
-      FROM code_transcript_search_projection AS search
+      FROM checkout_transcript_search_projection AS search
       INNER JOIN thread_projection AS thread
         ON thread.stream = 'thread.checkout' AND thread.thread_id = search.thread_id
       WHERE search.rewound = 0
@@ -403,7 +403,7 @@ export function searchCheckoutTranscript(
         AND NOT (
           search.content_role = 'assistant'
           AND EXISTS (
-            SELECT 1 FROM code_transcript_search_projection AS prompt
+            SELECT 1 FROM checkout_transcript_search_projection AS prompt
             WHERE prompt.operation_id = search.operation_id
               AND prompt.content_role = 'user'
               AND prompt.search_text LIKE '%' || ? || '%' ESCAPE '\\'

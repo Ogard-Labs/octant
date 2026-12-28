@@ -770,7 +770,7 @@ export function wireCheckoutTooling(deps: CheckoutToolingDependencies) {
           event.aggregateType === "shield-servers" ||
           // Work's Strict default decides whether a server Work shell needs
           // Developer tools, and its projection applies after append returns.
-          event.aggregateType === "work-settings"
+          event.aggregateType === "folder-settings"
         ) {
           // These catalogs apply their records after append returns. Read the
           // committed state, rather than keeping a session against the old one.
@@ -962,7 +962,7 @@ export function wireCheckoutTooling(deps: CheckoutToolingDependencies) {
     // next timed sweep.
     const unsubscribeLanguageServerAuthority = persistence.journal.subscribeCommitted((append) => {
       for (const event of append.events) {
-        if (event.eventName === "code.checkout-removed@1") {
+        if (event.eventName === "checkout.removed@1") {
           void languageService.removeCheckoutCache(event.aggregateId).catch(() => undefined);
         } else if (
           event.aggregateType === EXTENSION_AGGREGATE_TYPE &&
@@ -978,7 +978,7 @@ export function wireCheckoutTooling(deps: CheckoutToolingDependencies) {
           (event) =>
             event.aggregateType === "thread.checkout" ||
             event.aggregateType === "code-checkout" ||
-            event.aggregateType === "code-settings" ||
+            event.aggregateType === "checkout-settings" ||
             event.aggregateType === "window-workspace" ||
             event.eventName === "project.code-own-toolchain-changed@1" ||
             event.aggregateType === EXTENSION_AGGREGATE_TYPE,

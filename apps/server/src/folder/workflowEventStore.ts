@@ -15,7 +15,7 @@ import type { Journal } from "../persistence/journal";
 import { replayAggregateTypesInOrder } from "../persistence/journalHydration";
 import { ConcurrencyConflict } from "../persistence/journalErrors";
 
-export const WORK_WORKFLOW_RECORDED = "work.workflow-recorded@1";
+export const WORK_WORKFLOW_RECORDED = "folder.workflow-recorded@1";
 const MAX_JOURNAL_SCAN_EVENTS = 100_000;
 
 const decodeActor = Schema.decodeUnknownSync(EventActor);
@@ -58,7 +58,7 @@ export type WorkflowReplayAll =
 
 /**
  * Server-authoritative Work workflow event store. Appends one
- * `work.workflow-recorded@1` event per workflow transition; the aggregate
+ * `folder.workflow-recorded@1` event per workflow transition; the aggregate
  * is the workflow and the aggregate version is the workflow's own `version`,
  * backing optimistic concurrency on `expectedVersion`. Unlike best-effort
  * hydration elsewhere in Work, `replayAll` fails closed on any malformed,

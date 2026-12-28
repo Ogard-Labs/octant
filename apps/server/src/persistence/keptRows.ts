@@ -186,7 +186,7 @@ class KeptCheckoutActivity {
     // always moves both columns and can carry neither a child nor a forge write.
     const frame = event.payload;
     if (
-      event.eventName === "code.operation-event-recorded@1" &&
+      event.eventName === "thread.checkout.operation-event-recorded@1" &&
       typeof frame === "object" &&
       frame !== null &&
       "threadId" in frame &&

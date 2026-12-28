@@ -279,8 +279,8 @@ function historyEnd(connection: SqliteConnection, slice: HistorySlice): number |
         SELECT MAX(global_sequence) AS sequence FROM event_journal
         WHERE stream = 'thread.text' AND aggregate_id = ?
           AND global_sequence < ? AND aggregate_version <= ?
-          AND ((event_name = 'chat.turn-created@1' AND json_extract(payload_json, '$.turn.id') = ?)
-            OR (event_name = 'chat.attempt-updated@1' AND json_extract(payload_json, '$.attempt.turnId') = ?))
+          AND ((event_name = 'thread.text.turn-created@1' AND json_extract(payload_json, '$.turn.id') = ?)
+            OR (event_name = 'thread.text.attempt-updated@1' AND json_extract(payload_json, '$.attempt.turnId') = ?))
       `)
         .get(slice.threadId, before, point.sourceVersion, point.id, point.id);
       break;
@@ -289,7 +289,7 @@ function historyEnd(connection: SqliteConnection, slice: HistorySlice): number |
         .prepare(`
         SELECT MAX(global_sequence) AS sequence FROM event_journal
         WHERE stream = 'work-turn' AND aggregate_id = ? AND global_sequence < ?
-          AND event_name = 'work.turn-updated@1' AND json_extract(payload_json, '$.threadId') = ?
+          AND event_name = 'thread.folder.turn-updated@1' AND json_extract(payload_json, '$.threadId') = ?
           AND json_extract(payload_json, '$.status') IN ('completed', 'cancelled', 'failed')
       `)
         .get(point.id, before, slice.threadId);
@@ -333,7 +333,7 @@ function copiedFolderlessTurn(
       ) AS rewound
     FROM event_journal AS turns
     WHERE stream = 'thread.text' AND aggregate_id = ? AND aggregate_version <= ?
-      AND event_name = 'chat.turn-created@1'
+      AND event_name = 'thread.text.turn-created@1'
     ORDER BY aggregate_version
   `)
     .all(sourceVersion, threadId, sourceVersion) as ReadonlyArray<{
@@ -362,7 +362,7 @@ function inheritedPoint(
       .prepare(`
       SELECT json_extract(payload_json, '$.carriedFrom.requestId') AS source
       FROM event_journal WHERE stream = 'work-turn' AND aggregate_id = ?
-        AND event_name = 'work.turn-accepted@1' AND json_extract(payload_json, '$.threadId') = ?
+        AND event_name = 'thread.folder.turn-accepted@1' AND json_extract(payload_json, '$.threadId') = ?
         AND json_extract(payload_json, '$.carriedFrom.threadId') = ?
     `)
       .get(slice.through.id, slice.threadId, ancestor.threadId);
@@ -383,7 +383,7 @@ function inheritedPoint(
     const copy = connection
       .prepare(`
       SELECT aggregate_version - 1 AS sequence FROM event_journal
-      WHERE stream = 'thread.text' AND aggregate_id = ? AND event_name = 'chat.turn-created@1'
+      WHERE stream = 'thread.text' AND aggregate_id = ? AND event_name = 'thread.text.turn-created@1'
         AND aggregate_version BETWEEN 2 AND ? AND json_extract(payload_json, '$.turn.id') = ?
     `)
       .get(slice.threadId, ancestor.copiedTurnCount + 1, slice.through.id);
@@ -451,11 +451,11 @@ function deliveredSideChatSources(
         SELECT global_sequence AS sequence, json_extract(attempt.value, '$.sideChatSourceReceipt') AS receipt
         FROM event_journal, json_each(payload_json, '$.turn.attempts') AS attempt
         WHERE stream = 'thread.text' AND aggregate_id = ? AND global_sequence < ?
-          AND event_name = 'chat.turn-created@1'
+          AND event_name = 'thread.text.turn-created@1'
         UNION ALL
         SELECT global_sequence, json_extract(payload_json, '$.attempt.sideChatSourceReceipt')
         FROM event_journal WHERE stream = 'thread.text' AND aggregate_id = ?
-          AND global_sequence < ? AND event_name = 'chat.attempt-updated@1'
+          AND global_sequence < ? AND event_name = 'thread.text.attempt-updated@1'
       ), snapshots AS (
         SELECT json_extract(receipt, '$.sourceThreadId') AS source,
           json_extract(receipt, '$.sourceMode') AS mode, MIN(sequence) AS sequence
