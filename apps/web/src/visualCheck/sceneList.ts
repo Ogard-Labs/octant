@@ -437,6 +437,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "sign-in-card", narrow: true },
   { id: "sign-in-card-fields", narrow: true },
   { id: "token-card", narrow: true },
+  { id: "thread-wait-card", narrow: true },
   { id: "harness-approval", narrow: true },
   // The same card above a transcript many windows long. In the running app
   // the card was squeezed to its heading at these sizes (98px of 178 at

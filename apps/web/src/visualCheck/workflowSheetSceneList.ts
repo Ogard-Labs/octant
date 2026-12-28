@@ -8,5 +8,10 @@ import type { SceneMeta } from "./sceneList";
 export const WORKFLOW_SHEET_SCENES: ReadonlyArray<SceneMeta> = [
   { id: "workflow-review-sheet", narrow: true },
   { id: "workflow-review-changed", narrow: true },
+  {
+    id: "workflow-review-triggers",
+    narrow: true,
+    scrollTo: "[aria-label='Workflow triggers'] > :last-child",
+  },
   { id: "workflow-reauthorize-sheet", narrow: true },
 ];

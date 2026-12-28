@@ -260,7 +260,7 @@ function RoutineFinishWaitCard(
             Dismiss
           </AskAnswer>
           <AskAnswer disabled={busy} onClick={() => void decide("confirm")} tone="proceed">
-            {proposal.action === "run-routine" ? "Arm wait" : "Arm follow-up"}
+            Wait for thread
           </AskAnswer>
         </>
       }

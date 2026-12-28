@@ -1207,7 +1207,7 @@ host that could miss the handoff evidence.
   days), transitions to `unavailable` if the watched thread cannot be checked,
   and holds finishes noticed past the lateness limit
   (`followUpLatenessLimitHours`, 24 hours default) as `missed` for the person to
-  choose **Run now** (`run-missed-finish-wait`) or **Cancel**
+  choose **Run now** (`run-missed-finish-wait`) or **Cancel wait**
   (`cancel-finish-wait`). What a `thread-finished` trigger waits for is fixed
   when it is armed: the computer's and the phone's editors show it without
   fields, and an edit to the rest of the routine sends it back unchanged.

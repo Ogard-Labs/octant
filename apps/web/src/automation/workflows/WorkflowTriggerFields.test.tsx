@@ -1,5 +1,5 @@
 import { ScriptedWorkflowTriggerView } from "@octant/contracts/scripted-workflow-triggers";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Schema } from "effect";
 import { expect, it, vi } from "vitest";
@@ -51,7 +51,7 @@ it("shows the pending count and requires confirmation before skipping events", a
   await user.click(screen.getByRole("button", { name: "Review event source" }));
   expect(screen.getByText(/skips 4 events that wait/)).toBeVisible();
   expect(onControl).not.toHaveBeenCalled();
-  await user.click(screen.getByRole("button", { name: "Skip the events that wait and turn on" }));
+  await user.click(screen.getByRole("button", { name: "Turn on and skip the events that wait" }));
   expect(onControl).toHaveBeenCalledWith({
     kind: "repair-trigger-source",
     automationId: id,
@@ -111,4 +111,67 @@ it("offers a folder repair before allowing another batch review", async () => {
     sourceIdentity,
     observationRevision: 2,
   });
+});
+
+const watched = {
+  targetThreadId: "5abe8fa7-a253-40d3-82a3-6e7f80910203",
+  targetProjectId: "6bcf90b8-b364-41e4-93b4-7f8091020304",
+  targetMode: "code",
+  condition: "turn-finished",
+  armedAt: "2026-08-17T09:00:00.000Z",
+  expiresAt: "2026-08-24T09:00:00.000Z",
+};
+/** The choices beside the sentence that says where a trigger stands. */
+function choicesBeside(words: string | RegExp) {
+  const said = screen.getByText(words);
+  expect(said).toBeVisible();
+  const row = within(said.parentElement ?? said);
+  return row.queryAllByRole("button").map((button) => button.textContent);
+}
+it.each([
+  ["held", "Held for your review", ["Review event source"]],
+  ["needs-rearm", "Stopped until you turn it on again", ["Review event source"]],
+  ["arming", "Noting what is there", []],
+])("says where an event source stands in words, while it is %s", (phase, words, choices) => {
+  show({
+    id,
+    version: 3,
+    lifecycle: "enabled",
+    trigger: {
+      kind: "integration-event",
+      integrationId: "github",
+      sourceId: "checks",
+      filters: {},
+      pollMinutes: 1,
+    },
+    eventSource: { phase, observationRevision: 2, sourceIdentity, pendingCount: 0 },
+  });
+  expect(choicesBeside(words)).toEqual(choices);
+});
+it.each([
+  [{ ...fileSource, phase: "held", remainingStarts: 1 }, "Input held for review · 1 run left"],
+  [{ ...fileSource, reason: "source-changed" }, "Folder changed · 7 runs left"],
+  [{ ...fileSource, phase: "arming", reason: undefined }, "Noting what is there · 7 runs left"],
+])("says where a folder stands in words", (source, words) => {
+  show({ ...folder, fileSource: source });
+  expect(screen.getByText(words)).toBeVisible();
+});
+it.each([
+  ["armed", /^Waiting for thread 5abe8fa7/, ["Cancel wait"]],
+  ["missed", /Choose Run now or Cancel wait\.$/, ["Cancel wait", "Run now", "Wait again"]],
+  ["expired", /^Expired: thread 5abe8fa7/, ["Wait again"]],
+])("says where a wait on another thread stands in words, once %s", (state, words, choices) => {
+  show({
+    id,
+    version: 3,
+    lifecycle: "enabled",
+    trigger: { kind: "thread-finished", ...watched },
+    finishWait: {
+      waitId: "7cd0a1c9-c475-42f5-84c5-809102030405",
+      ...watched,
+      updatedAt: "2026-08-17T18:00:00.000Z",
+      state,
+    },
+  });
+  expect(choicesBeside(words)).toEqual(choices);
 });

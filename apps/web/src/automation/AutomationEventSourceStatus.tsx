@@ -4,7 +4,6 @@ import type {
   AutomationEventSourceCheckpoint,
 } from "@octant/contracts";
 import { AUTOMATION_WEBHOOK_INTEGRATION_ID } from "@octant/contracts/automation";
-import type { StatusPresentation } from "@octant/theme/status-presentation";
 import { PageSection } from "../surface/PageSection";
 import { StateCell } from "../surface/SurfaceTableCells";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -23,23 +22,13 @@ import {
   AutomationWebhookDeliveries,
   type LoadWebhookDeliveries,
 } from "./AutomationWebhookDeliveries";
+import { EVENT_SOURCE_PHASES } from "./eventSourcePhases";
 
 function notRunSentence(count: number, integrationId: string): string {
   if (integrationId === AUTOMATION_WEBHOOK_INTEGRATION_ID)
     return `${count} ${count === 1 ? "delivery" : "deliveries"} did not start a run since this automation was last turned on: they did not match its conditions, were too old, repeated an earlier one, or folded into a later one.`;
   return `${count} ${count === 1 ? "event" : "events"} did not start a run since this automation was last turned on, because they did not match it.`;
 }
-
-/** What a source is doing, as the states of every list are drawn. */
-const SOURCE_PHASES: Readonly<
-  Record<AutomationEventSourceCheckpoint["phase"], StatusPresentation>
-> = {
-  arming: { tone: "progress", glyph: "spinner", label: "Noting what is there" },
-  watching: { tone: "positive", glyph: "check-circle", label: "Watching" },
-  held: { tone: "held", glyph: "shield", label: "Held for your review" },
-  unavailable: { tone: "negative", glyph: "cross", label: "Unavailable" },
-  "needs-rearm": { tone: "held", glyph: "pause", label: "Stopped until you turn it on again" },
-};
 
 export function AutomationEventSourceStatus(props: {
   readonly automation: AutomationThreadDefinition;
@@ -89,7 +78,7 @@ export function AutomationEventSourceStatus(props: {
         definition: automationDraftOfDefinition(review),
         rearmEvents: true,
       },
-      "Held events skipped. The automation is ready again with a fresh baseline.",
+      "The events that waited were skipped and the automation is on again.",
     );
     setBusy(false);
     if (result.kind === "automation-updated") {
@@ -112,7 +101,7 @@ export function AutomationEventSourceStatus(props: {
               <StateCell
                 state={
                   automation.lifecycle === "enabled"
-                    ? SOURCE_PHASES[source?.phase ?? "arming"]
+                    ? EVENT_SOURCE_PHASES[source?.phase ?? "arming"]
                     : { tone: "neutral", glyph: "pause", label: "Paused" }
                 }
               />
