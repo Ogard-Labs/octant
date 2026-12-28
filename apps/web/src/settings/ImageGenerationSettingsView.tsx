@@ -196,7 +196,7 @@ export function ImageGenerationSettingsView(props: ImageGenerationSettingsViewPr
             <div className="setgroup">
               <SettingRow
                 description="Agents make images with this profile when nothing asks you first."
-                more={`That is a thread at Full access, or one with Strict off, in a Project without a choice of its own. First ready profile is ${firstReady ?? "the first one listed"} now. With Strict off, the agent may name another ready one. Reference images always ask.`}
+                more={`That is a general or folder thread at Full access or with Strict off, in a Project without a choice of its own. First ready profile is ${firstReady ?? "the first one listed"} now, and with Strict off the agent may name another ready one instead. Reference images always ask.`}
                 label="Image profile used without asking"
                 scope="host"
                 settingId="image-profile-full-access"

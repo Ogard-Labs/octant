@@ -768,8 +768,8 @@ the start and control on the content edge, since labels over fields in two
 columns read as a form of its own among the page's rows,
 and, once two image profiles are ready, **Used without asking** with one
 select, **Image profile used without asking** (First ready profile, then each ready
-profile by name), the profile a thread at Full access, or outside Strict,
-uses instead of asking when its Project keeps no choice (maintainer decision,
+profile by name), the profile a general or folder thread at Full access, or
+outside Strict, uses instead of asking when its Project keeps no choice (maintainer decision,
 2026-12-07). The Provider catalog lists every bundled driver of both kinds and
 sends each one to the page that configures it. A sign-in
 endpoint's row says who is signed in, its detail page offers sign out and

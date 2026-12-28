@@ -38,7 +38,7 @@ export function VideoGenerationSettingsView(props: VideoGenerationSettingsViewPr
           createForm={<VideoProviderCreateForm controller={props.providerController} />}
           heading="Video providers"
           includes={isVideoProfileDriverKind}
-          note="With Strict on, an agent asks you and shows the price before it makes a clip."
+          note="With Strict on, an agent shows you the price and asks before it makes a clip, except at Full access or where you chose Don't ask again. A clip made from images always asks."
         />
       )}
       {ready.length < 2 ? null : (
@@ -46,7 +46,7 @@ export function VideoGenerationSettingsView(props: VideoGenerationSettingsViewPr
           <div className="setgroup">
             <SettingRow
               description="Agents make video with this profile when nothing asks you first."
-              more={`That is a thread at Full access, or one with Strict off, in a Project without a choice of its own. First ready profile is ${firstReady ?? "the first one listed"} now. With Strict off, the agent may name another ready one. A clip made from images always asks.`}
+              more={`That is a general or folder thread at Full access or with Strict off, in a Project without a choice of its own. First ready profile is ${firstReady ?? "the first one listed"} now, and with Strict off the agent may name another ready one instead. A clip made from images always asks.`}
               label="Video profile used without asking"
               scope="host"
               settingId="video-profile-full-access"
