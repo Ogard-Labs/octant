@@ -247,6 +247,24 @@ describe("how often a followed Code reply is drawn", () => {
 });
 
 describe("how soon a running Code turn is read again", () => {
+  it("keeps fallback reads alive through a header-only reconnect until a frame arrives", async () => {
+    host.answers.push(failed, failed, async (asked: Follow) => {
+      asked.onHeard();
+      await later(1_000);
+      asked.onFrames([words(1, "Back")]);
+      return silent(asked);
+    });
+    const { seen, done, stop } = follow();
+    await vi.advanceTimersByTimeAsync(4_500);
+    expect(host.asked).toHaveLength(3);
+    expect(seen.following).toEqual([false]);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(seen.following).toEqual([false, true]);
+    expect(seen.texts).toEqual(["Back"]);
+    stop();
+    await done;
+  });
+
   const gaps = () => host.asked.slice(1).map(({ at }, index) => at - (host.asked[index]?.at ?? 0));
 
   it("asks again soon after a batch, backs off while the computer answers at once with nothing or fails", async () => {

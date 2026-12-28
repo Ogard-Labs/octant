@@ -229,6 +229,7 @@ import { QueuedMessages } from "./thread/QueuedMessages";
 import { threadQueueActions } from "./thread/queuedMessageRows";
 import { settledThreadNoticeText, threadPullRequestStatus } from "./threadRowState";
 import { isLiveWorkTurn, turnSubagents } from "./thread/turnActivity";
+import { workTurnUnderWay } from "./thread/workTurnRun";
 import { runMutation } from "./thread/runMutation";
 import { orSilent } from "./thread/silence";
 import { useTurnControl } from "./thread/useTurnControl";
@@ -252,7 +253,9 @@ import {
   MOBILE_CHAT_IDLE_REFRESH_MAX_DELAY_MS,
   enteredMobileForeground,
   nextLiveRefreshPace,
+  nextTranscriptReadPace,
   type LiveRefreshOutcome,
+  type TranscriptReadPace,
 } from "./threadRefreshPolicy";
 import { useRemoteSessionStanding } from "./useRemoteSessionStanding";
 import { useThreadMoveAndShare } from "../threadMove/useThreadMoveAndShare";
@@ -875,6 +878,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
     };
   }, [fromMemory, refresh]);
 
+  // Never keep a previously quiet page's long delay after sending or returning.
+  const [liveReadKick, setLiveReadKick] = useState(0);
   useEffect(() => {
     if (identity === undefined) return;
     let previous = AppState.currentState ?? null;
@@ -882,6 +887,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
       const returnedToForeground = enteredMobileForeground(previous, next);
       previous = next;
       if (returnedToForeground) {
+        setLiveReadKick((count) => count + 1);
         supervisor?.wake();
         void refresh({ quiet: true });
       }
@@ -900,16 +906,19 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const turnRereads =
     props.onScreen !== false && (mode === "work" ? work.rereads : mode === "code" && code.rereads);
   const turnOutOfReach = mode === "work" ? work.outOfReach : mode === "code" && code.outOfReach;
-  // `liveReadKick` restarts the loop at its short cadence when the person
-  // sends a message, so a backed-off loop does not delay the first read of it.
-  const [liveReadKick, setLiveReadKick] = useState(0);
+  const writing =
+    mode === "work"
+      ? work.turns?.some(workTurnUnderWay) === true
+      : code.runningTurn?.status === "incomplete";
   const [liveReadsFailing, setLiveReadsFailing] = useState(false);
   useEffect(() => {
     if (!turnRereads) return;
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     // The frames' own loop waited out the silence before it gave way.
-    let pace = turnOutOfReach ? RECONNECTING_LIVE_REFRESH_PACE : INITIAL_LIVE_REFRESH_PACE;
+    let pace: TranscriptReadPace = turnOutOfReach
+      ? RECONNECTING_LIVE_REFRESH_PACE
+      : INITIAL_LIVE_REFRESH_PACE;
     setLiveReadsFailing(pace.reconnecting);
     const schedule = () => {
       timer = setTimeout(() => void tick(), pace.delayMs);
@@ -924,7 +933,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
       if (stopped) return;
       // A read that was dropped for another thread says nothing about this one.
       if (outcome !== undefined) {
-        pace = nextLiveRefreshPace(pace, outcome);
+        pace = nextTranscriptReadPace(pace, outcome, writing, Date.now());
         setLiveReadsFailing(pace.reconnecting);
       }
       schedule();
@@ -935,7 +944,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
       if (timer !== undefined) clearTimeout(timer);
       setLiveReadsFailing(false);
     };
-  }, [liveReadKick, refresh, turnOutOfReach, turnRereads]);
+  }, [liveReadKick, refresh, turnOutOfReach, turnRereads, writing]);
 
   // A turn started on another device reaches a settled Code page no other
   // way, so the page takes one light look at the newest turn on the idle

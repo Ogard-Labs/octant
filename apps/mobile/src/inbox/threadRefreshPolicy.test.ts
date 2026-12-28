@@ -5,6 +5,7 @@ import {
   INITIAL_LIVE_REFRESH_PACE,
   enteredMobileForeground,
   nextLiveRefreshPace,
+  nextTranscriptReadPace,
   nextMobileChatIdleRefreshDelay,
   type LiveRefreshOutcome,
 } from "./threadRefreshPolicy";
@@ -40,6 +41,29 @@ describe("mobile thread refresh policy", () => {
 
   const run = (outcomes: ReadonlyArray<LiveRefreshOutcome>) =>
     outcomes.reduce(nextLiveRefreshPace, INITIAL_LIVE_REFRESH_PACE);
+
+  it("follows a growing fallback reply promptly, then lets a quiet host rest", () => {
+    let pace = nextTranscriptReadPace(INITIAL_LIVE_REFRESH_PACE, "changed", true, 0);
+    const delays = [pace.delayMs];
+    for (const now of [250, 750, 1750, 3750, 14_999, 15_000, 19_000, 27_000]) {
+      pace = nextTranscriptReadPace(pace, "unchanged", true, now);
+      delays.push(pace.delayMs);
+    }
+    expect(delays).toEqual([250, 500, 1_000, 2_000, 2_000, 2_000, 4_000, 8_000, 10_000]);
+    expect(nextTranscriptReadPace(pace, "changed", true, 28_000).delayMs).toBe(250);
+    expect(nextTranscriptReadPace(pace, "changed", false, 28_000)).toEqual(
+      INITIAL_LIVE_REFRESH_PACE,
+    );
+  });
+
+  it("keeps network backoff and clears it on the first healthy fallback read", () => {
+    let pace = nextTranscriptReadPace(INITIAL_LIVE_REFRESH_PACE, "changed", true, 0);
+    for (let i = 0; i < 5; i += 1) pace = nextTranscriptReadPace(pace, "failed", true, i);
+    expect(pace).toEqual({ delayMs: 10_000, failures: 5, reconnecting: true });
+    expect(nextTranscriptReadPace(pace, "unchanged", true, 30_000)).toEqual(
+      INITIAL_LIVE_REFRESH_PACE,
+    );
+  });
 
   it("reads a live thread less and less often while the host stops answering, and says it is reconnecting after two failures", () => {
     const delays: Array<number> = [];

@@ -26,6 +26,8 @@ import { useLinkOffer } from "./useLinkOffer";
 import { t } from "../language/translate";
 
 export interface MessageBlocksProps {
+  /** Only while a reply is growing, so the finished text stays selectable as one. */
+  readonly streaming?: boolean | undefined;
   readonly text: string;
   /** A person's message, a reply, or a reply's thinking: smaller and quieter. */
   readonly tone: "user" | "assistant" | "thinking";

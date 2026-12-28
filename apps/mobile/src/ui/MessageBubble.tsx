@@ -29,6 +29,8 @@ import { activityLine, transcriptTarget } from "./transcriptLayout";
 import { t } from "../language/translate";
 
 export interface MessageBubbleProps {
+  /** Only while a reply is growing, so the finished text stays selectable as one. */
+  readonly streaming?: boolean | undefined;
   readonly role: string;
   readonly body: string;
   readonly providerDirectory?: ReadonlyArray<MobileProviderDirectoryEntry>;
@@ -310,6 +312,7 @@ export const MessageBubble = memo(function MessageBubble(props: MessageBubblePro
                     ? {}
                     : { onOpenCitedFile: props.onOpenCitedFile })}
                   text={part.text}
+                  streaming={props.streaming}
                   tone="assistant"
                 />
               </View>
