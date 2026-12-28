@@ -1606,8 +1606,8 @@ export function HubSettingsSection({
         <SettingsSection title="Wake service">
           <div className="setgroup">
             <SettingRow
-              description="Just before one of its automations is due, if its owner allowed Wake."
-              more="The hub learns only a time and an id for each automation, never what it does. Off by default."
+              description="Wakes a computer that allows it just before one of its automations is due."
+              more="The hub learns only a time and an id for each automation, never what it does."
               label="Wake service"
               scope="host"
               settingId="hub-wake-service"
@@ -1688,8 +1688,8 @@ export function HubSettingsSection({
         <SettingsSection title="Offers">
           <div className="setgroup">
             <SettingRow
-              description="Each computer's own person applies or dismisses what you offer."
-              more="Offer an update channel, an agent profile, a model endpoint, or an automation to computers that allow Provision. Each computer decides which offers to apply. Offers never carry keys. Off by default."
+              description="Lets you offer settings to your other computers, to apply or dismiss on each."
+              more="Offer an update channel, an agent profile, a model endpoint, or an automation to computers that allow Provision. Each computer decides which offers to apply. Offers never carry keys."
               label="Offers"
               scope="host"
               settingId="hub-offers"

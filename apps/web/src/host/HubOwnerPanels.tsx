@@ -370,8 +370,8 @@ export function NewMemberChecks(props: {
     <div className="settings-panel__stack">
       <div className="setgroup">
         <SettingRow
-          description="A member added later only sees status until you confirm it."
-          more="Off by default."
+          description="Lets a new member see only status until you confirm it."
+          more="Off, a member the hub introduces here is a full member at once. You get an alert about every new member either way."
           label="Confirm new members"
           scope="host"
           settingId="hub-confirm-new-members"

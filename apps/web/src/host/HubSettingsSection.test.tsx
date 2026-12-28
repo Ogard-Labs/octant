@@ -802,6 +802,10 @@ describe("HubSettingsSection new members", () => {
 
     const toggle = await screen.findByRole("switch", { name: "Confirm new members" });
     expect(toggle).not.toBeChecked();
+    // Off, a new member is a full member at once, so the row says what turning it on does.
+    expect(
+      screen.getByText("Lets a new member see only status until you confirm it."),
+    ).toBeVisible();
     await user.click(toggle);
 
     await waitFor(() =>
