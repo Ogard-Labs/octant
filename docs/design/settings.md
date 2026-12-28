@@ -474,8 +474,11 @@ pilot size when applicable and aggregate registration and failure counts, in
 plain words: a pilot is a trial group ("Trial group of 4 phones."), and
 that only a trial group may get them is said only where the audience does not
 already say it (an audience that is off).
-Unavailable counts stay distinct from zero. This snapshot is independent of
-the switch and proves neither permission nor delivery. Next come **Push for other
+Unavailable counts stay distinct from zero. Who receives them is said only
+while this computer can send, and with one of the person's own keys stored only
+that key's phones; with the switch off or no key stored the line says that this
+computer sends nothing, and the counts stay (2026-12-28). This snapshot proves
+neither permission nor delivery. Next come **Push for other
 computers**, a **Push sender** row whose secondary **Open Computers & devices** opens
 the hub's switch there (the switch stays with the hub it belongs to; Settings
 search finds it from both words; a row's action is a button, not a link in a

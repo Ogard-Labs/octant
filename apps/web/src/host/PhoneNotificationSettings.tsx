@@ -99,10 +99,31 @@ function isCount(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 
-// The sender switch and credentials say nothing about the audience. Older
-// hosts omit readiness, and a missing receiver list is different from zero.
-function audienceSummary(readiness: unknown): string {
-  const unavailable = "Octant cannot tell which phones get them right now.";
+type PushSenderKeys = Pick<PushSenderView, "enabled" | "route" | "ios" | "android">;
+
+/**
+ * Why no notification leaves this computer now; undefined while one can. It
+ * speaks of this computer, since a computer that sends for it may still send.
+ */
+function sendsNothing(sender: PushSenderKeys): string | undefined {
+  if (!sender.enabled) return "This computer sends nothing while Send to paired phones is off.";
+  return sender.route === "service" || sender.ios || sender.android
+    ? undefined
+    : "This computer sends nothing until you add an Apple push key or a Google service account.";
+}
+
+/** The phones it can send to: with one key of the person's own, only that key's. */
+function reachedPhones(sender: PushSenderKeys): string {
+  if (sender.route === "service" || sender.ios === sender.android) return "phone";
+  return sender.ios ? "iPhone" : "Android phone";
+}
+
+// Who receives them is said only while this computer can send; the counts of
+// phones set up to receive them stand either way. Older hosts omit readiness,
+// and a missing receiver list is different from zero.
+function audienceSummary(readiness: unknown, sender: PushSenderKeys): string {
+  const silent = sendsNothing(sender);
+  const unavailable = silent ?? "Octant cannot tell which phones get them right now.";
   const mode = field(readiness, "audience");
   const required = field(readiness, "pilotRequired");
   const size = field(readiness, "pilotSize");
@@ -118,11 +139,11 @@ function audienceSummary(readiness: unknown): string {
       break;
     case "on":
       if (required) return unavailable;
-      audience = "Every phone you pair can get them.";
+      audience = silent ?? `Every ${reachedPhones(sender)} you pair can get them.`;
       break;
     case "pilot":
       if (!required || !isCount(size) || size === 0) return unavailable;
-      audience = `Trial group of ${size} ${size === 1 ? "phone" : "phones"}.`;
+      audience = silent ?? `Trial group of ${size} ${size === 1 ? "phone" : "phones"}.`;
       break;
     default:
       return unavailable;
@@ -168,16 +189,19 @@ function readPushSenderStatus(body: unknown): PushSenderView | undefined {
   }
   const service = field(pushSender, "service");
   const builtIn = field(pushSender, "builtInService");
-  return {
+  const sender = {
     enabled,
     // A host from before there was a choice sends with its own keys.
     route: field(pushSender, "route") === "service" ? "service" : "own-key",
+    ios: ios === "stored",
+    android: android === "stored",
+  } as const;
+  return {
+    ...sender,
     otherService: typeof service === "string" && service !== builtIn ? service : undefined,
     builtInService: typeof builtIn === "string" ? builtIn : undefined,
     development: environment === "development",
-    ios: ios === "stored",
-    android: android === "stored",
-    audienceSummary: audienceSummary(field(body, "readiness")),
+    audienceSummary: audienceSummary(field(body, "readiness"), sender),
   };
 }
 

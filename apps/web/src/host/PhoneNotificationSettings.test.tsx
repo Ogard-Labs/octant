@@ -11,6 +11,9 @@ const off = {
   android: "not-stored",
 };
 
+/** Phones hear from this computer: the switch is on and a service sends. */
+const sending = { ...off, enabled: true, route: "service", service: "https://octant.example" };
+
 function makeHub(
   responses: Partial<
     Record<HubAdministrationOperation, { readonly status: number; readonly body: unknown }>
@@ -64,7 +67,7 @@ describe("PhoneNotificationSettings", () => {
       deviceIds: ["private-device"],
     };
     const { hub } = makeHub({
-      "push-sender-status": { status: 200, body: { pushSender: off, readiness } },
+      "push-sender-status": { status: 200, body: { pushSender: sending, readiness } },
     });
     const { container } = render(<PhoneNotificationSettings hub={hub} />);
     expect(
@@ -97,14 +100,47 @@ describe("PhoneNotificationSettings", () => {
     [undefined, "Octant cannot tell which phones get them right now."],
   ] as const)("handles incomplete or restricted audience data %#", async (readiness, expected) => {
     const { hub } = makeHub({
-      "push-sender-status": { status: 200, body: { pushSender: off, readiness } },
+      "push-sender-status": { status: 200, body: { pushSender: sending, readiness } },
     });
     render(<PhoneNotificationSettings hub={hub} />);
     expect(await screen.findByText(expected, { exact: false })).toBeTruthy();
     expect(
       screen.getByRole("switch", { name: "Phone notifications" }).getAttribute("aria-checked"),
-    ).toBe("false");
+    ).toBe("true");
   });
+
+  it.each([
+    [{}, "This computer sends nothing while Send to paired phones is off."],
+    [
+      { enabled: true },
+      "This computer sends nothing until you add an Apple push key or a Google service account.",
+    ],
+    [{ enabled: true, ios: "stored" }, "Every iPhone you pair can get them."],
+    [{ enabled: true, android: "stored" }, "Every Android phone you pair can get them."],
+    [{ enabled: true, ios: "stored", android: "stored" }, "Every phone you pair can get them."],
+  ])(
+    "says who receives them only while this computer can send, and always the counts %#",
+    async (change, who) => {
+      const readiness = {
+        audience: "on",
+        pilotRequired: false,
+        pilotSize: null,
+        registrations: { ios: 2, android: 1, lastFailed: 0 },
+      };
+      const { hub } = makeHub({
+        "push-sender-status": {
+          status: 200,
+          body: { pushSender: { ...off, ...change }, readiness },
+        },
+      });
+      render(<PhoneNotificationSettings hub={hub} />);
+      expect(
+        await screen.findByText(
+          `${who} Set up to receive them: 2 iOS, 1 Android. None failed at the last try.`,
+        ),
+      ).toBeVisible();
+    },
+  );
 
   it("drops the previous audience when the status refresh fails", async () => {
     const { hub } = makeHub({
