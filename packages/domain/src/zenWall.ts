@@ -35,7 +35,10 @@ export interface ZenWallNeed {
 }
 
 export interface ZenWallOptions {
-  /** Space between two tiles, and between a tile and the area's edge. */
+  /**
+   * Space between two tiles, and between a tile and the area's edge. It goes
+   * down to 8px where the narrowest cards still take more rows than fit.
+   */
   readonly gap?: number;
   /**
    * Room the wall leaves at the top and bottom for the surface's own floating
@@ -63,6 +66,7 @@ export interface ZenWallOptions {
 }
 
 const DEFAULT_GAP = 16;
+const LEAST_GAP = 8;
 const DEFAULT_MIN_TILE_WIDTH = 420;
 
 /** Room for an ordinary request under a conversation's title bar. */
@@ -172,6 +176,9 @@ export function planZenWall(
     Math.min(Math.ceil(count / Math.max(1, rowsThatFit)), columnsAt(MIN_ZEN_ELEMENT_WIDTH)),
   );
   const rows = Math.ceil(count / columns);
+  if (rows > rowsThatFit && gap > LEAST_GAP) {
+    return planZenWall(count, area, { ...options, gap: LEAST_GAP });
+  }
   const rowHeight = Math.max(
     MIN_ZEN_ELEMENT_HEIGHT,
     (innerHeight - gap * (rows - 1)) / Math.max(1, rows),

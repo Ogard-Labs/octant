@@ -2625,9 +2625,12 @@ window draws by itself: by the same heights, and in columns of 310px or more
 (2026-12-28). It leaves the spaces bar and the Navigator bar their own edges; the
 column count follows the window count, drops when the area is too narrow for
 those columns, and rises where the rows would run past its foot, down to columns
-of 200px. A space that has never been arranged is tiled the same way once, when
-it opens, and that tiling is written down as each window's own geometry, so
-nothing jumps when a person first drags one.
+of 200px. Where that still leaves too many rows, the windows stand 8px apart and
+not 16 (2026-12-28). All twenty a space can hold then stand inside the smallest
+window, 900 by 600px, none over another; past sixteen, the last row there reaches
+under the Navigator bar. A space that has never been arranged is tiled the same
+way once, when it opens, and that tiling is written down as each window's own
+geometry, so nothing jumps when a person first drags one.
 
 A window's title bar is one 42px line: a mark, its name, what places it, and one
 ×. A thread's mark is its Project's, whose tooltip says the computer, the mode

@@ -259,13 +259,14 @@ describe("fitDesk", () => {
   });
 
   it.each([
-    [760, 800],
-    [900, 600],
-    [1024, 768],
-    [1280, 800],
-    [1440, 900],
-  ])("draws the tiles Tidy makes in a %d by %d window, however many the cards", (width, height) => {
-    for (let count = 2; count <= 16; count += 1) {
+    [760, 800, 18],
+    // The app's smallest window holds all the cards a space can.
+    [900, 600, 20],
+    [1024, 768, 20],
+    [1280, 800, 20],
+    [1440, 900, 20],
+  ])("draws the tiles Tidy makes in a %d by %d window, up to %d cards", (width, height, most) => {
+    for (let count = 2; count <= most; count += 1) {
       const large = Array.from({ length: count }, (_, index) =>
         threadElement(`thread-${String(index).padStart(2, "0")}`, index + 1, {
           x: 40 + (index % 2) * 4000,
