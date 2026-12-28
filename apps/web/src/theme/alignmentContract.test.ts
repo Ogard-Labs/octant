@@ -725,4 +725,10 @@ describe("the shell's edges and gaps", () => {
       rule(dock, ".right-utility-dock__tool .git-history__list--changes .code-local-review"),
     ).toMatch(/gap:\s*var\(--oct-space-3\)/);
   });
+
+  it("gives a details mark 24px at the least, so one that carries words keeps them on a line", () => {
+    const summary = rule(settings, ".setrow-more__summary");
+    expect(summary).toMatch(/(?<!-)min-width:\s*24px;/);
+    expect(summary).not.toMatch(/(?<!-)width:/);
+  });
 });

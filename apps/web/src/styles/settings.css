@@ -1977,10 +1977,12 @@
 }
 
 /* A pointer target of 24px, 44px on touch, without growing the line: the
-   summary's own padding makes the height and the margin gives it back. */
+   summary's own padding makes the height and the margin gives it back. 24px is
+   the least it takes: some carry words, which a fixed width broke over three
+   lines on top of the sentence beside them. */
 .setrow-more__summary {
   display: inline-flex;
-  width: 24px;
+  min-width: 24px;
   min-height: 24px;
   justify-content: center;
   margin-block: -5px;
