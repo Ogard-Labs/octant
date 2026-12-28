@@ -207,7 +207,7 @@ export interface HomeStartInput {
   readonly onOpenBoardEntry: (entry: BoardEntry) => void;
   /** Whether the sidebar is on screen, where the person's threads are listed, if they have any. */
   readonly sidebarListsThreads: boolean;
-  /** Whether the window has read its thread lists and none holds a thread. */
+  /** Whether the window has read its own thread lists and no list, a paired computer's included, holds a thread. */
   readonly noThreadsYet: boolean;
   /** The open issues' sources, while GitHub or Linear is on. */
   readonly issues?: IssuesReadSource;
@@ -561,7 +561,11 @@ function buildHomeReadSources(
   const readHomeActivity = codeClient.readHomeActivity;
   return {
     mode: activeMode,
-    noThreadsYet: input.noThreadsYet,
+    // A paired computer that is off, or did not answer, may hold threads this window cannot list.
+    noThreadsYet:
+      input.noThreadsYet &&
+      input.pairedRequestsUnavailable !== true &&
+      computerSnapshots.every((computer) => computer.state === "ready"),
     handovers,
     ...(handovers && input.windowCapability
       ? {

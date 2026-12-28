@@ -160,6 +160,25 @@ describe("Home's sources", () => {
     expect(result.current?.computers.hosts.map((host) => host.name)).toEqual(["Devbox"]);
   });
 
+  it("says yet only while every paired computer answers, since one that is off may hold threads", () => {
+    type State = HomeStartInput["computerSnapshots"][number]["state"];
+    const yet = (state: State, rest: Partial<HomeStartInput> = {}) =>
+      renderHook(() =>
+        useHomeReadSources({ ...input([{ ...(devbox as object), state } as never]), ...rest }),
+      ).result.current?.noThreadsYet;
+    expect(yet("ready")).toBe(true);
+    expect(yet("ready", { noThreadsYet: false })).toBe(false);
+    expect(yet("ready", { pairedRequestsUnavailable: true })).toBe(false);
+    const away: ReadonlyArray<State> = [
+      "connecting",
+      "stale",
+      "unavailable",
+      "unauthorized",
+      "incompatible",
+    ];
+    for (const state of away) expect(yet(state)).toBe(false);
+  });
+
   it("reads the window's own pending-request list instead of asking again", async () => {
     const list = vi.fn(async () => ({ requests: [], truncated: false }));
     const read: SharedPendingRequestRead = {
