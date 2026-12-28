@@ -100,6 +100,20 @@ describe("the prompt's edges", () => {
     expect(fades(root)).toEqual(["both", "24px", "24px"]);
   });
 
+  it("leave a scrollbar that takes a strip of the box out of the fade", () => {
+    const bar = (root: HTMLElement) => {
+      fadeComposerEdges(root);
+      return root.style.getPropertyValue("--scroll-fade-bar-x");
+    };
+    const beside = prompt(20, 0);
+    Object.defineProperties(beside, { offsetWidth: { value: 600 }, clientWidth: { value: 589 } });
+    expect(bar(beside)).toBe("11px");
+    // Where the system floats its scrollbars, the words keep the whole box.
+    expect(bar(prompt(20, 0))).toBe("0px");
+    // A draft that fits is left alone.
+    expect(bar(prompt(3, 0))).toBe("");
+  });
+
   it("wear the shared fade, which increased contrast and forced colours turn off", () => {
     render(<ComposerInput aria-label="Message" className="composer-input" value="" />);
     expect(screen.getByRole("textbox", { name: "Message" })).toHaveClass(

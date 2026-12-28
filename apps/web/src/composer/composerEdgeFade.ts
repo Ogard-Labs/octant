@@ -1,4 +1,5 @@
 import "../styles/scroll-fade.css";
+import { strip } from "../ui/scrollFade";
 import "./composerEdgeFade.css";
 
 /** The deepest a fade reaches in from an edge, about one line of the draft. */
@@ -55,6 +56,9 @@ export function fadeComposerEdges(root: HTMLElement): void {
   root.setAttribute("data-more", more);
   root.style.setProperty("--scroll-fade-start", `${String(Math.max(0, Math.round(above)))}px`);
   root.style.setProperty("--scroll-fade-end", `${String(Math.max(0, Math.round(below)))}px`);
+  // The words fade alone, never the scrollbar beside them.
+  const bar = strip(root.offsetWidth, root.clientWidth, root.clientLeft);
+  root.style.setProperty("--scroll-fade-bar-x", bar);
 }
 
 /** Keeps the fades right while the prompt is scrolled, resized and written in. */

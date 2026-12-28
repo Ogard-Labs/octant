@@ -6,7 +6,7 @@ type ScrollFadeAxis = "block" | "inline";
  * What a scrollbar takes from the box, and nothing where the system floats it
  * over the content. A pixel or two is the rounding of a box's size.
  */
-function strip(outer: number, inner: number, border: number): string {
+export function strip(outer: number, inner: number, border: number): string {
   const taken = outer - inner - border * 2;
   return taken > 2 ? `${String(taken)}px` : "0px";
 }
