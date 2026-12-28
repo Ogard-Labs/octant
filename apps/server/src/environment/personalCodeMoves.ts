@@ -7,10 +7,12 @@ import { INCOMING_MOVE, moveHead, threadMoveHeld } from "../persistence/threadMo
 import { basename, dirname } from "node:path";
 import {
   decodeCodeCommand,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProjectId,
+  type Thread,
   type WindowId,
 } from "@octant/contracts";
+import { readMoveCheckout } from "./moveThread";
 import {
   decodeMovedConversation,
   type MoveCheckout,
@@ -21,6 +23,7 @@ import {
   type MovedConversation,
 } from "@octant/contracts/thread-move-requests";
 import { projectExtraFolderRoots } from "@octant/domain";
+import { hasThreadCheckout } from "@octant/domain/thread-policy";
 import type { CodeService } from "../code/codeService";
 import { GitMutationPort } from "../code/gitMutationPort";
 import { resolveWorktreeSettingsForProject } from "@octant/domain/code-worktree-cleanup-policy";
@@ -140,7 +143,7 @@ export async function inspectMovedCodeTurn(
   const { project, checkout: expected } = active.move.code;
   const branch = movedThreadBranchIntent(thread.id);
   const current = () => {
-    const bound = persistence.readCodeThread(thread.id);
+    const bound = readMoveCheckout(persistence.connection, thread.id);
     const local = persistence.readCodeCheckout(checkout.id);
     return (
       thread.version === codeStart.expectedVersion &&
@@ -225,7 +228,7 @@ export function personalCodeMoves(options: {
 }) {
   const { persistence, service, busy, fileWriter = new GitMutationPort() } = options;
   const history = personalMoveHistory(persistence);
-  const thread = (id: string) => persistence.readCodeThread(decodeCodeThreadId(id));
+  const thread = (id: string) => readMoveCheckout(persistence.connection, id);
   const provider = () => moveProvider(persistence);
   const target = async (
     checkout: MoveCheckout,
@@ -324,9 +327,8 @@ export function personalCodeMoves(options: {
     if (!choice && !findBase) return { reason: "origin" as const };
   };
   const current = (move: PersonalMove) => currentCodeTarget(persistence, move);
-  function idle(id: string, revision: number) {
-    const source = thread(id);
-    if (!source || source.version !== revision || busy(id)) return false;
+  function idle(source: Thread) {
+    if (!hasThreadCheckout(source) || busy(source.id)) return false;
     const activity = service.threadActivity(source.id);
     return (
       !activity.executing &&
@@ -338,7 +340,7 @@ export function personalCodeMoves(options: {
     );
   }
   return {
-    handovers: gitHandovers({ persistence, service, provider, history, idle, managedMoveCommand }),
+    handovers: gitHandovers({ persistence, service, provider, history, managedMoveCommand }),
     idle,
     target,
     provider,
@@ -363,16 +365,14 @@ export function personalCodeMoves(options: {
         );
       return !commits && !!files && !!(await moveFileModes(root, checkout.head, files));
     },
-    owns: (id: string) => thread(id) !== undefined,
-    async checkpointFingerprint(id: string, windowId: WindowId) {
-      const source = thread(id);
-      if (!source || !idle(id, source.version) || source.markedDoneAt) return;
+    async checkpointFingerprint(source: Thread, windowId: WindowId) {
+      if (!hasThreadCheckout(source) || !idle(source) || source.markedDoneAt) return;
       const root = await service.moveRoot(windowId, source);
       const files = root && (await moveCheckpointFiles(root));
       return files ? { version: source.version, projectId: source.projectId, files } : undefined;
     },
     async authorized(id: string, windowId: WindowId) {
-      await service.read(windowId, decodeCodeThreadId(id));
+      await service.read(windowId, decodeThreadId(id));
     },
     async testVerdict(id: string, windowId: WindowId) {
       const source = thread(id);
@@ -391,10 +391,14 @@ export function personalCodeMoves(options: {
         service.admitsMoveProject(source.projectId, source.providerInstanceId, source.modelId)
       );
     },
-    async snapshot(id: string, windowId: WindowId, selection?: NewFileSelection, base?: string) {
-      const source = thread(id);
+    async snapshot(
+      source: Thread,
+      windowId: WindowId,
+      selection?: NewFileSelection,
+      base?: string,
+    ) {
       if (
-        !source ||
+        !hasThreadCheckout(source) ||
         source.lifecycle !== "active" ||
         source.completedAt ||
         source.snooze ||
@@ -410,7 +414,7 @@ export function personalCodeMoves(options: {
         source.profileId ||
         source.toolConstraints?.length ||
         source.profileContext ||
-        !idle(id, source.version)
+        !idle(source)
       )
         return {
           error:
@@ -424,11 +428,13 @@ export function personalCodeMoves(options: {
         windowId,
         source.id,
       );
+      const latest = thread(source.id);
       if (
         exported.kind !== "exported" ||
         exported.bundle.evidence.attachments.length ||
         exported.bundle.omissions.some((row) => row.kind !== "bulk-outside-journal") ||
-        !idle(id, source.version)
+        latest?.version !== source.version ||
+        !idle(latest)
       )
         return {
           error: "The complete text history of this thread could not be moved.",
@@ -442,7 +448,7 @@ export function personalCodeMoves(options: {
         )
       )
         return { error: "Each turn must be complete and contain only supported content." } as const;
-      const previous = history.read(id);
+      const previous = history.read(source.id);
       const turns = [...(previous?.turns ?? [])];
       const files = await moveAttachments(
         localTurns.map((t) => t.attachments),
@@ -490,7 +496,7 @@ export function personalCodeMoves(options: {
         revision: source.version,
         bundle: exported.bundle,
         artifactCount: exported.bundle.evidence.artifacts.length,
-        sourceCodeProject: source.projectId,
+        sourceProjectId: source.projectId,
         checkout,
         checkoutBytes: local.bytes,
         ...(local.newFiles ? { newFiles: local.newFiles } : {}),

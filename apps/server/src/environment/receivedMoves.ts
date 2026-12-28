@@ -1,15 +1,14 @@
 import type { WindowReach } from "@octant/domain/shell-policy";
-import { decodeChatThreadId, decodeCodeThreadId, decodeWorkThreadId } from "@octant/contracts";
+import { threadRoute } from "@octant/domain/thread-policy";
 import type { ReceivedMoves } from "@octant/contracts/thread-move-requests";
 import type { PersistenceService } from "../persistence/persistenceService";
 import { INCOMING_MOVE, moveHead, threadMoveHeld } from "../persistence/threadMoveOwnership";
 import { windowCanAccessCodeProject, windowCanAccessWorkProject } from "../windowCodeProjectAccess";
-import type { WorkThreadProjection } from "../work/workThreadProjection";
+import { moveMatchesThread, readMoveThread } from "./moveThread";
 
 /** A recent list. The type/sequence index bounds the work even when many moves were cancelled. */
 export function receivedMoves(input: {
   readonly persistence: PersistenceService;
-  readonly work?: Pick<WorkThreadProjection, "read">;
   readonly workspace: WindowReach | undefined;
   readonly self: string;
   readonly sourceName: (id: string) => string | undefined;
@@ -34,59 +33,44 @@ export function receivedMoves(input: {
       continue;
     const from = input.sourceName(move.source);
     if (!from || purged.get(threadId) || threadMoveHeld(journal, threadId)) continue;
-    if (move.work) {
-      const thread = input.work?.read(decodeWorkThreadId(threadId));
+    const thread = readMoveThread(connection, threadId);
+    if (
+      !thread ||
+      thread.lifecycle !== "active" ||
+      thread.completedAt ||
+      thread.snooze ||
+      !moveMatchesThread(move, thread)
+    )
+      continue;
+    const destination = move.work?.project ?? move.code?.project;
+    if (destination) {
+      const { projectId } = thread;
       if (
-        move.code ||
-        !thread ||
-        thread.lifecycle !== "active" ||
-        thread.completedAt ||
-        thread.snooze ||
+        !projectId ||
+        projectId !== destination.projectId ||
+        thread.bindingRevisionId !== destination.bindingRevisionId ||
         thread.completionConfirmed ||
         thread.completionEvidence ||
-        String(thread.projectId) !== move.work.project.projectId ||
-        thread.bindingRevisionId !== move.work.project.bindingRevisionId ||
-        !windowCanAccessWorkProject({ workspace, projectId: thread.projectId })
+        (move.code && thread.markedDoneAt)
       )
         continue;
-      const project = persistence.readProject(thread.projectId);
+      const project = persistence.readProject(projectId);
       if (
-        project?.type !== "work" ||
+        project?.type !== (move.code ? "code" : "work") ||
         project.lifecycle !== "active" ||
-        project.bindingHistory.at(-1)?.revisionId !== thread.bindingRevisionId
+        project.bindingHistory.at(-1)?.revisionId !== destination.bindingRevisionId
       )
         continue;
-      rows.push({ mode: "work", threadId, from });
-    } else if (move.code) {
-      const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
-      if (
-        !thread ||
-        thread.lifecycle !== "active" ||
-        thread.completedAt ||
-        thread.snooze ||
-        thread.markedDoneAt ||
-        String(thread.projectId) !== move.code.project.projectId
-      )
-        continue;
-      const project = persistence.readProject(thread.projectId);
-      if (
-        project?.type !== "code" ||
-        project.lifecycle !== "active" ||
-        project.bindingHistory.at(-1)?.revisionId !== move.code.project.bindingRevisionId ||
-        !windowCanAccessCodeProject({
-          workspace,
-          projectId: thread.projectId,
-          hasActiveCodeProject: (id) => id === project.id,
-        })
-      )
-        continue;
-      rows.push({ mode: "code", threadId, from });
-    } else {
-      if (!input.listsChat(threadId)) continue;
-      const thread = persistence.readChatThread(decodeChatThreadId(threadId));
-      if (!thread || thread.completedAt || thread.snooze) continue;
-      rows.push({ mode: "chat", threadId, from });
-    }
+      const visible = move.code
+        ? windowCanAccessCodeProject({
+            workspace,
+            projectId,
+            hasActiveCodeProject: (id) => id === project.id,
+          })
+        : windowCanAccessWorkProject({ workspace, projectId });
+      if (!visible) continue;
+    } else if (!input.listsChat(threadId)) continue;
+    rows.push({ mode: threadRoute(thread), threadId, from });
     if (rows.length === 32) break;
   }
   return rows;

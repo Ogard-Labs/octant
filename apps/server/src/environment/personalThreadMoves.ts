@@ -5,13 +5,13 @@ import {
   decodeChatAttachmentId,
   decodeEventActor,
   decodeUtcTimestamp,
-  decodeChatThreadId,
-  decodeProjectId,
+  decodeThreadId,
   decodeContextManifestId,
   decodeProviderInstanceId,
   decodeProviderModelId,
   decodeProviderSessionId,
   type EventActor,
+  type Thread,
   type WindowId,
 } from "@octant/contracts";
 import {
@@ -34,13 +34,14 @@ import {
 import { attachmentBytes, transferableAttachment, moveAttachments } from "./moveAttachments";
 import { activeChatTurns, chatTurnAnsweredAttempt } from "@octant/domain/chat-policy";
 import { resolveMoveComputer } from "@octant/domain/thread-move-prompt";
+import { hasThreadCheckout, isFolderlessThread, threadRoute } from "@octant/domain/thread-policy";
 import type { ChatService } from "../chat/chatService";
 import {
   restoredInventory,
   type NewFileSelection,
   type selectNewFiles,
 } from "../code/moveWorkingChanges";
-import { readChatContent, readChatThread, writeChatContent } from "../persistence/chatProjection";
+import { readChatContent, writeChatContent } from "../persistence/chatProjection";
 import type { PersistenceService } from "../persistence/persistenceService";
 import { moveHead, INCOMING_MOVE, OUTGOING_MOVE } from "../persistence/threadMoveOwnership";
 import { portableText } from "./movePreflight";
@@ -60,6 +61,7 @@ import { deterministicUuid } from "../deterministicUuid";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import { MOVE_CHECKPOINT_AGE } from "./moveCheckpoints";
 import { MoveParts, sendMovePreparation } from "./moveParts";
+import { moveMatchesThread, readMoveThread } from "./moveThread";
 
 export type PersonalMoveActivity = (threadId: string) => {
   readonly projectTerminal: boolean;
@@ -383,14 +385,34 @@ export class PersonalThreadMoves {
       )
     );
   }
+  #source(threadId: string) {
+    const { persistence, work, code } = this.#options;
+    const thread = readMoveThread(persistence.connection, threadId);
+    if (!thread) return;
+    if (isFolderlessThread(thread)) return { thread, workspace: undefined };
+    const workspace = hasThreadCheckout(thread) ? code : work;
+    if (workspace) return { thread, workspace };
+  }
+
+  #sameSource(thread: Thread) {
+    const latest = readMoveThread(this.#options.persistence.connection, thread.id);
+    return (
+      latest?.version === thread.version &&
+      latest.projectId === thread.projectId &&
+      latest.bindingRevisionId === thread.bindingRevisionId &&
+      latest.checkoutId === thread.checkoutId &&
+      latest.access === thread.access &&
+      latest.executionPolicy === thread.executionPolicy
+    );
+  }
+
   #stillIdle(threadId: string, revision: number) {
     if (this.#pendingWork(threadId) || this.#options.activity?.(threadId).blocking) return false;
-    const { chat, code, work } = this.#options;
-    if (work?.owns(threadId)) return work.idle(threadId, revision);
-    return code?.owns(threadId)
-      ? code.idle(threadId, revision)
-      : chat.idleForMove(threadId) &&
-          chat.read(decodeChatThreadId(threadId)).thread.version === revision;
+    const source = this.#source(threadId);
+    if (!source || source.thread.version !== revision) return false;
+    return source.workspace
+      ? source.workspace.idle(source.thread)
+      : this.#options.chat.idleForMove(threadId);
   }
   async #snapshot(
     threadId: string,
@@ -398,7 +420,10 @@ export class PersonalThreadMoves {
     selection?: NewFileSelection,
     base?: string,
   ) {
-    const { code, work } = this.#options;
+    const source = this.#source(threadId);
+    const changed = { error: "The thread changed. Open it and review the move again." } as const;
+    if (!source || (source.workspace && !windowId)) return changed;
+    const { thread, workspace } = source;
     const blocking = this.#options.activity?.(threadId).blocking;
     if (blocking === "debugger")
       return { error: "End the debug session before moving this thread." } as const;
@@ -423,27 +448,29 @@ export class PersonalThreadMoves {
           readonly deliveryTarget?: string | undefined;
           readonly revision: number;
           readonly checkout?: MoveCheckout;
-          readonly sourceCodeProject?: string;
-          readonly sourceWorkProject?: string;
+          readonly sourceProjectId?: Thread["projectId"];
           readonly artifactCount?: number;
           readonly checkoutBytes?: number;
           readonly newFiles?: NonNullable<Awaited<ReturnType<typeof selectNewFiles>>>;
           readonly upstream?: { readonly ahead: boolean; readonly behind: boolean };
           readonly work?: MoveWorkSource;
         } =
-      code?.owns(threadId) && windowId
-        ? await code.snapshot(threadId, windowId, selection, base)
-        : work?.owns(threadId) && windowId
-          ? await work.snapshot(threadId, windowId)
-          : await this.#chatSnapshot(threadId);
+      workspace && windowId
+        ? await workspace.snapshot(thread, windowId, selection, base)
+        : await this.#folderlessSnapshot(thread);
     if ("error" in input) return { error: input.error } as const;
     const { revision } = input;
-    const project = input.sourceCodeProject ?? input.sourceWorkProject;
-    const mode = input.work ? "work" : input.checkout ? "code" : "chat";
+    if (
+      revision !== thread.version ||
+      input.sourceProjectId !== thread.projectId ||
+      !this.#sameSource(thread)
+    )
+      return changed;
+    const mode = threadRoute(thread);
     const entries = this.#options.persistence.canvasProjection.byThread({
       threadId,
       mode,
-      projectId: project ? decodeProjectId(project) : null,
+      projectId: thread.projectId ?? null,
     });
     const canvases = entries.map((entry) => entry.versions);
     if (
@@ -484,7 +511,7 @@ export class PersonalThreadMoves {
       bundle: input.bundle,
       deliveryTarget: input.deliveryTarget,
       newFiles: input.newFiles,
-      sourceCodeProject: input.sourceCodeProject,
+      sourceProjectId: thread.projectId,
       revision,
       digest: digest(body),
       checkout,
@@ -492,20 +519,18 @@ export class PersonalThreadMoves {
       upstream: input.upstream,
     };
   }
-  async #chatSnapshot(threadId: string) {
+  async #folderlessSnapshot(thread: Thread) {
     const { chat } = this.#options;
-    const id = decodeChatThreadId(threadId);
-    if (readChatThread(this.#options.persistence.connection, id)?.toolsOff === true)
-      return { error: "Threads with Tools off cannot move to another computer." } as const;
-    const view = chat.read(id);
-    const { thread } = view;
+    const view = chat.read(thread.id);
     const turns = activeChatTurns(view.turns);
     if (
+      view.thread.id !== thread.id ||
+      view.thread.version !== thread.version ||
       thread.lifecycle !== "active" ||
       thread.completedAt ||
       thread.snooze ||
       thread.usageResume ||
-      !chat.idleForMove(threadId) ||
+      !chat.idleForMove(thread.id) ||
       turns.some((t) => !t.attempts.length || t.attempts.some((a) => a.outcome !== "completed"))
     )
       return {
@@ -621,7 +646,9 @@ export class PersonalThreadMoves {
     readonly suggestContinuation?: true;
   }) {
     const { mode, threadId } = thread;
-    if (mode === "chat" ? !fromDevice : !this.#options[mode]?.owns(threadId)) return false;
+    const source = this.#source(threadId);
+    if (!source || threadRoute(source.thread) !== mode || (!source.workspace && !fromDevice))
+      return false;
     const head = this.#out(threadId);
     if (head && head.record.phase !== "cancelled") return false;
     if (computerName !== undefined && requestedId !== undefined) return false;
@@ -657,9 +684,13 @@ export class PersonalThreadMoves {
     const pending = this.#proposals.get(thread.threadId);
     if (!pending || pending.mode !== thread.mode) return;
     const { target } = pending;
+    const source = this.#source(thread.threadId);
     if (
-      target &&
-      (!this.#canSend(target.id) || target.version !== this.#options.permissionVersion(target.id))
+      !source ||
+      threadRoute(source.thread) !== pending.mode ||
+      (target &&
+        (!this.#canSend(target.id) ||
+          target.version !== this.#options.permissionVersion(target.id)))
     ) {
       this.#proposals.delete(thread.threadId);
       return;
@@ -880,7 +911,8 @@ export class PersonalThreadMoves {
       command.kind === "preview" &&
       !projectChoice &&
       !command.selectedUntracked &&
-      snapshot.sourceCodeProject &&
+      snapshot.checkout &&
+      snapshot.sourceProjectId &&
       peer?.status === "refused" &&
       peer.reason === "origin"
     ) {
@@ -890,7 +922,7 @@ export class PersonalThreadMoves {
         message:
           name +
           " needs a Project with the same repository. Adding it separately leaves this thread here until you review and confirm a move.",
-        setup: { destination, projectId: snapshot.sourceCodeProject, name },
+        setup: { destination, projectId: snapshot.sourceProjectId, name },
       };
     }
     if (
@@ -1000,20 +1032,26 @@ export class PersonalThreadMoves {
   }
 
   async #sourceFingerprint(threadId: string, windowId: WindowId) {
-    const { code, work, persistence } = this.#options;
-    const sourceCode = code?.owns(threadId) ? code : undefined;
-    const state = sourceCode
-      ? await sourceCode.checkpointFingerprint(threadId, windowId)
-      : work?.checkpointFingerprint(threadId);
-    if (!state) return;
+    const { persistence } = this.#options;
+    const source = this.#source(threadId);
+    if (!source?.workspace) return;
+    const { thread, workspace } = source;
+    const state = await workspace.checkpointFingerprint(thread, windowId);
+    if (
+      !state ||
+      state.version !== thread.version ||
+      state.projectId !== thread.projectId ||
+      !this.#sameSource(thread)
+    )
+      return;
     // Plans and Canvas histories advance independently of the thread. Read
     // their current heads after the asynchronous checkout inspection.
     const canvases = persistence.canvasProjection
-      .byThread({ threadId, mode: sourceCode ? "code" : "work", projectId: state.projectId })
+      .byThread({ threadId, mode: threadRoute(thread), projectId: state.projectId })
       .map(({ canvasId, currentVersion }) => [canvasId, currentVersion.versionId]);
     return JSON.stringify([
       state,
-      this.#turnHead(threadId, !!sourceCode),
+      this.#turnHead(threadId, hasThreadCheckout(thread)),
       latestJournalPlan(persistence.journal, threadId)?.version,
       canvases,
     ]);
@@ -1066,14 +1104,19 @@ export class PersonalThreadMoves {
     previous: string | undefined,
     current: () => boolean,
   ) {
-    const { code, work, canCheckpoint, persistence, send } = this.#options;
-    const projectMode = code?.owns(threadId) ? code : work?.owns(threadId) ? work : undefined;
+    const { code, canCheckpoint, persistence, send } = this.#options;
+    const source = this.#source(threadId);
+    if (!source?.workspace) return "skip" as const;
+    const { thread, workspace } = source;
     const allowed = () =>
-      current() && !!canCheckpoint?.(destination, "send") && !this.#held(threadId);
-    if (!projectMode || !allowed()) return "skip" as const;
+      current() &&
+      !!canCheckpoint?.(destination, "send") &&
+      !this.#held(threadId) &&
+      this.#sameSource(thread);
+    if (!allowed()) return "skip" as const;
     const scope = ROUTINE_HOST_SCOPE_ID;
-    await projectMode.authorized(threadId, scope);
-    const turns = this.#turnHead(threadId, projectMode === code);
+    await workspace.authorized(threadId, scope);
+    const turns = this.#turnHead(threadId, hasThreadCheckout(thread));
     const ready = await this.#ready(
       { kind: "preview", threadId, destination },
       scope,
@@ -1101,7 +1144,7 @@ export class PersonalThreadMoves {
     const note = buildMoveNote({
       conversation,
       sourceName: this.#options.localName?.() ?? "the source computer",
-      mode: snapshot.checkout ? "code" : "work",
+      hasCheckout: hasThreadCheckout(thread),
       deliveryTarget: snapshot.deliveryTarget,
       plan,
       testVerdict: snapshot.checkout ? await code?.testVerdict(threadId, scope) : undefined,
@@ -1109,11 +1152,11 @@ export class PersonalThreadMoves {
       schedules: schedules ? schedules.routines + schedules.followUps : 0,
       projectTerminals: this.#options.activity?.(threadId).projectTerminalCount ?? 0,
     });
-    await projectMode.authorized(threadId, scope);
+    await workspace.authorized(threadId, scope);
     const idle = () =>
       authorized() &&
       this.#stillIdle(threadId, revision) &&
-      this.#turnHead(threadId, projectMode === code).lastSequence === turns.lastSequence;
+      this.#turnHead(threadId, hasThreadCheckout(thread)).lastSequence === turns.lastSequence;
     if (!note || !idle()) return "skip" as const;
     const outgoing = {
       ...selection,
@@ -1168,17 +1211,18 @@ export class PersonalThreadMoves {
 
   async #settleCheckpoint(sender: string, move: PersonalMove): Promise<PersonalMoveReply> {
     const { threadId } = move;
-    const { canCheckpoint, permissionVersion, code, work, self } = this.#options;
+    const { canCheckpoint, permissionVersion, self } = this.#options;
     const current = () =>
       move.source === self() && move.destination === sender && canCheckpoint?.(sender, "send");
     if (
       !move.checkpoint ||
       !current() ||
       move.continueCode ||
-      Boolean(move.code) === Boolean(move.work) ||
-      !(move.code ? code?.owns(threadId) : work?.owns(threadId))
+      Boolean(move.code) === Boolean(move.work)
     )
       return denied;
+    const source = this.#source(threadId);
+    if (!source?.workspace || !moveMatchesThread(move, source.thread)) return denied;
     const head = this.#out(threadId);
     if (head?.record.move.moveId === move.moveId && head.record.checkpointOutcome)
       return { status: "checkpoint-settled", outcome: head.record.checkpointOutcome };
@@ -1198,6 +1242,7 @@ export class PersonalThreadMoves {
         : undefined;
     if (
       !current() ||
+      !this.#sameSource(source.thread) ||
       permissionVersion(sender) !== grant ||
       this.#out(threadId)?.version !== head?.version
     )
@@ -1578,27 +1623,24 @@ export class PersonalThreadMoves {
     const { threadId } = command;
     let admitted = false;
     try {
-      const projectMode = this.#options.code?.owns(threadId)
-        ? this.#options.code
-        : this.#options.work?.owns(threadId)
-          ? this.#options.work
-          : undefined;
-      if (projectMode) {
+      const source = this.#source(threadId);
+      if (!source) return unavailable;
+      const { thread, workspace } = source;
+      const sourceCurrent = () => current() && this.#sameSource(thread);
+      if (workspace) {
         if (!windowId) return unavailable;
-        await projectMode.authorized(threadId, windowId);
-        if (!current()) return unavailable;
+        await workspace.authorized(threadId, windowId);
+        if (!sourceCurrent()) return unavailable;
       } else {
-        const id = decodeChatThreadId(threadId);
-        if (readChatThread(this.#options.persistence.connection, id)?.toolsOff === true)
-          return unavailable;
-        this.#options.chat.read(id);
+        this.#options.chat.read(thread.id);
       }
       if (command.kind === "read-attachment") {
-        const file = projectMode?.history.read(threadId)?.attachments?.[command.index];
+        const file = workspace?.history.read(threadId)?.attachments?.[command.index];
         return file && current() ? { status: "attachment", file } : unavailable;
       }
       admitted = true;
       let head = this.#out(threadId);
+      if (head && !moveMatchesThread(head.record.move, thread)) return unavailable;
       if (command.kind === "inspect" || head?.record.phase === "complete") {
         const status = this.#status(head);
         const receipt = status.status === "available" ? this.#previousMove(threadId) : undefined;
@@ -1606,7 +1648,7 @@ export class PersonalThreadMoves {
         const watchCheckpoint =
           status.status === "available" &&
           ((receipt?.move.checkpoint && !receipt.checkpointOutcome) ||
-            (projectMode && this.checkpointDestination()))
+            (workspace && this.checkpointDestination()))
             ? { watchCheckpoint: true as const }
             : {};
         const fork =
@@ -1619,8 +1661,8 @@ export class PersonalThreadMoves {
           status.computers.some((c) => c.memberId === previous)
             ? { previousComputer: previous }
             : {};
-        const history = projectMode?.history.entries(threadId);
-        const note = projectMode?.history.note(threadId);
+        const history = workspace?.history.entries(threadId);
+        const note = workspace?.history.note(threadId);
         return (status.status === "available" ||
           status.status === "pending" ||
           status.status === "complete") &&
@@ -1641,7 +1683,7 @@ export class PersonalThreadMoves {
         if (
           !windowId ||
           !code ||
-          projectMode !== code ||
+          workspace !== code ||
           !this.#canSend(destination) ||
           (head && head.record.phase !== "cancelled")
         )
@@ -1652,7 +1694,7 @@ export class PersonalThreadMoves {
           windowId,
           version,
           (revision) =>
-            current() &&
+            sourceCurrent() &&
             this.#canSend(destination) &&
             permissionVersion(destination) === version &&
             this.#stillIdle(threadId, revision),
@@ -1662,7 +1704,7 @@ export class PersonalThreadMoves {
       if (command.kind === "preview" || command.kind === "confirm") {
         if (head && head.record.phase !== "cancelled") return this.#status(head);
         const { destination } = command;
-        const ready = await this.#ready(command, windowId, current);
+        const ready = await this.#ready(command, windowId, sourceCurrent);
         if (ready.status !== "ready") return ready.status === "failed" ? unavailable : ready;
         const {
           snapshot,
@@ -1728,20 +1770,20 @@ export class PersonalThreadMoves {
           }
         } else if (command.kind === "preview" ? command.askPhone : command.phoneRequestId)
           return unavailable;
-        const notes = !!(peer.canReceiveNote && projectMode && windowId);
+        const notes = !!(peer.canReceiveNote && workspace && windowId);
         const { bundle } = snapshot;
         const { persistence, threadHandOffProvider } = this.#options;
         const offerKey = windowId + ":" + threadId;
         const maySummarize =
           notes &&
-          projectMode &&
+          workspace &&
           threadHandOffProvider &&
           bundle &&
           conversation.turns.length > 0 &&
           (command.kind === "preview" || command.summarize || phoneRequestId) &&
-          (await projectMode.allowsSummary(threadId).catch(() => false));
-        if (maySummarize && command.kind === "confirm" && windowId && projectMode)
-          await projectMode.authorized(threadId, windowId);
+          (await workspace.allowsSummary(threadId).catch(() => false));
+        if (maySummarize && command.kind === "confirm" && windowId && workspace)
+          await workspace.authorized(threadId, windowId);
         if (
           !authorized() ||
           this.#out(threadId)?.version !== head?.version ||
@@ -1775,7 +1817,7 @@ export class PersonalThreadMoves {
             }
           }
           return {
-            ...(projectMode ? { canSummarize: !!offer } : {}),
+            ...(workspace ? { canSummarize: !!offer } : {}),
             ...(offer
               ? { summaryProvider: offer.summaryProvider, summaryModel: offer.summaryModel }
               : {}),
@@ -1856,7 +1898,7 @@ export class PersonalThreadMoves {
               !shown ||
               !bundle ||
               !windowId ||
-              !projectMode ||
+              !workspace ||
               !threadHandOffProvider ||
               (offer && shown !== offer.key)
             )
@@ -1894,11 +1936,11 @@ export class PersonalThreadMoves {
             }
           }
           let note: string | undefined;
-          if (notes && windowId && projectMode) {
+          if (notes && windowId && workspace) {
             const testVerdict = snapshot.checkout
               ? await this.#options.code?.testVerdict(threadId, windowId)
               : undefined;
-            await projectMode.authorized(threadId, windowId);
+            await workspace.authorized(threadId, windowId);
             if (
               !authorized() ||
               this.#out(threadId)?.version !== head?.version ||
@@ -1910,7 +1952,7 @@ export class PersonalThreadMoves {
             note = buildMoveNote({
               conversation,
               sourceName,
-              mode: snapshot.checkout ? "code" : "work",
+              hasCheckout: hasThreadCheckout(thread),
               deliveryTarget: snapshot.deliveryTarget,
               plan: latestJournalPlan(persistence.journal, threadId),
               testVerdict,
@@ -1963,7 +2005,7 @@ export class PersonalThreadMoves {
       if (!head || head.record.phase === "cancelled") return this.#status(head);
       const { move } = head.record;
       const { destination, moveId } = move;
-      const allowed = () => current() && move.source === self() && this.#canSend(destination);
+      const allowed = () => sourceCurrent() && move.source === self() && this.#canSend(destination);
       if (!allowed()) return this.#status(head);
       // Persist cancellation intent before contacting the peer. A delayed
       // prepare response can no longer win its expected-version write.
@@ -2514,12 +2556,12 @@ export class PersonalThreadMoves {
             afterCommit: (publish) => announcements.push(publish),
           });
         }
-        const projectMode = move.code ? code : move.work ? work : undefined;
+        const workspace = move.code ? code : move.work ? work : undefined;
         const note =
           prior.noteContentId && move.noteDigest
             ? { contentId: prior.noteContentId, digest: move.noteDigest }
             : undefined;
-        if (projectMode && (conversation.files || conversation.commits || conversation.canvases)) {
+        if (workspace && (conversation.files || conversation.commits || conversation.canvases)) {
           // Files and Canvas versions now have their own stores. Keep them
           // out of transcript history and the next provider’s context.
           const body = JSON.stringify({
@@ -2537,10 +2579,10 @@ export class PersonalThreadMoves {
             digest: sum,
             byteLength: Buffer.byteLength(body),
           });
-          projectMode.history.record(destinationThreadId, contentId, sum, note);
+          workspace.history.record(destinationThreadId, contentId, sum, note);
           discard();
-        } else if (projectMode && prior.contentId)
-          projectMode.history.record(destinationThreadId, prior.contentId, move.digest, note);
+        } else if (workspace && prior.contentId)
+          workspace.history.record(destinationThreadId, prior.contentId, move.digest, note);
         else discard();
         const codeStart =
           claimCodeStart &&
@@ -2567,9 +2609,9 @@ export class PersonalThreadMoves {
     let newChatVersion: number | undefined;
     let newWorkVersion: number | undefined;
     if (move.code || move.work) {
-      const projectMode = move.code ? code : work;
-      if (!projectMode) return denied;
-      const created = await projectMode.activate(
+      const workspace = move.code ? code : work;
+      if (!workspace) return denied;
+      const created = await workspace.activate(
         move,
         destinationThreadId,
         conversation,
@@ -2595,7 +2637,7 @@ export class PersonalThreadMoves {
       const created = await chat.importMovedThread(
         {
           moveId,
-          threadId: decodeChatThreadId(destinationThreadId),
+          threadId: decodeThreadId(destinationThreadId),
           title: conversation.title,
           externalContentIngested: true,
           turns: conversation.turns.map((t) => ({

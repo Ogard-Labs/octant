@@ -11,7 +11,7 @@ import { redactHostSecrets } from "../process/secretRedaction";
 import { portableText } from "./movePreflight";
 
 interface MoveNoteInput {
-  readonly mode: "work" | "code";
+  readonly hasCheckout: boolean;
   readonly conversation: MovedConversation;
   readonly sourceName: string;
   readonly deliveryTarget?: string | undefined;
@@ -84,7 +84,7 @@ export function buildMoveNote(input: MoveNoteInput) {
         ...plan.steps.map((step) => "- [" + step.status + "] " + step.title),
       ].join("\n"),
     );
-  if (input.mode === "code") {
+  if (input.hasCheckout) {
     add(
       "Changed files",
       changedPaths(conversation)

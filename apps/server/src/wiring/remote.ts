@@ -2711,7 +2711,6 @@ export function wireRemote(deps: RemoteDependencies) {
     received: (windowId) =>
       receivedMoves({
         persistence,
-        work: workThreadProjection,
         workspace: readWindowReach(windowId),
         self: movesTransport.self(),
         sourceName: directLinks.moveSourceName,

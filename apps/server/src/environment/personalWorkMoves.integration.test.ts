@@ -35,6 +35,7 @@ import {
   OUTGOING_MOVE,
   threadMoveHeld,
 } from "../persistence/threadMoveOwnership";
+import { readThread } from "../persistence/threadProjection";
 import { JournalPlanStore } from "../plan/journalPlanStore";
 import { PlanService } from "../plan/planService";
 import { ProjectService } from "../projectService";
@@ -290,6 +291,119 @@ it.each(["agenda.md", "new.md", "notes/new.md"])(
     }
   },
 );
+it("resolves the stored thread before a move and refuses ambiguous or restricted records", async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "octant-move-source-")));
+  try {
+    await database(join(root, "a"), async (db) => {
+      const source = await host(db, join(root, "source"));
+      const { work, ...options } = source.options;
+      const destination = randomUUID();
+      const transport = {
+        ...options,
+        targets: () => [{ name: "Office", memberId: destination }],
+        permissionVersion: () => 1,
+        permitted: () => true,
+        send: vi.fn(),
+      };
+      const moves = new PersonalThreadMoves({ ...transport, work });
+      const inspect = (threadId: string, client = moves) =>
+        client.command({ kind: "inspect", threadId }, actor, () => true, source.windowId);
+      const request = (threadId: string, mode: "chat" | "work") => ({
+        thread: { threadId, mode },
+        reason: "Continue elsewhere",
+        fromDevice: true as const,
+      });
+      const threadId = decodeWorkThreadId(randomUUID());
+      expect(await inspect(threadId)).toMatchObject({ status: "refused" });
+      expect(moves.propose(request(threadId, "chat"))).toBe(false);
+      await source.service.execute(source.windowId, {
+        kind: "create-work-thread",
+        threadId,
+        hostId: "local",
+        projectId: source.projectId,
+        bindingRevisionId: source.bindingRevisionId,
+        workingDirectory: ".",
+        providerInstanceId: source.provider.id,
+        modelId: "model-a",
+        title: "Project work",
+        access: "plan",
+      });
+      expect(await inspect(threadId, new PersonalThreadMoves(transport))).toMatchObject({
+        status: "refused",
+      });
+      expect(await inspect(threadId)).toMatchObject({ status: "available" });
+      expect(moves.propose(request(threadId, "chat"))).toBe(false);
+      const proposal = request(threadId, "work");
+      expect(moves.propose(proposal)).toBe(true);
+      expect(moves.suggestion(proposal.thread)).toBeDefined();
+
+      const restricted = randomUUID();
+      db.journal.append({
+        aggregate: { aggregateType: "chat-thread", aggregateId: restricted },
+        expectedVersion: 0,
+        events: [
+          {
+            eventId: randomUUID(),
+            eventName: "chat.thread-created@1",
+            eventVersion: 1,
+            correlationId: randomUUID(),
+            actor,
+            occurredAt: now,
+            payload: {
+              kind: "thread-created",
+              thread: {
+                id: restricted,
+                title: "Text only",
+                providerInstanceId: source.provider.id,
+                modelId: "model-a",
+                lifecycle: "active",
+                version: 1,
+                createdAt: now,
+                updatedAt: now,
+                researchEnabled: false,
+                researchRouting: "automatic",
+                personalityInstructions: "Be direct.",
+                toolsOff: true,
+                restartContinuationOff: true,
+              },
+            },
+          },
+        ],
+      });
+      expect(moves.propose(request(restricted, "chat"))).toBe(false);
+      expect(await inspect(restricted)).toMatchObject({ status: "refused" });
+
+      // Simulate an old competing stream becoming visible during the permission check.
+      // It has no projection row and must still stop the current request and any retry.
+      const authorize = work.authorized;
+      vi.spyOn(work, "authorized").mockImplementationOnce(async (...args) => {
+        await authorize(...args);
+        db.connection
+          .prepare(`
+          INSERT INTO event_journal (
+            event_id, aggregate_type, aggregate_id, aggregate_version, event_name, event_version,
+            correlation_id, actor_kind, actor_id, occurred_at, payload_json, host_id
+          ) SELECT ?, aggregate_type, ?, aggregate_version, event_name, event_version,
+            correlation_id, actor_kind, actor_id, occurred_at, json_set(payload_json, '$.thread.id', ?), host_id
+          FROM event_journal WHERE aggregate_type='chat-thread' AND aggregate_id=?
+        `)
+          .run(randomUUID(), threadId, threadId, restricted);
+      });
+      expect(await inspect(threadId)).toMatchObject({ status: "refused" });
+      expect(await inspect(threadId)).toMatchObject({ status: "refused" });
+      expect(work.authorized).toHaveBeenCalledTimes(1);
+      expect(moves.suggestion(proposal.thread)).toBeUndefined();
+      expect(moves.propose(proposal)).toBe(false);
+      expect(await moves.checkpointFingerprint(threadId)).toBeUndefined();
+      expect(options.chat.read).not.toHaveBeenCalled();
+      expect(transport.send).not.toHaveBeenCalled();
+      expect(threadMoveHeld(db.journal, threadId)).toBe(false);
+    });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 it("moves a message another sender wrote as the host stored it, with the frame that says so", async () => {
   const root = await realpath(await mkdtemp(join(tmpdir(), "octant-work-move-")));
   try {
@@ -341,7 +455,9 @@ it("moves a message another sender wrote as the host stored it, with the frame t
           updatedAt: now,
         }),
       );
-      const review = await source.options.work.snapshot(threadId, source.windowId);
+      const thread = readThread(db.connection, threadId);
+      if (!thread) throw new Error("Missing thread.");
+      const review = await source.options.work.snapshot(thread, source.windowId);
       if (review.error !== undefined) throw new Error(review.error);
       expect(review.conversation.turns.map((turn) => turn.userText)).toEqual([prompt]);
     });
@@ -1303,7 +1419,6 @@ async function moveWork(
         const received = {
           persistence: b,
           self: target.id,
-          work: target.projection,
           sourceName: (peer: string) => (peer === source.id ? "Laptop" : undefined),
           listsChat: () => false,
         };

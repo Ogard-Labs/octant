@@ -5,9 +5,10 @@ import {
   THREAD_TERMINAL_SESSION_AGGREGATE,
   decodeProjectId,
   decodeWorkThreadCommand,
-  decodeWorkThreadId,
+  decodeThreadId,
+  type Thread,
   type WindowId,
-  type WorkThreadId,
+  type ThreadId,
   type WorkProject,
   type WorkTurnState,
 } from "@octant/contracts";
@@ -19,6 +20,8 @@ import {
   type PersonalMove,
 } from "@octant/contracts/thread-move-requests";
 import { projectExtraFolderRoots } from "@octant/domain";
+import { hasThreadCheckout, hasThreadFolder } from "@octant/domain/thread-policy";
+import { readMoveThread } from "./moveThread";
 import type { PersistenceService } from "../persistence/persistenceService";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import type { ThreadExportService } from "../threadExportService";
@@ -117,14 +120,18 @@ export function personalWorkMoves(options: {
   readonly service: WorkThreadService;
   readonly projection: WorkThreadProjection;
   readonly turnProjection: {
-    readonly listForThread: (id: WorkThreadId) => ReadonlyArray<WorkTurnState>;
+    readonly listForThread: (id: ThreadId) => ReadonlyArray<WorkTurnState>;
   };
   readonly exporter: Pick<ThreadExportService, "exportThread">;
   readonly readAttachment: WorkTurnService["readAttachment"];
-  readonly busy: (id: WorkThreadId) => boolean;
+  readonly busy: (id: ThreadId) => boolean;
 }) {
   const { persistence, projection, turnProjection, service, busy } = options;
   const history = personalMoveHistory(persistence);
+  function folderThread(id: string) {
+    const source = readMoveThread(persistence.connection, id);
+    if (source && hasThreadFolder(source) && !hasThreadCheckout(source)) return source;
+  }
   function match(source: MoveWorkSource, project: WorkProject) {
     if (!compatible(project)) return;
     if (source.scratch) {
@@ -161,39 +168,36 @@ export function personalWorkMoves(options: {
       target.model === move.model,
     );
   }
-  function idle(id: string, revision: number) {
-    const threadId = decodeWorkThreadId(id);
-    const source = projection.read(threadId);
+  function idle(source: Thread) {
     return (
-      source?.version === revision &&
-      !busy(threadId) &&
+      hasThreadFolder(source) &&
+      !hasThreadCheckout(source) &&
+      !busy(source.id) &&
       !persistence.journal.latestAggregateEvent({
         aggregateType: THREAD_TERMINAL_SESSION_AGGREGATE,
-        aggregateId: id,
+        aggregateId: source.id,
       }) &&
       !persistence.journal.latestAggregateEvent({
         aggregateType: "thread-moved-history",
-        aggregateId: id,
+        aggregateId: source.id,
       }) &&
-      service.idleForMove(threadId) &&
-      turnProjection.listForThread(threadId).every(portableTurn)
+      service.idleForMove(source.id) &&
+      turnProjection.listForThread(source.id).every(portableTurn)
     );
   }
   return {
     history,
     idle,
     current,
-    owns: (id: string) => projection.read(decodeWorkThreadId(id)) !== undefined,
-    checkpointFingerprint(id: string) {
-      const source = projection.read(decodeWorkThreadId(id));
-      return source && idle(id, source.version)
+    checkpointFingerprint(source: Thread) {
+      return source.projectId && idle(source)
         ? { version: source.version, projectId: source.projectId }
         : undefined;
     },
     authorized: (id: string, windowId: WindowId) =>
-      service.authorizeMove(windowId, decodeWorkThreadId(id)),
+      service.authorizeMove(windowId, decodeThreadId(id)),
     async scratchUnchanged(id: string, expected: MoveWorkSource, conversation: MovedConversation) {
-      const source = projection.read(decodeWorkThreadId(id));
+      const source = folderThread(id);
       const project = source && persistence.readProject(source.projectId);
       if (
         !source?.bindingRevisionId ||
@@ -277,16 +281,15 @@ export function personalWorkMoves(options: {
       };
     },
     async allowsSummary(id: string) {
-      const source = projection.read(decodeWorkThreadId(id));
+      const source = folderThread(id);
       if (!source) return false;
       await service.admitsMoveProject(source.projectId, source.providerInstanceId, source.modelId);
       return true;
     },
-    async snapshot(id: string, windowId: WindowId) {
-      const threadId = decodeWorkThreadId(id);
-      const source = projection.read(threadId);
+    async snapshot(source: Thread, windowId: WindowId) {
       if (
-        !source ||
+        !hasThreadFolder(source) ||
+        hasThreadCheckout(source) ||
         source.lifecycle !== "active" ||
         source.snooze ||
         source.completedAt ||
@@ -301,12 +304,13 @@ export function personalWorkMoves(options: {
         source.documentDelivery ||
         source.workingFolderId ||
         (source.workingDirectory && source.workingDirectory !== ".") ||
-        !idle(id, source.version)
+        !idle(source)
       )
         return {
           error:
             "Finish outstanding work before moving a conversation without Project file changes.",
         } as const;
+      const threadId = source.id;
       const project = persistence.readProject(source.projectId);
       if (
         project?.type !== "work" ||
@@ -335,10 +339,11 @@ export function personalWorkMoves(options: {
       const exported = await options.exporter.exportThread(
         windowId,
         "local-window",
-        { mode: "work", threadId: id },
+        { mode: "work", threadId },
         { storedPrompts: true },
       );
       const localTurns = turnProjection.listForThread(threadId);
+      const latest = folderThread(threadId);
       if (
         exported.kind !== "exported" ||
         exported.bundle.evidence.attachments.length ||
@@ -346,13 +351,14 @@ export function personalWorkMoves(options: {
         exported.bundle.evidence.citations.length ||
         exported.bundle.omissions.length ||
         exported.bundle.transcript.entries.length !== localTurns.length * 2 ||
-        !idle(id, source.version) ||
+        latest?.version !== source.version ||
+        !idle(latest) ||
         persistence.readProject(project.id)?.version !== project.version
       )
         return {
           error: "This thread includes unsupported content or changed during review.",
         } as const;
-      const previous = history.read(id);
+      const previous = history.read(threadId);
       const turns = [...(previous?.turns ?? [])];
       const files = await moveAttachments(
         localTurns.map((t) => t.attachments),
@@ -398,7 +404,7 @@ export function personalWorkMoves(options: {
         bundle: exported.bundle,
         deliveryTarget: exported.bundle.evidence.completion?.deliveryTarget,
         artifactCount: exported.bundle.evidence.artifacts.length,
-        sourceWorkProject: project.id,
+        sourceProjectId: project.id,
         revision: source.version,
         conversation: decodeMovedConversation({
           title: source.title,
