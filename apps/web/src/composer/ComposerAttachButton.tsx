@@ -6,7 +6,6 @@ import {
   type OctantMenuAction,
   type OctantMenuActionChoices,
 } from "../ui/base/OctantMenu";
-import { cn } from "../ui/shadcn/utils";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { useComposerMenuActions } from "./ComposerMenuActions";
 import { WindowCaptureDialog, windowCaptureBridge } from "./WindowCaptureDialog";
@@ -107,6 +106,11 @@ export function ComposerAttachButton(props: ComposerAttachButtonProps) {
   const registered = useComposerMenuActions();
   const threadActions = [...(props.threadActions ?? []), ...registered];
   const showing = threadActions.some((action) => action.showing === true);
+  const plusClassName = octantButtonClassName({
+    variant: "ghost",
+    size: "icon",
+    ...(showing ? { className: "composer-plus--showing" } : {}),
+  });
   function canChoose(): boolean {
     if (props.busy === true) return false;
     if (props.refusedReason === undefined) return true;
@@ -136,10 +140,7 @@ export function ComposerAttachButton(props: ComposerAttachButtonProps) {
         onValueChange={() => {}}
         selectionMode="action"
         trigger={<Plus aria-hidden="true" size={16} />}
-        triggerClassName={cn(
-          octantButtonClassName({ variant: "ghost", size: "icon" }),
-          showing && "composer-plus--showing",
-        )}
+        triggerClassName={plusClassName}
         triggerDisabled={props.busy === true}
         triggerLabel={name}
         triggerTitle={name}
@@ -210,10 +211,7 @@ export function ComposerAttachButton(props: ComposerAttachButtonProps) {
             }}
             selectionMode="action"
             trigger={<Plus aria-hidden="true" size={16} />}
-            triggerClassName={cn(
-              octantButtonClassName({ variant: "ghost", size: "icon" }),
-              showing && "composer-plus--showing",
-            )}
+            triggerClassName={plusClassName}
             triggerDisabled={props.busy === true}
             triggerLabel={
               threadActions.length === 0 ? "Add attachment" : "Add attachment or thread action"
