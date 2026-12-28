@@ -3802,18 +3802,22 @@ In Grid a card is one surface: the preview, the title and its facts, and the
 person's tags as quiet chips under them. Adding a tag, **Export…** and
 **Versions…** wait in the card's menu, in its corner, which shows when the card
 is pointed at or focused. The preview fills the card's top edge to edge in
-both themes and leaves out the title the host's picture opens with, since the
-card names the artifact right under it. A Canvas that wears a look is pictured
-in that look. In dark, whether the app or the system chose it, the picture is
-dimmed to 72% brightness, so an artifact's white page is never the brightest
-thing on the page, and its drawing keeps its own colours (an inset dark well
-read as a second frame only the dark theme had). Measured: the title ink under
-it is 226 of 255, a dimmed neutral page 176, and a pure white one 184, about
-three fifths of the title's light; half brightness stood at 122 and drew every
-page as the same grey. An artifact the host drew nothing for shows a miniature
-of its kind, undimmed. A card keeps room for two title lines
-whatever its title, so the facts under the titles of one row stand level, and
-on a narrow card the edited age takes its own line rather than breaking. In
+both themes. The host frames it to what it draws: figures grow until the picture
+is filled, one that holds only figures stands in its middle, and it leaves out
+the artifact's title, since the card names the artifact right under it. A phone
+screen drawn at a page's size was a stamp in the corner of an empty sheet
+(2026-12-28). A Canvas that wears a look is pictured in that look. In dark,
+whether the app or the system chose it, the picture is dimmed to 78% brightness,
+so an artifact's white page is never the brightest thing on the page, and its
+drawing keeps its own colours (an inset dark well read as a second frame only
+the dark theme had). Measured: the title ink under it is 226 of 255, a dimmed
+neutral page 190, and a pure white one 199. At 86% a neutral page stood at 210
+and a row of cards outshone their titles, at 72% (176) paper read as a muddy
+grey card, and at half brightness (122) every page was the same grey
+(2026-12-28). An artifact the host drew nothing for shows a miniature of its
+kind, undimmed. A card keeps room for two title lines whatever its title, so the
+facts under the titles of one row stand level, and on a narrow card the edited
+age takes its own line rather than breaking. In
 List a row keeps a slot for its own actions (adding a tag, **Export…**,
 **Versions…**, 28px) and shows them on the row under the pointer or holding
 focus, as a pull request row does; on every row at once the list read as a

@@ -175,13 +175,58 @@ describe("drawing a preview of an artifact", () => {
   });
 
   it("never lets artifact text become markup", () => {
-    const markup = renderArtifactThumbnail(
-      definition([], '</svg><script>alert(1)</script><svg foo="'),
-    );
+    const hostile = '</svg><script>alert(1)</script><svg foo="';
+    const heading = decodeCanvasBlock({
+      blockId: "heading-1",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "heading",
+      level: 1,
+      text: hostile,
+    });
 
-    expect(markup).not.toMatch(/<\s*script/i);
-    expect(markup).toContain("&lt;script&gt;");
-    expect(markup.match(/<svg/g)).toHaveLength(1);
+    for (const markup of [
+      renderArtifactThumbnail(definition([heading])),
+      renderArtifactSidecarSvg(definition([], hostile)),
+    ]) {
+      expect(markup).not.toMatch(/<\s*script/i);
+      expect(markup).toContain("&lt;script&gt;");
+      expect(markup.match(/<svg/g)).toHaveLength(1);
+    }
+  });
+
+  it("fills the card with a lone phone screen, in the middle", () => {
+    const phone = decodeCanvasBlock({
+      ...settingsScreenExampleBlock(),
+      device: "phone",
+    });
+    const markup = renderArtifactThumbnail(definition([phone]));
+    const [, dx, dy, scale] =
+      /translate\(([-\d.]+) ([-\d.]+)\) scale\(([\d.]+)\)/.exec(markup)?.map(Number) ?? [];
+    const [, x, y, width, height] =
+      /<rect data-mockup-frame[^>]* x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"/
+        .exec(markup)
+        ?.map(Number) ?? [];
+    const at = (offset = NaN, value = NaN) => offset + value * (scale ?? NaN);
+
+    // The card is 320 by 200 with a margin of 12.
+    expect(at(0, height)).toBeGreaterThan(150);
+    expect(at(dy, y)).toBeGreaterThanOrEqual(12);
+    expect(at(dy, (y ?? NaN) + (height ?? NaN))).toBeLessThanOrEqual(188);
+    expect(Math.abs(at(dx, (x ?? NaN) + (width ?? NaN) / 2) - 160)).toBeLessThan(2);
+  });
+
+  it("leaves the title to the card and draws nothing for an artifact with nothing to draw", () => {
+    expect(renderArtifactThumbnail(definition([chart], "Launch plan"))).not.toContain(
+      "Launch plan",
+    );
+    expect(renderArtifactThumbnail(definition([], "Launch plan"))).toBe("");
+  });
+
+  it("draws fewer rows of a picture that would be too large, rather than none", () => {
+    const markup = renderArtifactThumbnail(definition(opsDashboardExampleBlocks()));
+
+    expect(markup).toContain("Requests per second");
+    expect(markup.length).toBeLessThanOrEqual(4_096);
   });
 
   it("produces a preview the contract will accept", () => {
@@ -684,12 +729,12 @@ describe("drawing a preview of an artifact", () => {
     expect(thumbnail).toContain("<circle");
     expect(thumbnail).not.toContain("openstreetmap");
     expect(thumbnail).not.toContain("https://");
-    // Every projected pin stays inside the 56px map box (y=38..94).
+    // Every projected pin stays inside the 56px map box the card then grows.
     const circleYs = [...thumbnail.matchAll(/<circle[^>]*\scy="(\d+)"/g)].map((m) => Number(m[1]));
     expect(circleYs.length).toBe(2);
     for (const cy of circleYs) {
-      expect(cy).toBeGreaterThanOrEqual(38);
-      expect(cy).toBeLessThanOrEqual(94);
+      expect(cy).toBeGreaterThanOrEqual(0);
+      expect(cy).toBeLessThanOrEqual(56);
     }
   });
 

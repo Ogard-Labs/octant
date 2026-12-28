@@ -23,6 +23,8 @@ import {
 } from "@octant/domain/canvas-flow-layout";
 import { layoutCanvasTreemap } from "@octant/domain/canvas-treemap-layout";
 import {
+  HEATMAP_COLUMN_LABEL_GUTTER,
+  HEATMAP_ROW_LABEL_GUTTER,
   layoutCanvasHeatmapCalendar,
   layoutCanvasHeatmapMatrix,
 } from "@octant/domain/canvas-heatmap-layout";
@@ -63,6 +65,8 @@ export const ARTIFACT_THUMBNAIL_SIZE = { width: 320, height: 200 } as const;
 export const ARTIFACT_SIDECAR_SIZE = { width: 640, height: 900 } as const;
 const PADDING = 12;
 const ROW_GAP = 8;
+/** The room a page's own title takes over the first block. */
+const TITLE_BAND = 26;
 
 /** Blocks a preview draws. The rest advance the layout without ink of their own. */
 const DRAWN_KINDS = new Set<CanvasBlock["kind"]>([
@@ -123,27 +127,6 @@ export const DEFAULT_ARTIFACT_PALETTE: ArtifactThumbnailPalette = {
 };
 
 /**
- * Draw a preview of one artifact.
- *
- * The picture is a reading of the artifact's shape rather than a faithful
- * render: real text for the things a person recognises an artifact by — its
- * title, its headings — and the true geometry of the things whose shape is the
- * recognisable part, like a chart's bars or a diagram's nodes. It stops when it
- * runs out of room, which is what a thumbnail is.
- */
-export interface ArtifactRenderOptions {
-  readonly width: number;
-  readonly height: number;
-  readonly palette?: ArtifactThumbnailPalette;
-  /**
-   * The largest markup this caller can carry. A picture over it is dropped
-   * rather than truncated — half an SVG is not a smaller picture. Omit for a
-   * sidecar, which is written to a file and has no such ceiling.
-   */
-  readonly maximumCharacters?: number;
-}
-
-/**
  * The ground, inks and accent of the look a Canvas wears, so its picture is
  * recognised by its colours as it is in the window. A look names all four; a
  * design system that leaves one out, or writes it as anything but a plain hex
@@ -168,69 +151,214 @@ function lookPalette(
     : { background, ink, muted, accent };
 }
 
-/** The gallery's card-sized preview, bounded by what the listing contract accepts. */
+/**
+ * How much larger than on a page a card may draw a block that would otherwise
+ * leave most of the card empty. A figure's marks grow well; one that carries
+ * words stops sooner, so its labels stay smaller than the card's own title.
+ * Prose beside a figure keeps its size.
+ */
+const FIGURE_ZOOM: Partial<Record<CanvasBlock["kind"], number>> = {
+  chart: 2.4,
+  treemap: 2.4,
+  heatmap: 2.4,
+  timeline: 2.4,
+  design: 3.4,
+  mockup: 3.4,
+  map: 3,
+  whiteboard: 3,
+  image: 4.4,
+  video: 4.4,
+  table: 2.4,
+  spreadsheet: 2.4,
+  "key-value": 2.4,
+  "code-excerpt": 2.4,
+  pseudocode: 2.4,
+  diff: 2.4,
+  diagram: 2,
+  sequence: 2,
+  state: 2,
+  er: 2,
+  swimlane: 1.6,
+  mindmap: 2,
+  metric: 2,
+  status: 2,
+  math: 1.6,
+  "bar-list": 1.8,
+  "comparison-matrix": 1.6,
+};
+/** The most a dashboard grows, while its grid keeps the columns it has at a page's size. */
+const DASHBOARD_ZOOM = 1.5;
+/** What a page of text alone grows by, so a short one is not two lines in a corner. */
+const PROSE_ZOOM = 1.5;
+/** Drawn at its own size, a figure this close to filling the card is left as it is. */
+const LEAST_ZOOM = 1.1;
+
+/** The largest a card draws a figure, and nothing for prose. */
+function figureZoom(item: PreviewItem): number | undefined {
+  if (item.kind === "block") {
+    // The options of a wide comparison need the whole width for their names.
+    if (item.block.kind === "comparison-matrix" && item.block.options.length > 3) return 1;
+    return FIGURE_ZOOM[item.block.kind];
+  }
+  if (item.kind === "flow") return 1;
+  const width = ARTIFACT_THUMBNAIL_SIZE.width - PADDING * 2;
+  const columns = Math.min(item.columns, dashboardColumns(width));
+  return Math.min(
+    DASHBOARD_ZOOM,
+    width / (columns * (DASHBOARD_MIN_COLUMN + DASHBOARD_GAP) - DASHBOARD_GAP),
+  );
+}
+
+/**
+ * The gallery's card-sized preview, bounded by what the listing contract accepts.
+ *
+ * The card names the artifact, so the picture leaves its title out, and it is
+ * framed to what it draws: figures grow until the page is filled, and a page
+ * that holds only figures stands in the middle of the card. Drawn at a page's
+ * size, a phone screen was a stamp in the corner of an empty sheet. A Canvas
+ * with nothing to draw gives no picture, and the card shows its kind instead.
+ */
 export function renderArtifactThumbnail(
   definition: Pick<CanvasDefinition, "title" | "blocks" | "designSystem">,
   palette: ArtifactThumbnailPalette = lookPalette(definition.designSystem) ??
     DEFAULT_ARTIFACT_PALETTE,
 ): string {
-  return renderArtifactSvg(definition, {
-    ...ARTIFACT_THUMBNAIL_SIZE,
-    palette,
-    maximumCharacters: MAX_ARTIFACT_PREVIEW_CHARACTERS,
-  });
+  const { width, height } = ARTIFACT_THUMBNAIL_SIZE;
+  const items = previewItems(definition.blocks);
+  const prose = items.every((item) => figureZoom(item) === undefined) ? PROSE_ZOOM : 1;
+  /** The items from the top of the card to `bottom`, each up to `most` times its size. */
+  const layOut = (most: number, bottom: number) => {
+    const parts: string[] = [];
+    let y = PADDING;
+    let grows = 0;
+    let onlyFigures = true;
+    for (const item of items) {
+      if (y > bottom) break;
+      const figure = figureZoom(item);
+      const limit = figure ?? prose;
+      const zoom = Math.min(most, limit);
+      const drawn =
+        zoom === 1
+          ? drawItem(item, y, palette, width, bottom, definition.blocks)
+          : drawItem(
+              item,
+              0,
+              palette,
+              (width - PADDING * 2) / zoom + PADDING * 2,
+              (bottom - y) / zoom,
+              definition.blocks,
+            );
+      if (drawn === undefined) continue;
+      parts.push(
+        zoom === 1
+          ? drawn.markup
+          : `<g transform="translate(${String(round(PADDING - PADDING * zoom))} ${String(round(y))}) scale(${String(zoom)})">${drawn.markup}</g>`,
+      );
+      if (limit > 1) grows += drawn.height * zoom;
+      onlyFigures &&= figure !== undefined;
+      y += drawn.height * zoom + ROW_GAP;
+    }
+    return { parts, height: y - ROW_GAP - PADDING, grows, onlyFigures };
+  };
+  /** The picture of what fits above `bottom`, with its figures grown to fill it. */
+  const picture = (bottom: number): string => {
+    const natural = layOut(1, bottom);
+    if (natural.parts.length === 0) return "";
+    // Gaps, and text beside a figure, keep their size: what grows shares the rest.
+    const room = bottom - PADDING;
+    const zoom =
+      natural.grows === 0
+        ? 1
+        : Math.floor(((room - (natural.height - natural.grows)) / natural.grows) * 100) / 100;
+    const page = zoom < LEAST_ZOOM ? natural : layOut(zoom, bottom);
+    const spare = height - PADDING * 2 - page.height;
+    const body = page.parts.join("");
+    return svgPage(
+      width,
+      height,
+      palette,
+      page.onlyFigures && spare > 1
+        ? `<g transform="translate(0 ${String(round(spare / 2))})">${body}</g>`
+        : body,
+    );
+  };
+  // A picture over the limit is not cut, since half an SVG is not a smaller
+  // picture: one that stops a row or two earlier is drawn in its place.
+  for (const rows of [0, 1, 3]) {
+    const markup = picture(height - PADDING - rows * TITLE_BAND);
+    if (markup.length <= MAX_ARTIFACT_PREVIEW_CHARACTERS) return markup;
+  }
+  return "";
 }
 
-/** The page-sized render a mirrored sidecar carries. */
+/**
+ * The page-sized render a mirrored sidecar carries, under the artifact's title.
+ *
+ * Like the card's picture it is a reading of the artifact's shape rather than a
+ * faithful render: real text for the things a person recognises an artifact by
+ * and the true geometry of the things whose shape is the recognisable part,
+ * like a chart's bars or a diagram's nodes. It stops when it runs out of room.
+ */
 export function renderArtifactSidecarSvg(
   definition: Pick<CanvasDefinition, "title" | "blocks">,
   palette: ArtifactThumbnailPalette = DEFAULT_ARTIFACT_PALETTE,
 ): string {
-  return renderArtifactSvg(definition, { ...ARTIFACT_SIDECAR_SIZE, palette });
-}
-
-export function renderArtifactSvg(
-  definition: Pick<CanvasDefinition, "title" | "blocks">,
-  options: ArtifactRenderOptions,
-): string {
-  const palette = options.palette ?? DEFAULT_ARTIFACT_PALETTE;
-  const width = options.width;
-  const height = options.height;
+  const { width, height } = ARTIFACT_SIDECAR_SIZE;
   const parts: string[] = [
-    `<rect width="${String(width)}" height="${String(height)}" fill="${palette.background}"/>`,
     text(PADDING, PADDING + 11, clamp(definition.title, titleLength(width)), 13, palette.ink, 600),
   ];
 
-  let y = PADDING + 26;
-  // A tab's or column's children, a dashboard among them, draw in the group's
-  // order as they would at the top level, and a deck's slides draw as the
-  // blocks they show, so a Canvas whose numbers sit in a deck still has a
-  // picture.
-  const items = canvasReadingOrder(definition.blocks)
+  let y = PADDING + TITLE_BAND;
+  for (const item of previewItems(definition.blocks)) {
+    if (y > height - PADDING) break;
+    const drawn = drawItem(item, y, palette, width, height - PADDING, definition.blocks);
+    if (drawn === undefined) continue;
+    parts.push(drawn.markup);
+    y += drawn.height + ROW_GAP;
+  }
+  return svgPage(width, height, palette, parts.join(""));
+}
+
+/** One picture: its ground, and what is drawn on it. */
+function svgPage(
+  width: number,
+  height: number,
+  palette: ArtifactThumbnailPalette,
+  body: string,
+): string {
+  const size = `width="${String(width)}" height="${String(height)}"`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${String(width)} ${String(height)}" ${size} role="img" font-family="system-ui, sans-serif"><rect ${size} fill="${palette.background}"/>${body}</svg>`;
+}
+
+type PreviewItem = Exclude<CanvasReadingItem<CanvasBlock>, { kind: "group" | "deck" }>;
+
+/**
+ * What a picture draws, in reading order. A tab's or column's children, a
+ * dashboard among them, draw in the group's order as they would at the top
+ * level, and a deck's slides draw as the blocks they show, so a Canvas whose
+ * numbers sit in a deck still has a picture.
+ */
+function previewItems(blocks: ReadonlyArray<CanvasBlock>): ReadonlyArray<PreviewItem> {
+  return canvasReadingOrder(blocks)
     .flatMap((item) => (item.kind === "group" ? item.sections.flat() : [item]))
     .flatMap((item) =>
       item.kind === "deck"
         ? item.slides.map((block) => ({ kind: "block" as const, block }))
         : [item],
     );
-  for (const item of items) {
-    if (y > height - PADDING) break;
-    const drawn =
-      item.kind === "dashboard"
-        ? dashboardGrid(item, y, palette, width, height - PADDING)
-        : item.kind === "flow"
-          ? flowBoard(item, y, palette, width, definition.blocks)
-          : DRAWN_KINDS.has(item.block.kind)
-            ? drawBlock(item.block, y, palette, width)
-            : undefined;
-    if (drawn === undefined) continue;
-    parts.push(drawn.markup);
-    y += drawn.height + ROW_GAP;
-  }
+}
 
-  const markup = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${String(width)} ${String(height)}" width="${String(width)}" height="${String(height)}" role="img" font-family="system-ui, sans-serif">${parts.join("")}</svg>`;
-  const ceiling = options.maximumCharacters;
-  return ceiling === undefined || markup.length <= ceiling ? markup : "";
+function drawItem(
+  item: PreviewItem,
+  y: number,
+  palette: ArtifactThumbnailPalette,
+  width: number,
+  bottom: number,
+  blocks: ReadonlyArray<CanvasBlock>,
+): DrawnBlock | undefined {
+  if (item.kind === "dashboard") return dashboardGrid(item, y, palette, width, bottom);
+  if (item.kind === "flow") return flowBoard(item, y, palette, width, blocks);
+  return DRAWN_KINDS.has(item.block.kind) ? drawBlock(item.block, y, palette, width) : undefined;
 }
 
 /** Roughly how many characters of title fit across a picture this wide. */
@@ -303,13 +431,13 @@ function drawBlock(
     case "mindmap":
       return { markup: mindmapThumbnail(block, y, width, palette), height: 54 };
     case "mockup":
-      return { markup: mockupFrame(block, y, width, palette), height: 52 };
+      return { markup: mockupFrame(block, y, width, palette), height: 48 };
     case "treemap":
       return { markup: treemap(block, y, width, palette), height: CHART_HEIGHT };
     case "heatmap":
       return { markup: heatmap(block, y, width, palette), height: CHART_HEIGHT };
     case "design":
-      return { markup: designFrames(block, y, width, palette), height: 52 };
+      return { markup: designFrames(block, y, width, palette), height: 48 };
     case "bar-list":
       return { markup: barList(block, y, width, palette), height: barListHeight(block) };
     case "comparison-matrix":
@@ -352,6 +480,11 @@ const DASHBOARD_INSET = 4;
 /** The narrowest column a picture keeps before it draws fewer columns. */
 const DASHBOARD_MIN_COLUMN = 64;
 
+/** The columns a dashboard's grid has room for. */
+function dashboardColumns(width: number): number {
+  return Math.max(1, Math.floor((width + DASHBOARD_GAP) / (DASHBOARD_MIN_COLUMN + DASHBOARD_GAP)));
+}
+
 /**
  * A dashboard as its title over a grid of framed cells, packed in reading
  * order the way the screen's grid flows. Each cell draws its block exactly as
@@ -367,11 +500,7 @@ function dashboardGrid(
   bottom: number,
 ): DrawnBlock {
   const width = canvasWidth - PADDING * 2;
-  const fit = Math.max(
-    1,
-    Math.floor((width + DASHBOARD_GAP) / (DASHBOARD_MIN_COLUMN + DASHBOARD_GAP)),
-  );
-  const columns = Math.min(item.columns, fit);
+  const columns = Math.min(item.columns, dashboardColumns(width));
   const columnWidth = (width - DASHBOARD_GAP * (columns - 1)) / columns;
   const parts = [
     text(
@@ -1109,7 +1238,7 @@ function stateMachine(
       const mark =
         state.role === "initial" || state.role === "final"
           ? `<circle cx="${String(x + 8)}" cy="${String(y + 10)}" r="5" fill="${state.role === "initial" ? palette.accent : "none"}" stroke="${palette.accent}" stroke-width="1.2"/>`
-          : `<rect x="${String(x)}" y="${String(y)}" width="${String(boxWidth)}" height="18" rx="3" fill="none" stroke="${palette.accent}" stroke-width="1.2"/>`;
+          : `<rect x="${String(x)}" y="${String(y)}" width="${String(boxWidth)}" height="18" rx="3" fill="none" stroke="${palette.accent}" stroke-width="0.8"/>`;
       return mark + text(x, y + 32, clamp(state.label, 12), 7, palette.ink);
     })
     .join("");
@@ -1144,7 +1273,7 @@ function erThumbnail(
       const rows = Math.min(entity.attributes.length, 3);
       const height = 14 + rows * 8;
       const header = `<rect x="${String(x)}" y="${String(y)}" width="${String(boxWidth)}" height="12" rx="2" fill="${palette.accent}" opacity="0.35"/>`;
-      const frame = `<rect x="${String(x)}" y="${String(y)}" width="${String(boxWidth)}" height="${String(height)}" rx="3" fill="none" stroke="${palette.accent}" stroke-width="1.2"/>`;
+      const frame = `<rect x="${String(x)}" y="${String(y)}" width="${String(boxWidth)}" height="${String(height)}" rx="3" fill="none" stroke="${palette.accent}" stroke-width="0.8"/>`;
       const attrLines = Array.from(
         { length: rows },
         (_unused, row) =>
@@ -1180,7 +1309,8 @@ function swimlaneThumbnail(
   const lanes = block.lanes.slice(0, 3);
   if (lanes.length === 0) return lines(y, 2, width, palette);
   const laneHeight = 16;
-  const headerWidth = Math.round(width * 0.22);
+  // A lane's name keeps its room where the picture is drawn narrow.
+  const headerWidth = Math.max(Math.round(width * 0.22), 48);
   return lanes
     .map((lane, index) => {
       const top = y + index * laneHeight;
@@ -1268,9 +1398,10 @@ function flowBoard(
   const available = width - PADDING * 2;
   const scale = layout.width === 0 ? 0 : Math.min(1, available / layout.width);
   const height = Math.round(layout.height * scale);
+  const left = PADDING + (available - layout.width * scale) / 2;
   const screens = layout.screens
     .map((screen) => {
-      const x = PADDING + screen.x * scale;
+      const x = left + screen.x * scale;
       const drawn = y + screen.y * scale;
       return `<rect data-flow-screen="${screen.screenId}" x="${String(x)}" y="${String(drawn)}" width="${String(Math.max(1, screen.width * scale))}" height="${String(Math.max(1, screen.height * scale))}" rx="3" fill="none" stroke="${palette.muted}" stroke-width="1"/>`;
     })
@@ -1278,7 +1409,7 @@ function flowBoard(
   const edges = layout.edges
     .map((edge) => {
       const points = edge.points
-        .map((point) => `${String(PADDING + point.x * scale)},${String(y + point.y * scale)}`)
+        .map((point) => `${String(left + point.x * scale)},${String(y + point.y * scale)}`)
         .join(" ");
       return points.length === 0
         ? ""
@@ -1297,22 +1428,25 @@ function mockupFrame(
   width: number,
   palette: ArtifactThumbnailPalette,
 ): string {
-  // One frame per variant, side by side, each at the device's narrowness: a
-  // phone or panel stays a slim frame, a desktop or browser takes its share.
+  // One frame per variant, side by side in the middle, each at the device's
+  // narrowness: a phone or panel stays a slim frame, a desktop or browser
+  // takes its share.
   const frames = canvasMockupFrames(block);
   const gap = 4;
   const share = Math.floor((width - gap * (frames.length - 1)) / frames.length);
-  const narrow = block.device === "phone" || block.device === "dock-panel";
-  const frameWidth = Math.max(
-    12,
-    narrow ? Math.min(share, 40) : block.device === "tablet" ? Math.min(share, 88) : share,
-  );
+  const most: Partial<Record<typeof block.device, number>> = {
+    phone: 26,
+    "dock-panel": 40,
+    tablet: 88,
+  };
+  const frameWidth = Math.max(12, Math.min(share, most[block.device] ?? share));
+  const left = PADDING + Math.max(0, (width - frames.length * (frameWidth + gap) + gap) / 2);
   const styled = block.fidelity === "styled";
   const callouts = canvasMockupCallouts(block);
   return frames
     .map((frame, index) => {
-      const x = PADDING + index * (frameWidth + gap);
-      const outline = `<rect data-mockup-frame="${String(index)}" x="${String(x)}" y="${String(y)}" width="${String(frameWidth)}" height="48" rx="${styled ? "6" : "4"}" fill="none" stroke="${styled ? palette.accent : palette.muted}" stroke-width="1.2"/>`;
+      const x = round(left + index * (frameWidth + gap));
+      const outline = `<rect data-mockup-frame="${String(index)}" x="${String(x)}" y="${String(y)}" width="${String(frameWidth)}" height="48" rx="${styled ? "6" : "4"}" fill="none" stroke="${styled ? palette.accent : palette.muted}" stroke-width="0.8"/>`;
       const nodes: Array<CanvasMockupBranch["node"]> = [];
       const walk = (branch: CanvasMockupBranch) => {
         nodes.push(branch.node);
@@ -1386,12 +1520,17 @@ function heatmap(
   palette: ArtifactThumbnailPalette,
 ): string {
   if (block.layout === "matrix") {
-    const layout = layoutCanvasHeatmapMatrix(block, { width, height: CHART_HEIGHT });
+    // The cells take the whole band: a picture draws no row or column names, so
+    // the room the layout keeps for them is laid out past its edge.
+    const layout = layoutCanvasHeatmapMatrix(block, {
+      width: width + HEATMAP_ROW_LABEL_GUTTER,
+      height: CHART_HEIGHT + HEATMAP_COLUMN_LABEL_GUTTER,
+    });
     return layout.cells
       .map((cell) =>
         heatCell(
-          PADDING + cell.x,
-          y + cell.y,
+          PADDING + cell.x - HEATMAP_ROW_LABEL_GUTTER,
+          y + cell.y - HEATMAP_COLUMN_LABEL_GUTTER,
           cell.width,
           cell.height,
           cell.value,
@@ -1791,7 +1930,7 @@ function designFrames(
   if (block.size === "document") {
     // A document is one page as wide as the Canvas: a sheet with a few lines.
     return (
-      `<rect x="${String(PADDING)}" y="${String(y)}" width="${String(width)}" height="${String(height)}" rx="3" fill="none" stroke="${palette.accent}" stroke-width="1.2"/>` +
+      `<rect x="${String(PADDING)}" y="${String(y)}" width="${String(width)}" height="${String(height)}" rx="3" fill="none" stroke="${palette.accent}" stroke-width="0.8"/>` +
       [0.4, 1, 0.62]
         .map(
           (share, index) =>
@@ -1804,13 +1943,18 @@ function designFrames(
   const frameWidth = Math.round((height * viewport.width) / viewport.height);
   const gap = 6;
   const fits = Math.max(1, Math.floor((width + gap) / (frameWidth + gap)));
-  return block.frames
-    .slice(0, fits)
+  const shown = block.frames.slice(0, fits);
+  const left = PADDING + (width - shown.length * (frameWidth + gap) + gap) / 2;
+  return shown
     .map((_frame, index) => {
-      const x = PADDING + index * (frameWidth + gap);
+      const x = round(left + index * (frameWidth + gap));
+      const bars = [0.7, 1, 0.55].map(
+        (share, row) =>
+          `<rect x="${String(x + 4)}" y="${String(y + 6 + row * 8)}" width="${String(round((frameWidth - 8) * share))}" height="${row === 0 ? "5" : "3"}" rx="1.5" fill="${palette.muted}" opacity="0.5"/>`,
+      );
       return (
-        `<rect x="${String(x)}" y="${String(y)}" width="${String(frameWidth)}" height="${String(height)}" rx="3" fill="none" stroke="${palette.accent}" stroke-width="1.2"/>` +
-        `<rect x="${String(x + 4)}" y="${String(y + 6)}" width="${String(Math.round((frameWidth - 8) * 0.7))}" height="5" rx="1.5" fill="${palette.muted}" opacity="0.5"/>`
+        `<rect x="${String(x)}" y="${String(y)}" width="${String(frameWidth)}" height="${String(height)}" rx="3" fill="none" stroke="${palette.accent}" stroke-width="0.8"/>` +
+        bars.join("")
       );
     })
     .join("");
