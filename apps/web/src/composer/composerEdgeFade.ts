@@ -30,6 +30,20 @@ function caretLine(
   return (line instanceof Element ? line : line.parentElement)?.getBoundingClientRect();
 }
 
+const px = (length: string) => Number.parseFloat(length) || 0;
+
+/**
+ * The empty room over the draft's first line and under its last: the prompt's
+ * own padding, and the air a line keeps around its letters. The browser scrolls
+ * the caret into view and no further, so this much stays out of sight while the
+ * draft's end is being written, and hides nothing.
+ */
+function roomAroundWords(root: HTMLElement): { readonly top: number; readonly bottom: number } {
+  const { fontSize, lineHeight, paddingBottom, paddingTop } = getComputedStyle(root);
+  const air = Math.max(0, (px(lineHeight) - px(fontSize)) / 2);
+  return { top: px(paddingTop) + air, bottom: px(paddingBottom) + air };
+}
+
 /**
  * Fades the prompt's text out at an edge the draft goes on past, so a draft
  * taller than its box reads as one that scrolls. It is the fade of every box
@@ -39,8 +53,9 @@ function caretLine(
  */
 export function fadeComposerEdges(root: HTMLElement): void {
   const { clientHeight, scrollHeight, scrollTop } = root;
-  let above = Math.min(FADE_PX, scrollTop);
-  let below = Math.min(FADE_PX, scrollHeight - clientHeight - scrollTop);
+  const room = roomAroundWords(root);
+  let above = Math.min(FADE_PX, scrollTop - room.top);
+  let below = Math.min(FADE_PX, scrollHeight - clientHeight - scrollTop - room.bottom);
   if (above < 1 && below < 1) {
     root.removeAttribute("data-more");
     return;

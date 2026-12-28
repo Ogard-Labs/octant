@@ -3148,6 +3148,8 @@ meant to be blank opened on a row of settings).
   person writes, to 180px, then scrolls. While it scrolls, the text takes the
   shared fade (`scroll-fade`) at each edge the draft goes on past, at most 24px deep
   and never on the line being written (2026-12-28: a hard cut read as the end of the draft).
+  Only words out of sight count, not the prompt's own padding, which stays out of sight
+  under the last line while it is being written.
   A hairline stands at the same edges, over the row and under the box's top edge, and
   takes no room (2026-12-28: where the cut fell on the empty foot of a code block, the
   fade showed nothing). When a follow-up

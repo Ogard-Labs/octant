@@ -82,6 +82,22 @@ describe("the prompt's edges", () => {
     expect(fades(short)).toBeUndefined();
   });
 
+  it("counts only words as more, never the prompt's padding or a line's own air", () => {
+    const over = 20 * LINE - BOX;
+    const at = (top: number) => {
+      const root = prompt(20, top);
+      Object.assign(root.style, { fontSize: "16px", lineHeight: "22px", padding: "5px 0" });
+      fadeComposerEdges(root);
+      return fades(root);
+    };
+    // Writing the last line leaves the padding under it out of sight, and 2px of its air.
+    expect(at(over - 7)).toEqual(["start", "24px", "0px"]);
+    // Going back up to the first line leaves the same over it.
+    expect(at(7)).toEqual(["end", "0px", "24px"]);
+    // Half a line of words is more.
+    expect(at(over - 19)).toEqual(["both", "24px", "11px"]);
+  });
+
   it("never fades the line being written", () => {
     const root = prompt(20, 100);
     writeAt(root, BOX - LINE);
